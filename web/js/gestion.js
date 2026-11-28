@@ -2370,7 +2370,7 @@ function afficherTva(t) {
   );
 }
 
-// ---------- Rentabilité par formule ----------
+// ---------- Rentabilité ----------
 
 // Un abonné rapporte chaque mois (prix − Stripe − forfait SIM, avant l'impôt sur les sociétés) et coûte au départ : la tablette et ce qui
 // revient avec elle (achetés une fois, réutilisés), ce qui est consommé à chaque envoi (carton, papier, fiche), le port
@@ -2388,9 +2388,12 @@ function afficherRentabilite() {
   const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
   const somme = (liste) => liste.reduce((s, a) => s + (a.prixAchat || 0), 0);
   const charges = (montant) => Math.round(montant * tauxFrais);
-  const lignes = Object.entries(FORMULES).map(([cle, nom]) => {
+  // Offre unique depuis le 29/10/2026 (25 € tout compris, carte SIM fournie) : une seule ligne. L'ancienne formule
+  // Wi-Fi ne revient que s'il lui reste un abonné payant.
+  const lignes = Object.entries(FORMULES).filter(([cle]) => cle === 'sim' || payants.some((a) => a.formule === cle)).map(([cle, nomFormule]) => {
+    const nom = cle === 'sim' ? 'Tout compris' : nomFormule;
     const abos = payants.filter((a) => a.formule === cle);
-    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 3000 : 2000);
+    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 2500 : 2000);
     const sim = cle === 'sim' ? forfait : 0;
     const parMois = prix - charges(prix) - sim;
     const colis = (donnees.accessoires || []).filter((a) => a.parEnvoi === 'tous' || a.parEnvoi === cle);
@@ -2408,8 +2411,8 @@ function afficherRentabilite() {
     { titre: 'Reste / mois', n: 1 }, { titre: 'Coût de départ', n: 1 },
     { titre: 'Remboursé en', n: 1 }, { titre: 'Reste amorti / mois', n: 1 }, { titre: 'Total / mois', n: 1 },
   ], lignes.map((l) => [l.nom, String(l.n), euros(l.prix), euros(l.charges), signe(l.parMois), signe(l.depart), l.mois == null ? 'jamais' : `${l.mois} mois`, signe(l.amorti), signe(l.amorti * l.n)]), {
-    total: ['Total', String(lignes.reduce((s, l) => s + l.n, 0)), '', '', '', '', '', '',
-      signe(lignes.reduce((s, l) => s + l.amorti * l.n, 0))],
+    total: lignes.length > 1 ? ['Total', String(lignes.reduce((s, l) => s + l.n, 0)), '', '', '', '', '', '',
+      signe(lignes.reduce((s, l) => s + l.amorti * l.n, 0))] : null,
   });
   const accessoires = (donnees.accessoires || []).filter((a) => a.parEnvoi);
   const ligne = (nom, prix, note) => h('li', null, `${nom} : ${euros(prix)}`, note ? h('span', { class: 'muted' }, ` (${note})`) : null);
