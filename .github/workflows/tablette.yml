@@ -49,6 +49,83 @@ jobs:
       - run: ./gradlew --no-daemon testDebugUnitTest
         working-directory: android
 
+  # Parcours de Mamie (tests/parcours-mamie, sur la branche de l'app famille) avec la tablette de CE commit : la
+  # vraie app famille, les vraies fonctions de main et ce code de tablette (Java compilé sur l'ordinateur, écrans),
+  # sur les émulateurs Firebase. Avant le 28/11, il ne tournait qu'au push de l'app : une tablette qui cassait le
+  # parcours ne se voyait qu'au lot suivant (Tanguy, 28/11 : « Oui, 1 à 4 »). App famille : le lot jumeau
+  # claude/lot-X-admin pour une branche claude/lot-X-tablette s'il existe, l'admin (claude/project-thread-dlattc) sinon.
+  parcours-mamie:
+    runs-on: ubuntu-latest
+    # ~10 min attendues (comme sur la branche de l'app) : le double.
+    timeout-minutes: 20
+    # Même image que parcours-mamie.yml de l'app (Playwright de tests/app-famille) ; si elle change là-bas, la
+    # changer ici aussi (sinon Chromium est seulement téléchargé, plus lentement).
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    env:
+      TZ: Europe/Paris
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tablette
+      - name: Branche de l'app famille
+        id: app
+        run: |
+          app=claude/project-thread-dlattc
+          lot=$(echo "$GITHUB_REF_NAME" | sed -n 's#^claude/lot-\(.*\)-tablette$#\1#p')
+          if [ -n "$lot" ] && git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" "claude/lot-$lot-admin" >/dev/null; then
+            app="claude/lot-$lot-admin"
+          fi
+          echo "App famille : $app"
+          echo "branche=$app" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.app.outputs.branche }}
+          path: app
+          fetch-depth: 0
+      # Conteneur : le dossier appartient au runner, git (preparer.js, git archive) le refuserait sans ceci.
+      - run: git config --global --add safe.directory '*'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/tests/app-famille/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: app/tests/parcours-mamie/tablette-jvm/pom.xml
+      # Maven (tablette-jvm) : là d'office sur les runners, pas dans l'image de Playwright.
+      - name: Maven
+        run: |
+          curl -sSfL --retry 3 https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz | tar -xz -C /opt
+          echo /opt/apache-maven-3.9.9/bin >> "$GITHUB_PATH"
+          # Dans le conteneur, Java prend /root comme dossier personnel et Node $HOME (/github/home) : preparer.js
+          # cherche les bibliothèques dans $HOME/.m2 (os.homedir()), Maven doit donc les y ranger.
+          echo "MAVEN_ARGS=-Dmaven.repo.local=$HOME/.m2/repository" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emulateurs-firebase-14
+      - run: npm ci
+        working-directory: app/tests/app-famille
+      - run: npx playwright install chromium
+        working-directory: app/tests/app-famille
+      - name: Parcours de Mamie avec cette tablette
+        working-directory: app/tests/parcours-mamie
+        env:
+          PAPOTE_TABLETTE: ${{ github.workspace }}/tablette
+        run: npm test
+      - name: Captures en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-parcours-mamie
+          path: app/tests/app-famille/captures/
+          if-no-files-found: ignore
+
   balayage:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
