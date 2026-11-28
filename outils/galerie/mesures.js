@@ -220,6 +220,12 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
     if (!vis(e) || e.children.length < 2 || e.closest('button, a, label, summary')) continue; // icône + texte d'un bouton : pas un bloc
     const se = getComputedStyle(e);
     if (se.textAlign !== 'center' || se.display === 'inline') continue;
+    // Séparateur dessiné par ::before/::after dans le flux (« › » d'une frise d'étapes, 28/11) : il partage la ligne
+    // avec l'enfant, qui n'est donc pas seul sur sa ligne.
+    if (['::before', '::after'].some((p) => {
+      const sp = getComputedStyle(e, p);
+      return sp.content && sp.content !== 'none' && sp.content !== 'normal' && sp.display !== 'none' && !/absolute|fixed/.test(sp.position);
+    })) continue;
     const re = e.getBoundingClientRect();
     const g = re.left + parseFloat(se.paddingLeft) + parseFloat(se.borderLeftWidth);
     const d = re.right - parseFloat(se.paddingRight) - parseFloat(se.borderRightWidth);
@@ -342,7 +348,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', outil: 'Écran non mesuré' };
+const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();
@@ -353,10 +359,11 @@ function rapport(parties, dossier) {
     const neufs = constats.filter((c) => !accepte(c));
     soucis += neufs.length;
     lignes.push(`${nom} (${version}) : ${total} écrans mesurés, ${neufs.length} écart(s) à regarder, ${constats.length - neufs.length} déjà accepté(s)`);
-    for (const type of Object.keys(TITRES)) {
+    // Tout type compté doit être affiché (28/11 : décentré, bouton seul et élément standard étaient comptés sans être listés).
+    for (const type of [...new Set([...Object.keys(TITRES), ...neufs.map((c) => c.type)])]) {
       const l = neufs.filter((c) => c.type === type).sort((a, b) => a.scene.localeCompare(b.scene, 'fr', { numeric: true }));
       if (!l.length) continue;
-      lignes.push(`  == ${TITRES[type]} : ${l.length}`);
+      lignes.push(`  == ${TITRES[type] || type} : ${l.length}`);
       for (const c of l) lignes.push(`    [${c.taille}, ${c.ecrans} écran(s)] ${c.scene}\n        ${c.detail}${c.img ? `  (${c.img})` : ''}\n        signature : ${nom} | ${c.type} | ${c.taille} | ${c.sig}`);
     }
   }
