@@ -342,6 +342,13 @@ export async function startCall(fid, caller, ui) {
 
   const ringTimer = setTimeout(() => finish('missed', 'missed'), RING_TIMEOUT_MS);
 
+  let connecte = false;
+  const siConnecte = () => {
+    if (connecte || finished) return;
+    connecte = true;
+    ui.onState('connected');
+  };
+
   // Les candidats de la tablette peuvent arriver avant sa réponse : on les garde jusque-là.
   let answered = false;
   const early = [];
@@ -359,7 +366,7 @@ export async function startCall(fid, caller, ui) {
         return;
       }
       early.splice(0).forEach((c) => pc.addIceCandidate(c).catch(() => {}));
-      ui.onState('accepted');
+      if (!connecte) ui.onState('accepted');
     }
     if (['ended', 'declined', 'missed'].includes(data.state)) finish(data.state, null);
   }));
@@ -372,8 +379,16 @@ export async function startCall(fid, caller, ui) {
     });
   }));
 
+  // « connected » une seule fois, dès qu'ICE OU la liaison entière le dit. Le connectionState de WebKit peut rester à
+  // « connecting » pour toujours quand les vérifications ICE de la tablette arrivent avant sa réponse (avant notre
+  // setRemoteDescription), ICE et DTLS pourtant connectés et l'image passant : l'écran restait sur « Connexion… » et
+  // l'app Android n'était jamais prévenue de l'appel en cours (appel-android.test.js sous WebKit, 28/11).
+  // iceConnectionState, lui, suit ICE directement.
+  pc.oniceconnectionstatechange = () => {
+    if (['connected', 'completed'].includes(pc.iceConnectionState)) siConnecte();
+  };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected') ui.onState('connected');
+    if (pc.connectionState === 'connected') siConnecte();
     if (pc.connectionState === 'failed') {
       reportCallIncident('liaison-video', `ice=${pc.iceConnectionState}`, callRef.id);
       finish('failed', 'ended');

@@ -98,8 +98,14 @@ async function decrocher(tablette, cid) {
     await window.pc.setLocalDescription(a);
     return { type: a.type, sdp: a.sdp };
   }, { offer: appel.offer, preparer: PREPARER.toString() }), 'réponse à l\'offre');
-  tablette.arreterRelais = relayer(tablette, cid, 'calleeCandidates', 'callerCandidates');
+  // Comme la vraie tablette (android/…/assets/appels.js, answer()) : la réponse est écrite AVANT de prendre les
+  // candidats du proche. Avant, le relais démarrait d'abord : la tablette ajoutait les candidats du proche et lui
+  // envoyait ses vérifications ICE avant même que la réponse soit dans la base, donc avant le setRemoteDescription
+  // du proche. Le WebKit de Playwright laisse alors parfois son `connectionState` à « connecting » pour toujours
+  // (même défaut que dans banc.js, navigateurAndroid) : pas de « connected », pas d'« en_cours » pour l'app Android
+  // (appel-android.test.js, 4 fois sous WebKit en CI, la dernière le 28/11).
   await ref(tablette, cid).update({ answer, state: 'accepted' });
+  tablette.arreterRelais = relayer(tablette, cid, 'calleeCandidates', 'callerCandidates');
   await attendre(() => tablette.page.evaluate(() => window.pc.connectionState === 'connected'), 'liaison non établie');
 }
 
