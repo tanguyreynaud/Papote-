@@ -308,14 +308,14 @@
         </div>
       </section>
 
-      <!-- ---------- Comptabilité : bilan, factures, dépenses, URSSAF ---------- -->
+      <!-- ---------- Comptabilité : bilan, factures, dépenses, impôts ---------- -->
       <section data-panneau="compta" hidden>
         <h2 class="titre-print" id="bilan-titre">Bilan</h2>
         <div class="onglets no-print" role="tablist">
           <button type="button" data-onglet="bilan">Bilan</button>
           <button type="button" data-onglet="factures">Recettes</button>
           <button type="button" data-onglet="depenses">Dépenses</button>
-          <button type="button" data-onglet="urssaf">Déclarations</button>
+          <button type="button" data-onglet="impots">Déclarations</button>
         </div>
         <div data-onglet="bilan">
           <div class="card">
@@ -354,7 +354,7 @@
           <details class="card repli" id="rentabilite">
             <summary><h2>Rentabilité d'un abonné</h2><span class="badge" id="rentabilite-resume"></span></summary>
             <details class="aide-repliee"><summary>Comment c'est calculé ?</summary>
-              <p class="muted small">Par abonné : ce qui reste chaque mois après frais Stripe, URSSAF et forfait SIM ; ce que coûte un nouveau client au départ (matériel, colis, envoi et retour, moins la mise en service) ; et en combien de mois il est remboursé.</p>
+              <p class="muted small">Par abonné : ce qui reste chaque mois après frais Stripe et forfait SIM, avant l'impôt sur les sociétés ; ce que coûte un nouveau client au départ (matériel, colis, envoi et retour, moins la mise en service) ; et en combien de mois il est remboursé.</p>
             </details>
             <div class="table" tabindex="0"><table id="t-rentabilite"></table></div>
             <h3>Contenu du colis</h3>
@@ -409,19 +409,17 @@
           </div>
           </div>
         </div>
-        <div data-onglet="urssaf">
+        <div data-onglet="impots">
           <div class="deux-colonnes">
           <div>
           <div class="card">
-            <div class="tete">
-              <h2>Déclarations URSSAF</h2>
-              <select id="u-rythme" class="no-print" aria-label="Rythme des déclarations">
-                <option value="mois">Mensuelles</option>
-                <option value="trimestre">Trimestrielles</option>
-              </select>
-            </div>
-            <div class="table"><table id="t-urssaf"></table></div>
-            <p class="muted small">Chiffre d'affaires encaissé, sans déduire frais ni dépenses. Taux à vérifier sur autoentrepreneur.urssaf.fr (réglable dans Réglages).</p>
+            <h2>Impôt sur les sociétés</h2>
+            <div class="table"><table id="t-is"></table></div>
+            <p class="muted small" id="is-note"></p>
+          </div>
+          <div class="card">
+            <h2>À faire chaque année</h2>
+            <ul class="small" id="is-echeances"></ul>
           </div>
           </div>
           <div>
