@@ -170,6 +170,9 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     if (a.id) direct.id = a.id;
     direct.addEventListener('click', () => a.faire(direct));
     boite.classList.add('menu-points-direct');
+    // Le groupe garde le nom de l'ancien menu (« Actions pour… ») pour les lecteurs d'écran.
+    boite.setAttribute('role', 'group');
+    boite.setAttribute('aria-label', titre);
     boite.addEventListener('click', (e) => e.stopPropagation());
     boite.addEventListener('keydown', (e) => e.stopPropagation());
     boite.append(direct);

@@ -1010,3 +1010,6 @@ button.action-directe.discret:hover { color: var(--text); }
   .a-faire button.action-directe.discret { font-size: 0; width: 30px; min-width: 30px; min-height: 36px; padding: 0; }
   .a-faire button.action-directe.discret::before { content: '✕'; font-size: 15px; line-height: 1; }
 }
+/* Un lien direct long (« Remplacer un élément du kit… ») passe à la ligne au lieu d'élargir la page sur téléphone. */
+.menu-points-direct { min-width: 0; max-width: 100%; }
+.menu-points-direct > button.action-directe:not(.discret) { white-space: normal; }
