@@ -304,6 +304,30 @@ const FEED_STEP = 10;
 let feedLimit = FEED_STEP;
 let feedCount = 0;
 
+// Réseau lent : la page restait blanche plusieurs secondes, on pouvait croire qu'il n'y avait rien. Après une
+// demi-seconde sans réponse, l'icône de la page vide et « Chargement… » (Tanguy, 29/11). Jamais « Aucune photo »
+// avant la vraie réponse, et rien du tout si la liste est déjà là (page rouverte).
+function pageQuiCharge(nom, mot, rendre, ouvrir) {
+  const bloc = $(`${nom}-empty`);
+  const titre = bloc.querySelector('.vide-titre');
+  const normal = titre.dataset.normal || (titre.dataset.normal = titre.textContent);
+  const fin = () => {
+    clearTimeout(attente);
+    if (!bloc.classList.contains('charge')) return;
+    bloc.classList.remove('charge');
+    titre.textContent = normal;
+    bloc.hidden = true;
+  };
+  const attente = setTimeout(() => {
+    if ($(nom).children.length || !bloc.hidden) return;
+    bloc.classList.add('charge');
+    titre.textContent = mot;
+    bloc.hidden = false;
+  }, 500);
+  const stop = ouvrir((...a) => { fin(); rendre(...a); });
+  return () => { fin(); stop?.(); };
+}
+
 function watchFeed(type, render) {
   feedLimit = FEED_STEP;
   let stop = null;
@@ -324,9 +348,9 @@ function watchFeed(type, render) {
 }
 
 const PAGES = {
-  photos: () => watchFeed('photo', renderPhotos),
-  videos: () => watchFeed('video', renderVideos),
-  messages: () => { verifierLimiteMessages(); return watchType(['message', 'reply'], 60, renderMessages); },
+  photos: () => pageQuiCharge('photos', 'Chargement des photos…', renderPhotos, (r) => watchFeed('photo', r)),
+  videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
+  messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, (r) => watchType(['message', 'reply'], 60, r)); },
   agenda: () => null,
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
@@ -7016,6 +7040,7 @@ let appelerPending = false; // écran d'appel de l'app Android : l'appel vidéo 
 let reglagesPending = false; // rouvert par l'app Android après le réglage de mise en pause
 let envoyerPending = false; // notification « Une photo pour Mamie ? » : ouvre l'envoi d'une photo
 let abonnementPending = false; // notification d'abonnement (paiement en retard, pause) : ouvre l'abonnement
+let adresseInvitee = ''; // lien de l'e-mail d'invitation (?code=…&email=…) : préremplit la connexion
 let sepaOkPending = false; // retour de la page du mandat SEPA (?sepa=ok)
 
 function rememberInviteCode(code, pour) {
@@ -7221,6 +7246,7 @@ function showLogin(legacy) {
   const attendu = isIos() && launchedFromHomeScreen() ? pendingEmail() : '';
   $('form-paste-link').hidden = !attendu;
   if (attendu) $('login-email').value = attendu;
+  else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;
   showLoginError('');
   show('view-login');
 }
@@ -7500,6 +7526,10 @@ async function start() {
   }
   // Arrivé par le lien ou le QR code d'invitation : le code est gardé le temps de se connecter.
   if (params.get('code')) rememberInviteCode(params.get('code'), params.get('pour'));
+  // Lien de l'e-mail d'invitation : l'adresse invitée arrive déjà remplie, il reste à toucher « Recevoir le lien »
+  // (15 lettres de moins à taper et plus de faute de frappe, Tanguy, 29/11).
+  const invite = (params.get('email') || '').trim().slice(0, 120);
+  if (params.get('code') && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(invite)) adresseInvitee = invite;
   // Lien du site après une commande : le code est gardé jusqu'à ce que la famille existe.
   if (params.get('commande')) {
     try { localStorage.setItem('papote.codeCommande', params.get('commande')); } catch (e) { /* rien */ }

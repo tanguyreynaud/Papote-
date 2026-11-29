@@ -50,12 +50,16 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await g.attendreVue(paul, 'view-login');
   await c.etape('E-mail d\'invitation ouvert, bouton touché', 2);
   // 2. Se connecter par e-mail : l'adresse, « Recevoir un lien ».
-  await p.click('#login-email');
-  await p.keyboard.type('paul@exemple.fr');
+  // Depuis le 29/11 le lien d'invitation porte l'adresse : elle est déjà remplie, rien à taper. Tant que le
+  // serveur n'envoie pas encore « &email= » (lignée main pas fusionnée), on la tape comme avant.
+  if (await p.inputValue('#login-email') !== 'paul@exemple.fr') {
+    await p.click('#login-email');
+    await p.keyboard.type('paul@exemple.fr');
+  }
   const avant = (await g.codesEmail('paul@exemple.fr')).length;
   await p.click('#btn-email');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
-  await c.etape('Adresse tapée, lien de connexion demandé');
+  await c.etape('Adresse (déjà remplie), lien de connexion demandé');
   // 3. Retour à la boîte mail : ouvrir le 2e e-mail, toucher le lien (3 touchers hors de l'appli, avec le changement d'appli).
   let codes = [];
   for (let i = 0; i < 50 && codes.length <= avant; i++) { codes = await g.codesEmail('paul@exemple.fr'); await new Promise((r) => setTimeout(r, 100)); }

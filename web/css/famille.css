@@ -1968,6 +1968,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .vide-icone { display: inline-flex; align-items: center; justify-content: center; width: 76px; height: 76px; margin-bottom: 16px; border-radius: 24px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .vide-icone svg { width: 36px; height: 36px; }
 .empty.vide p { margin: 0; font-size: 16px; }
+/* Premier chargement lent : seulement l'icône et « Chargement… », pas « Touchez + ». */
+.empty.vide.charge p:not(.vide-titre) { display: none; }
 .empty.vide .vide-titre { margin-bottom: 4px; font-family: var(--display); font-size: 19px; font-weight: 700; color: var(--text); text-wrap: balance; }
 
 /* ---------- Messages : mes messages en indigo léger, ceux de la tablette entourés d'un trait fin ---------- */
