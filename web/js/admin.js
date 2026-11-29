@@ -990,7 +990,7 @@ async function prepareReplacement(f, li) {
   }
   // Pas encore de code : on le prépare tout de suite. Code en cours, déjà servi ou expiré : on l'affiche.
   if (!etat || !etat.code) {
-    if (!await demander(`Tablette cassée ou perdue : un code permet d'installer une nouvelle tablette directement dans la famille de ${f.name}, sans rien refaire.\n\nIl sert pour une seule tablette, pendant 7 jours.\n\nPréparer ce code ?`, { oui: 'Préparer' })) return;
+    if (!await demander(`Préparer un code de remplacement ?\n\nTablette cassée ou perdue : ce code installe une nouvelle tablette directement dans la famille de ${f.name}, sans rien refaire.\n\nIl sert pour une seule tablette, pendant 7 jours.`, { oui: 'Préparer' })) return;
     etat = await nouveauCode(f);
     if (!etat) return;
   }
@@ -1084,7 +1084,7 @@ async function questionMateriel(commandes) {
 async function supprimerFamille(f, li, btn, commandes = []) {
   // Matériel pas encore noté (service offert jamais arrêté) : la question est posée ici.
   const { partie, recupere } = await questionMateriel(commandes);
-  const nom = await saisir(`Supprimer DÉFINITIVEMENT la famille « ${f.name} » : messages, photos, vidéos, rappels, anniversaires, membres et journal. Rien ne pourra être récupéré.\n\nPour confirmer, retapez le nom de la famille :`);
+  const nom = await saisir(`Supprimer DÉFINITIVEMENT la famille « ${f.name} » ?\n\nMessages, photos, vidéos, rappels, anniversaires, membres et journal : rien ne pourra être récupéré.\n\nPour confirmer, retapez le nom de la famille :`);
   if (nom == null) return;
   const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
   if (!simple(nom) || simple(nom) !== simple(f.name)) { prevenir('Le nom ne correspond pas : rien n\'a été supprimé.'); return; }

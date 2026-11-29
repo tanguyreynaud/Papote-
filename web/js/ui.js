@@ -39,7 +39,8 @@ function dialog(message, buttons, extra = null) {
     // Sans titre : la première phrase, si elle est courte, est la question (en gras), la suite l'explique (plus
     // discrète). Le texte complet reste dans le même paragraphe, mot pour mot.
     const poserTexte = (t) => {
-      const m = !extra?.title && /^(.{1,64}?[?!.…])\s+(\S[\s\S]*)$/.exec(t || '');
+      // (29/11) « Résiliation annulée : votre abonnement continue. » : le titre s'arrête aussi à « : ».
+      const m = !extra?.title && /^(.{1,64}?(?:[?!.…]| :))\s+(\S[\s\S]*)$/.exec(t || '');
       text.className = extra?.title ? '' : 'dialog-msg';
       if (!m) { poserSansCoupure(text, t); text.classList.toggle('seul', !extra?.title); } else {
         const q = document.createElement('span');

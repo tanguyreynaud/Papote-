@@ -258,7 +258,7 @@ function vueEcrans(boite, [partieNom, groupe]) {
     const n = compter(tous);
     mettre(boite, 
       h('div', { class: 'stats compact' }, ['ok', 'revoir', 'change', 'avoir'].map((s) => tuile(n[s], ETATS[s], `#validation/ecrans/etat/${s}`))),
-      h('p', { class: 'muted small' }, `Captures faites le ${quand(index.le)} par la galerie, avec de fausses données. Chaque écran garde ton choix même si son numéro change.`),
+      h('p', { class: 'muted small' }, `Captures faites le ${quand(index.le)}, avec de fausses données.`),
       h('div', { class: 'v-liste' }, index.parties.map((p) => {
         const c = compter(p.ecrans);
         return h('a', { class: 'card v-ligne', href: `#validation/ecrans/${p.partie}` },
@@ -388,7 +388,7 @@ function vueParcours(boite, [id]) {
   const s = etatFlux(f);
   mettre(boite, h('a', { class: 'retour', href: '#validation/parcours' }, 'Retour'),
     h('div', { class: 'tete' }, h('h2', { class: 'v-titre' }, f.titre), badgeEtat(s)),
-    h('p', { class: 'muted' }, f.resume),
+    h('p', {}, f.resume),
     s === 'change' ? h('p', { class: 'v-alerte small' }, 'Ce parcours a été modifié depuis ta validation : relis-le.') : null,
     h('ol', { class: 'v-etapes' }, f.etapes.map((e) => h('li', { class: 'card v-etape' },
       h('div', { class: 'v-etape-tete' }, h('span', { class: `badge v-qui v-qui-${e.qui}` }, QUI[e.qui] || e.qui), h('strong', {}, e.titre)),
@@ -438,7 +438,7 @@ function vueDepenses(boite) {
     return h('label', { class: 'v-champ' }, libelle, input);
   };
   const texteTva = h('span', {});
-  const noteTva = h('p', { class: 'muted small' });
+  const noteTva = h('p', { class: 'small' });
   const majTva = () => {
     texteTva.textContent = avecTva ? 'Avec TVA (au-delà du seuil)' : 'Sans TVA (franchise)';
     noteTva.textContent = avecTva
@@ -448,7 +448,7 @@ function vueDepenses(boite) {
   majTva();
   calculer();
   mettre(boite, 
-    h('p', { class: 'muted' }, 'Chaque dépense de Papote, ce qu\'elle coûte par famille, d\'où vient le chiffre et comment la réduire. Les chiffres marqués « estimé » ou « à vérifier » restent à confirmer sur une vraie facture.'),
+    h('p', {}, 'Ce que chaque dépense coûte par famille. « Estimé » et « à vérifier » : à confirmer sur une vraie facture.'),
     h('div', { class: 'v-champs' },
       champ('Familles', familles, 1, 5000, (n) => { familles = n; }),
       champ('Durée moyenne d\'un client (mois)', dureeMois, 1, 120, (n) => { dureeMois = n; })),
@@ -482,7 +482,7 @@ function vueGestes(boite) {
   for (const g of GESTES) n[g.etat]++;
   const parties = [...new Set(GESTES.map((g) => g.partie))];
   mettre(boite, 
-    h('p', { class: 'muted' }, 'Tout ce qu\'une vraie personne peut faire de travers, et comment c\'est vérifié. Ce qui est « à la main » ou « pas encore essayé » est à faire avant le 5 décembre ; dis « OK chez moi » quand tu l\'as essayé.'),
+    h('p', {}, 'Ce qui est « à la main » ou « pas encore essayé » est à faire avant le 5 décembre. Dis « OK chez moi » quand tu l\'as essayé.'),
     h('p', { class: 'small' }, `${n.auto} essayés automatiquement · ${n.main} à essayer à la main · ${n.non} pas encore essayés`),
     parties.map((p) => [h('h3', { class: 'v-sous-titre' }, p), h('div', { class: 'v-liste' }, GESTES.filter((g) => g.partie === p).map((g) => h('article', { class: 'card v-geste' },
       h('div', { class: 'tete' }, h('strong', {}, g.geste), h('span', { class: `badge ${TEST_CLASSE[g.etat]}` }, TESTS[g.etat])),

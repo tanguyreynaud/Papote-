@@ -70,8 +70,10 @@ test('admin : un colis parti mais pas encore installé reste « en route » (pas
     'la commande ne doit pas être « En service » tant que la tablette n\'est pas installée');
   assert.match(await p.locator('#dc-corps').innerText(), /En route/);
   // Le ⋮ de la commande propose « Colis revenu (jamais retiré) », pas l'arrêt ni l'annulation sous 30 jours.
-  await p.locator('[aria-label^="Actions pour la commande"]').first().click();
-  const menu = await p.locator('.menu-points-liste:not([hidden])').innerText();
+  // Une seule action : elle est écrite en clair, sans ⋮ à ouvrir (passe « fenêtres claires », 29/11).
+  const direct = p.locator('#dc-corps .menu-points-direct');
+  if (!await direct.count()) await p.locator('[title^="Actions pour la commande"]').first().click();
+  const menu = await (await direct.count() ? direct.first() : p.locator('.menu-points-liste:not([hidden])')).innerText();
   assert.match(menu, /Colis revenu \(jamais retiré\)/);
   assert.doesNotMatch(menu, /Arrêter l'abonnement|Annuler la commande \(30 jours\)/);
   await p.keyboard.press('Escape');

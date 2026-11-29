@@ -2505,3 +2505,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Les boutons gardés sur une ligne pour les petits écrans (320 px) repassent à la ligne ici : sur une ligne,
    « Changer de moyen de paiement » rendait la page plus large que l'écran (270 px pour 240). */
 @media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, #support-assistant, .dialog-buttons .photo-case) { white-space: normal; } }
+/* ---------- Passe « fenêtres claires » (29/11) : dans une fenêtre, un titre en gras puis le texte en noir (plus de
+   paragraphe gris) ; dans les pages, les explications de 3 lignes et plus passent en noir elles aussi. ---------- */
+.dialog-d, .dialog-que-faire > p, .etape-texte, .dialog p.dialog-tete-sous { color: var(--text); }
+#join-help, #sans-abo-panel-deja > p.muted.small, #sans-abo-panel-prendre > p.muted.small, #abo-details, #abo-page-details,
+#abo-choices > p.muted.small, #retract-info, #phone-push-text, #view-invite .card > p.muted { color: var(--text); }
