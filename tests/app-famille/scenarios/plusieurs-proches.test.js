@@ -46,9 +46,8 @@ test('Trois proches envoient une photo puis un message au même instant : tout a
       await t.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
     }
   } else {
-    // Requêtes vers l'émulateur Storage une par une : trois évaluations de règles au même instant peuvent le bloquer
-    // pour le reste du morceau (banc.js storageUnParUn, défaut de l'émulateur, pas de l'appli).
-    await banc.storageUnParUn(tels);
+    // Les requêtes vers l'émulateur Storage passent une par une (banc.js versStorage, branché dans telephone) :
+    // trois évaluations de règles au même instant pouvaient le bloquer pour le reste du morceau.
     await Promise.all(tels.map((t) => t.page.click('#btn-send')));
   }
   // Ce qui compte : les trois photos arrivent, chez tout le monde. Pas le petit mot « Envoyé » : trois iPhone
