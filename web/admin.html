@@ -402,7 +402,7 @@
             <details class="aide-repliee"><summary>Comment ça marche ?</summary>
               <p class="muted small">Une facture envoyée à <strong>factures@mapapote.fr</strong> est lue et rangée toute seule (boîte relevée chaque heure). Dans « Ajouter une dépense », le justificatif choisi remplit la fiche tout seul ; on peut aussi glisser un fichier sur la page.</p>
             </details>
-            <p id="courrier" class="small muted"></p>
+            <p id="courrier" class="small"></p>
             <p class="no-print releve"><button type="button" class="secondary small-btn" id="btn-courrier">Relever maintenant</button>
               <span id="courrier-etat" class="small" role="status"></span></p>
           </div>
@@ -514,7 +514,7 @@
               </div>
             </div>
           </div>
-          <p class="muted small">Chaque nuit : facture du matériel non rendu, avoirs des remboursements, dépenses mensuelles. Chaque lundi à 8 h : récap de la semaine à contact@mapapote.fr.</p>
+          <p class="small">Chaque nuit : facture du matériel non rendu, avoirs des remboursements, dépenses mensuelles. Chaque lundi à 8 h : récap de la semaine.</p>
           <p id="automatique" class="small"></p>
         </div>
         <div class="card" data-onglet="expedition">
@@ -524,7 +524,7 @@
         </div>
         <div class="card" data-onglet="calculs">
           <h2>Calculs de la comptabilité</h2>
-          <dl class="fiche" id="reglages-calculs"></dl>
+          <dl class="fiche kv" id="reglages-calculs"></dl>
         </div>
         <div class="card migrate" data-onglet="maintenance">
           <h2>Anciennes photos et vidéos</h2>
@@ -537,7 +537,7 @@
       <!-- ---------- Que faire si… (#aide) : 6 cas, 3 étapes chacun, chaque bouton ouvre l'écran de l'admin qui sert. ---------- -->
       <!-- Texte fixe, lisible même sans données. Seulement ce qui existe vraiment dans l'admin ; sinon, quoi faire à la place. -->
       <section data-panneau="aide" hidden>
-        <p class="muted aide-intro">Un souci ? Touchez le cas qui vous arrive : trois étapes, dans l'ordre. Chaque bouton ouvre le bon écran.</p>
+        <p class="aide-intro">Un souci ? Touchez le cas qui vous arrive.</p>
 
         <!-- Question libre à l'aide (fonction iaAdmin) : elle lit ce guide et l'état des tablettes, répond par des étapes
              et des liens vers l'admin, et ne fait jamais rien elle-même. Sans elle (panne, plus de questions), les 6 cas

@@ -36,7 +36,10 @@ async function oui(t, libelle) {
   await fenetre(t).waitFor({ state: 'detached' });
 }
 async function menuRemplacement(t) {
-  await t.page.locator('[aria-label^="Actions pour la famille"]').first().click();
+  // Une seule action possible : elle est écrite en clair, sans ⋮ à ouvrir (passe « fenêtres claires », 29/11).
+  const direct = t.page.locator('.menu-points-direct button', { hasText: 'Préparer une tablette de remplacement' });
+  if (await direct.count()) { await direct.first().click(); return; }
+  await t.page.locator('[title^="Actions pour la famille"]').first().click();
   await t.page.locator('.menu-points-liste:not([hidden]) button', { hasText: 'Préparer une tablette de remplacement' }).click();
 }
 const carte = (t) => t.page.locator('.replace-out:not([hidden])');
@@ -47,7 +50,7 @@ test('admin : code de remplacement valable 7 jours, une seule tablette, double c
   await s.db.doc(`families/${FID}/members/tab-ancienne`).set({ name: 'Tablette', role: 'tablette', joinedAt: s.Timestamp.fromMillis(Date.now() - 90 * 24 * 3600e3) });
 
   const t = await ouvrirAdmin('ordinateur', `#clients/familles/${FID}`);
-  await t.page.locator('[aria-label^="Actions pour la famille"]').first().waitFor();
+  await t.page.locator('[title^="Actions pour la famille"]').first().waitFor();
   await menuRemplacement(t);
   assert.match(await fenetre(t).innerText(), /une seule tablette, pendant 7 jours/);
   await oui(t, 'Préparer');
@@ -67,7 +70,7 @@ test('admin : code de remplacement valable 7 jours, une seule tablette, double c
 
   // Rouvert plus tard : le même code, toujours valable, est affiché (sans en créer un autre).
   await t.page.reload();
-  await t.page.locator('[aria-label^="Actions pour la famille"]').first().waitFor();
+  await t.page.locator('[title^="Actions pour la famille"]').first().waitFor();
   await menuRemplacement(t);
   await carte(t).locator('.code-remplacement', { hasText: code }).waitFor();
   assert.strictEqual((await codesDeLaFamille()).length, 1);
@@ -96,7 +99,7 @@ test('admin : code de remplacement valable 7 jours, une seule tablette, double c
   // La tablette le prend (Sync.java, règles) : l'admin voit qu'il a servi.
   await s.db.doc(`invites/${nouveau}`).update({ usedBy: 'tab-neuve', callsUid: 'tab-neuve-appels', usedAt: s.Timestamp.fromMillis(Date.now()) });
   await t.page.reload();
-  await t.page.locator('[aria-label^="Actions pour la famille"]').first().waitFor();
+  await t.page.locator('[title^="Actions pour la famille"]').first().waitFor();
   await menuRemplacement(t);
   await carte(t).locator('.code-remplacement', { hasText: /a servi le .* Il ne servira plus/ }).waitFor();
 
@@ -104,7 +107,7 @@ test('admin : code de remplacement valable 7 jours, une seule tablette, double c
   await s.db.doc(`invites/${nouveau}`).update({ usedBy: s.FieldValue.delete(), callsUid: s.FieldValue.delete(), usedAt: s.FieldValue.delete() });
   s.avancer(8);
   await t.page.reload();
-  await t.page.locator('[aria-label^="Actions pour la famille"]').first().waitFor();
+  await t.page.locator('[title^="Actions pour la famille"]').first().waitFor();
   await menuRemplacement(t);
   await carte(t).locator('.code-remplacement', { hasText: /a expiré le .* sans servir/ }).waitFor();
   assert.strictEqual(g.nbAppels('gestionCodeRemplacement') > 0, true);

@@ -17,8 +17,8 @@
 
 /* ---------- Boutons : taille de gestion (36 px), pas de pavés ---------- */
 
-.admin-body .contenu button:not(.menu-points-item):not(.piece):not(.link):not(.retour):not(.fermer):not(.onglets button):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien),
-.admin-body .fenetre button:not(.fermer):not(.link):not(.piece):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien),
+.admin-body .contenu button:not(.action-directe):not(.menu-points-item):not(.piece):not(.link):not(.retour):not(.fermer):not(.onglets button):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien),
+.admin-body .fenetre button:not(.action-directe):not(.fermer):not(.link):not(.piece):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien),
 .admin-body .dialogue-papote button:not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien) {
   min-height: 36px; padding: 7px 14px; border-radius: var(--rayon-petit); font-size: 14px; line-height: 1.25; box-shadow: none;
 }
@@ -962,3 +962,46 @@ dialog.dialogue-choix .actions { margin-top: 12px; }
 /* Listes Papote (listes.js) dans les barres et les tableaux : la hauteur des boutons voisins, pas celle d'un champ de formulaire. */
 .admin-body .contenu-tete .liste-papote, .admin-body .barre-liste .liste-papote, .admin-body .actions .liste-papote,
 .admin-body .tete > .liste-papote, .admin-body .table .liste-papote, .admin-body .saisie-champ .liste-papote { min-height: 0; margin-top: 0; }
+
+/* ---------- Passe « fenêtres claires » (29/11) ---------- */
+/* Une seule action derrière un ⋮ : écrite en clair, comme un lien (dialogue.js, menuPoints). */
+.menu-points-direct { align-items: center; }
+button.action-directe {
+  min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; box-shadow: none; cursor: pointer;
+  font: 600 14px/1.25 inherit; font-family: inherit; color: var(--accent); white-space: nowrap; text-align: right;
+}
+button.action-directe:hover { background: var(--bg); text-decoration: underline; }
+button.action-directe:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.action-directe.danger { color: var(--danger); }
+/* Formulaires en grille : une liste Papote se pose à la hauteur des champs voisins (elle prenait la marge des boutons, 8 px trop bas). */
+.grille label > .liste-papote { margin: 6px 0 0; min-height: 48px; }
+/* Ligne en cours de modification : le champ, « ✓ » et « ✕ » à la même hauteur, au même milieu (mois + année compris). */
+.saisie-champ .duo-papote { margin: 0; flex: 1 1 auto; min-width: 0; }
+.admin-body .saisie-champ input, .admin-body .saisie-champ .liste-papote { height: 36px; }
+.admin-body .saisie-champ button.rond { width: 36px; height: 36px; min-height: 36px; }
+/* Rangées de pastilles et d'onglets : une seule ligne qui défile, sur ordinateur aussi (jamais deux lignes). */
+.admin-body .filtres, .admin-body .card .filtres, .admin-body .carte-taches .filtres,
+.admin-body .onglets, .admin-body nav.onglets-liens:not([hidden]) + .onglets {
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.admin-body .filtres::-webkit-scrollbar, .admin-body .onglets::-webkit-scrollbar { display: none; }
+.admin-body .filtres > *, .admin-body .onglets > * { flex: none; }
+.admin-body .filtres.suite, .admin-body .onglets.suite {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+/* Listes sur téléphone : le total s'aligne sous les montants des lignes (il partait 7 px plus à droite, faute de flèche). */
+@media (max-width: 640px) {
+  .admin-body [data-panneau] .table.courte tbody tr.total td:empty { display: none; }
+  .admin-body [data-panneau] .table.courte tbody:has(tr[tabindex]) tr.total::after { content: '›'; visibility: hidden; font-size: 20px; }
+}
+/* Couverture 4G : un bouton à la place de la case qui enregistrait toute seule. */
+.admin-body .alerte-couverture.vue { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-body .alerte-couverture .boutons-couverture-fin { margin-top: 4px; }
+.admin-body .accord-emails { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+/* Action secondaire répétée sur chaque ligne d’une liste (« Masquer ») : discrète, pour laisser la place au titre. */
+button.action-directe.discret { color: var(--muted); font-weight: 500; font-size: 13px; }
+button.action-directe.discret:hover { color: var(--text); }
+/* Champs côte à côte d'un formulaire : même hauteur, même ligne (liste, date, mois + année). */
+.admin-body .pc-contenu .grille label > .liste-papote { min-height: 48px; }
+.admin-body .grille label > .duo-papote > .liste-papote { margin: 0; min-height: 48px; }

@@ -1030,7 +1030,7 @@ function afficherAccueil() {
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
       h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien))),
-    menuPoints([tache[4], { libelle: 'Masquer 7 jours', faire: () => masquer(cleTache(tache), 7) }], 'Actions pour cette ligne'),
+    menuPoints([tache[4], { libelle: 'Masquer 7 jours', court: 'Masquer', discret: true, faire: () => masquer(cleTache(tache), 7) }], 'Actions pour cette ligne'),
     h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
   };
   const vues = tachesToutes ? montrees : montrees.slice(0, COURT);
@@ -1430,7 +1430,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.restitution.mainPropreLe
       ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(() => retourEnMain(c, false)) } : null,
     etiquette ? { libelle: 'Créer l\'étiquette de retour', faire: () => lancer(async () => {
-      if (!await demander(`Créer une étiquette de retour Mondial Relay et l'envoyer à ${c.email || 'ce client'} ?`, { oui: 'Créer et envoyer' })) throw 'non';
+      if (!await demander(`Créer l'étiquette de retour ?\n\nUne étiquette Mondial Relay est envoyée à ${c.email || 'ce client'}.`, { oui: 'Créer et envoyer' })) throw 'non';
       const r = await patienter('Création de l\'étiquette de retour…', () => appeler('gestionEtiquette', { commande: c.id, sens: 'retour' }));
       return r.envoyee ? 'Étiquette de retour créée et envoyée au client.' : 'Étiquette de retour créée (pas d\'e-mail client connu).';
     }) } : null,
@@ -1460,12 +1460,10 @@ function blocCouverture(c) {
     setTimeout(() => { b.textContent = 'Copier l\'adresse'; }, 2500);
   } }, 'Copier l\'adresse') : null;
   const vu = !!c.couvertureVueLe;
-  const coche = h('input', { type: 'checkbox', checked: vu, 'aria-label': 'Couverture vérifiée sur la carte' });
-  const libelle = h('span', {}, vu ? `Couverture 4G vérifiée le ${jour(c.couvertureVueLe)}` : 'La couverture est bonne');
-  coche.addEventListener('change', async () => {
-    const voulu = coche.checked;
-    coche.disabled = true;
-    libelle.textContent = 'Enregistrement…';
+  // Fenêtres claires (29/11) : plus de case qui enregistre dès qu'on la coche ; un bouton dit ce qu'il fait.
+  const noter = async (voulu, b) => {
+    b.disabled = true;
+    boutonCharge(b, true);
     try {
       await appeler('gestionCommande', { commande: c.id, action: 'couvertureVue', vu: voulu });
       commandeAffichee = null;
@@ -1473,14 +1471,14 @@ function blocCouverture(c) {
       afficherTout();
       signalerChangement();
     } catch (e) {
-      coche.checked = !voulu;
-      coche.disabled = false;
-      libelle.textContent = vu ? `Couverture 4G vérifiée le ${jour(c.couvertureVueLe)}` : 'La couverture est bonne';
+      b.disabled = false;
+      boutonCharge(b, false);
       prevenir(messageErreur(e));
     }
-  });
-  // Épuration du 24/11 : une fois vérifiée, il ne reste qu'une ligne (la case, à décocher pour revoir le détail).
-  if (vu) return h('div', { class: 'alerte-couverture vue' }, h('label', { class: 'case' }, coche, ' ', libelle));
+  };
+  // Épuration du 24/11 : une fois vérifiée, il ne reste qu'une ligne (« Revoir » rouvre le détail).
+  if (vu) return h('div', { class: 'alerte-couverture vue' }, h('span', {}, `Couverture 4G vérifiée le ${jour(c.couvertureVueLe)}`),
+    h('button', { type: 'button', class: 'action-directe', 'aria-label': 'Revoir la couverture 4G', onclick: (e) => noter(false, e.currentTarget) }, 'Revoir'));
   const pourquoi = raisons.join(', ');
   return h('div', { class: 'alerte-couverture', role: 'status' },
     h('strong', {}, 'Couverture 4G à vérifier avant l\'envoi'),
@@ -1491,7 +1489,7 @@ function blocCouverture(c) {
       copier,
       h('a', { class: 'secondary small-btn', href: 'https://www.cartoradio.fr/', target: '_blank', rel: 'noopener' }, 'Antennes')),
     h('p', { class: 'small' }, 'Sur la carte : Bouygues Telecom, 4G, puis collez l\'adresse.'),
-    h('label', { class: 'case' }, coche, ' ', libelle));
+    h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, 'La couverture est bonne')));
 }
 
 async function retourEnMain(c, main) {
@@ -1673,7 +1671,7 @@ function boutonEtiquetteRetour(c) {
   const msg = h('p', { class: 'small muted', hidden: true });
   const bouton = h('button', { type: 'button', class: 'secondary small-btn' }, 'Étiquette de retour au client');
   bouton.addEventListener('click', async () => {
-    if (!await demander(`Créer une étiquette de retour Mondial Relay et l'envoyer à ${c.email || 'ce client'} ?`, { oui: 'Créer et envoyer' })) return;
+    if (!await demander(`Créer l'étiquette de retour ?\n\nUne étiquette Mondial Relay est envoyée à ${c.email || 'ce client'}.`, { oui: 'Créer et envoyer' })) return;
     const fenetre = window.open('', '_blank');
     bouton.disabled = true;
     msg.hidden = false;
@@ -2401,7 +2399,7 @@ function tableRecharges(recharges) {
 
 // « J'ai rechargé » : le montant payé (prix du forfait proposé), puis la dépense et la nouvelle fin du forfait.
 async function noterRecharge(l) {
-  const v = await saisir(`Recharge payée aujourd'hui pour ${l.numero || 'cette carte'} : montant en euros`, enEuros(coutLigne(l)) || '', { oui: 'Noter la recharge' });
+  const v = await saisir(`Noter la recharge de ${l.numero || 'cette carte'} ?\n\nMontant payé aujourd'hui, en euros :`, enEuros(coutLigne(l)) || '', { oui: 'Noter la recharge' });
   if (v == null) return;
   let montant;
   try {
@@ -2445,7 +2443,7 @@ async function modifierChampsSim(id, champs, fait, attente) {
 const saisieEnCours = (zone) => !!zone.querySelector('.saisie-champ:not([data-envoi])');
 
 async function supprimerSim(id) {
-  if (!await demander('Supprimer cette carte du registre (erreur de saisie) ? Pour une ligne arrêtée, mettez plutôt le statut « Résiliée ».', { oui: 'Supprimer', danger: true })) return;
+  if (!await demander('Supprimer cette carte du registre ?\n\nSeulement pour une erreur de saisie. Pour une ligne arrêtée, mettez plutôt le statut « Résiliée ».', { oui: 'Supprimer', danger: true })) return;
   try {
     await patienter('Suppression de la carte…', async () => {
       await appeler('gestionSim', { action: 'supprimer', id });
@@ -3041,7 +3039,7 @@ function blocAgir(zone, t) {
     }
     if (AVEC_SERIE[o.type]) {
       const serie = t.numero || t.serieAndroid;
-      if (!serie) { prevenir(`Le n° de série de cette tablette n\'est pas noté sur sa fiche : impossible de « ${o.titre} » à distance (la tablette exige son n° de série).`); return; }
+      if (!serie) { prevenir(`Impossible de « ${o.titre} » à distance. Le n° de série de cette tablette n\'est pas noté sur sa fiche, et la tablette l\'exige.`); return; }
       const saisi = await saisir(`${AVEC_SERIE[o.type](t)}\n\nPour confirmer, retapez son numéro :`, '', { oui: o.titre });
       if (saisi == null) return;
       if ((saisi || '').trim().toUpperCase() !== String(t.ref || serie).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
@@ -3055,9 +3053,9 @@ function blocAgir(zone, t) {
   // désactivé dès qu'elle a exécuté l'ordre. Le serveur cherche la tablette par son n° de série Android.
   async function couperTablette(b) {
     detail.hidden = true;
-    if (!t.serieAndroid) { prevenir('Le n° de série Android de cette tablette n\'est pas noté sur sa fiche : impossible de la couper à distance.'); return; }
-    const effacer = await demander(`Tablette volée ou perdue pour de bon : effacer aussi tout le contenu de ${nomTablette(t)} (remise à zéro) ? Si on compte la retrouver, la verrouiller suffit.`, { oui: 'Remettre à zéro', non: 'Verrouiller seulement', danger: true });
-    const saisi = await saisir(`${nomTablette(t).charAt(0).toUpperCase()}${nomTablette(t).slice(1)} reçoit l'ordre de ${effacer ? 'tout effacer (remise à zéro)' : 'se verrouiller'}, sort de sa famille (plus aucune photo ni message), ses comptes sont désactivés et la fiche passe en « Perdue ». Pour la remettre en service, il faudra la réinstaller.\n\nPour confirmer, retapez son numéro :`, '', { oui: 'Tout couper' });
+    if (!t.serieAndroid) { prevenir('Impossible de la couper à distance. Le n° de série Android de cette tablette n\'est pas noté sur sa fiche.'); return; }
+    const effacer = await demander(`Effacer aussi tout le contenu de ${nomTablette(t)} ?\n\nTablette volée ou perdue pour de bon : la remise à zéro efface tout. Si on compte la retrouver, la verrouiller suffit.`, { oui: 'Remettre à zéro', non: 'Verrouiller seulement', danger: true });
+    const saisi = await saisir(`Tout couper sur ${nomTablette(t)} ?\n\nElle reçoit l'ordre de ${effacer ? 'tout effacer (remise à zéro)' : 'se verrouiller'}, sort de sa famille (plus aucune photo ni message), ses comptes sont désactivés et la fiche passe en « Perdue ». Pour la remettre en service, il faudra la réinstaller.\n\nPour confirmer, retapez son numéro :`, '', { oui: 'Tout couper' });
     if (saisi == null) return;
     if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
     occuper(true);
@@ -3547,9 +3545,9 @@ function actionsTablette(t, c) {
     principal = ['Tablette revenue', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
   } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
-    principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `Avez-vous remis ${nom} à zéro (réglages d'usine) et vérifié qu'elle est prête à repartir ? Sans remise à zéro, les photos de l'ancienne famille restent dessus. Elle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
+    principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nRéglages d'usine faits et tablette prête à repartir. Sans remise à zéro, les photos de l'ancienne famille restent dessus.\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
   } else if (t.etat === 'a-reparer') {
-    principal = ['Réparée et remise à zéro, remettre en stock', changer('en-stock', `${nom} est réparée et remise à zéro (réglages d'usine) ? Elle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
+    principal = ['Réparée et remise à zéro, remettre en stock', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nRéglages d'usine faits. Elle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
   }
   const jamaisServi = t.etat === 'en-stock' && !t.commande && (t.historique || []).length <= 1;
   const peut = (etat) => t.etat !== etat && transitionPermise(t.etat, etat);
@@ -3912,7 +3910,7 @@ function ligneFacture(d, pieces) {
   crayon.addEventListener('click', ouvrir);
   const dd = h('dd', { class: 'modifiable' },
     h('span', { class: 'valeur' }, d.confirmation
-      ? [badge('pas encore reçue', 'info'), ' ', h('span', { class: 'muted small' }, 'Seule la confirmation de commande est arrivée. Touchez le crayon pour ajouter la facture, ou transférez-la à factures@mapapote.fr.')]
+      ? [badge('pas encore reçue', 'info'), ' ', h('span', { class: 'small' }, 'Touchez le crayon pour ajouter la facture, ou transférez-la à factures@mapapote.fr.')]
       : pieces.length ? [badge('reçue', 'ok'), ...(d.source ? [' ', boutonPasLaFacture(d)] : [])]
         : h('span', { class: 'muted' }, 'aucun justificatif : touchez le crayon pour en ajouter un')),
     crayon);
@@ -3977,7 +3975,7 @@ async function modifierDepense(d, champs) {
     for (const m of (r && r.moisClos) || []) {
       const [a, n] = m.split('-').map(Number);
       const nom = new Date(a, n - 1, 15).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-      if (await demander(`${nom[0].toUpperCase()}${nom.slice(1)} est déjà clôturé : le livre des achats envoyé ne contient pas cette correction. Refaire la clôture de ${nom} (nouveaux fichiers envoyés par e-mail) ?`, { oui: 'Refaire la clôture', non: 'Plus tard' })) {
+      if (await demander(`Refaire la clôture de ${nom} ?\n\n${nom[0].toUpperCase()}${nom.slice(1)} est déjà clôturé : le livre des achats envoyé ne contient pas cette correction. De nouveaux fichiers partent par e-mail.`, { oui: 'Refaire la clôture', non: 'Plus tard' })) {
         await patienter('Clôture en cours…', () => appeler('gestionCloturer', { mois: m }));
         annoncer(`Clôture de ${nom} refaite`);
       }
@@ -4000,7 +3998,7 @@ async function arreterDepense(d) {
 }
 
 async function supprimerDepense(d) {
-  if (!await demander(`Supprimer la dépense « ${d.libelle} » (${euros(d.montant)}) et ses justificatifs ?`, { oui: 'Supprimer', danger: true })) return;
+  if (!await demander(`Supprimer cette dépense ?\n\n« ${d.libelle} », ${euros(d.montant)}. Ses justificatifs sont supprimés aussi.`, { oui: 'Supprimer', danger: true })) return;
   try {
     await patienter('Suppression de la dépense…', () => appeler('gestionDepense', { action: 'supprimer', id: d.id }));
     signalerChangement();
@@ -4692,7 +4690,7 @@ function afficherTva(t) {
     h('p', { class: 'small' }, `${euros(t.ca)} encaissés depuis le 1er janvier, soit ${pct} % du seuil de ${euros(t.seuil)}. `,
       `À ce rythme : environ ${euros(t.projection)} fin décembre.`),
     ...(t.alerte ? [h('p', { class: 'small error' }, t.alerte)] : []),
-    h('p', { class: 'muted small' }, 'Tant que vous restez sous le seuil, vos factures sont sans TVA (art. 293 B du CGI). Seuil réglable dans Réglages, Calculs.'),
+    h('p', { class: 'small' }, 'Tant que vous restez sous le seuil, vos factures sont sans TVA (art. 293 B du CGI). Seuil réglable dans Réglages, Calculs.'),
   );
 }
 
@@ -4750,9 +4748,9 @@ function afficherRentabilite() {
         a.parEnvoi === 'option' ? null : a.retour ? 'revient au retour' : 'consommé',
       ].filter(Boolean).join(', '))),
       ligne('Envoi', r.fraisEnvoi), ligne('Retour', r.fraisRetour), ligne('Mise en service (en moins)', r.miseEnService)),
-    h('p', { class: 'muted small' }, accessoires.length
-      ? 'Modifier le contenu : Matériel, Accessoires. Chaque envoi sort ces articles du stock et prévient quand il en manque.'
-      : 'Aucun article de colis : ajoutez-les dans Matériel, Accessoires (carton, housse, chargeur, câble, papier, fiche…), « Part avec : Chaque envoi ».'),
+    h('p', { class: 'small' }, accessoires.length
+      ? 'Modifier le contenu : Matériel, Accessoires.'
+      : 'Aucun article de colis. Ajoutez-les dans Matériel, Accessoires, avec « Part avec : Chaque envoi ».'),
   );
   afficherReglagesCalculs();
 }
@@ -4824,7 +4822,7 @@ $('btn-recap').addEventListener('click', async () => {
   b.disabled = true;
   try {
     const r = await appeler('gestionRecapMaintenant');
-    prevenir(`Récap envoyé à contact@mapapote.fr (${pluriel(r.aFaire, 'point')} à faire).`);
+    prevenir(`Récap envoyé à contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` ${pluriel(r.aFaire, 'point')} à faire.` : ''}`);
   } catch (e) {
     prevenir(messageErreur(e));
   } finally {
@@ -4842,7 +4840,8 @@ function afficherCourrier() {
   }
   const quand = new Date(c.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   $('courrier').replaceChildren(
-    `Dernier relevé le ${quand} : ${c.rangees.length ? `${pluriel(c.rangees.length, 'facture')} rangée${c.rangees.length > 1 ? 's' : ''} (${c.rangees.join(' ; ')})` : 'aucune nouvelle facture'}`,
+    h('strong', {}, `Dernier relevé le ${quand}.`), h('br'),
+    `${c.rangees.length ? `${pluriel(c.rangees.length, 'facture')} rangée${c.rangees.length > 1 ? 's' : ''} (${c.rangees.join(' ; ')})` : 'Aucune nouvelle facture'}`,
     c.recus != null ? ` (boîte ${c.boite || ''} : ${pluriel(c.recus, 'e-mail')} reçu${c.recus > 1 ? 's' : ''} ces 4 jours, dont ${c.pourFactures || 0} adressé${c.pourFactures > 1 ? 's' : ''} à factures@).` : '.',
     ...c.ignorees.map((x) => h('span', {}, h('br'), `Ignoré : ${x}`)),
     ...c.erreurs.map((x) => h('span', { class: 'error' }, h('br'), x)),
@@ -5123,11 +5122,11 @@ async function remplirClient(email) {
         ligne('Téléphone', c.telephone ? h('a', { href: `tel:${c.telephone.replace(/\s/g, '')}` }, c.telephone) : null),
         ligne('Formule', c.formule ? (c.formule === 'sim' ? 'Tout compris (carte SIM)' : 'Wi-Fi (ancienne formule)') : null),
         ligne('Client depuis', jour(c.depuis)),
-        // Interrupteur : il ne bascule qu'après la confirmation (changerAccord relit la liste).
-        ligne('E-mails d\'information', h('label', { class: 'interrupteur' },
-          h('input', { type: 'checkbox', class: 'toggle', checked: accepte, 'aria-label': 'Reçoit les e-mails d\'information',
-            onchange: (e) => { e.target.checked = accepte; changerAccord(c); } }),
-          h('span', {}, accepte ? 'Oui, il ou elle a donné son accord' : c.desinscrit ? 'Non, désinscrit' : 'Non'))))),
+        // Fenêtres claires (29/11) : l'état en clair et un lien qui dit ce qu'il fait (il demande confirmation), à la
+        // place d'un interrupteur qui ne basculait qu'après une fenêtre.
+        ligne('E-mails d\'information', h('span', { class: 'accord-emails' },
+          h('span', {}, accepte ? 'Oui, accord donné' : c.desinscrit ? 'Non, désinscrit' : 'Non'),
+          h('button', { type: 'button', class: 'action-directe', onclick: () => changerAccord(c) }, accepte ? 'Retirer l\'accord' : 'Noter son accord'))))),
     h('div', { class: 'card' }, h('h2', {}, 'Commandes'),
       commandes.length ? h('ul', { class: 'liste-liens' }, commandes.map((x) => {
         const [texte, classe] = ETATS_COMMANDE[etatCommande(x)];
@@ -5181,8 +5180,8 @@ async function remplirClient(email) {
 async function changerAccord(c) {
   const accepte = c.consentement && !c.desinscrit;
   const question = accepte
-    ? `Retirer l'accord de ${c.nom || c.email} ? Il ou elle ne recevra plus les e-mails d'information.`
-    : `${c.nom || c.email} a accepté de recevoir les e-mails d'information de Papote (de vive voix ou par écrit) ?${c.desinscrit ? ' Attention : cette personne s\'était désinscrite.' : ''}`;
+    ? `Retirer son accord ?\n\n${c.nom || c.email} ne recevra plus les e-mails d'information.`
+    : `Noter son accord ?\n\n${c.nom || c.email} a accepté de recevoir les e-mails d'information de Papote, de vive voix ou par écrit.${c.desinscrit ? '\n\nAttention : cette personne s\'était désinscrite.' : ''}`;
   if (!await demander(question, { oui: accepte ? 'Retirer l\'accord' : 'Oui, il ou elle a accepté' })) return;
   try {
     await appeler('gestionConsentement', { email: c.email, consentement: !accepte });
@@ -5278,7 +5277,7 @@ function etapesReceptionTablette() {
         const abimee = h('button', { type: 'button', class: 'link small danger' }, 'La tablette est abîmée');
         choix.addEventListener('change', () => { e.id = choix.value || null; maj(); });
         abimee.addEventListener('click', async () => {
-          if (!e.id) { prevenir('Enregistrez d\'abord sa facture (Ajouter un achat), puis notez-la « À réparer ».'); return; }
+          if (!e.id) { prevenir('Enregistrez d\'abord sa facture. Ajoutez l\'achat, puis notez la tablette « À réparer ».'); return; }
           if (!await demander('Noter cette tablette « À réparer » ? Contactez ensuite le vendeur pour l\'échanger.', { oui: 'À réparer' })) return;
           await appeler('gestionStock', { action: 'modifier', id: e.id, champs: { etat: 'a-reparer' } });
           signalerChangement();
@@ -5607,7 +5606,7 @@ document.addEventListener('click', (e) => {
 // L'aide lit le guide et l'état des tablettes et répond par des étapes ; elle ne fait rien elle-même. Les liens de sa
 // réponse ne s'ouvrent que s'ils mènent à un écran de l'admin (le serveur filtre déjà, la page revérifie).
 // Sans elle (hors ligne, panne, plus de questions aujourd'hui) : une phrase calme, les 6 cas du guide restent là.
-const AIDE_IA_CALME = 'L’aide ne répond pas pour le moment. Les 6 cas ci-dessous donnent les étapes et les bons écrans.';
+const AIDE_IA_CALME = 'L’aide ne répond pas pour le moment. Les 6 cas ci-dessous donnent les étapes.';
 const AIDE_IA_HORS_LIGNE = 'Pas d’internet pour le moment : l’aide ne peut pas répondre. Les 6 cas ci-dessous marchent sans elle.';
 const AIDE_IA_EXTERIEURS = ['https://dashboard.stripe.com', 'https://status.firebase.google.com'];
 const lienAidePermis = (href) => AIDE_IA_EXTERIEURS.includes(href)

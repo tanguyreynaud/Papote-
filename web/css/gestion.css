@@ -365,6 +365,11 @@ details summary { cursor: pointer; margin-top: 12px; }
 .dialogue-papote { border: 0; border-radius: 20px; padding: 24px; max-width: 440px; width: calc(100% - 32px); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(30, 27, 75, .25); }
 .dialogue-papote::backdrop { background: rgba(30, 27, 75, .35); }
 .dialogue-papote p { margin: 0 0 18px; font-size: 16px; line-height: 1.45; white-space: pre-line; }
+/* Fenêtres claires (29/11) : un titre en gras, puis le reste en noir, en écriture normale. */
+.dialogue-papote p.dialogue-titre { margin: 0 0 8px; font: 700 18px/1.3 var(--display, inherit); color: var(--text); text-wrap: balance; }
+.dialogue-papote p.dialogue-titre:has(+ .actions), .dialogue-papote p.dialogue-titre:has(+ input) { margin-bottom: 18px; }
+.dialogue-papote p.dialogue-texte { margin: 0 0 10px; font-size: 15px; color: var(--text); }
+.dialogue-papote p.dialogue-texte:has(+ .actions), .dialogue-papote p.dialogue-texte:has(+ input) { margin-bottom: 18px; }
 .dialogue-papote input { width: 100%; box-sizing: border-box; margin: 0 0 18px; }
 .dialogue-papote .actions { justify-content: flex-end; }
 .dialogue-papote button.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
@@ -718,7 +723,7 @@ button.secondary.charge::after, button.link.charge::after { border-color: rgba(7
 .aide-ia-reponse { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .aide-ia-reponse > p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .aide-ia-reponse .aide-etapes { padding: 0; }
-.aide-ia-reponse .aide-ia-calme { color: var(--muted); }
+.aide-ia-reponse .aide-ia-calme { color: var(--text); }
 .aide-ia-reponse .aide-ia-pied { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .aide-cas summary::after { transition: none; } }
 @media (max-width: 560px) {

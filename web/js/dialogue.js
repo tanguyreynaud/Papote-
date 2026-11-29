@@ -1,13 +1,35 @@
 // Questions et messages dans la page, à la place des fenêtres du navigateur (confirm, alert, prompt).
 // Une seule boîte à la fois ; Échap ou « Annuler » répond non.
 
+// Titre d'une fenêtre : la première phrase du premier alinéa (jusqu'à « ? », « ! », « . » ou « … » suivi d'un espace).
+// Une première phrase longue qui annonce sa suite par « : » est coupée là. Rend [titre, alinéa, alinéa…].
+export function decouper(texte) {
+  const alineas = String(texte == null ? '' : texte).split(/\n\s*\n/).map((a) => a.trim()).filter(Boolean);
+  if (!alineas.length) return [''];
+  const m = alineas[0].match(/^(.{3,}?[?!.…])\s+(\S[\s\S]*)$/);
+  const [titre, reste] = m ? [m[1], m[2]] : [alineas[0], ''];
+  const c = titre.length > 70 && titre.match(/^(.{3,70}?\S) : (\S[\s\S]*)$/);
+  if (c) return [`${c[1]} :`, [c[2], reste].filter(Boolean).join(' '), ...alineas.slice(1)];
+  return [titre, ...(reste ? [reste] : []), ...alineas.slice(1)];
+}
+
 function boite({ texte, oui, non, danger, saisie }) {
   return new Promise((resoudre) => {
     const d = document.createElement('dialog');
     d.className = 'dialogue-papote';
-    const p = document.createElement('p');
-    p.textContent = texte;
-    d.append(p);
+    // Passe « fenêtres claires » (29/11) : la première phrase est le titre, en gras ; la suite en écriture normale,
+    // en noir, un paragraphe par alinéa. Le texte lu reste le même, mot pour mot.
+    const [titre, ...suite] = decouper(texte);
+    const t = document.createElement('p');
+    t.className = 'dialogue-titre';
+    t.textContent = titre;
+    d.append(t);
+    for (const alinea of suite) {
+      const p = document.createElement('p');
+      p.className = 'dialogue-texte';
+      p.textContent = alinea;
+      d.append(p);
+    }
     let champ = null;
     if (saisie != null) {
       champ = document.createElement('input');
@@ -135,6 +157,24 @@ window.addEventListener('resize', fermerMenu);
 export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
   const boite = document.createElement('div');
   boite.className = 'menu-points';
+  // Une seule action : pas de menu à ouvrir, l'action est écrite en clair (Tanguy 27/11).
+  const seules = actions.filter((a) => a && !a.section);
+  if (seules.length === 1 && !options.texte) {
+    const a = seules[0];
+    const direct = document.createElement('button');
+    direct.type = 'button';
+    direct.className = `action-directe${a.danger ? ' danger' : ''}${a.discret ? ' discret' : ''}`;
+    direct.textContent = a.court || a.libelle;
+    if (a.court) direct.setAttribute('aria-label', a.libelle);
+    direct.title = titre;
+    if (a.id) direct.id = a.id;
+    direct.addEventListener('click', () => a.faire(direct));
+    boite.classList.add('menu-points-direct');
+    boite.addEventListener('click', (e) => e.stopPropagation());
+    boite.addEventListener('keydown', (e) => e.stopPropagation());
+    boite.append(direct);
+    return boite;
+  }
   const bouton = document.createElement('button');
   bouton.type = 'button';
   bouton.className = `menu-points-bouton${options.texte ? ' menu-points-nomme' : ''}${options.classe ? ` ${options.classe}` : ''}`;
@@ -303,6 +343,13 @@ export function menusDansLaPage(racine = document) {
   for (const zone of racine.querySelectorAll('.menu-actions:not([data-pret])')) {
     zone.dataset.pret = '1';
     const titre = zone.dataset.titre || zone.dataset.texte || 'Plus d\'actions';
+    // Une seule action et pas de bouton nommé : elle reste un bouton en clair, pas de ⋮ à ouvrir (Tanguy 27/11).
+    const seuls = [...zone.children].filter((e) => e.matches('button'));
+    if (!zone.dataset.texte && seuls.length === 1) {
+      seuls[0].classList.add('secondary', 'small-btn');
+      if (seuls[0].dataset.detail) seuls[0].title = seuls[0].dataset.detail;
+      continue;
+    }
     const boite = menuPoints([], titre, { texte: zone.dataset.texte, classe: zone.dataset.classe });
     const liste = boite.querySelector('.menu-points-liste');
     for (const enfant of [...zone.children]) {
