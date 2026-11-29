@@ -1588,7 +1588,7 @@ async function arreterAbonnement(c) {
 
 async function reprendreAbonnement(c) {
   const retour = c.restitution ? '\n\nLe retour de la tablette demandé par le client est annulé aussi (son QR code de retour, s\'il n\'est pas encore déposé).' : '';
-  if (!await demander(`Reprendre l'abonnement de ${c.nom || c.email || 'ce client'} ?\n\nL'arrêt prévu le ${jour(c.resiliationLe)} est annulé : l'abonnement continue comme avant et le client reçoit un e-mail.${retour}`, { oui: 'Reprendre l\'abonnement' })) throw 'non';
+  if (!await demander(`Reprendre l'abonnement de ${c.nom || c.email || 'ce client'} ?\n\nL'arrêt prévu le ${jour(c.resiliationLe)} est annulé : l'abonnement continue comme avant et le client reçoit un e-mail.${retour}`, { oui: 'Reprendre' })) throw 'non';
   await patienter('Reprise de l\'abonnement…', () => appeler('annulerResiliation', { fid: c.fid, commande: c.id }));
   return 'Abonnement repris : il continue comme avant.';
 }

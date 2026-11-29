@@ -1005,3 +1005,8 @@ button.action-directe.discret:hover { color: var(--text); }
 /* Champs côte à côte d'un formulaire : même hauteur, même ligne (liste, date, mois + année). */
 .admin-body .pc-contenu .grille label > .liste-papote { min-height: 48px; }
 .admin-body .grille label > .duo-papote > .liste-papote { margin: 0; min-height: 48px; }
+/* « À faire » sur téléphone : « Masquer » devient une petite croix, pour que le titre garde sa place (2 lignes au plus). */
+@media (max-width: 700px) {
+  .a-faire button.action-directe.discret { font-size: 0; width: 30px; min-width: 30px; min-height: 36px; padding: 0; }
+  .a-faire button.action-directe.discret::before { content: '✕'; font-size: 15px; line-height: 1; }
+}
