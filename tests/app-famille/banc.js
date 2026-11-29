@@ -568,8 +568,18 @@ async function verifierStorage() {
 async function versStorage(context, t) {
   const st = hote('FIREBASE_STORAGE_EMULATOR_HOST');
   const chez = (u) => (u.hostname === st.h || (u.hostname === 'localhost' && st.h === '127.0.0.1')) && Number(u.port) === st.p;
+  // route.fetch part de Node : il ne voit pas context.setOffline (CI 46257298297, photos-multiples « réseau coupé
+  // net à la 3e » : la reprise automatique du SDK passait hors ligne, l'envoi n'allait jamais en attente). On suit
+  // donc l'état hors ligne du contexte, et une requête Storage hors ligne échoue comme dans le navigateur, avant
+  // comme après son tour dans la file.
+  let horsLigne = false;
+  const setOffline = context.setOffline.bind(context);
+  context.setOffline = (v) => { horsLigne = !!v; return setOffline(v); };
+  const coupee = (route) => route.abort('internetdisconnected').catch(() => {});
   await context.route(chez, (route) => {
+    if (horsLigne) return coupee(route);
     const tour = fileStorage.then(async () => {
+      if (horsLigne) return coupee(route);
       if (storageFige) {
         t.erreurs.push(`[${t.nom}] ${storageFige}`);
         return route.abort('failed').catch(() => {});
@@ -586,6 +596,7 @@ async function versStorage(context, t) {
         }
         return route.abort('failed').catch(() => {});
       }
+      if (horsLigne) return coupee(route);
       await route.fulfill({ response: reponse }).catch(() => {});
     });
     fileStorage = tour.catch(() => {});
