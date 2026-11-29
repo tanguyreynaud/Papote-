@@ -34,6 +34,7 @@ Durée : environ 10 minutes. En CI : `.github/workflows/parcours-mamie.yml` (pus
 | `hors-ligne.test.js` | Box coupée, « OK » touché sans réseau, tablette éteinte et rallumée sans réseau, rattrapage au retour. |
 | `sos.test.js` | SOS par internet (annuler, double appui) et par la carte SIM (SMS puis appel) ; appuis répétés : pas de 2e SMS en 10 min, même tablette rallumée, l'appel repart (A47). |
 | `nuit.test.js` | Veille : une photo du soir attend le matin, un appel sonne quand même. |
+| `journee.test.js` | Répétition du 12/12 : une seule famille du matin au lendemain (3 proches, photos, vidéo, appels, SOS annulé puis vrai SOS, box coupée, chargeur débranché et alerte, limite de charge 60/70 sur deux jours, nuit, 3 envois pas vus). Une étape en échec n'arrête pas les suivantes ; captures de chaque écran dans `captures-journee/` (ou `PAPOTE_CAPTURES_JOURNEE`), `PAPOTE_ETAPES=<motif>` pour n'en jouer que quelques-unes. ~8 min. |
 
 ## Comment ça marche
 
