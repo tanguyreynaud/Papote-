@@ -443,6 +443,8 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
     t.erreurs.push(`[${nom}] fenêtre du navigateur : ${d.type()} « ${d.message()} »`);
     d.dismiss().catch(() => {});
   });
+  // Chromium : requêtes vers l'émulateur Storage une par une, avec garde-fou (versStorage).
+  if (!webkit) await versStorage(context, t);
   telephones.push(t);
   return t;
 }
@@ -461,7 +463,7 @@ async function preparerBase() {
 
 async function viderStorage() {
   const st = hote('FIREBASE_STORAGE_EMULATOR_HOST');
-  await fetch(`http://${st.h}:${st.p}/internal/reset`, { method: 'POST' }).catch(() => {});
+  await fetch(`http://${st.h}:${st.p}/internal/reset`, { method: 'POST', signal: AbortSignal.timeout(10_000) }).catch(() => {});
 }
 
 // ---------- Réglages des scénarios ----------
@@ -470,6 +472,7 @@ function brancher() {
   test.before(async () => {
     await s.demarrer();
     await demarrerServeur();
+    await verifierStorage();
     navigateur = WEBKIT
       // WebKit de Playwright : caméra et micro simulés d'office (MockCaptureDevices), autorisés sans question.
       ? await playwright.webkit.launch()
@@ -483,6 +486,7 @@ function brancher() {
     await s.arreter();
   });
   test.beforeEach(async () => {
+    if (storageFige) throw new Error(storageFige);
     await s.remettreAZero();
     await viderStorage();
     await preparerBase();
@@ -529,30 +533,68 @@ function brancher() {
 // JSON.parse échoue, le morceau est seulement écrit dans le journal (« {"result":{"permit":true},"id":61,...}
 // {"context":...,"action":"fetch_firestore_document","server_request_id":62} »), une réponse et une question du
 // moteur sont perdues, et l'émulateur Storage ne répond plus jusqu'à la fin du morceau (essai 8 sur 15 en local le
-// 29/11, puis tous les suivants ; c'est aussi ce que WebKit montrait, CI 44701139869). Pas un défaut de l'appli :
-// le vrai Storage n'a pas ce moteur. storageUnParUn fait passer les requêtes de ces téléphones vers l'émulateur
-// Storage une par une ; les clics, les écritures Firestore et les envois restent simultanés côté appli.
+// 29/11, puis tous les suivants ; c'est aussi ce que WebKit montrait, CI 44701139869 ; CI 46250421019, morceau 1
+// Chromium figé jusqu'à la coupure des 30 min). Pas un défaut de l'appli : le vrai Storage n'a pas ce moteur.
+// Les requêtes des téléphones Chromium vers l'émulateur Storage passent donc une par une (versStorage, branché dans
+// telephone) ; les clics, les écritures Firestore et les envois restent simultanés côté appli. Les adresses de
+// téléchargement (relayées par routerInternet, avec leur jeton) ne passent pas par les règles.
+// Garde-fou : une requête Storage sans réponse en STORAGE_MUET_MS fait sonder l'émulateur ; s'il ne répond plus, le
+// test échoue avec un message clair, les suivants aussi tout de suite (beforeEach), et chaque fichier suivant dès son
+// début (sonde du before), au lieu de pendre jusqu'à la coupure de la CI.
+const STORAGE_MUET_MS = 30_000;
 let fileStorage = Promise.resolve();
-async function storageUnParUn(tels) {
+let storageFige = null;
+
+/** Une requête de règles à l'émulateur Storage (lecture sans compte : refusée, mais évaluée) ; null si elle répond. */
+async function sonderStorage() {
   const st = hote('FIREBASE_STORAGE_EMULATOR_HOST');
-  const chez = (u) => (u.hostname === st.h || (u.hostname === 'localhost' && st.h === '127.0.0.1')) && Number(u.port) === st.p;
-  for (const t of tels) {
-    await t.context.route(chez, (route) => {
-      const tour = fileStorage.then(async () => {
-        try {
-          await route.fulfill({ response: await route.fetch() });
-        } catch (e) {
-          await route.abort('failed').catch(() => {});
-        }
-      });
-      fileStorage = tour;
-      return tour;
-    });
+  try {
+    await fetch(`http://${st.h}:${st.p}/v0/b/papote-famille-eu/o/${encodeURIComponent('families/sonde/media/sonde.jpg')}`,
+      { signal: AbortSignal.timeout(10_000) });
+    return null;
+  } catch (e) {
+    return `émulateur Storage figé : une lecture de règles reste sans réponse depuis 10 s (${e.name}). Défaut connu de `
+      + 'l\'émulateur (deux évaluations de règles dans le même morceau de sortie, banc.js versStorage) : la suite de ce '
+      + 'morceau ne peut plus envoyer de photo ; relancer la tâche.';
   }
 }
 
+async function verifierStorage() {
+  if (storageFige) throw new Error(storageFige);
+  storageFige = await sonderStorage();
+  if (storageFige) throw new Error(storageFige);
+}
+
+async function versStorage(context, t) {
+  const st = hote('FIREBASE_STORAGE_EMULATOR_HOST');
+  const chez = (u) => (u.hostname === st.h || (u.hostname === 'localhost' && st.h === '127.0.0.1')) && Number(u.port) === st.p;
+  await context.route(chez, (route) => {
+    const tour = fileStorage.then(async () => {
+      if (storageFige) {
+        t.erreurs.push(`[${t.nom}] ${storageFige}`);
+        return route.abort('failed').catch(() => {});
+      }
+      let reponse;
+      try {
+        reponse = await route.fetch({ timeout: STORAGE_MUET_MS });
+      } catch (e) {
+        if (/[Tt]imeout/.test(e.message)) {
+          storageFige = await sonderStorage();
+          const r = route.request();
+          t.erreurs.push(`[${t.nom}] requête Storage sans réponse en ${STORAGE_MUET_MS / 1000} s (${r.method()} `
+            + `${r.url().split('?')[0]}) : ${storageFige || 'l\'émulateur répond encore aux autres'}`);
+        }
+        return route.abort('failed').catch(() => {});
+      }
+      await route.fulfill({ response: reponse }).catch(() => {});
+    });
+    fileStorage = tour.catch(() => {});
+    return tour;
+  });
+}
+
 module.exports = {
-  s, acteurs, admin, brancher, telephone, tolerer, appels, pannes, sorties, storageUnParUn,
+  s, acteurs, admin, brancher, telephone, tolerer, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,
