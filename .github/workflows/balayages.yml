@@ -57,6 +57,11 @@ jobs:
             variantes: 'zoom 130 %,texte +30 %'
           - mode: '--gestes famille'
             variantes: 'mode sombre,noms très longs'
+          # Revue mesurée de l'admin (mesures.js, sur main) : hauteurs des boutons d'un groupe, blocs collés, pavés en
+          # gras, boutons sur deux lignes ou trop étroits, doublons, sur chaque écran en téléphone et en ordinateur.
+          # Écarts acceptés : mesures-acceptes.txt. L'app famille n'y est pas encore (28/11 : ~30 écarts en ordinateur
+          # à corriger ou accepter d'abord) ; l'ajouter ici (« --mesures famille ») dès qu'elle passe.
+          - mode: '--mesures admin'
           - mode: '--accessibilite famille admin'
           # Identifiants : l'admin et l'app famille dans deux tâches parallèles (~10 et ~14 min) au lieu d'une de 23 min
           # (19/11) ; chacune passe une fois, comme avant (« --identifiants admin famille » = admin puis famille).
@@ -65,6 +70,9 @@ jobs:
           - mode: '--appui famille admin'
           - mode: '--double famille admin'
           - mode: '--identifiants admin'
+          # Jeton de l'app Android (?natif=) et notifications Android coupées (natif.test.js, sur main) sur l'app de cette
+          # branche : avant le 28/11 il ne tournait qu'à la main, contre le web/ de main (ancien, 4 échecs trompeurs).
+          - test: natif.test.js
           # App et admin dans WebKit (moteur de Safari) en iPhone SE et iPhone 15 : simulé, pas un vrai iPhone.
           - mode: '--iphone famille admin'
           - mode: 'famille admin'
@@ -111,9 +119,13 @@ jobs:
             console.log(`${toutes.length} variantes, chacune dans une des ${taches.length} tâches de gestes.`);
           '
       - name: Balayage ${{ matrix.mode }} ${{ matrix.variantes }}
+        if: matrix.mode
         env:
           GESTES_VARIANTES: ${{ matrix.variantes }}
         run: node galerie.js ${{ matrix.mode }} --famille=ici --admin=ici
+      - name: Test ${{ matrix.test }}
+        if: matrix.test
+        run: node --test ${{ matrix.test }}
       - name: Rapports
         if: always()
         uses: actions/upload-artifact@v4
