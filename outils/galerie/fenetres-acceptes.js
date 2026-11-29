@@ -10,6 +10,7 @@ module.exports = [
   { partie: 'famille', type: 'mur-gris', contient: 'Affichage d\'une photo', raison: 'libellé + liste + une note de 2 lignes, pas un mur' },
   // Admin
   { partie: 'admin', type: 'case-directe', contient: 'TVA (', raison: 'change seulement la vue (avec ou sans TVA), n\'enregistre rien' },
+  { partie: 'admin', type: 'case-directe', scene: 'Clients', raison: 'accord e-mails : interrupteur voulu par Tanguy (29/11), il ne bascule qu\'après la fenêtre de confirmation' },
   { partie: 'admin', type: 'montants', scene: 'Bilan', raison: 'tuiles de chiffres, pas une colonne de montants' },
   { partie: 'admin', type: 'mur-gris', contient: 'Installée par QR', raison: 'données de la tablette, pas une explication' },
   { partie: 'admin', type: 'mur-gris', contient: ' · ', scene: 'Validation', raison: 'données d\'une ligne de coût (quand, sur quoi)' },
