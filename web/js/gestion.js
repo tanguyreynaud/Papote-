@@ -5149,9 +5149,11 @@ async function remplirClient(email) {
         ligne('Client depuis', jour(c.depuis)),
         // Fenêtres claires (29/11) : l'état en clair et un lien qui dit ce qu'il fait (il demande confirmation), à la
         // place d'un interrupteur qui ne basculait qu'après une fenêtre.
-        ligne('E-mails d\'information', h('span', { class: 'accord-emails' },
-          h('span', {}, accepte ? 'Oui, accord donné' : c.desinscrit ? 'Non, désinscrit' : 'Non'),
-          h('button', { type: 'button', class: 'action-directe', onclick: () => changerAccord(c) }, accepte ? 'Retirer l\'accord' : 'Noter son accord'))))),
+        // Interrupteur : il ne bascule qu'après la confirmation (changerAccord relit la liste).
+        ligne('E-mails d\'information', h('label', { class: 'interrupteur' },
+          h('input', { type: 'checkbox', class: 'toggle', checked: accepte, 'aria-label': 'Reçoit les e-mails d\'information',
+            onchange: (e) => { e.target.checked = accepte; changerAccord(c); } }),
+          h('span', {}, accepte ? 'Oui, il ou elle a donné son accord' : c.desinscrit ? 'Non, désinscrit' : 'Non'))))),
     h('div', { class: 'card' }, h('h2', {}, 'Commandes'),
       commandes.length ? h('ul', { class: 'liste-liens' }, commandes.map((x) => {
         const [texte, classe] = ETATS_COMMANDE[etatCommande(x)];
