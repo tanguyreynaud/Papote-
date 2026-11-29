@@ -46,6 +46,9 @@ test('Trois proches envoient une photo puis un message au même instant : tout a
       await t.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
     }
   } else {
+    // Requêtes vers l'émulateur Storage une par une : trois évaluations de règles au même instant peuvent le bloquer
+    // pour le reste du morceau (banc.js storageUnParUn, défaut de l'émulateur, pas de l'appli).
+    await banc.storageUnParUn(tels);
     await Promise.all(tels.map((t) => t.page.click('#btn-send')));
   }
   // Ce qui compte : les trois photos arrivent, chez tout le monde. Pas le petit mot « Envoyé » : trois iPhone
@@ -55,9 +58,18 @@ test('Trois proches envoient une photo puis un message au même instant : tout a
   // La première photo de Julie (installation) plus les trois.
   await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).filter((p) => p.type === 'photo').length === 4, '4 photos', 90_000);
   for (const t of tels) await t.page.waitForFunction(() => document.querySelectorAll('#photos li.shot').length === 4, null, { timeout: 30_000 });
+  // Le mot vient après l'accusé du serveur (famille.js, form-post : await serveurMuet(envoi), puis toast), alors que
+  // la photo est déjà dans la base (lue par le banc) et dans la liste de chaque téléphone : chez l'envoyeur, la liste
+  // montre sa photo dès l'écriture locale (onSnapshot, watchType). Sur une CI chargée, l'accusé arrivait parfois
+  // quelques centaines de ms après (CI 46203349147 : « Marc : un mot après l'envoi ([]) » 0,3 s après sa photo en
+  // base). On attend donc le mot, au plus 15 s de « serveur muet » plus de la marge, au lieu de le lire tout de suite.
   for (const t of tels) {
+    const vu = await t.page.waitForFunction(
+      () => (window.__toastsVus || []).some((v) => /^Envoyé|^Photo envoyée|serveur ne répond pas/.test(v.texte)),
+      null, { timeout: 25_000 },
+    ).then(() => true, () => false);
     const vus = await t.page.evaluate(() => (window.__toastsVus || []).map((v) => v.texte));
-    assert.ok(vus.some((v) => /^Envoyé|^Photo envoyée|serveur ne répond pas/.test(v)), `${t.nom} : un mot après l'envoi (${JSON.stringify(vus)})`);
+    assert.ok(vu, `${t.nom} : un mot après l'envoi (${JSON.stringify(vus)})`);
   }
   for (const t of tels) await t.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   for (const t of tels) { await g.retourAccueil(t); await g.ouvrirTuile(t, 'messages'); }

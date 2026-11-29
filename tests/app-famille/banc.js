@@ -523,8 +523,36 @@ function brancher() {
   });
 }
 
+// Émulateur Storage (firebase-tools 14.27, lib/emulator/storage/rules/runtime.js, stdout.on("data")) : il lit la
+// sortie du moteur de règles morceau par morceau, comme si chaque morceau était un seul message JSON. Deux évaluations
+// au même instant (nos règles lisent la base : firestore.get des membres) peuvent sortir dans le même morceau :
+// JSON.parse échoue, le morceau est seulement écrit dans le journal (« {"result":{"permit":true},"id":61,...}
+// {"context":...,"action":"fetch_firestore_document","server_request_id":62} »), une réponse et une question du
+// moteur sont perdues, et l'émulateur Storage ne répond plus jusqu'à la fin du morceau (essai 8 sur 15 en local le
+// 29/11, puis tous les suivants ; c'est aussi ce que WebKit montrait, CI 44701139869). Pas un défaut de l'appli :
+// le vrai Storage n'a pas ce moteur. storageUnParUn fait passer les requêtes de ces téléphones vers l'émulateur
+// Storage une par une ; les clics, les écritures Firestore et les envois restent simultanés côté appli.
+let fileStorage = Promise.resolve();
+async function storageUnParUn(tels) {
+  const st = hote('FIREBASE_STORAGE_EMULATOR_HOST');
+  const chez = (u) => (u.hostname === st.h || (u.hostname === 'localhost' && st.h === '127.0.0.1')) && Number(u.port) === st.p;
+  for (const t of tels) {
+    await t.context.route(chez, (route) => {
+      const tour = fileStorage.then(async () => {
+        try {
+          await route.fulfill({ response: await route.fetch() });
+        } catch (e) {
+          await route.abort('failed').catch(() => {});
+        }
+      });
+      fileStorage = tour;
+      return tour;
+    });
+  }
+}
+
 module.exports = {
-  s, acteurs, admin, brancher, telephone, tolerer, appels, pannes, sorties,
+  s, acteurs, admin, brancher, telephone, tolerer, appels, pannes, sorties, storageUnParUn,
   get origine() { return origine; },
   get port() { return port; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,
