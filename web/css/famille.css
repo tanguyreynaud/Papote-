@@ -2425,7 +2425,8 @@ input.liste-native { position: absolute; width: 1px !important; min-width: 0 !im
 /* ---------- Gros caractères du téléphone (revue mesurée du 28/11) ----------
    Android peut grossir l'appli (réglage « Taille de la police »). Ce qui se bloque est bloqué ici (text-size-adjust) ;
    le zoom de toute la page ne se refuse pas : l'écran devient alors plus étroit que le plus petit téléphone (moins de
-   300 px), et index.html pose .gros-texte sur <html>. Toutes les règles ci-dessous ne jouent que là : rien ne change
+   300 px). Toutes les règles « @media (max-width: 300px) » ci-dessous ne jouent que là (« :root » leur garde le poids
+   d'une classe ; pas de classe posée par un script : sous Safari elle arrivait une image trop tard) : rien ne change
    à la taille normale (contrôlé au pixel, écran par écran, en 320, 360 et 390 px). */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Accueil : dès qu'un mot ne tient plus à côté de son icône (famille.js le mesure et pose .serre), deux colonnes
@@ -2434,70 +2435,73 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .tiles.serre .tile { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; overflow-wrap: anywhere; }
 .tiles.serre .tile-icon { width: 34px; height: 34px; padding: 7px; border-radius: 11px; }
 /* Barre du bas et choix en haut des Réglages : parts égales, le mot ne pousse plus rien hors de l'écran. */
-.gros-texte .nav-item { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 300px) { :root .nav-item { min-width: 0; overflow-wrap: anywhere; } }
 /* « La tablette / La famille / Mon profil » : côte à côte tant qu'ils tiennent, sinon l'un sous l'autre (ils se chevauchaient). */
-.gros-texte .segmented { flex-wrap: wrap; }
-.gros-texte .seg { flex: 1 1 auto; }
+@media (max-width: 300px) { :root .segmented { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .seg { flex: 1 1 auto; } }
 /* Fenêtres : deux boutons côte à côte tant qu'ils tiennent, l'un sous l'autre sinon (jamais hors de la fenêtre). */
-.gros-texte .dialog-buttons:not(.stack) { display: flex; flex-wrap: wrap; }
-.gros-texte .dialog-buttons:not(.stack) > button { flex: 1 1 0; min-width: min(100%, min-content); }
-.gros-texte .dialog { max-width: calc(100vw - 24px); overflow-wrap: break-word; }
-.gros-texte .dialog-buttons button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 300px) { :root .dialog-buttons:not(.stack) { display: flex; flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .dialog-buttons:not(.stack) > button { flex: 1 1 0; min-width: min(100%, min-content); } }
+@media (max-width: 300px) { :root .dialog { max-width: calc(100vw - 24px); overflow-wrap: break-word; } }
+@media (max-width: 300px) { :root .dialog-buttons button { white-space: normal; overflow-wrap: anywhere; } }
 /* Écran d'appel : le prénom et la ligne d'état passent à la ligne ; « Refuser / Répondre », « Vidéo / Raccrocher »
    passent l'un sous l'autre plutôt que de sortir de l'écran. */
-.gros-texte :is(.incoming-name, .call-name, .call-status, .incoming-sub) { max-width: 100%; overflow-wrap: anywhere; }
-.gros-texte .call-actions { flex-wrap: wrap; max-width: 100%; }
-.gros-texte :is(.call.sonne .call-hangup, .call.audio .call-hangup, .call.audio .call-video, .round-btn) { flex: 1 1 0; min-width: min(100%, min-content); }
+@media (max-width: 300px) { :root :is(.incoming-name, .call-name, .call-status, .incoming-sub) { max-width: 100%; overflow-wrap: anywhere; } }
+@media (max-width: 300px) { :root .call-actions { flex-wrap: wrap; max-width: 100%; } }
+@media (max-width: 300px) { :root :is(.call.sonne .call-hangup, .call.audio .call-hangup, .call.audio .call-video, .round-btn) { flex: 1 1 0; min-width: min(100%, min-content); } }
 /* Photos : la date ne se coupe plus (« 24 oct. à 10 h… ») ; « Vu ✓ » passe dessous s'il n'a plus la place. */
-.gros-texte .shot-meta { flex-wrap: wrap; }
-.gros-texte .shot-meta .shot-info { flex: 1 1 7.5em; }
+@media (max-width: 300px) { :root .shot-meta { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .shot-meta .shot-info { flex: 1 1 7.5em; } }
 /* Inviter : le code et « Partager le lien » passent sous le QR code plutôt que de sortir de l'écran. */
-.gros-texte .invite-code { display: flex; flex-wrap: wrap; }
-.gros-texte .invite-code .qr { flex: none; }
-.gros-texte .invite-code-cote { flex: 1 1 0; min-width: min(100%, min-content); }
+@media (max-width: 300px) { :root .invite-code { display: flex; flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .invite-code .qr { flex: none; } }
+@media (max-width: 300px) { :root .invite-code-cote { flex: 1 1 0; min-width: min(100%, min-content); } }
 /* Factures : le montant et « Télécharger » passent sous la date s'ils n'ont plus la place. */
-.gros-texte .factures li { flex-wrap: wrap; }
-.gros-texte .facture-quand { flex: 1 1 100%; }
+@media (max-width: 300px) { :root .factures li { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .facture-quand { flex: 1 1 100%; } }
 /* Jour, mois, année (« Vos informations », anniversaire de l'agenda) : une liste par ligne, l'année ne sort plus de l'écran. */
-.gros-texte :is(.moi-date, .bday-date) { grid-template-columns: minmax(0, 1fr); }
-.gros-texte .facture-montant { white-space: nowrap; }
+@media (max-width: 300px) { :root :is(.moi-date, .bday-date) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 300px) { :root .facture-montant { white-space: nowrap; } }
 /* Appel de Mamie, téléphone en mode sombre : l'écran reste crème, « Répondre » garde donc son vert foncé
    (avec le vert clair du mode sombre, le mot blanc ne se lisait plus : contraste 1,7). */
 .round-btn.answer { background: #15803d; }
 
 /* --- Deuxième passe (28/11 soir) --- */
 /* Accueil : la cloche et « Inviter » passent au-dessus de « Papote » (le mot était coupé, la pastille posée dessus). */
-.gros-texte .home-head { padding-top: 52px; }
-.gros-texte .home-head .brand { margin-top: 0; }
+@media (max-width: 300px) { :root .home-head { padding-top: 52px; } }
+@media (max-width: 300px) { :root .home-head .brand { margin-top: 0; } }
 /* En-tête de page : le titre ne se casse plus lettre par lettre (« Ré / gl / ag / es ») ; « Besoin d'aide ? » passe dessous. */
-.gros-texte .page-head { flex-wrap: wrap; }
-.gros-texte .page-head h1 { flex: 1 1 auto; min-width: auto; overflow-wrap: break-word; }
+@media (max-width: 300px) { :root .page-head { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .page-head h1 { flex: 1 1 auto; min-width: auto; overflow-wrap: break-word; } }
 /* Réglages et demandes d'arrivée : « Annuler / Enregistrer », « Refuser / Accepter » l'un sous l'autre s'ils ne tiennent plus. */
-.gros-texte :is(.setting-actions, .join-actions) { display: flex; flex-wrap: wrap; }
-.gros-texte :is(.setting-actions, .join-actions) > button { flex: 1 1 0; }
-.gros-texte .join-head { flex-wrap: wrap; }
-.gros-texte .join-text { flex: 1 1 7em; }
+@media (max-width: 300px) { :root :is(.setting-actions, .join-actions) { display: flex; flex-wrap: wrap; } }
+@media (max-width: 300px) { :root :is(.setting-actions, .join-actions) > button { flex: 1 1 0; } }
+@media (max-width: 300px) { :root .join-head { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .join-text { flex: 1 1 7em; } }
 /* Ordre d'appel du SOS : le prénom en entier (« J… »), les flèches passent dessous à droite. */
-.gros-texte .sos-ordre-ligne { flex-wrap: wrap; }
-.gros-texte .sos-ordre-nom { flex: 1 1 4.5em; }
-.gros-texte .sos-ordre-fleches { margin-left: auto; }
-.gros-texte :is(.sos-ordre-prenom, .sos-ordre-role) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 300px) { :root .sos-ordre-ligne { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .sos-ordre-nom { flex: 1 1 4.5em; } }
+@media (max-width: 300px) { :root .sos-ordre-fleches { margin-left: auto; } }
+@media (max-width: 300px) { :root :is(.sos-ordre-prenom, .sos-ordre-role) { white-space: normal; overflow-wrap: anywhere; } }
 /* Listes Papote : le choix affiché passe à la ligne au lieu d'être coupé (« Certains jours de la s… »). */
-.gros-texte .liste-papote-texte { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 300px) { :root .liste-papote-texte { white-space: normal; overflow-wrap: anywhere; } }
 /* Heures de la nuit : « De » puis « à » l'un sous l'autre s'ils ne tiennent plus côte à côte. */
-.gros-texte .sleep-hours { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5em), 1fr)); }
+@media (max-width: 300px) { :root .sleep-hours { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5em), 1fr)); } }
 /* Inviter : le champ de l'adresse garde sa place, « Inviter » passe dessous ; une invitation = adresse, état, « Annuler » sur trois lignes. */
-.gros-texte .inline-field { flex-wrap: wrap; }
-.gros-texte .inline-field input { flex: 1 1 11em; }
-.gros-texte .inline-field button { flex: 1 1 auto; }
-.gros-texte .invitations li.invitation { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "rond email" "rond etat" "rond actions"; }
-.gros-texte .invitation-email { white-space: normal; overflow-wrap: anywhere; }
-.gros-texte .invitation-actions { justify-self: start; margin-top: 6px; }
+@media (max-width: 300px) { :root .inline-field { flex-wrap: wrap; } }
+@media (max-width: 300px) { :root .inline-field input { flex: 1 1 11em; } }
+@media (max-width: 300px) { :root .inline-field button { flex: 1 1 auto; } }
+@media (max-width: 300px) { :root .invitations li.invitation { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "rond email" "rond etat" "rond actions"; } }
+@media (max-width: 300px) { :root .invitation-email { white-space: normal; overflow-wrap: anywhere; } }
+@media (max-width: 300px) { :root .invitation-actions { justify-self: start; margin-top: 6px; } }
 /* Appel sans image : photo plus petite pour laisser la place au texte, et l'écran défile s'il le faut. */
-.gros-texte :is(.incoming, .call.sonne, .call.audio) { --photo: min(42vw, calc(var(--H) * .22), 300px); overflow-y: auto; }
+@media (max-width: 300px) { :root :is(.incoming, .call.sonne, .call.audio) { --photo: min(42vw, calc(var(--H) * .22), 300px); overflow-y: auto; } }
 /* Photo en grand : « Envoyer une photo » et « Télécharger » l'un sous l'autre. */
-.gros-texte .viewer-actions .viewer-btn { flex: 1 1 100%; }
+@media (max-width: 300px) { :root .viewer-actions .viewer-btn { flex: 1 1 100%; } }
 /* L'arrivée animée d'une invitation plafonne la ligne à 90 px : en gros caractères, « Annuler » était coupé. */
-.gros-texte .invitations li.invitation-arrive { animation: none; }
+@media (max-width: 300px) { :root .invitations li.invitation-arrive { animation: none; } }
 /* Messages : « Écrire à Mamie Jeanne » tient sur deux lignes dans le champ vide au lieu d'être coupé. */
-.gros-texte #message-text:placeholder-shown { min-height: 4.4em; }
+@media (max-width: 300px) { :root #message-text:placeholder-shown { min-height: 4.4em; } }
+/* Les boutons gardés sur une ligne pour les petits écrans (320 px) repassent à la ligne ici : sur une ligne,
+   « Changer de moyen de paiement » rendait la page plus large que l'écran (270 px pour 240). */
+@media (max-width: 300px) { :root :is(#btn-google, #btn-share, #btn-portail-page, #support-assistant, .dialog-buttons .photo-case) { white-space: normal; } }
