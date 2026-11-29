@@ -432,7 +432,9 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   });
   const code = String(fam.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const lien = `${APPLI_FAMILLE}?code=${code.length === 8 ? regles.afficherCode(code) : code}`
-    + (fam.name ? `&pour=${encodeURIComponent(fam.name)}` : '');
+    + (fam.name ? `&pour=${encodeURIComponent(fam.name)}` : '')
+    // L'adresse invitée voyage dans le lien : l'appli la remplit toute seule à la connexion (Tanguy, 29/11).
+    + `&email=${encodeURIComponent(email)}`;
   await envoyerMail(email, mail.invitation({
     prenom: (membre.exists && membre.get('name')) || null, tablette: fam.name, lien, email,
   }));
