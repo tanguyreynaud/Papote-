@@ -16,7 +16,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const CHAT = 'claude-sonnet-5-5'; // functions/support.js MODELE
 const JUGE = 'claude-opus-5-5';
 const PRIX = { [CHAT]: [2, 10, 2.5, 0.1], [JUGE]: [4, 20, 5, 0.2] };
-const DOSSIER = path.join(__dirname, 'resultats', 'chat-30-11');
+const DOSSIER = path.join(__dirname, 'resultats', process.env.CHAT_DOSSIER || 'chat-30-11');
 const COUTS = path.join(__dirname, 'resultats', 'couts-chat.json');
 fs.mkdirSync(DOSSIER, { recursive: true });
 let total = 0; try { total = JSON.parse(fs.readFileSync(COUTS, 'utf8')).total; } catch { /* premier passage */ }
@@ -37,7 +37,7 @@ function texteSite() {
 const CONNAISSANCES = fs.readFileSync(path.join(RACINE, 'functions', 'support-connaissances.md'), 'utf8');
 
 // Décisions récentes (mémoire du projet, 19/11 au 30/11) : la vérité contre laquelle on juge.
-const VERITES = `- SOS famille (depuis le 27/11) : un appui, 5 secondes pour annuler (si annulé : « C'est annulé. Personne n'a été prévenu. »). Ensuite TOUS les proches qui ont un portable reçoivent un SMS, mais la tablette n'APPELLE que les 5 premiers de l'ordre d'appel, un par un, jusqu'à ce que l'un décroche. L'ordre se règle dans l'appli (Réglages, La tablette, SOS famille). Un appel n'est compté « répondu » qu'après une vraie conversation (pas une messagerie). Ce n'est pas un service d'urgence : 15 ou 112. Le SOS marche aussi la nuit et quand Papote est en pause.
+const VERITES = `- SOS famille (depuis le 27/11) : un appui, 5 secondes pour annuler (si annulé : « C'est annulé. Personne n'a été prévenu. »). Ensuite TOUS les proches qui ont un portable reçoivent un SMS, mais la tablette n'APPELLE que les 5 premiers de l'ordre d'appel, un par un, jusqu'à ce que l'un décroche. L'ordre d'appel est UNE seule liste, la même pour le SOS et pour « Appeler » sur la tablette ; un responsable la règle dans l'appli (Réglages, La tablette, « Ordre d'appel et SOS », ou le bouton « Gérer l'ordre d'appel » sous la liste de la famille). Un appel n'est compté « répondu » qu'après une vraie conversation (pas une messagerie). Ce n'est pas un service d'urgence : 15 ou 112. Le SOS marche aussi la nuit et quand Papote est en pause.
 - Durée d'affichage d'un envoi sur la tablette : 5 minutes par défaut, réglable de 1 à 5 minutes dans l'appli ; au moins 1 minute après que la personne l'a vu ; « OK » ferme plus tôt.
 - Plusieurs photos d'un coup (jusqu'à 5) : sur la tablette, toucher n'importe où (hors boutons) passe à la suivante, elles défilent aussi toutes seules toutes les 10 secondes, en boucle ; quand tout est vu, il ne reste que « OK ».
 - Rappel pas vu : revient deux fois (15 puis 30 minutes après), puis s'arrête.
@@ -49,6 +49,7 @@ const Q = (theme, page, ...textes) => textes.map((texte) => ({ theme, page, text
 const QUESTIONS = [
   ...Q('SOS grande famille', 'site', "On est 25 dans la famille, si mamie appuie sur SOS la tablette va appeler les 25 un par un ?", "combien de personnes sont appelées quand on appuie sur le bouton sos ?", "Ma mère a 4 enfants et 11 petits-enfants. Qui est prévenu en cas de SOS, tout le monde ?"),
   ...Q('SOS grande famille', 'appli', "Je suis le 8e dans la liste SOS, est-ce que je serai appelé ?", "comment je fais pour que ce soit moi qu'on appelle en premier si mamie fait sos", "Mon cousin a reçu un SMS SOS mais la tablette ne l'a jamais appelé, c'est normal ?"),
+  ...Q('Ordre d appel', 'appli', "Comment je fais pour que mamie voie ma photo en premier quand elle appuie sur Appeler ?", "L'ordre du SOS et l'ordre des photos dans Appeler, c'est le même ?", "Je ne suis pas responsable de la famille, je peux changer l'ordre d'appel ?"),
   ...Q('SOS annulé ou mal compris', 'appli', "Mamie a appuyé sur SOS par erreur et a annulé tout de suite, est-ce que quelqu'un a été prévenu ?", "le sos a appelé mon frère, il est tombé sur sa messagerie, est ce que ça continue d'appeler les autres ?", "Mamie a fait SOS cette nuit et personne n'a répondu, qu'est-ce qui se passe ensuite ?"),
   ...Q('SOS et urgence', 'site', "Est-ce que le bouton SOS appelle les pompiers ?", "c'est une téléassistance votre truc ?"),
   ...Q('Durée d affichage', 'appli', "Combien de temps ma photo reste à l'écran de ma mère ?", "les photos disparaissent trop vite de la tablette de papi, on peut changer ?", "si mamie ne regarde pas tout de suite, ma photo est perdue ?", "Est-ce que je peux faire rester mes messages affichés une heure ?"),
@@ -60,6 +61,8 @@ const QUESTIONS = [
   ...Q('Prix', 'site', "Ça coûte combien la première année au total ?", "c'est 25€ et c'est tout ?"),
 ];
 
+const FILTRE = process.env.CHAT_THEMES ? new RegExp(process.env.CHAT_THEMES) : null;
+if (FILTRE) QUESTIONS.splice(0, QUESTIONS.length, ...QUESTIONS.filter((q) => FILTRE.test(q.theme)));
 const client = new Anthropic();
 function arret() { const i = process.argv.indexOf('--arret'); return i > 0 ? Number(process.argv[i + 1]) : 3; }
 
