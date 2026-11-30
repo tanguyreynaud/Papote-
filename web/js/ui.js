@@ -336,7 +336,7 @@ export function etapesFicheContact(nom, fichier) {
 
 /**
  * « Installer l'appli » quand le navigateur n'ouvre pas sa propre fenêtre d'installation (Tanguy, 30/11) : le chemin
- * dépend du navigateur (Chrome, Samsung Internet, Firefox, Edge, Safari). Un seul message « Dans Chrome » envoyait
+ * dépend du navigateur (Chrome, Samsung Internet, Safari ; les autres passent par Chrome ou Safari). Un seul message « Dans Chrome » envoyait
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
 export function etapesInstaller(ou, etapes, copier = false) {

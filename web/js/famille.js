@@ -6277,35 +6277,32 @@ async function installerApp() {
   }
 }
 
-// Où se trouve « Ajouter à l'écran d'accueil » : chaque navigateur a son menu et son mot.
+// Où se trouve « Ajouter à l'écran d'accueil ». Quatre navigateurs seulement ont leurs étapes exactes (Tanguy, 30/11) :
+// Chrome et Samsung Internet sur Android, Safari et Chrome sur iPhone. Tous les autres (Firefox, Edge, Opera, page
+// ouverte dans Facebook ou WhatsApp…) : un seul message, passer par Chrome ou Safari, avec « Copier le lien ».
 function cheminInstaller(ua, iphone) {
   const e = (icone, titre, texte) => ({ icone, titre, texte });
-  const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
-  const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
+  const autre = /FxiOS|EdgiOS|OPiOS|OPT\/|OPR\/|EdgA|Firefox|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|GSA\//.test(ua);
+  const repli = (nav, intro, detail) => [intro, [
+    e('i-expand', `Copiez le lien, puis ouvrez ${nav}`, detail),
+    e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
+  ], nav];
   if (iphone) {
+    const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
+    const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
     if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
-    // Ni Safari ni Chrome (Firefox, Edge, Opera, DuckDuckGo, page ouverte dans Facebook, WhatsApp…) : par Safari.
-    if (/FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|YaBrowser|FBAN|FBAV|Instagram|GSA\//.test(ua) || !/Safari\//.test(ua)) {
-      return ['Le plus simple sur iPhone : passez par Safari.', [
-        e('i-expand', 'Copiez le lien, puis ouvrez Safari', 'Safari, c\'est la boussole bleue.'),
-        e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
-      ], 'Safari'];
-    }
+    if (autre || !/Safari\//.test(ua)) return repli('Safari', 'Le plus simple sur iPhone : passez par Safari.', 'Safari, c\'est la boussole bleue.');
     return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
   }
-  const installer = e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.');
-  if (/SamsungBrowser/.test(ua)) return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'), fin]];
-  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), fin]];
-  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Plus loin dans le menu, faites-le défiler.'), installer]];
-  // Navigateur dont on ne connaît pas le menu, ou page ouverte dans une autre appli : le plus sûr est Chrome
-  // (absent de quelques téléphones, Huawei récents : le menu du navigateur est alors indiqué).
-  if (/OPR\/|OPT\/|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram/.test(ua) || !/Chrome\//.test(ua)) {
-    return ['Le plus simple : passez par Chrome.', [
-      e('i-expand', 'Copiez le lien, puis ouvrez Chrome', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.'),
-      e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
-    ], 'Chrome'];
+  if (/SamsungBrowser/.test(ua)) {
+    return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'),
+      e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'),
+      e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.')]];
   }
-  return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, en haut à droite.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'), installer]];
+  if (autre || !/Chrome\//.test(ua)) return repli('Chrome', 'Le plus simple : passez par Chrome.', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.');
+  return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, en haut à droite.'),
+    e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'),
+    e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.')]];
 }
 for (const id of ['btn-install', 'login-install']) $(id).addEventListener('click', installerApp);
 // Dès l'ouverture : la connexion et la fin de l'installation le proposent aussi (Tanguy, 27/10).
