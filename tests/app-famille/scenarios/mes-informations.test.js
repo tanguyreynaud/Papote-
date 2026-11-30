@@ -153,7 +153,7 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await g.retourAccueil(paul);
   await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-off'));
   assert.strictEqual(await paul.page.locator('#tile-phone').getAttribute('href'), 'tel:0698765432');
-  await paul.page.waitForFunction(() => /Enregistrez le numéro de Mamie Emma/.test(document.querySelector('#contact-titre').textContent));
+  await paul.page.waitForFunction(() => /Mamie Emma vous appelle du/.test(document.querySelector('#contact-titre').textContent));
 
   // 2) Par l'admin : le numéro de Paul retiré puis remis, écrit directement sur sa fiche.
   await banc.s.db.doc(`families/${fid}/members/${uid}`).update({ telephone: '' });
