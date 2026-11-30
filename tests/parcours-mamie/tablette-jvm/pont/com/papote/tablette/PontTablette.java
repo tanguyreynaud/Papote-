@@ -82,8 +82,21 @@ public final class PontTablette implements Sync.Listener {
         @Override public File getCacheDir() { return new File(dossier, "cache"); }
         @Override public File getExternalFilesDir(String type) { return new File(dossier, "files"); }
         @Override public synchronized SharedPreferences getSharedPreferences(String nom, int mode) { return reglages.computeIfAbsent(nom, (k) -> new Reglages()); }
-        @Override public Object getSystemService(String nom) { return null; } // ni wifi, ni batterie, ni téléphone : l'appli s'en passe
-        @Override public Intent registerReceiver(android.content.BroadcastReceiver r, IntentFilter f) { return null; }
+        // Ni wifi, ni téléphone : l'appli s'en passe. La batterie, elle, est imitée (android-imite, BatteryManager) :
+        // l'appli écrit son niveau et « branchée / débranchée » sur sa fiche, comme sur une vraie tablette.
+        @Override public Object getSystemService(String nom) { return Context.BATTERY_SERVICE.equals(nom) ? new android.os.BatteryManager() : null; }
+        @Override public Intent registerReceiver(android.content.BroadcastReceiver r, IntentFilter f) {
+            if (r != null || f == null || !f.hasAction(Intent.ACTION_BATTERY_CHANGED)) return null;
+            boolean branchee = android.os.BatteryManager.branchee, charge = android.os.BatteryManager.charge;
+            return new Intent(Intent.ACTION_BATTERY_CHANGED)
+                    .putExtra(android.os.BatteryManager.EXTRA_PLUGGED, branchee ? android.os.BatteryManager.BATTERY_PLUGGED_AC : 0)
+                    .putExtra(android.os.BatteryManager.EXTRA_STATUS, !branchee ? android.os.BatteryManager.BATTERY_STATUS_DISCHARGING
+                            : charge ? android.os.BatteryManager.BATTERY_STATUS_CHARGING : android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+                    .putExtra(android.os.BatteryManager.EXTRA_LEVEL, android.os.BatteryManager.niveau)
+                    .putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+                    .putExtra(android.os.BatteryManager.EXTRA_HEALTH, android.os.BatteryManager.BATTERY_HEALTH_GOOD)
+                    .putExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 285);
+        }
         @Override public String getPackageName() { return "com.papote.tablette"; }
         @Override public android.content.pm.PackageManager getPackageManager() { return null; }
         @Override public android.content.ContentResolver getContentResolver() { return null; }
@@ -148,6 +161,17 @@ public final class PontTablette implements Sync.Listener {
                 return new JSONObject().put("uid", f.uid()).put("callsUid", f.callsUid());
             }
             case "reseau": ReseauVersEmulateurs.coupe = !a.getBoolean(0); return true;
+            case "batterie": { // (niveau, branchée, en charge) : comme Android prévient MainActivity quand le chargeur change
+                boolean avant = android.os.BatteryManager.branchee;
+                android.os.BatteryManager.niveau = a.getInt(0);
+                android.os.BatteryManager.branchee = a.getBoolean(1);
+                android.os.BatteryManager.charge = a.length() > 2 ? a.getBoolean(2) : a.getBoolean(1);
+                if (sync != null && avant != android.os.BatteryManager.branchee) sync.powerChanged(android.os.BatteryManager.branchee);
+                return true;
+            }
+            case "charge": { // Charge.decider, la règle de la limite de charge 60/70, telle quelle (pour chargeSurDeuxJours du banc)
+                return Charge.decider(a.getBoolean(0), a.getBoolean(1), a.getInt(2), a.getLong(3), a.getBoolean(4), a.getLong(5), a.getBoolean(6)).name();
+            }
             case "acceleration": android.os.Handler.acceleration = a.getDouble(0); return true;
             case "dossier": return appareil.getFilesDir().getAbsolutePath();
             case "reglages": return new JSONObject(((Reglages) prefs).getAll());
