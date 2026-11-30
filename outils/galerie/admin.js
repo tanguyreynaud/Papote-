@@ -203,7 +203,9 @@ const CLIENTS = {
 // Commande ouverte : factures et paiements Stripe (gestionCommande).
 const COMMANDE = {
   factures: [STRIPE.factures[2]],
-  paiements: [{ id: 'ch_1', le: il(1), montant: 6000, rembourse: 0, statut: 'succeeded', description: 'Mise en service', recu: 'https://exemple.invalid/r' }],
+  // facture : comme le vrai serveur (functions/gestion.js), le paiement d'une facture porte son identifiant ; sans lui, la
+  // commande l'affichait une 2e fois sous la facture et les tests IA du 30/11 y ont vu deux prélèvements.
+  paiements: [{ id: 'ch_1', le: il(1), montant: 6000, rembourse: 0, statut: 'succeeded', description: 'Mise en service', recu: 'https://exemple.invalid/r', facture: 'in_galerie' }],
 };
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
