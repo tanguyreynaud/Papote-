@@ -2536,7 +2536,3 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
 .ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
-/* Numéro de la tablette sous la liste des membres (la tablette n'est plus listée comme un membre, 30/11). */
-#tablette-numero { margin: 14px 0 0; color: var(--ink, #1c1b22); }
-#tablette-numero .member-tel { font-size: 1em; font-weight: 600; }
-#tablette-numero .member-vcard { margin-top: 2px; color: var(--indigo, #4f46e5); }

@@ -3581,24 +3581,8 @@ function renderMembers(all) {
   renderCallTile();
   const list = $('members');
   list.replaceChildren();
-  // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait) : seuls les proches sont listés. Son numéro
-  // (carte SIM), que la famille peut appeler, passe sous la liste avec « Enregistrer dans mes contacts ».
-  const telTablette = tabletMembers.length ? numeroTablette() : '';
-  const numero = $('tablette-numero');
-  numero.replaceChildren();
-  numero.hidden = !telTablette;
-  if (telTablette) {
-    const tel = document.createElement('a');
-    tel.className = 'member-tel';
-    tel.href = `tel:${telTablette.replace(/\s/g, '')}`;
-    tel.textContent = telTablette;
-    const fiche = document.createElement('button');
-    fiche.type = 'button';
-    fiche.className = 'link small member-vcard';
-    fiche.textContent = 'Enregistrer dans mes contacts';
-    fiche.addEventListener('click', () => enregistrerContact(session.family.name, telTablette, fiche));
-    numero.append('Numéro de la tablette : ', tel, fiche);
-  }
+  // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait, et son numéro sous la liste aussi) : seuls
+  // les proches sont listés. Son numéro reste sur l'accueil (tuile « Appeler », carte « Enregistrez le numéro »).
   for (const m of members) {
     if (m.role === 'tablette') continue;
     const li = document.createElement('li');
