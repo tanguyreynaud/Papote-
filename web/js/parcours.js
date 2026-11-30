@@ -2,6 +2,7 @@
 // une étape par écran, des cases à cocher, et « C'est fait » seulement quand tout est coché.
 // Chaque étape : { cle, titre, texte, cases: [texte], contenu(zone, etat, rafraichir), pret(etat),
 //   valider(etat) (async, peut lever une erreur affichée), bouton, saute(etat), apres (contenu sous les cases),
+//   pourquoi(etat) (une ligne affichée tant que « C'est fait » est éteint),
 //   plusTard (étape sans risque : « Plus tard » la remet, elle revient d'office juste avant la dernière étape) }.
 // L'avancement est rendu à sauver(etat) après chaque étape : on peut fermer et reprendre plus tard.
 
@@ -31,6 +32,7 @@ function fenetre() {
     el('ol', { class: 'pc-etapes' }),
     el('div', { class: 'pc-corps' }),
     el('p', { class: 'pc-erreur error', hidden: true }),
+    el('p', { class: 'pc-pourquoi small muted', hidden: true }),
     el('div', { class: 'pc-pied' },
       el('button', { type: 'button', class: 'secondary pc-retour' }, '‹ Précédente'),
       el('button', { type: 'button', class: 'link pc-plus-tard' }, 'Plus tard'),
@@ -111,6 +113,11 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
     boutonCharge(suivant, false);
     const coche = [...corps.querySelectorAll('.pc-case input[type=checkbox]')].every((c) => c.checked);
     suivant.disabled = !coche || (e.pret ? !e.pret(etat) : false);
+    // Étape qui dit pourquoi « C'est fait » est éteint (e.pourquoi) : une ligne juste au-dessus des boutons.
+    const raison = suivant.disabled && coche && e.pourquoi ? e.pourquoi(etat) : '';
+    const pourquoi = d.querySelector('.pc-pourquoi');
+    pourquoi.hidden = !raison;
+    pourquoi.textContent = raison || '';
   }
 
   retour.onclick = () => { i = Math.max(0, i - 1); afficher(); };

@@ -80,7 +80,7 @@ test('carte SIM : chaque état en mots simples, « C\'est fait » éteint tant q
   await a.afficherCode(tablette);
   const avant = nbOrdres();
   await p.getByRole('button', { name: 'Tester la carte' }).dblclick();
-  await p.waitForFunction(() => /Ordre envoyé à T-\d+ : test de la carte/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
+  await p.waitForFunction(() => /Ordre envoyé à T-\d+ à \d+ h \d+ : test de la carte/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
   const ordre = await g.ordreSim(tablette.code);
   assert.strictEqual(nbOrdres() - avant, 1, 'double appui : un seul appel');
   assert.strictEqual(ordre.type, 'simTest');
