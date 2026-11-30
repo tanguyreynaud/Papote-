@@ -59,9 +59,12 @@ jobs:
             variantes: 'mode sombre,noms très longs'
           # Revue mesurée de l'admin (mesures.js, sur main) : hauteurs des boutons d'un groupe, blocs collés, pavés en
           # gras, boutons sur deux lignes ou trop étroits, doublons, sur chaque écran en téléphone et en ordinateur.
-          # Écarts acceptés : mesures-acceptes.txt. L'app famille n'y est pas encore (28/11 : ~30 écarts en ordinateur
-          # à corriger ou accepter d'abord) ; l'ajouter ici (« --mesures famille ») dès qu'elle passe.
+          # Écarts acceptés : mesures-acceptes.txt.
           - mode: '--mesures admin'
+          # Revue mesurée de l'app famille (30/11) : chaque écran en 390 px, puis les mesures de forme en 360 et 320 px.
+          # 25 écarts le 30/11 au matin, 0 à regarder depuis (6 corrigés ici, 9 fausses alertes réglées dans l'outil,
+          # 10 gardés exprès dans mesures-acceptes.txt, sur main). Sa propre tâche : ~7 min.
+          - mode: '--mesures famille'
           - mode: '--accessibilite famille admin'
           # Identifiants : l'admin et l'app famille dans deux tâches parallèles (~10 et ~14 min) au lieu d'une de 23 min
           # (19/11) ; chacune passe une fois, comme avant (« --identifiants admin famille » = admin puis famille).

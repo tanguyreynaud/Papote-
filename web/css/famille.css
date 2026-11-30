@@ -2510,3 +2510,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .dialog-d, .dialog-que-faire > p, .etape-texte, .dialog p.dialog-tete-sous { color: var(--text); }
 #join-help, #sans-abo-panel-deja > p.muted.small, #sans-abo-panel-prendre > p.muted.small, #abo-details, #abo-page-details,
 #abo-choices > p.muted.small, #retract-info, #phone-push-text, #view-invite .card > p.muted { color: var(--text); }
+
+/* ---------- Revue mesurée de l'appli (30/11) : trois défauts de forme ---------- */
+/* « Papote » posé sur la carte du dessous, sans air (Vos informations, Demande envoyée, Pas encore activée). */
+.brand + .card, .brand + form { margin-top: 8px; }
+/* Pastille « Responsable » ou « En tête » à 2 px de l'adresse e-mail : 4 px, comme entre deux boîtes (les lignes sans
+   pastille ne bougent pas). */
+.member-name:has(> .badge) .member-email, .member-email + .badge { margin-top: 2px; }
+/* Réglage Radio : la liste des stations était 3 px plus bas que « Écouter ici » (marge du haut héritée des listes). */
+.toggle-list .station .station-row .liste-papote { margin: 0 !important; }
