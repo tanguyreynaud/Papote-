@@ -2076,10 +2076,10 @@
   // « Appeler » : seulement les proches qui ont un portable (appel par la carte SIM ; toute tablette en a
   // une). Plus d'appel par internet depuis cette liste : un proche sans numéro sonnait une minute dans
   // l'appli, sans messagerie ni « pas de réponse » rapide (Tanguy, 13/11). Personne : pas de bouton.
+  // Une seule liste d'ordre (Tanguy, 30/11) : « Qui voulez-vous appeler ? » suit le même ordre que le SOS
+  // (phonePeople : l'ordre d'appel choisi dans l'app, sinon responsables d'abord). Le SOS appelle les 5 premiers.
   function appelables() {
-    var out = [];
-    for (var i = 0; i < people.length; i++) if (people[i].tel) out.push(people[i]);
-    return out;
+    return phonePeople();
   }
   function majBoutonAppeler() {
     var b = document.querySelector('#view-home .call-btn');

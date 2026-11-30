@@ -253,6 +253,19 @@ test('SOS : ordre choisi dans l\'app (Marc puis Julie) : Marc appelé en premier
   } finally { await b.fermer(); }
 });
 
+// Une seule liste d'ordre (Tanguy, 30/11) : « Qui voulez-vous appeler ? » suit le même ordre que le SOS.
+test('Appeler : même ordre que le SOS (Marc puis Julie choisis dans l\'app, Paul à la suite) ; sans ordre choisi, responsable d\'abord', async () => {
+  const b = await tablette();
+  try {
+    const noms = () => b.page.locator('.call-out.picker .call-person-name').allInnerTexts();
+    await b.android('onFamily', { ...PROCHES, sosOrdre: ['marc', 'parti', 'julie'] });
+    await b.toucher('#view-home .call-btn');
+    const choisi = await noms();
+    assert.deepStrictEqual(choisi.slice(0, 2), ['Marc', 'Julie'], `ordre choisi : ${choisi}`);
+    assert.ok(choisi.includes('Paul'), 'Paul, absent de la liste, vient à la suite');
+  } finally { await b.fermer(); }
+});
+
 test('SOS : ordre retiré dans l\'app (sosOrdre null) : retour à l\'ordre par défaut, responsable d\'abord', async () => {
   const b = await tablette();
   try {
