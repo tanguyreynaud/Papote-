@@ -5923,6 +5923,7 @@ for (const quoi of ['appel', 'arrivee']) {
     const ligne = document.createElement('div');
     ligne.className = 'son-ligne';
     const label = document.createElement('label');
+    label.className = 'choix-rond';
     const radio = document.createElement('input');
     radio.type = 'radio';
     radio.name = `son-${quoi}`;
@@ -6036,6 +6037,7 @@ async function chercherCommunes() {
   // « Saint-Germain-au-Mont-d'Or » : Tanguy, 17/11). Une seule commune : déjà choisie.
   $('meteo-commune').replaceChildren(...communes.map((c, i) => {
     const label = document.createElement('label');
+    label.className = 'choix-rond';
     const radio = document.createElement('input');
     radio.type = 'radio';
     radio.name = 'meteo-commune';

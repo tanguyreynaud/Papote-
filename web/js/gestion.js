@@ -1256,6 +1256,9 @@ async function remplirCommande(id) {
   const zoneReception = aRecuperer ? zoneMaterielRecu(c, t) : null;
   zoneReceptionAffichee = zoneReception;
   const sansEtiquette = !(c.etiquettes && c.etiquettes.retour) && !(c.restitution && c.restitution.etiquette);
+  const rest = c.restitution || {};
+  const etiquetteDabord = etatCommande(c) === 'retour' && sansEtiquette && !c.offerte && !rest.mainPropreLe
+    && !['a-recuperer', 'echec'].includes(rest.statut);
   const annonce = annonceCommande;
   annonceCommande = null;
   const doublon = c.alerteDoublon;
@@ -1266,9 +1269,10 @@ async function remplirCommande(id) {
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
     h('div', { class: 'tete-fiche' }, h('h2', {}, c.nom || c.email || `Commande ${codeCommande(c.code)}`), badge(texte, classe),
       h('div', { class: 'tete-actions' },
-        aRecuperer ? h('button', { type: 'button', class: 'primary small-btn no-print', onclick: () => zoneReception.ouvrir(false) }, 'Matériel reçu') : null,
+        // Le bouton plein est celui de « Prochaine étape » : l'étiquette tant qu'elle manque, sinon « Matériel reçu ».
+        aRecuperer ? h('button', { type: 'button', class: `${etiquetteDabord ? 'secondary' : 'primary'} small-btn no-print`, onclick: () => zoneReception.ouvrir(false) }, 'Matériel reçu') : null,
         // L'étiquette de retour est créée toute seule ; ce bouton ne sert que si elle manque.
-        aRecuperer && sansEtiquette && !c.offerte ? boutonEtiquetteRetour(c) : null,
+        aRecuperer && sansEtiquette && !c.offerte ? boutonEtiquetteRetour(c, etiquetteDabord) : null,
         menuCommande(c, t && partie && ['active', 'en-route'].includes(etatCommande(c)) ? zoneRemplacement : null,
           partie && !aRecuperer && sansEtiquette && t && t.etat === 'en-retour'))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
@@ -1670,9 +1674,9 @@ function zoneMaterielRecu(c, t) {
 }
 
 // Étiquette de retour Sendcloud (élément remplacé, fin de contrat) : envoyée au client par e-mail.
-function boutonEtiquetteRetour(c) {
+function boutonEtiquetteRetour(c, plein) {
   const msg = h('p', { class: 'small muted', hidden: true });
-  const bouton = h('button', { type: 'button', class: 'secondary small-btn' }, 'Étiquette de retour au client');
+  const bouton = h('button', { type: 'button', class: `${plein ? 'primary' : 'secondary'} small-btn` }, 'Étiquette de retour au client');
   bouton.addEventListener('click', async () => {
     if (!await demander(`Créer l'étiquette de retour ?\n\nUne étiquette Mondial Relay est envoyée à ${c.email || 'ce client'}.`, { oui: 'Créer et envoyer' })) return;
     const fenetre = window.open('', '_blank');
@@ -5198,7 +5202,7 @@ async function remplirClient(email) {
       voir.remove();
     } }, `Voir les ${suite.length} paiement${suite.length > 1 ? 's' : ''} plus ancien${suite.length > 1 ? 's' : ''}`) : null;
     paiements.replaceChildren(h('p', { class: 'small' }, `Payé au total : ${euros(total)}${lignes.length > 1 ? ` en ${lignes.length} paiements` : ''}`),
-      h('div', { class: 'table cartes paiements-courts' }, table), voir);
+      h('div', { class: 'table cartes paiements-courts' }, table), ...(voir ? [voir] : []));
   } catch (e) {
     paiements.replaceChildren(h('p', { class: 'error small' }, messageErreur(e)));
   }

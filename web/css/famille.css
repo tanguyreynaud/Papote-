@@ -2510,3 +2510,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .dialog-d, .dialog-que-faire > p, .etape-texte, .dialog p.dialog-tete-sous { color: var(--text); }
 #join-help, #sans-abo-panel-deja > p.muted.small, #sans-abo-panel-prendre > p.muted.small, #abo-details, #abo-page-details,
 #abo-choices > p.muted.small, #retract-info, #phone-push-text, #view-invite .card > p.muted { color: var(--text); }
+
+/* Test des 5 secondes (30/11). */
+/* Bouton clair sur toute la largeur, sans dessin (« Garder mon abonnement », « Changer de moyen de paiement ») : son mot
+   au milieu, comme « Garder la tablette » : collé à gauche, il passait pour une case à remplir. */
+.secondary.wide:not(:has(svg)) { justify-content: center; text-align: center; }
+/* Choix de la commune (météo) : plus de rond du téléphone collé au nom, un rond Papote et le nom à côté, même sur deux lignes. */
+.communes-liste label.choix-rond { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; cursor: pointer; }
+.communes-liste label.choix-rond span { flex: 1 1 0; }
+.communes-liste label.choix-rond input[type=radio] { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; align-self: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--muted); border-radius: 50%; background: var(--surface); }
+.communes-liste label.choix-rond input[type=radio]:checked { border: 7px solid var(--accent); }
+.communes-liste label.choix-rond input[type=radio]:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
