@@ -350,7 +350,7 @@ function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
 
 // « Être prévenu » sur le site, à stock 0 (listeAttente) : la personne sait que c'est noté.
 function listeAttenteConfirmee({ prenom, telephone, desinscription }) {
-  return message('C\'est noté : nous vous prévenons dès qu\'une tablette est prête', [
+  return message('C\'est noté : nous vous préviendrons', [
     bonjour(prenom),
     '<b>Vous recevrez un e-mail avec le lien pour commander</b> dès qu\'une tablette est prête pour vous.',
     telephone ? `Nous avons aussi votre numéro, le <b>${echapper(telephone)}</b> : nous vous appelons si c\'est plus simple.` : null,
@@ -485,7 +485,7 @@ function installationFinie({ prenom, famille, lien }) {
 // Appel ou SOS de la tablette qui n'a fait sonner aucun téléphone (D1) : tous les proches le savent par e-mail.
 function appelSansTelephone({ nom, sos, lien }) {
   const qui = echapper(nom || 'Votre proche');
-  return message(sos ? `SOS : ${nom || 'votre proche'} a appuyé sur SOS, aucun téléphone n'a sonné` : `${nom || 'Votre proche'} a appelé, aucun téléphone n'a sonné`, [
+  return message(sos ? `SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} : aucun téléphone n'a sonné` : `${nom || 'Votre proche'} a appelé, aucun téléphone n'a sonné`, [
     'Bonjour,',
     sos
       ? { encadre: `<b>${qui} a appuyé sur le bouton SOS, mais aucun téléphone n'a sonné.</b> Rappelez votre proche dès que possible. En cas d'urgence : 15 ou 112.` }
@@ -500,6 +500,7 @@ function appelSansTelephone({ nom, sos, lien }) {
 }
 
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
+// Objets courts (Tanguy 30/11) : un téléphone en montre environ 40 caractères, l'essentiel doit tenir au début.
 // L'heure du SOS et « 15 ou 112 » tout en haut (Tanguy 20/11). le : moment du SOS (ms) ; par défaut maintenant,
 // l'e-mail part dans la seconde qui suit le SOS (appelsSonnerie).
 function sosSansProche({ nom, lien, le = Date.now() }) {
@@ -507,7 +508,7 @@ function sosSansProche({ nom, lien, le = Date.now() }) {
   const d = new Date(le);
   const heure = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
   const jour = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ');
-  return message(`SOS : ${nom || 'votre proche'} a appuyé sur SOS à ${heure}, personne n'a pu être appelé`, [
+  return message(`SOS ${deOuD(nom || 'votre proche')}${nom || 'votre proche'} à ${heure} : personne n'a pu être appelé`, [
     'Bonjour,',
     { encadre: `<b>${qui} a appuyé sur le bouton SOS</b> de sa tablette, ${jour} à <b>${heure}</b>. Appelez votre proche dès que possible.<br><b>S'il y a un danger, appelez tout de suite le 15 (Samu) ou le 112.</b>` },
     'Personne de la famille n\'est encore entré dans l\'appli Papote : la tablette n\'a pu appeler personne. Pour qu\'elle puisse vous appeler la prochaine fois, ouvrez l\'appli et entrez avec l\'adresse e-mail de la commande.',
@@ -536,7 +537,7 @@ function tabletteSansProche({ nom, lien, client }) {
 function forfaitPresqueEpuise({ nom, type, fin, lien }) {
   const qui = nom || 'votre proche';
   const date = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ');
-  return message(`La tablette ${deOuD(qui)}${qui} a presque utilisé son forfait internet du mois`, [
+  return message(`Tablette ${deOuD(qui)}${qui} : forfait internet presque épuisé`, [
     'Bonjour,',
     type === 'bloque'
       ? `<b>Jusqu'au ${date}, internet sera coupé sur la tablette</b>, sauf si elle est branchée au Wi-Fi.`
@@ -661,7 +662,7 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
     { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${retractation != null && retractation > 0
       ? ` Dès que la tablette nous parvient, nous vous remboursons <b>${euros(retractation)}</b> sur votre compte.`
       : ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.`}` },
-    retractation != null && retractation > 0 ? null : { petit: MANQUANTS },
+    retractation != null && retractation > 0 ? null : MANQUANTS,
   ], APPLI_RETOUR);
 }
 
@@ -763,7 +764,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       'Gardez la tablette : elle continue de fonctionner.',
     ] },
     fin && avant && !preleve ? { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : '')}` } : (rembourse || null),
-    fin && !rembourse && montant ? { petit: MANQUANTS } : null,
+    fin && !rembourse && montant ? MANQUANTS : null,
   ], { texte: 'Imprimer l\'étiquette', lien });
 }
 
@@ -799,7 +800,7 @@ function avantEffacement({ nom, famille, le, deces }) {
       'Touchez « Tout télécharger » : tout s\'enregistre sur votre téléphone ou votre ordinateur.',
     ] },
     deces ? 'Si vous avez besoin de plus de temps, répondez simplement à cet e-mail : nous attendrons.'
-      : 'Besoin de plus de temps ? Répondez à cet e-mail.',
+      : 'Besoin de plus de temps ? Demandez à notre assistant : il nous transmet votre demande.',
   ], { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
 
@@ -1024,7 +1025,6 @@ function rappelConfirme({ nom, telephone }) {
   return message('Bien reçu : nous vous rappelons', [
     bonjour(nom),
     `<b>${telephone ? `Nous vous rappelons au ${echapper(telephone)}` : 'Votre demande est bien arrivée'}</b>, en général dans la journée (du lundi au samedi).`,
-    'Si c\'est plus simple, répondez à cet e-mail avec votre question.',
   ], { texte: 'Découvrir Papote', lien: SITE });
 }
 

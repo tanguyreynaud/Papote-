@@ -399,8 +399,8 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
 
   const cid = await a.appelerDepuisLaTablette(t, { sos: 1 });
   await s.calme();
-  assert.deepStrictEqual(mailsA(julie.email), ['SOS : Mamie Emma a appuyé sur SOS, aucun téléphone n\'a sonné']);
-  assert.deepStrictEqual(mailsA(paul.email), ['SOS : Mamie Emma a appuyé sur SOS, aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
   await s.db.doc(`families/${fid}/calls/${cid}`).update({ state: 'missed' });
   await s.calme();
   const cid2 = await a.appelerDepuisLaTablette(t, { sos: 2 });

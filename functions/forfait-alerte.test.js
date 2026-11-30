@@ -92,7 +92,7 @@ test('e-mails à Papote : seuil, conso, ce qui arrive au bout du forfait', () =>
 test('e-mail à la famille : calme, adapté au forfait, avec la date', () => {
   const fin = Date.parse('2026-12-05T12:00:00Z');
   const r = mail.forfaitPresqueEpuise({ nom: 'Mamie', type: 'reduit', fin });
-  assert.strictEqual(r.subject, 'La tablette de Mamie a presque utilisé son forfait internet du mois');
+  assert.strictEqual(r.subject, 'Tablette de Mamie : forfait internet presque épuisé');
   assert.match(r.text, /Jusqu'au 5 décembre, les appels vidéo seront plus lents\.[^]*branchez la tablette au Wi-Fi\./);
   const b = mail.forfaitPresqueEpuise({ nom: 'Mamie', type: 'bloque', fin });
   assert.match(b.text, /Jusqu'au 5 décembre, internet sera coupé sur la tablette[^]*branchez la tablette au Wi-Fi\./);
