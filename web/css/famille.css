@@ -1738,11 +1738,12 @@ a { text-decoration: none; }
 /* « Je n'ai pas de numéro, ou je vis à l'étranger » dans « Vos informations » (M5). */
 .moi-sans-tel { padding: 12px 0; text-align: left; }
 /* « Enregistrez le numéro de Mamie » sur l'accueil (M8). */
-.contact-encart h2 { margin: 0 0 6px; font-size: 19px; }
-.contact-encart p { margin: 0 0 14px; font-size: 16px; line-height: 1.45; }
+.contact-encart { padding: 14px 18px; }
+.contact-encart h2 { margin: 0 0 10px; font-size: 16px; }
 .contact-encart .numero { white-space: nowrap; font-weight: 700; }
 .contact-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.contact-actions button { flex: 1 1 140px; min-height: 54px; justify-content: center; font-size: 16px; font-weight: 700; }
+.contact-actions button { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; font-size: 14px; font-weight: 700; padding: 6px 8px; white-space: nowrap; }
+.contact-actions #contact-oui { color: var(--accent); }
 
 /* Audit des touchers (Tanguy, 17/11) : ce qui se touche réagit tout de suite, ce qui ne se touche pas n'en a pas l'air. */
 .ligne-touchable, .member-row, .notif[data-page], .read-badge, .setting-head h2, .setting-value, #wifi-card h2, #wifi-current,
@@ -2521,3 +2522,5 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .communes-liste label.choix-rond input[type=radio] { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; align-self: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--muted); border-radius: 50%; background: var(--surface); }
 .communes-liste label.choix-rond input[type=radio]:checked { border: 7px solid var(--accent); }
 .communes-liste label.choix-rond input[type=radio]:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+#btn-portail-retard { margin-top: 14px; }
+.sans-abo-choix .secondary.wide, #sans-abo-aide.secondary { background: var(--surface); min-height: 54px; font-size: 16px; font-weight: 700; }

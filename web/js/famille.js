@@ -417,6 +417,8 @@ function renderSansAbo() {
   document.querySelectorAll('.sans-abo-nom').forEach((e) => { e.textContent = session.family.nomAChoisir ? 'votre proche' : session.family.name; });
   document.querySelectorAll('.sans-abo-admin').forEach((e) => { e.hidden = !admin; });
   $('sans-abo-membre').hidden = admin;
+  // Un seul bouton plein par écran : « J'ai déjà un abonnement » pour un responsable, sinon « Poser une question ».
+  $('sans-abo-aide').className = admin ? 'secondary wide' : 'primary wide';
 }
 
 // Deux choix, un seul volet ouvert à la fois.
@@ -4127,7 +4129,7 @@ async function withAboError(fn) {
 
 // La page Stripe met quelques secondes à s'ouvrir : le bouton le montre tout de suite.
 // Page sécurisée de Stripe (régler un retard, changer de carte ou de compte).
-const TEXTES_PORTAIL = { 'btn-portail': 'Régler le paiement', 'btn-portail-page': 'Changer de moyen de paiement' };
+const TEXTES_PORTAIL = { 'btn-portail': 'Régler le paiement', 'btn-portail-retard': 'Régler le paiement', 'btn-portail-page': 'Changer de moyen de paiement' };
 for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
   $(id).addEventListener('click', async () => {
     const b = $(id);
@@ -4653,7 +4655,7 @@ function renderAbonnement() {
     $('abo-status').className = 'abo-status s-offert';
     $('abo-details').textContent = 'Rien à régler pour cette famille.';
     resilierPossible = false;
-    for (const id of ['btn-portail', 'btn-abo-page', 'btn-resilier', 'btn-garder']) $(id).hidden = true;
+    for (const id of ['btn-portail', 'btn-portail-retard', 'btn-abo-page', 'btn-resilier', 'btn-garder']) $(id).hidden = true;
     $('abo-choices').hidden = true;
   }
   if (abo) {
@@ -4684,6 +4686,8 @@ function renderAbonnement() {
     const aRegler = statut === 'impaye' || (statut === 'suspendu' && !!abo.stripeSubscriptionId);
     // Le reste (moyen de paiement, factures, résilier) est sur la page « Abonnement et paiement ».
     $('btn-portail').hidden = !admin || !abo.stripeCustomerId || !aRegler;
+    // Le même bouton en tête de « Abonnement et paiement » : en retard, on y arrive pour payer.
+    $('btn-portail-retard').hidden = $('btn-portail').hidden;
     $('btn-abo-page').hidden = !admin || !abo.stripeCustomerId || statut === 'offert';
     resilierPossible = admin && enCours && !abo.resiliationLe && !!abo.stripeSubscriptionId;
     $('btn-resilier').hidden = !resilierPossible || !!finInfo?.retractation;
@@ -6512,13 +6516,12 @@ function renderContact() {
   badgeDu('contact-encart', voir);
   if (!voir) return;
   const nom = session.family.name;
-  $('contact-titre').textContent = `Enregistrez le numéro ${deOuD(nom)}${nom}`;
-  // Le numéro d'un seul tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
+  // Deux lignes seulement (test des 5 secondes, oui de Tanguy le 30/11) : le numéro dans le titre, d'un seul
+  // tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
   const numero = document.createElement('span');
   numero.className = 'numero';
   numero.textContent = tel;
-  $('contact-texte').replaceChildren(`Quand ${nom} vous appelle, votre téléphone affiche le `, numero,
-    '. Enregistrez-le dans vos contacts.');
+  $('contact-titre').replaceChildren(`${nom} vous appelle du `, numero);
 }
 $('contact-oui').addEventListener('click', () => {
   const tel = numeroTablette();
@@ -6786,7 +6789,7 @@ function oublierCompte() {
   for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
   for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'join-account',
-    'family-title', 'family-switch', 'contact-titre', 'contact-texte', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
+    'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
   document.querySelectorAll('.grand-name').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
   for (const id of ['moi-prenom', 'moi-tel', 'my-name', 'my-tel', 'family-name']) if ($(id)) $(id).value = '';

@@ -77,13 +77,12 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
   assert.ok(await julie.page.locator('#contact-encart').isHidden(), 'pas de numéro : pas de carte');
   await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '06 98 76 54 32' });
   await julie.page.locator('#contact-encart').waitFor({ state: 'visible' });
-  assert.strictEqual(await julie.page.locator('#contact-titre').innerText(), 'Enregistrez le numéro de Mamie Emma');
-  assert.match(await julie.page.locator('#contact-texte').innerText(), /06 98 76 54 32/);
+  assert.strictEqual(await julie.page.locator('#contact-titre').innerText(), 'Mamie Emma vous appelle du 06 98 76 54 32');
   // V13 (testeur, 17/11) : le numéro n'est jamais coupé en fin de ligne, même sur un petit écran.
   const taille = julie.page.viewportSize();
   for (const largeur of [320, 360, 390]) {
     await julie.page.setViewportSize({ width: largeur, height: taille.height });
-    const lignes = await julie.page.locator('#contact-texte .numero').evaluate((e) => new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size);
+    const lignes = await julie.page.locator('#contact-titre .numero').evaluate((e) => new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size);
     assert.strictEqual(lignes, 1, `numéro sur une seule ligne à ${largeur} px`);
   }
   await julie.page.setViewportSize(taille);
