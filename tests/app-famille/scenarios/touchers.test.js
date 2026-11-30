@@ -56,7 +56,7 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   // La photo de Mamie, ronde et vide : « Choisir une photo ».
   await g.panneau(julie, 'tablette');
   // La photo de Mamie touchée ouvre « Modifier » ; ouverte, le menu photo (appareil photo, galerie : Tanguy, 23/11),
-  // et « Choisir dans la galerie » ouvre le choix d'une photo.
+  // et « Galerie » ouvre le choix d'une photo.
   await p.click('#tface-empty');
   await p.locator('#form-family-name').waitFor();
   await p.click('#tface-empty');

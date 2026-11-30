@@ -166,7 +166,7 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrir(julie, lienDe('ZZZZ-ZZZZ', 'Personne'));
   await g.attendreVue(julie, 'view-join');
-  await julie.page.locator('#join-error', { hasText: 'Ce code ne correspond à aucune famille' }).waitFor();
+  await julie.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
   assert.strictEqual(await julie.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await julie.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
   assert.strictEqual(await julie.page.locator('#join-title').innerText(), 'Rejoindre une famille');
@@ -181,7 +181,7 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   await g.attendreVue(marc, 'view-join');
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false);
   await marc.page.click('#form-join button[type=submit]');
-  await marc.page.locator('#join-error', { hasText: 'Ce code ne correspond à aucune famille' }).waitFor();
+  await marc.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
   banc.tolerer(marc, /CodeInconnuError|Code refusé/);
   assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), true);
   assert.strictEqual(await marc.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');

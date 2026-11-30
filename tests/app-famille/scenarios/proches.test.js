@@ -101,7 +101,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await g.attendreVue(paul, 'view-join');
   await paul.page.fill('#join-code', 'ZZZZ-ZZZZ');
   await paul.page.click('#form-join button[type=submit]');
-  await paul.page.locator('#join-error', { hasText: 'Ce code ne correspond à aucune famille' }).waitFor();
+  await paul.page.locator('#join-error', { hasText: 'Code inconnu.' }).waitFor();
   banc.tolerer(paul, /CodeInconnuError/);
   // Le bon code.
   await paul.page.fill('#join-code', code);

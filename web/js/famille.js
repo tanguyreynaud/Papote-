@@ -246,7 +246,7 @@ function toast(text, duree = 2500) {
 // Seul le code famille fait entrer ici (le numéro de commande ne sert plus à entrer : A53, Tanguy 16/11 ; celui qui a
 // payé entre par son invitation ou le lien de l'e-mail de confirmation). Un seul appel à la fois (double appui).
 let dernierCodeRefuse = null;
-const CODE_INCONNU = 'Ce code ne correspond à aucune famille. Vérifiez-le, ou demandez à la personne qui vous l’a envoyé de vous inviter.';
+const CODE_INCONNU = 'Code inconnu. Vérifiez-le, ou demandez à la personne qui vous l’a envoyé de vous inviter.';
 // 2e refus du même code : ton calme, et quoi vérifier (tests du 21/11 : « Toujours refusé » en rouge était vécu comme un échec).
 const CODE_ENCORE_INCONNU = 'Ce code n’est toujours pas reconnu. Comparez-le lettre par lettre avec celui reçu (le tiret s’ajoute tout seul), ou demandez à la personne qui vous l’a envoyé de vous inviter avec votre adresse e-mail.';
 $('form-join').addEventListener('submit', async (e) => {
@@ -1621,8 +1621,8 @@ function openAdd(kind, titre) {
   pendingPhotos = [];
   pendingVideo = null;
   $('post-title').textContent = titre || (kind === 'photo' ? 'Envoyer une photo' : 'Envoyer une vidéo');
-  $('pick-camera-label').textContent = kind === 'photo' ? 'Prendre une photo' : 'Filmer';
-  $('pick-gallery-label').textContent = kind === 'photo' ? 'Choisir dans la galerie' : 'Galerie';
+  $('pick-camera-label').textContent = kind === 'photo' ? 'Appareil photo' : 'Filmer';
+  $('pick-gallery-label').textContent = 'Galerie';
   $('post-text').value = '';
   compterLegende();
   setStatus('');
@@ -6722,7 +6722,7 @@ function erreurMoi(texte, sous) {
   if (cible) cible.after($('moi-error'));
   showError($('moi-error'), texte);
 }
-const TEL_INVALIDE = 'Numéro incomplet : 10 chiffres (06 ou 07), ou +33 suivi de 9 chiffres.';
+const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
 const TEL_ETRANGER = 'Pas de portable français ? Cochez « Je n\'ai pas de numéro, ou un numéro étranger ».';
 // À la frappe : seulement des chiffres, avec « + » possible en tête ; 10 caractères (06…) ou 12 (+33…), rien d'autre.
 function telALaFrappe(el) {
