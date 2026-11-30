@@ -296,6 +296,9 @@
         return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) })
           .then(function (r) { return r.json().then(function (d) { return r.ok && d.ok ? d : Promise.reject(d); }); });
       };
+      // Le message d'erreur s'efface dès qu'on corrige un champ (banc utilisateurs du 30/11 : « Indiquez votre adresse
+      // e-mail » restait affiché une fois l'e-mail tapé, la personne croyait que ça ne marchait pas).
+      [prenom, nom, tel, mel].forEach(function (c) { c.input.addEventListener('input', function () { erreur.textContent = ''; }); });
       form.onsubmit = function (e) {
         e.preventDefault();
         var v = { prenom: prenom.input.value.trim(), nom: nom.input.value.trim(), telephone: tel.input.value.trim(), email: mel.input.value.trim() };

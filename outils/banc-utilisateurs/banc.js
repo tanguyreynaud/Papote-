@@ -128,7 +128,9 @@ function listerTouchables(sansTexte) {
     if (e.tagName === 'SELECT') mots = `réglée sur « ${e.options[e.selectedIndex]?.text.trim() || ''} »`;
     return { n, type, mots: sansTexte ? '' : mots, x: Math.round(g.cx), y: Math.round(g.cy), l: Math.round(g.r.width), h: Math.round(g.r.height), inactif: !!(e.disabled || e.getAttribute('aria-disabled') === 'true') };
   });
-  document.documentElement.appendChild(calque);
+  // Une fenêtre <dialog> ouverte est au-dessus de tout (top layer) : les pastilles vont dedans, sinon elles sont cachées.
+  const modale = [...document.querySelectorAll('dialog[open]')].pop();
+  (modale || document.documentElement).appendChild(calque);
   return liste;
 }
 
@@ -176,7 +178,7 @@ Ce que tu veux faire : ${t.but}
 Règles du jeu :
 - À chaque tour tu reçois la capture de l'écran tel que TU le vois${FLOU.has(parcours.perso) ? ' (flou, à cause de ta vue)' : ''}. Chaque chose touchable porte une petite pastille rouge avec un numéro : ces pastilles n'existent pas pour toi, elles servent seulement à dire où tu touches. Ne lis pas l'écran mieux que ton personnage ne le pourrait.
 - ${SANS_TEXTE.has(parcours.perso) ? "Tu ne sais PAS lire : ignore tous les mots, fie-toi aux images, aux visages, aux couleurs, aux symboles." : "Tu reçois aussi la liste des numéros avec les mots écrits dessus."}
-- Une seule action par tour. « toucher » une pastille, « toucher_point » un endroit sans pastille (photo, fond…), « appui_long », « ecrire » (touche le champ et tape le texte), « choisir » (dans une liste déroulante : donne le texte du choix)${parcours.ecran === 'famille' ? ', « tourner_telephone » (tenir le téléphone couché, ou le remettre debout)' : ''}, « defiler_bas/haut »${tab ? '' : `, « retour » (bouton retour ${tel ? 'du téléphone' : 'du navigateur'})`}${tel ? '' : '. Sur ordinateur, « toucher » = cliquer'}, « attendre » (ne rien faire un moment), « termine » quand tu as fait ce que tu voulais, « abandonner » si tu n'y arrives pas ou si tu as peur de continuer (dis pourquoi).
+- Une seule action par tour. « toucher » une pastille, « toucher_point » un endroit sans pastille (photo, fond…), « appui_long », « ecrire » (touche le champ et tape le texte), « choisir » (dans une liste déroulante : donne le texte du choix)${parcours.ecran === 'famille' ? ', « tourner_telephone » (tenir le téléphone couché, ou le remettre debout)' : ''}, « defiler_bas/haut » (avec un numéro : fait défiler la liste où se trouve cette pastille, sinon toute la page)${tab ? '' : `, « retour » (bouton retour ${tel ? 'du téléphone' : 'du navigateur'})`}${tel ? '' : '. Sur ordinateur, « toucher » = cliquer'}, « attendre » (ne rien faire un moment), « termine » quand tu as fait ce que tu voulais, « abandonner » si tu n'y arrives pas ou si tu as peur de continuer (dis pourquoi).
 - Agis comme la personne : si elle ne comprend pas, elle hésite, se trompe, touche au hasard, revient en arrière ou abandonne. Ne devine pas une astuce qu'elle ne trouverait pas.
 - « je_vois » et « je_pense » : très courts, à la première personne, sincères (si c'est confus, inquiétant, trop petit, trop long, dis-le).
 - Les photos sont des images de démonstration (dessins) : fais comme si c'étaient de vraies photos de famille.${parcours.ecran === 'vitrine' ? "\n- Tu ne paies JAMAIS pour de vrai : si tu arrives au bouton de paiement et que tu es décidé, touche-le puis dis « termine »." : ''}
@@ -332,7 +334,7 @@ async function jouer(o, browser, bases, parcours, dossier, video, exemples) {
           const v = page.viewportSize(); await page.setViewportSize({ width: v.height, height: v.width }); taille.width = v.height; taille.height = v.width;
           quoi = v.width < v.height ? 'a tourné le téléphone (couché)' : 'a remis le téléphone debout';
         }
-        else if (dec.action === 'defiler_bas' || dec.action === 'defiler_haut') { await page.mouse.move(taille.width / 2, taille.height / 2); await page.mouse.wheel(0, (dec.action === 'defiler_bas' ? 1 : -1) * taille.height * 0.6); quoi = dec.action === 'defiler_bas' ? 'a fait défiler vers le bas' : 'a fait défiler vers le haut'; }
+        else if (dec.action === 'defiler_bas' || dec.action === 'defiler_haut') { await page.mouse.move(cible ? cible.x : taille.width / 2, cible ? cible.y : taille.height / 2); /* sur une pastille : la liste où elle est */ await page.mouse.wheel(0, (dec.action === 'defiler_bas' ? 1 : -1) * taille.height * 0.6); quoi = dec.action === 'defiler_bas' ? 'a fait défiler vers le bas' : 'a fait défiler vers le haut'; }
         else if (dec.action === 'retour' && !tab) { await page.goBack({ timeout: 3000 }).catch(() => page.evaluate(() => history.back())); quoi = 'a appuyé sur Retour'; }
         else if (dec.action === 'attendre') { await page.clock.runFor(tab ? 20000 : 12000).catch(() => {}); await page.waitForTimeout(1500); quoi = 'a attendu un moment'; }
         else if (dec.action === 'termine') { quoi = 'pense avoir fini'; fin = 'termine'; }
