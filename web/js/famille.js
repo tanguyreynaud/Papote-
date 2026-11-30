@@ -3576,43 +3576,40 @@ function renderMembers(all) {
   renderCallTile();
   const list = $('members');
   list.replaceChildren();
-  let tabletShown = false;
+  // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait) : seuls les proches sont listés. Son numéro
+  // (carte SIM), que la famille peut appeler, passe sous la liste avec « Enregistrer dans mes contacts ».
+  const telTablette = tabletMembers.length ? numeroTablette() : '';
+  const numero = $('tablette-numero');
+  numero.replaceChildren();
+  numero.hidden = !telTablette;
+  if (telTablette) {
+    const tel = document.createElement('a');
+    tel.className = 'member-tel';
+    tel.href = `tel:${telTablette.replace(/\s/g, '')}`;
+    tel.textContent = telTablette;
+    const fiche = document.createElement('button');
+    fiche.type = 'button';
+    fiche.className = 'link small member-vcard';
+    fiche.textContent = 'Enregistrer dans mes contacts';
+    fiche.addEventListener('click', () => enregistrerContact(session.family.name, telTablette, fiche));
+    numero.append('Numéro de la tablette : ', tel, fiche);
+  }
   for (const m of members) {
-    if (m.role === 'tablette') {
-      if (tabletShown) continue;
-      tabletShown = true;
-    }
+    if (m.role === 'tablette') continue;
     const li = document.createElement('li');
     li.className = 'member-row';
     if (m.face) li.append(avatar(m.face));
     else {
       const empty = document.createElement('span');
       empty.className = 'avatar avatar-empty';
-      empty.innerHTML = `<svg><use href="#i-${m.role === 'tablette' ? 'home' : 'user'}"/></svg>`;
+      empty.innerHTML = '<svg><use href="#i-user"/></svg>';
       li.append(empty);
     }
     const name = document.createElement('span');
     name.className = 'member-name';
-    name.textContent = m.role === 'tablette' ? `Tablette ${deOuD(session.family.nomAChoisir ? 'votre proche' : session.family.name)}${session.family.nomAChoisir ? 'votre proche' : session.family.name}` : m.name;
+    name.textContent = m.name;
     if (m.id === session.uid) { const v = document.createElement('span'); v.className = 'member-vous'; v.textContent = 'vous'; name.append(' ', v); }
     li.append(name);
-    // Numéro de la tablette (carte SIM) : la famille peut l'appeler par téléphone ; les autres numéros sont refusés.
-    const telTablette = m.role === 'tablette' ? numeroTablette() : '';
-    if (telTablette) {
-      const tel = document.createElement('a');
-      tel.className = 'member-tel';
-      tel.href = `tel:${telTablette.replace(/\s/g, '')}`;
-      tel.textContent = telTablette;
-      name.append(tel);
-      // Enregistrer le numéro de la tablette dans ses contacts (Tanguy, 2/11) : une fiche contact (vCard) que le
-      // téléphone propose d'ajouter ; la tablette sonne alors avec le bon nom quand elle appelle.
-      const fiche = document.createElement('button');
-      fiche.type = 'button';
-      fiche.className = 'link small member-vcard';
-      fiche.textContent = 'Enregistrer dans mes contacts';
-      fiche.addEventListener('click', () => enregistrerContact(session.family.name, telTablette, fiche));
-      name.append(fiche);
-    }
     if (m.role === 'famille') {
       const f = session.family;
       const isCreator = f.createdBy === m.id;
@@ -3663,7 +3660,7 @@ function renderMembers(all) {
 }
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
-// s'il y en a ; soi-même : où changer ses informations ; la tablette : son état (comme la pastille de l'accueil) ; sinon un mot.
+// s'il y en a ; soi-même : où changer ses informations ; sinon un mot.
 $('members').addEventListener('click', (e) => {
   const li = e.target.closest('li.member-row');
   if (!li || e.target.closest('a, button')) return;
@@ -3672,11 +3669,6 @@ $('members').addEventListener('click', (e) => {
   const m = allMembers.find((x) => x.id === li.dataset.uid);
   if (!m) return;
   if (m.id === session.uid) { toast('C\'est vous. Votre prénom, votre photo, votre numéro et « Quitter cette famille » sont dans « Mon profil ».'); return; }
-  if (m.role === 'tablette') {
-    if (!$('tablet-chip').hidden) $('tablet-chip').click();
-    else toast(`La tablette ${deOuD(session.family.name)}${session.family.name} n'a pas encore donné de nouvelles.`);
-    return;
-  }
   const f = session.family;
   toast(f.createdBy === m.id ? `${m.name} a créé la famille : son rôle de responsable ne change pas.`
     : `${m.name} fait partie de la famille. Seul un responsable peut changer son rôle.`);
