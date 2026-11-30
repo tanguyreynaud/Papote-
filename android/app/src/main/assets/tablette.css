@@ -1936,6 +1936,15 @@ html .home-left .home-actions .radio-btn {
 html .home-left .home-actions .radio-btn span { display: none; }
 html .home-left .home-actions .radio-btn .icon { width: 6.5vmin; height: 6.5vmin; margin: 0 !important; }
 html .home-left .home-actions .radio-btn[hidden] { display: none; }
+/* Le mot « Radio » écrit sur le bouton (test des 5 secondes, oui de Tanguy le 30/11) : « Appeler » ne rétrécit
+   que quand la radio est là ; pendant l'écoute, « Arrêter » est plus long, les deux se serrent un peu plus. */
+html .home-left .home-actions.avec-radio { gap: 2vmin; }
+html .home-left .home-actions.avec-radio .big-btn { padding: 0 3.6vmin; font-size: 5.2vmin; }
+html .home-left .home-actions.avec-radio .big-btn .icon { width: 5vmin; height: 5vmin; margin-right: 1.6vmin; }
+html .home-left .home-actions.avec-radio .radio-btn { width: auto; height: 12.5vmin; border-radius: 99vmin; padding: 0 3.6vmin !important; font-weight: 800; }
+html .home-left .home-actions.avec-radio .radio-btn span { display: inline; }
+html .home-left .home-actions.avec-radio.en-ecoute .big-btn { padding: 0 3vmin !important; font-size: 5vmin; }
+html .home-left .home-actions.avec-radio .radio-btn .icon { width: 5.5vmin; height: 5.5vmin; margin: 0 1.6vmin 0 0 !important; }
 /* Qui voulez-vous appeler ? : 3 personnes par page, en grand. */
 html .call-out.picker .call-strip .call-person { width: 40vmin; padding: 3vmin; }
 html .call-out.picker .call-strip .call-person-face { width: 34vmin; height: 34vmin; font-size: 16vmin; }

@@ -3487,7 +3487,10 @@
     // Sur la SIM, le bouton disparaît ; si le Wi-Fi tombe en cours d'écoute, la radio s'arrête.
     if (!r || !r.url || !radioPossible()) stopRadio();
     else if (radioAudio) radioAudio.volume = radioVolume(r);
-    show(radioBtn, !!(r && r.url && radioPossible()));
+    var voirRadio = !!(r && r.url && radioPossible());
+    show(radioBtn, voirRadio);
+    // « Appeler » ne rétrécit que si le bouton « Radio » est à côté (Tanguy, 30/11).
+    radioBtn.parentNode.classList[voirRadio ? 'add' : 'remove']('avec-radio');
     renderRadioBtn();
   }
 
@@ -3495,6 +3498,7 @@
     if (!radioBtn) return;
     var on2 = !!radioAudio;
     radioBtn.className = 'big-btn radio-btn' + (on2 ? ' playing' : '');
+    if (radioBtn.parentNode) radioBtn.parentNode.classList[on2 ? 'add' : 'remove']('en-ecoute');
     radioBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' +
       (on2 ? 'M6 6h12v12H6z' : 'M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm3 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm7 1v1h5v-1zm0 3v1h5v-1zM6 8l10-4 .5 1.2L8.5 8z') +
       '"/></svg><span>' + (on2 ? 'Arrêter' : 'Radio') + '</span>';
