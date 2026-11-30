@@ -454,7 +454,17 @@ const menuOuvert = (page) => page.evaluate(() => document.querySelector('.top').
 
 test('Menu ☰ : un toucher ailleurs sur la page le ferme', async () => {
   const { ctx, page, erreurs } = await accueilMenu();
-  await page.touchscreen.tap(180, 700); // bas de l'écran, sous le menu ouvert
+  // Bas de l'écran, sous le menu ouvert, sur un endroit sans lien ni bouton (le lien « La 4G passe-t-elle… » du haut de
+  // page, 30/11, tombait sous l'ancien point fixe 180, 700 et ouvrait la commande).
+  const point = await page.evaluate(() => {
+    for (let y = 800; y > 300; y -= 20) for (const x of [180, 20, 370]) {
+      const e = document.elementFromPoint(x, y);
+      if (e && !e.closest('a, button, input, label, summary, select, textarea, .top')) return { x, y };
+    }
+    return null;
+  });
+  assert.ok(point, 'un endroit neutre sous le menu');
+  await page.touchscreen.tap(point.x, point.y);
   assert.strictEqual(await menuOuvert(page), false);
   assert.strictEqual((await page.locator('#menu-bouton').innerText()).trim(), '☰');
   // Le menu se replie en 0,2 s (animations douces, 24/11) : ses liens ne sont plus là juste après.
