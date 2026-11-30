@@ -340,7 +340,7 @@ export function etapesFicheContact(nom, fichier) {
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
 export function etapesInstaller(ou, etapes, copier = false) {
-  // Navigateur qui ne sait pas installer (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
+  // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
   // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
   const boutons = copier
     ? [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }]

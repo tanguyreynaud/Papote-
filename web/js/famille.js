@@ -6286,7 +6286,7 @@ function cheminInstaller(ua, iphone) {
     if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
     // Ni Safari ni Chrome (Firefox, Edge, Opera, DuckDuckGo, page ouverte dans Facebook, WhatsApp…) : par Safari.
     if (/FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|YaBrowser|FBAN|FBAV|Instagram|GSA\//.test(ua) || !/Safari\//.test(ua)) {
-      return ['Sur iPhone, l\'installation se fait dans Safari :', [
+      return ['Le plus simple sur iPhone : passez par Safari.', [
         e('i-expand', 'Copiez le lien, puis ouvrez Safari', 'Safari, c\'est la boussole bleue.'),
         e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
       ], 'Safari'];
@@ -6297,10 +6297,11 @@ function cheminInstaller(ua, iphone) {
   if (/SamsungBrowser/.test(ua)) return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'), fin]];
   if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), fin]];
   if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Plus loin dans le menu, faites-le défiler.'), installer]];
-  // Navigateur qui ne sait pas installer, ou que l'on ne connaît pas : par Chrome, présent sur tout Android.
+  // Navigateur dont on ne connaît pas le menu, ou page ouverte dans une autre appli : le plus sûr est Chrome
+  // (absent de quelques téléphones, Huawei récents : le menu du navigateur est alors indiqué).
   if (/OPR\/|OPT\/|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram/.test(ua) || !/Chrome\//.test(ua)) {
-    return ['Ce navigateur ne sait pas installer Papote. Passez par Chrome :', [
-      e('i-expand', 'Copiez le lien, puis ouvrez Chrome', 'Chrome est déjà sur votre téléphone.'),
+    return ['Le plus simple : passez par Chrome.', [
+      e('i-expand', 'Copiez le lien, puis ouvrez Chrome', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.'),
       e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
     ], 'Chrome'];
   }
