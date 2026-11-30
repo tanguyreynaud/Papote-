@@ -98,6 +98,9 @@ async function essayer(mod, browser, base, scene, taille, nom) {
     // Lien vers un autre site dans un nouvel onglet (« État de Firebase ↗ ») : l'onglet qui s'ouvre est le retour
     // visible. Sur une machine chargée (GitHub, 4 essais en parallèle), il met parfois plus de 0,7 s à apparaître :
     // on l'attend jusqu'à 5 s plutôt que de signaler le lien (faux « rien ne bouge » du 05/11 sur dlattc).
+    // Lien « Appeler le 06… » ou « Écrire un e-mail » (tel:, mailto:) : le téléphone ouvre son appli d'appel ou de
+    // courrier, la page ne bouge pas et c'est normal (bloc « Impayé » de l'admin, 30/11).
+    if (await loc.evaluate((el) => el.matches('a[href^="tel:"], a[href^="mailto:"]')).catch(() => false)) return '';
     const nouvelOnglet = await loc.evaluate((el) => el.matches('a[href][target="_blank"]')).catch(() => false);
     const onglet = nouvelOnglet ? ctx.waitForEvent('page', { timeout: 5000 }).then(() => { evenement = 'fenêtre'; }, () => {}) : null;
     await loc.click({ timeout: 2000, noWaitAfter: true });
