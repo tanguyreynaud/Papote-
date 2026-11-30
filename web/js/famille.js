@@ -3527,7 +3527,12 @@ function renderTelephonesAppels(members) {
   if (n && amFamilyAdmin()) {
     const lien = document.createElement('button');
     lien.type = 'button'; lien.className = 'secondary small-btn ordre-appel-btn'; lien.textContent = 'Gérer l\'ordre d\'appel';
-    lien.addEventListener('click', () => carteReglages('sos-ordre-card')());
+    // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
+    lien.addEventListener('click', () => {
+      carteReglages('sos-ordre-card')();
+      const carte = $('sos-ordre-card');
+      if (!carte.hidden && !carte.classList.contains('editing')) carte.querySelector('.setting-modify').click();
+    });
     el.append(lien);
   }
 }
