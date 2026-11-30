@@ -237,6 +237,9 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .mel-suggestion button { font: inherit; font-weight: 700; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 999px; padding: .25rem .9rem; min-height: 2.5rem; cursor: pointer; }
 .attente input[type="email"], .attente input[type="tel"] { font: inherit; font-weight: 400; color: var(--text); min-height: 3.25rem; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
 .attente .muted { font-weight: 400; color: var(--muted); }
+.hero-complet { margin: .2rem 0 1rem; }
+.verif-4g { margin: .9rem 0 0; font-weight: 600; }
+.verif-4g a { color: var(--accent); }
 .attente .attente-accord { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; color: var(--muted); cursor: pointer; }
 .attente-accord input { width: 1.5rem; height: 1.5rem; margin-top: .2rem; flex: none; accent-color: var(--accent); }
 .attente-msg { margin: 0; }
@@ -358,10 +361,12 @@ footer { padding-block: 2.5rem; color: var(--muted); font-size: .95rem; border-t
         <p class="eyebrow">Zéro clic pour Mamie</p>
         <h1>Toute la famille près de Mamie. <span>Sans qu'elle touche à rien.</span></h1>
         <p class="lead">Les photos des petits, les mots doux et les appels vidéo arrivent tout seuls sur sa tablette. Elle regarde, elle sourit, elle vous voit.</p>
-        <p class="prix-ligne"><b>25 €</b> par mois, tout compris<span>Sans engagement · tablette et connexion 4G · livraison offerte</span></p>
+        <p class="prix-ligne"><b>25 €</b> par mois, tout compris<span>+ 60 € une seule fois à la mise en service · sans engagement · tablette et 4G · livraison offerte</span></p>
+        <p class="hero-complet" id="hero-complet" hidden><b>Toutes les tablettes sont parties pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
         <div class="hero-actions">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
         </div>
+        <p class="verif-4g js-verif-4g"><a href="commande.html">La 4G passe-t-elle chez votre proche ? Vérifiez avant de payer →</a></p>
         <p class="rassure"><span class="coche">30 jours pour changer d'avis</span><span class="coche">Préparée et vérifiée à Lyon</span></p>
       </div>
       <figure class="scene">
@@ -538,7 +543,7 @@ footer { padding-block: 2.5rem; color: var(--muted); font-size: .95rem; border-t
         <div class="attente-piege" aria-hidden="true"><label>Adresse (laissez vide)
           <input name="adresse2" type="text" tabindex="-1" autocomplete="off"></label></div>
         <label class="attente-accord"><input type="checkbox" name="accord">
-          <span>Être prévenu par e-mail ou par téléphone, puis recevoir les nouvelles de Papote</span></label>
+          <span>Recevoir aussi les nouvelles de Papote <span class="muted">(facultatif)</span></span></label>
         <button class="btn btn-primary" type="submit">Me prévenir</button>
         <p class="attente-msg" id="attente-msg" role="status" hidden></p>
       </form>
@@ -686,6 +691,8 @@ footer { padding-block: 2.5rem; color: var(--muted); font-size: .95rem; border-t
       complet = true;
       compter('complet');
       section.hidden = false;
+      document.getElementById('hero-complet').hidden = false;
+      document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = true; });
       document.querySelectorAll('.js-commander').forEach(function (b) {
         b.textContent = 'Être prévenu';
         if (b.tagName === 'A') b.setAttribute('href', '#prevenir');
@@ -722,7 +729,6 @@ footer { padding-block: 2.5rem; color: var(--muted); font-size: .95rem; border-t
       var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); form.email.focus(); return; }
       if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); form.telephone.focus(); return; }
-      if (!form.accord.checked) { dire('Cochez la case pour être prévenu.', form.accord); form.accord.focus(); return; }
       var bouton = form.querySelector('button[type="submit"]');
       bouton.disabled = true;
       msg.hidden = true;
