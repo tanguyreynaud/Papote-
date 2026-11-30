@@ -181,11 +181,7 @@ function mailEquipe(d, maintenant) {
 }
 
 function mailAuteur(d) {
-  return mail.message('Bien reçu : votre demande à Papote', [
-    `Bonjour${d.auteur.prenom ? ` ${mail.echapper(d.auteur.prenom)}` : ''},`,
-    `Votre demande « ${mail.echapper(MOTIFS[d.motif].libelle)} » est bien arrivée${d.photos.length ? `, avec ${d.photos.length > 1 ? `vos ${d.photos.length} photos` : 'votre photo'}` : ''}.`,
-    `Nous vous répondons ${DELAI_REPONSE}. Si vous avez quelque chose à ajouter, répondez simplement à cet e-mail.`,
-  ], null);
+  return mail.declarationRecue({ prenom: d.auteur.prenom, motif: MOTIFS[d.motif].libelle, photos: d.photos.length, delai: DELAI_REPONSE });
 }
 
 // ---------- Déclaration ----------

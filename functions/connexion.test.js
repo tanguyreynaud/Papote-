@@ -46,15 +46,15 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   const lien = 'https://papote-famille.firebaseapp.com/__/auth/action?mode=signIn&oobCode=ABC&continueUrl=x';
   const m = mail.lienConnexion({ email: 'julie@exemple.fr', lien });
   assert.strictEqual(m.subject, 'Votre lien pour ouvrir Papote');
-  assert.match(m.html, /Ouvrir Papote&nbsp;→<\/a>/);
+  assert.match(m.html, /Ouvrir l'appli Papote&nbsp;→<\/a>/);
   assert.ok(m.html.includes(`href="${mail.echapper(lien)}"`), 'le bouton mène au lien');
-  assert.match(m.text, /Ouvrir Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
+  assert.match(m.text, /Ouvrir l'appli Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
   assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone\./);
   assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail : personne n'aura accès à votre compte\./);
   assert.match(m.text, /julie@exemple\.fr/);
   assert.match(m.text, /Copiez cette adresse dans votre navigateur/);
   // L'ordre : le lien de secours et « rien demandé » sous le bouton.
-  assert.ok(m.html.indexOf('Ouvrir Papote&nbsp;→') < m.html.indexOf('Si vous n'), 'sous le bouton');
+  assert.ok(m.html.indexOf('Ouvrir l\'appli Papote&nbsp;→') < m.html.indexOf('Si vous n'), 'sous le bouton');
   assert.doesNotMatch(m.text + m.html, /Hello|We received|sign in|Thanks|Your Papote team/i);
   assert.doesNotMatch(m.text, /\btu\b|\bton\b|\bta\b/i);
   assert.ok(!mail.estConfort(m), 'jamais retenu quand le quota baisse');

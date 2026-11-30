@@ -34,7 +34,7 @@ function scenes(mail) {
   const G2 = 'Famille';
   const G3 = 'Abonnement';
   const G4 = 'Fin de contrat et retour de la tablette';
-  const G5 = 'Chat d\'aide du site';
+  const G5 = 'Aide (chat du site et demandes de l\'appli)';
   const G6 = 'Pour Tanguy (e-mails internes)';
   const si = (f, args) => (typeof mail[f] === 'function' ? mail[f](args) : null);
   return [
@@ -77,6 +77,11 @@ function scenes(mail) {
     { titre: 'Résiliation enregistrée (par le client)', groupe: G3, fonction: 'resiliationEnregistree', note: 'Ajouté par le fil Gestion.', contenu: si('resiliationEnregistree', { nom: 'Julie', famille: 'Mamie Jeanne', le: dans(30), tablettePretee: true }) },
     { titre: 'Papote arrête votre abonnement (par l\'admin)', groupe: G3, fonction: 'resiliationEnregistree', note: 'Ajouté par le fil Gestion.', contenu: si('resiliationEnregistree', { nom: 'Julie', famille: 'Mamie Jeanne', le: dans(30), tablettePretee: true, parPapote: true }) },
     { titre: '« Garder mon abonnement » : l\'abonnement continue', groupe: G3, fonction: 'resiliationAnnulee', note: 'Ajouté par le fil Gestion.', contenu: si('resiliationAnnulee', { nom: 'Julie', famille: 'Mamie Jeanne' }) },
+    { titre: 'Résiliation demandée par un autre responsable (à celui qui paie)', groupe: G3, fonction: 'resiliationEnregistree', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('resiliationEnregistree', { nom: 'Julie', famille: 'Mamie Jeanne', le: dans(30), tablettePretee: true, par: 'Thomas' }) },
+    { titre: 'Résiliation demandée par un autre responsable (sa copie)', groupe: G3, fonction: 'resiliationEnregistree', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('resiliationEnregistree', { nom: 'Thomas', famille: 'Mamie Jeanne', le: dans(30), tablettePretee: true, copie: true, payeur: 'Julie Martin' }) },
+    { titre: 'Abonnement arrêté après 30 jours de pause pour impayé', groupe: G3, fonction: 'resiliationEnregistree', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('resiliationEnregistree', { nom: 'Julie', famille: 'Mamie Jeanne', le: dans(0), tablettePretee: true, impaye: true, montant: 14000 }) },
+    { titre: 'Arrêt après un décès : condoléances', groupe: G3, fonction: 'resiliationEnregistree', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('resiliationEnregistree', { nom: 'Julie', famille: 'Mamie Jeanne', le: dans(20), tablettePretee: true, deces: true }) },
+    { titre: '« Garder mon abonnement » par un autre responsable (à celui qui paie)', groupe: G3, fonction: 'resiliationAnnulee', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('resiliationAnnulee', { nom: 'Julie', famille: 'Mamie Jeanne', par: 'Thomas' }) },
     { titre: 'Hospitalisation : prélèvements en pause', groupe: G3, fonction: 'pausePrelevements', note: 'Nouveau : rien ne partait avant.', contenu: si('pausePrelevements', { nom: 'Julie', famille: 'Mamie Jeanne', jusqua: dans(60) }) },
     { titre: 'Hospitalisation : les prélèvements reprennent', groupe: G3, fonction: 'reprisePrelevements', note: 'Nouveau : rien ne partait avant.', contenu: si('reprisePrelevements', { nom: 'Julie', famille: 'Mamie Jeanne' }) },
     { titre: 'Tablette cassée remplacée : 130 € prélevés', groupe: G3, fonction: 'remplacementPreleve', note: 'Ajouté (20/11) : envoyé mais absent de la galerie.', contenu: si('remplacementPreleve', { nom: 'Julie', montant: 13000, raison: 'casse' }) },
@@ -84,12 +89,16 @@ function scenes(mail) {
 
     { titre: 'Abonnement terminé : comment rendre la tablette', groupe: G4, fonction: 'retourTablette', contenu: si('retourTablette', { nom: 'Julie', avant: dans(30), retractation: null, montant: 14000 }) },
     { titre: 'Commande annulée après l\'envoi : rendre la tablette, remboursement au retour', groupe: G4, fonction: 'retourTablette', contenu: si('retourTablette', { nom: 'Julie', avant: dans(30), retractation: 6000, montant: 14000 }) },
+    { titre: 'Arrêt après un décès : rendre la tablette, sans presser', groupe: G4, fonction: 'retourTablette', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('retourTablette', { nom: 'Julie', avant: dans(60), retractation: null, montant: 14000, deces: true }) },
     { titre: 'QR code de retour (fin d\'abonnement)', groupe: G4, fonction: 'etiquetteRetour', contenu: si('etiquetteRetour', { nom: 'Julie', lien: QR, qr: true, avant: dans(30), fin: true, retractation: null, montant: 14000 }) },
     { titre: 'QR code de retour (commande annulée, remboursement au retour)', groupe: G4, fonction: 'etiquetteRetour', contenu: si('etiquetteRetour', { nom: 'Julie', lien: QR, qr: true, avant: dans(30), fin: true, retractation: 6000, montant: 14000 }) },
     { titre: 'Étiquette à imprimer (fin d\'abonnement)', groupe: G4, fonction: 'etiquetteRetour', contenu: si('etiquetteRetour', { nom: 'Julie', lien: ETIQUETTE, qr: false, avant: dans(30), fin: true, retractation: null, montant: 14000 }) },
     { titre: 'Étiquette pour remplacer un élément (chargeur…)', groupe: G4, fonction: 'etiquetteRetour', contenu: si('etiquetteRetour', { nom: 'Julie', lien: ETIQUETTE, qr: false, fin: false }) },
+    { titre: 'Étiquette pour renvoyer une tablette en panne', groupe: G4, fonction: 'etiquetteRetour', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('etiquetteRetour', { nom: 'Julie', lien: ETIQUETTE, qr: false, fin: false, panne: true }) },
+    { titre: 'QR code de retour après le prélèvement du matériel (remboursé au retour)', groupe: G4, fonction: 'etiquetteRetour', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('etiquetteRetour', { nom: 'Julie', lien: QR, qr: true, avant: dans(-5), fin: true, retractation: null, montant: 14000, preleve: 14000 }) },
     { titre: 'Rappel : pensez à rendre la tablette (QR code déjà créé)', groupe: G4, fonction: 'rappelRestitution', contenu: si('rappelRestitution', { nom: 'Julie', avant: dans(10), lien: QR, qr: true, montant: 14000 }) },
     { titre: 'Rappel : pensez à rendre la tablette (sans QR code)', groupe: G4, fonction: 'rappelRestitution', contenu: si('rappelRestitution', { nom: 'Julie', avant: dans(10), lien: null, qr: false, montant: 14000 }) },
+    { titre: 'Rappel de retour après un décès', groupe: G4, fonction: 'rappelRestitution', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('rappelRestitution', { nom: 'Julie', avant: dans(10), lien: null, qr: false, montant: 14000, deces: true }) },
     { titre: 'Tablette bien reçue', groupe: G4, fonction: 'tabletteRecue', contenu: si('tabletteRecue', { nom: 'Julie', rembourse: 0 }) },
     { titre: 'Tablette bien reçue, remboursement', groupe: G4, fonction: 'tabletteRecue', contenu: si('tabletteRecue', { nom: 'Julie', rembourse: 6000 }) },
     { titre: 'Tablette reçue, chargeur manquant prélevé', groupe: G4, fonction: 'tabletteRecue', note: 'Avant, l\'e-mail disait « plus rien ne sera prélevé » même avec un élément manquant.', contenu: si('tabletteRecue', { nom: 'Julie', rembourse: 0, manquants: ['chargeur et câble'], montant: 1000 }) },
@@ -101,6 +110,7 @@ function scenes(mail) {
     { titre: 'Photos bientôt effacées (arrêt après un décès)', groupe: G4, fonction: 'avantEffacement', note: 'Ajouté (20/11) : envoyé mais absent de la galerie.', contenu: si('avantEffacement', { nom: 'Julie', famille: 'Mamie Jeanne', le: dans(30), deces: true }) },
 
     { titre: 'Demande de rappel : bien reçu (au visiteur)', groupe: G5, fonction: 'rappelConfirme', note: 'Nouveau : rien ne partait avant.', contenu: si('rappelConfirme', { nom: 'Julie Martin', telephone: '06 12 34 56 78' }) },
+    { titre: 'Déclaration (écran cassé, panne…) : bien reçu', groupe: G5, fonction: 'declarationRecue', note: 'Ajouté à la galerie le 30/11 (relecture) : envoyé mais jamais montré.', contenu: si('declarationRecue', { prenom: 'Julie', motif: 'Écran fissuré ou cassé', photos: 2, delai: 'sous 48 h' }) },
 
     { titre: 'Nouvelle commande (tablette en stock)', groupe: G6, fonction: 'nouvelleCommande', contenu: si('nouvelleCommande', { nom: 'Julie Martin', email: 'julie.martin@gmail.com', telephone: '06 12 34 56 78', code: 'ABCD-1234', relais: RELAIS, proche: { adresse: '8 rue du Griffon, 69001 Lyon', couverture4g: 'TBC' }, delai: 'stock', commande: 'sub_123' }) },
     { titre: 'Nouvelle commande (plus de stock, à préparer vite)', groupe: G6, fonction: 'nouvelleCommande', contenu: si('nouvelleCommande', { nom: 'Julie Martin', email: 'julie.martin@gmail.com', code: 'ABCD-1234', relais: ADRESSE, proche: { adresse: 'Le Bourg, 63490 Brousse', couverture4g: 'commune:85' }, delai: 'precommande', commande: 'sub_123' }) },

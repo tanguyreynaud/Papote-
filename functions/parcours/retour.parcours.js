@@ -259,7 +259,7 @@ test('tâche des restitutions relancée le même jour : un seul rappel, 140 € 
   const { id } = await finDeContrat(paul);
   s.boite.length = 0;
   const RAPPEL = 'Pensez à nous rendre la tablette Papote';
-  const AVIS = 'Tablette non rendue : le matériel a été prélevé';
+  const AVIS = 'Tablette non rendue : 140 € prélevés';
 
   // 7 jours avant la limite : le rappel part une fois, même si la tâche repart (nouvel essai du serveur).
   s.avancer(24);
@@ -334,5 +334,5 @@ test('tâche des restitutions lancée deux fois en même temps à la limite : la
   assert.strictEqual(c.restitution.statut, 'facturee');
   assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000], 'même clé d\'idempotence chez Stripe : un seul prélèvement');
   assert.strictEqual(c.restitution.paiement, preleveMateriel()[0].id);
-  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : le matériel a été prélevé'], 'un seul avis au client');
+  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : 140 € prélevés'], 'un seul avis au client');
 });

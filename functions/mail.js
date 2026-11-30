@@ -286,16 +286,16 @@ function commandeConfirmee(infos) {
 
 function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, reprise, famille }) {
   // Offre unique (29/10/2026) : la formule n'est plus lue, les anciennes commandes Wi-Fi n'étaient que des essais.
-  const mensuel = OFFRE;
   // Abonnement pris dans l'appli, tablette déjà installée : ni envoi ni installation à annoncer.
   if (dejaInstallee) {
     return message(reprise ? 'Votre abonnement Papote reprend' : 'Merci pour votre abonnement Papote', [
       bonjour(nom),
       '<b>La tablette fonctionne déjà : vous n\'avez rien d\'autre à faire.</b>',
       { fiche: [
-        ['Numéro', code ? echapper(code) : null],
-        ['Réglé aujourd\'hui', reprise ? 'rien' : '60 € de mise en service'],
-        ['Abonnement', `${mensuel}, payés une fois chaque mois écoulé, sans engagement`],
+        // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
+        ['Commande', code ? echapper(code) : null],
+        ['Réglé', reprise ? 'rien aujourd\'hui' : '60 € de mise en service'],
+        ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé`],
         ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
@@ -439,10 +439,10 @@ function invitation({ prenom, tablette, lien, email }) {
 function lienConnexion({ email, lien }) {
   return message('Votre lien pour ouvrir Papote', [
     'Bonjour,',
-    `<b>Touchez le bouton ci-dessous</b> pour ouvrir Papote avec l'adresse <b>${echapper(email)}</b>. Pas de mot de passe à retenir.`,
+    `<b>Touchez le bouton ci-dessous</b> pour ouvrir l'appli Papote avec l'adresse <b>${echapper(email)}</b>. Pas de mot de passe à retenir.`,
     { encadre: 'Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone.' },
-  ], { texte: 'Ouvrir Papote', lien }, {
-    apercu: 'Touchez le bouton pour ouvrir Papote : pas de mot de passe à retenir.',
+  ], { texte: 'Ouvrir l\'appli Papote', lien }, {
+    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote : pas de mot de passe à retenir.',
     apres: [
       { petit: `Le bouton ne marche pas ? Copiez cette adresse dans votre navigateur : ${lienHtml(lien, echapper(lien))}` },
       { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail : personne n\'aura accès à votre compte.' },
@@ -463,7 +463,7 @@ function demandeRejoindre({ prenom, email, famille }) {
 function demandeAcceptee({ prenom, famille, lien }) {
   return message(`Bienvenue dans la famille ${deOuD(famille || 'votre proche')}${famille || 'votre proche'}`, [
     bonjour(prenom),
-    '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : elle décroche dès que votre proche regarde l\'écran.',
+    '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».',
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
@@ -569,7 +569,7 @@ function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT }) {
 function papoteEnPause({ nom, famille, lien = LIEN_ABONNEMENT }) {
   return message('Papote est en pause', [
     bonjour(nom),
-    `<b>La tablette${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est en pause : plus de photos, de messages ni d'appels.</b> Seul le bouton SOS fonctionne. Le prélèvement de l'abonnement est refusé depuis sept jours.`,
+    `<b>La tablette${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} est en pause : plus de photos, de messages ni d'appels.</b> Seul le bouton SOS fonctionne. Le prélèvement de l'abonnement est refusé depuis 7 jours.`,
     { encadre: 'Dès que le paiement est réglé, tout revient tout seul, sans toucher à la tablette.' },
     'Pour régler : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler le paiement ».',
   ], { texte: 'Régler le paiement', lien });
@@ -679,7 +679,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
       `<b>L'abonnement Papote${de} prend fin le ${dateEnClair(le)}</b> : le paiement n'a pas pu être fait, et Papote est en pause depuis plus de 30 jours.`,
       'Aucun nouveau mois ne sera prélevé. Les mois déjà dus restent à régler.',
       tablettePretee
-        ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sans retour dans les 30 jours qui suivent la fin de l'abonnement, le matériel prêté (${euros(montant)}) sera prélevé.` }
+        ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` }
         : null,
     ].filter(Boolean), APPLI_RETOUR);
   }
@@ -690,7 +690,7 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
       `Vous n'avez rien d'autre à faire : l'abonnement s'arrête le <b>${dateEnClair(le)}</b>, sans démarche ni justificatif. Le mois en cours est le dernier mois d'abonnement prélevé.`,
       { encadre: 'Les photos, les vidéos et les messages de la famille restent dans l\'appli Papote pendant trois mois après l\'arrêt. Pour tout garder : onglet Photos, « Tout télécharger ».' },
       tablettePretee
-        ? `La tablette prêtée est à nous renvoyer sans frais, mais rien ne presse : vous aurez deux mois après l'arrêt, et nous enverrons le mode d'emploi ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}. ${RETOUR_DECES}`
+        ? `La tablette prêtée est à nous renvoyer sans frais : vous aurez deux mois après l'arrêt, et nous enverrons le mode d'emploi ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}. ${RETOUR_DECES}`
         : null,
       copie ? copieAuPayeur(payeur) : 'Nous n\'enverrons plus aucune nouvelle de Papote à cette adresse.',
     ].filter(Boolean), { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
@@ -812,7 +812,7 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec }) {
     '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${echec
-        ? ` Le prélèvement de ${euros(montant)} prévu pour cela n'a pas abouti : nous revenons vers vous.`
+        ? ` Le prélèvement de ${euros(montant)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
         : ` Comme prévu, <b>${euros(montant)}</b> ont été prélevés sur votre compte.`}` }
       : null,
     rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.`
@@ -822,7 +822,7 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec }) {
 
 // Tablette jamais rendue dans les 30 jours (restitutions) : le matériel prêté est prélevé.
 function materielNonRendu({ nom, montant, avant }) {
-  return message('Tablette non rendue : le matériel a été prélevé', [
+  return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
     bonjour(nom),
     { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, chargeur et câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
@@ -1028,6 +1028,16 @@ function rappelConfirme({ nom, telephone }) {
   ], { texte: 'Découvrir Papote', lien: SITE });
 }
 
+// Déclaration faite dans l'appli ou au chat (declaration.js : chargeur perdu, écran cassé, panne…) : accusé de réception.
+// motif : le libellé choisi ; photos : nombre de photos jointes ; delai : « sous 48 h ».
+function declarationRecue({ prenom, motif, photos = 0, delai }) {
+  return message('Bien reçu : votre demande à Papote', [
+    bonjour(prenom),
+    `<b>Votre demande « ${echapper(motif)} » est bien arrivée</b>${photos ? `, avec ${photos > 1 ? `vos ${photos} photos` : 'votre photo'}` : ''}.`,
+    `Nous vous répondons ${delai}. Si vous avez quelque chose à ajouter, répondez simplement à cet e-mail.`,
+  ], null);
+}
+
 // Pour Papote : le visiteur veut être rappelé, avec la conversation du chat.
 function demandeRappel({ nom, telephone, email, messages }) {
   return message(`Demande de rappel : ${[nom, telephone, email].filter(Boolean).join(' · ')}`, [
@@ -1066,7 +1076,7 @@ function recapSemaine({ lignes, aFaire }) {
 // Livres comptables du mois (fichiers joints par gestion.js) : resume = [[titre, items], …].
 function livresComptables({ resume, titres }) {
   return message(`Papote : livres comptables (${titres.join(', ')})`, [
-    '<b>Gardez cet e-mail : ce sont vos registres obligatoires.</b> Le livre des recettes et le registre des achats sont joints (à ouvrir avec Excel) et rangés dans l\'admin, rubrique Comptabilité.',
+    '<b>Gardez cet e-mail pour votre comptabilité.</b> Le livre des recettes et le registre des achats sont joints (à ouvrir avec Excel) et rangés dans l\'admin, rubrique Comptabilité.',
     ...resume.map(([titre, items]) => ({ section: { titre, items: items.map(echapper) } })),
   ], { texte: 'Ouvrir la comptabilité', lien: `${ADMIN}#compta` }, { interne: true });
 }
@@ -1180,7 +1190,7 @@ module.exports = {
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, rappelRestitution, tabletteRecue, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
+  rappelConfirme, declarationRecue, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
