@@ -165,6 +165,16 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .verdict.oui { background: var(--accent-soft); color: var(--accent-strong); }
 .verdict.non { background: #fdecec; color: #b91c1c; }
 .verdict[hidden], #suggestions[hidden] { display: none; }
+/* Arrivée par « Vérifiez la 4G avant de payer » (30/11) : les visiteurs croyaient s'être trompés de page (titre
+   « Votre commande », « Payer 60 € » en bas). La page ne montre que la vérification ; « Commander la tablette »
+   n'apparaît qu'après un oui et rouvre la commande entière, la ville gardée. */
+body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
+body.verif-4g #reprise, body.verif-4g #etape-proche h2 { display: none; }
+#continuer { display: none; margin-top: .9rem; }
+body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
+/* Pourquoi la rue est demandée : une ligne en gras qui nomme la 4G, puis quoi faire en texte noir. */
+#adresse-aide { color: var(--text); }
+#adresse-aide b { display: block; }
 #avis { scroll-margin-top: 1rem; }
 .barre { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: rgba(253, 250, 245, .96); border-top: 1px solid var(--line); padding: .7rem max(16px, env(safe-area-inset-right)) calc(.7rem + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .barre-in { max-width: 40rem; margin: 0 auto; display: flex; align-items: center; gap: .9rem; }
@@ -213,8 +223,8 @@ body .ps-bouton { bottom: 6.5rem; }
     <a class="retour" href="./">← Retour</a>
   </div>
   <div>
-    <h1>Votre commande</h1>
-    <p class="sous">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
+    <h1 id="titre-page">Votre commande</h1>
+    <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
   </div>
   <p class="reprise" id="reprise" hidden><strong>Votre commande vous attend.</strong> Tout est déjà rempli, il ne reste que le paiement.</p>
   <p class="verdict non" id="avis" role="alert" hidden></p>
@@ -229,6 +239,7 @@ body .ps-bouton { bottom: 6.5rem; }
     <div class="points" id="suggestions" hidden></div>
     <p class="muted" id="verification" hidden>Vérification…</p>
     <p class="verdict" id="verdict" hidden></p>
+    <a class="btn" id="continuer" href="commande.html">Commander la tablette</a>
   </section>
 
   <section class="etape" id="etape-relais">
@@ -325,11 +336,19 @@ body .ps-bouton { bottom: 6.5rem; }
   var aideAdresse = document.getElementById('adresse-aide');
   function demanderRue(v) {
     villeProche = v;
-    titreAdresse.textContent = v ? 'Sa rue, à ' + v.nom : 'Sa ville';
-    champAdresse.placeholder = v ? 'Rue (et numéro si vous le connaissez)' : 'Ville de votre proche';
+    titreAdresse.textContent = v ? 'Son adresse, à ' + v.nom : 'Sa ville';
+    champAdresse.placeholder = v ? 'Numéro et rue' : 'Ville de votre proche';
     autreVille.hidden = !v;
     // Sous « Sa ville », plus de phrase (Tanguy, 24/11). Elle ne revient que pour expliquer pourquoi la rue est demandée.
-    aideAdresse.textContent = v ? 'À ' + v.nom + ', cela dépend des rues.' : '';
+    // 30/11 : « cela dépend des rues » ne disait pas de quoi on parlait ; le mot 4G en gras, puis quoi faire.
+    // L'adresse exacte est demandée (Tanguy, 30/11) : avec le numéro, la carte est lue à la maison même, pas au milieu
+    // de la rue. Une rue seule ou un lieu-dit reste accepté (des hameaux n'ont pas de numéro).
+    aideAdresse.textContent = '';
+    if (v) {
+      var gras = document.createElement('b');
+      gras.textContent = 'À ' + v.nom + ', la 4G dépend des rues.';
+      aideAdresse.append(gras, 'Indiquez son adresse exacte pour avoir la réponse.');
+    }
     aideAdresse.hidden = !v;
     champAdresse.value = '';
     suggestions.hidden = true;
@@ -455,6 +474,25 @@ body .ps-bouton { bottom: 6.5rem; }
   }
   var q = new URLSearchParams(location.search);
   var relais = null;
+  // Venu seulement vérifier la 4G (lien de l'accueil) : voir le style body.verif-4g.
+  if (q.get('verifier') === '4g') {
+    var titrePage = document.getElementById('titre-page');
+    var sousPage = document.getElementById('sous-page');
+    var titreCommande = titrePage.textContent;
+    var sousCommande = sousPage.textContent;
+    document.body.classList.add('verif-4g');
+    titrePage.textContent = 'La 4G passe-t-elle chez votre proche ?';
+    sousPage.textContent = 'Indiquez sa ville : la réponse s\'affiche tout de suite, sans rien payer.';
+    document.title = 'Vérifier la 4G · Papote';
+    document.getElementById('continuer').addEventListener('click', function (e) {
+      e.preventDefault();
+      document.body.classList.remove('verif-4g');
+      titrePage.textContent = titreCommande;
+      sousPage.textContent = sousCommande;
+      try { history.replaceState(null, '', 'commande.html'); } catch (_) {}
+      document.getElementById('etape-relais').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 
   var payer = document.getElementById('payer');
   var manque = document.getElementById('manque');
@@ -480,7 +518,7 @@ body .ps-bouton { bottom: 6.5rem; }
     if (!procheOk() || !relais || !nomOk || !melOk) {
       payer.removeAttribute('href');
       payer.setAttribute('aria-disabled', 'true');
-      manque.textContent = !procheOk() ? (proche && !proche.eligible ? 'La 4G ne passe pas assez bien chez votre proche (étape 1).' : (villeProche ? 'Il reste à indiquer la rue de votre proche (étape 1).' : 'Il reste à indiquer la ville de votre proche (étape 1).'))
+      manque.textContent = !procheOk() ? (proche && !proche.eligible ? 'La 4G ne passe pas assez bien chez votre proche (étape 1).' : (villeProche ? 'Il reste à indiquer l\'adresse de votre proche (étape 1).' : 'Il reste à indiquer la ville de votre proche (étape 1).'))
         : !relais ? 'Il reste à choisir un point relais (étape 2).'
         : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
       manque.hidden = !(nom || mel || relais || proche);

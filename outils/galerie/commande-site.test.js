@@ -310,13 +310,13 @@ test('S6. Tous les liens et boutons de la page se touchent du doigt (44 px de ha
   await ctx.close();
 });
 
-test('S7. La rue est demandée : la barre du bas dit « la rue », pas « la ville »', async () => {
+test('S7. L\'adresse est demandée : la barre du bas dit « l\'adresse », pas « la ville »', async () => {
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   await page.fill('#adresse', 'lyon');
   await page.locator('#suggestions .point').nth(1).click();
   await page.locator('#autre-ville').waitFor({ state: 'visible' });
   await page.locator('#payer').tap();
-  assert.match(await page.locator('#manque').innerText(), /la rue/);
+  assert.match(await page.locator('#manque').innerText(), /l'adresse/);
   await ctx.close();
 });
 
