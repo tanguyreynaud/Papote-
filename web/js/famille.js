@@ -3521,12 +3521,14 @@ function renderTelephonesAppels(members) {
     proches.some((m) => typeof m.recoitAppels === 'boolean')
       ? `Notifications de Papote activées sur ${notifs} téléphone${pluriel(notifs, '', 's')}.` : '',
   ].filter(Boolean).join(' ');
-  // Banc utilisateurs du 30/11 : 6 proches sur 9 cherchaient l'ordre du SOS ici, sous la liste de la famille.
-  if (n) {
+  // Une seule liste d'ordre (Tanguy, 30/11) : « Appeler » et le SOS suivent le même ordre, réglé dans les Réglages ;
+  // ce lien y mène depuis la liste de la famille (6 proches sur 9 le cherchaient ici, banc du 30/11).
+  // Un vrai petit bouton, pour les responsables seulement (la carte leur est réservée).
+  if (n && amFamilyAdmin()) {
     const lien = document.createElement('button');
-    lien.type = 'button'; lien.className = 'link'; lien.textContent = 'Qui est appelé en cas de SOS ? →';
+    lien.type = 'button'; lien.className = 'secondary small-btn ordre-appel-btn'; lien.textContent = 'Gérer l\'ordre d\'appel';
     lien.addEventListener('click', () => carteReglages('sos-ordre-card')());
-    el.append(document.createElement('br'), lien);
+    el.append(lien);
   }
 }
 
@@ -3629,13 +3631,6 @@ function renderMembers(all) {
         mail.textContent = m.email;
         name.append(mail);
       }
-      // Mis en tête par le propriétaire : proposé d'abord dans « Qui voulez-vous appeler ? » sur la tablette.
-      if (m.enTete) {
-        const tete = document.createElement('span');
-        tete.className = 'badge';
-        tete.textContent = 'En tête';
-        name.append(tete);
-      }
       // Les responsables gèrent les autres membres. Le créateur reste toujours responsable et ne peut
       // pas être retiré (règles Firestore) : pas de « ⋮ » pour lui.
       if (amFamilyAdmin() && m.id !== session.uid && !isCreator) {
@@ -3647,7 +3642,6 @@ function renderMembers(all) {
         more.textContent = '⋮';
         more.addEventListener('click', async () => {
           const options = [];
-          if (f.createdBy === session.uid) options.push({ label: m.enTete ? 'Retirer de la tête de « Appeler »' : 'Mettre en tête de « Appeler »', value: 'tete', icone: 'haut' });
           options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
           options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'sortie' });
           const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: m.email || '' });
@@ -3656,11 +3650,6 @@ function renderMembers(all) {
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
               : `Rendre ${m.name} responsable ? Cette personne pourra accepter des membres, changer les réglages de la tablette et gérer l'abonnement.`;
             if (await askConfirm(msg, isAdmin ? 'Retirer le rôle' : 'Rendre responsable')) setFamilyAdmin(m.id, !isAdmin);
-          } else if (choix === 'tete') {
-            const msg = m.enTete
-              ? `Retirer ${m.name} de la tête ? Sur la tablette, « Qui voulez-vous appeler ? » remettra cette personne à sa place habituelle.`
-              : `Mettre ${m.name} en tête ? Sur la tablette, « Qui voulez-vous appeler ? » proposera cette personne en premier. L'ordre du SOS ne change pas : il se règle dans « La tablette », « SOS famille ».`;
-            if (await askConfirm(msg, m.enTete ? 'Retirer de la tête' : 'Mettre en tête')) setEnTete(m, !m.enTete);
           } else if (choix === 'remove') {
             removeMember(m);
           }
@@ -3698,16 +3687,6 @@ async function setFamilyAdmin(uid, on) {
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
   try {
     await updateDoc(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) });
-  } catch (err) {
-    console.error(err);
-    notice("Le changement n'a pas pu être enregistré.");
-  }
-}
-
-// Ordre de « Qui voulez-vous appeler ? » sur la tablette : ceux mis en tête d'abord (le plus ancien en premier).
-async function setEnTete(m, on) {
-  try {
-    await updateDoc(doc(db, 'families', session.fid, 'members', m.id), { enTete: on ? serverTimestamp() : deleteField() });
   } catch (err) {
     console.error(err);
     notice("Le changement n'a pas pu être enregistré.");
@@ -5675,13 +5654,6 @@ function renderSosOrdre() {
   const proches = ordreSos(prochesAppelables());
   const val = $('sos-ordre-value');
   const actif = !!optionsActuelles().sos;
-  if (!actif) {
-    const p = document.createElement('p');
-    p.className = 'sos-etat';
-    p.textContent = 'Désactivé';
-    val.replaceChildren(p);
-    return;
-  }
   if (!proches.length) {
     const p = document.createElement('p');
     p.className = 'muted';
@@ -5694,8 +5666,10 @@ function renderSosOrdre() {
   const nomDe = (m) => m.name || 'Proche';
   const etat = document.createElement('p');
   etat.className = 'sos-etat';
-  etat.textContent = `Activé · ${proches.slice(0, SOS_APPELS_MAX).map(nomDe).join(', ')}`
-    + (proches.length > SOS_APPELS_MAX ? ` · SMS seulement : ${proches.slice(SOS_APPELS_MAX).map(nomDe).join(', ')}` : '');
+  // Une seule liste (Tanguy, 30/11) : l'ordre sert à « Appeler » même quand le SOS est coupé.
+  etat.textContent = actif ? `SOS activé · ${proches.slice(0, SOS_APPELS_MAX).map(nomDe).join(', ')}`
+    + (proches.length > SOS_APPELS_MAX ? ` · SMS seulement : ${proches.slice(SOS_APPELS_MAX).map(nomDe).join(', ')}` : '')
+    : `SOS désactivé · ${proches.map(nomDe).join(', ')}`;
   val.replaceChildren(etat);
 }
 
@@ -5816,7 +5790,7 @@ SETTINGS['sos-ordre-card'] = {
     if (!Object.keys(data).length) return true;
     await saveFamily(data, data.options && !('sosOrdre' in data)
       ? (sos ? 'SOS famille activé sur la tablette' : 'SOS famille enlevé de la tablette')
-      : sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel SOS envoyé à la tablette');
+      : sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel envoyé à la tablette');
     return true;
   },
 };

@@ -2533,3 +2533,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .communes-liste label.choix-rond input[type=radio]:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 #btn-portail-retard { margin-top: 14px; }
 .sans-abo-choix .secondary.wide, #sans-abo-aide.secondary { background: var(--surface); min-height: 54px; font-size: 16px; font-weight: 700; }
+
+/* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
+.ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
