@@ -30,3 +30,15 @@ admin | doublon | * | Activation d'une carte SIM Sosh (forfait N Go à N,N €/m
 admin | doublon | * | Ajouter un commentaire | un bouton par bloc de l'écran de validation
 admin | long | tel | #automatique|Dernier passage le N octobre N à N: | compte rendu du dernier passage automatique (une liste de ce qui a été fait), pas une explication
 admin | gras | tel | div > strong|Activation d'une carte SIM Sosh (forfait | libellé d'un achat (une donnée saisie) : il passe sur 3 lignes dans la liste des dépenses sur téléphone
+
+# Appli famille, revue du 30/11/2026 (téléphone 390 px). Les textes d'abonnement et d'annulation : Tanguy, 29/11
+# (« fenêtres claires ») : gardés tels quels, en noir, pas raccourcis.
+famille | long | tel | span.toggle-text > span|Prévient la famille par SMS, puis appell | interrupteur « SOS famille » de l'installation : la mention « pas un service d'urgence : 15 ou 112 » reste (décision du 24/11)
+famille | long | tel | div.dialog.avec-icone > p.dialog-msg|En ligne par la carte SIM. Branchée sur | état de la tablette (réseau, chargeur, batterie, forfait) : une liste de faits, pas une explication
+famille | long | tel | #moi-error|Numéro incomplet. | erreur sous le numéro de portable : le fait en gras sur une ligne, puis quoi taper et la case à cocher sans numéro français (texte validé par Tanguy le 30/11)
+famille | long | tel | #sans-abo-panel-prendre > p.muted.small|N € de mise en service, puis chaque moi | prix et paiement avant de prendre un abonnement : gardé tel quel (Tanguy, 29/11)
+famille | long | tel | #abo-details| | détail de l'abonnement (formule, prix, prochain prélèvement) : des données, gardées telles quelles (Tanguy, 29/11)
+famille | long | tel | #abo-choices > p.muted.small|La tablette est prêtée et reste à Papote | conditions avant de reprendre un abonnement (prêt, prix, 30 jours) : gardé tel quel (Tanguy, 29/11)
+famille | long | tel | div.dialog.avec-icone > p.dialog-msg|Garder la tablette ? L'abonnement repren | confirmation qui engage un paiement : gardée telle quelle (Tanguy, 29/11)
+famille | long | tel | #retract-info|Annulation possible jusqu'au | ce que l'annulation rembourse, avant le lien « Annuler ma commande » : gardé tel quel (Tanguy, 29/11)
+famille | long | tel | div.dialog.avec-icone > p.dialog-msg|Annuler votre commande ? Votre abonnemen | confirmation d'annulation de commande : gardée telle quelle (Tanguy, 29/11)

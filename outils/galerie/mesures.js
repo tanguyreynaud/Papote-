@@ -30,7 +30,9 @@ const REGLAGES = {
     longLibre: '[data-panneau="validation"], [data-panneau="aide"]',
   },
   famille: {
-    pasBouton: '.link, .icon-btn, .rg-ligne, .nav-item, .setting-modify, .tile, .nudge, .panel-close, .viewer-close, .video-play, .viewer-rond, .aide-pastille',
+    // .picker : tuile « dessin au-dessus, mots en dessous » (comme .tile) ; .tablet-chip : pastille d'état sous le titre,
+    // sur une autre ligne que « Inviter » (30/11).
+    pasBouton: '.link, .icon-btn, .rg-ligne, .nav-item, .setting-modify, .tile, .picker, .tablet-chip, .nudge, .panel-close, .viewer-close, .video-play, .viewer-rond, .aide-pastille',
     texteLibre: '.faq details[open], .logs, #view-support .faq, .bubble, .notif, .dialog-legal, [contenteditable], .legal',
   },
 };
@@ -67,13 +69,16 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
   const fond = (s) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' && !/, 0\)$/.test(s.backgroundColor) || s.backgroundImage !== 'none';
   const bord = (s) => parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderBottomWidth) > 0 && parseFloat(s.borderLeftWidth) > 0 && s.borderTopStyle !== 'none';
   // Nombre de lignes du texte porté directement par l'élément (rectangles réels du texte, pas la hauteur de la boîte).
-  const lignes = (e, profond = false) => {
+  // sansGras : les mots en gras (le fait d'une alerte, la question d'une fenêtre) ne sont pas comptés : une
+  // « explication » est ce qui reste à lire après le titre (30/11).
+  const lignes = (e, profond = false, sansGras = false) => {
     const tops = [];
     const noeuds = [];
     if (profond) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) noeuds.push(n); } else noeuds.push(...[...e.childNodes].filter((n) => n.nodeType === 3));
     for (const n of noeuds) {
       if (!n.textContent.trim()) continue;
       if (n.parentElement !== e && !vis(n.parentElement)) continue;
+      if (sansGras && parseInt(getComputedStyle(n.parentElement).fontWeight, 10) >= 600) continue;
       const r = document.createRange(); r.selectNodeContents(n);
       for (const c of r.getClientRects()) if (c.width > 1 && c.height > 1) tops.push(c.top + c.height / 2);
     }
@@ -191,7 +196,7 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
       if (dejaVu.has(bloc)) continue;
       // Une ligne de liste ou une tuile faite de plusieurs morceaux (titre, détail, bouton) n'est pas une explication.
       if ([...bloc.children].some((c) => !/^inline/.test(getComputedStyle(c).display) && vis(c))) continue;
-      const n = lignes(bloc, true);
+      const n = lignes(bloc, true, true);
       if (n >= 4) { dejaVu.add(bloc); out.push({ type: 'long', sig: chemin(bloc) + '|' + chiffres(txt(bloc, 40)), detail: `${n} lignes : « ${txt(bloc)}… »`, r: rect(bloc) }); }
     }
   }
@@ -211,6 +216,10 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
     // Lignes sœurs d'une même liste (deux commandes avec la même mention) : pas un doublon de rédaction.
     const li = (e) => e.closest('li, tr, .ligne, .carte, .card, article');
     if (li(es[0]) && li(es[1]) && li(es[0]) !== li(es[1]) && li(es[0]).parentElement === li(es[1]).parentElement) continue;
+    // Une fenêtre de confirmation redit la donnée de la ligne qu'on vient de toucher (l'adresse invitée, 30/11) : la page
+    // derrière est voilée, ce n'est pas un doublon de rédaction.
+    const fen = (e) => e.closest('dialog, [role=dialog], [role=alertdialog]');
+    if (es.length === 2 && !!fen(es[0]) !== !!fen(es[1])) continue;
     out.push({ type: 'doublon', sig: chiffres(t.slice(0, 60)), detail: `affiché ${es.length} fois : « ${t.slice(0, 70)} » (${chemin(es[0])} et ${chemin(es[1])})`, r: union(es[0], es[1]) });
   }
   // --- Ajouts du 27/11 (Tanguy : « comment une image complètement décalée n'a pas été repérée ? ») ---
@@ -266,7 +275,8 @@ function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
   // Appli : l'écran courant (390 px), puis deux petits écrans (360 px : petit Android ; 320 px : le plus étroit en service).
   // Sur les petits écrans, seules les mesures de forme comptent (PETITS) : un texte y prend forcément plus de lignes.
-  if (partie === 'famille') return [mod.TAILLES ? mod.TAILLES[0] : { nom: 'telephone', width: 390, height: 780, mobile: true },
+  // (30/11) L'écran courant de l'appli est un téléphone : ses écarts étaient étiquetés « pc » faute de « mobile ».
+  if (partie === 'famille') return [{ ...(mod.TAILLES ? mod.TAILLES[0] : { nom: 'telephone', width: 390, height: 780 }), mobile: true },
     { nom: 'petit-360', width: 360, height: 780, mobile: true, court: '360' }, { nom: 'petit-320', width: 320, height: 780, mobile: true, court: '320' }];
   return mod.TAILLES; // site : téléphone et ordinateur
 }
@@ -374,4 +384,4 @@ function rapport(parties, dossier) {
   return { fichier, texte, soucis };
 }
 
-module.exports = { balayer, rapport, mesurer };
+module.exports = { balayer, rapport, mesurer, REGLAGES };
