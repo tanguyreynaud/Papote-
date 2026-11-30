@@ -1976,8 +1976,10 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
     return;
   }
   const email = emailValide(d.email);
-  if (!email || d.accord !== true) {
-    res.status(400).json({ erreur: 'E-mail ou accord manquant.' });
+  // Être prévenu du retour du stock ne demande plus d'accorder les nouvelles de Papote (Tanguy, 30/11, accord CNIL
+  // libre) : « accord » ne dit plus que si la personne veut AUSSI les nouvelles (consentement des e-mails d'information).
+  if (!email) {
+    res.status(400).json({ erreur: 'E-mail manquant.' });
     return;
   }
   const prenom = typeof d.prenom === 'string' ? d.prenom.trim().slice(0, 60) : '';
@@ -1996,7 +1998,9 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
   const snap = await ref.get();
   const jeton = (snap.exists && snap.get('jeton')) || require('node:crypto').randomBytes(16).toString('hex');
   await ref.set({
-    email, consentement: true, desinscritLe: FieldValue.delete(),
+    email, desinscritLe: FieldValue.delete(),
+    // Nouvelles acceptées : oui si la case est cochée ; sinon on ne retire pas un accord déjà donné ailleurs.
+    ...(d.accord === true ? { consentement: true } : snap.exists ? {} : { consentement: false }),
     ...(prenom ? { prenom } : {}),
     ...(telephone ? { telephone } : {}),
     ...(snap.exists ? {} : { source: 'liste-attente', creeLe: FieldValue.serverTimestamp() }),
@@ -2050,7 +2054,8 @@ async function relancesPaniers() {
 }
 
 // Admin : e-mail d'ouverture des commandes à la liste d'attente. { test: true } l'envoie seulement à l'admin
-// qui appelle. Sinon, une fois par contact (lancementEnvoyeLe), avec l'accord et sans désinscription.
+// qui appelle. Sinon, une fois par contact (lancementEnvoyeLe), sans désinscription : c'est le service demandé
+// (« Me prévenir »), il ne dépend pas de l'accord pour les nouvelles (30/11).
 exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
   verifierAdmin(request);
   if (request.data && request.data.test === true) {
@@ -2062,7 +2067,7 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
   const contacts = await db.collection('contacts').where('listeAttente', '==', true).get();
   const aPrevenir = contacts.docs.filter((c) => {
     const d = c.data();
-    return d.email && d.consentement === true && !d.desinscritLe && !d.lancementEnvoyeLe;
+    return d.email && !d.desinscritLe && !d.lancementEnvoyeLe;
   });
   // Quota Brevo : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
   // les autres partent quand on relance le lendemain (lancementEnvoyeLe évite les doublons).
