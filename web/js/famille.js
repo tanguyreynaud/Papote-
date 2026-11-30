@@ -17,7 +17,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, fonduNouveaux, partir, heureFr, deOuD } from './ui.js';
+import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -6266,10 +6266,30 @@ async function installerApp() {
     if (outcome === 'accepted') rememberInstalled();
     return;
   }
-  // Pas d'invitation du navigateur (iPhone, ou Chrome qui ne l'a pas proposée) : on explique.
-  notice(isIos()
-    ? "Sur iPhone, dans Safari : touchez le bouton Partager (le carré avec une flèche vers le haut), choisissez « Sur l'écran d'accueil », puis « Ajouter »."
-    : "Dans Chrome : touchez le menu ⋮ en haut à droite, puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».");
+  // Pas d'invitation du navigateur (iPhone, Firefox, ou Chrome qui ne l'a pas proposée) : on montre le chemin.
+  const [ou, etapes] = cheminInstaller(navigator.userAgent, isIos());
+  etapesInstaller(ou, etapes);
+}
+
+// Où se trouve « Ajouter à l'écran d'accueil » : chaque navigateur a son menu et son mot.
+function cheminInstaller(ua, iphone) {
+  const e = (icone, titre, texte) => ({ icone, titre, texte });
+  const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
+  const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
+  if (iphone) {
+    if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
+    if (/FxiOS|EdgiOS/.test(ua)) {
+      return ['Sur iPhone, l\'installation se fait dans Safari :', [
+        e('i-expand', 'Ouvrez Safari', `La boussole bleue. Tapez l'adresse ${location.host}`),
+        e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, puis « Sur l\'écran d\'accueil ».'), fin]];
+    }
+    return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
+  }
+  const installer = e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.');
+  if (/SamsungBrowser/.test(ua)) return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'), fin]];
+  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), fin]];
+  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Plus loin dans le menu, faites-le défiler.'), installer]];
+  return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, en haut à droite.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'), installer]];
 }
 for (const id of ['btn-install', 'login-install']) $(id).addEventListener('click', installerApp);
 // Dès l'ouverture : la connexion et la fin de l'installation le proposent aussi (Tanguy, 27/10).

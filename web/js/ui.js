@@ -334,6 +334,17 @@ export function etapesFicheContact(nom, fichier) {
   });
 }
 
+/**
+ * « Installer l'appli » quand le navigateur n'ouvre pas sa propre fenêtre d'installation (Tanguy, 30/11) : le chemin
+ * dépend du navigateur (Chrome, Samsung Internet, Firefox, Edge, Safari). Un seul message « Dans Chrome » envoyait
+ * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
+ */
+export function etapesInstaller(ou, etapes) {
+  return dialog(ou, [{ label: 'Compris', value: true, cls: 'primary' }], {
+    title: 'Installer Papote', stack: true, cls: 'dialog-que-faire', etapes,
+  });
+}
+
 export function noticeAide(message) {
   return dialog(message, [
     { label: 'Besoin d\'aide ?', value: 'aide', cls: 'secondary' },
