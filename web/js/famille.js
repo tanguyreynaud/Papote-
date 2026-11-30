@@ -6571,12 +6571,14 @@ function renderActivity() {
     el.classList.add('warn');
     // Court (Tanguy, 20/11 : « le bloc de texte rouge est un peu long ») : le fait en rouge, la piste en dessous en
     // texte normal ; le détail est dans « Que faire ? ».
-    el.textContent = `La tablette ${deOuD(name)}${name} ne répond plus depuis ${ago(online).replace('il y a ', '')}. `;
+    // (30/11) « depuis le dimanche 25 octobre à 8 h » faisait passer le gras sur 3 lignes : le fait seul en gras,
+    // depuis quand et la piste en dessous, en écriture normale.
+    el.textContent = `La tablette ${deOuD(name)}${name} ne répond plus. `;
     const piste = document.createElement('span');
     piste.className = 'activity-piste';
-    piste.textContent = battery?.charging === true
+    piste.textContent = `Depuis ${ago(online).replace('il y a ', '')}. ${battery?.charging === true
       ? 'Sans doute une coupure d\'internet : elle revient toute seule.'
-      : `Peut-être éteinte : demandez à ${name} de la brancher.`;
+      : `Peut-être éteinte : demandez à ${name} de la brancher.`}`;
     el.append(piste);
     const quoi = document.createElement('button');
     quoi.type = 'button';
