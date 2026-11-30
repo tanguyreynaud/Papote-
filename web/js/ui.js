@@ -339,8 +339,13 @@ export function etapesFicheContact(nom, fichier) {
  * dépend du navigateur (Chrome, Samsung Internet, Firefox, Edge, Safari). Un seul message « Dans Chrome » envoyait
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
-export function etapesInstaller(ou, etapes) {
-  return dialog(ou, [{ label: 'Compris', value: true, cls: 'primary' }], {
+export function etapesInstaller(ou, etapes, copier = false) {
+  // Navigateur qui ne sait pas installer (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
+  // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
+  const boutons = copier
+    ? [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }]
+    : [{ label: 'Compris', value: true, cls: 'primary' }];
+  return dialog(ou, boutons, {
     title: 'Installer Papote', stack: true, cls: 'dialog-que-faire', etapes,
   });
 }

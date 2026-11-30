@@ -6267,8 +6267,14 @@ async function installerApp() {
     return;
   }
   // Pas d'invitation du navigateur (iPhone, Firefox, ou Chrome qui ne l'a pas proposée) : on montre le chemin.
-  const [ou, etapes] = cheminInstaller(navigator.userAgent, isIos());
-  etapesInstaller(ou, etapes);
+  const [ou, etapes, autre] = cheminInstaller(navigator.userAgent, isIos());
+  if (await etapesInstaller(ou, etapes, !!autre) !== 'copier') return;
+  try {
+    await navigator.clipboard.writeText(location.origin);
+    toast(`Lien copié. Collez-le dans ${autre}.`, 4000);
+  } catch (e) {
+    notice(`Tapez cette adresse dans ${autre} : ${location.host}`);
+  }
 }
 
 // Où se trouve « Ajouter à l'écran d'accueil » : chaque navigateur a son menu et son mot.
@@ -6278,10 +6284,12 @@ function cheminInstaller(ua, iphone) {
   const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
   if (iphone) {
     if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
-    if (/FxiOS|EdgiOS/.test(ua)) {
+    // Ni Safari ni Chrome (Firefox, Edge, Opera, DuckDuckGo, page ouverte dans Facebook, WhatsApp…) : par Safari.
+    if (/FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|YaBrowser|FBAN|FBAV|Instagram|GSA\//.test(ua) || !/Safari\//.test(ua)) {
       return ['Sur iPhone, l\'installation se fait dans Safari :', [
-        e('i-expand', 'Ouvrez Safari', `La boussole bleue. Tapez l'adresse ${location.host}`),
-        e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, puis « Sur l\'écran d\'accueil ».'), fin]];
+        e('i-expand', 'Copiez le lien, puis ouvrez Safari', 'Safari, c\'est la boussole bleue.'),
+        e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
+      ], 'Safari'];
     }
     return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
   }
@@ -6289,6 +6297,13 @@ function cheminInstaller(ua, iphone) {
   if (/SamsungBrowser/.test(ua)) return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'), fin]];
   if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), fin]];
   if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Plus loin dans le menu, faites-le défiler.'), installer]];
+  // Navigateur qui ne sait pas installer, ou que l'on ne connaît pas : par Chrome, présent sur tout Android.
+  if (/OPR\/|OPT\/|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram/.test(ua) || !/Chrome\//.test(ua)) {
+    return ['Ce navigateur ne sait pas installer Papote. Passez par Chrome :', [
+      e('i-expand', 'Copiez le lien, puis ouvrez Chrome', 'Chrome est déjà sur votre téléphone.'),
+      e('i-haut', 'Collez le lien dans la barre d\'adresse', 'Puis touchez « Installer l\'appli » : Papote vous guide.'),
+    ], 'Chrome'];
+  }
   return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, en haut à droite.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'), installer]];
 }
 for (const id of ['btn-install', 'login-install']) $(id).addEventListener('click', installerApp);
