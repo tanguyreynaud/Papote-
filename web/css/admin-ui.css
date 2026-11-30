@@ -385,6 +385,8 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .a-faire a:hover { background: none; }
 .admin-body .a-faire .pastille-tache { background: #d9d2c5; }
 .admin-body .a-faire a.urgent .pastille-tache { background: var(--danger); }
+/* Commande à envoyer : le travail du jour, point bleu (30/11). Rouge seulement s'il manque une tablette. */
+.admin-body .a-faire a.envoi:not(.urgent) .pastille-tache { background: var(--accent); }
 .admin-body .a-faire .tache { gap: 0; }
 .admin-body .a-faire .tache-titre { font-weight: 700; }
 .admin-body .a-faire .tache-detail { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -516,9 +518,9 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 
 /* ---------- Parcours pas à pas (envoi, réception) : la liste des étapes à gauche, l'étape en cours à droite ---------- */
 .admin-body .parcours { width: min(880px, calc(100vw - 24px)); height: min(600px, calc(100vh - 32px)); padding: 0; overflow: hidden; }
-.admin-body .parcours[open] { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.admin-body .parcours[open] { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
 .admin-body .parcours .fenetre-tete { grid-column: 1 / -1; margin: 0; padding: 12px 16px 12px 20px; border-bottom: 1px solid var(--line); }
-.admin-body .parcours .pc-etapes { grid-column: 1; grid-row: 2 / 5; display: block; margin: 0; padding: 14px 10px; background: #fbf8f2; border-right: 1px solid var(--line); overflow-y: auto; }
+.admin-body .parcours .pc-etapes { grid-column: 1; grid-row: 2 / 6; display: block; margin: 0; padding: 14px 10px; background: #fbf8f2; border-right: 1px solid var(--line); overflow-y: auto; }
 .admin-body .parcours .pc-etapes li { flex: none; display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; font-size: 14px; text-align: left; color: var(--muted); }
 .admin-body .parcours .pc-etapes li.pc-groupe { padding: 12px 8px 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .admin-body .parcours .pc-etapes li.pc-groupe:first-child { padding-top: 0; }
@@ -530,6 +532,14 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .parcours .pc-etapes li.actuelle span { border-color: var(--accent); color: var(--accent); background: #fff; }
 .admin-body .parcours .pc-corps { grid-column: 2; grid-row: 2; padding: 20px 26px 8px; min-height: 0; }
 .admin-body .parcours .pc-erreur { grid-column: 2; margin: 0 26px 10px; }
+/* Pourquoi « C'est fait » est éteint (30/11) : une ligne à droite, juste au-dessus des boutons. */
+.admin-body .parcours .pc-pourquoi { grid-column: 2; margin: 0 16px 8px; text-align: right; font-size: 13px; }
+/* Test de la carte en cours : une petite roue devant le message d'attente. */
+/* (le style général « .attente » de gestion.css lui donnait 180 px de haut, texte centré : remis en une ligne) */
+.admin-body .pc-sim-message.attente { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 0; width: auto; }
+.admin-body .pc-sim-message.attente::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(79, 70, 229, .25); border-top-color: var(--accent); animation: roue 0.7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .admin-body .pc-sim-message.attente::before { animation-duration: 2s; } }
 .admin-body .parcours .pc-pied { grid-column: 2; margin: 0; padding: 12px 16px; }
 .admin-body .parcours .pc-pied .pc-suivant { min-width: 0; font-size: 14px; }
 .pc-ou { display: flex; align-items: center; gap: 8px; }
@@ -555,7 +565,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
   .admin-body .parcours[open] { grid-template-columns: minmax(0, 1fr); }
   .admin-body .parcours .pc-etapes { display: none; grid-column: 1; grid-row: 2; border-right: 0; }
   .admin-body .parcours.etapes-ouvertes .pc-etapes { display: block; z-index: 1; }
-  .admin-body .parcours .pc-corps, .admin-body .parcours .pc-erreur, .admin-body .parcours .pc-pied { grid-column: 1; }
+  .admin-body .parcours .pc-corps, .admin-body .parcours .pc-erreur, .admin-body .parcours .pc-pourquoi, .admin-body .parcours .pc-pied { grid-column: 1; }
   .admin-body .parcours .pc-corps { padding: 14px 16px 8px; }
   .admin-body .pc-voir { display: inline; font-weight: 700; font-size: 13px; }
   .pc-barre { display: flex; gap: 3px; margin: 8px 0 16px; }
@@ -1013,3 +1023,20 @@ button.action-directe.discret:hover { color: var(--text); }
 /* Un lien direct long (« Remplacer un élément du kit… ») passe à la ligne au lieu d'élargir la page sur téléphone. */
 .menu-points-direct { min-width: 0; max-width: 100%; }
 .menu-points-direct > button.action-directe:not(.discret) { white-space: normal; }
+
+/* Bloc « Impayé » (30/11), en haut de la commande et de la famille : petits boutons de même taille, sur une ligne
+   à l'ordinateur, deux par ligne au téléphone. */
+.admin-body .alerte-impaye .impaye-montant { font-weight: 700; }
+.admin-body .alerte-impaye .boutons-impaye { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.admin-body .contenu .alerte-impaye .boutons-impaye > * {
+  flex: 0 1 auto; min-height: 32px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; text-decoration: none; box-sizing: border-box; margin: 0;
+  background: #fff; border: 1px solid var(--line); color: var(--text); max-height: 32px;
+}
+.admin-body .contenu .alerte-impaye .boutons-impaye > a[target="_blank"]::after { content: '↗'; margin-left: 6px; color: var(--muted); font-weight: 400; }
+.admin-body .contenu .alerte-impaye .boutons-impaye > .danger { color: var(--danger); }
+@media (max-width: 640px) { .admin-body .contenu .alerte-impaye .boutons-impaye > * { flex: 1 1 calc(50% - 6px); min-height: 40px; height: 40px; max-height: 40px; } }
+.admin-body li.family .alerte-impaye { margin: 12px 0; }
+/* Paiements d'une commande : le total en gras, puis chaque tableau sous son titre. */
+.admin-body .total-paiements { margin: 0 0 6px; font-size: 14px; }
+.admin-body .card h3.titre-table { margin: 14px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-family: inherit; }
