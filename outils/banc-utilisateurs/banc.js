@@ -143,9 +143,10 @@ const empreinte = async (page) => crypto.createHash('md5').update(await page.scr
 // ------------------------------------------------------------------ l'acteur
 const SCHEMA_ACTEUR = {
   type: 'object', additionalProperties: false,
-  required: ['je_vois', 'je_pense', 'action', 'numero', 'x', 'y', 'texte', 'confusion'],
+  required: ['je_vois', 'je_pense', 'je_retiens', 'action', 'numero', 'x', 'y', 'texte', 'confusion'],
   properties: {
     je_vois: { type: 'string', description: "Ce que le personnage voit et comprend de l'écran, avec ses mots (1 phrase)." },
+    je_retiens: { type: 'string', description: "Une information utile apprise sur cet écran pour ta tâche (ex. « 25 €/mois + 60 € une fois »), sinon vide." },
     je_pense: { type: 'string', description: 'Ce qu’il ressent ou se demande (1 phrase). Dire franchement si c’est confus, inquiétant, trop petit…' },
     action: { type: 'string', enum: ['toucher', 'toucher_point', 'appui_long', 'ecrire', 'choisir', 'tourner_telephone', 'defiler_bas', 'defiler_haut', 'retour', 'attendre', 'termine', 'abandonner'] },
     numero: { type: 'integer', description: 'Numéro de la pastille pour toucher/appui_long/ecrire, sinon 0.' },
@@ -184,10 +185,11 @@ Règles du jeu :
 
 function demandeActeur(parcours, histoire, liste, image, geste) {
   const tab = parcours.ecran === 'tablette';
+  const retenu = histoire.map((h) => h.je_retiens).filter(Boolean);
   const passes = histoire.slice(-10).map((h) => `${h.geste}. ${h.resume}`).join('\n') || '(rien encore, tu découvres l’écran)';
   const elements = liste.length ? liste.map((e) => `[${e.n}] ${e.type}${e.mots ? ` « ${e.mots} »` : ''}${e.inactif ? ' (grisé)' : ''} (${e.x},${e.y}, ${e.l}×${e.h})`).join('\n') : '(aucune pastille : rien ne semble touchable)';
   return [
-    { type: 'text', text: `Tour ${geste} sur ${MAX_GESTES[parcours.ecran]} au plus.\nCe que tu as fait jusqu'ici :\n${passes}\n\nChoses touchables à l'écran${telephone(parcours) ? ' (taille en points, un doigt fait environ 45 points)' : ''} :\n${elements}\n\nVoici l'écran maintenant. Que fais-tu ?` },
+    { type: 'text', text: `Tour ${geste} sur ${MAX_GESTES[parcours.ecran]} au plus.\nCe que tu as fait jusqu'ici :\n${passes}${retenu.length ? `\n\nCe que tu as déjà appris (ne le cherche plus) :\n- ${retenu.slice(-12).join('\n- ')}` : ''}\n\nChoses touchables à l'écran${telephone(parcours) ? ' (taille en points, un doigt fait environ 45 points)' : ''} :\n${elements}\n\nVoici l'écran maintenant. Que fais-tu ?` },
     { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image.toString('base64') } },
   ];
 }
@@ -300,10 +302,10 @@ async function jouer(o, browser, bases, parcours, dossier, video, exemples) {
       const cible = liste.find((e) => e.n === dec.numero);
       const point = async (x, y) => {
         if (TREMBLE.has(parcours.perso) && Math.random() < 0.3) { x += Math.round((Math.random() - 0.5) * 24); y += Math.round((Math.random() - 0.5) * 24); decale = ' (le doigt a un peu glissé)'; }
-        await page.touchscreen.tap(x, y);
+        if (telephone(parcours) || parcours.ecran === 'tablette') await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); // ordinateur : un clic de souris
       };
       try {
-        if (dec.impose) { const b = await page.locator(dec.impose).first().boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); quoi = `a touché le bouton SOS par erreur`; }
+        if (dec.impose) { const b = await page.locator(dec.impose).first().boundingBox(); await (page.touchscreen).tap(b.x + b.width / 2, b.y + b.height / 2); quoi = `a touché le bouton SOS par erreur`; }
         else if (dec.action === 'toucher' && cible) { await point(cible.x, cible.y); quoi = `a touché [${cible.n}]${cible.mots ? ` « ${cible.mots} »` : ''}`; }
         else if (dec.action === 'toucher_point' || (dec.action === 'toucher' && !cible)) { const x = dec.x || taille.width / 2, y = dec.y || taille.height / 2; await point(x, y); quoi = `a touché l'écran en (${x},${y})`; }
         else if (dec.action === 'appui_long' && cible) { await page.mouse.move(cible.x, cible.y); await page.mouse.down(); await page.waitForTimeout(1300); await page.mouse.up(); quoi = `a appuyé longtemps sur [${cible.n}]`; }
@@ -337,6 +339,7 @@ async function jouer(o, browser, bases, parcours, dossier, video, exemples) {
         else if (dec.action === 'abandonner') { quoi = `abandonne : ${dec.texte}`; fin = 'abandon'; }
         else { quoi = `voulait « ${dec.action} » (impossible ici)`; }
       } catch (e) { quoi += ` (geste impossible : ${e.message.split('\n')[0].slice(0, 120)})`; }
+      if (/geste impossible/.test(quoi) && histoire.slice(-2).every((h) => /geste impossible/.test(h.resume))) { quoi += ' — arrêt : 3 gestes impossibles de suite (banc)'; fin = 'banc'; }
       if (fin !== 'limite de gestes') {
         histoire.push({ geste, ...nettoyer(dec), resume: quoi, changement: null, notes: notes.slice(nNotes), erreurs: erreurs.slice(nErr) });
         break;
@@ -355,7 +358,7 @@ async function jouer(o, browser, bases, parcours, dossier, video, exemples) {
   fs.writeFileSync(path.join(rep, 'journal.json'), JSON.stringify(journal, null, 1));
   return journal;
 }
-const nettoyer = (d) => ({ je_vois: d.je_vois, je_pense: d.je_pense, action: d.action, numero: d.numero, texte: d.texte, confusion: d.confusion });
+const nettoyer = (d) => ({ je_vois: d.je_vois, je_pense: d.je_pense, je_retiens: d.je_retiens || '', action: d.action, numero: d.numero, texte: d.texte, confusion: d.confusion });
 
 // ------------------------------------------------------------------ le contrôleur
 const SCHEMA_JUGE = {
