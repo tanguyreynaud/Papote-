@@ -888,7 +888,8 @@ function afficherAccueil() {
     return c ? versCommande(c) : `#clients/familles/${encodeURIComponent(f.id)}`;
   };
   const versCommande = (c) => `#commande/${encodeURIComponent(c.id)}`;
-  const payeurDe = (f) => { const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee' && x.nom); return c ? ` (${c.nom})` : ''; };
+  const payeurDe = (f) => { const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee' && x.nom); return c ? `payeur ${c.nom}` : ''; };
+  const detailImpaye = (...morceaux) => { const m = morceaux.filter(Boolean); return m.length ? ` : ${m.join(', ')}` : ''; };
   let taches = [
     // Client qui recommande (même IBAN, e-mail, téléphone ou adresse), avant l'envoi : gros signal s'il a déjà mal payé.
     ...cmd.filter((c) => c.alerteDoublon && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
@@ -918,17 +919,18 @@ function afficherAccueil() {
       .map((c) => [1, `Remboursement échoué : ${c.nom || c.email || 'un client'}, à faire depuis Stripe`, versCommande(c), 'ko']),
     // Une ligne par famille impayée ou en pause, qui ouvre sa page (Stripe en secours si la famille manque).
     // Mêmes textes que aFaire (functions/gestion.js) ; chaque ligne ouvre la commande de la famille, sinon la famille.
-    // 30/11 : le payeur entre parenthèses (la Comptabilité le nomme, l'accueil nommait seulement le proche).
-    ...(familleImpayees.length ? familleImpayees.map((f) => [1, `Famille ${f.nom || 'sans nom'}${payeurDe(f)} en retard de paiement${f.graceJusqua ? ` (pause le ${jour(f.graceJusqua)})` : ''}`, versFamille(f), 'ko'])
+    // 30/11 : le payeur est nommé (la Comptabilité le nomme, l'accueil nommait seulement le proche), dans le détail
+    // sous le titre : entre parenthèses dans le titre, la ligne en gras prenait 3 lignes au téléphone.
+    ...(familleImpayees.length ? familleImpayees.map((f) => [1, `Famille ${f.nom || 'sans nom'} en retard de paiement${detailImpaye(payeurDe(f), f.graceJusqua ? `pause le ${jour(f.graceJusqua)}` : '')}`, versFamille(f), 'ko'])
       : [[impayees, `${pluriel(impayees, 'abonnement')} impayé${impayees > 1 ? 's' : ''}`, '#compta/factures', 'ko']]),
     ...donnees.familles.filter((f) => f.statut === 'suspendu').map((f) => {
       const depuis = f.suspenduLe || f.majLe;
       const jours = depuis ? Math.floor((Date.now() - depuis) / 864e5) : null;
       // Arrêt automatique à 30 jours (Tanguy, 11/11) : même texte que aFaire (functions/gestion.js, suiteSuspendue).
       // Détail court (30/11 : l'ancien était coupé par « … ») ; les actions sont dans le bloc « Impayé » de la page.
-      return [1, `Famille ${f.nom || 'sans nom'}${payeurDe(f)} suspendue pour impayé${jours != null ? ` depuis ${pluriel(jours, 'jour')}` : ''}${jours >= 30
-        ? (f.resiliationLe ? ' : abonnement arrêté par Papote, la tablette doit revenir'
-          : ' : l\'abonnement s\'arrête tout seul à 9 h') : ''}`, versFamille(f), 'ko'];
+      return [1, `Famille ${f.nom || 'sans nom'} suspendue pour impayé${jours != null ? ` depuis ${pluriel(jours, 'jour')}` : ''}${detailImpaye(payeurDe(f), jours >= 30
+        ? (f.resiliationLe ? 'abonnement arrêté par Papote, la tablette doit revenir'
+          : 'l\'abonnement s\'arrête tout seul à 9 h') : '')}`, versFamille(f), 'ko'];
     }),
     // Colis jamais retiré au relais, revenu à l'expéditeur d'après Sendcloud (A3).
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.retourExpediteur)
