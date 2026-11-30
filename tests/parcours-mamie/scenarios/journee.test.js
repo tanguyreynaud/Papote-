@@ -473,7 +473,9 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     mesures.appliDebranchee = await activite(julie);
     assert.match(mesures.appliDebranchee, /La tablette de Mamie Emma (vient d'être débranchée|est débranchée depuis .+) \(64 %\)\. Pensez à rebrancher son chargeur\./);
     mesures.appliDebrancheeChezMarc = await activite(marc);
-    await chezMamie(mamie, '.power-banner:not(.net-banner)', 90_000);
+    // La page regarde le chargeur toutes les 15 s et attend 1 min de plus : le bandeau vient entre 60 et 90 s après le
+    // débranchement. Attendre 90 s tout juste ratait une fois de temps en temps (CI du 30/11) : 150 s.
+    await chezMamie(mamie, '.power-banner:not(.net-banner)', 150_000);
     mesures.bandeauTabletteS = sec(debut);
     mesures.bandeauTablette = (await mamie.texte('.power-banner:not(.net-banner)')).replace(/\s+/g, ' ').trim();
     await photoEcran('debranchee');
