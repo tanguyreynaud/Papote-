@@ -159,6 +159,12 @@ const SCENES = [
   { groupe: 'Commande', titre: 'Commande : la 4G ne passe pas assez bien dans sa rue', fichier: 'commande.html', faire: (p) => villeChoisie(p, 1, 0) },
   { groupe: 'Commande', titre: 'Commande : rue bien couverte', fichier: 'commande.html', faire: (p) => villeChoisie(p, 1, 1) },
   { groupe: 'Commande', titre: 'Commande : la 4G passe bien dans toute la ville', fichier: 'commande.html', faire: (p) => villeChoisie(p, 0) },
+  // Arrivée par « Vérifiez la 4G avant de payer » (30/11) : la page ne montre que la vérification.
+  { groupe: 'Commande', titre: 'Vérifier la 4G : page ouverte par le lien de l’accueil', fichier: 'commande.html?verifier=4g', plein: true },
+  { groupe: 'Commande', titre: 'Vérifier la 4G : elle passe bien, « Commander la tablette »', fichier: 'commande.html?verifier=4g', plein: true, faire: (p) => villeChoisie(p, 0) },
+  { groupe: 'Commande', titre: 'Vérifier la 4G : sa rue est demandée', fichier: 'commande.html?verifier=4g', plein: true, faire: (p) => villeChoisie(p, 1) },
+  { groupe: 'Commande', titre: 'Vérifier la 4G : elle ne passe pas assez bien', fichier: 'commande.html?verifier=4g', plein: true, faire: (p) => villeChoisie(p, 1, 0) },
+  { groupe: 'Commande', titre: 'Vérifier la 4G : « Commander la tablette » touché, la commande entière', fichier: 'commande.html?verifier=4g', faire: async (p) => { await villeChoisie(p, 0); await p.click('#continuer'); await pause(p, 600); } },
   { groupe: 'Commande', titre: 'Commande : vérification de la 4G en cours', fichier: 'commande.html', routes: (p) => p.route('**/couverture?**', () => {}), faire: (p) => villeChoisie(p, 0) },
   { groupe: 'Commande', titre: 'Commande : la vérification de la 4G ne répond pas', fichier: 'commande.html', routes: (p) => p.route('**/couverture?**', (r) => r.fulfill({ status: 500, body: '' })), faire: (p) => villeChoisie(p, 0) },
   { groupe: 'Commande', titre: 'Commande : les adresses ne s’affichent pas', fichier: 'commande.html', routes: (p) => p.route(/data\.geopf\.fr/, (r) => r.fulfill({ status: 500, body: '' })), faire: async (p) => {
