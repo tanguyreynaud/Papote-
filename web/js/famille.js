@@ -3519,6 +3519,13 @@ function renderTelephonesAppels(members) {
     proches.some((m) => typeof m.recoitAppels === 'boolean')
       ? `Notifications de Papote activées sur ${notifs} téléphone${pluriel(notifs, '', 's')}.` : '',
   ].filter(Boolean).join(' ');
+  // Banc utilisateurs du 30/11 : 6 proches sur 9 cherchaient l'ordre du SOS ici, sous la liste de la famille.
+  if (n) {
+    const lien = document.createElement('button');
+    lien.type = 'button'; lien.className = 'link'; lien.textContent = 'Qui est appelé en cas de SOS ? →';
+    lien.addEventListener('click', () => carteReglages('sos-ordre-card')());
+    el.append(document.createElement('br'), lien);
+  }
 }
 
 function renderMembers(all) {
@@ -3638,7 +3645,7 @@ function renderMembers(all) {
         more.textContent = '⋮';
         more.addEventListener('click', async () => {
           const options = [];
-          if (f.createdBy === session.uid) options.push({ label: m.enTete ? 'Retirer de la tête' : 'Mettre en tête', value: 'tete', icone: 'haut' });
+          if (f.createdBy === session.uid) options.push({ label: m.enTete ? 'Retirer de la tête de « Appeler »' : 'Mettre en tête de « Appeler »', value: 'tete', icone: 'haut' });
           options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
           options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'sortie' });
           const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: m.email || '' });
@@ -3650,7 +3657,7 @@ function renderMembers(all) {
           } else if (choix === 'tete') {
             const msg = m.enTete
               ? `Retirer ${m.name} de la tête ? Sur la tablette, « Qui voulez-vous appeler ? » remettra cette personne à sa place habituelle.`
-              : `Mettre ${m.name} en tête ? Sur la tablette, « Qui voulez-vous appeler ? » proposera cette personne en premier.`;
+              : `Mettre ${m.name} en tête ? Sur la tablette, « Qui voulez-vous appeler ? » proposera cette personne en premier. L'ordre du SOS ne change pas : il se règle dans « La tablette », « SOS famille ».`;
             if (await askConfirm(msg, m.enTete ? 'Retirer de la tête' : 'Mettre en tête')) setEnTete(m, !m.enTete);
           } else if (choix === 'remove') {
             removeMember(m);
