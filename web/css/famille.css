@@ -2547,3 +2547,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
 .ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
+
+/* Jamais de bouton pendant un chargement (pageQuiCharge, famille.js) : effacés tant que la liste charge, puis fondu. */
+.page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: opacity .3s ease-out; }
+.page.liste-attend > .fab, .page.liste-attend > .chat-bar, .page.liste-attend > .page-head .head-action { opacity: 0; visibility: hidden; transition: none; }
+@media (prefers-reduced-motion: reduce) { .page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: none; } }

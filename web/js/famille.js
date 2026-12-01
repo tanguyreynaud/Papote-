@@ -323,8 +323,14 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
   const bloc = $(`${nom}-empty`);
   const titre = bloc.querySelector('.vide-titre');
   const normal = titre.dataset.normal || (titre.dataset.normal = titre.textContent);
+  // Jamais de bouton pendant un chargement (Tanguy, 1/12) : tant que la liste n'a pas répondu, « Envoyer une photo »,
+  // les messages rapides et le champ sont effacés (classe sur la page), puis reviennent en fondu. Rien si la liste
+  // est déjà là (page rouverte).
+  const page = bloc.closest('.page');
+  if (!$(nom).children.length && bloc.hidden) page.classList.add('liste-attend');
   const fin = () => {
     clearTimeout(attente);
+    page.classList.remove('liste-attend');
     if (!bloc.classList.contains('charge')) return;
     bloc.classList.remove('charge');
     titre.textContent = normal;

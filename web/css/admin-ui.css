@@ -1057,3 +1057,7 @@ button.action-directe.discret:hover { color: var(--text); }
 .admin-body .barre-liste > button, .admin-body .barre-liste > a.secondary, .admin-body .barre-liste > a.primary,
 .admin-body .barre-liste .menu-points-bouton { height: 36px; min-height: 36px; margin-top: 0; margin-bottom: 0; }
 .admin-body .barre-liste input.cherche-liste { height: 36px; min-height: 36px; margin: 0; padding-top: 0; padding-bottom: 0; }
+
+/* Jamais de bouton pendant un chargement (Tanguy, 1/12) : la période et la barre des contacts attendent les données. */
+body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
+.admin-body .barre-liste:has(+ #kpi-clients .attente) { visibility: hidden; }
