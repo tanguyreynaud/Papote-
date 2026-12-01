@@ -238,3 +238,12 @@ test('le guide garde les erreurs déjà commises à ne pas refaire', () => {
   const guide = require('fs').readFileSync(require('path').join(__dirname, 'support-connaissances.md'), 'utf8');
   for (const t of ['Qui appelle qui', 'pas la barre « Sonnerie »', 'ne jamais l\'envoyer vers « Commander »', 'Jamais pour une tablette en panne', 'TOUTES les tablettes Papote ont leur carte SIM']) assert.ok(guide.includes(t), t);
 });
+
+// Réponses courtes par défaut (Tanguy, 1/12 : « souvent très longues ») ; plus de détails seulement si nécessaire.
+test('les consignes du chat demandent des réponses courtes, la réponse d\'abord', () => {
+  const { CONSIGNES } = require('./support')._test;
+  assert.ok(CONSIGNES.includes('deux ou trois phrases, 30 à 50 mots'));
+  assert.ok(CONSIGNES.includes('La première phrase donne la réponse'));
+  assert.ok(CONSIGNES.includes('seulement quand c\'est vraiment nécessaire'));
+  assert.ok(!CONSIGNES.includes('trois ou quatre phrases'));
+});
