@@ -58,7 +58,7 @@
 <!-- Polices servies par le site lui-même et demandées tout de suite : elles arrivent avant l'affichage
      dans la plupart des cas. Sinon, le texte s'affiche d'abord en police du téléphone, agrandie ou réduite (« … repli »)
      pour prendre la même place : rien ne saute quand la vraie police arrive. -->
-<link rel="preload" as="image" type="image/webp" imagesrcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" imagesizes="(max-width: 900px) calc(100vw - 40px), 520px" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" imagesrcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" imagesizes="(max-width: 900px) calc(100vw - 40px), 560px" fetchpriority="high">
 <link rel="preload" href="/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/polices/atkinson-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -134,6 +134,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 @media (max-width: 760px) {
   .top .wrap { position: relative; }
   .top nav { gap: .6rem; }
+  .top nav .btn { min-height: 2.5rem; padding: .35rem .9rem; font-size: .92rem; } /* plus petit à côté du logo (Tanguy, 01/12) */
   .top nav a:not(.btn) { display: none; }
   .menu-bouton { display: inline-grid; place-items: center; order: 2; width: 2.75rem; height: 2.75rem; margin-left: .6rem; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 1.35rem; line-height: 1; cursor: pointer; }
   .top .brand { order: 0; }
@@ -144,32 +145,34 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 }
 /* En-tête */
 .hero { padding-block: clamp(2rem, 5vw, 4rem) clamp(2.5rem, 6vw, 4.5rem); }
-.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 1.25rem clamp(2rem, 5vw, 4rem); align-items: center; }
-.hero-suite { display: grid; gap: 1.25rem; grid-column: 1; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.25rem clamp(2rem, 4vw, 3.5rem); align-items: center; }
+.hero-suite { grid-column: 1; }
+@media (max-width: 1100px) { .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } }
 .hero-text { display: grid; gap: 1.25rem; }
 .hero-text h1 span { color: var(--accent); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .prix-ligne { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: baseline; font-weight: 700; font-size: 1.05rem; }
 .prix-ligne b { font: 800 1.6rem/1 var(--display); color: var(--accent-strong); }
-.rassure { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; color: var(--muted); font-size: .98rem; }
+/* Bandeau tout en haut, au-dessus de la barre (Tanguy, 01/12) : les trois promesses, à la place du texte sous le
+   bouton Commander. Il part avec la page quand on défile ; la barre, elle, reste. */
+.bandeau { display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem 1.5rem; margin: 0; padding: .3rem 16px; background: var(--accent-soft); color: var(--accent-strong); font-size: .95rem; font-weight: 700; line-height: 1.35; text-align: center; }
 /* Photo du hero (Tanguy, 01/12) : à droite du texte sur ordinateur ; sur téléphone, en bandeau au-dessus du titre,
    et le bouton Commander remonte juste sous le prix pour tenir dans le premier écran. Jamais de texte sur la photo.
-   Sur ordinateur elle est centrée entre « Zéro clic » et le bouton Commander : ce qui suit le bouton (.hero-suite)
-   est sur une seconde ligne de la grille.
+   Sur ordinateur elle prend un peu plus de la moitié de la largeur et va du haut de « Zéro clic » au bas du bouton
+   Commander : ce qui suit le bouton (.hero-suite) est sur une seconde ligne de la grille.
    Fond crème tant que l'image n'est pas là. */
-.hero-photo { margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); aspect-ratio: 5 / 4; box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
-.hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; }
+.hero-photo { position: relative; align-self: stretch; min-height: 22rem; margin: 0; grid-column: 2; grid-row: 1; border-radius: 28px; overflow: hidden; background: var(--band); box-shadow: 0 30px 50px -30px rgba(36, 33, 47, .45); }
+.hero-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
 .prix-detail { color: var(--muted); margin-top: -1rem; }
 @media (max-width: 900px) {
   .hero { padding-top: 1rem; }
   .hero .wrap { gap: .9rem; }
-  .hero-photo { grid-column: 1; margin-bottom: .2rem; aspect-ratio: auto; height: clamp(9.5rem, 26vh, 16rem); border-radius: 20px; box-shadow: none; }
+  .hero-photo { grid-column: 1; margin-bottom: .2rem; min-height: 0; height: clamp(8rem, 21vh, 16rem); border-radius: 20px; box-shadow: none; }
   .hero-photo img { object-position: 60% 22%; }
   .hero-text { gap: .9rem; }
   .hero-text .lead { order: 3; }
-  .hero-text .prix-detail { order: 4; margin-top: 0; }
-  .hero-suite { gap: .9rem; }
+  .hero-text .prix-detail { margin-top: -.7rem; font-size: .98rem; }
   .hero-suite .verif-4g { margin-top: 0; }
   .hero-actions .btn { flex: 1 1 100%; }
 }
@@ -351,6 +354,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <symbol id="i-raccrocher" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.5 0-6.6 1-9 2.8-.6.5-.8 1.3-.4 2l1.2 2c.4.6 1.1.8 1.8.5l2.6-1.2c.5-.2.8-.8.8-1.3v-1.6c1-.3 2-.5 3-.5s2 .2 3 .5v1.6c0 .5.3 1.1.8 1.3l2.6 1.2c.7.3 1.4.1 1.8-.5l1.2-2c.4-.7.2-1.5-.4-2C18.6 10 15.5 9 12 9z"/></symbol>
   </defs>
 </svg>
+<p class="bandeau"><span class="coche">Livraison offerte</span><span class="coche">Sans engagement</span><span class="coche">30 jours pour changer d'avis</span></p>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#"><img src="icon.svg?v=271e067f" alt="">Papote</a>
@@ -369,14 +373,14 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   <section class="hero">
     <div class="wrap">
       <figure class="hero-photo">
-        <picture><source type="image/webp" srcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" sizes="(max-width: 900px) calc(100vw - 40px), 520px"><img src="mamie.jpg?v=fd327507" alt="Une grand-mère sourit en regardant sa tablette" width="1365" height="768" fetchpriority="high"></picture>
+        <picture><source type="image/webp" srcset="mamie-700.webp?v=60b746f7 700w, mamie-1000.webp?v=11f8d8f5 1000w, mamie.webp?v=00e05928 1365w" sizes="(max-width: 900px) calc(100vw - 40px), 560px"><img src="mamie.jpg?v=fd327507" alt="Une grand-mère sourit en regardant sa tablette" width="1365" height="768" fetchpriority="high"></picture>
       </figure>
       <div class="hero-text">
         <p class="eyebrow">Zéro clic pour Mamie</p>
         <h1>Toute la famille près de Mamie. <span>Sans qu'elle touche à rien.</span></h1>
         <p class="lead">Les photos des petits, les mots doux et les appels vidéo arrivent tout seuls sur sa tablette. Elle regarde, elle sourit, elle vous voit.</p>
         <p class="prix-ligne"><b>25 €</b> par mois, tout compris</p>
-        <p class="prix-detail">+ 60 € une seule fois à la mise en service · sans engagement · tablette et 4G · livraison offerte</p>
+        <p class="prix-detail">+ 60 € une seule fois à la mise en service</p>
         <p class="hero-complet" id="hero-complet" hidden><b>Toutes les tablettes sont parties pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
         <div class="hero-actions">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
@@ -384,7 +388,6 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <div class="hero-suite">
         <p class="verif-4g js-verif-4g"><a href="commande.html?verifier=4g">La 4G passe-t-elle chez votre proche ? Vérifiez avant de payer →</a></p>
-        <p class="rassure"><span class="coche">30 jours pour changer d'avis</span><span class="coche">Préparée et vérifiée à Lyon</span></p>
       </div>
     </div>
 
