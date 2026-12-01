@@ -6290,23 +6290,23 @@ function cheminInstaller(ua, iphone) {
   if (iphone) {
     const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
     const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
-    if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
+    if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez le bouton Partager de Chrome', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
     // Aide de Mozilla (« Add a website shortcut to your home screen on iOS ») : Partager est dans la barre d'adresse.
-    if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, dans la barre d\'adresse.'), ecran, fin]];
+    if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez le bouton Partager de Firefox', 'Le carré avec une flèche, dans la barre d\'adresse.'), ecran, fin]];
     if (autre || !/Safari\//.test(ua)) return repli('Safari', 'Le plus simple sur iPhone : passez par Safari.', 'Safari, c\'est la boussole bleue.');
-    return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
+    return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez le bouton Partager de Safari', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
   }
   if (/SamsungBrowser/.test(ua)) {
-    return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰', 'Les trois traits, en bas à droite.'),
+    return ['Dans Samsung Internet :', [e('i-settings', 'Touchez le menu ☰ de Samsung Internet', 'Les trois traits, en bas à droite.'),
       e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'),
       e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.')]];
   }
   const ajouter = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
-  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter]];
-  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu, en bas à droite', 'Trois traits ou trois points, selon la version.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Le mot peut être « Ajouter à l\'écran d\'accueil ».'), ajouter]];
-  if (/OPR\//.test(ua)) return ['Dans Opera :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter]];
+  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮ de Firefox', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter]];
+  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu d\'Edge', 'En bas à droite : trois traits ou trois points, selon la version.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Le mot peut être « Ajouter à l\'écran d\'accueil ».'), ajouter]];
+  if (/OPR\//.test(ua)) return ['Dans Opera :', [e('i-settings', 'Touchez le menu ⋮ d\'Opera', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter]];
   if (autre || !/Chrome\//.test(ua)) return repli('Chrome', 'Le plus simple : passez par Chrome.', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.');
-  return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, en haut à droite.'),
+  return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮ de Chrome', 'Les trois points, en haut à droite.'),
     e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'),
     e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.')]];
 }
