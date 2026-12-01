@@ -1971,6 +1971,10 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .empty.vide p { margin: 0; font-size: 16px; }
 /* Premier chargement lent : seulement l'icône et « Chargement… », pas « Touchez + ». */
 .empty.vide.charge p:not(.vide-titre) { display: none; }
+/* L'icône respire doucement pendant l'attente : on voit que l'appli travaille, l'écran n'a pas l'air figé (1/12). */
+.empty.vide.charge .vide-icone { animation: vide-respire 1.4s ease-in-out infinite; }
+@keyframes vide-respire { 50% { opacity: .45; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .empty.vide.charge .vide-icone { animation: none; } }
 .empty.vide .vide-titre { margin-bottom: 4px; font-family: var(--display); font-size: 19px; font-weight: 700; color: var(--text); text-wrap: balance; }
 
 /* ---------- Messages : mes messages en indigo léger, ceux de la tablette entourés d'un trait fin ---------- */

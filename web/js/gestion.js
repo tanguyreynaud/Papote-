@@ -99,7 +99,11 @@ function fonduApresFantomes(zone, etaitFantome) {
 
 // Tableau : colonnes [{ titre, n (nombre aligné à droite) }], lignes de cellules (texte ou Node).
 // lignes peut contenir { cellules, onclick } pour une ligne cliquable.
-function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette période.' } = {}) {
+// aucun : la liste entière est vide (pas seulement le filtre choisi). Une phrase en gras, sa suite éventuelle
+// (« Touchez + Ajouter… »), et pas de titres de colonnes au-dessus de rien (revue des écrans vides, 1/12).
+function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette période.', aucun = null } = {}) {
+  const premier = !lignes.length && aucun ? [].concat(aucun) : null;
+  table.classList.toggle('sans-ligne', !!premier);
   const ligne = (l) => {
     const cellules = Array.isArray(l) ? l : l.cellules;
     const tr = h('tr', l.onclick ? { tabIndex: 0, onclick: l.onclick, onkeydown: (e) => e.key === 'Enter' && l.onclick() } : {},
@@ -110,7 +114,9 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
   table.replaceChildren(
     h('thead', {}, h('tr', {}, colonnes.map((c) => h('th', { class: [c.n ? 'n' : '', c.classe || ''].join(' ').trim() || null }, c.titre)))),
     h('tbody', {},
-      lignes.length ? lignes.map(ligne) : h('tr', {}, h('td', { class: 'vide', colSpan: colonnes.length }, vide)),
+      lignes.length ? lignes.map(ligne) : h('tr', {}, premier
+        ? h('td', { class: 'vide premier', colSpan: colonnes.length }, h('strong', {}, premier[0]), premier[1] ? h('span', {}, premier[1]) : null)
+        : h('td', { class: 'vide', colSpan: colonnes.length }, vide)),
       total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null),
   );
   fonduNouveaux(table, [...table.querySelectorAll('tbody > tr:not(.total)')].filter((tr) => !tr.querySelector('td.vide')));
@@ -133,6 +139,8 @@ function cliquable(el, faire) {
 // Filtres en pastilles (« Toutes 13 », « À vérifier 3 ») au-dessus d'une liste : [{ valeur, libelle, n }].
 // Une pastille à 0 est cachée, sauf la première (« Toutes ») et celle choisie.
 function filtresPastilles(zone, choix, actuel, choisir) {
+  // Liste entièrement vide : pas de pastille « Toutes 0 » seule au-dessus.
+  if (choix[0] && choix[0].n === 0) { zone.replaceChildren(); return; }
   zone.replaceChildren(...choix.filter((c, i) => i === 0 || c.n || c.valeur === actuel).map((c) => h('button', {
     type: 'button', class: c.valeur === actuel ? 'actif' : null, 'aria-pressed': String(c.valeur === actuel),
     onclick: () => choisir(c.valeur),
@@ -296,6 +304,7 @@ function alerteEnGras(texte, bouton) {
 
 function erreur(e) {
   console.error(e);
+  if (!donnees || !stripe) { chargementRate = true; majAttente(); }
   faitEnGras($('erreur'), messageErreur(e));
   $('erreur').hidden = false;
 }
@@ -516,6 +525,25 @@ afficherPage();
 
 // ---------- Chargement ----------
 
+// Tant que les données ne sont pas arrivées, chaque page montre des lignes fantômes sous ses onglets (comme l'accueil),
+// au lieu d'une page blanche ou de cartes vides avec leur seul titre (revue des écrans de chargement, 1/12). La
+// comptabilité attend aussi Stripe. statistiques.js pose la même classe « attend » sur sa page.
+const PAGES_QUI_ATTENDENT = ['stock', 'compta', 'statistiques', 'outils', 'tablette', 'client', 'sim', 'nouveau', 'accessoire', 'depense', 'commande'];
+for (const nom of PAGES_QUI_ATTENDENT) {
+  const page = document.querySelector(`[data-panneau="${nom}"]`);
+  if (!page || page.querySelector(':scope > .fantome-page')) continue;
+  const carte = () => h('div', { class: 'card' }, h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }));
+  page.insertBefore(h('div', { class: 'fantome-page', role: 'status', 'aria-label': 'Chargement' }, carte(), carte()),
+    page.querySelector(':scope > :not(.onglets):not(p):not(h2)'));
+}
+let chargementRate = false; // erreur du serveur : le bandeau rouge le dit, plus de lignes fantômes sans fin
+function majAttente() {
+  for (const nom of PAGES_QUI_ATTENDENT) {
+    if (nom === 'statistiques') continue;
+    document.querySelector(`[data-panneau="${nom}"]`)?.classList.toggle('attend', connecte && !chargementRate && (!donnees || (nom === 'compta' && !stripe)));
+  }
+}
+
 // L'écran d'ouverture s'efface en fondu dès les premières données (ou sans connexion).
 function fermerChargement() {
   const e = $('chargement');
@@ -536,6 +564,7 @@ onAuthStateChanged(getAuth(getApp('admin')), async (user) => {
     $('kpi-mois').replaceChildren(...[0, 1, 2, 3].map(() => h('div', { class: 'stat fantome', 'aria-hidden': 'true' }, h('span', {}, '0'), h('p', {}, 'chargement'))));
     $('a-faire').replaceChildren(h('li', {}, h('div', { role: 'status', 'aria-label': 'Chargement' }, h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }))));
   }
+  majAttente();
   fermerChargement();
   reveiller();
   // Lus dès la connexion, pour que la page Clients s'ouvre sans attendre.
@@ -555,6 +584,7 @@ document.addEventListener('papote:maj', () => {
 });
 
 async function chargerDonnees() {
+  chargementRate = false;
   try {
     donnees = await lireDonnees();
     $('erreur').hidden = true;
@@ -585,6 +615,7 @@ async function chargerMois() {
 }
 
 function afficherTout() {
+  majAttente();
   if (donnees) {
     afficherAccueil();
     afficherStock();
@@ -1062,7 +1093,7 @@ function afficherAccueil() {
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
-  $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)} · ${envois.length ? `${aEnvoyer > 1 ? `${aEnvoyer} envois` : '1 envoi'} · ` : ''}${rouges ? `${pluriel(rouges, 'chose')} urgente${rouges > 1 ? 's' : ''}` : envois.length ? 'rien d\'urgent' : taches.length ? `${pluriel(taches.length, 'chose')} à faire` : 'rien à faire'}`;
+  $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)} · ${envois.length ? `${aEnvoyer > 1 ? `${aEnvoyer} envois` : '1 envoi'} · ` : ''}${rouges ? `${pluriel(rouges, 'chose')} urgente${rouges > 1 ? 's' : ''}` : envois.length ? 'rien d\'urgent' : taches.length ? `${pluriel(taches.length, 'chose')} à faire` : ''}`.replace(/ · $/, '');
 
   const pastille = (id, n) => {
     $(id).hidden = !n;
@@ -1174,7 +1205,7 @@ function afficherCommandes() {
         jour(c.creeLe),
       ],
     };
-  }), { vide: 'Aucune commande.' });
+  }), { vide: 'Aucune commande ici.', aucun: toutes.length ? null : 'Aucune commande pour l\'instant.' });
 }
 $('filtre-commandes').addEventListener('change', afficherCommandes);
 
@@ -2005,7 +2036,7 @@ function afficherStock() {
   ], filtre, (v) => { $('filtre-stock').value = v; afficherStock(); });
   const valeurChez = stock.filter((t) => dansGroupe(GROUPES_STOCK['g:chez'], t)).reduce((x, t) => x + (t.prixAchat || 0), 0);
   const valeurLibres = stock.filter((t) => dansGroupe(GROUPES_STOCK['g:disponibles'], t)).reduce((x, t) => x + (t.prixAchat || 0), 0);
-  $('kpi-stock-suite').textContent = [
+  $('kpi-stock-suite').textContent = !stock.length ? '' : [
     valeurLibres ? `Tablettes libres : ${euros(valeurLibres)}` : null,
     valeurChez ? `tablettes chez les clients : ${euros(valeurChez)}` : null,
     donnees.aVendre == null ? null : donnees.aVendre
@@ -2018,7 +2049,7 @@ function afficherStock() {
     ? `Il manque ${pluriel(manque, 'tablette')} pour envoyer toutes les commandes.` : '';
 
   const parId = new Map(donnees.commandes.map((c) => [c.id, c]));
-  $('stock-vide').hidden = stock.length > 0;
+  $('x-stock').parentElement.hidden = !stock.length;
   // Une ligne par tablette : son nom, son état, le client, la carte SIM, une seule chose à savoir. Le reste est
   // dans sa page (achat, pièces, prix, date).
   remplirTable($('t-stock'), [
@@ -2045,7 +2076,7 @@ function afficherStock() {
           aSavoir,
         ],
       };
-    }), { vide: 'Aucune tablette ici.' });
+    }), { vide: 'Aucune tablette ici.', aucun: stock.length ? null : ['Aucune tablette pour l\'instant.', 'Touchez « + Ajouter » pour noter la première.'] });
 }
 $('filtre-stock').addEventListener('change', afficherStock);
 
@@ -2140,6 +2171,8 @@ function afficherSim() {
   const actives = donnees.sims.filter((l) => l.statut === 'active');
   const total = actives.reduce((s, l) => s + (coutLigne(l) || 0), 0) + anciennes.reduce((s, t) => s + coutSim(t), 0);
   const n = actives.length + anciennes.length;
+  const aucuneSim = !donnees.sims.length && !anciennes.length;
+  $('sim-resume').hidden = aucuneSim;
   $('sim-resume').textContent = `${n} ligne${n > 1 ? 's actives' : ' active'}, ${euros(total)} par mois · `
     + `${pluriel(donnees.sims.filter((l) => l.statut === 'stock').length, 'carte')} en stock`;
   const nomTab = (t) => (t ? t.ref || t.numero || t.modele || 'tablette' : '');
@@ -2161,7 +2194,7 @@ function afficherSim() {
       cellules: [nomEtDetail(t.sim, t.simOperateur, `dans ${nomTab(t)}`), badge('Active', 'ok'), t.simOperateur || '', nomTab(t), euros(coutSim(t)),
         aResilier.has(t.id) ? h('span', { class: 'texte-ko' }, 'à résilier ou suspendre') : h('span', { class: 'muted' }, 'fiche à compléter')],
     })),
-  ], { vide: 'Aucune carte SIM enregistrée.' });
+  ], { vide: 'Aucune carte SIM ici.', aucun: aucuneSim ? ['Aucune carte SIM pour l\'instant.', 'Touchez « + Ajouter » pour noter la première.'] : null });
 }
 $('filtre-sim').addEventListener('change', afficherSim);
 
@@ -2594,7 +2627,7 @@ function afficherAccessoires() {
         h('strong', {}, String(a.quantite || 0)), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
         alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
     };
-  }), { vide: 'Aucun accessoire.' });
+  }), { aucun: ['Aucun accessoire pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
 }
 
 // Page d'un accessoire : chaque information se modifie avec son crayon ; la livraison reçue et la suppression
@@ -5117,7 +5150,7 @@ function afficherClients() {
       jour(c.depuis), accordTexte(c),
     ],
     onclick: () => { location.hash = `#client/${encodeURIComponent(c.email)}`; },
-  })), { vide: 'Personne pour ce filtre.' });
+  })), { vide: 'Personne pour ce filtre.', aucun: clients.contacts.length ? null : 'Aucun contact pour l\'instant.' });
   const cible = liste.filter((c) => c.consentement && !c.desinscrit).length;
   const sans = liste.length - cible;
   $('campagne-cible').replaceChildren(...(cible

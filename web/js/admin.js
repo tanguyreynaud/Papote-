@@ -1304,6 +1304,7 @@ function render() {
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisir(); } });
     return el;
   };
+  $('kpi-familles').hidden = !families.length; // aucune famille : pas cinq cases à zéro au-dessus de la phrase
   $('kpi-familles').replaceChildren(
     onglet('off', compte('off'), 'hors ligne', 'warn'),
     onglet('on', compte('on'), 'en ligne', 'ok'),
@@ -1339,7 +1340,9 @@ function render() {
   thead.innerHTML = `<tr>${tete.map((t) => `<th>${t}</th>`).join('')}</tr>`;
   const tbody = document.createElement('tbody');
   if (lignes.length) tbody.append(...lignes);
-  else tbody.innerHTML = `<tr><td class="vide" colspan="${tete.length}">Aucune famille ici.</td></tr>`;
+  else tbody.innerHTML = families.length ? `<tr><td class="vide" colspan="${tete.length}">Aucune famille ici.</td></tr>`
+    : `<tr><td class="vide premier" colspan="${tete.length}"><strong>Aucune famille pour l'instant.</strong></td></tr>`;
+  table.classList.toggle('sans-ligne', !families.length);
   table.replaceChildren(thead, tbody);
   ficheFamille = familleDeLAdresse();
   const ouverte = families.find((f) => f.id === ficheFamille);

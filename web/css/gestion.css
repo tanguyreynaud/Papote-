@@ -18,6 +18,11 @@
 .table a { color: var(--accent); }
 .gestion > p a, .gestion .card p a { color: var(--accent); }
 .table .vide { color: var(--muted); text-align: center; padding: 18px; }
+/* Liste entièrement vide : une phrase en gras, sa suite en gris, sans titres de colonnes au-dessus. */
+.table table.sans-ligne thead { display: none; }
+.table .vide.premier { padding: 30px 18px; }
+.table .vide.premier strong { display: block; color: var(--text); font-size: 16px; font-weight: 700; }
+.table .vide.premier span { display: block; margin-top: 4px; }
 
 .stat small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .stat span.neg { color: var(--danger); }
@@ -100,6 +105,12 @@
 .fantome-ligne:nth-child(2) { width: 70%; }
 .fantome-ligne:nth-child(3) { width: 85%; }
 @keyframes respire { 50% { opacity: .45; } }
+/* Page qui attend ses données (classe « attend », gestion.js) : deux cartes de lignes fantômes sous les onglets, et
+   rien d'autre (ni page blanche, ni cartes vides avec leur seul titre). */
+.fantome-page { display: none; }
+[data-panneau].attend > .fantome-page { display: block; }
+[data-panneau].attend > :not(.onglets):not(.fantome-page):not(p.no-print) { display: none !important; }
+.fantome-page .card { padding-top: 6px; padding-bottom: 6px; }
 @media (prefers-reduced-motion: reduce) { .stat.fantome span, .stat.fantome p, .fantome-ligne { animation: none; } }
 .raccourcis { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 8px; }
 .raccourcis button { width: auto; }
