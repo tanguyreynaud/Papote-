@@ -122,6 +122,8 @@
     '.ps-saisie textarea{flex:1;resize:none;border:1px solid var(--ps-ligne);border-radius:12px;padding:.6rem .7rem;font:inherit;font-size:1.05rem;color:var(--ps-texte);background:var(--ps-fond);max-height:7rem}' +
     '.ps-saisie button{border:0;border-radius:12px;background:var(--ps-indigo);color:#fff;font:inherit;font-weight:700;padding:0 1rem;cursor:pointer}' +
     '.ps-saisie button:disabled{opacity:.5;cursor:default}' +
+    // Jamais de bouton pendant un chargement (Tanguy, 1/12) : « Envoyer » s'efface tant que Papote écrit, puis revient.
+    '.ps-saisie button{transition:opacity .2s ease-out}.ps-saisie.ps-attend button{opacity:0;pointer-events:none}' +
     '.ps-rappel{align-self:stretch;display:flex;flex-direction:column;gap:.5rem;background:var(--ps-carte);border:1px solid var(--ps-indigo);border-radius:14px;padding:.8rem}' +
     '.ps-rappel label{font-size:.95rem;color:var(--ps-gris);display:flex;flex-direction:column;gap:.25rem}' +
     '.ps-rappel input{border:1px solid var(--ps-ligne);border-radius:10px;padding:.55rem .7rem;font:inherit;font-size:1.05rem;color:var(--ps-texte);background:var(--ps-fond)}' +
@@ -142,7 +144,8 @@
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
     '.ps-panneau a.ps-aller:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
     '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}' +
-    '.ps-rappeler{align-self:flex-start;border:1.5px solid var(--ps-indigo);background:#fff;color:var(--ps-indigo-fonce);border-radius:999px;padding:.5rem .9rem;font:inherit;font-weight:700;cursor:pointer}' +
+    // Discret (Tanguy, 1/12) : un petit lien gris sous la réponse, pas un bouton qui saute aux yeux dès la première question.
+    '.ps-rappeler{align-self:flex-start;border:0;background:none;color:var(--ps-gris);border-radius:8px;min-height:40px;padding:0 .2rem;font:inherit;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
     '@media (max-width:600px){.ps-panneau{width:100vw;height:100vh;height:100dvh;left:0;right:0;bottom:0;border-radius:0;max-height:none}}';
 
   var historique = [];
@@ -388,7 +391,7 @@
       var ancien = fil.querySelector('.ps-rappeler');
       if (ancien) ancien.remove();
       if (PAGE !== 'site') return;
-      var b = el('button', 'ps-rappeler', '📞 Être rappelé');
+      var b = el('button', 'ps-rappeler', 'Être rappelé');
       b.type = 'button';
       b.onclick = function () { b.remove(); proposerRappel(); };
       fil.appendChild(b);
@@ -410,6 +413,7 @@
       if (doux) {
         bonjourVu = true;
         bonjourEnRoute = true;
+        saisie.classList.add('ps-attend');
         enTrainDEcrire();
         setTimeout(function () { if (ceTour === tour && bonjourEnRoute) contenu(true); }, BONJOUR_MS);
         return;
@@ -418,6 +422,7 @@
     }
     function contenu(ecrit) {
       bonjourEnRoute = false;
+      saisie.classList.remove('ps-attend');
       fil.textContent = '';
       var bonjour = ajouter('assistant', PAGE === 'appli' ? 'Bonjour ! Une question sur la tablette ou l’appli ? Je vous réponds tout de suite.' : 'Bonjour ! Je réponds à vos questions sur Papote : la tablette, les tarifs, l’installation ou l’appli famille.', '', ecrit);
       if (!historique.length) {
@@ -506,6 +511,7 @@
       ajouter('user', question);
       zone.value = '';
       envoyer.disabled = true;
+      saisie.classList.add('ps-attend');
       // Bulle « … » : trois points qui montent et descendent tant que la réponse se prépare (quelques secondes),
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
       var attente = enTrainDEcrire();
@@ -524,6 +530,7 @@
           var bulle = ajouter('assistant', reponse, '', true);
           sauver();
           envoyer.disabled = false;
+          saisie.classList.remove('ps-attend');
           boutonsAller(d.actions);
           if (d.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); } else { boutonRappel(); zone.focus(); }
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
