@@ -129,7 +129,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 /* Animations douces (Tanguy, 24/11) : ce qui s'affiche après coup (vérification de la 4G, points relais, coche
    d'une étape faite, messages) arrive en fondu court au lieu de surgir. Rien si le téléphone demande moins d'animations. */
 @keyframes apparait { from { opacity: 0; } to { opacity: 1; } }
-.vers-paiement { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1.5rem 1.5rem 7rem; background: var(--bg, #fdfaf5); text-align: center; pointer-events: none; }
+.vers-paiement { position: fixed; inset: 0; z-index: 2147483600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1.5rem; background: var(--bg, #fdfaf5); text-align: center; pointer-events: none; }
 .vers-paiement[hidden] { display: none; }
 .vers-paiement svg { width: 3.4rem; height: 3.4rem; padding: .8rem; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .vers-paiement b { font-size: 1.35rem; }
@@ -306,7 +306,8 @@ body .ps-bouton { bottom: 6.5rem; }
 </main>
 
 <!-- « Payer » touché (01/12) : pendant les 2 à 4 secondes où la page de paiement se prépare, un écran calme le dit,
-     au lieu d'une page figée avec un petit « Un instant… ». Il ne bloque rien (pointer-events: none). -->
+     au lieu d'une page figée. Il couvre aussi la barre du bas et la bulle du chat : aucun bouton pendant un
+     chargement (Tanguy, 01/12). Il ne bloque rien (pointer-events: none). -->
 <div class="vers-paiement" id="vers-paiement" role="status" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 10V7a5 5 0 0 1 10 0v3M6 10h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/></svg>
   <b>Paiement sécurisé</b>
