@@ -6277,9 +6277,9 @@ async function installerApp() {
   }
 }
 
-// Où se trouve « Ajouter à l'écran d'accueil ». Quatre navigateurs seulement ont leurs étapes exactes (Tanguy, 30/11) :
-// Chrome et Samsung Internet sur Android, Safari et Chrome sur iPhone. Tous les autres (Firefox, Edge, Opera, page
-// ouverte dans Facebook ou WhatsApp…) : un seul message, passer par Chrome ou Safari, avec « Copier le lien ».
+// Où se trouve « Ajouter à l'écran d'accueil ». Huit navigateurs ont leurs étapes (Tanguy, 30/11 et 1/12) : Chrome,
+// Samsung Internet, Firefox, Edge et Opera sur Android ; Safari, Chrome et Firefox sur iPhone. Tous les autres (Edge
+// sur iPhone, dont le chemin n'a pas pu être confirmé, DuckDuckGo, page ouverte dans Facebook ou WhatsApp…) : un seul message, passer par Chrome ou Safari, avec « Copier le lien ».
 function cheminInstaller(ua, iphone) {
   const e = (icone, titre, texte) => ({ icone, titre, texte });
   const autre = /FxiOS|EdgiOS|OPiOS|OPT\/|OPR\/|EdgA|Firefox|DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|GSA\//.test(ua);
@@ -6291,6 +6291,8 @@ function cheminInstaller(ua, iphone) {
     const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
     const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
     if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
+    // Aide de Mozilla (« Add a website shortcut to your home screen on iOS ») : Partager est dans la barre d'adresse.
+    if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, dans la barre d\'adresse.'), ecran, fin]];
     if (autre || !/Safari\//.test(ua)) return repli('Safari', 'Le plus simple sur iPhone : passez par Safari.', 'Safari, c\'est la boussole bleue.');
     return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez Partager', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
   }
@@ -6299,6 +6301,10 @@ function cheminInstaller(ua, iphone) {
       e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Le mot peut être « Ajouter la page à ».'),
       e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.')]];
   }
+  const ajouter = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
+  if (/Firefox/.test(ua)) return ['Dans Firefox :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à droite de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Ajouter l\'appli à l\'écran d\'accueil ».'), ajouter]];
+  if (/EdgA/.test(ua)) return ['Dans Edge :', [e('i-settings', 'Touchez le menu, en bas à droite', 'Trois traits ou trois points, selon la version.'), e('i-home', 'Choisissez « Ajouter au téléphone »', 'Le mot peut être « Ajouter à l\'écran d\'accueil ».'), ajouter]];
+  if (/OPR\//.test(ua)) return ['Dans Opera :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, à côté de l\'adresse.'), e('i-home', 'Choisissez « Ajouter à », puis « Écran d\'accueil »', 'Faites défiler le menu s\'il le faut.'), ajouter]];
   if (autre || !/Chrome\//.test(ua)) return repli('Chrome', 'Le plus simple : passez par Chrome.', 'Pas de Chrome ? Cherchez « Ajouter à l\'écran d\'accueil » dans le menu de ce navigateur.');
   return ['Dans Chrome :', [e('i-settings', 'Touchez le menu ⋮', 'Les trois points, en haut à droite.'),
     e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'),
