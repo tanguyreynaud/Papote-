@@ -57,7 +57,9 @@ ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; }
   .recap dt { margin-top: .5rem; font-size: 1rem; }
 }
 button.btn { justify-self: start; font: inherit; font-weight: 700; border: 2px solid var(--accent); background: transparent; color: var(--accent); min-height: 3.25rem; padding: .7rem 1.4rem; border-radius: 999px; cursor: pointer; }
+a.retour-accueil { justify-self: start; display: inline-flex; align-items: center; min-height: 3rem; color: var(--accent-strong, var(--accent)); font-weight: 700; text-decoration: none; }
 @media print {
+  .retour-accueil { display: none !important; }
   body { background: #fff; display: block; padding: 0; }
   .ecran, .code, #imprimer, a.btn, .ps-bouton, .ps-panneau { display: none !important; }
   .recap { border: 0; padding: 0; }
@@ -101,6 +103,8 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <p>Papote · contact@mapapote.fr · https://mapapote.fr</p>
   </section>
   <button class="btn" type="button" id="imprimer" hidden>🖨️ Imprimer ou enregistrer en PDF</button>
+  <!-- Fin de page (Tanguy, 01/12) : un lien discret pour revenir à l'accueil, la page n'en avait aucun. -->
+  <a class="retour-accueil" href="./">← Retour à l'accueil</a>
 </main>
 <script>
   // Récapitulatif imprimable (« Enregistrer en PDF » dans la fenêtre d'impression).
