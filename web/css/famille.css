@@ -2545,4 +2545,5 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .call.entre-doux, .incoming.entre-doux { animation: fade-in .22s ease-out; }
   .voile-sortie { display: block; position: fixed; inset: 0; z-index: 41; pointer-events: none; animation: voile-sortie .24s ease-out forwards; }
   .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
+  .factures li, #factures-vide { animation: fade-in .25s ease-out; }
 }

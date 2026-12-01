@@ -4156,6 +4156,9 @@ async function renderFactures() {
     $('factures-vide').hidden = false;
     return;
   }
+  // Les factures arrivent (01/12) : la carte grandit en douceur et les lignes viennent en fondu, au lieu de pousser
+  // d'un coup « Résilier » vers le bas.
+  hauteurDouce(liste.closest('.card') || liste, () => {
   $('factures-chargement').hidden = true;
   $('factures-vide').textContent = 'Aucune facture pour l\u2019instant.';
   $('factures-vide').hidden = factures.length > 0;
@@ -4177,6 +4180,7 @@ async function renderFactures() {
     }
     liste.append(li);
   }
+  });
 }
 // Commande payée sur le site : un responsable la relie avec son code, ou avec l'e-mail du compte.
 document.querySelectorAll('[data-order-form]').forEach((form) => form.addEventListener('submit', async (e) => {
