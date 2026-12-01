@@ -304,6 +304,18 @@ const FEED_STEP = 10;
 let feedLimit = FEED_STEP;
 let feedCount = 0;
 
+// Une image n'arrive jamais d'un coup (Tanguy, 1/12) : son cadre gris respire tant qu'elle charge, puis elle vient en
+// fondu. Une seule fois par image : la liste est redessinée en entier à chaque nouveauté, une image déjà montrée ne
+// doit pas clignoter (cle = l'envoi, et le rang de la photo dans un envoi à plusieurs).
+const imagesMontrees = new Set();
+function imageDouce(img, cle) {
+  if (imagesMontrees.has(cle) || !img.getAttribute('src')) return;
+  img.classList.add('charge');
+  const fin = () => { imagesMontrees.add(cle); img.classList.remove('charge'); };
+  img.addEventListener('load', fin, { once: true });
+  img.addEventListener('error', fin, { once: true });
+}
+
 // Réseau lent : la page restait blanche plusieurs secondes, on pouvait croire qu'il n'y avait rien. Après une
 // demi-seconde sans réponse, l'icône de la page vide et « Chargement… » (Tanguy, 29/11). Jamais « Aucune photo »
 // avant la vraie réponse, et rien du tout si la liste est déjà là (page rouverte).
@@ -786,6 +798,7 @@ function galleryItem(post, what, onOpen) {
   img.src = post.thumb || post.image || '';
   img.alt = '';
   img.loading = 'lazy';
+  imageDouce(img, post.id);
   frame.append(img);
   if (post.type === 'video') {
     const play = document.createElement('span');
@@ -814,6 +827,7 @@ function galleryItem(post, what, onOpen) {
       im.src = i === 0 ? (post.thumb || p.thumb) : p.thumb;
       im.alt = '';
       im.loading = 'lazy';
+      imageDouce(im, `${post.id}/${i}`);
       b.append(im);
       b.addEventListener('click', () => openPhoto({ ...post, thumb: p.thumb, imageUrl: p.imageUrl }));
       strip.append(b);

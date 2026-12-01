@@ -360,8 +360,10 @@ export function demanderQuitter() {
 /**
  * Rien ne surgit (cohérence, 24/11) : dans une liste que l'app redessine en entier à chaque nouveauté, seule la ligne
  * vraiment nouvelle arrive en fondu. cles : une clé par enfant, dans l'ordre (null = jamais animée, par exemple mon
- * propre message, déjà à l'écran en gris). Premier dessin, ou plus de 3 nouvelles lignes d'un coup (ouverture, changement
+ * propre message, déjà à l'écran en gris). Plus de 3 nouvelles lignes d'un coup dans une liste déjà dessinée (changement
  * de famille) : rien ne bouge, pour que la liste ne clignote jamais.
+ * Premier dessin d'une liste à l'écran (Tanguy, 1/12 : « rien n'arrive brut, même si c'est déjà chargé ») : ses
+ * premières lignes arrivent l'une après l'autre, à 60 ms d'écart (les 6 premières, le reste avec la 6e).
  */
 const dejaVues = new WeakMap();
 const enArrivee = new WeakMap(); // liste → Map(clé → heure de début du fondu)
@@ -369,10 +371,19 @@ const DUREE_ARRIVEE = 300;
 export function fonduNouveaux(liste, cles) {
   const avant = dejaVues.get(liste);
   dejaVues.set(liste, new Set(cles.filter((c) => c != null)));
-  if (!avant) return;
   const debuts = enArrivee.get(liste) || new Map();
   enArrivee.set(liste, debuts);
   const maintenant = performance.now();
+  if (!avant) {
+    // Liste vide ou pas à l'écran : rien à faire arriver (et la prochaine ligne sera une vraie nouvelle).
+    if (liste.offsetParent === null) return;
+    [...liste.children].forEach((e, i) => {
+      if (cles[i] != null) debuts.set(cles[i], maintenant + Math.min(i, 5) * 60);
+      e.classList.add('arrive');
+      e.style.animationDelay = `${Math.min(i, 5) * 60}ms`;
+    });
+    return;
+  }
   for (const [c, t] of debuts) if (maintenant - t >= DUREE_ARRIVEE) debuts.delete(c);
   const enfants = [...liste.children];
   const nouvelles = enfants.map((e, i) => [e, cles[i]]).filter(([, c]) => c != null && !avant.has(c));
@@ -384,7 +395,7 @@ export function fonduNouveaux(liste, cles) {
     const t = debuts.get(cles[i]);
     if (t == null) return;
     e.classList.add('arrive');
-    if (maintenant > t) e.style.animationDelay = `-${Math.round(maintenant - t)}ms`;
+    if (maintenant !== t) e.style.animationDelay = `${Math.round(t - maintenant)}ms`;
   });
 }
 
