@@ -1048,3 +1048,12 @@ button.action-directe.discret:hover { color: var(--text); }
 /* Paiements d'une commande : le total en gras, puis chaque tableau sous son titre. */
 .admin-body .total-paiements { margin: 0 0 6px; font-size: 14px; }
 .admin-body .card h3.titre-table { margin: 14px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-family: inherit; }
+
+/* ---------- Rangée au-dessus d'une liste : tout à la même hauteur (Tanguy, 1/12) ---------- */
+/* La pastille « Toutes » faisait 32 px à côté d'un « + Ajouter » de 36 px, et sa marge du bas la remontait de 6 px :
+   dans une barre de liste, pastilles, boutons et champ de recherche ont la même hauteur et le même milieu. */
+.admin-body .barre-liste .filtres { margin: 0; align-items: center; }
+.admin-body .barre-liste .filtres button { height: 36px; }
+.admin-body .barre-liste > button, .admin-body .barre-liste > a.secondary, .admin-body .barre-liste > a.primary,
+.admin-body .barre-liste .menu-points-bouton { height: 36px; min-height: 36px; margin-top: 0; margin-bottom: 0; }
+.admin-body .barre-liste input.cherche-liste { height: 36px; min-height: 36px; margin: 0; padding-top: 0; padding-bottom: 0; }
