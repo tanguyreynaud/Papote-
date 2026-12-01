@@ -57,12 +57,19 @@ ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; }
   .recap dt { margin-top: .5rem; font-size: 1rem; }
 }
 button.btn { justify-self: start; font: inherit; font-weight: 700; border: 2px solid var(--accent); background: transparent; color: var(--accent); min-height: 3.25rem; padding: .7rem 1.4rem; border-radius: 999px; cursor: pointer; }
-a.retour-accueil { justify-self: start; display: inline-flex; align-items: center; min-height: 3rem; color: var(--accent-strong, var(--accent)); font-weight: 700; text-decoration: none; }
+body { place-items: start center; }
+.haut { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.top { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; font: 800 1.3rem "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
+.top img { width: 2rem; height: 2rem; }
+.retour { display: inline-flex; align-items: center; min-height: 2.75rem; color: #3730a3; font-weight: 700; text-decoration: none; }
+p.ecran { color: var(--text); }
+button.lien { justify-self: start; min-height: 2.75rem; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: #3730a3; cursor: pointer; }
+button.lien[hidden] { display: none; }
 @media print {
-  .retour-accueil { display: none !important; }
+  .haut, #voir-recap { display: none !important; }
   body { background: #fff; display: block; padding: 0; }
   .ecran, .code, #imprimer, a.btn, .ps-bouton, .ps-panneau { display: none !important; }
-  .recap { border: 0; padding: 0; }
+  .recap, .recap[hidden] { display: grid !important; border: 0; padding: 0; }
 }
 a.btn { justify-self: start; display: inline-flex; align-items: center; min-height: 3.25rem; padding: .7rem 1.5rem; border: 2px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 700; text-decoration: none; }
 /* Pas de soulignement des liens (Tanguy, 2026-10-22) : ils restent repérables par leur couleur et le gras. */
@@ -76,35 +83,38 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .btn, [role="button"]):not(:disabled):active { scale: .97; }
   :is(summary, .point, .opt, .option):active { scale: .985; }
-  .recap, .code, #imprimer { animation: apparait .25s ease-out; }
+  .recap, .code, #voir-recap { animation: apparait .25s ease-out; }
 }
 </style>
 </head>
 <body>
 <main>
-  <img src="icon.svg?v=271e067f" alt="">
+  <!-- Barre du haut comme sur la commande (Tanguy, 01/12) : le logo et le retour à l'accueil. -->
+  <div class="haut">
+    <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
+    <a class="retour" href="./">← Accueil</a>
+  </div>
   <h1>Merci, votre commande est enregistrée.</h1>
-  <p class="ecran" id="maintenant">Vous recevez un e-mail de confirmation dès que le paiement des 60 € est confirmé : tout de suite par carte, sous quelques jours par prélèvement SEPA.</p>
-  <p class="ecran">L'abonnement commence à la réception de la tablette. Le premier prélèvement a lieu 30 jours après.</p>
+  <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement SEPA.</p>
   <div class="code attend" id="code" hidden>
     <span>Votre code de commande</span>
     <strong id="code-valeur"></strong>
-    <span>Notez-le : il figure aussi sur vos factures, et nous vous le demanderons si vous nous écrivez.</span>
+    <span>Il figure aussi sur vos factures.</span>
   </div>
   <ol>
-    <li><strong>Ouvrez l'appli Papote</strong> avec le bouton ci-dessous, ou celui de l'e-mail de confirmation. Il vous fait entrer dans votre famille, même avec une autre adresse e-mail que celle du paiement.</li>
-    <li><strong>Retirez le colis</strong> au point relais quand Mondial Relay vous prévient. Le suivi arrive par e-mail au départ de la tablette.</li>
-    <li><strong>Branchez-la et touchez «&nbsp;Commencer&nbsp;».</strong> Elle se connecte toute seule et retrouve votre famille, sans code à scanner.</li>
+    <li><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.</li>
+    <li><strong>Retirez le colis</strong> quand Mondial Relay vous prévient par e-mail.</li>
+    <li><strong>Branchez la tablette</strong> et touchez «&nbsp;Commencer&nbsp;».</li>
   </ol>
   <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr">Ouvrir l'appli Papote</a>
+  <!-- Page épurée (Tanguy, 01/12) : le récapitulatif, utile pour l'imprimer, ne s'affiche que si on le demande. -->
+  <button class="lien" type="button" id="voir-recap" aria-expanded="false" aria-controls="recap" hidden>Voir le récapitulatif</button>
   <section class="recap" id="recap" hidden>
     <h2>Récapitulatif de votre commande</h2>
     <dl id="recap-liste"></dl>
     <p>Papote · contact@mapapote.fr · https://mapapote.fr</p>
+    <button class="btn" type="button" id="imprimer">Imprimer ou enregistrer en PDF</button>
   </section>
-  <button class="btn" type="button" id="imprimer" hidden>🖨️ Imprimer ou enregistrer en PDF</button>
-  <!-- Fin de page (Tanguy, 01/12) : un lien discret pour revenir à l'accueil, la page n'en avait aucun. -->
-  <a class="retour-accueil" href="./">← Retour à l'accueil</a>
 </main>
 <script>
   // Récapitulatif imprimable (« Enregistrer en PDF » dans la fenêtre d'impression).
@@ -114,11 +124,9 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       ['Commande', d.code],
       ['Date', d.date ? new Date(d.date * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''],
       ['Client', [d.nom, d.email].filter(Boolean).join(' · ')],
-      ['Abonnement', '25 € par mois, tout compris (carte SIM incluse)'],
-      ['Paiement', 'Chaque mois une fois écoulé, sans engagement'],
-      ['Changer d\'avis', '30 jours après la réception : rien à payer, 60 € remboursés'],
       ['Payé aujourd\'hui', typeof d.payeCentimes === 'number' ? (d.payeCentimes / 100).toLocaleString('fr-FR') + ' € (mise en service)' : ''],
-      ['Tablette', 'Prêtée, à rendre en fin d\'abonnement'],
+      ['Abonnement', '25 € par mois, tout compris'],
+      ['Premier prélèvement', '30 jours après la réception de la tablette'],
       ['Livraison', r ? 'Offerte, point relais ' + [r.nom, r.adresse, [r.cp, r.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') : 'Offerte'],
       ['Retrait par', r && r.destinataire]
     ];
@@ -129,10 +137,14 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       var dd = document.createElement('dd'); dd.textContent = l[1];
       dl.append(dt, dd);
     });
-    document.getElementById('recap').hidden = false;
-    var b = document.getElementById('imprimer');
-    b.hidden = false;
-    b.addEventListener('click', function () { window.print(); });
+    var voir = document.getElementById('voir-recap');
+    voir.hidden = false;
+    voir.addEventListener('click', function () {
+      voir.hidden = true;
+      voir.setAttribute('aria-expanded', 'true');
+      document.getElementById('recap').hidden = false;
+    });
+    document.getElementById('imprimer').addEventListener('click', function () { window.print(); });
   }
 
   // Code de commande, demandé au serveur avec l'identifiant du paiement Stripe.
