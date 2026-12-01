@@ -2164,3 +2164,14 @@ html .redemarrer-btn { border-radius: 99vmin; }
 html .redemarrer-btn.non { background: #fff; color: #3730a3; box-shadow: inset 0 0 0 .5vmin #e8e6fd; }
 /* Redémarrage raté : ni boutons ni ligne vide, le message est seul au milieu de la carte. */
 html .redemarrer.rate .redemarrer-detail, html .redemarrer.rate .redemarrer-boutons { display: none; }
+
+/* Rien de brusque (01/12) : un écran entier arrive en fondu et repart en fondu (voile de sa couleur, voir douxCouches
+   dans tablette.js) ; dans l'écran d'appel, ce qui change arrive en fondu. Opacité seule, un quart de seconde. */
+@keyframes doux-entre { from { opacity: 0; } }
+@keyframes voile-sortie { to { opacity: 0; } }
+.voile-sortie { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .entre-doux { animation: doux-entre .25s ease-out; }
+  .call-out > .arrive-doux { animation: doux-entre .25s ease-out; }
+  .voile-sortie { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 950; pointer-events: none; animation: voile-sortie .28s ease-out forwards; }
+}

@@ -2123,6 +2123,7 @@
     callScreen.className = 'call-out';
     callScreen.setAttribute('hidden', '');
     document.body.appendChild(callScreen);
+    douxContenu(callScreen);
   }
 
   // Tonalité « ça sonne » pendant que Mamie appelle (comme un téléphone en France :
@@ -4293,6 +4294,61 @@
   document.addEventListener('touchend', annulerAppuiIdentite, true);
   document.addEventListener('touchcancel', annulerAppuiIdentite, true);
   document.addEventListener('mouseup', annulerAppuiIdentite, true);
+
+  // ---------- Rien de brusque (01/12) ----------
+  // Un écran entier (appel, « Qui voulez-vous appeler ? », SOS, envoi, rappel) arrive en fondu au lieu de remplacer
+  // l'accueil d'un coup, et repart en fondu (un voile de sa couleur s'efface). D'un écran entier à un autre (« X vous
+  // appelle » → appel), rien : on verrait l'accueil au travers. On ne fait que regarder l'attribut hidden : aucun
+  // état ne change, rien n'attend la fin du fondu (0,25 s, opacité seule : ni réseau ni travail de fond).
+  var COUCHES = '.call-out, #call-ring, #call-view, #overlay, #reminder-alert, #bday-alert';
+  var coucheVue = false, coucheFond = null, coucheEntree = 0;
+  function coucheVisible() {
+    var l = document.querySelectorAll(COUCHES);
+    for (var i = l.length - 1; i >= 0; i--) if (!l[i].hasAttribute('hidden')) return l[i];
+    return null;
+  }
+  function douxCouches() {
+    var c = coucheVisible();
+    if (c) {
+      if (!coucheVue) {
+        c.classList.remove('entre-doux');
+        void c.offsetWidth;
+        c.classList.add('entre-doux');
+        coucheEntree = Date.now();
+      }
+      var st = getComputedStyle(c);
+      coucheFond = { couleur: st.backgroundColor, image: st.backgroundImage };
+    } else if (coucheVue && coucheFond && !asleep) { // la nuit, rien ne s'éclaire sur l'écran noir
+      var v = document.createElement('div');
+      v.className = 'voile-sortie';
+      v.setAttribute('aria-hidden', 'true');
+      v.style.backgroundColor = coucheFond.couleur;
+      v.style.backgroundImage = coucheFond.image;
+      document.body.appendChild(v);
+      setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 320);
+    }
+    coucheVue = !!c;
+  }
+  // Dans l'écran d'appel déjà affiché, ce qui change (« Appel vers Julie… » → « Ça sonne… », page suivante des
+  // visages) arrive en fondu ; ce qui reste pareil (le visage, « Raccrocher ») ne clignote pas.
+  function douxContenu(ecran) {
+    if (!window.MutationObserver) return;
+    new MutationObserver(function (recs) {
+      if (ecran.hasAttribute('hidden') || Date.now() - coucheEntree < 60) return;
+      var partis = {}, i, j;
+      for (i = 0; i < recs.length; i++) for (j = 0; j < recs[i].removedNodes.length; j++) {
+        var r = recs[i].removedNodes[j];
+        if (r.nodeType === 1) partis[r.outerHTML] = true;
+      }
+      for (i = 0; i < recs.length; i++) for (j = 0; j < recs[i].addedNodes.length; j++) {
+        var n = recs[i].addedNodes[j];
+        if (n.nodeType === 1 && n.parentNode === ecran && !partis[n.outerHTML]) n.classList.add('arrive-doux');
+      }
+    }).observe(ecran, { childList: true });
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(douxCouches).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+  }
 
   start();
 })();
