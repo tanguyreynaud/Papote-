@@ -76,12 +76,9 @@ a.btn { justify-self: start; display: inline-flex; align-items: center; min-heig
 /* Pas de soulignement des liens (Tanguy, 2026-10-22) : ils restent repérables par leur couleur et le gras. */
 a { text-decoration: none; }
 main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
-/* Bulle du chat (chat-support.js) : sur téléphone, un simple rond pour ne pas recouvrir le code de commande. */
 .vendeur { display: none; }
 @media print { .vendeur { display: block; } }
-@media (max-width: 760px) { body .ps-bouton span { display: none; } body .ps-bouton { padding: .95rem; } }
-/* De la place sous la page pour que la bulle ne touche jamais le dernier bouton. */
-@media (max-width: 760px) { body { padding-bottom: 5.5rem; } }
+/* Bulle du chat : « Une question ? » en entier comme sur les autres pages (Tanguy, 01/12). La page épurée laisse le code de commande bien au-dessus. */
 /* Animations douces (Tanguy, 24/11) : tout ce qui se touche s'enfonce un tout petit peu sous le doigt, et ce qui s'affiche après coup arrive en fondu.
    Rien si le téléphone demande moins d'animations. */
 @keyframes apparait { from { opacity: 0; } to { opacity: 1; } }
