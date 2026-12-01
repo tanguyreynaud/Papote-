@@ -130,7 +130,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       ['E-mail', d.email],
       ['Payé aujourd\'hui', typeof d.payeCentimes === 'number' ? (d.payeCentimes / 100).toLocaleString('fr-FR') + ' € (mise en service)' : ''],
       ['Abonnement', '25 € par mois, tout compris'],
-      ['Premier prélèvement de 25 €', '30 jours après la réception de la tablette'],
+      ['Première mensualité', '30 jours après la réception de la tablette'],
       // « Livraison offerte » ne sert plus à rien une fois la commande passée (Tanguy, 01/12) : seulement le point relais.
       ['Point relais', r ? [r.nom, r.adresse, [r.cp, r.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') : ''],
       // Pas de doublon : « Retrait par » seulement si ce n'est pas le client lui-même.
