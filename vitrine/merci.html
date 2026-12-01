@@ -99,9 +99,11 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   <h1>Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement SEPA.</p>
   <div class="code attend" id="code" hidden>
-    <span>Votre code de commande</span>
+    <!-- Le code famille, pas le numéro de commande (Tanguy, 01/12) : c'est le seul code que l'appli peut demander.
+         Le numéro de commande reste dans le récapitulatif. -->
+    <span>Votre code famille</span>
     <strong id="code-valeur"></strong>
-    <span>Il figure aussi sur vos factures.</span>
+    <span>Si l'appli vous demande un code, c'est celui-ci.</span>
   </div>
   <ol>
     <li><strong>Ouvrez l'appli Papote</strong> pour entrer dans votre famille.</li>
@@ -124,7 +126,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   function recap(d) {
     var r = d.relais;
     var lignes = [
-      ['Commande', d.code],
+      ['Numéro de commande', d.code],
       ['Date', d.date ? new Date(d.date * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''],
       ['Client', d.nom],
       ['E-mail', d.email],
@@ -141,6 +143,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       if (!l[1]) return;
       var dt = document.createElement('dt'); dt.textContent = l[0];
       var dd = document.createElement('dd'); dd.textContent = l[1];
+      if (l[0] === 'Numéro de commande') dd.id = 'numero-commande';
       dl.append(dt, dd);
     });
     var voir = document.getElementById('voir-recap');
@@ -153,7 +156,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     document.getElementById('imprimer').addEventListener('click', function () { window.print(); });
   }
 
-  // Code de commande, demandé au serveur avec l'identifiant du paiement Stripe.
+  // Récapitulatif et code famille, demandés au serveur avec l'identifiant du paiement Stripe.
   (function () {
     var session = new URLSearchParams(location.search).get('session');
     if (!session) return;
@@ -168,8 +171,16 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     // (audit A40, 12/11). La famille est créée par le paiement, parfois quelques secondes après l'arrivée sur cette
     // page : on redemande alors toutes les 4 s, 8 fois au plus. Le bouton marche dans tous les cas (appli seule).
     function lienFamille(d, essai) {
-      if (d && d.famille) { document.getElementById('ouvrir-appli').href = d.famille; return; }
-      if (essai >= 8) return;
+      if (d && d.famille) {
+        document.getElementById('ouvrir-appli').href = d.famille;
+        var codeFamille = null;
+        try { codeFamille = new URL(d.famille).searchParams.get('code'); } catch (_) {}
+        if (codeFamille) { document.getElementById('code-valeur').textContent = codeFamille; carte.classList.remove('attend'); }
+        else carte.hidden = true;
+        return;
+      }
+      // Pas de famille préparée (ou pas encore après 30 s) : pas de cadre vide, le bouton ouvre l'appli seule.
+      if (essai >= 8) { carte.hidden = true; return; }
       setTimeout(function () {
         fetch(adresse).then(function (r) { return r.ok ? r.json() : null; })
           .then(function (n) { lienFamille(n, essai + 1); }, function () { lienFamille(null, essai + 1); });
@@ -180,8 +191,6 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       .then(function (d) {
         if (!d || !d.code) { carte.hidden = true; return; }
         lienFamille(d, 0);
-        document.getElementById('code-valeur').textContent = d.code;
-        carte.classList.remove('attend');
         recap(d);
       })
       .catch(function () { carte.hidden = true; });

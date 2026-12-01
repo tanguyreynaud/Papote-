@@ -29,7 +29,7 @@ const RUES = { type: 'FeatureCollection', features: [
 ] };
 
 // Réponse de codeCommande pour la page « Merci » : un vrai récapitulatif, avec une adresse e-mail longue (insécable).
-const RECAP = { code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie-Christine Dupont-Lefebvre', email: 'mariechristine.dupontlefebvre@gmail.com', formule: 'sim', payeCentimes: 6000,
+const RECAP = { code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie-Christine Dupont-Lefebvre', email: 'mariechristine.dupontlefebvre@gmail.com', formule: 'sim', payeCentimes: 6000, famille: 'https://app.mapapote.fr?code=WXYZ-2345',
   relais: { nom: 'Pressing des Terreaux', adresse: '3 Place des Terreaux', cp: '69001', ville: 'Lyon', destinataire: 'Marie-Christine Dupont-Lefebvre' } };
 
 // Largeur de la page : si elle dépasse l'écran, le téléphone dézoome tout (bug signalé deux fois, 27/10).

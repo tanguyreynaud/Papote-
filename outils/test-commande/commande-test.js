@@ -224,16 +224,16 @@ async function merci(page, scenario) {
     if (/codeCommande/.test(r.url())) reponses.push(`${r.status()} ${(await r.text().catch(() => '')).slice(0, 80)}`);
   });
   await page.waitForURL(/merci\.html/, { timeout: 60000 });
-  // #code-valeur existe vide dès le chargement (et .code reste affiché malgré hidden) : attendre que la page
-  // l'ait rempli avec la réponse de codeCommande.
-  await page.waitForFunction(() => document.getElementById('code-valeur').textContent.trim() !== '', null, { timeout: 30000 })
+  // Le numéro de commande est dans le récapitulatif (le cadre du haut montre le code famille depuis le 01/12) :
+  // attendre que la page l'ait rempli avec la réponse de codeCommande.
+  await page.waitForFunction(() => !!document.getElementById('numero-commande'), null, { timeout: 30000 })
     .catch(() => null);
-  const code = (await page.locator('#code-valeur').textContent().catch(() => '')).trim();
+  const code = (await page.locator('#numero-commande').textContent().catch(() => '')).trim();
   // Pas de défilement horizontal non plus sur la page « Merci », récapitulatif affiché (bug du 27/10).
   const large = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth).catch(() => 0);
   if (large > 1) noter(scenario, false, `merci.html déborde de ${large} px en largeur`);
   const session = new URL(page.url()).searchParams.get('session');
-  noter(scenario, !!code, code ? `merci.html affiche le code ${code}`
+  noter(scenario, !!code, code ? `merci.html affiche le numéro de commande ${code}`
     : `merci.html sans code de commande (codeCommande : ${reponses.join(' | ') || 'pas appelé'}, adresse ${page.url().slice(0, 70)})`);
   await relire(page, scenario, 'merci', { montantsAttendus: false });
   return { session, code };
