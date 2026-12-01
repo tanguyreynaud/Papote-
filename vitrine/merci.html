@@ -126,7 +126,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       ['Client', [d.nom, d.email].filter(Boolean).join(' · ')],
       ['Payé aujourd\'hui', typeof d.payeCentimes === 'number' ? (d.payeCentimes / 100).toLocaleString('fr-FR') + ' € (mise en service)' : ''],
       ['Abonnement', '25 € par mois, tout compris'],
-      ['Premier prélèvement', '30 jours après la réception de la tablette'],
+      ['Premier prélèvement de 25 €', '30 jours après la réception de la tablette'],
       ['Livraison', r ? 'Offerte, point relais ' + [r.nom, r.adresse, [r.cp, r.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') : 'Offerte'],
       ['Retrait par', r && r.destinataire]
     ];
