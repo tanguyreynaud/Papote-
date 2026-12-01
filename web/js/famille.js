@@ -17,7 +17,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, fonduNouveaux, partir, heureFr, deOuD } from './ui.js';
+import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -2693,6 +2693,25 @@ async function garderEcranAllume() {
 new MutationObserver(garderEcranAllume).observe($('call'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('visibilitychange', garderEcranAllume);
 
+// Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
+// au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même, rien ne bouge : pas de fondu
+// entre les deux (on verrait l'accueil au travers). L'état de l'app ne change pas : on regarde seulement `hidden`.
+{
+  const ecrans = [$('call'), $('incoming')];
+  let visible = ecrans.some((e) => !e.hidden);
+  let couleur = '#fdfaf5';
+  const suivre = new MutationObserver(() => {
+    const montre = ecrans.find((e) => !e.hidden);
+    if (montre) {
+      // Le fondu ne rejoue pas quand l'écran change seulement d'état (ça sonne → en ligne).
+      if (!visible) { montre.classList.remove('entre-doux'); void montre.offsetWidth; montre.classList.add('entre-doux'); }
+      couleur = getComputedStyle(montre).backgroundColor;
+    } else if (visible) voileSortie(couleur);
+    visible = !!montre;
+  });
+  for (const e of ecrans) suivre.observe(e, { attributes: true, attributeFilter: ['hidden', 'class'] });
+}
+
 // Visio avec une tablette sur SIM : toutes les 10 minutes, un petit bandeau discret rappelle au proche
 // que l'appel passe par le forfait de la tablette (Tanguy, 28/10). Rien sur la tablette, ni en Wi-Fi.
 const FORFAIT_TOUTES_MIN = 10;
@@ -5121,12 +5140,15 @@ function openSetting(card) {
   }
   document.querySelectorAll('.setting.editing').forEach((other) => { if (other !== card) closeSetting(other); });
   SETTINGS[card.id]?.fill?.();
-  card.classList.add('editing');
-  card.querySelector('.setting-edit').hidden = false;
-  // En tête de liste (la personne, moi), le nom et la photo restent affichés pendant la modification.
-  const valeur = card.querySelector('.setting-value');
-  if (valeur) valeur.hidden = true;
-  card.querySelector('.setting-modify').hidden = true;
+  // La carte s'ouvre en glissant (01/12) : ce qui est dessous descend en douceur au lieu de sauter.
+  hauteurDouce(card, () => {
+    card.classList.add('editing');
+    card.querySelector('.setting-edit').hidden = false;
+    // En tête de liste (la personne, moi), le nom et la photo restent affichés pendant la modification.
+    const valeur = card.querySelector('.setting-value');
+    if (valeur) valeur.hidden = true;
+    card.querySelector('.setting-modify').hidden = true;
+  });
   // Sans preventScroll, le premier champ (parfois tout en bas, comme le volume des options) faisait défiler
   // jusqu'à lui : on arrive sur le titre de la carte, juste sous l'en-tête collant (Tanguy, 27/10).
   const champ = card.querySelector('.setting-edit input:not([type=checkbox]), .setting-edit select');
@@ -5141,11 +5163,13 @@ function openSetting(card) {
 
 function closeSetting(card) {
   etatsOuverture.delete(card);
-  card.classList.remove('editing');
-  card.querySelector('.setting-edit').hidden = true;
-  const valeur = card.querySelector('.setting-value');
-  if (valeur) valeur.hidden = false;
-  card.querySelector('.setting-modify').hidden = false;
+  hauteurDouce(card, () => {
+    card.classList.remove('editing');
+    card.querySelector('.setting-edit').hidden = true;
+    const valeur = card.querySelector('.setting-value');
+    if (valeur) valeur.hidden = false;
+    card.querySelector('.setting-modify').hidden = false;
+  });
 }
 
 document.querySelectorAll('.setting').forEach((card) => {

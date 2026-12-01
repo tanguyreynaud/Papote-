@@ -2536,3 +2536,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
 .ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
+
+/* Rien de brusque (01/12). L'écran d'appel arrive en fondu et repart en fondu (voile de sa couleur, voir voileSortie) ;
+   le formulaire d'un réglage apparaît en fondu pendant que sa carte s'ouvre (hauteurDouce). Opacité seulement. */
+@keyframes voile-sortie { to { opacity: 0; } }
+.voile-sortie { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .call.entre-doux, .incoming.entre-doux { animation: fade-in .22s ease-out; }
+  .voile-sortie { display: block; position: fixed; inset: 0; z-index: 41; pointer-events: none; animation: voile-sortie .24s ease-out forwards; }
+  .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
+}
