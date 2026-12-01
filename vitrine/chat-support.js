@@ -111,6 +111,11 @@
     '@keyframes ps-fondu{from{opacity:0}to{opacity:1}}' +
     '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
     '@media (prefers-reduced-motion:no-preference) and (max-width:600px){.ps-panneau.ps-ouvert{animation:ps-glisse .28s cubic-bezier(.2,.7,.2,1)}}' +
+    // Rien n'arrive brut (Tanguy, 1/12) : pendant l'attente, « Papote est en train d'écrire… » à côté des trois points ;
+    // une réponse (et le bonjour du début) s'écrit mot après mot, chaque mot en fondu. Le texte entier est dans la page
+    // dès le départ, à sa taille finale : rien ne saute, et un lecteur d'écran le lit d'une traite.
+    '.ps-attente i{font-style:normal;font-size:.95rem;color:#6b6678;margin-left:.3rem}' +
+    '@media (prefers-reduced-motion:no-preference){.ps-mot{opacity:0;animation:ps-fondu .3s ease-out forwards}.ps-suite{opacity:0;animation:ps-fondu .3s ease-out forwards}}' +
     '.ps-idees{display:flex;flex-wrap:wrap;gap:.4rem}' +
     '.ps-idees button{border:1px solid var(--ps-indigo);background:var(--ps-doux);color:var(--ps-indigo-fonce);border-radius:999px;padding:.45rem .8rem;font:inherit;font-size:.95rem;cursor:pointer}' +
     '.ps-saisie{display:flex;gap:.5rem;padding:.75rem;background:var(--ps-carte);border-top:1px solid var(--ps-ligne)}' +
@@ -233,20 +238,49 @@
     document.body.appendChild(bouton);
     document.body.appendChild(panneau);
 
-    function ajouter(role, texte, cls) {
+    // ecrit : le texte s'écrit mot après mot (réponse qui vient d'arriver, bonjour du début). Rend la bulle ;
+    // bulle.psFin = durée de l'écriture en ms (0 sans écriture), pour faire suivre les boutons d'après.
+    function ajouter(role, texte, cls, ecrit) {
       var bulle = el('div', 'ps-msg ' + (role === 'user' ? 'ps-moi' : 'ps-ia') + (cls ? ' ' + cls : ''));
+      var mots = ecrit ? texte.split(/\s+/).filter(Boolean).length : 0;
+      // 45 ms par mot, 1,6 s au plus pour une longue réponse.
+      var pas = mots ? Math.min(45, 1600 / mots) : 0;
+      var n = 0;
+      var poser = function (morceau) {
+        if (!ecrit) { bulle.appendChild(document.createTextNode(morceau)); return; }
+        morceau.split(/(\s+)/).forEach(function (m) {
+          if (!m) return;
+          if (/^\s+$/.test(m)) { bulle.appendChild(document.createTextNode(m)); return; }
+          var mot = el('span', 'ps-mot', m);
+          mot.style.animationDelay = Math.round(150 + pas * n++) + 'ms';
+          bulle.appendChild(mot);
+        });
+      };
       // Texte brut, puis l'e-mail de support rendu cliquable.
       texte.split(EMAIL).forEach(function (morceau, i) {
         if (i) {
-          var a = el('a', '', EMAIL);
+          var a = el('a', ecrit ? 'ps-mot' : '', EMAIL);
           a.href = 'mailto:' + EMAIL;
+          if (ecrit) a.style.animationDelay = Math.round(150 + pas * n++) + 'ms';
           bulle.appendChild(a);
         }
-        bulle.appendChild(document.createTextNode(morceau));
+        poser(morceau);
       });
+      bulle.psFin = ecrit ? Math.round(150 + pas * n) : 0;
       fil.appendChild(bulle);
       fil.scrollTop = fil.scrollHeight;
       return bulle;
+    }
+
+    // Bulle d'attente : trois points qui montent et descendent, et « Papote est en train d'écrire… » (Tanguy, 28/10 et 1/12).
+    function enTrainDEcrire() {
+      var attente = ajouter('assistant', '', 'ps-attente');
+      attente.setAttribute('role', 'status');
+      attente.setAttribute('aria-label', 'Papote est en train d’écrire');
+      for (var i = 0; i < 3; i++) attente.appendChild(el('span'));
+      attente.appendChild(el('i', '', 'Papote est en train d’écrire…'));
+      fil.scrollTop = fil.scrollHeight;
+      return attente;
     }
 
     function champ(texte, type, auto, max, valeur) {
@@ -365,11 +399,30 @@
       try { sessionStorage.setItem(CLE, JSON.stringify(historique.slice(-20))); } catch (e) { /* navigation privée */ }
     }
 
+    var BONJOUR_MS = 700; // le bonjour s'écrit lui aussi : un court « en train d'écrire », puis le texte mot après mot
+    var bonjourVu = false; // une fois par page : rouvrir la fenêtre ne rejoue pas l'arrivée
+    var tour = 0;
+    var bonjourEnRoute = false;
     function afficher() {
       fil.textContent = '';
-      ajouter('assistant', PAGE === 'appli' ? 'Bonjour ! Une question sur la tablette ou l’appli ? Je vous réponds tout de suite.' : 'Bonjour ! Je réponds à vos questions sur Papote : la tablette, les tarifs, l’installation ou l’appli famille.');
+      var ceTour = ++tour;
+      var doux = !historique.length && !bonjourVu && window.matchMedia && matchMedia('(prefers-reduced-motion: no-preference)').matches;
+      if (doux) {
+        bonjourVu = true;
+        bonjourEnRoute = true;
+        enTrainDEcrire();
+        setTimeout(function () { if (ceTour === tour && bonjourEnRoute) contenu(true); }, BONJOUR_MS);
+        return;
+      }
+      contenu(false);
+    }
+    function contenu(ecrit) {
+      bonjourEnRoute = false;
+      fil.textContent = '';
+      var bonjour = ajouter('assistant', PAGE === 'appli' ? 'Bonjour ! Une question sur la tablette ou l’appli ? Je vous réponds tout de suite.' : 'Bonjour ! Je réponds à vos questions sur Papote : la tablette, les tarifs, l’installation ou l’appli famille.', '', ecrit);
       if (!historique.length) {
-        var idees = el('div', 'ps-idees');
+        var idees = el('div', 'ps-idees' + (ecrit ? ' ps-suite' : ''));
+        if (ecrit) idees.style.animationDelay = bonjour.psFin + 'ms';
         SUGGESTIONS.forEach(function (q) {
           var b = el('button', '', q);
           b.type = 'button';
@@ -444,6 +497,7 @@
     function poser(question) {
       question = question.trim();
       if (!question || envoyer.disabled) return;
+      if (bonjourEnRoute) contenu(false); // question partie avant la fin du bonjour : il est là d'un coup, la question dessous
       var idees = fil.querySelector('.ps-idees');
       if (idees) idees.remove();
       ['.ps-rappel', '.ps-rappeler', '.ps-decl'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
@@ -454,10 +508,7 @@
       envoyer.disabled = true;
       // Bulle « … » : trois points qui montent et descendent tant que la réponse se prépare (quelques secondes),
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
-      var attente = ajouter('assistant', '', 'ps-attente');
-      attente.setAttribute('role', 'status');
-      attente.setAttribute('aria-label', 'Papote écrit');
-      for (var i = 0; i < 3; i++) attente.appendChild(el('span'));
+      var attente = enTrainDEcrire();
       var corps = { messages: historique.slice(-12), page: PAGE, declaration: !!window.PapoteDeclaration };
       entetesCompte()
         .then(function (compte) {
@@ -470,11 +521,16 @@
           attente.remove();
           var reponse = d.reponse || ('Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.');
           historique.push(d.contact && declarationPossible() ? { role: 'assistant', content: reponse, contact: true } : { role: 'assistant', content: reponse });
-          ajouter('assistant', reponse);
+          var bulle = ajouter('assistant', reponse, '', true);
           sauver();
           envoyer.disabled = false;
           boutonsAller(d.actions);
           if (d.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); } else { boutonRappel(); zone.focus(); }
+          // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
+          for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {
+            suite.classList.add('ps-suite');
+            suite.style.animationDelay = bulle.psFin + 'ms';
+          }
         });
     }
 

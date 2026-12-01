@@ -28,6 +28,7 @@ const REGLAGES = {
     // Pages de référence de l'admin (parcours, dépenses, gestes, « Que faire si… », aide) : des notices, longues par nature.
     texteLibre: '.journal, pre, code, textarea, .aide-reponse, .courriel, iframe',
     longLibre: '[data-panneau="validation"], [data-panneau="aide"]',
+    rangees: '.barre-liste, .tete, .actions, .tete-fiche, .tete-actions',
   },
   famille: {
     // .picker : tuile « dessin au-dessus, mots en dessous » (comme .tile) ; .tablet-chip : pastille d'état sous le titre,
@@ -38,7 +39,7 @@ const REGLAGES = {
 };
 
 // Dans la page : rend [{ type, sig, detail, r: { x, y, w, h } }].
-function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
+function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees }) {
   // Gras : 3 lignes ou plus. À 2 lignes, ce sont surtout des titres de ligne qui passent à la ligne sur téléphone
   // (regardés un par un le 24/11) ; à 3, c'est un pavé.
   const GRAS_MIN = 3;
@@ -105,6 +106,31 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
     const bs = [...p.children].filter((b) => boutons.includes(b)); if (bs.length < 2) continue;
     const hs = bs.map((b) => Math.round(b.getBoundingClientRect().height * 2) / 2);
     if (Math.max(...hs) - Math.min(...hs) > 1) out.push({ type: 'boutons', sig: chemin(p) + '|' + bs.map((b) => chiffres(txt(b, 24))).join('|'), detail: bs.map((b, i) => `« ${txt(b, 30)} » ${hs[i]} px`).join(' ; '), r: union(...bs) });
+  }
+
+  // 1 bis. Rangée d'outils au-dessus d'une liste (réglage « rangees ») : pastilles, boutons et champs de la même ligne,
+  // même rangés dans des blocs différents (les pastilles « Toutes 14 » sont dans .filtres, « + Ajouter » dans un menu),
+  // ont le même milieu (à 1 px) et la même hauteur (à 2 px). Le contrôle 1 ne regarde que les frères directs : la
+  // pastille de 32 px à côté d'un bouton de 36 px lui avait échappé (Tanguy, 1/12).
+  for (const r of rangees ? document.querySelectorAll(rangees) : []) {
+    if (!vis(r)) continue;
+    const cs = [...r.querySelectorAll('button, a.primary, a.secondary, select, .liste-papote, input[type=search], input[type=text]')]
+      .filter((b) => vis(b) && !b.closest('.menu-points-liste') && !b.classList.contains('liste-native') && b.getBoundingClientRect().height >= 20)
+      .map((b) => ({ b, q: b.getBoundingClientRect() })).sort((x, y) => x.q.top - y.q.top);
+    const lignes = [];
+    for (const c of cs) {
+      const l = lignes.find((x) => c.q.top < x.bas - 4);
+      if (l) { l.c.push(c); l.bas = Math.max(l.bas, c.q.bottom); } else lignes.push({ c: [c], bas: c.q.bottom });
+    }
+    for (const l of lignes) {
+      if (l.c.length < 2) continue;
+      const mil = l.c.map((c) => c.q.top + c.q.height / 2); const hs = l.c.map((c) => c.q.height);
+      const dm = Math.max(...mil) - Math.min(...mil); const dh = Math.max(...hs) - Math.min(...hs);
+      if (dm <= 1 && dh <= 2) continue;
+      out.push({ type: 'rangee', sig: chemin(r) + '|' + [...new Set(hs.map((x) => Math.round(x)))].join('/'),
+        detail: `rangée pas alignée (milieux à ${Math.round(dm * 10) / 10} px, hauteurs ${[...new Set(hs.map((x) => Math.round(x)))].join(' et ')} px) : ${l.c.slice(0, 4).map((c) => `« ${txt(c.b, 18) || nom(c.b)} »`).join(', ')}`,
+        r: union(...l.c.map((c) => c.b)) });
+    }
   }
 
   // 6. Bouton sur deux lignes.
@@ -269,7 +295,7 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs }) {
   return out;
 }
 
-const PETITS = ['boutons', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'outil'];
+const PETITS = ['boutons', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'outil'];
 
 function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
@@ -309,7 +335,7 @@ async function balayer({ browser, base, partie, progression }) {
         // Fondus menés à leur fin : un bloc à moitié apparu ne se mesure pas.
         await page.evaluate(() => document.getAnimations().forEach((a) => { const t = a.effect && a.effect.getTiming(); if (t && t.iterations !== Infinity) { try { a.finish(); } catch (_) {} } })).catch(() => {});
         // Les textes de loi (CGV, mentions, confidentialité) sont longs par nature.
-        const trouves = await page.evaluate(mesurer, { pasBouton: reg.pasBouton || '', texteLibre: reg.texteLibre || '', longLibre: reg.longLibre || '', textesLongs: scene.groupe === 'Textes' });
+        const trouves = await page.evaluate(mesurer, { pasBouton: reg.pasBouton || '', texteLibre: reg.texteLibre || '', longLibre: reg.longLibre || '', rangees: reg.rangees || '', textesLongs: scene.groupe === 'Textes' });
         for (const d of trouves) {
           if (taille.court && !PETITS.includes(d.type)) continue;
           const cle = `${d.type}§${court}§${d.sig}`;
@@ -358,7 +384,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', outil: 'Écran non mesuré' };
+const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();
