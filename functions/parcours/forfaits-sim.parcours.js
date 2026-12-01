@@ -111,7 +111,8 @@ async function familleSurSim(finForfait) {
   });
   const fin = new Date(`${cycleDebut}T12:00:00Z`);
   fin.setUTCMonth(fin.getUTCMonth() + 1);
-  const date = fin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+  // « 1er janvier », comme l'e-mail (forfait-alerte.js, jourTexte) : sans ça, l'essai cassait chaque 1er du mois.
+  const date = fin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ');
   // E-mails et notifications de l'installation : hors sujet ici.
   await s.calme();
   s.boite.length = 0;
