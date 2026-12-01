@@ -4176,6 +4176,9 @@ async function renderFactures() {
       li.classList.add('ligne-touchable');
       li.addEventListener('click', (e) => { if (!e.target.closest('a')) li.querySelector('.facture-lien').click(); });
     }
+    // Les factures arrivent l'une après l'autre en fondu, comme les autres listes (Tanguy, 1/12 : rien n'arrive brut).
+    li.classList.add('arrive');
+    li.style.animationDelay = `${Math.min(liste.children.length, 5) * 60}ms`;
     liste.append(li);
   }
 }
