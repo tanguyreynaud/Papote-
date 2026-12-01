@@ -64,10 +64,8 @@ body { place-items: start center; }
 .retour { display: inline-flex; align-items: center; min-height: 2.75rem; color: #3730a3; font-weight: 700; text-decoration: none; }
 p.ecran { color: var(--text); }
 .recap button.btn { padding: .6rem 1rem; font-size: 1rem; }
-button.lien { justify-self: start; min-height: 2.75rem; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: #3730a3; cursor: pointer; }
-button.lien[hidden] { display: none; }
 @media print {
-  .haut, #voir-recap { display: none !important; }
+  .haut { display: none !important; }
   body { background: #fff; display: block; padding: 0; }
   .ecran, .code, #imprimer, a.btn, .ps-bouton, .ps-panneau { display: none !important; }
   .recap, .recap[hidden] { display: grid !important; border: 0; padding: 0; }
@@ -85,7 +83,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .btn, [role="button"]):not(:disabled):active { scale: .97; }
   :is(summary, .point, .opt, .option):active { scale: .985; }
-  .recap, .code, #voir-recap { animation: apparait .25s ease-out; }
+  .recap, .code { animation: apparait .25s ease-out; }
 }
 </style>
 </head>
@@ -111,8 +109,6 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <li><strong>Branchez la tablette</strong> et touchez «&nbsp;Commencer&nbsp;».</li>
   </ol>
   <a class="btn" id="ouvrir-appli" href="https://app.mapapote.fr">Ouvrir l'appli Papote</a>
-  <!-- Page épurée (Tanguy, 01/12) : le récapitulatif, utile pour l'imprimer, ne s'affiche que si on le demande. -->
-  <button class="lien" type="button" id="voir-recap" aria-expanded="false" aria-controls="recap" hidden>Voir le récapitulatif</button>
   <section class="recap" id="recap" hidden>
     <h2>Récapitulatif de votre commande</h2>
     <dl id="recap-liste"></dl>
@@ -146,13 +142,8 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       if (l[0] === 'Numéro de commande') dd.id = 'numero-commande';
       dl.append(dt, dd);
     });
-    var voir = document.getElementById('voir-recap');
-    voir.hidden = false;
-    voir.addEventListener('click', function () {
-      voir.hidden = true;
-      voir.setAttribute('aria-expanded', 'true');
-      document.getElementById('recap').hidden = false;
-    });
+    // Ouvert d'office (Tanguy, 01/12) : il arrive en fondu, une fois rempli.
+    document.getElementById('recap').hidden = false;
     document.getElementById('imprimer').addEventListener('click', function () { window.print(); });
   }
 
