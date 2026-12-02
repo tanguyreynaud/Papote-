@@ -153,5 +153,28 @@ async function raccrocher(tablette, cid) {
 
 /** Pistes reçues par la tablette (« audio », « video »). */
 const pistes = (tablette) => tablette.page.evaluate(() => window.pistes);
+// Images vidéo vraiment décodées par la tablette, et le codec reçu (pistes présentes ne suffit pas : essai iPhone du
+// 02/12, la piste vidéo existait mais aucune image n'arrivait). Attend au plus `delai` qu'il y en ait au moins `min`.
+async function imagesRecues(tablette, min = 10, delai = 15_000) {
+  let r = { images: 0, codec: '?' };
+  const fin = Date.now() + delai;
+  while (Date.now() < fin) {
+    r = await tablette.page.evaluate(async () => {
+      const stats = await window.pc.getStats();
+      const out = { images: 0, codec: '?' };
+      stats.forEach((s) => {
+        if (s.type === 'inbound-rtp' && s.kind === 'video') {
+          out.images = s.framesDecoded || 0;
+          const c = s.codecId && stats.get(s.codecId);
+          if (c) out.codec = c.mimeType;
+        }
+      });
+      return out;
+    });
+    if (r.images >= min) return r;
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+  return r;
+}
 
-module.exports = { ouvrir, decrocher, appeler, prendreReponse, raccrocher, pistes, ref };
+module.exports = { ouvrir, decrocher, appeler, prendreReponse, raccrocher, pistes, imagesRecues, ref };

@@ -142,10 +142,17 @@ const RING_TIMEOUT_MS = 45_000;
 
 // La tablette est couchée : on lui envoie toujours une image à l'horizontale (16/9),
 // même si le téléphone est tenu debout. On garde alors le haut du buste, là où est le visage.
-function landscapeStream(camera) {
+function landscapeStream(cameraDepart) {
+  let camera = cameraDepart;
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  video.setAttribute('aria-hidden', 'true');
+  // Sur iPhone (Safari), une vidéo hors de la page ne donne aucune image à dessiner : la tablette recevait
+  // une vidéo vide (essai du 02/12). Elle est donc posée dans la page, invisible.
+  video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+  (document.body || document.documentElement).appendChild(video);
   video.srcObject = camera;
   video.play().catch(() => {});
   const canvas = document.createElement('canvas');
@@ -154,10 +161,19 @@ function landscapeStream(camera) {
   canvas.height = 540;
   const ctx = canvas.getContext('2d');
   let running = true;
+  let images = 0; // images dessinées : 0 au bout de quelques secondes = la caméra n'arrive pas jusqu'ici
+  // Une seule attente à la fois. requestVideoFrameCallback peut ne jamais répondre (iPhone) :
+  // une minuterie de secours redessine quand même toutes les 50 ms.
+  let attente = 0;
+  let secours = null;
   const next = () => {
     if (!running) return;
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw);
-    else requestAnimationFrame(draw);
+    const n = ++attente;
+    const go = () => { if (n === attente) { clearTimeout(secours); draw(); } };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go);
+    else requestAnimationFrame(go);
+    clearTimeout(secours);
+    secours = setTimeout(go, 50);
   };
   // Écran resté en portrait mais appel tourné en CSS (famille.js, .force-landscape) : le téléphone
   // est tenu couché alors que la caméra livre l'image dans le sens de l'écran, donc couchée.
@@ -189,6 +205,7 @@ function landscapeStream(camera) {
       } else {
         ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       }
+      images++;
     }
     next();
   };
@@ -197,12 +214,89 @@ function landscapeStream(camera) {
   camera.getAudioTracks().forEach((t) => out.addTrack(t));
   return {
     stream: out,
+    images: () => images,
+    // Caméra coupée par le téléphone (iPhone mis en arrière-plan) : on la rallume au retour.
+    cameraCoupee: () => camera.getTracks().some((t) => t.readyState === 'ended'),
+    nouvelleCamera: (neuve) => {
+      camera.getTracks().forEach((t) => t.stop());
+      camera = neuve;
+      video.srcObject = neuve;
+      video.play().catch(() => {});
+    },
+    // Image de la caméra telle quelle, si le dessin redressé ne marche pas sur ce téléphone.
+    cameraVideo: () => camera.getVideoTracks()[0] || null,
     stop: () => {
       running = false;
+      clearTimeout(secours);
       out.getVideoTracks().forEach((t) => t.stop());
       camera.getTracks().forEach((t) => t.stop());
+      video.srcObject = null;
+      video.remove();
     },
   };
+}
+
+// VP8 en premier pour la vidéo. L'iPhone propose sinon le H264, que la tablette (Blackview, puce UNISOC) décode
+// par sa puce vidéo : image noire ou très en retard, et le son attendu pour rester calé sur l'image (essai du
+// 02/12). Un téléphone Android propose déjà le VP8 en premier : rien ne change pour lui.
+function vp8EnPremier(pc) {
+  try {
+    const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
+    if (!caps || !caps.codecs) return;
+    const vp8 = caps.codecs.filter((c) => /\/vp8$/i.test(c.mimeType));
+    if (!vp8.length) return;
+    const autres = caps.codecs.filter((c) => !/\/vp8$/i.test(c.mimeType));
+    pc.getTransceivers().forEach((t) => {
+      const kind = (t.sender && t.sender.track && t.sender.track.kind) || (t.receiver && t.receiver.track && t.receiver.track.kind);
+      if (kind === 'video' && t.setCodecPreferences) t.setCodecPreferences([...vp8, ...autres]);
+    });
+  } catch (e) { /* navigateur sans choix du codec : comme avant */ }
+}
+
+// Quelques secondes après la mise en relation : la vidéo part-elle vraiment ? Si aucune image n'est encodée
+// (dessin redressé muet sur ce téléphone), on envoie l'image de la caméra telle quelle plutôt que rien.
+// Le bilan (codec, chemin, aller-retour, images/s) part au relevé des appels quand quelque chose cloche.
+async function verifierVideoEnvoyee(pc, sent, cid) {
+  const lire = async () => {
+    const stats = await pc.getStats();
+    const r = { images: 0, ips: 0, codec: '?', rtt: null, chemin: 'inconnu', limite: '' };
+    let pair = null;
+    stats.forEach((s) => {
+      if (s.type === 'outbound-rtp' && s.kind === 'video') {
+        r.images = s.framesEncoded || 0;
+        r.ips = Math.round(s.framesPerSecond || 0);
+        r.limite = s.qualityLimitationReason || '';
+        const c = s.codecId && stats.get(s.codecId);
+        if (c) r.codec = String(c.mimeType || '?').replace(/^video\//i, '');
+      }
+      if (s.type === 'candidate-pair' && s.state === 'succeeded' && (s.nominated || s.selected)) pair = s;
+    });
+    if (pair) {
+      r.rtt = pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
+      const local = stats.get(pair.localCandidateId) || {};
+      r.chemin = `${local.candidateType || '?'}/${local.relayProtocol || local.protocol || '?'}`;
+    }
+    return r;
+  };
+  try {
+    const r = await lire();
+    let remplace = false;
+    if (r.images === 0 && pc.connectionState !== 'closed') {
+      const brut = sent.cameraVideo();
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (brut && sender) {
+        await sender.replaceTrack(brut);
+        limiterVideo(pc);
+        remplace = true;
+      }
+    }
+    const lent = r.rtt != null && r.rtt > 400;
+    const tcp = /tcp|tls/i.test(r.chemin);
+    if (remplace || lent || tcp || r.ips < 5 || /h264/i.test(r.codec)) {
+      reportCallIncident('visio-bilan', `images=${r.images} dessinees=${sent.images()} ips=${r.ips} codec=${r.codec} `
+        + `rtt=${r.rtt}ms chemin=${r.chemin} limite=${r.limite}${remplace ? ' camera-brute' : ''}`, cid);
+    }
+  } catch (e) { /* bilan impossible : l'appel continue */ }
 }
 
 // Mamie est-elle déjà en communication (ou un autre proche est-il en train de l'appeler) ?
@@ -285,6 +379,7 @@ export async function startCall(fid, caller, ui) {
   if (cancelled()) { sent.stop(); throw abortError(); }
   const pc = new RTCPeerConnection(ice);
   stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  vp8EnPremier(pc);
   pc.ontrack = (e) => {
     ui.remote.srcObject = e.streams[0];
     ui.remote.play().catch(() => {});
@@ -296,6 +391,23 @@ export async function startCall(fid, caller, ui) {
   };
 
   limiterALaConnexion(pc);
+  // Retour au premier plan (iPhone) : caméra et micro coupés pendant l'arrière-plan sont rallumés,
+  // l'appel continue au lieu de rester sans image ni son.
+  const auRetour = async () => {
+    if (document.visibilityState !== 'visible' || pc.connectionState === 'closed' || !sent.cameraCoupee()) return;
+    try {
+      const neuve = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20, max: 24 } },
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      if (pc.connectionState === 'closed') { neuve.getTracks().forEach((t) => t.stop()); return; }
+      sent.nouvelleCamera(neuve);
+      const micro = neuve.getAudioTracks()[0];
+      const envoiSon = pc.getSenders().find((x) => x.track && x.track.kind === 'audio');
+      if (micro && envoiSon) await envoiSon.replaceTrack(micro);
+    } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, null); }
+  };
+  document.addEventListener('visibilitychange', auRetour);
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   limiterVideo(pc);
@@ -328,11 +440,14 @@ export async function startCall(fid, caller, ui) {
   ui.onState('ringing');
 
   let finished = false;
+  let bilan = null;
   const stops = [];
   const finish = (reason, notify) => {
     if (finished) return;
     finished = true;
     clearTimeout(ringTimer);
+    clearTimeout(bilan);
+    document.removeEventListener('visibilitychange', auRetour);
     stops.forEach((stop) => stop());
     pc.close();
     sent.stop();
@@ -347,6 +462,7 @@ export async function startCall(fid, caller, ui) {
     if (connecte || finished) return;
     connecte = true;
     ui.onState('connected');
+    bilan = setTimeout(() => { if (!finished) verifierVideoEnvoyee(pc, sent, callRef.id); }, 4000);
   };
 
   // Les candidats de la tablette peuvent arriver avant sa réponse : on les garde jusque-là.
@@ -503,6 +619,7 @@ export async function answerIncoming(fid, callId, me, ui) {
     // allumer la caméra plus tard sans renégocier.
     videoTx = pc.getTransceivers().find((t) => t.receiver && t.receiver.track && t.receiver.track.kind === 'video') || null;
     if (videoTx) videoTx.direction = 'sendrecv';
+    vp8EnPremier(pc);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     limiterVideo(pc);

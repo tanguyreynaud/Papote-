@@ -7609,7 +7609,12 @@ async function start() {
   } catch (err) {
     console.error('Retour de connexion Google', err);
   }
-  if (isEmailLink()) {
+  // Lien de connexion encore dans l'adresse alors qu'on est déjà connecté : page rechargée par le téléphone
+  // (iPhone qui reprend l'onglet après l'arrière-plan, essai du 02/12). On entre, sans redemander l'adresse.
+  // Adresse encore mémorisée ou non : le code du lien est déjà utilisé, le redonner afficherait « ne fonctionne plus ».
+  if (isEmailLink() && isRealAccount(await currentUser().catch(() => null))) {
+    history.replaceState(null, '', location.pathname);
+  } else if (isEmailLink()) {
     try {
       const user = await completeEmailLink();
       if (!user) {
