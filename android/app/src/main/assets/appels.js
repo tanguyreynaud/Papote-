@@ -419,6 +419,23 @@ function limitReceive(sdp) {
   }
   return sdp;
 }
+// VP8 en premier pour la vidéo. Un iPhone propose le H264 en premier, que cette tablette (puce UNISOC) décode
+// par sa puce vidéo : image noire ou très en retard, et le son retardé pour rester calé sur l'image (essai du
+// 02/12, frère de Tanguy sur iPhone). Un téléphone Android propose déjà le VP8 en premier : rien ne change.
+function vp8EnPremier(pc) {
+  try {
+    const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
+    if (!caps || !caps.codecs) return;
+    const vp8 = caps.codecs.filter((c) => /\/vp8$/i.test(c.mimeType));
+    if (!vp8.length) return;
+    const autres = caps.codecs.filter((c) => !/\/vp8$/i.test(c.mimeType));
+    pc.getTransceivers().forEach((t) => {
+      const kind = (t.sender && t.sender.track && t.sender.track.kind) || (t.receiver && t.receiver.track && t.receiver.track.kind);
+      if (kind === 'video' && t.setCodecPreferences) t.setCodecPreferences([...vp8, ...autres]);
+    });
+  } catch (e) { /* WebView sans choix du codec : comme avant */ }
+}
+
 function capVideo(pc) {
   try {
     const r = regime();
@@ -951,10 +968,12 @@ async function connectAnswer(id, data, callRef, stream) {
   pc.onconnectionstatechange = () => {
     clearTimeout(lostTimer);
     if (pc.connectionState === 'connected') { if (!audioSeul) $('call-status').textContent = ''; capVideo(pc); }
+    // 20 s : un iPhone qui passe un instant en arrière-plan (autre appli, notification) coupe sa liaison
+    // quelques secondes ; 8 s raccrochait l'appel pour de bon (essai du 02/12).
     if (pc.connectionState === 'disconnected') lostTimer = setTimeout(() => {
-      reportCallIncident('video-coupee', 'liaison perdue 8 s', id);
+      reportCallIncident('video-coupee', 'liaison perdue 20 s', id);
       hangup('La connexion a été perdue.');
-    }, 8000);
+    }, 20000);
     if (pc.connectionState === 'failed') {
       reportCallIncident('liaison-video', `ice=${pc.iceConnectionState}`, id);
       hangup('La connexion a été perdue.');
@@ -963,6 +982,7 @@ async function connectAnswer(id, data, callRef, stream) {
 
   await pc.setRemoteDescription(data.offer);
   sansImage(pc);
+  vp8EnPremier(pc);
   const reply = await pc.createAnswer();
   await pc.setLocalDescription(reply);
   capVideo(pc);
@@ -1126,6 +1146,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     // l'appel sans renégociation, et la tablette répond alors avec la sienne.
     // Forfait presque épuisé : voie vidéo fermée (le proche ne pourra pas « passer en vidéo »).
     call.video = pc.addTransceiver('video', { direction: regime() === 'audio' ? 'inactive' : 'sendrecv' });
+    vp8EnPremier(pc);
     call.audio = new Audio();
     call.audio.autoplay = true;
     pc.ontrack = (e) => {
