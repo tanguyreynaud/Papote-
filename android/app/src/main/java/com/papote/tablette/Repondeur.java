@@ -173,13 +173,16 @@ final class Repondeur {
         long maintenant = android.os.SystemClock.uptimeMillis();
         if (maintenant - derniereVerif < 60_000 && derniereVerif != 0) return; // une fois par minute suffit
         derniereVerif = maintenant;
-        if (maintenance || enCours.get() || AppelGsm.enCours()) return;
+        // Ni pendant un appel, ni pendant un SOS (entre deux appels du SOS, le code occuperait la ligne 15 s).
+        if (maintenance || enCours.get() || AppelGsm.enCours() || MainActivity.occupee()) return;
         SharedPreferences p = c.getSharedPreferences("papote", Context.MODE_PRIVATE);
         try {
             TelephonyManager tm = (TelephonyManager) c.getSystemService(Context.TELEPHONY_SERVICE);
             if (tm == null || tm.getSimState() != TelephonyManager.SIM_STATE_READY) return;
             ServiceState ss = tm.getServiceState();
             if (ss == null || ss.getState() != ServiceState.STATE_IN_SERVICE) return;
+            // Réseau étranger (zone frontalière) : rien n'est envoyé, comme pour « Installer la carte SIM ».
+            if (ss.getRoaming()) return;
         } catch (Exception e) {
             return;
         }
