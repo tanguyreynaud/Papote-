@@ -208,8 +208,10 @@ async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
   await t.context.route(new RegExp(`^http://localhost:\\d+/${banc.PROJET}/[a-z0-9-]+/[A-Za-z0-9_]+$`), async (route) => {
     if (t.horsLigne) return route.abort('internetdisconnected');
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
-    const r = await route.fetch();
-    return route.fulfill({ response: r, headers: { ...r.headers(), ...CORS } });
+    // Un signalement encore en route quand le scénario se termine (page fermée) : sans suite, pas une erreur.
+    const r = await route.fetch().catch(() => null);
+    if (!r) return route.abort().catch(() => {});
+    return route.fulfill({ response: r, headers: { ...r.headers(), ...CORS } }).catch(() => {});
   });
 
   // Chromium demande une permission avant de laisser une page https parler à l'ordinateur lui-même (les émulateurs).

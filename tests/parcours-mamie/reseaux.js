@@ -108,7 +108,9 @@ async function flux(t) {
  * Attend que de NOUVELLES images (et du son, si `son`) arrivent à l'appareil : au moins `images` de plus qu'au
  * premier regard. Renvoie la dernière mesure ; lève une erreur lisible sinon.
  */
-async function passe(t, { images = 8, son = true, delai = 20_000, quoi = '' } = {}) {
+// `energie: false` : le son compté aux paquets reçus seulement (appel sans image de la tablette du banc : son haut-parleur
+// est imité, rien ne décode le son, son énergie reste donc à zéro).
+async function passe(t, { images = 8, son = true, energie = true, delai = 20_000, quoi = '' } = {}) {
   const debut = Date.now();
   let depart = null;
   let dernier = null;
@@ -117,7 +119,7 @@ async function passe(t, { images = 8, son = true, delai = 20_000, quoi = '' } = 
     if (dernier && ['connected', 'completed'].includes(dernier.ice)) {
       if (!depart) depart = dernier;
       const assezImages = images === 0 || dernier.imagesRecues - depart.imagesRecues >= images;
-      const assezSon = !son || (dernier.sonRecu > depart.sonRecu && dernier.paquetsSonRecus > depart.paquetsSonRecus);
+      const assezSon = !son || ((!energie || dernier.sonRecu > depart.sonRecu) && dernier.paquetsSonRecus > depart.paquetsSonRecus + 20);
       if (assezImages && assezSon && dernier !== depart) return { ...dernier, attente: Date.now() - debut };
     } else depart = null;
     await new Promise((r) => setTimeout(r, 250));
