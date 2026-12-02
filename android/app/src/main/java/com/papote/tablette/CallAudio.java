@@ -5,6 +5,8 @@ import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
@@ -17,6 +19,7 @@ final class CallAudio {
     private PowerManager.WakeLock wakeLock;
     private boolean inCall;
     private boolean ringing;
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Sonnerie ou appel en cours (fil principal). */
     boolean busy() {
@@ -77,7 +80,11 @@ final class CallAudio {
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
             am.setSpeakerphoneOn(true);
             volumeAppel(context);
+            // Le passage sur le haut-parleur n'est pas immédiat : le volume est remis une fois la sortie changée
+            // (journal du 02/12 : volume d'appel relevé à 1 au décroché).
+            handler.postDelayed(() -> { if (inCall) volumeAppel(context); }, 1500);
         } else {
+            handler.removeCallbacksAndMessages(null);
             // Toujours le mode normal à la fin : le navigateur passe parfois en « communication »
             // avant nous, et reprendre « le mode d'avant » laissait la tablette coincée en appel
             // (son des vidéos et de la radio faussé jusqu'au redémarrage).
@@ -95,13 +102,19 @@ final class CallAudio {
         try {
             int v = c.getApplicationContext().getSharedPreferences("papote", Context.MODE_PRIVATE).getInt("volumeAppel", 100);
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-            am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL) * v / 100), 0);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+            int avant = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+            // Arrondi au plus proche : sur 7 crans, 20 % donnait le cran 1 (à peine audible) au lieu du 2.
+            int cran = Math.max(1, Math.round(max * v / 100f));
+            am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, cran, 0);
+            Log.i(TAG, "Volume de l'appel : cran " + cran + " sur " + max + " (réglage " + v + " %, avant " + avant + ")");
         } catch (Exception e) {
             Log.w(TAG, "Volume de l'appel", e);
         }
     }
 
     void release() {
+        handler.removeCallbacksAndMessages(null);
         stopRinging();
     }
 }
