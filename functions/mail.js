@@ -165,7 +165,7 @@ a { color:${C.indigo}; }
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.fond}">
 <tr><td align="center" class="enveloppe" style="padding:28px 16px 32px">
 <!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-<table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;border-collapse:separate">
+<table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;margin:0 auto;border-collapse:separate;table-layout:fixed">
 <tr><td style="padding:0 6px 16px">
 <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr>
 <td width="34" height="34" align="center" valign="middle" style="width:34px;height:34px;border-radius:9px;background:${C.indigo};color:#ffffff;font-family:${POLICE_TITRE};font-size:20px;font-weight:bold;line-height:34px;text-align:center">P</td>
@@ -444,7 +444,8 @@ function lienConnexion({ email, lien }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien }, {
     apercu: 'Touchez le bouton pour ouvrir l\'appli Papote : pas de mot de passe à retenir.',
     apres: [
-      { petit: `Le bouton ne marche pas ? Copiez cette adresse dans votre navigateur : ${lienHtml(lien, echapper(lien))}` },
+      // Jamais l'adresse brute ici : sans coupure possible, elle élargissait tout l'e-mail sur iPhone (Mail Orange, 02/12).
+      { petit: `Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
       { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail : personne n\'aura accès à votre compte.' },
     ],
   });

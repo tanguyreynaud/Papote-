@@ -52,7 +52,9 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone\./);
   assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail : personne n'aura accès à votre compte\./);
   assert.match(m.text, /julie@exemple\.fr/);
-  assert.match(m.text, /Copiez cette adresse dans votre navigateur/);
+  assert.match(m.text, /Le bouton ne marche pas \? Touchez ce lien : ouvrir l'appli Papote\./);
+  // Jamais l'adresse brute visible dans le HTML : elle élargissait tout l'e-mail sur iPhone (Mail Orange).
+  assert.ok(!m.html.includes(`>${mail.echapper(lien)}<`), 'pas d\'adresse brute affichée');
   // L'ordre : le lien de secours et « rien demandé » sous le bouton.
   assert.ok(m.html.indexOf('Ouvrir l\'appli Papote&nbsp;→') < m.html.indexOf('Si vous n'), 'sous le bouton');
   assert.doesNotMatch(m.text + m.html, /Hello|We received|sign in|Thanks|Your Papote team/i);
