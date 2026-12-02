@@ -1297,6 +1297,27 @@
     <button type="button" id="hors-ligne-reessayer" class="primary">Réessayer</button>
   </div>
   <script>
+    // Boîte noire : une erreur de l'appli sur un vrai téléphone (un bouton qui ne fait rien…) ne se voit nulle part.
+    // Elle est gardée ici, dès avant le chargement de l'appli, puis envoyée au relevé des incidents (js/appel.js).
+    (() => {
+      const liste = window.__papoteErreurs = [];
+      const noter = (quoi) => {
+        const texte = String(quoi).replace(/\s+/g, ' ').slice(0, 280);
+        if (liste.length >= 20 || liste.includes(texte)) return;
+        liste.push(texte);
+        try { dispatchEvent(new Event('papote-erreur')); } catch (e) { /* rien */ }
+      };
+      const fichier = (u) => String(u || '').split('?')[0].split('/').pop();
+      addEventListener('error', (e) => {
+        if (e.message) noter(`${e.message} @${fichier(e.filename)}:${e.lineno || 0}`);
+        // Seulement les scripts de l'appli elle-même : le chat d'aide ou Google coupés par un bloqueur ne sont pas une panne.
+        else if (e.target && e.target.tagName === 'SCRIPT' && String(e.target.src).startsWith(location.origin + '/')) noter(`script non chargé : ${fichier(e.target.src)}`);
+      }, true);
+      addEventListener('unhandledrejection', (e) => {
+        const r = e.reason || {};
+        noter(`promesse : ${r.code || r.name || ''} ${r.message || r}`);
+      });
+    })();
     (() => {
       const ecran = document.getElementById('hors-ligne');
       const bandeau = document.getElementById('hors-ligne-bandeau');

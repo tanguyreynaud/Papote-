@@ -100,7 +100,22 @@ function limiterALaConnexion(pc) {
 
 export function warmUpCalls() {
   iceServers().catch(() => {});
+  envoyerErreurs();
 }
+
+// Boîte noire (index.html) : les erreurs de l'appli gardées dans window.__papoteErreurs partent au relevé des
+// incidents (raison « erreur-appli »), une fois la personne connectée. Au plus 5 par ouverture de l'appli ; le
+// serveur plafonne déjà à 50 incidents par compte et par jour. Jamais bloquant.
+let erreursEnvoyees = 0;
+function envoyerErreurs() {
+  const liste = window.__papoteErreurs;
+  if (!Array.isArray(liste) || !auth.currentUser) return;
+  while (liste.length && erreursEnvoyees < 5) {
+    erreursEnvoyees++;
+    reportCallIncident('erreur-appli', liste.shift());
+  }
+}
+addEventListener('papote-erreur', () => setTimeout(envoyerErreurs, 1500));
 
 async function loadIceServers() {
   try {
@@ -308,6 +323,16 @@ async function verifierVideoEnvoyee(pc, sent, cid) {
   } catch (e) { /* bilan impossible : l'appel continue */ }
 }
 
+// Caméra rallumée au retour au premier plan : si c'était l'image brute de l'ancienne caméra qui partait (filet de
+// verifierVideoEnvoyee), elle est finie avec elle ; on envoie celle de la nouvelle.
+async function renvoyerCameraBrute(pc, sent) {
+  const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+  const brut = sent.cameraVideo();
+  if (!sender || !brut || sender.track.readyState !== 'ended') return;
+  await sender.replaceTrack(brut);
+  limiterVideo(pc);
+}
+
 // Mamie est-elle déjà en communication (ou un autre proche est-il en train de l'appeler) ?
 // Un appel décroché sans fin depuis plus de 2 h est considéré comme oublié (panne).
 const busyQuery = (fid) => query(collection(db, 'families', fid, 'calls'), where('state', 'in', ['ringing', 'accepted']));
@@ -413,6 +438,7 @@ export async function startCall(fid, caller, ui) {
       const micro = neuve.getAudioTracks()[0];
       const envoiSon = pc.getSenders().find((x) => x.track && x.track.kind === 'audio');
       if (micro && envoiSon) await envoiSon.replaceTrack(micro);
+      await renvoyerCameraBrute(pc, sent);
     } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, null); }
   };
   document.addEventListener('visibilitychange', auRetour);
@@ -607,13 +633,40 @@ export async function answerIncoming(fid, callId, me, ui) {
   const stops = [];
   let finished = false;
   let lostTimer = null;
+  let bilan = null;
+  let microNeuf = null; // micro rallumé au retour au premier plan
+  // Retour au premier plan (iPhone) : le micro (et la caméra, si l'appel est passé en vidéo) coupés pendant
+  // l'arrière-plan sont rallumés, comme pour un appel lancé par le proche. Avant, l'appel de Mamie restait muet.
+  const auRetour = async () => {
+    if (document.visibilityState !== 'visible' || finished) return;
+    try {
+      const envoiSon = pc.getSenders().find((x) => x.track && x.track.kind === 'audio');
+      if (envoiSon && envoiSon.track.readyState === 'ended') {
+        const neuf = await navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
+        if (finished) { arreter(neuf); return; }
+        if (microNeuf) arreter(microNeuf);
+        microNeuf = neuf;
+        await envoiSon.replaceTrack(neuf.getAudioTracks()[0]);
+      }
+      if (cam && cam.cameraCoupee()) {
+        const neuve = await navigator.mediaDevices.getUserMedia(MEDIA_CAMERA);
+        if (finished) { arreter(neuve); return; }
+        cam.nouvelleCamera(neuve);
+        await renvoyerCameraBrute(pc, cam);
+      }
+    } catch (e) { reportCallIncident('retour-micro', `${e && e.name}`, callId); }
+  };
+  document.addEventListener('visibilitychange', auRetour);
   const finish = (reason, notify) => {
     if (finished) return;
     finished = true;
     clearTimeout(lostTimer);
+    clearTimeout(bilan);
+    document.removeEventListener('visibilitychange', auRetour);
     stops.forEach((stop) => stop());
     pc.close();
     stream.getTracks().forEach((t) => t.stop());
+    if (microNeuf) arreter(microNeuf);
     ui.audio.srcObject = null;
     if (cam) cam.stop();
     if (notify) updateDoc(ref, { state: notify, endedAt: serverTimestamp() }).catch(() => {});
@@ -637,6 +690,8 @@ export async function answerIncoming(fid, callId, me, ui) {
       tx.update(ref, { state: 'accepted', answer: { type: answer.type, sdp: answer.sdp, uid: me.uid, name: me.name } });
     });
   } catch (e) {
+    finished = true;
+    document.removeEventListener('visibilitychange', auRetour);
     pc.close();
     stream.getTracks().forEach((t) => t.stop());
     throw e;
@@ -687,6 +742,10 @@ export async function answerIncoming(fid, callId, me, ui) {
       cam = landscapeStream(camera);
       await videoTx.sender.replaceTrack(cam.stream.getVideoTracks()[0]);
       limiterVideo(pc);
+      // Même filet que pour un appel lancé par le proche : si aucune image ne part au bout de 4 s (dessin redressé
+      // muet sur ce téléphone), la caméra telle quelle est envoyée. Avant, « Passer en vidéo » n'avait pas ce filet.
+      const filmee = cam;
+      bilan = setTimeout(() => { if (!finished) verifierVideoEnvoyee(pc, filmee, callId); }, 4000);
       // Signal explicite pour la tablette : elle n'allume sa caméra qu'à ce moment-là.
       updateDoc(ref, { 'answer.video': true }).catch(() => {});
       if (remoteVideo && !remoteVideo.muted && ui.onVideo) ui.onVideo(remoteVideo);
