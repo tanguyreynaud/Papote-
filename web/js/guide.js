@@ -7,7 +7,10 @@ const STEPS = [
   { icon: 'photo', title: 'Envoyer une photo', text: (n, enRoute) => (enRoute
     ? `Touchez « Envoyer une photo », en haut de l'accueil. ${n} la verra sur sa tablette dès son arrivée.`
     : `Touchez « Envoyer une photo », en haut de l'accueil. ${n} la voit tout de suite sur sa tablette.`) },
-  { icon: 'message', title: 'Écrire un message', text: (n) => `Touchez « Messages », écrivez en bas et envoyez. Les réponses ${deOuD(n)}${n} s'affichent ici.` },
+  // La tablette ne répond pas aux messages (Tanguy, 2/12) : on ne promet que ce qu'elle fait, les lire.
+  { icon: 'message', title: 'Écrire un message', text: (n, enRoute) => (enRoute
+    ? `Touchez « Messages », écrivez en bas et envoyez. ${n} le lira sur sa tablette dès son arrivée.`
+    : `Touchez « Messages », écrivez en bas et envoyez. ${n} le lit sur sa tablette.`) },
   { icon: 'call', title: 'Appeler en vidéo', text: (n) => `Touchez « Appel vidéo » : la tablette ${deOuD(n)}${n} sonne et l'image s'affiche en grand.` },
 ];
 
