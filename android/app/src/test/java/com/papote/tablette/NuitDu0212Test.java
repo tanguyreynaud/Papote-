@@ -107,4 +107,23 @@ public class NuitDu0212Test {
         assertFalse(Updater.attendreLibre(() -> true, 0, 10));
         assertTrue(Updater.attendreLibre(() -> false, 0, 10));
     }
+
+    // ----- Photo dont le téléchargement a été coupé : reprise dans les 5 minutes -----
+
+    @Test
+    public void photoPasEncoreLaAttendUnNouvelEssai() {
+        assertTrue(Sync.photoEnAttente(true, false, 0, 0));
+        assertTrue("2 des 3 suivantes seulement", Sync.photoEnAttente(true, true, 2, 3));
+        assertFalse(Sync.photoEnAttente(true, true, 3, 3));
+        assertFalse(Sync.photoEnAttente(true, true, 0, 0));
+        assertFalse("vieille photo hors du diaporama : pas téléchargée", Sync.photoEnAttente(false, false, 0, 2));
+    }
+
+    @Test
+    public void fichierEnAttenteLeTourVientDansCinqMinutes() {
+        assertEquals(5 * 60_000L, Sync.delaiAvecMedia(30 * 60_000L, true));
+        assertEquals(5 * 60_000L, Sync.delaiAvecMedia(2 * H, true));
+        assertEquals("jamais rallongé", 60_000L, Sync.delaiAvecMedia(60_000L, true));
+        assertEquals(30 * 60_000L, Sync.delaiAvecMedia(30 * 60_000L, false));
+    }
 }

@@ -449,6 +449,12 @@ final class Sync {
             // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
             // d'internet) avait déjà posé le sien, et celui-ci s'y ajoutait : deux relectures au lieu d'une
             // jusqu'au réveil suivant, donc le double de données sur la carte SIM.
+            // Photo, vidéo ou vocal pas encore téléchargé (réseau faible) : pas d'attente de 30 minutes.
+            if (realtime && !offline && !pairingActive()) {
+                boolean attente = false;
+                try { attente = mediaEnAttente(true); } catch (Exception ignored) { }
+                delai = delaiAvecMedia(delai, attente);
+            }
             synchronized (verrouTour) {
                 handler.removeCallbacks(this);
                 if (tourToutDeSuite(reveilsVus, reveils)) handler.post(this);
@@ -1012,14 +1018,10 @@ final class Sync {
     /** Télécharge les photos et les messages vocaux en fichiers locaux. */
     private void downloadMedia(String fid) {
         // Photos : seulement les plus récentes (6 au départ, 5 de plus à chaque demande du diaporama).
-        List<Post> recentPhotos = new ArrayList<>();
-        for (Post p : posts.values()) if ("photo".equals(p.type)) recentPhotos.add(p);
-        Collections.sort(recentPhotos, (a, b) -> Long.compare(b.createdAt, a.createdAt));
-        Set<String> allowed = new HashSet<>();
-        for (int i = 0; i < Math.min(photoLimit, recentPhotos.size()); i++) allowed.add(recentPhotos.get(i).id);
+        Set<String> allowed = photosPermises();
         for (Post p : posts.values()) {
             boolean photo = "photo".equals(p.type) && p.imagePath == null
-                    && (allowed.contains(p.id) || existing(p.id) != null); // déjà sur la tablette : gratuit
+                    && (existing(p.id) != null || (allowed.contains(p.id) && !abandonne(p))); // déjà sur la tablette : gratuit
             boolean voice = "voice".equals(p.type) && p.audioPath == null && !abandonne(p);
             if (!photo && !voice) continue;
             String field = photo ? "image" : "audio";
@@ -1029,7 +1031,13 @@ final class Sync {
                 try {
                     file = downloadToFile(p.imageUrl, p.id, "jpg");
                 } catch (Exception e) {
+                    // La photo est sur le stockage, pas dans la base : pas de lecture de l'ancien format pour rien.
                     Log.w(TAG, "Photo " + p.id, e);
+                    echecMedia(p);
+                    if (!abandonne(p)) {
+                        Journal.log(context, "Photo " + p.id + " : téléchargement raté (" + e.getMessage() + "), nouvel essai dans 5 min");
+                    }
+                    continue;
                 }
             }
             if (file == null) {
@@ -1068,7 +1076,7 @@ final class Sync {
         // Envoi de plusieurs photos : les suivantes, rangées en {id}_1.jpg, {id}_2.jpg…
         for (Post p : posts.values()) {
             if (!"photo".equals(p.type) || p.extraUrls.isEmpty() || p.imagePath == null) continue;
-            if (p.extraPaths.size() == p.extraUrls.size()) continue;
+            if (p.extraPaths.size() == p.extraUrls.size() || abandonne(p)) continue;
             List<String> paths = new ArrayList<>();
             for (int i = 0; i < p.extraUrls.size(); i++) {
                 File f = new File(imageDir, p.id + "_" + (i + 1) + ".jpg");
@@ -1077,23 +1085,65 @@ final class Sync {
                         f = downloadToFile(p.extraUrls.get(i), p.id + "_" + (i + 1), "jpg");
                     } catch (Exception e) {
                         Log.w(TAG, "Photo " + p.id + " n°" + (i + 2), e);
+                        echecMedia(p);
                         break;
                     }
                 }
                 paths.add(LocalContent.mediaUrl(f.getName()));
             }
             p.extraPaths = paths;
+            if (paths.size() == p.extraUrls.size()) essaisMedia.remove(p.id);
         }
+    }
+
+    /** Les photos que la tablette télécharge : les plus récentes (6 au départ, 5 de plus à chaque demande du diaporama). */
+    private Set<String> photosPermises() {
+        List<Post> recentPhotos = new ArrayList<>();
+        for (Post p : posts.values()) if ("photo".equals(p.type)) recentPhotos.add(p);
+        Collections.sort(recentPhotos, (a, b) -> Long.compare(b.createdAt, a.createdAt));
+        Set<String> allowed = new HashSet<>();
+        for (int i = 0; i < Math.min(photoLimit, recentPhotos.size()); i++) allowed.add(recentPhotos.get(i).id);
+        return allowed;
     }
 
     /** Un envoi reçu dont le fichier n'est pas encore sur la tablette (vidéo, vocal), hors abandons. */
     private boolean mediaEnAttente() {
+        return mediaEnAttente(false);
+    }
+
+    /**
+     * bientot : seulement ce qu'un nouvel essai dans 5 minutes peut vraiment faire avancer. Une vidéo retenue par le
+     * forfait presque épuisé, ou qui a eu ses 3 essais du jour, attend sans faire tourner la tablette plus souvent.
+     */
+    private boolean mediaEnAttente(boolean bientot) {
+        if (bientot && Forfait.economie(context, 3)) return false;
         for (Post p : posts.values()) {
             if (abandonne(p)) continue;
-            if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)) return true;
+            if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
+                    && !(bientot && p.videoUrl != null && !videoPermise(p.id))) return true;
             if ("voice".equals(p.type) && p.audioPath == null) return true;
         }
+        // Une photo aussi (nuit du 02/12) : un téléchargement coupé (4G faible) n'était repris qu'au prochain envoi
+        // de la famille ou à la relecture complète (6 h), et la photo n'est pas montrée tant qu'elle n'est pas là.
+        Set<String> permises = null;
+        for (Post p : posts.values()) {
+            if (!"photo".equals(p.type) || p.imageUrl == null || abandonne(p)) continue;
+            if (p.imagePath != null && p.extraPaths.size() == p.extraUrls.size()) continue;
+            if (permises == null) permises = photosPermises();
+            if (photoEnAttente(permises.contains(p.id), p.imagePath != null, p.extraPaths.size(), p.extraUrls.size())) return true;
+        }
         return false;
+    }
+
+    /** Une photo récente pas encore entière sur la tablette (elle, ou une des suivantes du même envoi). */
+    static boolean photoEnAttente(boolean permise, boolean premiereLa, int suivantesLa, int suivantes) {
+        if (!permise) return false;
+        return !premiereLa || suivantesLa < suivantes;
+    }
+
+    /** Un fichier attend encore : le tour suivant vient dans 5 minutes au plus (3 essais, puis la relecture complète). */
+    static long delaiAvecMedia(long delai, boolean mediaEnAttente) {
+        return mediaEnAttente ? Math.min(delai, SecoursPush.TOUR_BRIDE_MS) : delai;
     }
 
     private boolean abandonne(Post p) {
