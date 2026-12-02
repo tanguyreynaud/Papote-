@@ -449,6 +449,10 @@ function accueilPremiereFois() {
 
 function montrerGuide() {
   if (!session || document.querySelector('.guide-back')) return;
+  // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
+  // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
+  const arrivee = session.member?.joinedAt?.toMillis?.();
+  if (typeof arrivee === 'number' && Date.now() - arrivee > 24 * 3600 * 1000) { guideVu(); return; }
   // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
   showGuideOnce(session.family.name, { enRoute: !!session.family.installation?.preparee && !tabletMembers.length });
 }
@@ -7009,6 +7013,18 @@ function connaitMoi(memberships) {
   if (!savedVisage() && visage) rememberVisage(visage);
   const tel = memberships.map((m) => m.member?.telephone).find((t) => telPropre(t));
   if (!savedTel() && tel) rememberTel(telPropre(tel));
+  // Déjà dans une famille (fiche acceptée, avec prénom et « Vous êtes ») : « Vos informations » a déjà été rempli une
+  // fois. Sur un téléphone vidé (Safari d'iPhone efface tout après 7 jours sans visite, appli de l'écran d'accueil,
+  // téléphone neuf), ce qui manque à la fiche est un choix déjà fait : « Je n'ai pas de numéro », photo retirée dans
+  // « Mon profil », anniversaire retiré de l'agenda. On ne le redemande pas (avant : formulaire à refaire, photo
+  // obligatoire, à chaque reconnexion ; nuit du 02/12). Les cartes de l'accueil le rappellent toujours.
+  const dejaMembre = memberships.some((m) => m.status !== 'pending' && m.member && m.member.role !== 'tablette'
+    && m.member.name && ['femme', 'homme'].includes(m.member.genre));
+  if (dejaMembre && savedPrenom() && savedGenre()) {
+    if (!savedTel()) rememberTel(SANS_TEL);
+    if (!savedVisage()) rememberVisage(SANS_VISAGE);
+    return true;
+  }
   return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
 }
 function showMoi() {

@@ -55,11 +55,21 @@ test('Session perdue (Safari, 7 jours) ou téléphone neuf : la famille revient 
   for (const champ of ['name', 'genre', 'telephone', 'face', 'status', 'role']) assert.deepStrictEqual(apres[champ], avant[champ], `fiche inchangée (${champ})`);
   assert.strictEqual((await g.liste(`families/${fid}/birthdays`)).length, annivs, 'pas de 2e anniversaire');
   assert.strictEqual((await g.liste(`families/${fid}/members`)).filter((m) => m.email === 'paul@exemple.fr').length, 1, 'une seule fiche');
-  // Le petit guide de bienvenue ne revient pas pour quelqu'un qui est dans la famille depuis longtemps… ici il vient
-  // d'arriver : on vérifie seulement qu'aucune fenêtre ne bloque l'envoi d'une photo.
+  // Arrivé il y a moins d'un jour : le petit guide de bienvenue peut encore se montrer sur ce téléphone.
   await g.fermerAccueil(paul2);
   await paul2.page.click('#photo-nudge');
   await paul2.page.locator('#sheet-post').waitFor({ state: 'visible' });
+
+  // Dans la famille depuis une semaine : sur un téléphone vidé, le guide de bienvenue ne revient pas, rien ne
+  // recouvre l'accueil, « Envoyer une photo » répond au premier toucher.
+  const { Timestamp } = require(require.resolve('firebase-admin/firestore', { paths: [require('node:path').join(__dirname, '..', '.fonctions', 'functions')] }));
+  await s.db.doc(`families/${fid}/members/${avant.id}`).update({ joinedAt: Timestamp.fromMillis(Date.now() - 7 * 24 * 3600 * 1000) });
+  const paul3 = await reconnecter('Paul, une semaine après', 'paul@exemple.fr');
+  await arriveSurAccueil(paul3, 'toujours l\'accueil');
+  await paul3.page.waitForTimeout(1200);
+  assert.strictEqual(await paul3.page.locator('.guide-back').count(), 0, 'pas de guide de bienvenue pour un proche déjà là depuis une semaine');
+  await paul3.page.click('#photo-nudge');
+  await paul3.page.locator('#sheet-post').waitFor({ state: 'visible' });
 });
 
 test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', async () => {
