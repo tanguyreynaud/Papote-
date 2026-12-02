@@ -866,6 +866,7 @@ final class Sync {
             for (String id : posts.keySet()) if (!seenIds.contains(id)) gone.add(id);
             for (String id : gone) {
                 posts.remove(id);
+                if (prefs.contains("essaisJour:" + id)) prefs.edit().remove("essaisJour:" + id).apply(); // vidéo jamais arrivée
                 File[] files = imageDir.listFiles();
                 if (files != null) {
                     for (File f : files) {
