@@ -2274,6 +2274,15 @@
     else startCall(null, '');
   }
 
+  // Liaison de l'appel perdue puis refaite toute seule (appels.js, états reconnecting / reconnected) : seule la
+  // petite ligne sous le nom change, l'écran ne bouge pas et « Raccrocher » reste sous le doigt.
+  var PARLEZ = 'Parlez normalement, la tablette vous entend.';
+  function liaisonAppel(state) {
+    if (state !== 'reconnecting' && state !== 'reconnected') return false;
+    var sub = callScreen && !callScreen.hasAttribute('hidden') ? callScreen.querySelector('.call-sub') : null;
+    if (sub && /state-connected/.test(callScreen.className)) sub.textContent = state === 'reconnecting' ? 'Reconnexion…' : PARLEZ;
+    return true;
+  }
   var decrocheA = 0, DECROCHE_GARDE_MS = 1000; // voir « Raccrocher » ci-dessous
   // Écran d'appel : la personne (ou « la famille »), l'état, et le grand bouton rouge.
   function renderCall(state, title, sub, uid, name, faceUrl) {
@@ -2562,7 +2571,7 @@
       sosArmerReponseSure();
       appelAbouti(gsm.uid, gsm.name);
       if (android() && android().ring) android().ring(false);
-      renderCall('connected', 'En ligne avec ' + gsm.who, 'Parlez normalement, la tablette vous entend.', gsm.uid, gsm.name);
+      renderCall('connected', 'En ligne avec ' + gsm.who, PARLEZ, gsm.uid, gsm.name);
       gsmSurveiller();
     } else if (e === 'fin') {
       // SOS : la messagerie du proche « décroche » aussi (STATE_ACTIVE) ; seul un appel resté en ligne
@@ -2627,11 +2636,12 @@
         toName: name || null,
         onState: function (state, info) {
           info = info || {};
+          if (liaisonAppel(state)) return;
           if (state === 'ringing') {
             renderCall('ringing', 'Ça sonne…', uid ? 'Chez ' + who : (info.names && info.names.length ? 'Chez ' + info.names.join(', ') : 'Chez toute la famille'), uid, name);
           } else if (state === 'connected') {
             appelAbouti(info.uid || uid, info.name || name);
-            renderCall('connected', 'En ligne avec ' + (info.name || who), 'Parlez normalement, la tablette vous entend.', uid || null, info.name || name, info.face);
+            renderCall('connected', 'En ligne avec ' + (info.name || who), PARLEZ, uid || null, info.name || name, info.face);
           } else if (state === 'ended') {
             finish('Appel terminé', '');
           } else if (state === 'missed') {
@@ -3059,6 +3069,7 @@
         sos: attempt,
         onState: function (state, info) {
           if (finished) return;
+          if (liaisonAppel(state)) return;
           info = info || {};
           if (state === 'ringing') {
             renderCall('ringing', attempt === 1 ? 'Ça sonne…' : 'Ça sonne encore…',
@@ -3070,7 +3081,7 @@
             sosFini();
             sosDireFin('repondu', { uid: info.uid, name: info.name }); // décroché dans l'app : une vraie personne
             appelAbouti(info.uid, info.name);
-            renderCall('connected', 'En ligne avec ' + (info.name || 'la famille'), 'Parlez normalement, la tablette vous entend.', info.uid || null, info.name, info.face);
+            renderCall('connected', 'En ligne avec ' + (info.name || 'la famille'), PARLEZ, info.uid || null, info.name, info.face);
           } else if (state === 'ended') {
             sosFini();
             finish('Appel terminé', '');

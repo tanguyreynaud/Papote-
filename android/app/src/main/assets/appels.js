@@ -125,6 +125,16 @@ async function iceServers() {
   return value;
 }
 
+// Pour refaire la liaison en cours d'appel : des identifiants encore valables (moins de 3 h sur 4) servent tels
+// quels, sans rien demander (le réseau vient peut-être de tomber) ; plus vieux, on en redemande (appel très long),
+// et faute de réponse on garde les anciens plutôt que de n'avoir aucun relais.
+async function iceServersReprise() {
+  if (iceCache && Date.now() - iceCache.at < 3 * 3600_000) return iceCache.value;
+  const value = await loadIceServers();
+  if (value.iceServers.length > STUN.length) { iceCache = { at: Date.now(), value }; return value; }
+  return iceCache ? iceCache.value : value;
+}
+
 async function loadIceServers() {
   try {
     const conf = (await getDoc(doc(db, 'config', 'turn'))).data() || {};
@@ -197,6 +207,164 @@ async function cheminChoisi(pc) {
     return 'inconnu';
   }
 }
+
+// ---------- Liaison perdue en cours d'appel : on la refait sans raccrocher ----------
+// Le proche sort de chez lui (Wi-Fi → 4G), passe dans un tunnel, son iPhone met l'appli derrière quelques secondes,
+// ou la box de Mamie décroche et la carte SIM prend le relais : la liaison tombe, mais l'appel n'est pas fini. Celui
+// qui a fait l'offre de départ (l'appelant) en refait une (« ICE restart ») avec les réseaux du moment ; l'autre y
+// répond. Ces messages passent par les sous-collections des candidats (callerCandidates / calleeCandidates), sous la
+// forme { papote: 'offre' | 'reponse' | 'demande', n, sdp } : les règles les acceptent déjà, et une appli d'avant les
+// ignore (addIceCandidate les refuse, sans effet) : l'appel finit alors comme avant, au bout de REPRISE_MAX_MS.
+// Même mécanique dans l'app famille (web/js/appel.js) : les deux doivent rester d'accord.
+const REPRISE_MAX_MS = 30_000;    // liaison perdue : on réessaie pendant 30 s, puis on raccroche
+const REPRISE_DEPART_MS = 12_000; // liaison jamais établie puis en échec : un dernier essai, moins long
+const REPRISE_GRACE_MS = 2_500;   // une coupure plus courte revient presque toujours seule : rien à l'écran
+const REPRISE_ESSAI_MS = 8_000;   // un essai resté sans effet est refait (le réseau revient peut-être juste après)
+const DEPART_MAX_MS = 25_000;     // réponse donnée ou reçue mais toujours pas de liaison : comptée comme perdue
+
+// options :
+//   offrant            true pour celui qui a fait l'offre de départ (c'est lui qui refait la liaison)
+//   envoyer(message)   écrit un message dans MA sous-collection de candidats (jamais attendu : hors ligne, il part au retour)
+//   ajuster(sdp)       dernière retouche de ce que j'envoie (plafond de débit sur la carte SIM)
+//   surPerte()         liaison perdue depuis plus de REPRISE_GRACE_MS (« Reconnexion… »)
+//   surRetour(ms)      liaison revenue
+//   surAbandon(ms)     rien à faire : on raccroche
+// Renvoie { recevoir(donnees), rajouter(), reponseRecue(), bilan(), arreter() } ; recevoir prend chaque document de la
+// sous-collection de l'AUTRE (candidat ou message).
+function suivreLiaison(pc, options) {
+  const offrant = !!options.offrant;
+  const envoyer = options.envoyer;
+  const ajuster = options.ajuster || ((sdp) => sdp);
+  const surPerte = options.surPerte || (() => {});
+  const surRetour = options.surRetour || (() => {});
+  const surAbandon = options.surAbandon || (() => {});
+  const recus = []; // candidats de l'autre : redonnés après chaque nouvelle description (ils arrivent parfois avant elle)
+  let perdueDepuis = 0;
+  let dejaReliee = false;
+  let annoncee = false;
+  let n = 0; // numéro de la dernière offre de reprise, faite ou reçue
+  let dernierEssai = 0;
+  let minuteurs = [];
+  let depart = null;
+  let file = Promise.resolve();
+  let arrete = false;
+  const compte = { reprises: 0, pertes: 0, plusLongue: 0, essais: 0 };
+  const vivante = () => ['connected', 'completed'].includes(pc.iceConnectionState);
+  const plusTard = (fn, ms) => { minuteurs.push(setTimeout(fn, ms)); };
+  const oublier = () => { minuteurs.forEach(clearTimeout); minuteurs = []; };
+  const rajouter = () => recus.forEach((c) => pc.addIceCandidate(c).catch(() => {}));
+  const fermee = () => arrete || pc.signalingState === 'closed';
+  const relaisDuMoment = async () => {
+    // Relais du moment : ses identifiants d'il y a plusieurs heures ne vaudraient plus rien (appel très long).
+    try { pc.setConfiguration(Object.assign({}, pc.getConfiguration(), await iceServersReprise())); } catch (e) { /* comme avant */ }
+  };
+
+  // Refaire la liaison (offrant), ou le demander à l'autre. Pas deux fois en moins de 1,5 s, sauf si c'est voulu.
+  const essayer = (voulu) => {
+    if (fermee()) return;
+    if (!voulu && Date.now() - dernierEssai < 1500) return;
+    dernierEssai = Date.now();
+    compte.essais += 1;
+    if (!offrant) { envoyer({ papote: 'demande', n: Date.now() }); return; }
+    file = file.then(async () => {
+      if (fermee()) return;
+      await relaisDuMoment();
+      if (fermee()) return;
+      const offre = await pc.createOffer({ iceRestart: true });
+      if (fermee()) return;
+      await pc.setLocalDescription(offre);
+      n += 1;
+      envoyer({ papote: 'offre', n, sdp: ajuster(offre.sdp) });
+    }).catch((e) => console.warn('Appel : reprise de la liaison', e));
+  };
+
+  const perdue = () => {
+    if (fermee() || perdueDepuis) return;
+    perdueDepuis = Date.now();
+    compte.pertes += 1;
+    plusTard(() => { if (perdueDepuis && !fermee()) { annoncee = true; surPerte(); } }, REPRISE_GRACE_MS);
+    plusTard(() => { if (perdueDepuis && !fermee()) surAbandon(Date.now() - perdueDepuis); }, dejaReliee ? REPRISE_MAX_MS : REPRISE_DEPART_MS);
+    const boucle = () => {
+      if (!perdueDepuis || fermee()) return;
+      essayer(true);
+      plusTard(boucle, REPRISE_ESSAI_MS);
+    };
+    // « failed » : inutile d'attendre, elle ne reviendra pas seule.
+    plusTard(boucle, pc.iceConnectionState === 'failed' ? 0 : REPRISE_GRACE_MS);
+  };
+
+  const etat = () => {
+    if (fermee()) return;
+    if (vivante()) {
+      dejaReliee = true;
+      clearTimeout(depart);
+      if (!perdueDepuis) return;
+      const ms = Date.now() - perdueDepuis;
+      perdueDepuis = 0;
+      oublier();
+      compte.reprises += 1;
+      compte.plusLongue = Math.max(compte.plusLongue, ms);
+      if (annoncee) { annoncee = false; surRetour(ms); }
+    } else if (['disconnected', 'failed'].includes(pc.iceConnectionState)) {
+      const deja = !!perdueDepuis;
+      perdue();
+      if (deja && pc.iceConnectionState === 'failed') essayer(false);
+    }
+  };
+  pc.addEventListener('iceconnectionstatechange', etat);
+
+  // Le réseau de la tablette revient ou change (box ↔ carte SIM) : on n'attend pas que le navigateur s'aperçoive
+  // que l'ancien chemin est mort, la liaison est refaite (ou demandée) tout de suite.
+  const enLigne = () => { if (!fermee() && dejaReliee) essayer(false); };
+  window.addEventListener('online', enLigne);
+
+  return {
+    recevoir: (donnees) => {
+      if (fermee() || !donnees) return;
+      if (!donnees.papote) {
+        recus.push(donnees);
+        if (pc.remoteDescription) pc.addIceCandidate(donnees).catch(() => {});
+        return;
+      }
+      if (donnees.papote === 'demande') { if (offrant && dejaReliee) essayer(false); return; }
+      file = file.then(async () => {
+        if (fermee() || typeof donnees.sdp !== 'string') return;
+        if (donnees.papote === 'offre' && !offrant && donnees.n > n) {
+          n = donnees.n;
+          await relaisDuMoment();
+          if (fermee()) return;
+          await pc.setRemoteDescription({ type: 'offer', sdp: donnees.sdp });
+          const reponse = await pc.createAnswer();
+          await pc.setLocalDescription(reponse);
+          envoyer({ papote: 'reponse', n, sdp: ajuster(reponse.sdp) });
+          rajouter();
+        } else if (donnees.papote === 'reponse' && offrant && donnees.n === n && pc.signalingState === 'have-local-offer') {
+          await pc.setRemoteDescription({ type: 'answer', sdp: donnees.sdp });
+          rajouter();
+        }
+      }).catch((e) => console.warn('Appel : message de reprise', e));
+    },
+    rajouter,
+    // La réponse de départ est là : sans liaison au bout de DEPART_MAX_MS, on la compte comme perdue (le navigateur
+    // peut rester sur « en cours de vérification » sans jamais dire « échec »).
+    reponseRecue: () => {
+      clearTimeout(depart);
+      depart = setTimeout(() => { if (!dejaReliee) perdue(); }, DEPART_MAX_MS);
+    },
+    bilan: () => Object.assign({}, compte),
+    arreter: () => {
+      arrete = true;
+      oublier();
+      clearTimeout(depart);
+      pc.removeEventListener('iceconnectionstatechange', etat);
+      window.removeEventListener('online', enLigne);
+    },
+  };
+}
+const bilanReprise = (liaison, fin, id) => {
+  const r = liaison ? liaison.bilan() : null;
+  if (r && r.pertes) reportCallIncident('reprise', `pertes=${r.pertes} reprises=${r.reprises} essais=${r.essais} plus-longue=${r.plusLongue}ms fin=${fin}`, id);
+};
 
 const FRESH_MS = 60_000; // un appel plus ancien n'est plus considéré comme en train de sonner
 const FID_KEY = 'papote.appels.fid';
@@ -962,23 +1130,38 @@ async function connectAnswer(id, data, callRef, stream) {
   pc.onicecandidate = (e) => {
     if (e.candidate) addDoc(collection(callRef, 'calleeCandidates'), e.candidate.toJSON()).catch(() => {});
   };
-  // Si la famille disparaît sans raccrocher (app fermée, réseau coupé), la caméra de Mamie
-  // ne reste pas allumée : on raccroche après quelques secondes sans liaison.
-  let lostTimer = null;
-  pc.onconnectionstatechange = () => {
-    clearTimeout(lostTimer);
-    if (pc.connectionState === 'connected') { if (!audioSeul) $('call-status').textContent = ''; capVideo(pc); }
-    // 20 s : un iPhone qui passe un instant en arrière-plan (autre appli, notification) coupe sa liaison
-    // quelques secondes ; 8 s raccrochait l'appel pour de bon (essai du 02/12).
-    if (pc.connectionState === 'disconnected') lostTimer = setTimeout(() => {
-      reportCallIncident('video-coupee', 'liaison perdue 20 s', id);
-      hangup('La connexion a été perdue.');
-    }, 20000);
-    if (pc.connectionState === 'failed') {
-      reportCallIncident('liaison-video', `ice=${pc.iceConnectionState}`, id);
-      hangup('La connexion a été perdue.');
-    }
+  // Liaison perdue (le proche change de réseau, son iPhone passe un instant derrière, la box décroche) : le proche la
+  // refait et la tablette lui répond (suivreLiaison), « Reconnexion… » à l'écran entre-temps. Si la famille a
+  // disparu pour de bon (app fermée, plus de réseau), la caméra de Mamie ne reste pas allumée : on raccroche au
+  // bout de 30 s. Avant : raccroché après 20 s, et tout de suite sur un échec de la liaison.
+  let relie = false;
+  const liaison = suivreLiaison(pc, {
+    offrant: false,
+    envoyer: (message) => { addDoc(collection(callRef, 'calleeCandidates'), message).catch(() => {}); },
+    ajuster: limitReceive,
+    surPerte: () => { if (active && active.id === id && relie) setStatus('Reconnexion…'); },
+    surRetour: () => {
+      if (!active || active.id !== id) return;
+      capVideo(pc);
+      $('call-status').textContent = audioSeul ? 'Appel sans image' : '';
+      // L'image du proche est toujours là : on retire l'écran d'attente (« playing » ne revient pas tout seul).
+      const v = $('call-remote');
+      if (!audioSeul && v.srcObject && v.readyState >= 2 && v.videoWidth) $('call-wait').hidden = true;
+    },
+    surAbandon: (ms) => {
+      reportCallIncident(relie ? 'video-coupee' : 'liaison-video', `perdue ${Math.round(ms / 1000)} s ice=${pc.iceConnectionState}`, id);
+      if (active && active.id === id) hangup('La connexion a été perdue.');
+    },
+  });
+  active.liaison = liaison;
+  const siRelie = () => {
+    if (relie) return;
+    relie = true;
+    if (!audioSeul) $('call-status').textContent = '';
+    capVideo(pc);
   };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
+  pc.oniceconnectionstatechange = () => { if (['connected', 'completed'].includes(pc.iceConnectionState)) siRelie(); };
 
   await pc.setRemoteDescription(data.offer);
   sansImage(pc);
@@ -1004,22 +1187,25 @@ async function connectAnswer(id, data, callRef, stream) {
     hangup('Appel terminé', true);
     return;
   }
+  liaison.reponseRecue();
 
   active.stops.push(onSnapshot(collection(callRef, 'callerCandidates'), (snap) => {
     snap.docChanges().forEach((c) => {
-      if (c.type === 'added') pc.addIceCandidate(c.doc.data()).catch(() => {});
+      if (c.type === 'added') liaison.recevoir(c.doc.data());
     });
-  }));
+  }, () => {}));
   active.stops.push(onSnapshot(callRef, (snap) => {
     const state = snap.data() && snap.data().state;
-    if (state === 'ended' || state === 'missed') hangup('Appel terminé', true);
-  }));
+    if (active && active.id === id && (state === 'ended' || state === 'missed')) hangup('Appel terminé', true);
+  }, () => {}));
 }
 
 function hangup(message, remoteEnded) {
   if (!active) return;
-  const { id, pc, stream, stops } = active;
+  const { id, pc, stream, stops, liaison } = active;
   active = null;
+  bilanReprise(liaison, remoteEnded ? 'famille' : 'tablette', id);
+  if (liaison) liaison.arreter();
   stops.forEach((stop) => stop());
   pc.close();
   stream.getTracks().forEach((t) => t.stop());
@@ -1068,7 +1254,8 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     done = true;
     if (call) {
       clearTimeout(call.timer);
-      clearTimeout(call.lostTimer);
+      bilanReprise(call.liaison, state, call.ref ? call.ref.id : null);
+      if (call.liaison) call.liaison.arreter();
       call.stops.forEach((stop) => stop());
       if (call.pc) call.pc.close();
       if (call.stream) call.stream.getTracks().forEach((t) => t.stop());
@@ -1095,7 +1282,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     if (paused() || !fid || !auth.currentUser) { finish('failed'); return; }
     if (active || ringing) { finish('busy'); return; }
     stopPresence();
-    call = { ref: null, pc: null, stream: null, stops: [], timer: null, lostTimer: null, audio: null, video: null, cam: null };
+    call = { ref: null, pc: null, stream: null, stops: [], timer: null, liaison: null, audio: null, video: null, cam: null };
     active = { id: null, outgoing: true, finish, stops: call.stops, call };
     if (android()) android().inCall(true);
 
@@ -1181,22 +1368,41 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     pc.onicecandidate = (e) => {
       if (e.candidate) addDoc(collection(ref, 'callerCandidates'), e.candidate.toJSON()).catch(() => {});
     };
-    pc.onconnectionstatechange = () => {
-      clearTimeout(call.lostTimer);
+    // Liaison perdue en cours d'appel : la tablette (elle a fait l'offre) la refait, le proche répond (suivreLiaison).
+    // Avant : raccroché au bout de 8 s. tablette.js écrit « Reconnexion… » sous le nom (états reconnecting / reconnected).
+    let relie = false;
+    const siRelie = () => {
+      if (relie || done) return;
+      relie = true;
       // Mise en relation lente (de la réponse du proche à la liaison) : détail et chemin notés.
-      if (pc.connectionState === 'connected' && call.answeredAt) {
+      if (call.answeredAt) {
         const ms = Math.round(performance.now() - call.answeredAt);
         if (ms > 3000) cheminChoisi(pc).then((chemin) => reportCallIncident('lent', `liaison=${ms}ms chemin=${chemin}`, ref.id));
       }
-      if (pc.connectionState === 'disconnected') call.lostTimer = setTimeout(() => {
-        reportCallIncident('audio-coupe', 'liaison perdue 8 s', ref.id);
-        finish('ended', 'ended');
-      }, 8000);
-      if (pc.connectionState === 'failed') {
-        reportCallIncident('liaison-audio', `ice=${pc.iceConnectionState}`, ref.id);
-        finish('failed', 'ended');
-      }
     };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
+    pc.oniceconnectionstatechange = () => { if (['connected', 'completed'].includes(pc.iceConnectionState)) siRelie(); };
+    call.liaison = suivreLiaison(pc, {
+      offrant: true,
+      envoyer: (message) => { addDoc(collection(ref, 'callerCandidates'), message).catch(() => {}); },
+      ajuster: limitReceive,
+      surPerte: () => {
+        if (done || !relie) return;
+        emit('reconnecting', {});
+        // Appel passé en vidéo : l'écran d'attente revient par-dessus l'image figée, avec « Reconnexion… ».
+        if (!$('call-out-hangup').hidden) { $('call-wait-name').textContent = call.nom || ''; setStatus('Reconnexion…'); }
+      },
+      surRetour: () => {
+        if (done) return;
+        emit('reconnected', {});
+        if (!$('call-out-hangup').hidden) { $('call-status').textContent = ''; $('call-wait').hidden = true; capVideo(pc); }
+      },
+      surAbandon: (ms) => {
+        reportCallIncident(relie ? 'audio-coupe' : 'liaison-audio', `perdue ${Math.round(ms / 1000)} s ice=${pc.iceConnectionState}`, ref.id);
+        // En pleine conversation : « Appel terminé », comme avant. Jamais reliés : « L'appel n'a pas pu partir ».
+        finish(relie ? 'ended' : 'failed', 'ended');
+      },
+    });
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -1209,10 +1415,9 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     const tOffre = Math.round(performance.now() - t0);
     if (tOffre > 3000) reportCallIncident('depart-lent', `appel-ecrit+micro=${tEcrit}ms offre=${tOffre}ms`, ref.id);
 
-    // Les candidats du proche peuvent arriver avant sa réponse : on les garde jusque-là
+    // Les candidats du proche peuvent arriver avant sa réponse : la liaison les garde et les redonne après
     // (sinon ils sont refusés et la liaison échoue une fois sur deux).
     let answered = false;
-    const early = [];
     call.stops.push(onSnapshot(ref, async (snap) => {
       const data = snap.data();
       if (!data || done) return;
@@ -1227,7 +1432,9 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
           finish('failed', 'ended');
           return;
         }
-        early.splice(0).forEach((c) => pc.addIceCandidate(c).catch(() => {}));
+        call.liaison.rajouter();
+        call.liaison.reponseRecue();
+        call.nom = data.answer.name || '';
         // La photo du proche si la liste est déjà là (au plus 1,5 s d'attente), sinon son prénom seul.
         const people = await Promise.race([peopleP, new Promise((r) => setTimeout(() => r([]), 1500))]);
         const who = people.find((m) => m.uid === data.answer.uid) || (target && target.uid === data.answer.uid ? target : {});
@@ -1242,11 +1449,9 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     }));
     call.stops.push(onSnapshot(collection(ref, 'calleeCandidates'), (snap) => {
       snap.docChanges().forEach((c) => {
-        if (c.type !== 'added') return;
-        if (pc.remoteDescription) pc.addIceCandidate(c.doc.data()).catch(() => {});
-        else early.push(c.doc.data());
+        if (c.type === 'added') call.liaison.recevoir(c.doc.data());
       });
-    }));
+    }, () => {}));
   })().catch((e) => {
     console.warn('Appel sortant', e);
     reportCallIncident('depart-audio', `${e && e.name}: ${e && e.message}`, call && call.ref ? call.ref.id : null);
