@@ -196,8 +196,12 @@ function show(view) {
   if (view === 'view-home' || view === 'view-sans-abo' || VUES_PARCOURS.includes(view)) redescendreSurAccueil();
   // Rien ne surgit (24/11) : la page qui s'ouvre arrive en fondu très court (pas l'écran de démarrage, ni la même page).
   const change = $(view).hidden && view !== 'loading';
+  // Entre Réglages et « Mon profil » (même haut : titre, « Besoin d'aide ? », les trois choix), le haut ne bouge pas
+  // et ne clignote pas : seul ce qui est sous les trois choix arrive en fondu (Tanguy, 02/12).
+  const memeHaut = change && VUES_REGLAGES.includes(view) && VUES_REGLAGES.some((v) => v !== view && !$(v).hidden);
+  const garde = memeHaut ? defilementAGarder() : 0;
   for (const id of VIEWS) $(id).hidden = id !== view;
-  entrer($(view), change);
+  entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
   $('splash-note').textContent = '';
@@ -214,7 +218,8 @@ function show(view) {
   // « Ce téléphone » (notifications, petits rappels) est dans « Mon profil » : à jour à chaque ouverture.
   if (view === 'view-profile' && session?.family) { renderPhoneCard(); renderRappelsPhotos(); }
   if (view === 'view-notifs') markNotifsRead();
-  window.scrollTo(0, 0);
+  if (memeHaut) fonduSousLesChoix(view);
+  resterEnHaut(view, garde);
   // Retour sur l'accueil : la file repart à neuf (la carte du moment tout de suite, à sa taille).
   majBadges();
 }
@@ -560,17 +565,46 @@ function majReglagesChoix(view = $('view-profile').hidden ? 'view-settings' : 'v
     p.hidden = !montre;
   });
 }
+// Le haut de Réglages (en-tête, titre, les trois choix) ne bouge jamais d'un choix à l'autre (Tanguy, 02/12).
+// La page un peu descendue quand on touche un choix : elle reste exactement où elle est (avant, elle remontait d'un
+// coup et tout le haut sautait sous le doigt). Les trois choix déjà sortis de l'écran : on repart du haut.
+const VUES_REGLAGES = ['view-settings', 'view-profile'];
+function defilementAGarder() {
+  const v = VUES_REGLAGES.map($).find((x) => !x.hidden);
+  const choix = v?.querySelector('.reglages-choix');
+  if (!choix || !window.scrollY) return 0;
+  return choix.getBoundingClientRect().bottom > v.querySelector('.page-head').getBoundingClientRect().bottom + 8 ? window.scrollY : 0;
+}
+function resterEnHaut(view, y = 0) {
+  for (const v of VUES_REGLAGES) $(v).querySelector('.page-pad').style.minHeight = '';
+  if (y > 0) {
+    // Le nouveau contenu est plus court que l'écran : la page garde de quoi rester à la même place.
+    const pad = $(view).querySelector('.page-pad');
+    const bas = parseFloat(getComputedStyle($(view)).paddingBottom) || 0;
+    pad.style.minHeight = `${Math.ceil(y + window.innerHeight - bas - (pad.getBoundingClientRect().top + window.scrollY))}px`;
+  }
+  window.scrollTo(0, y);
+}
+// Ce qui est sous les trois choix arrive en fondu doux ; le haut reste tel quel.
+function fonduSousLesChoix(view) {
+  if (view === 'view-settings') { const p = document.querySelector('[data-reglages-panneau]:not([hidden])'); if (p) entrer(p); return; }
+  const v = $(view);
+  v.classList.remove('entre-dessous');
+  v.offsetWidth;
+  v.classList.add('entre-dessous');
+}
 function ouvrirReglages(choix = 'tablette') {
   if (choix === 'profil') { ouvrirOnglet('profile'); return; }
   // Déjà sur la page Réglages : on change de panneau sur place, sans toucher à l'historique.
   const dejaLa = !$('view-settings').hidden;
+  const garde = defilementAGarder(); // aussi en venant de « Mon profil » : même haut, même place
   if (!dejaLa) {
     if (!surUnOnglet()) goHome();
     openPage('settings', true, true);
   }
   reglagesPanneau = choix === 'famille' ? 'famille' : 'tablette';
   majReglagesChoix('view-settings');
-  if (dejaLa) window.scrollTo(0, 0);
+  if (dejaLa || garde) resterEnHaut('view-settings', garde);
 }
 // Une liste de lignes dont tout est caché disparaît (sinon un cadre vide). Fait ici et pas en CSS avec :has(), que
 // Safari ne recalcule pas toujours quand une ligne réapparaît.
@@ -7767,3 +7801,30 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
     document.fonts?.ready.then(mesurer);
   }
 }
+
+// Rien de brusque (02/12) : une fenêtre du bas dont le contenu grandit ou rétrécit (photos choisies, « Chaque
+// semaine », une erreur) glisse à sa nouvelle hauteur au lieu de faire sauter son haut d'un coup. Rien n'attend la fin
+// du mouvement. Pas à l'ouverture (elle arrive déjà en glissant), ni quand c'est l'écran qui change (clavier).
+if (window.ResizeObserver) document.querySelectorAll('.sheet-body').forEach((el) => {
+  let hauteur = 0; let ecran = window.innerHeight; let anim = null;
+  const glisser = (avant, apres) => {
+    el.classList.add('glisse');
+    anim = el.animate([{ height: `${avant}px` }, { height: `${apres}px` }], { duration: 220, easing: 'ease-out' });
+    const fin = () => {
+      anim = null;
+      el.classList.remove('glisse');
+      // Le contenu a encore changé pendant le mouvement (les photos choisies arrivent en deux temps) : on continue.
+      hauteur = el.offsetHeight;
+      if (hauteur && Math.abs(hauteur - apres) >= 4) glisser(apres, hauteur);
+    };
+    anim.onfinish = fin;
+    anim.oncancel = fin;
+  };
+  new ResizeObserver(() => {
+    if (anim) return;
+    const avant = hauteur; const memeEcran = ecran === window.innerHeight;
+    hauteur = el.offsetHeight; ecran = window.innerHeight;
+    if (!avant || !hauteur || !memeEcran || Math.abs(hauteur - avant) < 4 || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    glisser(avant, hauteur);
+  }).observe(el);
+});
