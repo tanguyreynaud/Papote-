@@ -1,0 +1,65 @@
+// L'appli avec son service worker actif (web/sw.js), comme chez un vrai proche. Partout ailleurs les essais le coupent
+// (banc.js, serviceWorkers: 'block') : la toute première visite, où il s'installe et prend la main en cours de route,
+// et la réouverture sans réseau n'étaient donc jamais jouées (revue du 02/12, après l'essai sur un vrai iPhone).
+
+const test = require('node:test');
+const assert = require('node:assert');
+const banc = require('../banc');
+const g = require('../gestes');
+
+banc.brancher();
+
+// Le service worker est installé, tient la page, et a fini sa copie de l'appli.
+const copiePrete = (t) => t.page.waitForFunction(async () => {
+  if (!navigator.serviceWorker.controller) return false;
+  const cache = await caches.open('papote-app-1');
+  const cles = (await cache.keys()).map((k) => new URL(k.url).pathname);
+  return cles.includes('/') && cles.includes('/js/famille.js') && cles.includes('/css/famille.css') && cles.some((c) => c.endsWith('firebase-firestore.js'));
+}, null, { timeout: 30_000 }).catch(() => assert.fail(`[${t.nom}] le service worker n'a pas gardé de copie de l'appli`))
+  // Il vient de prendre la main (clients.claim) : un instant pour que le navigateur lui confie aussi les ouvertures de page.
+  .then(() => t.page.waitForTimeout(1500));
+
+test('une seule visite, puis plus de réseau : l\'appli se rouvre quand même (rien ne manque dans la copie gardée)', { skip: banc.nonCouvert('webkit', 'service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js') }, async () => {
+  const lea = await banc.telephone('Léa', { serviceWorker: true });
+  await g.ouvrir(lea);
+  await g.attendreVue(lea, 'view-login');
+  await copiePrete(lea);
+  await g.reseau(lea, true);
+  await lea.page.reload();
+  // L'appli elle-même démarre (ses scripts viennent de la copie) : l'écran de connexion arrive sous le message
+  // « Pas de connexion ». S'il manque un seul fichier, rien ne démarre et l'écran de chargement reste.
+  await lea.page.waitForFunction(() => document.getElementById('loading').hidden && !document.getElementById('view-login').hidden, null, { timeout: 20_000 })
+    .catch(async () => assert.fail(`l'appli n'a pas démarré sans réseau (écran : ${await g.vue(lea)})\n${lea.console.slice(-8).join('\n')}`));
+  assert.ok(await lea.page.locator('#hors-ligne').isVisible(), '« Pas de connexion internet » est dit');
+  // Le réseau revient : l'appli repart toute seule.
+  await g.reseau(lea, false);
+  await lea.page.locator('#hors-ligne').waitFor({ state: 'hidden', timeout: 20_000 });
+  await g.attendreVue(lea, 'view-login');
+  banc.tolerer(lea, /Could not reach Cloud Firestore backend|client is offline|ERR_INTERNET_DISCONNECTED|unavailable/i);
+});
+
+test('première connexion avec le service worker actif : « Envoyer une photo » marche du premier coup ; appli rouverte sans réseau : l\'accueil est là', { skip: banc.nonCouvert('webkit', 'service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js') }, async () => {
+  const julie = await banc.telephone('Julie', { serviceWorker: true });
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  assert.strictEqual(await julie.page.evaluate(() => !!navigator.serviceWorker.controller), true, 'le service worker tient la page');
+  // Le bouton de l'accueil, la galerie, l'envoi : comme la première fois sur un vrai téléphone.
+  await julie.page.click('#photo-nudge');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  const galerie = julie.page.waitForEvent('filechooser');
+  await julie.page.click('#pick-gallery');
+  await (await galerie).setFiles(await g.photo({ texte: 'Avec le service worker', nom: 'sw.jpg' }));
+  await g.visible(julie, '#btn-send').waitFor();
+  await julie.page.click('#btn-send');
+  await g.toast(julie, 'Envoyé');
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).filter((p) => p.type === 'photo').length === 2, 'la photo est partie');
+
+  // Appli fermée, rouverte sans réseau : l'accueil s'affiche (copie de l'appli + données gardées), avec le bandeau.
+  await copiePrete(julie);
+  await g.reseau(julie, true);
+  await julie.page.reload();
+  await julie.page.waitForFunction(() => !document.getElementById('view-home').hidden && document.getElementById('loading').hidden, null, { timeout: 30_000 })
+    .catch(async () => assert.fail(`l'accueil ne s'ouvre pas sans réseau (écran : ${await g.vue(julie)})\n${julie.console.slice(-8).join('\n')}`));
+  await g.reseau(julie, false);
+  await julie.page.locator('#hors-ligne').waitFor({ state: 'hidden', timeout: 20_000 });
+  banc.tolerer(julie, /Could not reach Cloud Firestore backend|client is offline|ERR_INTERNET_DISCONNECTED|unavailable|Failed to get document/i);
+});

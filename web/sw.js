@@ -12,6 +12,8 @@ const PRECACHE = [
   'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
   'js/push.js', 'js/video.js', 'js/filmer.js', 'js/autorisations.js', 'js/agenda.js', 'js/abonnement.js', 'js/compte.js', 'js/notifs.js',
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/impaye.js', 'vendor/qrcode.js',
+  // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
+  'js/retour.js', 'js/zip.js',
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',
   ...['app', 'app-check', 'auth', 'firestore', 'functions', 'messaging', 'storage']
     .map((m) => `${FIREBASE}firebase-${m}.js`),

@@ -48,7 +48,7 @@ scénarios) ; utiliser plutôt
 | `clavier-bas` | Clavier ouvert : la zone d'écriture touche le clavier (Messages depuis la barre du bas ou la tuile, légende d'une photo) ; clavier refermé par le retour d'Android, champ toujours actif : la barre du bas revient ; téléphone tourné : pas pris pour un clavier |
 | `agenda` | Rappels (erreurs, modification, pause, confirmation de Mamie), anniversaires |
 | `limites` | Limites du jour (A12) : le 50e message part, le suivant est refusé avec un mot calme à la place de la barre (texte gardé, rien en attente, double appui sur un message rapide), la barre revient après minuit ; rappels : 30 dans l'agenda (dit dès l'ouverture), 10 ajoutés par jour (double appui : un seul), modification toujours possible |
-| `appels` | Vidéo vers la tablette (vraie liaison WebRTC), refus, Mamie appelle un proche ou toute la famille |
+| `appels` | Vidéo vers la tablette (vraie liaison WebRTC), refus, Mamie appelle un proche ou toute la famille ; ce que Mamie voit et entend vraiment (`tablette.mediaVivant` : image qui bouge, pas noire, son qui n'est pas du silence), passage en vidéo reçu en VP8, caméra brute en secours, appli passée derrière puis revenue (caméra et micro rallumés) |
 | `reglages` | Réglages de la tablette, profil, thème, volumes (changer une barre ne fait rien sonner ; double appui sur chaque « Écouter », appels compris : une seule demande, Tanguy 19/11), quitter la famille, deux familles, déconnexion ; nom de la tablette jamais un numéro de téléphone (message sous le champ) ; nuit : coucher de 19 h à 23 h 30, réveil de 5 h à 10 h, une nuit d'avant hors des bornes ramenée et renvoyée à la tablette (Tanguy, 17/11) |
 | `alerte-pas-vue` | Réglages > La tablette, « Alerte si la tablette n'est pas utilisée » (Tanguy, 18/11) : 2 jours par défaut, 1 à 5 jours au choix (mêmes tailles), double appui sur Enregistrer = une écriture, gardé après actualisation, Annuler ne change rien, valeur hors bornes affichée ramenée ; un proche ne voit pas la carte et la base lui refuse l'écriture |
 | `deconnexion` | « Se déconnecter » retire le jeton de l'app Android de ce téléphone ; double appui = une seule déconnexion ; Annuler ne retire rien ; hors ligne, la déconnexion se fait quand même |
@@ -75,10 +75,27 @@ scénarios) ; utiliser plutôt
 | `declaration` | Bulle d'aide, l'assistant passe la main (chantier 3 du chat, 18/11) : demande guidée au lieu de « laissez votre téléphone », réponses et 2 photos gardées après fermeture de la bulle, photos réduites (4000 → 1600 px) et dans l'ordre du choix, réseau coupé puis « Réessayer » en double appui, réponse perdue après l'enregistrement : une seule déclaration et un seul e-mail ; refus sans connexion ou pour une autre famille ; admin Clients > Déclarations : état de la tablette, photo qui s'ouvre, « Marquer traitée » en double clic = un appel (vitrine et fonctions de main, ou `PAPOTE_FONCTIONS`) |
 | `chat-aller` | Boutons de l'assistant (bulle d'aide) : `window.papoteAller(nom)` ouvre le bon écran pour chaque nom du serveur (Réglages et sa carte, Inviter, Profil et Abonnement, Notifications, Photos, Messages, Agenda) depuis l'accueil, une page, un onglet ou la feuille Wi-Fi ; « retour » ramène à l'accueil ; double appui ou deux boutons coup sur coup : une seule entrée d'historique ; nom inconnu ignoré ; `false` pendant que la tablette sonne et avant la connexion ; carte réservée aux responsables : les Réglages quand même ; conversation reprise du site (`#chat=…`, la bulle rappelle chaque seconde) : `false` pendant le démarrage puis l'écran dès l'accueil prêt, fragment effacé sans gêner l'appli ; `false` sur une question ouverte |
 | `installer-navigateurs` | « Installer l'appli » sans fenêtre d'installation du navigateur (Tanguy, 30/11 au 2/12) : 13 navigateurs, chacun avec la première ligne, la 1re étape et le bouton du bas attendus ; Chrome, Firefox, Edge et Opera sur un téléphone Samsung n'ont jamais les étapes de Samsung Internet ; Chrome et Firefox sur iPhone : « Introuvable ? Copier le lien pour Safari » ; navigateurs inconnus et pages ouvertes dans Facebook ou WhatsApp : « passez par Chrome » / « par Safari » |
+| `boite-noire` | Revue du 02/12 : une erreur de l'appli sur le téléphone (bouton dont le code plante, promesse rejetée) part au relevé des incidents (`incidentAppel`, raison « erreur-appli »), 5 au plus par ouverture, rien sans compte |
+| `premiere-visite` | Revue du 02/12 : la seule suite où le service worker (`web/sw.js`) reste actif : une seule visite puis plus de réseau, l'appli se rouvre ; première connexion, « Envoyer une photo » du premier coup ; accueil rouvert sans réseau |
 | `debordement` | Textes longs (nom de la tablette, prénoms, e-mails, réseaux Wi-Fi, communes de la météo) : à la ligne, jamais coupés net ni hors de l'écran ; « Installer l'app » : une ligne de la page de la largeur des tuiles, ne cache rien et rien ne le cache tout en bas, à chaque pas du défilement, debout et couché (320 × 568 à 412 × 915), zoom et grands caractères à 130 %, avec et sans carte en haut, message du bas affiché (V9) |
 
 Chaque test échoue aussi s'il y a une erreur dans la console, une fenêtre grise du navigateur
 (confirm/alert) ou une erreur dans une fonction serveur.
+
+## Ce que ce banc ne voit pas (revue du 02/12)
+
+Un essai vert ici ne dit rien de ce qui suit ; c'est la liste des essais à faire sur de vrais téléphones
+(`/mnt/project-files/tests-trop-gentils-02-12/`) :
+
+- la vraie caméra, le vrai micro et les vrais codecs d'un iPhone ou d'un Android (ici : caméra et micro simulés,
+  autorisés d'avance) ; la fenêtre d'autorisation du téléphone elle-même ;
+- la liaison entre deux réseaux (4G, relais TURN) : ici tout est sur le même ordinateur, sans délai ni perte ;
+- la mise en veille, l'appli en arrière-plan pour de bon, le téléphone qui recharge l'onglet (ici : pistes coupées à
+  la main et événement `visibilitychange`) ;
+- les notifications (coupées : `isSupported()` répond non), App Check (coupé), la connexion Google réelle ;
+- l'appli ajoutée à l'écran d'accueil (ici : seulement imitée pour le lien à coller), Chrome ou Firefox sur iPhone ;
+- le service worker, sauf dans `premiere-visite` (Chromium seulement) ;
+- les vrais e-mails dans une vraie boîte (liens réécrits, largeur, courrier indésirable).
 
 ## Comment ça marche
 

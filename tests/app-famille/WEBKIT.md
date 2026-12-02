@@ -83,6 +83,20 @@ n'a pas de cible de partage web et l'app Android n'existe pas sur iPhone
 Raison : appui long : le WebKit de Playwright n'a pas de vrai doigt (pas de CDP) ; le doigt simulé (pointer/touch)
 n'engendre aucun clic, donc « au plus une page » est vérifié mais pas « la page s'ouvre »
 
+### premiere-visite (2 essais sur 2)
+
+- `une seule visite, puis plus de réseau : l'appli se rouvre quand même (rien ne manque dans la copie gardée)`
+- `première connexion avec le service worker actif : « Envoyer une photo » marche du premier coup ; appli rouverte sans réseau : l'accueil est là`
+
+Raison : service worker : le WebKit de Playwright ne laisse pas le banc servir Firebase aux requêtes du service worker (elles partiraient sur internet) ; la copie hors ligne est donc jouée dans Chromium seulement, et contrôlée sans navigateur par tests/copie-hors-ligne.test.js
+
+### appels (2 essais sur 9)
+
+- `Appel vidéo, appli passée derrière puis revenue (iPhone) : caméra et micro rallumés, Mamie revoit et réentend`
+- `Appel de Mamie passé en vidéo, appli passée derrière puis revenue (iPhone) : micro et caméra rallumés`
+
+Raison : caméra et micro coupés puis rouverts : le WebKit de Playwright (Linux, fausse caméra) plante ou coupe lui-même la capture à ce moment, une fois sur deux ; joué dans Chromium seulement, et à refaire sur un vrai iPhone (essais du vendredi, partie A)
+
 ## Défauts trouvés par WebKit et corrigés dans l'app
 
 - **Double appui sur un bouton qui ouvre une fenêtre** (`web/js/ui.js`) : sur l'écran d'un iPhone 15 dans Safari
