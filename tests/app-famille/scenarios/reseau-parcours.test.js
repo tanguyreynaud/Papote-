@@ -176,3 +176,32 @@ test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour
   assert.strictEqual((await postsDe(fid, 'Rechargée')).length, 0, 'rien n\'est parti tout seul');
   banc.tolerer(paul, RESEAU);
 });
+
+test('iPhone, 4G lente : « Enregistrer » une photo longue à arriver demande un toucher de plus, jamais « a échoué »', async (t) => {
+  if (!banc.WEBKIT) { t.skip('feuille de partage de l\'iPhone : seulement sous WebKit'); return; }
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  // La feuille de partage de l'iPhone, comme Safari : refusée si le toucher date de plus de quelques secondes.
+  await julie.page.evaluate(() => {
+    window.__partages = [];
+    let dernierToucher = 0;
+    addEventListener('click', (e) => { if (e.isTrusted) dernierToucher = Date.now(); }, true);
+    navigator.canShare = () => true;
+    navigator.share = async (d) => {
+      if (Date.now() - dernierToucher > 1000) throw new DOMException('pas de toucher récent', 'NotAllowedError');
+      window.__partages.push(d.files[0].name);
+    };
+  });
+  await choisirPhotos(julie, 1, 'À garder');
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
+  await julie.page.locator('#photos li.shot', { hasText: 'À garder' }).locator('.shot-frame').click();
+  await julie.page.locator('#viewer-save').waitFor({ state: 'visible' });
+  // La photo met 2,5 s à arriver.
+  await julie.context.route(/\/v0\/b\//, async (route) => { await new Promise((ok) => setTimeout(ok, 2500)); return route.fallback(); });
+  await julie.page.click('#viewer-save');
+  assert.match(await g.texteFenetre(julie), /La photo est prête/);
+  await g.repondre(julie, 'Enregistrer');
+  await julie.page.waitForFunction(() => window.__partages.length === 1, null, { timeout: 5000 });
+  assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'aucun message d\'échec');
+});

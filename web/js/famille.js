@@ -1120,7 +1120,15 @@ $('viewer-save').addEventListener('click', async () => {
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
     const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
     if (isIos() && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] });
+      try {
+        await navigator.share({ files: [file] });
+      } catch (err) {
+        // Réseau lent : le fichier a mis plus de quelques secondes à arriver, l'iPhone ne relie plus le partage au
+        // toucher et le refuse (NotAllowedError). Avant : « L'enregistrement a échoué », à chaque essai. Le fichier
+        // est là : un toucher de plus suffit (nuit du 02/12).
+        if (err.name !== 'NotAllowedError') throw err;
+        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer')) await navigator.share({ files: [file] });
+      }
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file);

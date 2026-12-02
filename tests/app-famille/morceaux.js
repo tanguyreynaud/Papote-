@@ -33,7 +33,7 @@ const MORCEAUX = [
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js', 'liens-invitation.test.js',
     'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js', 'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js', 'session-perdue.test.js',
-    'partage.test.js', 'plusieurs-proches.test.js', 'renvoi.test.js', 'retour.test.js', 'sepa.test.js', 'installer-navigateurs.test.js',
+    'partage.test.js', 'plusieurs-proches.test.js', 'boite-noire.test.js', 'renvoi.test.js', 'retour.test.js', 'sepa.test.js', 'installer-navigateurs.test.js',
   ],
 ];
 

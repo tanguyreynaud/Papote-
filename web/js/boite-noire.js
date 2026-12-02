@@ -92,15 +92,30 @@ const nomDe = (el) => {
   const texte = (el.getAttribute?.('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   return `${el.tagName?.toLowerCase() || '?'}${el.id ? `#${el.id}` : ''}${el.classList?.length ? `.${[...el.classList].slice(0, 2).join('.')}` : ''}${texte ? ` « ${texte} »` : ''}`;
 };
+// Ce qui couvre le bouton et que le proche VOIT (photo en grand, appel, fenêtre et son voile, guide, titre resté en
+// haut de la page) est voulu : rien à noter. Ce qui le couvre sans se voir (couche transparente, ou restée là après
+// sa fermeture) est exactement la panne cherchée. On regarde ce qui est posé au-dessus du bouton, jusqu'à leur parent
+// commun.
+function couvertParDuVisible(dessus, bouton) {
+  let opacite = 1;
+  let peint = false;
+  for (let n = dessus; n && !n.contains(bouton); n = n.parentElement) {
+    const st = getComputedStyle(n);
+    opacite *= Number(st.opacity);
+    if (/^(IMG|VIDEO|CANVAS|svg)$/i.test(n.tagName) || st.backgroundImage !== 'none'
+      || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(st.backgroundColor)
+      || [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) peint = true;
+  }
+  return peint && opacite > 0.05;
+}
 document.addEventListener('pointerup', (e) => {
   try {
     if (!e.isTrusted || e.target?.closest?.(BOUTON)) return;
-    // Un champ, un texte, une image, le voile d'une fenêtre (qui se ferme au toucher) : rien à noter.
-    const dessous = document.elementsFromPoint(e.clientX, e.clientY).slice(1, 6)
-      .map((el) => el.closest(BOUTON)).find((b) => b && !b.disabled && !b.contains(e.target));
-    if (!dessous) return;
     const dessus = e.target;
-    if (dessus.closest?.('.dialog-back, .sheet-back, .sheet, .dialog, [role="dialog"], input, textarea, select')) return;
+    if (dessus.closest?.('input, textarea, select')) return;
+    const dessous = document.elementsFromPoint(e.clientX, e.clientY).slice(1, 6)
+      .map((el) => el.closest(BOUTON)).find((b) => b && !b.disabled && !b.contains(dessus));
+    if (!dessous || couvertParDuVisible(dessus, dessous)) return;
     noter('appli-toucher-couvert', `${nomDe(dessous)} est couvert par ${nomDe(dessus)}`);
   } catch (err) { /* rien */ }
 }, true);
