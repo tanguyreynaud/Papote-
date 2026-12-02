@@ -24,6 +24,7 @@ const { logger } = require('firebase-functions/v2');
 const { estActif } = require('./abonnement');
 const { db: base } = require('./base');
 const { envoyer } = require('./push');
+const { responsablesActifs } = require('./responsables');
 const { FieldValue } = require('firebase-admin').firestore;
 const journal = require('./journal-alertes');
 const { veilleSure } = require('./veille');
@@ -164,7 +165,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
           return true;
         });
         if (!pris) continue;
-        const responsables = [...new Set([famille.createdBy, ...(famille.admins || [])].filter(Boolean))];
+        const responsables = await responsablesActifs(db, fam.id, famille, { logger });
         const { titre, texte } = message(type, famille.name || 'Mamie', type === 'silence' && require('./forfait-alerte').coupeeParForfait(tablette, famille.forfaitSim, maintenant));
         let n;
         try {
@@ -276,7 +277,7 @@ exports.alerteMatin = async () => {
     // Épisode = dernier signe de vie connu : déjà prévenu pour celui-ci, on attend qu'elle soit revue.
     const depuis = Math.max(0, ...tablettes.map((t) => derniereVue(t) || 0));
     if (famille.alertePasVue && enMillis(famille.alertePasVue.depuis) === depuis) continue;
-    const responsables = [...new Set([famille.createdBy, ...(famille.admins || [])].filter(Boolean))];
+    const responsables = await responsablesActifs(db, fam.id, famille, { logger });
     const nom = famille.name || 'Mamie';
     try {
       const n = await envoyer(db, fam.id, responsables, { type: 'alerte', ...messagePasVue(nom, jours) }, 6 * 3600);
@@ -426,7 +427,7 @@ exports.alerteNonVus = async () => {
       if (!r.due) continue;
       // Une seule alerte par épisode (même dernier signe de vie).
       if (famille.alerteNonVus && enMillis(famille.alerteNonVus.depuis) === r.depuis) continue;
-      const responsables = [...new Set([famille.createdBy, ...(famille.admins || [])].filter(Boolean))];
+      const responsables = await responsablesActifs(db, fam.id, famille, { logger });
       const n = await envoyer(db, fam.id, responsables, { type: 'alerte', ...messageNonVus(famille.name || 'Mamie', r.nombre) }, 6 * 3600);
       await fam.ref.update({ alerteNonVus: { le: new Date(maintenant), depuis: new Date(r.depuis), nombre: r.nombre } });
       await journal.noter(db, { genre: 'non-vus', fid: fam.id, tablette: tablettes.length === 1 ? tablettes[0].uid : null, telephones: n });

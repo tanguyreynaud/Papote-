@@ -1,0 +1,164 @@
+// Notifications vers les téléphones (push.js) : choix des jetons, jetons abîmés, pannes de Google.
+const test = require('node:test');
+const assert = require('node:assert');
+const push = require('./push');
+const { envoyer } = push;
+push._test.reglerPause(0); // le nouvel essai n'attend pas pendant les essais
+
+// Base imitée : documents de jetons par proche.
+function base(jetons) {
+  const maj = [];
+  return {
+    maj,
+    doc: (chemin) => ({ chemin, update: async (d) => { maj.push({ chemin, champ: Object.keys(d)[0] }); } }),
+    getAll: async (...refs) => refs.map((r) => {
+      const j = jetons[r.chemin.split('/')[3]];
+      return { exists: !!j, get: (champ) => (j ? j[champ] : undefined) };
+    }),
+  };
+}
+// Messagerie imitée : `reponse(jeton, numéroDEnvoi)` rend la réponse de Google pour ce jeton.
+function messagerie(reponse = () => ({ success: true })) {
+  const envois = [];
+  const m = () => ({
+    sendEachForMulticast: async (message) => {
+      envois.push(message);
+      if (message.tokens.length > 500) throw new Error('tokens list must not contain more than 500 items');
+      if (!message.tokens.length) throw new Error('tokens must be a non-empty array');
+      for (const v of Object.values(message.data)) if (typeof v !== 'string') throw new Error('data must only contain string values');
+      const responses = message.tokens.map((t) => reponse(t, envois.length));
+      return { responses };
+    },
+  });
+  m.envois = envois;
+  return m;
+}
+const perime = { success: false, error: { code: 'messaging/registration-token-not-registered' } };
+const indispo = { success: false, error: { code: 'messaging/unavailable' } };
+
+test('push : chaque proche est prévenu par son app Android, sinon par ses navigateurs', async () => {
+  const db = base({ julie: { natifs: ['n-julie'], tokens: ['w-julie'] }, marc: { tokens: ['w-marc1', 'w-marc2'] } });
+  const m = messagerie();
+  const n = await envoyer(db, 'F1', ['julie', 'marc', 'sans-telephone'], { type: 'call', callId: 'c1' }, 60, { messagerie: m });
+  assert.strictEqual(n, 3);
+  assert.deepStrictEqual(m.envois[0].tokens, ['n-julie', 'w-marc1', 'w-marc2']);
+  assert.strictEqual(m.envois[0].android.priority, 'high');
+  assert.strictEqual(m.envois[0].android.ttl, 60_000);
+  assert.strictEqual(m.envois[0].webpush.headers.TTL, '60');
+  assert.strictEqual(m.envois.length, 1);
+});
+
+test('push : personne à prévenir, ou aucun jeton : rien n\'est envoyé, 0 téléphone', async () => {
+  const m = messagerie();
+  assert.strictEqual(await envoyer(base({}), 'F1', [], { type: 'call' }, 60, { messagerie: m }), 0);
+  assert.strictEqual(await envoyer(base({}), 'F1', ['julie'], { type: 'call' }, 60, { messagerie: m }), 0);
+  assert.strictEqual(await envoyer(base({ julie: { tokens: [] } }), 'F1', ['julie'], { type: 'call' }, 60, { messagerie: m }), 0);
+  assert.strictEqual(await envoyer(base({}), 'F1', undefined, { type: 'call' }, 60, { messagerie: m }), 0);
+  assert.strictEqual(m.envois.length, 0);
+});
+
+test('push : app Android désinstallée (jeton périmé) : jeton oublié, on se rabat sur le navigateur', async () => {
+  const db = base({ julie: { natifs: ['vieux'], tokens: ['w-julie'] } });
+  const m = messagerie((t) => (t === 'vieux' ? perime : { success: true }));
+  const n = await envoyer(db, 'F1', ['julie'], { type: 'call' }, 60, { messagerie: m });
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['vieux'], ['w-julie']]);
+  assert.deepStrictEqual(db.maj, [{ chemin: 'families/F1/members/julie/private/push', champ: 'natifs' }]);
+});
+
+test('push : « fin d\'appel » pour l\'app seulement, renvoi de sonnerie pour les navigateurs seulement', async () => {
+  const db = base({ julie: { natifs: ['n-julie'], tokens: ['w-julie'] }, marc: { tokens: ['w-marc'] } });
+  const m = messagerie();
+  assert.strictEqual(await envoyer(db, 'F1', ['julie', 'marc'], { type: 'fin' }, 60, { natifsSeulement: true, messagerie: m }), 1);
+  assert.deepStrictEqual(m.envois[0].tokens, ['n-julie']);
+  const m2 = messagerie();
+  assert.strictEqual(await envoyer(db, 'F1', ['julie', 'marc'], { type: 'call' }, 60, { websSeulement: true, messagerie: m2 }), 1);
+  assert.deepStrictEqual(m2.envois[0].tokens, ['w-marc'], 'Julie sonne déjà par son app');
+});
+
+test('push : jetons abîmés dans la base (vide, nombre, objet, texte seul) : ignorés, les bons partent', async () => {
+  const db = base({
+    julie: { tokens: ['', 12, null, { a: 1 }, 'w-julie', 'x'.repeat(5000)] },
+    marc: { tokens: 'w-marc-seul' },
+    lea: { natifs: [null, ''], tokens: ['w-lea'] },
+    tom: { tokens: { pas: 'une liste' } },
+  });
+  const m = messagerie();
+  const n = await envoyer(db, 'F1', ['julie', 'marc', 'lea', 'tom'], { type: 'alerte' }, 600, { messagerie: m });
+  assert.strictEqual(n, 3);
+  assert.deepStrictEqual(m.envois[0].tokens, ['w-julie', 'w-marc-seul', 'w-lea'], 'Léa n\'a pas vraiment l\'app : son navigateur est prévenu');
+});
+
+test('push : le même jeton rangé deux fois, ou chez deux proches : une seule sonnerie', async () => {
+  const db = base({ julie: { tokens: ['commun', 'commun', 'w-julie'] }, marc: { tokens: ['commun'] } });
+  const m = messagerie();
+  const n = await envoyer(db, 'F1', ['julie', 'marc', 'julie'], { type: 'call' }, 60, { messagerie: m });
+  assert.strictEqual(n, 2);
+  assert.deepStrictEqual(m.envois[0].tokens, ['commun', 'w-julie']);
+});
+
+test('push : un identifiant de proche abîmé n\'empêche pas de prévenir les autres', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  const m = messagerie();
+  const n = await envoyer(db, 'F1', [null, '', 'a/b', 42, 'julie'], { type: 'alerte' }, 600, { messagerie: m });
+  assert.strictEqual(n, 1);
+});
+
+test('push : les données partent toujours en texte (un nombre ferait refuser tout le message)', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  const m = messagerie();
+  const n = await envoyer(db, 'F1', ['julie'], { type: 'alerte', jours: 3, vrai: true, vide: null, absent: undefined, texte: 'ok' }, 600, { messagerie: m });
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(m.envois[0].data, { type: 'alerte', jours: '3', vrai: 'true', texte: 'ok' });
+});
+
+test('push : plus de 500 jetons : envoyés par paquets de 500', async () => {
+  const jetons = {};
+  const uids = [];
+  for (let i = 0; i < 101; i += 1) { uids.push(`u${i}`); jetons[`u${i}`] = { tokens: Array.from({ length: 10 }, (_, k) => `j${i}-${k}`) }; }
+  const m = messagerie();
+  const n = await envoyer(base(jetons), 'F1', uids, { type: 'call' }, 60, { messagerie: m });
+  assert.strictEqual(n, 1010);
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens.length), [500, 500, 10]);
+});
+
+test('push : Google ne répond pas au premier essai : le deuxième passe, le téléphone sonne', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  let essais = 0;
+  const hoquet = () => ({ sendEachForMulticast: async (msg) => { essais += 1; if (essais === 1) throw new Error('socket hang up'); return { responses: msg.tokens.map(() => ({ success: true })) }; } });
+  assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'call' }, 60, { messagerie: hoquet }), 1);
+  assert.strictEqual(essais, 2);
+});
+
+test('push : Google en panne aux deux essais : l\'erreur remonte, aucun jeton oublié', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  let essais = 0;
+  const panne = () => ({ sendEachForMulticast: async () => { essais += 1; throw new Error('getaddrinfo ENOTFOUND fcm.googleapis.com'); } });
+  await assert.rejects(envoyer(db, 'F1', ['julie'], { type: 'call' }, 60, { messagerie: panne }), /ENOTFOUND/);
+  assert.strictEqual(essais, 2, 'un seul nouvel essai');
+  assert.deepStrictEqual(db.maj, []);
+});
+
+test('push : erreur passagère sur un seul jeton : lui seul est réessayé, une fois', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] }, marc: { tokens: ['w-marc'] } });
+  const m = messagerie((t, envoi) => (t === 'w-marc' && envoi === 1 ? indispo : { success: true }));
+  const n = await envoyer(db, 'F1', ['julie', 'marc'], { type: 'call' }, 60, { messagerie: m });
+  assert.strictEqual(n, 2);
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['w-julie', 'w-marc'], ['w-marc']], 'Julie ne sonne pas deux fois');
+  assert.deepStrictEqual(db.maj, []);
+});
+
+test('push : erreur passagère qui dure : le jeton est gardé pour la prochaine fois', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  const m = messagerie(() => indispo);
+  assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'call' }, 60, { messagerie: m }), 0);
+  assert.strictEqual(m.envois.length, 2);
+  assert.deepStrictEqual(db.maj, []);
+});
+
+test('push : app Android en erreur passagère (pas périmée) : le navigateur de secours est quand même prévenu', async () => {
+  const db = base({ julie: { natifs: ['n-julie'], tokens: ['w-julie'] } });
+  const m = messagerie((t) => (t === 'n-julie' ? indispo : { success: true }));
+  assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'call' }, 60, { messagerie: m }), 1);
+  assert.deepStrictEqual(db.maj, [], 'le jeton de l\'app est gardé');
+});

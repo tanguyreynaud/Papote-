@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { reveiller, aChange, changements, doitPinger } = require('./reveil');
+require('./push')._test.reglerPause(0); // le nouvel essai n'attend pas pendant les essais
 
 // Base imitée : membres d'une famille et leurs jetons privés.
 function base(membres, jetons) {
@@ -61,7 +62,7 @@ test('réveil : réseau coupé entre le serveur et Google (erreur passagère) : 
   const envois = [];
   const n = await reveiller(db, 'F1', { type: 'famille' }, 600, messagerie([{ success: false, error: { code: 'messaging/unavailable' } }], envois));
   assert.strictEqual(n, 0, 'aucune tablette atteinte');
-  assert.strictEqual(envois.length, 1);
+  assert.strictEqual(envois.length, 2, 'un nouvel essai, un seul');
   assert.deepStrictEqual(db.maj, [], 'le jeton reste : il resservira au prochain réveil');
   const n2 = await reveiller(db, 'F1', { type: 'famille' }, 600, messagerie([{ success: false, error: { code: 'messaging/internal-error' } }], envois));
   assert.strictEqual(n2, 0);
@@ -70,9 +71,28 @@ test('réveil : réseau coupé entre le serveur et Google (erreur passagère) : 
 
 test('réveil : service de notifications injoignable : l\'erreur remonte (la fonction échoue, rien n\'est effacé)', async () => {
   const db = base([{ id: 't1', role: 'tablette' }], { t1: { tablette: ['bon'] } });
-  const panne = () => ({ sendEachForMulticast: async () => { throw new Error('getaddrinfo ENOTFOUND fcm.googleapis.com'); } });
+  let essais = 0;
+  const panne = () => ({ sendEachForMulticast: async () => { essais += 1; throw new Error('getaddrinfo ENOTFOUND fcm.googleapis.com'); } });
   await assert.rejects(reveiller(db, 'F1', { type: 'famille' }, 600, panne), /ENOTFOUND/);
+  assert.strictEqual(essais, 2, 'un nouvel essai avant d\'abandonner');
   assert.deepStrictEqual(db.maj, []);
+});
+
+test('réveil : hoquet du réseau au premier essai : le deuxième réveille la tablette', async () => {
+  const db = base([{ id: 't1', role: 'tablette' }], { t1: { tablette: ['bon'] } });
+  let essais = 0;
+  const hoquet = () => ({ sendEachForMulticast: async () => { essais += 1; if (essais === 1) throw new Error('socket hang up'); return { responses: [{ success: true }] }; } });
+  assert.strictEqual(await reveiller(db, 'F1', { type: 'appel', id: 'c1' }, 60, hoquet), 1);
+});
+
+test('réveil : jeton rangé en texte seul, en double ou abîmé : la tablette est réveillée une fois, rien ne casse', async () => {
+  const db = base([{ id: 't1', role: 'tablette' }, { id: 't2', role: 'tablette' }, { id: 't3', role: 'tablette' }],
+    { t1: { tablette: 'jeton-seul' }, t2: { tablette: ['double', 'double', '', 7, null] }, t3: { tablette: { a: 1 } } });
+  const envois = [];
+  const n = await reveiller(db, 'F1', { type: 'famille', n: 3 }, 600, messagerie([{ success: true }, { success: true }], envois));
+  assert.strictEqual(n, 2);
+  assert.deepStrictEqual(envois[0].tokens, ['jeton-seul', 'double']);
+  assert.deepStrictEqual(envois[0].data, { type: 'famille', n: '3' }, 'les données partent en texte');
 });
 
 test('fiche de la famille : un compte tenu par le serveur ne réveille pas la tablette', () => {
@@ -90,5 +110,7 @@ test('auto-contrôle : ping seulement quand pingDemande change et qu\'un jeton e
   assert.strictEqual(doitPinger({ tablette: ['j'], pingDemande: t(1) }, { tablette: ['j'], pingDemande: t(1) }), false, 'rien de neuf');
   assert.strictEqual(doitPinger({ tablette: ['j'] }, { tablette: ['j', 'k'] }), false, 'jeton ajouté sans demande');
   assert.strictEqual(doitPinger(null, { tablette: [], pingDemande: t(1) }), false, 'pas de jeton');
+  assert.strictEqual(doitPinger(null, { tablette: 'j', pingDemande: t(1) }), true, 'jeton en texte seul');
+  assert.strictEqual(doitPinger(null, { tablette: [3], pingDemande: t(1) }), false, 'jeton abîmé');
   assert.strictEqual(doitPinger({ tablette: ['j'], pingDemande: t(1) }, null), false, 'document effacé');
 });

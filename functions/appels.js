@@ -136,7 +136,15 @@ exports.appelsSonnerie = onDocumentCreated({ document: DOC, region: REGION_FIRES
   // A47 : marqueur clair d'un SOS (1er et 2e essai), lu par l'appli Android pour sonner en urgence. Jamais sur un
   // appel ordinaire. Seule une tablette de la famille peut le déclencher (destinataires, règles Firestore).
   if (essaiSos(appel)) data.urgence = URGENCE_SOS;
-  const n = await envoyer(db, fid, uids, data, 45);
+  // Service de notifications en panne (push.js a déjà réessayé une fois) : avant, la fonction s'arrêtait là, sans
+  // e-mail de secours ni nouvelle sonnerie. Maintenant c'est compté comme « aucun téléphone n'a sonné » (e-mail aux
+  // proches), et les reprises ci-dessous retentent sur TOUS les téléphones tant qu'aucune sonnerie n'est partie.
+  let panne = false;
+  const n = await envoyer(db, fid, uids, data, 45).catch((e) => {
+    panne = true;
+    logger.error(`Appel ${cid} : notifications en panne, sonnerie non partie`, e && e.message);
+    return 0;
+  });
   logger.info(`Appel ${cid} : ${n} téléphone(s) prévenu(s)`);
   if (essaiSos(appel) === 1) await journal.noter(db, { genre: 'sos', fid, tablette: appel.callerUid, telephones: n });
   if (n === 0 && essaiSos(appel) !== 2) await journal.noter(db, { genre: 'sans-telephone', fid, tablette: appel.callerUid, telephones: 0 });
@@ -147,7 +155,17 @@ exports.appelsSonnerie = onDocumentCreated({ document: DOC, region: REGION_FIRES
     await attendre(INTERVALLE_MS);
     const cur = await event.data.ref.get();
     if (!cur.exists || cur.get('state') !== 'ringing') return;
-    await envoyer(db, fid, uids, data, 20, { websSeulement: true });
+    try {
+      const m = await envoyer(db, fid, uids, data, 20, panne ? {} : { websSeulement: true });
+      if (panne && m > 0) {
+        panne = false;
+        logger.info(`Appel ${cid} : sonnerie partie à la reprise ${i + 1}, ${m} téléphone(s)`);
+        await envoyerConnexions(db, fid, cid, uids);
+      }
+    } catch (e) {
+      // Une reprise ratée n'empêche pas les suivantes.
+      logger.warn(`Appel ${cid} : reprise ${i + 1} de la sonnerie non partie`, e && e.message);
+    }
   }
 });
 
@@ -196,7 +214,9 @@ exports.appelsManques = onDocumentUpdated({ document: DOC, region: REGION_FIREST
       // fid + quand (heure de l'appui sur SOS, en ms) : toucher la notification ouvre l'app famille sur la bonne famille,
       // avec la fenêtre « <Prénom> a appuyé sur SOS » et « Rappeler » (Tanguy, 20/11 : avant, on arrivait juste sur l'accueil).
       const quand = await heureAppuiSos(db, fid, apres);
-      const n = await envoyer(db, fid, uids, { type: 'alerte', urgence: URGENCE_SOS, fid, quand: String(quand), titre: `${nom} a appuyé sur SOS`, texte: "Personne n'a pu répondre. Rappelez dès que possible." }, 24 * 3600);
+      // Notifications en panne : l'alerte part quand même par e-mail (n = 0), au lieu de se perdre avec l'erreur.
+      const n = await envoyer(db, fid, uids, { type: 'alerte', urgence: URGENCE_SOS, fid, quand: String(quand), titre: `${nom} a appuyé sur SOS`, texte: "Personne n'a pu répondre. Rappelez dès que possible." }, 24 * 3600)
+        .catch((e) => { logger.error(`SOS ${cid} : notifications en panne, alerte par e-mail`, e && e.message); return 0; });
       logger.warn(`SOS ${cid} : personne n'a répondu, famille alertée`);
       await journal.noter(db, { genre: 'sos-sans-reponse', fid, tablette: apres.callerUid, telephones: n });
       if (n === 0) await prevenirSansTelephone(db, fid, uids, { nom, sos: true });

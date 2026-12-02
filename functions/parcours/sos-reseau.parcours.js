@@ -177,3 +177,87 @@ test('abonnement fini : la tablette qui se tait (box coupée, rendue) ne déclen
   await s.tache('alerteMatin');
   assert.deepStrictEqual(alertes(), [], 'ni « ne répond plus », ni « pas vue »');
 });
+
+// ---------- Passe du 02/12 : notifications en panne pendant un appel ou un SOS, responsables partis ----------
+
+const mailsA = (email) => s.boite.filter((m) => m.a === email).map((m) => m.sujet);
+
+test('SOS alors que le service de notifications est en panne : e-mail de secours, puis la sonnerie repart sur tous les téléphones', async () => {
+  const { t, julie, paul, marc } = await famille();
+  s.reglages.pushEnPanne = 1;
+  const cid = await a.appelerDepuisLaTablette(t, { sos: 1 });
+  await s.calme();
+  // Papote le voit dans les journaux (logger.error) : attendu ici, une seule fois.
+  assert.ok(s.erreurs.length === 1 && /notifications en panne/.test(s.erreurs[0]), JSON.stringify(s.erreurs));
+  s.erreurs.length = 0;
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(marc.email), [], 'Marc, pas encore accepté, ne reçoit rien');
+  // Le service est revenu : la reprise fait sonner les proches (app Android comprise, pas seulement les navigateurs).
+  const sonneries = s.notifications.filter((n) => n.type === 'appel' && n.cid === cid);
+  assert.ok(sonneries.length >= 1, 'la sonnerie est repartie');
+  assert.deepStrictEqual([...sonneries[0].uids].sort(), [julie.uid, paul.uid].sort());
+  assert.ok(s.notifications.some((n) => n.type === 'connexion' && n.cid === cid), 'l\'app Android reçoit de quoi décrocher');
+  assert.ok((await journal()).includes('sans-telephone'));
+});
+
+test('SOS sans réponse et notifications en panne au moment de l\'alerte : « personne n\'a répondu » part par e-mail', async () => {
+  const { fid, t, julie, paul } = await famille();
+  const c1 = await a.appelerDepuisLaTablette(t, { sos: 1 });
+  await s.db.doc(`families/${fid}/calls/${c1}`).update({ state: 'missed' });
+  await s.calme();
+  const c2 = await a.appelerDepuisLaTablette(t, { sos: 2 });
+  await s.calme();
+  assert.deepStrictEqual(s.boite, [], 'les téléphones ont sonné : aucun e-mail jusque-là');
+  s.reglages.pushEnPanne = 1;
+  await s.db.doc(`families/${fid}/calls/${c2}`).update({ state: 'missed' });
+  await s.calme();
+  assert.ok(s.erreurs.length === 1 && /notifications en panne, alerte par e-mail/.test(s.erreurs[0]), JSON.stringify(s.erreurs));
+  s.erreurs.length = 0;
+  assert.deepStrictEqual(alertesSos(), [], 'la notification n\'est pas partie');
+  assert.deepStrictEqual(mailsA(julie.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.deepStrictEqual(mailsA(paul.email), ['SOS de Mamie Emma : aucun téléphone n\'a sonné']);
+  assert.ok((await journal()).includes('sos-sans-reponse'), 'noté dans le journal des alertes');
+});
+
+test('un responsable qui a quitté la famille ne reçoit plus les alertes, et sort de la liste des responsables', async () => {
+  const { fid, t, julie, paul } = await famille();
+  await s.db.doc(`families/${fid}`).update({ admins: [paul.uid] });
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 15 * 60e3) } });
+  await s.tache('alertesTablettes');
+  assert.deepStrictEqual([...alertes()[0].uids].sort(), [julie.uid, paul.uid].sort(), 'tant qu\'il est là, Paul est prévenu');
+
+  // Paul quitte la famille lui-même (il n'a pas le droit de se retirer de la liste des responsables).
+  await s.db.doc(`families/${fid}/members/${paul.uid}`).delete();
+  await s.calme();
+  assert.deepStrictEqual((await s.lire(`families/${fid}`)).admins, [], 'le serveur le retire de la liste');
+  // Même si la liste n'avait pas été nettoyée (famille d'avant ce correctif) : il n'est plus prévenu.
+  await s.db.doc(`families/${fid}`).update({ admins: [paul.uid, 'compte-inconnu'] });
+  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: true, level: 81, unpluggedAt: null } });
+  await s.tache('alertesTablettes');
+  s.avancer(1);
+  s.notifications.length = 0;
+  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 15 * 60e3) } });
+  await s.tache('alertesTablettes');
+  assert.strictEqual(alertes().length, 1);
+  assert.deepStrictEqual(alertes()[0].uids, [julie.uid], 'seule Julie, encore dans la famille');
+});
+
+test('quelqu\'un demande à rejoindre la famille : un ancien responsable parti n\'en est pas informé', async () => {
+  const { fid, julie, paul } = await famille();
+  await s.db.doc(`families/${fid}`).update({ admins: [paul.uid] });
+  await s.db.doc(`families/${fid}/members/${paul.uid}`).delete();
+  await s.calme();
+  await s.db.doc(`families/${fid}`).update({ admins: [paul.uid] }); // liste restée telle quelle (famille d'avant)
+  s.notifications.length = 0;
+  s.boite.length = 0;
+  const lea = await s.compte('Léa', 'lea@exemple.fr');
+  await a.rejoindre(lea, fid, { attente: true });
+  await s.calme();
+  const demandes = s.notifications.filter((n) => /veut rejoindre/.test(n.titre || ''));
+  assert.ok(demandes.length >= 1, 'les responsables sont prévenus');
+  demandes.forEach((n) => assert.deepStrictEqual(n.uids, [julie.uid]));
+  assert.deepStrictEqual(mailsA(paul.email), [], 'aucun e-mail à Paul, qui est parti');
+  assert.ok(mailsA(julie.email).length >= 1, 'Julie reçoit la demande par e-mail');
+});

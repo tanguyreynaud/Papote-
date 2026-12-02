@@ -22,6 +22,7 @@ const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
 
 const { BASE_FIRESTORE, REGION_FIRESTORE, db: base } = require('./base');
+const { multidiffusion, jetonsDuChamp, enTexte, perime } = require('./push');
 
 const TOPIC = 'tablettes';
 const OPTIONS = { region: REGION_FIRESTORE, database: BASE_FIRESTORE, maxInstances: 5 };
@@ -32,7 +33,8 @@ async function jetonsTablettes(db, fid) {
   if (membres.empty) return [];
   const refs = membres.docs.map((m) => db.doc(`families/${fid}/members/${m.id}/private/push`));
   const docs = await db.getAll(...refs);
-  return docs.flatMap((d, i) => (d.exists ? (d.get('tablette') || []) : []).map((t) => ({ t, ref: refs[i] })));
+  // jetonsDuChamp : une liste ou un seul texte (les règles acceptent les deux), jamais autre chose ; sans doublon.
+  return docs.flatMap((d, i) => (d.exists ? jetonsDuChamp(d.get('tablette')) : []).map((t) => ({ t, ref: refs[i] })));
 }
 
 // Envoie `data` aux tablettes de la famille ; oublie les jetons périmés. Renvoie le nombre atteint.
@@ -40,20 +42,15 @@ async function jetonsTablettes(db, fid) {
 async function reveiller(db, fid, data, ttlSecondes = 60, messagerie = () => admin.messaging()) {
   const jetons = await jetonsTablettes(db, fid);
   if (!jetons.length) return 0;
-  const res = await messagerie().sendEachForMulticast({
+  // Au plus quelques tablettes par famille : un seul paquet. Un nouvel essai si Google ne répond pas (push.js).
+  const reponses = await multidiffusion(messagerie, {
     tokens: jetons.map((j) => j.t),
-    data,
-    android: { priority: 'high', ttl: ttlSecondes * 1000, collapseKey: data.type },
+    data: enTexte(data),
+    android: { priority: 'high', ttl: ttlSecondes * 1000, collapseKey: String(data.type) },
   });
-  const perimes = [];
-  res.responses.forEach((r, i) => {
-    const code = r.error && r.error.code;
-    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
-      perimes.push(jetons[i]);
-    }
-  });
+  const perimes = jetons.filter((j, i) => perime((reponses[i] || {}).error));
   await Promise.all(perimes.map((j) => j.ref.update({ tablette: FieldValue.arrayRemove(j.t) }).catch(() => {})));
-  return res.responses.filter((r) => r.success).length;
+  return reponses.filter((r) => r && r.success).length;
 }
 
 // Un proche appelle la tablette (pas la tablette qui appelle : ces appels-là font sonner les téléphones).
@@ -164,7 +161,7 @@ exports.reveilPing = onDocumentWritten({ ...OPTIONS, document: 'families/{fid}/m
   if (!doitPinger(avant, apres)) return;
   try {
     const res = await admin.messaging().sendEachForMulticast({
-      tokens: apres.tablette,
+      tokens: jetonsDuChamp(apres.tablette),
       data: { type: 'ping' },
       android: { priority: 'high', ttl: 120_000, collapseKey: 'ping' },
     });
@@ -176,7 +173,7 @@ exports.reveilPing = onDocumentWritten({ ...OPTIONS, document: 'families/{fid}/m
 
 // pingDemande vient d'être écrit ou a changé, et il y a au moins un jeton de tablette.
 function doitPinger(avant, apres) {
-  if (!apres || !Array.isArray(apres.tablette) || !apres.tablette.length || apres.pingDemande == null) return false;
+  if (!apres || !jetonsDuChamp(apres.tablette).length || apres.pingDemande == null) return false;
   const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v);
   return !avant || ms(avant.pingDemande) !== ms(apres.pingDemande);
 }

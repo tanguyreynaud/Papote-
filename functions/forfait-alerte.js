@@ -136,7 +136,7 @@ async function alerteForfait(envoyerMail, { emailPapote, auth, estActif }) {
         if (d.admin) await pourPapote({ seuil: d.admin });
         if (d.coupee) await pourPapote({ coupee: true });
         if (d.famille) {
-          const responsables = [...new Set([f.createdBy, ...(f.admins || [])].filter(Boolean))];
+          const responsables = await require('./responsables').responsablesActifs(db, fam.id, f, { logger });
           const comptes = await Promise.all(responsables.map((uid) => auth.getUser(uid).catch(() => null)));
           const adresses = [...new Set(comptes.filter((c) => c && c.email).map((c) => c.email.toLowerCase()))];
           const contenu = mail.forfaitPresqueEpuise({ nom, type: etat.type, fin: jourEnMs(etat.fin) });

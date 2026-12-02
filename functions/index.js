@@ -65,6 +65,7 @@ const stock = require('./stock');
 const couverture = require('./couverture');
 const simHorsService = require('./sim-hors-service');
 const push = require('./push');
+const { responsablesActifs } = require('./responsables');
 
 // Bucket Europe après la migration (BUCKET_STORAGE dans .env), sinon celui du projet.
 admin.initializeApp(base.BUCKET_STORAGE ? { storageBucket: base.BUCKET_STORAGE } : undefined);
@@ -591,7 +592,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const [fam, commande] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`commandes/${commandeId}`).get()]);
     if (!fam.exists) return;
     const nom = fam.get('name') || 'Mamie';
-    const responsables = [...new Set([fam.get('createdBy'), ...(fam.get('admins') || [])].filter(Boolean))];
+    const responsables = await responsablesActifs(db, fid, fam.data(), { logger });
     const pauseLe = graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3;
     const notification = avis === 'impaye'
       ? { titre: 'Le paiement de Papote a échoué', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(pauseLe)}. Touchez pour régler.` }
@@ -2575,7 +2576,7 @@ async function prevenirDemande(fid, uid, membre) {
   }
   const fam = await db.doc(`families/${fid}`).get();
   if (!fam.exists) return;
-  const responsables = [...new Set([fam.get('createdBy'), ...(fam.get('admins') || [])])].filter((r) => r && r !== uid);
+  const responsables = await responsablesActifs(db, fid, fam.data(), { sauf: uid, logger });
   if (!responsables.length) return;
   const prenom = membre.name || 'Quelqu\'un';
   const titre = `${prenom} veut rejoindre la famille`;
@@ -2629,7 +2630,7 @@ exports.membreAccepte = onDocumentUpdated(
 
 // Un proche invité par e-mail est entré directement : les responsables reçoivent une notification.
 async function prevenirArrivee(fid, uid, membre, fam) {
-  const responsables = [...new Set([fam.get('createdBy'), ...(fam.get('admins') || [])])].filter((r) => r && r !== uid);
+  const responsables = await responsablesActifs(db, fid, fam.data(), { sauf: uid, logger });
   if (!responsables.length) return;
   const titre = `${membre.name || 'Un proche'} a rejoint la famille`;
   const texte = 'Invitation acceptée : rien à faire de votre côté.';
@@ -3135,8 +3136,12 @@ exports.compterProches = onDocumentWritten(
     const famille = db.doc(`families/${event.params.fid}`);
     const membres = await famille.collection('members').where('role', '==', 'famille').get();
     const nbProches = membres.docs.filter((d) => d.get('status') !== 'pending').length;
+    // Un proche est parti (fiche supprimée, par lui-même ou par un responsable) : il sort aussi de la liste des
+    // responsables. Lui-même n'a pas le droit de l'écrire en partant : il y restait, et gardait les alertes et les
+    // e-mails de la famille (responsables.js filtre aussi à l'envoi). Absent de la liste : rien ne change.
+    const parti = avant && avant.role === 'famille' && !apres ? { admins: FieldValue.arrayRemove(event.params.uid) } : {};
     try {
-      await famille.update({ nbProches });
+      await famille.update({ nbProches, ...parti });
     } catch (e) {
       // Famille supprimée : rien à compter.
       if (e.code !== 5) throw e;
