@@ -3015,7 +3015,7 @@
     var attendreGsm = attempt === 1 ? (phonePeople().length > 0 && simPresente()) : !!(sosEtat && sosEtat.attendreGsm);
     sosNoter({ phase: 'internet', essai: attempt, attendreGsm: attendreGsm });
     if (!callApiReady()) {
-      if (attendreGsm) { sosAttendreGsm(); return; }
+      if (attendreGsm) { sosEcranSansReseau(); sosAttendreGsm(); return; }
       if (sosRelancer(attempt)) return;
       sosFini();
       renderCall('failed', 'L’appel n’est pas encore disponible', 'Réessayez dans un moment.');
@@ -3046,6 +3046,7 @@
       outCall = null;
       if (gsmReady()) { startSosTelephone(); return; }
       if (attempt === 1) { startSos(2); return; }
+      sosEcranSansReseau();
       sosAttendreGsm();
     }
     if (attendreGsm) {
@@ -3099,6 +3100,14 @@
       sosFini();
       finish('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
     }
+  }
+
+  // Ni internet ni réseau téléphonique (nuit du 02/12) : l'écran restait figé sur « L'appel part dans 1 seconde »
+  // ou « On réessaie… » jusqu'au garde-fou des 3 minutes. Il dit ce qui se passe, 20 s, puis l'accueil ; le SOS
+  // continue d'attendre le réseau derrière (sosAttendreGsm).
+  function sosEcranSansReseau() {
+    renderCall('ended', 'Pas de réseau pour le moment', 'La tablette réessaie toute seule. ' + SOS_SI_GRAVE);
+    setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, SOS_FIN_SEULE_MS);
   }
 
   // Pas de réseau téléphonique, internet n'a rien donné : dès que le réseau téléphonique revient

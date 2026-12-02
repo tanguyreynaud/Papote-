@@ -99,9 +99,16 @@ for (const [nom, cas] of Object.entries(RESEAUX)) {
         assert.deepStrictEqual((await noms(b, 'phoneCall')).map((a) => a[0]), ['0700000000']);
       } else {
         // Rien ne passe : le SOS attend le réseau téléphonique (10 min au plus), il n'est pas perdu.
+        await b.avancer(2000);
+        const ecran = (await b.texte('.call-out')).replace(/\s+/g, ' ');
+        assert.match(ecran, /Pas de réseau pour le moment/, 'l\'écran dit ce qui se passe');
+        assert.match(ecran, /Si c’est grave, appelez le 15\./);
+        assert.doesNotMatch(ecran, /L’appel part dans|On réessaie/, 'pas d\'écran figé');
         await b.avancer(20000);
+        assert.ok(!(await b.visible('.call-out')), 'retour à l\'accueil après 20 s');
         assert.deepStrictEqual(sms, []);
         assert.strictEqual((await sosGarde(b)).phase, 'attente-gsm', 'le SOS attend le réseau téléphonique');
+        assert.deepStrictEqual(await b.appels('gardeFou'), [], 'pas besoin du garde-fou des 3 minutes');
         await b.etat({ telephone: true });
         await b.avancer(4000);
         assert.strictEqual((await noms(b, 'sendSms')).length, 1, 'SMS parti dès que le réseau revient');
@@ -209,6 +216,28 @@ test('nuit sans aucun réseau : la veille tient, un toucher rallume, rien ne s\'
     assert.ok(!(await dort()), 'rallumé par le toucher');
     await b.avancer(125000);
     assert.ok(await dort(), 'rendormi 2 minutes après');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Démarrage sans internet : la page des appels (appels.js) n'a pas pu se charger, et pas de réseau téléphonique.
+test('SOS sans rien du tout, page des appels pas chargée : pas d\'écran figé sur le décompte, le SOS attend le réseau', async () => {
+  const b = await tablette(RESEAUX['plus rien du tout (ni internet ni réseau téléphonique)']);
+  try {
+    await b.page.evaluate(() => { delete window.papoteCallFamily; });
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    const ecran = (await b.texte('.call-out')).replace(/\s+/g, ' ');
+    assert.match(ecran, /Pas de réseau pour le moment/);
+    assert.doesNotMatch(ecran, /L’appel part dans/, 'le décompte ne reste pas figé à « 1 seconde »');
+    assert.strictEqual((await sosGarde(b)).phase, 'attente-gsm');
+    // Le réseau téléphonique revient pendant que l'écran est encore là : le SOS part, l'écran passe au SOS.
+    await b.etat({ telephone: true });
+    await b.avancer(3500);
+    assert.strictEqual((await noms(b, 'sendSms')).length, 1);
+    assert.deepStrictEqual((await noms(b, 'phoneCall')).map((a) => a[0]), ['0700000000']);
+    await b.avancer(21000);
+    assert.match((await b.texte('.call-out')).replace(/\s+/g, ' '), /SOS/, 'l\'écran du SOS n\'est pas fermé par la fin de l\'écran d\'attente');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
