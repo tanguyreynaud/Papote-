@@ -22,6 +22,16 @@ final class AppCheck {
     private static final String URL_JETON = "https://europe-west1-papote-famille.cloudfunctions.net/jetonAppCheck";
     static final long MARGE_MS = 5 * 60_000;      // nouveau jeton 5 min avant la fin
     static final long ATTENTE_ECHEC_MS = 10 * 60_000;
+    /** Pas de réseau (box qui redémarre, tablette qui s'allume) : nouvel essai dès la minute suivante. */
+    static final long ATTENTE_RESEAU_MS = 60_000;
+
+    /**
+     * Attente avant de redemander un jeton. Le serveur a répondu non : 10 min. Il n'a pas répondu du tout (pas
+     * encore d'internet) : 1 min, sinon la tablette restait 10 min sans jeton après chaque coupure (nuit du 02/12).
+     */
+    static long attenteApresEchec(boolean sansReponse) {
+        return sansReponse ? ATTENTE_RESEAU_MS : ATTENTE_ECHEC_MS;
+    }
 
     /** Un jeton tout juste reçu n'est pas redemandé au serveur avant ce délai, même si la page insiste. */
     static final long FORCE_ECART_MS = 5 * 60_000;
@@ -190,7 +200,7 @@ final class AppCheck {
                     h.disconnect();
                 }
             } catch (Exception e) {
-                prochainEssai = now + ATTENTE_ECHEC_MS;
+                prochainEssai = now + attenteApresEchec(e instanceof java.io.IOException);
                 Log.w(TAG, "Jeton App Check", e);
             }
         }

@@ -154,4 +154,12 @@ public class NuitDu0212Test {
         assertFalse(Sync.ecranInstallationGarde("ok", false));
         assertFalse(Sync.ecranInstallationGarde("offline", false));
     }
+
+    // ----- Jeton App Check : après une coupure, nouvel essai dans la minute -----
+
+    @Test
+    public void jetonAppCheckRedemandeViteApresUneCoupure() {
+        assertEquals(60_000L, AppCheck.attenteApresEchec(true));
+        assertEquals("le serveur a dit non : on n'insiste pas", 10 * 60_000L, AppCheck.attenteApresEchec(false));
+    }
 }
