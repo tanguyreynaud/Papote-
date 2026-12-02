@@ -70,6 +70,17 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   const avant = await hautDansLaPage(julie, `${CARTE} button[type=submit]`);
 
   // Double appui sur ↑ de Paul : il monte d'une place seulement (le 2e appui ne fait pas monter Léa, arrivée dessous).
+  // D'abord, la carte a fini de s'ouvrir (elle glisse en douceur) : sur une machine lente, la flèche bougeait encore
+  // sous le doigt et les deux appuis tombaient sur celle de Léa (CI du 2/12).
+  const fl = julie.page.locator(fleche(julie, 'Paul', 'monter'));
+  let pos = '';
+  for (let i = 0; i < 40; i += 1) {
+    const b = await fl.boundingBox();
+    const ici = b ? `${Math.round(b.x)},${Math.round(b.y)}` : '';
+    if (ici && ici === pos) break;
+    pos = ici;
+    await julie.page.waitForTimeout(100);
+  }
   await g.doubleAppui(julie, fleche(julie, 'Paul', 'monter'));
   await julie.page.waitForTimeout(300);
   assert.deepStrictEqual(await lignes(julie), ['Julie', 'Paul', 'Léa'], 'un seul déplacement au double appui');
