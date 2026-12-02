@@ -356,6 +356,24 @@ export function etapesFicheContact(nom, fichier) {
   });
 }
 
+/**
+ * « Installer l'appli » quand le navigateur n'ouvre pas sa propre fenêtre d'installation (Tanguy, 30/11) : le chemin
+ * dépend du navigateur (Chrome, Samsung Internet, Safari ; les autres passent par Chrome ou Safari). Un seul message « Dans Chrome » envoyait
+ * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
+ */
+export function etapesInstaller(ou, etapes, copier = false) {
+  // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
+  // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
+  // copier === 'secours' (Chrome et Firefox sur iPhone) : les étapes d'abord, et de quoi passer par Safari si
+  // « Sur l'écran d'accueil » n'est pas dans leur liste (frère de Tanguy sur Chrome, 2/12).
+  let boutons = [{ label: 'Compris', value: true, cls: 'primary' }];
+  if (copier === 'secours') boutons.push({ label: 'Introuvable ? Copier le lien pour Safari', value: 'copier', cls: 'link' });
+  else if (copier) boutons = [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }];
+  return dialog(ou, boutons, {
+    title: 'Installer Papote', stack: true, cls: 'dialog-que-faire', etapes,
+  });
+}
+
 export function noticeAide(message) {
   return dialog(message, [
     { label: 'Besoin d\'aide ?', value: 'aide', cls: 'secondary' },
