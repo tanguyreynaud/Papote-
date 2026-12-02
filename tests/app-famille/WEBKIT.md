@@ -57,7 +57,7 @@ est sauté avec cette raison dans le compte rendu (`# SKIP` / `# NON COUVERT`), 
 - `Vidéo debout : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
 - `Vidéo couchée : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
 - `Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour d'Android, envoi sans préparation`
-- `Filmer : caméra refusée, message clair et repli sur l'appareil photo du téléphone`
+- `Filmer : caméra pas encore autorisée, la fenêtre Papote redemande ; repli sur l'appareil photo du téléphone`
 
 Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
 vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone

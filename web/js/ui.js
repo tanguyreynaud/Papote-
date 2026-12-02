@@ -315,6 +315,28 @@ export function queFaireTablette(nom, depuis) {
   });
 }
 
+/**
+ * Caméra ou micro pas encore autorisé, ou bloqué (autorisations.js, Tanguy 2/12). Le bouton principal (« Autoriser »,
+ * « Réessayer ») lance demander() pendant le toucher même : c'est ce qui permet au téléphone d'afficher sa propre
+ * fenêtre. v : { titre, texte, etapes, bouton } ; repli : mot d'un 2e bouton (facultatif).
+ * Rend { flux } si c'est autorisé, { err } si la demande échoue encore, 'repli', ou false (Annuler, fond).
+ */
+export function fenetreAutoriser(v, demander, repli = null) {
+  let api = null;
+  return dialog(v.texte, [
+    { label: v.bouton, cls: 'primary', action: (b) => {
+      if (b.disabled) return;
+      b.disabled = true;
+      demander().then((flux) => api.fermer({ flux }), (err) => api.fermer({ err }));
+    } },
+    ...(repli ? [{ label: repli, value: 'repli', cls: 'secondary' }] : []),
+    { label: 'Annuler', value: false, cls: repli ? 'link' : 'secondary' },
+  ], {
+    title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire dialog-autoriser' : 'dialog-autoriser',
+    etapes: v.etapes, api: (a) => { api = a; },
+  });
+}
+
 /** Message d'échec avec « Besoin d'aide ? » : rend 'aide' si la personne le touche. */
 /**
  * Fiche contact téléchargée sur Android (Tanguy, 27/11) : Chrome n'affiche pas toujours de bouton « Ouvrir » en bas

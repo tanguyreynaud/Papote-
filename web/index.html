@@ -1026,7 +1026,7 @@
           </details>
           <details>
             <summary>L'appel vidéo ne fonctionne pas</summary>
-            <p>Autorisez la caméra et le micro quand le téléphone le demande. Si c'est déjà refusé, rouvrez l'autorisation dans les réglages du navigateur.</p>
+            <p>Au premier appel, le téléphone demande la caméra et le micro : touchez « Autoriser ». S'ils ne sont pas autorisés, Papote vous montre où les autoriser.</p>
             <p>Le bouton « Appel vidéo » reste grisé tant que la tablette ne peut pas recevoir d'appel.</p>
           </details>
           <details>
@@ -1102,10 +1102,12 @@
         <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
       </div>
       <p id="post-status" class="muted small" hidden></p>
-      <input id="in-photo-camera" type="file" accept="image/*" capture="environment" hidden>
-      <input id="in-photo-gallery" type="file" accept="image/*" multiple hidden>
-      <input id="in-video-camera" type="file" accept="video/*" capture="environment" hidden>
-      <input id="in-video-gallery" type="file" accept="video/*" hidden>
+      <!-- Dans la page (invisibles) plutôt que « hidden » : certains iPhone n'ouvrent pas l'appareil photo ou la galerie
+           depuis un champ retiré de la page (précaution du 2/12, « Envoyer une photo » sans effet à la première connexion). -->
+      <input id="in-photo-camera" type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Prendre une photo">
+      <input id="in-photo-gallery" type="file" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Choisir des photos">
+      <input id="in-video-camera" type="file" accept="video/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Filmer une vidéo">
+      <input id="in-video-gallery" type="file" accept="video/*" class="sr-only" tabindex="-1" aria-hidden="true" aria-label="Choisir une vidéo">
     </form>
   </div>
 
@@ -1115,7 +1117,7 @@
       <video id="filmer-live" playsinline muted autoplay></video>
       <p id="filmer-temps" class="filmer-temps">0:00 / 1:00</p>
       <div id="filmer-erreur" class="filmer-erreur" hidden>
-        <p>Papote n'arrive pas à ouvrir la caméra. Vérifiez que Papote a le droit d'utiliser la caméra et le micro.</p>
+        <p>Papote n'arrive pas à ouvrir la caméra. Une autre appli l'utilise peut-être.</p>
         <button type="button" id="filmer-reessayer" class="primary">Réessayer</button>
         <button type="button" id="filmer-repli" class="secondary">Filmer avec l'appareil photo du téléphone</button>
       </div>

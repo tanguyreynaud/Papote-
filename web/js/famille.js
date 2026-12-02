@@ -17,7 +17,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -26,7 +26,8 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident } from './appel.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { demanderMedia, autorisationManquante, messageMedia } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
@@ -1740,6 +1741,7 @@ function filmer() {
   empiler({ page, sheet: true, filmer: true });
   ouvrirFilmer({
     max: MAX_VIDEO_SECONDS,
+    onRefus: (err, contraintes) => autoriserMedia(err, contraintes, 'film', 'Filmer avec l\'appareil photo du téléphone'),
     onVideo: (v) => {
       oublierApercuVideo();
       pendingVideo = v;
@@ -2788,9 +2790,25 @@ async function cameraAllowed() {
   }
 }
 
+// Caméra ou micro pas encore autorisé, ou bloqué (Tanguy, 2/12) : la fenêtre Papote dit lequel, et son bouton
+// relance la vraie demande du téléphone pendant le toucher. Elle reste tant que ce n'est pas autorisé.
+// Rend le flux, 'repli' (2e bouton), ou null si la personne renonce. Une autre panne est relancée telle quelle.
+async function autoriserMedia(err, contraintes, usage, repli = null) {
+  let manque = err;
+  for (;;) {
+    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli);
+    if (!r) return null;
+    if (r === 'repli') return 'repli';
+    if (r.flux) return r.flux;
+    if (!autorisationManquante(r.err)) throw r.err;
+    manque = r.err;
+  }
+}
+const fermerFlux = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); } catch (e) { /* rien */ } };
+
 function callErrorMessage(err) {
   if (err && err.name === 'BusyError') return `${session.family.name} est déjà en communication avec un proche. Réessayez un peu plus tard.`;
-  if (err && err.name === 'NotAllowedError') return "La caméra ou le micro est refusé. Autorisez-les dans les réglages du navigateur, puis réessayez.";
+  if (err && err.name === 'NotAllowedError') return "La caméra ou le micro n'est pas autorisé pour Papote.";
   if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) return 'La caméra est déjà utilisée par une autre application.';
   if (err && err.name === 'NotFoundError') return "Aucune caméra ou aucun micro n'a été trouvé.";
   // Le détail reste dans la console : il ne dit rien à la famille.
@@ -2916,12 +2934,17 @@ function showIncoming(call) {
   if (!natif) startRingTone();
 }
 
-async function answerFromTablet() {
+// microOuvert : le micro tout juste autorisé depuis la fenêtre Papote (2e essai).
+async function answerFromTablet(microOuvert = null) {
   const call = incoming;
-  if (!call) return;
+  if (!call) { if (microOuvert) fermerFlux(microOuvert); return; }
   showIncoming(null);
   closeCallNotification(call.id);
   if (appelDansApp(`/?appel=${call.id}&famille=${session.fid}`)) return;
+  // Le micro est demandé tout de suite, pendant le toucher sur « Répondre » (sinon l'iPhone peut dire non sans rien afficher).
+  const micro = microOuvert ? Promise.resolve(microOuvert) : demanderMedia(MEDIA_MICRO);
+  micro.catch(() => {});
+  let manque = null;
   callStarting = true;
   etatNatif('connexion', false);
   const caller = call.callerName || session.family.name;
@@ -2939,6 +2962,7 @@ async function answerFromTablet() {
   try {
     currentCall = await answerIncoming(session.fid, call.id, { uid: session.uid, name: session.member.name }, {
       audio: $('call-audio'),
+      micro,
       onState: () => { setCallStatus(''); startCallTimer(); etatNatif('en_cours', !!$('call-local').srcObject); },
       onRegime: regimeAppel,
       onReseau: noterReseauAppel,
@@ -2967,18 +2991,31 @@ async function answerFromTablet() {
     }
   } catch (err) {
     currentCall = null;
-    if (!err || err.name !== 'TakenError') reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
-    finDAppel(err && err.name === 'TakenError'
-      ? 'Un autre proche a déjà répondu.'
-      : callErrorMessage(err));
-    setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
+    if (autorisationManquante(err)) {
+      manque = err;
+      leaveCallScreen();
+    } else {
+      if (!err || err.name !== 'TakenError') reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
+      finDAppel(err && err.name === 'TakenError'
+        ? 'Un autre proche a déjà répondu.'
+        : callErrorMessage(err));
+      setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
+    }
   } finally {
     callStarting = false;
     renderCallTile();
   }
+  if (!manque) return;
+  // Micro pas autorisé : l'appel sonne encore chez Mamie. On le demande, puis on décroche ; si la personne
+  // renonce, l'écran « vous appelle » revient tant que ça sonne.
+  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro').catch(() => null);
+  if (currentCall || callStarting) { if (flux) fermerFlux(flux); return; }
+  if (flux) { incoming = call; await answerFromTablet(flux); return; }
+  const age = call.createdAt && call.createdAt.toMillis ? Date.now() - call.createdAt.toMillis() : 0;
+  if (age < 60_000) showIncoming(call);
 }
 
-$('incoming-answer').addEventListener('click', answerFromTablet);
+$('incoming-answer').addEventListener('click', () => answerFromTablet());
 
 // Ouvert par « Répondre » (?appel=<id>) : l'écran d'appel s'affiche tout de suite, avant même
 // l'accueil, et l'appel est pris dès qu'il arrive. S'il ne sonne plus, on le dit.
@@ -3026,10 +3063,28 @@ $('call-video').addEventListener('click', async () => {
   if (!currentCall || !currentCall.enableVideo) { $('call-video').disabled = true; return; }
   // Comme un appel vidéo lancé depuis l'app : écran à l'horizontale (plein écran et verrouillage,
   // sinon l'écran d'appel tourné en CSS), même si la rotation automatique est bloquée.
+  // La caméra est demandée pendant le toucher même.
+  const demande = demanderMedia(MEDIA_CAMERA);
+  demande.catch(() => {});
   enterCallScreen();
   $('call-video').disabled = true;
   try {
-    $('call-local').srcObject = await currentCall.enableVideo();
+    let camera;
+    try { camera = await demande; } catch (err) {
+      if (!autorisationManquante(err)) throw err;
+      // Pas autorisée : l'écran reprend son sens le temps de la fenêtre Papote, l'appel audio continue.
+      $('call').classList.remove('force-landscape');
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video');
+      if (!camera || !currentCall || !currentCall.enableVideo) {
+        if (camera) fermerFlux(camera);
+        $('call-video').disabled = !currentCall;
+        return;
+      }
+      enterCallScreen();
+    }
+    $('call-local').srcObject = await currentCall.enableVideo(camera);
     etatNatif('en_cours', true);
     $('call').classList.remove('audio');
     if (!$('call-remote').srcObject) {
@@ -3040,7 +3095,7 @@ $('call-video').addEventListener('click', async () => {
     console.error(err);
     reportCallIncident('camera-audio', `${err && err.name}: ${err && err.message}`);
     $('call-video').disabled = false;
-    notice("La caméra n'a pas pu s'allumer. Vérifiez qu'elle est autorisée pour Papote.");
+    notice(err && ['NotReadableError', 'AbortError', 'NotFoundError'].includes(err.name) ? callErrorMessage(err) : "La caméra n'a pas pu s'allumer. Réessayez dans un instant.");
   }
 });
 
@@ -3129,25 +3184,46 @@ $('tile-call').addEventListener('click', async () => {
   appelConfirme = false;
   if (!dejaConfirme && !await askConfirm(`Appeler ${session.family.name} en vidéo ?`, 'Appeler')) { callStarting = false; return; }
   if (appelDansApp(`/?appeler=video&famille=${session.fid}`)) { callStarting = false; return; }
-  etatNatif('connexion', true);
+  // Caméra et micro demandés tout de suite, pendant le toucher sur « Appeler » (Tanguy, 2/12) : le téléphone affiche
+  // sa fenêtre « Autoriser ». Demandés plus tard (après la lecture de la base), l'iPhone répondait non sans rien montrer.
+  const demande = demanderMedia(MEDIA_APPEL);
+  demande.catch(() => {});
   const abort = new AbortController();
   callAbort = abort;
   // Écran crème (photo, nom, état) de la préparation jusqu'à ce que Mamie apparaisse, et à la fin :
   // jamais d'écran noir avec une ligne de texte. Il s'affiche AVANT le plein écran et la rotation
   // (1,5 s d'écran noir couché sinon, relecture du 28/10).
-  $('call-remote').srcObject = null;
-  $('call-local').srcObject = null;
-  $('call').classList.remove('audio');
-  $('call').classList.add('sonne');
-  setCallFace($('call-face'), session.family.name);
-  $('call-name').textContent = session.family.name;
-  $('call').hidden = false;
-  setCallStatus('Préparation de la caméra…');
+  const ecranPreparation = () => {
+    etatNatif('connexion', true);
+    $('call-remote').srcObject = null;
+    $('call-local').srcObject = null;
+    $('call').classList.remove('audio');
+    $('call').classList.add('sonne');
+    setCallFace($('call-face'), session.family.name);
+    $('call-name').textContent = session.family.name;
+    $('call').hidden = false;
+    setCallStatus('Préparation de la caméra…');
+  };
+  ecranPreparation();
   const allowed = await cameraAllowed();
-  if (abort.signal.aborted) { callStarting = false; leaveCallScreen(); return; }
+  if (abort.signal.aborted) { demande.then(fermerFlux, () => {}); callStarting = false; leaveCallScreen(); return; }
   if (allowed) enterCallScreen();
   try {
+    let camera;
+    try { camera = await demande; } catch (err) {
+      if (!autorisationManquante(err) || abort.signal.aborted) throw err;
+      // Pas encore autorisé, ou bloqué : la fenêtre Papote à la place de l'écran d'appel ; autorisé, l'appel repart.
+      leaveCallScreen();
+      camera = await autoriserMedia(err, MEDIA_APPEL, 'appel');
+      if (!camera || abort.signal.aborted) {
+        if (camera) fermerFlux(camera);
+        callAbort = null;
+        return;
+      }
+      ecranPreparation();
+    }
     currentCall = await startCall(session.fid, { uid: session.uid, name: session.member.name }, {
+      camera,
       signal: abort.signal,
       local: $('call-local'),
       remote: $('call-remote'),
@@ -3175,7 +3251,7 @@ $('tile-call').addEventListener('click', async () => {
   } catch (err) {
     currentCall = null;
     callAbort = null;
-    if (err && err.name === 'AbortError') {
+    if (abort.signal.aborted || (err && err.name === 'AbortError')) {
       leaveCallScreen();
       return;
     }
