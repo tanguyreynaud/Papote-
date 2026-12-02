@@ -120,7 +120,7 @@ test('Session perdue : photo de profil retirée, pas redemandée', async () => {
 });
 
 test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
-  if (banc.nonCouvert('chromium', 'appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit (agent iPhone)')) { t.skip('iPhone seulement'); return; }
+  if (!banc.WEBKIT) { t.skip('appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit'); return; }
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const safari = await banc.telephone('Paul dans Safari');
@@ -174,7 +174,7 @@ test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail s
 });
 
 test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari jamais connecté : « Copier le lien pour l\'appli »', async (t) => {
-  if (banc.nonCouvert('chromium', 'appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit (agent iPhone)')) { t.skip('iPhone seulement'); return; }
+  if (!banc.WEBKIT) { t.skip('appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit'); return; }
   const julie = await banc.telephone('Julie');
   await g.inscrire(julie, 'julie@exemple.fr', 'Julie');
   // Julie est connue. Sur son iPhone neuf : appli installée (vide), Safari jamais connecté.

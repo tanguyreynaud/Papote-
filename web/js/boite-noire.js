@@ -82,3 +82,42 @@ export function suivreSelecteur(input) {
     }, 20_000);
   } catch (e) { /* rien */ }
 }
+
+// Le bouton « qui ne réagit pas » (iPhone du 02/12) : deux cas notés, sans rien changer pour le proche.
+// 1. Le doigt est posé sur un bouton, mais c'est autre chose, posé par-dessus, qui reçoit le toucher.
+// 2. Le bouton reçoit bien le toucher, mais rien ne change à l'écran dans les 2 secondes qui suivent.
+const BOUTON = 'button, a[href], [role="button"], .tile, .nav-item, .fab, label[for], summary';
+const nomDe = (el) => {
+  if (!el) return '?';
+  const texte = (el.getAttribute?.('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return `${el.tagName?.toLowerCase() || '?'}${el.id ? `#${el.id}` : ''}${el.classList?.length ? `.${[...el.classList].slice(0, 2).join('.')}` : ''}${texte ? ` « ${texte} »` : ''}`;
+};
+document.addEventListener('pointerup', (e) => {
+  try {
+    if (!e.isTrusted || e.target?.closest?.(BOUTON)) return;
+    // Un champ, un texte, une image, le voile d'une fenêtre (qui se ferme au toucher) : rien à noter.
+    const dessous = document.elementsFromPoint(e.clientX, e.clientY).slice(1, 6)
+      .map((el) => el.closest(BOUTON)).find((b) => b && !b.disabled && !b.contains(e.target));
+    if (!dessous) return;
+    const dessus = e.target;
+    if (dessus.closest?.('.dialog-back, .sheet-back, .sheet, .dialog, [role="dialog"], input, textarea, select')) return;
+    noter('appli-toucher-couvert', `${nomDe(dessous)} est couvert par ${nomDe(dessus)}`);
+  } catch (err) { /* rien */ }
+}, true);
+document.addEventListener('click', (e) => {
+  try {
+    const bouton = e.isTrusted && e.target?.closest?.(BOUTON);
+    if (!bouton || bouton.disabled || bouton.tagName === 'A' || bouton.tagName === 'LABEL') return;
+    let signe = false;
+    const vu = () => { signe = true; };
+    const regard = new MutationObserver(vu);
+    regard.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    const ecoutes = [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange'], [window, 'popstate'], [document, 'focusin']];
+    for (const [cible, type] of ecoutes) cible.addEventListener(type, vu);
+    setTimeout(() => {
+      regard.disconnect();
+      for (const [cible, type] of ecoutes) cible.removeEventListener(type, vu);
+      if (!signe) noter('appli-toucher-sans-effet', `${nomDe(bouton)} : rien n'a changé à l'écran en 2 s`);
+    }, 2000);
+  } catch (err) { /* rien */ }
+}, true);

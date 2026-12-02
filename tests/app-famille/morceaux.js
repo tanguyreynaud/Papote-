@@ -22,7 +22,7 @@ const MORCEAUX = [
     'admin-colis-en-route.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
     'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'resiliation-responsables.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js', 'sos-fin.test.js',
-    'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js', 'premier-contact.test.js', 'autorisations.test.js',
+    'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js', 'premier-contact.test.js', 'autorisations.test.js', 'reseau-parcours.test.js',
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js', 'alerte-pas-vue.test.js', 'appels.test.js',
@@ -32,7 +32,7 @@ const MORCEAUX = [
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js', 'liens-invitation.test.js',
-    'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js', 'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js',
+    'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js', 'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js', 'session-perdue.test.js',
     'partage.test.js', 'plusieurs-proches.test.js', 'renvoi.test.js', 'retour.test.js', 'sepa.test.js', 'installer-navigateurs.test.js',
   ],
 ];

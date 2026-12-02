@@ -186,6 +186,9 @@ export async function joinFamily(rawCode, name, role = 'famille') {
   try {
     invite = await getDoc(doc(db, 'invites', code));
   } catch (e) {
+    // Sans réseau, le code n'a pas pu être lu : ce n'est pas un « code inconnu » (nuit du 02/12 : un bon code touché
+    // sans réseau répondait « Code inconnu » et montrait le champ du code). L'appelant dit de vérifier la connexion.
+    if (e?.code === 'unavailable' || /offline/i.test(e?.message || '') || navigator.onLine === false) throw e;
     throw new CodeInconnuError();
   }
   if (!invite.exists()) throw new CodeInconnuError();

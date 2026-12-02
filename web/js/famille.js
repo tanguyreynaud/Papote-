@@ -7040,8 +7040,33 @@ function showMoi() {
   sansTelAffiche();
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
+  reprendreBrouillonMoi();
   moiComplet();
   show('view-moi');
+}
+// Brouillon de « Vos informations » : un iPhone recharge souvent la page au retour de l'appareil photo ou de la boîte
+// mail (mémoire reprise par Safari). Ce qui était déjà tapé revient (nuit du 02/12 : le prénom et le numéro étaient
+// à retaper). Gardé pour cet onglet seulement, effacé à « Continuer ».
+const MOI_BROUILLON_KEY = 'papote-moi-brouillon';
+function garderBrouillonMoi() {
+  try {
+    sessionStorage.setItem(MOI_BROUILLON_KEY, JSON.stringify({
+      prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
+      jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
+    }));
+  } catch (e) { /* rien */ }
+}
+function reprendreBrouillonMoi() {
+  try {
+    const b = JSON.parse(sessionStorage.getItem(MOI_BROUILLON_KEY) || 'null');
+    if (!b) return;
+    if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
+    if (b.sansTel) $('moi-sans-tel').checked = true;
+    else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
+    sansTelAffiche();
+    for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
+    if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
+  } catch (e) { /* rien */ }
 }
 $('form-moi').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -7069,6 +7094,7 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberGenre(genreDe($('form-moi')));
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
+  try { sessionStorage.removeItem(MOI_BROUILLON_KEY); } catch (e) { /* rien */ }
   enterApp();
 });
 
@@ -7112,7 +7138,9 @@ for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee'])
   $(id).addEventListener('input', moiComplet);
   $(id).addEventListener('change', moiComplet);
 }
-$('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(moiComplet); });
+$('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(() => { moiComplet(); garderBrouillonMoi(); }); });
+$('form-moi').addEventListener('input', garderBrouillonMoi);
+$('form-moi').addEventListener('change', garderBrouillonMoi);
 // Case cochée : le champ du numéro est vidé et grisé, l'erreur éventuelle disparaît.
 function sansTelAffiche() {
   const coche = $('moi-sans-tel').checked;
