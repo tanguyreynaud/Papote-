@@ -24,15 +24,18 @@ function montrerPhoto() {
 $('bday-photo-choisir').addEventListener('click', () => $('in-bday-photo').click());
 $('bday-photo-retirer').addEventListener('click', () => { bdayPhoto = null; montrerPhoto(); });
 $('in-bday-photo').addEventListener('change', async (e) => {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
-  if (!file || !preparerPhoto) return;
+  // Le champ n'est vidé qu'après la lecture de la photo (copie provisoire de Safari sur iPhone, nuit du 02/12).
+  const input = e.target;
+  const file = input.files && input.files[0];
   try {
+    if (!file || !preparerPhoto) return;
     bdayPhoto = await preparerPhoto(file);
     montrerPhoto();
   } catch (err) {
     console.error(err);
     fail('Cette photo ne peut pas être lue. Essayez-en une autre.');
+  } finally {
+    input.value = '';
   }
 });
 let reminders = [];

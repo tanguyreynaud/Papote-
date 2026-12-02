@@ -10,7 +10,7 @@ const FIREBASE = 'https://www.gstatic.com/firebasejs/12.19.0/';
 const PRECACHE = [
   '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/icon-192.png',
   'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
-  'js/push.js', 'js/video.js', 'js/filmer.js', 'js/autorisations.js', 'js/agenda.js', 'js/abonnement.js', 'js/compte.js', 'js/notifs.js',
+  'js/push.js', 'js/video.js', 'js/filmer.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/abonnement.js', 'js/compte.js', 'js/notifs.js',
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/impaye.js', 'vendor/qrcode.js',
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',
   ...['app', 'app-check', 'auth', 'firestore', 'functions', 'messaging', 'storage']

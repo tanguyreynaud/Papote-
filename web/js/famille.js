@@ -1,5 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
+import { suivreSelecteur } from './boite-noire.js';
 import './clavier.js';
 import {
   query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
@@ -42,6 +43,22 @@ import {
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
+
+// Ouvre le sélecteur de photos ou de vidéos du téléphone, pendant le toucher (sinon l'iPhone ne l'ouvre pas), et note
+// dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
+function ouvrirSelecteur(id) {
+  const input = $(id);
+  suivreSelecteur(input);
+  input.click();
+}
+// Fichiers choisis : le champ n'est vidé (pour pouvoir rechoisir le même fichier) qu'APRÈS leur lecture. Sur iPhone,
+// la photo choisie est une copie provisoire faite par Safari pour ce champ : le vider avant d'avoir fini de la lire
+// pouvait la rendre illisible (nuit du 02/12).
+async function avecFichiers(e, lire) {
+  const input = e.target;
+  const fichiers = Array.from(input.files || []);
+  try { await lire(fichiers); } finally { input.value = ''; }
+}
 
 // Adresse publique de l'app pour les liens et QR codes partagés (la version test garde la sienne).
 const APP_URL = /--|localhost/.test(location.hostname) ? location.origin : 'https://app.mapapote.fr';
@@ -1760,7 +1777,7 @@ $('video-plein').addEventListener('click', () => {
 $('video-refilmer').addEventListener('click', () => filmer());
 $('video-autre').addEventListener('click', () => {
   unlockVideo();
-  $('in-video-gallery').click();
+  ouvrirSelecteur('in-video-gallery');
 });
 
 // « Filmer » : la caméra dans Papote (filmer.js). Sans elle (vieux navigateur, caméra refusée),
@@ -1768,7 +1785,7 @@ $('video-autre').addEventListener('click', () => {
 function filmer() {
   if (!filmerPossible()) {
     unlockVideo();
-    $('in-video-camera').click();
+    ouvrirSelecteur('in-video-camera');
     return;
   }
   if (filmerOuvert()) return; // déjà ouverte (double toucher)
@@ -1787,7 +1804,7 @@ function filmer() {
 }
 $('filmer-repli').addEventListener('click', () => {
   unlockVideo();
-  $('in-video-camera').click();
+  ouvrirSelecteur('in-video-camera');
   history.back();
 });
 // Un appel qui arrive ou qui part : la caméra est libérée (ce qui était filmé est gardé).
@@ -1799,11 +1816,11 @@ for (const id of ['incoming', 'call']) {
 
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return; }
-  $('in-photo-camera').click();
+  ouvrirSelecteur('in-photo-camera');
 });
 $('pick-gallery').addEventListener('click', () => {
   if (addMode === 'video') unlockVideo();
-  $(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery').click();
+  ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
 });
 
 // iPhone : si le téléphone bloque la lecture de la vidéo (son), un toucher la relance.
@@ -1863,10 +1880,8 @@ function setStatus(text) {
   $('post-status').hidden = !text;
 }
 
-async function onPhotosChosen(e) {
-  const files = Array.from(e.target.files || []);
-  e.target.value = '';
-  await addPhotoFiles(files);
+function onPhotosChosen(e) {
+  return avecFichiers(e, (files) => addPhotoFiles(files));
 }
 
 const MAX_PHOTOS = 5;
@@ -1892,10 +1907,8 @@ async function addPhotoFiles(all) {
   syncAddSheet();
 }
 
-async function onVideoChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
-  await addVideoFile(file);
+function onVideoChosen(e) {
+  return avecFichiers(e, ([file]) => addVideoFile(file));
 }
 
 async function addVideoFile(file) {
@@ -2317,9 +2330,8 @@ async function visageCarre(file) {
   return petit.toDataURL('image/jpeg', 0.8);
 }
 
-async function onFaceChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+function onFaceChosen(e) { return avecFichiers(e, ([file]) => faceChoisie(file)); }
+async function faceChoisie(file) {
   if (!file) return;
   try {
     myFace = await visageCarre(file);
@@ -2360,9 +2372,8 @@ function apresPhoto(carte) {
   setTimeout(recolorerBarres, 300);
 }
 
-async function onTabletFaceChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => faceTabletteChoisie(file)); }
+async function faceTabletteChoisie(file) {
   if (!file) return;
   try {
     await saveTabletFace(await visageCarre(file));
@@ -2379,7 +2390,7 @@ async function onTabletFaceChosen(e) {
 // navigateur refuse de les ouvrir).
 async function menuPhoto(titre, prefixe) {
   const choix = await choisirPhoto(titre);
-  if (choix === 'camera' || choix === 'gallery') $(`in-${prefixe}-${choix}`).click();
+  if (choix === 'camera' || choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-${choix}`);
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
 const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');
@@ -3552,7 +3563,7 @@ async function offerVideoMessage(reason) {
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
   // après l'appel (tests du 21/11 : Léa, Thomas).
   openAdd('video', `Message vidéo pour ${name}`);
-  $('in-video-camera').click();
+  ouvrirSelecteur('in-video-camera');
 }
 
 // Raccrocher, même pendant le démarrage : l'appel est annulé, la caméra s'éteint.
@@ -7104,10 +7115,8 @@ function montrerVisage(v) {
   if (v) $('moi-photo').src = v;
 }
 // Un seul bouton : le téléphone propose lui-même l'appareil photo ou la galerie.
-$('moi-visage').addEventListener('click', () => $('moi-in').click());
-$('moi-in').addEventListener('change', async (e) => {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+$('moi-visage').addEventListener('click', () => ouvrirSelecteur('moi-in'));
+$('moi-in').addEventListener('change', (e) => avecFichiers(e, async ([file]) => {
   if (!file) return;
   try {
     const v = await visageCarre(file);
@@ -7119,7 +7128,7 @@ $('moi-in').addEventListener('change', async (e) => {
     console.error(err);
     erreurMoi('Cette photo ne peut pas être lue. Essayez-en une autre.', '#moi-visage');
   }
-});
+}));
 
 // Mon anniversaire donné à l'inscription : ajouté une fois à l'agenda de chaque famille (id = mon compte).
 async function ajouterMonAnniversaire() {
