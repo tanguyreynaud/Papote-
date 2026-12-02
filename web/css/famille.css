@@ -2572,5 +2572,3 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Même hauteur d'en-tête sur toutes les pages, avec ou sans flèche retour ni pastille : d'un onglet de la barre du bas
    à l'autre (Photos, Réglages), le titre reste à la même hauteur (il sautait de 4 px, l'en-tête de 8). */
 .page-head { min-height: calc(61px + env(safe-area-inset-top)); }
-/* Fenêtre du bas dont le contenu change de taille : elle glisse à sa nouvelle hauteur (voir la fin de famille.js). */
-.sheet-body.glisse { overflow: hidden; }

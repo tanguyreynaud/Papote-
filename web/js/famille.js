@@ -7803,28 +7803,24 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
 }
 
 // Rien de brusque (02/12) : une fenêtre du bas dont le contenu grandit ou rétrécit (photos choisies, « Chaque
-// semaine », une erreur) glisse à sa nouvelle hauteur au lieu de faire sauter son haut d'un coup. Rien n'attend la fin
+// semaine », une erreur) glisse à sa nouvelle place au lieu de faire sauter son haut d'un coup. Rien n'attend la fin
 // du mouvement. Pas à l'ouverture (elle arrive déjà en glissant), ni quand c'est l'écran qui change (clavier).
+// La fenêtre est déplacée (transform), jamais redimensionnée : changer la taille de ce qu'on observe ici déclenchait
+// sur iPhone l'erreur « ResizeObserver loop completed with undelivered notifications » (CI du lot, 02/12).
 if (window.ResizeObserver) document.querySelectorAll('.sheet-body').forEach((el) => {
   let hauteur = 0; let ecran = window.innerHeight; let anim = null;
-  const glisser = (avant, apres) => {
-    el.classList.add('glisse');
-    anim = el.animate([{ height: `${avant}px` }, { height: `${apres}px` }], { duration: 220, easing: 'ease-out' });
-    const fin = () => {
-      anim = null;
-      el.classList.remove('glisse');
-      // Le contenu a encore changé pendant le mouvement (les photos choisies arrivent en deux temps) : on continue.
-      hauteur = el.offsetHeight;
-      if (hauteur && Math.abs(hauteur - apres) >= 4) glisser(apres, hauteur);
-    };
-    anim.onfinish = fin;
-    anim.oncancel = fin;
-  };
   new ResizeObserver(() => {
-    if (anim) return;
     const avant = hauteur; const memeEcran = ecran === window.innerHeight;
     hauteur = el.offsetHeight; ecran = window.innerHeight;
-    if (!avant || !hauteur || !memeEcran || Math.abs(hauteur - avant) < 4 || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    glisser(avant, hauteur);
+    const ecart = hauteur - avant;
+    if (!avant || !hauteur || !memeEcran || Math.abs(ecart) < 4 || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Elle grandit : elle part de sa place d'avant (plus bas) et monte. Elle rétrécit : elle descend, et une bande
+    // de sa couleur garde le bas de l'écran rempli pendant le mouvement.
+    // Le contenu change encore pendant le mouvement (les photos choisies arrivent en deux temps) : on repart de là
+    // où la fenêtre se trouve à l'instant.
+    let depart = ecart;
+    if (anim && anim.playState === 'running') { depart += new DOMMatrixReadOnly(getComputedStyle(el).transform).m42 || 0; anim.cancel(); }
+    const bande = depart < 0 ? { boxShadow: `0 ${-depart}px 0 0 var(--surface)` } : {};
+    anim = el.animate([{ transform: `translateY(${depart}px)`, ...bande }, { transform: 'translateY(0)', ...bande }], { duration: 220, easing: 'ease-out' });
   }).observe(el);
 });
