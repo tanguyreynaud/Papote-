@@ -254,6 +254,12 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
 
         sync = new Sync(this, prefs, this);
+        // Papote arrêtée ou écran refait pendant le réglage du code de la carte SIM : le kiosque (et le chien de
+        // garde) restaient en pause pour toujours. Le réglage est repris : fini au retour à l'écran, 10 min au plus.
+        if (prefs.getBoolean("simPinOuvert", false)) {
+            simPinOuvert = true;
+            handler.postDelayed(finSimPin, SIM_PIN_MAX_MS);
+        }
         prepareTts();
         wifi = new Wifi(this, admin());
         smsAlert = new SmsAlert(this, prefs, wifi);
@@ -1016,6 +1022,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     @Override public void onSimPin() {
         handler.post(() -> {
             simPinOuvert = true;
+            prefs.edit().putBoolean("simPinOuvert", true).apply();
             setKioskPaused(true);
             handler.removeCallbacks(finSimPin);
             handler.postDelayed(finSimPin, SIM_PIN_MAX_MS);
@@ -1038,6 +1045,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     private void terminerSimPin() {
         if (!simPinOuvert) return;
         simPinOuvert = false;
+        prefs.edit().remove("simPinOuvert").apply();
         handler.removeCallbacks(finSimPin);
         setKioskPaused(false);
         if (sync != null) sync.apresSimPin();
