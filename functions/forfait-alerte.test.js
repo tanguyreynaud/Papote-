@@ -114,3 +114,37 @@ test('« ne répond plus » adouci quand le forfait « internet coupé » est sa
   assert.strictEqual(message('silence', 'Mamie', null).titre, 'La tablette de Mamie ne répond plus');
   assert.strictEqual(message('debranchee', 'Mamie', '2026-12-05').titre, 'La tablette de Mamie est débranchée');
 });
+
+// ---------- Passe du 02/12 : seuils exacts (retirés un à un, aucun essai ne le voyait) ----------
+test('forfait : conso à 0 Mo connue (début de forfait) : un état, pas « inconnu »', () => {
+  assert.strictEqual(f.etatForfait(tablette(0), REDUIT, JOUR).pourCent, 0);
+});
+
+test('forfait : pile 95 % compte comme atteint (famille prévenue, « sans doute coupée »)', () => {
+  assert.strictEqual(f.coupeeParForfait(tablette(950), BLOQUE, JOUR), '2026-12-05');
+  assert.strictEqual(f.coupeeParForfait(tablette(949), BLOQUE, JOUR), null);
+  const d = f.decider(f.etatForfait(tablette(950), REDUIT, JOUR), null, JOUR);
+  assert.strictEqual(d.famille, true);
+  assert.strictEqual(d.admin, 95);
+  const muette = tablette(950, { lastOnline: new Date(JOUR - 4 * 3600_000) });
+  assert.strictEqual(f.decider(f.etatForfait(muette, BLOQUE, JOUR), null, JOUR).coupee, true);
+});
+
+test('forfait : tablette muette depuis pile 3 h : pas encore « silencieuse »', () => {
+  assert.strictEqual(f.etatForfait(tablette(500, { lastOnline: new Date(JOUR - 3 * 3600_000) }), BLOQUE, JOUR).silencieuse, false);
+  assert.strictEqual(f.etatForfait(tablette(500, { lastOnline: new Date(JOUR - 3 * 3600_000 - 1) }), BLOQUE, JOUR).silencieuse, true);
+});
+
+test('forfait : e-mail à la famille de 8 h à 20 h 59 (Paris), jamais à 21 h ni à 7 h', () => {
+  const famille = (iso) => f.decider(f.etatForfait(tablette(960, { lastOnline: new Date(Date.parse(iso) - 60_000) }), REDUIT, Date.parse(iso)), { cycle: '2026-11-05', admin: [80, 95] }, Date.parse(iso)).famille;
+  assert.strictEqual(famille('2026-11-19T08:00:00+01:00'), true);
+  assert.strictEqual(famille('2026-11-19T07:59:00+01:00'), false);
+  assert.strictEqual(famille('2026-11-19T20:59:00+01:00'), true);
+  assert.strictEqual(famille('2026-11-19T21:00:00+01:00'), false);
+});
+
+test('forfait : les seuils déjà prévenus restent rangés dans l\'ordre', () => {
+  const d = f.decider(f.etatForfait(tablette(960), REDUIT, JOUR), { cycle: '2026-11-05', admin: [80] }, JOUR);
+  assert.deepStrictEqual(d.note.admin, [80, 95]);
+  assert.strictEqual(f.decider(f.etatForfait(tablette(960), REDUIT, JOUR), { cycle: '2026-11-05', famille: true }, JOUR).admin, 95, 'liste absente : rien ne casse');
+});

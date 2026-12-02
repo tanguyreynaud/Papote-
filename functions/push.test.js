@@ -10,11 +10,15 @@ function base(jetons) {
   const maj = [];
   return {
     maj,
-    doc: (chemin) => ({ chemin, update: async (d) => { maj.push({ chemin, champ: Object.keys(d)[0] }); } }),
-    getAll: async (...refs) => refs.map((r) => {
+    // Comme la vraie base : un chemin de document mal formé ou une lecture de zéro document lève.
+    doc: (chemin) => {
+      if (chemin.split('/').length !== 6 || chemin.split('/').some((x) => !x)) throw new Error(`chemin de document invalide : ${chemin}`);
+      return { chemin, update: async (d) => { maj.push({ chemin, champ: Object.keys(d)[0] }); } };
+    },
+    getAll: async (...refs) => { if (!refs.length) throw new Error('getAll : au moins un document'); return refs.map((r) => {
       const j = jetons[r.chemin.split('/')[3]];
       return { exists: !!j, get: (champ) => (j ? j[champ] : undefined) };
-    }),
+    }); },
   };
 }
 // Messagerie imitée : `reponse(jeton, numéroDEnvoi)` rend la réponse de Google pour ce jeton.
@@ -161,4 +165,18 @@ test('push : app Android en erreur passagère (pas périmée) : le navigateur de
   const m = messagerie((t) => (t === 'n-julie' ? indispo : { success: true }));
   assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'call' }, 60, { messagerie: m }), 1);
   assert.deepStrictEqual(db.maj, [], 'le jeton de l\'app est gardé');
+});
+
+test('push : jeton refusé par Google comme invalide : oublié lui aussi', async () => {
+  const db = base({ julie: { tokens: ['casse', 'w-julie'] } });
+  const m = messagerie((t) => (t === 'casse' ? { success: false, error: { code: 'messaging/invalid-registration-token' } } : { success: true }));
+  assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'alerte' }, 600, { messagerie: m }), 1);
+  assert.deepStrictEqual(db.maj, [{ chemin: 'families/F1/members/julie/private/push', champ: 'tokens' }]);
+});
+
+test('push : « fin d\'appel » (app seulement) avec un jeton d\'app périmé : pas de repli sur le navigateur', async () => {
+  const db = base({ julie: { natifs: ['vieux'], tokens: ['w-julie'] } });
+  const m = messagerie((t) => (t === 'vieux' ? perime : { success: true }));
+  assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'fin' }, 60, { natifsSeulement: true, messagerie: m }), 0);
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['vieux']], 'le navigateur ne reçoit pas un message qu\'il ne comprend pas');
 });

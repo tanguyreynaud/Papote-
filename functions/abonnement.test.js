@@ -429,3 +429,43 @@ test('e-mail d\'arrêt : le payeur toujours, et le responsable qui l\'a fait s\'
     [{ email: 'paul@exemple.fr', copie: false, par: null }]);
   assert.deepStrictEqual(a.destinatairesArret(null, null), []);
 });
+
+// ---------- Passe du 02/12 : conditions qu'aucun essai ne tenait (retirées une à une, tout restait vert) ----------
+test('premier prélèvement : rien pour un abonnement fini qui garde une vieille date d\'essai', () => {
+  assert.strictEqual(a.premierPrelevementDe({ status: 'canceled', trial_end: T0 / 1000 + 86400 }, T0), null);
+  assert.strictEqual(a.premierPrelevementDe({ status: 'trialing', trial_end: T0 / 1000 + 86400 }, T0), T0 + JOUR);
+  assert.strictEqual(a.premierPrelevementDe({ status: 'trialing' }, T0), null, 'essai sans date');
+});
+
+test('paiement en retard : sans fiche d\'abonnement (famille neuve), le délai de grâce démarre maintenant', () => {
+  const r = a.statutDepuisStripe('past_due', null, T0);
+  assert.strictEqual(r.statut, 'impaye');
+  assert.strictEqual(r.graceJusqua, T0 + a.DELAI_GRACE_JOURS * JOUR);
+  // Un abonnement actif qui garde une vieille date de grâce (retard d'il y a 6 mois) : nouveau délai entier.
+  const ancien = a.statutDepuisStripe('past_due', { statut: 'actif', graceJusqua: T0 - 180 * JOUR }, T0);
+  assert.deepStrictEqual(ancien, { statut: 'impaye', graceJusqua: T0 + a.DELAI_GRACE_JOURS * JOUR });
+});
+
+test('délai de grâce dépassé : seulement pour un abonnement impayé', () => {
+  assert.strictEqual(a.graceDepassee(null, T0), false);
+  assert.strictEqual(a.graceDepassee({ statut: 'actif', graceJusqua: T0 - JOUR }, T0), false, 'payé depuis : la vieille date ne compte plus');
+  assert.strictEqual(a.graceDepassee({ statut: 'impaye', graceJusqua: T0 - JOUR }, T0), true);
+  assert.strictEqual(a.graceDepassee({ statut: 'impaye', graceJusqua: T0 + JOUR }, T0), false);
+});
+
+test('changer d\'avis : sans date de commande, le délai part de la réception', () => {
+  assert.strictEqual(a.limiteRetractation(null, null, T0), T0 + 30 * JOUR);
+  assert.strictEqual(a.limiteRetractation(undefined, T0, null), T0 + 33 * JOUR, 'envoyée : 3 jours d\'acheminement');
+});
+
+test('hospitalisation : une période sans début ou sans fin est ignorée, une pause pour un autre motif aussi', () => {
+  assert.deepStrictEqual(a.periodesHospitalisation({ hospitalisations: [{ debut: T0 }, { fin: T0 }, { debut: T0, fin: T0 + JOUR }] }), [{ debut: T0, fin: T0 + JOUR }]);
+  assert.deepStrictEqual(a.periodesHospitalisation({ pause: { le: T0, jusqua: T0 + JOUR } }), [{ debut: T0, fin: T0 + JOUR }], 'pause d\'avant, sans motif : hospitalisation');
+  assert.deepStrictEqual(a.periodesHospitalisation({ pause: { motif: 'vacances', le: T0, jusqua: T0 + JOUR } }), []);
+});
+
+test('hospitalisation : périodes dans le désordre et qui se chevauchent, comptées une fois', () => {
+  const p = [{ debut: T0 + 10 * JOUR, fin: T0 + 12 * JOUR }, { debut: T0, fin: T0 + 3 * JOUR }, { debut: T0 + 2 * JOUR, fin: T0 + 5 * JOUR }];
+  assert.strictEqual(a.dureeHospitalisation(p, T0, T0 + 30 * JOUR), 7 * JOUR);
+  assert.strictEqual(a.dureeHospitalisation(p, T0 + 4 * JOUR, T0 + 11 * JOUR), 2 * JOUR, 'coupées aux bornes du mois');
+});

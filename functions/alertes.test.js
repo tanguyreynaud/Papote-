@@ -266,3 +266,94 @@ test('non vus : sur plusieurs jours, et jamais vue depuis l\'arrivée de la tabl
   const envois = [envoi('21T18:00'), envoi('22T11:00'), envoi('23T10:00')];
   assert.deepStrictEqual(nonVus({ tablettes: [t], envois, maintenant: a16h }), { due: true, depuis: nov('21T09:00'), nombre: 3 });
 });
+
+// ---------- Passe du 02/12 : conditions qu'aucun essai ne tenait (retirées une à une, tout restait vert) ----------
+// Depuis la règle « sur 2 jours différents » (27/11), plusieurs essais ci-dessus ne regardaient que « due » avec des
+// envois du même jour : ils passaient quoi qu'il arrive. Ici, on regarde le NOMBRE compté.
+
+test('silence : l\'alerte part dès 1 h 10 dépassée, pas une minute plus tard', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: new Date(maintenant - 70 * MIN - 30_000) }, maintenant), 'silence');
+  assert.strictEqual(etatAlerte({ lastOnline: new Date(maintenant - 70 * MIN + 30_000) }, maintenant), null);
+});
+
+test('débranchée : une tablette en charge n\'alerte pas, même avec une vieille heure de débranchement restée sur la fiche', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: true, unpluggedAt: il(30) } }, maintenant), null);
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { unpluggedAt: il(30) } }, maintenant), null, 'état de charge inconnu');
+});
+
+test('pas vue, sans réglage : 5 jours (120 h)', () => {
+  assert.strictEqual(pasVueDepuisLongtemps({ lastSeen: new Date(midi - 100 * H) }, midi), false);
+  assert.strictEqual(pasVueDepuisLongtemps({ lastSeen: new Date(midi - 121 * H) }, midi), true);
+});
+
+test('pas vue : deux tablettes, vue récemment sur l\'une des deux : pas d\'alerte', () => {
+  const vueHier = { lastOnline: new Date(midi - 5 * MIN), lastSeen: new Date(midi - 20 * H) };
+  const pasVue = { lastOnline: new Date(midi - 5 * MIN), lastSeen: new Date(midi - 60 * H) };
+  assert.strictEqual(alertePasVueDue([vueHier, pasVue], midi, 2), false);
+  assert.strictEqual(alertePasVueDue([pasVue, pasVue], midi, 2), true);
+});
+
+test('heure de la tablette : juste avant et juste après minuit, hiver comme été', () => {
+  assert.strictEqual(heureTabletteEnMillis('2026-11-23 23:30'), nov('23T23:30'));
+  assert.strictEqual(heureTabletteEnMillis('2026-11-23 00:30'), nov('23T00:30'));
+  assert.strictEqual(heureTabletteEnMillis('2026-07-01 23:30'), Date.parse('2026-07-01T23:30:00+02:00'));
+  assert.strictEqual(heureTabletteEnMillis('2026-07-01 00:30'), Date.parse('2026-07-01T00:30:00+02:00'));
+});
+
+const compte = (x) => nonVus({ tablettes: [tabHier()], maintenant: a16h, ...x }).nombre;
+const surDeuxJours = [envoi('22T19:00'), envoi('23T10:00'), envoi('23T12:00')];
+
+test('non vus : le compte de base (3 sur 2 jours) sert de témoin aux essais suivants', () => {
+  assert.deepStrictEqual(nonVus({ tablettes: [tabHier()], envois: surDeuxJours, maintenant: a16h }), { due: true, depuis: nov('22T16:00'), nombre: 3 });
+});
+
+test('non vus : un envoi d\'il y a 5 minutes n\'est pas encore compté', () => {
+  assert.strictEqual(compte({ envois: [envoi('22T19:00'), envoi('23T10:00'), envoi('23T15:55')] }), 2);
+});
+
+test('non vus : on ne remonte pas à plus de 6 jours', () => {
+  const t = tab({ lastSeen: new Date(nov('03T09:00')) });
+  const vieux = [envoi('10T10:00'), envoi('12T10:00'), envoi('23T12:00')];
+  assert.strictEqual(nonVus({ tablettes: [t], envois: vieux, maintenant: a16h }).nombre, 1);
+});
+
+test('non vus : ni les réponses, ni ce que la tablette envoie elle-même ne comptent', () => {
+  assert.strictEqual(compte({ envois: [envoi('22T19:00'), envoi('23T10:00'), envoi('23T12:00', { type: 'reply' })] }), 2);
+  assert.strictEqual(compte({ envois: [envoi('22T19:00'), envoi('23T10:00'), envoi('23T12:00', { authorUid: 'tab' })] }), 2);
+});
+
+test('non vus : un envoi lu est un signe de vie, ce qui a été envoyé avant ne compte plus', () => {
+  const lu = envoi('22T18:00', { seenAt: new Date(nov('23T14:00')) });
+  assert.deepStrictEqual(nonVus({ tablettes: [tabHier()], envois: [lu, ...surDeuxJours], maintenant: a16h }), { due: false, depuis: nov('23T14:00'), nombre: 0 });
+});
+
+test('non vus : un rappel vu est un signe de vie, ce qui a été envoyé avant ne compte plus', () => {
+  const rappel = { time: '14:00', repeat: 'daily', lastSeen: '2026-11-23 14:05', createdAt: new Date(nov('01T09:00')) };
+  assert.deepStrictEqual(nonVus({ tablettes: [tabHier()], envois: surDeuxJours, rappels: [rappel], maintenant: a16h }), { due: false, depuis: nov('23T14:05'), nombre: 0 });
+});
+
+test('non vus : un rappel qui tombe pendant la veille ne compte pas', () => {
+  const t = tab({ lastSeen: new Date(nov('21T20:00')) });
+  const rappel = { time: '23:30', repeat: 'daily', createdAt: new Date(nov('01T09:00')) };
+  assert.strictEqual(nonVus({ tablettes: [t], envois: [envoi('23T12:00')], rappels: [rappel], maintenant: a16h }).nombre, 1);
+});
+
+test('non vus : rappel terminé, en pause, ou créé après son heure : pas compté', () => {
+  const t = tab({ lastSeen: new Date(nov('20T09:00')) });
+  const base = { time: '12:00', repeat: 'daily', createdAt: new Date(nov('01T09:00')) };
+  const n = (r) => nonVus({ tablettes: [t], rappels: [r], maintenant: a16h }).nombre;
+  assert.strictEqual(n(base), 4, 'témoin : les 20, 21, 22 et 23 à midi');
+  assert.strictEqual(n({ ...base, finLe: '2026-11-20' }), 1, 'fini le 20 au soir : seul le 20 compte');
+  assert.strictEqual(n({ ...base, enPauseJusquau: '2026-11-22' }), 1, 'en pause jusqu\'au 22 compris : seul le 23 compte');
+  assert.strictEqual(n({ ...base, createdAt: new Date(nov('23T13:00')) }), 0, 'créé le 23 à 13 h : midi était déjà passé');
+});
+
+test('non vus : un « vu » d\'avant l\'heure du rappel ne vaut pas pour ce rappel', () => {
+  const rappel = { time: '12:00', repeat: 'daily', lastSeen: '2026-11-23 11:00', createdAt: new Date(nov('01T09:00')) };
+  assert.deepStrictEqual(nonVus({ tablettes: [tabHier()], rappels: [rappel], maintenant: a16h }), { due: false, depuis: nov('23T11:00'), nombre: 1 });
+});
+
+test('non vus : tablette muette depuis 6 h : rien n\'est compté (elle n\'a rien reçu)', () => {
+  const muette = tabHier({ lastOnline: new Date(nov('23T10:00')) });
+  assert.deepStrictEqual(nonVus({ tablettes: [muette], envois: surDeuxJours, maintenant: a16h }), { due: false, depuis: null, nombre: 0 });
+});

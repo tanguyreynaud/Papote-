@@ -28,6 +28,7 @@ test('responsables : une liste abîmée (pas une liste, entrée vide, nombre, «
   assert.deepStrictEqual(responsablesInscrits({ createdBy: 'julie', admins: 'marc' }), ['julie']);
   assert.deepStrictEqual(responsablesInscrits({ createdBy: 'julie', admins: [null, '', 7, 'a/b', { x: 1 }, 'marc'] }), ['julie', 'marc']);
   assert.deepStrictEqual(responsablesInscrits({ createdBy: 42, admins: ['marc'] }), ['marc']);
+  assert.deepStrictEqual(responsablesInscrits({ createdBy: 'julie', admins: ['x'.repeat(129), 'y'.repeat(128)] }), ['julie', 'y'.repeat(128)], 'un identifiant Firebase fait 128 caractères au plus');
 });
 
 test('responsables : seul un proche actif compte (pas une fiche absente, en attente, ni une tablette)', () => {
