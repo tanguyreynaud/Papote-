@@ -2402,10 +2402,18 @@ final class Sync {
                         new JSONArray().put("state").put("result").put("password")))
                 .put("updateTransforms", new JSONArray().put(new JSONObject()
                         .put("fieldPath", "doneAt").put("setToServerValue", "REQUEST_TIME")));
-        firebase.commit(new JSONArray().put(write));
+        try {
+            firebase.commit(new JSONArray().put(write));
+        } catch (IOException e) {
+            // « En cours » pas écrit (réseau coupé à l'instant) : la tablette ne redémarre pas, l'ordre sera repris au
+            // tour suivant. Sans ceci, le tour suivant répondait « La tablette a redémarré » sans qu'elle l'ait fait.
+            if (reboot) oublierOrdreRedemarrage();
+            throw e;
+        }
         Journal.log(context, "Ordre " + type + " : " + result);
         if (reboot || usine) {
             final boolean effacer = usine;
+            final String ordre = doc.getString("name");
             handler.postDelayed(() -> {
                 try {
                     android.app.admin.DevicePolicyManager dpm = (android.app.admin.DevicePolicyManager)
@@ -2415,8 +2423,25 @@ final class Sync {
                 } catch (Exception e) {
                     Log.w(TAG, effacer ? "Remise à zéro" : "Redémarrage", e);
                     oublierOrdreRedemarrage();
+                    // Android a refusé : la famille le lit, au lieu d'un ordre « en cours » pour toujours.
+                    echecOrdre(ordre, effacer ? "La remise à zéro n'a pas marché." : "Le redémarrage n'a pas marché. Réessayez dans un instant.");
                 }
             }, 3000);
+        }
+    }
+
+    private void echecOrdre(String name, String result) {
+        try {
+            JSONObject write = new JSONObject()
+                    .put("update", new JSONObject().put("name", name).put("fields", new JSONObject()
+                            .put("state", Firebase.string("failed"))
+                            .put("result", Firebase.string(result))))
+                    .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("state").put("result")))
+                    .put("currentDocument", new JSONObject().put("exists", true));
+            firebase.commit(new JSONArray().put(write));
+            Journal.log(context, "Ordre : " + result);
+        } catch (Exception e) {
+            Log.w(TAG, "Réponse de l'ordre", e);
         }
     }
 
@@ -3525,17 +3550,26 @@ final class Sync {
 
     private String lastState = "";
 
+    /**
+     * Pendant « On prépare votre tablette… » (famille rejointe, réglages en cours), l'écran d'attente reste, que le
+     * tour ait réussi ou qu'il ait raté faute de réseau : avant, une lecture ratée montrait un accueil vide, et
+     * l'état « hors ligne » restait retenu après le retour du réseau (un tour par minute pour rien, nuit du 02/12).
+     */
+    static boolean ecranInstallationGarde(String state, boolean installEnCours) {
+        return installEnCours && ("ok".equals(state) || "offline".equals(state));
+    }
+
     private void status(String state, String message) {
-        if ("ok".equals(state) && prefs.getBoolean("installEnCours", false)) {
+        if (!state.equals(lastState)) {
+            Journal.log(context, "Synchronisation : " + state + (message == null ? "" : " (" + message + ")"));
+            lastState = state;
+        }
+        if (ecranInstallationGarde(state, prefs.getBoolean("installEnCours", false))) {
             // Famille rejointe, mais le proche finit les réglages : on garde « On prépare… ».
             try {
                 welcome(installScreen());
             } catch (JSONException ignored) { }
             return;
-        }
-        if (!state.equals(lastState)) {
-            Journal.log(context, "Synchronisation : " + state + (message == null ? "" : " (" + message + ")"));
-            lastState = state;
         }
         try {
             JSONObject s = new JSONObject().put("state", state);

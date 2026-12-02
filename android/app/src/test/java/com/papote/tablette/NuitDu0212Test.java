@@ -145,4 +145,13 @@ public class NuitDu0212Test {
         assertFalse("le dernier tour avait réussi", Sync.retourDInternet(true, false, false));
         assertFalse("réseau sans internet", Sync.retourDInternet(false, false, true));
     }
+
+    @Test
+    public void pendantLInstallationLEcranDAttenteResteMemeSansReseau() {
+        assertTrue(Sync.ecranInstallationGarde("ok", true));
+        assertTrue(Sync.ecranInstallationGarde("offline", true));
+        assertFalse("un message d'installation à lire passe toujours", Sync.ecranInstallationGarde("setup", true));
+        assertFalse(Sync.ecranInstallationGarde("ok", false));
+        assertFalse(Sync.ecranInstallationGarde("offline", false));
+    }
 }
