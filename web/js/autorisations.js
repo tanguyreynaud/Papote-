@@ -108,28 +108,28 @@ function etapes(noms, a = appareil()) {
     // L'appli de l'écran d'accueil suit les réglages de Safari.
     const app = a.nav === 'Safari' || a.installee ? 'Safari' : a.nav;
     return [
-      { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: `Touchez « Apps », puis « ${app} ».` },
-      { icone: icone(noms), titre: quoi, texte: app === 'Safari' ? 'Choisissez « Autoriser ».' : 'Activez l\'interrupteur.' },
+      { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: `Touchez « Apps », puis « ${app} ».` },
+      { icone: icone(noms), titre: quoi, texte: app === 'Safari' ? 'Choisissez « Autoriser ».' : 'Activez l\'interrupteur.' },
       fin,
     ];
   }
   if (a.android && a.installee) {
     return [
-      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
+      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
       { icone: icone(noms), titre: 'Autorisations', texte: `Autorisez ${quoi}.` },
       fin,
     ];
   }
   if (a.android) {
     return [
-      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `En haut de ${a.nav}, puis « Autorisations ».` },
+      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `En haut de ${a.nav}, puis « Autorisations ».` },
       { icone: icone(noms), titre: quoi, texte: 'Activez l\'interrupteur.' },
       fin,
     ];
   }
   return [
     { icone: 'i-lock', titre: 'Cliquez sur l\'icône à gauche de l\'adresse', texte: 'En haut du navigateur.' },
-    { icone: icone(noms), titre: quoi, texte: 'Choisissez « Autoriser ».' },
+    { icone: icone(noms), titre: quoi, texte: 'Choisissez « Autoriser ».' },
     fin,
   ];
 }
