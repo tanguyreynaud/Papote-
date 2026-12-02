@@ -104,26 +104,32 @@ async function commandeRemplie(p) {
 // Jeton de désinscription factice (32 caractères hexadécimaux, comme les vrais).
 const DESINSCRIT = '0123456789abcdef0123456789abcdef';
 
+// Sur l'accueil, la bulle du chat n'arrive qu'après un petit défilement (Tanguy, 01/12).
+async function bulle(p) {
+  await p.evaluate(() => scrollTo(0, 300));
+  await p.locator('.ps-bouton').click();
+}
+
 const SCENES = [
   { groupe: 'Accueil', titre: 'Page d’accueil', fichier: 'accueil.html', plein: true },
   { groupe: 'Accueil', titre: 'Accueil : chat de support ouvert', fichier: 'accueil.html', faire: async (p) => {
-    await p.locator('.ps-bouton').click(); await pause(p, 900);
+    await bulle(p); await pause(p, 900);
   } },
   { groupe: 'Accueil', titre: 'Chat : réponse de Papote, « Être rappelé » proposé', fichier: 'accueil.html', faire: async (p) => {
-    await p.locator('.ps-bouton').click(); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
+    await bulle(p); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
   } },
   { groupe: 'Accueil', titre: 'Chat : Papote écrit (bulle « … »)', fichier: 'accueil.html', routes: (p) => p.route('**/supportChat', () => {}), faire: async (p) => {
-    await p.locator('.ps-bouton').click(); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 900);
+    await bulle(p); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 900);
   } },
   { groupe: 'Accueil', titre: 'Chat : indisponible', fichier: 'accueil.html', routes: (p) => p.route('**/supportChat', (r) => r.fulfill({ status: 500, body: '' })), faire: async (p) => {
-    await p.locator('.ps-bouton').click(); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
+    await bulle(p); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
   } },
   { groupe: 'Accueil', titre: 'Chat : demande de rappel, champ manquant', fichier: 'accueil.html', faire: async (p) => {
-    await p.locator('.ps-bouton').click(); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
+    await bulle(p); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
     await p.locator('.ps-rappeler').click(); await pause(p, 400); await p.getByRole('button', { name: 'Être rappelé', exact: true }).click(); await pause(p, 500);
   } },
   { groupe: 'Accueil', titre: 'Chat : demande de rappel envoyée', fichier: 'accueil.html', faire: async (p) => {
-    await p.locator('.ps-bouton').click(); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
+    await bulle(p); await pause(p, 600); await p.locator('.ps-idees button').first().click(); await pause(p, 1200);
     await p.locator('.ps-rappeler').click(); await pause(p, 400);
     for (const [label, v] of [['Votre prénom', 'Marie'], ['Votre nom', 'Dupont'], ['Votre téléphone', '06 12 34 56 78'], ['Votre e-mail', 'marie@exemple.fr']]) await p.getByLabel(label).fill(v);
     await p.getByRole('button', { name: 'Être rappelé', exact: true }).click(); await pause(p, 1000);
