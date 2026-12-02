@@ -17,7 +17,8 @@ const ficheTablette = async (fid) => (await g.liste(`families/${fid}/members`)).
 const aujourdhui = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 function finDuForfait(debut, pass) {
   const [a, m, j] = debut.split('-').map(Number);
-  return new Date(pass ? Date.UTC(a, m - 1, j + 30, 12) : Date.UTC(a, m, j, 12)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return new Date(pass ? Date.UTC(a, m - 1, j + 30, 12) : Date.UTC(a, m, j, 12)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .replace(/^1 /, '1er '); // « 1er janvier », comme l'appli : sans ça, l'essai cassait chaque 1er du mois
 }
 
 test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmement l\'image réduite et l\'appel sans image', async () => {
