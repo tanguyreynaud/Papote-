@@ -140,6 +140,15 @@ async function loadIceServers() {
 
 const RING_TIMEOUT_MS = 45_000;
 
+// Ce que l'app demande au téléphone. famille.js les demande lui-même, pendant le toucher (autorisations.js),
+// puis donne le flux à startCall / answerIncoming / enableVideo.
+const VIDEO_APPEL = { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20, max: 24 } };
+const AUDIO_APPEL = { echoCancellation: true, noiseSuppression: true };
+export const MEDIA_APPEL = { video: VIDEO_APPEL, audio: AUDIO_APPEL };
+export const MEDIA_MICRO = { audio: AUDIO_APPEL, video: false };
+export const MEDIA_CAMERA = { video: VIDEO_APPEL, audio: false };
+const arreter = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); } catch (e) { /* rien */ } };
+
 // La tablette est couchée : on lui envoie toujours une image à l'horizontale (16/9),
 // même si le téléphone est tenu debout. On garde alors le haut du buste, là où est le visage.
 function landscapeStream(camera) {
@@ -147,7 +156,12 @@ function landscapeStream(camera) {
   video.muted = true;
   video.playsInline = true;
   video.srcObject = camera;
+  // Dans la page (invisible) : hors de la page, un iPhone peut ne jamais faire avancer l'image, et rien ne part.
+  video.setAttribute('aria-hidden', 'true');
+  video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+  document.body.appendChild(video);
   video.play().catch(() => {});
+  let images = 0; // images dessinées : 0 après quelques secondes = rien n'est envoyé (voir secourirImage)
   const canvas = document.createElement('canvas');
   // 960x540 suffit pour l'écran de la tablette (1280x800) et réduit la consommation de données.
   canvas.width = 960;
@@ -189,6 +203,7 @@ function landscapeStream(camera) {
       } else {
         ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       }
+      images += 1;
     }
     next();
   };
@@ -197,12 +212,54 @@ function landscapeStream(camera) {
   camera.getAudioTracks().forEach((t) => out.addTrack(t));
   return {
     stream: out,
+    images: () => images,
+    brute: () => camera.getVideoTracks()[0] || null,
     stop: () => {
       running = false;
+      video.remove();
       out.getVideoTracks().forEach((t) => t.stop());
       camera.getTracks().forEach((t) => t.stop());
     },
   };
+}
+
+// Filet de sécurité (2/12, essai sur iPhone : « aucune vidéo sur la tablette ») : 4 s après la mise en relation, si
+// aucune image n'a été dessinée ou envoyée, l'image de la caméra part telle quelle (sans le recadrage à l'horizontale).
+// On note aussi une liaison très lente (aller-retour de plus de 0,4 s), avec le chemin pris, pour savoir d'où vient
+// le retard. Jamais bloquant.
+function secourirImage(pc, sent, cid) {
+  let lance = false;
+  const verifier = async () => {
+    if (pc.connectionState === 'closed' || regimeTablette.get(pc) === 'audio') return;
+    const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video');
+    if (!sender) return;
+    let envoyees = null;
+    let rtt = null;
+    try {
+      (await pc.getStats()).forEach((r) => {
+        if (r.type === 'outbound-rtp' && (r.kind === 'video' || r.mediaType === 'video')) {
+          const n = r.framesEncoded ?? r.framesSent;
+          if (typeof n === 'number') envoyees = n;
+        }
+        if (r.type === 'candidate-pair' && r.state === 'succeeded' && typeof r.currentRoundTripTime === 'number') rtt = r.currentRoundTripTime;
+      });
+    } catch (e) { /* navigateur sans mesures */ }
+    if (rtt !== null && rtt > 0.4) cheminChoisi(pc).then((chemin) => reportCallIncident('lent', `aller-retour=${Math.round(rtt * 1000)}ms chemin=${chemin}`, cid));
+    const brute = sent.brute();
+    if ((sent.images() > 0 && envoyees !== 0) || !brute || brute.readyState !== 'live') return;
+    try {
+      await sender.replaceTrack(brute);
+      limiterVideo(pc);
+      reportCallIncident('image-secours', `dessinees=${sent.images()} envoyees=${envoyees}`, cid);
+    } catch (e) { /* on garde l'image d'avant */ }
+  };
+  const quandConnecte = () => {
+    if (lance || !['connected', 'completed'].includes(pc.iceConnectionState)) return;
+    lance = true;
+    setTimeout(verifier, 4000);
+  };
+  pc.addEventListener('iceconnectionstatechange', quandConnecte);
+  quandConnecte();
 }
 
 // Mamie est-elle déjà en communication (ou un autre proche est-il en train de l'appeler) ?
@@ -257,6 +314,7 @@ async function premierAutreAppel(fid, monId) {
  *   ui.onReseau(reseau)  : réseau de la tablette, 'sim' ou 'wifi' (quand elle le donne)
  *   ui.onRegime(regime)  : 'eco' | 'audio', forfait de la tablette presque épuisé (facultatif)
  *   ui.signal            : AbortSignal ; « Raccrocher » avant la fin du démarrage annule tout
+ *   ui.camera            : caméra et micro déjà ouverts (demandés pendant le toucher, autorisations.js)
  * Renvoie { hangup() }, ou lève une AbortError si l'appel a été annulé pendant le démarrage.
  */
 export async function startCall(fid, caller, ui) {
@@ -267,15 +325,13 @@ export async function startCall(fid, caller, ui) {
   const abortError = () => new DOMException('Appel annulé', 'AbortError');
   // Une seule communication à la fois avec la tablette.
   if (await tabletBusy(fid).catch(() => false)) {
+    if (ui.camera) arreter(ui.camera);
     const busy = new Error('La tablette est déjà en communication');
     busy.name = 'BusyError';
     throw busy;
   }
-  if (cancelled()) throw abortError();
-  const camera = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20, max: 24 } },
-    audio: { echoCancellation: true, noiseSuppression: true },
-  });
+  if (cancelled()) { if (ui.camera) arreter(ui.camera); throw abortError(); }
+  const camera = ui.camera || await navigator.mediaDevices.getUserMedia(MEDIA_APPEL);
   const sent = landscapeStream(camera);
   const stream = sent.stream;
   ui.local.srcObject = stream; // l'appelant voit exactement l'image envoyée
@@ -296,6 +352,7 @@ export async function startCall(fid, caller, ui) {
   };
 
   limiterALaConnexion(pc);
+  secourirImage(pc, sent, callRef.id);
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   limiterVideo(pc);
@@ -441,7 +498,10 @@ export async function answerIncoming(fid, callId, me, ui) {
   const ref = doc(db, 'families', fid, 'calls', callId);
   const t0 = performance.now();
   const temps = {};
-  const taken = () => { const e = new Error('Un autre proche a déjà répondu'); e.name = 'TakenError'; return e; };
+  // ui.micro : le micro demandé pendant le toucher sur « Répondre » (promesse). Appel déjà pris : il est refermé.
+  const micro = ui.micro || navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
+  micro.catch(() => {});
+  const taken = () => { micro.then(arreter, () => {}); const e = new Error('Un autre proche a déjà répondu'); e.name = 'TakenError'; return e; };
   let first = (await getDoc(ref)).data();
   if (!first || first.state !== 'ringing') throw taken();
   // La tablette écrit l'appel avant d'avoir préparé la liaison (pour faire sonner plus tôt) :
@@ -449,10 +509,7 @@ export async function answerIncoming(fid, callId, me, ui) {
   if (!first.offer) first = await attendreOffre(ref);
   if (!first || first.state !== 'ringing' || !first.offer) throw taken();
 
-  const [stream, ice] = await Promise.all([
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }),
-    iceServers(),
-  ]);
+  const [stream, ice] = await Promise.all([micro, iceServers()]);
   temps.microRelais = Math.round(performance.now() - t0);
   const pc = new RTCPeerConnection(ice);
   let videoTx = null;
@@ -554,15 +611,14 @@ export async function answerIncoming(fid, callId, me, ui) {
     hangup: () => finish('ended', 'ended'),
     canVideo: () => !!videoTx,
     // Allume la caméra du téléphone et l'envoie à la tablette ; renvoie l'image envoyée.
-    enableVideo: async () => {
-      if (!videoTx || finished) throw new Error('Vidéo indisponible');
-      if (cam) return cam.stream;
-      const camera = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20, max: 24 } }, audio: false,
-      });
-      cam = landscapeStream(camera);
+    // camera : la caméra déjà ouverte (demandée pendant le toucher), sinon elle est demandée ici.
+    enableVideo: async (camera = null) => {
+      if (!videoTx || finished) { if (camera) arreter(camera); throw new Error('Vidéo indisponible'); }
+      if (cam) { if (camera) arreter(camera); return cam.stream; }
+      cam = landscapeStream(camera || await navigator.mediaDevices.getUserMedia(MEDIA_CAMERA));
       await videoTx.sender.replaceTrack(cam.stream.getVideoTracks()[0]);
       limiterVideo(pc);
+      secourirImage(pc, cam, callId);
       // Signal explicite pour la tablette : elle n'allume sa caméra qu'à ce moment-là.
       updateDoc(ref, { 'answer.video': true }).catch(() => {});
       if (remoteVideo && !remoteVideo.muted && ui.onVideo) ui.onVideo(remoteVideo);

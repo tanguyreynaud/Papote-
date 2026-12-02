@@ -305,24 +305,44 @@ test('Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour
   assert.strictEqual(v.text, 'Filmé dans Papote');
 });
 
-test('Filmer : caméra refusée, message clair et repli sur l\'appareil photo du téléphone', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+test('Filmer : caméra pas encore autorisée, la fenêtre Papote redemande ; repli sur l\'appareil photo du téléphone', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
+  // La personne ferme la fenêtre du téléphone sur « Ne pas autoriser » (réponse lente), tant que __non est vrai.
   await p.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('refus', 'NotAllowedError'));
+    const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__non = true;
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      if (!window.__non) return vrai(c);
+      await new Promise((r) => { setTimeout(r, 900); });
+      throw new DOMException('refus', 'NotAllowedError');
+    };
   });
+  const fenetre = p.locator('.dialog-back:not(.closing) .dialog-autoriser');
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
   await p.click('#pick-camera');
-  await p.locator('#filmer-erreur').waitFor({ state: 'visible' });
-  assert.ok(await p.locator('#filmer-rec').isDisabled());
-  await capture(p, 'filmer-refus');
-  const [choix] = await Promise.all([p.waitForEvent('filechooser'), p.click('#filmer-repli')]);
+  await fenetre.waitFor();
+  assert.strictEqual(await fenetre.locator('.dialog-title').innerText(), 'Autoriser la caméra et le micro');
+  assert.doesNotMatch(await g.texteFenetre(julie), /refus|bloqu/i, 'rien n\'a été refusé : pas encore autorisé');
+  assert.strictEqual(await p.locator('#filmer-erreur').isHidden(), true);
+  await capture(p, 'filmer-pas-encore-autorise');
+  // Repli : l'appareil photo du téléphone, la caméra de Papote se ferme.
+  const [choix] = await Promise.all([p.waitForEvent('filechooser'), fenetre.locator('button', { hasText: 'Filmer avec l\'appareil photo du téléphone' }).click()]);
   assert.strictEqual(await choix.element().getAttribute('id'), 'in-video-camera');
   await p.locator('#filmer').waitFor({ state: 'hidden' });
   await choix.setFiles(await g.video({ secondes: 1 }));
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+
+  // « Refilmer », puis « Autoriser » : cette fois la caméra s'ouvre dans Papote.
+  await p.click('#video-refilmer');
+  await fenetre.waitFor();
+  await p.evaluate(() => { window.__non = false; });
+  await fenetre.locator('button', { hasText: 'Autoriser' }).first().click();
+  await p.locator('#filmer[data-etat="pret"]').waitFor();
+  await p.click('#filmer-annuler');
+  await p.locator('#filmer').waitFor({ state: 'hidden' });
 });
 
 test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, suppression', async () => {

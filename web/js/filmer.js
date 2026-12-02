@@ -3,6 +3,7 @@
 // déjà légère (960 px, 1,1 Mbit/s) : pas de « Préparation de la vidéo… » après.
 
 import { pickMime } from './video.js';
+import { demanderMedia, autorisationManquante } from './autorisations.js';
 
 const MAX_SIDE = 960;
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ let face = 'environment';
 let minuteur = null;
 let rendre = null; // ({ blob, mime, thumb, duration }) => void
 let fini = null; // () => void : la caméra est fermée (vidéo ou non)
+let siRefus = null; // (err, contraintes) => flux | 'repli' | null : caméra ou micro pas autorisé (fenêtre Papote)
 let maxSecondes = 60;
 let jeter = false; // « Annuler » pendant le film : ce qui a été filmé n'est pas gardé
 
@@ -50,15 +52,22 @@ function etat(nom) {
 async function ouvrirFlux() {
   arreterFlux();
   etat('attente');
+  const contraintes = {
+    video: { facingMode: face, width: { ideal: MAX_SIDE }, height: { ideal: 540 } },
+    audio: { echoCancellation: true, noiseSuppression: true },
+  };
   try {
-    flux = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: face, width: { ideal: MAX_SIDE }, height: { ideal: 540 } },
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
+    // Demandé pendant le toucher sur « Filmer » : le téléphone affiche sa fenêtre « Autoriser ».
+    flux = await demanderMedia(contraintes);
   } catch (err) {
     console.warn('Caméra indisponible', err);
-    etat('erreur');
-    return;
+    if (!autorisationManquante(err) || !siRefus) { etat('erreur'); return; }
+    // Pas encore autorisé, ou bloqué : la fenêtre Papote le dit et redemande ; sinon l'appareil photo du téléphone.
+    const r = await siRefus(err, contraintes).catch(() => null);
+    if (!filmerOuvert()) { if (r && r.getTracks) r.getTracks().forEach((t) => t.stop()); return; }
+    if (r === 'repli') { $('filmer-repli').click(); return; }
+    if (!r) { jeter = true; history.back(); return; }
+    flux = r;
   }
   if (!filmerOuvert()) { arreterFlux(); return; }
   $('filmer-live').classList.toggle('miroir', face === 'user');
@@ -76,7 +85,8 @@ async function ouvrirFlux() {
  * Ouvre la caméra. onVideo reçoit { blob, mime, thumb, duration } quand on arrête de filmer ;
  * onFin est appelé quand la caméra se ferme, avec ou sans vidéo.
  */
-export function ouvrirFilmer({ max = 60, onVideo, onFin } = {}) {
+export function ouvrirFilmer({ max = 60, onVideo, onFin, onRefus } = {}) {
+  siRefus = onRefus || null;
   maxSecondes = max;
   jeter = false;
   rendre = onVideo;
