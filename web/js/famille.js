@@ -6280,8 +6280,8 @@ async function installerApp() {
     return;
   }
   // Pas d'invitation du navigateur (iPhone, Firefox, ou Chrome qui ne l'a pas proposée) : on montre le chemin.
-  const [ou, etapes, autre] = cheminInstaller(navigator.userAgent, isIos());
-  if (await etapesInstaller(ou, etapes, !!autre) !== 'copier') return;
+  const [ou, etapes, autre, secours] = cheminInstaller(navigator.userAgent, isIos());
+  if (await etapesInstaller(ou, etapes, secours ? 'secours' : !!autre) !== 'copier') return;
   try {
     await navigator.clipboard.writeText(location.origin);
     toast(`Lien copié. Collez-le dans ${autre}.`, 4000);
@@ -6305,9 +6305,12 @@ function cheminInstaller(ua, iphone) {
     // Page ouverte depuis Gmail ou une autre appli : elle se présente comme Safari, mais « Sur l'écran d'accueil » n'y
     // est pas proposé. La boussole, en bas à droite, l'ouvre dans le vrai Safari.
     const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste. Absent ? Touchez d\'abord la boussole, en bas à droite.');
-    if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez le bouton Partager de Chrome', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
+    // Chrome et Firefox : même feuille de partage que Safari, mais « Sur l'écran d'accueil » n'y est pas toujours
+    // (iPhone d'avant iOS 16.4, version du navigateur) : secours par Safari, avec le lien copié.
+    const ailleurs = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
+    if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez le bouton Partager de Chrome', 'Le carré avec une flèche, au bout de la barre d\'adresse.'), ailleurs, fin], 'Safari', true];
     // Aide de Mozilla (« Add a website shortcut to your home screen on iOS ») : Partager est dans la barre d'adresse.
-    if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez le bouton Partager de Firefox', 'Le carré avec une flèche, dans la barre d\'adresse.'), ecran, fin]];
+    if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez le bouton Partager de Firefox', 'Le carré avec une flèche, dans la barre d\'adresse.'), ailleurs, fin], 'Safari', true];
     if (autre || !/Safari\//.test(ua)) return repli('Safari', 'Le plus simple sur iPhone : passez par Safari.', 'Safari, c\'est la boussole bleue.');
     return ['Sur iPhone, dans Safari :', [e('i-haut', 'Touchez le bouton Partager de Safari', 'Le carré avec une flèche, en bas. Absent ? Touchez d\'abord « ⋯ ».'), ecran, fin]];
   }

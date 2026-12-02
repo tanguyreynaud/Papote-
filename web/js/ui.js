@@ -342,9 +342,11 @@ export function etapesFicheContact(nom, fichier) {
 export function etapesInstaller(ou, etapes, copier = false) {
   // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
   // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
-  const boutons = copier
-    ? [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }]
-    : [{ label: 'Compris', value: true, cls: 'primary' }];
+  // copier === 'secours' (Chrome et Firefox sur iPhone) : les étapes d'abord, et de quoi passer par Safari si
+  // « Sur l'écran d'accueil » n'est pas dans leur liste (frère de Tanguy sur Chrome, 2/12).
+  let boutons = [{ label: 'Compris', value: true, cls: 'primary' }];
+  if (copier === 'secours') boutons.push({ label: 'Introuvable ? Copier le lien pour Safari', value: 'copier', cls: 'link' });
+  else if (copier) boutons = [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }];
   return dialog(ou, boutons, {
     title: 'Installer Papote', stack: true, cls: 'dialog-que-faire', etapes,
   });
