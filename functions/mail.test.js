@@ -96,7 +96,7 @@ test('rien ne cite une ancienne formule, Linote, ni un essai gratuit', () => {
 test('Outlook et Gmail sans styles : carte de 560 px [if mso], bouton à toute épreuve, ni flex ni <div> dimensionné', () => {
   const m = mail.colisParti({ nom: 'Julie', suivi: '12345678', lien: 'https://x/s', relais: { nom: 'Tabac', adresse: '4 rue', cp: '69003', ville: 'Lyon' }, code: 'ABCD-1234' });
   assert.match(m.html, /<!--\[if mso\]><table role="presentation" width="560"/);
-  assert.match(m.html, /mso-padding-alt:15px 28px"><a /);
+  assert.match(m.html, /mso-padding-alt:15px 24px"><a /);
   assert.match(m.html, /<o:PixelsPerInch>96<\/o:PixelsPerInch>/);
   assert.doesNotMatch(m.html, /display:(flex|grid)|position:/);
   assert.doesNotMatch(m.html, /<div style="width:/);
@@ -309,4 +309,29 @@ test('invitation : l\'e-mail dit qu\'elle est valable 30 jours (firestore.rules,
   const m = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr' });
   assert.match(m.html, /valable 30 jours/);
   assert.match(m.text, /valable 30 jours/);
+});
+
+// Vérification iPhone du 02/12 (Mail iOS, Gmail, Mail Orange, Outlook à 320 et 375 px).
+test('iPhone : un mot trop long reçoit des points de coupure <wbr>, sans rien changer au texte copié', () => {
+  const { html, text } = mail.demandeRejoindre({ prenom: 'Anne', email: 'anne.durand@gmail.com', famille: 'Mamie Jeanne' });
+  assert.match(html, /anne\.<wbr>durand@<wbr>gmail\.<wbr>com/);
+  assert.match(text, /anne\.durand@gmail\.com/);
+  assert.doesNotMatch(text, /wbr/);
+  // Un mot ordinaire, un prix ou un prénom composé ne sont jamais touchés.
+  const court = mail.commandeConfirmee({ nom: 'Marie-Bénédicte', code: 'ABCD-1234' }).html;
+  assert.doesNotMatch(court, /<wbr>/);
+  // Sans séparateur : une coupure au moins tous les 12 caractères, jamais au milieu d'une entité HTML.
+  const long = mail.alerteAdmin({ titre: 'Erreur', detail: ['A&B' + 'x'.repeat(40)] }).html;
+  assert.match(long, /A&amp;Bxxxxxxxxx<wbr>x{12}<wbr>/);
+  assert.doesNotMatch(long, /&[a-z]*<wbr>[a-z]*;/);
+});
+
+test('iPhone : marges étroites écrites dans les balises (messageries qui retirent <style>), larges au-delà de 480 px', () => {
+  const { html } = mail.colisParti({ nom: 'Julie', suivi: '12345678', lien: 'https://exemple.fr', relais: null });
+  const sansStyle = html.replace(/<style>[\s\S]*?<\/style>/g, '');
+  assert.match(sansStyle, /class="enveloppe" style="padding:16px 10px 24px"/);
+  assert.match(sansStyle, /class="carte" style="[^"]*padding:22px 18px;/);
+  assert.match(html, /@media \(min-width: 481px\) \{\s*\.enveloppe \{ padding:28px 16px 32px !important; \}\s*\.carte \{ padding:30px 28px 24px !important;/);
+  // La fiche ne peut pas s'élargir au-delà de la carte.
+  assert.match(html, /style="width:100%;margin:2px 0 20px;[^"]*table-layout:fixed"/);
 });

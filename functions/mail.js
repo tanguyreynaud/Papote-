@@ -45,8 +45,30 @@ function echapper(t) {
 
 // Espaces insécables avant : ; ! ? € % » et après « (le texte seul, pas les balises) :
 // « 20 € » ou « limite : 25 novembre » ne se coupent plus en fin de ligne.
-const insecables = (h) => h.split(/(<[^>]*>)/).map((m) => (m.startsWith('<') ? m
-  : m.replace(/ ([:;!?€%»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;'))).join('');
+const insecables = (h) => String(h).split(/(<[^>]*>)/).map((m) => (m.startsWith('<') ? m
+  : coupable(m).replace(/ ([:;!?€%»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;'))).join('');
+
+// Un « mot » trop long pour une ligne de téléphone (adresse e-mail, numéro de suivi, adresse web, nom sans espace)
+// reçoit des points de coupure <wbr> : après @ . / - _ etc., et au moins tous les 12 caractères. Certaines messageries
+// (Mail Orange sur iPhone, 02/12) ignorent word-break et overflow-wrap : sans cela le mot sort de la carte et tout
+// l'e-mail s'élargit. <wbr> n'ajoute aucun caractère : l'adresse copiée reste juste.
+const LONG = 20;
+function coupable(texte) {
+  return texte.replace(/[^\s]+/g, (mot) => {
+    const morceaux = mot.split(/(&(?:[a-z]+|#\d+);)/);
+    if (morceaux.reduce((n, x, i) => n + (i % 2 ? 1 : x.length), 0) <= LONG) return mot;
+    let suite = 0;
+    return morceaux.map((x, i) => {
+      if (i % 2) { suite++; return x; }
+      let r = '';
+      for (const c of x) {
+        r += c; suite++;
+        if (/[@.\/\\_?=:,;+-]/.test(c) || suite >= 12) { r += '<wbr>'; suite = 0; }
+      }
+      return r;
+    }).join('').replace(/(<wbr>)+$/, '');
+  });
+}
 
 const sansBalises = (h) => String(h == null ? '' : h).replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|li|tr|h\d)>/g, '\n').replace(/<[^>]+>/g, '')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[ \t]+\n/g, '\n').trim();
@@ -76,7 +98,7 @@ function blocHtml(b) {
     if (!lignes.length) return '';
     // Fond doux sans bordure, libellés en gras à gauche, valeurs sans gras à droite (Tanguy 27/11).
     const bord = (i) => (i ? `border-top:1px solid ${C.ligne};` : '');
-    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:2px 0 20px;background:${C.fond};border-radius:12px;border-collapse:separate">
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:2px 0 20px;background:${C.fond};border-radius:12px;border-collapse:separate;table-layout:fixed">
 ${lignes.map(([k, v], i) => `<tr><td width="104" valign="top" style="width:104px;padding:${i === 0 ? 13 : 9}px 10px ${i === lignes.length - 1 ? 13 : 9}px 16px;font-family:${POLICE};font-size:15px;line-height:1.45;font-weight:bold;color:${C.texte};${bord(i)}">${insecables(echapper(k))}</td>
 <td valign="top" style="padding:${i === 0 ? 13 : 9}px 16px ${i === lignes.length - 1 ? 13 : 9}px 0;font-family:${POLICE};font-size:16px;line-height:1.4;color:${C.texte};word-break:break-word;${bord(i)}">${insecables(v)}</td></tr>`).join('\n')}
 </table>`;
@@ -119,6 +141,9 @@ function apercuDe(blocs, options) {
 // options.desinscription (lien) + options.pourquoi : e-mail envoyé avec l'accord de la personne (relances, nouvelles) ;
 // options.formel : courrier formel (mise en demeure) : ni « Une question ? » ni pied amical, l'identité de Papote à la place ;
 // options.apercu : texte d'aperçu dans la boîte de réception (sinon le premier paragraphe).
+// Téléphone d'abord (02/12) : les marges étroites sont écrites dans les balises, les marges larges de l'ordinateur
+// viennent du bloc <style>. Une messagerie qui retire ce bloc (Gmail sur iPhone avec une adresse Orange, par exemple)
+// garde ainsi la bonne largeur sur un petit écran ; avant, la colonne des fiches tombait à 84 px et coupait les mots.
 // Pour Outlook bureau seulement ([if mso]) : 96 dpi (sinon tout grossit sur les écrans à 120 dpi) et Arial
 // partout (sans police installée, Word peut passer en Times New Roman au lieu de suivre la liste de repli).
 // options.apres : blocs placés sous le bouton (lien de secours, « si vous n'avez rien demandé »).
@@ -129,7 +154,7 @@ function page(titre, blocs, bouton, options = {}) {
   // remet sur la cellule pour lui seul (sinon le bouton se réduit à son texte).
   const btn = bouton
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 10px;border-collapse:separate">
-<tr><td align="center" style="background:${C.indigo};border-radius:999px;mso-padding-alt:15px 28px"><a href="${echapper(bouton.lien)}" style="display:inline-block;padding:15px 28px;font-family:${POLICE};font-size:17px;font-weight:bold;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:999px">${insecables(echapper(bouton.texte))}&nbsp;→</a></td></tr></table>`
+<tr><td align="center" style="background:${C.indigo};border-radius:999px;mso-padding-alt:15px 24px"><a href="${echapper(bouton.lien)}" style="display:inline-block;padding:15px 24px;font-family:${POLICE};font-size:17px;font-weight:bold;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:999px">${insecables(echapper(bouton.texte))}&nbsp;→</a></td></tr></table>`
     : '';
   const question = options.interne || options.formel || options.sansQuestion || inviteARepondre(blocs) ? '' : `<p style="margin:22px 0 0;font-size:15px;line-height:1.5;color:${C.doux}">Une question&nbsp;? <a href="${AIDE}" style="color:${C.indigo};text-decoration:none">Demandez à notre assistant&nbsp;→</a></p>`;
   const pourquoi = options.desinscription
@@ -149,21 +174,22 @@ function page(titre, blocs, bouton, options = {}) {
 <meta name="supported-color-schemes" content="light">
 <title>${echapper(titre)}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
-<style>body, table, td, p, a, h1, h2, ul, li, div, span { font-family:Arial, Helvetica, sans-serif !important; }</style><![endif]-->
+<style>body, table, td, p, a, h1, h2, ul, li, div, span { font-family:Arial, Helvetica, sans-serif !important; }
+.enveloppe { padding:28px 16px 32px !important; } .carte { padding:30px 28px 24px !important; } .titre { font-size:27px !important; }</style><![endif]-->
 <style>
 body { margin:0; padding:0; background:${C.fond}; -webkit-text-size-adjust:100%; }
 a { color:${C.indigo}; }
-@media (max-width: 480px) {
-  .enveloppe { padding:16px 10px 24px !important; }
-  .carte { padding:22px 18px !important; border-radius:14px !important; }
-  .titre { font-size:24px !important; }
+@media (min-width: 481px) {
+  .enveloppe { padding:28px 16px 32px !important; }
+  .carte { padding:30px 28px 24px !important; border-radius:18px !important; }
+  .titre { font-size:27px !important; }
 }
 </style>
 </head>
 <body style="margin:0;padding:0;background:${C.fond}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.fond};font-size:1px;line-height:1px">${echapper(apercu)}${'&#847;&zwnj;&nbsp;'.repeat(30)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.fond}">
-<tr><td align="center" class="enveloppe" style="padding:28px 16px 32px">
+<tr><td align="center" class="enveloppe" style="padding:16px 10px 24px">
 <!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" align="center" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;margin:0 auto;border-collapse:separate;table-layout:fixed">
 <tr><td style="padding:0 6px 16px">
@@ -172,8 +198,8 @@ a { color:${C.indigo}; }
 <td style="padding-left:10px;font-family:${POLICE_TITRE};font-size:21px;font-weight:bold;line-height:1;color:${C.indigo}">Papote${options.interne ? `<span style="font-family:${POLICE};font-size:14px;font-weight:normal;color:${C.doux}"> · pour Tanguy</span>` : ''}</td>
 </tr></table>
 </td></tr>
-<tr><td class="carte" style="background:${C.carte};border:1px solid ${C.ligne};border-radius:18px;padding:30px 28px 24px;font-family:${POLICE};font-size:17px;line-height:1.6;color:${C.texte};word-break:break-word;overflow-wrap:anywhere">
-<h1 class="titre" style="margin:0 0 20px;font-family:${POLICE_TITRE};font-size:27px;line-height:1.2;color:${C.texte}">${insecables(echapper(titre))}</h1>
+<tr><td class="carte" style="background:${C.carte};border:1px solid ${C.ligne};border-radius:14px;padding:22px 18px;font-family:${POLICE};font-size:17px;line-height:1.6;color:${C.texte};word-break:break-word;overflow-wrap:anywhere">
+<h1 class="titre" style="margin:0 0 20px;font-family:${POLICE_TITRE};font-size:24px;line-height:1.2;color:${C.texte}">${insecables(echapper(titre))}</h1>
 ${corps}
 ${btn}
 ${apres}
