@@ -95,7 +95,7 @@ test('Appel vidéo, caméra bloquée et micro autorisé : la fenêtre dit lequel
   assert.strictEqual(await titre(julie), 'Autoriser la caméra et le micro');
   await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
   // Demande faite pendant un toucher, rejetée aussitôt : c'est bloqué. Chacun demandé à part : seule la caméra l'est.
-  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra bloquée' }).waitFor();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra non autorisée' }).waitFor();
   const texte = await g.texteFenetre(julie);
   assert.match(texte, /Le micro est déjà autorisé\./);
   assert.match(texte, /Pour autoriser la caméra :/);
@@ -115,7 +115,7 @@ test('Appel vidéo, caméra bloquée et micro autorisé : la fenêtre dit lequel
   await telephone(julie, { camera: 'ok', micro: 'bloque' }, { camera: 'granted', micro: 'denied' });
   const avant = (await g.liste(`families/${fid}/calls`)).length;
   await lancerAppel(julie);
-  await fenetre(julie).locator('.dialog-title', { hasText: 'Micro bloqué' }).waitFor();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Micro non autorisé' }).waitFor();
   assert.match(await g.texteFenetre(julie), /La caméra est déjà autorisée\./);
   await capture(julie.page, 'appel-micro-bloque');
   await g.repondre(julie, 'Annuler');

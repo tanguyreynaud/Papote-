@@ -147,7 +147,7 @@ export function messageMedia(media, usage, a = appareil()) {
   const dejaOk = noms.filter((n) => media[n] === 'autorise');
   const deja = dejaOk.length ? ` ${maj(NOMS[dejaOk[0]])} est déjà ${dejaOk[0] === 'camera' ? 'autorisée' : 'autorisé'}.` : '';
   if (bloques.length) {
-    const titre = bloques.length === 2 ? 'Caméra et micro bloqués' : bloques[0] === 'camera' ? 'Caméra bloquée' : 'Micro bloqué';
+    const titre = bloques.length === 2 ? 'Caméra et micro non autorisés' : bloques[0] === 'camera' ? 'Caméra non autorisée' : 'Micro non autorisé';
     return {
       titre,
       texte: `${deja} Pour autoriser ${bloques.map((n) => NOMS[n]).join(' et ')} :`.trim(),
