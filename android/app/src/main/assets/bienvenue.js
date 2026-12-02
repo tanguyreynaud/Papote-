@@ -245,12 +245,15 @@
     if (repair) box.appendChild(button('Fermer', 'no', closeRepair));
     else addBack(box, false);
     // La fenêtre des réseaux ne s'ouvre que sur « Choisir un réseau » : la personne a le temps de lire.
-    if (!repair && !connected && st.sim) {
+    // Internet arrivé tout seul pendant qu'on lit l'écran : par la carte SIM, étape suivante ; par un wifi déjà
+    // connu (box plus lente que la tablette à démarrer), l'écran le dit et propose « Continuer » (avant, sans
+    // carte SIM, il restait sur « Choisissez le Wi-Fi de votre box » alors que la tablette était connectée).
+    if (!repair && !connected) {
       wifiTimer = setInterval(function () {
-        if (simPrete(wifiState()) && !(root && root.querySelector('.welcome-modal'))) {
-          clearInterval(wifiTimer);
-          finishWifi();
-        }
+        if (root && root.querySelector('.welcome-modal')) return; // liste des wifi ouverte : rien ne bouge
+        var s = wifiState();
+        if (simPrete(s)) { clearInterval(wifiTimer); finishWifi(); }
+        else if (s.wifi && s.internet) { clearInterval(wifiTimer); showWifi(); }
       }, 3000);
     }
   }
@@ -371,16 +374,20 @@
     var box = screen('Connexion…', 'La tablette se connecte à «\u00a0' + chosen.ssid + '\u00a0».');
     android().wifiConnect(chosen.ssid, password);
     var tries = 0;
+    var rate = false;
     clearInterval(wifiTimer);
     wifiTimer = setInterval(function () {
       var st = wifiState();
       tries++;
       if (st.wifi === chosen.ssid && st.internet) {
         clearInterval(wifiTimer);
+        // Box lente (plus de 30 s pour donner internet) : la connexion a fini par marcher après le message
+        // d'échec ; l'écran le dit au lieu de rester sur « Vérifiez le mot de passe ».
+        if (rate) box = screen('Connexion…', 'La tablette se connecte à «\u00a0' + chosen.ssid + '\u00a0».');
         box.appendChild(el('p', 'welcome-ok', 'C\'est bon, la tablette a internet\u00a0!'));
         setTimeout(finishWifi, 1500);
-      } else if (tries > 20) {
-        clearInterval(wifiTimer);
+      } else if (tries > 20 && !rate) {
+        rate = true;
         box.appendChild(el('p', 'welcome-error', 'La connexion n\'a pas marché.'));
         box.appendChild(el('p', 'welcome-sub welcome-suite', 'Vérifiez le mot de passe.'));
         box.appendChild(button('Réessayer', 'primary', function () { askPassword(chosen); }));

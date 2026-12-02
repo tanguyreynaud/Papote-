@@ -241,3 +241,145 @@ test('SOS sans rien du tout, page des appels pas chargée : pas d\'écran figé 
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// ---------- Installation chez le client, sur chaque réseau (étape « internet » puis attente de la famille) ----------
+
+const INSTALLATIONS = {
+  '4G seule': { reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' }, attendu: 'suite' },
+  'Wi-Fi seul déjà connecté (pas de carte SIM)': { reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' }, attendu: 'connectee' },
+  '4G + Wi-Fi déjà connecté': { reseau: { wifi: 'Box', internet: true, mobile: true, sim: true, via: 'wifi' }, attendu: 'connectee' },
+  'pas de carte SIM, pas encore de Wi-Fi': { reseau: { wifi: '', internet: false, mobile: false, sim: false, via: 'aucun' }, attendu: 'choisir' },
+  'pas de carte SIM, box connue encore sans internet': { reseau: { wifi: 'Box', internet: false, mobile: false, sim: false, via: 'aucun' }, attendu: 'choisir' },
+  'carte SIM sans internet pour l\'instant': { reseau: { wifi: '', internet: false, mobile: false, sim: true, via: 'aucun' }, attendu: 'cherche' },
+};
+
+for (const [nom, cas] of Object.entries(INSTALLATIONS)) {
+  test(`installation, réseau « ${nom} » : l'étape internet`, async () => {
+    const b = await ouvrir('2026-10-26T10:00:00', { reseau: cas.reseau });
+    try {
+      await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+      await b.avancer(2500); // l'écran de démarrage a fini de s'effacer : les boutons se touchent
+      const faits = async () => (await b.appels('wifiDone')).length;
+      if (cas.attendu === 'suite') {
+        assert.strictEqual(await faits(), 1, 'internet par la carte SIM : rien à toucher, étape suivante');
+      } else if (cas.attendu === 'connectee') {
+        assert.match(await b.texte('.welcome-ok'), /Connectée à « Box »/);
+        assert.strictEqual(await faits(), 0, 'on attend « Continuer »');
+        await b.page.getByText('Continuer', { exact: true }).click();
+        assert.strictEqual(await faits(), 1);
+      } else if (cas.attendu === 'choisir') {
+        assert.match(await b.texte('.welcome'), /Choisissez le Wi-Fi de votre box/);
+        assert.ok(await b.page.getByText('Choisir un réseau').isVisible());
+        assert.ok(!(await b.visible('.welcome .welcome-spin')), 'sans carte SIM, pas de « Je cherche internet… »');
+        assert.strictEqual(await faits(), 0);
+      } else {
+        assert.match(await b.texte('.welcome-title'), /cherche internet/);
+        assert.strictEqual(await faits(), 0);
+      }
+      assert.deepStrictEqual(await b.appels('erreurJS'), [], 'erreurs JavaScript');
+    } finally { await b.fermer(); }
+  });
+}
+
+test('installation sans carte SIM : la box connue donne internet pendant qu\'on lit l\'écran, il le dit et propose « Continuer »', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: 'Box', internet: false, mobile: false, sim: false, via: 'aucun' } });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(2500); // l'écran de démarrage a fini de s'effacer : les boutons se touchent
+    assert.match(await b.texte('.welcome'), /Choisissez le Wi-Fi de votre box/);
+    await b.etat({ reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' } });
+    await b.avancer(3500);
+    assert.match(await b.texte('.welcome-ok'), /Connectée à « Box »/, 'l\'écran suit : la tablette est connectée');
+    assert.strictEqual((await b.appels('wifiDone')).length, 0, 'jamais d\'étape passée sans « Continuer » sur un wifi');
+    await b.page.getByText('Continuer', { exact: true }).click();
+    assert.strictEqual((await b.appels('wifiDone')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('installation sans carte SIM : la liste des réseaux ouverte ne se referme pas quand internet arrive', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: 'Box', internet: false, mobile: false, sim: false, via: 'aucun' } });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(2500); // l'écran de démarrage a fini de s'effacer : les boutons se touchent
+    await b.page.getByText('Choisir un réseau').click();
+    await b.avancer(500);
+    assert.ok(await b.visible('.welcome-modal'), 'liste des réseaux ouverte');
+    await b.etat({ reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' } });
+    await b.avancer(7000);
+    assert.ok(await b.visible('.welcome-modal'), 'rien ne bouge sous les doigts');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('installation, attente de la famille : internet tombe puis revient, l\'écran d\'attente reste et dit ce qui se passe', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'pair', code: 'K7J7Q45B' });
+    await b.avancer(1000);
+    assert.match(await b.texte('.welcome-sub'), /retrouve sa famille/);
+    // Ce que la tablette envoie maintenant quand une lecture rate (Sync.java) : le même écran, sans internet.
+    await b.etat({ reseau: { wifi: '', internet: false, mobile: false, sim: true, via: 'aucun' } });
+    await b.android('onStatus', { state: 'welcome', step: 'pair', sansInternet: true });
+    await b.avancer(1000);
+    assert.ok(await b.visible('.welcome'), 'l\'écran d\'attente reste');
+    assert.match(await b.texte('.welcome-sub'), /attend internet/);
+    assert.ok(await b.page.getByText('Choisir un Wi-Fi').isVisible(), 'le wifi reste à portée de main');
+    await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
+    await b.android('onStatus', { state: 'welcome', step: 'pair', code: 'K7J7Q45B' });
+    await b.avancer(1000);
+    assert.match(await b.texte('.welcome-sub'), /retrouve sa famille/);
+    assert.ok(!(await b.page.getByText('Choisir un Wi-Fi').count()), 'plus de bouton wifi : internet est revenu');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('installation : box lente, internet n\'arrive qu\'après le message d\'échec : l\'écran le dit et passe à la suite', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: false, via: 'aucun' },
+    reseaux: [{ ssid: 'Livebox-1234', level: 3, secure: true }] });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(2500);
+    await b.page.getByText('Choisir un réseau').click();
+    await b.avancer(3000);
+    await b.page.getByText('Livebox-1234').click();
+    await b.avancer(500);
+    await b.page.locator('.welcome-input').fill('motdepasse');
+    await b.page.getByText('Se connecter').click();
+    assert.deepStrictEqual((await b.appels('wifiConnect')).map((a) => a.args), [['Livebox-1234', 'motdepasse']]);
+    await b.avancer(33000);
+    assert.match(await b.texte('.welcome-error'), /n'a pas marché/);
+    assert.strictEqual((await b.appels('wifiDone')).length, 0);
+    // La box finit par donner internet, 45 s après.
+    await b.etat({ reseau: { wifi: 'Livebox-1234', internet: true, mobile: false, sim: false, via: 'wifi' } });
+    await b.avancer(2000);
+    assert.match(await b.texte('.welcome-ok'), /la tablette a internet/);
+    assert.ok(!(await b.page.locator('.welcome-error').count()), 'plus de message d\'échec');
+    await b.avancer(2000);
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'étape suivante sans retaper le mot de passe');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('installation : mauvais mot de passe, la tablette reste sur son ancien wifi : pas de faux « C\'est bon »', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: false, via: 'aucun' },
+    reseaux: [{ ssid: 'Livebox-1234', level: 3, secure: true }] });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(2500);
+    await b.page.getByText('Choisir un réseau').click();
+    await b.avancer(3000);
+    await b.page.getByText('Livebox-1234').click();
+    await b.avancer(500);
+    await b.page.locator('.welcome-input').fill('faux');
+    await b.page.getByText('Se connecter').click();
+    await b.avancer(33000);
+    // Un autre wifi déjà connu reprend la main : ce n'est pas celui qu'on vient de choisir.
+    await b.etat({ reseau: { wifi: 'Voisin', internet: true, mobile: false, sim: false, via: 'wifi' } });
+    await b.avancer(10000);
+    assert.match(await b.texte('.welcome-error'), /n'a pas marché/);
+    assert.ok(await b.page.getByText('Réessayer').isVisible());
+    assert.strictEqual((await b.appels('wifiDone')).length, 0);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});

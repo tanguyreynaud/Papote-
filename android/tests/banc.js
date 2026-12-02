@@ -47,7 +47,7 @@ function imitation(etat) {
     identite: () => JSON.stringify(window.__etat.identite || {}),
     callsAccount: () => JSON.stringify(window.__etat.code ? { email: 'tablette-appels-essai@tablettes.papote-famille.web.app', password: 'secret' } : {}),
     meteoSearch: () => '[]', meteoChoose: note('meteoChoose'), meteoSkip: note('meteoSkip'),
-    wifiScan: () => '[]', wifiConnect: () => true,
+    wifiScan: () => JSON.stringify(window.__etat.reseaux || []), wifiConnect: (...args) => { window.__appels.push({ nom: 'wifiConnect', args }); return true; },
     speak: note('speak'), speakGuide: note('speakGuide'), stopSpeaking: note('stopSpeaking'),
     checkUpdate: note('checkUpdate'),
     // App Check (etat.appCheck = { ageMin, renouvelle, muet }) : jeton gardé par « Android », vieux de ageMin minutes
