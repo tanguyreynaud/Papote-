@@ -66,6 +66,8 @@ function rendre() {
     b.setAttribute('aria-pressed', String(Number(b.dataset.jours) === periode));
   });
   const r = lus.get(periode);
+  // Chiffres pas encore lus : lignes fantômes sous le choix de la période (gestion.js, PAGES_QUI_ATTENDENT).
+  panneau.classList.toggle('attend', !r && $('stats-erreur').hidden);
   if (!r) {
     $('stats-chiffres').replaceChildren();
     $('stats-tunnel').replaceChildren(h('p', { class: 'muted' }, 'Lecture des chiffres…'));

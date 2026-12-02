@@ -27,8 +27,9 @@ test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, p
   assert.strictEqual(await julie.page.locator('#members').isVisible(), false, 'les membres ne sont plus sous « La tablette »');
   await julie.page.locator('#tablette-etat', { hasText: /En ligne|Hors ligne/ }).waitFor();
   await g.panneau(julie, 'famille');
-  await julie.page.locator('#members li', { hasText: 'Tablette de Mamie Emma' }).waitFor();
   await julie.page.locator('#members li', { hasText: 'Julie' }).locator('.badge', { hasText: 'Responsable' }).waitFor();
+  // La tablette n'est pas un membre (Tanguy, 30/11) : seuls les proches sont listés.
+  assert.strictEqual(await julie.page.locator('#members li', { hasText: 'Tablette' }).count(), 0, 'pas de ligne « Tablette » parmi les membres');
   assert.strictEqual(await julie.page.locator('#volume-card').isVisible(), false, 'les réglages de la tablette ne sont pas sous « La famille »');
   await julie.page.click('#btn-invite-famille');
   await g.attendreVue(julie, 'view-invite');
@@ -101,7 +102,7 @@ test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, p
   await julie.page.locator('#opt-sos').setChecked(false);
   await enregistrer(julie, 'sos-ordre-card');
   await g.toast(julie, 'SOS famille enlevé de la tablette');
-  await julie.page.locator('#sos-ordre-value', { hasText: 'Désactivé' }).waitFor();
+  await julie.page.locator('#sos-ordre-value', { hasText: 'SOS désactivé · ' }).waitFor();
   let fam0 = await g.lire(`families/${fid}`);
   assert.strictEqual(fam0.sosOrdre, undefined, 'aucun ordre figé en coupant le bouton');
   await modifier(julie, 'sos-ordre-card');

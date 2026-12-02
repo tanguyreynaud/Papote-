@@ -163,8 +163,8 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
   const p = t.page;
 
   // « À faire » : une seule commande, la ligne ouvre directement sa page, avec le bouton « Préparer l'envoi ».
-  assert.match(await aFaire(t), /1 tablette à envoyer/);
-  await p.locator('#a-faire a', { hasText: 'tablette à envoyer' }).click();
+  assert.match(await aFaire(t), /Commande à envoyer/);
+  await p.locator('#a-faire a', { hasText: 'Commande à envoyer' }).click();
   await p.waitForURL(new RegExp(`#commande/${id}$`), { waitUntil: 'commit' }); // pas « load » : WebKit le retarde parfois de 30 s
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();

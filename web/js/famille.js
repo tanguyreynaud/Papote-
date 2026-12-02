@@ -17,7 +17,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD } from './ui.js';
+import { askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -304,6 +304,18 @@ const FEED_STEP = 10;
 let feedLimit = FEED_STEP;
 let feedCount = 0;
 
+// Une image n'arrive jamais d'un coup (Tanguy, 1/12) : son cadre gris respire tant qu'elle charge, puis elle vient en
+// fondu. Une seule fois par image : la liste est redessinée en entier à chaque nouveauté, une image déjà montrée ne
+// doit pas clignoter (cle = l'envoi, et le rang de la photo dans un envoi à plusieurs).
+const imagesMontrees = new Set();
+function imageDouce(img, cle) {
+  if (imagesMontrees.has(cle) || !img.getAttribute('src')) return;
+  img.classList.add('charge');
+  const fin = () => { imagesMontrees.add(cle); img.classList.remove('charge'); };
+  img.addEventListener('load', fin, { once: true });
+  img.addEventListener('error', fin, { once: true });
+}
+
 // Réseau lent : la page restait blanche plusieurs secondes, on pouvait croire qu'il n'y avait rien. Après une
 // demi-seconde sans réponse, l'icône de la page vide et « Chargement… » (Tanguy, 29/11). Jamais « Aucune photo »
 // avant la vraie réponse, et rien du tout si la liste est déjà là (page rouverte).
@@ -311,8 +323,14 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
   const bloc = $(`${nom}-empty`);
   const titre = bloc.querySelector('.vide-titre');
   const normal = titre.dataset.normal || (titre.dataset.normal = titre.textContent);
+  // Jamais de bouton pendant un chargement (Tanguy, 1/12) : tant que la liste n'a pas répondu, « Envoyer une photo »,
+  // les messages rapides et le champ sont effacés (classe sur la page), puis reviennent en fondu. Rien si la liste
+  // est déjà là (page rouverte).
+  const page = bloc.closest('.page');
+  if (!$(nom).children.length && bloc.hidden) page.classList.add('liste-attend');
   const fin = () => {
     clearTimeout(attente);
+    page.classList.remove('liste-attend');
     if (!bloc.classList.contains('charge')) return;
     bloc.classList.remove('charge');
     titre.textContent = normal;
@@ -786,6 +804,7 @@ function galleryItem(post, what, onOpen) {
   img.src = post.thumb || post.image || '';
   img.alt = '';
   img.loading = 'lazy';
+  imageDouce(img, post.id);
   frame.append(img);
   if (post.type === 'video') {
     const play = document.createElement('span');
@@ -814,6 +833,7 @@ function galleryItem(post, what, onOpen) {
       im.src = i === 0 ? (post.thumb || p.thumb) : p.thumb;
       im.alt = '';
       im.loading = 'lazy';
+      imageDouce(im, `${post.id}/${i}`);
       b.append(im);
       b.addEventListener('click', () => openPhoto({ ...post, thumb: p.thumb, imageUrl: p.imageUrl }));
       strip.append(b);
@@ -2693,6 +2713,25 @@ async function garderEcranAllume() {
 new MutationObserver(garderEcranAllume).observe($('call'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('visibilitychange', garderEcranAllume);
 
+// Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
+// au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même, rien ne bouge : pas de fondu
+// entre les deux (on verrait l'accueil au travers). L'état de l'app ne change pas : on regarde seulement `hidden`.
+{
+  const ecrans = [$('call'), $('incoming')];
+  let visible = ecrans.some((e) => !e.hidden);
+  let couleur = '#fdfaf5';
+  const suivre = new MutationObserver(() => {
+    const montre = ecrans.find((e) => !e.hidden);
+    if (montre) {
+      // Le fondu ne rejoue pas quand l'écran change seulement d'état (ça sonne → en ligne).
+      if (!visible) { montre.classList.remove('entre-doux'); void montre.offsetWidth; montre.classList.add('entre-doux'); }
+      couleur = getComputedStyle(montre).backgroundColor;
+    } else if (visible) voileSortie(couleur);
+    visible = !!montre;
+  });
+  for (const e of ecrans) suivre.observe(e, { attributes: true, attributeFilter: ['hidden', 'class'] });
+}
+
 // Visio avec une tablette sur SIM : toutes les 10 minutes, un petit bandeau discret rappelle au proche
 // que l'appel passe par le forfait de la tablette (Tanguy, 28/10). Rien sur la tablette, ni en Wi-Fi.
 const FORFAIT_TOUTES_MIN = 10;
@@ -3521,6 +3560,20 @@ function renderTelephonesAppels(members) {
     proches.some((m) => typeof m.recoitAppels === 'boolean')
       ? `Notifications de Papote activées sur ${notifs} téléphone${pluriel(notifs, '', 's')}.` : '',
   ].filter(Boolean).join(' ');
+  // Une seule liste d'ordre (Tanguy, 30/11) : « Appeler » et le SOS suivent le même ordre, réglé dans les Réglages ;
+  // ce lien y mène depuis la liste de la famille (6 proches sur 9 le cherchaient ici, banc du 30/11).
+  // Un vrai petit bouton, pour les responsables seulement (la carte leur est réservée).
+  if (n && amFamilyAdmin()) {
+    const lien = document.createElement('button');
+    lien.type = 'button'; lien.className = 'secondary small-btn ordre-appel-btn'; lien.textContent = 'Gérer l\'ordre d\'appel';
+    // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
+    lien.addEventListener('click', () => {
+      carteReglages('sos-ordre-card')();
+      const carte = $('sos-ordre-card');
+      if (!carte.hidden && !carte.classList.contains('editing')) carte.querySelector('.setting-modify').click();
+    });
+    el.append(lien);
+  }
 }
 
 function renderMembers(all) {
@@ -3567,43 +3620,24 @@ function renderMembers(all) {
   renderCallTile();
   const list = $('members');
   list.replaceChildren();
-  let tabletShown = false;
+  // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait, et son numéro sous la liste aussi) : seuls
+  // les proches sont listés. Son numéro reste sur l'accueil (tuile « Appeler », carte « Enregistrez le numéro »).
   for (const m of members) {
-    if (m.role === 'tablette') {
-      if (tabletShown) continue;
-      tabletShown = true;
-    }
+    if (m.role === 'tablette') continue;
     const li = document.createElement('li');
     li.className = 'member-row';
     if (m.face) li.append(avatar(m.face));
     else {
       const empty = document.createElement('span');
       empty.className = 'avatar avatar-empty';
-      empty.innerHTML = `<svg><use href="#i-${m.role === 'tablette' ? 'home' : 'user'}"/></svg>`;
+      empty.innerHTML = '<svg><use href="#i-user"/></svg>';
       li.append(empty);
     }
     const name = document.createElement('span');
     name.className = 'member-name';
-    name.textContent = m.role === 'tablette' ? `Tablette ${deOuD(session.family.nomAChoisir ? 'votre proche' : session.family.name)}${session.family.nomAChoisir ? 'votre proche' : session.family.name}` : m.name;
+    name.textContent = m.name;
     if (m.id === session.uid) { const v = document.createElement('span'); v.className = 'member-vous'; v.textContent = 'vous'; name.append(' ', v); }
     li.append(name);
-    // Numéro de la tablette (carte SIM) : la famille peut l'appeler par téléphone ; les autres numéros sont refusés.
-    const telTablette = m.role === 'tablette' ? numeroTablette() : '';
-    if (telTablette) {
-      const tel = document.createElement('a');
-      tel.className = 'member-tel';
-      tel.href = `tel:${telTablette.replace(/\s/g, '')}`;
-      tel.textContent = telTablette;
-      name.append(tel);
-      // Enregistrer le numéro de la tablette dans ses contacts (Tanguy, 2/11) : une fiche contact (vCard) que le
-      // téléphone propose d'ajouter ; la tablette sonne alors avec le bon nom quand elle appelle.
-      const fiche = document.createElement('button');
-      fiche.type = 'button';
-      fiche.className = 'link small member-vcard';
-      fiche.textContent = 'Enregistrer dans mes contacts';
-      fiche.addEventListener('click', () => enregistrerContact(session.family.name, telTablette, fiche));
-      name.append(fiche);
-    }
     if (m.role === 'famille') {
       const f = session.family;
       const isCreator = f.createdBy === m.id;
@@ -3622,13 +3656,6 @@ function renderMembers(all) {
         mail.textContent = m.email;
         name.append(mail);
       }
-      // Mis en tête par le propriétaire : proposé d'abord dans « Qui voulez-vous appeler ? » sur la tablette.
-      if (m.enTete) {
-        const tete = document.createElement('span');
-        tete.className = 'badge';
-        tete.textContent = 'En tête';
-        name.append(tete);
-      }
       // Les responsables gèrent les autres membres. Le créateur reste toujours responsable et ne peut
       // pas être retiré (règles Firestore) : pas de « ⋮ » pour lui.
       if (amFamilyAdmin() && m.id !== session.uid && !isCreator) {
@@ -3640,7 +3667,6 @@ function renderMembers(all) {
         more.textContent = '⋮';
         more.addEventListener('click', async () => {
           const options = [];
-          if (f.createdBy === session.uid) options.push({ label: m.enTete ? 'Retirer de la tête' : 'Mettre en tête', value: 'tete', icone: 'haut' });
           options.push({ label: isAdmin ? 'Retirer le rôle de responsable' : 'Rendre responsable', value: 'admin', icone: 'bouclier' });
           options.push({ label: 'Retirer de la famille', value: 'remove', danger: true, icone: 'sortie' });
           const choix = await chooseAction(m.name, options, { photo: faces[m.id] || '', sous: m.email || '' });
@@ -3649,11 +3675,6 @@ function renderMembers(all) {
               ? `Retirer le rôle de responsable à ${m.name} ? Cette personne ne pourra plus accepter de membres, changer les réglages ni gérer l'abonnement.`
               : `Rendre ${m.name} responsable ? Cette personne pourra accepter des membres, changer les réglages de la tablette et gérer l'abonnement.`;
             if (await askConfirm(msg, isAdmin ? 'Retirer le rôle' : 'Rendre responsable')) setFamilyAdmin(m.id, !isAdmin);
-          } else if (choix === 'tete') {
-            const msg = m.enTete
-              ? `Retirer ${m.name} de la tête ? Sur la tablette, « Qui voulez-vous appeler ? » remettra cette personne à sa place habituelle.`
-              : `Mettre ${m.name} en tête ? Sur la tablette, « Qui voulez-vous appeler ? » proposera cette personne en premier.`;
-            if (await askConfirm(msg, m.enTete ? 'Retirer de la tête' : 'Mettre en tête')) setEnTete(m, !m.enTete);
           } else if (choix === 'remove') {
             removeMember(m);
           }
@@ -3667,7 +3688,7 @@ function renderMembers(all) {
 }
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
-// s'il y en a ; soi-même : où changer ses informations ; la tablette : son état (comme la pastille de l'accueil) ; sinon un mot.
+// s'il y en a ; soi-même : où changer ses informations ; sinon un mot.
 $('members').addEventListener('click', (e) => {
   const li = e.target.closest('li.member-row');
   if (!li || e.target.closest('a, button')) return;
@@ -3676,11 +3697,6 @@ $('members').addEventListener('click', (e) => {
   const m = allMembers.find((x) => x.id === li.dataset.uid);
   if (!m) return;
   if (m.id === session.uid) { toast('C\'est vous. Votre prénom, votre photo, votre numéro et « Quitter cette famille » sont dans « Mon profil ».'); return; }
-  if (m.role === 'tablette') {
-    if (!$('tablet-chip').hidden) $('tablet-chip').click();
-    else toast(`La tablette ${deOuD(session.family.name)}${session.family.name} n'a pas encore donné de nouvelles.`);
-    return;
-  }
   const f = session.family;
   toast(f.createdBy === m.id ? `${m.name} a créé la famille : son rôle de responsable ne change pas.`
     : `${m.name} fait partie de la famille. Seul un responsable peut changer son rôle.`);
@@ -3691,16 +3707,6 @@ async function setFamilyAdmin(uid, on) {
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
   try {
     await updateDoc(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) });
-  } catch (err) {
-    console.error(err);
-    notice("Le changement n'a pas pu être enregistré.");
-  }
-}
-
-// Ordre de « Qui voulez-vous appeler ? » sur la tablette : ceux mis en tête d'abord (le plus ancien en premier).
-async function setEnTete(m, on) {
-  try {
-    await updateDoc(doc(db, 'families', session.fid, 'members', m.id), { enTete: on ? serverTimestamp() : deleteField() });
   } catch (err) {
     console.error(err);
     notice("Le changement n'a pas pu être enregistré.");
@@ -4170,6 +4176,9 @@ async function renderFactures() {
     $('factures-vide').hidden = false;
     return;
   }
+  // Les factures arrivent (01/12) : la carte grandit en douceur et les lignes viennent en fondu, au lieu de pousser
+  // d'un coup « Résilier » vers le bas.
+  hauteurDouce(liste.closest('.card') || liste, () => {
   $('factures-chargement').hidden = true;
   $('factures-vide').textContent = 'Aucune facture pour l\u2019instant.';
   $('factures-vide').hidden = factures.length > 0;
@@ -4189,8 +4198,12 @@ async function renderFactures() {
       li.classList.add('ligne-touchable');
       li.addEventListener('click', (e) => { if (!e.target.closest('a')) li.querySelector('.facture-lien').click(); });
     }
+    // Les factures arrivent l'une après l'autre en fondu, comme les autres listes (Tanguy, 1/12 : rien n'arrive brut).
+    li.classList.add('arrive');
+    li.style.animationDelay = `${Math.min(liste.children.length, 5) * 60}ms`;
     liste.append(li);
   }
+  });
 }
 // Commande payée sur le site : un responsable la relie avec son code, ou avec l'e-mail du compte.
 document.querySelectorAll('[data-order-form]').forEach((form) => form.addEventListener('submit', async (e) => {
@@ -5154,12 +5167,15 @@ function openSetting(card) {
   }
   document.querySelectorAll('.setting.editing').forEach((other) => { if (other !== card) closeSetting(other); });
   SETTINGS[card.id]?.fill?.();
-  card.classList.add('editing');
-  card.querySelector('.setting-edit').hidden = false;
-  // En tête de liste (la personne, moi), le nom et la photo restent affichés pendant la modification.
-  const valeur = card.querySelector('.setting-value');
-  if (valeur) valeur.hidden = true;
-  card.querySelector('.setting-modify').hidden = true;
+  // La carte s'ouvre en glissant (01/12) : ce qui est dessous descend en douceur au lieu de sauter.
+  hauteurDouce(card, () => {
+    card.classList.add('editing');
+    card.querySelector('.setting-edit').hidden = false;
+    // En tête de liste (la personne, moi), le nom et la photo restent affichés pendant la modification.
+    const valeur = card.querySelector('.setting-value');
+    if (valeur) valeur.hidden = true;
+    card.querySelector('.setting-modify').hidden = true;
+  });
   // Sans preventScroll, le premier champ (parfois tout en bas, comme le volume des options) faisait défiler
   // jusqu'à lui : on arrive sur le titre de la carte, juste sous l'en-tête collant (Tanguy, 27/10).
   const champ = card.querySelector('.setting-edit input:not([type=checkbox]), .setting-edit select');
@@ -5174,11 +5190,13 @@ function openSetting(card) {
 
 function closeSetting(card) {
   etatsOuverture.delete(card);
-  card.classList.remove('editing');
-  card.querySelector('.setting-edit').hidden = true;
-  const valeur = card.querySelector('.setting-value');
-  if (valeur) valeur.hidden = false;
-  card.querySelector('.setting-modify').hidden = false;
+  hauteurDouce(card, () => {
+    card.classList.remove('editing');
+    card.querySelector('.setting-edit').hidden = true;
+    const valeur = card.querySelector('.setting-value');
+    if (valeur) valeur.hidden = false;
+    card.querySelector('.setting-modify').hidden = false;
+  });
 }
 
 document.querySelectorAll('.setting').forEach((card) => {
@@ -5668,13 +5686,6 @@ function renderSosOrdre() {
   const proches = ordreSos(prochesAppelables());
   const val = $('sos-ordre-value');
   const actif = !!optionsActuelles().sos;
-  if (!actif) {
-    const p = document.createElement('p');
-    p.className = 'sos-etat';
-    p.textContent = 'Désactivé';
-    val.replaceChildren(p);
-    return;
-  }
   if (!proches.length) {
     const p = document.createElement('p');
     p.className = 'muted';
@@ -5687,8 +5698,10 @@ function renderSosOrdre() {
   const nomDe = (m) => m.name || 'Proche';
   const etat = document.createElement('p');
   etat.className = 'sos-etat';
-  etat.textContent = `Activé · ${proches.slice(0, SOS_APPELS_MAX).map(nomDe).join(', ')}`
-    + (proches.length > SOS_APPELS_MAX ? ` · SMS seulement : ${proches.slice(SOS_APPELS_MAX).map(nomDe).join(', ')}` : '');
+  // Une seule liste (Tanguy, 30/11) : l'ordre sert à « Appeler » même quand le SOS est coupé.
+  etat.textContent = actif ? `SOS activé · ${proches.slice(0, SOS_APPELS_MAX).map(nomDe).join(', ')}`
+    + (proches.length > SOS_APPELS_MAX ? ` · SMS seulement : ${proches.slice(SOS_APPELS_MAX).map(nomDe).join(', ')}` : '')
+    : `SOS désactivé · ${proches.map(nomDe).join(', ')}`;
   val.replaceChildren(etat);
 }
 
@@ -5809,7 +5822,7 @@ SETTINGS['sos-ordre-card'] = {
     if (!Object.keys(data).length) return true;
     await saveFamily(data, data.options && !('sosOrdre' in data)
       ? (sos ? 'SOS famille activé sur la tablette' : 'SOS famille enlevé de la tablette')
-      : sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel SOS envoyé à la tablette');
+      : sosOrdreDefautDemande ? 'Ordre par défaut envoyé à la tablette' : 'Ordre d\'appel envoyé à la tablette');
     return true;
   },
 };
@@ -6289,7 +6302,9 @@ function cheminInstaller(ua, iphone) {
   ], nav];
   if (iphone) {
     const fin = e('i-check', 'Touchez « Ajouter »', 'Papote arrive avec vos autres applis.');
-    const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste, faites-la défiler.');
+    // Page ouverte depuis Gmail ou une autre appli : elle se présente comme Safari, mais « Sur l'écran d'accueil » n'y
+    // est pas proposé. La boussole, en bas à droite, l'ouvre dans le vrai Safari.
+    const ecran = e('i-home', 'Choisissez « Sur l\'écran d\'accueil »', 'Plus bas dans la liste. Absent ? Touchez d\'abord la boussole, en bas à droite.');
     if (/CriOS/.test(ua)) return ['Sur iPhone, dans Chrome :', [e('i-haut', 'Touchez le bouton Partager de Chrome', 'Le carré avec une flèche, en haut à droite, au bout de l\'adresse.'), ecran, fin]];
     // Aide de Mozilla (« Add a website shortcut to your home screen on iOS ») : Partager est dans la barre d'adresse.
     if (/FxiOS/.test(ua)) return ['Sur iPhone, dans Firefox :', [e('i-haut', 'Touchez le bouton Partager de Firefox', 'Le carré avec une flèche, dans la barre d\'adresse.'), ecran, fin]];

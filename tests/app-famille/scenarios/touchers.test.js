@@ -50,9 +50,6 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   assert.match(await g.texteFenetre(julie), /Paul/);
   await p.click('.dialog-back:not(.closing) .dialog-croix'); // petits menus : une croix, plus de ligne « Annuler » (23/11)
   await p.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
-  await p.locator('#members li', { hasText: 'Tablette de Mamie Emma' }).locator('.member-name').click();
-  assert.match(await g.texteFenetre(julie), /En ligne par le Wi-Fi « Livebox-Emma »/);
-  await g.repondre(julie, 'OK');
   // La photo de Mamie, ronde et vide : « Choisir une photo ».
   await g.panneau(julie, 'tablette');
   // La photo de Mamie touchée ouvre « Modifier » ; ouverte, le menu photo (appareil photo, galerie : Tanguy, 23/11),

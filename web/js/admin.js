@@ -23,6 +23,7 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
+import { blocImpaye, estImpaye } from './impaye.js';
 
 // Listes, dates et mois au style Papote, comme dans l'app (listes.js).
 habillerLesListes();
@@ -456,7 +457,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           info.textContent = `Envoi de l'ordre à ${nomT}…`;
           try {
             const r = await appeler('gestionStock', { action: 'simOrdre', stock: e.tablette, type });
-            info.textContent = `Ordre envoyé à ${r.ref || nomT} : ${type === 'simPin' ? 'retrait du code PIN, puis test de la carte' : 'test de la carte'}${r.appel ? ', SMS et appel vers votre portable' : ''}.`;
+            // L'heure change à chaque appui : on voit que l'ordre est bien reparti (tests du 30/11).
+            const heure = new Date().toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' }).replace(':', ' h ');
+            info.textContent = r.deja ? `Test déjà demandé à ${r.ref || nomT} : on attend sa réponse.`
+              : `Ordre envoyé à ${r.ref || nomT} à ${heure} : ${type === 'simPin' ? 'retrait du code PIN, puis test de la carte' : 'test de la carte'}${r.appel ? ', SMS et appel vers votre portable' : ''}.`;
             afficher({ verdict: r.appel
               ? { attente: true, coches: { sms: false, appel: false }, message: 'La tablette teste la carte, puis envoie un SMS et appelle votre portable (environ une minute)…' }
               : { attente: true, coches: {}, message: 'La tablette teste la carte, quelques secondes…' } });
@@ -476,6 +480,8 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         relire();
       },
       pret: () => !!(simVerdict && simVerdict.ok),
+      // Dit sous « C'est fait » éteint (tests du 30/11 : personne ne savait pourquoi il restait gris).
+      pourquoi: () => (simVerdict && simVerdict.attente ? 'On attend la réponse de la tablette.' : 'Possible quand le test de la carte est réussi.'),
       async valider(e) {
         // Vérifié encore une fois au moment du clic : un résultat de plus de 10 minutes ne compte plus.
         const r = await appeler('gestionStock', { action: 'simEtat', stock: e.tablette });
@@ -1176,8 +1182,23 @@ function carteFamille(f) {
   const tuiles = el('div', 'tuiles');
   tuiles.append(tuile(ago(f.active), 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
     tuile(f.people ?? '–', 'proches'), tuile(f.posts ?? '–', 'photos et messages'));
-  donnees().then((d) => d.commandes || []).catch(() => [])
-    .then((commandes) => place.replaceWith(menuFamille(f, tete, commandes.filter((c) => c.fid === f.id))));
+  // Impayé (30/11) : dit sous le nom, avec qui appeler. « Arrêter l'abonnement » se fait sur la commande.
+  const placeImpaye = el('div');
+  placeImpaye.hidden = true;
+  donnees().then((d) => d).catch(() => ({}))
+    .then((d) => {
+      const commandes = (d.commandes || []).filter((c) => c.fid === f.id);
+      place.replaceWith(menuFamille(f, tete, commandes));
+      if (!estImpaye(abo)) return;
+      const c = commandes.find((x) => x.expedition !== 'annulee' && !x.offerte) || {};
+      const g = (d.familles || []).find((x) => x.id === f.id) || {};
+      const bloc = blocImpaye({ statut: abo, graceJusqua: g.graceJusqua, suspenduLe: g.suspenduLe || (abo === 'suspendu' ? g.majLe : null), resiliationLe: g.resiliationLe,
+        payeur: c.nom, telephone: c.telephone, email: c.email,
+        stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null });
+      if (c.id) bloc.querySelector('.boutons-impaye')?.append(Object.assign(el('a', 'secondary small-btn', 'Ouvrir la commande'), { href: `#commande/${encodeURIComponent(c.id)}` }));
+      placeImpaye.replaceChildren(bloc);
+      placeImpaye.hidden = false;
+    });
   const dl = el('dl', 'fiche kv');
   // Le nom se corrige au crayon, comme sur les pages tablette et carte SIM.
   dl.append(...ligneModifiable('Nom', f.name, { valeur: f.name, enregistrer: async (v) => {
@@ -1202,7 +1223,7 @@ function carteFamille(f) {
     ['Créée', toDate(f.createdAt) ? toDate(f.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'],
     ['Identifiant', f.id],
   ]) dl.append(el('dt', null, k), el('dd', null, v));
-  tete.append(titre, tuiles, dl);
+  tete.append(titre, placeImpaye, tuiles, dl);
 
   // Membres affichés d'office, avec les demandes « veut rejoindre » en tête.
   const membres = el('li', 'card');
@@ -1283,6 +1304,7 @@ function render() {
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisir(); } });
     return el;
   };
+  $('kpi-familles').hidden = !families.length; // aucune famille : pas cinq cases à zéro au-dessus de la phrase
   $('kpi-familles').replaceChildren(
     onglet('off', compte('off'), 'hors ligne', 'warn'),
     onglet('on', compte('on'), 'en ligne', 'ok'),
@@ -1318,7 +1340,9 @@ function render() {
   thead.innerHTML = `<tr>${tete.map((t) => `<th>${t}</th>`).join('')}</tr>`;
   const tbody = document.createElement('tbody');
   if (lignes.length) tbody.append(...lignes);
-  else tbody.innerHTML = `<tr><td class="vide" colspan="${tete.length}">Aucune famille ici.</td></tr>`;
+  else tbody.innerHTML = families.length ? `<tr><td class="vide" colspan="${tete.length}">Aucune famille ici.</td></tr>`
+    : `<tr><td class="vide premier" colspan="${tete.length}"><strong>Aucune famille pour l'instant.</strong></td></tr>`;
+  table.classList.toggle('sans-ligne', !families.length);
   table.replaceChildren(thead, tbody);
   ficheFamille = familleDeLAdresse();
   const ouverte = families.find((f) => f.id === ficheFamille);

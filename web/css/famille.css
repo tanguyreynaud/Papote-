@@ -1971,6 +1971,17 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .empty.vide p { margin: 0; font-size: 16px; }
 /* Premier chargement lent : seulement l'icône et « Chargement… », pas « Touchez + ». */
 .empty.vide.charge p:not(.vide-titre) { display: none; }
+/* L'icône respire doucement pendant l'attente : on voit que l'appli travaille, l'écran n'a pas l'air figé (1/12). */
+.empty.vide.charge .vide-icone { animation: vide-respire 1.4s ease-in-out infinite; }
+@keyframes vide-respire { 50% { opacity: .45; transform: scale(.94); } }
+@media (prefers-reduced-motion: reduce) { .empty.vide.charge .vide-icone { animation: none; } }
+/* Une image qui charge : son cadre gris respire, puis l'image vient en fondu (imageDouce, famille.js). */
+.shot-frame { background: var(--line); }
+.shot-frame img { transition: opacity .3s ease-out; }
+.shot-frame img.charge { opacity: 0; }
+.shot-frame:has(> img.charge) { animation: cadre-respire 1.4s ease-in-out infinite; }
+@keyframes cadre-respire { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .shot-frame img { transition: none; } .shot-frame:has(> img.charge) { animation: none; } }
 .empty.vide .vide-titre { margin-bottom: 4px; font-family: var(--display); font-size: 19px; font-weight: 700; color: var(--text); text-wrap: balance; }
 
 /* ---------- Messages : mes messages en indigo léger, ceux de la tablette entourés d'un trait fin ---------- */
@@ -2231,7 +2242,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 
 /* Rien ne surgit (24/11) : la ligne vraiment nouvelle d'une liste (message reçu, rappel ajouté, photo, demande pour
    rejoindre) arrive en fondu ; les autres lignes ne bougent pas (voir fonduNouveaux dans ui.js). */
-.arrive { animation: arrive .3s ease-out; }
+.arrive { animation: arrive .3s ease-out backwards; } /* backwards : invisible pendant son délai (arrivée l'une après l'autre) */
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
 
@@ -2533,3 +2544,22 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .communes-liste label.choix-rond input[type=radio]:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 #btn-portail-retard { margin-top: 14px; }
 .sans-abo-choix .secondary.wide, #sans-abo-aide.secondary { background: var(--surface); min-height: 54px; font-size: 16px; font-weight: 700; }
+
+/* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
+.ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
+
+/* Jamais de bouton pendant un chargement (pageQuiCharge, famille.js) : effacés tant que la liste charge, puis fondu. */
+.page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: opacity .3s ease-out; }
+.page.liste-attend > .fab, .page.liste-attend > .chat-bar, .page.liste-attend > .page-head .head-action { opacity: 0; visibility: hidden; transition: none; }
+@media (prefers-reduced-motion: reduce) { .page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: none; } }
+
+/* Rien de brusque (01/12). L'écran d'appel arrive en fondu et repart en fondu (voile de sa couleur, voir voileSortie) ;
+   le formulaire d'un réglage apparaît en fondu pendant que sa carte s'ouvre (hauteurDouce). Opacité seulement. */
+@keyframes voile-sortie { to { opacity: 0; } }
+.voile-sortie { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .call.entre-doux, .incoming.entre-doux { animation: fade-in .22s ease-out; }
+  .voile-sortie { display: block; position: fixed; inset: 0; z-index: 41; pointer-events: none; animation: voile-sortie .24s ease-out forwards; }
+  .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
+  .factures li, #factures-vide { animation: fade-in .25s ease-out; }
+}

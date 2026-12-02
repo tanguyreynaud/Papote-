@@ -5,6 +5,7 @@
 // La connexion et les sections familles, envois et maintenance sont dans admin.js.
 import './retour.js';
 import { silenceTolereMs } from './silence.js';
+import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { demander, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
@@ -98,7 +99,11 @@ function fonduApresFantomes(zone, etaitFantome) {
 
 // Tableau : colonnes [{ titre, n (nombre aligné à droite) }], lignes de cellules (texte ou Node).
 // lignes peut contenir { cellules, onclick } pour une ligne cliquable.
-function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette période.' } = {}) {
+// aucun : la liste entière est vide (pas seulement le filtre choisi). Une phrase en gras, sa suite éventuelle
+// (« Touchez + Ajouter… »), et pas de titres de colonnes au-dessus de rien (revue des écrans vides, 1/12).
+function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette période.', aucun = null } = {}) {
+  const premier = !lignes.length && aucun ? [].concat(aucun) : null;
+  table.classList.toggle('sans-ligne', !!premier);
   const ligne = (l) => {
     const cellules = Array.isArray(l) ? l : l.cellules;
     const tr = h('tr', l.onclick ? { tabIndex: 0, onclick: l.onclick, onkeydown: (e) => e.key === 'Enter' && l.onclick() } : {},
@@ -109,7 +114,9 @@ function remplirTable(table, colonnes, lignes, { total, vide = 'Rien sur cette p
   table.replaceChildren(
     h('thead', {}, h('tr', {}, colonnes.map((c) => h('th', { class: [c.n ? 'n' : '', c.classe || ''].join(' ').trim() || null }, c.titre)))),
     h('tbody', {},
-      lignes.length ? lignes.map(ligne) : h('tr', {}, h('td', { class: 'vide', colSpan: colonnes.length }, vide)),
+      lignes.length ? lignes.map(ligne) : h('tr', {}, premier
+        ? h('td', { class: 'vide premier', colSpan: colonnes.length }, h('strong', {}, premier[0]), premier[1] ? h('span', {}, premier[1]) : null)
+        : h('td', { class: 'vide', colSpan: colonnes.length }, vide)),
       total ? h('tr', { class: 'total' }, total.map((v, i) => h('td', { class: colonnes[i].n ? 'n' : null }, v ?? ''))) : null),
   );
   fonduNouveaux(table, [...table.querySelectorAll('tbody > tr:not(.total)')].filter((tr) => !tr.querySelector('td.vide')));
@@ -132,6 +139,8 @@ function cliquable(el, faire) {
 // Filtres en pastilles (« Toutes 13 », « À vérifier 3 ») au-dessus d'une liste : [{ valeur, libelle, n }].
 // Une pastille à 0 est cachée, sauf la première (« Toutes ») et celle choisie.
 function filtresPastilles(zone, choix, actuel, choisir) {
+  // Liste entièrement vide : pas de pastille « Toutes 0 » seule au-dessus.
+  if (choix[0] && choix[0].n === 0) { zone.replaceChildren(); return; }
   zone.replaceChildren(...choix.filter((c, i) => i === 0 || c.n || c.valeur === actuel).map((c) => h('button', {
     type: 'button', class: c.valeur === actuel ? 'actif' : null, 'aria-pressed': String(c.valeur === actuel),
     onclick: () => choisir(c.valeur),
@@ -295,6 +304,7 @@ function alerteEnGras(texte, bouton) {
 
 function erreur(e) {
   console.error(e);
+  if (!donnees || !stripe) { chargementRate = true; majAttente(); }
   faitEnGras($('erreur'), messageErreur(e));
   $('erreur').hidden = false;
 }
@@ -515,6 +525,25 @@ afficherPage();
 
 // ---------- Chargement ----------
 
+// Tant que les données ne sont pas arrivées, chaque page montre des lignes fantômes sous ses onglets (comme l'accueil),
+// au lieu d'une page blanche ou de cartes vides avec leur seul titre (revue des écrans de chargement, 1/12). La
+// comptabilité attend aussi Stripe. statistiques.js pose la même classe « attend » sur sa page.
+const PAGES_QUI_ATTENDENT = ['stock', 'compta', 'statistiques', 'outils', 'tablette', 'client', 'sim', 'nouveau', 'accessoire', 'depense', 'commande'];
+for (const nom of PAGES_QUI_ATTENDENT) {
+  const page = document.querySelector(`[data-panneau="${nom}"]`);
+  if (!page || page.querySelector(':scope > .fantome-page')) continue;
+  const carte = () => h('div', { class: 'card' }, h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }));
+  page.insertBefore(h('div', { class: 'fantome-page', role: 'status', 'aria-label': 'Chargement' }, carte(), carte()),
+    page.querySelector(':scope > :not(.onglets):not(p):not(h2)'));
+}
+let chargementRate = false; // erreur du serveur : le bandeau rouge le dit, plus de lignes fantômes sans fin
+function majAttente() {
+  for (const nom of PAGES_QUI_ATTENDENT) {
+    if (nom === 'statistiques') continue;
+    document.querySelector(`[data-panneau="${nom}"]`)?.classList.toggle('attend', connecte && !chargementRate && (!donnees || (nom === 'compta' && !stripe)));
+  }
+}
+
 // L'écran d'ouverture s'efface en fondu dès les premières données (ou sans connexion).
 function fermerChargement() {
   const e = $('chargement');
@@ -535,6 +564,7 @@ onAuthStateChanged(getAuth(getApp('admin')), async (user) => {
     $('kpi-mois').replaceChildren(...[0, 1, 2, 3].map(() => h('div', { class: 'stat fantome', 'aria-hidden': 'true' }, h('span', {}, '0'), h('p', {}, 'chargement'))));
     $('a-faire').replaceChildren(h('li', {}, h('div', { role: 'status', 'aria-label': 'Chargement' }, h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }), h('span', { class: 'fantome-ligne' }))));
   }
+  majAttente();
   fermerChargement();
   reveiller();
   // Lus dès la connexion, pour que la page Clients s'ouvre sans attendre.
@@ -554,6 +584,7 @@ document.addEventListener('papote:maj', () => {
 });
 
 async function chargerDonnees() {
+  chargementRate = false;
   try {
     donnees = await lireDonnees();
     $('erreur').hidden = true;
@@ -584,6 +615,7 @@ async function chargerMois() {
 }
 
 function afficherTout() {
+  majAttente();
   if (donnees) {
     afficherAccueil();
     afficherStock();
@@ -887,6 +919,8 @@ function afficherAccueil() {
     return c ? versCommande(c) : `#clients/familles/${encodeURIComponent(f.id)}`;
   };
   const versCommande = (c) => `#commande/${encodeURIComponent(c.id)}`;
+  const payeurDe = (f) => { const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee' && x.nom); return c ? `payeur ${c.nom}` : ''; };
+  const detailImpaye = (...morceaux) => { const m = morceaux.filter(Boolean); return m.length ? ` : ${m.join(', ')}` : ''; };
   let taches = [
     // Client qui recommande (même IBAN, e-mail, téléphone ou adresse), avant l'envoi : gros signal s'il a déjà mal payé.
     ...cmd.filter((c) => c.alerteDoublon && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
@@ -896,8 +930,12 @@ function afficherAccueil() {
     // Badge « Couverture à vérifier » (Tanguy, 12/11) : regarder la carte de l'ARCEP avant d'envoyer la tablette.
     ...cmd.filter((c) => c.couvertureAVerifier && !c.couvertureVueLe && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
       .map((c) => [1, `Couverture 4G à vérifier avant l'envoi : ${c.nom || c.email || 'client'}`, versCommande(c), '']),
-    // Une seule : la ligne ouvre directement la commande.
-    [aEnvoyer, pluriel(aEnvoyer, 'tablette') + ' à envoyer', aEnvoyer === 1 ? versCommande(cmd.find((c) => etatCommande(c) === 'a-envoyer')) : '#commandes', manque ? 'ko' : ''],
+    // Le travail du jour (tests du 30/11 : l'envoi était caché derrière la pastille « Urgent ») : une ligne par
+    // commande à envoyer, toujours en tête, qui ouvre la commande et son bouton « Préparer l'envoi ». Au-delà de 3,
+    // une seule ligne vers la liste.
+    ...(aEnvoyer <= 3 ? cmd.filter((c) => etatCommande(c) === 'a-envoyer')
+      .map((c) => [1, `Commande à envoyer : ${c.nom || c.email || 'client'}${c.preparation && Object.keys(c.preparation.faits || {}).length ? ', préparation commencée' : ''}`, versCommande(c), manque ? 'ko' : '', null, 'envoi'])
+      : [[aEnvoyer, `${aEnvoyer} commandes à envoyer`, '#commandes', manque ? 'ko' : '', null, 'envoi']]),
     [manque, `Il manque ${pluriel(manque, 'tablette')} en stock pour les envoyer`, '#stock', 'ko'],
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.envoyeeLe && Date.now() - c.envoyeeLe > 20 * 864e5)
       .map((c) => [1, `Tablette pas jumelée après 20 jours : ${c.nom || c.email || 'client'}, l'appeler`, versCommande(c), 'ko']),
@@ -912,15 +950,18 @@ function afficherAccueil() {
       .map((c) => [1, `Remboursement échoué : ${c.nom || c.email || 'un client'}, à faire depuis Stripe`, versCommande(c), 'ko']),
     // Une ligne par famille impayée ou en pause, qui ouvre sa page (Stripe en secours si la famille manque).
     // Mêmes textes que aFaire (functions/gestion.js) ; chaque ligne ouvre la commande de la famille, sinon la famille.
-    ...(familleImpayees.length ? familleImpayees.map((f) => [1, `Famille ${f.nom || 'sans nom'} en retard de paiement${f.graceJusqua ? ` (pause le ${jour(f.graceJusqua)})` : ''}`, versFamille(f), 'ko'])
+    // 30/11 : le payeur est nommé (la Comptabilité le nomme, l'accueil nommait seulement le proche), dans le détail
+    // sous le titre : entre parenthèses dans le titre, la ligne en gras prenait 3 lignes au téléphone.
+    ...(familleImpayees.length ? familleImpayees.map((f) => [1, `Famille ${f.nom || 'sans nom'} en retard de paiement${detailImpaye(payeurDe(f), f.graceJusqua ? `pause le ${jour(f.graceJusqua)}` : '')}`, versFamille(f), 'ko'])
       : [[impayees, `${pluriel(impayees, 'abonnement')} impayé${impayees > 1 ? 's' : ''}`, '#compta/factures', 'ko']]),
     ...donnees.familles.filter((f) => f.statut === 'suspendu').map((f) => {
       const depuis = f.suspenduLe || f.majLe;
       const jours = depuis ? Math.floor((Date.now() - depuis) / 864e5) : null;
       // Arrêt automatique à 30 jours (Tanguy, 11/11) : même texte que aFaire (functions/gestion.js, suiteSuspendue).
-      return [1, `Famille ${f.nom || 'sans nom'} suspendue pour impayé${jours != null ? ` depuis ${pluriel(jours, 'jour')}` : ''}${jours >= 30
-        ? (f.resiliationLe ? ' : abonnement arrêté par Papote, la tablette doit revenir'
-          : ' : arrêt automatique de l\'abonnement à 9 h (sinon « Arrêter l\'abonnement » sur la commande)') : ''}`, versFamille(f), 'ko'];
+      // Détail court (30/11 : l'ancien était coupé par « … ») ; les actions sont dans le bloc « Impayé » de la page.
+      return [1, `Famille ${f.nom || 'sans nom'} suspendue pour impayé${jours != null ? ` depuis ${pluriel(jours, 'jour')}` : ''}${detailImpaye(payeurDe(f), jours >= 30
+        ? (f.resiliationLe ? 'abonnement arrêté par Papote, la tablette doit revenir'
+          : 'l\'abonnement s\'arrête tout seul à 9 h') : '')}`, versFamille(f), 'ko'];
     }),
     // Colis jamais retiré au relais, revenu à l'expéditeur d'après Sendcloud (A3).
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.retourExpediteur)
@@ -1011,13 +1052,16 @@ function afficherAccueil() {
   // Chaque ligne : un titre court, le détail en dessous, un point rouge si c'est urgent, sa rubrique à droite.
   const groupe = (lien) => (/^#(commande|client)/.test(lien) ? 'Clients'
     : /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
-  const urgentes = taches.filter((t) => t[3] === 'ko');
+  // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
+  const envois = taches.filter((t) => t[5] === 'envoi');
+  const urgentes = [...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi')];
+  const rouges = taches.filter((t) => t[3] === 'ko').length;
   const parGroupe = (g) => taches.filter((t) => groupe(t[2]) === g);
   // Liste déjà courte (8 lignes au plus) : tout est montré, pas besoin de trier.
   const COURT = 8;
   if (filtreTaches === null || (filtreTaches !== 'tout' && filtreTaches !== 'urgent' && !parGroupe(filtreTaches).length)) filtreTaches = urgentes.length && taches.length > COURT ? 'urgent' : 'tout';
   if (filtreTaches === 'urgent' && !urgentes.length) filtreTaches = 'tout';
-  const montrees = filtreTaches === 'urgent' ? urgentes : filtreTaches === 'tout' ? [...urgentes, ...taches.filter((t) => t[3] !== 'ko')] : parGroupe(filtreTaches);
+  const montrees = filtreTaches === 'urgent' ? urgentes : filtreTaches === 'tout' ? [...urgentes, ...taches.filter((t) => !urgentes.includes(t))] : parGroupe(filtreTaches);
   $('filtres-taches').hidden = taches.length <= COURT;
   filtresPastilles($('filtres-taches'), [
     { valeur: 'tout', libelle: 'Tout', n: taches.length },
@@ -1028,7 +1072,7 @@ function afficherAccueil() {
     const [, texte, lien, classe] = tache;
     const i = texte.indexOf(' : ');
     const [titre, detail] = i > 0 ? [texte.slice(0, i), texte.slice(i + 3)] : [texte, null];
-    return h('li', { class: 'ligne-tache' }, h('a', { href: lien, class: classe === 'ko' ? 'urgent' : '' },
+    return h('li', { class: 'ligne-tache' }, h('a', { href: lien, class: [classe === 'ko' ? 'urgent' : '', tache[5] === 'envoi' ? 'envoi' : ''].filter(Boolean).join(' ') },
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
@@ -1049,7 +1093,7 @@ function afficherAccueil() {
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
-  $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)} · ${urgentes.length ? `${pluriel(urgentes.length, 'chose')} urgente${urgentes.length > 1 ? 's' : ''}` : taches.length ? `${pluriel(taches.length, 'chose')} à faire` : 'rien à faire'}`;
+  $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)} · ${envois.length ? `${aEnvoyer > 1 ? `${aEnvoyer} envois` : '1 envoi'} · ` : ''}${rouges ? `${pluriel(rouges, 'chose')} urgente${rouges > 1 ? 's' : ''}` : envois.length ? 'rien d\'urgent' : taches.length ? `${pluriel(taches.length, 'chose')} à faire` : ''}`.replace(/ · $/, '');
 
   const pastille = (id, n) => {
     $(id).hidden = !n;
@@ -1161,7 +1205,7 @@ function afficherCommandes() {
         jour(c.creeLe),
       ],
     };
-  }), { vide: 'Aucune commande.' });
+  }), { vide: 'Aucune commande ici.', aucun: toutes.length ? null : 'Aucune commande pour l\'instant.' });
 }
 $('filtre-commandes').addEventListener('change', afficherCommandes);
 
@@ -1264,6 +1308,15 @@ async function remplirCommande(id) {
   const doublon = c.alerteDoublon;
   const liv = c.livraison || {};
   const relais = liv.transporteur === 'mondial-relay';
+  // Impayé (30/11) : dit en haut de la page, avec ce qu'on peut faire. L'alerte de l'accueil ouvre cette page.
+  const fam = c.fid ? donnees.familles.find((f) => f.id === c.fid) : null;
+  const statutPaiement = fam && estImpaye(fam.statut) ? fam.statut : estImpaye(c.abonnement) ? c.abonnement : null;
+  const impaye = statutPaiement && !c.offerte && ['active', 'arret', 'en-route'].includes(etatCommande(c)) ? blocImpaye({
+    statut: statutPaiement === 'past_due' ? 'impaye' : statutPaiement, graceJusqua: fam && fam.graceJusqua, suspenduLe: fam && (fam.suspenduLe || (fam.statut === 'suspendu' ? fam.majLe : null)),
+    resiliationLe: c.resiliationLe, payeur: c.nom, telephone: c.telephone, email: c.email,
+    stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null,
+    arreter: c.fid && tabletteDansLaFamille(c) && !c.resiliationLe && !annulableApresEnvoi(c) ? () => lancerActionCommande(() => arreterAbonnement(c)) : null,
+  }) : null;
   $('dc-corps').replaceChildren(...[
     annonce ? h('p', { class: 'annonce', role: 'status' }, annonce) : null,
     // En-tête : le client en titre, l'état en pastille, les actions rares dans le ⋮.
@@ -1277,6 +1330,7 @@ async function remplirCommande(id) {
           partie && !aRecuperer && sansEtiquette && t && t.etat === 'en-retour'))),
     h('p', { class: 'sous-titre sous-fiche' }, `Commande ${codeCommande(c.code)}${c.offerte ? ' (offerte)' : ''} du ${jour(c.creeLe)} · ${formuleTexte(c)}`),
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
+    impaye,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
     c.mailErreur ? h('div', { class: 'alerte-doublon', role: 'alert' },
       h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
@@ -1370,9 +1424,21 @@ async function remplirCommande(id) {
         : r.erreur || 'Aucun paiement pour l\'instant.'));
       return;
     }
+    // Ce que Stripe attend encore : dit dans le bloc « Impayé » du haut (montant, depuis quand, quelle facture).
+    const dues = r.factures.filter((f) => f.statut === 'open');
+    if (impaye && dues.length) {
+      const premiere = dues.reduce((a, f) => (f.le < a.le ? f : a));
+      impaye.montant(`${euros(dues.reduce((n, f) => n + f.total, 0))} à payer depuis le ${jour(premiere.le)}${dues.length === 1 && premiere.numero ? ` (facture ${premiere.numero})` : dues.length > 1 ? ` (${dues.length} factures)` : ''}.`);
+    }
+    // Une ligne en gras qui compte les prélèvements, puis chaque tableau sous son titre (tests du 30/11 : une facture
+    // et son paiement, l'un sous l'autre sans titre, se lisaient comme deux prélèvements).
+    const reussis = r.paiements.filter((p) => p.statut === 'succeeded');
     factures.replaceChildren(...[r.erreur ? h('p', { class: 'muted small' }, r.erreur) : null,
-      h('p', { class: 'small' }, `Payé au total : ${euros(paye)}`),
-      r.factures.length ? h('div', { class: 'table cartes' }, table) : null, autres.length ? h('div', { class: 'table cartes' }, table2) : null].filter(Boolean));
+      h('p', { class: 'total-paiements' }, h('strong', {}, `${pluriel(reussis.length, 'prélèvement')} · ${euros(paye)} payés au total`)),
+      r.factures.length ? h('h3', { class: 'titre-table' }, 'Factures') : null,
+      r.factures.length ? h('div', { class: 'table cartes' }, table) : null,
+      autres.length ? h('h3', { class: 'titre-table' }, 'Paiements sans facture et remboursements') : null,
+      autres.length ? h('div', { class: 'table cartes' }, table2) : null].filter(Boolean));
   } catch (e) {
     // Jamais le texte brut de l'erreur : un mot humain et « Réessayer » (relecture du 28/10).
     console.warn('Factures de la commande', e);
@@ -1383,8 +1449,8 @@ async function remplirCommande(id) {
 
 // Actions rares ou définitives de la commande, rangées dans le ⋮ ; chacune s'explique dans sa confirmation.
 let actionCommandeEnCours = false; // une action du ⋮ à la fois : un double appui ne lance pas deux appels
-function menuCommande(c, zoneRemplacement, etiquette) {
-  const lancer = async (faire) => {
+async function lancerActionCommande(faire) {
+  {
     if (actionCommandeEnCours) return;
     actionCommandeEnCours = true;
     try {
@@ -1398,7 +1464,10 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     } finally {
       actionCommandeEnCours = false;
     }
-  };
+  }
+}
+function menuCommande(c, zoneRemplacement, etiquette) {
+  const lancer = lancerActionCommande;
   // Tablette entrée dans la famille : avant, le colis est en route (« Colis revenu » s'il revient jamais retiré).
   const enCours = c.fid && tabletteDansLaFamille(c) && !c.offerte && !c.resiliationLe && ['actif', 'impaye', 'suspendu', 'active', 'trialing', 'past_due'].includes(c.abonnement);
   // Pendant les 30 jours après la réception : « Annuler la commande » (rien à payer, tout remboursé au
@@ -1433,7 +1502,15 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     // tablette est déjà dans les mains de Papote (Tanguy, 4/11) : on enregistre le retour tout de suite, rien à facturer.
     c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && zoneReceptionAffichee
       ? { libelle: 'Reçue en main propre…', faire: () => zoneReceptionAffichee.ouvrir(true) } : null,
-    // Ancien état « main propre prévue » (avant le 4/11) : on peut encore revenir à Mondial Relay.
+    // Retour PRÉVU en main propre (30/11, proposé après les tests : le client dit « je vous la rends samedi » et rien
+    // ne permettait de le noter sans valider une réception). La date limite ne bouge pas : la confirmation le dit.
+    c.restitution && c.restitution.statut === 'attendue' && !c.restitution.mainPropreLe
+      ? { libelle: 'Retour prévu en main propre…', faire: () => lancer(async () => {
+        const limite = c.restitution.avant && !c.offerte ? `\n\nLa date limite reste le ${jour(c.restitution.avant)} : passé ce jour, le matériel est prélevé. « Laisser plus de temps » dans ce menu la repousse de 15 jours.` : '';
+        if (!await demander(`Noter un retour prévu en main propre ?\n\n${c.nom || 'Le client'} vous rendra la tablette en main. Le jour où vous l'avez, touchez « Matériel reçu ». Le client n'est pas prévenu.${limite}`, { oui: 'Noter le retour prévu' })) throw 'non';
+        return retourEnMain(c, true);
+      }) } : null,
+    // Retour prévu en main propre : on peut encore revenir à Mondial Relay.
     c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.restitution.mainPropreLe
       ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(() => retourEnMain(c, false)) } : null,
     etiquette ? { libelle: 'Créer l\'étiquette de retour', faire: () => lancer(async () => {
@@ -1869,13 +1946,16 @@ function prochaineEtape(c, t) {
       const preparer = h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => document.dispatchEvent(
         new CustomEvent('papote:preparer-envoi', { detail: { commande: c, bouton: e.currentTarget } })) },
       c.preparation && Object.keys(c.preparation.faits || {}).length ? 'Reprendre la préparation' : 'Préparer l\'envoi');
-      return [t ? 'préparer le colis : tablette, carte SIM, accessoires, étiquette Mondial Relay.'
-        : 'choisir une tablette du stock pendant la préparation du colis.', preparer];
+      // La 4G se vérifie sur la commande, avant le colis (30/11) : le Parcours le dit tant que ce n'est pas vu.
+      const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'vérifier d\'abord la couverture 4G (encadré en haut de la page), puis ' : '';
+      return [couverture + (t ? 'préparer le colis : tablette, carte SIM, accessoires, étiquette Mondial Relay.'
+        : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
     }
     case 'en-route': return [c.famillePreparee ? 'attendre que la tablette entre dans sa famille (allumée chez le client, ou QR code scanné par un proche).'
       : 'attendre que la famille relie la tablette avec son code de commande.', c.code ? boutonRenvoyerCode(c) : null];
     case 'active':
       if (c.resiliationLe) return [`l'abonnement s'arrête le ${jour(c.resiliationLe)}. Le client recevra alors l'étiquette pour rendre la tablette.`];
+      if (estImpaye(c.abonnement)) return ['faire régler le client : voir « Impayé » en haut de la page.'];
       if (t && !t.jumeleeLe && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
       return ['rien à faire, la tablette est chez le client.'];
     case 'retour':
@@ -1956,7 +2036,7 @@ function afficherStock() {
   ], filtre, (v) => { $('filtre-stock').value = v; afficherStock(); });
   const valeurChez = stock.filter((t) => dansGroupe(GROUPES_STOCK['g:chez'], t)).reduce((x, t) => x + (t.prixAchat || 0), 0);
   const valeurLibres = stock.filter((t) => dansGroupe(GROUPES_STOCK['g:disponibles'], t)).reduce((x, t) => x + (t.prixAchat || 0), 0);
-  $('kpi-stock-suite').textContent = [
+  $('kpi-stock-suite').textContent = !stock.length ? '' : [
     valeurLibres ? `Tablettes libres : ${euros(valeurLibres)}` : null,
     valeurChez ? `tablettes chez les clients : ${euros(valeurChez)}` : null,
     donnees.aVendre == null ? null : donnees.aVendre
@@ -1969,7 +2049,7 @@ function afficherStock() {
     ? `Il manque ${pluriel(manque, 'tablette')} pour envoyer toutes les commandes.` : '';
 
   const parId = new Map(donnees.commandes.map((c) => [c.id, c]));
-  $('stock-vide').hidden = stock.length > 0;
+  $('x-stock').parentElement.hidden = !stock.length;
   // Une ligne par tablette : son nom, son état, le client, la carte SIM, une seule chose à savoir. Le reste est
   // dans sa page (achat, pièces, prix, date).
   remplirTable($('t-stock'), [
@@ -1996,7 +2076,7 @@ function afficherStock() {
           aSavoir,
         ],
       };
-    }), { vide: 'Aucune tablette ici.' });
+    }), { vide: 'Aucune tablette ici.', aucun: stock.length ? null : ['Aucune tablette pour l\'instant.', 'Touchez « + Ajouter » pour noter la première.'] });
 }
 $('filtre-stock').addEventListener('change', afficherStock);
 
@@ -2091,6 +2171,8 @@ function afficherSim() {
   const actives = donnees.sims.filter((l) => l.statut === 'active');
   const total = actives.reduce((s, l) => s + (coutLigne(l) || 0), 0) + anciennes.reduce((s, t) => s + coutSim(t), 0);
   const n = actives.length + anciennes.length;
+  const aucuneSim = !donnees.sims.length && !anciennes.length;
+  $('sim-resume').hidden = aucuneSim;
   $('sim-resume').textContent = `${n} ligne${n > 1 ? 's actives' : ' active'}, ${euros(total)} par mois · `
     + `${pluriel(donnees.sims.filter((l) => l.statut === 'stock').length, 'carte')} en stock`;
   const nomTab = (t) => (t ? t.ref || t.numero || t.modele || 'tablette' : '');
@@ -2112,7 +2194,7 @@ function afficherSim() {
       cellules: [nomEtDetail(t.sim, t.simOperateur, `dans ${nomTab(t)}`), badge('Active', 'ok'), t.simOperateur || '', nomTab(t), euros(coutSim(t)),
         aResilier.has(t.id) ? h('span', { class: 'texte-ko' }, 'à résilier ou suspendre') : h('span', { class: 'muted' }, 'fiche à compléter')],
     })),
-  ], { vide: 'Aucune carte SIM enregistrée.' });
+  ], { vide: 'Aucune carte SIM ici.', aucun: aucuneSim ? ['Aucune carte SIM pour l\'instant.', 'Touchez « + Ajouter » pour noter la première.'] : null });
 }
 $('filtre-sim').addEventListener('change', afficherSim);
 
@@ -2545,7 +2627,7 @@ function afficherAccessoires() {
         h('strong', {}, String(a.quantite || 0)), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
         alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
     };
-  }), { vide: 'Aucun accessoire.' });
+  }), { aucun: ['Aucun accessoire pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
 }
 
 // Page d'un accessoire : chaque information se modifie avec son crayon ; la livraison reçue et la suppression
@@ -3757,7 +3839,7 @@ function afficherCompta() {
   ], filtreDepenses, (v) => { filtreDepenses = v; afficherCompta(); });
   const etat = (d) => {
     if (d.aVerifier) return badge('à vérifier', 'ko');
-    if (estAchat(d) && d.confirmation) return badge('pas encore reçu', 'info');
+    if (estAchat(d) && d.confirmation) return badge('facture attendue', 'info');
     if (!(d.pieces || []).length && !d.justificatif) return badge('sans justificatif', 'warn');
     return null;
   };
@@ -4412,7 +4494,10 @@ function rechercher(q) {
   const res = [];
   for (const c of donnees.commandes) {
     const tablettes = donnees.stock.filter((t) => t.commande === c.id).map((t) => t.ref);
-    if (trouve(c.code, c.nom, c.email, c.telephone, c.famille, ...suivisCommande(c), c.preparation?.tabletteLue, ...tablettes)) {
+    // Numéro dicté avec un autre début (« CMD-RS45 », « commande RS45 ») : la fin du code suffit (30/11).
+    const fin = compact.replace(/^(cmd|papo|commande|n°|no)/, '');
+    const parLaFin = fin !== compact && fin.length >= 3 && normaliser(c.code).replace(/[\s-]/g, '').endsWith(fin);
+    if (parLaFin || trouve(c.code, c.nom, c.email, c.telephone, c.famille, ...suivisCommande(c), c.preparation?.tabletteLue, ...tablettes)) {
       res.push({ texte: nomCommande(c), detail: `Commande · ${ETATS_COMMANDE[etatCommande(c)][0]}`, ouvrir: () => ouvrirCommande(c) });
     }
   }
@@ -5065,7 +5150,7 @@ function afficherClients() {
       jour(c.depuis), accordTexte(c),
     ],
     onclick: () => { location.hash = `#client/${encodeURIComponent(c.email)}`; },
-  })), { vide: 'Personne pour ce filtre.' });
+  })), { vide: 'Personne pour ce filtre.', aucun: clients.contacts.length ? null : 'Aucun contact pour l\'instant.' });
   const cible = liste.filter((c) => c.consentement && !c.desinscrit).length;
   const sans = liste.length - cible;
   $('campagne-cible').replaceChildren(...(cible
@@ -5201,7 +5286,8 @@ async function remplirClient(email) {
       suite.forEach((tr) => { tr.hidden = false; });
       voir.remove();
     } }, `Voir les ${suite.length} paiement${suite.length > 1 ? 's' : ''} plus ancien${suite.length > 1 ? 's' : ''}`) : null;
-    paiements.replaceChildren(h('p', { class: 'small' }, `Payé au total : ${euros(total)}${lignes.length > 1 ? ` en ${lignes.length} paiements` : ''}`),
+    const nPayes = lignes.filter((p) => p.statut === 'succeeded').length;
+    paiements.replaceChildren(h('p', { class: 'total-paiements' }, h('strong', {}, `${pluriel(nPayes, 'prélèvement')} · ${euros(total)} payés au total`)),
       h('div', { class: 'table cartes paiements-courts' }, table), ...(voir ? [voir] : []));
   } catch (e) {
     paiements.replaceChildren(h('p', { class: 'error small' }, messageErreur(e)));
