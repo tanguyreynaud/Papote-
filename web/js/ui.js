@@ -417,6 +417,34 @@ export function partir(ligne) {
 }
 
 // L'heure comme on la dit : « 9 h 30 », « 21 h » (Tanguy, 27/11 : plus de « 09:30 »). Une date, ou un texte « 09:30 ».
+// Rien de brusque (01/12) : un bloc qui grandit ou rétrécit (réglage qui s'ouvre, qui se referme) le fait en
+// douceur, au lieu de pousser d'un coup tout ce qui est dessous. L'état change tout de suite (changer()), seule la
+// hauteur glisse : rien n'attend la fin du mouvement.
+export function hauteurDouce(el, changer) {
+  const avant = el.getBoundingClientRect().height;
+  changer();
+  if (!el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const apres = el.getBoundingClientRect().height;
+  if (!avant || !apres || Math.abs(apres - avant) < 4) return;
+  const garde = el.style.overflow;
+  el.style.overflow = 'hidden';
+  const a = el.animate([{ height: `${avant}px` }, { height: `${apres}px` }], { duration: 220, easing: 'ease-out' });
+  const fin = () => { el.style.overflow = garde; };
+  a.onfinish = fin;
+  a.oncancel = fin;
+}
+
+// Un écran entier (appel) qui s'en va : un voile de sa couleur s'efface à sa place, sans rien retarder.
+export function voileSortie(couleur) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const v = document.createElement('div');
+  v.className = 'voile-sortie';
+  v.setAttribute('aria-hidden', 'true');
+  v.style.background = couleur;
+  document.body.append(v);
+  setTimeout(() => v.remove(), 260);
+}
+
 export function heureFr(v) {
   let h; let m;
   if (v instanceof Date) { h = v.getHours(); m = v.getMinutes(); } else { [h, m] = String(v || '').split(':').map(Number); }

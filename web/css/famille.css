@@ -2552,3 +2552,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: opacity .3s ease-out; }
 .page.liste-attend > .fab, .page.liste-attend > .chat-bar, .page.liste-attend > .page-head .head-action { opacity: 0; visibility: hidden; transition: none; }
 @media (prefers-reduced-motion: reduce) { .page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: none; } }
+
+/* Rien de brusque (01/12). L'écran d'appel arrive en fondu et repart en fondu (voile de sa couleur, voir voileSortie) ;
+   le formulaire d'un réglage apparaît en fondu pendant que sa carte s'ouvre (hauteurDouce). Opacité seulement. */
+@keyframes voile-sortie { to { opacity: 0; } }
+.voile-sortie { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .call.entre-doux, .incoming.entre-doux { animation: fade-in .22s ease-out; }
+  .voile-sortie { display: block; position: fixed; inset: 0; z-index: 41; pointer-events: none; animation: voile-sortie .24s ease-out forwards; }
+  .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
+  .factures li, #factures-vide { animation: fade-in .25s ease-out; }
+}
