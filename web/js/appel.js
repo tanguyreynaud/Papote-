@@ -20,6 +20,15 @@ async function iceServers() {
   if (value.iceServers.length > STUN.length) iceCache = { at: Date.now(), value };
   return value;
 }
+// Pour refaire la liaison en cours d'appel : des identifiants encore valables (moins de 3 h sur 4) servent tels
+// quels, sans rien demander (le réseau vient peut-être de tomber) ; plus vieux, on en redemande (appel très long),
+// et faute de réponse on garde les anciens plutôt que de n'avoir aucun relais.
+async function iceServersReprise() {
+  if (iceCache && Date.now() - iceCache.at < 3 * 3600_000) return iceCache.value;
+  const value = await loadIceServers();
+  if (value.iceServers.length > STUN.length) { iceCache = { at: Date.now(), value }; return value; }
+  return iceCache ? iceCache.value : value;
+}
 
 // À l'ouverture de l'app et dès qu'un appel sonne : le relais est prêt avant « Répondre ».
 // Vidéo envoyée à la tablette, selon le réseau de la tablette (champ « reseau » de l'appel, écrit par
@@ -115,11 +124,14 @@ async function loadIceServers() {
       relays = [{ urls: relayUrls, username: conf.username, credential: conf.credential }];
     }
     if (serviceUrl) {
+      // Le jeton est demandé AVANT le compte à rebours, et 8 s au lieu de 5, comme sur la tablette : en 4G, le jeton
+      // plus la première connexion au service dépassaient 5 s et l'appel partait sans relais (donc sans liaison
+      // possible entre deux réseaux). Le service des identifiants (Cloudflare) n'en donne qu'aux apps connectées.
+      let token = '';
+      try { token = auth.currentUser ? await auth.currentUser.getIdToken() : ''; } catch (e) { token = ''; }
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 5000);
+      const timer = setTimeout(() => ctrl.abort(), 8000);
       try {
-        // Le service des identifiants (Cloudflare) n'en donne qu'aux apps connectées.
-        const token = auth.currentUser ? await auth.currentUser.getIdToken() : '';
         const res = await fetch(serviceUrl, { signal: ctrl.signal, headers: { Authorization: `Bearer ${token}` } });
         if (res.ok) {
           const list = await res.json();
@@ -224,8 +236,8 @@ function landscapeStream(cameraDepart) {
   return {
     stream: out,
     images: () => images,
-    // Caméra coupée par le téléphone (iPhone mis en arrière-plan) : on la rallume au retour.
-    cameraCoupee: () => camera.getTracks().some((t) => t.readyState === 'ended'),
+    // La caméra (et le micro) en service : coupés par le téléphone (iPhone mis en arrière-plan), on les rallume au retour.
+    camera: () => camera,
     nouvelleCamera: (neuve) => {
       camera.getTracks().forEach((t) => t.stop());
       camera = neuve;
@@ -306,6 +318,212 @@ async function verifierVideoEnvoyee(pc, sent, cid) {
         + `rtt=${r.rtt}ms chemin=${r.chemin} limite=${r.limite}${remplace ? ' camera-brute' : ''}`, cid);
     }
   } catch (e) { /* bilan impossible : l'appel continue */ }
+}
+
+// ---------- Liaison perdue en cours d'appel : on la refait sans raccrocher ----------
+// Le téléphone sort de la maison (Wi-Fi → 4G), passe dans un tunnel, ou l'iPhone met l'appli derrière quelques
+// secondes : la liaison tombe, mais l'appel n'est pas fini. Celui qui a fait l'offre de départ (l'appelant) en refait
+// une (« ICE restart ») avec les réseaux du moment ; l'autre y répond. Ces messages passent par les sous-collections
+// des candidats (callerCandidates / calleeCandidates), sous la forme { papote: 'offre' | 'reponse' | 'demande', n, sdp } :
+// les règles les acceptent déjà, et une appli ou une tablette d'avant les ignore (addIceCandidate les refuse, sans
+// effet) : l'appel finit alors comme avant, au bout de REPRISE_MAX_MS. Même mécanique sur la tablette (appels.js).
+const REPRISE_MAX_MS = 30_000;    // liaison perdue : on réessaie pendant 30 s, puis on raccroche
+const REPRISE_DEPART_MS = 12_000; // liaison jamais établie puis en échec : un dernier essai, moins long
+const REPRISE_GRACE_MS = 2_500;   // une coupure plus courte revient presque toujours seule : rien à l'écran
+const REPRISE_ESSAI_MS = 8_000;   // un essai resté sans effet est refait (le réseau revient peut-être juste après)
+const DEPART_MAX_MS = 25_000;     // réponse reçue mais toujours pas de liaison : comptée comme perdue
+
+/**
+ * Suit la liaison d'un appel. options :
+ *   offrant            true pour celui qui a fait l'offre de départ (c'est lui qui refait la liaison)
+ *   envoyer(message)   écrit un message dans MA sous-collection de candidats (jamais attendu : hors ligne, il part au retour)
+ *   surPerte()         liaison perdue depuis plus de REPRISE_GRACE_MS (« Reconnexion… »)
+ *   surRetour(ms)      liaison revenue
+ *   surAbandon(ms)     rien à faire : on raccroche
+ * Renvoie { recevoir(donnees), rajouter(), reponseRecue(), bilan(), arreter() } ; recevoir prend chaque document de la
+ * sous-collection de l'AUTRE (candidat ou message).
+ */
+function suivreLiaison(pc, { offrant, envoyer, surPerte = () => {}, surRetour = () => {}, surAbandon = () => {} }) {
+  const recus = []; // candidats de l'autre : redonnés après chaque nouvelle description (ils arrivent parfois avant elle)
+  let perdueDepuis = 0;
+  let dejaReliee = false;
+  let annoncee = false;
+  let n = 0; // numéro de la dernière offre de reprise, faite ou reçue
+  let dernierEssai = 0;
+  let minuteurs = [];
+  let depart = null;
+  let file = Promise.resolve();
+  let arrete = false;
+  const compte = { reprises: 0, pertes: 0, plusLongue: 0, essais: 0 };
+  const vivante = () => ['connected', 'completed'].includes(pc.iceConnectionState);
+  const plusTard = (fn, ms) => { minuteurs.push(setTimeout(fn, ms)); };
+  const oublier = () => { minuteurs.forEach(clearTimeout); minuteurs = []; };
+  const rajouter = () => recus.forEach((c) => pc.addIceCandidate(c).catch(() => {}));
+  const fermee = () => arrete || pc.signalingState === 'closed';
+
+  // Refaire la liaison (offrant), ou le demander à l'autre. Pas deux fois en moins de 1,5 s, sauf si c'est voulu.
+  const essayer = (voulu) => {
+    if (fermee()) return;
+    if (!voulu && Date.now() - dernierEssai < 1500) return;
+    dernierEssai = Date.now();
+    compte.essais += 1;
+    if (!offrant) { envoyer({ papote: 'demande', n: Date.now() }); return; }
+    file = file.then(async () => {
+      if (fermee()) return;
+      // Relais du moment : ses identifiants d'il y a plusieurs heures ne vaudraient plus rien (appel très long).
+      try { pc.setConfiguration({ ...pc.getConfiguration(), ...(await iceServersReprise()) }); } catch (e) { /* comme avant */ }
+      if (fermee()) return;
+      const offre = await pc.createOffer({ iceRestart: true });
+      if (fermee()) return;
+      await pc.setLocalDescription(offre);
+      n += 1;
+      envoyer({ papote: 'offre', n, sdp: offre.sdp });
+    }).catch((e) => console.warn('Appel : reprise de la liaison', e));
+  };
+
+  const perdue = () => {
+    if (fermee() || perdueDepuis) return;
+    perdueDepuis = Date.now();
+    compte.pertes += 1;
+    plusTard(() => { if (perdueDepuis && !fermee()) { annoncee = true; surPerte(); } }, REPRISE_GRACE_MS);
+    plusTard(() => { if (perdueDepuis && !fermee()) surAbandon(Date.now() - perdueDepuis); }, dejaReliee ? REPRISE_MAX_MS : REPRISE_DEPART_MS);
+    const boucle = () => {
+      if (!perdueDepuis || fermee()) return;
+      essayer(true);
+      plusTard(boucle, REPRISE_ESSAI_MS);
+    };
+    // « failed » : inutile d'attendre, elle ne reviendra pas seule.
+    plusTard(boucle, pc.iceConnectionState === 'failed' ? 0 : REPRISE_GRACE_MS);
+  };
+
+  const etat = () => {
+    if (fermee()) return;
+    if (vivante()) {
+      dejaReliee = true;
+      clearTimeout(depart);
+      if (!perdueDepuis) return;
+      const ms = Date.now() - perdueDepuis;
+      perdueDepuis = 0;
+      oublier();
+      compte.reprises += 1;
+      compte.plusLongue = Math.max(compte.plusLongue, ms);
+      if (annoncee) { annoncee = false; surRetour(ms); }
+    } else if (['disconnected', 'failed'].includes(pc.iceConnectionState)) {
+      const deja = !!perdueDepuis;
+      perdue();
+      if (deja && pc.iceConnectionState === 'failed') essayer(false);
+    }
+  };
+  pc.addEventListener('iceconnectionstatechange', etat);
+
+  // Le réseau revient ou change (Wi-Fi ↔ 4G), l'appli revient devant après un moment : on n'attend pas que le
+  // navigateur s'aperçoive que l'ancien chemin est mort, la liaison est refaite tout de suite.
+  let cacheDepuis = 0;
+  let typeReseau = navigator.connection ? navigator.connection.type : undefined;
+  const secouer = () => { if (!fermee() && dejaReliee) essayer(false); };
+  const enLigne = () => secouer();
+  const visible = () => {
+    if (document.visibilityState !== 'visible') { cacheDepuis = Date.now(); return; }
+    if (perdueDepuis || (cacheDepuis && Date.now() - cacheDepuis > 3000)) secouer();
+    cacheDepuis = 0;
+  };
+  const reseauChange = () => {
+    const type = navigator.connection ? navigator.connection.type : undefined;
+    if (type === typeReseau) return; // seulement Wi-Fi ↔ 4G, pas chaque nouvelle estimation du débit
+    typeReseau = type;
+    secouer();
+  };
+  window.addEventListener('online', enLigne);
+  document.addEventListener('visibilitychange', visible);
+  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', reseauChange);
+
+  return {
+    recevoir: (donnees) => {
+      if (fermee() || !donnees) return;
+      if (!donnees.papote) {
+        recus.push(donnees);
+        if (pc.remoteDescription) pc.addIceCandidate(donnees).catch(() => {});
+        return;
+      }
+      if (donnees.papote === 'demande') { if (offrant && dejaReliee) essayer(false); return; }
+      file = file.then(async () => {
+        if (fermee() || typeof donnees.sdp !== 'string') return;
+        if (donnees.papote === 'offre' && !offrant && donnees.n > n) {
+          n = donnees.n;
+          try { pc.setConfiguration({ ...pc.getConfiguration(), ...(await iceServersReprise()) }); } catch (e) { /* comme avant */ }
+          if (fermee()) return;
+          await pc.setRemoteDescription({ type: 'offer', sdp: donnees.sdp });
+          const reponse = await pc.createAnswer();
+          await pc.setLocalDescription(reponse);
+          envoyer({ papote: 'reponse', n, sdp: reponse.sdp });
+          rajouter();
+        } else if (donnees.papote === 'reponse' && offrant && donnees.n === n && pc.signalingState === 'have-local-offer') {
+          await pc.setRemoteDescription({ type: 'answer', sdp: donnees.sdp });
+          rajouter();
+        }
+      }).catch((e) => console.warn('Appel : message de reprise', e));
+    },
+    rajouter,
+    // La réponse de départ est là : sans liaison au bout de DEPART_MAX_MS, on la compte comme perdue (le navigateur
+    // peut rester sur « en cours de vérification » sans jamais dire « échec »).
+    reponseRecue: () => {
+      clearTimeout(depart);
+      depart = setTimeout(() => { if (!dejaReliee) perdue(); }, DEPART_MAX_MS);
+    },
+    bilan: () => ({ ...compte }),
+    arreter: () => {
+      arrete = true;
+      oublier();
+      clearTimeout(depart);
+      pc.removeEventListener('iceconnectionstatechange', etat);
+      window.removeEventListener('online', enLigne);
+      document.removeEventListener('visibilitychange', visible);
+      if (navigator.connection && navigator.connection.removeEventListener) navigator.connection.removeEventListener('change', reseauChange);
+    },
+  };
+}
+
+// ---------- Caméra, micro et son repris au retour dans l'appli ----------
+// Un iPhone coupe la caméra et le micro d'une page passée derrière (autre appli, écran verrouillé, appel
+// téléphonique) : au retour, ils sont rendus tels quels, restés muets, ou terminés pour de bon. Et la vidéo ou le son
+// reçus peuvent rester en pause. options :
+//   flux()           les flux du téléphone en service (caméra, micro)
+//   rallumer()       redemande caméra / micro et les remet dans l'appel
+//   lecteurs()       éléments <video> / <audio> qui jouent l'autre côté
+// Renvoie arreter().
+function suivreCapture({ flux, rallumer, lecteurs = () => [] }) {
+  let enCours = false;
+  let dernier = 0;
+  let essais = 0; // 3 au plus par retour dans l'appli : un téléphone qui garde sa caméra pour lui n'est pas harcelé
+  let fini = false;
+  const pistes = () => flux().filter(Boolean).flatMap((f) => f.getTracks());
+  const coupee = () => pistes().some((t) => t.readyState === 'ended');
+  const muette = () => pistes().some((t) => t.readyState === 'live' && t.muted);
+  const refaire = async () => {
+    if (fini || enCours || essais >= 3 || document.visibilityState !== 'visible' || Date.now() - dernier < 5000) return;
+    enCours = true;
+    essais += 1;
+    dernier = Date.now();
+    try { await rallumer(); } catch (e) { /* signalé par rallumer */ } finally { enCours = false; }
+  };
+  const regarder = () => {
+    if (fini || document.visibilityState !== 'visible') return;
+    lecteurs().forEach((l) => { if (l && l.srcObject && l.paused) l.play().catch(() => {}); });
+    if (coupee()) { refaire(); return; }
+    // Muette : l'iPhone la rend d'habitude dans la seconde. Toujours muette 2 s après : on la redemande.
+    if (muette()) setTimeout(() => { if (!fini && document.visibilityState === 'visible' && (coupee() || muette())) refaire(); }, 2000);
+  };
+  const retour = () => { if (document.visibilityState === 'visible') essais = 0; regarder(); };
+  document.addEventListener('visibilitychange', retour);
+  window.addEventListener('pageshow', retour);
+  // Coupure sans passage derrière (appel téléphonique reçu, Siri) : un coup d'œil toutes les 4 s.
+  const tour = setInterval(regarder, 4000);
+  return () => {
+    fini = true;
+    clearInterval(tour);
+    document.removeEventListener('visibilitychange', retour);
+    window.removeEventListener('pageshow', retour);
+  };
 }
 
 // Mamie est-elle déjà en communication (ou un autre proche est-il en train de l'appeler) ?
@@ -399,27 +617,34 @@ export async function startCall(fid, caller, ui) {
   };
 
   limiterALaConnexion(pc);
-  // Retour au premier plan (iPhone) : caméra et micro coupés pendant l'arrière-plan sont rallumés,
-  // l'appel continue au lieu de rester sans image ni son.
-  const auRetour = async () => {
-    if (document.visibilityState !== 'visible' || pc.connectionState === 'closed' || !sent.cameraCoupee()) return;
-    try {
-      const neuve = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 20, max: 24 } },
-        audio: { echoCancellation: true, noiseSuppression: true },
-      });
-      if (pc.connectionState === 'closed') { neuve.getTracks().forEach((t) => t.stop()); return; }
-      sent.nouvelleCamera(neuve);
-      const micro = neuve.getAudioTracks()[0];
-      const envoiSon = pc.getSenders().find((x) => x.track && x.track.kind === 'audio');
-      if (micro && envoiSon) await envoiSon.replaceTrack(micro);
-    } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, null); }
-  };
-  document.addEventListener('visibilitychange', auRetour);
+  // Retour au premier plan (iPhone) : caméra et micro coupés pendant l'arrière-plan sont rallumés, la vidéo de Mamie
+  // relancée ; l'appel continue au lieu de rester sans image ni son.
+  const arreterCapture = suivreCapture({
+    flux: () => [sent.camera()],
+    lecteurs: () => [ui.remote],
+    rallumer: async () => {
+      if (pc.connectionState === 'closed') return;
+      try {
+        const neuve = await navigator.mediaDevices.getUserMedia(MEDIA_APPEL);
+        if (pc.connectionState === 'closed') { arreter(neuve); return; }
+        // L'image de la caméra partait telle quelle (dessin redressé muet sur ce téléphone) : la nouvelle aussi.
+        const dessin = sent.stream.getVideoTracks()[0];
+        const envoiImage = pc.getSenders().find((x) => x.track && x.track.kind === 'video');
+        sent.nouvelleCamera(neuve);
+        if (envoiImage && envoiImage.track !== dessin && neuve.getVideoTracks()[0]) {
+          await envoiImage.replaceTrack(neuve.getVideoTracks()[0]);
+          limiterVideo(pc);
+        }
+        const micro = neuve.getAudioTracks()[0];
+        const envoiSon = pc.getSenders().find((x) => x.kind === 'audio' || (x.track && x.track.kind === 'audio'));
+        if (micro && envoiSon) await envoiSon.replaceTrack(micro);
+      } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, callRef.id); }
+    },
+  });
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   limiterVideo(pc);
-  if (cancelled()) { pc.close(); sent.stop(); throw abortError(); }
+  if (cancelled()) { arreterCapture(); pc.close(); sent.stop(); throw abortError(); }
   await setDoc(callRef, {
     callerUid: caller.uid,
     callerName: caller.name,
@@ -438,6 +663,7 @@ export async function startCall(fid, caller, ui) {
     new Promise((r) => setTimeout(() => r(false), 3_000)),
   ]);
   if (autrePremier) {
+    arreterCapture();
     pc.close();
     sent.stop();
     updateDoc(callRef, { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
@@ -449,13 +675,18 @@ export async function startCall(fid, caller, ui) {
 
   let finished = false;
   let bilan = null;
+  let liaison = null;
   const stops = [];
   const finish = (reason, notify) => {
     if (finished) return;
     finished = true;
     clearTimeout(ringTimer);
     clearTimeout(bilan);
-    document.removeEventListener('visibilitychange', auRetour);
+    arreterCapture();
+    // Liaison refaite en cours d'appel : noté une fois, à la fin (combien de fois, la plus longue coupure).
+    const r = liaison ? liaison.bilan() : null;
+    if (liaison) liaison.arreter();
+    if (r && r.pertes) reportCallIncident('reprise', `pertes=${r.pertes} reprises=${r.reprises} essais=${r.essais} plus-longue=${r.plusLongue}ms fin=${reason}`, callRef.id);
     stops.forEach((stop) => stop());
     pc.close();
     sent.stop();
@@ -473,9 +704,20 @@ export async function startCall(fid, caller, ui) {
     bilan = setTimeout(() => { if (!finished) verifierVideoEnvoyee(pc, sent, callRef.id); }, 4000);
   };
 
-  // Les candidats de la tablette peuvent arriver avant sa réponse : on les garde jusque-là.
+  // Liaison perdue en cours d'appel : refaite sans raccrocher (suivreLiaison) ; « Reconnexion… » à l'écran entre-temps.
+  liaison = suivreLiaison(pc, {
+    offrant: true,
+    envoyer: (message) => { addDoc(collection(callRef, 'callerCandidates'), message).catch(() => {}); },
+    surPerte: () => { if (!finished && connecte) ui.onState('reconnecting'); },
+    surRetour: () => { if (!finished) ui.onState('connected'); },
+    surAbandon: (ms) => {
+      reportCallIncident('liaison-video', `perdue ${Math.round(ms / 1000)} s ice=${pc.iceConnectionState} deja-reliee=${connecte}`, callRef.id);
+      finish('failed', 'ended');
+    },
+  });
+
+  // Les candidats de la tablette peuvent arriver avant sa réponse : la liaison les garde et les redonne après.
   let answered = false;
-  const early = [];
   stops.push(onSnapshot(callRef, async (snap) => {
     const data = snap.data();
     if (!data) return;
@@ -489,34 +731,30 @@ export async function startCall(fid, caller, ui) {
         finish('failed', 'ended');
         return;
       }
-      early.splice(0).forEach((c) => pc.addIceCandidate(c).catch(() => {}));
+      liaison.rajouter();
+      liaison.reponseRecue();
       if (!connecte) ui.onState('accepted');
     }
     if (['ended', 'declined', 'missed'].includes(data.state)) finish(data.state, null);
-  }));
+  }, () => {}));
 
   stops.push(onSnapshot(collection(callRef, 'calleeCandidates'), (snap) => {
     snap.docChanges().forEach((change) => {
-      if (change.type !== 'added') return;
-      if (pc.remoteDescription) pc.addIceCandidate(change.doc.data()).catch(() => {});
-      else early.push(change.doc.data());
+      if (change.type === 'added') liaison.recevoir(change.doc.data());
     });
-  }));
+  }, () => {}));
 
   // « connected » une seule fois, dès qu'ICE OU la liaison entière le dit. Le connectionState de WebKit peut rester à
   // « connecting » pour toujours quand les vérifications ICE de la tablette arrivent avant sa réponse (avant notre
   // setRemoteDescription), ICE et DTLS pourtant connectés et l'image passant : l'écran restait sur « Connexion… » et
   // l'app Android n'était jamais prévenue de l'appel en cours (appel-android.test.js sous WebKit, 28/11).
-  // iceConnectionState, lui, suit ICE directement.
+  // iceConnectionState, lui, suit ICE directement. Une liaison en échec n'arrête plus l'appel ici : suivreLiaison
+  // la refait, et raccroche seulement si rien n'y fait.
   pc.oniceconnectionstatechange = () => {
     if (['connected', 'completed'].includes(pc.iceConnectionState)) siConnecte();
   };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') siConnecte();
-    if (pc.connectionState === 'failed') {
-      reportCallIncident('liaison-video', `ice=${pc.iceConnectionState}`, callRef.id);
-      finish('failed', 'ended');
-    }
   };
 
   // Annulé pendant l'écriture de l'appel, ou plus tard : on raccroche pour de bon.
@@ -576,12 +814,14 @@ export async function answerIncoming(fid, callId, me, ui) {
   if (!first.offer) first = await attendreOffre(ref);
   if (!first || first.state !== 'ringing' || !first.offer) throw taken();
 
-  const [stream, ice] = await Promise.all([micro, iceServers()]);
+  const [premierMicro, ice] = await Promise.all([micro, iceServers()]);
+  let stream = premierMicro; // remplacé si le téléphone coupe le micro (iPhone passé derrière)
   temps.microRelais = Math.round(performance.now() - t0);
   const pc = new RTCPeerConnection(ice);
   let videoTx = null;
   limiterALaConnexion(pc);
   stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  const envoiSon = pc.getSenders().find((x) => x.track && x.track.kind === 'audio') || null;
   pc.ontrack = (e) => {
     if (e.track.kind === 'audio') {
       ui.audio.srcObject = e.streams[0] || new MediaStream([e.track]);
@@ -606,11 +846,15 @@ export async function answerIncoming(fid, callId, me, ui) {
 
   const stops = [];
   let finished = false;
-  let lostTimer = null;
+  let liaison = null;
+  let arreterCapture = () => {};
   const finish = (reason, notify) => {
     if (finished) return;
     finished = true;
-    clearTimeout(lostTimer);
+    arreterCapture();
+    const r = liaison ? liaison.bilan() : null;
+    if (liaison) liaison.arreter();
+    if (r && r.pertes) reportCallIncident('reprise', `pertes=${r.pertes} reprises=${r.reprises} essais=${r.essais} plus-longue=${r.plusLongue}ms fin=${reason}`, callId);
     stops.forEach((stop) => stop());
     pc.close();
     stream.getTracks().forEach((t) => t.stop());
@@ -645,36 +889,68 @@ export async function answerIncoming(fid, callId, me, ui) {
   temps.reponse = Math.round(performance.now() - t0);
   pending.forEach((c) => addDoc(collection(ref, 'calleeCandidates'), c).catch(() => {}));
 
+  // Liaison perdue en cours d'appel : c'est la tablette (elle a fait l'offre) qui la refait, on le lui demande et on
+  // répond à sa nouvelle offre (suivreLiaison). Avant : raccroché au bout de 8 s.
+  let relie = false;
+  liaison = suivreLiaison(pc, {
+    offrant: false,
+    envoyer: (message) => { addDoc(collection(ref, 'calleeCandidates'), message).catch(() => {}); },
+    surPerte: () => { if (!finished && relie) ui.onState('reconnecting'); },
+    surRetour: () => { if (!finished) ui.onState('connected'); },
+    surAbandon: (ms) => {
+      reportCallIncident(relie ? 'audio-coupe' : 'liaison-audio', `perdue ${Math.round(ms / 1000)} s ice=${pc.iceConnectionState}`, callId);
+      finish('failed', 'ended');
+    },
+  });
+  liaison.reponseRecue();
+  // Micro (et caméra, si « Passer en vidéo ») coupés par le téléphone pendant que l'appli était derrière : rallumés au retour.
+  arreterCapture = suivreCapture({
+    flux: () => [stream, cam && cam.camera()],
+    lecteurs: () => [ui.audio],
+    rallumer: async () => {
+      if (finished) return;
+      try {
+        if (stream.getTracks().some((t) => t.readyState === 'ended' || t.muted)) {
+          const neuf = await navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
+          if (finished) { arreter(neuf); return; }
+          if (envoiSon) await envoiSon.replaceTrack(neuf.getAudioTracks()[0]);
+          arreter(stream);
+          stream = neuf;
+        }
+        if (cam && cam.camera().getTracks().some((t) => t.readyState === 'ended' || t.muted)) {
+          const neuve = await navigator.mediaDevices.getUserMedia(MEDIA_CAMERA);
+          if (finished) { arreter(neuve); return; }
+          cam.nouvelleCamera(neuve);
+        }
+      } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, callId); }
+    },
+  });
+
   stops.push(onSnapshot(collection(ref, 'callerCandidates'), (snap) => {
     snap.docChanges().forEach((c) => {
-      if (c.type === 'added') pc.addIceCandidate(c.doc.data()).catch(() => {});
+      if (c.type === 'added') liaison.recevoir(c.doc.data());
     });
-  }));
+  }, () => {}));
   stops.push(onSnapshot(ref, (snap) => {
     noterReseau(pc, snap.data(), ui);
     const state = snap.data() && snap.data().state;
     if (['ended', 'missed', 'declined'].includes(state)) finish('ended', null);
-  }));
-  pc.onconnectionstatechange = () => {
-    clearTimeout(lostTimer);
-    if (pc.connectionState === 'connected') {
-      ui.onState('connected');
-      temps.liaison = Math.round(performance.now() - t0);
-      // Mise en relation lente : on note le détail de chaque étape et le chemin choisi.
-      if (temps.liaison > 4000) {
-        cheminChoisi(pc).then((chemin) => reportCallIncident('lent',
-          `micro+relais=${temps.microRelais}ms reponse=${temps.reponse}ms liaison=${temps.liaison}ms chemin=${chemin}`, callId));
-      }
-    }
-    if (pc.connectionState === 'disconnected') lostTimer = setTimeout(() => {
-      reportCallIncident('audio-coupe', 'liaison perdue 8 s', callId);
-      finish('failed', 'ended');
-    }, 8000);
-    if (pc.connectionState === 'failed') {
-      reportCallIncident('liaison-audio', `ice=${pc.iceConnectionState}`, callId);
-      finish('failed', 'ended');
+  }, () => {}));
+  // « connected » dès qu'ICE ou la liaison entière le dit (le connectionState de WebKit peut rester à « connecting »,
+  // voir startCall). Une seule fois : les retours après une coupure passent par suivreLiaison.
+  const siRelie = () => {
+    if (relie || finished) return;
+    relie = true;
+    ui.onState('connected');
+    temps.liaison = Math.round(performance.now() - t0);
+    // Mise en relation lente : on note le détail de chaque étape et le chemin choisi.
+    if (temps.liaison > 4000) {
+      cheminChoisi(pc).then((chemin) => reportCallIncident('lent',
+        `micro+relais=${temps.microRelais}ms reponse=${temps.reponse}ms liaison=${temps.liaison}ms chemin=${chemin}`, callId));
     }
   };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
+  pc.oniceconnectionstatechange = () => { if (['connected', 'completed'].includes(pc.iceConnectionState)) siRelie(); };
   return {
     hangup: () => finish('ended', 'ended'),
     canVideo: () => !!videoTx,
@@ -684,6 +960,7 @@ export async function answerIncoming(fid, callId, me, ui) {
       if (!videoTx || finished) { if (cameraOuverte) arreter(cameraOuverte); throw new Error('Vidéo indisponible'); }
       if (cam) { if (cameraOuverte) arreter(cameraOuverte); return cam.stream; }
       const camera = cameraOuverte || await navigator.mediaDevices.getUserMedia(MEDIA_CAMERA);
+      if (finished) { arreter(camera); throw new Error('Vidéo indisponible'); }
       cam = landscapeStream(camera);
       await videoTx.sender.replaceTrack(cam.stream.getVideoTracks()[0]);
       limiterVideo(pc);
