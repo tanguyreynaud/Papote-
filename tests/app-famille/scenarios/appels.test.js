@@ -63,6 +63,10 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
     return v.srcObject && v.readyState >= 2 && v.videoWidth > 0;
   }, null, { timeout: 15_000 });
   assert.deepStrictEqual((await tablette.pistes(mamie)).sort(), ['audio', 'video'], 'la tablette reçoit le son et l\'image');
+  // De vraies images arrivent, en VP8 (le H264 d'un iPhone est mal décodé par la tablette, essai du 02/12).
+  const recu = await tablette.imagesRecues(mamie);
+  assert.ok(recu.images >= 10, `la tablette décode des images (${JSON.stringify(recu)})`);
+  assert.match(recu.codec, /vp8/i, 'vidéo en VP8');
 
   // Cadrage de l'image de Mamie : entière avec la même vidéo floutée derrière quand l'écran a une autre forme,
   // agrandie jusqu'à 25 % coupés, plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
@@ -213,5 +217,24 @@ test('Refuser l\'appel de Mamie : il s\'arrête pour la tablette', async () => {
   await julie.page.click('#incoming-decline');
   await julie.page.locator('#incoming').waitFor({ state: 'hidden' });
   await g.attendreBase(async () => (await tablette.ref(mamie, cid).get()).data().state === 'declined', 'appel refusé');
+  await mamie.arreterRelais();
+});
+
+test('Appel vidéo : si le téléphone ne sait pas redresser l\'image, la caméra brute part au bout de 4 s (jamais d\'écran sans image)', async () => {
+  const leo = await banc.telephone('Léo');
+  const { fid, tab } = await g.familleInstallee(leo, { email: 'leo@exemple.fr', prenom: 'Léo' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'leo@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  // Comme l'iPhone de l'essai du 02/12 : le dessin redressé ne produit aucune image.
+  await leo.page.evaluate(() => { CanvasRenderingContext2D.prototype.drawImage = function () {}; });
+  await lancerAppel(leo);
+  const [appel] = await g.attendreBase(async () => { const l = await appelsDe(fid, uid); return l.length && l; }, 'appel écrit');
+  await tablette.decrocher(mamie, appel.id);
+  await leo.page.locator('#call-status').waitFor({ state: 'hidden' });
+  const recu = await tablette.imagesRecues(mamie, 10, 20_000);
+  assert.ok(recu.images >= 10, `la caméra brute arrive à la tablette (${JSON.stringify(recu)})`);
+  await leo.page.click('#call-hangup');
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé');
+  await leo.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
   await mamie.arreterRelais();
 });

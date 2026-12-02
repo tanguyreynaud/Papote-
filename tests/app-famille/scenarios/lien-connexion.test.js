@@ -85,3 +85,24 @@ test('serveur injoignable : message clair, pas d\'e-mail anglais en secours, le 
   assert.strictEqual(mailsA('lea@exemple.fr').length, 1);
   banc.tolerer(lea, /FirebaseError|status of 503|unavailable/i);
 });
+
+test('lien rouvert alors qu\'on est déjà connecté (iPhone qui recharge l\'onglet au retour) : jamais « Confirmez votre adresse »', async () => {
+  const marc = await banc.telephone('Marc');
+  await g.ouvrir(marc);
+  await g.attendreVue(marc, 'view-login');
+  await marc.page.fill('#login-email', 'marc@exemple.fr');
+  await marc.page.click('#btn-email');
+  await marc.page.locator('#email-sent').waitFor({ state: 'visible' });
+  let codes = [];
+  await attendre(async () => (codes = await g.codesEmail('marc@exemple.fr')).length === 1);
+  const lien = `${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[0].oobCode}&apiKey=cle-de-test&lang=fr`;
+  await marc.page.goto(lien);
+  await g.attendreVue(marc, 'view-moi');
+  assert.strictEqual(new URL(marc.page.url()).search, '', 'le lien est retiré de l\'adresse dès la connexion');
+  // Retour dans l'appli : l'onglet se recharge sur le lien d'origine (déjà utilisé, adresse plus retenue).
+  await marc.page.goto(lien);
+  await g.attendreVue(marc, 'view-moi');
+  assert.ok(await marc.page.locator('#view-link-email').isHidden(), 'pas d\'écran « Confirmez votre adresse »');
+  assert.ok(await marc.page.locator('#login-error').isHidden(), 'pas de « lien ne fonctionne plus »');
+  assert.strictEqual(new URL(marc.page.url()).search, '', 'le lien est retiré de l\'adresse');
+});
