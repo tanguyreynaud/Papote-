@@ -78,15 +78,22 @@ final class Updater {
 
     /** À appeler hors du fil principal, seulement en mode kiosque. false : échec, à réessayer bientôt. */
     static boolean check(Context context) {
-        return check(context, null);
+        // Ordre « maj » du tableau de bord, tâche de fond, secours : jamais pendant un appel ou un SOS non plus
+        // (nuit du 02/12 : l'ordre « maj » installait tout de suite et coupait l'appel en cours).
+        return check(context, MainActivity::occupee);
     }
 
     /** Même chose ; « occupation » retient l'installation tant qu'un appel ou un SOS est en cours. */
     static boolean check(Context context, Occupation occupation) {
+        return check(context, occupation, 180);
+    }
+
+    /** tours : combien de fois 10 s l'installation attend la fin d'un appel (0 : elle n'attend pas, elle est reportée). */
+    private static boolean check(Context context, Occupation occupation, int tours) {
         if (!enCours.compareAndSet(false, true)) return true;
         try {
             reportee = false;
-            return verifier(context, occupation);
+            return verifier(context, occupation, tours);
         } finally {
             enCours.set(false);
         }
@@ -104,14 +111,19 @@ final class Updater {
             long current = currentVersion(context);
             String nom = feed.optString("versionName", String.valueOf(latest));
             if (latest <= current) return "Déjà à jour (version " + nom + (test ? ", canal test" : "") + ").";
-            if (!check(context)) return "Impossible de mettre à jour pour l'instant (téléchargement raté), la tablette réessaiera toute seule.";
+            // Appel ou SOS en cours : rien n'est téléchargé ni installé maintenant (l'installation ferme Papote), et
+            // le fil de la synchronisation n'attend pas la fin de l'appel.
+            if (MainActivity.occupee()) return "Impossible pour l'instant : un appel est en cours sur la tablette. Redemandez dans quelques minutes.";
+            boolean fait = check(context, MainActivity::occupee, 0);
+            if (!fait && reportee) return "Impossible pour l'instant : un appel est en cours sur la tablette. Redemandez dans quelques minutes.";
+            if (!fait) return "Impossible de mettre à jour pour l'instant (téléchargement raté), la tablette réessaiera toute seule.";
             return "Mise à jour vers la version " + nom + " lancée : Papote se relance toute seule dans une minute.";
         } catch (Exception e) {
             return "Impossible de vérifier la version : " + e.getMessage();
         }
     }
 
-    private static boolean verifier(Context context, Occupation occupation) {
+    private static boolean verifier(Context context, Occupation occupation, int tours) {
         try {
             boolean test = "test".equals(context.getSharedPreferences("papote", Context.MODE_PRIVATE).getString("canal", ""));
             JSONObject feed = choisir(context, lireVersions(test));
@@ -184,7 +196,7 @@ final class Updater {
             // Jamais pendant un appel, une sonnerie ou un SOS : l'installation ferme Papote. Le fichier déjà
             // téléchargé attend jusqu'à 30 min que la tablette soit libre ; au-delà, nouvel essai 5 min après.
             echecs = 0;
-            if (!attendreLibre(occupation, 180, 10_000)) {
+            if (!attendreLibre(occupation, tours, 10_000)) {
                 reportee = true;
                 Journal.log(context, "Mise à jour reportée : un appel ou un SOS est en cours");
                 return false;
@@ -313,5 +325,22 @@ final class Updater {
     /** Supprime le fichier laissé par l'ancienne méthode d'installation (Android 4.4). */
     static void cleanup(Context context) {
         new File(context.getFilesDir(), "mise-a-jour.apk").delete();
+        // Téléchargements commencés puis dépassés par une version plus récente : ils restaient pour toujours
+        // (jusqu'à 30 Mo chacun). Un fichier pas touché depuis 7 jours ne sera plus repris.
+        try {
+            File[] restes = context.getFilesDir().listFiles();
+            long now = System.currentTimeMillis();
+            if (restes != null) for (File f : restes) {
+                if (resteDeMaj(f.getName(), f.lastModified(), now)) f.delete();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Ménage des mises à jour", e);
+        }
+    }
+
+    /** Un morceau de mise à jour (maj-….apk, ou son fichier de reprise) laissé depuis plus de 7 jours. */
+    static boolean resteDeMaj(String nom, long modifieLe, long maintenant) {
+        if (nom == null || !nom.startsWith("maj-") || !nom.contains(".apk")) return false;
+        return modifieLe > 0 && maintenant - modifieLe > 7 * 24 * 3600_000L;
     }
 }

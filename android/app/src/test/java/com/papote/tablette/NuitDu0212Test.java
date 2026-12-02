@@ -1,5 +1,6 @@
 package com.papote.tablette;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -66,5 +67,44 @@ public class NuitDu0212Test {
     public void horlogeFausseAuDemarrageOnNeGardePasPourToujours() {
         assertTrue("petit écart d'horloge", Sync.redemarrageARepondre(T, T - 10 * 60_000));
         assertFalse("horloge revenue en 1970", Sync.redemarrageARepondre(T, 5 * 60_000));
+    }
+
+    // ----- Serveur injoignable : un essai par minute 10 minutes, puis toutes les 5 minutes -----
+
+    @Test
+    public void horsLigneUnEssaiParMinutePuisToutesLesCinqMinutes() {
+        assertEquals(60_000L, Sync.delaiHorsLigne(0));
+        assertEquals(60_000L, Sync.delaiHorsLigne(9 * 60_000L + 59_000));
+        assertEquals(5 * 60_000L, Sync.delaiHorsLigne(10 * 60_000L));
+        assertEquals(5 * 60_000L, Sync.delaiHorsLigne(72 * H));
+        assertEquals("horloge de démarrage incohérente : le plus économe", 5 * 60_000L, Sync.delaiHorsLigne(-1));
+    }
+
+    @Test
+    public void troisJoursDeRefusDuServeurCoutentCinqFoisMoinsDeTours() {
+        long tours = 0;
+        for (long t = 0; t < 72 * H; t += Sync.delaiHorsLigne(t)) tours++;
+        assertTrue("au plus 880 tours en 72 h (avant : 4 320)", tours <= 880);
+    }
+
+    // ----- Morceaux de mise à jour oubliés -----
+
+    @Test
+    public void vieuxMorceauxDeMiseAJourEffaces() {
+        long j = 24 * H;
+        assertTrue(Updater.resteDeMaj("maj-0123456789abcdef.apk.part", T - 8 * j, T));
+        assertTrue(Updater.resteDeMaj("maj-0123456789abcdef.apk.part.info", T - 8 * j, T));
+        assertTrue(Updater.resteDeMaj("maj-0123456789abcdef.apk", T - 30 * j, T));
+        assertFalse("téléchargement en cours ou d'hier : gardé pour la reprise", Updater.resteDeMaj("maj-0123456789abcdef.apk.part", T - j, T));
+        assertFalse(Updater.resteDeMaj("journal.txt", T - 30 * j, T));
+        assertFalse(Updater.resteDeMaj("cache.json", T - 30 * j, T));
+        assertFalse(Updater.resteDeMaj(null, T - 30 * j, T));
+        assertFalse("date inconnue", Updater.resteDeMaj("maj-0123456789abcdef.apk.part", 0, T));
+    }
+
+    @Test
+    public void installationSansAttenteReporteeSiAppelEnCours() {
+        assertFalse(Updater.attendreLibre(() -> true, 0, 10));
+        assertTrue(Updater.attendreLibre(() -> false, 0, 10));
     }
 }

@@ -436,8 +436,10 @@ final class Sync {
             // Pendant l'appairage, on regarde souvent si quelqu'un a tapé le code. Hors ligne, Android
             // prévient du retour d'internet (watchNetwork) ; un essai par minute reste en secours.
             boolean offline = "offline".equals(lastState);
+            if (!offline) horsLigneDepuis = 0;
+            else if (horsLigneDepuis == 0) horsLigneDepuis = android.os.SystemClock.elapsedRealtime();
             long delai = pairingActive() ? delaiJumelage(depuisJumelageVif(), jumelagePrevenu(), depuisCode(), avantNouveauCode())
-                    : realtime ? (offline ? 60_000 : nuit() ? Math.min(NIGHT_POLL_MS, msAvantLeJour()) : tourDuJour()) : tourSansPage();
+                    : realtime ? (offline ? delaiHorsLigne(android.os.SystemClock.elapsedRealtime() - horsLigneDepuis) : nuit() ? Math.min(NIGHT_POLL_MS, msAvantLeJour()) : tourDuJour()) : tourSansPage();
             // Code en attente : renouvelé à l'heure dite (15 min), même quand la relecture n'est qu'un secours.
             if (pairingActive() && prefs.getString("pairing", null) != null) {
                 long reste = avantNouveauCode();
@@ -454,6 +456,18 @@ final class Sync {
             }
         }
     };
+
+    private long horsLigneDepuis;
+
+    /**
+     * Serveur injoignable : un essai par minute pendant 10 minutes (box qui redémarre), puis toutes les 5 minutes.
+     * Le vrai retour d'internet réveille de toute façon la tablette tout de suite (watchNetwork), et un push aussi.
+     * Sans cela, un serveur qui refuse (panne, quota) alors que la carte SIM marche coûtait un tour complet par
+     * minute tant que ça durait (nuit du 02/12).
+     */
+    static long delaiHorsLigne(long depuisMs) {
+        return depuisMs >= 0 && depuisMs < 10 * 60_000L ? 60_000L : SecoursPush.TOUR_BRIDE_MS;
+    }
 
     private final Object verrouTour = new Object();
     private int reveils;
