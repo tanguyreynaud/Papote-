@@ -185,12 +185,23 @@ final class Sync {
             android.net.ConnectivityManager cm =
                     (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
             networkCallback = new android.net.ConnectivityManager.NetworkCallback() {
+                // Réseau sur lequel internet a déjà été vu : Android rappelle onCapabilitiesChanged à chaque
+                // variation du débit de la 4G, et chaque rappel relançait un tour complet tant que le serveur
+                // refusait (nuit du 02/12) : seul le vrai retour d'internet réveille.
+                private android.net.Network valideSur;
+
                 @Override
                 public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities caps) {
-                    if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                            && "offline".equals(lastState)) {
-                        poke();
-                    }
+                    boolean valide = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    boolean dejaVu = network.equals(valideSur);
+                    if (valide) valideSur = network;
+                    else if (dejaVu) valideSur = null;
+                    if (retourDInternet(valide, dejaVu, "offline".equals(lastState))) poke();
+                }
+
+                @Override
+                public void onLost(android.net.Network network) {
+                    if (network.equals(valideSur)) valideSur = null;
                 }
             };
             cm.registerDefaultNetworkCallback(networkCallback);
@@ -198,6 +209,11 @@ final class Sync {
             networkCallback = null;
             Log.w(TAG, "Surveillance du réseau", e);
         }
+    }
+
+    /** Internet vient de revenir (pas déjà vu sur ce réseau) alors que le dernier tour a raté : on réessaie tout de suite. */
+    static boolean retourDInternet(boolean valide, boolean dejaVuSurCeReseau, boolean horsLigne) {
+        return valide && !dejaVuSurCeReseau && horsLigne;
     }
 
     /** Nouveau code tablette donné par ADB : on oublie la famille actuelle. */
@@ -445,6 +461,7 @@ final class Sync {
                 long reste = avantNouveauCode();
                 if (reste > 0) delai = Math.min(delai, reste + 1_000);
             }
+            delai = delaiJumelageRate(delai, pairingActive() && jumelageRate);
             // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 30 min).
             // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
             // d'internet) avait déjà posé le sien, et celui-ci s'y ajoutait : deux relectures au lieu d'une
@@ -464,6 +481,13 @@ final class Sync {
     };
 
     private long horsLigneDepuis;
+
+    /** La dernière lecture du jumelage a raté (réseau) : l'écran dit « attend internet », nouvel essai dans la minute. */
+    private boolean jumelageRate;
+
+    static long delaiJumelageRate(long delai, boolean rate) {
+        return rate ? Math.min(delai, JUMELAGE_SANS_CODE_MS) : delai;
+    }
 
     /**
      * Serveur injoignable : un essai par minute pendant 10 minutes (box qui redémarre), puis toutes les 5 minutes.
@@ -662,8 +686,21 @@ final class Sync {
             fid = familyId();
         } catch (IOException e) {
             sortieIncertaine();
+            // Tablette pas encore reliée : l'écran d'attente reste (« La tablette attend internet… »). Avant, une
+            // seule lecture ratée (4G faible) le remplaçait par un accueil vide, l'heure seule, jusqu'au tour
+            // suivant : jusqu'à 15 minutes en sommeil (nuit du 02/12).
+            if (pairingActive()) {
+                jumelageRate = true;
+                lastState = "offline";
+                welcome(new JSONObject().put("step", "pair").put("sansInternet", true));
+                return;
+            }
             status("offline", null);
             return;
+        }
+        if (jumelageRate) {
+            jumelageRate = false;
+            lastState = "";
         }
         if (fid == null) return;
 

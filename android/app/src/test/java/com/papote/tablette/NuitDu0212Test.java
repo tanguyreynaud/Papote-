@@ -126,4 +126,23 @@ public class NuitDu0212Test {
         assertEquals("jamais rallongé", 60_000L, Sync.delaiAvecMedia(60_000L, true));
         assertEquals(30 * 60_000L, Sync.delaiAvecMedia(30 * 60_000L, false));
     }
+
+    // ----- Tablette pas encore reliée : une lecture ratée ne vide plus l'écran d'attente -----
+
+    @Test
+    public void jumelageRateNouvelEssaiDansLaMinute() {
+        assertEquals(60_000L, Sync.delaiJumelageRate(15 * 60_000L, true));
+        assertEquals("jamais rallongé", 4_000L, Sync.delaiJumelageRate(4_000L, true));
+        assertEquals(15 * 60_000L, Sync.delaiJumelageRate(15 * 60_000L, false));
+    }
+
+    // ----- Retour d'internet : un seul réveil, pas un par variation du débit de la 4G -----
+
+    @Test
+    public void seulLeVraiRetourDInternetReveille() {
+        assertTrue(Sync.retourDInternet(true, false, true));
+        assertFalse("internet déjà vu sur ce réseau : simple variation de débit", Sync.retourDInternet(true, true, true));
+        assertFalse("le dernier tour avait réussi", Sync.retourDInternet(true, false, false));
+        assertFalse("réseau sans internet", Sync.retourDInternet(false, false, true));
+    }
 }
