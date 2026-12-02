@@ -7565,7 +7565,12 @@ async function start() {
   } catch (err) {
     console.error('Retour de connexion Google', err);
   }
-  if (isEmailLink()) {
+  // Lien de connexion rouvert alors qu'on est déjà connecté (iPhone qui recharge l'onglet au retour dans l'appli,
+  // e-mail touché une 2e fois) : le lien ne sert plus, on l'oublie et on entre. Jamais « Confirmez votre adresse »
+  // pour quelqu'un de connecté (Tanguy, 02/12).
+  if (isEmailLink() && isRealAccount(await currentUser())) {
+    history.replaceState(null, '', location.pathname);
+  } else if (isEmailLink()) {
     try {
       const user = await completeEmailLink();
       if (!user) {
