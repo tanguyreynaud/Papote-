@@ -112,9 +112,9 @@ final class Firebase {
             }
             // Refus passager (trop d'essais, compte suspendu un moment) : on garde ce compte. En créer un
             // autre changerait l'identité de la tablette, qui sortirait de sa famille pour de bon.
-            if (r.code != 400 || r.body.contains("TOO_MANY_ATTEMPTS") || r.body.contains("USER_DISABLED")) {
-                throw new ApiException(r.code, r.body);
-            }
+            // Tout autre refus aussi (clé refusée un moment, panne côté Google, quota) : un nouveau compte n'est
+            // créé que si Firebase dit que celui-ci n'existe plus ou que son mot de passe est faux (nuit du 02/12).
+            if (!compteDisparu(r.code, r.body)) throw new ApiException(r.code, r.body);
         }
         // Première installation : le compte est créé directement avec e-mail et mot de passe.
         email = "tablette-" + randomString(20).toLowerCase() + ACCOUNT_DOMAIN;
@@ -125,6 +125,16 @@ final class Firebase {
         rememberAuth(new JSONObject(r.body));
         prefs.edit().putBoolean("accountConverted", true).apply();
         return idToken;
+    }
+
+    /**
+     * Connexion refusée avec l'e-mail et le mot de passe gardés : vrai seulement si Firebase dit que ce compte
+     * n'existe plus (ou que le mot de passe est faux). Alors seulement la tablette se crée un nouveau compte.
+     */
+    static boolean compteDisparu(int code, String body) {
+        if (code != 400 || body == null) return false;
+        return body.contains("EMAIL_NOT_FOUND") || body.contains("INVALID_LOGIN_CREDENTIALS")
+                || body.contains("INVALID_PASSWORD");
     }
 
     /**

@@ -135,7 +135,7 @@ final class GardeReseau {
             boolean autreIdentite = identiteChangee(prefs.getString("simIdentite", ""), tm.getSimOperator());
             boolean antenne = autreIdentite || antenneDuReseau(cellules, prefs.getString("reseauHote", ""));
             int faits = prefs.getInt("reseauRedemarrages", 0);
-            if (!fautRedemarrer(mur, depuis, antenne, AppelGsm.enCours(), maintenance,
+            if (!fautRedemarrer(mur, depuis, antenne, AppelGsm.enCours() || MainActivity.occupee(), maintenance,
                     prefs.getLong("reseauDernierRedemarrage", 0), faits)) return;
             prefs.edit().putInt("reseauRedemarrages", faits + 1).putLong("reseauDernierRedemarrage", mur).commit();
             Journal.urgent(app, "GARDE-FOU : carte SIM hors service depuis " + ((mur - depuis) / 60_000)

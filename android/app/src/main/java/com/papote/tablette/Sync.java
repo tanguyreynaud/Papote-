@@ -169,8 +169,7 @@ final class Sync {
     }
 
     void start() {
-        handler.removeCallbacks(loop);
-        handler.post(loop);
+        poke();
         watchNetwork();
     }
 
@@ -190,8 +189,7 @@ final class Sync {
                 public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities caps) {
                     if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                             && "offline".equals(lastState)) {
-                        handler.removeCallbacks(loop);
-                        handler.post(loop);
+                        poke();
                     }
                 }
             };
@@ -403,10 +401,11 @@ final class Sync {
     private final Runnable loop = new Runnable() {
         @Override
         public void run() {
+            final int reveilsVus;
+            synchronized (verrouTour) { reveilsVus = reveils; }
             try {
                 if (!cacheRestored) {
                     restoreCache();
-                    repondreRedemarrage();
                     if (!posts.isEmpty()) publishPosts();
                     envoyerMeteoGardee();
                     try {
@@ -414,6 +413,7 @@ final class Sync {
                         if (lastFamilyJson != null) listener.onFamily(new JSONObject(lastFamilyJson));
                     } catch (JSONException ignored) { }
                 }
+                repondreRedemarrage();
                 checkDatabase();
                 // Installation par QR : inscription auprès du serveur (jeton du QR), tant qu'elle n'a pas réussi.
                 String codeQr = Installation.inscrire(context, http);
@@ -444,9 +444,24 @@ final class Sync {
                 if (reste > 0) delai = Math.min(delai, reste + 1_000);
             }
             // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 30 min).
-            handler.postDelayed(this, Math.min(delai, avantSignal()));
+            // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
+            // d'internet) avait déjà posé le sien, et celui-ci s'y ajoutait : deux relectures au lieu d'une
+            // jusqu'au réveil suivant, donc le double de données sur la carte SIM.
+            synchronized (verrouTour) {
+                handler.removeCallbacks(this);
+                if (tourToutDeSuite(reveilsVus, reveils)) handler.post(this);
+                else handler.postDelayed(this, Math.min(delai, avantSignal()));
+            }
         }
     };
+
+    private final Object verrouTour = new Object();
+    private int reveils;
+
+    /** Un réveil (poke) est arrivé pendant le tour : le suivant part tout de suite, sinon après son délai. */
+    static boolean tourToutDeSuite(int reveilsAuDebut, int reveilsALaFin) {
+        return reveilsAuDebut != reveilsALaFin;
+    }
 
     /**
      * Sur les tablettes récentes, la page écoute la famille en direct (Firebase web) :
@@ -457,8 +472,11 @@ final class Sync {
     }
 
     void poke() {
-        handler.removeCallbacks(loop);
-        handler.post(loop);
+        synchronized (verrouTour) {
+            reveils++;
+            handler.removeCallbacks(loop);
+            handler.post(loop);
+        }
     }
 
     // ---------- Famille ----------
@@ -2295,7 +2313,7 @@ final class Sync {
                     else dpm.reboot(new android.content.ComponentName(context, AdminReceiver.class));
                 } catch (Exception e) {
                     Log.w(TAG, effacer ? "Remise à zéro" : "Redémarrage", e);
-                    prefs.edit().remove("ordreRedemarrage").apply();
+                    oublierOrdreRedemarrage();
                 }
             }, 3000);
         }
@@ -2386,15 +2404,20 @@ final class Sync {
         String name = prefs.getString("ordreRedemarrage", null);
         if (name == null) return;
         long demande = prefs.getLong("ordreRedemarrageLe", 0);
-        prefs.edit().remove("ordreRedemarrage").remove("ordreRedemarrageLe").apply();
         // Un ordre trop vieux (tablette restée éteinte des heures) n'intéresse plus personne.
-        if (demande > 0 && System.currentTimeMillis() - demande > 6 * 3600_000L) return;
-        boolean verrouillee = false;
-        try {
-            android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            verrouillee = am.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_NONE;
-        } catch (Exception ignored) { }
-        String result = texteRedemarrage(android.os.SystemClock.elapsedRealtime(), verrouillee);
+        if (!redemarrageARepondre(demande, System.currentTimeMillis())) { oublierOrdreRedemarrage(); return; }
+        // Le texte est fait une fois, au premier tour : la réponse peut partir plus tard (pas d'internet au
+        // démarrage, box plus lente que la tablette), le temps de retour reste le vrai.
+        String result = prefs.getString("ordreRedemarrageTexte", null);
+        if (result == null) {
+            boolean verrouillee = false;
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                verrouillee = am.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_NONE;
+            } catch (Exception ignored) { }
+            result = texteRedemarrage(android.os.SystemClock.elapsedRealtime(), verrouillee);
+            prefs.edit().putString("ordreRedemarrageTexte", result).apply();
+        }
         try {
             JSONObject write = new JSONObject()
                     .put("update", new JSONObject()
@@ -2406,11 +2429,27 @@ final class Sync {
                     .put("updateTransforms", new JSONArray().put(new JSONObject()
                             .put("fieldPath", "doneAt").put("setToServerValue", "REQUEST_TIME")));
             firebase.commit(new JSONArray().put(write));
+            oublierOrdreRedemarrage();
             Journal.log(context, "Ordre restart : " + result);
-        } catch (Exception e) {
+        } catch (Firebase.ApiException | JSONException e) {
             // L'ordre a pu être effacé entre-temps (résultat déjà lu) : rien de grave.
+            oublierOrdreRedemarrage();
             Log.w(TAG, "Réponse au redémarrage", e);
+        } catch (Exception e) {
+            // Pas d'internet juste après le redémarrage (nuit du 02/12) : l'ordre restait « en cours » pour
+            // toujours dans l'app. Il est gardé, la réponse repart au prochain tour.
+            Log.w(TAG, "Réponse au redémarrage remise au prochain tour", e);
         }
+    }
+
+    private void oublierOrdreRedemarrage() {
+        prefs.edit().remove("ordreRedemarrage").remove("ordreRedemarrageLe").remove("ordreRedemarrageTexte").apply();
+    }
+
+    /** L'ordre de redémarrage attend encore sa réponse : pas plus de 6 h après la demande (horloge reculée : non plus). */
+    static boolean redemarrageARepondre(long demande, long maintenant) {
+        if (demande <= 0) return true;
+        return maintenant >= demande - 3600_000L && maintenant - demande <= 6 * 3600_000L;
     }
 
     /** Phrase du résultat après redémarrage : ms depuis le démarrage d'Android, kiosque actif ou non. */
