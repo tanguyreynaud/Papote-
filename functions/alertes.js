@@ -259,6 +259,14 @@ exports.alerteMatin = async () => {
   const enPause = await famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); });
   const familles = await db.collection('families').get();
   for (const fam of familles.docs) {
+    // Une famille illisible (panne passagère de la base) ne prive pas les suivantes de leur alerte du matin.
+    await matinPour(db, fam, maintenant, enPause)
+      .catch((e) => logger.error(`Famille ${fam.id} : tour du matin non fait`, e && e.message));
+  }
+};
+
+async function matinPour(db, fam, maintenant, enPause) {
+  { // bloc gardé tel quel : le texte d'avant n'est pas décalé
     const famille = fam.data();
     const membres = await fam.ref.collection('members').get();
     // Numéro de la tablette jamais écrit dans la famille (carte SIM reliée avant le 29/10/2026) : retrouvé ici, une
@@ -268,15 +276,15 @@ exports.alerteMatin = async () => {
       await require('./gestion').completerNumeroTablette(fam.id, t.id)
         .catch((e) => logger.warn(`Famille ${fam.id}, tablette ${t.id} : numéro non retrouvé`, e.message));
     }
-    if (!estActif(famille.abonnement) || enPause.has(fam.id)) continue;
+    if (!estActif(famille.abonnement) || enPause.has(fam.id)) return;
     const docsTablettes = membres.docs.filter((m) => m.get('role') === 'tablette');
     const idsTablettes = docsTablettes.map((t) => t.id);
     const tablettes = docsTablettes.map((t) => t.data());
     const jours = joursPasVue(famille.alertePasVueJours);
-    if (!alertePasVueDue(tablettes, maintenant, jours)) continue;
+    if (!alertePasVueDue(tablettes, maintenant, jours)) return;
     // Épisode = dernier signe de vie connu : déjà prévenu pour celui-ci, on attend qu'elle soit revue.
     const depuis = Math.max(0, ...tablettes.map((t) => derniereVue(t) || 0));
-    if (famille.alertePasVue && enMillis(famille.alertePasVue.depuis) === depuis) continue;
+    if (famille.alertePasVue && enMillis(famille.alertePasVue.depuis) === depuis) return;
     const responsables = await responsablesActifs(db, fam.id, famille, { logger });
     const nom = famille.name || 'Mamie';
     try {
@@ -288,7 +296,7 @@ exports.alerteMatin = async () => {
       logger.error(`Famille ${fam.id} : alerte « pas vue » non envoyée`, e.message);
     }
   }
-};
+}
 
 // ---------- « N'a pas vu vos 3 derniers envois » (Tanguy, 21/11/2026) ----------
 // Un envoi (photo, vidéo, message, vocal) ou un rappel « sans réponse » : pas de « vu » (visage ou OK) alors qu'il

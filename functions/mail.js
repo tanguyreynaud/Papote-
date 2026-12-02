@@ -950,7 +950,7 @@ function alerteAdmin({ titre, detail, commande }) {
 // Forfait SIM d'une tablette à 80 ou 95 %, ou forfait « internet coupé » sans doute épuisé (forfait-alerte.js).
 // debut, fin : jours du forfait en cours (ms) ; type : 'reduit' | 'bloque' ; seuil : 80 | 95 ; coupee : bool.
 function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, type, seuil, coupee, commande }) {
-  const jourMois = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+  const jourMois = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/^1 /, '1er ');
   const mo = (n) => (n >= 1000 ? `${(n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Go` : `${Math.round(n)} Mo`);
   const qui = `${nom || 'Mamie'}${famille ? ` (famille ${famille})` : ''}`;
   const utilise = `${mo(conso)} utilisés sur ${mo(plafond)} depuis le ${jourMois(debut)}.`;
