@@ -2563,3 +2563,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
   .factures li, #factures-vide { animation: fade-in .25s ease-out; }
 }
+
+/* Le haut ne bouge pas (Tanguy, 02/12). Réglages et « Mon profil » partagent le même haut : d'un choix à l'autre,
+   seul ce qui est sous les trois choix arrive en fondu doux. */
+[data-reglages-panneau].entre { animation-duration: .24s; }
+#view-profile.entre-dessous > .page-pad > :not(.reglages-choix) { animation: fade-in .24s ease-out; }
+@media (prefers-reduced-motion: reduce) { #view-profile.entre-dessous > .page-pad > :not(.reglages-choix) { animation: none; } }
+/* Même hauteur d'en-tête sur toutes les pages, avec ou sans flèche retour ni pastille : d'un onglet de la barre du bas
+   à l'autre (Photos, Réglages), le titre reste à la même hauteur (il sautait de 4 px, l'en-tête de 8). */
+.page-head { min-height: calc(61px + env(safe-area-inset-top)); }
+/* Fenêtre du bas dont le contenu change de taille : elle glisse à sa nouvelle hauteur (voir la fin de famille.js). */
+.sheet-body.glisse { overflow: hidden; }
