@@ -174,3 +174,49 @@ test('Mamie appelle, micro pas encore autorisé : la fenêtre le demande, puis l
   await tablette.raccrocher(mamie, cid);
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
 });
+
+// Revue « tests trop gentils » (03/12) : les essais du dessus remplacent getUserMedia dans la page. Celui-ci ne simule
+// rien : Safari (WebKit) n'a jamais eu le droit à la caméra ni au micro, c'est lui qui rejette, et la vraie API des
+// autorisations répond « prompt ». Puis l'autorisation est donnée comme dans les Réglages de l'iPhone, et l'appel
+// doit vraiment porter l'image et le son de Julie jusqu'à la tablette.
+test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) : fenêtre Papote sans « refusé », réglages de l\'iPhone, puis « Réessayer » : Mamie voit et entend Julie', {
+  skip: banc.WEBKIT ? false : 'Chromium autorise caméra et micro d\'office (--use-fake-ui-for-media-stream) : joué sous WebKit seulement',
+}, async () => {
+  const julie = await banc.telephone('Julie', { media: false });
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const mamie = await tablette.ouvrir(fid, tab);
+
+  await lancerAppel(julie);
+  await fenetre(julie).waitFor();
+  const premier = await g.texteFenetre(julie);
+  assert.doesNotMatch(premier, /refus/i, 'jamais « refusé »');
+  assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'l\'écran d\'appel a laissé la place');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
+
+  // « Autoriser » : Safari rejette encore aussitôt, sans fenêtre (c'est ce que fait un iPhone après « Ne pas
+  // autoriser », ou quand c'est fermé dans les Réglages). La fenêtre Papote dit alors où le rouvrir, pour Safari.
+  assert.strictEqual(await titre(julie), 'Autoriser la caméra et le micro', 'premier rejet, Safari ne dit rien : le doute profite à « pas encore autorisé »');
+  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+  const texte = await g.texteFenetre(julie);
+  assert.doesNotMatch(texte, /refus/i, 'jamais « refusé »');
+  const etapes = await fenetre(julie).locator('.dialog-etapes').innerText();
+  assert.match(etapes, /Réglages de l'iPhone/);
+  assert.match(etapes, /«\s?Safari\s?»/, 'Safari nommé (l\'appli de l\'écran d\'accueil suit Safari)');
+  assert.match(etapes, /Appareil photo et Micro/, 'les mots des Réglages de l\'iPhone');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'toujours rien chez Mamie');
+  await capture(julie.page, 'safari-jamais-autorise');
+
+  // Autorisé dans les Réglages, retour dans Papote : « Réessayer » appelle, et Mamie voit et entend vraiment Julie.
+  await julie.autoriserMedia();
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
+  const appel = await g.attendreBase(async () => (await g.liste(`families/${fid}/calls`)).find((c) => c.state === 'ringing'), 'appel écrit');
+  await tablette.decrocher(mamie, appel.id);
+  await julie.page.locator('#call-status').waitFor({ state: 'hidden' });
+  await tablette.mediaVivant(mamie);
+  await julie.page.click('#call-hangup');
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé');
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  await mamie.arreterRelais();
+});
