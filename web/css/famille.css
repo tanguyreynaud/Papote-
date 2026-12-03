@@ -2540,22 +2540,22 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root .segmented { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .seg { flex: 1 1 auto; } }
 /* Fenêtres : deux boutons côte à côte tant qu'ils tiennent, l'un sous l'autre sinon (jamais hors de la fenêtre). */
-@media (max-width: 300px) { :root .dialog-buttons:not(.stack) { display: flex; flex-wrap: wrap; } }
-@media (max-width: 300px) { :root .dialog-buttons:not(.stack) > button { flex: 1 1 0; min-width: min(100%, min-content); } }
+@media (max-width: 349px) { :root .dialog-buttons:not(.stack) { display: flex; flex-wrap: wrap; } }
+@media (max-width: 349px) { :root .dialog-buttons:not(.stack) > button { flex: 1 1 0; min-width: min-content; max-width: 100%; } }
 @media (max-width: 300px) { :root .dialog { max-width: calc(100vw - 24px); overflow-wrap: break-word; } }
 @media (max-width: 300px) { :root .dialog-buttons button { white-space: normal; overflow-wrap: anywhere; } }
 /* Écran d'appel : le prénom et la ligne d'état passent à la ligne ; « Refuser / Répondre », « Vidéo / Raccrocher »
    passent l'un sous l'autre plutôt que de sortir de l'écran. */
 @media (max-width: 300px) { :root :is(.incoming-name, .call-name, .call-status, .incoming-sub) { max-width: 100%; overflow-wrap: anywhere; } }
 @media (max-width: 300px) { :root .call-actions { flex-wrap: wrap; max-width: 100%; } }
-@media (max-width: 300px) { :root :is(.call.sonne .call-hangup, .call.audio .call-hangup, .call.audio .call-video, .round-btn) { flex: 1 1 0; min-width: min(100%, min-content); } }
+@media (max-width: 300px) { :root :is(.call.sonne .call-hangup, .call.audio .call-hangup, .call.audio .call-video, .round-btn) { flex: 1 1 0; min-width: min-content; max-width: 100%; } }
 /* Photos : la date ne se coupe plus (« 24 oct. à 10 h… ») ; « Vu ✓ » passe dessous s'il n'a plus la place. */
-@media (max-width: 300px) { :root .shot-meta { flex-wrap: wrap; } }
-@media (max-width: 300px) { :root .shot-meta .shot-info { flex: 1 1 7.5em; } }
+@media (max-width: 349px) { :root .shot-meta { flex-wrap: wrap; } }
+@media (max-width: 349px) { :root .shot-meta .shot-info { flex: 1 1 7.5em; } }
 /* Inviter : le code et « Partager le lien » passent sous le QR code plutôt que de sortir de l'écran. */
 @media (max-width: 300px) { :root .invite-code { display: flex; flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .invite-code .qr { flex: none; } }
-@media (max-width: 300px) { :root .invite-code-cote { flex: 1 1 0; min-width: min(100%, min-content); } }
+@media (max-width: 300px) { :root .invite-code-cote { flex: 1 1 0; min-width: min-content; max-width: 100%; } }
 /* Factures : le montant et « Télécharger » passent sous la date s'ils n'ont plus la place. */
 @media (max-width: 300px) { :root .factures li { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .facture-quand { flex: 1 1 100%; } }
@@ -2670,6 +2670,19 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Même hauteur d'en-tête sur toutes les pages, avec ou sans flèche retour ni pastille : d'un onglet de la barre du bas
    à l'autre (Photos, Réglages), le titre reste à la même hauteur (il sautait de 4 px, l'en-tête de 8). */
 .page-head { min-height: calc(61px + env(safe-area-inset-top)); }
+/* Date de naissance (revue mesurée du 03/12) : « septembre », « novembre » et « décembre » se lisaient « septem… » sur
+   tous les téléphones. Le jour (deux chiffres) cède de la place au mois, et les flèches se serrent un peu. */
+:root .moi-date, :root .bday-date { grid-template-columns: minmax(0, .75fr) minmax(0, 1.7fr) minmax(0, 1.2fr); }
+:root .moi-date .liste-papote, :root .bday-date .liste-papote { gap: 4px; padding-left: 10px; padding-right: 6px; }
+:root .moi-date { grid-template-columns: minmax(0, .9fr) minmax(0, 1.7fr) minmax(0, 1.05fr); gap: 6px; }
+/* Petits écrans (moins de 360 px) : le jour et le mois sur une ligne, l'année dessous.
+   Sur trois colonnes, le mois et l'année se lisaient « m… » et « 1… ». */
+@media (max-width: 359px) { :root :is(.moi-date, .bday-date) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }
+@media (max-width: 359px) { :root .bday-date > :nth-child(3), :root .moi-date > :nth-last-child(-n+2) { grid-column: 1 / -1; } }
+/* Un prénom d'un seul long mot ne sort plus de la carte « veut rejoindre la famille ». */
+:root .join-text strong { overflow-wrap: anywhere; }
+/* L'année de l'anniversaire : « facultatif » en entier à côté du mois élargi. */
+:root .bday-date input { padding-left: 10px; padding-right: 6px; }
 
 /* Téléphone très étroit (320 px, zoom d'affichage de l'iPhone) : « Jour », « Mois », « Année » restent lisibles en
    entier dans les trois listes de l'anniversaire, au lieu de « J… M… A… » (03/12). */
