@@ -82,16 +82,24 @@ export async function demanderMedia(contraintes, pendantUnToucher = false) {
   throw premier.err;
 }
 
-/** Téléphone et navigateur, pour dire où rouvrir une autorisation bloquée. */
-export function appareil() {
-  const ua = navigator.userAgent;
+/**
+ * Téléphone et navigateur, pour dire où rouvrir une autorisation non donnée. C'est le navigateur réellement utilisé
+ * qui compte, pas la marque du téléphone (Tanguy, 03/12, comme pour « Installer l'appli »). nav : 'Safari', 'Chrome',
+ * 'Firefox', 'Edge', 'Opera', 'Samsung Internet', ou 'autre' (DuckDuckGo, page ouverte dans Facebook, WhatsApp,
+ * l'appli Google… : on ne connaît pas leurs menus). iosAncien : iPhone d'avant iOS 18 (pas de rubrique « Apps »).
+ */
+export function appareil(ua = navigator.userAgent) {
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua);
   const installee = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  const inconnu = /DuckDuckGo|MiuiBrowser|HuaweiBrowser|YaBrowser|UCBrowser|; wv\)|FBAN|FBAV|FB_IAB|Instagram|WhatsApp|GSA\//.test(ua);
   let nav = 'autre';
-  if (ios) nav = /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : /EdgiOS/.test(ua) ? 'Edge' : 'Safari';
-  else if (android) nav = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /EdgA/.test(ua) ? 'Edge' : 'Chrome';
-  return { ios, android, installee, nav };
+  if (inconnu) nav = 'autre';
+  else if (ios) nav = /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : /EdgiOS/.test(ua) ? 'Edge' : /OPiOS|OPT\//.test(ua) ? 'Opera' : 'Safari';
+  else if (android) nav = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /EdgA/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : 'Chrome';
+  const version = /OS (\d+)[_.]/.exec(ua);
+  const iosAncien = ios && !!version && Number(version[1]) < 18;
+  return { ios, android, installee, nav, iosAncien };
 }
 
 const NOMS = { camera: 'la caméra', micro: 'le micro' };
@@ -100,38 +108,96 @@ const reglage = (noms, ios) => noms.map((n) => (n === 'micro' ? 'Micro' : ios ? 
 
 const icone = (noms) => (noms.length === 1 && noms[0] === 'micro' ? 'i-micro' : 'i-camera');
 
-// Où rouvrir l'autorisation, selon le téléphone et le navigateur. noms : les appareils bloqués.
+// Où rouvrir l'autorisation, selon le téléphone et le navigateur. noms : les appareils non autorisés.
 function etapes(noms, a = appareil()) {
   const quoi = reglage(noms, a.ios);
-  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « Réessayer ».' };
+  const pluriel = noms.length > 1;
+  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « Réessayer ».' };
   if (a.ios) {
-    // L'appli de l'écran d'accueil suit les réglages de Safari.
+    // L'appli de l'écran d'accueil suit les réglages de Safari. Les autres navigateurs (Chrome, Firefox, Edge, Opera)
+    // ont chacun leur ligne dans les Réglages de l'iPhone, avec un interrupteur.
     const app = a.nav === 'Safari' || a.installee ? 'Safari' : a.nav;
+    const ou = app === 'autre' ? 'l\'application où Papote est ouvert' : `« ${app} »`;
     return [
-      { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: `Touchez « Apps », puis « ${app} ».` },
-      { icone: icone(noms), titre: quoi, texte: app === 'Safari' ? 'Choisissez « Autoriser ».' : 'Activez l\'interrupteur.' },
+      { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: a.iosAncien ? `Descendez jusqu'à ${ou} et touchez-le.` : `Touchez « Apps », puis ${ou}.` },
+      { icone: icone(noms), titre: quoi, texte: app === 'Safari' ? 'Choisissez « Autoriser ».' : pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
       fin,
     ];
   }
   if (a.android && a.installee) {
     return [
-      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
+      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
+      { icone: icone(noms), titre: 'Autorisations', texte: `Autorisez ${quoi}.` },
+      fin,
+    ];
+  }
+  if (a.android && a.nav === 'autre') {
+    return [
+      { icone: 'i-gear', titre: 'Ouvrez les Paramètres du téléphone', texte: 'Touchez « Applications », puis l\'application où Papote est ouvert.' },
       { icone: icone(noms), titre: 'Autorisations', texte: `Autorisez ${quoi}.` },
       fin,
     ];
   }
   if (a.android) {
+    // Chrome, Edge et Samsung Internet : « Autorisations » et un interrupteur. Opera : « Paramètres du site ».
+    // Firefox : la liste est sous le cadenas, on touche le mot « Bloqué ». La barre d'adresse peut être en bas
+    // (Samsung Internet, Firefox) : on ne dit pas « en haut ».
+    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ', puis « Paramètres du site »' : ', puis « Autorisations »';
     return [
-      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `En haut de ${a.nav}, puis « Autorisations ».` },
-      { icone: icone(noms), titre: quoi, texte: 'Activez l\'interrupteur.' },
+      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `Dans ${a.nav}${suite}.` },
+      { icone: icone(noms), titre: quoi, texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
       fin,
     ];
   }
   return [
     { icone: 'i-lock', titre: 'Cliquez sur l\'icône à gauche de l\'adresse', texte: 'En haut du navigateur.' },
-    { icone: icone(noms), titre: quoi, texte: 'Choisissez « Autoriser ».' },
+    { icone: icone(noms), titre: quoi, texte: 'Choisissez « Autoriser ».' },
     fin,
   ];
+}
+
+/**
+ * Notifications non autorisées pour Papote : où les rouvrir, selon le téléphone et le navigateur réellement utilisé
+ * (Tanguy, 03/12 : « dans les réglages du téléphone » ne disait pas où). Renvoie { titre, texte, etapes }.
+ */
+export function messageNotifications(nom, a = appareil()) {
+  const cloche = 'i-bell';
+  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Fermez l\'appli, puis rouvrez-la.' };
+  let pas;
+  if (a.ios) {
+    // Sur iPhone, seule l'appli de l'écran d'accueil reçoit des notifications : elle a sa ligne dans les Réglages.
+    pas = [
+      { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: 'Touchez « Notifications », puis « Papote ».' },
+      { icone: cloche, titre: 'Autoriser les notifications', texte: 'Activez l\'interrupteur.' },
+      fin,
+    ];
+  } else if (a.android && a.installee) {
+    pas = [
+      { icone: 'i-phone', titre: 'Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil, puis touchez « Infos sur l\'appli ».' },
+      { icone: cloche, titre: 'Notifications', texte: 'Activez l\'interrupteur.' },
+      fin,
+    ];
+  } else if (a.android && a.nav === 'autre') {
+    pas = [
+      { icone: 'i-gear', titre: 'Ouvrez les Paramètres du téléphone', texte: 'Touchez « Applications », puis l\'application où Papote est ouvert.' },
+      { icone: cloche, titre: 'Notifications', texte: 'Activez l\'interrupteur.' },
+      fin,
+    ];
+  } else if (a.android) {
+    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ', puis « Paramètres du site »' : ', puis « Autorisations »';
+    pas = [
+      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `Dans ${a.nav}${suite}.` },
+      { icone: cloche, titre: 'Notifications', texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : 'Activez l\'interrupteur.' },
+      fin,
+    ];
+  } else {
+    pas = [
+      { icone: 'i-lock', titre: 'Cliquez sur l\'icône à gauche de l\'adresse', texte: 'En haut du navigateur.' },
+      { icone: cloche, titre: 'Notifications', texte: 'Choisissez « Autoriser ».' },
+      fin,
+    ];
+  }
+  return { titre: 'Notifications non autorisées', texte: `Pour que votre téléphone sonne quand ${nom} appelle :`, etapes: pas };
 }
 
 const maj = (t) => t.charAt(0).toUpperCase() + t.slice(1);

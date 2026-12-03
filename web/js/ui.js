@@ -175,8 +175,10 @@ function dialog(message, buttons, extra = null) {
         const li = document.createElement('li');
         li.innerHTML = `<span class="etape-num">${i + 1}</span><svg class="etape-icone" aria-hidden="true"><use href="#${e.icone}"/></svg>`
           + '<span class="etape-texte"><strong></strong><span></span></span>';
-        li.querySelector('strong').textContent = e.titre;
-        li.querySelector('.etape-texte span').textContent = e.texte;
+        // Un guillemet ne reste jamais seul en bout de ligne (« Chrome / » coupé en deux, vu le 03/12).
+        const colle = (t) => String(t ?? '').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+        li.querySelector('strong').textContent = colle(e.titre);
+        li.querySelector('.etape-texte span').textContent = colle(e.texte);
         ol.append(li);
       });
       box.append(ol);
@@ -357,6 +359,13 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
   }
   garde?.(() => api.fermer(false));
   return fenetre;
+}
+
+/** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */
+export function fenetreEtapes(v) {
+  return dialog(v.texte, [{ label: 'Compris', value: true, cls: 'primary' }], {
+    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes,
+  });
 }
 
 /** Message d'échec avec « Besoin d'aide ? » : rend 'aide' si la personne le touche. */

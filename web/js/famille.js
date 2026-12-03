@@ -17,7 +17,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -27,7 +27,7 @@ import {
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, messageMedia } from './autorisations.js';
+import { demanderMedia, autorisationManquante, messageMedia, messageNotifications } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
@@ -2550,8 +2550,8 @@ async function renderPhoneCard() {
       : `Votre téléphone sonne quand ${nom} appelle, même app fermée.`;
   }
   else if (pushRefused()) {
-    $('phone-push-text').textContent = 'Bloquées : autorisez les notifications pour Papote dans les réglages du téléphone.';
-    push.disabled = true;
+    // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
+    $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = isIos()
       ? "Sur iPhone, les notifications ne marchent que dans l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus récent) : voir Support."
@@ -2577,7 +2577,8 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
   e.preventDefault();
   const push = $('phone-push');
   push.checked = pushAllowed();
-  if (push.disabled) toast($('phone-push-text').textContent);
+  if (!pushAllowed() && pushRefused() && !nativeNotificationsOff()) fenetreEtapes(messageNotifications(session.family.name));
+  else if (push.disabled) toast($('phone-push-text').textContent);
   else if (pushAllowed()) toast('Les notifications sont activées sur ce téléphone. Pour les couper, passez par les réglages du téléphone.');
   else $('push-nudge').click();
 });
@@ -3248,7 +3249,7 @@ $('push-nudge').addEventListener('click', async () => {
   renderPushNudge();
   renderPhoneCard();
   if (!ok && pushRefused()) {
-    notice(`Les notifications sont bloquées pour Papote. Autorisez-les dans les réglages du téléphone pour que ${session.family.name} puisse vous appeler.`);
+    fenetreEtapes(messageNotifications(session.family.name));
   }
 });
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner

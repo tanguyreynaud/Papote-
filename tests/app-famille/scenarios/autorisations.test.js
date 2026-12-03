@@ -341,3 +341,54 @@ test('La tablette cesse de sonner pendant que le micro s\'ouvre : « L\'appel de
   assert.deepStrictEqual(banc.appels.filter((a) => a.nom === 'incidentAppel').map((a) => a.data?.raison), [], 'pas un incident : rien n\'est en panne');
   await mamie.arreterRelais?.();
 });
+
+// Tanguy, 03/12 : toute marche à suivre qui dépend du navigateur suit le navigateur réellement utilisé, pas la marque
+// du téléphone. Les 8 navigateurs de « Installer l'appli », plus Opera sur iPhone et les navigateurs inconnus.
+const UA = {
+  safariIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  safariIphone17: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1',
+  chromeIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+  firefoxIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15',
+  facebookIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]',
+  chromeAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  samsungAndroid: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36',
+  firefoxAndroid: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0',
+  edgeAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.0.0',
+  operaAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 OPR/86.0.0.0',
+  duckAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile DuckDuckGo/5 Safari/537.36',
+};
+test('Caméra, micro et notifications non autorisés : les étapes nomment le navigateur réellement utilisé (8 navigateurs, plus les inconnus)', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const lire = (ua) => julie.page.evaluate(async (u) => {
+    const m = await import('/js/autorisations.js');
+    // ios se lit dans l'adresse du navigateur donnée (pas dans celle du banc).
+    const a = m.appareil(u);
+    a.ios = /iPhone/.test(u); a.android = /Android/.test(u); a.installee = false;
+    if (!a.ios) a.iosAncien = false;
+    const plat = (v) => `${v.titre} | ${v.texte} | ${v.etapes.map((e) => `${e.titre} : ${e.texte}`).join(' | ')}`;
+    return { nav: a.nav, media: plat(m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', a)), notifs: plat(m.messageNotifications('Mamie Emma', a)) };
+  }, ua);
+  const attendu = {
+    safariIphone: ['Safari', /Réglages de l'iPhone : Touchez « Apps », puis « Safari »\. \| Appareil photo et Micro : Choisissez « Autoriser »/],
+    safariIphone17: ['Safari', /Réglages de l'iPhone : Descendez jusqu'à « Safari » et touchez-le\./],
+    chromeIphone: ['Chrome', /« Apps », puis « Chrome »\. \| Appareil photo et Micro : Activez les deux interrupteurs/],
+    firefoxIphone: ['Firefox', /« Apps », puis « Firefox »\./],
+    facebookIphone: ['autre', /« Apps », puis l'application où Papote est ouvert\./],
+    chromeAndroid: ['Chrome', /icône à gauche de l'adresse : Dans Chrome, puis « Autorisations »\. \| Caméra et Micro : Activez les deux interrupteurs/],
+    samsungAndroid: ['Samsung Internet', /Dans Samsung Internet, puis « Autorisations »\./],
+    firefoxAndroid: ['Firefox', /Dans Firefox\. \| Caméra et Micro : Touchez « Bloqué » pour autoriser/],
+    edgeAndroid: ['Edge', /Dans Edge, puis « Autorisations »\./],
+    operaAndroid: ['Opera', /Dans Opera, puis « Paramètres du site »\. \| Caméra et Micro : Choisissez « Autoriser »/],
+    duckAndroid: ['autre', /Paramètres du téléphone : Touchez « Applications », puis l'application où Papote est ouvert\./],
+  };
+  for (const [cle, [nav, motif]] of Object.entries(attendu)) {
+    const r = await lire(UA[cle]);
+    assert.strictEqual(r.nav, nav, `${cle} : navigateur reconnu`);
+    assert.match(r.media, motif, `${cle} : étapes caméra et micro`);
+    assert.doesNotMatch(`${r.media} ${r.notifs}`, /refus|En haut de/i, `${cle} : jamais « refusé », ni « en haut » (barre d'adresse parfois en bas)`);
+    assert.match(r.notifs, /^Notifications non autorisées \| Pour que votre téléphone sonne quand Mamie Emma appelle :/, `${cle} : notifications`);
+    if (/Iphone/.test(cle)) assert.match(r.notifs, /Réglages de l'iPhone : Touchez « Notifications », puis « Papote »\./, `${cle} : notifications, iPhone`);
+    else if (nav !== 'autre') assert.match(r.notifs, new RegExp(`Dans ${nav}`), `${cle} : notifications, nom du navigateur`);
+  }
+});
