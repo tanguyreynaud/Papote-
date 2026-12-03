@@ -7392,11 +7392,18 @@ let abonnementPending = false; // notification d'abonnement (paiement en retard,
 let adresseInvitee = ''; // lien de l'e-mail d'invitation (?code=…&email=…) : préremplit la connexion
 let sepaOkPending = false; // retour de la page du mandat SEPA (?sepa=ok)
 
-function rememberInviteCode(code, pour) {
+function rememberInviteCode(code, pour, de) {
   try {
     localStorage.setItem(INVITE_CODE_KEY, code);
     if (pour) localStorage.setItem(`${INVITE_CODE_KEY}.pour`, pour.slice(0, 40));
+    // Prénom de celui qui invite (lien de l'e-mail d'invitation) : seulement des lettres, pour la phrase de la connexion.
+    const prenom = (de || '').trim().slice(0, 30);
+    if (/^[\p{L}][\p{L} '’-]*$/u.test(prenom)) localStorage.setItem(`${INVITE_CODE_KEY}.de`, prenom);
+    else localStorage.removeItem(`${INVITE_CODE_KEY}.de`);
   } catch (e) { /* rien */ }
+}
+function invitePar() {
+  try { return localStorage.getItem(`${INVITE_CODE_KEY}.de`); } catch (e) { return null; }
 }
 function invitePour() {
   try { return localStorage.getItem(`${INVITE_CODE_KEY}.pour`); } catch (e) { return null; }
@@ -7405,7 +7412,7 @@ function inviteCode() {
   try { return localStorage.getItem(INVITE_CODE_KEY); } catch (e) { return null; }
 }
 function forgetInviteCode() {
-  try { localStorage.removeItem(INVITE_CODE_KEY); localStorage.removeItem(`${INVITE_CODE_KEY}.pour`); } catch (e) { /* rien */ }
+  try { localStorage.removeItem(INVITE_CODE_KEY); localStorage.removeItem(`${INVITE_CODE_KEY}.pour`); localStorage.removeItem(`${INVITE_CODE_KEY}.de`); } catch (e) { /* rien */ }
 }
 
 function stopSession() {
@@ -7596,8 +7603,22 @@ function showLogin(legacy) {
   $('form-paste-link').hidden = !attendu;
   if (attendu) $('login-email').value = attendu;
   else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;
+  phraseInvitation();
   showLoginError('');
   show('view-login');
+}
+// Arrivé par un lien d'invitation : la connexion dit tout de suite dans quelle famille on entre (vrai iPhone, 03/12 :
+// l'adresse était remplie mais rien ne disait qui invitait ni où). Sinon, la phrase habituelle.
+const PHRASE_CONNEXION = $('login-phrase').textContent;
+function phraseInvitation() {
+  const p = $('login-phrase');
+  const famille = inviteCode() && invitePour();
+  p.classList.toggle('muted', !famille);
+  if (!famille) { p.textContent = PHRASE_CONNEXION; return; }
+  const nom = document.createElement('strong');
+  nom.textContent = famille;
+  const qui = invitePar();
+  p.replaceChildren(qui ? `${qui} vous invite dans la famille ${deOuD(famille)}` : `Connectez-vous pour rejoindre la famille ${deOuD(famille)}`, nom, '.');
 }
 
 // Code famille : un responsable accepte l'arrivée.
@@ -7874,7 +7895,7 @@ async function start() {
     try { sessionStorage.setItem('papote.pause', params.get('pause') === '1' ? '1' : '0'); } catch (e) { /* rien */ }
   }
   // Arrivé par le lien ou le QR code d'invitation : le code est gardé le temps de se connecter.
-  if (params.get('code')) rememberInviteCode(params.get('code'), params.get('pour'));
+  if (params.get('code')) rememberInviteCode(params.get('code'), params.get('pour'), params.get('de'));
   // Lien de l'e-mail d'invitation : l'adresse invitée arrive déjà remplie, il reste à toucher « Recevoir le lien »
   // (15 lettres de moins à taper et plus de faute de frappe, Tanguy, 29/11).
   const invite = (params.get('email') || '').trim().slice(0, 120);

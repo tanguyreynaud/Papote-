@@ -187,3 +187,25 @@ test('Code du lien qui ne correspond à aucune famille : un mot clair et le code
   assert.strictEqual(await marc.page.inputValue('#join-code'), 'ZZZZ-ZZZZ');
   assert.strictEqual(await codeGarde(marc), null);
 });
+
+// Vrai iPhone, 03/12 : le lien de l'e-mail d'invitation remplissait l'adresse, mais rien ne disait qui invitait ni dans
+// quelle famille avant de se connecter.
+test('Lien d\'invitation, pas encore connecté : la connexion dit qui invite et dans quelle famille', async () => {
+  const phrase = (t) => t.page.locator('#login-phrase').innerText();
+  const lea = await banc.telephone('Léa');
+  await g.ouvrir(lea, '?code=ABCD-2345&pour=Mamie%20Emma&de=Tanguy&email=lea%40exemple.fr');
+  await g.attendreVue(lea, 'view-login');
+  assert.strictEqual(await phrase(lea), 'Tanguy vous invite dans la famille de Mamie Emma.');
+  assert.strictEqual(await lea.page.inputValue('#login-email'), 'lea@exemple.fr');
+  await g.verifierLargeur(lea);
+  // Lien ou QR code partagé (pas de prénom) ; un prénom trafiqué dans le lien n'est jamais affiché.
+  const marc = await banc.telephone('Marc');
+  await g.ouvrir(marc, '?code=ABCD-2345&pour=Papi%20Jean&de=%3Cb%3EPapote%20:%20http://x.fr');
+  await g.attendreVue(marc, 'view-login');
+  assert.strictEqual(await phrase(marc), 'Connectez-vous pour rejoindre la famille de Papi Jean.');
+  // Sans invitation : la phrase habituelle.
+  const anne = await banc.telephone('Anne');
+  await g.ouvrir(anne);
+  await g.attendreVue(anne, 'view-login');
+  assert.strictEqual(await phrase(anne), 'Les photos et les messages de la famille, en sécurité.');
+});
