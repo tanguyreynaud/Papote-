@@ -238,11 +238,27 @@ function syncRepeatFields() {
   $('rem-fin-wrap').hidden = repeat === 'once';
 }
 
+const champsDe = (s) => $(s === 'reminder' ? 'rem-fields' : 'bday-fields');
 function setSeg(next) {
+  // De Rappel à Anniversaire, fenêtre ouverte : elle garde sa hauteur, son haut (titre, croix, les deux choix) ne
+  // bouge pas ; seuls les champs changent, en fondu (Tanguy, 02/12 : le haut sautait de 112 px).
+  const bascule = next !== seg && !$('sheet-reminder').hidden;
+  const hauteur = bascule ? $('form-reminder').offsetHeight : 0;
+  for (const s of ['reminder', 'birthday']) { champsDe(s).style.minHeight = ''; champsDe(s).classList.remove('entre'); }
   seg = next;
   document.querySelectorAll('#agenda-seg .seg').forEach((b) => b.classList.toggle('active', b.dataset.seg === seg));
   $('rem-fields').hidden = seg !== 'reminder';
   $('bday-fields').hidden = seg !== 'birthday';
+  if (bascule) {
+    const champs = champsDe(seg);
+    // Deux passes : une fois la hauteur imposée, la marge du dernier champ ne dépasse plus du bloc.
+    for (let i = 0; i < 2; i++) {
+      const manque = hauteur - $('form-reminder').offsetHeight;
+      if (manque > 0) champs.style.minHeight = `${champs.getBoundingClientRect().height + manque}px`;
+    }
+    champs.offsetWidth;
+    champs.classList.add('entre');
+  }
   $('btn-reminder').textContent = editing ? 'Enregistrer' : seg === 'reminder' ? 'Ajouter le rappel' : "Ajouter l'anniversaire";
   $('rem-error').hidden = true;
   // Agenda plein (30 rappels en cours) : dit dès l'ouverture, avant d'écrire pour rien.
