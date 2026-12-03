@@ -301,3 +301,22 @@ test('« Passer en vidéo », caméra pas encore autorisée, et Mamie raccroche 
   assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'aucune fenêtre ne reste sur l\'accueil');
   assert.strictEqual(await julie.page.evaluate(() => window.__demandes.length), demandes, 'caméra pas redemandée');
 });
+
+test('Mamie raccroche pendant que le micro s\'ouvre (après « Répondre ») : « Mamie Emma a raccroché. », jamais « Un autre proche a déjà répondu »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  // Le micro met 3 s à s'ouvrir (fenêtre du téléphone, iPhone lent).
+  await julie.page.evaluate(() => {
+    const avant = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => { setTimeout(r, 3000); }); return avant(c); };
+  });
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await tablette.raccrocher(mamie, cid);
+  await julie.page.locator('#call-status', { hasText: 'Mamie Emma a raccroché.' }).waitFor({ timeout: 10_000 });
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  assert.deepStrictEqual(banc.appels.filter((a) => a.nom === 'incidentAppel').map((a) => a.data?.raison), [], 'pas un incident : rien n\'est en panne');
+});

@@ -584,7 +584,7 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
 
 /**
  * Répond à un appel de la tablette. ui.audio : élément <audio> ; ui.onState('connected') ;
- * ui.onEnd(reason) : 'ended' | 'failed'. Lève une erreur nommée TakenError si un autre
+ * ui.onEnd(reason) : 'ended' | 'failed'. Lève une erreur nommée EndedError si Mamie a raccroché avant, TakenError si un autre
  * proche a répondu avant. Renvoie { hangup() }.
  */
 export async function answerIncoming(fid, callId, me, ui) {
@@ -594,13 +594,21 @@ export async function answerIncoming(fid, callId, me, ui) {
   // ui.micro : le micro demandé pendant le toucher sur « Répondre » (promesse). Appel déjà pris : il est refermé.
   const micro = ui.micro || navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
   micro.catch(() => {});
-  const taken = () => { micro.then(arreter, () => {}); const e = new Error('Un autre proche a déjà répondu'); e.name = 'TakenError'; return e; };
+  // Plus de sonnerie : un autre proche a répondu (TakenError), ou Mamie a raccroché sans que personne réponde
+  // (EndedError ; revue du 03/12 : on disait « Un autre proche a déjà répondu » dans les deux cas).
+  const taken = (d) => {
+    micro.then(arreter, () => {});
+    const fini = !!d && d.state === 'ended' && !d.answer;
+    const e = new Error(fini ? 'Appel terminé avant la réponse' : 'Un autre proche a déjà répondu');
+    e.name = fini ? 'EndedError' : 'TakenError';
+    return e;
+  };
   let first = (await getDoc(ref)).data();
-  if (!first || first.state !== 'ringing') throw taken();
+  if (!first || first.state !== 'ringing') throw taken(first);
   // La tablette écrit l'appel avant d'avoir préparé la liaison (pour faire sonner plus tôt) :
   // si on répond très vite, on attend son offre quelques secondes.
   if (!first.offer) first = await attendreOffre(ref);
-  if (!first || first.state !== 'ringing' || !first.offer) throw taken();
+  if (!first || first.state !== 'ringing' || !first.offer) throw taken(first);
 
   const [stream, ice] = await Promise.all([micro, iceServers()]);
   temps.microRelais = Math.round(performance.now() - t0);
@@ -686,7 +694,7 @@ export async function answerIncoming(fid, callId, me, ui) {
     limiterVideo(pc);
     await runTransaction(db, async (tx) => {
       const cur = await tx.get(ref);
-      if (!cur.exists() || cur.data().state !== 'ringing') throw taken();
+      if (!cur.exists() || cur.data().state !== 'ringing') throw taken(cur.exists() ? cur.data() : null);
       tx.update(ref, { state: 'accepted', answer: { type: answer.type, sdp: answer.sdp, uid: me.uid, name: me.name } });
     });
   } catch (e) {

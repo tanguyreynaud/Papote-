@@ -3094,10 +3094,10 @@ async function answerFromTablet(microOuvert = null) {
       manque = err;
       leaveCallScreen();
     } else {
-      if (!err || err.name !== 'TakenError') reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
-      finDAppel(err && err.name === 'TakenError'
-        ? 'Un autre proche a déjà répondu.'
-        : callErrorMessage(err));
+      if (!err || !['TakenError', 'EndedError'].includes(err.name)) reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
+      finDAppel(err && err.name === 'TakenError' ? 'Un autre proche a déjà répondu.'
+        : err && err.name === 'EndedError' ? `${caller} a raccroché.`
+          : callErrorMessage(err));
       setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
     }
   } finally {
