@@ -445,12 +445,16 @@ function rappelJumelage({ nom, numero, code, preparee }) {
 // ---------- Famille ----------
 
 // Invitation d'un proche par e-mail, depuis l'appli famille (inviterParEmail).
-function invitation({ prenom, tablette, lien, email }) {
+// direct : le bouton connecte tout de suite avec l'adresse invitée (lien de connexion à usage unique, 03/12).
+function invitation({ prenom, tablette, lien, email, direct = false }) {
   const qui = prenom ? echapper(prenom) : 'Un proche';
   return message(`${prenom || 'Un proche'} vous invite sur Papote`, [
     'Bonjour,',
     `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
-    { etapes: [
+    { etapes: direct ? [
+      `Touchez le bouton « Rejoindre la famille » ci-dessous : vous êtes connecté avec <b>${echapper(email)}</b>, sans mot de passe.`,
+      'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
+    ] : [
       'Touchez le bouton « Rejoindre la famille » ci-dessous.',
       `Connectez-vous avec cette adresse e-mail : <b>${echapper(email)}</b>.`,
       'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
@@ -466,7 +470,7 @@ function lienConnexion({ email, lien }) {
   return message('Votre lien pour ouvrir Papote', [
     'Bonjour,',
     `<b>Touchez le bouton ci-dessous</b> pour ouvrir l'appli Papote avec l'adresse <b>${echapper(email)}</b>. Pas de mot de passe à retenir.`,
-    { encadre: 'Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone.' },
+    { encadre: 'Ce lien marche une seule fois, pendant 1 heure.' },
   ], { texte: 'Ouvrir l\'appli Papote', lien }, {
     apercu: 'Touchez le bouton pour ouvrir l\'appli Papote : pas de mot de passe à retenir.',
     apres: [

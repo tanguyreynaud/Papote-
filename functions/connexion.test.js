@@ -49,7 +49,7 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   assert.match(m.html, /Ouvrir l'appli Papote&nbsp;→<\/a>/);
   assert.ok(m.html.includes(`href="${mail.echapper(lien)}"`), 'le bouton mène au lien');
   assert.match(m.text, /Ouvrir l'appli Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
-  assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone\./);
+  assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure\./);
   assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail : personne n'aura accès à votre compte\./);
   assert.match(m.text, /julie@exemple\.fr/);
   assert.match(m.text, /Le bouton ne marche pas \? Touchez ce lien : ouvrir l'appli Papote\./);
@@ -86,7 +86,10 @@ test('adresse de retour : seulement l\'appli (localhost avec les émulateurs)', 
 test('envoi : lien fabriqué avec les réglages de l\'appli, e-mail à la bonne adresse, réponse sans rien révéler', async () => {
   const b = banc();
   assert.deepStrictEqual(await b.appeler({ email: 'Julie@Exemple.fr', retour: RETOUR }), { ok: true });
-  assert.deepStrictEqual(b.liens, [{ email: 'julie@exemple.fr', reglages: { url: RETOUR, handleCodeInApp: true } }]);
+  // L'adresse vérifiée voyage dans le retour : l'appli connecte sans « Confirmez votre adresse » (Tanguy, 03/12).
+  assert.deepStrictEqual(b.liens, [{ email: 'julie@exemple.fr', reglages: { url: `${RETOUR}&adresse=julie%40exemple.fr`, handleCodeInApp: true } }]);
+  // Celle du serveur, quoi qu'ait écrit l'appli ; les autres réglages du retour (« appli=1 ») sont gardés.
+  assert.strictEqual(connexion.retourAvecAdresse(`${RETOUR}&adresse=autre%40x.fr&appli=1`, 'julie@exemple.fr'), `${RETOUR}&adresse=julie%40exemple.fr&appli=1`);
   assert.strictEqual(b.envois.length, 1);
   assert.strictEqual(b.envois[0].a, 'julie@exemple.fr');
   assert.strictEqual(b.envois[0].contenu.subject, 'Votre lien pour ouvrir Papote');

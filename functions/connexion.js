@@ -4,7 +4,8 @@
 // l'appli avant) et l'envoie avec nos e-mails (mail.lienConnexion, envoyé comme tout e-mail urgent par mail.envoyer).
 //
 //   lienConnexion  onCall { email, retour } -> { ok: true }
-//                  retour : l'adresse de l'appli où revenir (« https://app.mapapote.fr/?lien=1 »)
+//                  retour : l'adresse de l'appli où revenir (« https://app.mapapote.fr/?lien=1 ») ; le serveur y
+//                  ajoute « adresse= » : l'appli connecte sans redemander l'adresse (03/12)
 //
 // N'importe qui peut l'appeler, sans compte et pour n'importe quelle adresse : garde-fous contre les abus (vider le
 // quota Brevo, inonder une boîte de réception) :
@@ -55,6 +56,16 @@ function retourPermis(retour, emulateur = enEmulateur()) {
 
 // Mêmes réglages que l'appli avant (web/js/compte.js) : retour dans l'appli, qui finit la connexion elle-même.
 const reglagesLien = (retour) => ({ url: retour, handleCodeInApp: true });
+
+// L'adresse voyage dans l'adresse de retour (« adresse= », Tanguy 03/12) : celui qui touche le lien est connecté tout
+// de suite, même sur un autre téléphone ou un autre navigateur, sans « Confirmez votre adresse ». C'est le serveur
+// qui l'écrit (l'adresse vérifiée, celle à qui l'e-mail part), quoi qu'ait mis l'appli. Rien de plus n'est donné :
+// qui tient l'e-mail connaît déjà l'adresse, et le lien reste à usage unique et de courte durée (code de Firebase).
+function retourAvecAdresse(retour, email) {
+  const u = new URL(retour);
+  u.searchParams.set('adresse', email);
+  return u.href;
+}
 
 const hacher = (texte) => crypto.createHash('sha256').update(String(texte)).digest('hex').slice(0, 32);
 
@@ -126,7 +137,7 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     }
     let lien;
     try {
-      lien = await auth.generateSignInWithEmailLink(email, reglagesLien(retour));
+      lien = await auth.generateSignInWithEmailLink(email, reglagesLien(retourAvecAdresse(retour, email)));
     } catch (e) {
       logger.error('Lien de connexion : fabrication impossible', e);
       throw new HttpsError('unavailable', 'Le lien n\'a pas pu être préparé. Réessayez dans un instant.');
@@ -142,5 +153,5 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
 }
 
 module.exports = {
-  creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
+  creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
 };

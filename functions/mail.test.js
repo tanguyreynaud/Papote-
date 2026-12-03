@@ -309,6 +309,14 @@ test('invitation : l\'e-mail dit qu\'elle est valable 30 jours (firestore.rules,
   const m = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr' });
   assert.match(m.html, /valable 30 jours/);
   assert.match(m.text, /valable 30 jours/);
+  assert.match(m.text, /Connectez-vous avec cette adresse e-mail : paul@exemple\.fr/);
+});
+
+test('invitation à connexion directe : deux étapes, plus de « Connectez-vous » (Tanguy 03/12)', () => {
+  const m = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true });
+  assert.match(m.text, /Touchez le bouton « Rejoindre la famille » ci-dessous : vous êtes connecté avec paul@exemple\.fr, sans mot de passe\./);
+  assert.doesNotMatch(m.text, /Connectez-vous avec/);
+  assert.match(m.text, /valable 30 jours/);
 });
 
 // Vérification iPhone du 02/12 (Mail iOS, Gmail, Mail Orange, Outlook à 320 et 375 px).

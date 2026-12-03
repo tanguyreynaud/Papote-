@@ -438,8 +438,18 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     + (membre.exists && membre.get('name') ? `&de=${encodeURIComponent(String(membre.get('name')).slice(0, 30))}` : '')
     // L'adresse invitée voyage dans le lien : l'appli la remplit toute seule à la connexion (Tanguy, 29/11).
     + `&email=${encodeURIComponent(email)}`;
+  // Le bouton de l'e-mail connecte directement (Tanguy, 03/12) : plus de 2e e-mail à attendre ni d'adresse à retaper.
+  // C'est un lien de connexion à usage unique et de courte durée, qui revient sur le lien d'invitation ; trop vieux ou
+  // déjà utilisé, l'appli montre la connexion habituelle, l'adresse déjà remplie. Fabrication impossible : l'invitation
+  // part quand même, avec le lien simple d'avant.
+  let direct = null;
+  try {
+    direct = await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true });
+  } catch (e) {
+    logger.warn('Invitation : lien de connexion directe impossible, lien simple envoyé', e.message);
+  }
   await envoyerMail(email, mail.invitation({
-    prenom: (membre.exists && membre.get('name')) || null, tablette: fam.name, lien, email,
+    prenom: (membre.exists && membre.get('name')) || null, tablette: fam.name, lien: direct || lien, email, direct: Boolean(direct),
   }));
   return { ok: true };
 });
