@@ -32,7 +32,9 @@ test('Boîte noire : un bouton couvert par une couche invisible et un bouton tou
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.waitForTimeout(2500);
   assert.deepStrictEqual(notes(), [], 'rien de noté quand tout va bien');
-  // 2. Une couche invisible reste posée sur toute la page : le bouton « + » ne reçoit plus le toucher.
+  // 2. Une couche invisible reste posée sur toute la page : le bouton « + » ne reçoit plus le toucher. Le témoin de
+  // « Envoyer une photo » (famille.js) peut aussi le relever, selon le moment : c'est voulu.
+  banc.prevoirIncidents(/^photo : toucher sans effet \(dessus : div#couche-fantome/);
   await p.evaluate(() => {
     const c = Object.assign(document.createElement('div'), { id: 'couche-fantome' });
     c.style.cssText = 'position:fixed;inset:0;z-index:9999';
