@@ -7818,7 +7818,14 @@ async function enterApp() {
   renderOutbox();
   flushOutbox();
   annoncerDemande();
-  accueilPremiereFois();
+  // Arrivé par un lien (e-mail « Merci ! », mandat SEPA, « Rappeler », notification « Une photo ? ») : ce lien passe
+  // d'abord. Le petit guide de bienvenue ne s'ouvre pas par-dessus (vrai iPhone, 03/12 : deux fenêtres l'une sur
+  // l'autre sur un nouveau téléphone) ; il attend la prochaine ouverture de l'appli.
+  let retourPaiement = false;
+  try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
+  const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
+    || abonnementPending || envoyerPending || retourPaiement;
+  if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
   if (sharedPending) { sharedPending = false; openShared(); }
   if (sepaOkPending) {
     sepaOkPending = false;

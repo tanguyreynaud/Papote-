@@ -227,3 +227,29 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await appli.page.waitForFunction(() => document.getElementById('view-login').hidden, null, { timeout: 30_000 });
   assert.notStrictEqual(await g.vue(appli), 'view-link-email');
 });
+
+// Vrai iPhone, 03/12 : sur un nouveau téléphone, le petit guide de bienvenue s'ouvrait par-dessus ce qu'un lien de
+// mail ou une notification venait d'ouvrir (« Merci ! », mandat SEPA, « Une photo pour Mamie ? ») : deux fenêtres
+// l'une sur l'autre. Le lien passe d'abord ; le guide attend l'ouverture suivante.
+test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvre pas par-dessus, il vient à l\'ouverture suivante', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const guidePasVu = () => julie.page.evaluate(() => localStorage.removeItem('papote.guideVu'));
+  // Notification « Une photo pour Mamie ? » : l'envoi d'une photo, seul.
+  await guidePasVu();
+  await g.ouvrir(julie, `?famille=${fid}&envoyer=photo`);
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
+  // Retour du mandat SEPA : le message « C'est noté », seul.
+  await guidePasVu();
+  await g.ouvrir(julie, '?sepa=ok');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus « C\'est noté »');
+  // Ouverture suivante, sans lien : le guide vient, et se ferme comme d'habitude.
+  await g.ouvrir(julie);
+  await julie.page.locator('.guide-back').waitFor({ state: 'visible' });
+  await julie.page.click('.guide-back .guide-skip');
+  await julie.page.locator('.guide-back').waitFor({ state: 'detached' });
+});
