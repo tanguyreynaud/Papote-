@@ -281,7 +281,6 @@
         <h1 class="brand">Papote</h1>
         <button type="button" id="btn-join-back" class="back-pill" hidden><svg><use href="#i-back"/></svg>Retour</button>
       </div>
-      <p id="join-account" class="muted small"></p>
       <div class="card">
         <h2 id="join-title">Rejoindre une famille</h2>
         <p id="join-help" class="muted">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
@@ -341,7 +340,7 @@
         <span id="badges-compte" class="badges-compte" hidden></span>
         <a id="notifs-nudge" class="card nudge prioritaire" data-badge href="intent://notifications#Intent;scheme=papote;package=fr.mapapote.famille;end" hidden>
           <span class="avatar avatar-empty" aria-hidden="true">&#128277;</span>
-          <span><strong>Votre téléphone ne sonnera pas</strong><br><span class="small">Android bloque les notifications de Papote. Touchez ici pour les autoriser.</span></span>
+          <span><strong>Recevoir les appels de <span class="grand-name"></span></strong><br><span class="small">Touchez ici, puis autorisez les notifications.</span></span>
         </a>
         <button type="button" id="push-nudge" class="card nudge" data-badge hidden>
           <span class="avatar avatar-empty" aria-hidden="true">&#128276;</span>
@@ -349,7 +348,7 @@
         </button>
         <button type="button" id="pause-nudge" class="card nudge" data-badge hidden>
           <span class="avatar avatar-empty" aria-hidden="true">&#128241;</span>
-          <span><strong>Empêcher Android de mettre Papote en pause</strong><br><span class="muted small">Sinon, votre téléphone pourrait ne plus sonner. Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
+          <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
         </button>
         <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro s'affiche, à enregistrer pour décrocher. -->
         <section id="contact-encart" class="card contact-encart" data-badge aria-labelledby="contact-titre" hidden>
@@ -733,12 +732,12 @@
             <p id="wifi-current" class="setting-value"></p>
           </div>
           <details id="remote-card" class="card rg" hidden>
-            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur">État, redémarrage</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur">Vérifier, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
             <p id="remote-intro" hidden></p>
             <p id="remote-tablet" class="muted small"></p>
             <div class="remote-buttons">
-              <button type="button" class="primary" data-cmd="status">Obtenir l'état</button>
+              <button type="button" class="primary" data-cmd="status">Vérifier la tablette</button>
               <button type="button" class="secondary" data-cmd="restart">Redémarrer la tablette</button>
               <button type="button" class="secondary" id="btn-logs" hidden>Obtenir le journal</button>
             </div>
@@ -956,7 +955,7 @@
         <div class="rg-liste">
           <label class="toggle-row rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><span class="toggle-text"><strong>Notifications</strong><span id="phone-push-text"></span></span><input type="checkbox" class="toggle" id="phone-push"></label>
           <label class="toggle-row rg-ligne" id="rappels-photos-row" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><span class="toggle-text"><strong>Petits rappels</strong><span id="rappels-photos-text"></span></span><input type="checkbox" class="toggle" id="rappels-photos" checked></label>
-          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><span class="toggle-text"><strong>Arrière-plan</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
+          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><span class="toggle-text"><strong>Ne manquer aucun appel</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
           <details class="card rg" id="apparence-card">
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-contraste"/></svg></span><span class="rg-texte"><strong class="rg-titre">Apparence</strong><span class="rg-valeur" id="apparence-value"></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
@@ -1003,10 +1002,7 @@
         <div class="faq">
           <details>
             <summary>Installer l'appli sur mon téléphone</summary>
-            <p>Sur l'accueil, touchez « Installer l'appli » : Papote vous montre le chemin pour votre téléphone.</p>
-            <p><strong>iPhone</strong> : dans Safari, bouton Partager (le carré avec une flèche) puis « Sur l'écran d'accueil ».</p>
-            <p><strong>Android</strong> : menu du navigateur (⋮ ou ☰) puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».</p>
-            <p>Au premier lancement de l'appli installée, reconnectez-vous comme la première fois (avec Google ou votre adresse e-mail).</p>
+            <p>Sur l'accueil, touchez « Installer l'appli » : Papote vous guide, étape par étape.</p>
           </details>
           <details>
             <summary>Inviter quelqu'un de la famille</summary>

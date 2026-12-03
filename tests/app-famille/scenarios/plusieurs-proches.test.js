@@ -64,7 +64,7 @@ test('Trois proches envoient une photo puis un message au même instant : tout a
   // base). On attend donc le mot, au plus 15 s de « serveur muet » plus de la marge, au lieu de le lire tout de suite.
   for (const t of tels) {
     const vu = await t.page.waitForFunction(
-      () => (window.__toastsVus || []).some((v) => /^Envoyé|^Photo envoyée|serveur ne répond pas/.test(v.texte)),
+      () => (window.__toastsVus || []).some((v) => /^Envoyé|^Photo envoyée|partira tout seul/.test(v.texte)),
       null, { timeout: 25_000 },
     ).then(() => true, () => false);
     const vus = await t.page.evaluate(() => (window.__toastsVus || []).map((v) => v.texte));

@@ -1362,7 +1362,7 @@ async function envoyerMessage(text) {
 // l'appli est fermée entre-temps. Au bout de 15 s, on ferme la fenêtre et on le dit, plutôt que de laisser
 // « Envoi… » tourner sans fin. Rien n'est remis en attente (outbox) : ce serait envoyé deux fois (inspection 5, 3/11).
 const SERVEUR_MUET_MS = 15_000;
-const TOAST_SERVEUR_MUET = "Le serveur ne répond pas : l'envoi partira tout seul";
+const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant";
 function serveurMuet(promesse) {
   return Promise.race([promesse.then(() => false), new Promise((r) => setTimeout(() => r(true), SERVEUR_MUET_MS))]);
 }
@@ -2599,22 +2599,22 @@ async function renderPhoneCard() {
   push.checked = pushAllowed();
   push.disabled = false;
   if (nativeNotificationsOff()) {
-    $('phone-push-text').textContent = "Votre téléphone ne sonnera pas : Android bloque les notifications de l'appli Papote. Touchez la carte indigo de l'accueil pour les autoriser.";
+    $('phone-push-text').textContent = `Sur l'accueil, touchez « Recevoir les appels de ${nom} ».`;
     push.disabled = true;
   } else if (pushAllowed()) {
     $('phone-push-text').textContent = isIos()
-      ? `Une notification vous prévient quand ${nom} appelle, même app fermée (un seul son, laissez le mode silencieux coupé).`
-      : `Votre téléphone sonne quand ${nom} appelle, même app fermée.`;
+      ? `Une notification vous prévient quand ${nom} appelle. Gardez le son du téléphone allumé.`
+      : `Votre téléphone sonne quand ${nom} appelle.`;
   }
   else if (pushRefused()) {
-    $('phone-push-text').textContent = 'Bloquées : autorisez les notifications pour Papote dans les réglages du téléphone.';
+    $('phone-push-text').textContent = 'Autorisez les notifications de Papote dans les réglages du téléphone.';
     push.disabled = true;
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = isIos()
-      ? "Sur iPhone, les notifications ne marchent que dans l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus récent) : voir Support."
-      : 'Ce navigateur ne sait pas recevoir les notifications. Ouvrez Papote dans Chrome.';
+      ? `Pour que votre iPhone sonne quand ${nom} appelle, installez Papote sur l'écran d'accueil.`
+      : `Pour que votre téléphone sonne quand ${nom} appelle, ouvrez Papote dans Chrome.`;
     push.disabled = true;
-  } else $('phone-push-text').textContent = `Pour que votre téléphone sonne quand ${nom} appelle, même app fermée.`;
+  } else $('phone-push-text').textContent = `Pour que votre téléphone sonne quand ${nom} appelle.`;
   // L'app Android dit (?pause=1 ou 0) si Android peut encore la mettre en pause.
   let pause = null;
   try { pause = sessionStorage.getItem('papote.pause'); } catch (e) { /* rien */ }
@@ -2625,8 +2625,8 @@ async function renderPhoneCard() {
   $('phone-pause').hidden = !ouvertParApp;
   $('phone-pause-toggle').checked = pause === '0';
   $('phone-pause-text').textContent = pause === '0'
-    ? "Android ne met jamais Papote en pause : le téléphone sonne toujours."
-    : "Pour qu'Android ne mette jamais Papote en pause, sinon le téléphone ne sonnerait plus.";
+    ? `Votre téléphone sonne à chaque appel de ${nom}.`
+    : `Pour que votre téléphone sonne à chaque appel de ${nom}.`;
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -2635,7 +2635,7 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
   const push = $('phone-push');
   push.checked = pushAllowed();
   if (push.disabled) toast($('phone-push-text').textContent);
-  else if (pushAllowed()) toast('Les notifications sont activées sur ce téléphone. Pour les couper, passez par les réglages du téléphone.');
+  else if (pushAllowed()) toast('Pour couper les notifications, passez par les réglages du téléphone.');
   else $('push-nudge').click();
 });
 $('phone-pause').addEventListener('click', (e) => {
@@ -2643,7 +2643,7 @@ $('phone-pause').addEventListener('click', (e) => {
   let pause = null;
   try { pause = sessionStorage.getItem('papote.pause'); } catch (err) { /* rien */ }
   $('phone-pause-toggle').checked = pause === '0';
-  if (pause === '0') toast("C'est déjà réglé : Android ne met jamais Papote en pause.");
+  if (pause === '0') toast("C'est déjà réglé : votre téléphone sonne à chaque appel.");
   else ouvrirReglagePause('reglages');
 });
 
@@ -4596,7 +4596,7 @@ function renderSepa() {
   badgeDu('sepa-encart', voir);
   if (!voir) return;
   const nom = fam?.name;
-  $('sepa-texte').textContent = `Une carte expire ou change, et le paiement échoue : la tablette${nom ? ` ${deOuD(nom)}${nom}` : ''} risque alors une pause. Avec le prélèvement sur votre compte, plus rien à mettre à jour. Même montant, même date.`;
+  $('sepa-texte').textContent = 'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.';
 }
 $('sepa-oui').addEventListener('click', async () => {
   $('sepa-erreur').hidden = true;
@@ -5031,14 +5031,14 @@ async function sendCommand(type, extra = {}) {
     await batch.commit();
   } catch (err) {
     console.error(err);
-    showRemote("La commande n'a pas pu être envoyée.", 'warn');
+    showRemote("La demande n'est pas partie. Vérifiez la connexion.", 'warn');
     return;
   }
   // Hors ligne : ce n'est pas une erreur, la demande attend la tablette (banc du 19/11 : en rouge, elle inquiétait).
   showRemote(tabletteEnLigne() ? 'Envoyé, en attente de la tablette…'
-    : "Demande envoyée. La tablette est hors ligne : elle la recevra dès qu'elle sera de nouveau connectée.");
+    : "C'est noté : la tablette le fera dès qu'elle retrouvera internet.");
   stopCommand?.();
-  let timer = setTimeout(() => showRemote("La tablette n'a pas encore répondu. Elle exécutera la commande dès qu'elle sera connectée.", 'warn'), 90_000);
+  let timer = setTimeout(() => showRemote("La tablette n'a pas encore répondu. Elle le fera dès qu'elle retrouvera internet.", 'warn'), 90_000);
   stopCommand = onSnapshot(ref2, (snap) => {
     const cmd = snap.data();
     if (!cmd || cmd.state === 'pending') return;
@@ -5082,7 +5082,7 @@ $('btn-logs').addEventListener('click', async () => {
     const latest = snap.docs.map((d) => d.data())
       .sort((a, b) => (toDate(b.updatedAt)?.getTime() || 0) - (toDate(a.updatedAt)?.getTime() || 0))[0];
     if (!latest) { $('logs-info').textContent = "La tablette n'a encore envoyé aucun journal."; return; }
-    $('logs-info').textContent = `Envoyé ${ago(toDate(latest.updatedAt).getTime())}${latest.version ? ` · version ${latest.version}` : ''}. Touchez « Obtenir l'état » pour en recevoir un tout neuf.`;
+    $('logs-info').textContent = `Envoyé ${ago(toDate(latest.updatedAt).getTime())}${latest.version ? ` · version ${latest.version}` : ''}. Touchez « Vérifier la tablette » pour en recevoir un tout neuf.`;
     $('logs').textContent = latest.lines || '(vide)';
   } catch (err) {
     console.error(err);
@@ -5244,10 +5244,7 @@ function ligneReseau(r, actuel) {
       info.setAttribute('role', 'status');
       const p1 = document.createElement('p');
       p1.textContent = `La tablette est connectée à « ${r.ssid} ». Pour changer de réseau, touchez-en un autre dans la liste : elle ne quitte celui-ci que si le nouveau marche.`;
-      const p2 = document.createElement('p');
-      p2.className = 'muted small';
-      p2.textContent = 'Lui faire oublier ce réseau n\'est pas encore possible depuis l\'appli. Sans Wi-Fi, elle reste reliée par sa carte SIM.';
-      info.append(p1, p2);
+      info.append(p1);
       li.append(info);
     });
     return li;
@@ -7094,7 +7091,7 @@ function oublierCompte() {
   // Écrans du compte qui part vidés : rien de lui ne reste dans la page, même caché.
   for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
-  for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'join-account',
+  for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email',
     'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
   document.querySelectorAll('.grand-name').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
@@ -7594,7 +7591,6 @@ const JOIN_AIDE = 'Entrez le code famille reçu. Pas de code ? Demandez à un pr
 
 // lienInconnu : lien ou QR code d'invitation dont le code ne correspond à aucune famille (code montré, avec le mot).
 function showJoin(canGoBack, { lienInconnu = false } = {}) {
-  $('join-account').textContent = `Connecté avec ${myEmail()}`;
   showError($('join-error'), '');
   let code = inviteCode();
   const pour = code ? invitePour() : null;
