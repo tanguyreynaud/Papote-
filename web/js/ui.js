@@ -320,14 +320,19 @@ export function queFaireTablette(nom, depuis) {
  * « Réessayer ») lance demander() pendant le toucher même : c'est ce qui permet au téléphone d'afficher sa propre
  * fenêtre. v : { titre, texte, etapes, bouton } ; repli : mot d'un 2e bouton (facultatif).
  * Rend { flux } si c'est autorisé, { err } si la demande échoue encore, 'repli', ou false (Annuler, fond).
+ * garde(fermer) : reçoit de quoi fermer la fenêtre de l'extérieur (l'appel de Mamie qui ne sonne plus). Un flux
+ * obtenu après la fermeture est aussitôt éteint (jamais de micro ou de caméra laissés allumés sans fenêtre).
  */
-export function fenetreAutoriser(v, demander, repli = null) {
+export function fenetreAutoriser(v, demander, repli = null, garde = null) {
   let api = null;
-  return dialog(v.texte, [
+  const fenetre = dialog(v.texte, [
     { label: v.bouton, cls: 'primary', action: (b) => {
       if (b.disabled) return;
       b.disabled = true;
-      demander().then((flux) => api.fermer({ flux }), (err) => api.fermer({ err }));
+      demander().then((flux) => {
+        if (api.ouverte()) api.fermer({ flux });
+        else flux.getTracks().forEach((t) => t.stop());
+      }, (err) => api.fermer({ err }));
     } },
     ...(repli ? [{ label: repli, value: 'repli', cls: 'secondary' }] : []),
     { label: 'Annuler', value: false, cls: repli ? 'link' : 'secondary' },
@@ -335,6 +340,8 @@ export function fenetreAutoriser(v, demander, repli = null) {
     title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire dialog-autoriser' : 'dialog-autoriser',
     etapes: v.etapes, api: (a) => { api = a; },
   });
+  garde?.(() => api.fermer(false));
+  return fenetre;
 }
 
 /** Message d'échec avec « Besoin d'aide ? » : rend 'aide' si la personne le touche. */

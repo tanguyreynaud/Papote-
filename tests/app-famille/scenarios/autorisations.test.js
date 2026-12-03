@@ -220,3 +220,60 @@ test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) 
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
   await mamie.arreterRelais();
 });
+
+// Revue « tests trop gentils » (03/12) : jamais joué. Le proche touche « Répondre », la fenêtre « Autoriser le micro »
+// s'ouvre ; il part dans les Réglages de l'iPhone et, pendant ce temps, Mamie raccroche. Avant : « Annuler » ramenait
+// « Mamie vous appelle » avec la sonnerie pour un appel fini, « Autoriser » ouvrait l'écran d'appel sur « Un autre
+// proche a déjà répondu ». Maintenant la fenêtre se ferme d'elle-même et un petit mot dit que l'appel ne sonne plus.
+test('Mamie raccroche pendant la fenêtre « Autoriser le micro » : la fenêtre se ferme, un mot le dit, rien ne sonne ni ne s\'ouvre', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await telephone(julie, { camera: 'non', micro: 'non' });
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await fenetre(julie).waitFor();
+  await tablette.raccrocher(mamie, cid);
+  await fenetre(julie).waitFor({ state: 'detached', timeout: 10_000 });
+  await g.toast(julie, 'L\'appel de Mamie Emma ne sonne plus.');
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('#incoming').isVisible(), false, '« Mamie vous appelle » revenu pour un appel fini');
+  assert.strictEqual(await julie.page.locator('#call').isVisible(), false, 'écran d\'appel ouvert pour un appel fini');
+  assert.strictEqual((await tablette.ref(mamie, cid).get()).data().state, 'ended');
+});
+
+test('« Autoriser » touché juste avant que Mamie raccroche (fenêtre du téléphone encore ouverte) : micro aussitôt éteint, pas d\'écran d\'appel', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await telephone(julie, { camera: 'non', micro: 'non' });
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await fenetre(julie).waitFor();
+  // La fenêtre du téléphone met 3 s à recevoir « Autoriser » ; chaque micro donné est noté.
+  await julie.page.evaluate(() => {
+    window.__donnes = [];
+    const avant = navigator.mediaDevices.getUserMedia;
+    window.__media = { camera: 'non', micro: 'ok' };
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      await new Promise((r) => { setTimeout(r, 3000); });
+      const f = await avant(c);
+      window.__donnes.push(...f.getTracks());
+      return f;
+    };
+  });
+  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+  await tablette.raccrocher(mamie, cid);
+  await fenetre(julie).waitFor({ state: 'detached', timeout: 10_000 });
+  await julie.page.waitForFunction(() => window.__donnes.length > 0, null, { timeout: 10_000 });
+  await julie.page.waitForTimeout(1000);
+  assert.deepStrictEqual(await julie.page.evaluate(() => window.__donnes.map((t) => t.readyState)), ['ended'], 'micro éteint aussitôt');
+  assert.strictEqual(await julie.page.locator('#call').isVisible(), false, 'écran d\'appel ouvert pour un appel fini');
+  assert.strictEqual(await julie.page.locator('#incoming').isVisible(), false);
+});

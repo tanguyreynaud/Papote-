@@ -2889,10 +2889,10 @@ async function cameraAllowed() {
 // Caméra ou micro pas encore autorisé, ou bloqué (Tanguy, 2/12) : la fenêtre Papote dit lequel, et son bouton
 // relance la vraie demande du téléphone pendant le toucher. Elle reste tant que ce n'est pas autorisé.
 // Rend le flux, 'repli' (2e bouton), ou null si la personne renonce. Une autre panne est relancée telle quelle.
-async function autoriserMedia(err, contraintes, usage, repli = null) {
+async function autoriserMedia(err, contraintes, usage, repli = null, garde = null) {
   let manque = err;
   for (;;) {
-    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli);
+    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli, garde);
     if (!r) return null;
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
@@ -3104,11 +3104,32 @@ async function answerFromTablet(microOuvert = null) {
   if (!manque) return;
   // Micro pas autorisé : l'appel sonne encore chez Mamie. On le demande, puis on décroche ; si la personne
   // renonce, l'écran « vous appelle » revient tant que ça sonne.
-  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro').catch(() => null);
+  // Mamie raccroche pendant ce temps (le proche est parti dans les Réglages du téléphone) : la fenêtre se ferme,
+  // un petit mot le dit, et rien ne sonne ni ne s'ouvre pour cet appel fini (revue du 03/12 : « Annuler » ramenait
+  // « Mamie vous appelle » avec la sonnerie, « Autoriser » ouvrait l'écran d'appel sur « Un autre proche a déjà
+  // répondu »).
+  attenteMicro = { id: call.id, fermer: null };
+  const attente = attenteMicro;
+  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro', null, (fermer) => { attente.fermer = fermer; }).catch(() => null);
+  if (attenteMicro === attente) attenteMicro = null;
   if (currentCall || callStarting) { if (flux) fermerFlux(flux); return; }
+  if (!appelsQuiSonnent.has(call.id)) {
+    if (flux) fermerFlux(flux);
+    toast(`L'appel de ${caller} ne sonne plus.`, 4000);
+    return;
+  }
   if (flux) { incoming = call; await answerFromTablet(flux); return; }
   const age = call.createdAt && call.createdAt.toMillis ? Date.now() - call.createdAt.toMillis() : 0;
   if (age < 60_000) showIncoming(call);
+}
+// Appels de Mamie qui sonnent encore pour moi (watchIncomingCalls), et la fenêtre « Autoriser le micro » ouverte pour
+// l'un d'eux.
+let appelsQuiSonnent = new Set();
+let attenteMicro = null;
+function appelsEntrants(list) {
+  appelsQuiSonnent = new Set(list.map((c) => c.id));
+  if (attenteMicro && !appelsQuiSonnent.has(attenteMicro.id)) attenteMicro.fermer?.();
+  showIncoming(list[list.length - 1] || null);
 }
 
 $('incoming-answer').addEventListener('click', () => answerFromTablet());
@@ -7304,7 +7325,7 @@ function stopSession() {
   stopTabletBusy = null;
   stopIncoming?.();
   stopIncoming = null;
-  showIncoming(null);
+  appelsEntrants([]);
   stopFamily?.();
   stopFamily = null;
   stopInvitations?.();
@@ -7650,7 +7671,7 @@ async function enterApp() {
   stopTabletBusy = watchTabletBusy(session.fid, (busy) => { tabletInCall = busy; renderCallTile(); });
   stopIncoming?.();
   stopIncoming = watchIncomingCalls(session.fid, session.uid,
-    (uid) => tabletMembers.some((m) => m.id === uid), (list) => showIncoming(list[list.length - 1] || null));
+    (uid) => tabletMembers.some((m) => m.id === uid), appelsEntrants);
   const nudge = renderPushNudge();
   renderPauseNudge();
   // App Android aux notifications coupées : enablePush retire son jeton (le serveur prévient autrement).
