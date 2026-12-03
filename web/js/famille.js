@@ -90,7 +90,7 @@ const BADGES = ['notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', '
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
-let badgeMontre = null; // la carte visible
+let badgeMontre = ''; // les cartes visibles (leurs noms, dans l'ordre)
 let badgeEnAttente = false; // une carte vient de partir : la suivante attend que le doigt soit levé
 let badgeTimer = null;
 let badgeGlisse = null;
@@ -103,13 +103,29 @@ function badgeDu(id, du) {
   majBadges();
 }
 
-function poserBadges(visible, dus) {
-  for (const id of BADGES) $(id).hidden = id !== visible;
-  const compte = $('badges-compte');
-  compte.hidden = !visible || dus.length < 2;
-  compte.textContent = `${dus.indexOf(visible) + 1} / ${dus.length}`;
-  $('badges').classList.toggle('prioritaire', visible === 'notifs-nudge');
+// Toutes les cartes dues sont posées côte à côte, dans l'ordre de BADGES, une seule à l'écran : on glisse du doigt
+// vers la suivante, et un point par carte dit combien il y en a (Tanguy, 03/12, à la place du compteur « 1 / 3 »).
+function poserBadges(dus) {
+  for (const id of BADGES) $(id).hidden = !dus.includes(id);
+  const liste = $('badges-liste');
+  const points = $('badges-points');
+  if (dus.join(' ') !== badgesPoses) {
+    liste.scrollLeft = 0; // la plus importante d'abord
+    points.replaceChildren(...dus.map(() => document.createElement('span')));
+  }
+  points.hidden = dus.length < 2;
+  badgesPoses = dus.join(' ');
+  pointerBadge();
 }
+let badgesPoses = '';
+// Le point de la carte à l'écran.
+function pointerBadge() {
+  const liste = $('badges-liste');
+  const pas = Math.max(1, liste.clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
+  const n = Math.round(Math.abs(liste.scrollLeft) / pas);
+  [...$('badges-points').children].forEach((p, i) => p.classList.toggle('ici', i === n));
+}
+$('badges-liste').addEventListener('scroll', pointerBadge, { passive: true });
 
 // Hauteur exacte : offsetHeight l'arrondit au pixel ; figer la place (ou le bouton « Un instant… ») à cet entier
 // faisait bouger les tuiles d'un demi-pixel sous le doigt.
@@ -146,43 +162,43 @@ function glisserCase(depart) {
 function majBadges() {
   const slot = $('badges');
   const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id));
-  const premier = dus[0] || null;
+  const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
     clearTimeout(badgeTimer);
     badgeTimer = null;
     badgeEnAttente = false;
     libererCase();
-    badgeMontre = premier;
-    poserBadges(premier, dus);
+    badgeMontre = cle;
+    poserBadges(dus);
     return;
   }
-  if (!badgeEnAttente && badgeMontre && premier !== badgeMontre) {
+  if (!badgeEnAttente && badgeMontre && cle !== badgeMontre) {
     const doigt = doigtSurBadges || performance.now() - dernierGeste < BADGE_PAUSE_MS;
     if (doigt) {
-      if (badgesDus.has(badgeMontre)) {
-        // Une plus importante arrive pendant qu'on touche celle-ci : rien ne change avant que le doigt soit levé.
-        poserBadges(badgeMontre, dus);
+      if (badgeMontre.split(' ').every((id) => badgesDus.has(id))) {
+        // Une carte de plus arrive pendant qu'on touche la liste : rien ne change avant que le doigt soit levé.
         if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
         return;
       }
-      // Faite ou « Plus tard » : elle s'en va tout de suite, sa place reste à sa hauteur le temps de lever le doigt.
+      // Une carte faite ou « Plus tard » : la liste s'efface tout de suite, sa place reste à sa hauteur le temps de
+      // lever le doigt (sinon la carte suivante glisserait sous le doigt et serait touchée par erreur).
       figerCase(hauteurExacte(slot));
-      badgeMontre = null;
+      badgeMontre = '';
       badgeEnAttente = true;
       badgeDepuis = performance.now();
     }
   }
   if (badgeEnAttente) {
-    poserBadges(null, dus);
+    poserBadges([]);
     if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
     return;
   }
   const depart = hauteurExacte(slot);
-  // Autre carte, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
-  const change = premier !== badgeMontre || slot.classList.contains('figee');
-  badgeMontre = premier;
-  poserBadges(premier, dus);
+  // Liste changée, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
+  const change = cle !== badgeMontre || slot.classList.contains('figee');
+  badgeMontre = cle;
+  poserBadges(dus);
   if (change) glisserCase(depart);
 }
 
@@ -6774,9 +6790,15 @@ async function quitterFamilleRetire(fid) {
   // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
   // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
   viderEcransFamille();
-  await viderCacheLocal();
+  // Le message d'abord, le ménage pendant qu'il est lu. Avant (vrai iPhone, 03/12) le ménage passait en premier : il
+  // dure plusieurs secondes sur un iPhone, le proche avait le temps de retaper le code de la famille, et le message
+  // « Vous ne faites plus partie… » arrivait alors par-dessus sa nouvelle demande, à contretemps.
+  const menage = viderCacheLocal().then(() => true, () => true);
   await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Un responsable vous a retiré.`);
+  // « OK » touché avant la fin du ménage : on l'attend (8 s au plus) ; s'il ne finit pas, Papote se recharge propre.
+  const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);
   quitteEnCours = false;
+  if (!fini) { location.reload(); return; }
   enterApp();
 }
 
@@ -7726,6 +7748,11 @@ $('code-renvoyer').addEventListener('click', async () => {
 });
 $('code-retour').addEventListener('click', () => {
   oublierCode();
+  showLogin(false);
+});
+// « Confirmez votre adresse » (lien de connexion ouvert sans adresse) : Retour ramène à la connexion, le lien oublié.
+$('link-retour').addEventListener('click', () => {
+  history.replaceState(history.state, '', location.pathname);
   showLogin(false);
 });
 

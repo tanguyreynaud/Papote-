@@ -115,8 +115,10 @@ function dialog(message, buttons, extra = null) {
     h.className = 'dialog-title';
     h.textContent = extra?.title || '';
     if (extra?.title) box.append(h);
-    // Croix en haut à droite (fenêtre sans bouton « Annuler ») : ferme sans rien choisir.
-    if (extra?.croix) {
+    // Croix en haut à droite : ferme sans rien choisir, comme un toucher à côté de la fenêtre. Sur TOUTES les fenêtres
+    // (Tanguy, 03/12 : « jamais bloqué », une croix ou un Retour partout, même quand il y a déjà « Annuler »).
+    // Sauf quand la fenêtre a déjà son bouton « Fermer » : deux fois le même geste sous le même nom, c'est un doublon.
+    if (extra?.croix || !buttons.some((b) => b.label === 'Fermer')) {
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'icon-btn dialog-croix';
@@ -125,6 +127,7 @@ function dialog(message, buttons, extra = null) {
       x.addEventListener('click', (e) => { if (!doublon(e)) close(false); });
       box.append(x);
       box.classList.add('avec-croix');
+      if (!extra?.croix) box.classList.add('croix-ajoutee');
     }
     // Menu d'une personne : sa photo (ou son initiale), son prénom et son adresse en tête de la fenêtre.
     if (extra?.title && extra.tete) {

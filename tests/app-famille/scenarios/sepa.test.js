@@ -52,15 +52,13 @@ test('Payé par carte : rien avant 15 jours, puis l\'encart doré ; « Plus tard
   await recharger(julie);
   await encart(julie).waitFor({ state: 'visible' });
   assert.match(await encart(julie).innerText(), /Plus jamais de souci de carte[\s\S]*plus de carte à mettre à jour[\s\S]*Même montant, même date/);
-  // Deux boutons de même taille, couleur or (jamais orange : teinte entre 40° et 60°).
+  // Deux boutons de même taille. La carte a la couleur des autres choses à faire de l'accueil (Tanguy, 03/12 : toutes
+  // de la même couleur ; avant, celle-ci était dorée).
   const [oui, tard] = await Promise.all(['#sepa-oui', '#sepa-plus-tard'].map((sel) => julie.page.locator(sel).boundingBox()));
   assert.strictEqual(Math.round(oui.height), Math.round(tard.height));
-  const teinte = await julie.page.evaluate(() => {
-    const [r, gr, b] = getComputedStyle(document.getElementById('sepa-encart')).borderTopColor.match(/\d+/g).map(Number);
-    const max = Math.max(r, gr, b), min = Math.min(r, gr, b);
-    return (60 * ((gr - b) / (max - min)) + 360) % 360;
-  });
-  assert.ok(teinte >= 40 && teinte <= 60, `teinte ${teinte}`);
+  assert.strictEqual(Math.round(oui.width), Math.round(tard.width), 'boutons de même largeur');
+  const fonds = await julie.page.evaluate(() => ['sepa-encart', 'face-nudge'].map((id) => getComputedStyle(document.getElementById(id)).backgroundColor));
+  assert.strictEqual(fonds[0], fonds[1], 'même fond que les autres cartes');
 
   await julie.page.click('#sepa-plus-tard');
   await g.toast(julie, 'reproposerons');

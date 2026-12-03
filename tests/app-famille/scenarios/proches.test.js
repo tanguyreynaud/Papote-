@@ -127,10 +127,19 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   assert.strictEqual(await paul.page.locator('button[aria-label="Actions pour Julie"]').count(), 0);
 
   // Julie retire Paul de la famille : son téléphone revient à l'écran pour rejoindre.
+  // Sur un vrai iPhone, effacer ce que le téléphone gardait de la famille prend plusieurs secondes (ici : 4 s). Le
+  // message arrive tout de suite, pas après : sinon le proche a le temps de retaper le code de la famille, et le
+  // message tombe par-dessus sa nouvelle demande (vrai essai du 03/12).
+  await paul.page.evaluate(() => {
+    const vrai = caches.delete.bind(caches);
+    caches.delete = (nom) => new Promise((r) => setTimeout(r, 4000)).then(() => vrai(nom));
+  });
   await julie.page.click('button[aria-label="Actions pour Paul"]');
   await g.repondre(julie, 'Retirer de la famille');
+  const retire = Date.now();
   await g.repondre(julie, 'Retirer');
   assert.match(await g.texteFenetre(paul), /Vous ne faites plus partie de la famille de Mamie Emma/);
+  assert.ok(Date.now() - retire < 3500, `le message arrive tout de suite (${Date.now() - retire} ms), sans attendre le ménage du téléphone`);
   await g.repondre(paul, 'OK');
   await g.attendreVue(paul, 'view-join');
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), null);
