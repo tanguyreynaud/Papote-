@@ -12,7 +12,6 @@
   'use strict';
 
   // « de » ou « d' » devant un prénom ou une ville : « d'Anne », « de Julie » (audit du 26/11, Tanguy 27/11).
-  function deOuD(nom) { return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').replace(/^\s+/, '')) ? 'd\u2019' : 'de '; }
 
   function android() { return window.PapoteAndroid; }
   function el(tag, cls, text) {
@@ -436,119 +435,12 @@
     showWifi();
   }
 
-  // ---------- 3. Ville de la météo ----------
-  // La famille pourra la changer ensuite depuis son appli (families/{fid}.meteoVille).
-
-  // Comme pour le wifi : un bouton « Choisir la ville » et une fenêtre : le code postal, puis la liste
-  // de ses communes.
-  // Ville touchée dans la fenêtre : affichée ici avec « Continuer », enregistrée seulement à ce moment-là.
-  var chosenCity = null;
-
-  // Le détecteur de visage (modèle de 13 Mo) se télécharge dès qu'internet est là, pendant les
-  // étapes météo et famille : il est prêt à l'étape « Placez la tablette », sans attente.
+  // Le détecteur de visage (modèle de 13 Mo) se télécharge dès qu'internet est là, pendant l'attente de la
+  // famille : il est prêt à l'étape « Placez la tablette », sans attente.
   function preloadFaceDetector() {
     try {
       if (typeof window.papoteFaceDetector === 'function') window.papoteFaceDetector();
     } catch (e) { }
-  }
-
-  function showMeteo() {
-    preloadFaceDetector();
-    stepNum = 3;
-    art = 'meteo';
-    var c = chosenCity;
-    var box = screen('La météo', c ? '' : 'Tapez le code postal de la tablette, puis choisissez la ville : elle affichera sa météo.');
-    if (c) {
-      box.appendChild(el('p', 'welcome-ok', 'Météo ' + deOuD(c.nom) + c.nom + (c.detail ? ' (' + c.detail.replace(/^\d{5} · /, '') + ')' : '')));
-      box.appendChild(button('Continuer', 'primary', function () {
-        chosenCity = null;
-        android().meteoChoose(c.nom, c.lat, c.lon);
-      }));
-      box.appendChild(button('Choisir une autre ville', '', openCities));
-    } else {
-      box.appendChild(button('Choisir la ville', 'primary', openCities));
-      box.appendChild(button('Passer cette étape', 'no', function () { closeNetworks(); android().meteoSkip(); }));
-    }
-    // La fenêtre ne s'ouvre que sur « Choisir la ville » : la personne a le temps de lire.
-  }
-
-  var PIN = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">' +
-    '<path d="M12 22c-4.2-4.9-6.5-8.4-6.5-11.5a6.5 6.5 0 0 1 13 0c0 3.1-2.3 6.6-6.5 11.5z" fill="#4f46e5"/>' +
-    '<circle cx="12" cy="10.3" r="2.6" fill="#fff"/></svg>';
-
-  // Code postal tapé sur un pavé de chiffres dessiné ici (le clavier d'Android montre aussi
-  // « - / , . » : inutile et source d'erreurs). À gauche le pavé, à droite les communes.
-  function openCities() {
-    closeNetworks();
-    var veil = el('div', 'welcome-modal top');
-    veil.addEventListener('click', function (e) { if (e.target === veil) closeNetworks(); }, false);
-    var sheet = el('div', 'welcome-sheet cities');
-    sheet.appendChild(el('h2', 'welcome-sheet-title', 'Choisir la ville'));
-    var body = el('div', 'cities-body');
-    var left = el('div', 'cities-pad');
-    var code = el('div', 'cities-code');
-    left.appendChild(code);
-    var pad = el('div', 'digit-pad');
-    var value = '';
-    var list = el('div', 'welcome-list');
-    function show() {
-      code.innerHTML = '';
-      for (var i = 0; i < 5; i++) code.appendChild(el('span', 'code-box' + (i < value.length ? ' full' : i === value.length ? ' next' : ''), value.charAt(i)));
-      if (value.length === 5) fillCities(value, list);
-      else { list.innerHTML = ''; list.appendChild(el('p', 'welcome-sub', 'Tapez les 5 chiffres du code postal.')); }
-    }
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].forEach(function (k) {
-      if (!k) { pad.appendChild(el('span', 'digit empty')); return; }
-      var b = button(k, 'digit' + (k === '⌫' ? ' erase' : ''), function () {
-        if (k === '⌫') value = value.slice(0, -1);
-        else if (value.length < 5) value += k;
-        else return;
-        show();
-      });
-      pad.appendChild(b);
-    });
-    left.appendChild(pad);
-    body.appendChild(left);
-    var right = el('div', 'cities-list');
-    right.appendChild(list);
-    body.appendChild(right);
-    sheet.appendChild(body);
-    var row = el('div', 'welcome-sheet-actions');
-    row.appendChild(button('Fermer', 'no', closeNetworks));
-    sheet.appendChild(row);
-    veil.appendChild(sheet);
-    root.appendChild(veil);
-    scrollbar(list, false);
-    show();
-  }
-
-  function fillCities(query, list) {
-    list.innerHTML = '';
-    if (query.length < 2) return;
-    var found = [];
-    try { found = JSON.parse(android().meteoSearch(query)); } catch (e) { found = []; }
-    if (!found.length) {
-      list.appendChild(el('p', 'welcome-sub', 'Aucune ville pour ce code postal. Vérifiez les chiffres.'));
-      return;
-    }
-    for (var i = 0; i < found.length; i++) {
-      (function (c) {
-        var b = button('', 'network', function () {
-          if (document.activeElement) document.activeElement.blur();
-          closeNetworks();
-          chosenCity = c;
-          showMeteo();
-        });
-        var icon = el('span', 'wifi-icon');
-        icon.innerHTML = PIN;
-        b.appendChild(icon);
-        var text = el('span', 'network-text');
-        text.appendChild(el('span', 'network-name', c.nom));
-        if (c.detail) text.appendChild(el('span', 'city-detail', c.detail));
-        b.appendChild(text);
-        list.appendChild(b);
-      })(found[i]);
-    }
   }
 
   // ---------- 3. Attente de la famille ----------
@@ -616,7 +508,6 @@
       if (s.step === 'start') { chercheDepuis = 0; chercheFini = false; showStart(); }
       else if (s.step === 'name') showStart(); // ancien parcours retiré (12/11)
       else if (s.step === 'wifi') showWifi();
-      else if (s.step === 'meteo') showMeteo();
       else if (attente) showWaiting(s);
     },
     openWifi: openRepair,
