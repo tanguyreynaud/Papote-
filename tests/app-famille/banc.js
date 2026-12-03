@@ -354,6 +354,12 @@ async function routerInternet(context) {
   });
 }
 
+// Heure (performance.now) du dernier toucher dans la page : gestes.js repondre attend d'être sorti de la garde double
+// appui des fenêtres (ui.js DOUBLE_MS) avant de toucher, comme une main.
+function NOTER_TOUCHERS() {
+  addEventListener('pointerdown', () => { window.__dernierToucher = performance.now(); }, true);
+}
+
 // Note dans window.__toastsVus chaque texte du petit message (#toast) au moment où il est affiché : { texte, a }.
 function NOTER_TOASTS() {
   if (window.top !== window || window.__toastsVus) return;
@@ -420,6 +426,7 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
   // l'écran, et une CI chargée pouvait le laisser apparaître et disparaître entre deux regards de Playwright
   // (gestes.js toast, audit/tests-instables-18-11.md).
   await context.addInitScript(NOTER_TOASTS);
+  await context.addInitScript(NOTER_TOUCHERS);
   const page = await context.newPage();
   const t = {
     nom, context, page, erreurs: [], console: [],

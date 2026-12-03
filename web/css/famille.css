@@ -2603,3 +2603,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Pendant un appel, la pastille « Reconnexion… » dit déjà que le réseau manque : pas de bandeau en plus, posé de
    travers par-dessus l'écran d'appel tourné. */
 body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
+/* ---------- Rien de brusque, 2e passe (03/12, balayage outils/galerie/fluide.js) ---------- */
+/* Écrans et volets montrés en retirant « hidden » : ils arrivent en fondu (une animation CSS repart à chaque fois que
+   l'élément réapparaît). L'état ne change pas : rien n'attend la fin du fondu. */
+@keyframes depuis-fond { from { background-color: var(--fond-avant); } }
+@media (prefers-reduced-motion: no-preference) {
+  #nav, #filmer, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
+  .call.entre-depuis, .incoming.entre-depuis { animation: depuis-fond .25s ease-out; }
+  .call.entre-depuis > *, .incoming.entre-depuis > * { animation: fade-in .25s ease-out; }
+}
