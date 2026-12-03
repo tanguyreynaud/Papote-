@@ -372,6 +372,25 @@ const FID_KEY = 'papote.appels.fid';
 const $ = (id) => document.getElementById(id);
 const android = () => window.PapoteAndroid;
 
+// Horloge de la tablette fausse (réglée à la main, heure auto coupée) : l'heure d'un appel est celle du serveur,
+// « sonne-t-il encore ? » la comparait à l'heure de la tablette. Avec plus d'une minute d'avance, aucun appel ne
+// sonnait chez Mamie (revue du 03/12, même défaut corrigé dans l'appli des proches). L'écart vient d'Android
+// (Horloge.java : en-tête « Date » des réponses déjà reçues, aucune requête de plus), relu au plus une fois par
+// minute ; sous 10 s, ou tant qu'aucun serveur n'a répondu, l'heure de la tablette sert telle quelle.
+let ecartHorloge = 0;
+let ecartHorlogeLu = -Infinity;
+function heureServeur() {
+  const mur = Date.now();
+  if (Math.abs(mur - ecartHorlogeLu) >= 60_000) {
+    ecartHorlogeLu = mur;
+    try {
+      const e = android() && android().ecartHeure ? android().ecartHeure() : '';
+      if (e !== '' && e !== null && e !== undefined && isFinite(+e)) ecartHorloge = Math.abs(+e) > 10_000 ? +e : 0;
+    } catch (err) { /* pont absent : heure de la tablette */ }
+  }
+  return mur + ecartHorloge;
+}
+
 let fid = null;
 let ringing = null;  // { id, data }
 let active = null;   // { id, pc, stream, stops }
@@ -632,13 +651,13 @@ function capVideo(pc) {
 const RING_MAX_MS = FRESH_MS;
 
 function showRing(id, data) {
-  const created = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : Date.now();
+  const created = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : heureServeur();
   const timer = setTimeout(() => {
     if (!ringing || ringing.id !== id) return;
     hideRing();
     refuseCall(id);
     noteEssai(data);
-  }, Math.max(5_000, RING_MAX_MS - (Date.now() - created)));
+  }, Math.max(5_000, RING_MAX_MS - (heureServeur() - created)));
   ringing = { id, data, timer, stop: null };
   // Réveil par le serveur : pas d'écoute des appels en permanence, mais le temps de la sonnerie on
   // suit cet appel-là, pour s'arrêter si l'appelant raccroche avant la réponse.
@@ -1027,7 +1046,7 @@ function watchCalls() {
   });
 }
 function traiterAppels(snap) {
-    const now = Date.now();
+    const now = heureServeur();
     const fresh = snap.docs.filter((d) => {
       const data = d.data({ serverTimestamps: 'estimate' });
       const mine = auth.currentUser && data.callerUid === auth.currentUser.uid;
@@ -1583,11 +1602,11 @@ let stopCommands = null;
 const ordresVus = new Set();
 // Plusieurs essais lus d'un coup (tablette réveillée, réseau revenu) : seul le dernier demandé joue,
 // les autres sont seulement marqués faits (un seul son à la fois).
-const quand = (d) => (d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis() : Date.now());
+const quand = (d) => (d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis() : heureServeur());
 function traiterOrdres(docs) {
     const nouveaux = docs.filter((d0) => !ordresVus.has(d0.id));
     nouveaux.forEach((d0) => ordresVus.add(d0.id));
-    const essais = nouveaux.map((d0) => d0.data()).filter((d) => d.type === 'son' && Date.now() - quand(d) < 120_000);
+    const essais = nouveaux.map((d0) => d0.data()).filter((d) => d.type === 'son' && heureServeur() - quand(d) < 120_000);
     const dernier = essais.reduce((a, d) => (!a || quand(d) >= quand(a) ? d : a), null);
     if (dernier && !ringing && !active && android() && android().testSon) {
       const d = dernier;

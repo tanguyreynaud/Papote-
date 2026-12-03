@@ -106,6 +106,40 @@ test('appelant disparu pendant la sonnerie : elle s\'arrête au bout d\'une minu
   } finally { await b.fermer(); }
 });
 
+// Revue du 03/12 : tablette réglée à la main avec 5 minutes d'avance (heure auto coupée). L'heure d'un appel est
+// celle du serveur ; comparée à l'heure de la tablette, l'appel paraissait vieux de 5 min : il ne sonnait jamais.
+// L'écart vient d'Android (Horloge.java, ecartHeure). Et sans écart connu (aucun serveur encore entendu) : comme avant.
+for (const [avance, sonne] of [[5 * 60_000, true], [-3 * 60_000, true]]) {
+  test(`tablette ${avance > 0 ? 'en avance' : 'en retard'} de ${Math.abs(avance) / 60_000} min : l'appel sonne quand même, et toute sa minute`, async () => {
+    const b = await ouvrir('2026-10-26T10:00:00', { ...FAMILLE, ecartHeure: -avance });
+    try {
+      await b.android('onPosts', lot([]));
+      await b.avancer(3000);
+      const o = await offre(b);
+      const heureTablette = await b.page.evaluate(() => Date.now());
+      await b.ecrire('families/F1/calls/h1', {
+        callerUid: 'julie', callerName: 'Julie', state: 'ringing', offer: o, answer: null,
+        createdAt: { __ms: heureTablette - avance }, endedAt: null,
+      });
+      await b.avancer(500);
+      assert.strictEqual(await b.visible('#call-ring'), sonne, 'ça sonne chez Mamie');
+      await b.avancer(45000);
+      assert.ok(await b.visible('#call-ring'), 'sonne encore à 45 s');
+      await b.avancer(20000);
+      assert.ok(!(await b.visible('#call-ring')), 'plus de sonnerie après 1 min');
+      assert.strictEqual((await b.lire('families/F1/calls/h1')).state, 'missed');
+    } finally { await b.fermer(); }
+  });
+}
+
+test('tablette en avance de 5 min mais aucun serveur encore entendu : l\'appel du moment sonne comme avant', async () => {
+  const b = await tablette();
+  try {
+    await appelEntrant(b, 'h2');
+    assert.ok(await b.visible('#call-ring'));
+  } finally { await b.fermer(); }
+});
+
 test('l\'appelant raccroche avant la réponse : la sonnerie s\'arrête tout de suite', async () => {
   const b = await tablette();
   try {
