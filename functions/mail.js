@@ -692,7 +692,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
     bonjour(nom),
     relance
       ? `Il est encore temps de régler l'abonnement Papote${de} par prélèvement plutôt que par carte : une minute suffit.`
-      : `L'abonnement Papote${de} est réglé par carte. Une carte expire ou se perd : le paiement échoue, et la tablette risque de se mettre en pause.`,
+      : `L'abonnement Papote${de} est réglé par carte. Une carte expire un jour, et il faut alors penser à la changer.`,
     { encadre: '<b>Avec le prélèvement sur votre compte (SEPA), plus rien à mettre à jour.</b> Même montant, même date, toujours sans engagement.' },
     { etapes: [
       'Ouvrez l\'appli Papote : l\'encart doré est sur l\'accueil.',
