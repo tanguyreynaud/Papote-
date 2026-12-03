@@ -369,7 +369,7 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne man
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true, 'toujours allumé');
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await g.doubleAppui(julie, '#phone-pause-toggle');
-  await g.toast(julie, 'Android ne met jamais Papote en pause');
+  await g.toast(julie, 'votre téléphone sonne à chaque appel');
   assert.strictEqual(await julie.page.locator('#phone-pause-toggle').isChecked(), true, 'toujours allumé');
   assert.strictEqual(intents.length, 0, 'aucun réglage d\'Android ouvert');
 
