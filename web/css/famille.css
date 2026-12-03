@@ -2583,3 +2583,23 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .moi-date .liste-papote, .bday-date .liste-papote { gap: 2px; padding-left: 7px; padding-right: 4px; }
   .moi-date .liste-papote-chevron, .bday-date .liste-papote-chevron { width: 14px; height: 14px; }
 }
+
+/* « Connexion… », « Reconnexion… » par-dessus l'image de l'appel (03/12, Tanguy : pas centré, peu visible) : une
+   pastille sombre bien au milieu de l'écran, lisible sur n'importe quelle image, qui apparaît en fondu. */
+.call:not(.sonne):not(.audio) .call-status {
+  left: 50%; right: auto; top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content; max-width: calc(100% - 48px);
+  padding: 12px 26px;
+  border-radius: 999px;
+  background: rgba(24, 22, 48, .78);
+  font-size: 22px; font-weight: 700;
+  text-shadow: none;
+  animation: call-status-fondu .3s ease-out;
+}
+.call:not(.sonne):not(.audio) .call-status:empty { display: none; }
+@keyframes call-status-fondu { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .call:not(.sonne):not(.audio) .call-status { animation: none; } }
+/* Pendant un appel, la pastille « Reconnexion… » dit déjà que le réseau manque : pas de bandeau en plus, posé de
+   travers par-dessus l'écran d'appel tourné. */
+body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
