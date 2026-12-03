@@ -856,6 +856,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
   .admin-body .arrive { animation: admin-arrive .3s ease-out; }
 }
 @keyframes admin-fondu { from { opacity: 0; } }
+@keyframes admin-adoucit { from { opacity: .4; } }
 @keyframes admin-fenetre { from { opacity: 0; transform: scale(.97); } }
 @keyframes admin-menu { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes admin-arrive { from { opacity: 0; transform: translateY(4px); } }
@@ -1069,4 +1070,6 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   .admin-body [data-vue]:not([hidden]), .admin-body #signin:not([hidden]), .admin-body #familles-liste:not([hidden]),
   .admin-body .v-com-bloc:not([hidden]), .admin-body .v-zoom, .admin-body .zone-remplacement:not([hidden]) { animation: admin-fondu .2s ease-out; }
   .admin-body tbody.arrive-tout { animation: admin-fondu .25s ease-out; }
+  /* Contenu qui change dans un bloc déjà là (tableau filtré, fiche redessinée) : il ne repart pas du vide. */
+  .admin-body .adoucit { animation: admin-adoucit .25s ease-out; }
 }

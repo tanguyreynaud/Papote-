@@ -3780,7 +3780,7 @@ $('btn-bilan-vides').addEventListener('click', () => {
   bilanVidesOuverts = !bilanVidesOuverts;
   afficherBilan();
   // Les mois montrés ou cachés : le tableau arrive en fondu (même texte, seules des lignes se montrent : 03/12, fluide.js).
-  $('t-bilan').tBodies[0]?.classList.add('arrive-tout');
+  $('t-bilan').tBodies[0]?.classList.add('adoucit');
 });
 
 const NATURES = {
@@ -5822,9 +5822,16 @@ function afficherReponseAide(zone, r) {
   const ZONE = 'table, #a-faire, #orders, #shipped, [id$="-corps"], #dt-releves, #dt-infos, #familles-liste, #stats-tunnel, #kpi-mois, #alertes-accueil, .v-grille, #v-parcours, #v-ecrans, .pc-contenu, .pc-cases, #f-installer';
   const DUREE = 250;
   let geste = -1e9;
-  const noter = () => { geste = performance.now(); };
-  addEventListener('pointerdown', noter, true);
-  addEventListener('keydown', noter, true);
+  addEventListener('pointerdown', () => { geste = performance.now(); }, true);
+  // Une lettre tapée dans un champ (recherche qui filtre en direct) n'est pas un geste : le tableau ne doit pas
+  // repartir en fondu à chaque lettre (relecture du 03/12). Entrée ou Espace sur un bouton en est un.
+  addEventListener('keydown', (e) => {
+    const t = e.target;
+    const champ = t && t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+    if (champ && !(e.key === 'Enter' && t.tagName !== 'TEXTAREA')) return;
+    if (!champ && e.key !== 'Enter' && e.key !== ' ') return;
+    geste = performance.now();
+  }, true);
   const textes = new WeakMap();
   const debuts = new WeakMap();
   const cible = (z) => (z.tagName === 'TABLE' ? z.tBodies[0] : z);
@@ -5844,15 +5851,18 @@ function afficherReponseAide(zone, r) {
       textes.set(z, texte);
       const el = cible(z);
       if (!el || !doux()) continue;
+      // Une zone déjà à l'écran dont seul le contenu change ne repart jamais du vide : fondu partiel (« adoucit »,
+      // depuis 40 %). Le fondu depuis zéro reste pour ce qui apparaît vraiment.
+      const classe = avant == null ? 'arrive-tout' : 'adoucit';
       const debut = debuts.get(el);
       // Redessiné pendant son fondu (2e lecture des données) : le fondu continue.
-      if (debut != null && maintenant - debut < DUREE) { el.classList.add('arrive-tout'); el.style.animationDelay = `-${Math.round(maintenant - debut)}ms`; continue; }
+      if (debut && maintenant - debut.t < DUREE) { el.classList.add(debut.classe); el.style.animationDelay = `-${Math.round(maintenant - debut.t)}ms`; continue; }
       if (texte === avant || maintenant - geste > 1500 || z.closest('[hidden]') || z.querySelector('.fantome, .fantome-ligne')) continue;
-      debuts.set(el, maintenant);
-      el.classList.remove('arrive-tout');
+      debuts.set(el, { t: maintenant, classe });
+      el.classList.remove('arrive-tout', 'adoucit');
       void el.offsetWidth;
       el.style.animationDelay = '';
-      el.classList.add('arrive-tout');
+      el.classList.add(classe);
     }
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
