@@ -243,11 +243,15 @@ async function balayer({ browser, base, partie: nom, progression }) {
   const soucis = [];
   const gardes = [];
   const notes = [];
+  // Boutons que la sonde n'a pas pu toucher (plus à l'écran, recouvert, clic sans effet en 2 s) : dits dans le
+  // rapport, pour qu'un balayage vert ne puisse pas vouloir dire « presque rien n'a été regardé » (relecture du 03/12).
+  const rates = [];
   faits = 0;
   async function toucher() {
     for (let job = file2.shift(); job; job = file2.shift()) {
       const scene = scenes[job.i];
       const r = await essayer(partie, browser, base, scene, tailleDe(scene), job.nom, nom);
+      if (!r) rates.push({ scene: scene.titre, bouton: job.nom });
       for (const p of (r && r.problemes) || []) {
         const s = { scene: scene.titre, bouton: job.nom, ...p };
         const a = accepte(liste, nom, s);
@@ -258,20 +262,24 @@ async function balayer({ browser, base, partie: nom, progression }) {
     }
   }
   await Promise.all([toucher(), toucher(), toucher(), toucher()]);
-  return { total: n0, soucis, gardes, notes };
+  // Plus de la moitié des boutons jamais touchés : la sonde ne regarde plus grand-chose, c'est un échec en soi.
+  if (n0 && rates.length > n0 / 2) soucis.push({ scene: '(toute la partie)', bouton: '(sonde)', type: 'sonde', detail: `${rates.length} boutons sur ${n0} n'ont pas pu être touchés : le balayage ne prouve plus rien` });
+  return { total: n0, soucis, gardes, notes, rates };
 }
 
 function rapport(parties, dossier) {
   const lignes = [];
   const tri = (a, b) => a.scene.localeCompare(b.scene) || a.bouton.localeCompare(b.bouton);
   let total = 0;
-  for (const { nom, version, total: n, soucis, gardes, notes } of parties) {
-    lignes.push(`${nom} (${version}) : ${n} boutons touchés et filmés ${FILM_MS / 1000} s, ${soucis.length} souci(s), ${gardes.length} gardé(s), ${notes.length} disparition(s) sèche(s) notée(s)`);
+  for (const { nom, version, total: n, soucis, gardes, notes, rates = [] } of parties) {
+    lignes.push(`${nom} (${version}) : ${n - rates.length} boutons sur ${n} touchés et filmés ${FILM_MS / 1000} s, ${soucis.length} souci(s), ${gardes.length} gardé(s), ${notes.length} disparition(s) sèche(s) notée(s), ${rates.length} bouton(s) non touché(s)`);
     for (const p of soucis.sort(tri)) lignes.push(`  - ${p.scene} : ${p.bouton} : ${p.detail}`);
     if (gardes.length) lignes.push('  Gardés (fluide-acceptes.txt) :');
     for (const p of gardes.sort(tri)) lignes.push(`    · ${p.scene} : ${p.bouton} : ${p.detail} — ${p.raison}`);
     if (notes.length) lignes.push('  Disparitions sèches (pour information, ne font pas échouer) :');
     for (const p of notes.sort(tri)) lignes.push(`    · ${p.scene} : ${p.bouton} : ${p.detail}`);
+    if (rates.length) lignes.push('  Boutons non touchés (pas regardés par ce balayage) :');
+    for (const p of rates.sort(tri)) lignes.push(`    · ${p.scene} : ${p.bouton}`);
     total += soucis.length;
   }
   const fichier = path.join(dossier, process.env.FLUIDE_RAPPORT || 'fluide.txt');
