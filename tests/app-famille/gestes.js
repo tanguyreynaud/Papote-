@@ -46,7 +46,15 @@ const visible = (t, selecteur) => t.page.locator(selecteur).filter({ visible: tr
 /** Touche le bouton « OK », « Supprimer »… d'une fenêtre de l'app (ui.js). */
 async function repondre(t, libelle) {
   const bouton = t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: libelle }).first();
+  const meme = await bouton.elementHandle();
   await bouton.click();
+  // La fenêtre ignore un toucher à moins de 0,5 s et 40 px de celui qui l'a ouverte (double appui, ui.js DOUBLE_MS) :
+  // Playwright, plus rapide qu'une main, pouvait tomber dedans (CI WebKit iPhone SE, 03/12 : « Mettre en pause » puis
+  // « Pendant une semaine » 0,3 s après, 29 px plus bas). Rien ne s'est passé (même bouton, fenêtre ni fermée ni
+  // changée) : on touche à nouveau, comme le ferait une main.
+  const agi = (b) => !b.isConnected || b.closest('.dialog-back').classList.contains('closing');
+  const rien = await t.page.waitForFunction(agi, meme, { timeout: 600 }).then(() => false, () => true);
+  if (rien && !(await meme.evaluate(agi).catch(() => true))) await meme.click();
   await t.page.locator('.dialog-back').first().waitFor({ state: 'detached' }).catch(() => {});
 }
 
