@@ -40,32 +40,20 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await julie.page.click('#form-invite button[type=submit]');
   await g.repondre(julie, 'Inviter');
   await g.toast(julie, 'Invitation envoyée à');
-  const lien = /https?:\/\/\S+(\?code=[A-Z0-9-]+&pour=[^\s"<>]+)/.exec(g.dernierMail('paul@exemple.fr').texte);
+  // Le bouton de l'e-mail d'invitation est un lien de connexion directe (Tanguy, 03/12) : plus de « Recevoir le lien »
+  // ni de 2e e-mail à aller chercher.
+  const codes = await g.codesEmail('paul@exemple.fr');
+  assert.strictEqual(codes.length, 1, 'un lien de connexion fabriqué pour l\'invitation');
+  assert.ok(g.dernierMail('paul@exemple.fr').texte.includes(codes[0].oobCode), 'le bouton de l\'e-mail porte ce lien');
 
   const paul = await banc.telephone('Paul', { largeur: 360, hauteur: 740 });
   const c = await compteur(paul);
   const p = paul.page;
-  // 1. La boîte mail : ouvrir l'e-mail, toucher le bouton (2 touchers hors de l'appli).
-  await g.ouvrir(paul, lien[1]);
-  await g.attendreVue(paul, 'view-login');
-  await c.etape('E-mail d\'invitation ouvert, bouton touché', 2);
-  // 2. Se connecter par e-mail : l'adresse, « Recevoir un lien ».
-  // Depuis le 29/11 le lien d'invitation porte l'adresse : elle est déjà remplie, rien à taper. Tant que le
-  // serveur n'envoie pas encore « &email= » (lignée main pas fusionnée), on la tape comme avant.
-  if (await p.inputValue('#login-email') !== 'paul@exemple.fr') {
-    await p.click('#login-email');
-    await p.keyboard.type('paul@exemple.fr');
-  }
-  const avant = (await g.codesEmail('paul@exemple.fr')).length;
-  await p.click('#btn-email');
-  await p.locator('#email-sent').waitFor({ state: 'visible' });
-  await c.etape('Adresse (déjà remplie), lien de connexion demandé');
-  // 3. Retour à la boîte mail : ouvrir le 2e e-mail, toucher le lien (3 touchers hors de l'appli, avec le changement d'appli).
-  let codes = [];
-  for (let i = 0; i < 50 && codes.length <= avant; i++) { codes = await g.codesEmail('paul@exemple.fr'); await new Promise((r) => setTimeout(r, 100)); }
-  await p.goto(`${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[codes.length - 1].oobCode}&apiKey=cle-de-test&lang=fr`);
+  // 1. La boîte mail : ouvrir l'e-mail, toucher le bouton (2 touchers hors de l'appli) : il est connecté.
+  await p.goto(g.adresseDuLienMail(codes[0]));
   await g.attendreVue(paul, 'view-moi');
-  await c.etape('2e e-mail ouvert, lien de connexion touché', 3);
+  assert.strictEqual(new URL(p.url()).search, '', 'le lien est retiré de l\'adresse');
+  await c.etape('E-mail d\'invitation ouvert, bouton touché : connecté', 2);
   // 4. Vos informations.
   await p.click('#moi-prenom'); await p.keyboard.type('Paul');
   await p.click('#moi-tel'); await p.keyboard.type('0611223344');
@@ -89,12 +77,11 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
     await menu.waitFor({ state: 'detached' });
   }
   await c.etape('Vos informations : anniversaire (jour, mois, année)');
+  // « Continuer » : il a déjà touché « Rejoindre la famille » dans l'e-mail, pas de 2e « Rejoindre ».
   await p.click('#form-moi button[type=submit]');
-  await g.attendreVue(paul, 'view-invited');
-  await c.etape('Continuer');
-  await p.click('#invitations button[type=submit]');
   await g.attendreVue(paul, 'view-home');
-  await c.etape('Invitation : « Rejoindre »');
+  await c.etape('Continuer : dans la famille');
+  await g.attendreBase(async () => !(await g.liste(`families/${fid}/invitations`)).length, 'invitation utilisée, effacée');
   // Le petit guide : « Passer » (ou 3 fois « Suivant »).
   await p.locator('.guide-back button', { hasText: 'Passer' }).click();
   await p.locator('.guide-back').waitFor({ state: 'detached' });
@@ -116,6 +103,7 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   const tapes = c.etapes.reduce((n, e) => n + e.caracteres, 0);
   console.log(`TOTAL ${total} touchers, ${tapes} caractères tapés`);
   if (CAPTURES) fs.writeFileSync(path.join(CAPTURES, 'etapes.json'), JSON.stringify({ total, tapes, etapes: c.etapes }, null, 1));
-  // Garde-fou : 27 touchers et 29 caractères le 28/11. Un chemin plus long doit être une décision, pas un accident.
-  assert.ok(total <= 27, `le premier contact s'est allongé : ${total} touchers (27 au plus)`);
+  // Garde-fou : 27 touchers et 29 caractères le 28/11 ; 21 touchers le 03/12 (le bouton de l'e-mail connecte et fait
+  // entrer dans la famille). Un chemin plus long doit être une décision, pas un accident.
+  assert.ok(total <= 21, `le premier contact s'est allongé : ${total} touchers (21 au plus)`);
 });

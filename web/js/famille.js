@@ -34,7 +34,7 @@ import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
 import { startAgenda, stopAgenda, limiteDuJour } from './agenda.js';
 import {
-  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, logOut,
+  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
@@ -7387,6 +7387,7 @@ for (const input of [$('join-code'), ...document.querySelectorAll('.order-code')
 const INVITE_CODE_KEY = 'papote.codeInvite';
 let myFamilies = []; // [{ fid, name }]
 let skipInvites = false;
+let parInvitationDirecte = false; // connecté à l'instant par le bouton de l'e-mail d'invitation (lien direct)
 // Demande pour rejoindre une famille faite alors qu'on est déjà dans une autre : dite une fois sur l'accueil.
 let demandeEnvoyee = null;
 let stopPending = null;
@@ -7535,7 +7536,20 @@ $('form-paste-link').addEventListener('submit', async (e) => {
   }
 });
 
-$('btn-copy-link').addEventListener('click', async () => {
+// Lien demandé depuis l'appli de l'écran d'accueil d'un iPhone et ouvert dans le navigateur (compte.js, « appli=1 ») :
+// le navigateur ne se connecte pas à la place de l'appli. Copier le lien d'abord ; « Continuer ici » reste possible.
+function showLienPourAppli(oui) {
+  $('link-appli').hidden = !oui;
+  $('link-confirmer').hidden = oui;
+  $('link-email').disabled = oui; // champ caché : il ne doit pas bloquer « Continuer ici »
+  $('link-entrer').textContent = oui ? 'Continuer ici, sans l\'appli' : 'Se connecter';
+  $('link-entrer').className = oui ? 'secondary wide' : 'primary wide';
+  $('link-ios').hidden = oui || !isIos() || launchedFromHomeScreen();
+  $('link-error').hidden = true;
+  show('view-link-email');
+}
+
+for (const id of ['btn-copy-link', 'btn-copy-appli']) $(id).addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(location.href);
     notice("Lien copié. Ouvrez Papote depuis l'écran d'accueil, touchez « Recevoir le lien » si besoin, puis collez-le.");
@@ -7548,7 +7562,7 @@ $('form-link-email').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('link-error').hidden = true;
   try {
-    await completeEmailLink($('link-email').value.trim());
+    await completeEmailLink($('link-email').disabled ? '' : $('link-email').value.trim());
     await enterApp();
   } catch (err) {
     console.error(err);
@@ -7560,7 +7574,7 @@ $('form-link-email').addEventListener('submit', async (e) => {
     }
     // Lien déjà utilisé ou trop vieux : retour à la connexion, l'adresse déjà remplie, « Recevoir le lien » sous la
     // phrase (vrai iPhone, 03/12 : « Demandez-en un nouveau » sans aucun bouton pour le faire).
-    const adresse = $('link-email').value.trim();
+    const adresse = $('link-email').disabled ? adresseDuLien() : $('link-email').value.trim();
     history.replaceState(null, '', location.pathname);
     showLogin(false);
     if (adresse) $('login-email').value = adresse;
@@ -7762,6 +7776,22 @@ async function enterApp() {
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
     if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
+    // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
+    // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.
+    if (parInvitationDirecte && invitations.length && inviteCode()) {
+      parInvitationDirecte = false;
+      const fidLien = await familleDuCode(inviteCode()).catch(() => null);
+      const inv = fidLien && invitations.find((i) => i.fid === fidLien);
+      if (inv) {
+        try {
+          await acceptInvitation(inv, savedPrenom());
+          saveFamilyId(inv.fid);
+          forgetInviteCode();
+          await enterApp();
+          return;
+        } catch (err) { console.error('Invitation directe', err); }
+      }
+    }
     if (invitations.length && !skipInvites) { showInvitations(invitations); return; }
     const active = memberships.filter((m) => m.status !== 'pending');
     if (!active.length) {
@@ -7949,17 +7979,20 @@ async function start() {
   if (isEmailLink() && isRealAccount(await currentUser().catch(() => null))) {
     history.replaceState(null, '', location.pathname);
   } else if (isEmailLink()) {
+    // L'adresse voyage dans le lien (Tanguy, 03/12) : connexion directe, sur n'importe quel téléphone ou navigateur.
+    // Seule exception : lien demandé depuis l'appli de l'écran d'accueil d'un iPhone, à copier pour l'appli.
+    if (lienPourAppli() && adresseDuLien() && isIos() && !launchedFromHomeScreen()) { showLienPourAppli(true); return; }
+    const adresse = adresseDuLien();
     try {
       const user = await completeEmailLink();
-      if (!user) {
-        $('link-ios').hidden = !isIos() || launchedFromHomeScreen();
-        show('view-link-email');
-        return;
-      }
+      if (!user) { showLienPourAppli(false); return; }
+      parInvitationDirecte = !!params.get('code');
     } catch (err) {
       console.error(err);
       history.replaceState(null, '', location.pathname);
       showLogin(false);
+      // L'adresse du lien est déjà remplie : il reste à toucher « Recevoir le lien ».
+      if (adresse && !$('login-email').value) $('login-email').value = adresse;
       showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
       return;
     }

@@ -22,7 +22,7 @@ async function lienDuMail(email, avant) {
     if (codes.length <= avant) await new Promise((r) => setTimeout(r, 100));
   }
   assert.ok(codes.length > avant, `lien de connexion fabriqué pour ${email}`);
-  return `${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[codes.length - 1].oobCode}&apiKey=cle-de-test&lang=fr`;
+  return g.adresseDuLienMail(codes[codes.length - 1]);
 }
 
 /** Un autre téléphone (ou le même, vidé par Safari) : rien en mémoire. Connexion par lien, dans le même navigateur. */
@@ -215,9 +215,13 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await safari.context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await safari.page.goto(lien);
   await g.attendreVue(safari, 'view-link-email');
-  await safari.page.locator('#link-ios').waitFor({ state: 'visible' });
-  await g.verifierLargeur(safari, 'Confirmez votre adresse, sur iPhone');
-  await safari.page.click('#btn-copy-link');
+  // Le navigateur ne se connecte pas à la place de l'appli, et ne redemande pas l'adresse (03/12).
+  await safari.page.locator('#link-appli').waitFor({ state: 'visible' });
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Revenez dans l'appli Papote/);
+  assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
+  assert.ok(await safari.page.locator('#link-ios').isHidden(), 'un seul bouton pour copier');
+  await g.verifierLargeur(safari, 'Revenez dans l\'appli Papote, sur iPhone');
+  await safari.page.click('#btn-copy-appli');
   const mot = await g.texteFenetre(safari);
   assert.match(mot, /Lien copié|Touchez la barre d'adresse/);
   await g.repondre(safari, 'OK');

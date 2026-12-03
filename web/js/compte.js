@@ -69,11 +69,37 @@ export async function finishRedirect() {
 // entamée. Le lien est alors demandé à Firebase, en français (e-mail de Google, mêmes réglages de retour) :
 // personne n'est bloqué, et les e-mails d'alerte et de SOS gardent leur place. Un double appui pendant l'envoi reçoit la même
 // réponse : un seul e-mail part.
+//
+// L'adresse voyage dans le lien (« adresse= », Tanguy 03/12) : celui qui touche le lien de son e-mail est connecté tout
+// de suite, même sur un autre téléphone ou dans un autre navigateur, sans « Confirmez votre adresse ». Le lien reste à
+// usage unique et de courte durée (code de Firebase) ; l'adresse, elle, est déjà connue de qui a reçu l'e-mail.
+// « appli=1 » : demandé depuis l'appli de l'écran d'accueil d'un iPhone, où le lien s'ouvrira dans le navigateur ;
+// la page propose alors de le copier pour l'appli au lieu de connecter le navigateur à sa place (famille.js).
+const appliIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
+  && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true);
+export function retourDuLien(email) {
+  return `${location.origin}/?lien=1&adresse=${encodeURIComponent(email)}${appliIphone() ? '&appli=1' : ''}`;
+}
+/** L'adresse portée par un lien de connexion (lien de connexion : adresse= ; e-mail d'invitation : code= et email=). */
+export function adresseDuLien(lien = location.href) {
+  try {
+    // Lien copié dans l'e-mail (appui long) : c'est l'adresse de Firebase, la nôtre est dans « continueUrl ».
+    const u = new URL(lien);
+    const q = u.searchParams.get('continueUrl') ? new URL(u.searchParams.get('continueUrl')).searchParams : u.searchParams;
+    const a = (q.get('adresse') || (q.get('code') && q.get('email')) || '').trim().slice(0, 120);
+    return /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(a) ? a : '';
+  } catch (e) { return ''; }
+}
+/** Lien demandé depuis l'appli de l'écran d'accueil (iPhone) et ouvert ici, dans le navigateur. */
+export function lienPourAppli(lien = location.href) {
+  try { return new URL(lien).searchParams.get('appli') === '1'; } catch (e) { return false; }
+}
+
 let envoiEnCours = null;
 export function sendEmailLink(email) {
   if (envoiEnCours) return envoiEnCours;
   envoiEnCours = (async () => {
-    const retour = `${location.origin}/?lien=1`;
+    const retour = retourDuLien(email);
     const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'lienConnexion')({ email, retour });
     if (data && data.repli === true) {
       auth.languageCode = 'fr';
@@ -96,7 +122,8 @@ export const isEmailLink = (lien = location.href) => isSignInWithEmailLink(auth,
  * lien : l'adresse de la page (lien touché), ou le lien collé dans l'app installée sur iPhone.
  */
 export async function completeEmailLink(emailTyped, lien = location.href) {
-  let email = emailTyped;
+  // Dans l'ordre : l'adresse retapée (correction), celle que porte le lien, celle gardée sur ce téléphone.
+  let email = emailTyped || adresseDuLien(lien);
   if (!email) {
     try { email = localStorage.getItem(EMAIL_KEY); } catch (e) { /* rien */ }
   }

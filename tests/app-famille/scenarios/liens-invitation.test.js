@@ -134,9 +134,13 @@ test('Invitation par e-mail d\'un proche déjà inscrit : l\'invitation, puis la
   await julie.page.click('#form-invite button[type=submit]');
   await g.repondre(julie, 'Inviter'); // « Inviter cette personne ? »
   await g.toast(julie, 'Invitation envoyée à');
+  // Le bouton de l'e-mail : un lien de connexion directe qui revient sur le lien d'invitation (03/12). Paul est déjà
+  // connecté sur ce téléphone : le lien ne change rien à son compte, et « Plus tard » reste possible.
   const mail = g.dernierMail('paul@exemple.fr');
-  const lien = /https?:\/\/\S+(\?code=[A-Z0-9-]+&pour=[^\s"<>]+)/.exec(mail.texte);
-  assert.ok(lien, `lien dans l'e-mail : ${mail.texte}`);
+  const codes = await g.codesEmail('paul@exemple.fr');
+  assert.ok(mail.texte.includes(codes[codes.length - 1].oobCode), `lien dans l'e-mail : ${mail.texte}`);
+  const lien = [null, new URL(g.adresseDuLienMail(codes[codes.length - 1])).search];
+  assert.match(lien[1], /^\?code=[A-Z0-9-]+&pour=/);
 
   // « Plus tard » sur l'invitation : retour sur Papi Jean, sans 2e question pour le même lien.
   await g.ouvrir(paul, lien[1]);
@@ -208,4 +212,48 @@ test('Lien d\'invitation, pas encore connecté : la connexion dit qui invite et 
   await g.ouvrir(anne);
   await g.attendreVue(anne, 'view-login');
   assert.strictEqual(await phrase(anne), 'Les photos et les messages de la famille, en sécurité.');
+});
+
+// Tanguy, 03/12 : « que se passe-t-il si le mail est transféré à une autre personne ? ». Le bouton de l'e-mail
+// d'invitation connecte directement ; il ne sert qu'une fois. Le 2e qui le touche (e-mail transféré, ou le même proche
+// qui rouvre l'e-mail le lendemain) arrive sur la connexion habituelle, où le lien part à l'adresse invitée seulement.
+test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; touché une 2e fois ailleurs, il ne connecte personne', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.click('#btn-invite');
+  await g.attendreVue(julie, 'view-invite');
+  await julie.page.fill('#invite-email', 'lea@exemple.fr');
+  await julie.page.click('#form-invite button[type=submit]');
+  await g.repondre(julie, 'Inviter');
+  await g.toast(julie, 'Invitation envoyée à');
+  const mail = g.dernierMail('lea@exemple.fr');
+  assert.match(mail.texte, /Touchez le bouton « Rejoindre la famille » ci-dessous : vous êtes connecté avec lea@exemple\.fr, sans mot de passe\./);
+  assert.doesNotMatch(mail.texte, /Connectez-vous avec cette adresse/);
+  const codes = await g.codesEmail('lea@exemple.fr');
+  assert.strictEqual(codes.length, 1);
+  assert.ok(mail.texte.includes(codes[0].oobCode), 'le bouton porte le lien de connexion');
+  const lien = g.adresseDuLienMail(codes[0]);
+
+  // Léa touche le bouton : connectée, ses informations, puis la famille, sans « Recevoir le lien » ni 2e « Rejoindre ».
+  const lea = await banc.telephone('Léa');
+  await lea.page.goto(lien);
+  await g.attendreVue(lea, 'view-moi');
+  await g.remplirMoi(lea, { prenom: 'Léa' });
+  await g.attendreVue(lea, 'view-home');
+  const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'lea@exemple.fr');
+  assert.strictEqual(fiche.status, 'active');
+  await g.attendreBase(async () => !(await g.liste(`families/${fid}/invitations`)).length, 'invitation effacée');
+  assert.strictEqual(await codeGarde(lea), null);
+
+  // L'e-mail transféré, bouton touché sur un autre téléphone : le lien a déjà servi, personne n'est connecté.
+  const autre = await banc.telephone('Quelqu\'un à qui l\'e-mail a été transféré');
+  await autre.page.goto(lien);
+  await g.attendreVue(autre, 'view-login');
+  banc.tolerer(autre, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
+  assert.strictEqual(await autre.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+  assert.strictEqual(await autre.page.locator('#login-phrase').innerText(), 'Julie vous invite dans la famille de Mamie Emma.');
+  assert.strictEqual(await autre.page.inputValue('#login-email'), 'lea@exemple.fr', 'le nouveau lien ne peut partir qu\'à l\'adresse invitée');
+  assert.strictEqual(new URL(autre.page.url()).search, '');
+  assert.strictEqual((await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'famille').length, 2, 'personne de plus dans la famille');
+  await g.verifierLargeur(autre);
 });

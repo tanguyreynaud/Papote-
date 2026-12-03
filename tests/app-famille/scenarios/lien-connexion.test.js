@@ -32,17 +32,18 @@ test('double appui sur « Recevoir le lien » : un seul e-mail, en français, et
   assert.match(await julie.page.locator('#email-sent').innerText(), /Lien envoyé à julie@exemple\.fr/);
   await s.calme();
   assert.strictEqual(appelsLien().length, 1, 'une seule demande');
-  assert.deepStrictEqual(appelsLien()[0].data, { email: 'julie@exemple.fr', retour: `${banc.origine}/?lien=1` });
+  // L'adresse voyage dans le lien : plus de « Confirmez votre adresse » sur un autre téléphone (Tanguy, 03/12).
+  assert.deepStrictEqual(appelsLien()[0].data, { email: 'julie@exemple.fr', retour: `${banc.origine}/?lien=1&adresse=julie%40exemple.fr` });
   const mails = mailsA('julie@exemple.fr');
   assert.strictEqual(mails.length, 1, 'un seul e-mail');
   assert.strictEqual(mails[0].sujet, 'Votre lien pour ouvrir Papote');
-  assert.match(mails[0].texte, /Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone\./);
+  assert.match(mails[0].texte, /Ce lien marche une seule fois, pendant 1 heure/);
   assert.doesNotMatch(mails[0].texte, /Hello|We received|Your Papote team/);
   const codes = await g.codesEmail('julie@exemple.fr');
   assert.strictEqual(codes.length, 1, 'un seul lien fabriqué');
   assert.ok(mails[0].texte.includes(codes[0].oobCode), 'l\'e-mail porte le lien fabriqué');
   // Le lien de l'e-mail ramène sur l'appli, qui finit la connexion (adresse retenue sur ce téléphone).
-  await julie.page.goto(`${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[0].oobCode}&apiKey=cle-de-test&lang=fr`);
+  await julie.page.goto(g.adresseDuLienMail(codes[0]));
   await g.attendreVue(julie, 'view-moi');
 });
 
@@ -95,7 +96,7 @@ test('lien rouvert alors qu\'on est déjà connecté (iPhone qui recharge l\'ong
   await marc.page.locator('#email-sent').waitFor({ state: 'visible' });
   let codes = [];
   await attendre(async () => (codes = await g.codesEmail('marc@exemple.fr')).length === 1);
-  const lien = `${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[0].oobCode}&apiKey=cle-de-test&lang=fr`;
+  const lien = g.adresseDuLienMail(codes[0]);
   await marc.page.goto(lien);
   await g.attendreVue(marc, 'view-moi');
   assert.strictEqual(new URL(marc.page.url()).search, '', 'le lien est retiré de l\'adresse dès la connexion');
@@ -119,17 +120,35 @@ async function lienDemande(t, email) {
   await t.page.locator('#email-sent').waitFor({ state: 'visible' });
   let codes = [];
   await attendre(async () => (codes = await g.codesEmail(email)).length >= 1);
-  return `${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[codes.length - 1].oobCode}&apiKey=cle-de-test&lang=fr`;
+  return g.adresseDuLienMail(codes[codes.length - 1]);
 }
+// Un lien d'avant le 03/12, encore dans une boîte de réception : il ne porte pas l'adresse.
+const sansAdresse = (lien) => { const u = new URL(lien); u.searchParams.delete('adresse'); return u.href; };
 
-test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouvre Safari, demandé dans Chrome) : « Confirmez votre adresse », mauvaise adresse refusée avec un mot, la bonne connecte', async () => {
+// Tanguy, 03/12 : « puisque l'utilisateur vient depuis son mail, on est vraiment obligé de lui redemander ? ». Non :
+// l'adresse voyage dans le lien, il est connecté tout de suite, où que le lien s'ouvre.
+test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouvre Safari, demandé dans Chrome) : connecté tout de suite, sans « Confirmez votre adresse »', async () => {
   const chrome = await banc.telephone('Nina (Chrome)');
   const lien = await lienDemande(chrome, 'nina@exemple.fr');
+  assert.match(lien, /[?&]adresse=nina%40exemple\.fr/, 'le lien de l\'e-mail porte l\'adresse');
   // Un autre navigateur du même téléphone : rien de retenu ici.
   const safari = await banc.telephone('Nina (Safari)');
   await safari.page.goto(lien);
+  await g.attendreVue(safari, 'view-moi');
+  assert.strictEqual(new URL(safari.page.url()).search, '', 'le lien et l\'adresse sont retirés de la barre d\'adresse');
+  // Le navigateur d'origine, lui, n'est pas connecté : il attend toujours sur « Lien envoyé ».
+  assert.strictEqual(await g.vue(chrome), 'view-login');
+});
+
+test('ancien lien sans adresse, ouvert dans un autre navigateur : « Confirmez votre adresse », mauvaise adresse refusée avec un mot, la bonne connecte', async () => {
+  const chrome = await banc.telephone('Nina (Chrome)');
+  const lien = sansAdresse(await lienDemande(chrome, 'nina@exemple.fr'));
+  const safari = await banc.telephone('Nina (Safari)');
+  await safari.page.goto(lien);
   await g.attendreVue(safari, 'view-link-email');
-  assert.match(await safari.page.locator('#form-link-email').innerText(), /Confirmez votre adresse/);
+  const texte = await safari.page.locator('#form-link-email').innerText();
+  assert.match(texte, /Confirmez votre adresse/);
+  assert.doesNotMatch(texte, /autre appareil|Revenez dans l'appli/);
   // Une autre adresse que celle du lien : refusé, avec un mot, et on peut corriger.
   await safari.page.fill('#link-email', 'nina.autre@exemple.fr');
   await safari.page.click('#form-link-email button[type=submit]');
@@ -141,8 +160,19 @@ test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouv
   await safari.page.click('#form-link-email button[type=submit]');
   await g.attendreVue(safari, 'view-moi');
   assert.strictEqual(new URL(safari.page.url()).search, '', 'le lien est retiré de l\'adresse');
-  // Le navigateur d'origine, lui, n'est pas connecté : il attend toujours sur « Lien envoyé ».
-  assert.strictEqual(await g.vue(chrome), 'view-login');
+});
+
+// Une adresse trafiquée dans le lien ne connecte personne : le code ne vaut que pour l'adresse qui l'a reçu.
+test('lien dont l\'adresse a été changée à la main : personne n\'est connecté, retour à la connexion', async () => {
+  const chrome = await banc.telephone('Nina (Chrome)');
+  const lien = new URL(await lienDemande(chrome, 'nina@exemple.fr'));
+  lien.searchParams.set('adresse', 'pirate@exemple.fr');
+  const autre = await banc.telephone('Quelqu\'un d\'autre');
+  await autre.page.goto(lien.href);
+  await g.attendreVue(autre, 'view-login');
+  banc.tolerer(autre, /FirebaseError|auth\/|status of 400|INVALID_EMAIL/i);
+  assert.strictEqual(await autre.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+  assert.strictEqual(await autre.page.evaluate(() => localStorage.getItem('papote.fid')), null);
 });
 
 // iPhone, appli ajoutée à l'écran d'accueil : elle ne s'ouvre pas par un lien (il part dans Safari). Le proche colle
@@ -168,9 +198,37 @@ test('appli installée sur iPhone : le lien se colle ; un mauvais collage est re
   await g.attendreVue(lea, 'view-login');
   assert.ok(await lea.page.locator('#form-paste-link').isVisible(), 'appli rouverte : on peut encore coller le lien');
   assert.strictEqual(await lea.page.inputValue('#login-email'), 'lea.iphone@exemple.fr');
+  // Le lien touché dans l'e-mail s'ouvre dans le navigateur de l'iPhone : il ne se connecte pas à la place de l'appli
+  // (le lien serait perdu pour elle), il propose de copier le lien ; aucune adresse à retaper.
+  assert.match(lien, /[?&]appli=1/, 'le lien sait qu\'il a été demandé depuis l\'appli');
+  const safari = await banc.telephone('Léa (navigateur de l\'iPhone)');
+  await safari.context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', configurable: true });
+  });
+  await safari.page.goto(lien);
+  await g.attendreVue(safari, 'view-link-email');
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Revenez dans l'appli Papote/);
+  assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
+  assert.ok(await safari.page.locator('#btn-copy-appli').isVisible());
+  await g.verifierLargeur(safari);
   await lea.page.fill('#paste-link', lien);
   await lea.page.click('#form-paste-link button[type=submit]');
   await g.attendreVue(lea, 'view-moi');
+});
+
+test('appli installée sur iPhone, lien ouvert dans le navigateur : « Continuer ici, sans l\'appli » connecte le navigateur sans rien retaper', async () => {
+  const lea = await banc.telephone('Léa (appli iPhone)');
+  await iphoneInstalle(lea);
+  const lien = await lienDemande(lea, 'lea.iphone@exemple.fr');
+  const safari = await banc.telephone('Léa (navigateur de l\'iPhone)');
+  await safari.context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', configurable: true });
+  });
+  await safari.page.goto(lien);
+  await g.attendreVue(safari, 'view-link-email');
+  await safari.page.click('#link-entrer');
+  await g.attendreVue(safari, 'view-moi');
+  assert.strictEqual(new URL(safari.page.url()).search, '');
 });
 
 // Vrai iPhone, 03/12 : un lien déjà utilisé, ouvert sur un autre téléphone, disait « Demandez-en un nouveau » sans
@@ -182,9 +240,6 @@ test('lien déjà utilisé, ouvert sur un autre téléphone : retour à la conne
   await g.attendreVue(un, 'view-moi');
   const deux = await banc.telephone('Nina (téléphone 2)');
   await deux.page.goto(lien);
-  await g.attendreVue(deux, 'view-link-email');
-  await deux.page.fill('#link-email', 'nina@exemple.fr');
-  await deux.page.click('#form-link-email button[type=submit]');
   await g.attendreVue(deux, 'view-login');
   banc.tolerer(deux, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
   assert.strictEqual(await deux.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
