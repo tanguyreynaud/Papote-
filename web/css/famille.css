@@ -2617,3 +2617,8 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
   .call.entre-depuis, .incoming.entre-depuis { animation: depuis-fond .25s ease-out; }
   .call.entre-depuis > *, .incoming.entre-depuis > * { animation: fade-in .25s ease-out; }
 }
+
+/* Rien de brusque (03/12) : un message d'erreur sous un champ arrive en fondu, comme le reste de l'appli. */
+@media (prefers-reduced-motion: no-preference) {
+  .error:not([hidden]) { animation: fade-in .2s ease-out; }
+}
