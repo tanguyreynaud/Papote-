@@ -320,3 +320,24 @@ test('Mamie raccroche pendant que le micro s\'ouvre (après « Répondre ») : �
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
   assert.deepStrictEqual(banc.appels.filter((a) => a.nom === 'incidentAppel').map((a) => a.data?.raison), [], 'pas un incident : rien n\'est en panne');
 });
+
+// Relecture du 03/12 : la tablette cesse de sonner d'elle-même (personne n'a répondu à temps : state « missed ») juste
+// quand le proche touche « Répondre ». Personne d'autre n'a répondu : on ne dit pas « Un autre proche a déjà répondu ».
+test('La tablette cesse de sonner pendant que le micro s\'ouvre : « L\'appel de Mamie Emma ne sonne plus. », jamais « Un autre proche a déjà répondu »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await julie.page.evaluate(() => {
+    const avant = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => { setTimeout(r, 3000); }); return avant(c); };
+  });
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await tablette.ref(mamie, cid).update({ state: 'missed' });
+  await julie.page.locator('#call-status', { hasText: 'L\'appel de Mamie Emma ne sonne plus.' }).waitFor({ timeout: 10_000 });
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  assert.deepStrictEqual(banc.appels.filter((a) => a.nom === 'incidentAppel').map((a) => a.data?.raison), [], 'pas un incident : rien n\'est en panne');
+  await mamie.arreterRelais?.();
+});
