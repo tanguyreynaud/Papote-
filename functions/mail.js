@@ -544,8 +544,8 @@ function telephoneNeSonnePlus({ prenom, nom, email, rappel, lien }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
-// Alertes de la tablette aux responsables, en e-mail en plus de la notification (Tanguy, 03/12 : un téléphone
-// débranché ou en silencieux ne doit pas faire rater « pas vue depuis N jours » ni « n'a pas vu vos envois »).
+// Alertes de la tablette aux responsables, par e-mail quand la notification n'a atteint aucun téléphone (Tanguy,
+// 03/12 : des téléphones débranchés ne doivent pas faire rater « pas vue depuis N jours » ni « n'a pas vu vos envois »).
 // titre et texte : ceux de la notification (alertes.js), pour dire la même chose partout.
 function alerteProche({ titre, texte, lien }) {
   return message(titre, [
