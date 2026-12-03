@@ -261,3 +261,95 @@ test('quelqu\'un demande à rejoindre la famille : un ancien responsable parti n
   assert.deepStrictEqual(mailsA(paul.email), [], 'aucun e-mail à Paul, qui est parti');
   assert.ok(mailsA(julie.email).length >= 1, 'Julie reçoit la demande par e-mail');
 });
+
+// ---------- Passe du 02/12 (2e tour) : conditions des appels qu'aucun scénario ne tenait ----------
+
+const appelDe = (t, plus) => s.db.collection(`families/${t.fid}/calls`).add({
+  callerUid: t.callsUid, callerName: 'Mamie Emma', calleeUid: null, calleeName: null,
+  state: 'ringing', offer: null, answer: null, createdAt: s.FieldValue.serverTimestamp(), endedAt: null, ...plus,
+});
+
+test('appel ordinaire : sonnerie puis de quoi décrocher sur l\'app Android, une seule fois par proche', async () => {
+  const { t, julie, paul } = await famille();
+  const cid = await a.appelerDepuisLaTablette(t);
+  const connexions = s.notifications.filter((n) => n.type === 'connexion' && n.cid === cid);
+  assert.deepStrictEqual(connexions.map((n) => n.uids[0]).sort(), [julie.uid, paul.uid].sort(), 'une par proche, pas une par reprise de sonnerie');
+  assert.ok(connexions.every((n) => typeof n.connexion === 'string' && n.connexion), 'avec le jeton de connexion');
+  assert.deepStrictEqual(s.boite, []);
+});
+
+test('un proche appelé par son nom, même nommé « SOS » : appel ordinaire, pas un SOS', async () => {
+  const { t, julie } = await famille();
+  const ref = await appelDe(t, { calleeUid: julie.uid, calleeName: 'SOS' });
+  await s.calme();
+  const sonne = s.notifications.find((n) => n.type === 'appel' && n.cid === ref.id);
+  assert.deepStrictEqual(sonne.uids, [julie.uid]);
+  assert.strictEqual(sonne.nom, 'Mamie Emma', 'pas « SOS : … »');
+  assert.strictEqual(sonne.urgence, undefined);
+  assert.ok(!(await journal()).includes('sos'));
+});
+
+test('appel écrit déjà terminé (tablette qui rattrape son retard) : aucun téléphone ne sonne', async () => {
+  const { t } = await famille();
+  await appelDe(t, { state: 'ended' });
+  await s.calme();
+  assert.deepStrictEqual(s.notifications.filter((n) => n.type === 'appel'), []);
+  assert.deepStrictEqual(s.boite, []);
+});
+
+test('appel manqué : un seul « appel manqué », même si la fiche de l\'appel est encore modifiée ensuite', async () => {
+  const { fid, t } = await famille();
+  const cid = await a.appelerDepuisLaTablette(t);
+  const appel = s.db.doc(`families/${fid}/calls/${cid}`);
+  await appel.update({ state: 'missed' });
+  await s.calme();
+  await appel.update({ endedAt: s.FieldValue.serverTimestamp() });
+  await s.calme();
+  await appel.update({ state: 'ended' });
+  await s.calme();
+  assert.strictEqual(s.notifications.filter((n) => n.type === 'manque' && n.cid === cid).length, 1);
+});
+
+test('appel ordinaire décroché puis raccroché : pas d\'« appel manqué »', async () => {
+  const { fid, t } = await famille();
+  const cid = await a.appelerDepuisLaTablette(t);
+  const appel = s.db.doc(`families/${fid}/calls/${cid}`);
+  await appel.update({ answer: { type: 'answer', sdp: 'v=0' }, state: 'accepted' });
+  await s.calme();
+  await appel.update({ state: 'ended', endedAt: s.FieldValue.serverTimestamp() });
+  await s.calme();
+  assert.deepStrictEqual(s.notifications.filter((n) => n.type === 'manque'), []);
+  assert.strictEqual(s.notifications.filter((n) => n.type === 'fin' && n.cid === cid).length, 1, 'les autres téléphones s\'arrêtent, une fois');
+});
+
+test('SOS décroché au 2e essai puis coupé (réseau) : pas d\'alerte « personne n\'a répondu »', async () => {
+  const { fid, t } = await famille();
+  const c1 = await a.appelerDepuisLaTablette(t, { sos: 1 });
+  await s.db.doc(`families/${fid}/calls/${c1}`).update({ state: 'missed' });
+  await s.calme();
+  const c2 = await a.appelerDepuisLaTablette(t, { sos: 2 });
+  const appel = s.db.doc(`families/${fid}/calls/${c2}`);
+  await appel.update({ answer: { type: 'answer', sdp: 'v=0' }, state: 'accepted' });
+  await s.calme();
+  // La tablette, qui a perdu le réseau, finit par noter l'appel « manqué » alors que quelqu'un avait décroché.
+  await appel.update({ state: 'missed' });
+  await s.calme();
+  assert.deepStrictEqual(alertesSos(), [], 'quelqu\'un a décroché : pas d\'alerte');
+  assert.deepStrictEqual(s.boite, []);
+});
+
+test('décroché et terminé dans la même écriture (appel très court) : ni « appel manqué », ni alerte SOS', async () => {
+  const { fid, t } = await famille();
+  const cid = await a.appelerDepuisLaTablette(t);
+  await s.db.doc(`families/${fid}/calls/${cid}`).update({ answer: { type: 'answer', sdp: 'v=0' }, state: 'ended' });
+  await s.calme();
+  assert.deepStrictEqual(s.notifications.filter((n) => n.type === 'manque'), [], 'quelqu\'un avait décroché');
+
+  const c1 = await a.appelerDepuisLaTablette(t, { sos: 1 });
+  await s.db.doc(`families/${fid}/calls/${c1}`).update({ state: 'missed' });
+  await s.calme();
+  const c2 = await a.appelerDepuisLaTablette(t, { sos: 2 });
+  await s.db.doc(`families/${fid}/calls/${c2}`).update({ answer: { type: 'answer', sdp: 'v=0' }, state: 'missed' });
+  await s.calme();
+  assert.deepStrictEqual(alertesSos(), [], 'SOS décroché : pas d\'alerte « personne n\'a répondu »');
+});
