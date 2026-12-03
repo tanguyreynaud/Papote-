@@ -146,12 +146,11 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
 });
 
 // V9 (testeur, 17/11) : « Installer l'app » flottait sur les tuiles, et le message du bas (« Photo envoyée ») se
-// posait dessus. Il est dans la page, sous les tuiles. Recontrôle du 18/11 : en pastille indigo ombrée, coupée par la
-// barre du bas selon la hauteur de l'écran et les cartes du haut, il avait encore l'air de flotter sur les tuiles ;
-// c'est maintenant une ligne de la page, de la largeur des tuiles. Vérifié à chaque pas du défilement, debout et
-// couché, du plus petit iPhone (320 × 568) au grand Android (412 × 915), zoom de la page à 130 % (écran plus étroit
-// en px CSS) et grands caractères à 130 % (Réglages d'Android), avec et sans carte en haut de l'accueil, le message du
-// bas affiché ; aussi sous WebKit (CI, iPhone 15 et SE).
+// posait dessus. Depuis le 03/12 (Tanguy : la mettre en avant), c'est un encart en haut de l'accueil, au-dessus de
+// « Envoyer une photo », de la largeur des tuiles : une ligne de la page, jamais posée sur autre chose. Vérifié à
+// chaque pas du défilement, debout et couché, du plus petit iPhone (320 × 568) au grand Android (412 × 915), zoom
+// de la page à 130 % (écran plus étroit en px CSS) et grands caractères à 130 % (Réglages d'Android), avec et sans
+// carte en haut de l'accueil, le message du bas affiché ; aussi sous WebKit (CI, iPhone 15 et SE).
 const TAILLES_V9 = [[390, 844], [375, 667], [320, 568], [412, 915], [844, 390], [667, 375]];
 
 /** Ce que cache ou ce qui cache « Installer l'app », à chaque pas du défilement de l'accueil. */
@@ -194,11 +193,17 @@ async function installerCache(t) {
           const pile = document.elementsFromPoint(x, yy);
           const dessous = pile.slice(1).find((e) => !e.closest('#btn-install') && e.closest(CONTENU));
           if (pile[0]?.closest('#btn-install') && dessous) out.add(`bouton sur ${nom(dessous.closest(CONTENU))} (${ici})`);
-          // Tout en bas de l'accueil : en entier, ni sous la barre du bas ni sous le message.
-          if (y === max && !pile[0]?.closest('#btn-install')) out.add(`tout en bas, bouton caché par ${nom(pile[0])}`);
         }
       }
-      if (y === max && (b.top < 0 || b.bottom > document.getElementById('nav').getBoundingClientRect().top + 1)) out.add(`tout en bas, bouton pas en entier au-dessus de la barre (${Math.round(b.top)}-${Math.round(b.bottom)})`);
+    }
+    // En haut de l'accueil : avant « Envoyer une photo », et ses mots en entier (jamais coupés ni hors de l'encart).
+    window.scrollTo(0, 0);
+    const b = bouton.getBoundingClientRect();
+    const photo = document.getElementById('photo-nudge').getBoundingClientRect();
+    if (b.bottom > photo.top) out.add(`encart pas au-dessus de « Envoyer une photo » (${Math.round(b.bottom)} / ${Math.round(photo.top)})`);
+    for (const el of bouton.querySelectorAll('strong, .small')) {
+      const r = el.getBoundingClientRect();
+      if (el.scrollWidth > el.clientWidth + 1 || r.left < b.left || r.right > b.right + 1 || r.top < b.top || r.bottom > b.bottom + 1) out.add(`« ${el.textContent} » coupé ou hors de l'encart`);
     }
     toast.remove();
     window.scrollTo(0, 0);
@@ -212,7 +217,7 @@ test('V9 : « Installer l\'app » ne cache jamais rien, et le message du bas ne 
   await julie.page.locator('#btn-install').waitFor({ state: 'visible' });
   const echecs = [];
   for (const cartes of [false, true]) {
-    // Les cartes du haut de l'accueil (« Ajoutez votre photo », tablette en route) poussent le bouton vers la barre.
+    // Les cartes du haut de l'accueil (« Ajoutez votre photo », tablette en route) entourent l'encart.
     await julie.page.evaluate((oui) => {
       for (const id of ['face-nudge', 'tablette-en-route']) document.getElementById(id).hidden = !oui;
     }, cartes);

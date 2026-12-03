@@ -66,3 +66,63 @@ test('« Installer l\'appli » : les étapes du navigateur utilisé, jamais cell
   assert.deepStrictEqual(echecs, []);
   await julie.context.close();
 });
+
+// Tanguy (03/12) : l'installation mise en avant. L'encart « Installer Papote » est en haut de l'accueil tant que
+// l'appli n'est pas sur l'écran d'accueil ; il dit pourquoi en une ligne (sur iPhone : sans installation, aucune
+// notification) ; il n'existe plus dès que l'appli est ouverte depuis l'écran d'accueil.
+test('« Installer Papote » : en haut de l\'accueil, sa raison selon le téléphone, absent une fois installée', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await julie.context.addInitScript(() => {
+    const agent = sessionStorage.getItem('agentEssai');
+    if (agent) Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => agent, configurable: true });
+    if (sessionStorage.getItem('installeeEssai')) Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+  });
+  const lire = () => p.evaluate(() => {
+    const b = document.getElementById('btn-install');
+    const r = b.getBoundingClientRect();
+    return {
+      titre: b.querySelector('strong').textContent,
+      raison: document.getElementById('install-raison').textContent,
+      haut: r.bottom <= document.getElementById('photo-nudge').getBoundingClientRect().top && r.top >= document.querySelector('.home-head').getBoundingClientRect().bottom,
+      visibleSansDefiler: r.top >= 0 && r.bottom <= innerHeight,
+      fenetreDuTelephone: !!document.querySelector('#view-home select, #view-home dialog'),
+    };
+  });
+  const echecs = [];
+  for (const [nom, agent, raison] of [
+    ['Chrome, Android', `${PIXEL}Chrome/130.0.0.0 Mobile Safari/537.36`, 'Pour l\'ouvrir d\'un toucher'],
+    ['Samsung Internet', `${SAMSUNG}SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36`, 'Pour l\'ouvrir d\'un toucher'],
+    ['Safari, iPhone', `${IPHONE}Version/18.0 Mobile/15E148 Safari/604.1`, 'Pour que votre téléphone sonne'],
+    ['Chrome, iPhone', `${IPHONE}CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1`, 'Pour que votre téléphone sonne'],
+  ]) {
+    await p.evaluate((a) => sessionStorage.setItem('agentEssai', a), agent);
+    await p.reload();
+    await p.locator('#btn-install').waitFor({ state: 'visible' });
+    const vu = await lire();
+    if (vu.titre !== 'Installer Papote') echecs.push(`${nom} : titre « ${vu.titre} »`);
+    if (vu.raison !== raison) echecs.push(`${nom} : raison « ${vu.raison} », attendu « ${raison} »`);
+    if (!vu.haut) echecs.push(`${nom} : l'encart n'est pas entre le haut de l'accueil et « Envoyer une photo »`);
+    if (!vu.visibleSansDefiler) echecs.push(`${nom} : l'encart ne se voit pas sans faire défiler`);
+  }
+  // L'ancien bouton du bas a disparu : une seule proposition sur l'accueil.
+  assert.strictEqual(await p.locator('#view-home').getByText(/Installer/).count(), 1, 'une seule proposition d\'installation sur l\'accueil');
+  // Le navigateur annonce l'installation : l'encart s'efface en douceur (pas d'un coup), puis n'est plus là.
+  const depart = await p.evaluate(() => {
+    window.dispatchEvent(new Event('appinstalled'));
+    const b = document.getElementById('btn-install');
+    return { encoreLa: !b.hidden, sEfface: b.classList.contains('part') };
+  });
+  assert.deepStrictEqual(depart, { encoreLa: true, sEfface: true }, 'l\'encart part en fondu');
+  await p.locator('#btn-install').waitFor({ state: 'hidden' });
+  assert.strictEqual(await p.locator('#btn-install').getAttribute('style'), null, 'rien ne reste du fondu');
+  // Ouverte depuis l'écran d'accueil de l'iPhone : jamais d'encart, même un instant.
+  await p.evaluate(() => sessionStorage.setItem('installeeEssai', '1'));
+  await p.reload();
+  await g.attendreVue(julie, 'view-home');
+  await p.waitForTimeout(1500);
+  assert.strictEqual(await p.locator('#btn-install').isHidden(), true, 'appli installée : pas d\'encart');
+  assert.deepStrictEqual(echecs, []);
+  await julie.context.close();
+});
