@@ -127,7 +127,7 @@ function imitation(etat) {
 async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
   // Caméra et micro imités par Chromium (mire et bip) pour les appels.
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'Europe/Paris', locale: 'fr-FR', permissions: ['camera', 'microphone'] });
+  const context = await browser.newContext({ viewport: etat.ecran || { width: 1280, height: 800 }, timezoneId: 'Europe/Paris', locale: 'fr-FR', permissions: ['camera', 'microphone'] });
   const page = await context.newPage();
   // Horloge arrêtée : elle n'avance que par avancer / patienter / fastForward. Laissée « au fil du vrai temps »
   // (install seul), Playwright la fait aussi avancer en tâche de fond, et cette boucle peut la RAMENER EN ARRIÈRE

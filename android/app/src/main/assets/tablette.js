@@ -156,6 +156,7 @@
       document.body.classList.remove('night');
       document.body.classList.toggle('video-playing', !!(playing && playing.post.video && !playing.cadre));
       if (dimmed) { dimmed = false; if (android() && android().setDim) android().setDim(false); }
+      tenirAccueil();
       return;
     }
     var time = now.getHours() + ':' + pad(now.getMinutes());
@@ -185,6 +186,39 @@
       dimmed = evening;
       if (android() && android().setDim) android().setDim(evening);
     }
+    tenirAccueil();
+  }
+
+  // Accueil trop rempli (Tanguy, 03/12) : date sur 2 lignes, anniversaire, appel essayé… La colonne de gauche est
+  // mesurée et resserrée par paliers (tablette.css, serre-1 puis serre-2) jusqu'à ce que tout tienne à l'écran.
+  // Rien n'est mesuré tant que rien n'a changé (texte, éléments montrés, taille de l'écran) : pas de calcul à chaque seconde.
+  var accueilVu = '';
+  function tenirAccueil() {
+    var g = document.querySelector('#view-home .home-left');
+    if (!g || !isShown('view-home')) return;
+    // Étiquettes « Tablette débranchée » / « Pas d'internet » en haut à droite : le texte d'accueil
+    // (pas encore de photo) descend un peu pour ne jamais passer dessous.
+    var etiquette = (wifiCard && !wifiCard.hasAttribute('hidden')) || (powerBanner && !powerBanner.hasAttribute('hidden'));
+    if (document.body.classList.contains('etiquette-haut') !== !!etiquette) document.body.classList.toggle('etiquette-haut', !!etiquette);
+    var sig = window.innerWidth + 'x' + window.innerHeight + '|' + document.body.className + '|' + g.textContent;
+    for (var c = g.firstElementChild; c; c = c.nextElementSibling) sig += '|' + c.className + (c.hidden ? 'h' : '');
+    var cartes = g.querySelectorAll('.weather, .essai-appel, .bday-banner, .home-actions > *');
+    for (var k = 0; k < cartes.length; k++) sig += cartes[k].hidden ? 'h' : 'v';
+    if (sig === accueilVu) return;
+    accueilVu = sig;
+    g.classList.remove('serre-1', 'serre-2');
+    for (var niveau = 1; niveau <= 2 && accueilDeborde(g); niveau++) g.classList.add('serre-' + niveau);
+  }
+  function accueilDeborde(g) {
+    // Une petite marge au bord de l'écran (1,5 % du petit côté) : un bouton collé au bord se touche mal.
+    var cadre = g.getBoundingClientRect(), marge = Math.min(window.innerWidth, window.innerHeight) * 0.015;
+    var haut = Math.max(marge, cadre.top), bas = Math.min(window.innerHeight - marge, cadre.bottom);
+    for (var c = g.firstElementChild; c; c = c.nextElementSibling) {
+      var r = c.getBoundingClientRect();
+      if (!r.height) continue;
+      if (r.top < haut - 1 || r.bottom > bas + 1) return true;
+    }
+    return false;
   }
 
   function whenLabel(ms) {
@@ -1764,10 +1798,14 @@
     var today = heureSure() ? todaysBirthdays() : [];
     var el = $('bday-banner');
     if (!today.length) { show(el, false); return; }
-    var names = [];
-    for (var i = 0; i < today.length; i++) names.push(deName(today[i].name));
     // Court (Tanguy, 26/10) : le grand écran l'a déjà annoncé le matin.
-    $('bday-banner-text').textContent = 'Anniversaire ' + names.join(' et ');
+    // Chaque prénom reste d'un bloc : « Marie-Christine » ne se coupe jamais au tiret.
+    var t = $('bday-banner-text');
+    t.textContent = 'Anniversaire ';
+    for (var i = 0; i < today.length; i++) {
+      if (i) t.appendChild(document.createTextNode(' et '));
+      t.appendChild(el2('span', 'nom-entier', deName(today[i].name)));
+    }
     show(el, true);
   }
 
@@ -2052,10 +2090,15 @@
     var texte = el2('p', 'essai-appel-texte');
     var deux = essaisAppel.length === 2 ? essaisAppel[0].name + ' et ' + dernier.name + ' ont essayé de vous appeler' : '';
     if (deux && deux.length <= ESSAIS_TEXTE_MAX) {
-      texte.textContent = deux;
+      texte.appendChild(el2('span', 'nom-entier', essaisAppel[0].name));
+      texte.appendChild(document.createTextNode(' et '));
+      texte.appendChild(el2('span', 'nom-entier', dernier.name));
+      texte.appendChild(document.createTextNode(' ont essayé de vous appeler'));
     } else {
       // Une personne, trois ou plus, ou deux prénoms trop longs : la plus récente seule, avec l'heure.
-      texte.appendChild(document.createTextNode(dernier.name + ' a essayé de vous appeler' + (heureSure() ? ' à ' : '')));
+      texte.appendChild(el2('span', 'nom-entier', dernier.name));
+      // Le prénom reste d'un bloc (pas de coupure au tiret).
+      texte.appendChild(document.createTextNode(' a essayé de vous appeler' + (heureSure() ? ' à ' : '')));
       if (heureSure()) texte.appendChild(el2('b', '', heureEssai(dernier.a)));
     }
     carteEssai.innerHTML = '';
