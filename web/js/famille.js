@@ -7045,6 +7045,7 @@ const MOI_BROUILLON_KEY = 'papote-moi-brouillon';
 function garderBrouillonMoi() {
   try {
     sessionStorage.setItem(MOI_BROUILLON_KEY, JSON.stringify({
+      uid: authUser?.uid || '', // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
       prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
       jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
     }));
@@ -7053,7 +7054,7 @@ function garderBrouillonMoi() {
 function reprendreBrouillonMoi() {
   try {
     const b = JSON.parse(sessionStorage.getItem(MOI_BROUILLON_KEY) || 'null');
-    if (!b) return;
+    if (!b || !b.uid || b.uid !== authUser?.uid) return;
     if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
     if (b.sansTel) $('moi-sans-tel').checked = true;
     else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
