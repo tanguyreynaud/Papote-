@@ -7091,7 +7091,7 @@ function oublierCompte() {
   // Écrans du compte qui part vidés : rien de lui ne reste dans la page, même caché.
   for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
-  for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email',
+  for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'phone-push-text', 'phone-pause-text',
     'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
   document.querySelectorAll('.grand-name').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));

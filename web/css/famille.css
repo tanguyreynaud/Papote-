@@ -1095,7 +1095,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .guide > p { flex: 1; }
 .guide > :not(p) { flex-shrink: 0; }
 /* Deux boutons de même taille, toujours en bas et à la même place d'une étape à l'autre (V8 du 17/11). */
-.guide-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; flex: none; }
+.guide-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: auto; flex: none; }
 .guide-buttons button { min-height: 52px; padding: 0 12px; justify-content: center; text-align: center; font-size: 16px; font-weight: 700; }
 .guide-buttons .primary { grid-column: 2; }
 /* Dernière étape : « Passer » disparaît, le bouton prend toute la largeur (Tanguy, 27/11 : il restait seul à droite). */
@@ -1225,6 +1225,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .etape-texte { display: grid; gap: 2px; font-size: 15px; line-height: 1.35; color: var(--muted); }
 .etape-texte strong { color: var(--text); font-size: 16.5px; }
 .dialog-buttons.stack { display: flex; flex-direction: column; align-items: stretch; }
+/* Deux boutons qui ne tenaient pas à la même largeur côte à côte (ui.js, 3/12) : empilés, le principal en haut. */
+.dialog-buttons.stack.empiles { flex-direction: column-reverse; }
 .dialog-buttons.stack button { width: 100%; }
 
 .meteo-results { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -2191,7 +2193,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
 .dialog-photo .dialog-title { padding-right: 44px; }
-.dialog-photo .dialog-buttons.stack { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row; gap: 10px; }
+.dialog-photo .dialog-buttons.stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row; gap: 10px; }
 .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case {
   flex-direction: column; justify-content: center; align-items: center; gap: 10px; min-height: 116px; padding: 14px 8px;
   border: 1.5px solid var(--line); border-radius: 18px; background: var(--surface); text-align: center; font-size: 16px; font-weight: 700;
@@ -2575,3 +2577,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Même hauteur d'en-tête sur toutes les pages, avec ou sans flèche retour ni pastille : d'un onglet de la barre du bas
    à l'autre (Photos, Réglages), le titre reste à la même hauteur (il sautait de 4 px, l'en-tête de 8). */
 .page-head { min-height: calc(61px + env(safe-area-inset-top)); }
+
+/* Boutons côte à côte : la même largeur (Tanguy, 3/12 ; mesure « largeurs » de la revue mesurée). */
+.call.sonne .call-actions > button, .call.audio .call-actions > button { flex: 1 1 0; min-width: 0; justify-content: center; padding-left: 12px; padding-right: 12px; }

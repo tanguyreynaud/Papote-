@@ -365,7 +365,7 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne man
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true);
   assert.strictEqual(await julie.page.locator('#phone-pause-toggle').isChecked(), true);
   await g.doubleAppui(julie, '#phone-push');
-  await g.toast(julie, 'Les notifications sont activées');
+  await g.toast(julie, 'Pour couper les notifications');
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true, 'toujours allumé');
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await g.doubleAppui(julie, '#phone-pause-toggle');

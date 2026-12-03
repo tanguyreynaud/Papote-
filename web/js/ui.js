@@ -199,10 +199,17 @@ function dialog(message, buttons, extra = null) {
     back.append(box);
     document.body.append(back);
     ouvertes.push(close);
+    // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
+    // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
+    // principal en haut.
+    if (!extra?.stack && row.children.length > 1) {
+      const ls = [...row.children].map((b) => b.getBoundingClientRect().width);
+      if (Math.max(...ls) - Math.min(...ls) > 2) row.classList.add('stack', 'empiles');
+    }
     // Petit écran : la fenêtre, plus haute que l'écran, défile à l'intérieur. Sans preventScroll, le bouton qui prend
     // la main (en bas) faisait défiler jusqu'à lui : on arrivait sur la fin du texte, titre et premières étapes coupés
     // (tests du 21/11, « Que faire ? » : Marc, Nadia, Paul). La fenêtre s'ouvre toujours sur son titre.
-    (extra?.stack ? row.firstChild : row.lastChild).focus({ preventScroll: true });
+    (extra?.stack ? row.firstChild : row.lastChild).focus({ preventScroll: true }); // rangée ou empilés : le bouton principal est le dernier
     box.scrollTop = 0;
   });
 }
