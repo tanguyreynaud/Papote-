@@ -598,9 +598,11 @@ export async function answerIncoming(fid, callId, me, ui) {
   // (EndedError ; revue du 03/12 : on disait « Un autre proche a déjà répondu » dans les deux cas).
   const taken = (d) => {
     micro.then(arreter, () => {});
-    const fini = !!d && d.state === 'ended' && !d.answer;
+    // 'missed' : la tablette a cessé de sonner d'elle-même (personne n'a répondu à temps, ou abonnement en pause).
+    const fini = !!d && !d.answer && (d.state === 'ended' || d.state === 'missed');
     const e = new Error(fini ? 'Appel terminé avant la réponse' : 'Un autre proche a déjà répondu');
     e.name = fini ? 'EndedError' : 'TakenError';
+    e.raccroche = fini && d.state === 'ended';
     return e;
   };
   let first = (await getDoc(ref)).data();

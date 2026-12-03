@@ -3096,7 +3096,7 @@ async function answerFromTablet(microOuvert = null) {
     } else {
       if (!err || !['TakenError', 'EndedError'].includes(err.name)) reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
       finDAppel(err && err.name === 'TakenError' ? 'Un autre proche a déjà répondu.'
-        : err && err.name === 'EndedError' ? `${caller} a raccroché.`
+        : err && err.name === 'EndedError' ? (err.raccroche ? `${caller} a raccroché.` : `L'appel ${deOuD(caller)}${caller} ne sonne plus.`)
           : callErrorMessage(err));
       setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
     }
@@ -3118,7 +3118,7 @@ async function answerFromTablet(microOuvert = null) {
   if (currentCall || callStarting) { if (flux) fermerFlux(flux); return; }
   if (!appelsQuiSonnent.has(call.id)) {
     if (flux) fermerFlux(flux);
-    toast(`L'appel de ${caller} ne sonne plus.`, 4000);
+    toast(`L'appel ${deOuD(caller)}${caller} ne sonne plus.`, 4000);
     return;
   }
   if (flux) { incoming = call; await answerFromTablet(flux); return; }
