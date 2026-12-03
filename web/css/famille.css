@@ -895,22 +895,37 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .face-buttons .link { justify-content: flex-start; padding: 4px 0; font-size: 15px; }
 
 .nudge { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; font-weight: 400; }
-/* « Votre téléphone ne sonnera pas » : la plus importante des invitations, en indigo plein (jamais en rouge). */
-.nudge.prioritaire { background: #4f46e5; color: #fff; text-decoration: none; transition: opacity .15s; }
-.nudge.prioritaire .avatar-empty { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .5); color: #fff; }
+/* Choses à faire de l'accueil : toutes de la même couleur, blanc cassé (Tanguy, 03/12 : la carte indigo se confondait
+   avec « Envoyer une photo » juste dessous, elle aussi indigo). */
+.nudge.prioritaire { color: var(--text); text-decoration: none; transition: opacity .15s; }
 /* Appui pris en compte (réglage d'Android en train de s'ouvrir) : la carte pâlit, un 2e appui ne fait rien. */
 .nudge[aria-busy="true"] { opacity: .6; }
-/* Invitations de l'accueil (Tanguy 13/11) : une seule visible, à sa taille. Pendant un remplacement, la place est tenue
-   à une hauteur (famille.js, figerCase) qui glisse ensuite vers celle de la suivante ; ce qui dépasse en bas est rogné
-   (le petit compteur du haut et l'ombre restent visibles). */
-.badges { position: relative; display: grid; }
-.badges > [data-badge] { margin: 0 0 16px; }
-.badges.figee { clip-path: inset(-24px -24px 0 -24px); }
+/* Choses à faire de l'accueil (Tanguy, 03/12) : côte à côte, la liste défile à l'horizontale et s'arrête sur une carte.
+   Une seule carte : toute la largeur. Plusieurs : la suivante dépasse à droite, ce qui montre qu'il y en a d'autres.
+   La liste va jusqu'aux bords de l'écran (marges négatives) pour que l'ombre des cartes ne soit pas rognée.
+   Quand la liste change, sa place glisse vers la nouvelle hauteur (famille.js, figerCase). */
+.badges {
+  display: flex; align-items: stretch; gap: 10px;
+  margin: 0 -20px; padding: 0 20px;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-padding-inline: 20px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.badges::-webkit-scrollbar { display: none; }
+.badges > [data-badge] { flex: 0 0 100%; min-width: 0; margin: 0 0 16px; scroll-snap-align: start; }
+.badges.plusieurs > [data-badge] { flex-basis: 86%; }
+.badges.figee { overflow: hidden; }
+/* Toutes les cartes de la liste ont le même fond, le même bord et la même hauteur (celle de la plus haute) : le
+   prélèvement y est donc resserré, ses deux boutons côte à côte, de même taille. */
+.badges > .sepa-encart { display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; border: 0; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.badges > .sepa-encart h2 { margin: 0 0 4px; font-size: 16px; color: var(--text); }
+.badges > .sepa-encart p { margin: 0 0 10px; font-size: 14px; line-height: 1.35; }
+.badges > .sepa-encart .sepa-actions { flex-wrap: nowrap; }
+.badges > .sepa-encart .sepa-actions button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 8px; font-size: 14px; line-height: 1.2; white-space: normal; }
+.badges > .sepa-encart .sepa-actions .secondary { background: var(--bg); border-color: var(--line); color: var(--text); }
+.badges > .contact-encart { display: flex; flex-direction: column; justify-content: center; }
 /* Page ouverte par une carte : le 2e appui d'un double appui ne touche rien dessous (famille.js, face-nudge). */
 .sans-appui body { pointer-events: none; }
-/* « 1 / 3 » : petit compteur posé sur le bord haut de la carte visible, quand d'autres attendent. */
-.badges-compte { position: absolute; top: -10px; right: 16px; z-index: 1; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 700; line-height: 17px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.badges.prioritaire .badges-compte { background: #fdfaf5; color: #4f46e5; border-color: #4f46e5; }
 .nudge .avatar-empty { width: 48px; height: 48px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 /* « Envoyer une photo » : le geste principal de l'accueil, en indigo plein, plus grand que les autres cartes. */
 .photo-cta { padding: 20px 18px; gap: 16px; background: var(--accent); color: var(--accent-text); box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .12s; }

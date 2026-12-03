@@ -90,7 +90,7 @@ const BADGES = ['notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', '
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
-let badgeMontre = null; // la carte visible
+let badgeMontre = ''; // les cartes visibles (leurs noms, dans l'ordre)
 let badgeEnAttente = false; // une carte vient de partir : la suivante attend que le doigt soit levé
 let badgeTimer = null;
 let badgeGlisse = null;
@@ -103,13 +103,16 @@ function badgeDu(id, du) {
   majBadges();
 }
 
-function poserBadges(visible, dus) {
-  for (const id of BADGES) $(id).hidden = id !== visible;
-  const compte = $('badges-compte');
-  compte.hidden = !visible || dus.length < 2;
-  compte.textContent = `${dus.indexOf(visible) + 1} / ${dus.length}`;
-  $('badges').classList.toggle('prioritaire', visible === 'notifs-nudge');
+// Toutes les cartes dues sont posées côte à côte, dans l'ordre de BADGES : la liste défile à l'horizontale (Tanguy,
+// 03/12, à la place d'une seule carte et d'un compteur « 1 / 3 »). Une seule carte : elle prend toute la largeur.
+function poserBadges(dus) {
+  for (const id of BADGES) $(id).hidden = !dus.includes(id);
+  const slot = $('badges');
+  slot.classList.toggle('plusieurs', dus.length > 1);
+  if (dus.join(' ') !== badgesPoses) slot.scrollLeft = 0; // la plus importante d'abord
+  badgesPoses = dus.join(' ');
 }
+let badgesPoses = '';
 
 // Hauteur exacte : offsetHeight l'arrondit au pixel ; figer la place (ou le bouton « Un instant… ») à cet entier
 // faisait bouger les tuiles d'un demi-pixel sous le doigt.
@@ -146,43 +149,43 @@ function glisserCase(depart) {
 function majBadges() {
   const slot = $('badges');
   const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id));
-  const premier = dus[0] || null;
+  const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
     clearTimeout(badgeTimer);
     badgeTimer = null;
     badgeEnAttente = false;
     libererCase();
-    badgeMontre = premier;
-    poserBadges(premier, dus);
+    badgeMontre = cle;
+    poserBadges(dus);
     return;
   }
-  if (!badgeEnAttente && badgeMontre && premier !== badgeMontre) {
+  if (!badgeEnAttente && badgeMontre && cle !== badgeMontre) {
     const doigt = doigtSurBadges || performance.now() - dernierGeste < BADGE_PAUSE_MS;
     if (doigt) {
-      if (badgesDus.has(badgeMontre)) {
-        // Une plus importante arrive pendant qu'on touche celle-ci : rien ne change avant que le doigt soit levé.
-        poserBadges(badgeMontre, dus);
+      if (badgeMontre.split(' ').every((id) => badgesDus.has(id))) {
+        // Une carte de plus arrive pendant qu'on touche la liste : rien ne change avant que le doigt soit levé.
         if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
         return;
       }
-      // Faite ou « Plus tard » : elle s'en va tout de suite, sa place reste à sa hauteur le temps de lever le doigt.
+      // Une carte faite ou « Plus tard » : la liste s'efface tout de suite, sa place reste à sa hauteur le temps de
+      // lever le doigt (sinon la carte suivante glisserait sous le doigt et serait touchée par erreur).
       figerCase(hauteurExacte(slot));
-      badgeMontre = null;
+      badgeMontre = '';
       badgeEnAttente = true;
       badgeDepuis = performance.now();
     }
   }
   if (badgeEnAttente) {
-    poserBadges(null, dus);
+    poserBadges([]);
     if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
     return;
   }
   const depart = hauteurExacte(slot);
-  // Autre carte, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
-  const change = premier !== badgeMontre || slot.classList.contains('figee');
-  badgeMontre = premier;
-  poserBadges(premier, dus);
+  // Liste changée, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
+  const change = cle !== badgeMontre || slot.classList.contains('figee');
+  badgeMontre = cle;
+  poserBadges(dus);
   if (change) glisserCase(depart);
 }
 
