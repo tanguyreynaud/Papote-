@@ -2859,7 +2859,10 @@ function finVisio() {
   $('call-forfait').hidden = true;
 }
 
+let fermerAutorisationAppel = null; // fenêtre « Autoriser la caméra » ouverte pendant un appel (« Passer en vidéo »)
 function leaveCallScreen() {
+  fermerAutorisationAppel?.();
+  fermerAutorisationAppel = null;
   finNatif();
   noteAppel = '';
   finVisio();
@@ -3193,7 +3196,10 @@ $('call-video').addEventListener('click', async () => {
       $('call').classList.remove('force-landscape');
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video');
+      // Mamie raccroche pendant la fenêtre : elle se ferme avec l'écran d'appel (leaveCallScreen), au lieu de rester
+      // seule sur l'accueil à demander la caméra pour un appel fini (revue du 03/12).
+      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video', null, (fermer) => { fermerAutorisationAppel = fermer; });
+      fermerAutorisationAppel = null;
       if (!camera || !currentCall || !currentCall.enableVideo) {
         if (camera) fermerFlux(camera);
         $('call-video').disabled = !currentCall;

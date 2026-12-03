@@ -277,3 +277,27 @@ test('« Autoriser » touché juste avant que Mamie raccroche (fenêtre du tél�
   assert.strictEqual(await julie.page.locator('#call').isVisible(), false, 'écran d\'appel ouvert pour un appel fini');
   assert.strictEqual(await julie.page.locator('#incoming').isVisible(), false);
 });
+
+test('« Passer en vidéo », caméra pas encore autorisée, et Mamie raccroche pendant la fenêtre : elle se ferme avec l\'appel, la caméra n\'est jamais demandée pour rien', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await telephone(julie, { camera: 'non', micro: 'ok' });
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await tablette.prendreReponse(mamie, cid);
+  await julie.page.locator('#call-timer', { hasText: /0:0\d/ }).waitFor();
+  await julie.page.click('#call-video');
+  await fenetre(julie).waitFor();
+  assert.strictEqual(await titre(julie), 'Autoriser la caméra');
+  const demandes = await julie.page.evaluate(() => window.__demandes.length);
+
+  await tablette.raccrocher(mamie, cid);
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  await fenetre(julie).waitFor({ state: 'detached', timeout: 5_000 });
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'aucune fenêtre ne reste sur l\'accueil');
+  assert.strictEqual(await julie.page.evaluate(() => window.__demandes.length), demandes, 'caméra pas redemandée');
+});
