@@ -135,6 +135,22 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
       logger.warn('Lien de connexion : plafond du jour atteint, repli sur l\'e-mail de Firebase');
       return { ok: true, repli: true };
     }
+    // Appli installée sur l'écran d'accueil d'un iPhone (« code: true ») : un lien touché dans l'e-mail s'ouvre dans le
+    // navigateur, jamais dans l'appli installée, et les deux ne partagent pas la connexion (règle d'Apple). L'e-mail
+    // porte donc un code à 6 chiffres, à taper dans l'appli (Tanguy, 03/12 : « rien compris au truc de copier le lien »).
+    if (d.code === true && auth.createCustomToken) {
+      const code = nouveauCode();
+      await db.doc(`limites/code-connexion-${hacher(`code:${email}`)}`).set({
+        h: empreinte(email, code), essais: 0, expireLe: Timestamp.fromMillis(Date.now() + CODE_MS),
+      });
+      try {
+        await envoyerMail(email, mail.codeConnexion({ code }));
+      } catch (e) {
+        logger.error('Code de connexion : e-mail non parti', e);
+        throw new HttpsError('unavailable', 'L\'e-mail n\'a pas pu partir. Réessayez dans un instant.');
+      }
+      return { ok: true, code: true };
+    }
     let lien;
     try {
       lien = await auth.generateSignInWithEmailLink(email, reglagesLien(retourAvecAdresse(retour, email)));
@@ -152,6 +168,73 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
   };
 }
 
+// ---------- Code à 6 chiffres (appli installée sur iPhone) ----------
+// Le code vaut 15 minutes, une seule fois, 5 essais au plus ; au-delà il est détruit et il faut en redemander un (3 par
+// heure et par adresse, comme les liens) : au pire 15 essais par heure sur un million de codes. Seule son empreinte est
+// gardée. 20 vérifications par heure depuis une même adresse internet. Le bon code prouve que la personne lit cette boîte
+// e-mail, comme le lien : le compte de cette adresse est retrouvé (ou créé, adresse vérifiée) et l'appli reçoit un
+// jeton de connexion, comme l'écran d'appel de l'app Android (appels.js).
+const CODE_MS = 15 * 60 * 1000;
+const ESSAIS_CODE = 5;
+const VERIFS_PAR_IP = 20;
+const nouveauCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+const empreinte = (email, code) => crypto.createHash('sha256').update(`code-connexion:${email}:${code}`).digest('hex');
+const MESSAGE_CODE_FINI = 'Ce code ne marche plus. Touchez « Recevoir un nouveau code ».';
+const MESSAGE_CODE_FAUX = 'Ce n\'est pas le bon code. Vérifiez les 6 chiffres.';
+
+function creerParCode({ db, auth, logger }) {
+  return async (request) => {
+    const d = request.data || {};
+    const email = adresseValide(d.email);
+    const code = String(d.code == null ? '' : d.code).replace(/\D/g, '');
+    if (!email) throw new HttpsError('invalid-argument', 'Adresse e-mail invalide.');
+    if (code.length !== 6) throw new HttpsError('invalid-argument', MESSAGE_CODE_FAUX);
+    const maintenant = Date.now();
+    const refIp = db.doc(`limites/code-ip-${hacher(`code:${adresseAppelant(request.rawRequest) || '?'}`)}`);
+    const ref = db.doc(`limites/code-connexion-${hacher(`code:${email}`)}`);
+    const verdict = await db.runTransaction(async (tx) => {
+      const [ip, snap] = await tx.getAll(refIp, ref);
+      const suite = compterEnvoi(ip.exists ? ip.get('essais') : null, VERIFS_PAR_IP, maintenant);
+      if (!suite) return 'trop';
+      tx.set(refIp, { essais: suite, expireLe: Timestamp.fromMillis(maintenant + HEURE_MS) });
+      if (!snap.exists) return 'fini';
+      const expire = snap.get('expireLe');
+      if (!expire || expire.toMillis() <= maintenant || (snap.get('essais') || 0) >= ESSAIS_CODE) { tx.delete(ref); return 'fini'; }
+      const attendu = Buffer.from(String(snap.get('h') || ''), 'hex');
+      const recu = Buffer.from(empreinte(email, code), 'hex');
+      if (attendu.length !== recu.length || !crypto.timingSafeEqual(attendu, recu)) {
+        // Dernier essai raté : le code est détruit.
+        if ((snap.get('essais') || 0) + 1 >= ESSAIS_CODE) { tx.delete(ref); return 'fini'; }
+        tx.update(ref, { essais: (snap.get('essais') || 0) + 1 });
+        return 'faux';
+      }
+      tx.delete(ref); // une seule fois
+      return 'bon';
+    });
+    if (verdict === 'trop') {
+      logger.warn('Code de connexion : trop de vérifications depuis une même adresse internet');
+      throw new HttpsError('resource-exhausted', 'Trop d\'essais en peu de temps. Attendez une heure, puis réessayez.');
+    }
+    if (verdict === 'fini') throw new HttpsError('not-found', MESSAGE_CODE_FINI);
+    if (verdict === 'faux') throw new HttpsError('permission-denied', MESSAGE_CODE_FAUX);
+    try {
+      let compte;
+      try {
+        compte = await auth.getUserByEmail(email);
+        if (!compte.emailVerified) await auth.updateUser(compte.uid, { emailVerified: true });
+      } catch (e) {
+        if (e.code !== 'auth/user-not-found') throw e;
+        compte = await auth.createUser({ email, emailVerified: true });
+      }
+      return { jeton: await auth.createCustomToken(compte.uid) };
+    } catch (e) {
+      logger.error('Code de connexion : jeton impossible', e);
+      throw new HttpsError('unavailable', 'La connexion n\'a pas pu se faire. Réessayez dans un instant.');
+    }
+  };
+}
+
 module.exports = {
+  creerParCode, nouveauCode, empreinte, CODE_MS, ESSAIS_CODE, VERIFS_PAR_IP, MESSAGE_CODE_FINI, MESSAGE_CODE_FAUX,
   creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
 };

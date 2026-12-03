@@ -483,6 +483,22 @@ function lienConnexion({ lien }) {
   });
 }
 
+// Code de connexion à 6 chiffres (connexion.js) : appli installée sur l'écran d'accueil d'un iPhone, où un lien ne peut
+// pas ouvrir l'appli. Le code est dans l'objet : il se lit dans la notification de l'e-mail, sans même l'ouvrir.
+function codeConnexion({ code }) {
+  const lisible = `${code.slice(0, 3)} ${code.slice(3)}`;
+  // Le code est dans l'objet (notification), pas répété dans le titre de l'e-mail : une seule fois, en grand.
+  const m = message('Votre code Papote', [
+    'Bonjour,',
+    'Tapez ce code dans l\'appli Papote :',
+    { html: `<p style="margin:0 0 20px;font-family:${POLICE_TITRE};font-size:36px;line-height:1.2;font-weight:bold;letter-spacing:4px;color:${C.texte}">${lisible.replace(' ', '&nbsp;')}</p>` },
+    { petit: 'Ce code marche une seule fois, pendant 15 minutes.' },
+    { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
+  ], null, { apercu: 'Tapez ce code dans l\'appli Papote.' });
+  m.subject = `${lisible} : votre code Papote`;
+  return m;
+}
+
 // Demande pour rejoindre la famille, envoyée aux responsables (nouveauMembre).
 function demandeRejoindre({ prenom, email, famille }) {
   return message(`${prenom || 'Quelqu\'un'} veut rejoindre la famille`, [
@@ -1257,7 +1273,7 @@ module.exports = {
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
   // famille
-  invitation, lienConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
+  invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
