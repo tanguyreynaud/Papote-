@@ -94,6 +94,16 @@ export function appareil() {
   return { ios, android, installee, nav };
 }
 
+/**
+ * « Appareil photo » du téléphone (et non la caméra d'un appel) : sur iPhone, Chrome, Firefox et Edge l'ouvrent sur un
+ * écran noir quand l'iPhone ne leur autorise pas l'appareil photo, sans rien dire à la page (vrai iPhone, 03/12).
+ * Safari et l'appli de l'écran d'accueil ne sont pas concernés.
+ */
+export const appareilPhotoNoirPossible = (a = appareil()) => a.ios && a.nav !== 'Safari' && !a.installee;
+
+/** Ce que le navigateur sait de la caméra sans rien demander : 'granted', 'denied', 'prompt' ou null. */
+export const etatCamera = () => lire('camera');
+
 const NOMS = { camera: 'la caméra', micro: 'le micro' };
 // Le mot du téléphone pour chaque appareil, dans ses réglages.
 const reglage = (noms, ios) => noms.map((n) => (n === 'micro' ? 'Micro' : ios ? 'Appareil photo' : 'Caméra')).join(' et ');

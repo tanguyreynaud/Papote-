@@ -157,3 +157,32 @@ test('iPhone qui recharge l\'appli au retour de l\'appareil photo (feuille d\'en
   assert.strictEqual(await g.vue(julie), 'view-home');
   assert.strictEqual(incidents().length, 1, 'aucun autre relevé');
 });
+
+// Vrai iPhone (Chrome), 03/12 : « Envoyer une photo » puis « Appareil photo » ouvrait l'appareil photo sur un écran noir.
+// L'iPhone ne prête pas la caméra à deux endroits à la fois : hors appel, ce que la page tient encore ouvert est fermé
+// avant d'ouvrir l'appareil photo du téléphone, et c'est relevé.
+test('caméra restée ouverte dans la page : fermée avant d\'ouvrir l\'appareil photo du téléphone, et relevée ; la galerie n\'y touche pas', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await julie.context.grantPermissions(['camera', 'microphone']).catch(() => {});
+  const ouvrir = () => p.evaluate(async () => { window.__flux = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); return window.__flux.getTracks().length; });
+  const etats = () => p.evaluate(() => window.__flux.getTracks().map((t) => t.readyState));
+  const releve = () => banc.appels.filter((a) => a.nom === 'incidentAppel' && a.data.raison === 'appli-camera-restee-ouverte');
+  assert.strictEqual(await ouvrir(), 2);
+  await p.click('#photo-nudge');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  // La galerie ne se sert pas de la caméra : rien n'est fermé.
+  let choix = p.waitForEvent('filechooser');
+  await p.click('#pick-gallery');
+  await choix;
+  assert.deepStrictEqual(await etats(), ['live', 'live']);
+  // L'appareil photo : tout est fermé d'abord.
+  choix = p.waitForEvent('filechooser');
+  await p.click('#pick-camera');
+  await choix;
+  assert.deepStrictEqual(await etats(), ['ended', 'ended']);
+  await attendre(() => releve().length === 1, 'la caméra restée ouverte n\'est pas partie au relevé');
+  assert.match(releve()[0].data.detail, /2 piste\(s\) caméra ou micro encore ouverte\(s\)/);
+  banc.tolerer(julie, /./);
+});
