@@ -86,9 +86,7 @@ function filmer([aireMin]) {
     const h = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1));
     return Boolean(h) && (h === el || el.contains(h) || h.contains(el));
   };
-  // Un moyen de sortir (Fermer, Annuler, Retour, Raccrocher) reste permis pendant un chargement : il sert à annuler.
-  const sortie = (b) => /^(Fermer|Annuler|Retour|Raccrocher|Non\b)/i.test((b.getAttribute('aria-label') || b.innerText || '').trim());
-  const boutons = () => new Set([...document.querySelectorAll(BOUTON)].filter((b) => vu(b) && dessus(b) && !sortie(b)));
+  const boutons = () => new Set([...document.querySelectorAll(BOUTON)].filter((b) => vu(b) && dessus(b)));
   // Liste redessinée à l'identique (mêmes lignes, même texte, même place) : rien ne change à l'œil.
   const texte = (el) => (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   const pareil = (el, carte) => {
