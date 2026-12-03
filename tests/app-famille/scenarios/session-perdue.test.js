@@ -235,6 +235,8 @@ test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvr
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const guidePasVu = () => julie.page.evaluate(() => localStorage.removeItem('papote.guideVu'));
+  // L'essai quitte la feuille d'envoi en ouvrant une autre adresse : le témoin « photo » le note, c'est voulu ici.
+  banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);
   // Notification « Une photo pour Mamie ? » : l'envoi d'une photo, seul.
   await guidePasVu();
   await g.ouvrir(julie, `?famille=${fid}&envoyer=photo`);

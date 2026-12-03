@@ -80,7 +80,7 @@ export async function choisirBase() {
     console.warn("config/base illisible, base d'origine gardée", err);
   }
 }
-/** Déconnexion : la copie locale de la base (IndexedDB) du compte qui part est effacée, puis la base rouverte. */
+/** Déconnexion ou retrait de la famille : la copie locale de la base (IndexedDB) est effacée, puis la base rouverte. */
 export async function viderCacheLocal() {
   let arretee = false;
   try {
@@ -91,6 +91,9 @@ export async function viderCacheLocal() {
     console.warn('Copie locale de la base non effacée', err);
   }
   if (arretee) db = ouvrirBase(base.database);
+  // Les photos et les sons gardés en taille réelle sur le téléphone partent avec (03/12 : ils restaient après une
+  // déconnexion ou un retrait de la famille).
+  try { await caches.delete(MEDIA_CACHE); } catch (e) { /* cache indisponible */ }
 }
 // Pour les appels vidéo (appel.js).
 export {

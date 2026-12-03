@@ -135,6 +135,13 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await g.attendreVue(paul, 'view-join');
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.fid')), null);
   await g.attendreBase(async () => !((await g.lire(`families/${fid}`)).admins || []).includes(uidPaul), 'rôle de Paul retiré');
+  // Plus rien de la famille sur son téléphone : ni dans la page (même caché), ni dans les photos gardées (03/12).
+  assert.strictEqual(await paul.page.evaluate(() => document.querySelectorAll('#members li, #photos > *, #messages > *').length), 0, 'écrans de la famille vidés');
+  assert.strictEqual(await paul.page.evaluate(() => caches.has('papote-media-v1')), false, 'photos gardées effacées');
+  // Il peut redemander à rejoindre avec le code : la demande attend de nouveau un responsable.
+  await paul.page.fill('#join-code', (await g.lire(`families/${fid}`)).code);
+  await paul.page.click('#form-join button[type=submit]');
+  await g.attendreVue(paul, 'view-pending');
 });
 
 // Tanguy, 20/11 : une invitation par e-mail vaut 30 jours. Passé ce délai, le responsable la voit « expirée »

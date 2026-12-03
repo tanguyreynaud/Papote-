@@ -6639,6 +6639,10 @@ async function quitterFamilleRetire(fid) {
   const nom = session.family?.name || '';
   stopSession();
   if (savedFamilyId() === fid) saveFamilyId(null);
+  // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
+  // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
+  viderEcransFamille();
+  await viderCacheLocal();
   await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Un responsable vous a retiré.`);
   quitteEnCours = false;
   enterApp();
@@ -7084,6 +7088,11 @@ function identiteDuCompte(uid) {
 }
 // Déconnexion : tout ce qui est propre au compte est effacé de ce téléphone (audit 17/11). Ce qui est propre au téléphone
 // (thème, guide vu, cartes fermées par famille, jeton de l'app Android) reste.
+// Écrans de la famille vidés : rien d'elle ne reste dans la page, même caché (déconnexion, retrait de la famille).
+function viderEcransFamille() {
+  for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
+  document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
+}
 function oublierCompte() {
   for (const cle of [PRENOM_KEY, GENRE_KEY, VISAGE_KEY, ANNIV_KEY, TEL_KEY, MOI_A_ECRIRE_KEY, MOI_DE_KEY,
     'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`]) {
@@ -7091,8 +7100,7 @@ function oublierCompte() {
   }
   saveFamilyId(null);
   document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, ''));
-  // Écrans du compte qui part vidés : rien de lui ne reste dans la page, même caché.
-  for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
+  viderEcransFamille();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
   for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'join-account',
     'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
