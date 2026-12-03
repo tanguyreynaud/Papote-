@@ -81,7 +81,14 @@ function filmer([aireMin]) {
     const h = document.elementFromPoint(x, y);
     return Boolean(h) && (h === el || el.contains(h));
   };
-  const boutons = () => new Set([...document.querySelectorAll(BOUTON)].filter((b) => vu(b) && dessus(b)));
+  const auDessus = (el) => {
+    const r = el.getBoundingClientRect();
+    const h = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1));
+    return Boolean(h) && (h === el || el.contains(h) || h.contains(el));
+  };
+  // Un moyen de sortir (Fermer, Annuler, Retour, Raccrocher) reste permis pendant un chargement : il sert à annuler.
+  const sortie = (b) => /^(Fermer|Annuler|Retour|Raccrocher|Non\b)/i.test((b.getAttribute('aria-label') || b.innerText || '').trim());
+  const boutons = () => new Set([...document.querySelectorAll(BOUTON)].filter((b) => vu(b) && dessus(b) && !sortie(b)));
   // Liste redessinée à l'identique (mêmes lignes, même texte, même place) : rien ne change à l'œil.
   const texte = (el) => (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   const pareil = (el, carte) => {
@@ -101,7 +108,8 @@ function filmer([aireMin]) {
   let rendusAvant = rendus();
   let avant = blocs(rendusAvant);
   noter(avant);
-  const boutonsAvant = boutons();
+  // Déjà là avant le toucher, même caché sous une fenêtre : un bouton découvert quand la fenêtre s'en va n'est pas nouveau.
+  const boutonsAvant = new Set([...document.querySelectorAll(BOUTON)].filter(vu));
   const tour = () => {
     if (F.fini || !document.body) return;
     const t = Math.round(performance.now() - F.t0);
@@ -123,7 +131,8 @@ function filmer([aireMin]) {
     noter(maintenant);
     avant = maintenant;
     // Roue d'une fenêtre en train de se fermer : le chargement est fini, la fenêtre part en fondu.
-    const charge = [...document.querySelectorAll(CHARGE)].filter((c) => vu(c) && !c.closest('.closing, .ferme, .sort, .voile-sortie'));
+    // Roue cachée sous une fenêtre posée dessus : c'est l'écran du dessous qui attend, pas ce qu'on regarde.
+    const charge = [...document.querySelectorAll(CHARGE)].filter((c) => vu(c) && auDessus(c) && !c.closest('.closing, .ferme, .sort, .voile-sortie'));
     if (charge.length) {
       for (const b of boutons()) {
         if (boutonsAvant.has(b) || charge.some((c) => c.contains(b) || b.contains(c))) continue;
