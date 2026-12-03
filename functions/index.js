@@ -47,7 +47,7 @@
 
 const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https');
 // Déclencheurs coupés pendant une restauration (base.js, sansRestauration).
-const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('./base').declencheurs;
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentDeletedWithAuthContext } = require('./base').declencheurs;
 const { setGlobalOptions, logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
@@ -2648,6 +2648,21 @@ exports.membreAccepte = onDocumentUpdated(
       await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: fam.get('name'), lien: APPLI_FAMILLE }));
     } catch (e) {
       logger.error(`Demande ${event.params.fid}/${event.params.uid} : e-mail « acceptée » non parti`, e.message);
+    }
+  });
+
+// Proche retiré de la famille par un responsable : un e-mail neutre (retrait-proche.js). Rien quand il part de lui-même.
+exports.procheRetire = onDocumentDeletedWithAuthContext(
+  { document: 'families/{fid}/members/{uid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE] },
+  async (event) => {
+    const fiche = event.data && event.data.exists ? event.data.data() : null;
+    try {
+      await require('./retrait-proche').surSuppression({
+        db, fid: event.params.fid, uid: event.params.uid, fiche, auteur: event.authId, typeAuteur: event.authType,
+        envoyer: envoyerMail, mail, logger,
+      });
+    } catch (e) {
+      logger.error(`Famille ${event.params.fid} : e-mail « retiré de la famille » non parti pour ${event.params.uid}`, e.message);
     }
   });
 
