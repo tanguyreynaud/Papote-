@@ -2752,8 +2752,8 @@ new MutationObserver(garderEcranAllume).observe($('call'), { attributes: true, a
 document.addEventListener('visibilitychange', garderEcranAllume);
 
 // Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
-// au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même, rien ne bouge : pas de fondu
-// entre les deux (on verrait l'accueil au travers). L'état de l'app ne change pas : on regarde seulement `hidden`.
+// au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même : le fond glisse
+// d'une couleur à l'autre et le contenu arrive en fondu (on ne voit jamais l'accueil au travers). L'état de l'app ne change pas : on regarde seulement `hidden`.
 {
   const ecrans = [$('call'), $('incoming')];
   let visible = ecrans.some((e) => !e.hidden);
@@ -2766,16 +2766,15 @@ document.addEventListener('visibilitychange', garderEcranAllume);
       // Le fondu ne rejoue pas quand l'écran change seulement d'état (ça sonne → en ligne).
       if (!visible) fondu(montre);
       else if (precedent && montre !== precedent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        // « X vous appelle » → l'appel (03/12, balayage fluide.js : l'écran d'appel arrivait d'un coup) : le nouvel
-        // écran arrive en fondu par-dessus un fond de la couleur de l'ancien, posé dessous, pour ne jamais voir
-        // l'accueil au travers.
-        const fond = document.createElement('div');
-        fond.className = 'fond-sous-appel';
-        fond.setAttribute('aria-hidden', 'true');
-        fond.style.background = couleur;
-        document.body.append(fond);
-        setTimeout(() => fond.remove(), 300);
-        fondu(montre);
+        // « X vous appelle » → l'appel (03/12, balayage fluide.js : l'écran d'appel arrivait d'un coup) : le fond du
+        // nouvel écran part de la couleur de l'ancien et son contenu arrive en fondu ; on ne voit jamais l'accueil.
+        montre.style.setProperty('--fond-avant', couleur);
+        montre.classList.remove('entre-depuis');
+        void montre.offsetWidth;
+        montre.classList.add('entre-depuis');
+        // Retirée après le fondu : elle remplace les animations des enfants (pouls du visage…) pendant qu'elle est là.
+        clearTimeout(montre.finDepuis);
+        montre.finDepuis = setTimeout(() => montre.classList.remove('entre-depuis'), 300);
       }
       couleur = getComputedStyle(montre).backgroundColor;
     } else if (visible) voileSortie(couleur);
