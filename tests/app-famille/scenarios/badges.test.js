@@ -353,7 +353,13 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-
   await julie.page.locator('#phone-push-text').evaluate((el) => el.scrollIntoView({ block: 'center' })); // au milieu : jamais sous la barre du bas
   const ligne = await julie.page.locator('#phone-push-text').boundingBox();
   await julie.page.touchscreen.tap(ligne.x + 20, ligne.y + ligne.height / 2);
-  await g.toast(julie, await julie.page.locator('#phone-push-text').innerText());
+  // Notifications non autorisées (le banc les refuse) : le toucher ouvre la marche à suivre de ce navigateur
+  // (Fable, 03/12 : avant, un simple toast « dans les réglages du téléphone »).
+  const etapes = await g.texteFenetre(julie);
+  assert.match(etapes, /Notifications non autorisées/);
+  assert.match(etapes, /Revenez dans Papote/);
+  assert.doesNotMatch(etapes, /refus/i);
+  await g.repondre(julie, 'Compris');
   assert.strictEqual(await julie.page.locator('#phone-pause').isVisible(), false, 'pas d\'arrière-plan hors de l\'app Android');
 
   // App Android, notifications permises et pas de pause : les deux allumés ; les toucher le dit, sans rien éteindre.
