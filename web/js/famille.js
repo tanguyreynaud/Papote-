@@ -7473,8 +7473,10 @@ const ADRESSE_INCOMPLETE = "Cette adresse e-mail semble incomplète : il manque 
 // réseau et serveur indisponibles : le bouton « Recevoir le lien » se réactive pour réessayer.
 function erreurLien(err) {
   const code = String(err?.code || '').replace(/^functions\//, '');
-  if (code === 'resource-exhausted') {
-    return err.message && /heure/.test(err.message) ? err.message : 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez.';
+  // Trop de demandes, d'où que vienne le refus (notre serveur, Google) : toujours une phrase Papote, jamais le message
+  // technique (vrai iPhone, 03/12 : un « [429] » s'affichait). Celle du serveur seulement si c'est bien la nôtre.
+  if (code === 'resource-exhausted' || /too-many-requests|throttled|quota/i.test(code) || /\b429\b/.test(String(err?.message || ''))) {
+    return /^Trop de demandes de lien[^[\]{}<>]*$/.test(err?.message || '') ? err.message : 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez.';
   }
   if (code === 'invalid-argument') return "L'e-mail n'a pas pu être envoyé. Vérifiez l'adresse.";
   return "L'e-mail n'est pas parti. Vérifiez la connexion internet, puis touchez à nouveau « Recevoir le lien ».";
@@ -7521,7 +7523,7 @@ $('form-paste-link').addEventListener('submit', async (e) => {
     await enterApp();
   } catch (err) {
     console.error(err);
-    showLoginError('Ce lien ne fonctionne plus. Demandez-en un nouveau.');
+    showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
   }
 });
 
@@ -7542,8 +7544,19 @@ $('form-link-email').addEventListener('submit', async (e) => {
     await enterApp();
   } catch (err) {
     console.error(err);
-    $('link-error').textContent = 'Ce lien ne fonctionne plus. Demandez-en un nouveau.';
-    $('link-error').hidden = false;
+    // Une autre adresse que celle qui a reçu le lien : le lien marche toujours, on reste ici pour corriger.
+    if (/invalid-email/.test(String(err?.code || ''))) {
+      $('link-error').textContent = "Ce n'est pas l'adresse qui a reçu le lien. Vérifiez-la, puis réessayez.";
+      $('link-error').hidden = false;
+      return;
+    }
+    // Lien déjà utilisé ou trop vieux : retour à la connexion, l'adresse déjà remplie, « Recevoir le lien » sous la
+    // phrase (vrai iPhone, 03/12 : « Demandez-en un nouveau » sans aucun bouton pour le faire).
+    const adresse = $('link-email').value.trim();
+    history.replaceState(null, '', location.pathname);
+    showLogin(false);
+    if (adresse) $('login-email').value = adresse;
+    showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
   }
 });
 
@@ -7932,7 +7945,7 @@ async function start() {
       console.error(err);
       history.replaceState(null, '', location.pathname);
       showLogin(false);
-      showLoginError('Ce lien de connexion ne fonctionne plus. Demandez-en un nouveau.');
+      showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
       return;
     }
   } else if (params.toString()) {

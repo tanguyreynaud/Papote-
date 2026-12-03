@@ -134,7 +134,7 @@ test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouv
   await safari.page.fill('#link-email', 'nina.autre@exemple.fr');
   await safari.page.click('#form-link-email button[type=submit]');
   await safari.page.locator('#link-error').waitFor({ state: 'visible' });
-  assert.match(await safari.page.locator('#link-error').innerText(), /Ce lien ne fonctionne plus\. Demandez-en un nouveau\./);
+  assert.match(await safari.page.locator('#link-error').innerText(), /Ce n'est pas l'adresse qui a reçu le lien\. Vérifiez-la, puis réessayez\./);
   banc.tolerer(safari, /FirebaseError|auth\/invalid-email|status of 400|INVALID_EMAIL/i);
   // La bonne adresse : connecté dans ce navigateur-ci.
   await safari.page.fill('#link-email', 'nina@exemple.fr');
@@ -171,4 +171,44 @@ test('appli installée sur iPhone : le lien se colle ; un mauvais collage est re
   await lea.page.fill('#paste-link', lien);
   await lea.page.click('#form-paste-link button[type=submit]');
   await g.attendreVue(lea, 'view-moi');
+});
+
+// Vrai iPhone, 03/12 : un lien déjà utilisé, ouvert sur un autre téléphone, disait « Demandez-en un nouveau » sans
+// aucun bouton pour le faire.
+test('lien déjà utilisé, ouvert sur un autre téléphone : retour à la connexion, adresse remplie, « Recevoir le lien » sous la phrase', async () => {
+  const un = await banc.telephone('Nina (téléphone 1)');
+  const lien = await lienDemande(un, 'nina@exemple.fr');
+  await un.page.goto(lien);
+  await g.attendreVue(un, 'view-moi');
+  const deux = await banc.telephone('Nina (téléphone 2)');
+  await deux.page.goto(lien);
+  await g.attendreVue(deux, 'view-link-email');
+  await deux.page.fill('#link-email', 'nina@exemple.fr');
+  await deux.page.click('#form-link-email button[type=submit]');
+  await g.attendreVue(deux, 'view-login');
+  banc.tolerer(deux, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
+  assert.strictEqual(await deux.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+  assert.strictEqual(await deux.page.inputValue('#login-email'), 'nina@exemple.fr');
+  assert.strictEqual(new URL(deux.page.url()).search, '', 'le lien mort est retiré de l\'adresse');
+  // Un toucher : le nouveau lien part.
+  const avant = (await g.codesEmail('nina@exemple.fr')).length;
+  await deux.page.click('#btn-email');
+  await deux.page.locator('#email-sent').waitFor({ state: 'visible' });
+  await attendre(async () => (await g.codesEmail('nina@exemple.fr')).length > avant);
+});
+
+// Vrai iPhone, 03/12 : un refus « trop de demandes » venu d'ailleurs que notre serveur affichait un « [429] ».
+test('trop de demandes de lien, refus technique (429) : une phrase Papote, jamais le code', async () => {
+  const paul = await banc.telephone('Paul');
+  await g.ouvrir(paul);
+  await g.attendreVue(paul, 'view-login');
+  await paul.context.route(/lienConnexion/, (route) => route.fulfill({
+    status: 429, contentType: 'application/json',
+    body: JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED', message: 'Rate exceeded. [429] Too Many Requests, réessayez dans une heure' } }),
+  }));
+  await paul.page.fill('#login-email', 'paul@exemple.fr');
+  await paul.page.click('#btn-email');
+  await paul.page.locator('#login-error').waitFor({ state: 'visible' });
+  assert.strictEqual(await paul.page.locator('#login-error').innerText(), 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez.');
+  banc.tolerer(paul, /FirebaseError|resource-exhausted|429|Rate exceeded/i);
 });
