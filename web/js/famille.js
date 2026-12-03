@@ -3347,6 +3347,9 @@ let appelConfirme = false; // « Rappeler » a déjà demandé confirmation
 
 $('tile-call').addEventListener('click', async () => {
   if (currentCall || callStarting) return;
+  // Pas encore dans une famille (« Vos informations » encore affiché, vrai iPhone 03/12) : sans ce garde-fou, la
+  // confirmation plantait et le bouton restait mort jusqu'au rechargement.
+  if (!session) return;
   if (paused()) return;
   callStarting = true;
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
