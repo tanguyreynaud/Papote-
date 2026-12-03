@@ -1061,3 +1061,12 @@ button.action-directe.discret:hover { color: var(--text); }
 /* Jamais de bouton pendant un chargement (Tanguy, 1/12) : la période et la barre des contacts attendent les données. */
 body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .barre-liste:has(+ #kpi-clients .attente) { visibility: hidden; }
+
+/* Rien de brusque, 2e passe (03/12, balayage fluide.js) : ce qui est montré en retirant « hidden » (vue d'une liste
+   de commandes, écran de connexion, liste des familles, bloc de commentaire) et l'agrandissement d'un écran arrivent
+   en fondu ; les blocs redessinés après un geste reçoivent .arrive-tout (fin de gestion.js). */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-body [data-vue]:not([hidden]), .admin-body #signin:not([hidden]), .admin-body #familles-liste:not([hidden]),
+  .admin-body .v-com-bloc:not([hidden]), .admin-body .v-zoom { animation: admin-fondu .2s ease-out; }
+  .admin-body tbody.arrive-tout { animation: admin-fondu .25s ease-out; }
+}

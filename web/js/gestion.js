@@ -5807,3 +5807,47 @@ function afficherReponseAide(zone, r) {
     }
   });
 }
+
+// Rien de brusque, 2e passe (03/12, balayage outils/galerie/fluide.js) : après un geste (filtre, onglet, bouton
+// d'action), un bloc dont le contenu change (tableau filtré, fiche redessinée, étape suivante, liste) arrive en fondu
+// au lieu de sauter. Seulement dans la seconde et demie qui suit un toucher ou une touche : une mise à jour qui arrive
+// toute seule (données du serveur, heure qui avance) ne fait jamais clignoter la page. L'état ne change pas : seul le
+// dessin est adouci, rien n'attend la fin du fondu. Un bloc redessiné pendant son fondu le reprend là où il en était.
+{
+  const ZONE = 'table, #a-faire, #orders, #shipped, [id$="-corps"], #dt-releves, #dt-infos, #familles-liste, #stats-tunnel, #kpi-mois, #alertes-accueil, .v-grille, #v-parcours, #v-ecrans, .pc-contenu, .pc-cases, #f-installer';
+  const DUREE = 250;
+  let geste = -1e9;
+  const noter = () => { geste = performance.now(); };
+  addEventListener('pointerdown', noter, true);
+  addEventListener('keydown', noter, true);
+  const textes = new WeakMap();
+  const debuts = new WeakMap();
+  const cible = (z) => (z.tagName === 'TABLE' ? z.tBodies[0] : z);
+  const doux = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  new MutationObserver((recs) => {
+    const maintenant = performance.now();
+    const zones = new Set();
+    for (const r of recs) {
+      const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      const z = t && (t.matches(ZONE) ? t : t.closest(ZONE));
+      if (z) zones.add(z);
+      for (const n of r.addedNodes) if (n.nodeType === 1) for (const x of [n, ...n.querySelectorAll(ZONE)]) if (x.matches(ZONE)) zones.add(x);
+    }
+    for (const z of zones) {
+      const texte = z.textContent.replace(/\s+/g, ' ').trim();
+      const avant = textes.get(z);
+      textes.set(z, texte);
+      const el = cible(z);
+      if (!el || !doux()) continue;
+      const debut = debuts.get(el);
+      // Redessiné pendant son fondu (2e lecture des données) : le fondu continue.
+      if (debut != null && maintenant - debut < DUREE) { el.classList.add('arrive-tout'); el.style.animationDelay = `-${Math.round(maintenant - debut)}ms`; continue; }
+      if (texte === avant || maintenant - geste > 1500 || z.closest('[hidden]') || z.querySelector('.fantome, .fantome-ligne')) continue;
+      debuts.set(el, maintenant);
+      el.classList.remove('arrive-tout');
+      void el.offsetWidth;
+      el.style.animationDelay = '';
+      el.classList.add('arrive-tout');
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
