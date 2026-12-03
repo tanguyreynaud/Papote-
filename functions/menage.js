@@ -36,7 +36,7 @@ const LOT = 300;
 // (≈ 3000 appels par jour), le stock de chaque jour part le jour même.
 const LOTS_MAX = 30;
 const DUREE_MAX_MS = 8 * 60e3;
-// Comptes : au plus COMPTES_MAX vérifiés par jour (2 à 3 lectures chacun).
+// Comptes : au plus COMPTES_MAX vérifiés par jour (3 à 4 lectures chacun).
 const COMPTES_MAX = 500;
 
 const APPELS_FINIS = ['ended', 'missed', 'declined'];
@@ -140,13 +140,16 @@ function commandeEnCours(c) {
 }
 
 // Le compte doit-il rester ? Membre d'une famille (même en attente), responsable d'une famille, ou e-mail d'une
-// commande encore en cours. 2 lectures (3 avec un e-mail), une par requête vide.
+// commande encore en cours. 3 lectures (4 avec un e-mail), une par requête vide.
 async function compteAGarder(db, u) {
-  const [membre, responsable] = await Promise.all([
+  // installateur : celui qui a installé une famille reste, même si sa fiche de membre est d'avant le champ « uid »
+  // (la première requête ne la trouverait pas ; un compte effacé à tort perdrait sa famille en se reconnectant).
+  const [membre, responsable, installateur] = await Promise.all([
     db.collectionGroup('members').where('uid', '==', u.uid).limit(1).select().get(),
     db.collection('families').where('admins', 'array-contains', u.uid).limit(1).select().get(),
+    db.collection('families').where('createdBy', '==', u.uid).limit(1).select().get(),
   ]);
-  if (!membre.empty || !responsable.empty) return true;
+  if (!membre.empty || !responsable.empty || !installateur.empty) return true;
   const email = String(u.email || '').toLowerCase();
   if (!email) return false;
   const commandes = await db.collection('commandes').where('email', '==', email).get();

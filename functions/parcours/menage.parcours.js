@@ -187,6 +187,10 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   await auth.setCustomUserClaims('tanguy-vrai', { admin: true });
   const acheteur = await s.compte('Zoé', 'zoe@exemple.fr'); // commande payée, tablette pas encore installée
   await s.db.doc('commandes/sub_zoe').set({ email: 'zoe@exemple.fr', expedition: 'envoyee', statutStripe: 'trialing', fid: null });
+  // Famille d'avant le champ « uid » sur les fiches : celui qui l'a installée ne doit pas perdre son compte.
+  const ancienne = await s.compte('Rose', 'rose@exemple.fr');
+  await s.db.doc('families/famille-ancienne').set({ name: 'Mamie Rose', createdBy: ancienne.uid });
+  await s.db.doc(`families/famille-ancienne/members/${ancienne.uid}`).set({ name: 'Rose', role: 'famille', joinedAt: new Date() });
   const ancienClient = await s.compte('Yves', 'yves@exemple.fr'); // commande annulée
   await s.db.doc('commandes/sub_yves').set({ email: 'yves@exemple.fr', expedition: 'annulee', statutStripe: 'canceled', fid: null });
   await s.calme();
@@ -202,7 +206,7 @@ test('comptes sans famille depuis plus de 3 mois effacés ; membre, responsable,
   await s.calme();
   const apres = await tous();
   for (const u of [parti.uid, 'anonyme-vieux', ancienClient.uid]) assert.ok(!apres.includes(u), `${u} effacé`);
-  for (const u of [julie.uid, paul.uid, enAttente.uid, responsable.uid, 'tablette-stock', 'tablette-appels-stock', 'tanguy-vrai', acheteur.uid]) {
+  for (const u of [julie.uid, paul.uid, enAttente.uid, responsable.uid, ancienne.uid, 'tablette-stock', 'tablette-appels-stock', 'tanguy-vrai', acheteur.uid]) {
     assert.ok(apres.includes(u), `${u} gardé`);
   }
   assert.strictEqual(apres.length, avant.length - 3);
