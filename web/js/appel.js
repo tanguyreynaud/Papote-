@@ -101,7 +101,36 @@ function limiterALaConnexion(pc) {
 export function warmUpCalls() {
   iceServers().catch(() => {});
   envoyerErreurs();
+  mesurerHorloge();
 }
+
+// Horloge du téléphone fausse (réglée à la main, quelques minutes d'avance : ça existe) : l'heure d'un appel est
+// celle du serveur, « sonne-t-il encore ? » la comparait à l'heure du téléphone. Avec 5 minutes d'avance, l'appel
+// de Mamie ne sonnait jamais dans l'appli ouverte, et la tablette semblait hors ligne (03/12, jamais joué avant).
+// L'écart est mesuré avec l'heure du serveur du site (en-tête Date d'une petite requête, sans copie gardée) ; en
+// dessous de 10 s il est ignoré. Pas de réseau : l'heure du téléphone, comme avant.
+let ecartHorloge = 0;
+export const heureServeur = () => Date.now() + ecartHorloge;
+let horlogeEnCours = false;
+async function mesurerHorloge() {
+  if (horlogeEnCours) return;
+  horlogeEnCours = true;
+  try {
+    const depart = Date.now();
+    const rep = await fetch(`manifest.webmanifest?heure=${depart}`, { method: 'HEAD', cache: 'no-store' });
+    const duree = Date.now() - depart;
+    const serveur = Date.parse(rep.headers.get('date') || '');
+    // L'en-tête est à la seconde près (d'où + 500 ms) ; une réponse qui a traîné ne dit rien de précis.
+    if (rep.ok && serveur && duree < 5000) {
+      const ecart = serveur + 500 - (depart + duree / 2);
+      ecartHorloge = Math.abs(ecart) > 10_000 ? ecart : 0;
+    }
+  } catch (e) { /* hors ligne : on garde le dernier écart connu */ }
+  horlogeEnCours = false;
+}
+// L'heure peut être changée, ou le téléphone se remettre à l'heure, pendant que l'appli est derrière.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') mesurerHorloge(); });
+addEventListener('online', mesurerHorloge);
 
 // Boîte noire (index.html) : les erreurs de l'appli gardées dans window.__papoteErreurs partent au relevé des
 // incidents (raison « erreur-appli »), une fois la personne connectée. Au plus 5 par ouverture de l'appli ; le
@@ -338,8 +367,8 @@ async function renvoyerCameraBrute(pc, sent) {
 const busyQuery = (fid) => query(collection(db, 'families', fid, 'calls'), where('state', 'in', ['ringing', 'accepted']));
 
 function isBusyCall(data) {
-  const at = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : Date.now();
-  const age = Date.now() - at;
+  const at = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : heureServeur();
+  const age = heureServeur() - at;
   return data.state === 'ringing' ? age < 60_000 : age < 2 * 3600_000;
 }
 
@@ -567,7 +596,7 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
   let calls = [];
   let last = '';
   const evaluate = () => {
-    const now = Date.now();
+    const now = heureServeur();
     const list = calls.filter((c) => c.callerUid !== uid && isTablet(c.callerUid)
       && (!c.calleeUid || c.calleeUid === uid)
       && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS);

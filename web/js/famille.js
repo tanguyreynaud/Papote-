@@ -26,7 +26,7 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, messageMedia } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
@@ -3107,7 +3107,7 @@ async function answerFromTablet(microOuvert = null) {
   const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro').catch(() => null);
   if (currentCall || callStarting) { if (flux) fermerFlux(flux); return; }
   if (flux) { incoming = call; await answerFromTablet(flux); return; }
-  const age = call.createdAt && call.createdAt.toMillis ? Date.now() - call.createdAt.toMillis() : 0;
+  const age = call.createdAt && call.createdAt.toMillis ? heureServeur() - call.createdAt.toMillis() : 0;
   if (age < 60_000) showIncoming(call);
 }
 
@@ -6509,7 +6509,7 @@ renderInstallCard();
 let tabletMembers = [];
 
 function ago(ms) {
-  const min = Math.round((Date.now() - ms) / 60000);
+  const min = Math.round((heureServeur() - ms) / 60000);
   if (min < 2) return "à l'instant";
   if (min < 60) return `il y a ${min} min`;
   const h = Math.floor(min / 60);
@@ -6577,7 +6577,7 @@ document.addEventListener('visibilitychange', () => {
 
 function tabletteEnLigne() {
   const t = targetTablet();
-  return !!(t?.lastOnline && Date.now() - toDate(t.lastOnline).getTime() < enLigneMs());
+  return !!(t?.lastOnline && heureServeur() - toDate(t.lastOnline).getTime() < enLigneMs());
 }
 
 // Garde-fou du forfait de la carte SIM (tablette, members/{uid}.sim : dataCycleMo, plafondMo, niveau,
