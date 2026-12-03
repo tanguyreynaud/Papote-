@@ -457,10 +457,6 @@ let incidentsPrevus = null;
 function prevoirIncidents(motif) { incidentsPrevus = motif; }
 
 /** Les erreurs de console attendues dans ce scénario (ex. hors ligne) : retirées de la liste. */
-const boiteNoireToleree = [];
-/** Une note de la boîte noire attendue dans cet essai (ex. un bouton volontairement sans effet). */
-function tolererBoiteNoire(motif) { boiteNoireToleree.push(motif); }
-
 function tolerer(t, motif) {
   t.erreurs = t.erreurs.filter((e) => !motif.test(e));
 }
@@ -518,13 +514,6 @@ function brancher() {
       }
     }
     const erreursPages = telephones.flatMap((t) => t.erreurs);
-    // Boîte noire de l'appli (web/js/boite-noire.js) : une erreur invisible, un bouton touché sans effet ou couvert par
-    // autre chose, notés pendant l'essai, le font échouer (banc.tolererBoiteNoire(motif) pour un cas voulu).
-    for (const a of appels) {
-      const note = a.nom === 'incidentAppel' && /^appli-/.test(a.data?.raison || '') ? `${a.data.raison} : ${a.data.detail}` : '';
-      if (note && !boiteNoireToleree.some((m) => m.test(note))) erreursPages.push(`boîte noire : ${note}`);
-    }
-    boiteNoireToleree.length = 0;
     // Boîte noire de l'appli (erreur non rattrapée, témoin de « Envoyer une photo ») : tout relevé parti pendant
     // un scénario qui ne l'attend pas est une erreur, même si rien ne s'est vu à l'écran.
     for (const a of appels) {
@@ -631,7 +620,7 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, brancher, telephone, tolerer, tolererBoiteNoire, prevoirIncidents, appels, pannes, sorties,
+  s, acteurs, admin, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,

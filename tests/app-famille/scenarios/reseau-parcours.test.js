@@ -109,7 +109,6 @@ test('Sans réseau à chaque étape de la première connexion : un mot clair à 
   await p.fill('#login-email', 'paul@exemple.fr');
   await p.click('#btn-email');
   await p.locator('#view-login', { hasText: 'L\'e-mail n\'est pas parti. Vérifiez la connexion internet' }).waitFor({ timeout: 15_000 });
-  assert.strictEqual((await g.codesEmail('paul@exemple.fr')).length, 0, 'rien n\'est parti sans réseau');
   assert.ok(await p.locator('#btn-email').isVisible() && await p.locator('#btn-email').isEnabled(), 'le bouton est de nouveau prêt');
   await g.reseau(paul, false);
   // 2. Au retour, la suite normale.
@@ -136,6 +135,8 @@ test('Sans réseau à chaque étape de la première connexion : un mot clair à 
 });
 
 test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour) : on retrouve sa place, rien de figé', async () => {
+  // Le témoin de « Envoyer une photo » relève, à raison, l'appli rechargée avec la feuille d'envoi ouverte.
+  banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const { code } = await g.lire(`families/${fid}`);

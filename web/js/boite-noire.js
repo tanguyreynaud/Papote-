@@ -1,7 +1,7 @@
 // Boîte noire des touchers (nuit du 02/12, après l'essai sur l'iPhone du frère de Tanguy) : sur un vrai téléphone, un
 // bouton « ne fait rien » et personne ne sait pourquoi. Les erreurs du programme sont notées ailleurs (index.html et
 // appel.js, raison « erreur-appli »). Ici, ce qui ne laisse AUCUNE erreur : un sélecteur de photos qui ne s'ouvre
-// pas, un bouton couvert par quelque chose d'invisible, un bouton touché sans que rien ne change. Tout part au serveur
+// pas, un bouton couvert par quelque chose d'invisible. Tout part au serveur
 // (fonction incidentAppel, la même que pour les appels ratés) avec la page affichée et le navigateur.
 // Jamais bloquant, jamais visible : rien ne change pour le proche. Quelques envois au plus par ouverture de l'appli.
 
@@ -71,9 +71,8 @@ export function suivreSelecteur(input) {
   } catch (e) { /* rien */ }
 }
 
-// Le bouton « qui ne réagit pas » (iPhone du 02/12) : deux cas notés, sans rien changer pour le proche.
-// 1. Le doigt est posé sur un bouton, mais c'est autre chose, posé par-dessus, qui reçoit le toucher.
-// 2. Le bouton reçoit bien le toucher, mais rien ne change à l'écran dans les 2 secondes qui suivent.
+// Le bouton « qui ne réagit pas » (iPhone du 02/12) : le doigt est posé sur un bouton, mais c'est autre chose,
+// d'invisible, posé par-dessus, qui reçoit le toucher. Noté, sans rien changer pour le proche.
 const BOUTON = 'button, a[href], [role="button"], .tile, .nav-item, .fab, label[for], summary';
 const nomDe = (el) => {
   if (!el) return '?';
@@ -92,7 +91,7 @@ function couvertParDuVisible(dessus, bouton) {
     opacite *= Number(st.opacity);
     if (/^(IMG|VIDEO|CANVAS|svg)$/i.test(n.tagName) || st.backgroundImage !== 'none'
       || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(st.backgroundColor)
-      || [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) peint = true;
+      || n.textContent.trim() || n.querySelector('img, video, canvas, svg')) peint = true;
   }
   return peint && opacite > 0.05;
 }
@@ -105,27 +104,5 @@ document.addEventListener('pointerup', (e) => {
       .map((el) => el.closest(BOUTON)).find((b) => b && !b.disabled && !b.contains(dessus));
     if (!dessous || couvertParDuVisible(dessus, dessous)) return;
     noter('appli-toucher-couvert', `${nomDe(dessous)} est couvert par ${nomDe(dessus)}`);
-  } catch (err) { /* rien */ }
-}, true);
-document.addEventListener('click', (e) => {
-  try {
-    const bouton = e.isTrusted && e.target?.closest?.(BOUTON);
-    if (!bouton || bouton.disabled || bouton.tagName === 'A' || bouton.tagName === 'LABEL') return;
-    let signe = false;
-    const vu = () => { signe = true; };
-    const regard = new MutationObserver(vu);
-    regard.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
-    const ecoutes = [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange'], [window, 'popstate'], [document, 'focusin']];
-    for (const [cible, type] of ecoutes) cible.addEventListener(type, vu);
-    // Le bouton ouvre la galerie ou l'appareil photo du téléphone (toucher transmis à un champ de fichier) : c'est
-    // un effet, même si rien ne change dans la page ; un sélecteur qui ne s'ouvre pas est suivi par suivreSelecteur.
-    const fichier = (ev) => { if (ev.target?.type === 'file') signe = true; };
-    document.addEventListener('click', fichier, true);
-    setTimeout(() => document.removeEventListener('click', fichier, true), 2000);
-    setTimeout(() => {
-      regard.disconnect();
-      for (const [cible, type] of ecoutes) cible.removeEventListener(type, vu);
-      if (!signe) noter('appli-toucher-sans-effet', `${nomDe(bouton)} : rien n'a changé à l'écran en 2 s`);
-    }, 2000);
   } catch (err) { /* rien */ }
 }, true);

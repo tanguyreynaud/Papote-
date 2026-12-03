@@ -67,8 +67,6 @@ test('erreur avant la connexion : gardée sur le téléphone, rien ne part sans 
 
 test('témoin de « Envoyer une photo » : rien quand tout va bien ; toucher sans effet, galerie sans réponse et photo illisible partent au relevé', async () => {
   banc.prevoirIncidents(/essai de la boîte noire|refus en essai|erreur en série|toujours la même|^photo : (toucher sans effet \(dessus : div#voile-essai|galerie ou appareil photo refermés|photo illisible)/);
-  // La boîte noire des touchers (boite-noire.js) voit aussi le voile de cet essai : attendu ici.
-  banc.tolererBoiteNoire(/voile-essai/);
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;

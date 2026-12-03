@@ -1,7 +1,6 @@
 // La boîte noire des touchers (web/js/boite-noire.js, nuit du 02/12) : ce qu'un proche ne peut pas raconter (« le
 // bouton ne fait rien ») est noté pour l'admin, même sans erreur du programme (celles-là : boite-noire.test.js).
-// Deux cas : un bouton couvert par quelque chose d'invisible, un bouton touché sans que rien ne change. Et rien n'est
-// noté quand tout va bien.
+// Un bouton couvert par quelque chose d'invisible est noté. Et rien n'est noté quand tout va bien.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -20,7 +19,7 @@ const attendreNote = async (motif) => {
   assert.fail(`aucune note ${motif} (notes : ${JSON.stringify(notes())})`);
 };
 
-test('Boîte noire : un bouton couvert par une couche invisible et un bouton touché sans effet sont notés', async () => {
+test('Boîte noire : un bouton couvert par une couche invisible est noté, rien quand tout va bien', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -44,13 +43,4 @@ test('Boîte noire : un bouton couvert par une couche invisible et un bouton tou
   assert.match(couvert, /view-photos/, 'la page est notée');
   assert.match(couvert, /fab.*est couvert par div#couche-fantome/, 'le bouton et ce qui le couvre sont nommés');
   await p.evaluate(() => document.getElementById('couche-fantome').remove());
-  // 3. Un bouton dont le toucher ne change rien à l'écran.
-  await p.evaluate(() => {
-    const b = Object.assign(document.createElement('button'), { id: 'bouton-muet', type: 'button', textContent: 'Muet' });
-    b.style.cssText = 'position:fixed;top:80px;left:20px;z-index:9999';
-    document.body.append(b);
-  });
-  await p.click('#bouton-muet');
-  assert.match(await attendreNote(/^appli-toucher-sans-effet/), /button#bouton-muet « Muet »/);
-  banc.tolererBoiteNoire(/couche-fantome|bouton-muet/);
 });
