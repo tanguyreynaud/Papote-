@@ -1067,6 +1067,6 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
    en fondu ; les blocs redessinés après un geste reçoivent .arrive-tout (fin de gestion.js). */
 @media (prefers-reduced-motion: no-preference) {
   .admin-body [data-vue]:not([hidden]), .admin-body #signin:not([hidden]), .admin-body #familles-liste:not([hidden]),
-  .admin-body .v-com-bloc:not([hidden]), .admin-body .v-zoom { animation: admin-fondu .2s ease-out; }
+  .admin-body .v-com-bloc:not([hidden]), .admin-body .v-zoom, .admin-body .zone-remplacement:not([hidden]) { animation: admin-fondu .2s ease-out; }
   .admin-body tbody.arrive-tout { animation: admin-fondu .25s ease-out; }
 }

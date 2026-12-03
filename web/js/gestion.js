@@ -3776,7 +3776,12 @@ function afficherBilan() {
   $('btn-bilan-vides').textContent = montrer ? 'Cacher les mois sans mouvement' : `Voir ${vides > 1 ? `les ${vides} mois` : 'le mois'} sans mouvement`;
 }
 let bilanVidesOuverts = false;
-$('btn-bilan-vides').addEventListener('click', () => { bilanVidesOuverts = !bilanVidesOuverts; afficherBilan(); });
+$('btn-bilan-vides').addEventListener('click', () => {
+  bilanVidesOuverts = !bilanVidesOuverts;
+  afficherBilan();
+  // Les mois montrés ou cachés : le tableau arrive en fondu (même texte, seules des lignes se montrent : 03/12, fluide.js).
+  $('t-bilan').tBodies[0]?.classList.add('arrive-tout');
+});
 
 const NATURES = {
   abonnement: 'Abonnement Papote',
