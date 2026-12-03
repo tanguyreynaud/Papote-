@@ -78,6 +78,11 @@ jobs:
           - test: natif.test.js
           # App et admin dans WebKit (moteur de Safari) en iPhone SE et iPhone 15 : simulé, pas un vrai iPhone.
           - mode: '--iphone famille admin'
+          # Rien de brusque (fluide.js sur main, 03/12) : chaque bouton touché, animations permises, filmé 1,5 s : page
+          # jamais rechargée en entier, aucun gros bloc qui arrive d'un coup, aucun bouton pendant un chargement.
+          # Écarts gardés : fluide-acceptes.txt (sur main). Une tâche par partie (~15 min chacune).
+          - mode: '--fluide famille'
+          - mode: '--fluide admin'
           - mode: 'famille admin'
     defaults:
       run:
