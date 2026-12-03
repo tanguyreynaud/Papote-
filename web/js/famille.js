@@ -26,7 +26,7 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, messageMedia } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
@@ -3122,7 +3122,7 @@ async function answerFromTablet(microOuvert = null) {
     return;
   }
   if (flux) { incoming = call; await answerFromTablet(flux); return; }
-  const age = call.createdAt && call.createdAt.toMillis ? Date.now() - call.createdAt.toMillis() : 0;
+  const age = call.createdAt && call.createdAt.toMillis ? heureServeur() - call.createdAt.toMillis() : 0;
   if (age < 60_000) showIncoming(call);
 }
 // Appels de Mamie qui sonnent encore pour moi (watchIncomingCalls), et la fenêtre « Autoriser le micro » ouverte pour
@@ -3150,6 +3150,21 @@ function bloquerRaccrocher() {
   clearTimeout(finBlocageRaccrocher);
   finBlocageRaccrocher = setTimeout(() => { b.disabled = false; }, 4000);
 }
+// Notification touchée trop tard (Mamie a raccroché, ou un autre proche a répondu) : on le dit dès que la famille est
+// chargée, au lieu de laisser « Connexion… » 15 s devant un appel fini (passe du 03/12).
+async function verifierAppelAttendu(cid) {
+  for (let i = 0; i < 40 && answerPending === cid && !session; i++) await new Promise((ok) => setTimeout(ok, 250));
+  if (answerPending !== cid || !session) return;
+  let etat;
+  try {
+    const snap = await getDoc(doc(db, 'families', session.fid, 'calls', cid));
+    etat = snap.exists() ? snap.data().state : 'absent';
+  } catch (e) { return; } // pas de réseau : l'attente de 15 s décide, comme avant
+  if (answerPending !== cid || etat === 'ringing' || currentCall || callStarting) return;
+  answerPending = null;
+  finDAppel(etat === 'accepted' ? 'Un autre proche a déjà répondu.' : "L'appel est terminé");
+  setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
+}
 function answerOnArrival(cid) {
   answerPending = cid;
   etatNatif('connexion', false);
@@ -3168,6 +3183,7 @@ function answerOnArrival(cid) {
   else $('call-face').replaceChildren();
   $('call').hidden = false;
   setCallStatus('Connexion…');
+  verifierAppelAttendu(cid);
   setTimeout(() => {
     if (answerPending !== cid) return;
     answerPending = null;
@@ -6536,7 +6552,7 @@ renderInstallCard();
 let tabletMembers = [];
 
 function ago(ms) {
-  const min = Math.round((Date.now() - ms) / 60000);
+  const min = Math.round((heureServeur() - ms) / 60000);
   if (min < 2) return "à l'instant";
   if (min < 60) return `il y a ${min} min`;
   const h = Math.floor(min / 60);
@@ -6604,7 +6620,7 @@ document.addEventListener('visibilitychange', () => {
 
 function tabletteEnLigne() {
   const t = targetTablet();
-  return !!(t?.lastOnline && Date.now() - toDate(t.lastOnline).getTime() < enLigneMs());
+  return !!(t?.lastOnline && heureServeur() - toDate(t.lastOnline).getTime() < enLigneMs());
 }
 
 // Garde-fou du forfait de la carte SIM (tablette, members/{uid}.sim : dataCycleMo, plafondMo, niveau,
