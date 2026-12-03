@@ -2575,3 +2575,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Même hauteur d'en-tête sur toutes les pages, avec ou sans flèche retour ni pastille : d'un onglet de la barre du bas
    à l'autre (Photos, Réglages), le titre reste à la même hauteur (il sautait de 4 px, l'en-tête de 8). */
 .page-head { min-height: calc(61px + env(safe-area-inset-top)); }
+
+/* Téléphone très étroit (320 px, zoom d'affichage de l'iPhone) : « Jour », « Mois », « Année » restent lisibles en
+   entier dans les trois listes de l'anniversaire, au lieu de « J… M… A… » (03/12). */
+@media (max-width: 359px) {
+  .moi-date, .bday-date { gap: 6px; grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr) minmax(0, 1.2fr); }
+  .moi-date .liste-papote, .bday-date .liste-papote { gap: 2px; padding-left: 7px; padding-right: 4px; }
+  .moi-date .liste-papote-chevron, .bday-date .liste-papote-chevron { width: 14px; height: 14px; }
+}
