@@ -44,6 +44,7 @@ const MORCEAUX = [
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js', 'premiere-visite.test.js', 'sepa.test.js',
     'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
+    'navigateurs.test.js',
   ],
 ];
 
