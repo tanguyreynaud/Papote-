@@ -12,6 +12,8 @@
 // équilibrés sur les durées mesurées en CI (pour chaque fichier, la plus longue de Chromium, run 44517288935, et de WebKit
 // iPhone 15 et SE, run 44522085882, du 19/11 : ~13 min de scénarios par morceau) : garder des totaux proches.
 // 28/11 : touchers et wifi passés du morceau 3 au 2 (WebKit iPhone 15, morceau 3 : tout vert mais 25 min, coupé par la limite).
+// 03/12 : 4e morceau (WebKit iPhone 15 coupé à 25 min en morceau 1 puis 3, après les essais d'autorisations, d'horloge,
+// de réseau et de boîte noire) : les plus récents y passent, la CI garde ses 4 tâches en parallèle.
 
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -21,19 +23,28 @@ const MORCEAUX = [
   [
     'admin-colis-en-route.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
-    'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'resiliation-responsables.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js', 'sos-fin.test.js',
-    'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js', 'premier-contact.test.js', 'autorisations.test.js', 'boite-noire.test.js',
+    'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
+    'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js',
   ],
   [
-    'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js', 'alerte-pas-vue.test.js', 'appels.test.js',
-    'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js', 'debordement.test.js', 'installation.test.js',
-    'largeur.test.js', 'mauvais-jours.test.js', 'mes-informations.test.js', 'photos-multiples.test.js',
-    'resiliation.test.js', 'retour-balayage.test.js', 'touchers.test.js', 'wifi.test.js', 'session-perdue.test.js',
+    'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
+    'alerte-pas-vue.test.js', 'appels.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
+    'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
+    'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
   ],
   [
-    'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js', 'liens-invitation.test.js',
-    'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js', 'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js',
-    'partage.test.js', 'plusieurs-proches.test.js', 'renvoi.test.js', 'retour.test.js', 'sepa.test.js', 'installer-navigateurs.test.js', 'premiere-visite.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
+    'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
+    'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
+    'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js',
+    'partage.test.js', 'plusieurs-proches.test.js', 'retour.test.js',
+  ],
+  [
+    'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
+    'resiliation-responsables.test.js', 'resiliation.test.js', 'session-perdue.test.js', 'touchers.test.js',
+    'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
+    'installer-navigateurs.test.js', 'premiere-visite.test.js', 'sepa.test.js',
+    'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
+    'navigateurs.test.js',
   ],
 ];
 

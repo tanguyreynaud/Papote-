@@ -155,7 +155,7 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.attendreVue(julie, 'view-home', 30_000);
   await surveiller(julie);
 
-  // 1. « Votre téléphone ne sonnera pas », en indigo plein, texte blanc ; 4 choses à faire.
+  // 1. « Recevoir les appels de Mamie » (notifications Android coupées), en indigo plein, texte blanc ; 4 choses à faire.
   await seule(julie, 'notifs-nudge', '1 / 4');
   const style = await julie.page.evaluate(() => {
     const st = getComputedStyle(document.getElementById('notifs-nudge'));
@@ -173,7 +173,7 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.attendreVue(julie, 'view-home', 30_000);
   await surveiller(julie);
 
-  // 3. « Empêcher Android de mettre Papote en pause » : double appui, un seul réglage, la carte part tout de suite.
+  // 3. « Ne manquer aucun appel de Mamie » (Android peut mettre Papote en pause) : double appui, un seul réglage, la carte part tout de suite.
   await seule(julie, 'pause-nudge', '1 / 3');
   // La photo de Julie retirée de sa fiche : « Ajoutez votre photo » prend son rang, derrière.
   await sansPhoto(fid, uid);
@@ -336,9 +336,9 @@ test('Proche qui n\'est pas responsable : jamais le prélèvement ; la responsab
   await seule(julie, 'sepa-encart', null);
 });
 
-// Réglages > Ce téléphone (Tanguy 17/11 : « Notifications » et « Arrière-plan » semblaient cliquables mais ne faisaient
+// Réglages > Ce téléphone (Tanguy 17/11 : « Notifications » et « Ne manquer aucun appel » semblaient cliquables mais ne faisaient
 // rien une fois allumés) : chaque toucher a un effet visible, double appui compris.
-test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-plan a un effet visible', async () => {
+test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne manquer aucun appel » a un effet visible', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await famillePayee(julie);
   await avecNumero(fid, tab);
@@ -353,7 +353,20 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-
   await julie.page.locator('#phone-push-text').evaluate((el) => el.scrollIntoView({ block: 'center' })); // au milieu : jamais sous la barre du bas
   const ligne = await julie.page.locator('#phone-push-text').boundingBox();
   await julie.page.touchscreen.tap(ligne.x + 20, ligne.y + ligne.height / 2);
-  await g.toast(julie, await julie.page.locator('#phone-push-text').innerText());
+  // Notifications non autorisées (le banc les refuse) : le toucher ouvre la marche à suivre de ce navigateur
+  // (Fable, 03/12 : avant, un simple toast « dans les réglages du téléphone »).
+  // Safari sur iPhone, hors de l'appli installée : pas de notifications possibles, la ligne le dit au toucher (toast).
+  const texte = await julie.page.locator('#phone-push-text').innerText();
+  if (/^Non autorisées/.test(texte)) {
+    const etapes = await g.texteFenetre(julie);
+    assert.match(etapes, /Notifications non autorisées/);
+    assert.match(etapes, /Revenez dans Papote/);
+    assert.doesNotMatch(etapes, /refus/i);
+    await g.repondre(julie, 'Compris');
+  } else {
+    assert.ok(banc.WEBKIT, `Chromium : notifications non autorisées attendues (texte : ${texte})`);
+    await g.toast(julie, texte);
+  }
   assert.strictEqual(await julie.page.locator('#phone-pause').isVisible(), false, 'pas d\'arrière-plan hors de l\'app Android');
 
   // App Android, notifications permises et pas de pause : les deux allumés ; les toucher le dit, sans rien éteindre.
@@ -365,11 +378,11 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true);
   assert.strictEqual(await julie.page.locator('#phone-pause-toggle').isChecked(), true);
   await g.doubleAppui(julie, '#phone-push');
-  await g.toast(julie, 'Les notifications sont activées');
+  await g.toast(julie, 'Pour couper les notifications');
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true, 'toujours allumé');
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await g.doubleAppui(julie, '#phone-pause-toggle');
-  await g.toast(julie, 'Android ne met jamais Papote en pause');
+  await g.toast(julie, 'votre téléphone sonne à chaque appel');
   assert.strictEqual(await julie.page.locator('#phone-pause-toggle').isChecked(), true, 'toujours allumé');
   assert.strictEqual(intents.length, 0, 'aucun réglage d\'Android ouvert');
 

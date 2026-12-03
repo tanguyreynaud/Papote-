@@ -247,3 +247,264 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   await p.click('#pick-gallery');
   await galerie;
 });
+
+// Revue « tests trop gentils » (03/12) : les essais du dessus remplacent getUserMedia dans la page. Celui-ci ne simule
+// rien : Safari (WebKit) n'a jamais eu le droit à la caméra ni au micro, c'est lui qui rejette, et la vraie API des
+// autorisations répond « prompt ». Puis l'autorisation est donnée comme dans les Réglages de l'iPhone, et l'appel
+// doit vraiment porter l'image et le son de Julie jusqu'à la tablette.
+test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) : fenêtre Papote sans « refusé », réglages de l\'iPhone, puis « Réessayer » : Mamie voit et entend Julie', {
+  skip: banc.WEBKIT ? false : 'Chromium autorise caméra et micro d\'office (--use-fake-ui-for-media-stream) : joué sous WebKit seulement',
+}, async () => {
+  const julie = await banc.telephone('Julie', { media: false });
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const mamie = await tablette.ouvrir(fid, tab);
+
+  await lancerAppel(julie);
+  await fenetre(julie).waitFor();
+  const premier = await g.texteFenetre(julie);
+  assert.doesNotMatch(premier, /refus/i, 'jamais « refusé »');
+  assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'l\'écran d\'appel a laissé la place');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
+
+  // « Autoriser » : Safari rejette encore aussitôt, sans fenêtre (c'est ce que fait un iPhone après « Ne pas
+  // autoriser », ou quand c'est fermé dans les Réglages). La fenêtre Papote dit alors où le rouvrir, pour Safari.
+  assert.strictEqual(await titre(julie), 'Autoriser la caméra et le micro', 'premier rejet, Safari ne dit rien : le doute profite à « pas encore autorisé »');
+  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+  const texte = await g.texteFenetre(julie);
+  assert.doesNotMatch(texte, /refus/i, 'jamais « refusé »');
+  const etapes = await fenetre(julie).locator('.dialog-etapes').innerText();
+  // Safari ouvert comme navigateur : le réglage de ce site, depuis le bouton devant l'adresse (mots relevés sur de
+  // vrais iPhone le 03/12 : « aA » et « Appareil photo » avant iOS 18, « … » et « Caméra » ensuite).
+  assert.match(etapes, /devant l'adresse du site/);
+  assert.match(etapes, /«\s?Réglages (du|de) site web\s?»/);
+  assert.match(etapes, /(Appareil photo|Caméra) et Micro/, 'les mots de Safari');
+  assert.match(etapes, /Papote se recharge/, 'Safari ne tient compte du réglage qu\'après rechargement : c\'est dit');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'toujours rien chez Mamie');
+  await capture(julie.page, 'safari-jamais-autorise');
+
+  // Autorisé dans les Réglages, retour dans Papote : « Réessayer » appelle, et Mamie voit et entend vraiment Julie.
+  await julie.autoriserMedia();
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
+  const appel = await g.attendreBase(async () => (await g.liste(`families/${fid}/calls`)).find((c) => c.state === 'ringing'), 'appel écrit');
+  await tablette.decrocher(mamie, appel.id);
+  await julie.page.locator('#call-status').waitFor({ state: 'hidden' });
+  await tablette.mediaVivant(mamie);
+  await julie.page.click('#call-hangup');
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé');
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  await mamie.arreterRelais();
+});
+
+// Revue « tests trop gentils » (03/12) : jamais joué. Le proche touche « Répondre », la fenêtre « Autoriser le micro »
+// s'ouvre ; il part dans les Réglages de l'iPhone et, pendant ce temps, Mamie raccroche. Avant : « Annuler » ramenait
+// « Mamie vous appelle » avec la sonnerie pour un appel fini, « Autoriser » ouvrait l'écran d'appel sur « Un autre
+// proche a déjà répondu ». Maintenant la fenêtre se ferme d'elle-même et un petit mot dit que l'appel ne sonne plus.
+test('Mamie raccroche pendant la fenêtre « Autoriser le micro » : la fenêtre se ferme, un mot le dit, rien ne sonne ni ne s\'ouvre', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await telephone(julie, { camera: 'non', micro: 'non' });
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await fenetre(julie).waitFor();
+  await tablette.raccrocher(mamie, cid);
+  await fenetre(julie).waitFor({ state: 'detached', timeout: 10_000 });
+  await g.toast(julie, 'L\'appel de Mamie Emma ne sonne plus.');
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('#incoming').isVisible(), false, '« Mamie vous appelle » revenu pour un appel fini');
+  assert.strictEqual(await julie.page.locator('#call').isVisible(), false, 'écran d\'appel ouvert pour un appel fini');
+  assert.strictEqual((await tablette.ref(mamie, cid).get()).data().state, 'ended');
+});
+
+test('« Autoriser » touché juste avant que Mamie raccroche (fenêtre du téléphone encore ouverte) : micro aussitôt éteint, pas d\'écran d\'appel', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await telephone(julie, { camera: 'non', micro: 'non' });
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await fenetre(julie).waitFor();
+  // La fenêtre du téléphone met 3 s à recevoir « Autoriser » ; chaque micro donné est noté.
+  await julie.page.evaluate(() => {
+    window.__donnes = [];
+    const avant = navigator.mediaDevices.getUserMedia;
+    window.__media = { camera: 'non', micro: 'ok' };
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      await new Promise((r) => { setTimeout(r, 3000); });
+      const f = await avant(c);
+      window.__donnes.push(...f.getTracks());
+      return f;
+    };
+  });
+  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+  await tablette.raccrocher(mamie, cid);
+  await fenetre(julie).waitFor({ state: 'detached', timeout: 10_000 });
+  await julie.page.waitForFunction(() => window.__donnes.length > 0, null, { timeout: 10_000 });
+  await julie.page.waitForTimeout(1000);
+  assert.deepStrictEqual(await julie.page.evaluate(() => window.__donnes.map((t) => t.readyState)), ['ended'], 'micro éteint aussitôt');
+  assert.strictEqual(await julie.page.locator('#call').isVisible(), false, 'écran d\'appel ouvert pour un appel fini');
+  assert.strictEqual(await julie.page.locator('#incoming').isVisible(), false);
+});
+
+test('« Passer en vidéo », caméra pas encore autorisée, et Mamie raccroche pendant la fenêtre : elle se ferme avec l\'appel, la caméra n\'est jamais demandée pour rien', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await telephone(julie, { camera: 'non', micro: 'ok' });
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await tablette.prendreReponse(mamie, cid);
+  await julie.page.locator('#call-timer', { hasText: /0:0\d/ }).waitFor();
+  await julie.page.click('#call-video');
+  await fenetre(julie).waitFor();
+  assert.strictEqual(await titre(julie), 'Autoriser la caméra');
+  const demandes = await julie.page.evaluate(() => window.__demandes.length);
+
+  await tablette.raccrocher(mamie, cid);
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  await fenetre(julie).waitFor({ state: 'detached', timeout: 5_000 });
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'aucune fenêtre ne reste sur l\'accueil');
+  assert.strictEqual(await julie.page.evaluate(() => window.__demandes.length), demandes, 'caméra pas redemandée');
+});
+
+test('Mamie raccroche pendant que le micro s\'ouvre (après « Répondre ») : « Mamie Emma a raccroché. », jamais « Un autre proche a déjà répondu »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  // Le micro met 3 s à s'ouvrir (fenêtre du téléphone, iPhone lent).
+  await julie.page.evaluate(() => {
+    const avant = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => { setTimeout(r, 3000); }); return avant(c); };
+  });
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await tablette.raccrocher(mamie, cid);
+  await julie.page.locator('#call-status', { hasText: 'Mamie Emma a raccroché.' }).waitFor({ timeout: 10_000 });
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  assert.deepStrictEqual(banc.appels.filter((a) => a.nom === 'incidentAppel').map((a) => a.data?.raison), [], 'pas un incident : rien n\'est en panne');
+});
+
+// Relecture du 03/12 : la tablette cesse de sonner d'elle-même (personne n'a répondu à temps : state « missed ») juste
+// quand le proche touche « Répondre ». Personne d'autre n'a répondu : on ne dit pas « Un autre proche a déjà répondu ».
+test('La tablette cesse de sonner pendant que le micro s\'ouvre : « L\'appel de Mamie Emma ne sonne plus. », jamais « Un autre proche a déjà répondu »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await julie.page.evaluate(() => {
+    const avant = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => { setTimeout(r, 3000); }); return avant(c); };
+  });
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await julie.page.click('#incoming-answer');
+  await tablette.ref(mamie, cid).update({ state: 'missed' });
+  await julie.page.locator('#call-status', { hasText: 'L\'appel de Mamie Emma ne sonne plus.' }).waitFor({ timeout: 10_000 });
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  assert.deepStrictEqual(banc.appels.filter((a) => a.nom === 'incidentAppel').map((a) => a.data?.raison), [], 'pas un incident : rien n\'est en panne');
+  await mamie.arreterRelais?.();
+});
+
+// Tanguy, 03/12 : toute marche à suivre qui dépend du navigateur suit le navigateur réellement utilisé, pas la marque
+// du téléphone. Les 8 navigateurs de « Installer l'appli », plus Opera sur iPhone et les navigateurs inconnus.
+const UA = {
+  safariIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  safariIphone17: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1',
+  chromeIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+  firefoxIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15',
+  facebookIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]',
+  chromeAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  samsungAndroid: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36',
+  firefoxAndroid: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0',
+  edgeAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.0.0',
+  operaAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 OPR/86.0.0.0',
+  duckAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile DuckDuckGo/5 Safari/537.36',
+};
+test('Caméra, micro et notifications non autorisés : les étapes nomment le navigateur réellement utilisé (8 navigateurs, plus les inconnus)', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const lire = (ua) => julie.page.evaluate(async (u) => {
+    const m = await import('/js/autorisations.js');
+    // ios se lit dans l'adresse du navigateur donnée (pas dans celle du banc).
+    const a = m.appareil(u);
+    a.ios = /iPhone/.test(u); a.android = /Android/.test(u); a.installee = false;
+    if (!a.ios) a.iosAncien = false;
+    const plat = (v) => `${v.titre} | ${v.texte} | ${v.etapes.map((e) => `${e.titre} : ${e.texte}`).join(' | ')}`;
+    return { nav: a.nav, media: plat(m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', a)), notifs: plat(m.messageNotifications('Mamie Emma', a)) };
+  }, ua);
+  const attendu = {
+    safariIphone: ['Safari', /petit symbole devant l'adresse du site : Puis « … », puis « Réglages de site web »\. \| Caméra et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « Réessayer »\. Papote se recharge\./],
+    safariIphone17: ['Safari', /Touchez « aA » devant l'adresse du site : Puis « Réglages du site web »\. \| Appareil photo et Micro : Choisissez « Autoriser »/],
+    chromeIphone: ['Chrome', /« Apps », puis « Chrome »\. \| Appareil photo et Micro : Activez les deux interrupteurs/],
+    firefoxIphone: ['Firefox', /« Apps », puis « Firefox »\./],
+    facebookIphone: ['autre', /« Apps », puis l'application où Papote est ouvert\./],
+    chromeAndroid: ['Chrome', /petit symbole devant l'adresse du site : Dans Chrome : deux petits curseurs\. Puis « Autorisations »\. \| Caméra et Micro : Activez les deux interrupteurs/],
+    samsungAndroid: ['Samsung Internet', /Dans Samsung Internet : un cadenas\. \| Caméra et Micro : Activez les deux interrupteurs, puis touchez « OK »\./],
+    firefoxAndroid: ['Firefox', /Dans Firefox : un cadenas ou un bouclier\. \| Caméra et Micro : Touchez « Bloqué » pour autoriser/],
+    edgeAndroid: ['Edge', /Dans Edge : un cadenas ou un bouclier\. Puis « Autorisations »\./],
+    operaAndroid: ['Opera', /Dans Opera : un cadenas ou un bouclier\. Puis « Paramètres du site »\. \| Caméra et Micro : Choisissez « Autoriser »/],
+    duckAndroid: ['autre', /Paramètres du téléphone : Touchez « Applications », puis l'application où Papote est ouvert\./],
+  };
+  // Appli de l'écran d'accueil sur iPhone : pas de barre d'adresse, le chemin passe par les Réglages de l'iPhone.
+  const installee = await julie.page.evaluate(async (u) => {
+    const m = await import('/js/autorisations.js');
+    const a = m.appareil(u);
+    a.ios = true; a.android = false; a.installee = true;
+    return [a, { ...a, iosAncien: true }].map((x) => m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', x).etapes.map((e) => `${e.titre} : ${e.texte}`).join(' | '));
+  }, UA.safariIphone);
+  assert.match(installee[0], /Réglages de l'iPhone : Touchez « Apps », puis « Safari »\. \| Appareil photo et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « Réessayer »\. Papote se recharge\./);
+  assert.match(installee[1], /Réglages de l'iPhone : Descendez jusqu'à « Safari » et touchez-le\./);
+  for (const [cle, [nav, motif]] of Object.entries(attendu)) {
+    const r = await lire(UA[cle]);
+    assert.strictEqual(r.nav, nav, `${cle} : navigateur reconnu`);
+    assert.match(r.media, motif, `${cle} : étapes caméra et micro`);
+    assert.doesNotMatch(`${r.media} ${r.notifs}`, /refus|En haut de/i, `${cle} : jamais « refusé », ni « en haut » (barre d'adresse parfois en bas)`);
+    assert.match(r.notifs, /^Notifications non autorisées \| Pour que votre téléphone sonne quand Mamie Emma appelle :/, `${cle} : notifications`);
+    if (/Iphone/.test(cle)) assert.match(r.notifs, /Réglages de l'iPhone : Touchez « Notifications », puis « Papote »\./, `${cle} : notifications, iPhone`);
+    else if (nav !== 'autre') assert.match(r.notifs, new RegExp(`Dans ${nav}`), `${cle} : notifications, nom du navigateur`);
+  }
+});
+
+// Vu sur un vrai iPhone le 03/12 : une fois le réglage du site rouvert, Safari refuse encore tant que la page n'est
+// pas rechargée. « Réessayer » encore sans succès sur iPhone : Papote se recharge (la demande suivante passe).
+// Ailleurs (Android : accordé sans recharger, vérifié sur un Galaxy), la fenêtre reste, rien ne se recharge.
+test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote se recharge ; sur Android la fenêtre reste', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await tablette.ouvrir(fid, tab);
+  const jusquAReessayer = async () => {
+    await telephone(julie, { camera: 'bloque', micro: 'bloque' });
+    await julie.page.evaluate(() => { window.__memePage = true; });
+    await lancerAppel(julie);
+    await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+    await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+    await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  };
+  // Android : la fenêtre revient, la page est la même.
+  await jusquAReessayer();
+  await julie.page.waitForTimeout(1500);
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+  assert.strictEqual(await julie.page.evaluate(() => window.__memePage), true, 'Android : rien ne se recharge');
+  await fenetre(julie).locator('button', { hasText: 'Annuler' }).click();
+  await fenetre(julie).waitFor({ state: 'detached' });
+  // iPhone : la page se recharge, et Papote revient sur l'accueil sans fenêtre.
+  await julie.page.evaluate((ua) => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), UA.safariIphone);
+  await jusquAReessayer();
+  await julie.page.waitForFunction(() => window.__memePage !== true, null, { timeout: 15_000 });
+  await julie.page.locator('#tile-call:not([disabled])').waitFor({ timeout: 20_000 });
+  assert.strictEqual(await fenetre(julie).count(), 0, 'aucune fenêtre après le rechargement');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien n\'a sonné chez Mamie');
+});

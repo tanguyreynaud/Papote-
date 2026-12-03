@@ -162,7 +162,8 @@ function dialog(message, buttons, extra = null) {
       use.setAttribute('href', `#i-${extra.icone}`);
       svg.append(use);
       rond.append(svg);
-      box.append(rond);
+      // Fenêtre à titre : le dessin passe au-dessus du titre.
+      if (h.parentNode === box) h.before(rond); else box.append(rond);
       box.classList.add('avec-icone');
     }
     box.append(text);
@@ -174,8 +175,10 @@ function dialog(message, buttons, extra = null) {
         const li = document.createElement('li');
         li.innerHTML = `<span class="etape-num">${i + 1}</span><svg class="etape-icone" aria-hidden="true"><use href="#${e.icone}"/></svg>`
           + '<span class="etape-texte"><strong></strong><span></span></span>';
-        li.querySelector('strong').textContent = e.titre;
-        li.querySelector('.etape-texte span').textContent = e.texte;
+        // Un guillemet ne reste jamais seul en bout de ligne (« Chrome / » coupé en deux, vu le 03/12).
+        const colle = (t) => String(t ?? '').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+        li.querySelector('strong').textContent = colle(e.titre);
+        li.querySelector('.etape-texte span').textContent = colle(e.texte);
         ol.append(li);
       });
       box.append(ol);
@@ -199,10 +202,17 @@ function dialog(message, buttons, extra = null) {
     back.append(box);
     document.body.append(back);
     ouvertes.push(close);
+    // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
+    // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton
+    // principal en haut.
+    if (!extra?.stack && row.children.length > 1) {
+      const ls = [...row.children].map((b) => b.getBoundingClientRect().width);
+      if (Math.max(...ls) - Math.min(...ls) > 2) row.classList.add('stack', 'empiles');
+    }
     // Petit écran : la fenêtre, plus haute que l'écran, défile à l'intérieur. Sans preventScroll, le bouton qui prend
     // la main (en bas) faisait défiler jusqu'à lui : on arrivait sur la fin du texte, titre et premières étapes coupés
     // (tests du 21/11, « Que faire ? » : Marc, Nadia, Paul). La fenêtre s'ouvre toujours sur son titre.
-    (extra?.stack ? row.firstChild : row.lastChild).focus({ preventScroll: true });
+    (extra?.stack ? row.firstChild : row.lastChild).focus({ preventScroll: true }); // rangée ou empilés : le bouton principal est le dernier
     box.scrollTop = 0;
   });
 }
@@ -320,20 +330,48 @@ export function queFaireTablette(nom, depuis) {
  * « Réessayer ») lance demander() pendant le toucher même : c'est ce qui permet au téléphone d'afficher sa propre
  * fenêtre. v : { titre, texte, etapes, bouton } ; repli : mot d'un 2e bouton (facultatif).
  * Rend { flux } si c'est autorisé, { err } si la demande échoue encore, 'repli', ou false (Annuler, fond).
+ * garde(fermer) : reçoit de quoi fermer la fenêtre de l'extérieur (l'appel de Mamie qui ne sonne plus). Un flux
+ * obtenu après la fermeture est aussitôt éteint (jamais de micro ou de caméra laissés allumés sans fenêtre).
  */
-export function fenetreAutoriser(v, demander, repli = null) {
+export function fenetreAutoriser(v, demander, repli = null, garde = null) {
   let api = null;
-  return dialog(v.texte, [
+  const fenetre = dialog(v.texte, [
     { label: v.bouton, cls: 'primary', action: (b) => {
       if (b.disabled) return;
       b.disabled = true;
-      demander().then((flux) => api.fermer({ flux }), (err) => api.fermer({ err }));
+      demander().then((flux) => {
+        if (api.ouverte()) api.fermer({ flux });
+        else flux.getTracks().forEach((t) => t.stop());
+      }, (err) => api.fermer({ err }));
     } },
     ...(repli ? [{ label: repli, value: 'repli', cls: 'secondary' }] : []),
     { label: 'Annuler', value: false, cls: repli ? 'link' : 'secondary' },
   ], {
     title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire dialog-autoriser' : 'dialog-autoriser',
-    etapes: v.etapes, api: (a) => { api = a; },
+    etapes: v.etapes, icone: v.icone, api: (a) => { api = a; },
+  });
+  // Le mot du bouton à toucher en gras (« Autoriser », « Réessayer ») : c'est lui qu'on cherche des yeux. Le texte
+  // lu reste le même, mot pour mot.
+  const p = [...document.querySelectorAll('.dialog-autoriser > p')].pop();
+  if (p && !p.querySelector('strong')) {
+    const morceaux = p.textContent.split(/(«\s?[^»]+?\s?»)/);
+    if (morceaux.length > 1) {
+      p.replaceChildren(...morceaux.map((m) => {
+        if (!/^«/.test(m)) return document.createTextNode(m);
+        const fort = document.createElement('strong');
+        fort.textContent = m;
+        return fort;
+      }));
+    }
+  }
+  garde?.(() => api.fermer(false));
+  return fenetre;
+}
+
+/** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */
+export function fenetreEtapes(v) {
+  return dialog(v.texte, [{ label: 'Compris', value: true, cls: 'primary' }], {
+    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes,
   });
 }
 
@@ -343,16 +381,26 @@ export function fenetreAutoriser(v, demander, repli = null) {
  * de l'écran (« ça ne veut rien dire »). La notification « Téléchargement terminé » et l'app Fichiers existent sur
  * tous les Android : les 3 étapes passent par là, au même dessin que « Que faire ? ».
  */
-export function etapesFicheContact(nom, fichier) {
+export function etapesFicheContact(nom, fichier, nav = '') {
+  // Où le fichier téléchargé se retrouve dépend du navigateur (03/12) : Chrome, Edge et Opera le montrent dans les
+  // notifications ; Samsung Internet aussi, mais « Fichiers » s'y appelle « Mes fichiers » ; Firefox affiche lui-même
+  // « Ouvrir » en bas de la page, et son menu ⋮ garde la liste des téléchargements. Avant : les mêmes étapes pour
+  // tous, et « l'app Fichiers » à quelqu'un dont le téléphone n'a que « Mes fichiers ».
+  const fichiers = nav === 'Samsung Internet' ? 'Mes fichiers' : 'Fichiers';
+  const debut = nav === 'Firefox'
+    ? [
+      { icone: 'i-download', titre: 'Touchez « Ouvrir », en bas de l\'écran', texte: 'Firefox l\'affiche quand le téléchargement est fini.' },
+      { icone: 'i-settings', titre: 'Disparu ? Menu ⋮ de Firefox', texte: `Puis « Téléchargements », et touchez « ${fichier} ».` },
+    ]
+    : [
+      { icone: 'i-bell', titre: 'Ouvrez vos notifications', texte: 'Faites glisser un doigt du haut de l\'écran vers le bas.' },
+      { icone: 'i-download', titre: `Touchez « ${fichier} »`, texte: `Pas dans les notifications ? Ouvrez l'appli « ${fichiers} », puis Téléchargements.` },
+    ];
   return dialog('Votre téléphone a téléchargé sa fiche contact. Pour l\'enregistrer :', [
     { label: 'Compris', value: true, cls: 'primary' },
   ], {
     title: `Enregistrer ${nom}`, stack: true, cls: 'dialog-que-faire',
-    etapes: [
-      { icone: 'i-bell', titre: 'Ouvrez vos notifications', texte: 'Faites glisser un doigt du haut de l\'écran vers le bas.' },
-      { icone: 'i-download', titre: `Touchez « ${fichier} »`, texte: 'Pas dans les notifications ? Ouvrez l\'app Fichiers, puis Téléchargements.' },
-      { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` },
-    ],
+    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` }],
   });
 }
 
@@ -361,7 +409,7 @@ export function etapesFicheContact(nom, fichier) {
  * dépend du navigateur (Chrome, Samsung Internet, Safari ; les autres passent par Chrome ou Safari). Un seul message « Dans Chrome » envoyait
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
-export function etapesInstaller(ou, etapes, copier = false) {
+export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer Papote') {
   // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
   // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
   // copier === 'secours' (Chrome et Firefox sur iPhone) : les étapes d'abord, et de quoi passer par Safari si
@@ -370,7 +418,7 @@ export function etapesInstaller(ou, etapes, copier = false) {
   if (copier === 'secours') boutons.push({ label: 'Introuvable ? Copier le lien pour Safari', value: 'copier', cls: 'link' });
   else if (copier) boutons = [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }];
   return dialog(ou, boutons, {
-    title: 'Installer Papote', stack: true, cls: 'dialog-que-faire', etapes,
+    title: titre, stack: true, cls: 'dialog-que-faire', etapes,
   });
 }
 
@@ -408,7 +456,34 @@ export function demanderQuitter() {
 const dejaVues = new WeakMap();
 const enArrivee = new WeakMap(); // liste → Map(clé → heure de début du fondu)
 const DUREE_ARRIVEE = 300;
+const cleDe = new WeakMap(); // ligne → sa clé (posée par fonduNouveaux)
+
+/**
+ * Rien ne saute (03/12, balayage fluide.js) : une liste redessinée où des lignes changent de place (ordre d'appel
+ * réordonné, ligne retirée ou ajoutée au-dessus, photo supprimée) : chaque ligne glisse de son ancienne place à la
+ * nouvelle au lieu d'y sauter. À appeler juste AVANT de redessiner : rend la fonction à appeler juste après.
+ * Les lignes sont reconnues par leur clé (fonduNouveaux) ou leur data-uid. L'état ne change pas : seul le dessin glisse.
+ */
+export function glisserDebut(liste) {
+  if (!liste || !liste.animate || liste.offsetParent === null || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const cle = (e) => cleDe.get(e) ?? e.dataset.uid ?? null;
+  const avant = new Map();
+  for (const e of liste.children) { const k = cle(e); if (k != null) avant.set(k, e.getBoundingClientRect()); }
+  return () => {
+    if (!avant.size) return;
+    for (const e of liste.children) {
+      const r0 = avant.get(cle(e));
+      if (!r0) continue;
+      const r = e.getBoundingClientRect();
+      const dx = r0.left - r.left;
+      const dy = r0.top - r.top;
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue;
+      e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+    }
+  };
+}
 export function fonduNouveaux(liste, cles) {
+  [...liste.children].forEach((e, i) => { if (cles[i] != null) cleDe.set(e, cles[i]); });
   const avant = dejaVues.get(liste);
   dejaVues.set(liste, new Set(cles.filter((c) => c != null)));
   const debuts = enArrivee.get(liste) || new Map();

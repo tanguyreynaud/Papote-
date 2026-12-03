@@ -168,7 +168,8 @@ test('Changer de compte vers un compte neuf : « Vos informations » vides, rien
   await rienDeJulie(julie.page);
   await g.remplirMoi(julie, { prenom: 'Marc', genre: 'homme' });
   await g.attendreVue(julie, 'view-join');
-  assert.match(await julie.page.locator('#join-account').innerText(), /marc\.neuf@exemple\.fr/);
+  // « Rejoindre une famille » ne rappelle plus l'adresse du compte (Tanguy, 3/12 : trop d'infos, ça stresse).
+  assert.doesNotMatch(await julie.page.locator('#view-join').innerText(), /@exemple\.fr|Connecté avec/);
   await rienDeJulie(julie.page);
 });
 

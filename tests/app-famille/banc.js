@@ -354,6 +354,12 @@ async function routerInternet(context) {
   });
 }
 
+// Heure (performance.now) du dernier toucher dans la page : gestes.js repondre attend d'être sorti de la garde double
+// appui des fenêtres (ui.js DOUBLE_MS) avant de toucher, comme une main.
+function NOTER_TOUCHERS() {
+  addEventListener('pointerdown', () => { window.__dernierToucher = performance.now(); }, true);
+}
+
 // Note dans window.__toastsVus chaque texte du petit message (#toast) au moment où il est affiché : { texte, a }.
 function NOTER_TOASTS() {
   if (window.top !== window || window.__toastsVus) return;
@@ -375,8 +381,10 @@ function NOTER_TOASTS() {
  * défaut), pour qu'il soit une autre heure sur cet appareil sans toucher à l'horloge (comptes, serveur).
  * android : un appareil Android (la tablette), ouvert dans Chromium même quand les téléphones sont des iPhone.
  * serviceWorker : le service worker de l'appli est laissé actif (coupé sinon).
+ * media : false = caméra et micro jamais autorisés pour de vrai (WebKit seulement : le navigateur rejette lui-même
+ * getUserMedia, sans rien simuler dans la page ; `t.autoriserMedia()` les permet ensuite, comme dans les Réglages).
  */
-async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false } = {}) {
+async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false, media = true } = {}) {
   const webkit = WEBKIT && !android;
   if (WEBKIT && android && !navigateurAndroid) navigateurAndroid = await playwright.chromium.launch({ args: ARGS_CHROMIUM });
   let reglages;
@@ -406,7 +414,8 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
     serviceWorkers: serviceWorker ? 'allow' : 'block',
   });
   // Caméra et micro permis, comme Chromium avec --use-fake-ui-for-media-stream (le proche a dit « Autoriser »).
-  if (webkit) await context.grantPermissions(['camera', 'microphone']);
+  if (webkit && media) await context.grantPermissions(['camera', 'microphone']);
+  if (!media && !webkit) throw new Error('media: false : WebKit seulement (Chromium les autorise d\'office, --use-fake-ui-for-media-stream)');
   // Safari d'iPhone n'a pas le plein écran d'un élément (seulement celui d'une vidéo, webkitEnterFullscreen), que le
   // WebKit de Playwright (Linux) a : on l'enlève, pour que l'app prenne le chemin d'un iPhone.
   if (webkit && reglages.isMobile) {
@@ -420,10 +429,12 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
   // l'écran, et une CI chargée pouvait le laisser apparaître et disparaître entre deux regards de Playwright
   // (gestes.js toast, audit/tests-instables-18-11.md).
   await context.addInitScript(NOTER_TOASTS);
+  await context.addInitScript(NOTER_TOUCHERS);
   const page = await context.newPage();
   const t = {
     nom, context, page, erreurs: [], console: [],
     largeur: reglages.viewport.width, hauteur: reglages.viewport.height,
+    autoriserMedia: () => context.grantPermissions(['camera', 'microphone']),
   };
   page.on('pageerror', (e) => {
     // Première ligne : WebKit met la pile sous le message.

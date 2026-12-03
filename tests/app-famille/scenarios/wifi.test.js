@@ -156,7 +156,7 @@ test('Wifi : le réseau actuel touché répond par un mot (pas d\'ordre envoyé)
   await actuel.locator('.wifi-choice').click();
   const info = actuel.locator('.wifi-info');
   await info.waitFor();
-  assert.match(await info.innerText(), /connectée à « Livebox-Emma »[\s\S]*touchez-en un autre[\s\S]*carte SIM/);
+  assert.match(await info.innerText(), /connectée à « Livebox-Emma »[\s\S]*touchez-en un autre/);
   assert.strictEqual(await actuel.locator('input, button[type=submit]').count(), 0, 'ni mot de passe ni « Se connecter »');
   // Un autre réseau touché : le mot se referme, son champ s'ouvre ; puis retour sur le réseau actuel.
   const autre = julie.page.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
