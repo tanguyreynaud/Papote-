@@ -28,7 +28,7 @@ const MORCEAUX = [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js', 'alerte-pas-vue.test.js', 'appels.test.js',
     'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js', 'debordement.test.js', 'installation.test.js',
     'largeur.test.js', 'mauvais-jours.test.js', 'mes-informations.test.js', 'photos-multiples.test.js',
-    'resiliation.test.js', 'retour-balayage.test.js', 'touchers.test.js', 'wifi.test.js',
+    'resiliation.test.js', 'retour-balayage.test.js', 'touchers.test.js', 'wifi.test.js', 'session-perdue.test.js',
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js', 'liens-invitation.test.js',
