@@ -117,6 +117,11 @@ document.addEventListener('click', (e) => {
     regard.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     const ecoutes = [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange'], [window, 'popstate'], [document, 'focusin']];
     for (const [cible, type] of ecoutes) cible.addEventListener(type, vu);
+    // Le bouton ouvre la galerie ou l'appareil photo du téléphone (toucher transmis à un champ de fichier) : c'est
+    // un effet, même si rien ne change dans la page ; un sélecteur qui ne s'ouvre pas est suivi par suivreSelecteur.
+    const fichier = (ev) => { if (ev.target?.type === 'file') signe = true; };
+    document.addEventListener('click', fichier, true);
+    setTimeout(() => document.removeEventListener('click', fichier, true), 2000);
     setTimeout(() => {
       regard.disconnect();
       for (const [cible, type] of ecoutes) cible.removeEventListener(type, vu);
