@@ -290,7 +290,10 @@ test('appli installée sur iPhone : « Recevoir un nouveau code » annule l\'anc
     assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code. Vérifiez les 6 chiffres.');
     banc.tolerer(lea, /FirebaseError|permission-denied|status of 403/i);
   }
-  // « Changer d'adresse » : la connexion, sans code attendu ; rouverte, l'appli ne revient pas sur la page du code.
+  // « Retour », en haut de la page (Tanguy, 03/12 : à la place de « Changer d'adresse ») : la connexion, sans code
+  // attendu ; rouverte, l'appli ne revient pas sur la page du code.
+  assert.strictEqual((await lea.page.locator('#code-retour').innerText()).trim(), 'Retour');
+  assert.doesNotMatch(await lea.page.locator('#view-code').innerText(), /Changer d'adresse/);
   await lea.page.click('#code-retour');
   await g.attendreVue(lea, 'view-login');
   await lea.page.goto(`${banc.origine}/`);

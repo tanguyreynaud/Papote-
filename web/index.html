@@ -192,7 +192,11 @@
     <!-- Appli installée sur l'écran d'accueil d'un iPhone : un lien d'e-mail ne peut pas l'ouvrir (règle d'Apple).
          L'e-mail donne un code à 6 chiffres, tapé sur cette page à part (Tanguy, 03/12). -->
     <section id="view-code" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
+      <!-- Retour à l'adresse, en haut comme sur les autres pages (Tanguy, 03/12 : à la place de « Changer d'adresse »). -->
+      <div class="join-top">
+        <h1 class="brand">Papote</h1>
+        <button type="button" id="code-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
+      </div>
       <form id="form-code" class="card" novalidate>
         <h2>Entrez votre code</h2>
         <p class="muted" id="code-envoye"></p>
@@ -201,12 +205,14 @@
         <button type="submit" class="primary wide" id="btn-code">Entrer</button>
       </form>
       <button type="button" class="link wide" id="code-renvoyer">Recevoir un nouveau code</button>
-      <button type="button" class="link wide" id="code-retour">Changer d'adresse</button>
     </section>
 
     <!-- Lien e-mail ouvert sur un autre appareil : redemander l'adresse -->
     <section id="view-link-email" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
+      <div class="join-top">
+        <h1 class="brand">Papote</h1>
+        <button type="button" id="link-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
+      </div>
       <form id="form-link-email" class="card">
         <!-- Seulement quand le lien ne porte pas l'adresse (ancien e-mail) : sinon la connexion est directe (03/12). -->
         <div id="link-confirmer">

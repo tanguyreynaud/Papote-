@@ -6790,9 +6790,15 @@ async function quitterFamilleRetire(fid) {
   // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
   // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
   viderEcransFamille();
-  await viderCacheLocal();
+  // Le message d'abord, le ménage pendant qu'il est lu. Avant (vrai iPhone, 03/12) le ménage passait en premier : il
+  // dure plusieurs secondes sur un iPhone, le proche avait le temps de retaper le code de la famille, et le message
+  // « Vous ne faites plus partie… » arrivait alors par-dessus sa nouvelle demande, à contretemps.
+  const menage = viderCacheLocal().then(() => true, () => true);
   await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Un responsable vous a retiré.`);
+  // « OK » touché avant la fin du ménage : on l'attend (8 s au plus) ; s'il ne finit pas, Papote se recharge propre.
+  const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);
   quitteEnCours = false;
+  if (!fini) { location.reload(); return; }
   enterApp();
 }
 
@@ -7742,6 +7748,11 @@ $('code-renvoyer').addEventListener('click', async () => {
 });
 $('code-retour').addEventListener('click', () => {
   oublierCode();
+  showLogin(false);
+});
+// « Confirmez votre adresse » (lien de connexion ouvert sans adresse) : Retour ramène à la connexion, le lien oublié.
+$('link-retour').addEventListener('click', () => {
+  history.replaceState(history.state, '', location.pathname);
   showLogin(false);
 });
 

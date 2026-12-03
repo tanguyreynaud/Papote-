@@ -867,7 +867,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   transition: transform .15s;
 }
 .faq details[open] summary::after { transform: rotate(-135deg); margin-top: -2px; }
-.faq details p { margin: 0 0 14px; color: var(--muted); }
+.faq details p { margin: 0 0 12px; color: var(--muted); }
+/* Un peu d'air sous le texte d'une note ouverte (Tanguy, 03/12). */
+.faq details[open] { padding-bottom: 10px; }
 .tab-page .page-head { padding-left: 20px; padding-top: calc(16px + env(safe-area-inset-top)); }
 /* « Mon profil » partage le haut de Réglages (titre, « Besoin d'aide ? », La tablette / La famille / Mon profil) :
    mêmes marges que Réglages ouvert depuis la barre, rien ne saute d'un choix à l'autre (Tanguy, 23/11). */
@@ -1229,6 +1231,14 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
+/* Réponse de la tablette (« Envoyé, en attente de la tablette… ») : une simple ligne sous les boutons, pas un cadre
+   qui ressemble à un 3e bouton (Tanguy, 03/12). Elle se remplace toute seule : pas de croix. */
+#remote-result-box { margin-top: 14px; padding: 0; border: 0; background: none; }
+#remote-result-box .panel-close { display: none; }
+#remote-result-box .remote-result { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; font-weight: 500; line-height: 1.4; color: var(--muted); }
+#remote-result-box .remote-result::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: currentColor; }
+#remote-result-box .remote-result.ok { color: var(--ok); }
+#remote-result-box .remote-result.warn { color: var(--text); }
 .panel-close { position: absolute; top: 6px; right: 6px; }
 #wifi-box { padding-right: 14px; }
 #wifi-box form { margin-top: 28px; }
@@ -1278,6 +1288,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 
 .join-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .join-top .brand { margin: 0; }
+/* Pages du code et du lien : un peu d'air entre « Retour » et la carte (03/12). */
+#view-code .join-top, #view-link-email .join-top { margin-bottom: 12px; }
 /* « Plus tard » sous « Rejoindre » : même taille que le bouton principal. */
 #join-later { justify-content: center; min-height: 54px; font-size: 16px; font-weight: 700; }
 .join-top .small-btn { flex: none; min-height: 44px; padding: 0 18px; }
@@ -1545,7 +1557,11 @@ a { text-decoration: none; }
 /* Photo facultative d'un anniversaire : carrée, angles droits (jamais déformée ni arrondie). */
 .bday-photo { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; }
 .bday-photo img { width: 88px; height: 88px; object-fit: cover; border-radius: 0; flex: none; }
-.bday-photo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.bday-photo-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: 1; min-width: 0; }
+/* « Ajouter une photo » : de la largeur des champs du dessus, centré, comme eux (Tanguy, 03/12 : mal intégré). */
+.bday-photo { margin-top: 14px; }
+.bday-photo-actions #bday-photo-choisir { justify-content: center; min-height: 52px; border-style: dashed; border-radius: 16px; font-weight: 600; }
+.bday-photo-actions #bday-photo-retirer { align-self: flex-start; }
 
 /* ---------- Écrans d'appel sans vidéo : appel reçu, ça sonne, connexion, appel audio, fin ----------
    Tous le même écran crème : la photo, le nom, une ligne d'état, les boutons en bas. Une grille qui se
@@ -2218,6 +2234,9 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog.avec-croix { position: relative; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
+/* Croix posée sur toutes les fenêtres (03/12) : sans dessin rond en tête, le texte commence sous la croix. */
+.dialog.croix-ajoutee:not(:has(> .dialog-icone)) { padding-top: 48px; }
+.dialog.croix-ajoutee .dialog-croix { top: 6px; right: 6px; }
 .dialog-photo .dialog-title { padding-right: 44px; }
 .dialog-photo .dialog-buttons.stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row; gap: 10px; }
 .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case {
@@ -2658,5 +2677,5 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Code à 6 chiffres (appli installée sur iPhone) : gros chiffres centrés, espacés, lisibles d'un coup d'œil. */
 .code-saisie { text-align: center; font-size: 1.9rem; font-weight: 700; letter-spacing: .18em; font-family: var(--display); font-feature-settings: 'zero' 0; padding-block: 14px; margin-bottom: 14px; }
 .code-saisie::placeholder { font-weight: 400; opacity: .45; }
-/* Boutons côte à côte : la même largeur (Tanguy, 3/12 ; mesure « largeurs » de la revue mesurée). */
-.call.sonne .call-actions > button, .call.audio .call-actions > button { flex: 1 1 0; min-width: 0; justify-content: center; padding-left: 12px; padding-right: 12px; }
+/* Écran d'appel : « Vidéo » et « Raccrocher » gardent leur dessin d'avant (Tanguy, 03/12 au soir : la même largeur
+   forcée allait trop loin pour Raccrocher). Les autres boutons côte à côte restent de même largeur. */
