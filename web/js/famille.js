@@ -7135,6 +7135,17 @@ function connaitMoi(memberships) {
   if (!savedVisage() && visage) rememberVisage(visage);
   const tel = memberships.map((m) => m.member?.telephone).find((t) => telPropre(t));
   if (!savedTel() && tel) rememberTel(telPropre(tel));
+  // Déjà dans une famille (fiche acceptée, avec prénom et « Vous êtes ») : « Vos informations » n'est plus redemandé
+  // (Tanguy, 03/12). Sur un téléphone vidé (Safari d'iPhone efface tout après 7 jours sans visite, appli de l'écran
+  // d'accueil, téléphone neuf), le formulaire revenait à chaque reconnexion, photo obligatoire, pour qui avait choisi
+  // « Je n'ai pas de numéro » ou retiré sa photo. Les cartes de l'accueil rappellent le numéro et la photo.
+  const dejaMembre = memberships.some((m) => m.status !== 'pending' && m.member && m.member.role !== 'tablette'
+    && m.member.name && ['femme', 'homme'].includes(m.member.genre));
+  if (dejaMembre && savedPrenom() && savedGenre()) {
+    if (!savedTel()) rememberTel(SANS_TEL);
+    if (!savedVisage()) rememberVisage(SANS_VISAGE);
+    return true;
+  }
   return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
 }
 function showMoi() {
