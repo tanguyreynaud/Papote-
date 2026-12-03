@@ -25,8 +25,8 @@ env:
 jobs:
   parcours-mamie:
     runs-on: ubuntu-latest
-    # ~18 min attendues depuis la journée complète (journee.test.js, 30/11) : presque le double.
-    timeout-minutes: 35
+    # ~25 min attendues depuis les scénarios de réseau des appels (reseaux-*.test.js, 03/12) : presque le double.
+    timeout-minutes: 45
     # Image officielle de Playwright 1.63.0 (même version que le package.json) : navigateurs et paquets système
     # déjà dedans. L'apt des runners (110 ko/s le 18/11) prenait jusqu'à 21 min et faisait couper des jobs.
     container:

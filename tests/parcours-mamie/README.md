@@ -31,6 +31,8 @@ Durée : environ 10 minutes. En CI : `.github/workflows/parcours-mamie.yml` (pus
 | `arrivee.test.js` | Commande payée, tablette reliée dans Stock, colis, « Commencer » : la tablette entre seule dans sa famille (rien à scanner : seul Papote relie une tablette, le serveur la reconnaît à son n° de série) ; le proche entre, donne le nom, passe « Réglons la tablette » ; première photo, « Vu ». |
 | `envois.test.js` | 3 photos d'un coup (« Suivante », double appui), message avec emojis, vidéo. |
 | `appels.test.js` | Julie appelle (vraie vidéo dans les deux sens), Mamie appelle (internet, carte SIM), personne ne répond (45 s), coupure en plein appel ; carte « Julie a essayé de vous appeler à … » (A49) : gardée au redémarrage, partie quand Mamie décroche. |
+| `reseaux-appel.test.js` | Les réseaux d'un appel, chaque appareil forcé de passer par ses propres faux relais (`reseaux.js`) : 4G des deux côtés, UDP bloqué (relais en TCP), tunnel de 8 s, plus de réseau pour de bon (chacun raccroche seul à 30 s), 4G faible (retard et pertes), accès au relais périmés (appel très long), appli quittée puis rouverte comme sur iPhone (caméra et micro repris par le téléphone, avec ou sans changement de réseau). À chaque étape : de vraies images décodées et du vrai son reçu, des deux côtés. ~5 min. |
+| `reseaux-bascules.test.js` | Changement de réseau en plein appel : Wi-Fi → 4G et retour chez le proche, box → carte SIM et retour sur la tablette, Wi-Fi et 4G ensemble, appel lancé par Mamie. L'appel continue sans raccrocher (« Reconnexion… » le temps de refaire la liaison). Avec une tablette d'avant la reprise de liaison, les mêmes scénarios vérifient que l'appel finit proprement. ~3 min. |
 | `hors-ligne.test.js` | Box coupée, « OK » touché sans réseau, tablette éteinte et rallumée sans réseau, rattrapage au retour. |
 | `sos.test.js` | SOS par internet (annuler, double appui) et par la carte SIM (SMS puis appel) ; appuis répétés : pas de 2e SMS en 10 min, même tablette rallumée, l'appel repart (A47). |
 | `nuit.test.js` | Veille : une photo du soir attend le matin, un appel sonne quand même. |
@@ -56,4 +58,6 @@ Durée : environ 10 minutes. En CI : `.github/workflows/parcours-mamie.yml` (pus
   téléphone, l'iPhone.
 - Le vrai Stripe, les vrais e-mails, la météo (coupée).
 - Le temps long (72 h sans réseau, jeton expiré) : seulement une coupure de quelques minutes avec extinction.
-- La liaison vidéo entre deux réseaux différents (relais TURN) : ici les deux navigateurs sont sur le même ordinateur.
+- Les vrais réseaux d'un appel : une vraie antenne 4G, le vrai relais (Cloudflare, son port 443), un vrai iPhone qui passe
+  derrière. `reseaux-*.test.js` les imite avec de faux relais sur le même ordinateur : la mécanique de reprise est
+  vérifiée, pas le matériel. Reste à essayer en vrai : `tests/ESSAIS-REELS-APPELS.md`.

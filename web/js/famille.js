@@ -2768,6 +2768,8 @@ const CALL_MESSAGES = {
   ringing: () => 'Ça sonne…', // le nom est déjà écrit en grand juste au-dessus
   accepted: () => 'Connexion…',
   connected: () => '',
+  // Liaison perdue en cours d'appel (réseau qui change ou qui coupe) : elle se refait toute seule (appel.js).
+  reconnecting: () => 'Reconnexion…',
 };
 const END_MESSAGES = {
   ended: 'Appel terminé',
@@ -2867,6 +2869,15 @@ async function garderEcranAllume() {
 }
 new MutationObserver(garderEcranAllume).observe($('call'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('visibilitychange', garderEcranAllume);
+// Retour dans l'appli pendant un appel : un iPhone met parfois en pause l'image et le son reçus quand la page passe
+// derrière ; ils repartent d'eux-mêmes au retour (sinon : image figée, plus de son, alors que l'appel continue).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || $('call').hidden) return;
+  for (const id of ['call-remote', 'call-remote-fond', 'call-local', 'call-audio']) {
+    const lecteur = $(id);
+    if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
+  }
+});
 
 // Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
 // au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même, rien ne bouge : pas de fondu
@@ -3116,7 +3127,13 @@ async function answerFromTablet(microOuvert = null) {
     currentCall = await answerIncoming(session.fid, call.id, { uid: session.uid, name: session.member.name }, {
       audio: $('call-audio'),
       micro,
-      onState: () => { setCallStatus(''); startCallTimer(); etatNatif('en_cours', !!$('call-local').srcObject); },
+      onState: (state) => {
+        // Liaison perdue puis revenue : « Reconnexion… », et la durée de l'appel continue (elle ne repart pas de zéro).
+        if (state === 'reconnecting') { setCallStatus(CALL_MESSAGES.reconnecting()); return; }
+        setCallStatus('');
+        if (!callTimer) startCallTimer();
+        etatNatif('en_cours', !!$('call-local').srcObject);
+      },
       onRegime: regimeAppel,
       onReseau: noterReseauAppel,
       // Mamie répond à notre caméra : on passe à l'écran vidéo.
@@ -3384,10 +3401,11 @@ $('tile-call').addEventListener('click', async () => {
       onReseau: noterReseauAppel,
       onState: (state) => {
         if (!allowed && state === 'ringing') enterCallScreen();
-        etatNatif(state === 'connected' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
+        etatNatif(state === 'connected' || state === 'reconnecting' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
-        if (state !== 'connected' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
-        setCallStatus(CALL_MESSAGES[state]());
+        // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
+        if (state !== 'connected' && state !== 'reconnecting' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
+        setCallStatus((CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
       },
       onEnd: (reason) => {
         currentCall = null;
