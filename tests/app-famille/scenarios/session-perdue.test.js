@@ -255,3 +255,15 @@ test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvr
   await julie.page.click('.guide-back .guide-skip');
   await julie.page.locator('.guide-back').waitFor({ state: 'detached' });
 });
+
+// Vrai iPhone, 03/12 : « Une photo pour Mamie ? » touchée alors que la famille n'a pas d'abonnement. L'envoi ne
+// s'ouvre pas, mais l'appli le dit : la page « Papote n'est pas encore activée », jamais un accueil muet.
+test('Notification « Une photo pour Mamie ? », famille sans abonnement : la page « pas encore activée », pas un accueil muet', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await banc.s.db.doc(`families/${fid}`).update({ abonnement: { statut: 'aucun' } });
+  await g.ouvrir(julie, `?envoyer=photo`);
+  await g.attendreVue(julie, 'view-sans-abo');
+  assert.match(await julie.page.locator('#view-sans-abo').innerText(), /Papote n'est pas encore activée/);
+  assert.ok(await julie.page.locator('#sheet-post').isHidden());
+});
