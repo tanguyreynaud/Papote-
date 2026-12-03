@@ -113,25 +113,42 @@ const icone = (noms) => (noms.length === 1 && noms[0] === 'micro' ? 'i-micro' : 
 // curseurs ; les autres un cadenas ou un bouclier selon la version : on le dit, et le dessin de l'étape suit.
 function symboleAdresse(a, suite) {
   const chrome = a.nav === 'Chrome';
-  const forme = chrome ? 'deux petits curseurs' : 'un cadenas ou un bouclier';
+  // Samsung Internet : un cadenas, vu sur un vrai Galaxy S24 le 03/12. Firefox, Edge, Opera : pas vus en vrai.
+  const forme = chrome ? 'deux petits curseurs' : a.nav === 'Samsung Internet' ? 'un cadenas' : 'un cadenas ou un bouclier';
   if (!a.android) return { icone: 'i-lock', titre: 'Cliquez sur le petit symbole devant l\'adresse du site', texte: 'En haut du navigateur : un cadenas ou deux petits curseurs.' };
   return { icone: chrome ? 'i-settings' : 'i-lock', titre: 'Touchez le petit symbole devant l\'adresse du site', texte: `Dans ${a.nav} : ${forme}.${suite}` };
 }
 
 // Où rouvrir l'autorisation, selon le téléphone et le navigateur. noms : les appareils non autorisés.
-function etapes(noms, a = appareil()) {
+function etapes(noms, a = appareil(), recharge = true) {
   const quoi = reglage(noms, a.ios);
   const pluriel = noms.length > 1;
   const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « Réessayer ».' };
   if (a.ios) {
     // L'appli de l'écran d'accueil suit les réglages de Safari. Les autres navigateurs (Chrome, Firefox, Edge, Opera)
     // ont chacun leur ligne dans les Réglages de l'iPhone, avec un interrupteur.
+    // Safari ouvert comme navigateur : ce qui a été fermé, c'est le réglage de CE site, et il se rouvre depuis le
+    // bouton devant l'adresse. Mots relevés sur de vrais iPhone le 03/12 (iOS 17 : bouton « aA », « Appareil photo » ;
+    // iOS 18 et 26 : menu de la page puis « … », « Caméra »). Safari ne tient compte du changement qu'une fois la
+    // page rechargée : « Réessayer » recharge donc Papote (famille.js, autoriserMedia).
+    // Pendant un appel (« Passer en vidéo »), rien ne se recharge : l'appel serait coupé.
+    const finIos = recharge ? { ...fin, texte: 'Touchez « Réessayer ». Papote se recharge.' } : fin;
+    if (a.nav === 'Safari' && !a.installee) {
+      const mots = noms.map((n) => (n === 'micro' ? 'Micro' : a.iosAncien ? 'Appareil photo' : 'Caméra')).join(' et ');
+      return [
+        a.iosAncien
+          ? { icone: 'i-settings', titre: 'Touchez « aA » devant l\'adresse du site', texte: 'Puis « Réglages du site web ».' }
+          : { icone: 'i-settings', titre: 'Touchez le petit symbole devant l\'adresse du site', texte: 'Puis « … », puis « Réglages de site web ».' },
+        { icone: icone(noms), titre: mots, texte: 'Choisissez « Autoriser ».' },
+        finIos,
+      ];
+    }
     const app = a.nav === 'Safari' || a.installee ? 'Safari' : a.nav;
     const ou = app === 'autre' ? 'l\'application où Papote est ouvert' : `« ${app} »`;
     return [
       { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: a.iosAncien ? `Descendez jusqu'à ${ou} et touchez-le.` : `Touchez « Apps », puis ${ou}.` },
       { icone: icone(noms), titre: quoi, texte: app === 'Safari' ? 'Choisissez « Autoriser ».' : pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
-      fin,
+      finIos,
     ];
   }
   if (a.android && a.installee) {
@@ -152,10 +169,10 @@ function etapes(noms, a = appareil()) {
     // Chrome, Edge et Samsung Internet : « Autorisations » et un interrupteur. Opera : « Paramètres du site ».
     // Firefox : la liste est sous le cadenas, on touche le mot « Bloqué ». La barre d'adresse peut être en bas
     // (Samsung Internet, Firefox) : on ne dit pas « en haut ».
-    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ' Puis « Paramètres du site ».' : ' Puis « Autorisations ».';
+    const suite = a.nav === 'Firefox' || a.nav === 'Samsung Internet' ? '' : a.nav === 'Opera' ? ' Puis « Paramètres du site ».' : ' Puis « Autorisations ».';
     return [
       symboleAdresse(a, suite),
-      { icone: icone(noms), titre: quoi, texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
+      { icone: icone(noms), titre: quoi, texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : `${pluriel ? 'Activez les deux interrupteurs' : 'Activez l\'interrupteur'}${a.nav === 'Samsung Internet' ? ', puis touchez « OK »' : ''}.` },
       fin,
     ];
   }
@@ -194,10 +211,10 @@ export function messageNotifications(nom, a = appareil()) {
       fin,
     ];
   } else if (a.android) {
-    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ' Puis « Paramètres du site ».' : ' Puis « Autorisations ».';
+    const suite = a.nav === 'Firefox' || a.nav === 'Samsung Internet' ? '' : a.nav === 'Opera' ? ' Puis « Paramètres du site ».' : ' Puis « Autorisations ».';
     pas = [
       symboleAdresse(a, suite),
-      { icone: cloche, titre: 'Notifications', texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : 'Activez l\'interrupteur.' },
+      { icone: cloche, titre: 'Notifications', texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : `Activez l'interrupteur${a.nav === 'Samsung Internet' ? ', puis touchez « OK »' : ''}.` },
       fin,
     ];
   } else {
@@ -227,7 +244,7 @@ export function messageMedia(media, usage, a = appareil()) {
     return {
       titre,
       texte: `${deja} Pour autoriser ${bloques.map((n) => NOMS[n]).join(' et ')} :`.trim(),
-      etapes: etapes(bloques, a),
+      etapes: etapes(bloques, a, usage !== 'video'),
       bouton: 'Réessayer',
     };
   }
