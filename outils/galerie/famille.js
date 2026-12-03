@@ -565,6 +565,13 @@ async function ouvrir(browser, base, scene, taille, video) {
   page.on('pageerror', (e) => erreurs.push(String(e.message || e)));
   await page.clock.install({ time: new Date(`${JOUR}T${scene.heure || '10:30'}:00+01:00`) });
   await page.addInitScript(poserDonnees, scene.donnees());
+  // L'appli mesure l'écart entre son horloge et celle du serveur (en-tête Date d'un HEAD sur le manifeste, appel.js,
+  // 03/12). Ici l'horloge de la page est arrêtée au ${JOUR} : le faux serveur répond la même heure que la page
+  // (envoyée dans ?heure=), sinon la tablette paraît hors ligne depuis des semaines.
+  await page.route('**/manifest.webmanifest?heure=*', (r) => r.fulfill({ status: 200, headers: {
+    date: new Date(Number(new URL(r.request().url()).searchParams.get('heure'))).toUTCString(),
+    'content-type': 'application/manifest+json',
+  }, body: '' }));
   await page.route('**/faux.webm', (r) => r.fulfill({ contentType: 'video/webm', body: video || Buffer.alloc(0) }));
   // Tous les modules Firebase deviennent le faux SDK (une seule copie, partagée).
   await page.route('https://www.gstatic.com/firebasejs/**', (r) => r.fulfill({
