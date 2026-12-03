@@ -140,7 +140,7 @@ test('Session perdue : photo de profil retirée, pas redemandée', async () => {
   await arriveSurAccueil(lea2, 'photo retirée : « Vos informations » ne revient pas');
 });
 
-test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
+test('iPhone, appli installée sur l\'écran d\'accueil, secours sans code : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
   if (!banc.WEBKIT) { t.skip('appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit'); return; }
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
@@ -153,6 +153,7 @@ test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail s
     Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
   });
   const p = appli.page;
+  await g.sansCode(appli); // secours : e-mail à lien (le cas ordinaire, le code à 6 chiffres, est plus bas)
   await g.ouvrir(appli);
   await g.attendreVue(appli, 'view-login');
   assert.ok(await p.locator('#form-paste-link').isHidden(), 'rien à coller avant d\'avoir demandé un lien');
@@ -203,6 +204,7 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await appli.context.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
   });
+  await g.sansCode(appli); // secours : e-mail à lien
   await g.ouvrir(appli);
   await g.attendreVue(appli, 'view-login');
   const avant = (await g.codesEmail('julie@exemple.fr')).length;
@@ -235,6 +237,36 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await appli.page.click('#form-paste-link button[type=submit]');
   await appli.page.waitForFunction(() => document.getElementById('view-login').hidden, null, { timeout: 30_000 });
   assert.notStrictEqual(await g.vue(appli), 'view-link-email');
+});
+
+// Tanguy, 03/12 : dans l'appli installée sur l'écran d'accueil d'un iPhone, un lien d'e-mail ne peut pas ouvrir l'appli
+// (il part dans le navigateur). L'e-mail donne un code à 6 chiffres, tapé sur une page à part.
+test('iPhone, appli installée sur l\'écran d\'accueil : le code à 6 chiffres de l\'e-mail, sur sa page, rouvre la famille', async (t) => {
+  if (!banc.WEBKIT) { t.skip('appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit'); return; }
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const safari = await banc.telephone('Paul dans Safari');
+  await g.rejoindre(julie, fid, safari, { email: 'paul@exemple.fr', prenom: 'Paul' });
+  const appli = await banc.telephone('Paul, appli installée');
+  await appli.context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+  });
+  const p = appli.page;
+  await g.ouvrir(appli);
+  await g.attendreVue(appli, 'view-login');
+  assert.strictEqual(await p.locator('#btn-email').innerText(), 'Recevoir le code');
+  const liens = (await g.codesEmail('paul@exemple.fr')).length;
+  await p.fill('#login-email', 'paul@exemple.fr');
+  await p.click('#btn-email');
+  await g.attendreVue(appli, 'view-code');
+  assert.match(await p.locator('#view-code').innerText(), /Entrez votre code\s+Envoyé à paul@exemple\.fr/);
+  await g.verifierLargeur(appli, 'page du code, sur iPhone');
+  const code = g.codeRecu('paul@exemple.fr');
+  assert.match(code, /^\d{6}$/, 'l\'e-mail porte le code dans son objet');
+  assert.strictEqual((await g.codesEmail('paul@exemple.fr')).length, liens, 'aucun lien fabriqué');
+  // Le 6e chiffre valide tout seul : la famille s'ouvre, sans « Vos informations ».
+  await p.locator('#login-code').pressSequentially(code);
+  await arriveSurAccueil(appli, 'l\'appli installée ouvre la famille');
 });
 
 // Vrai iPhone, 03/12 : sur un nouveau téléphone, le petit guide de bienvenue s'ouvrait par-dessus ce qu'un lien de

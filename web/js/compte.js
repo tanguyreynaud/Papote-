@@ -3,7 +3,7 @@
 import {
   GoogleAuthProvider, EmailAuthProvider, signInWithPopup, linkWithPopup, signInWithCredential,
   signInWithRedirect, linkWithRedirect, getRedirectResult,
-  linkWithCredential, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut,
+  linkWithCredential, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut, signInWithCustomToken,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
@@ -100,12 +100,20 @@ export function sendEmailLink(email) {
   if (envoiEnCours) return envoiEnCours;
   envoiEnCours = (async () => {
     const retour = retourDuLien(email);
-    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'lienConnexion')({ email, retour });
+    // Appli de l'écran d'accueil d'un iPhone : un lien ne peut pas l'ouvrir (règle d'Apple), on demande un code à
+    // 6 chiffres à taper ici (Tanguy, 03/12). Le serveur répond « code: true » s'il l'a envoyé ; sinon (repli sur
+    // l'e-mail de Firebase, serveur d'avant) c'est un lien, à coller comme avant.
+    const demande = { email, retour };
+    if (codePossible()) demande.code = true;
+    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'lienConnexion')(demande);
     if (data && data.repli === true) {
       auth.languageCode = 'fr';
       await sendSignInLinkToEmail(auth, email, { url: retour, handleCodeInApp: true });
     }
-    try { localStorage.setItem(EMAIL_KEY, email); } catch (e) { /* stockage indisponible */ }
+    try {
+      localStorage.setItem(EMAIL_KEY, email);
+      if (data && data.code === true) localStorage.setItem(`${EMAIL_KEY}.code`, '1'); else localStorage.removeItem(`${EMAIL_KEY}.code`);
+    } catch (e) { /* stockage indisponible */ }
   })().finally(() => { envoiEnCours = null; });
   return envoiEnCours;
 }
@@ -113,6 +121,25 @@ export function sendEmailLink(email) {
 /** Adresse à qui un lien de connexion a été envoyé depuis ce téléphone (lien pas encore utilisé). */
 export function pendingEmail() {
   try { return localStorage.getItem(EMAIL_KEY) || ''; } catch (e) { return ''; }
+}
+
+/** Appli de l'écran d'accueil d'un iPhone : la connexion passe par un code à taper (pas pour un ancien profil sans
+ *  compte, qui garde le lien pour conserver son profil). */
+export const codePossible = () => appliIphone() && !(auth.currentUser && auth.currentUser.isAnonymous);
+/** Un code à 6 chiffres a été envoyé à pendingEmail() et pas encore utilisé. */
+export function codeAttendu() {
+  try { return localStorage.getItem(`${EMAIL_KEY}.code`) === '1' && !!localStorage.getItem(EMAIL_KEY); } catch (e) { return false; }
+}
+/** « Changer d'adresse » : le code attendu est oublié, retour à la connexion. */
+export function oublierCode() {
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
+}
+/** Termine la connexion avec le code reçu par e-mail (fonction connexionParCode). */
+export async function completeCode(email, code) {
+  const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParCode')({ email, code });
+  const { user } = await signInWithCustomToken(auth, data.jeton);
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
+  return user;
 }
 
 export const isEmailLink = (lien = location.href) => isSignInWithEmailLink(auth, lien);
@@ -139,7 +166,7 @@ export async function completeEmailLink(emailTyped, lien = location.href) {
     }
   }
   if (!result) result = (await signInWithEmailLink(auth, email, href)).user;
-  try { localStorage.removeItem(EMAIL_KEY); } catch (e) { /* rien */ }
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
   if (href === location.href) history.replaceState(null, '', location.pathname);
   return result;
 }

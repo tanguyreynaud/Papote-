@@ -182,9 +182,10 @@ const iphoneInstalle = (t) => t.context.addInitScript(() => {
   Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
 });
 
-test('appli installée sur iPhone : le lien se colle ; un mauvais collage est refusé avec un mot ; appli fermée puis rouverte : on peut encore coller', async () => {
+test('appli installée sur iPhone, secours sans code : le lien se colle ; un mauvais collage est refusé avec un mot ; appli fermée puis rouverte : on peut encore coller', async () => {
   const lea = await banc.telephone('Léa (appli iPhone)');
   await iphoneInstalle(lea);
+  await g.sansCode(lea);
   const lien = await lienDemande(lea, 'lea.iphone@exemple.fr');
   assert.doesNotMatch(await lea.page.locator('#email-sent').innerText(), /touchez le lien/, 'on ne dit pas de toucher le lien : il s\'ouvrirait dans Safari');
   assert.ok(await lea.page.locator('#form-paste-link').isVisible(), 'la zone pour coller le lien est là');
@@ -220,6 +221,95 @@ test('appli installée sur iPhone : le lien se colle ; un mauvais collage est re
   await lea.page.fill('#paste-link', lien);
   await lea.page.click('#form-paste-link button[type=submit]');
   await g.attendreVue(lea, 'view-moi');
+});
+
+// ---------- Code à 6 chiffres : appli installée sur l'écran d'accueil d'un iPhone (Tanguy, 03/12) ----------
+// Un lien d'e-mail ne peut pas ouvrir l'appli installée (règle d'Apple) : l'e-mail donne un code, tapé sur sa page.
+
+async function codeDemande(t, email) {
+  await g.ouvrir(t);
+  await g.attendreVue(t, 'view-login');
+  assert.strictEqual(await t.page.locator('#btn-email').innerText(), 'Recevoir le code');
+  assert.match(await t.page.locator('#form-email').innerText(), /Recevoir un code par e-mail/);
+  const avant = mailsA(email).length;
+  await t.page.fill('#login-email', email);
+  await t.page.click('#btn-email');
+  await g.attendreVue(t, 'view-code');
+  await attendre(() => mailsA(email).length > avant);
+  return g.codeRecu(email);
+}
+const erreurCode = async (t) => { await t.page.locator('#code-error').waitFor({ state: 'visible' }); return t.page.locator('#code-error').innerText(); };
+
+test('appli installée sur iPhone : le code à 6 chiffres sur sa page ; mauvais code refusé sous le champ ; appli rouverte : encore la page du code ; le bon code connecte', async () => {
+  const lea = await banc.telephone('Léa (appli iPhone)');
+  await iphoneInstalle(lea);
+  const code = await codeDemande(lea, 'lea.code@exemple.fr');
+  assert.match(code, /^\d{6}$/);
+  const mail = mailsA('lea.code@exemple.fr').pop();
+  assert.match(mail.texte, /Tapez ce code dans l'appli Papote :/);
+  assert.doesNotMatch(mail.texte, /oobCode|mot de passe|lea\.code@exemple\.fr/);
+  assert.strictEqual((await g.codesEmail('lea.code@exemple.fr')).length, 0, 'aucun lien fabriqué');
+  // La page : l'adresse, le champ, un seul bouton plein.
+  assert.match(await lea.page.locator('#view-code').innerText(), /Entrez votre code\s+Envoyé à lea\.code@exemple\.fr\. Pensez aux courriers indésirables\./);
+  assert.deepStrictEqual(await lea.page.locator('#view-code button.primary:visible').allInnerTexts(), ['Entrer']);
+  await g.verifierLargeur(lea);
+  // « Entrer » sans rien, puis un mauvais code : un mot sous le champ, on peut retaper.
+  await lea.page.click('#btn-code');
+  assert.strictEqual(await erreurCode(lea), 'Tapez les 6 chiffres reçus par e-mail.');
+  const faux = code === '111111' ? '222222' : '111111';
+  await lea.page.locator('#login-code').pressSequentially(faux);
+  await attendre(async () => /pas le bon code/.test(await lea.page.locator('#code-error').innerText()));
+  assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code. Vérifiez les 6 chiffres.');
+  banc.tolerer(lea, /FirebaseError|permission-denied|status of 403/i);
+  assert.strictEqual(await lea.page.inputValue('#login-code'), '', 'le champ est vidé pour retaper');
+  // L'iPhone a fermé l'appli pendant qu'on lisait l'e-mail : rouverte, c'est encore la page du code.
+  await lea.page.goto(`${banc.origine}/`);
+  await g.attendreVue(lea, 'view-code');
+  assert.match(await lea.page.locator('#code-envoye').innerText(), /lea\.code@exemple\.fr/);
+  // Les chiffres se rangent en « 123 456 » ; le 6e valide tout seul.
+  await lea.page.locator('#login-code').pressSequentially(code.slice(0, 5));
+  assert.strictEqual(await lea.page.inputValue('#login-code'), `${code.slice(0, 3)} ${code.slice(3, 5)}`);
+  await lea.page.locator('#login-code').pressSequentially(code.slice(5));
+  await g.attendreVue(lea, 'view-moi');
+  // Connectée pour de bon : l'appli rouverte ne redemande rien.
+  await lea.page.goto(`${banc.origine}/`);
+  await g.attendreVue(lea, 'view-moi');
+});
+
+test('appli installée sur iPhone : « Recevoir un nouveau code » annule l\'ancien ; « Changer d\'adresse » ramène à la connexion', async () => {
+  const lea = await banc.telephone('Léa (appli iPhone)');
+  await iphoneInstalle(lea);
+  const ancien = await codeDemande(lea, 'lea.deux@exemple.fr');
+  const avant = mailsA('lea.deux@exemple.fr').length;
+  await lea.page.click('#code-renvoyer');
+  await g.toast(lea, 'Nouveau code envoyé');
+  await attendre(() => mailsA('lea.deux@exemple.fr').length > avant);
+  const nouveau = g.codeRecu('lea.deux@exemple.fr');
+  if (ancien !== nouveau) {
+    await lea.page.locator('#login-code').pressSequentially(ancien);
+    assert.strictEqual(await erreurCode(lea), 'Ce n\'est pas le bon code. Vérifiez les 6 chiffres.');
+    banc.tolerer(lea, /FirebaseError|permission-denied|status of 403/i);
+  }
+  // « Changer d'adresse » : la connexion, sans code attendu ; rouverte, l'appli ne revient pas sur la page du code.
+  await lea.page.click('#code-retour');
+  await g.attendreVue(lea, 'view-login');
+  await lea.page.goto(`${banc.origine}/`);
+  await g.attendreVue(lea, 'view-login');
+  assert.ok(await lea.page.locator('#form-paste-link').isHidden());
+});
+
+test('hors de l\'appli installée sur iPhone (navigateur, Android) : toujours le lien, jamais de code', async () => {
+  const marc = await banc.telephone('Marc');
+  await g.ouvrir(marc);
+  await g.attendreVue(marc, 'view-login');
+  assert.strictEqual(await marc.page.locator('#btn-email').innerText(), 'Recevoir le lien');
+  await marc.page.fill('#login-email', 'marc.lien@exemple.fr');
+  await marc.page.click('#btn-email');
+  await marc.page.locator('#email-sent').waitFor({ state: 'visible' });
+  assert.strictEqual(await g.vue(marc), 'view-login');
+  await s.calme();
+  assert.strictEqual(g.codeRecu('marc.lien@exemple.fr'), null);
+  assert.strictEqual(appelsLien().pop().data.code, undefined);
 });
 
 // Vrai iPhone, 03/12 : un lien déjà utilisé, ouvert sur un autre téléphone, disait « Demandez-en un nouveau » sans

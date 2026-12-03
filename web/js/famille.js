@@ -34,7 +34,7 @@ import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
 import { startAgenda, stopAgenda, limiteDuJour } from './agenda.js';
 import {
-  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, logOut,
+  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
@@ -75,7 +75,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -721,7 +721,7 @@ window.addEventListener('popstate', (e) => {
   else goHome();
 });
 
-const VUES_PARCOURS = ['view-login', 'view-link-email', 'view-moi', 'view-invited', 'view-pending', 'view-join'];
+const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-invited', 'view-pending', 'view-join'];
 
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
@@ -7501,19 +7501,83 @@ $('form-email').addEventListener('submit', async (e) => {
   $('btn-email').disabled = true;
   try {
     await sendEmailLink(email);
-    // App installée sur iPhone : elle ne s'ouvre pas par un lien, on y colle donc le lien reçu.
-    const coller = isIos() && launchedFromHomeScreen();
-    $('email-sent').textContent = coller
-      ? `Lien envoyé à ${email} (pensez aux courriers indésirables).`
-      : `Lien envoyé à ${email}. Ouvrez l'e-mail sur ce téléphone et touchez le lien (pensez aux courriers indésirables).`;
-    $('email-sent').hidden = false;
+    // Appli installée sur iPhone : elle ne s'ouvre pas par un lien. L'e-mail porte un code à taper ici ; en secours
+    // (e-mail sans code), on y colle le lien reçu.
+    const parCode = codeAttendu();
+    const coller = !parCode && isIos() && launchedFromHomeScreen();
+    $('email-sent').textContent = parCode ? '' : coller
+        ? `Lien envoyé à ${email} (pensez aux courriers indésirables).`
+        : `Lien envoyé à ${email}. Ouvrez l'e-mail sur ce téléphone et touchez le lien (pensez aux courriers indésirables).`;
+    $('email-sent').hidden = parCode;
     $('form-paste-link').hidden = !coller;
+    // Le code se tape sur sa page à part (Tanguy, 03/12).
+    if (parCode) showCode(email);
   } catch (err) {
     console.error(err);
     showLoginError(erreurLien(err));
   } finally {
     $('btn-email').disabled = false;
   }
+});
+
+// ---------- Code à 6 chiffres (appli installée sur l'écran d'accueil d'un iPhone) ----------
+// Une page à part : l'adresse où le code est parti, les 6 chiffres, « Entrer ». Le serveur dit en clair ce qui ne va
+// pas (mauvais code, code qui ne marche plus, trop d'essais) ; sinon c'est le réseau. L'erreur est sous le champ.
+let adresseDuCode = '';
+function showCode(email) {
+  adresseDuCode = email;
+  $('code-envoye').textContent = `Envoyé à ${email}. Pensez aux courriers indésirables.`;
+  $('login-code').value = '';
+  showError($('code-error'), '');
+  show('view-code');
+  $('login-code').focus();
+}
+// Les chiffres se rangent en « 123 456 » pendant la frappe ; le 6e chiffre valide tout seul.
+$('login-code').addEventListener('input', () => {
+  const c = $('login-code').value.replace(/\D/g, '').slice(0, 6);
+  $('login-code').value = c.length > 3 ? `${c.slice(0, 3)} ${c.slice(3)}` : c;
+  showError($('code-error'), '');
+  if (c.length === 6) $('form-code').requestSubmit();
+});
+let codeEnCours = false;
+$('form-code').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (codeEnCours) return;
+  const code = $('login-code').value.replace(/\D/g, '');
+  if (code.length !== 6) { showError($('code-error'), 'Tapez les 6 chiffres reçus par e-mail.'); return; }
+  codeEnCours = true;
+  showError($('code-error'), '');
+  try {
+    await completeCode(adresseDuCode, code);
+    await enterApp();
+  } catch (err) {
+    console.error(err);
+    const refus = String(err?.code || '').replace(/^functions\//, '');
+    // Le message du serveur, sans le « [403] » technique que le téléphone peut y coller (vrai iPhone, 03/12).
+    const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
+    const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
+    showError($('code-error'), clair ? mot : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
+    $('login-code').value = '';
+    $('login-code').focus();
+  } finally {
+    codeEnCours = false;
+  }
+});
+$('code-renvoyer').addEventListener('click', async () => {
+  showError($('code-error'), '');
+  try {
+    await sendEmailLink(adresseDuCode);
+    if (!codeAttendu()) { showLogin(false); return; } // secours : un lien est parti à la place, il se colle
+    $('login-code').value = '';
+    toast('Nouveau code envoyé');
+  } catch (err) {
+    console.error(err);
+    showError($('code-error'), erreurLien(err).replace(/lien/g, 'code').replace('« Recevoir le code »', '« Recevoir un nouveau code »'));
+  }
+});
+$('code-retour').addEventListener('click', () => {
+  oublierCode();
+  showLogin(false);
 });
 
 $('form-paste-link').addEventListener('submit', async (e) => {
@@ -7644,7 +7708,12 @@ function showLogin(legacy) {
   $('email-sent').hidden = true;
   // iPhone, app installée, rouverte après être allée chercher le lien dans l'e-mail : on peut le coller.
   const attendu = isIos() && launchedFromHomeScreen() ? pendingEmail() : '';
+  // Appli rouverte après être allée lire le code dans l'e-mail : la page du code, directement.
+  if (attendu && codeAttendu()) { showCode(attendu); return; }
   $('form-paste-link').hidden = !attendu;
+  // Appli installée sur iPhone : on y reçoit un code, pas un lien.
+  $('login-email-titre').textContent = codePossible() ? 'Recevoir un code par e-mail' : 'Recevoir un lien de connexion par e-mail';
+  $('btn-email').textContent = codePossible() ? 'Recevoir le code' : 'Recevoir le lien';
   if (attendu) $('login-email').value = attendu;
   else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;
   phraseInvitation();

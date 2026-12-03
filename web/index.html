@@ -147,13 +147,13 @@
         <button type="button" id="btn-google" class="google-btn wide"><svg><use href="#i-google"/></svg>Continuer avec Google</button>
         <div class="or"><span>ou</span></div>
         <form id="form-email">
-          <label>Recevoir un lien de connexion par e-mail
+          <label><span id="login-email-titre">Recevoir un lien de connexion par e-mail</span>
             <input id="login-email" type="email" autocomplete="email" placeholder="prenom@exemple.fr" required>
           </label>
           <button type="submit" class="primary wide" id="btn-email">Recevoir le lien</button>
         </form>
         <p id="email-sent" class="seen small" hidden></p>
-        <!-- App installée sur iPhone : le lien de l'e-mail s'ouvrirait dans Safari, pas ici. On le colle. -->
+        <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
         <form id="form-paste-link" hidden>
           <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
           <label>Lien reçu par e-mail
@@ -165,6 +165,21 @@
         <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
       </div>
       <button type="button" class="link wide" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
+    </section>
+
+    <!-- Appli installée sur l'écran d'accueil d'un iPhone : un lien d'e-mail ne peut pas l'ouvrir (règle d'Apple).
+         L'e-mail donne un code à 6 chiffres, tapé sur cette page à part (Tanguy, 03/12). -->
+    <section id="view-code" class="page-pad" hidden>
+      <h1 class="brand">Papote</h1>
+      <form id="form-code" class="card" novalidate>
+        <h2>Entrez votre code</h2>
+        <p class="muted" id="code-envoye"></p>
+        <input id="login-code" class="code-saisie" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
+        <p id="code-error" class="error" hidden></p>
+        <button type="submit" class="primary wide" id="btn-code">Entrer</button>
+      </form>
+      <button type="button" class="link wide" id="code-renvoyer">Recevoir un nouveau code</button>
+      <button type="button" class="link wide" id="code-retour">Changer d'adresse</button>
     </section>
 
     <!-- Lien e-mail ouvert sur un autre appareil : redemander l'adresse -->

@@ -145,6 +145,22 @@ function adresseDuLienMail(code) {
   return retour.href;
 }
 
+/** Secours de l'appli installée sur iPhone : le serveur n'envoie pas de code à 6 chiffres (serveur d'avant, ou e-mail
+ *  de secours de Firebase) mais un lien, qui se colle dans l'appli. La demande part sans « code: true ». */
+async function sansCode(t) {
+  await t.page.route('**/lienConnexion', (r) => {
+    const d = JSON.parse(r.request().postData() || '{}');
+    if (d.data) delete d.data.code;
+    return r.continue({ postData: JSON.stringify(d) });
+  });
+}
+
+/** Le code à 6 chiffres du dernier e-mail « votre code Papote » reçu par cette adresse (null s'il n'y en a pas). */
+function codeRecu(email) {
+  const m = s.boite.filter((x) => x.a === email && /votre code Papote$/.test(x.sujet || ''));
+  return m.length ? m[m.length - 1].sujet.replace(/\D/g, '').slice(0, 6) : null;
+}
+
 /** Ouvre l'app (adresse + paramètres éventuels, ex. « ?code=ABCD1234 »). */
 async function ouvrir(t, suite = '') {
   await t.page.goto(`${banc.origine}/${suite}`);
@@ -733,5 +749,5 @@ module.exports = {
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
   ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, familleInstallee, rejoindre, dernierMail, toast,
-  ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, telDe, pageAtelier,
+  ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, sansCode, codeRecu, telDe, pageAtelier,
 };
