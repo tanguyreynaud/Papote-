@@ -3,7 +3,7 @@
 import {
   db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField,
 } from './firebase.js';
-import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, partir, heureFr, deOuD } from './ui.js';
+import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const JOURS_COURTS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
@@ -149,6 +149,8 @@ function item(kindClass, kindLabel, titleText, whenText, onOpen) {
 function renderReminders() {
   const ul = $('reminders');
   const glisser = glisserDebut(ul);
+  // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
+  hauteurDouce(ul, () => {
   ul.replaceChildren();
   reminders.sort((a, b) => a.time.localeCompare(b.time));
   for (const r of reminders) {
@@ -188,6 +190,7 @@ function renderReminders() {
     }));
     ul.append(li);
   }
+  });
   fonduNouveaux(ul, reminders.map((r) => r.id));
   glisser();
   syncEmpty();
@@ -205,8 +208,10 @@ function daysUntil(b) {
 function renderBirthdays() {
   const ul = $('birthdays');
   const glisser = glisserDebut(ul);
-  ul.replaceChildren();
+  // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
   const list = birthdays.map((b) => ({ ...b, ...daysUntil(b) })).sort((a, b) => a.days - b.days);
+  hauteurDouce(ul, () => {
+  ul.replaceChildren();
   for (const b of list) {
     let when = `${b.day === 1 ? '1er' : b.day} ${MOIS[b.month - 1]}`;
     if (b.year) when += ` · ${b.days === 0 ? 'fête ses' : 'aura'} ${b.nextYear - b.year} ans`;
@@ -222,6 +227,7 @@ function renderBirthdays() {
     }));
     ul.append(li);
   }
+  });
   fonduNouveaux(ul, list.map((b) => b.id));
   glisser();
   syncEmpty();
