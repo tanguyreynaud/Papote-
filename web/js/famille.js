@@ -17,7 +17,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -954,8 +954,10 @@ function visionneuseSuivre(posts) {
 
 function renderPhotos(posts) {
   visionneuseSuivre(posts);
+  const glisser = glisserDebut($('photos'));
   $('photos').replaceChildren(...posts.map((p) => galleryItem(p, 'cette photo', () => openPhoto(p))));
   fonduNouveaux($('photos'), posts.map((p) => p.id));
+  glisser();
   $('photos-empty').hidden = posts.length > 0;
   // Rien à télécharger sur une page vide (testeur, V14 du 17/11) : le bouton revient avec la première photo.
   $('btn-photos-zip').hidden = !posts.length;
@@ -2756,14 +2758,29 @@ document.addEventListener('visibilitychange', garderEcranAllume);
   const ecrans = [$('call'), $('incoming')];
   let visible = ecrans.some((e) => !e.hidden);
   let couleur = '#fdfaf5';
+  let precedent = ecrans.find((e) => !e.hidden) || null;
+  const fondu = (e) => { e.classList.remove('entre-doux'); void e.offsetWidth; e.classList.add('entre-doux'); };
   const suivre = new MutationObserver(() => {
     const montre = ecrans.find((e) => !e.hidden);
     if (montre) {
       // Le fondu ne rejoue pas quand l'écran change seulement d'état (ça sonne → en ligne).
-      if (!visible) { montre.classList.remove('entre-doux'); void montre.offsetWidth; montre.classList.add('entre-doux'); }
+      if (!visible) fondu(montre);
+      else if (precedent && montre !== precedent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // « X vous appelle » → l'appel (03/12, balayage fluide.js : l'écran d'appel arrivait d'un coup) : le nouvel
+        // écran arrive en fondu par-dessus un fond de la couleur de l'ancien, posé dessous, pour ne jamais voir
+        // l'accueil au travers.
+        const fond = document.createElement('div');
+        fond.className = 'fond-sous-appel';
+        fond.setAttribute('aria-hidden', 'true');
+        fond.style.background = couleur;
+        document.body.append(fond);
+        setTimeout(() => fond.remove(), 300);
+        fondu(montre);
+      }
       couleur = getComputedStyle(montre).backgroundColor;
     } else if (visible) voileSortie(couleur);
     visible = !!montre;
+    precedent = montre || null;
   });
   for (const e of ecrans) suivre.observe(e, { attributes: true, attributeFilter: ['hidden', 'class'] });
 }
@@ -3729,6 +3746,7 @@ function renderMembers(all) {
   tabletCanCall = canCall && !!navigator.mediaDevices;
   renderCallTile();
   const list = $('members');
+  const glisser = glisserDebut(list);
   list.replaceChildren();
   // La tablette n'est pas un membre (Tanguy, 30/11 : sa ligne perturbait, et son numéro sous la liste aussi) : seuls
   // les proches sont listés. Son numéro reste sur l'accueil (tuile « Appeler », carte « Enregistrez le numéro »).
@@ -3795,6 +3813,7 @@ function renderMembers(all) {
     li.dataset.uid = m.id;
     list.append(li);
   }
+  glisser();
 }
 
 // Une ligne de la liste des membres touchée (audit des touchers, 17/11 : rien ne se passait) : les actions du « ⋮ »
@@ -5829,6 +5848,7 @@ function dessinerSosOrdre(focus) {
   const parUid = new Map(prochesAppelables().map((m) => [m.id, m]));
   sosOrdreEdit = sosOrdreEdit.filter((uid) => parUid.has(uid));
   const liste = $('sos-ordre-liste');
+  const glisser = glisserDebut(liste);
   liste.replaceChildren(...sosOrdreEdit.map((uid, i) => {
     const m = parUid.get(uid);
     const li = document.createElement('li');
@@ -5876,6 +5896,7 @@ function dessinerSosOrdre(focus) {
     li.append(rang, tete, nom, fleches);
     return li;
   }));
+  glisser();
   if (focus) liste.querySelector(`li[data-uid="${CSS.escape(focus.uid)}"] .${focus.haut ? 'monter' : 'descendre'}:not(:disabled)`)?.focus({ preventScroll: true });
 }
 
