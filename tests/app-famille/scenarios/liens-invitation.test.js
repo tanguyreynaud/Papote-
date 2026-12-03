@@ -229,10 +229,12 @@ test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; 
   const mail = g.dernierMail('lea@exemple.fr');
   assert.match(mail.texte, /1\. Touchez le bouton « Rejoindre la famille » ci-dessous\.\n/);
   assert.doesNotMatch(mail.texte, /Connectez-vous avec cette adresse|connecté|mot de passe/);
+  // Le lien de connexion du bouton : le dernier fabriqué pour Léa (l'émulateur garde ceux des essais d'avant).
   const codes = await g.codesEmail('lea@exemple.fr');
-  assert.strictEqual(codes.length, 1);
-  assert.ok(mail.texte.includes(codes[0].oobCode), 'le bouton porte le lien de connexion');
-  const lien = g.adresseDuLienMail(codes[0]);
+  const code = codes[codes.length - 1];
+  assert.ok(code && mail.texte.includes(code.oobCode), 'le bouton porte le lien de connexion');
+  assert.strictEqual(codes.filter((c) => mail.texte.includes(c.oobCode)).length, 1, 'un seul lien de connexion dans l\'e-mail');
+  const lien = g.adresseDuLienMail(code);
 
   // Léa touche le bouton : connectée, ses informations, puis la famille, sans « Recevoir le lien » ni 2e « Rejoindre ».
   const lea = await banc.telephone('Léa');

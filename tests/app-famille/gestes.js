@@ -151,6 +151,28 @@ function adresseDuLienMail(code) {
   return retour.href;
 }
 
+/** Le lien d'invitation d'un e-mail, tel que l'appli le reçoit : « ?code=…&pour=… ». Depuis le 03/12 le bouton de
+ *  l'e-mail est un lien de connexion de Firebase qui porte ce lien dans « continueUrl » ; avant (ou en secours), le
+ *  lien est écrit en clair. Renvoie { code, pour, suite } (suite : tout ce qui suit le « ? »), ou null. */
+function lienInvitation(texte) {
+  const lire = (adresse) => {
+    const u = new URL(adresse);
+    const code = u.searchParams.get('code');
+    if (!code || !/^[A-Z0-9-]+$/.test(code)) return null;
+    u.searchParams.delete('lien'); // marque « lien de connexion » : sans objet quand on ouvre le lien sans se connecter
+    return { code, pour: encodeURIComponent(u.searchParams.get('pour') || ''), suite: u.search.slice(1) };
+  };
+  for (const [adresse] of String(texte).matchAll(/https?:\/\/[^\s"<>]+/g)) {
+    try {
+      const u = new URL(adresse.replace(/&amp;/g, '&'));
+      const retour = u.searchParams.get('continueUrl');
+      const r = lire(retour || u.href);
+      if (r) return r;
+    } catch (e) { /* pas une adresse */ }
+  }
+  return null;
+}
+
 /** Secours de l'appli installée sur iPhone : le serveur n'envoie pas de code à 6 chiffres (serveur d'avant, ou e-mail
  *  de secours de Firebase) mais un lien, qui se colle dans l'appli. La demande part sans « code: true ». */
 async function sansCode(t) {
@@ -748,6 +770,7 @@ async function voitEtEntend(tel, { idVideo = null, idSon }) {
 }
 
 module.exports = {
+  lienInvitation,
   voitEtEntend,
   choisirDansListe,
   ordreSim, repondreSim, fermerTablettes,
