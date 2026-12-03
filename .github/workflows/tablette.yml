@@ -56,8 +56,8 @@ jobs:
   # claude/lot-X-admin pour une branche claude/lot-X-tablette s'il existe, l'admin (claude/project-thread-dlattc) sinon.
   parcours-mamie:
     runs-on: ubuntu-latest
-    # ~10 min attendues (comme sur la branche de l'app) : le double.
-    timeout-minutes: 20
+    # ~25 min attendues depuis les scénarios de réseau des appels (03/12), comme sur la branche de l'app.
+    timeout-minutes: 45
     # Même image que parcours-mamie.yml de l'app (Playwright de tests/app-famille) ; si elle change là-bas, la
     # changer ici aussi (sinon Chromium est seulement téléchargé, plus lentement).
     container:
