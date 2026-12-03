@@ -1,5 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
+import { suivreSelecteur } from './boite-noire.js';
 import './clavier.js';
 import {
   query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
@@ -42,6 +43,22 @@ import {
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
+
+// Ouvre le sélecteur de photos ou de vidéos du téléphone, pendant le toucher (sinon l'iPhone ne l'ouvre pas), et note
+// dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
+function ouvrirSelecteur(id) {
+  const input = $(id);
+  suivreSelecteur(input);
+  input.click();
+}
+// Fichiers choisis : le champ n'est vidé (pour pouvoir rechoisir le même fichier) qu'APRÈS leur lecture. Sur iPhone,
+// la photo choisie est une copie provisoire faite par Safari pour ce champ : le vider avant d'avoir fini de la lire
+// pouvait la rendre illisible (nuit du 02/12).
+async function avecFichiers(e, lire) {
+  const input = e.target;
+  const fichiers = Array.from(input.files || []);
+  try { await lire(fichiers); } finally { input.value = ''; }
+}
 
 // Adresse publique de l'app pour les liens et QR codes partagés (la version test garde la sienne).
 const APP_URL = /--|localhost/.test(location.hostname) ? location.origin : 'https://app.mapapote.fr';
@@ -432,6 +449,8 @@ function accueilPremiereFois() {
 
 function montrerGuide() {
   if (!session || document.querySelector('.guide-back')) return;
+  // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
+  // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
   // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
   showGuideOnce(session.family.name, { enRoute: !!session.family.installation?.preparee && !tabletMembers.length });
 }
@@ -1101,7 +1120,15 @@ $('viewer-save').addEventListener('click', async () => {
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
     const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
     if (isIos() && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] });
+      try {
+        await navigator.share({ files: [file] });
+      } catch (err) {
+        // Réseau lent : le fichier a mis plus de quelques secondes à arriver, l'iPhone ne relie plus le partage au
+        // toucher et le refuse (NotAllowedError). Avant : « L'enregistrement a échoué », à chaque essai. Le fichier
+        // est là : un toucher de plus suffit (nuit du 02/12).
+        if (err.name !== 'NotAllowedError') throw err;
+        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer')) await navigator.share({ files: [file] });
+      }
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file);
@@ -1635,6 +1662,7 @@ document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click
 let addMode = null; // 'photo' | 'video'
 let pendingPhotos = []; // { full, thumb } : data URLs prêtes à envoyer
 let pendingVideo = null; // { base64, mime, thumb, duration }
+let preparationPhoto = 0; // préparations de photos en cours (témoin de « Envoyer une photo »)
 
 function loadImage(file) {
   return new Promise((resolve, reject) => {
@@ -1674,8 +1702,86 @@ async function compressPhoto(file) {
   return { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
 }
 
+// Témoin de « Envoyer une photo » (essai iPhone du 2/12 : bouton sans effet à la première connexion, cause non
+// trouvée sur les téléphones imités) : chaque étape est notée ici. Un toucher sans effet, une galerie refermée sans
+// réponse, une photo illisible ou une préparation qui ne finit pas partent au relevé des incidents (boîte noire de
+// index.html) avec les dernières étapes. Rien ne change à l'écran ; 3 relevés au plus par ouverture de l'appli.
+const filPhoto = [];
+let alertesPhoto = 0;
+let ouverturePhoto = 0; // dernière ouverture de la feuille d'envoi
+let refusPhoto = 0; // dernier « en pause » (un mot est déjà affiché : pas un toucher sans effet)
+// Feuille d'envoi ouverte : le fil est gardé le temps de l'onglet. Un iPhone à court de mémoire recharge la page au
+// retour de l'appareil photo (la photo est perdue, l'accueil revient : « ça n'a rien fait ») : au rechargement, le fil
+// resté là le dit au relevé.
+const FIL_PHOTO_KEY = 'papote.filPhoto';
+let feuillePhoto = false;
+function notePhoto(mot) {
+  filPhoto.push(`${Math.round(performance.now() / 100) / 10} ${mot}`);
+  if (filPhoto.length > 10) filPhoto.shift();
+  if (feuillePhoto) { try { sessionStorage.setItem(FIL_PHOTO_KEY, filPhoto.join(' > ')); } catch (e) { /* rien */ } }
+}
+function finFeuillePhoto() {
+  feuillePhoto = false;
+  try { sessionStorage.removeItem(FIL_PHOTO_KEY); } catch (e) { /* rien */ }
+}
+try {
+  const avant = sessionStorage.getItem(FIL_PHOTO_KEY);
+  sessionStorage.removeItem(FIL_PHOTO_KEY);
+  if (avant) { alertesPhoto++; window.__papoteNoter?.(`photo : appli rechargée, feuille d'envoi ouverte | ${avant}`); }
+} catch (e) { /* rien */ }
+function alertePhoto(quoi) {
+  if (alertesPhoto >= 3) return;
+  alertesPhoto++;
+  try { window.__papoteNoter?.(`photo : ${quoi} | ${filPhoto.join(' > ')}`); } catch (e) { /* rien */ }
+}
+const decrire = (el) => (el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}`.slice(0, 60) : 'rien');
+// Un vrai toucher sur un bouton « Envoyer une photo » qui n'ouvre rien en 0,8 s : relevé, avec ce qui était dessus.
+// Pas pendant un défilement, ni sous une fenêtre visible (petit guide, question, appel) : là, c'est normal.
+let doigtPhoto = null;
+document.addEventListener('pointerdown', (e) => { doigtPhoto = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+document.addEventListener('pointerup', (e) => {
+  const depart = doigtPhoto;
+  doigtPhoto = null;
+  if (!depart || Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > 10 || !$('sheet-post').hidden) return;
+  const bouton = [$('photo-nudge'), ...document.querySelectorAll('.fab[data-add="photo"]')].find((b) => {
+    const r = b.getClientRects()[0];
+    return r && getComputedStyle(b).visibility !== 'hidden' && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  });
+  if (!bouton) return;
+  const dessus = document.elementFromPoint(e.clientX, e.clientY);
+  if (dessus?.closest('.guide-back, .dialog-back, dialog, .sheet, #call, #incoming, #viewer, .liste-papote-menu, #hors-ligne, .toast')) return;
+  notePhoto('toucher');
+  const quand = performance.now();
+  setTimeout(() => {
+    if (!$('sheet-post').hidden || refusPhoto >= quand || ouverturePhoto >= quand) return; // >= : l'horloge d'un iPhone est arrondie à la milliseconde
+    alertePhoto(`toucher sans effet (dessus : ${decrire(dessus)}${bouton.contains(dessus) ? '' : ', hors du bouton'})`);
+  }, 800);
+}, { capture: true, passive: true });
+// Galerie ou appareil photo demandés : si l'on retouche l'appli sans qu'aucune photo ni annulation ne soit arrivée.
+let choixAttendu = 0;
+function attendreChoix(quoi) {
+  notePhoto(quoi);
+  choixAttendu = performance.now();
+}
+document.addEventListener('pointerdown', () => {
+  if (!choixAttendu || performance.now() - choixAttendu < 1500) return;
+  const depuis = choixAttendu;
+  setTimeout(() => {
+    if (choixAttendu !== depuis) return;
+    choixAttendu = 0;
+    alertePhoto('galerie ou appareil photo refermés sans photo ni annulation');
+  }, 1500);
+}, { capture: true, passive: true });
+for (const id of ['in-photo-camera', 'in-photo-gallery']) {
+  $(id).addEventListener('cancel', () => { choixAttendu = 0; notePhoto('annulé'); });
+}
+
 function openAdd(kind, titre) {
-  if (paused() || !$('sheet-post').hidden) return; // déjà ouverte (double toucher) : une seule entrée d'historique
+  if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
+  if (!$('sheet-post').hidden) { notePhoto('déjà ouverte'); return; } // double toucher : une seule entrée d'historique
+  feuillePhoto = true;
+  notePhoto(`ouverte ${kind}`);
+  ouverturePhoto = performance.now();
   addMode = kind;
   pendingPhotos = [];
   pendingVideo = null;
@@ -1709,6 +1815,12 @@ function syncAddSheet() {
 }
 
 function closeSheets() {
+  if (!$('sheet-post').hidden) {
+    notePhoto(`fermée${pendingPhotos.length ? ` avec ${pendingPhotos.length} photo(s)` : ''}`);
+    if (preparationPhoto) alertePhoto('feuille fermée pendant la préparation');
+    choixAttendu = 0;
+    finFeuillePhoto();
+  }
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
   $('sheet-reminder').hidden = true;
@@ -1762,7 +1874,7 @@ $('video-plein').addEventListener('click', () => {
 $('video-refilmer').addEventListener('click', () => filmer());
 $('video-autre').addEventListener('click', () => {
   unlockVideo();
-  $('in-video-gallery').click();
+  ouvrirSelecteur('in-video-gallery');
 });
 
 // « Filmer » : la caméra dans Papote (filmer.js). Sans elle (vieux navigateur, caméra refusée),
@@ -1770,7 +1882,7 @@ $('video-autre').addEventListener('click', () => {
 function filmer() {
   if (!filmerPossible()) {
     unlockVideo();
-    $('in-video-camera').click();
+    ouvrirSelecteur('in-video-camera');
     return;
   }
   if (filmerOuvert()) return; // déjà ouverte (double toucher)
@@ -1789,7 +1901,7 @@ function filmer() {
 }
 $('filmer-repli').addEventListener('click', () => {
   unlockVideo();
-  $('in-video-camera').click();
+  ouvrirSelecteur('in-video-camera');
   history.back();
 });
 // Un appel qui arrive ou qui part : la caméra est libérée (ce qui était filmé est gardé).
@@ -1801,11 +1913,13 @@ for (const id of ['incoming', 'call']) {
 
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return; }
-  $('in-photo-camera').click();
+  attendreChoix('appareil photo');
+  ouvrirSelecteur('in-photo-camera');
 });
 $('pick-gallery').addEventListener('click', () => {
   if (addMode === 'video') unlockVideo();
-  $(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery').click();
+  else attendreChoix('galerie');
+  ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
 });
 
 // iPhone : si le téléphone bloque la lecture de la vidéo (son), un toucher la relance.
@@ -1867,8 +1981,11 @@ function setStatus(text) {
 
 async function onPhotosChosen(e) {
   const files = Array.from(e.target.files || []);
-  e.target.value = '';
-  await addPhotoFiles(files);
+  choixAttendu = 0;
+  notePhoto(`${files.length} fichier(s) ${files.slice(0, 2).map((f) => `${f.type || '?'} ${Math.round(f.size / 1000)} ko`).join(', ')}`);
+  if (!files.length) alertePhoto('aucun fichier reçu');
+  // Le champ n'est vidé qu'APRÈS la lecture des fichiers (copie provisoire de Safari, voir avecFichiers).
+  try { await addPhotoFiles(files); } finally { e.target.value = ''; }
 }
 
 const MAX_PHOTOS = 5;
@@ -1882,22 +1999,26 @@ async function addPhotoFiles(all) {
     notice(`${MAX_PHOTOS} photos au plus par envoi : ${gardees}.`);
   }
   setStatus('Préparation…');
+  preparationPhoto++;
+  const tropLong = setTimeout(() => alertePhoto('préparation de plus de 20 s'), 20_000);
   for (const file of files) {
     try {
       pendingPhotos.push(await compressPhoto(file));
     } catch (err) {
       console.error(err);
+      alertePhoto(`photo illisible (${file.type || '?'}, ${Math.round(file.size / 1000)} ko)`);
       noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
     }
   }
+  clearTimeout(tropLong);
+  preparationPhoto--;
+  notePhoto(`prêtes ${pendingPhotos.length}`);
   setStatus('');
   syncAddSheet();
 }
 
-async function onVideoChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
-  await addVideoFile(file);
+function onVideoChosen(e) {
+  return avecFichiers(e, ([file]) => addVideoFile(file));
 }
 
 async function addVideoFile(file) {
@@ -2319,9 +2440,8 @@ async function visageCarre(file) {
   return petit.toDataURL('image/jpeg', 0.8);
 }
 
-async function onFaceChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+function onFaceChosen(e) { return avecFichiers(e, ([file]) => faceChoisie(file)); }
+async function faceChoisie(file) {
   if (!file) return;
   try {
     myFace = await visageCarre(file);
@@ -2362,9 +2482,8 @@ function apresPhoto(carte) {
   setTimeout(recolorerBarres, 300);
 }
 
-async function onTabletFaceChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => faceTabletteChoisie(file)); }
+async function faceTabletteChoisie(file) {
   if (!file) return;
   try {
     await saveTabletFace(await visageCarre(file));
@@ -2381,7 +2500,7 @@ async function onTabletFaceChosen(e) {
 // navigateur refuse de les ouvrir).
 async function menuPhoto(titre, prefixe) {
   const choix = await choisirPhoto(titre);
-  if (choix === 'camera' || choix === 'gallery') $(`in-${prefixe}-${choix}`).click();
+  if (choix === 'camera' || choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-${choix}`);
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
 const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');
@@ -2651,6 +2770,8 @@ const CALL_MESSAGES = {
   ringing: () => 'Ça sonne…', // le nom est déjà écrit en grand juste au-dessus
   accepted: () => 'Connexion…',
   connected: () => '',
+  // Liaison perdue en cours d'appel (réseau qui change ou qui coupe) : elle se refait toute seule (appel.js).
+  reconnecting: () => 'Reconnexion…',
 };
 const END_MESSAGES = {
   ended: 'Appel terminé',
@@ -2750,6 +2871,15 @@ async function garderEcranAllume() {
 }
 new MutationObserver(garderEcranAllume).observe($('call'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('visibilitychange', garderEcranAllume);
+// Retour dans l'appli pendant un appel : un iPhone met parfois en pause l'image et le son reçus quand la page passe
+// derrière ; ils repartent d'eux-mêmes au retour (sinon : image figée, plus de son, alors que l'appel continue).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || $('call').hidden) return;
+  for (const id of ['call-remote', 'call-remote-fond', 'call-local', 'call-audio']) {
+    const lecteur = $(id);
+    if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
+  }
+});
 
 // Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
 // au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même : le fond glisse
@@ -3013,7 +3143,13 @@ async function answerFromTablet(microOuvert = null) {
     currentCall = await answerIncoming(session.fid, call.id, { uid: session.uid, name: session.member.name }, {
       audio: $('call-audio'),
       micro,
-      onState: () => { setCallStatus(''); startCallTimer(); etatNatif('en_cours', !!$('call-local').srcObject); },
+      onState: (state) => {
+        // Liaison perdue puis revenue : « Reconnexion… », et la durée de l'appel continue (elle ne repart pas de zéro).
+        if (state === 'reconnecting') { setCallStatus(CALL_MESSAGES.reconnecting()); return; }
+        setCallStatus('');
+        if (!callTimer) startCallTimer();
+        etatNatif('en_cours', !!$('call-local').srcObject);
+      },
       onRegime: regimeAppel,
       onReseau: noterReseauAppel,
       // Mamie répond à notre caméra : on passe à l'écran vidéo.
@@ -3281,10 +3417,11 @@ $('tile-call').addEventListener('click', async () => {
       onReseau: noterReseauAppel,
       onState: (state) => {
         if (!allowed && state === 'ringing') enterCallScreen();
-        etatNatif(state === 'connected' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
+        etatNatif(state === 'connected' || state === 'reconnecting' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
-        if (state !== 'connected' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
-        setCallStatus(CALL_MESSAGES[state]());
+        // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
+        if (state !== 'connected' && state !== 'reconnecting' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
+        setCallStatus((CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
       },
       onEnd: (reason) => {
         currentCall = null;
@@ -3568,7 +3705,7 @@ async function offerVideoMessage(reason) {
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
   // après l'appel (tests du 21/11 : Léa, Thomas).
   openAdd('video', `Message vidéo pour ${name}`);
-  $('in-video-camera').click();
+  ouvrirSelecteur('in-video-camera');
 }
 
 // Raccrocher, même pendant le démarrage : l'appel est annulé, la caméra s'éteint.
@@ -7033,8 +7170,34 @@ function showMoi() {
   sansTelAffiche();
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
+  reprendreBrouillonMoi();
   moiComplet();
   show('view-moi');
+}
+// Brouillon de « Vos informations » : un iPhone recharge souvent la page au retour de l'appareil photo ou de la boîte
+// mail (mémoire reprise par Safari). Ce qui était déjà tapé revient (nuit du 02/12 : le prénom et le numéro étaient
+// à retaper). Gardé pour cet onglet seulement, effacé à « Continuer ».
+const MOI_BROUILLON_KEY = 'papote-moi-brouillon';
+function garderBrouillonMoi() {
+  try {
+    sessionStorage.setItem(MOI_BROUILLON_KEY, JSON.stringify({
+      uid: authUser?.uid || '', // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
+      prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
+      jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
+    }));
+  } catch (e) { /* rien */ }
+}
+function reprendreBrouillonMoi() {
+  try {
+    const b = JSON.parse(sessionStorage.getItem(MOI_BROUILLON_KEY) || 'null');
+    if (!b || !b.uid || b.uid !== authUser?.uid) return;
+    if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
+    if (b.sansTel) $('moi-sans-tel').checked = true;
+    else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
+    sansTelAffiche();
+    for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
+    if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
+  } catch (e) { /* rien */ }
 }
 $('form-moi').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -7062,6 +7225,7 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberGenre(genreDe($('form-moi')));
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
+  try { sessionStorage.removeItem(MOI_BROUILLON_KEY); } catch (e) { /* rien */ }
   enterApp();
 });
 
@@ -7105,7 +7269,9 @@ for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee'])
   $(id).addEventListener('input', moiComplet);
   $(id).addEventListener('change', moiComplet);
 }
-$('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(moiComplet); });
+$('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(() => { moiComplet(); garderBrouillonMoi(); }); });
+$('form-moi').addEventListener('input', garderBrouillonMoi);
+$('form-moi').addEventListener('change', garderBrouillonMoi);
 // Case cochée : le champ du numéro est vidé et grisé, l'erreur éventuelle disparaît.
 function sansTelAffiche() {
   const coche = $('moi-sans-tel').checked;
@@ -7124,10 +7290,8 @@ function montrerVisage(v) {
   if (v) $('moi-photo').src = v;
 }
 // Un seul bouton : le téléphone propose lui-même l'appareil photo ou la galerie.
-$('moi-visage').addEventListener('click', () => $('moi-in').click());
-$('moi-in').addEventListener('change', async (e) => {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+$('moi-visage').addEventListener('click', () => ouvrirSelecteur('moi-in'));
+$('moi-in').addEventListener('change', (e) => avecFichiers(e, async ([file]) => {
   if (!file) return;
   try {
     const v = await visageCarre(file);
@@ -7139,7 +7303,7 @@ $('moi-in').addEventListener('change', async (e) => {
     console.error(err);
     erreurMoi('Cette photo ne peut pas être lue. Essayez-en une autre.', '#moi-visage');
   }
-});
+}));
 
 // Mon anniversaire donné à l'inscription : ajouté une fois à l'agenda de chaque famille (id = mon compte).
 async function ajouterMonAnniversaire() {

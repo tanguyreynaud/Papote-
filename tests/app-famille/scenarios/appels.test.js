@@ -42,48 +42,6 @@ async function dernierDebit(tel, debit) {
   return tel.page.evaluate(() => window.__debits[window.__debits.length - 1]);
 }
 
-// Ce que le proche voit et entend vraiment sur son téléphone (pas seulement « la vidéo a une taille ») : l'image de
-// `idVideo` avance et n'est pas noire, le son du flux de `idSon` n'est pas du silence.
-async function procheVoitEtEntend(tel, { idVideo = null, idSon }) {
-  const r = await tel.page.evaluate(async ({ idVideo: iv, idSon: is }) => {
-    const out = { avance: null, clairs: null, son: 0, mesure: true };
-    const v = iv && document.getElementById(iv);
-    const t0 = v ? v.currentTime : 0;
-    const flux = document.getElementById(is).srcObject;
-    const ctx = new AudioContext();
-    await ctx.resume().catch(() => {});
-    // Certains navigateurs sans écran ne démarrent pas la mesure du son sans un toucher : on le dit, on ne devine pas.
-    out.mesure = ctx.state === 'running';
-    const analyse = ctx.createAnalyser();
-    ctx.createMediaStreamSource(flux).connect(analyse);
-    const tampon = new Float32Array(analyse.fftSize);
-    const fin = performance.now() + 2500;
-    while (performance.now() < fin) {
-      await new Promise((ok) => setTimeout(ok, 100));
-      analyse.getFloatTimeDomainData(tampon);
-      for (const x of tampon) out.son = Math.max(out.son, Math.abs(x));
-    }
-    await ctx.close().catch(() => {});
-    if (v) {
-      out.avance = v.currentTime - t0;
-      const c = document.createElement('canvas');
-      c.width = 160; c.height = 90;
-      const g = c.getContext('2d');
-      g.drawImage(v, 0, 0, 160, 90);
-      const d = g.getImageData(0, 0, 160, 90).data;
-      out.clairs = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 > 40) out.clairs++;
-    }
-    return out;
-  }, { idVideo, idSon });
-  if (idVideo) {
-    assert.ok(r.avance > 1, `${tel.nom} : l'image de Mamie avance (${JSON.stringify(r)})`);
-    assert.ok(r.clairs > 160 * 90 * 0.005, `${tel.nom} : l'image de Mamie n'est pas noire (${JSON.stringify(r)})`);
-  }
-  if (!r.mesure) console.log(`# NON MESURÉ sous ${banc.MOTEUR} : le son reçu par ${tel.nom} (mesure du son pas démarrée par le navigateur)`);
-  else assert.ok(r.son > 0.001, `${tel.nom} : on entend Mamie (${JSON.stringify(r)})`);
-}
-
 // Le téléphone coupe caméra et micro quand l'appli passe derrière (iPhone) : pistes finies, puis retour au premier plan.
 const arrierePlanPuisRetour = (tel) => tel.page.evaluate(() => {
   const vus = new Set();
@@ -134,7 +92,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   // Et pas seulement « des images » : une image qui bouge, pas noire, et le son de Julie (essai du 02/12 : la piste
   // existait, Mamie ne voyait rien). Dans l'autre sens, Julie voit et entend Mamie.
   await tablette.mediaVivant(mamie);
-  await procheVoitEtEntend(julie, { idVideo: 'call-remote', idSon: 'call-remote' });
+  await g.voitEtEntend(julie, { idVideo: 'call-remote', idSon: 'call-remote' });
 
   // Cadrage de l'image de Mamie : entière avec la même vidéo floutée derrière quand l'écran a une autre forme,
   // agrandie jusqu'à 25 % coupés, plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
@@ -243,7 +201,7 @@ test('Mamie appelle Julie : sonnerie, réponse audio, passage en vidéo, Mamie r
   assert.strictEqual(await julie.page.locator('#call-name').innerText(), 'Mamie Emma');
   // Ils se parlent vraiment : Mamie entend Julie, Julie entend Mamie (avant, seul le minuteur était regardé).
   await tablette.mediaVivant(mamie, { image: false });
-  await procheVoitEtEntend(julie, { idSon: 'call-audio' });
+  await g.voitEtEntend(julie, { idSon: 'call-audio' });
 
   // « Passer en vidéo » : la caméra s'allume, la tablette est prévenue.
   await julie.page.click('#call-video');

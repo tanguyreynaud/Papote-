@@ -1307,6 +1307,7 @@
         liste.push(texte);
         try { dispatchEvent(new Event('papote-erreur')); } catch (e) { /* rien */ }
       };
+      window.__papoteNoter = noter; // témoin de « Envoyer une photo » (js/famille.js)
       const fichier = (u) => String(u || '').split('?')[0].split('/').pop();
       addEventListener('error', (e) => {
         if (e.message) noter(`${e.message} @${fichier(e.filename)}:${e.lineno || 0}`);
