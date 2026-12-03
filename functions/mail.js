@@ -526,6 +526,46 @@ function appelSansTelephone({ nom, sos, lien }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien });
 }
 
+// Le dernier téléphone d'un proche ne reçoit plus les notifications (sonnerie-perdue.js ; Tanguy, 03/12) : téléphone
+// vidé (Safari d'iPhone après 7 jours sans visite), données effacées, appli désinstallée. Un e-mail, un rappel au plus.
+function telephoneNeSonnePlus({ prenom, nom, email, rappel, lien }) {
+  const qui = echapper(nom || 'votre proche');
+  return message(rappel ? 'Rappel : votre téléphone ne sonne plus' : 'Votre téléphone ne sonne plus sur Papote', [
+    bonjour(prenom),
+    rappel
+      ? `<b>Quand ${qui} vous appelle depuis sa tablette, votre téléphone ne sonne toujours pas.</b> C'est notre dernier rappel.`
+      : `<b>Quand ${qui} vous appelle depuis sa tablette, votre téléphone ne sonne plus.</b> Il n'est plus relié à Papote : il suffit de rouvrir l'appli.`,
+    { etapes: [
+      'Touchez « Ouvrir l\'appli Papote » ci-dessous.',
+      `Si l'appli demande votre adresse, donnez celle-ci : <b>${echapper(email)}</b>.`,
+      'Dans Réglages, « Mon profil », sous « Ce téléphone », vérifiez que « Notifications » est activé.',
+    ] },
+    { petit: 'Sur iPhone, ajoutez l\'appli à l\'écran d\'accueil (bouton Partager, « Sur l\'écran d\'accueil ») : elle y reste connectée.' },
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+}
+
+// Alertes de la tablette aux responsables, par e-mail quand la notification n'a atteint aucun téléphone (Tanguy,
+// 03/12 : des téléphones débranchés ne doivent pas faire rater « pas vue depuis N jours » ni « n'a pas vu vos envois »).
+// titre et texte : ceux de la notification (alertes.js), pour dire la même chose partout.
+function alerteProche({ titre, texte, lien }) {
+  return message(titre, [
+    'Bonjour,',
+    // Le titre est déjà au-dessus : la première phrase en gras, puis la suite (pas de doublon).
+    echapper(texte).replace(/^(.*?[.?!])(\s|$)/, '<b>$1</b>$2'),
+    { petit: 'Vous recevez cet e-mail parce que vous êtes responsable de la famille sur Papote.' },
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+}
+
+// « Une photo pour Mamie ? » (relances-photos.js) quand la notification n'a atteint aucun téléphone.
+function relancePhoto({ prenom, nom, lien }) {
+  const qui = nom || 'votre proche';
+  return message(`Une photo pour ${qui} ?`, [
+    bonjour(prenom),
+    `<b>Un petit moment de votre journée, et ${echapper(qui)} le voit tout de suite sur sa tablette.</b>`,
+    { petit: 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Petits rappels ».' },
+  ], { texte: 'Envoyer une photo', lien: lien || APPLI });
+}
+
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
 // Objets courts (Tanguy 30/11) : un téléphone en montre environ 40 caractères, l'essentiel doit tenir au début.
 // L'heure du SOS et « 15 ou 112 » tout en haut (Tanguy 20/11). le : moment du SOS (ms) ; par défaut maintenant,
@@ -1152,7 +1192,7 @@ function budget({ palier, montant, paliers, coupee = true }) {
 // Quand il reste moins de 100 envois Brevo dans la journée (quota-courriels.js), ils ne partent plus : les 100 derniers
 // restent aux e-mails urgents (SOS, commande, paiement, colis, connexion, alertes pour Papote). Tout e-mail qui n'est
 // pas dans cette liste est urgent : un oubli ici laisse passer un e-mail, il n'en bloque jamais un important.
-const CONFORT = ['listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
+const CONFORT = ['relancePhoto', 'listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
 // La marque n'est pas énumérable : elle ne part pas vers nodemailer avec le reste du contenu (...contenu).
 const marquerConfort = (f) => (...args) => Object.defineProperty(f(...args), 'confort', { value: true });
 const estConfort = (contenu) => Boolean(contenu && contenu.confort === true);
@@ -1211,7 +1251,7 @@ module.exports = {
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
   // famille
-  invitation, lienConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
+  invitation, lienConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat

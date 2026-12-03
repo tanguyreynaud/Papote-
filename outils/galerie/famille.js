@@ -140,8 +140,16 @@ const abo = (abonnement, o = {}) => connecte({ abonnement, ...o });
 // Toucher un bouton par son texte (menus ⋮, confirmations dans la page).
 const bouton = (texte) => async (p) => { await p.getByRole('button', { name: texte, exact: false }).first().click(); await pause(p); };
 const suite = (...etapes) => async (p) => { for (const e of etapes) await e(p); };
-// Proche inscrit avant le 29/10, sans numéro de téléphone : « Vos informations » le demande au lancement.
+// Proche déjà dans la famille, sans numéro de téléphone : depuis le 03/12 (Tanguy), « Vos informations » n'est plus
+// redemandé au lancement ; l'accueil rappelle « Ajoutez votre numéro ».
 const sansNumero = () => { const d = connecte({ local: { 'papote.telephone': '' } }); d.docs[`families/${FID}/members/${MOI.uid}`].telephone = ''; return d; };
+// « Vos informations » ne se montre plus qu'à celui dont la fiche n'est pas faite (premier lancement) : ici une fiche
+// sans « Vous êtes » ni numéro, téléphone vide.
+const aCompleter = (local = {}) => {
+  const d = connecte({ local: { 'papote.telephone': '', 'papote.genre': '', ...local } });
+  Object.assign(d.docs[`families/${FID}/members/${MOI.uid}`], { telephone: '', genre: '' });
+  return d;
+};
 const sousTablette = (o = {}) => connecte({ sim: true, ...o });
 const FACTURES = [
   { le: ilYa(3).__ms, numero: 'PAP-0004', montant: 2500, statut: 'payee', pdf: 'https://exemple.invalid/f4.pdf' },
@@ -193,14 +201,14 @@ const SCENES = [
   { groupe: 'Connexion', titre: 'Pas de connexion internet à l’ouverture', donnees: () => ({ user: null }), faire: async (p) => {
     await p.evaluate(() => window.papoteHorsLigne && window.papoteHorsLigne()); await pause(p, 800);
   } },
-  { groupe: 'Connexion', titre: 'Vos informations (premier lancement, numéro vide)', plein: true, donnees: () => ({ user: MOI, docs: famillePleine(), local: { 'papote.fid': FID } }) },
-  { groupe: 'Connexion', titre: 'Vos informations : numéro faux', plein: true, note: 'Sans numéro, « Continuer » reste grisé.', donnees: () => sansNumero(), faire: async (p) => {
-    await p.fill('#moi-tel', '06 12'); await p.dispatchEvent('#moi-tel', 'input'); await p.locator('#form-moi button[type="submit"]').click(); await pause(p);
+  { groupe: 'Connexion', titre: 'Vos informations (premier lancement, numéro vide)', plein: true, donnees: () => { const d = aCompleter(); d.local = { 'papote.fid': FID }; return d; } },
+  { groupe: 'Connexion', titre: 'Vos informations : numéro faux', plein: true, note: 'Sans numéro, « Continuer » reste grisé.', donnees: () => aCompleter(), faire: async (p) => {
+    await p.click('#form-moi .genre-btn[data-genre="femme"]'); await p.fill('#moi-tel', '06 12'); await p.dispatchEvent('#moi-tel', 'input'); await p.locator('#form-moi button[type="submit"]').click(); await pause(p);
   } },
-  { groupe: 'Connexion', titre: 'Vos informations : tout est rempli', plein: true, donnees: () => sansNumero(), faire: async (p) => {
-    await p.fill('#moi-tel', '06 12 34 56 78'); await p.dispatchEvent('#moi-tel', 'input'); await pause(p);
+  { groupe: 'Connexion', titre: 'Vos informations : tout est rempli', plein: true, donnees: () => aCompleter(), faire: async (p) => {
+    await p.click('#form-moi .genre-btn[data-genre="femme"]'); await p.fill('#moi-tel', '06 12 34 56 78'); await p.dispatchEvent('#moi-tel', 'input'); await pause(p);
   } },
-  { groupe: 'Connexion', titre: 'Proche déjà inscrit sans numéro (au lancement)', plein: true, note: 'Depuis le 29/10, le numéro est demandé au prochain lancement.', donnees: () => sansNumero() },
+  { groupe: 'Connexion', titre: 'Proche déjà inscrit sans numéro (au lancement)', plein: true, note: 'Depuis le 03/12, « Vos informations » n\'est plus redemandé : l\'accueil s\'ouvre et rappelle « Ajoutez votre numéro ».', donnees: () => sansNumero() },
   { groupe: 'Connexion', titre: 'Rejoindre ou installer', plein: true, donnees: () => sansFamille() },
   { groupe: 'Connexion', titre: 'Rejoindre avec le code famille : code faux', plein: true, donnees: () => sansFamille({ 'config/base': {} }), faire: async (p) => {
     await p.fill('#join-code', 'ZZZZ9999').catch(() => {}); await p.locator('#form-join button[type="submit"]').click().catch(() => {}); await pause(p, 1200);

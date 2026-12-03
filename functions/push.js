@@ -76,7 +76,8 @@ async function multidiffusion(messagerie, message) {
 // `websSeulement` : renvois de la sonnerie, inutiles à l'app Android qui sonne déjà en boucle.
 // Chaque proche est prévenu soit par l'app Android (s'il l'a), soit par ses navigateurs.
 // `messagerie` : admin.messaging() (remplaçable dans les essais).
-async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = false, websSeulement = false, messagerie = () => admin.messaging() } = {}) {
+// `debranche` : prévient par e-mail le proche dont le dernier téléphone ne répond plus (sonnerie-perdue.js).
+async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = false, websSeulement = false, messagerie = () => admin.messaging(), debranche = (...a) => require('./sonnerie-perdue').prevenir(...a) } = {}) {
   // Un identifiant mal formé (vide, pas un texte, avec « / ») ne doit pas faire échouer l'envoi aux autres.
   uids = [...new Set((uids || []).filter((u) => typeof u === 'string' && u && !u.includes('/')))];
   const refs = uids.map((uid) => db.doc(`families/${fid}/members/${uid}/private/push`));
@@ -96,7 +97,8 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
     champs.forEach((champ) => jetons.push(...jetonsDe(i, champ)));
   });
   const texte = enTexte(data);
-  const reussis = await pousser(jetons, texte, ttlSecondes, messagerie);
+  const perimes = new Set();
+  const reussis = await pousser(jetons, texte, ttlSecondes, messagerie, perimes);
   let n = reussis.filter(Boolean).length;
   // App Android désinstallée ou réinstallée (jeton périmé) : on se rabat sur les navigateurs.
   if (!natifsSeulement) {
@@ -104,13 +106,25 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
     const echoues = new Set(jetons.filter((j) => j.champ === 'natifs').map((j) => j.i));
     jetons.forEach((j, k) => { if (reussis[k]) echoues.delete(j.i); });
     const secours = [...echoues].flatMap((i) => jetonsDe(i, 'tokens'));
-    n += (await pousser(secours, texte, ttlSecondes, messagerie)).filter(Boolean).length;
+    n += (await pousser(secours, texte, ttlSecondes, messagerie, perimes)).filter(Boolean).length;
   }
+  // Proches que plus aucun téléphone ne prévient : tous leurs jetons viennent d'être trouvés périmés (`perdu`), ou
+  // ils n'en ont déjà plus. Seuls ceux qui ont eu un téléphone branché recevront un e-mail (sonnerie-perdue.js).
+  try {
+    const sans = [];
+    docs.forEach((d, i) => {
+      const tous = [...jetonsDuChamp(d.get('tokens')), ...jetonsDuChamp(d.get('natifs'))];
+      if (!tous.length) sans.push({ uid: uids[i], perdu: false });
+      else if (tous.every((t) => perimes.has(t))) sans.push({ uid: uids[i], perdu: true });
+    });
+    // Appel qui n'a fait sonner personne : toute la famille reçoit déjà « aucun téléphone n'a sonné » (appels.js).
+    if (sans.length) await debranche(db, fid, sans, { sansMail: n === 0 && texte.type === 'appel' });
+  } catch (e) { /* jamais d'échec de sonnerie pour un e-mail */ }
   return n;
 }
 
 // Envoie à ces jetons ; oublie les jetons périmés. Renvoie, pour chaque jeton, s'il a été accepté.
-async function pousser(jetons, data, ttlSecondes, messagerie) {
+async function pousser(jetons, data, ttlSecondes, messagerie, trouvesPerimes) {
   if (!jetons.length) return [];
   const reussis = [];
   const perimes = [];
@@ -125,7 +139,7 @@ async function pousser(jetons, data, ttlSecondes, messagerie) {
     lot.forEach((j, i) => {
       const r = reponses[i] || {};
       // Jetons périmés (app désinstallée, autorisation retirée) : on les oublie.
-      if (perime(r.error)) perimes.push(j);
+      if (perime(r.error)) { perimes.push(j); if (trouvesPerimes) trouvesPerimes.add(j.t); }
       reussis.push(Boolean(r.success));
     });
   }
