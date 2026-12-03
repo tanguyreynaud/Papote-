@@ -2859,22 +2859,18 @@ function regimeAppel(regime) {
   setCallStatus('');
 }
 
-// Pendant l'appel : plein écran. L'écran n'est pas forcé à l'horizontale : un téléphone tenu
-// debout filmerait alors de travers. L'image envoyée est mise à l'horizontale dans appel.js.
-// Pendant l'appel : plein écran et toujours à l'horizontale, même sans rotation automatique.
-// Android : l'écran est verrouillé à l'horizontale. Sinon (iPhone), l'écran d'appel est tourné
-// d'un quart de tour tant que le téléphone est tenu debout. L'image envoyée reste à l'horizontale (appel.js).
+// Pendant l'appel : plein écran, et l'écran d'appel reste dans le sens où le téléphone est tenu (iPhone et Android :
+// plus de verrou à l'horizontale non plus, un Android tenu debout arrivait couché de la même façon). Avant le 03/12 il était tourné d'un quart de tour
+// quand le téléphone était debout, et l'image envoyée tournée avec lui : un proche qui gardait son iPhone debout
+// arrivait couché sur la tablette (vrai essai du 03/12). Une page ne sait pas comment le téléphone est tenu quand
+// l'écran ne tourne pas : on ne devine plus. Ce que le proche voit dans sa petite image est ce que la tablette reçoit.
 // Vrai plein écran (barres du téléphone cachées) aussi dans l'app Android (Tanguy, 28/10). En sortant du
 // plein écran, Chrome en TWA laissait la barre du haut noire aux icônes foncées : on lui redonne sa
 // couleur (theme-color) une fois sorti, et le plein écran ne reste jamais en dehors d'un appel.
 function enterCallScreen() {
-  $('call').classList.add('force-landscape');
   const el = document.documentElement;
   if (!el.requestFullscreen || document.fullscreenElement) return;
-  el.requestFullscreen({ navigationUI: 'hide' })
-    .then(() => screen.orientation?.lock?.('landscape'))
-    .then(() => $('call').classList.remove('force-landscape'))
-    .catch(() => {});
+  el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
 
 function recolorerBarres() {
