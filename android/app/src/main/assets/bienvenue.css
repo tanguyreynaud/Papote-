@@ -313,3 +313,10 @@
 /* Alerte : une ligne en gras, puis la suite en texte normal, collée dessous. */
 .welcome-error + .welcome-suite, .welcome-notice + .welcome-suite { margin-top: .6vmin; color: #24212f; }
 .welcome-error:has(+ .welcome-suite), .welcome-notice:has(+ .welcome-suite) { margin-bottom: 0; }
+
+/* Rien de brusque (03/12, balayage outils/galerie/fluide.js) : une nouvelle étape de l'installation et la fenêtre
+   « Choisir un réseau » / « Choisir la ville » arrivent en fondu (opacité seule, un quart de seconde). */
+@keyframes welcome-fondu { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-card.welcome-entre, .welcome-modal { animation: welcome-fondu .25s ease-out; }
+}

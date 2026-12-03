@@ -72,7 +72,12 @@
 
   function showView(view) {
     var ids = ['view-home', 'view-photos', 'view-setup'];
-    for (var i = 0; i < ids.length; i++) show($(ids[i]), ids[i] === view);
+    for (var i = 0; i < ids.length; i++) {
+      var v = $(ids[i]);
+      // Rien de brusque (03/12, balayage fluide.js) : la vue qui revient (accueil après le diaporama) arrive en fondu.
+      if (ids[i] === view && v.hasAttribute('hidden')) { v.classList.remove('entre-doux'); void v.offsetWidth; v.classList.add('entre-doux'); }
+      show(v, ids[i] === view);
+    }
     if (view !== 'view-photos') stopSlideVideo();
     resetIdle();
   }

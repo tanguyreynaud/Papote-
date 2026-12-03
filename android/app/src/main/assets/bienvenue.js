@@ -81,11 +81,15 @@
   // donc pas de haut-parleur (il relisait la phrase de l'écran d'avant). Remis à false par chaque écran.
   var muet = false;
 
+  // Rien de brusque (03/12, balayage fluide.js) : une NOUVELLE étape arrive en fondu ; la même étape redessinée
+  // (état qui se rafraîchit) ne clignote pas.
+  var dernierEcran = '';
   function screen(title, subtitle) {
     var sansVoix = muet;
     muet = false;
     root.innerHTML = '';
-    var card = el('div', 'welcome-card' + (art ? ' with-art' : ''));
+    var card = el('div', 'welcome-card' + (art ? ' with-art' : '') + (title + '|' + subtitle !== dernierEcran ? ' welcome-entre' : ''));
+    dernierEcran = title + '|' + subtitle;
     if (art) {
       var panel = el('div', 'welcome-art');
       var img = el('img', '');
