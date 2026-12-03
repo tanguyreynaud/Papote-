@@ -162,7 +162,8 @@ function dialog(message, buttons, extra = null) {
       use.setAttribute('href', `#i-${extra.icone}`);
       svg.append(use);
       rond.append(svg);
-      box.append(rond);
+      // Fenêtre à titre : le dessin passe au-dessus du titre.
+      if (h.parentNode === box) h.before(rond); else box.append(rond);
       box.classList.add('avec-icone');
     }
     box.append(text);
@@ -338,8 +339,22 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
     { label: 'Annuler', value: false, cls: repli ? 'link' : 'secondary' },
   ], {
     title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire dialog-autoriser' : 'dialog-autoriser',
-    etapes: v.etapes, api: (a) => { api = a; },
+    etapes: v.etapes, icone: v.icone, api: (a) => { api = a; },
   });
+  // Le mot du bouton à toucher en gras (« Autoriser », « Réessayer ») : c'est lui qu'on cherche des yeux. Le texte
+  // lu reste le même, mot pour mot.
+  const p = [...document.querySelectorAll('.dialog-autoriser > p')].pop();
+  if (p && !p.querySelector('strong')) {
+    const morceaux = p.textContent.split(/(«\s?[^»]+?\s?»)/);
+    if (morceaux.length > 1) {
+      p.replaceChildren(...morceaux.map((m) => {
+        if (!/^«/.test(m)) return document.createTextNode(m);
+        const fort = document.createElement('strong');
+        fort.textContent = m;
+        return fort;
+      }));
+    }
+  }
   garde?.(() => api.fermer(false));
   return fenetre;
 }

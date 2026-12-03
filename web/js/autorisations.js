@@ -98,7 +98,7 @@ const NOMS = { camera: 'la caméra', micro: 'le micro' };
 // Le mot du téléphone pour chaque appareil, dans ses réglages.
 const reglage = (noms, ios) => noms.map((n) => (n === 'micro' ? 'Micro' : ios ? 'Appareil photo' : 'Caméra')).join(' et ');
 
-const icone = (noms) => (noms.length === 1 && noms[0] === 'micro' ? 'i-voix' : 'i-camera');
+const icone = (noms) => (noms.length === 1 && noms[0] === 'micro' ? 'i-micro' : 'i-camera');
 
 // Où rouvrir l'autorisation, selon le téléphone et le navigateur. noms : les appareils bloqués.
 function etapes(noms, a = appareil()) {
@@ -161,5 +161,7 @@ export function messageMedia(media, usage, a = appareil()) {
     texte: `Papote en a besoin pour ${USAGES[usage] || USAGES.appel}.${deja} Touchez « Autoriser », puis « Autoriser » dans la fenêtre du téléphone.`,
     etapes: null,
     bouton: 'Autoriser',
+    // Petit dessin en haut de la fenêtre, comme les autres questions de l'appli.
+    icone: reste.includes('camera') ? 'camera' : 'micro',
   };
 }

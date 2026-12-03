@@ -2563,3 +2563,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .setting.editing .setting-edit { animation: fade-in .22s ease-out; }
   .factures li, #factures-vide { animation: fade-in .25s ease-out; }
 }
+
+/* ---------- Titres des fenêtres : au centre, comme les questions (Tanguy, 03/12) ----------
+   Une fenêtre à titre se lit comme une question : titre au centre et en gras, la phrase d'explication au centre en
+   noir. Restent à gauche : les marches à suivre (étapes), les listes, et les menus (titre à côté de la photo ou de
+   la croix). */
+.dialog-title { text-align: center; text-wrap: balance; }
+.dialog-menu .dialog-title, .dialog-tete .dialog-title { text-align: left; text-wrap: wrap; }
+.dialog:has(> .dialog-title):not(.dialog-menu) > p { text-align: center; text-wrap: pretty; }
+.dialog-autoriser > p { margin: 0 0 20px; font-size: 16px; line-height: 23px; color: var(--text); }
+.dialog-autoriser > p strong { font-weight: 700; }
+.dialog-autoriser.avec-icone { text-align: center; }
