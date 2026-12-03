@@ -17,6 +17,7 @@ const { estActif } = require('./abonnement');
 const { db: base } = require('./base');
 const { envoyer } = require('./push');
 const alertes = require('./alertes');
+const sonnerie = require('./sonnerie-perdue');
 
 const JOUR = 24 * 3600_000;
 const SANS_ENVOI = 7 * JOUR;
@@ -71,7 +72,7 @@ function tabletteRegardee(tablettes, famille, maintenant) {
   return !alertes.alertePasVueDue(tablettes, maintenant, famille.alertePasVueJours);
 }
 
-async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = envoyer } = {}) {
+async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = envoyer, ecrire = sonnerie.ecrire } = {}) {
   const enPause = await alertes.famillesEnPause(db, maintenant).catch(() => new Set());
   const familles = await db.collection('families').get();
   let envoyees = 0;
@@ -102,8 +103,14 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
           const prefs = await m.ref.collection('private').doc('push').get();
           if (prefs.exists && prefs.get('rappelsPhotos') === false) continue;
           const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance: 'photo', fid: fam.id, ...message(famille.name) }, 12 * 3600);
-          // Aucun téléphone atteint (notifications pas autorisées) : rien de noté, on réessaiera demain.
-          if (!n) continue;
+          // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : la relance part par e-mail, au
+          // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
+          // rien de noté, on réessaiera demain.
+          if (!n) {
+            if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) continue;
+            const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: famille.name }));
+            if (!partis) continue;
+          }
           envoyees += 1;
         }
         if (d.etat) await m.ref.update({ relancePhotos: d.etat.le == null ? null : { le: new Date(d.etat.le), n: d.etat.n } });

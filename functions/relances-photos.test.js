@@ -111,6 +111,25 @@ test('tâche : rien si « Petits rappels » coupé, si la personne n\'a pas ét�
   const db = base(famille());
   const coll = db.collection;
   db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));
-  assert.strictEqual(await relancesPhotos({ db, maintenant: T, pousser: async () => 0 }), 0);
+  assert.strictEqual(await relancesPhotos({ db, maintenant: T, pousser: async () => 0, ecrire: async () => 0 }), 0);
   assert.strictEqual(db.d.get('families/f1/members/paul').relancePhotos, undefined, 'rien noté : on réessaiera');
+});
+
+test('tâche : aucun téléphone atteint → la relance part par e-mail, au même rythme (Tanguy, 03/12)', async () => {
+  const db = base(famille());
+  const coll = db.collection;
+  db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));
+  const mails = [];
+  const ecrire = async (d, fid, uids, contenuPour) => {
+    const c = contenuPour({ get: (champ) => ({ name: 'Paul' })[champ] });
+    mails.push({ fid, uids, sujet: c.subject, html: c.html });
+    return 1;
+  };
+  assert.strictEqual(await relancesPhotos({ db, maintenant: T, pousser: async () => 0, ecrire }), 1);
+  assert.deepStrictEqual(mails.map((m) => [m.fid, m.uids.join()]), [['f1', 'paul']]);
+  assert.match(mails[0].sujet, /^Une photo pour /);
+  assert.match(mails[0].html, /Petits rappels/);
+  assert.ok(db.d.get('families/f1/members/paul').relancePhotos, 'relance notée : pas d\'autre e-mail avant une semaine');
+  assert.strictEqual(await relancesPhotos({ db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 0);
+  assert.strictEqual(mails.length, 1);
 });
