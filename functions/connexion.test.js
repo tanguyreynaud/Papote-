@@ -50,8 +50,9 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   assert.ok(m.html.includes(`href="${mail.echapper(lien)}"`), 'le bouton mène au lien');
   assert.match(m.text, /Ouvrir l'appli Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
   assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure\./);
-  assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail : personne n'aura accès à votre compte\./);
-  assert.match(m.text, /julie@exemple\.fr/);
+  assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail\./);
+  // Rien qui inquiète (Tanguy, 03/12) : ni mot de passe, ni compte, ni adresse.
+  assert.doesNotMatch(m.text + m.html, /mot de passe|compte|julie@exemple\.fr/);
   assert.match(m.text, /Le bouton ne marche pas \? Touchez ce lien : ouvrir l'appli Papote\./);
   // Jamais l'adresse brute visible dans le HTML : elle élargissait tout l'e-mail sur iPhone (Mail Orange).
   assert.ok(!m.html.includes(`>${mail.echapper(lien)}<`), 'pas d\'adresse brute affichée');

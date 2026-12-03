@@ -314,8 +314,9 @@ test('invitation : l\'e-mail dit qu\'elle est valable 30 jours (firestore.rules,
 
 test('invitation à connexion directe : deux étapes, plus de « Connectez-vous » (Tanguy 03/12)', () => {
   const m = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true });
-  assert.match(m.text, /Touchez le bouton « Rejoindre la famille » ci-dessous : vous êtes connecté avec paul@exemple\.fr, sans mot de passe\./);
-  assert.doesNotMatch(m.text, /Connectez-vous avec/);
+  assert.match(m.text, /1\. Touchez le bouton « Rejoindre la famille » ci-dessous\.\n/);
+  // Rien sur la connexion, l'adresse ou le mot de passe (Tanguy, 03/12 : « trop d'info, c'est stressant »).
+  assert.doesNotMatch(m.text, /Connectez-vous avec|connecté|mot de passe|paul@exemple\.fr/);
   assert.match(m.text, /valable 30 jours/);
 });
 

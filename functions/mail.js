@@ -452,7 +452,8 @@ function invitation({ prenom, tablette, lien, email, direct = false }) {
     'Bonjour,',
     `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
     { etapes: direct ? [
-      `Touchez le bouton « Rejoindre la famille » ci-dessous : vous êtes connecté avec <b>${echapper(email)}</b>, sans mot de passe.`,
+      // Rien sur la connexion : il touche, il arrive dans l'appli (Tanguy, 03/12 : « trop d'info, c'est stressant »).
+      'Touchez le bouton « Rejoindre la famille » ci-dessous.',
       'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
     ] : [
       'Touchez le bouton « Rejoindre la famille » ci-dessous.',
@@ -466,17 +467,18 @@ function invitation({ prenom, tablette, lien, email, direct = false }) {
 
 // Lien de connexion à l'appli famille (connexion.js, lienConnexion) : remplace l'e-mail anglais de Firebase
 // (Tanguy 20/11 : « moche et pas travaillé »). Urgent, jamais retenu : sans lui, personne n'entre dans l'appli.
-function lienConnexion({ email, lien }) {
+function lienConnexion({ lien }) {
+  // Le moins de mots possible (Tanguy, 03/12) : il touche le bouton, il arrive dans l'appli. Rien sur le mot de
+  // passe, l'adresse ou le compte : ces précisions inquiètent plus qu'elles n'aident.
   return message('Votre lien pour ouvrir Papote', [
     'Bonjour,',
-    `<b>Touchez le bouton ci-dessous</b> pour ouvrir l'appli Papote avec l'adresse <b>${echapper(email)}</b>. Pas de mot de passe à retenir.`,
-    { encadre: 'Ce lien marche une seule fois, pendant 1 heure.' },
+    '<b>Touchez le bouton ci-dessous</b> pour ouvrir l\'appli Papote.',
   ], { texte: 'Ouvrir l\'appli Papote', lien }, {
-    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote : pas de mot de passe à retenir.',
+    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote.',
     apres: [
       // Jamais l'adresse brute ici : sans coupure possible, elle élargissait tout l'e-mail sur iPhone (Mail Orange, 02/12).
-      { petit: `Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
-      { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail : personne n\'aura accès à votre compte.' },
+      { petit: `Ce lien marche une seule fois, pendant 1 heure. Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
+      { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
     ],
   });
 }
