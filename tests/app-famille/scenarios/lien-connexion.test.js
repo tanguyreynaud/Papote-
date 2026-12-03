@@ -207,28 +207,19 @@ test('appli installée sur iPhone : le lien se colle ; un mauvais collage est re
   });
   await safari.page.goto(lien);
   await g.attendreVue(safari, 'view-link-email');
-  assert.match(await safari.page.locator('#form-link-email').innerText(), /Revenez dans l'appli Papote/);
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore une étape/);
   assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
-  assert.ok(await safari.page.locator('#btn-copy-appli').isVisible());
+  // Une seule chose à faire, un seul bouton (Tanguy, 03/12).
+  assert.deepStrictEqual(await safari.page.locator('#form-link-email button:visible').allInnerTexts(), ['Copier le lien']);
   await g.verifierLargeur(safari);
+  // Copié : la suite s'écrit à la place de la consigne (sans fenêtre). Presse-papiers interdit : un mot dans une fenêtre.
+  await safari.context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await safari.page.click('#btn-copy-appli');
+  await safari.page.waitForFunction(() => document.getElementById('link-appli-titre').textContent === 'Lien copié' || document.querySelector('.dialog-back'));
+  assert.strictEqual(await g.vue(safari), 'view-link-email', 'le navigateur ne se connecte pas à la place de l\'appli');
   await lea.page.fill('#paste-link', lien);
   await lea.page.click('#form-paste-link button[type=submit]');
   await g.attendreVue(lea, 'view-moi');
-});
-
-test('appli installée sur iPhone, lien ouvert dans le navigateur : « Continuer ici, sans l\'appli » connecte le navigateur sans rien retaper', async () => {
-  const lea = await banc.telephone('Léa (appli iPhone)');
-  await iphoneInstalle(lea);
-  const lien = await lienDemande(lea, 'lea.iphone@exemple.fr');
-  const safari = await banc.telephone('Léa (navigateur de l\'iPhone)');
-  await safari.context.addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', configurable: true });
-  });
-  await safari.page.goto(lien);
-  await g.attendreVue(safari, 'view-link-email');
-  await safari.page.click('#link-entrer');
-  await g.attendreVue(safari, 'view-moi');
-  assert.strictEqual(new URL(safari.page.url()).search, '');
 });
 
 // Vrai iPhone, 03/12 : un lien déjà utilisé, ouvert sur un autre téléphone, disait « Demandez-en un nouveau » sans

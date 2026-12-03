@@ -217,14 +217,19 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await g.attendreVue(safari, 'view-link-email');
   // Le navigateur ne se connecte pas à la place de l'appli, et ne redemande pas l'adresse (03/12).
   await safari.page.locator('#link-appli').waitFor({ state: 'visible' });
-  assert.match(await safari.page.locator('#form-link-email').innerText(), /Revenez dans l'appli Papote/);
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore une étape/);
   assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
   assert.ok(await safari.page.locator('#link-ios').isHidden(), 'un seul bouton pour copier');
-  await g.verifierLargeur(safari, 'Revenez dans l\'appli Papote, sur iPhone');
+  await g.verifierLargeur(safari, 'Encore une étape, sur iPhone');
   await safari.page.click('#btn-copy-appli');
-  const mot = await g.texteFenetre(safari);
-  assert.match(mot, /Lien copié|Touchez la barre d'adresse/);
-  await g.repondre(safari, 'OK');
+  // Copié : écrit à la place de la consigne. Presse-papiers interdit par le navigateur : un mot dans une fenêtre.
+  await safari.page.waitForFunction(() => document.getElementById('link-appli-titre').textContent === 'Lien copié' || document.querySelector('.dialog-back'));
+  if (await safari.page.locator('.dialog-back').count()) {
+    assert.match(await g.texteFenetre(safari), /Touchez la barre d'adresse/);
+    await g.repondre(safari, 'OK');
+  } else {
+    assert.match(await safari.page.locator('#link-appli-texte').innerText(), /Ouvrez maintenant Papote depuis l'écran d'accueil et collez le lien\./);
+  }
 
   await appli.page.fill('#paste-link', lien);
   await appli.page.click('#form-paste-link button[type=submit]');

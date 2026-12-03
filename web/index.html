@@ -155,7 +155,7 @@
         <p id="email-sent" class="seen small" hidden></p>
         <!-- App installée sur iPhone : le lien de l'e-mail s'ouvrirait dans Safari, pas ici. On le colle. -->
         <form id="form-paste-link" hidden>
-          <p class="small">Sur iPhone, le lien s'ouvre dans le navigateur et pas dans l'appli. Dans l'e-mail, <strong>appuyez longtemps</strong> sur le lien, touchez « Copier le lien », revenez ici et collez-le :</p>
+          <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
           <label>Lien reçu par e-mail
             <input id="paste-link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
           </label>
@@ -179,12 +179,12 @@
             <input id="link-email" type="email" autocomplete="email" required>
           </label>
         </div>
-        <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Le copier pour
-             l'appli d'abord ; « Continuer ici » connecte ce navigateur, sans rien retaper. -->
+        <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Une seule chose
+             à faire, un seul bouton (Tanguy, 03/12 : « rien compris au truc de copier le lien »). -->
         <div id="link-appli" hidden>
-          <h2>Revenez dans l'appli Papote</h2>
-          <p class="muted">Copiez ce lien, ouvrez l'appli Papote depuis l'écran d'accueil, puis collez-le.</p>
-          <button type="button" id="btn-copy-appli" class="primary wide">Copier le lien pour l'appli</button>
+          <h2 id="link-appli-titre">Encore une étape</h2>
+          <p id="link-appli-texte">Touchez « Copier le lien ». Ensuite, ouvrez Papote depuis l'écran d'accueil et collez le lien.</p>
+          <button type="button" id="btn-copy-appli" class="primary wide">Copier le lien</button>
         </div>
         <p id="link-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="link-entrer">Se connecter</button>

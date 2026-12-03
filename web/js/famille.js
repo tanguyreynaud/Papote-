@@ -7537,22 +7537,31 @@ $('form-paste-link').addEventListener('submit', async (e) => {
 });
 
 // Lien demandé depuis l'appli de l'écran d'accueil d'un iPhone et ouvert dans le navigateur (compte.js, « appli=1 ») :
-// le navigateur ne se connecte pas à la place de l'appli. Copier le lien d'abord ; « Continuer ici » reste possible.
+// le navigateur ne se connecte pas à la place de l'appli. Une seule chose à faire : copier le lien (un seul bouton).
 function showLienPourAppli(oui) {
   $('link-appli').hidden = !oui;
   $('link-confirmer').hidden = oui;
-  $('link-email').disabled = oui; // champ caché : il ne doit pas bloquer « Continuer ici »
-  $('link-entrer').textContent = oui ? 'Continuer ici, sans l\'appli' : 'Se connecter';
-  $('link-entrer').className = oui ? 'secondary wide' : 'primary wide';
+  $('link-email').disabled = oui;
+  $('link-entrer').hidden = oui;
   $('link-ios').hidden = oui || !isIos() || launchedFromHomeScreen();
   $('link-error').hidden = true;
   show('view-link-email');
 }
 
-for (const id of ['btn-copy-link', 'btn-copy-appli']) $(id).addEventListener('click', async () => {
+$('btn-copy-link').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(location.href);
     notice("Lien copié. Ouvrez Papote depuis l'écran d'accueil, touchez « Recevoir le lien » si besoin, puis collez-le.");
+  } catch (e) {
+    notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
+  }
+});
+// La suite s'écrit à la place de la consigne, sans fenêtre par-dessus : une chose à la fois.
+$('btn-copy-appli').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $('link-appli-titre').textContent = 'Lien copié';
+    $('link-appli-texte').textContent = "Ouvrez maintenant Papote depuis l'écran d'accueil et collez le lien.";
   } catch (e) {
     notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
   }
@@ -7562,7 +7571,7 @@ $('form-link-email').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('link-error').hidden = true;
   try {
-    await completeEmailLink($('link-email').disabled ? '' : $('link-email').value.trim());
+    await completeEmailLink($('link-email').value.trim());
     await enterApp();
   } catch (err) {
     console.error(err);
@@ -7574,7 +7583,7 @@ $('form-link-email').addEventListener('submit', async (e) => {
     }
     // Lien déjà utilisé ou trop vieux : retour à la connexion, l'adresse déjà remplie, « Recevoir le lien » sous la
     // phrase (vrai iPhone, 03/12 : « Demandez-en un nouveau » sans aucun bouton pour le faire).
-    const adresse = $('link-email').disabled ? adresseDuLien() : $('link-email').value.trim();
+    const adresse = $('link-email').value.trim();
     history.replaceState(null, '', location.pathname);
     showLogin(false);
     if (adresse) $('login-email').value = adresse;
