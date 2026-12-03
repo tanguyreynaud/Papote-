@@ -27,7 +27,7 @@ import {
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, messageMedia, messageNotifications } from './autorisations.js';
+import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
@@ -2901,6 +2901,11 @@ async function autoriserMedia(err, contraintes, usage, repli = null, garde = nul
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
     if (!autorisationManquante(r.err)) throw r.err;
+    // iPhone : Safari garde son « non » tant que la page n'est pas rechargée, même une fois le réglage rouvert (vu sur
+    // un vrai iPhone le 03/12). « Réessayer » encore sans succès : Papote se recharge, la demande suivante passera.
+    const ferme = (e) => Object.values(e.media || {}).includes('bloque');
+    // Jamais pendant un appel en cours (« Passer en vidéo ») : il serait coupé.
+    if (usage !== 'video' && appareil().ios && ferme(manque) && ferme(r.err)) { location.reload(); return null; }
     manque = r.err;
   }
 }

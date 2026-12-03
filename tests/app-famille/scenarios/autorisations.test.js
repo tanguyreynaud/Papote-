@@ -201,9 +201,12 @@ test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) 
   const texte = await g.texteFenetre(julie);
   assert.doesNotMatch(texte, /refus/i, 'jamais « refusé »');
   const etapes = await fenetre(julie).locator('.dialog-etapes').innerText();
-  assert.match(etapes, /Réglages de l'iPhone/);
-  assert.match(etapes, /«\s?Safari\s?»/, 'Safari nommé (l\'appli de l\'écran d\'accueil suit Safari)');
-  assert.match(etapes, /Appareil photo et Micro/, 'les mots des Réglages de l\'iPhone');
+  // Safari ouvert comme navigateur : le réglage de ce site, depuis le bouton devant l'adresse (mots relevés sur de
+  // vrais iPhone le 03/12 : « aA » et « Appareil photo » avant iOS 18, « … » et « Caméra » ensuite).
+  assert.match(etapes, /devant l'adresse du site/);
+  assert.match(etapes, /«\s?Réglages (du|de) site web\s?»/);
+  assert.match(etapes, /(Appareil photo|Caméra) et Micro/, 'les mots de Safari');
+  assert.match(etapes, /Papote se recharge/, 'Safari ne tient compte du réglage qu\'après rechargement : c\'est dit');
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'toujours rien chez Mamie');
   await capture(julie.page, 'safari-jamais-autorise');
 
@@ -370,18 +373,27 @@ test('Caméra, micro et notifications non autorisés : les étapes nomment le na
     return { nav: a.nav, media: plat(m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', a)), notifs: plat(m.messageNotifications('Mamie Emma', a)) };
   }, ua);
   const attendu = {
-    safariIphone: ['Safari', /Réglages de l'iPhone : Touchez « Apps », puis « Safari »\. \| Appareil photo et Micro : Choisissez « Autoriser »/],
-    safariIphone17: ['Safari', /Réglages de l'iPhone : Descendez jusqu'à « Safari » et touchez-le\./],
+    safariIphone: ['Safari', /petit symbole devant l'adresse du site : Puis « … », puis « Réglages de site web »\. \| Caméra et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « Réessayer »\. Papote se recharge\./],
+    safariIphone17: ['Safari', /Touchez « aA » devant l'adresse du site : Puis « Réglages du site web »\. \| Appareil photo et Micro : Choisissez « Autoriser »/],
     chromeIphone: ['Chrome', /« Apps », puis « Chrome »\. \| Appareil photo et Micro : Activez les deux interrupteurs/],
     firefoxIphone: ['Firefox', /« Apps », puis « Firefox »\./],
     facebookIphone: ['autre', /« Apps », puis l'application où Papote est ouvert\./],
     chromeAndroid: ['Chrome', /petit symbole devant l'adresse du site : Dans Chrome : deux petits curseurs\. Puis « Autorisations »\. \| Caméra et Micro : Activez les deux interrupteurs/],
-    samsungAndroid: ['Samsung Internet', /Dans Samsung Internet : un cadenas ou un bouclier\. Puis « Autorisations »\./],
+    samsungAndroid: ['Samsung Internet', /Dans Samsung Internet : un cadenas\. \| Caméra et Micro : Activez les deux interrupteurs, puis touchez « OK »\./],
     firefoxAndroid: ['Firefox', /Dans Firefox : un cadenas ou un bouclier\. \| Caméra et Micro : Touchez « Bloqué » pour autoriser/],
     edgeAndroid: ['Edge', /Dans Edge : un cadenas ou un bouclier\. Puis « Autorisations »\./],
     operaAndroid: ['Opera', /Dans Opera : un cadenas ou un bouclier\. Puis « Paramètres du site »\. \| Caméra et Micro : Choisissez « Autoriser »/],
     duckAndroid: ['autre', /Paramètres du téléphone : Touchez « Applications », puis l'application où Papote est ouvert\./],
   };
+  // Appli de l'écran d'accueil sur iPhone : pas de barre d'adresse, le chemin passe par les Réglages de l'iPhone.
+  const installee = await julie.page.evaluate(async (u) => {
+    const m = await import('/js/autorisations.js');
+    const a = m.appareil(u);
+    a.ios = true; a.android = false; a.installee = true;
+    return [a, { ...a, iosAncien: true }].map((x) => m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', x).etapes.map((e) => `${e.titre} : ${e.texte}`).join(' | '));
+  }, UA.safariIphone);
+  assert.match(installee[0], /Réglages de l'iPhone : Touchez « Apps », puis « Safari »\. \| Appareil photo et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « Réessayer »\. Papote se recharge\./);
+  assert.match(installee[1], /Réglages de l'iPhone : Descendez jusqu'à « Safari » et touchez-le\./);
   for (const [cle, [nav, motif]] of Object.entries(attendu)) {
     const r = await lire(UA[cle]);
     assert.strictEqual(r.nav, nav, `${cle} : navigateur reconnu`);
@@ -391,4 +403,35 @@ test('Caméra, micro et notifications non autorisés : les étapes nomment le na
     if (/Iphone/.test(cle)) assert.match(r.notifs, /Réglages de l'iPhone : Touchez « Notifications », puis « Papote »\./, `${cle} : notifications, iPhone`);
     else if (nav !== 'autre') assert.match(r.notifs, new RegExp(`Dans ${nav}`), `${cle} : notifications, nom du navigateur`);
   }
+});
+
+// Vu sur un vrai iPhone le 03/12 : une fois le réglage du site rouvert, Safari refuse encore tant que la page n'est
+// pas rechargée. « Réessayer » encore sans succès sur iPhone : Papote se recharge (la demande suivante passe).
+// Ailleurs (Android : accordé sans recharger, vérifié sur un Galaxy), la fenêtre reste, rien ne se recharge.
+test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote se recharge ; sur Android la fenêtre reste', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await tablette.ouvrir(fid, tab);
+  const jusquAReessayer = async () => {
+    await telephone(julie, { camera: 'bloque', micro: 'bloque' });
+    await julie.page.evaluate(() => { window.__memePage = true; });
+    await lancerAppel(julie);
+    await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+    await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+    await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  };
+  // Android : la fenêtre revient, la page est la même.
+  await jusquAReessayer();
+  await julie.page.waitForTimeout(1500);
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+  assert.strictEqual(await julie.page.evaluate(() => window.__memePage), true, 'Android : rien ne se recharge');
+  await fenetre(julie).locator('button', { hasText: 'Annuler' }).click();
+  await fenetre(julie).waitFor({ state: 'detached' });
+  // iPhone : la page se recharge, et Papote revient sur l'accueil sans fenêtre.
+  await julie.page.evaluate((ua) => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), UA.safariIphone);
+  await jusquAReessayer();
+  await julie.page.waitForFunction(() => window.__memePage !== true, null, { timeout: 15_000 });
+  await julie.page.locator('#tile-call:not([disabled])').waitFor({ timeout: 20_000 });
+  assert.strictEqual(await fenetre(julie).count(), 0, 'aucune fenêtre après le rechargement');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien n\'a sonné chez Mamie');
 });
