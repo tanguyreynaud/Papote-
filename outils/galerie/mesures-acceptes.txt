@@ -42,3 +42,4 @@ famille | long | tel | #abo-choices > p.muted.small|La tablette est prêtée et 
 famille | long | tel | div.dialog.avec-icone > p.dialog-msg|Garder la tablette ? L'abonnement repren | confirmation qui engage un paiement : gardée telle quelle (Tanguy, 29/11)
 famille | long | tel | #retract-info|Annulation possible jusqu'au | ce que l'annulation rembourse, avant le lien « Annuler ma commande » : gardé tel quel (Tanguy, 29/11)
 famille | long | tel | div.dialog.avec-icone > p.dialog-msg|Annuler votre commande ? Votre abonnemen | confirmation d'annulation de commande : gardée telle quelle (Tanguy, 29/11)
+famille | deux-lignes | tel | #btn-install|Installer Papote Pour l'ouvrir d'un touc | encart « Installer Papote » en haut de l'accueil (03/12, validé par Tanguy) : titre puis sous-titre sur deux lignes, voulu
