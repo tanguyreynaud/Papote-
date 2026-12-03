@@ -106,10 +106,12 @@ test('Sans réseau à chaque étape de la première connexion : un mot clair à 
   await g.attendreVue(paul, 'view-login');
   // 1. « Recevoir le lien » sans réseau.
   await g.reseau(paul, true);
+  // Les codes déjà demandés pour cette adresse par d'autres essais du même morceau restent dans l'émulateur.
+  const codesAvant = (await g.codesEmail('paul@exemple.fr')).length;
   await p.fill('#login-email', 'paul@exemple.fr');
   await p.click('#btn-email');
   await p.locator('#view-login', { hasText: 'L\'e-mail n\'est pas parti. Vérifiez la connexion internet' }).waitFor({ timeout: 15_000 });
-  assert.strictEqual((await g.codesEmail('paul@exemple.fr')).length, 0, 'rien n\'est parti sans réseau');
+  assert.strictEqual((await g.codesEmail('paul@exemple.fr')).length, codesAvant, 'rien n\'est parti sans réseau');
   assert.ok(await p.locator('#btn-email').isVisible() && await p.locator('#btn-email').isEnabled(), 'le bouton est de nouveau prêt');
   await g.reseau(paul, false);
   // 2. Au retour, la suite normale.
@@ -167,6 +169,8 @@ test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
   await choisirPhotos(paul, 1, 'Rechargée');
+  // Rechargée feuille d'envoi ouverte : c'est justement ce que le témoin de « Envoyer une photo » doit relever.
+  banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);
   await p.reload();
   // Retour à l'accueil, sans feuille ni voile resté ouvert, et rien n'est parti tout seul.
   await g.attendreVue(paul, 'view-home');

@@ -89,7 +89,10 @@ function couvertParDuVisible(dessus, bouton) {
   let peint = false;
   for (let n = dessus; n && !n.contains(bouton); n = n.parentElement) {
     const st = getComputedStyle(n);
-    opacite *= Number(st.opacity);
+    // En train d'apparaître ou de changer (fondu en cours) : il se voit déjà, ou dans un instant. Seule une
+    // transparence qui reste compte.
+    const enFondu = n.getAnimations?.().some((a) => a.playState === 'running');
+    if (!enFondu) opacite *= Number(st.opacity);
     if (/^(IMG|VIDEO|CANVAS|svg)$/i.test(n.tagName) || st.backgroundImage !== 'none'
       || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(st.backgroundColor)
       || [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) peint = true;
@@ -113,9 +116,16 @@ document.addEventListener('click', (e) => {
     if (!bouton || bouton.disabled || bouton.tagName === 'A' || bouton.tagName === 'LABEL') return;
     let signe = false;
     const vu = () => { signe = true; };
-    const regard = new MutationObserver(vu);
+    // Pas un effet du toucher : le bouton qui prend le focus ou change d'aspect (Chrome lui donne le focus), et le
+    // petit message du bas qui se range tout seul après quelques secondes.
+    const parasite = (m) => bouton.contains(m.target)
+      || (m.type === 'attributes' && m.target.id === 'toast' && m.target.hidden);
+    const regard = new MutationObserver((ms) => { if (ms.some((m) => !parasite(m))) signe = true; });
     regard.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
-    const ecoutes = [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange'], [window, 'popstate'], [document, 'focusin']];
+    const focus = (ev) => { if (!bouton.contains(ev.target)) signe = true; };
+    document.addEventListener('focusin', focus);
+    setTimeout(() => document.removeEventListener('focusin', focus), 2000);
+    const ecoutes = [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange'], [window, 'popstate']];
     for (const [cible, type] of ecoutes) cible.addEventListener(type, vu);
     // Le bouton ouvre la galerie ou l'appareil photo du téléphone (toucher transmis à un champ de fichier) : c'est
     // un effet, même si rien ne change dans la page ; un sélecteur qui ne s'ouvre pas est suivi par suivreSelecteur.
