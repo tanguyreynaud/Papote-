@@ -516,6 +516,11 @@
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
       var attente = enTrainDEcrire();
       var corps = { messages: historique.slice(-12), page: PAGE, declaration: !!window.PapoteDeclaration };
+      // Appli ouverte depuis l'écran d'accueil : les étapes données par le chat (autorisations, installation) ne sont
+      // pas les mêmes que dans le navigateur. Le navigateur lui-même est lu par le serveur dans la demande.
+      try {
+        if (navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches) corps.installee = true;
+      } catch (e) { /* vieux navigateur */ }
       entetesCompte()
         .then(function (compte) {
           if (compte.famille) corps.famille = compte.famille;

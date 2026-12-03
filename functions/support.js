@@ -464,6 +464,7 @@ exports.supportChat = onRequest(
     try {
       if (!client) client = new (require('@anthropic-ai/sdk'))({ apiKey: ANTHROPIC_API_KEY.value() });
       const [texte, etat, compte] = await Promise.all([texteDuSite(), texteDuStock(), texteDuCompte(req, messages, ip, page)]);
+      const appareil = require('./navigateur').texteAppareil(req.headers['user-agent'], req.body.installee === true);
       const reponse = await client.messages.create({
         model: MODELE,
         // La réflexion de l'IA compte dans max_tokens : assez de marge pour ne jamais couper une réponse.
@@ -476,6 +477,8 @@ exports.supportChat = onRequest(
           ...(etat ? [{ type: 'text', text: etat }] : []),
           // Fiche du compte (appli, jeton vérifié) ou suivi de commande (code + e-mail) : lecture seule.
           ...(compte ? [{ type: 'text', text: compte }] : []),
+          // Appareil et navigateur de la personne (en-tête de sa demande) : les étapes de SON navigateur (navigateur.js).
+          ...(appareil ? [{ type: 'text', text: appareil }] : []),
           { type: 'text', text: page === 'appli'
             ? 'La personne écrit depuis l\u2019appli famille : elle est déjà cliente. Guide-la dans l\u2019appli (« dans Réglages… »).'
             : 'La personne écrit depuis le site : elle découvre peut-être Papote.' },
