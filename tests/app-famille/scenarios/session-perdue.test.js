@@ -45,7 +45,8 @@ test('Session perdue (Safari, 7 jours) ou téléphone neuf : la famille revient 
   const paul = await banc.telephone('Paul');
   await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
   const avant = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'paul@exemple.fr');
-  const annivs = (await g.liste(`families/${fid}/birthdays`)).length;
+  // L'anniversaire de Paul est rangé juste après son arrivée : on l'attend avant de compter.
+  const annivs = (await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/birthdays`); return l.length >= 2 && l; }, 'anniversaires de Julie et de Paul')).length;
 
   const paul2 = await reconnecter('Paul, téléphone vidé', 'paul@exemple.fr');
   await arriveSurAccueil(paul2, 'un proche déjà dans la famille ne refait pas « Vos informations »');
