@@ -408,7 +408,34 @@ export function demanderQuitter() {
 const dejaVues = new WeakMap();
 const enArrivee = new WeakMap(); // liste → Map(clé → heure de début du fondu)
 const DUREE_ARRIVEE = 300;
+const cleDe = new WeakMap(); // ligne → sa clé (posée par fonduNouveaux)
+
+/**
+ * Rien ne saute (03/12, balayage fluide.js) : une liste redessinée où des lignes changent de place (ordre d'appel
+ * réordonné, ligne retirée ou ajoutée au-dessus, photo supprimée) : chaque ligne glisse de son ancienne place à la
+ * nouvelle au lieu d'y sauter. À appeler juste AVANT de redessiner : rend la fonction à appeler juste après.
+ * Les lignes sont reconnues par leur clé (fonduNouveaux) ou leur data-uid. L'état ne change pas : seul le dessin glisse.
+ */
+export function glisserDebut(liste) {
+  if (!liste || !liste.animate || liste.offsetParent === null || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const cle = (e) => cleDe.get(e) ?? e.dataset.uid ?? null;
+  const avant = new Map();
+  for (const e of liste.children) { const k = cle(e); if (k != null) avant.set(k, e.getBoundingClientRect()); }
+  return () => {
+    if (!avant.size) return;
+    for (const e of liste.children) {
+      const r0 = avant.get(cle(e));
+      if (!r0) continue;
+      const r = e.getBoundingClientRect();
+      const dx = r0.left - r.left;
+      const dy = r0.top - r.top;
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue;
+      e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+    }
+  };
+}
 export function fonduNouveaux(liste, cles) {
+  [...liste.children].forEach((e, i) => { if (cles[i] != null) cleDe.set(e, cles[i]); });
   const avant = dejaVues.get(liste);
   dejaVues.set(liste, new Set(cles.filter((c) => c != null)));
   const debuts = enArrivee.get(liste) || new Map();

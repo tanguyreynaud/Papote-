@@ -3776,7 +3776,12 @@ function afficherBilan() {
   $('btn-bilan-vides').textContent = montrer ? 'Cacher les mois sans mouvement' : `Voir ${vides > 1 ? `les ${vides} mois` : 'le mois'} sans mouvement`;
 }
 let bilanVidesOuverts = false;
-$('btn-bilan-vides').addEventListener('click', () => { bilanVidesOuverts = !bilanVidesOuverts; afficherBilan(); });
+$('btn-bilan-vides').addEventListener('click', () => {
+  bilanVidesOuverts = !bilanVidesOuverts;
+  afficherBilan();
+  // Les mois montrés ou cachés : le tableau arrive en fondu (même texte, seules des lignes se montrent : 03/12, fluide.js).
+  $('t-bilan').tBodies[0]?.classList.add('adoucit');
+});
 
 const NATURES = {
   abonnement: 'Abonnement Papote',
@@ -5806,4 +5811,58 @@ function afficherReponseAide(zone, r) {
       bouton.removeAttribute('aria-label');
     }
   });
+}
+
+// Rien de brusque, 2e passe (03/12, balayage outils/galerie/fluide.js) : après un geste (filtre, onglet, bouton
+// d'action), un bloc dont le contenu change (tableau filtré, fiche redessinée, étape suivante, liste) arrive en fondu
+// au lieu de sauter. Seulement dans la seconde et demie qui suit un toucher ou une touche : une mise à jour qui arrive
+// toute seule (données du serveur, heure qui avance) ne fait jamais clignoter la page. L'état ne change pas : seul le
+// dessin est adouci, rien n'attend la fin du fondu. Un bloc redessiné pendant son fondu le reprend là où il en était.
+{
+  const ZONE = 'table, #a-faire, #orders, #shipped, [id$="-corps"], #dt-releves, #dt-infos, #familles-liste, #stats-tunnel, #kpi-mois, #alertes-accueil, .v-grille, #v-parcours, #v-ecrans, .pc-contenu, .pc-cases, #f-installer';
+  const DUREE = 250;
+  let geste = -1e9;
+  addEventListener('pointerdown', () => { geste = performance.now(); }, true);
+  // Une lettre tapée dans un champ (recherche qui filtre en direct) n'est pas un geste : le tableau ne doit pas
+  // repartir en fondu à chaque lettre (relecture du 03/12). Entrée ou Espace sur un bouton en est un.
+  addEventListener('keydown', (e) => {
+    const t = e.target;
+    const champ = t && t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+    if (champ && !(e.key === 'Enter' && t.tagName !== 'TEXTAREA')) return;
+    if (!champ && e.key !== 'Enter' && e.key !== ' ') return;
+    geste = performance.now();
+  }, true);
+  const textes = new WeakMap();
+  const debuts = new WeakMap();
+  const cible = (z) => (z.tagName === 'TABLE' ? z.tBodies[0] : z);
+  const doux = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  new MutationObserver((recs) => {
+    const maintenant = performance.now();
+    const zones = new Set();
+    for (const r of recs) {
+      const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      const z = t && (t.matches(ZONE) ? t : t.closest(ZONE));
+      if (z) zones.add(z);
+      for (const n of r.addedNodes) if (n.nodeType === 1) for (const x of [n, ...n.querySelectorAll(ZONE)]) if (x.matches(ZONE)) zones.add(x);
+    }
+    for (const z of zones) {
+      const texte = z.textContent.replace(/\s+/g, ' ').trim();
+      const avant = textes.get(z);
+      textes.set(z, texte);
+      const el = cible(z);
+      if (!el || !doux()) continue;
+      // Une zone déjà à l'écran dont seul le contenu change ne repart jamais du vide : fondu partiel (« adoucit »,
+      // depuis 40 %). Le fondu depuis zéro reste pour ce qui apparaît vraiment.
+      const classe = avant == null ? 'arrive-tout' : 'adoucit';
+      const debut = debuts.get(el);
+      // Redessiné pendant son fondu (2e lecture des données) : le fondu continue.
+      if (debut && maintenant - debut.t < DUREE) { el.classList.add(debut.classe); el.style.animationDelay = `-${Math.round(maintenant - debut.t)}ms`; continue; }
+      if (texte === avant || maintenant - geste > 1500 || z.closest('[hidden]') || z.querySelector('.fantome, .fantome-ligne')) continue;
+      debuts.set(el, { t: maintenant, classe });
+      el.classList.remove('arrive-tout', 'adoucit');
+      void el.offsetWidth;
+      el.style.animationDelay = '';
+      el.classList.add(classe);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
