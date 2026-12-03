@@ -3126,6 +3126,21 @@ function bloquerRaccrocher() {
   clearTimeout(finBlocageRaccrocher);
   finBlocageRaccrocher = setTimeout(() => { b.disabled = false; }, 4000);
 }
+// Notification touchée trop tard (Mamie a raccroché, ou un autre proche a répondu) : on le dit dès que la famille est
+// chargée, au lieu de laisser « Connexion… » 15 s devant un appel fini (passe du 03/12).
+async function verifierAppelAttendu(cid) {
+  for (let i = 0; i < 40 && answerPending === cid && !session; i++) await new Promise((ok) => setTimeout(ok, 250));
+  if (answerPending !== cid || !session) return;
+  let etat;
+  try {
+    const snap = await getDoc(doc(db, 'families', session.fid, 'calls', cid));
+    etat = snap.exists() ? snap.data().state : 'absent';
+  } catch (e) { return; } // pas de réseau : l'attente de 15 s décide, comme avant
+  if (answerPending !== cid || etat === 'ringing' || currentCall || callStarting) return;
+  answerPending = null;
+  finDAppel(etat === 'accepted' ? 'Un autre proche a déjà répondu.' : "L'appel est terminé");
+  setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
+}
 function answerOnArrival(cid) {
   answerPending = cid;
   etatNatif('connexion', false);
@@ -3144,6 +3159,7 @@ function answerOnArrival(cid) {
   else $('call-face').replaceChildren();
   $('call').hidden = false;
   setCallStatus('Connexion…');
+  verifierAppelAttendu(cid);
   setTimeout(() => {
     if (answerPending !== cid) return;
     answerPending = null;
