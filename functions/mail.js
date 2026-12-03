@@ -445,12 +445,17 @@ function rappelJumelage({ nom, numero, code, preparee }) {
 // ---------- Famille ----------
 
 // Invitation d'un proche par e-mail, depuis l'appli famille (inviterParEmail).
-function invitation({ prenom, tablette, lien, email }) {
+// direct : le bouton connecte tout de suite avec l'adresse invitée (lien de connexion à usage unique, 03/12).
+function invitation({ prenom, tablette, lien, email, direct = false }) {
   const qui = prenom ? echapper(prenom) : 'Un proche';
   return message(`${prenom || 'Un proche'} vous invite sur Papote`, [
     'Bonjour,',
     `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
-    { etapes: [
+    { etapes: direct ? [
+      // Rien sur la connexion : il touche, il arrive dans l'appli (Tanguy, 03/12 : « trop d'info, c'est stressant »).
+      'Touchez le bouton « Rejoindre la famille » ci-dessous.',
+      'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
+    ] : [
       'Touchez le bouton « Rejoindre la famille » ci-dessous.',
       `Connectez-vous avec cette adresse e-mail : <b>${echapper(email)}</b>.`,
       'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
@@ -462,19 +467,36 @@ function invitation({ prenom, tablette, lien, email }) {
 
 // Lien de connexion à l'appli famille (connexion.js, lienConnexion) : remplace l'e-mail anglais de Firebase
 // (Tanguy 20/11 : « moche et pas travaillé »). Urgent, jamais retenu : sans lui, personne n'entre dans l'appli.
-function lienConnexion({ email, lien }) {
+function lienConnexion({ lien }) {
+  // Le moins de mots possible (Tanguy, 03/12) : il touche le bouton, il arrive dans l'appli. Rien sur le mot de
+  // passe, l'adresse ou le compte : ces précisions inquiètent plus qu'elles n'aident.
   return message('Votre lien pour ouvrir Papote', [
     'Bonjour,',
-    `<b>Touchez le bouton ci-dessous</b> pour ouvrir l'appli Papote avec l'adresse <b>${echapper(email)}</b>. Pas de mot de passe à retenir.`,
-    { encadre: 'Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone.' },
+    '<b>Touchez le bouton ci-dessous</b> pour ouvrir l\'appli Papote.',
   ], { texte: 'Ouvrir l\'appli Papote', lien }, {
-    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote : pas de mot de passe à retenir.',
+    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote.',
     apres: [
       // Jamais l'adresse brute ici : sans coupure possible, elle élargissait tout l'e-mail sur iPhone (Mail Orange, 02/12).
-      { petit: `Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
-      { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail : personne n\'aura accès à votre compte.' },
+      { petit: `Ce lien marche une seule fois, pendant 1 heure. Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
+      { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
     ],
   });
+}
+
+// Code de connexion à 6 chiffres (connexion.js) : appli installée sur l'écran d'accueil d'un iPhone, où un lien ne peut
+// pas ouvrir l'appli. Le code est dans l'objet : il se lit dans la notification de l'e-mail, sans même l'ouvrir.
+function codeConnexion({ code }) {
+  const lisible = `${code.slice(0, 3)} ${code.slice(3)}`;
+  // Le code est dans l'objet (notification), pas répété dans le titre de l'e-mail : une seule fois, en grand.
+  const m = message('Votre code Papote', [
+    'Bonjour,',
+    'Tapez ce code dans l\'appli Papote :',
+    { html: `<p style="margin:0 0 20px;font-family:${POLICE_TITRE};font-size:36px;line-height:1.2;font-weight:bold;letter-spacing:4px;color:${C.texte}">${lisible.replace(' ', '&nbsp;')}</p>` },
+    { petit: 'Ce code marche une seule fois, pendant 15 minutes.' },
+    { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
+  ], null, { apercu: 'Tapez ce code dans l\'appli Papote.' });
+  m.subject = `${lisible} : votre code Papote`;
+  return m;
 }
 
 // Demande pour rejoindre la famille, envoyée aux responsables (nouveauMembre).
@@ -1251,7 +1273,7 @@ module.exports = {
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
   // famille
-  invitation, lienConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
+  invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
