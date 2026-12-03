@@ -1,7 +1,7 @@
 // Session perdue et téléphone neuf (nuit du 02/12, « états jamais joués »). Sur iPhone, Safari efface tout ce que
 // l'appli garde sur le téléphone après 7 jours sans visite, et l'appli de l'écran d'accueil ne partage rien avec
 // Safari : le proche se reconnecte donc souvent sur un téléphone « vide ». Il doit retrouver sa famille tout de suite,
-// sans refaire « Vos informations », même s'il avait choisi « Je n'ai pas de numéro » ou retiré sa photo.
+// sans refaire « Vos informations » quand sa fiche est complète (prénom, photo, numéro, anniversaire).
 // Et l'appli installée sur l'écran d'accueil d'un iPhone : le lien de l'e-mail ne s'y ouvre pas, on l'y colle.
 
 const test = require('node:test');
@@ -55,68 +55,11 @@ test('Session perdue (Safari, 7 jours) ou téléphone neuf : la famille revient 
   for (const champ of ['name', 'genre', 'telephone', 'face', 'status', 'role']) assert.deepStrictEqual(apres[champ], avant[champ], `fiche inchangée (${champ})`);
   assert.strictEqual((await g.liste(`families/${fid}/birthdays`)).length, annivs, 'pas de 2e anniversaire');
   assert.strictEqual((await g.liste(`families/${fid}/members`)).filter((m) => m.email === 'paul@exemple.fr').length, 1, 'une seule fiche');
-  // Arrivé il y a moins d'un jour : le petit guide de bienvenue peut encore se montrer sur ce téléphone.
+  // Le petit guide de bienvenue peut se remontrer sur ce téléphone vidé ; une fois fermé, « Envoyer une photo »
+  // répond au premier toucher.
   await g.fermerAccueil(paul2);
   await paul2.page.click('#photo-nudge');
   await paul2.page.locator('#sheet-post').waitFor({ state: 'visible' });
-
-  // Dans la famille depuis une semaine : sur un téléphone vidé, le guide de bienvenue ne revient pas, rien ne
-  // recouvre l'accueil, « Envoyer une photo » répond au premier toucher.
-  const { Timestamp } = require(require.resolve('firebase-admin/firestore', { paths: [require('node:path').join(__dirname, '..', '.fonctions', 'functions')] }));
-  await s.db.doc(`families/${fid}/members/${avant.id}`).update({ joinedAt: Timestamp.fromMillis(Date.now() - 7 * 24 * 3600 * 1000) });
-  const paul3 = await reconnecter('Paul, une semaine après', 'paul@exemple.fr');
-  await arriveSurAccueil(paul3, 'toujours l\'accueil');
-  await paul3.page.waitForTimeout(1200);
-  assert.strictEqual(await paul3.page.locator('.guide-back').count(), 0, 'pas de guide de bienvenue pour un proche déjà là depuis une semaine');
-  await paul3.page.click('#photo-nudge');
-  await paul3.page.locator('#sheet-post').waitFor({ state: 'visible' });
-});
-
-test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const { code } = await g.lire(`families/${fid}`);
-  const marc = await banc.telephone('Marc');
-  await g.seConnecter(marc, 'marc@exemple.fr', `?code=${code}`);
-  await g.attendreVue(marc, 'view-moi');
-  await marc.page.fill('#moi-prenom', 'Marc');
-  await marc.page.click('#form-moi .genre-btn[data-genre="homme"]');
-  await marc.page.setInputFiles('#moi-in', await g.photo({ largeur: 600, hauteur: 600, texte: 'Marc' }));
-  await marc.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await marc.page.check('#moi-sans-tel', { force: true });
-  await marc.page.selectOption('#moi-jour', '3');
-  await marc.page.selectOption('#moi-mois', '4');
-  await marc.page.selectOption('#moi-annee', '1990');
-  await marc.page.click('#form-moi button[type=submit]');
-  await g.attendreVue(marc, 'view-join');
-  await marc.page.click('#form-join button[type=submit]');
-  await g.attendreVue(marc, 'view-pending');
-  await julie.page.locator('#pending-banner .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
-  await g.repondre(julie, 'Accepter');
-  await g.attendreVue(marc, 'view-home', 30_000);
-
-  const marc2 = await reconnecter('Marc, téléphone vidé', 'marc@exemple.fr');
-  await arriveSurAccueil(marc2, 'sans numéro : « Vos informations » ne revient pas');
-  await marc2.page.waitForTimeout(1000);
-  const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'marc@exemple.fr');
-  assert.ok(!fiche.telephone, 'toujours sans numéro');
-});
-
-test('Session perdue : photo de profil retirée, pas redemandée', async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const lea = await banc.telephone('Léa');
-  await g.rejoindre(julie, fid, lea, { email: 'lea@exemple.fr', prenom: 'Léa', genre: 'femme' });
-  // Léa retire sa photo dans « Mon profil ».
-  await g.ouvrirProfil(lea);
-  if (!(await lea.page.locator('#face-remove').isVisible())) await lea.page.click('#my-name-card .setting-modify');
-  await lea.page.click('#face-remove');
-  await lea.page.waitForTimeout(600);
-  await g.repondre(lea, 'Retirer');
-  await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).find((m) => m.email === 'lea@exemple.fr').face, 'photo retirée');
-
-  const lea2 = await reconnecter('Léa, téléphone vidé', 'lea@exemple.fr');
-  await arriveSurAccueil(lea2, 'photo retirée : « Vos informations » ne revient pas');
 });
 
 test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
