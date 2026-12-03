@@ -242,36 +242,18 @@ function landscapeStream(cameraDepart) {
     clearTimeout(secours);
     secours = setTimeout(go, 50);
   };
-  // Écran resté en portrait mais appel tourné en CSS (famille.js, .force-landscape) : le téléphone
-  // est tenu couché alors que la caméra livre l'image dans le sens de l'écran, donc couchée.
-  // On la redresse d'un quart de tour (le haut du monde est à gauche de l'image brute).
-  const forcedTurn = () => !!document.querySelector('.call.force-landscape')
-    && window.matchMedia('(orientation: portrait)').matches;
+  // Téléphone tenu debout : on garde une bande à l'horizontale à hauteur du visage (40 % du haut). L'image n'est
+  // jamais tournée : une page ne sait pas comment le téléphone est tenu quand l'écran ne tourne pas (03/12).
   const draw = () => {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     if (vw && vh) {
-      const turn = forcedTurn() && vh > vw;
-      // Dimensions de l'image une fois redressée.
-      const w = turn ? vh : vw;
-      const h = turn ? vw : vh;
-      let sw = w;
-      let sh = (w * 9) / 16;
-      if (sh > h) { sh = h; sw = (h * 16) / 9; }
-      const sx = (w - sw) / 2;
-      const sy = Math.max(0, Math.min(h - sh, h * 0.4 - sh / 2));
-      if (turn) {
-        const k = canvas.width / sw;
-        ctx.save();
-        ctx.scale(k, k);
-        ctx.translate(-sx, -sy);
-        ctx.translate(w, 0);
-        ctx.rotate(Math.PI / 2);
-        ctx.drawImage(video, 0, 0, vw, vh);
-        ctx.restore();
-      } else {
-        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-      }
+      let sw = vw;
+      let sh = (vw * 9) / 16;
+      if (sh > vh) { sh = vh; sw = (vh * 16) / 9; }
+      const sx = (vw - sw) / 2;
+      const sy = Math.max(0, Math.min(vh - sh, vh * 0.4 - sh / 2));
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       images++;
     }
     next();

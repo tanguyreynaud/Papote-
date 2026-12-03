@@ -106,3 +106,33 @@ document.addEventListener('pointerup', (e) => {
     noter('appli-toucher-couvert', `${nomDe(dessous)} est couvert par ${nomDe(dessus)}`);
   } catch (err) { /* rien */ }
 }, true);
+
+// ---------- Caméra restée ouverte (vrai iPhone, 03/12) ----------
+// « Envoyer une photo » puis « Appareil photo » ouvrait l'appareil photo de l'iPhone sur un écran noir : l'iPhone ne
+// prête pas la caméra à deux endroits à la fois, et la page la tenait peut-être encore (après un appel, une demande
+// d'autorisation). Toutes les caméras et tous les micros ouverts par la page sont suivis ; avant d'ouvrir l'appareil
+// photo du téléphone, hors appel, ceux qui sont encore ouverts sont fermés, et c'est noté dans les incidents.
+const fluxOuverts = new Set();
+// Posé sur le modèle (MediaDevices.prototype) et non sur navigator.mediaDevices : Safari peut rendre un objet neuf
+// à chaque lecture, et le suivi posé sur l'ancien était perdu.
+try {
+  const modele = window.MediaDevices && window.MediaDevices.prototype;
+  if (modele && modele.getUserMedia && !modele.__papoteSuivi) {
+    const vrai = modele.getUserMedia;
+    modele.getUserMedia = async function suivi(...a) { const f = await vrai.apply(this, a); fluxOuverts.add(f); return f; };
+    modele.__papoteSuivi = true;
+  }
+} catch (e) { /* téléphone sans caméra pour les pages : rien à suivre */ }
+
+/** Ferme ce que la page tient encore ouvert (caméra, micro). Renvoie le nombre de pistes fermées. */
+export function libererCameras() {
+  let n = 0;
+  for (const f of [...fluxOuverts]) {
+    try {
+      for (const t of f.getTracks()) if (t.readyState === 'live') { t.stop(); n++; }
+    } catch (e) { /* rien */ }
+    fluxOuverts.delete(f);
+  }
+  if (n) noter('appli-camera-restee-ouverte', `${n} piste(s) caméra ou micro encore ouverte(s) avant l'appareil photo du téléphone`);
+  return n;
+}

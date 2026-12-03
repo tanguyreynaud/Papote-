@@ -193,12 +193,12 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     await g.toast(julie, 'Invitation envoyée à');
     const mail = g.dernierMail('marc@exemple.fr');
     assert.ok(mail, 'e-mail d\'invitation parti');
-    const lien = /https?:\/\/\S+\?(code=[A-Z0-9-]+[^\s"<>]*)/.exec(mail.texte);
+    const lien = g.lienInvitation(mail.texte);
     assert.ok(lien, `lien dans l'e-mail : ${mail.texte}`);
     mesures.mailInvitation = { sujet: mail.sujet, texte: mail.texte.slice(0, 600) };
     marc = await banc.telephone('Marc');
     gens.marc = marc;
-    await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: `?${lien[1]}` });
+    await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: `?${lien.suite}` });
     await g.attendreVue(marc, 'view-invited');
     assert.match(await marc.page.locator('#invitations').innerText(), /Famille de Mamie Emma/);
     await marc.page.click('#invitations button[type=submit]');

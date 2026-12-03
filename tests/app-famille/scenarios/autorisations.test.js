@@ -175,6 +175,79 @@ test('Mamie appelle, micro pas encore autorisé : la fenêtre le demande, puis l
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
 });
 
+// Vrai iPhone, Chrome, 03/12 : « Envoyer une photo » puis « Appareil photo » ouvrait l'appareil photo du téléphone sur
+// un écran noir, parce que l'iPhone ne l'autorisait pas à Chrome ; la page n'en sait rien et Papote ne disait rien.
+// Chrome, Firefox et Edge d'iPhone : au retour sans photo, une ligne propose l'explication, avec le chemin dans les
+// Réglages pour CE navigateur ; et si le navigateur dit lui-même « non autorisé », l'explication remplace l'écran noir.
+test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'autoriser, « Réessayer » le rouvre ; rien de tout cela sur Safari', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  banc.tolerer(julie, /./);
+  const ligne = p.locator('#camera-noire');
+  const ouvrirFeuille = async () => { await p.click('#photo-nudge'); await p.locator('#sheet-post').waitFor({ state: 'visible' }); };
+  const appareilPhoto = async () => { const c = p.waitForEvent('filechooser'); await p.click('#pick-camera'); return c; };
+  const revenuSansPhoto = () => p.dispatchEvent('#in-photo-camera', 'cancel');
+
+  // Le navigateur du banc (Safari d'iPhone ou Chrome d'Android) : l'appareil photo marche sans autorisation, rien n'est proposé.
+  await ouvrirFeuille();
+  await appareilPhoto();
+  await revenuSansPhoto();
+  await p.waitForTimeout(400);
+  assert.strictEqual(await ligne.isHidden(), true, 'aucune ligne hors Chrome, Firefox et Edge d\'iPhone');
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+
+  // Chrome sur iPhone.
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1' });
+  });
+  await ouvrirFeuille();
+  assert.strictEqual(await ligne.isHidden(), true, 'rien tant que l\'appareil photo n\'a pas été essayé');
+  await appareilPhoto();
+  await revenuSansPhoto();
+  await ligne.waitFor({ state: 'visible' });
+  assert.strictEqual((await ligne.innerText()).trim(), 'L\'appareil photo est resté noir ?');
+  await capture(p, 'photo-appareil-noir-ligne');
+  await ligne.click();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo resté noir' }).waitFor();
+  const texte = await g.texteFenetre(julie);
+  assert.match(texte, /Vous êtes en appel \? Raccrochez d'abord\. Sinon, pour autoriser l'appareil photo :/);
+  assert.match(texte, /Ouvrez les Réglages de l'iPhone/);
+  assert.match(texte, /Touchez «\s*Apps\s*», puis «\s*Chrome\s*»\./);
+  assert.match(texte, /Appareil photo/);
+  assert.match(texte, /Activez l'interrupteur\./);
+  assert.doesNotMatch(texte, /refus|bloqu/i);
+  await capture(p, 'photo-appareil-noir-fenetre');
+  // « Réessayer » rouvre l'appareil photo pendant le toucher ; la photo prise, la ligne s'en va.
+  const choix = p.waitForEvent('filechooser');
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await (await choix).setFiles(await g.photo({ texte: 'Enfin', nom: 'enfin.jpg' }));
+  await p.locator('#previews img').first().waitFor();
+  assert.strictEqual(await ligne.isHidden(), true);
+  assert.strictEqual(await fenetre(julie).count(), 0, 'la fenêtre est refermée');
+  await p.click('#post-close');
+  if (await p.locator('.dialog').count()) await g.repondre(julie, /Fermer|Quitter|Oui/);
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+
+  // Le navigateur dit lui-même que la caméra n'est pas autorisée : l'explication tout de suite, aucun écran noir.
+  await p.evaluate(() => {
+    navigator.permissions.query = async () => ({ state: 'denied' });
+    window.__ouvertures = 0;
+    document.getElementById('in-photo-camera').addEventListener('click', () => { window.__ouvertures++; });
+  });
+  await ouvrirFeuille();
+  await p.waitForTimeout(300);
+  await p.click('#pick-camera');
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo resté noir' }).waitFor();
+  assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0, 'l\'appareil photo du téléphone n\'a pas été ouvert');
+  await g.repondre(julie, 'Annuler');
+  // La galerie reste utilisable derrière.
+  const galerie = p.waitForEvent('filechooser');
+  await p.click('#pick-gallery');
+  await galerie;
+});
+
 // Revue « tests trop gentils » (03/12) : les essais du dessus remplacent getUserMedia dans la page. Celui-ci ne simule
 // rien : Safari (WebKit) n'a jamais eu le droit à la caméra ni au micro, c'est lui qui rejette, et la vraie API des
 // autorisations répond « prompt ». Puis l'autorisation est donnée comme dans les Réglages de l'iPhone, et l'appel

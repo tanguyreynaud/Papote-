@@ -23,12 +23,12 @@ test('Invitation par e-mail : le proche invité voit l\'invitation et entre dire
   await julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' }).waitFor();
   const mail = g.dernierMail('paul@exemple.fr');
   assert.ok(mail, 'e-mail d\'invitation parti');
-  const lien = /https?:\/\/\S+\?code=([A-Z0-9-]+)&pour=([^\s"<>]+)/.exec(mail.texte);
+  const lien = g.lienInvitation(mail.texte);
   assert.ok(lien, `lien dans l'e-mail : ${mail.texte}`);
 
   // Paul ouvre le lien, se connecte avec l'adresse invitée : l'invitation l'attend.
   const paul = await banc.telephone('Paul');
-  await g.inscrire(paul, 'paul@exemple.fr', 'Paul', { genre: 'homme', suite: `?code=${lien[1]}&pour=${lien[2]}` });
+  await g.inscrire(paul, 'paul@exemple.fr', 'Paul', { genre: 'homme', suite: `?code=${lien.code}&pour=${lien.pour}` });
   await g.attendreVue(paul, 'view-invited');
   assert.match(await paul.page.locator('#invitations').innerText(), /Famille de Mamie Emma/);
   await paul.page.click('#invitations button[type=submit]');

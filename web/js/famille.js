@@ -1,6 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
-import { suivreSelecteur } from './boite-noire.js';
+import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
 import {
   query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
@@ -28,7 +28,7 @@ import {
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil } from './autorisations.js';
+import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
@@ -48,6 +48,9 @@ const $ = (id) => document.getElementById(id);
 // dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
 function ouvrirSelecteur(id) {
   const input = $(id);
+  // Appareil photo du téléphone : l'iPhone ne prête pas la caméra à deux endroits à la fois. Hors appel, ce que la
+  // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
+  if (input.hasAttribute('capture') && !currentCall && !callStarting && !filmerOuvert()) libererCameras();
   suivreSelecteur(input);
   input.click();
 }
@@ -1772,11 +1775,48 @@ document.addEventListener('pointerdown', () => {
     if (choixAttendu !== depuis) return;
     choixAttendu = 0;
     alertePhoto('galerie ou appareil photo refermés sans photo ni annulation');
+    if (dernierChoix === 'camera') appareilPhotoSansPhoto();
   }, 1500);
 }, { capture: true, passive: true });
 for (const id of ['in-photo-camera', 'in-photo-gallery']) {
-  $(id).addEventListener('cancel', () => { choixAttendu = 0; notePhoto('annulé'); });
+  $(id).addEventListener('cancel', () => { choixAttendu = 0; notePhoto('annulé'); if (id === 'in-photo-camera') appareilPhotoSansPhoto(); });
 }
+
+// Appareil photo noir (vrai iPhone, Chrome, 03/12). Sur iPhone, Chrome, Firefox et Edge ouvrent l'appareil photo du
+// téléphone sur un écran noir quand l'iPhone ne le leur autorise pas, et la page n'en sait rien : Papote ne peut ni
+// le voir ni le redemander. Deux protections :
+//   - le navigateur dit lui-même que la caméra n'est pas autorisée : la fenêtre Papote s'ouvre à la place, avec le
+//     chemin dans les Réglages de l'iPhone pour CE navigateur ;
+//   - sinon, si l'appareil photo revient sans photo, une ligne « L'appareil photo est resté noir ? » ouvre cette
+//     même fenêtre. « Réessayer » rouvre l'appareil photo pendant le toucher.
+let cameraSue = null;
+let dernierChoix = '';
+function montrerCameraNoire(oui) {
+  const el = $('camera-noire');
+  if (el.hidden === !oui) return;
+  hauteurDouce($('form-post'), () => { el.hidden = !oui; });
+}
+function appareilPhotoSansPhoto() {
+  if (!appareilPhotoNoirPossible() || addMode !== 'photo' || $('sheet-post').hidden || pendingPhotos.length) return;
+  notePhoto('appareil photo revenu sans photo');
+  montrerCameraNoire(true);
+}
+async function expliquerCameraNoire() {
+  notePhoto('fenêtre appareil photo non autorisé');
+  // Deux causes possibles, que la page ne sait pas distinguer : un appel en cours sur le téléphone (la caméra est
+  // prise), ou l'appareil photo pas autorisé à ce navigateur dans les Réglages.
+  const m = messageMedia({ camera: 'bloque' }, 'photo');
+  // « Réessayer » rouvre l'appareil photo, sans recharger Papote (la photo en cours serait perdue).
+  const etapes = m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « Réessayer ».' } : e));
+  const v = { ...m, etapes, titre: 'Appareil photo resté noir', texte: 'Vous êtes en appel ? Raccrochez d\'abord. Sinon, pour autoriser l\'appareil photo :' };
+  await fenetreAutoriser(v, async () => {
+    attendreChoix('appareil photo');
+    dernierChoix = 'camera';
+    ouvrirSelecteur('in-photo-camera');
+    return {};
+  });
+}
+$('camera-noire').addEventListener('click', expliquerCameraNoire);
 
 function openAdd(kind, titre) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
@@ -1793,6 +1833,9 @@ function openAdd(kind, titre) {
   $('post-text').value = '';
   compterLegende();
   setStatus('');
+  $('camera-noire').hidden = true;
+  cameraSue = null;
+  if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
   syncAddSheet();
   $('sheet-post').hidden = false;
   empiler({ page, sheet: true });
@@ -1809,6 +1852,7 @@ $('post-text').addEventListener('input', compterLegende);
 function syncAddSheet() {
   const chosen = addMode === 'photo' ? pendingPhotos.length > 0 : !!pendingVideo;
   $('pickers').hidden = chosen;
+  if (chosen) $('camera-noire').hidden = true;
   $('video-hint').hidden = addMode !== 'video' || chosen;
   $('post-extra').hidden = !chosen;
   $('previews').hidden = addMode !== 'photo';
@@ -1915,10 +1959,14 @@ for (const id of ['incoming', 'call']) {
 
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return; }
+  // Le navigateur dit que la caméra n'est pas autorisée : l'explication, pas un écran noir.
+  if (cameraSue === 'denied' && appareilPhotoNoirPossible()) { expliquerCameraNoire(); return; }
   attendreChoix('appareil photo');
+  dernierChoix = 'camera';
   ouvrirSelecteur('in-photo-camera');
 });
 $('pick-gallery').addEventListener('click', () => {
+  dernierChoix = 'galerie';
   if (addMode === 'video') unlockVideo();
   else attendreChoix('galerie');
   ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
@@ -2819,22 +2867,18 @@ function regimeAppel(regime) {
   setCallStatus('');
 }
 
-// Pendant l'appel : plein écran. L'écran n'est pas forcé à l'horizontale : un téléphone tenu
-// debout filmerait alors de travers. L'image envoyée est mise à l'horizontale dans appel.js.
-// Pendant l'appel : plein écran et toujours à l'horizontale, même sans rotation automatique.
-// Android : l'écran est verrouillé à l'horizontale. Sinon (iPhone), l'écran d'appel est tourné
-// d'un quart de tour tant que le téléphone est tenu debout. L'image envoyée reste à l'horizontale (appel.js).
+// Pendant l'appel : plein écran, et l'écran d'appel reste dans le sens où le téléphone est tenu (iPhone et Android :
+// plus de verrou à l'horizontale non plus, un Android tenu debout arrivait couché de la même façon). Avant le 03/12 il était tourné d'un quart de tour
+// quand le téléphone était debout, et l'image envoyée tournée avec lui : un proche qui gardait son iPhone debout
+// arrivait couché sur la tablette (vrai essai du 03/12). Une page ne sait pas comment le téléphone est tenu quand
+// l'écran ne tourne pas : on ne devine plus. Ce que le proche voit dans sa petite image est ce que la tablette reçoit.
 // Vrai plein écran (barres du téléphone cachées) aussi dans l'app Android (Tanguy, 28/10). En sortant du
 // plein écran, Chrome en TWA laissait la barre du haut noire aux icônes foncées : on lui redonne sa
 // couleur (theme-color) une fois sorti, et le plein écran ne reste jamais en dehors d'un appel.
 function enterCallScreen() {
-  $('call').classList.add('force-landscape');
   const el = document.documentElement;
   if (!el.requestFullscreen || document.fullscreenElement) return;
-  el.requestFullscreen({ navigationUI: 'hide' })
-    .then(() => screen.orientation?.lock?.('landscape'))
-    .then(() => $('call').classList.remove('force-landscape'))
-    .catch(() => {});
+  el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
 
 function recolorerBarres() {
@@ -3000,7 +3044,7 @@ const fermerFlux = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); 
 function callErrorMessage(err) {
   if (err && err.name === 'BusyError') return `${session.family.name} est déjà en communication avec un proche. Réessayez un peu plus tard.`;
   if (err && err.name === 'NotAllowedError') return "La caméra ou le micro n'est pas autorisé pour Papote.";
-  if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) return 'La caméra est déjà utilisée par une autre application.';
+  if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) return 'La caméra est déjà prise, peut-être par un appel en cours. Raccrochez, puis réessayez.';
   if (err && err.name === 'NotFoundError') return "Aucune caméra ou aucun micro n'a été trouvé.";
   // Le détail reste dans la console : il ne dit rien à la famille.
   if (err) console.warn('Appel non démarré', err);
