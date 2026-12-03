@@ -1202,12 +1202,23 @@
 
   // Mot d'une photo : jamais un mot coupé en deux. Si le plus long mot (ou « Je t’embrasse », collés)
   // dépasse la carte, le texte rapetisse juste assez pour tenir.
-  function ajusterTexte(el) {
+  function ajusterTexte(el, sousBoutons) {
     if (!el || el.hidden || !el.clientWidth) return;
     var taille = parseFloat(getComputedStyle(el).fontSize);
     var carte = el.parentNode;
     // Trop large (un mot) ou trop haut (message long) pour la carte : on rapetisse.
-    for (var i = 0; i < 14 && (el.scrollWidth > el.clientWidth + 1 || carte.scrollHeight > carte.clientHeight + 1); i++) {
+    // Rappel, anniversaire (sousBoutons) : la carte plus haute que sa place passait sur les boutons du bas ; on rapetisse aussi.
+    var note = el, bois;
+    while (note && !/(^| )ln-note( |$)/.test(note.className || '')) note = note.parentNode;
+    bois = note && note.parentNode;
+    function tropHaute() {
+      if (!sousBoutons || !note || !bois || !bois.clientHeight) return false;
+      var racine = bois.parentNode && bois.parentNode.parentNode, boutons = racine && racine.querySelector ? racine.querySelector('.ln-actions') : null;
+      // Positions de mise en page (offsetTop), pas à l'écran : la carte arrive en glissant, sa place finale seule compte.
+      function haut(e) { var y = 0; while (e) { y += e.offsetTop; e = e.offsetParent; } return y; }
+      return !!(boutons && boutons.offsetHeight && haut(note) + note.offsetHeight > haut(boutons) - 2);
+    }
+    for (var i = 0; i < 14 && (el.scrollWidth > el.clientWidth + 1 || carte.scrollHeight > carte.clientHeight + 1 || tropHaute()); i++) {
       taille *= 0.92;
       el.style.fontSize = taille + 'px';
     }
@@ -1563,6 +1574,9 @@
     el.querySelector('.rdv-icon').innerHTML = kindIcon('rdv');
     el.querySelector('.rdv-when').textContent = 'Rendez-vous à ' + timeLabel(next.r.time);
     el.querySelector('.rdv-title').textContent = next.r.title;
+    // Un titre très long était coupé en bas du cadre : il rapetisse pour tenir en entier.
+    el.querySelector('.rdv-title').style.fontSize = '';
+    setTimeout(function () { ajusterTexte(el.querySelector('.rdv-title')); }, 0);
     el.querySelector('.rdv-in').textContent = next.delta === 0 ? "C'est maintenant"
       : 'Dans ' + next.delta + ' minute' + (next.delta > 1 ? 's' : '');
   }
@@ -1657,6 +1671,9 @@
     $('reminder-icon').innerHTML = '<span class="icon">' + kindIcon(r.kind) + '</span>';
     $('reminder-title').textContent = r.title;
     $('reminder-title').className = 'ln-text ' + sizeClass(r.title);
+    // Un rappel très long (120 caractères) sortait de sa carte et passait sous les boutons : il rapetisse pour tenir.
+    $('reminder-title').style.fontSize = '';
+    setTimeout(function () { ajusterTexte($('reminder-title'), true); }, 0);
     $('reminder-time').textContent = (r.kind === 'rdv' ? 'Rendez-vous à ' : 'À ') + timeLabel(r.time);
     // Une coche devant le texte, à la taille du haut-parleur d'« Écouter » : le bouton se reconnaît sans lire
     // (Tanguy, 21/11 : Lucienne, qui ne lit pas, le touchait au hasard).
@@ -1831,10 +1848,14 @@
       var mid = String(b.id || '').indexOf('membre-') === 0 ? String(b.id).slice(7) : null;
       var photo = typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 ? b.photo : (mid && faces[mid]) || null;
       if (photo) { bf.setAttribute('src', photo); show(bf, true); } else show(bf, false);
-      if (uid) $('bday-call').textContent = 'Appeler ' + b.name;
+      // Prénom très long : « Appeler » seul (la carte dit déjà de qui c'est l'anniversaire), sinon le bouton sortait de l'écran.
+      if (uid) $('bday-call').textContent = String(b.name || '').length > 16 ? 'Appeler' : 'Appeler ' + b.name;
       show($('bday-call'), !!uid);
       bdayQueue = [b];
       show($('bday-alert'), true);
+      // Prénom très long : le texte rapetisse pour que la carte ne passe pas sur les boutons.
+      $('bday-text').style.fontSize = '';
+      setTimeout(function () { ajusterTexte($('bday-text'), true); }, 0);
       return;
     }
   }
@@ -2248,12 +2269,15 @@
     var pages = Math.max(1, Math.ceil(tous.length / PER_PAGE));
     if (pickerPage >= pages) pickerPage = 0;
     var grid = el2('div', 'call-people');
+    var noms = [];
     var list = tous.slice(pickerPage * PER_PAGE, pickerPage * PER_PAGE + PER_PAGE);
     for (var i = 0; i < list.length; i++) {
       (function (p) {
         var b = el2('button', 'call-person');
         b.appendChild(faceEl(p.uid, p.name, 'call-person-face'));
-        b.appendChild(el2('span', 'call-person-name', p.name));
+        var nom = el2('span', 'call-person-name', p.name);
+        b.appendChild(nom);
+        noms.push(nom);
         var quand = heures[p.uid || p.name];
         if (quand) {
           b.className += ' a-essaye';
@@ -2279,7 +2303,24 @@
     on(back, 'click', function () { pickerPage = 0; closeCallScreen(); });
     row.appendChild(back);
     callScreen.appendChild(row);
+    // Prénom très long (40 lettres) : il rapetisse jusqu'à tenir sur deux lignes dans sa case, sinon le titre et
+    // « Accueil » sortaient de l'écran (revue mesurée du 03/12).
+    for (var m = 0; m < noms.length; m++) ajusterNom(noms[m]);
     armPickerIdle();
+  }
+
+  function ajusterNom(el) {
+    var cs = getComputedStyle(el), taille = parseFloat(cs.fontSize), boite = el.parentNode;
+    if (!taille || !boite || !boite.clientWidth) return;
+    var bs = getComputedStyle(boite);
+    var large = boite.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+    for (var i = 0; i < 9; i++) {
+      var r = el.getBoundingClientRect();
+      var ligne = parseFloat(getComputedStyle(el).lineHeight) || taille * 1.2;
+      if (r.width <= large + 1 && r.height <= ligne * 2.3) break;
+      taille *= 0.92;
+      el.style.fontSize = taille + 'px';
+    }
   }
 
   function pageArrow(side, off, step) {
