@@ -388,10 +388,12 @@
         <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
         <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
       </button>
-      <!-- Choses à faire de l'accueil, au-dessus de « Envoyer une photo » (Tanguy 17/11). Depuis le 03/12 : toutes
-           côte à côte dans une liste qui défile à l'horizontale, la plus importante d'abord, toutes de la même couleur
-           (blanc cassé) ; l'ordre ici est celui de la liste (famille.js, majBadges). -->
+      <!-- Choses à faire de l'accueil, au-dessus de « Envoyer une photo » (Tanguy 17/11). Depuis le 03/12 : une seule
+           carte à l'écran, pleine largeur ; on glisse du doigt vers la suivante, des petits points disent combien il y
+           en a. La plus importante d'abord, toutes de la même couleur (blanc cassé) ; l'ordre ici est celui de la liste
+           (famille.js, majBadges). -->
       <div id="badges" class="badges">
+        <div id="badges-liste" class="badges-liste">
         <a id="notifs-nudge" class="card nudge prioritaire" data-badge href="intent://notifications#Intent;scheme=papote;package=fr.mapapote.famille;end" hidden>
           <span class="avatar avatar-empty" aria-hidden="true">&#128276;</span>
           <span><strong>Recevoir les appels de <span class="grand-name"></span></strong><br><span class="small">Touchez ici, puis autorisez les notifications.</span></span>
@@ -426,6 +428,9 @@
           </div>
           <p id="sepa-erreur" class="sepa-erreur" role="alert" hidden></p>
         </section>
+        </div>
+        <!-- Un point par carte, celui de la carte à l'écran en couleur ; rien quand il n'y a qu'une carte. -->
+        <div id="badges-points" class="badges-points" aria-hidden="true" hidden></div>
       </div>
       <button type="button" id="photo-nudge" class="card nudge photo-cta">
         <span class="avatar photo-cta-icon" aria-hidden="true"><svg><use href="#i-camera"/></svg></span>

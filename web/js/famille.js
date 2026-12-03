@@ -103,16 +103,29 @@ function badgeDu(id, du) {
   majBadges();
 }
 
-// Toutes les cartes dues sont posées côte à côte, dans l'ordre de BADGES : la liste défile à l'horizontale (Tanguy,
-// 03/12, à la place d'une seule carte et d'un compteur « 1 / 3 »). Une seule carte : elle prend toute la largeur.
+// Toutes les cartes dues sont posées côte à côte, dans l'ordre de BADGES, une seule à l'écran : on glisse du doigt
+// vers la suivante, et un point par carte dit combien il y en a (Tanguy, 03/12, à la place du compteur « 1 / 3 »).
 function poserBadges(dus) {
   for (const id of BADGES) $(id).hidden = !dus.includes(id);
-  const slot = $('badges');
-  slot.classList.toggle('plusieurs', dus.length > 1);
-  if (dus.join(' ') !== badgesPoses) slot.scrollLeft = 0; // la plus importante d'abord
+  const liste = $('badges-liste');
+  const points = $('badges-points');
+  if (dus.join(' ') !== badgesPoses) {
+    liste.scrollLeft = 0; // la plus importante d'abord
+    points.replaceChildren(...dus.map(() => document.createElement('span')));
+  }
+  points.hidden = dus.length < 2;
   badgesPoses = dus.join(' ');
+  pointerBadge();
 }
 let badgesPoses = '';
+// Le point de la carte à l'écran.
+function pointerBadge() {
+  const liste = $('badges-liste');
+  const pas = Math.max(1, liste.clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
+  const n = Math.round(Math.abs(liste.scrollLeft) / pas);
+  [...$('badges-points').children].forEach((p, i) => p.classList.toggle('ici', i === n));
+}
+$('badges-liste').addEventListener('scroll', pointerBadge, { passive: true });
 
 // Hauteur exacte : offsetHeight l'arrondit au pixel ; figer la place (ou le bouton « Un instant… ») à cet entier
 // faisait bouger les tuiles d'un demi-pixel sous le doigt.

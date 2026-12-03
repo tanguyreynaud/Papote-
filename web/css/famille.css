@@ -900,30 +900,36 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .nudge.prioritaire { color: var(--text); text-decoration: none; transition: opacity .15s; }
 /* Appui pris en compte (réglage d'Android en train de s'ouvrir) : la carte pâlit, un 2e appui ne fait rien. */
 .nudge[aria-busy="true"] { opacity: .6; }
-/* Choses à faire de l'accueil (Tanguy, 03/12) : côte à côte, la liste défile à l'horizontale et s'arrête sur une carte.
-   Une seule carte : toute la largeur. Plusieurs : la suivante dépasse à droite, ce qui montre qu'il y en a d'autres.
-   La liste va jusqu'aux bords de l'écran (marges négatives) pour que l'ombre des cartes ne soit pas rognée.
+/* Choses à faire de l'accueil (Tanguy, 03/12) : une seule carte à l'écran, pleine largeur ; on glisse du doigt vers
+   la suivante (la liste s'arrête toujours sur une carte), et un petit point par carte dit combien il y en a.
+   La liste va jusqu'aux bords de l'écran (marges négatives) pour que l'ombre des cartes ne soit pas rognée ; l'écart
+   entre deux cartes cache la suivante hors de l'écran.
    Quand la liste change, sa place glisse vers la nouvelle hauteur (famille.js, figerCase). */
-.badges {
-  display: flex; align-items: stretch; gap: 10px;
+.badges { display: flow-root; }
+.badges-liste {
+  display: flex; align-items: stretch; gap: 20px;
   margin: 0 -20px; padding: 0 20px;
   overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scroll-padding-inline: 20px;
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
-.badges::-webkit-scrollbar { display: none; }
-.badges > [data-badge] { flex: 0 0 100%; min-width: 0; margin: 0 0 16px; scroll-snap-align: start; }
-.badges.plusieurs > [data-badge] { flex-basis: 86%; }
-.badges.figee { overflow: hidden; }
+.badges-liste::-webkit-scrollbar { display: none; }
+.badges-liste > [data-badge] { flex: 0 0 100%; min-width: 0; margin: 0 0 16px; scroll-snap-align: start; scroll-snap-stop: always; }
+.badges:has(.badges-points:not([hidden])) .badges-liste > [data-badge] { margin-bottom: 10px; }
+.badges-points { display: flex; justify-content: center; gap: 7px; margin: 0 0 14px; }
+.badges-points[hidden] { display: none; }
+.badges-points span { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 35%, transparent); transition: background-color .2s, transform .2s; }
+.badges-points span.ici { background: var(--accent); transform: scale(1.25); }
+.badges.figee { clip-path: inset(-24px -24px 0 -24px); }
 /* Toutes les cartes de la liste ont le même fond, le même bord et la même hauteur (celle de la plus haute) : le
    prélèvement y est donc resserré, ses deux boutons côte à côte, de même taille. */
-.badges > .sepa-encart { display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; border: 0; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
-.badges > .sepa-encart h2 { margin: 0 0 4px; font-size: 16px; color: var(--text); }
-.badges > .sepa-encart p { margin: 0 0 10px; font-size: 14px; line-height: 1.35; }
-.badges > .sepa-encart .sepa-actions { flex-wrap: nowrap; }
-.badges > .sepa-encart .sepa-actions button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 8px; font-size: 14px; line-height: 1.2; white-space: normal; }
-.badges > .sepa-encart .sepa-actions .secondary { background: var(--bg); border-color: var(--line); color: var(--text); }
-.badges > .contact-encart { display: flex; flex-direction: column; justify-content: center; }
+.badges-liste > .sepa-encart { display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; border: 0; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.badges-liste > .sepa-encart h2 { margin: 0 0 4px; font-size: 16px; color: var(--text); }
+.badges-liste > .sepa-encart p { margin: 0 0 10px; font-size: 14px; line-height: 1.35; }
+.badges-liste > .sepa-encart .sepa-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.badges-liste > .sepa-encart .sepa-actions button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 8px; font-size: 14px; line-height: 1.2; white-space: normal; }
+.badges-liste > .sepa-encart .sepa-actions .secondary { background: var(--bg); border-color: var(--line); color: var(--text); }
+.badges-liste > .contact-encart { display: flex; flex-direction: column; justify-content: center; }
 /* Page ouverte par une carte : le 2e appui d'un double appui ne touche rien dessous (famille.js, face-nudge). */
 .sans-appui body { pointer-events: none; }
 .nudge .avatar-empty { width: 48px; height: 48px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }

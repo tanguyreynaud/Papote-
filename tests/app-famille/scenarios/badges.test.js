@@ -1,5 +1,5 @@
-// Choses à faire de l'accueil (Tanguy, 13/11, puis 03/12) : toutes côte à côte dans une liste qui défile à l'horizontale,
-// la plus importante d'abord, toutes de la même couleur ; quand la première est faite (ou repoussée par « Plus tard »),
+// Choses à faire de l'accueil (Tanguy, 13/11, puis 03/12) : une seule carte à l'écran, on glisse du doigt vers la suivante,
+// des points disent combien il y en a ; la plus importante d'abord, toutes de la même couleur ; quand la première est faite (ou repoussée par « Plus tard »),
 // la suivante prend sa place. Ordre : notifications bloquées (app Android),
 // « Recevoir les appels », mise en pause d'Android, numéro de la tablette, photo de profil, prélèvement (responsables).
 // Dans la vraie vie, les deux premières et la 3e ne se croisent pas : « Recevoir les appels » est pour le navigateur,
@@ -105,17 +105,19 @@ async function seule(t, id, compte) {
   }
   assert.strictEqual(vues[0], id, `${id} est la première carte (${vues.join(', ')})`);
   assert.strictEqual(vues.length, nombre, `${nombre} carte(s) dans la liste (${vues.join(', ')})`);
-  // La première carte est calée à gauche, entière à l'écran ; à plusieurs, la suivante dépasse à droite.
+  // La première carte est calée à gauche, entière à l'écran.
   const forme = await t.page.evaluate((premiere) => {
     const liste = document.getElementById('badges');
     const cartes = [...liste.querySelectorAll('[data-badge]')].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect());
     const fonds = [...liste.querySelectorAll('[data-badge]')].filter((e) => !e.hidden).map((e) => getComputedStyle(e).backgroundColor);
-    return { gauche: cartes[0].left, droite: cartes[0].right, suivante: cartes[1] ? cartes[1].left : null, hauteurs: cartes.map((c) => Math.round(c.height)), fonds, largeur: innerWidth, defile: liste.scrollLeft, page: document.documentElement.scrollWidth, premiere };
+    return { gauche: cartes[0].left, droite: cartes[0].right, suivante: cartes[1] ? cartes[1].left : null, hauteurs: cartes.map((c) => Math.round(c.height)), fonds, largeur: innerWidth, defile: document.getElementById('badges-liste').scrollLeft, points: ((p) => ({ vus: !p.hidden, nombre: p.children.length, ici: [...p.children].findIndex((e) => e.classList.contains('ici')) }))(document.getElementById('badges-points')), page: document.documentElement.scrollWidth, premiere };
   }, id);
   assert.ok(forme.gauche >= 0 && forme.droite <= forme.largeur, `première carte entière à l'écran (${JSON.stringify(forme)})`);
   assert.strictEqual(forme.defile, 0, 'liste calée sur la première carte');
   assert.ok(forme.page <= forme.largeur, 'la page ne déborde pas sur le côté');
-  if (nombre > 1) assert.ok(forme.suivante < forme.largeur, `la carte suivante dépasse à droite (${JSON.stringify(forme)})`);
+  // Une seule carte à l'écran : la suivante est entièrement hors de l'écran, et il y a un point par carte, le premier allumé.
+  if (nombre > 1) assert.ok(forme.suivante >= forme.largeur, `la carte suivante est hors de l'écran (${JSON.stringify(forme)})`);
+  assert.deepStrictEqual(forme.points, nombre > 1 ? { vus: true, nombre, ici: 0 } : { vus: false, nombre: forme.points.nombre, ici: forme.points.ici }, 'points sous la carte');
   assert.strictEqual(new Set(forme.hauteurs).size, 1, `cartes de la même hauteur (${forme.hauteurs})`);
   assert.strictEqual(new Set(forme.fonds).size, 1, `cartes de la même couleur (${forme.fonds})`);
   // La carte à faire passe avant « Envoyer une photo » (Tanguy 17/11) : au-dessus, jamais en dessous. Jugé une fois
@@ -180,6 +182,20 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   assert.notStrictEqual(style.fond, 'rgb(79, 70, 229)', 'carte de la même couleur que les autres');
   assert.notStrictEqual(style.texte, 'rgb(255, 255, 255)');
   await capture(julie, '1-notifs');
+  // On glisse vers la carte suivante : la liste s'arrête sur elle, entière à l'écran, et le 2e point s'allume.
+  await julie.page.evaluate(() => { const l = document.getElementById('badges-liste'); l.scrollTo({ left: l.clientWidth - 20 }); });
+  await julie.page.waitForFunction(() => [...document.getElementById('badges-points').children].findIndex((e) => e.classList.contains('ici')) === 1);
+  await julie.page.waitForTimeout(400);
+  const deuxieme = await julie.page.evaluate((ids) => {
+    const vues = ids.map((id) => document.getElementById(id)).filter((e) => !e.hidden);
+    const r = vues[1].getBoundingClientRect();
+    return { id: vues[1].id, gauche: Math.round(r.left), droite: Math.round(r.right), largeur: innerWidth, premiere: Math.round(vues[0].getBoundingClientRect().right) };
+  }, BADGES);
+  assert.ok(deuxieme.gauche >= 0 && deuxieme.droite <= deuxieme.largeur && deuxieme.premiere <= 0, `2e carte seule à l'écran (${JSON.stringify(deuxieme)})`);
+  await capture(julie, '1b-suivante');
+  await julie.page.evaluate(() => document.getElementById('badges-liste').scrollTo({ left: 0 }));
+  await julie.page.waitForFunction(() => document.getElementById('badges-liste').scrollLeft === 0);
+  await julie.page.waitForTimeout(700); // au-delà de la pause qui suit un geste
   // Double appui : le réglage d'Android ne s'ouvre qu'une fois, la carte pâlit tout de suite.
   await g.doubleAppui(julie, '#notifs-nudge');
   assert.strictEqual(await julie.page.locator('#notifs-nudge').getAttribute('aria-busy'), 'true');
