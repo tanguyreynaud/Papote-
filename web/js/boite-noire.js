@@ -116,10 +116,9 @@ document.addEventListener('click', (e) => {
     if (!bouton || bouton.disabled || bouton.tagName === 'A' || bouton.tagName === 'LABEL') return;
     let signe = false;
     const vu = () => { signe = true; };
-    // Pas un effet du toucher : le bouton qui prend le focus ou change d'aspect (Chrome lui donne le focus), et le
-    // petit message du bas qui se range tout seul après quelques secondes.
-    const parasite = (m) => bouton.contains(m.target)
-      || (m.type === 'attributes' && m.target.id === 'toast' && m.target.hidden);
+    // Pas un effet du toucher : le focus que Chrome donne au bouton touché, et le petit message du bas qui se range
+    // tout seul après quelques secondes. (Le bouton qui se grise ou tourne pendant le travail, lui, en est un.)
+    const parasite = (m) => m.type === 'attributes' && m.target.id === 'toast' && m.target.hidden;
     const regard = new MutationObserver((ms) => { if (ms.some((m) => !parasite(m))) signe = true; });
     regard.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     const focus = (ev) => { if (!bouton.contains(ev.target)) signe = true; };
