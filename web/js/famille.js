@@ -1599,6 +1599,7 @@ document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click
 let addMode = null; // 'photo' | 'video'
 let pendingPhotos = []; // { full, thumb } : data URLs prêtes à envoyer
 let pendingVideo = null; // { base64, mime, thumb, duration }
+let preparationPhoto = 0; // préparations de photos en cours (témoin de « Envoyer une photo »)
 
 function loadImage(file) {
   return new Promise((resolve, reject) => {
@@ -1638,8 +1639,86 @@ async function compressPhoto(file) {
   return { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
 }
 
+// Témoin de « Envoyer une photo » (essai iPhone du 2/12 : bouton sans effet à la première connexion, cause non
+// trouvée sur les téléphones imités) : chaque étape est notée ici. Un toucher sans effet, une galerie refermée sans
+// réponse, une photo illisible ou une préparation qui ne finit pas partent au relevé des incidents (boîte noire de
+// index.html) avec les dernières étapes. Rien ne change à l'écran ; 3 relevés au plus par ouverture de l'appli.
+const filPhoto = [];
+let alertesPhoto = 0;
+let ouverturePhoto = 0; // dernière ouverture de la feuille d'envoi
+let refusPhoto = 0; // dernier « en pause » (un mot est déjà affiché : pas un toucher sans effet)
+// Feuille d'envoi ouverte : le fil est gardé le temps de l'onglet. Un iPhone à court de mémoire recharge la page au
+// retour de l'appareil photo (la photo est perdue, l'accueil revient : « ça n'a rien fait ») : au rechargement, le fil
+// resté là le dit au relevé.
+const FIL_PHOTO_KEY = 'papote.filPhoto';
+let feuillePhoto = false;
+function notePhoto(mot) {
+  filPhoto.push(`${Math.round(performance.now() / 100) / 10} ${mot}`);
+  if (filPhoto.length > 10) filPhoto.shift();
+  if (feuillePhoto) { try { sessionStorage.setItem(FIL_PHOTO_KEY, filPhoto.join(' > ')); } catch (e) { /* rien */ } }
+}
+function finFeuillePhoto() {
+  feuillePhoto = false;
+  try { sessionStorage.removeItem(FIL_PHOTO_KEY); } catch (e) { /* rien */ }
+}
+try {
+  const avant = sessionStorage.getItem(FIL_PHOTO_KEY);
+  sessionStorage.removeItem(FIL_PHOTO_KEY);
+  if (avant) { alertesPhoto++; window.__papoteNoter?.(`photo : appli rechargée, feuille d'envoi ouverte | ${avant}`); }
+} catch (e) { /* rien */ }
+function alertePhoto(quoi) {
+  if (alertesPhoto >= 3) return;
+  alertesPhoto++;
+  try { window.__papoteNoter?.(`photo : ${quoi} | ${filPhoto.join(' > ')}`); } catch (e) { /* rien */ }
+}
+const decrire = (el) => (el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}`.slice(0, 60) : 'rien');
+// Un vrai toucher sur un bouton « Envoyer une photo » qui n'ouvre rien en 0,8 s : relevé, avec ce qui était dessus.
+// Pas pendant un défilement, ni sous une fenêtre visible (petit guide, question, appel) : là, c'est normal.
+let doigtPhoto = null;
+document.addEventListener('pointerdown', (e) => { doigtPhoto = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+document.addEventListener('pointerup', (e) => {
+  const depart = doigtPhoto;
+  doigtPhoto = null;
+  if (!depart || Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > 10 || !$('sheet-post').hidden) return;
+  const bouton = [$('photo-nudge'), ...document.querySelectorAll('.fab[data-add="photo"]')].find((b) => {
+    const r = b.getClientRects()[0];
+    return r && getComputedStyle(b).visibility !== 'hidden' && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  });
+  if (!bouton) return;
+  const dessus = document.elementFromPoint(e.clientX, e.clientY);
+  if (dessus?.closest('.guide-back, .dialog-back, dialog, .sheet, #call, #incoming, #viewer, .liste-papote-menu, #hors-ligne, .toast')) return;
+  notePhoto('toucher');
+  const quand = performance.now();
+  setTimeout(() => {
+    if (!$('sheet-post').hidden || refusPhoto >= quand || ouverturePhoto >= quand) return; // >= : l'horloge d'un iPhone est arrondie à la milliseconde
+    alertePhoto(`toucher sans effet (dessus : ${decrire(dessus)}${bouton.contains(dessus) ? '' : ', hors du bouton'})`);
+  }, 800);
+}, { capture: true, passive: true });
+// Galerie ou appareil photo demandés : si l'on retouche l'appli sans qu'aucune photo ni annulation ne soit arrivée.
+let choixAttendu = 0;
+function attendreChoix(quoi) {
+  notePhoto(quoi);
+  choixAttendu = performance.now();
+}
+document.addEventListener('pointerdown', () => {
+  if (!choixAttendu || performance.now() - choixAttendu < 1500) return;
+  const depuis = choixAttendu;
+  setTimeout(() => {
+    if (choixAttendu !== depuis) return;
+    choixAttendu = 0;
+    alertePhoto('galerie ou appareil photo refermés sans photo ni annulation');
+  }, 1500);
+}, { capture: true, passive: true });
+for (const id of ['in-photo-camera', 'in-photo-gallery']) {
+  $(id).addEventListener('cancel', () => { choixAttendu = 0; notePhoto('annulé'); });
+}
+
 function openAdd(kind, titre) {
-  if (paused() || !$('sheet-post').hidden) return; // déjà ouverte (double toucher) : une seule entrée d'historique
+  if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
+  if (!$('sheet-post').hidden) { notePhoto('déjà ouverte'); return; } // double toucher : une seule entrée d'historique
+  feuillePhoto = true;
+  notePhoto(`ouverte ${kind}`);
+  ouverturePhoto = performance.now();
   addMode = kind;
   pendingPhotos = [];
   pendingVideo = null;
@@ -1673,6 +1752,12 @@ function syncAddSheet() {
 }
 
 function closeSheets() {
+  if (!$('sheet-post').hidden) {
+    notePhoto(`fermée${pendingPhotos.length ? ` avec ${pendingPhotos.length} photo(s)` : ''}`);
+    if (preparationPhoto) alertePhoto('feuille fermée pendant la préparation');
+    choixAttendu = 0;
+    finFeuillePhoto();
+  }
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
   $('sheet-reminder').hidden = true;
@@ -1765,10 +1850,12 @@ for (const id of ['incoming', 'call']) {
 
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return; }
+  attendreChoix('appareil photo');
   $('in-photo-camera').click();
 });
 $('pick-gallery').addEventListener('click', () => {
   if (addMode === 'video') unlockVideo();
+  else attendreChoix('galerie');
   $(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery').click();
 });
 
@@ -1832,6 +1919,9 @@ function setStatus(text) {
 async function onPhotosChosen(e) {
   const files = Array.from(e.target.files || []);
   e.target.value = '';
+  choixAttendu = 0;
+  notePhoto(`${files.length} fichier(s) ${files.slice(0, 2).map((f) => `${f.type || '?'} ${Math.round(f.size / 1000)} ko`).join(', ')}`);
+  if (!files.length) alertePhoto('aucun fichier reçu');
   await addPhotoFiles(files);
 }
 
@@ -1846,14 +1936,20 @@ async function addPhotoFiles(all) {
     notice(`${MAX_PHOTOS} photos au plus par envoi : ${gardees}.`);
   }
   setStatus('Préparation…');
+  preparationPhoto++;
+  const tropLong = setTimeout(() => alertePhoto('préparation de plus de 20 s'), 20_000);
   for (const file of files) {
     try {
       pendingPhotos.push(await compressPhoto(file));
     } catch (err) {
       console.error(err);
+      alertePhoto(`photo illisible (${file.type || '?'}, ${Math.round(file.size / 1000)} ko)`);
       noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
     }
   }
+  clearTimeout(tropLong);
+  preparationPhoto--;
+  notePhoto(`prêtes ${pendingPhotos.length}`);
   setStatus('');
   syncAddSheet();
 }
