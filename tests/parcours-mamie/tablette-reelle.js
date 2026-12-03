@@ -208,8 +208,11 @@ async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
   await t.context.route(new RegExp(`^http://localhost:\\d+/${banc.PROJET}/[a-z0-9-]+/[A-Za-z0-9_]+$`), async (route) => {
     if (t.horsLigne) return route.abort('internetdisconnected');
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
-    const r = await route.fetch();
-    return route.fulfill({ response: r, headers: { ...r.headers(), ...CORS } });
+    // Un relevé envoyé par la tablette juste à la fin d'un essai (bilan d'appel) peut arriver quand la page se ferme :
+    // « Request context disposed », sans lien avec l'essai. On l'abandonne sans bruit au lieu d'une erreur orpheline.
+    let r;
+    try { r = await route.fetch(); } catch (e) { return route.abort('failed').catch(() => {}); }
+    return route.fulfill({ response: r, headers: { ...r.headers(), ...CORS } }).catch(() => {});
   });
 
   // Chromium demande une permission avant de laisser une page https parler à l'ordinateur lui-même (les émulateurs).
