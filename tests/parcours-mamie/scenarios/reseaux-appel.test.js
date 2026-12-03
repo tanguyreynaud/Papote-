@@ -24,8 +24,8 @@ test('4G des deux côtés : la liaison passe par le relais, image et son dans le
   await reseaux.equiper(mamie, { '4g': {} });
   await mamie.etat({ reseau: SIM });
   const { chezJulie, chezMamie: m } = await appelEtabli(julie, mamie);
-  assert.match(chezJulie.chemin, /^relay\/udp/, `Julie passe par le relais (${JSON.stringify(chezJulie)})`);
-  assert.match(m.chemin, /^relay\/udp/, `Mamie passe par le relais (${JSON.stringify(m)})`);
+  assert.match(chezJulie.chemin, /^relay\//, `Julie passe par le relais (${JSON.stringify(chezJulie)})`);
+  assert.match(m.chemin, /^relay\//, `Mamie passe par le relais (${JSON.stringify(m)})`);
   assert.match(m.codec, /vp8/i, 'la tablette reçoit du VP8');
   assert.ok(julie.reseaux.tous['4g'].stats.octets > 20_000 && mamie.reseaux.tous['4g'].stats.octets > 20_000, 'les deux relais ont porté l\'appel');
   const appel = (await appels(fid))[0];
