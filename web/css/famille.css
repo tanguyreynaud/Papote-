@@ -606,6 +606,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   background: var(--text);
   color: var(--bg);
   font-weight: 700;
+  /* Le petit message ne prend jamais un toucher : posé sur un bouton (Réglages, « Écouter la voix d'un appel »), il le
+     rendait sourd pendant 3 secondes (boîte noire, nuit du 02/12). Le toucher passe au bouton dessous. */
+  pointer-events: none;
   /* Un mot long (adresse e-mail) : à la ligne, jamais hors de l'écran (largeur 320 px comprise). */
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -930,7 +933,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .segmented { display: flex; gap: 6px; padding: 5px; margin: 4px 0 10px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 1.5px solid color-mix(in srgb, var(--accent) 26%, transparent); }
 .seg { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 10px; border-radius: 12px; color: var(--accent); font-weight: 700; transition: background-color .15s, color .15s; }
 .seg.active { background: var(--accent); color: var(--accent-text); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
-.bday-date { display: grid; grid-template-columns: 1fr 1.6fr 1.4fr; gap: 10px; }
+.bday-date { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.4fr); gap: 10px; }
 .bday-date label { margin: 14px 0 0; }
 
 .qr { width: 220px; max-width: 70%; margin: 12px auto; background: #fff; padding: 6px; }
@@ -1501,7 +1504,7 @@ a { text-decoration: none; }
 .moi-badge { position: absolute; right: -2px; bottom: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); border: 3px solid var(--surface); }
 .moi-badge svg { width: 16px; height: 16px; }
 #moi-visage-titre { color: var(--accent); margin-top: 6px; }
-.moi-date { display: grid; grid-template-columns: 1.2fr 1.5fr 1.3fr; gap: 8px; }
+.moi-date { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.3fr); gap: 8px; }
 .moi-date select, .moi-date .liste-papote { margin-top: 0; padding-left: 12px; padding-right: 8px; }
 #form-moi .primary { margin-top: 20px; }
 
@@ -2574,3 +2577,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .dialog-autoriser > p { margin: 0 0 20px; font-size: 16px; line-height: 23px; color: var(--text); }
 .dialog-autoriser > p strong { font-weight: 700; }
 .dialog-autoriser.avec-icone { text-align: center; }
+/* Le haut ne bouge pas (Tanguy, 02/12). Réglages et « Mon profil » partagent le même haut : d'un choix à l'autre,
+   seul ce qui est sous les trois choix arrive en fondu doux. */
+[data-reglages-panneau].entre { animation-duration: .24s; }
+#view-profile.entre-dessous > .page-pad > :not(.reglages-choix) { animation: fade-in .24s ease-out; }
+@media (prefers-reduced-motion: reduce) { #view-profile.entre-dessous > .page-pad > :not(.reglages-choix) { animation: none; } }
+/* Même hauteur d'en-tête sur toutes les pages, avec ou sans flèche retour ni pastille : d'un onglet de la barre du bas
+   à l'autre (Photos, Réglages), le titre reste à la même hauteur (il sautait de 4 px, l'en-tête de 8). */
+.page-head { min-height: calc(61px + env(safe-area-inset-top)); }

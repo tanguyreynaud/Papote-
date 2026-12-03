@@ -1,5 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
+import { suivreSelecteur } from './boite-noire.js';
 import './clavier.js';
 import {
   query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
@@ -42,6 +43,22 @@ import {
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
+
+// Ouvre le sélecteur de photos ou de vidéos du téléphone, pendant le toucher (sinon l'iPhone ne l'ouvre pas), et note
+// dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
+function ouvrirSelecteur(id) {
+  const input = $(id);
+  suivreSelecteur(input);
+  input.click();
+}
+// Fichiers choisis : le champ n'est vidé (pour pouvoir rechoisir le même fichier) qu'APRÈS leur lecture. Sur iPhone,
+// la photo choisie est une copie provisoire faite par Safari pour ce champ : le vider avant d'avoir fini de la lire
+// pouvait la rendre illisible (nuit du 02/12).
+async function avecFichiers(e, lire) {
+  const input = e.target;
+  const fichiers = Array.from(input.files || []);
+  try { await lire(fichiers); } finally { input.value = ''; }
+}
 
 // Adresse publique de l'app pour les liens et QR codes partagés (la version test garde la sienne).
 const APP_URL = /--|localhost/.test(location.hostname) ? location.origin : 'https://app.mapapote.fr';
@@ -196,8 +213,12 @@ function show(view) {
   if (view === 'view-home' || view === 'view-sans-abo' || VUES_PARCOURS.includes(view)) redescendreSurAccueil();
   // Rien ne surgit (24/11) : la page qui s'ouvre arrive en fondu très court (pas l'écran de démarrage, ni la même page).
   const change = $(view).hidden && view !== 'loading';
+  // Entre Réglages et « Mon profil » (même haut : titre, « Besoin d'aide ? », les trois choix), le haut ne bouge pas
+  // et ne clignote pas : seul ce qui est sous les trois choix arrive en fondu (Tanguy, 02/12).
+  const memeHaut = change && VUES_REGLAGES.includes(view) && VUES_REGLAGES.some((v) => v !== view && !$(v).hidden);
+  const garde = memeHaut ? defilementAGarder() : 0;
   for (const id of VIEWS) $(id).hidden = id !== view;
-  entrer($(view), change);
+  entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
   $('splash-note').textContent = '';
@@ -214,7 +235,8 @@ function show(view) {
   // « Ce téléphone » (notifications, petits rappels) est dans « Mon profil » : à jour à chaque ouverture.
   if (view === 'view-profile' && session?.family) { renderPhoneCard(); renderRappelsPhotos(); }
   if (view === 'view-notifs') markNotifsRead();
-  window.scrollTo(0, 0);
+  if (memeHaut) fonduSousLesChoix(view);
+  resterEnHaut(view, garde);
   // Retour sur l'accueil : la file repart à neuf (la carte du moment tout de suite, à sa taille).
   majBadges();
 }
@@ -427,6 +449,8 @@ function accueilPremiereFois() {
 
 function montrerGuide() {
   if (!session || document.querySelector('.guide-back')) return;
+  // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
+  // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
   // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
   showGuideOnce(session.family.name, { enRoute: !!session.family.installation?.preparee && !tabletMembers.length });
 }
@@ -560,17 +584,46 @@ function majReglagesChoix(view = $('view-profile').hidden ? 'view-settings' : 'v
     p.hidden = !montre;
   });
 }
+// Le haut de Réglages (en-tête, titre, les trois choix) ne bouge jamais d'un choix à l'autre (Tanguy, 02/12).
+// La page un peu descendue quand on touche un choix : elle reste exactement où elle est (avant, elle remontait d'un
+// coup et tout le haut sautait sous le doigt). Les trois choix déjà sortis de l'écran : on repart du haut.
+const VUES_REGLAGES = ['view-settings', 'view-profile'];
+function defilementAGarder() {
+  const v = VUES_REGLAGES.map($).find((x) => !x.hidden);
+  const choix = v?.querySelector('.reglages-choix');
+  if (!choix || !window.scrollY) return 0;
+  return choix.getBoundingClientRect().bottom > v.querySelector('.page-head').getBoundingClientRect().bottom + 8 ? window.scrollY : 0;
+}
+function resterEnHaut(view, y = 0) {
+  for (const v of VUES_REGLAGES) $(v).querySelector('.page-pad').style.minHeight = '';
+  if (y > 0) {
+    // Le nouveau contenu est plus court que l'écran : la page garde de quoi rester à la même place.
+    const pad = $(view).querySelector('.page-pad');
+    const bas = parseFloat(getComputedStyle($(view)).paddingBottom) || 0;
+    pad.style.minHeight = `${Math.ceil(y + window.innerHeight - bas - (pad.getBoundingClientRect().top + window.scrollY))}px`;
+  }
+  window.scrollTo(0, y);
+}
+// Ce qui est sous les trois choix arrive en fondu doux ; le haut reste tel quel.
+function fonduSousLesChoix(view) {
+  if (view === 'view-settings') { const p = document.querySelector('[data-reglages-panneau]:not([hidden])'); if (p) entrer(p); return; }
+  const v = $(view);
+  v.classList.remove('entre-dessous');
+  v.offsetWidth;
+  v.classList.add('entre-dessous');
+}
 function ouvrirReglages(choix = 'tablette') {
   if (choix === 'profil') { ouvrirOnglet('profile'); return; }
   // Déjà sur la page Réglages : on change de panneau sur place, sans toucher à l'historique.
   const dejaLa = !$('view-settings').hidden;
+  const garde = defilementAGarder(); // aussi en venant de « Mon profil » : même haut, même place
   if (!dejaLa) {
     if (!surUnOnglet()) goHome();
     openPage('settings', true, true);
   }
   reglagesPanneau = choix === 'famille' ? 'famille' : 'tablette';
   majReglagesChoix('view-settings');
-  if (dejaLa) window.scrollTo(0, 0);
+  if (dejaLa || garde) resterEnHaut('view-settings', garde);
 }
 // Une liste de lignes dont tout est caché disparaît (sinon un cadre vide). Fait ici et pas en CSS avec :has(), que
 // Safari ne recalcule pas toujours quand une ligne réapparaît.
@@ -1065,7 +1118,15 @@ $('viewer-save').addEventListener('click', async () => {
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
     const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
     if (isIos() && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] });
+      try {
+        await navigator.share({ files: [file] });
+      } catch (err) {
+        // Réseau lent : le fichier a mis plus de quelques secondes à arriver, l'iPhone ne relie plus le partage au
+        // toucher et le refuse (NotAllowedError). Avant : « L'enregistrement a échoué », à chaque essai. Le fichier
+        // est là : un toucher de plus suffit (nuit du 02/12).
+        if (err.name !== 'NotAllowedError') throw err;
+        if (await askConfirm(video ? 'La vidéo est prête.' : 'La photo est prête.', 'Enregistrer')) await navigator.share({ files: [file] });
+      }
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file);
@@ -1811,7 +1872,7 @@ $('video-plein').addEventListener('click', () => {
 $('video-refilmer').addEventListener('click', () => filmer());
 $('video-autre').addEventListener('click', () => {
   unlockVideo();
-  $('in-video-gallery').click();
+  ouvrirSelecteur('in-video-gallery');
 });
 
 // « Filmer » : la caméra dans Papote (filmer.js). Sans elle (vieux navigateur, caméra refusée),
@@ -1819,7 +1880,7 @@ $('video-autre').addEventListener('click', () => {
 function filmer() {
   if (!filmerPossible()) {
     unlockVideo();
-    $('in-video-camera').click();
+    ouvrirSelecteur('in-video-camera');
     return;
   }
   if (filmerOuvert()) return; // déjà ouverte (double toucher)
@@ -1838,7 +1899,7 @@ function filmer() {
 }
 $('filmer-repli').addEventListener('click', () => {
   unlockVideo();
-  $('in-video-camera').click();
+  ouvrirSelecteur('in-video-camera');
   history.back();
 });
 // Un appel qui arrive ou qui part : la caméra est libérée (ce qui était filmé est gardé).
@@ -1851,12 +1912,12 @@ for (const id of ['incoming', 'call']) {
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return; }
   attendreChoix('appareil photo');
-  $('in-photo-camera').click();
+  ouvrirSelecteur('in-photo-camera');
 });
 $('pick-gallery').addEventListener('click', () => {
   if (addMode === 'video') unlockVideo();
   else attendreChoix('galerie');
-  $(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery').click();
+  ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
 });
 
 // iPhone : si le téléphone bloque la lecture de la vidéo (son), un toucher la relance.
@@ -1918,11 +1979,11 @@ function setStatus(text) {
 
 async function onPhotosChosen(e) {
   const files = Array.from(e.target.files || []);
-  e.target.value = '';
   choixAttendu = 0;
   notePhoto(`${files.length} fichier(s) ${files.slice(0, 2).map((f) => `${f.type || '?'} ${Math.round(f.size / 1000)} ko`).join(', ')}`);
   if (!files.length) alertePhoto('aucun fichier reçu');
-  await addPhotoFiles(files);
+  // Le champ n'est vidé qu'APRÈS la lecture des fichiers (copie provisoire de Safari, voir avecFichiers).
+  try { await addPhotoFiles(files); } finally { e.target.value = ''; }
 }
 
 const MAX_PHOTOS = 5;
@@ -1954,10 +2015,8 @@ async function addPhotoFiles(all) {
   syncAddSheet();
 }
 
-async function onVideoChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
-  await addVideoFile(file);
+function onVideoChosen(e) {
+  return avecFichiers(e, ([file]) => addVideoFile(file));
 }
 
 async function addVideoFile(file) {
@@ -2379,9 +2438,8 @@ async function visageCarre(file) {
   return petit.toDataURL('image/jpeg', 0.8);
 }
 
-async function onFaceChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+function onFaceChosen(e) { return avecFichiers(e, ([file]) => faceChoisie(file)); }
+async function faceChoisie(file) {
   if (!file) return;
   try {
     myFace = await visageCarre(file);
@@ -2422,9 +2480,8 @@ function apresPhoto(carte) {
   setTimeout(recolorerBarres, 300);
 }
 
-async function onTabletFaceChosen(e) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => faceTabletteChoisie(file)); }
+async function faceTabletteChoisie(file) {
   if (!file) return;
   try {
     await saveTabletFace(await visageCarre(file));
@@ -2441,7 +2498,7 @@ async function onTabletFaceChosen(e) {
 // navigateur refuse de les ouvrir).
 async function menuPhoto(titre, prefixe) {
   const choix = await choisirPhoto(titre);
-  if (choix === 'camera' || choix === 'gallery') $(`in-${prefixe}-${choix}`).click();
+  if (choix === 'camera' || choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-${choix}`);
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
 const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');
@@ -2712,6 +2769,8 @@ const CALL_MESSAGES = {
   ringing: () => 'Ça sonne…', // le nom est déjà écrit en grand juste au-dessus
   accepted: () => 'Connexion…',
   connected: () => '',
+  // Liaison perdue en cours d'appel (réseau qui change ou qui coupe) : elle se refait toute seule (appel.js).
+  reconnecting: () => 'Reconnexion…',
 };
 const END_MESSAGES = {
   ended: 'Appel terminé',
@@ -2811,6 +2870,15 @@ async function garderEcranAllume() {
 }
 new MutationObserver(garderEcranAllume).observe($('call'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('visibilitychange', garderEcranAllume);
+// Retour dans l'appli pendant un appel : un iPhone met parfois en pause l'image et le son reçus quand la page passe
+// derrière ; ils repartent d'eux-mêmes au retour (sinon : image figée, plus de son, alors que l'appel continue).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || $('call').hidden) return;
+  for (const id of ['call-remote', 'call-remote-fond', 'call-local', 'call-audio']) {
+    const lecteur = $(id);
+    if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
+  }
+});
 
 // Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
 // au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même, rien ne bouge : pas de fondu
@@ -3068,7 +3136,13 @@ async function answerFromTablet(microOuvert = null) {
     currentCall = await answerIncoming(session.fid, call.id, { uid: session.uid, name: session.member.name }, {
       audio: $('call-audio'),
       micro,
-      onState: () => { setCallStatus(''); startCallTimer(); etatNatif('en_cours', !!$('call-local').srcObject); },
+      onState: (state) => {
+        // Liaison perdue puis revenue : « Reconnexion… », et la durée de l'appel continue (elle ne repart pas de zéro).
+        if (state === 'reconnecting') { setCallStatus(CALL_MESSAGES.reconnecting()); return; }
+        setCallStatus('');
+        if (!callTimer) startCallTimer();
+        etatNatif('en_cours', !!$('call-local').srcObject);
+      },
       onRegime: regimeAppel,
       onReseau: noterReseauAppel,
       // Mamie répond à notre caméra : on passe à l'écran vidéo.
@@ -3376,10 +3450,11 @@ $('tile-call').addEventListener('click', async () => {
       onReseau: noterReseauAppel,
       onState: (state) => {
         if (!allowed && state === 'ringing') enterCallScreen();
-        etatNatif(state === 'connected' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
+        etatNatif(state === 'connected' || state === 'reconnecting' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
-        if (state !== 'connected' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
-        setCallStatus(CALL_MESSAGES[state]());
+        // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
+        if (state !== 'connected' && state !== 'reconnecting' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
+        setCallStatus((CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
       },
       onEnd: (reason) => {
         currentCall = null;
@@ -3663,7 +3738,7 @@ async function offerVideoMessage(reason) {
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
   // après l'appel (tests du 21/11 : Léa, Thomas).
   openAdd('video', `Message vidéo pour ${name}`);
-  $('in-video-camera').click();
+  ouvrirSelecteur('in-video-camera');
 }
 
 // Raccrocher, même pendant le démarrage : l'appel est annulé, la caméra s'éteint.
@@ -7124,8 +7199,34 @@ function showMoi() {
   sansTelAffiche();
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
+  reprendreBrouillonMoi();
   moiComplet();
   show('view-moi');
+}
+// Brouillon de « Vos informations » : un iPhone recharge souvent la page au retour de l'appareil photo ou de la boîte
+// mail (mémoire reprise par Safari). Ce qui était déjà tapé revient (nuit du 02/12 : le prénom et le numéro étaient
+// à retaper). Gardé pour cet onglet seulement, effacé à « Continuer ».
+const MOI_BROUILLON_KEY = 'papote-moi-brouillon';
+function garderBrouillonMoi() {
+  try {
+    sessionStorage.setItem(MOI_BROUILLON_KEY, JSON.stringify({
+      uid: authUser?.uid || '', // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
+      prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
+      jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
+    }));
+  } catch (e) { /* rien */ }
+}
+function reprendreBrouillonMoi() {
+  try {
+    const b = JSON.parse(sessionStorage.getItem(MOI_BROUILLON_KEY) || 'null');
+    if (!b || !b.uid || b.uid !== authUser?.uid) return;
+    if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
+    if (b.sansTel) $('moi-sans-tel').checked = true;
+    else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
+    sansTelAffiche();
+    for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
+    if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
+  } catch (e) { /* rien */ }
 }
 $('form-moi').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -7153,6 +7254,7 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberGenre(genreDe($('form-moi')));
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
+  try { sessionStorage.removeItem(MOI_BROUILLON_KEY); } catch (e) { /* rien */ }
   enterApp();
 });
 
@@ -7196,7 +7298,9 @@ for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee'])
   $(id).addEventListener('input', moiComplet);
   $(id).addEventListener('change', moiComplet);
 }
-$('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(moiComplet); });
+$('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(() => { moiComplet(); garderBrouillonMoi(); }); });
+$('form-moi').addEventListener('input', garderBrouillonMoi);
+$('form-moi').addEventListener('change', garderBrouillonMoi);
 // Case cochée : le champ du numéro est vidé et grisé, l'erreur éventuelle disparaît.
 function sansTelAffiche() {
   const coche = $('moi-sans-tel').checked;
@@ -7215,10 +7319,8 @@ function montrerVisage(v) {
   if (v) $('moi-photo').src = v;
 }
 // Un seul bouton : le téléphone propose lui-même l'appareil photo ou la galerie.
-$('moi-visage').addEventListener('click', () => $('moi-in').click());
-$('moi-in').addEventListener('change', async (e) => {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
+$('moi-visage').addEventListener('click', () => ouvrirSelecteur('moi-in'));
+$('moi-in').addEventListener('change', (e) => avecFichiers(e, async ([file]) => {
   if (!file) return;
   try {
     const v = await visageCarre(file);
@@ -7230,7 +7332,7 @@ $('moi-in').addEventListener('change', async (e) => {
     console.error(err);
     erreurMoi('Cette photo ne peut pas être lue. Essayez-en une autre.', '#moi-visage');
   }
-});
+}));
 
 // Mon anniversaire donné à l'inscription : ajouté une fois à l'agenda de chaque famille (id = mon compte).
 async function ajouterMonAnniversaire() {
@@ -7912,3 +8014,26 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
     document.fonts?.ready.then(mesurer);
   }
 }
+
+// Rien de brusque (02/12) : une fenêtre du bas dont le contenu grandit ou rétrécit (photos choisies, « Chaque
+// semaine », une erreur) glisse à sa nouvelle place au lieu de faire sauter son haut d'un coup. Rien n'attend la fin
+// du mouvement. Pas à l'ouverture (elle arrive déjà en glissant), ni quand c'est l'écran qui change (clavier).
+// La fenêtre est déplacée (transform), jamais redimensionnée : changer la taille de ce qu'on observe ici déclenchait
+// sur iPhone l'erreur « ResizeObserver loop completed with undelivered notifications » (CI du lot, 02/12).
+if (window.ResizeObserver) document.querySelectorAll('.sheet-body').forEach((el) => {
+  let hauteur = 0; let ecran = window.innerHeight; let anim = null;
+  new ResizeObserver(() => {
+    const avant = hauteur; const memeEcran = ecran === window.innerHeight;
+    hauteur = el.offsetHeight; ecran = window.innerHeight;
+    const ecart = hauteur - avant;
+    if (!avant || !hauteur || !memeEcran || Math.abs(ecart) < 4 || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Elle grandit : elle part de sa place d'avant (plus bas) et monte. Elle rétrécit : elle descend, et une bande
+    // de sa couleur garde le bas de l'écran rempli pendant le mouvement.
+    // Le contenu change encore pendant le mouvement (les photos choisies arrivent en deux temps) : on repart de là
+    // où la fenêtre se trouve à l'instant.
+    let depart = ecart;
+    if (anim && anim.playState === 'running') { depart += new DOMMatrixReadOnly(getComputedStyle(el).transform).m42 || 0; anim.cancel(); }
+    const bande = depart < 0 ? { boxShadow: `0 ${-depart}px 0 0 var(--surface)` } : {};
+    anim = el.animate([{ transform: `translateY(${depart}px)`, ...bande }, { transform: 'translateY(0)', ...bande }], { duration: 220, easing: 'ease-out' });
+  }).observe(el);
+});
