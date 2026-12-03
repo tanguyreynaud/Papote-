@@ -221,8 +221,8 @@ function show(view) {
   entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
-  $('splash-note').textContent = '';
-  if (view === 'loading') splashNoteTimer = setTimeout(() => { if (!$('loading').hidden) $('splash-note').textContent = 'On y est presque…'; }, 4000);
+  if (!window.__papoteBloquee) $('splash-note').textContent = '';
+  if (view === 'loading') splashNoteTimer = setTimeout(() => { if (!$('loading').hidden && !window.__papoteBloquee) $('splash-note').textContent = 'On y est presque…'; }, 4000);
   document.body.classList.remove('depuis-barre', 'chat-libre');
   document.body.classList.toggle('on-support', view === 'view-support');
   // La barre du bas n'apparaît que sur Accueil, Profil et Aide (plus Notifications : page à part, 23/11).

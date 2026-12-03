@@ -132,7 +132,28 @@
     </div>
     <script>
       // Au bout de 4 s de démarrage (réseau lent), un mot pour dire que ça avance (Tanguy, 2/11).
-      setTimeout(function () { var n = document.getElementById('splash-note'); if (n && !document.getElementById('loading').hidden) n.textContent = 'On y est presque…'; }, 4000);
+      setTimeout(function () { var n = document.getElementById('splash-note'); if (n && !document.getElementById('loading').hidden && !window.__papoteBloquee) n.textContent = 'On y est presque…'; }, 4000);
+      // Vrai iPhone 13 (iOS 16.3), 03/12 : la mémoire du téléphone (IndexedDB) ne répondait jamais, la connexion
+      // attendait sans fin sur « On y est presque… ». Défaut connu de Safari, qu'un rechargement débloque souvent :
+      // sans réponse en 3 s, la page se recharge une fois toute seule ; encore bloquée, elle le dit au lieu d'attendre.
+      (function () {
+        try {
+          var repondu = false;
+          var r = indexedDB.open('papote-sonde');
+          r.onsuccess = function () { repondu = true; try { r.result.close(); } catch (e) {} try { sessionStorage.removeItem('papote.idb'); } catch (e) {} };
+          r.onerror = r.onblocked = function () { repondu = true; };
+          setTimeout(function () {
+            if (repondu || document.getElementById('loading').hidden) return;
+            var deja = null;
+            try { deja = sessionStorage.getItem('papote.idb'); sessionStorage.setItem('papote.idb', '1'); } catch (e) { deja = '1'; }
+            if (!deja) { location.reload(); return; }
+            var n = document.getElementById('splash-note');
+            if (n) n.textContent = 'Papote n\'arrive pas à s\'ouvrir. Fermez cette page, puis rouvrez Papote.';
+            var d = document.querySelector('#loading .splash-dots'); if (d) d.hidden = true;
+            window.__papoteBloquee = true;
+          }, 3000);
+        } catch (e) { /* pas d'IndexedDB : l'appli démarre comme elle peut */ }
+      })();
     </script>
 
     <!-- Connexion -->
