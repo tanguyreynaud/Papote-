@@ -83,6 +83,9 @@ jobs:
           # Écarts gardés : fluide-acceptes.txt (sur main). Une tâche par partie (~15 min chacune).
           - mode: '--fluide famille'
           - mode: '--fluide admin'
+          # Taper dans une recherche qui filtre ne fait pas clignoter le tableau ; un filtre touché donne un fondu doux
+          # (admin-saisie.test.js, sur main, relecture du 03/12).
+          - test: admin-saisie.test.js
           - mode: 'famille admin'
     defaults:
       run:
