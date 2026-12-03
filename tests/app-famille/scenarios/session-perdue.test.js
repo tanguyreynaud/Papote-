@@ -22,7 +22,7 @@ async function lienDuMail(email, avant) {
     if (codes.length <= avant) await new Promise((r) => setTimeout(r, 100));
   }
   assert.ok(codes.length > avant, `lien de connexion fabriqué pour ${email}`);
-  return `${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[codes.length - 1].oobCode}&apiKey=cle-de-test&lang=fr`;
+  return g.adresseDuLienMail(codes[codes.length - 1]);
 }
 
 /** Un autre téléphone (ou le même, vidé par Safari) : rien en mémoire. Connexion par lien, dans le même navigateur. */
@@ -140,7 +140,7 @@ test('Session perdue : photo de profil retirée, pas redemandée', async () => {
   await arriveSurAccueil(lea2, 'photo retirée : « Vos informations » ne revient pas');
 });
 
-test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
+test('iPhone, appli installée sur l\'écran d\'accueil, secours sans code : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
   if (!banc.WEBKIT) { t.skip('appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit'); return; }
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
@@ -153,6 +153,7 @@ test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail s
     Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
   });
   const p = appli.page;
+  await g.sansCode(appli); // secours : e-mail à lien (le cas ordinaire, le code à 6 chiffres, est plus bas)
   await g.ouvrir(appli);
   await g.attendreVue(appli, 'view-login');
   assert.ok(await p.locator('#form-paste-link').isHidden(), 'rien à coller avant d\'avoir demandé un lien');
@@ -203,6 +204,7 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await appli.context.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
   });
+  await g.sansCode(appli); // secours : e-mail à lien
   await g.ouvrir(appli);
   await g.attendreVue(appli, 'view-login');
   const avant = (await g.codesEmail('julie@exemple.fr')).length;
@@ -215,17 +217,56 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await safari.context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await safari.page.goto(lien);
   await g.attendreVue(safari, 'view-link-email');
-  await safari.page.locator('#link-ios').waitFor({ state: 'visible' });
-  await g.verifierLargeur(safari, 'Confirmez votre adresse, sur iPhone');
-  await safari.page.click('#btn-copy-link');
-  const mot = await g.texteFenetre(safari);
-  assert.match(mot, /Lien copié|Touchez la barre d'adresse/);
-  await g.repondre(safari, 'OK');
+  // Le navigateur ne se connecte pas à la place de l'appli, et ne redemande pas l'adresse (03/12).
+  await safari.page.locator('#link-appli').waitFor({ state: 'visible' });
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Encore une étape/);
+  assert.ok(await safari.page.locator('#link-email').isHidden(), 'pas d\'adresse à retaper');
+  assert.ok(await safari.page.locator('#link-ios').isHidden(), 'un seul bouton pour copier');
+  await g.verifierLargeur(safari, 'Encore une étape, sur iPhone');
+  await safari.page.click('#btn-copy-appli');
+  // Copié : écrit à la place de la consigne. Presse-papiers interdit par le navigateur : un mot dans une fenêtre.
+  await safari.page.waitForFunction(() => document.getElementById('link-appli-titre').textContent === 'Lien copié' || document.querySelector('.dialog-back'));
+  if (await safari.page.locator('.dialog-back').count()) {
+    assert.match(await g.texteFenetre(safari), /Touchez la barre d'adresse/);
+    await g.repondre(safari, 'OK');
+  } else {
+    assert.match(await safari.page.locator('#link-appli-texte').innerText(), /Ouvrez maintenant Papote depuis l'écran d'accueil et collez le lien\./);
+  }
 
   await appli.page.fill('#paste-link', lien);
   await appli.page.click('#form-paste-link button[type=submit]');
   await appli.page.waitForFunction(() => document.getElementById('view-login').hidden, null, { timeout: 30_000 });
   assert.notStrictEqual(await g.vue(appli), 'view-link-email');
+});
+
+// Tanguy, 03/12 : dans l'appli installée sur l'écran d'accueil d'un iPhone, un lien d'e-mail ne peut pas ouvrir l'appli
+// (il part dans le navigateur). L'e-mail donne un code à 6 chiffres, tapé sur une page à part.
+test('iPhone, appli installée sur l\'écran d\'accueil : le code à 6 chiffres de l\'e-mail, sur sa page, rouvre la famille', async (t) => {
+  if (!banc.WEBKIT) { t.skip('appli de l\'écran d\'accueil d\'un iPhone : seulement sous WebKit'); return; }
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const safari = await banc.telephone('Paul dans Safari');
+  await g.rejoindre(julie, fid, safari, { email: 'paul@exemple.fr', prenom: 'Paul' });
+  const appli = await banc.telephone('Paul, appli installée');
+  await appli.context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+  });
+  const p = appli.page;
+  await g.ouvrir(appli);
+  await g.attendreVue(appli, 'view-login');
+  assert.strictEqual(await p.locator('#btn-email').innerText(), 'Recevoir le code');
+  const liens = (await g.codesEmail('paul@exemple.fr')).length;
+  await p.fill('#login-email', 'paul@exemple.fr');
+  await p.click('#btn-email');
+  await g.attendreVue(appli, 'view-code');
+  assert.match(await p.locator('#view-code').innerText(), /Entrez votre code\s+Envoyé à paul@exemple\.fr/);
+  await g.verifierLargeur(appli, 'page du code, sur iPhone');
+  const code = g.codeRecu('paul@exemple.fr');
+  assert.match(code, /^\d{6}$/, 'l\'e-mail porte le code dans son objet');
+  assert.strictEqual((await g.codesEmail('paul@exemple.fr')).length, liens, 'aucun lien fabriqué');
+  // Le 6e chiffre valide tout seul : la famille s'ouvre, sans « Vos informations ».
+  await p.locator('#login-code').pressSequentially(code);
+  await arriveSurAccueil(appli, 'l\'appli installée ouvre la famille');
 });
 
 // Vrai iPhone, 03/12 : sur un nouveau téléphone, le petit guide de bienvenue s'ouvrait par-dessus ce qu'un lien de

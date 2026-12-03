@@ -140,6 +140,33 @@ async function codesEmail(email) {
   return oobCodes.filter((c) => c.email === email && c.requestType === 'EMAIL_SIGNIN');
 }
 
+/** L'adresse où mène le lien de connexion d'un e-mail (le dernier fabriqué pour cette adresse, ou celui donné) : la
+ *  page de Firebase renvoie vers l'adresse de retour choisie à la demande (« continueUrl », avec « adresse= » depuis le
+ *  03/12, ou le lien d'invitation), en y ajoutant le code de connexion. */
+function adresseDuLienMail(code) {
+  let retour = new URL(new URL(code.oobLink).searchParams.get('continueUrl'));
+  // L'e-mail d'invitation mène à l'appli en ligne (app.mapapote.fr) : ici, c'est celle du banc.
+  if (retour.origin !== banc.origine) retour = new URL(retour.pathname + retour.search, banc.origine);
+  for (const [k, v] of [['mode', 'signIn'], ['oobCode', code.oobCode], ['apiKey', 'cle-de-test'], ['lang', 'fr']]) retour.searchParams.set(k, v);
+  return retour.href;
+}
+
+/** Secours de l'appli installée sur iPhone : le serveur n'envoie pas de code à 6 chiffres (serveur d'avant, ou e-mail
+ *  de secours de Firebase) mais un lien, qui se colle dans l'appli. La demande part sans « code: true ». */
+async function sansCode(t) {
+  await t.page.route('**/lienConnexion', (r) => {
+    const d = JSON.parse(r.request().postData() || '{}');
+    if (d.data) delete d.data.code;
+    return r.continue({ postData: JSON.stringify(d) });
+  });
+}
+
+/** Le code à 6 chiffres du dernier e-mail « votre code Papote » reçu par cette adresse (null s'il n'y en a pas). */
+function codeRecu(email) {
+  const m = s.boite.filter((x) => x.a === email && /votre code Papote$/.test(x.sujet || ''));
+  return m.length ? m[m.length - 1].sujet.replace(/\D/g, '').slice(0, 6) : null;
+}
+
 /** Ouvre l'app (adresse + paramètres éventuels, ex. « ?code=ABCD1234 »). */
 async function ouvrir(t, suite = '') {
   await t.page.goto(`${banc.origine}/${suite}`);
@@ -168,9 +195,8 @@ async function seConnecter(t, email, suite = '') {
     codes = await codesEmail(email);
     if (codes.length <= avant) await new Promise((r) => setTimeout(r, 100));
   }
-  const { oobCode } = codes[codes.length - 1];
   // Le lien de l'e-mail ramène sur l'app avec le code de connexion.
-  await t.page.goto(`${banc.origine}/?lien=1&mode=signIn&oobCode=${oobCode}&apiKey=cle-de-test&lang=fr`);
+  await t.page.goto(adresseDuLienMail(codes[codes.length - 1]));
   t.email = email;
 }
 
@@ -729,5 +755,5 @@ module.exports = {
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
   ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, familleInstallee, rejoindre, dernierMail, toast,
-  ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, telDe, pageAtelier,
+  ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, sansCode, codeRecu, telDe, pageAtelier,
 };
