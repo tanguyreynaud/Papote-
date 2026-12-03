@@ -92,6 +92,8 @@ const declencheurs = {
   onDocumentUpdated: envelopper('onDocumentUpdated'),
   onDocumentWritten: envelopper('onDocumentWritten'),
   onDocumentDeleted: envelopper('onDocumentDeleted'),
+  // Avec l'identifiant de celui qui a écrit (event.authId) : retrait-proche.js.
+  onDocumentDeletedWithAuthContext: envelopper('onDocumentDeletedWithAuthContext'),
 };
 
 module.exports = { BASE_FIRESTORE, REGION_FIRESTORE, BUCKET_STORAGE, db, restaurationEnCours, sansRestauration, declencheurs, oublierDrapeau, CACHE_MS };

@@ -516,6 +516,17 @@ function demandeAcceptee({ prenom, famille, lien }) {
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
+// Proche retiré de la famille par un responsable (retrait-proche.js, Tanguy 03/12) : neutre, sans dire qui, sans
+// reproche, et avec la façon de revenir. Pas de bouton : l'appli ne lui montre plus rien de cette famille.
+function retireDeLaFamille({ prenom, famille }) {
+  const qui = `${deOuD(famille || 'votre proche')}${echapper(famille || 'votre proche')}`;
+  return message(`Vous ne faites plus partie de la famille ${deOuD(famille || 'votre proche')}${famille || 'votre proche'}`, [
+    bonjour(prenom),
+    `Vous ne faites plus partie de la famille ${qui} sur Papote : votre téléphone ne reçoit plus ses appels ni ses nouvelles.`,
+    'Si c\'est une erreur, demandez à un proche de la famille de vous inviter de nouveau : cela prend une minute.',
+  ]);
+}
+
 // Installation terminée (finirInstallation) : le mode d'emploi en trois lignes, à garder.
 function installationFinie({ prenom, famille, lien }) {
   const qui = echapper(famille || 'votre proche');
@@ -1273,7 +1284,7 @@ module.exports = {
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
   // famille
-  invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
+  invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
