@@ -136,6 +136,8 @@ jobs:
           - '--double tablette'
           - '--appui tablette'
           - '--accessibilite tablette'
+          # Rien de brusque (fluide.js sur main, 03/12) : chaque bouton touché, animations permises, filmé 1,5 s.
+          - '--fluide tablette'
           - 'tablette'
     defaults:
       run:

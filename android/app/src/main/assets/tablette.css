@@ -2172,6 +2172,8 @@ html .redemarrer.rate .redemarrer-detail, html .redemarrer.rate .redemarrer-bout
 .voile-sortie { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .entre-doux { animation: doux-entre .25s ease-out; }
-  .call-out > .arrive-doux { animation: doux-entre .25s ease-out; }
+  /* « html » : passe devant « html .state-starting .call-face { animation: none } » (visage de la personne appelée,
+     qui arrivait d'un coup : vu par le balayage fluide.js, 03/12). */
+  html .call-out > .arrive-doux { animation: doux-entre .25s ease-out; }
   .voile-sortie { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 950; pointer-events: none; animation: voile-sortie .28s ease-out forwards; }
 }
