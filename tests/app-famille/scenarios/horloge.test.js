@@ -53,3 +53,34 @@ for (const minutes of [5, -5]) {
     await mamie.arreterRelais();
   });
 }
+
+// Copie gardée par un cache (CDN) : la réponse garde l'en-tête Date d'origine (40 min plus tôt) et dit son âge
+// (« Age: 2400 »). Sans tenir compte de l'âge, l'appli croirait le serveur 40 min en retard : un vieil appel resté
+// « en train de sonner » paraîtrait tout neuf et sonnerait (relecture Fable, 03/12).
+test('heure du serveur lue sur une copie du cache (Date vieille de 40 min, Age: 2400) : rien ne se décale, un vieil appel ne sonne pas, celui de Mamie sonne', async () => {
+  const julie = await banc.telephone('Julie');
+  await julie.context.route('**/manifest.webmanifest?heure=*', (r) => r.fulfill({ status: 200, body: '', headers: {
+    date: new Date(Date.now() - 2_400_000).toUTCString(), age: '2400', 'content-type': 'application/manifest+json',
+  } }));
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await julie.page.reload(); // la mesure se fait au lancement de l'appli
+  await g.attendreVue(julie, 'view-home', 30_000);
+
+  await banc.s.db.collection(`families/${fid}/calls`).add({
+    callerUid: tab.callsUid, callerName: 'Mamie Emma', calleeUid: null, calleeName: null, state: 'ringing', offer: null, answer: null,
+    createdAt: new Date(Date.now() - 180_000), endedAt: null,
+  });
+  await julie.page.waitForTimeout(6_500);
+  assert.ok(await julie.page.locator('#incoming').isHidden(), 'un appel vieux de 3 minutes ne sonne pas (l\'âge de la copie est compté)');
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible', timeout: 10_000 });
+  await julie.page.click('#incoming-answer');
+  await tablette.prendreReponse(mamie, cid);
+  await julie.page.locator('#call-timer', { hasText: /0:0\d/ }).waitFor();
+  await julie.page.click('#call-hangup');
+  await g.attendreBase(async () => (await tablette.ref(mamie, cid).get()).data().state === 'ended', 'appel terminé');
+  await mamie.arreterRelais();
+});

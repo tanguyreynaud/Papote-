@@ -128,7 +128,9 @@ async function mesurerHorloge() {
     const depart = Date.now();
     const rep = await fetch(`manifest.webmanifest?heure=${depart}`, { method: 'HEAD', cache: 'no-store' });
     const duree = Date.now() - depart;
-    const serveur = Date.parse(rep.headers.get('date') || '');
+    // Une copie gardée par un cache (CDN) garde la Date d'origine et dit son âge (« Age », en secondes) : on l'ajoute.
+    const age = Number(rep.headers.get('age')) || 0;
+    const serveur = Date.parse(rep.headers.get('date') || '') + Math.max(0, age) * 1000;
     // L'en-tête est à la seconde près (d'où + 500 ms) ; une réponse qui a traîné ne dit rien de précis.
     if (rep.ok && serveur && duree < 5000) {
       const ecart = serveur + 500 - (depart + duree / 2);
