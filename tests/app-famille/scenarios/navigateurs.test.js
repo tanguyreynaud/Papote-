@@ -85,16 +85,17 @@ test('Fiche contact sur Android : les étapes de Chrome, de Samsung Internet et 
     await t.page.locator('.dialog-back').waitFor({ state: 'detached' });
     return txt;
   };
+  // Les guillemets tiennent à leur mot par une espace insécable (ui.js) : \s accepte les deux espaces.
   const chrome = await etapes('Chrome');
   assert.match(chrome, /Ouvrez vos notifications/);
-  assert.match(chrome, /l'appli « Fichiers »/);
+  assert.match(chrome, /l'appli «\sFichiers\s»/);
   const samsung = await etapes('Samsung Internet');
   assert.match(samsung, /Ouvrez vos notifications/);
-  assert.match(samsung, /l'appli « Mes fichiers »/);
+  assert.match(samsung, /l'appli «\sMes fichiers\s»/);
   const firefox = await etapes('Firefox');
-  assert.match(firefox, /Touchez « Ouvrir », en bas de l'écran/);
+  assert.match(firefox, /Touchez «\sOuvrir\s», en bas de l'écran/);
   assert.match(firefox, /Menu ⋮ de Firefox/);
-  assert.match(firefox, /« Téléchargements », et touchez « Mamie Emma\.vcf »/);
+  assert.match(firefox, /«\sTéléchargements\s», et touchez «\sMamie Emma\.vcf\s»/);
   assert.doesNotMatch(firefox, /notifications/);
   for (const txt of [chrome, samsung, firefox]) assert.match(txt, /Choisissez Contacts/);
 });
