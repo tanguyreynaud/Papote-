@@ -108,6 +108,16 @@ const reglage = (noms, ios) => noms.map((n) => (n === 'micro' ? 'Micro' : ios ? 
 
 const icone = (noms) => (noms.length === 1 && noms[0] === 'micro' ? 'i-micro' : 'i-camera');
 
+// Le petit symbole que le navigateur montre devant l'adresse du site, par où l'on arrive aux autorisations. Tanguy,
+// 03/12 : « l'icône à gauche de l'adresse » ne disait ni où regarder ni à quoi elle ressemble. Chrome montre deux
+// curseurs ; les autres un cadenas ou un bouclier selon la version : on le dit, et le dessin de l'étape suit.
+function symboleAdresse(a, suite) {
+  const chrome = a.nav === 'Chrome';
+  const forme = chrome ? 'deux petits curseurs' : 'un cadenas ou un bouclier';
+  if (!a.android) return { icone: 'i-lock', titre: 'Cliquez sur le petit symbole devant l\'adresse du site', texte: 'En haut du navigateur : un cadenas ou deux petits curseurs.' };
+  return { icone: chrome ? 'i-settings' : 'i-lock', titre: 'Touchez le petit symbole devant l\'adresse du site', texte: `Dans ${a.nav} : ${forme}.${suite}` };
+}
+
 // Où rouvrir l'autorisation, selon le téléphone et le navigateur. noms : les appareils non autorisés.
 function etapes(noms, a = appareil()) {
   const quoi = reglage(noms, a.ios);
@@ -142,15 +152,15 @@ function etapes(noms, a = appareil()) {
     // Chrome, Edge et Samsung Internet : « Autorisations » et un interrupteur. Opera : « Paramètres du site ».
     // Firefox : la liste est sous le cadenas, on touche le mot « Bloqué ». La barre d'adresse peut être en bas
     // (Samsung Internet, Firefox) : on ne dit pas « en haut ».
-    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ', puis « Paramètres du site »' : ', puis « Autorisations »';
+    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ' Puis « Paramètres du site ».' : ' Puis « Autorisations ».';
     return [
-      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `Dans ${a.nav}${suite}.` },
+      symboleAdresse(a, suite),
       { icone: icone(noms), titre: quoi, texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
       fin,
     ];
   }
   return [
-    { icone: 'i-lock', titre: 'Cliquez sur l\'icône à gauche de l\'adresse', texte: 'En haut du navigateur.' },
+    symboleAdresse(a, ''),
     { icone: icone(noms), titre: quoi, texte: 'Choisissez « Autoriser ».' },
     fin,
   ];
@@ -184,15 +194,15 @@ export function messageNotifications(nom, a = appareil()) {
       fin,
     ];
   } else if (a.android) {
-    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ', puis « Paramètres du site »' : ', puis « Autorisations »';
+    const suite = a.nav === 'Firefox' ? '' : a.nav === 'Opera' ? ' Puis « Paramètres du site ».' : ' Puis « Autorisations ».';
     pas = [
-      { icone: 'i-lock', titre: 'Touchez l\'icône à gauche de l\'adresse', texte: `Dans ${a.nav}${suite}.` },
+      symboleAdresse(a, suite),
       { icone: cloche, titre: 'Notifications', texte: a.nav === 'Firefox' ? 'Touchez « Bloqué » pour autoriser.' : a.nav === 'Opera' ? 'Choisissez « Autoriser ».' : 'Activez l\'interrupteur.' },
       fin,
     ];
   } else {
     pas = [
-      { icone: 'i-lock', titre: 'Cliquez sur l\'icône à gauche de l\'adresse', texte: 'En haut du navigateur.' },
+      symboleAdresse(a, ''),
       { icone: cloche, titre: 'Notifications', texte: 'Choisissez « Autoriser ».' },
       fin,
     ];

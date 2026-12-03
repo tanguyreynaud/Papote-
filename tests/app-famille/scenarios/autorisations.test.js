@@ -375,11 +375,11 @@ test('Caméra, micro et notifications non autorisés : les étapes nomment le na
     chromeIphone: ['Chrome', /« Apps », puis « Chrome »\. \| Appareil photo et Micro : Activez les deux interrupteurs/],
     firefoxIphone: ['Firefox', /« Apps », puis « Firefox »\./],
     facebookIphone: ['autre', /« Apps », puis l'application où Papote est ouvert\./],
-    chromeAndroid: ['Chrome', /icône à gauche de l'adresse : Dans Chrome, puis « Autorisations »\. \| Caméra et Micro : Activez les deux interrupteurs/],
-    samsungAndroid: ['Samsung Internet', /Dans Samsung Internet, puis « Autorisations »\./],
-    firefoxAndroid: ['Firefox', /Dans Firefox\. \| Caméra et Micro : Touchez « Bloqué » pour autoriser/],
-    edgeAndroid: ['Edge', /Dans Edge, puis « Autorisations »\./],
-    operaAndroid: ['Opera', /Dans Opera, puis « Paramètres du site »\. \| Caméra et Micro : Choisissez « Autoriser »/],
+    chromeAndroid: ['Chrome', /petit symbole devant l'adresse du site : Dans Chrome : deux petits curseurs\. Puis « Autorisations »\. \| Caméra et Micro : Activez les deux interrupteurs/],
+    samsungAndroid: ['Samsung Internet', /Dans Samsung Internet : un cadenas ou un bouclier\. Puis « Autorisations »\./],
+    firefoxAndroid: ['Firefox', /Dans Firefox : un cadenas ou un bouclier\. \| Caméra et Micro : Touchez « Bloqué » pour autoriser/],
+    edgeAndroid: ['Edge', /Dans Edge : un cadenas ou un bouclier\. Puis « Autorisations »\./],
+    operaAndroid: ['Opera', /Dans Opera : un cadenas ou un bouclier\. Puis « Paramètres du site »\. \| Caméra et Micro : Choisissez « Autoriser »/],
     duckAndroid: ['autre', /Paramètres du téléphone : Touchez « Applications », puis l'application où Papote est ouvert\./],
   };
   for (const [cle, [nav, motif]] of Object.entries(attendu)) {
