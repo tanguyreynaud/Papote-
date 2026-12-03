@@ -1,7 +1,8 @@
-// Boîte noire de l'appli (nuit du 02/12, après l'essai sur l'iPhone du frère de Tanguy) : sur un vrai téléphone, une
-// erreur du programme ne se voit pas : le bouton « ne fait rien » et personne ne sait pourquoi. Chaque erreur non
-// rattrapée, et chaque sélecteur de photos qui ne s'ouvre pas, part au serveur (fonction incidentAppel, la même que
-// pour les appels ratés) avec la page affichée et le navigateur, pour le lire dans l'admin après un essai.
+// Boîte noire des touchers (nuit du 02/12, après l'essai sur l'iPhone du frère de Tanguy) : sur un vrai téléphone, un
+// bouton « ne fait rien » et personne ne sait pourquoi. Les erreurs du programme sont notées ailleurs (index.html et
+// appel.js, raison « erreur-appli »). Ici, ce qui ne laisse AUCUNE erreur : un sélecteur de photos qui ne s'ouvre
+// pas, un bouton couvert par quelque chose d'invisible, un bouton touché sans que rien ne change. Tout part au serveur
+// (fonction incidentAppel, la même que pour les appels ratés) avec la page affichée et le navigateur.
 // Jamais bloquant, jamais visible : rien ne change pour le proche. Quelques envois au plus par ouverture de l'appli.
 
 const MAX = 8; // par ouverture de l'appli (le serveur plafonne aussi par compte et par jour)
@@ -51,19 +52,6 @@ export function noter(raison, detail) {
     })().catch(() => {});
   } catch (e) { /* la boîte noire ne casse jamais rien */ }
 }
-
-const court = (adresse) => String(adresse || '').split('/').pop().split('?')[0];
-
-window.addEventListener('error', (e) => {
-  // Une image ou un script qui ne charge pas (e.target est un élément) : pas une erreur du programme.
-  if (e.target && e.target !== window) return;
-  noter('appli-erreur', `${e.message} @ ${court(e.filename)}:${e.lineno}`);
-}, true);
-window.addEventListener('unhandledrejection', (e) => {
-  const r = e.reason;
-  const pile = String(r?.stack || '').split('\n').find((l) => /\.js/.test(l)) || '';
-  noter('appli-promesse', `${r?.code ? `${r.code} ` : ''}${r?.message || r} ${court(pile.trim())}`);
-});
 
 /**
  * Le sélecteur de photos du téléphone vient d'être demandé (toucher sur « Appareil photo », « Galerie », « Ajouter ma

@@ -374,8 +374,9 @@ function NOTER_TOASTS() {
  * options : { largeur, hauteur, hauteurEcran } (iPhone 13 par défaut) ; fuseau : fuseau horaire (heure de Paris par
  * défaut), pour qu'il soit une autre heure sur cet appareil sans toucher à l'horloge (comptes, serveur).
  * android : un appareil Android (la tablette), ouvert dans Chromium même quand les téléphones sont des iPhone.
+ * serviceWorker : le service worker de l'appli est laissé actif (coupé sinon).
  */
-async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false } = {}) {
+async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false } = {}) {
   const webkit = WEBKIT && !android;
   if (WEBKIT && android && !navigateurAndroid) navigateurAndroid = await playwright.chromium.launch({ args: ARGS_CHROMIUM });
   let reglages;
@@ -400,7 +401,9 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
     ...reglages,
     locale: 'fr-FR',
     timezoneId: fuseau,
-    serviceWorkers: 'block',
+    // Service worker (web/sw.js) coupé partout, sauf pour l'essai qui le demande (premiere-visite.test.js) : lui seul
+    // joue la copie de l'appli gardée par le téléphone, comme chez un vrai proche.
+    serviceWorkers: serviceWorker ? 'allow' : 'block',
   });
   // Caméra et micro permis, comme Chromium avec --use-fake-ui-for-media-stream (le proche a dit « Autoriser »).
   if (webkit) await context.grantPermissions(['camera', 'microphone']);

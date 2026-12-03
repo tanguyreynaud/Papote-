@@ -1,6 +1,7 @@
-// La boîte noire de l'appli (web/js/boite-noire.js, nuit du 02/12) : ce qu'un proche ne peut pas raconter (« le
-// bouton ne fait rien ») est noté pour l'admin. Trois cas : un bouton couvert par quelque chose d'invisible, un bouton
-// touché sans que rien ne change, une erreur du programme. Et rien n'est noté quand tout va bien.
+// Boîte noire (02/12) : sur un vrai téléphone, une erreur de l'appli (un bouton qui ne fait rien) ne laissait aucune
+// trace : « Envoyer une photo » sans effet sur l'iPhone du frère de Tanguy, cause jamais trouvée. Chaque erreur non
+// rattrapée part maintenant au relevé des incidents (fonction incidentAppel, raison « erreur-appli »), au plus 5 par
+// ouverture de l'appli, et seulement une fois connecté.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -9,51 +10,56 @@ const g = require('../gestes');
 
 banc.brancher();
 
-const notes = () => banc.appels.filter((a) => a.nom === 'incidentAppel' && /^appli-/.test(a.data?.raison || '')).map((a) => `${a.data.raison} : ${a.data.detail}`);
-const attendreNote = async (motif) => {
-  for (let i = 0; i < 80; i++) {
-    const n = notes().find((x) => motif.test(x));
-    if (n) return n;
+const incidents = () => banc.appels.filter((a) => a.nom === 'incidentAppel' && a.data.raison === 'erreur-appli');
+async function attendre(f, quoi, delai = 10_000) {
+  const fin = Date.now() + delai;
+  while (!(await f())) {
+    if (Date.now() > fin) assert.fail(quoi);
     await new Promise((r) => setTimeout(r, 100));
   }
-  assert.fail(`aucune note ${motif} (notes : ${JSON.stringify(notes())})`);
-};
+}
 
-test('Boîte noire : un bouton couvert par une couche invisible, un bouton sans effet et une erreur du programme sont notés', async () => {
+test('une erreur de l\'appli sur le téléphone part au relevé des incidents : erreur dans un bouton, promesse rejetée, 5 au plus', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const p = julie.page;
-  // 1. Parcours normal : ouvrir Photos, la feuille d'envoi, la refermer. Rien n'est noté.
-  await g.ouvrirTuile(julie, 'photos');
-  await p.click('.fab[data-add="photo"]');
-  await p.locator('#sheet-post').waitFor({ state: 'visible' });
-  await p.goBack();
-  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
-  await p.waitForTimeout(2500);
-  assert.deepStrictEqual(notes(), [], 'rien de noté quand tout va bien');
-  // 2. Une couche invisible reste posée sur toute la page : le bouton « + » ne reçoit plus le toucher.
-  await p.evaluate(() => {
-    const c = Object.assign(document.createElement('div'), { id: 'couche-fantome' });
-    c.style.cssText = 'position:fixed;inset:0;z-index:9999';
-    document.body.append(c);
+  assert.strictEqual(incidents().length, 0, 'rien à signaler tant que tout va bien');
+
+  // Un bouton dont le code plante (ce qui, sur un vrai téléphone, donne « je touche, rien ne se passe »).
+  await julie.page.evaluate(() => {
+    document.getElementById('photo-nudge').addEventListener('click', () => { throw new TypeError('essai de la boîte noire'); }, { once: true });
   });
-  const fab = await p.locator('.fab[data-add="photo"]').boundingBox();
-  await p.mouse.click(fab.x + fab.width / 2, fab.y + fab.height / 2);
-  const couvert = await attendreNote(/^appli-toucher-couvert/);
-  assert.match(couvert, /view-photos/, 'la page est notée');
-  assert.match(couvert, /fab.*est couvert par div#couche-fantome/, 'le bouton et ce qui le couvre sont nommés');
-  await p.evaluate(() => document.getElementById('couche-fantome').remove());
-  // 3. Un bouton dont le toucher ne change rien à l'écran.
-  await p.evaluate(() => {
-    const b = Object.assign(document.createElement('button'), { id: 'bouton-muet', type: 'button', textContent: 'Muet' });
-    b.style.cssText = 'position:fixed;top:80px;left:20px;z-index:9999';
-    document.body.append(b);
+  await julie.page.click('#photo-nudge');
+  await attendre(() => incidents().length === 1, 'l\'erreur du bouton n\'est pas partie au relevé');
+  const [un] = incidents();
+  assert.match(un.data.detail, /essai de la boîte noire/);
+  assert.strictEqual(un.data.cote, 'famille');
+  assert.match(un.data.navigateur, /Mozilla/, 'le navigateur est noté (iPhone, Chrome…)');
+  assert.ok(un.uid, 'rattachée au compte');
+
+  // Une promesse rejetée que personne ne rattrape.
+  await julie.page.evaluate(() => { Promise.reject(Object.assign(new Error('refus en essai'), { code: 'essai/refus' })); });
+  await attendre(() => incidents().length === 2, 'la promesse rejetée n\'est pas partie au relevé');
+  assert.match(incidents()[1].data.detail, /promesse : essai\/refus refus en essai/);
+
+  // La même erreur en boucle, puis dix autres : jamais plus de 5 par ouverture de l'appli.
+  await julie.page.evaluate(() => {
+    for (let i = 0; i < 10; i++) setTimeout(() => { throw new Error(`erreur en série ${i}`); });
+    for (let i = 0; i < 10; i++) setTimeout(() => { throw new Error('toujours la même'); });
   });
-  await p.click('#bouton-muet');
-  assert.match(await attendreNote(/^appli-toucher-sans-effet/), /button#bouton-muet « Muet »/);
-  // 4. Une erreur du programme, invisible sur un téléphone.
-  await p.evaluate(() => setTimeout(() => { throw new Error('panne inventée pour l\'essai'); }, 0));
-  assert.match(await attendreNote(/^appli-erreur/), /panne inventée/);
-  banc.tolererBoiteNoire(/couche-fantome|bouton-muet|panne inventée/);
-  banc.tolerer(julie, /panne inventée/);
+  await julie.page.waitForTimeout(4000);
+  await banc.s.calme();
+  assert.strictEqual(incidents().length, 5, 'plafond de 5 par ouverture');
+  await g.attendreBase(async () => (await g.liste('incidentsAppels')).filter((i) => i.raison === 'erreur-appli').length === 5, 'les 5 incidents gardés dans la base pour être relus');
+  banc.tolerer(julie, /essai de la boîte noire|refus en essai|erreur en série|toujours la même/);
+});
+
+test('erreur avant la connexion : gardée sur le téléphone, rien ne part sans compte', async () => {
+  const paul = await banc.telephone('Paul');
+  await g.ouvrir(paul);
+  await g.attendreVue(paul, 'view-login');
+  await paul.page.evaluate(() => { setTimeout(() => { throw new Error('avant la connexion'); }); });
+  await paul.page.waitForTimeout(2500);
+  assert.strictEqual(incidents().length, 0, 'pas de compte : rien ne part (le serveur refuserait)');
+  assert.deepStrictEqual(await paul.page.evaluate(() => window.__papoteErreurs.length), 1, 'gardée sur le téléphone');
+  banc.tolerer(paul, /avant la connexion/);
 });

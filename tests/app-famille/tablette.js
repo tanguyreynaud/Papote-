@@ -81,7 +81,28 @@ const PREPARER = async () => {
   const pc = new RTCPeerConnection({ iceServers: [] });
   window.pc = pc;
   pc.onicecandidate = (e) => { if (e.candidate) window.candidats.push(e.candidate.toJSON()); };
-  pc.ontrack = (e) => { window.pistes.push(e.track.kind); };
+  // Ce qui arrive est joué, comme sur la vraie tablette : le son dans <audio id="son">, l'image dans une vidéo de la
+  // page (c'est elle que mediaVivant regarde, point par point).
+  window.recu = new MediaStream();
+  pc.ontrack = (e) => {
+    window.pistes.push(e.track.kind);
+    window.recu.addTrack(e.track);
+    if (e.track.kind === 'audio') {
+      const son = document.getElementById('son');
+      son.srcObject = new MediaStream([e.track]);
+      son.play().catch(() => {});
+    } else {
+      let v = document.getElementById('image');
+      if (!v) {
+        v = document.createElement('video');
+        v.id = 'image'; v.muted = true; v.autoplay = true; v.playsInline = true;
+        v.style.cssText = 'width:320px;height:180px';
+        document.body.appendChild(v);
+      }
+      v.srcObject = new MediaStream([e.track]);
+      v.play().catch(() => {});
+    }
+  };
 };
 
 /** La tablette décroche un appel vidéo d'un proche (appel.js startCall). */
@@ -177,4 +198,60 @@ async function imagesRecues(tablette, min = 10, delai = 15_000) {
   return r;
 }
 
-module.exports = { ouvrir, decrocher, appeler, prendreReponse, raccrocher, pistes, imagesRecues, ref };
+// Ce que la tablette reçoit à cet instant : images décodées, points clairs de l'image affichée, paquets et énergie du son.
+const releve = (tablette) => tablette.page.evaluate(async () => {
+  const out = { images: 0, codec: '?', clairs: 0, largeur: 0, paquetsSon: 0, energieSon: 0 };
+  (await window.pc.getStats()).forEach((s, _, stats) => {
+    if (s.type !== 'inbound-rtp') return;
+    if (s.kind === 'video') {
+      out.images = s.framesDecoded || 0;
+      const c = s.codecId && stats && stats.get && stats.get(s.codecId);
+      if (c) out.codec = c.mimeType;
+    } else {
+      out.paquetsSon = s.packetsReceived || 0;
+      out.energieSon = s.totalAudioEnergy || 0;
+    }
+  });
+  const v = document.getElementById('image');
+  if (v && v.videoWidth) {
+    out.largeur = v.videoWidth;
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 90;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0, 160, 90);
+    const d = g.getImageData(0, 0, 160, 90).data;
+    for (let i = 0; i < d.length; i += 4) if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 > 40) out.clairs++;
+  }
+  return out;
+});
+
+/**
+ * Ce que Mamie voit et entend vraiment, pas seulement « une piste existe » (essai iPhone du 02/12 : la piste vidéo
+ * était là, aucune image n'arrivait). Vérifie, sur `duree` ms :
+ *  - image : de nouvelles images décodées pendant la mesure (pas une image figée) et une image pas noire
+ *    (au moins 0,5 % de points clairs dans ce que la tablette affiche ; une image noire en a 0) ;
+ *  - son : des paquets de son en plus pendant la mesure, et un son qui n'est pas du silence (énergie en plus).
+ * Renvoie le dernier relevé (codec compris) ; lève une erreur qui dit ce qui manque.
+ */
+async function mediaVivant(tablette, { image = true, son = true, duree = 2_000, delai = 20_000 } = {}) {
+  const fin = Date.now() + delai;
+  let avant = await releve(tablette);
+  let apres = avant;
+  let manque = [];
+  while (Date.now() < fin) {
+    await new Promise((ok) => setTimeout(ok, duree));
+    apres = await releve(tablette);
+    manque = [];
+    if (image && apres.images - avant.images < 5) manque.push(`image figée ou absente (${avant.images} puis ${apres.images} images décodées)`);
+    if (image && apres.clairs < 160 * 90 * 0.005) manque.push(`image noire (${apres.clairs} points clairs sur ${160 * 90})`);
+    if (son && apres.paquetsSon - avant.paquetsSon < 20) manque.push(`son absent (${avant.paquetsSon} puis ${apres.paquetsSon} paquets)`);
+    // Un micro coupé envoie quand même des paquets (silence : ~2e-9 d'énergie en plus en 2 s, mesuré) ; un vrai son,
+    // même faible, en ajoute des milliers de fois plus.
+    if (son && !(apres.energieSon - avant.energieSon > 1e-5)) manque.push(`son muet (énergie ${avant.energieSon} puis ${apres.energieSon})`);
+    if (!manque.length) return apres;
+    avant = apres;
+  }
+  throw new Error(`Tablette : ${manque.join(' ; ')} — ${JSON.stringify(apres)}`);
+}
+
+module.exports = { ouvrir, decrocher, appeler, prendreReponse, raccrocher, pistes, imagesRecues, mediaVivant, releve, ref };

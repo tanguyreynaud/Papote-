@@ -106,3 +106,69 @@ test('lien rouvert alors qu\'on est déjà connecté (iPhone qui recharge l\'ong
   assert.ok(await marc.page.locator('#login-error').isHidden(), 'pas de « lien ne fonctionne plus »');
   assert.strictEqual(new URL(marc.page.url()).search, '', 'le lien est retiré de l\'adresse');
 });
+
+// ---------- États jamais joués avant le 02/12 (essai sur un vrai iPhone) ----------
+// Jusqu'ici, le lien était toujours rouvert dans le navigateur qui l'avait demandé. Sur un vrai téléphone, l'e-mail
+// s'ouvre souvent ailleurs : Mail ouvre Safari alors que le lien a été demandé dans Chrome, ou sur l'ordinateur.
+
+async function lienDemande(t, email) {
+  await g.ouvrir(t);
+  await g.attendreVue(t, 'view-login');
+  await t.page.fill('#login-email', email);
+  await t.page.click('#btn-email');
+  await t.page.locator('#email-sent').waitFor({ state: 'visible' });
+  let codes = [];
+  await attendre(async () => (codes = await g.codesEmail(email)).length >= 1);
+  return `${banc.origine}/?lien=1&mode=signIn&oobCode=${codes[codes.length - 1].oobCode}&apiKey=cle-de-test&lang=fr`;
+}
+
+test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouvre Safari, demandé dans Chrome) : « Confirmez votre adresse », mauvaise adresse refusée avec un mot, la bonne connecte', async () => {
+  const chrome = await banc.telephone('Nina (Chrome)');
+  const lien = await lienDemande(chrome, 'nina@exemple.fr');
+  // Un autre navigateur du même téléphone : rien de retenu ici.
+  const safari = await banc.telephone('Nina (Safari)');
+  await safari.page.goto(lien);
+  await g.attendreVue(safari, 'view-link-email');
+  assert.match(await safari.page.locator('#form-link-email').innerText(), /Confirmez votre adresse/);
+  // Une autre adresse que celle du lien : refusé, avec un mot, et on peut corriger.
+  await safari.page.fill('#link-email', 'nina.autre@exemple.fr');
+  await safari.page.click('#form-link-email button[type=submit]');
+  await safari.page.locator('#link-error').waitFor({ state: 'visible' });
+  assert.match(await safari.page.locator('#link-error').innerText(), /Ce lien ne fonctionne plus\. Demandez-en un nouveau\./);
+  banc.tolerer(safari, /FirebaseError|auth\/invalid-email|status of 400|INVALID_EMAIL/i);
+  // La bonne adresse : connecté dans ce navigateur-ci.
+  await safari.page.fill('#link-email', 'nina@exemple.fr');
+  await safari.page.click('#form-link-email button[type=submit]');
+  await g.attendreVue(safari, 'view-moi');
+  assert.strictEqual(new URL(safari.page.url()).search, '', 'le lien est retiré de l\'adresse');
+  // Le navigateur d'origine, lui, n'est pas connecté : il attend toujours sur « Lien envoyé ».
+  assert.strictEqual(await g.vue(chrome), 'view-login');
+});
+
+// iPhone, appli ajoutée à l'écran d'accueil : elle ne s'ouvre pas par un lien (il part dans Safari). Le proche colle
+// donc le lien de l'e-mail dans l'appli.
+const iphoneInstalle = (t) => t.context.addInitScript(() => {
+  Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', configurable: true });
+  Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+});
+
+test('appli installée sur iPhone : le lien se colle ; un mauvais collage est refusé avec un mot ; appli fermée puis rouverte : on peut encore coller', async () => {
+  const lea = await banc.telephone('Léa (appli iPhone)');
+  await iphoneInstalle(lea);
+  const lien = await lienDemande(lea, 'lea.iphone@exemple.fr');
+  assert.doesNotMatch(await lea.page.locator('#email-sent').innerText(), /touchez le lien/, 'on ne dit pas de toucher le lien : il s\'ouvrirait dans Safari');
+  assert.ok(await lea.page.locator('#form-paste-link').isVisible(), 'la zone pour coller le lien est là');
+  // Autre chose que le lien (l'adresse du site, copiée par erreur).
+  await lea.page.fill('#paste-link', 'https://mapapote.fr/');
+  await lea.page.click('#form-paste-link button[type=submit]');
+  await lea.page.locator('#login-error').waitFor({ state: 'visible' });
+  assert.match(await lea.page.locator('#login-error').innerText(), /Ce n'est pas le lien de connexion/);
+  // L'iPhone a fermé l'appli pendant qu'on lisait l'e-mail : rouverte, elle propose encore de coller, adresse remise.
+  await lea.page.goto(`${banc.origine}/`);
+  await g.attendreVue(lea, 'view-login');
+  assert.ok(await lea.page.locator('#form-paste-link').isVisible(), 'appli rouverte : on peut encore coller le lien');
+  assert.strictEqual(await lea.page.inputValue('#login-email'), 'lea.iphone@exemple.fr');
+  await lea.page.fill('#paste-link', lien);
+  await lea.page.click('#form-paste-link button[type=submit]');
+  await g.attendreVue(lea, 'view-moi');
+});
