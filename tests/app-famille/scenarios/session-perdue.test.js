@@ -1,7 +1,7 @@
 // Session perdue et téléphone neuf (nuit du 02/12, « états jamais joués »). Sur iPhone, Safari efface tout ce que
 // l'appli garde sur le téléphone après 7 jours sans visite, et l'appli de l'écran d'accueil ne partage rien avec
 // Safari : le proche se reconnecte donc souvent sur un téléphone « vide ». Il doit retrouver sa famille tout de suite,
-// sans refaire « Vos informations » quand sa fiche est complète (prénom, photo, numéro, anniversaire).
+// sans refaire « Vos informations », même s'il avait choisi « Je n'ai pas de numéro » ou retiré sa photo (Tanguy, 03/12).
 // Et l'appli installée sur l'écran d'accueil d'un iPhone : le lien de l'e-mail ne s'y ouvre pas, on l'y colle.
 
 const test = require('node:test');
@@ -45,7 +45,8 @@ test('Session perdue (Safari, 7 jours) ou téléphone neuf : la famille revient 
   const paul = await banc.telephone('Paul');
   await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
   const avant = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'paul@exemple.fr');
-  const annivs = (await g.liste(`families/${fid}/birthdays`)).length;
+  // L'anniversaire de Paul est rangé juste après son arrivée : on l'attend avant de compter.
+  const annivs = (await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/birthdays`); return l.length >= 2 && l; }, 'anniversaires de Julie et de Paul')).length;
 
   const paul2 = await reconnecter('Paul, téléphone vidé', 'paul@exemple.fr');
   await arriveSurAccueil(paul2, 'un proche déjà dans la famille ne refait pas « Vos informations »');
@@ -60,6 +61,83 @@ test('Session perdue (Safari, 7 jours) ou téléphone neuf : la famille revient 
   await g.fermerAccueil(paul2);
   await paul2.page.click('#photo-nudge');
   await paul2.page.locator('#sheet-post').waitFor({ state: 'visible' });
+});
+
+// Tanguy, 03/12 : « si on revient on affiche ce qu'il y a sur Firebase ? » Oui : rien de ce que la famille partage
+// n'est gardé seulement sur le téléphone. Téléphone vidé (Safari 7 jours, données du site effacées dans Chrome ou
+// Firefox, téléphone neuf) : photos, proches et notifications reviennent du serveur.
+test('Téléphone vidé : les photos, les proches et la cloche reviennent du serveur', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const paul = await banc.telephone('Paul');
+  await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
+  await g.ouvrirTuile(julie, 'photos');
+  await julie.page.click('.fab[data-add="photo"]');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await julie.page.setInputFiles('#in-photo-gallery', [await g.photo({ texte: 'Noël', nom: 'noel.jpg' })]);
+  await g.visible(julie, '#btn-send').waitFor();
+  await julie.page.fill('#post-text', 'Le sapin est prêt');
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).some((x) => x.text === 'Le sapin est prêt'));
+
+  const paul2 = await reconnecter('Paul, téléphone vidé', 'paul@exemple.fr');
+  await arriveSurAccueil(paul2, 'accueil direct');
+  await g.fermerAccueil(paul2);
+  await g.ouvrirTuile(paul2, 'photos');
+  await paul2.page.waitForFunction(() => document.querySelectorAll('#view-photos img').length > 0
+    && /Le sapin est prêt/.test(document.getElementById('view-photos').innerText), null, { timeout: 30_000 });
+  await g.retourAccueil(paul2);
+  await g.ouvrirFamille(paul2);
+  await paul2.page.waitForFunction(() => /Julie/.test(document.getElementById('rg-famille').innerText)
+    && /Paul/.test(document.getElementById('rg-famille').innerText), null, { timeout: 30_000 });
+});
+
+test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { code } = await g.lire(`families/${fid}`);
+  const marc = await banc.telephone('Marc');
+  await g.seConnecter(marc, 'marc@exemple.fr', `?code=${code}`);
+  await g.attendreVue(marc, 'view-moi');
+  await marc.page.fill('#moi-prenom', 'Marc');
+  await marc.page.click('#form-moi .genre-btn[data-genre="homme"]');
+  await marc.page.setInputFiles('#moi-in', await g.photo({ largeur: 600, hauteur: 600, texte: 'Marc' }));
+  await marc.page.locator('#moi-photo').waitFor({ state: 'visible' });
+  await marc.page.check('#moi-sans-tel', { force: true });
+  await marc.page.selectOption('#moi-jour', '3');
+  await marc.page.selectOption('#moi-mois', '4');
+  await marc.page.selectOption('#moi-annee', '1990');
+  await marc.page.click('#form-moi button[type=submit]');
+  await g.attendreVue(marc, 'view-join');
+  await marc.page.click('#form-join button[type=submit]');
+  await g.attendreVue(marc, 'view-pending');
+  await julie.page.locator('#pending-banner .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
+  await g.repondre(julie, 'Accepter');
+  await g.attendreVue(marc, 'view-home', 30_000);
+
+  const marc2 = await reconnecter('Marc, téléphone vidé', 'marc@exemple.fr');
+  await arriveSurAccueil(marc2, 'sans numéro : « Vos informations » ne revient pas');
+  await marc2.page.waitForTimeout(1000);
+  const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'marc@exemple.fr');
+  assert.ok(!fiche.telephone, 'toujours sans numéro');
+});
+
+test('Session perdue : photo de profil retirée, pas redemandée', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const lea = await banc.telephone('Léa');
+  await g.rejoindre(julie, fid, lea, { email: 'lea@exemple.fr', prenom: 'Léa', genre: 'femme' });
+  // Léa retire sa photo dans « Mon profil ».
+  await g.ouvrirProfil(lea);
+  if (!(await lea.page.locator('#face-remove').isVisible())) await lea.page.click('#my-name-card .setting-modify');
+  await lea.page.click('#face-remove');
+  await lea.page.waitForTimeout(600);
+  await g.repondre(lea, 'Retirer');
+  await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).find((m) => m.email === 'lea@exemple.fr').face, 'photo retirée');
+
+  const lea2 = await reconnecter('Léa, téléphone vidé', 'lea@exemple.fr');
+  await arriveSurAccueil(lea2, 'photo retirée : « Vos informations » ne revient pas');
 });
 
 test('iPhone, appli installée sur l\'écran d\'accueil : le lien de l\'e-mail se colle dans l\'appli', async (t) => {
@@ -148,4 +226,44 @@ test('iPhone : lien demandé dans l\'appli installée mais ouvert dans Safari ja
   await appli.page.click('#form-paste-link button[type=submit]');
   await appli.page.waitForFunction(() => document.getElementById('view-login').hidden, null, { timeout: 30_000 });
   assert.notStrictEqual(await g.vue(appli), 'view-link-email');
+});
+
+// Vrai iPhone, 03/12 : sur un nouveau téléphone, le petit guide de bienvenue s'ouvrait par-dessus ce qu'un lien de
+// mail ou une notification venait d'ouvrir (« Merci ! », mandat SEPA, « Une photo pour Mamie ? ») : deux fenêtres
+// l'une sur l'autre. Le lien passe d'abord ; le guide attend l'ouverture suivante.
+test('Nouveau téléphone, appli ouverte par un lien : le petit guide ne s\'ouvre pas par-dessus, il vient à l\'ouverture suivante', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const guidePasVu = () => julie.page.evaluate(() => localStorage.removeItem('papote.guideVu'));
+  // L'essai quitte la feuille d'envoi en ouvrant une autre adresse : le témoin « photo » le note, c'est voulu ici.
+  banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);
+  // Notification « Une photo pour Mamie ? » : l'envoi d'une photo, seul.
+  await guidePasVu();
+  await g.ouvrir(julie, `?famille=${fid}&envoyer=photo`);
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus l\'envoi d\'une photo');
+  // Retour du mandat SEPA : le message « C'est noté », seul.
+  await guidePasVu();
+  await g.ouvrir(julie, '?sepa=ok');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de guide par-dessus « C\'est noté »');
+  // Ouverture suivante, sans lien : le guide vient, et se ferme comme d'habitude.
+  await g.ouvrir(julie);
+  await julie.page.locator('.guide-back').waitFor({ state: 'visible' });
+  await julie.page.click('.guide-back .guide-skip');
+  await julie.page.locator('.guide-back').waitFor({ state: 'detached' });
+});
+
+// Vrai iPhone, 03/12 : « Une photo pour Mamie ? » touchée alors que la famille n'a pas d'abonnement. L'envoi ne
+// s'ouvre pas, mais l'appli le dit : la page « Papote n'est pas encore activée », jamais un accueil muet.
+test('Notification « Une photo pour Mamie ? », famille sans abonnement : la page « pas encore activée », pas un accueil muet', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await banc.s.db.doc(`families/${fid}`).update({ abonnement: { statut: 'aucun' } });
+  await g.ouvrir(julie, `?envoyer=photo`);
+  await g.attendreVue(julie, 'view-sans-abo');
+  assert.match(await julie.page.locator('#view-sans-abo').innerText(), /Papote n'est pas encore activée/);
+  assert.ok(await julie.page.locator('#sheet-post').isHidden());
 });

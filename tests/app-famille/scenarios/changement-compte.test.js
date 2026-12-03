@@ -261,10 +261,10 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   assert.match(await julie.page.locator('#account-email').innerText(), /marc\.google@exemple\.fr/);
 });
 
-test('Déjà dans la famille avec une photo : la photo changée dans « Vos informations » remplace l\'ancienne', async () => {
+test('Déjà dans la famille, fiche d\'avant sans numéro : l\'accueil s\'ouvre, « Vos informations » n\'est pas redemandé (03/12)', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  // Marc est déjà dans la famille, avec une ancienne photo et sans numéro (fiche d'avant).
+  // Marc est déjà dans la famille, avec une photo et sans numéro (fiche d'avant).
   const marc = await banc.admin.auth().createUser({ email: 'marc@exemple.fr', emailVerified: true });
   const anciennePhoto = await julie.page.evaluate(() => localStorage.getItem('papote.visage'));
   await banc.s.db.doc(`families/${fid}/members/${marc.uid}`).set({
@@ -273,25 +273,13 @@ test('Déjà dans la famille avec une photo : la photo changée dans « Vos info
   });
   await julieSeDeconnecte(julie);
   const lien = await lienDeConnexion(julie, 'marc@exemple.fr');
-  await ouvrirLeLienEtSuivre(julie, julie.page, lien, 'view-moi');
-  // Repris de sa fiche : prénom, genre, photo ; à compléter : numéro et anniversaire.
-  assert.strictEqual(await julie.page.inputValue('#moi-prenom'), 'Marco');
-  assert.strictEqual(await julie.page.inputValue('#moi-tel'), '');
-  await g.remplirMoi(julie, { prenom: 'Marc', genre: 'homme', tel: g.telDe('Julie') });
-  await g.attendreVue(julie, 'view-moi', 30_000);
-  await julie.page.locator('#moi-error', { hasText: 'Ce numéro est déjà celui de Julie' }).waitFor();
-  await julie.page.setInputFiles('#moi-in', await g.photo({ largeur: 700, hauteur: 700, texte: 'Marc 3' }));
-  await julie.page.waitForFunction(() => document.querySelector('#moi-error').hidden);
-  const nouvellePhoto = await visageAffiche(julie.page);
-  assert.notStrictEqual(nouvellePhoto, anciennePhoto);
-  await julie.page.fill('#moi-tel', g.telDe('Marc'));
-  await julie.page.click('#form-moi button[type=submit]');
-  await g.attendreVue(julie, 'view-home', 30_000);
+  await ouvrirLeLienEtSuivre(julie, julie.page, lien, 'view-home');
   await g.fermerAccueil(julie);
-  await g.attendreBase(async () => {
-    const m = await g.lire(`families/${fid}/members/${marc.uid}`);
-    return m.face === nouvellePhoto && m.telephone === espaces(g.telDe('Marc')) && m.name === 'Marc';
-  }, 'nouvelle photo, numéro et prénom sur la fiche de Marc');
+  // Sa fiche n'a pas bougé : prénom, photo, toujours sans numéro.
+  const m = await g.lire(`families/${fid}/members/${marc.uid}`);
+  assert.strictEqual(m.name, 'Marco');
+  assert.strictEqual(m.face, anciennePhoto);
+  assert.ok(!m.telephone, 'pas de numéro inventé');
 });
 
 test('Retour du premier compte après un autre : accueil direct, ses informations à lui, rien redemandé', async () => {
