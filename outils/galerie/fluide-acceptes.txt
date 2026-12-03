@@ -16,3 +16,5 @@ famille | recharge | Pas de connexion internet à l’ouverture | #hors-ligne-re
 # La feuille « Wifi de la tablette » s'ouvre en cherchant les réseaux : sa croix « Fermer » reste là pour sortir.
 # À trancher par Tanguy (sa règle : aucun bouton pendant un chargement ; cacher la croix enfermerait la personne).
 famille | bouton-chargement | * | button#wifi-close.icon-btn « Fermer » visible pendant le chargement div.sheet-body.defil-zone > p#wifi-scan-info | croix pour sortir pendant la recherche des wifi, à trancher par Tanguy
+# Tolérée le 03/12 sur décision de Tanguy (« on corrigera juste après, publions ») : correctif prêt, branche claude/fondu-erreurs.
+famille | sec | Vos informations (premier lancement, numéro vide) | moi-error | à corriger juste après : fondu du message d’erreur (claude/fondu-erreurs)
