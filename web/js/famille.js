@@ -7021,14 +7021,16 @@ function connaitMoi(memberships) {
   if (!savedVisage() && visage) rememberVisage(visage);
   const tel = memberships.map((m) => m.member?.telephone).find((t) => telPropre(t));
   if (!savedTel() && tel) rememberTel(telPropre(tel));
-  // Déjà dans une famille (fiche acceptée, avec prénom et « Vous êtes ») : « Vos informations » a déjà été rempli une
-  // fois. Sur un téléphone vidé (Safari d'iPhone efface tout après 7 jours sans visite, appli de l'écran d'accueil,
+  // Déjà dans une famille (fiche acceptée, avec prénom et « Vous êtes ») et son anniversaire est dans l'agenda
+  // (retrouverAnniv vient de le relire) : « Vos informations » a déjà été rempli une fois, l'anniversaire en vient.
+  // Sur un téléphone vidé (Safari d'iPhone efface tout après 7 jours sans visite, appli de l'écran d'accueil,
   // téléphone neuf), ce qui manque à la fiche est un choix déjà fait : « Je n'ai pas de numéro », photo retirée dans
-  // « Mon profil », anniversaire retiré de l'agenda. On ne le redemande pas (avant : formulaire à refaire, photo
-  // obligatoire, à chaque reconnexion ; nuit du 02/12). Les cartes de l'accueil le rappellent toujours.
+  // « Mon profil ». On ne le redemande pas (avant : formulaire à refaire, photo obligatoire, à chaque reconnexion ;
+  // nuit du 02/12). Les cartes de l'accueil le rappellent toujours. Une fiche d'avant (sans anniversaire) passe
+  // toujours par « Vos informations » pour être complétée.
   const dejaMembre = memberships.some((m) => m.status !== 'pending' && m.member && m.member.role !== 'tablette'
     && m.member.name && ['femme', 'homme'].includes(m.member.genre));
-  if (dejaMembre && savedPrenom() && savedGenre()) {
+  if (dejaMembre && savedPrenom() && savedGenre() && savedAnniv()?.year) {
     if (!savedTel()) rememberTel(SANS_TEL);
     if (!savedVisage()) rememberVisage(SANS_VISAGE);
     return true;
