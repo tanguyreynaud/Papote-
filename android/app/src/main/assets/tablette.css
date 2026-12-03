@@ -2175,3 +2175,26 @@ html .redemarrer.rate .redemarrer-detail, html .redemarrer.rate .redemarrer-bout
   .call-out > .arrive-doux { animation: doux-entre .25s ease-out; }
   .voile-sortie { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 950; pointer-events: none; animation: voile-sortie .28s ease-out forwards; }
 }
+
+/* Accueil trop rempli (Tanguy, 03/12 : la date passe sur 2 lignes ; avec un anniversaire et un appel essayé, SOS,
+   Appeler et Radio sortaient de l'écran). tenirAccueil (tablette.js) mesure la colonne et resserre par paliers :
+   d'abord l'heure et les marges, puis la météo et les cartes. Rien n'est caché. */
+html .home-left.serre-1 .clock { font-size: 19vmin; }
+html .home-left.serre-1 .date { margin-top: .5vmin; }
+html .home-left.serre-1 .weather, html .home-left.serre-1 .essai-appel, html .home-left.serre-1 .bday-banner { margin-top: 1.6vmin; }
+html .home-left.serre-1 .sos-btn { margin-bottom: 1vmin; }
+html .home-left.serre-1 .home-actions { margin-top: 2vmin; }
+html .home-left.serre-2 .clock { font-size: 15vmin; }
+html .home-left.serre-2 .date { font-size: 5.6vmin; }
+html .home-left.serre-2 .weather-icon { width: 10vmin; height: 10vmin; }
+html .home-left.serre-2 .weather-temp { font-size: 8vmin; }
+html .home-left.serre-2 .essai-appel { padding: 1.4vmin 3vmin; }
+html .home-left.serre-2 .essai-appel-texte { font-size: 3.9vmin; }
+html .home-left.serre-2 .bday-banner { padding: 1.2vmin 2.5vmin; font-size: 4vmin; }
+html .home-left.serre-2 .sos-btn { min-height: 9vmin; }
+html .home-left.serre-2 .home-actions .big-btn, html .home-left.serre-2 .home-actions .radio-btn { min-height: 10.5vmin; height: 10.5vmin; }
+
+/* Un prénom composé reste d'un bloc (« Marie-Christine », jamais « Marie- / Christine »). */
+html .nom-entier { white-space: nowrap; }
+/* Une étiquette en haut à droite et pas encore de photo : le texte d'accueil passe sous l'étiquette, sans chevauchement. */
+html body.etiquette-haut .frame-empty { padding-top: 22vmin; padding-bottom: 3vmin; }

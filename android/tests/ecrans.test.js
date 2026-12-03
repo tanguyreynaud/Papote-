@@ -1060,3 +1060,48 @@ test('passage à l\'heure d\'hiver (31 octobre 2027) : 2 h 59 puis 2 h, l\'horlo
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// Tanguy, 03/12 : « La date peut se mettre sur 2 lignes, la tablette a-t-elle toujours la place ? »
+// Le pire cas mesuré : « Mercredi 1er septembre » sur 2 lignes, un appel manqué, 2 anniversaires aux prénoms
+// composés, débranchée et sans internet, pas encore de photo. Tout reste dans l'écran, rien ne se chevauche,
+// et « Marie-Christine » ne se coupe jamais au tiret.
+test('date sur 2 lignes + appel manqué + 2 anniversaires + étiquettes : tout tient dans l\'écran', async () => {
+  const jour = '2027-09-01T10:00:00';
+  const t = new Date(jour + '+01:00');
+  const b = await ouvrir(jour, { telephone: true, secteur: false, reseau: { wifi: '', internet: false, mobile: false, sim: false, via: 'aucun' } });
+  try {
+    await b.page.evaluate((h) => localStorage.setItem('papote.essaisAppel', JSON.stringify([{ uid: 'mc', name: 'Marie-Christine', a: h - 60000 }, { uid: 'jb', name: 'Jean-Baptiste', a: h - 30000 }])), t.getTime());
+    await b.page.reload();
+    await b.avancer(100);
+    await b.android('onPosts', lot([], { options: { lecture: true, sos: true, meteo: true } }));
+    await b.android('onFamily', { faces: {}, people: [
+      { uid: 'mc', name: 'Marie-Christine', tel: '0612345678', responsable: true },
+      { uid: 'jb', name: 'Jean-Baptiste', tel: '0700000000', responsable: false }],
+    birthdays: [{ id: 'b1', name: 'Marie-Christine', day: 1, month: 9, year: 1950 }, { id: 'b2', name: 'Jean-Baptiste', day: 1, month: 9, year: 1950 }] });
+    await b.avancer(90000);
+    for (let k = 0; k < 4 && await b.visible('#bday-ok'); k++) { await b.toucher('#bday-ok'); await b.avancer(3000); }
+    assert.ok(await b.visible('#essai-appel'));
+    assert.ok(await b.visible('#bday-banner'));
+    const m = await b.page.evaluate(() => {
+      const r = (s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const x = e.getBoundingClientRect(); return { l: x.left, t: x.top, r: x.right, b: x.bottom, h: x.height }; };
+      const lh = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize) * 1.2;
+      const noms = Array.prototype.map.call(document.querySelectorAll('#view-home .nom-entier'), (e) => e.getClientRects().length);
+      return { w: innerWidth, h: innerHeight, date: r('#date'), lhDate: lh('#date'), sos: r('#view-home .sos-btn') || r('#sos-btn'), heure: r('#clock'),
+        essai: r('#essai-appel'), anniv: r('#bday-banner'), appeler: r('#view-home .call-btn'), titre: r('.invite-titre'),
+        etiquettes: [r('.power-banner:not(.net-banner)'), r('.net-banner')], noms };
+    });
+    assert.ok(m.date.h > 1.5 * m.lhDate, 'la date est bien sur 2 lignes');
+    const colonne = [['SOS', m.sos], ['heure', m.heure], ['date', m.date], ['appel manqué', m.essai], ['anniversaire', m.anniv], ['Appeler', m.appeler]];
+    for (const [nom, x] of colonne) {
+      assert.ok(x, nom + ' affiché');
+      assert.ok(x.t >= 0 && x.b <= m.h && x.l >= 0 && x.r <= m.w, nom + ' dans l\'écran : ' + JSON.stringify(x));
+    }
+    for (let i = 1; i < colonne.length; i++) assert.ok(colonne[i][1].t >= colonne[i - 1][1].b - 1, colonne[i][0] + ' sous ' + colonne[i - 1][0]);
+    assert.ok(m.noms.length >= 3 && m.noms.every((n) => n === 1), 'prénoms composés jamais coupés : ' + m.noms);
+    for (const e of m.etiquettes) {
+      assert.ok(e, 'étiquette affichée');
+      assert.ok(m.titre.t >= e.b || m.titre.r <= e.l, 'le texte d\'accueil ne passe pas sous l\'étiquette');
+    }
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
