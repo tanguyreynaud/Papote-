@@ -109,7 +109,7 @@
     '@keyframes ps-monte{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
     '@keyframes ps-glisse{from{transform:translateY(100%)}to{transform:none}}' +
     '@keyframes ps-fondu{from{opacity:0}to{opacity:1}}' +
-    '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
+    '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg,.ps-rappel{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
     '@media (prefers-reduced-motion:no-preference) and (max-width:600px){.ps-panneau.ps-ouvert{animation:ps-glisse .28s cubic-bezier(.2,.7,.2,1)}}' +
     // Rien n'arrive brut (Tanguy, 1/12) : pendant l'attente, « Papote est en train d'écrire… » à côté des trois points ;
     // une réponse (et le bonjour du début) s'écrit mot après mot, chaque mot en fondu. Le texte entier est dans la page

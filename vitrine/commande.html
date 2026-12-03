@@ -104,7 +104,11 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .liste-papote-choix { flex: none; display: block; width: 100%; min-height: 2.75rem; margin: 0; padding: .6rem .75rem; font: inherit; text-align: left; color: var(--text); background: none; border: 0; border-radius: 10px; cursor: pointer; }
 .liste-papote-choix:hover, .liste-papote-choix:focus-visible { background: var(--accent-soft); outline: none; }
 .liste-papote-choix[aria-selected="true"] { color: var(--accent-strong); font-weight: 700; background: var(--accent-soft); }
-@media (prefers-reduced-motion: reduce) { .liste-papote-chevron { transition: none; } }
+/* La liste s'ouvre en douceur, comme dans l'appli (rien de brusque, Tanguy 01/12). */
+.liste-papote-menu { animation: liste-papote-ouvre .12s ease-out; transform-origin: top center; }
+.liste-papote-menu.vers-le-haut { transform-origin: bottom center; }
+@keyframes liste-papote-ouvre { from { opacity: 0; transform: scaleY(.96); } }
+@media (prefers-reduced-motion: reduce) { .liste-papote-menu { animation: none; } .liste-papote-chevron { transition: none; } }
 /* 44 px de haut au moins : un lien d'une seule ligne de texte se rate au doigt (audit du 11/11). */
 .lien { min-height: 2.75rem; display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-strong); font-weight: 700; text-decoration: none; cursor: pointer; text-align: left; }
 .lien[hidden] { display: none; }

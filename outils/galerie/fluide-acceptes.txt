@@ -1,0 +1,42 @@
+# Écarts du balayage « rien de brusque » (fluide.js) gardés pour l'instant. Une ligne par écart :
+#   partie | type (recharge, sec, bouton-chargement ou *) | scène (début du titre, ou *) | texte cherché dans le bouton et le détail | pourquoi
+# Tout autre écart fait échouer « node galerie.js --fluide ».
+# État du 03/12/2026 (premier passage). Sauf mention « normal », ce sont des défauts À CORRIGER, gardés ici pour que la
+# CI bloque dès maintenant tout NOUVEL écart. Corriger un écart = retirer sa ligne.
+
+# --- Normal : pas un défaut ---
+famille | recharge | * | → /undefined | normal : ouvre la page de paiement Stripe (adresse vide dans le faux serveur de la galerie)
+famille | recharge | Pas de connexion internet à l’ouverture | #hors-ligne-reessayer | normal : rien n'est chargé, « Réessayer » relance l'appli entière
+
+# --- Appli famille : à corriger ---
+famille | sec | * | ol#sos-ordre-liste | à corriger : l'ordre d'appel change d'un coup (lignes réordonnées sans glissement)
+famille | sec | * | nav#nav.nav | à corriger : barre du bas qui arrive d'un coup en entrant dans la famille
+famille | sec | * | div#filmer.filmer | à corriger : écran « Filmer » sans fondu
+famille | sec | * | div#call.call.audio | à corriger : écran d'appel audio après « Répondre » sans fondu
+famille | sec | * | div.intro-step | à corriger : étapes du guide « Réglons la tablette » sans fondu
+famille | sec | * | li.reminder.ligne-touchable | à corriger : rappel ajouté qui arrive d'un coup dans l'agenda
+famille | sec | * | ul#members.members > li.member-row | à corriger : liste des membres redessinée d'un coup après « Retirer »
+famille | sec | * | div#sans-abo-panel- | à corriger : volets de « Sans abonnement » sans fondu
+famille | sec | * | ul#photos.gallery > li.shot | à corriger : photos qui se décalent d'un coup après « Supprimer »
+famille | bouton-chargement | * | invitation-annuler | à regarder : bouton « Annuler l'invitation » visible pendant le chargement
+famille | bouton-chargement | * | p#wifi-scan-info | à regarder : boutons visibles pendant la recherche des wifi
+
+# --- Admin : à corriger ---
+admin | sec | * | > tbody | à corriger : un tableau filtré (onglet, compteur) change d'un coup
+admin | sec | * | main.contenu > section > div | à corriger : liste des commandes filtrée d'un coup
+admin | sec | * | ul#a-faire | à corriger : « À faire » filtré d'un coup
+admin | sec | * | section#signin | à corriger : écran de connexion sans fondu après « Se déconnecter »
+admin | sec | * | div#dc-corps > | à corriger : fiche commande redessinée d'un coup après une action
+admin | sec | * | div.v-zoom | à corriger : agrandissement des écrans (Validation) sans fondu
+admin | sec | * | div.v-grille | à corriger : grille des écrans (Validation) sans fondu
+admin | sec | * | div.v-com-bloc | à corriger : bloc de commentaire (Validation) sans fondu
+admin | sec | * | form#f-installer | à corriger : fenêtre « Installer une tablette » redessinée d'un coup
+admin | sec | * | div.pc-corps > | à corriger : étapes de « Préparer l'envoi » sans fondu
+admin | sec | * | div#dt-releves | à corriger : relevés de la tablette redessinés d'un coup
+admin | sec | * | div#familles-liste | à corriger : liste des familles sans fondu au retour
+admin | bouton-chargement | * | attente-papote | à regarder : boutons de la fenêtre encore visibles sous la roue d'attente
+
+# --- Tablette : à corriger (installation, déjà prévue au « lot 2 » du 01/12) ---
+tablette | sec | * | div.welcome > div.welcome- | à corriger : étapes de l'installation (wifi, météo) sans fondu
+tablette | sec | * | section#view-home.view.home | à corriger : retour à l'accueil depuis le diaporama, et légende de la photo, sans fondu
+tablette | bouton-chargement | * | welcome-spin | à regarder : « Actualiser » et « Fermer » visibles pendant la recherche des wifi
