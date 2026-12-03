@@ -651,3 +651,87 @@ test('tablette remise en main propre : la famille n\'a que Mondial Relay (adress
   await s.calme();
   assert.strictEqual((await commande(id)).restitution.statut, 'rendue');
 });
+
+// Passe du 02/12 (3e tour) : retirées une à une, ces deux conditions de l'alerte du matin laissaient tout vert.
+test('alerte « pas vue » : rien pendant une pause hospitalisation, rien quand Papote est en pause (abonnement suspendu)', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid, t } = await familleAbonnee(paul);
+  await premierMoisPasse(id);
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  const pasVueDepuis6Jours = async () => {
+    await tablette.update({ lastActive: new Date(Date.now()), lastSeen: new Date(Date.now()) });
+    s.avancer(6);
+    await tablette.update({ lastOnline: new Date(Date.now()) });
+  };
+  s.notifications.length = 0;
+
+  // Témoin : 6 jours sans la voir, la tablette répond : l'alerte part.
+  await pasVueDepuis6Jours();
+  await s.tache('alerteMatin');
+  assert.strictEqual(alertes().length, 1);
+  assert.match(alertes()[0].titre, /pas été vue depuis 5 jours$/);
+
+  // Abonnement suspendu (impayé après le délai) : la tablette est en pause, la famille le sait déjà.
+  await pasVueDepuis6Jours();
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'suspendu' });
+  await s.tache('alerteMatin');
+  assert.strictEqual(alertes().length, 1, 'suspendu : pas d\'alerte');
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif' });
+  await s.tache('alerteMatin');
+  assert.strictEqual(alertes().length, 2, 'redevenu actif : l\'alerte part');
+
+  // Mamie est hospitalisée : pause de 10 jours, la tablette reste allumée à la maison.
+  await tablette.update({ lastActive: new Date(Date.now()), lastSeen: new Date(Date.now()) });
+  await s.appeler('pauseHospitalisation', { commande: id, jusqua: Date.now() + 10 * s.JOUR }, a.TANGUY);
+  s.avancer(6);
+  await tablette.update({ lastOnline: new Date(Date.now()) });
+  await s.tache('alerteMatin');
+  assert.strictEqual(alertes().length, 2, 'pendant la pause : pas d\'alerte');
+});
+
+// Passe du 02/12 (3e tour) : « rien la nuit » n'était vérifié qu'avec 2 envois (rien n'était dû de toute façon).
+test('« envois pas vus » alors que l\'alerte est due : rien à 22 h, rien si l\'abonnement est suspendu, rien pendant une pause hospitalisation', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid, t } = await familleAbonnee(paul);
+  await premierMoisPasse(id);
+  const { heureTabletteEnMillis } = require('../alertes');
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  const demain = Date.now() + s.JOUR;
+  const heure = (n, hhmm) => heureTabletteEnMillis(`${new Date(demain + n * s.JOUR).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' })} ${hhmm}`);
+  const allerA = (n, hhmm) => s.avancer((heure(n, hhmm) - Date.now()) / s.JOUR);
+  const envoi = (quand) => s.db.collection(`families/${fid}/posts`).add({
+    type: 'message', text: 'Coucou', authorUid: paul.uid, authorName: 'Paul',
+    createdAt: s.Timestamp.fromMillis(quand), seenAt: null, hearts: 0,
+  });
+  const tour = async () => {
+    await tablette.update({ lastOnline: new Date(Date.now()) });
+    await s.calme();
+    await s.tache('alerteNonVus');
+  };
+  allerA(0, '08:00');
+  await tablette.update({ lastSeen: new Date(Date.now()), lastActive: new Date(Date.now()) });
+  await envoi(heure(0, '10:00'));
+  await envoi(heure(0, '12:00'));
+  await envoi(heure(1, '10:00'));
+  s.notifications.length = 0;
+
+  allerA(1, '22:00');
+  await tour();
+  assert.strictEqual(alertes().length, 0, '22 h : 3 envois pas vus sur 2 jours, mais jamais d\'alerte le soir');
+
+  allerA(2, '09:30');
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'suspendu' });
+  await tour();
+  assert.strictEqual(alertes().length, 0, 'abonnement suspendu : pas d\'alerte');
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif' });
+
+  await s.appeler('pauseHospitalisation', { commande: id, jusqua: Date.now() + 10 * s.JOUR }, a.TANGUY);
+  await tour();
+  assert.strictEqual(alertes().length, 0, 'pause hospitalisation : pas d\'alerte');
+
+  // Témoin : la pause retirée, la même situation alerte bien.
+  await s.db.doc(`commandes/${id}`).update({ pause: s.FieldValue.delete() });
+  await tour();
+  assert.strictEqual(alertes().length, 1);
+  assert.match(alertes()[0].titre, /n'a pas vu vos 3 derniers envois$/);
+});
