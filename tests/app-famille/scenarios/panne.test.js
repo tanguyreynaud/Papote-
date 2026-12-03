@@ -32,7 +32,7 @@ test('Serveur en panne (503) : un message s\'affiche tout de suite, une photo ne
   await julie.page.fill('#message-text', 'Pendant la panne');
   await julie.page.click('#btn-message');
   await julie.page.locator('#messages li.bubble.mine', { hasText: 'Pendant la panne' }).waitFor({ timeout: 10_000 });
-  await julie.page.locator('#toast').filter({ hasText: 'Le serveur ne répond pas' }).waitFor({ state: 'visible', timeout: 25_000 });
+  await julie.page.locator('#toast').filter({ hasText: "L'envoi partira tout seul" }).waitFor({ state: 'visible', timeout: 25_000 });
   await julie.page.locator('#btn-message:not([disabled])').waitFor({ timeout: 25_000 });
   assert.strictEqual(await julie.page.locator('#messages li.bubble.mine', { hasText: 'Pendant la panne' }).count(), 1, 'le message une seule fois à l\'écran');
   assert.ok(panne.coupees > 0, 'le serveur a bien été coupé');
@@ -48,7 +48,7 @@ test('Serveur en panne (503) : un message s\'affiche tout de suite, une photo ne
   await julie.page.fill('#post-text', 'Photo pendant la panne');
   await julie.page.click('#btn-send');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
-  await julie.page.locator('#toast').filter({ hasText: 'Le serveur ne répond pas' }).waitFor({ state: 'visible', timeout: 5_000 });
+  await julie.page.locator('#toast').filter({ hasText: "L'envoi partira tout seul" }).waitFor({ state: 'visible', timeout: 5_000 });
   // Rien n'est parti : le serveur est en panne, et rien n'est mis dans la file « en attente de réseau » (ce serait deux fois).
   assert.strictEqual((await postsDe(fid, 'message')).filter((m) => m.text === 'Pendant la panne').length, 0);
   assert.ok(await julie.page.locator('#outbox').isHidden(), 'pas de file « en attente de réseau »');

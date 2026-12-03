@@ -51,7 +51,7 @@ test('Payé par carte : rien avant 15 jours, puis l\'encart doré ; « Plus tard
   await premierIlYa(julie, fid, 15);
   await recharger(julie);
   await encart(julie).waitFor({ state: 'visible' });
-  assert.match(await encart(julie).innerText(), /Plus jamais de souci de carte[\s\S]*la tablette de Mamie Emma risque alors une pause[\s\S]*Même montant, même date/);
+  assert.match(await encart(julie).innerText(), /Plus jamais de souci de carte[\s\S]*plus de carte à mettre à jour[\s\S]*Même montant, même date/);
   // Deux boutons de même taille, couleur or (jamais orange : teinte entre 40° et 60°).
   const [oui, tard] = await Promise.all(['#sepa-oui', '#sepa-plus-tard'].map((sel) => julie.page.locator(sel).boundingBox()));
   assert.strictEqual(Math.round(oui.height), Math.round(tard.height));
