@@ -452,6 +452,10 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
   return t;
 }
 
+/** Les relevés d'incident « erreur-appli » attendus dans ce scénario (les autres le font échouer). */
+let incidentsPrevus = null;
+function prevoirIncidents(motif) { incidentsPrevus = motif; }
+
 /** Les erreurs de console attendues dans ce scénario (ex. hors ligne) : retirées de la liste. */
 const boiteNoireToleree = [];
 /** Une note de la boîte noire attendue dans cet essai (ex. un bouton volontairement sans effet). */
@@ -499,6 +503,7 @@ function brancher() {
     await preparerBase();
     appels.length = 0;
     pannes.clear();
+    incidentsPrevus = null;
   });
   test.afterEach(async (ctx) => {
     // Safari d'iPhone : un écran resté zoomé (double appui) est une erreur.
@@ -520,6 +525,13 @@ function brancher() {
       if (note && !boiteNoireToleree.some((m) => m.test(note))) erreursPages.push(`boîte noire : ${note}`);
     }
     boiteNoireToleree.length = 0;
+    // Boîte noire de l'appli (erreur non rattrapée, témoin de « Envoyer une photo ») : tout relevé parti pendant
+    // un scénario qui ne l'attend pas est une erreur, même si rien ne s'est vu à l'écran.
+    for (const a of appels) {
+      if (a.nom !== 'incidentAppel' || a.data?.raison !== 'erreur-appli') continue;
+      if (incidentsPrevus && incidentsPrevus.test(String(a.data.detail))) continue;
+      erreursPages.push(`relevé d'incident inattendu : ${a.data.detail}`);
+    }
     // Dernier écran de chaque téléphone, dans captures/ : pour comprendre un échec sans relancer.
     const dossier = path.join(__dirname, 'captures', (ctx?.name || 'test').replace(/[^\p{L}\p{N} -]+/gu, '_').slice(0, 80));
     for (const t of telephones) {
@@ -619,7 +631,7 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, brancher, telephone, tolerer, tolererBoiteNoire, appels, pannes, sorties,
+  s, acteurs, admin, brancher, telephone, tolerer, tolererBoiteNoire, prevoirIncidents, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,

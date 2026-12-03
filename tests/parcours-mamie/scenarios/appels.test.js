@@ -40,9 +40,13 @@ test('Julie appelle Mamie en vidéo : la tablette sonne, double appui sur « Dé
     throw new Error(`Pas d'image entre les deux : ${e.message}\nJulie : ${await julie.page.locator('#call-status').innerText().catch(() => '?')}\n${await diagnostic(mamie)}`);
   }
   await julie.page.locator('#call-status').waitFor({ state: 'hidden' });
+  // Pas seulement « la vidéo a une taille » (essai iPhone du 2/12 : écran blanc chez Mamie, essais verts) : des
+  // deux côtés l'image avance, n'est pas noire, et le son reçu n'est pas du silence.
+  await g.voitEtEntend(julie, { idVideo: 'call-remote', idSon: 'call-remote' });
+  await g.voitEtEntend({ page: mamie.page, nom: 'Mamie' }, { idVideo: 'call-remote', idSon: 'call-remote' });
   const [appel] = await appels(fid);
   assert.strictEqual((await appels(fid)).length, 1, 'un seul appel');
-  assert.strictEqual(appel.state, 'active' in appel ? appel.state : appel.state);
+  assert.strictEqual(appel.state, 'accepted', 'appel décroché dans la base');
   assert.ok(appel.answer && appel.answer.type === 'answer', 'une seule réponse de la tablette');
 
   // Pendant un appel reçu, c'est la famille qui raccroche : aucun bouton à toucher par mégarde chez Mamie.
@@ -94,6 +98,8 @@ test('Mamie appelle Julie : double appui sur son visage, un seul appel ; Julie r
   await mamie.page.locator('.call-title', { hasText: 'En ligne avec Julie' }).waitFor({ timeout: 20_000 })
     .catch(async () => assert.fail(`La tablette n'est pas « En ligne avec Julie ».\n${await diagnostic(mamie)}`));
   assert.strictEqual((await appels(fid)).length, 1, 'un seul appel malgré le double appui');
+  // « Ils se parlent » : Julie entend vraiment Mamie (pas seulement un minuteur qui tourne).
+  await g.voitEtEntend(julie, { idSon: 'call-audio' });
 
   await julie.page.click('#call-hangup');
   await mamie.page.locator('.call-title', { hasText: 'Appel terminé' }).waitFor({ timeout: 15_000 });

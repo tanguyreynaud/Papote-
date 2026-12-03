@@ -20,6 +20,7 @@ async function attendre(f, quoi, delai = 10_000) {
 }
 
 test('une erreur de l\'appli sur le téléphone part au relevé des incidents : erreur dans un bouton, promesse rejetée, 5 au plus', async () => {
+  banc.prevoirIncidents(/essai de la boîte noire|refus en essai|erreur en série|toujours la même|^photo : (toucher sans effet \(dessus : div#voile-essai|galerie ou appareil photo refermés|photo illisible)/);
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   assert.strictEqual(incidents().length, 0, 'rien à signaler tant que tout va bien');
@@ -62,4 +63,97 @@ test('erreur avant la connexion : gardée sur le téléphone, rien ne part sans 
   assert.strictEqual(incidents().length, 0, 'pas de compte : rien ne part (le serveur refuserait)');
   assert.deepStrictEqual(await paul.page.evaluate(() => window.__papoteErreurs.length), 1, 'gardée sur le téléphone');
   banc.tolerer(paul, /avant la connexion/);
+});
+
+test('témoin de « Envoyer une photo » : rien quand tout va bien ; toucher sans effet, galerie sans réponse et photo illisible partent au relevé', async () => {
+  banc.prevoirIncidents(/essai de la boîte noire|refus en essai|erreur en série|toujours la même|^photo : (toucher sans effet \(dessus : div#voile-essai|galerie ou appareil photo refermés|photo illisible)/);
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const toucher = async (selecteur) => { const c = await g.centre(julie, selecteur); await p.mouse.click(c.x, c.y); };
+  const temoin = () => incidents().filter((i) => /^photo : /.test(i.data.detail));
+
+  // Tout va bien : le bouton, la galerie, une photo prête, la feuille refermée. Aucun relevé.
+  await toucher('#photo-nudge');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  let galerie = p.waitForEvent('filechooser');
+  await p.click('#pick-gallery');
+  await (await galerie).setFiles(await g.photo({ texte: 'Tout va bien', nom: 'bien.jpg' }));
+  await g.visible(julie, '#btn-send').waitFor();
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.waitForTimeout(2500);
+  assert.deepStrictEqual(await p.evaluate(() => window.__papoteErreurs), [], 'aucun relevé quand tout marche');
+  assert.strictEqual(temoin().length, 0, JSON.stringify(temoin().map((i) => i.data.detail)));
+
+  // Quelque chose d'invisible couvre le bouton (ce qu'on soupçonne sur l'iPhone) : le toucher ne fait rien, c'est relevé.
+  await p.evaluate(() => {
+    const r = document.getElementById('photo-nudge').getBoundingClientRect();
+    const voile = document.createElement('div');
+    voile.id = 'voile-essai';
+    voile.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;opacity:0;z-index:99`;
+    document.body.append(voile);
+  });
+  const milieu = await p.evaluate(() => { const r = document.getElementById('photo-nudge').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await p.mouse.click(milieu.x, milieu.y);
+  await attendre(() => temoin().length === 1, 'le toucher sans effet n\'est pas parti au relevé');
+  assert.match(temoin()[0].data.detail, /^photo : toucher sans effet \(dessus : div#voile-essai, hors du bouton\) \| .*toucher/);
+  await p.evaluate(() => document.getElementById('voile-essai').remove());
+
+  // La galerie s'ouvre, puis plus rien (ni photo ni annulation) : relevé dès qu'on retouche l'appli.
+  await toucher('#photo-nudge');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  galerie = p.waitForEvent('filechooser');
+  await p.click('#pick-gallery');
+  const choix = await galerie;
+  await p.waitForTimeout(1700);
+  await toucher('#post-title');
+  await attendre(() => temoin().length === 2, 'la galerie sans réponse n\'est pas partie au relevé');
+  assert.match(temoin()[1].data.detail, /^photo : galerie ou appareil photo refermés sans photo ni annulation \| .*ouverte photo > .*galerie/);
+
+  // Un fichier que le téléphone ne sait pas lire : le mot à l'écran, et le relevé avec son type et son poids.
+  await choix.setFiles({ name: 'abimee.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('pas une image') });
+  await attendre(() => temoin().length === 3, 'la photo illisible n\'est pas partie au relevé');
+  assert.match(temoin()[2].data.detail, /^photo : photo illisible \(image\/jpeg, 0 ko\) \| .*1 fichier\(s\) image\/jpeg 0 ko/);
+  banc.tolerer(julie, /abimee|Event|error/i);
+});
+
+test('iPhone qui recharge l\'appli au retour de l\'appareil photo (feuille d\'envoi ouverte) : c\'est relevé, l\'accueil revient et « Envoyer une photo » remarche du premier coup', async () => {
+  banc.prevoirIncidents(/^photo : appli rechargée, feuille d'envoi ouverte/);
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const avant = (await g.liste(`families/${fid}/posts`)).length;
+  await p.click('#photo-nudge');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  let galerie = p.waitForEvent('filechooser');
+  await p.click('#pick-camera');
+  await galerie;
+  // Le téléphone manque de mémoire pendant la photo : il recharge la page au retour.
+  await p.reload();
+  await g.attendreVue(julie, 'view-home');
+  assert.ok(await p.locator('#sheet-post').isHidden(), 'la feuille n\'est plus là (la photo est perdue)');
+  await attendre(() => incidents().length === 1, 'le rechargement pendant l\'envoi n\'est pas parti au relevé');
+  assert.match(incidents()[0].data.detail, /^photo : appli rechargée, feuille d'envoi ouverte \| .*ouverte photo > .*appareil photo$/);
+
+  // Le proche recommence : un seul toucher ouvre la feuille, la photo part, la croix et « retour » marchent.
+  const c = await g.centre(julie, '#photo-nudge');
+  await p.mouse.click(c.x, c.y);
+  await p.locator('#sheet-post').waitFor({ state: 'visible', timeout: 3_000 });
+  galerie = p.waitForEvent('filechooser');
+  await p.click('#pick-gallery');
+  await (await galerie).setFiles(await g.photo({ texte: 'Après rechargement', nom: 'apres.jpg' }));
+  await g.visible(julie, '#btn-send').waitFor();
+  await p.click('#btn-send');
+  await g.toast(julie, 'Envoyé');
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/posts`)).length === avant + 1, 'la photo est partie');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  assert.strictEqual(await g.vue(julie), 'view-home');
+  // Rouverte puis refermée par la croix : l'accueil, pas une page blanche ni l'écran de connexion.
+  await p.click('#photo-nudge');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  assert.strictEqual(await g.vue(julie), 'view-home');
+  assert.strictEqual(incidents().length, 1, 'aucun autre relevé');
 });
