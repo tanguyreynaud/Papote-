@@ -4732,7 +4732,11 @@ async function scanner(form, nom, consigne) {
   try {
     flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
   } catch (e) {
-    $('scan-msg').textContent = 'Caméra inaccessible : autorisez-la dans le navigateur.';
+    // Le bouton n'existe que là où le navigateur sait lire un code-barres (Chrome, Edge, Samsung Internet : pas
+    // Safari ni Firefox) : chez tous ceux-là, l'autorisation se rouvre par le symbole devant l'adresse (03/12).
+    $('scan-msg').textContent = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
+      ? 'Caméra non autorisée. Touchez le petit symbole devant l\'adresse du site, autorisez la caméra, puis recommencez.'
+      : 'Caméra introuvable, ou déjà utilisée par une autre appli.';
     return;
   }
   if (!$('d-scan').open) return arreterScan();

@@ -343,16 +343,26 @@ export function fenetreAutoriser(v, demander, repli = null) {
  * de l'écran (« ça ne veut rien dire »). La notification « Téléchargement terminé » et l'app Fichiers existent sur
  * tous les Android : les 3 étapes passent par là, au même dessin que « Que faire ? ».
  */
-export function etapesFicheContact(nom, fichier) {
+export function etapesFicheContact(nom, fichier, nav = '') {
+  // Où le fichier téléchargé se retrouve dépend du navigateur (03/12) : Chrome, Edge et Opera le montrent dans les
+  // notifications ; Samsung Internet aussi, mais « Fichiers » s'y appelle « Mes fichiers » ; Firefox affiche lui-même
+  // « Ouvrir » en bas de la page, et son menu ⋮ garde la liste des téléchargements. Avant : les mêmes étapes pour
+  // tous, et « l'app Fichiers » à quelqu'un dont le téléphone n'a que « Mes fichiers ».
+  const fichiers = nav === 'Samsung Internet' ? 'Mes fichiers' : 'Fichiers';
+  const debut = nav === 'Firefox'
+    ? [
+      { icone: 'i-download', titre: 'Touchez « Ouvrir », en bas de l\'écran', texte: 'Firefox l\'affiche quand le téléchargement est fini.' },
+      { icone: 'i-settings', titre: 'Disparu ? Menu ⋮ de Firefox', texte: `Puis « Téléchargements », et touchez « ${fichier} ».` },
+    ]
+    : [
+      { icone: 'i-bell', titre: 'Ouvrez vos notifications', texte: 'Faites glisser un doigt du haut de l\'écran vers le bas.' },
+      { icone: 'i-download', titre: `Touchez « ${fichier} »`, texte: `Pas dans les notifications ? Ouvrez l'appli « ${fichiers} », puis Téléchargements.` },
+    ];
   return dialog('Votre téléphone a téléchargé sa fiche contact. Pour l\'enregistrer :', [
     { label: 'Compris', value: true, cls: 'primary' },
   ], {
     title: `Enregistrer ${nom}`, stack: true, cls: 'dialog-que-faire',
-    etapes: [
-      { icone: 'i-bell', titre: 'Ouvrez vos notifications', texte: 'Faites glisser un doigt du haut de l\'écran vers le bas.' },
-      { icone: 'i-download', titre: `Touchez « ${fichier} »`, texte: 'Pas dans les notifications ? Ouvrez l\'app Fichiers, puis Téléchargements.' },
-      { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` },
-    ],
+    etapes: [...debut, { icone: 'i-user-plus', titre: 'Choisissez Contacts et validez', texte: `Le numéro de ${nom} est alors dans vos contacts.` }],
   });
 }
 
@@ -361,7 +371,7 @@ export function etapesFicheContact(nom, fichier) {
  * dépend du navigateur (Chrome, Samsung Internet, Safari ; les autres passent par Chrome ou Safari). Un seul message « Dans Chrome » envoyait
  * les autres au mauvais endroit. Mêmes 3 étapes dessinées que « Que faire ? ».
  */
-export function etapesInstaller(ou, etapes, copier = false) {
+export function etapesInstaller(ou, etapes, copier = false, titre = 'Installer Papote') {
   // Navigateur dont on ne connaît pas le menu (Opera, DuckDuckGo, page ouverte dans Facebook…) : on copie l'adresse
   // pour l'ouvrir dans Chrome ou Safari. Rend 'copier' si la personne touche ce bouton.
   // copier === 'secours' (Chrome et Firefox sur iPhone) : les étapes d'abord, et de quoi passer par Safari si
@@ -370,7 +380,7 @@ export function etapesInstaller(ou, etapes, copier = false) {
   if (copier === 'secours') boutons.push({ label: 'Introuvable ? Copier le lien pour Safari', value: 'copier', cls: 'link' });
   else if (copier) boutons = [{ label: 'Copier le lien', value: 'copier', cls: 'primary' }, { label: 'Fermer', value: false, cls: 'link' }];
   return dialog(ou, boutons, {
-    title: 'Installer Papote', stack: true, cls: 'dialog-que-faire', etapes,
+    title: titre, stack: true, cls: 'dialog-que-faire', etapes,
   });
 }
 

@@ -1135,7 +1135,9 @@ $('viewer-save').addEventListener('click', async () => {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-      toast('Enregistré dans le téléphone');
+      // Le fichier part dans les téléchargements du navigateur : sur Android il arrive dans la galerie, sur un
+      // ordinateur dans le dossier Téléchargements (« dans le téléphone » y était faux, 03/12).
+      toast(isAndroid() ? 'Enregistré dans le téléphone' : 'Enregistré dans vos téléchargements');
     }
   } catch (err) {
     if (err.name !== 'AbortError') {
@@ -6512,6 +6514,12 @@ async function renderInstallCard() {
 // tout le monde (Android, iPhone, ordinateur) installe l'app web.
 const PLAY_STORE_URL = '';
 const isAndroid = () => /android/i.test(navigator.userAgent);
+// Le navigateur Android réellement utilisé, pour les marches à suivre qui en dépendent (fiche contact).
+const navigateurAndroid = (ua = navigator.userAgent) => (/SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /EdgA/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : 'Chrome');
+// Page ouverte à l'intérieur d'une autre appli (lien d'invitation touché dans Messenger, Facebook, Instagram…) : ce
+// n'est pas un vrai navigateur. Google refuse d'y connecter un compte (sa page d'erreur est en anglais), on ne peut
+// pas y installer Papote, et rien n'y est gardé d'une fois sur l'autre.
+const dansUneAutreAppli = (ua = navigator.userAgent) => /FBAN|FBAV|FB_IAB|Instagram|; wv\)|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|MicroMessenger/.test(ua);
 
 async function installerApp() {
   if (PLAY_STORE_URL && isAndroid() && !inNativeApp()) {
@@ -6770,7 +6778,7 @@ function enregistrerContact(nom, tel, bouton) {
       a.remove();
       // Un instant après l'appui (le bouton dit « Un instant… ») : le 2e appui d'un double appui tombe sur le bouton
       // désactivé, pas sur la fenêtre, qu'il refermait avant qu'on ait pu la lire.
-      if (isAndroid()) setTimeout(() => etapesFicheContact(nom, fichier), 450);
+      if (isAndroid()) setTimeout(() => etapesFicheContact(nom, fichier, navigateurAndroid()), 450);
     }
   } catch (e) {
     console.error(e);
@@ -7429,6 +7437,23 @@ function showLoginError(message) {
 
 $('btn-google').addEventListener('click', async () => {
   showLoginError('');
+  // Dans Messenger, Facebook, Instagram… : Google afficherait une erreur en anglais. On le dit avant, avec les deux
+  // chemins qui marchent : le lien par e-mail (juste en dessous), ou le vrai navigateur du téléphone (03/12).
+  if (dansUneAutreAppli() && !inNativeApp()) {
+    const nav = isIos() ? 'Safari' : 'Chrome';
+    const choix = await etapesInstaller('Cette page est ouverte dans une autre appli : Google ne s\'y connecte pas.', [
+      { icone: 'i-mail', titre: 'Le plus simple : le lien par e\u2011mail', texte: 'Juste sous ce bouton. Il marche ici.' },
+      { icone: 'i-expand', titre: `Ou copiez le lien, puis ouvrez ${nav}`, texte: 'Collez-le dans la barre d\'adresse : Google s\'y connecte.' },
+    ], true, 'Connexion avec Google');
+    if (choix !== 'copier') return;
+    try {
+      await navigator.clipboard.writeText(location.href);
+      toast(`Lien copié. Collez-le dans ${nav}.`, 4000);
+    } catch (e) {
+      notice(`Tapez cette adresse dans ${nav} : ${location.host}`);
+    }
+    return;
+  }
   try {
     // null : la page part vers Google et reviendra (redirection).
     if (await signInGoogle()) await enterApp();
