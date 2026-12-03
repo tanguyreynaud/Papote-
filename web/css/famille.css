@@ -762,7 +762,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    .clavier-ouvert est posée par famille.js (champ actif ET page rétrécie) : avec le seul :focus, la barre restait
    cachée quand on refermait le clavier par le bouton retour, le champ gardant la main (Tanguy, 11/11). */
 @media (hover: none) and (pointer: coarse) {
-  .clavier-ouvert :is(.nav, .install-fab) { display: none; }
+  .clavier-ouvert .nav { display: none; }
   /* La barre cachée, la zone d'écriture des Messages (ouverts depuis la barre) redescend contre le clavier :
      sinon elle restait à la place de la barre, avec un trou par où l'on voyait les messages (Tanguy, 11/11). */
   .clavier-ouvert body.depuis-barre .chat-bar { bottom: 0; }
@@ -1137,31 +1137,35 @@ h1, h2, h3, .brand, .tile, .splash-name { font-family: var(--display); letter-sp
 }
 .site-link { display: flex; justify-content: center; text-decoration: none; margin-top: 16px; border-radius: 14px; padding: 13px 18px; font-weight: 600; }
 
-/* Bouton « Installer l'app » (disparaît une fois l'app installée) */
-/* Hors ligne : pas d'installation possible, et le bandeau du haut le ferait passer sur les tuiles. */
-body:has(#hors-ligne-bandeau:not([hidden])) .install-fab { display: none; }
-/* Dans la page, sous les tuiles (testeur, V9 du 17/11) : collant, il passait sur les tuiles et le message du bas
-   (« Photo envoyée ») se posait dessus. Il ne cache plus rien : la marge du bas le garde au-dessus de la barre et
-   de la place des messages.
-   Recontrôle du 18/11 : en pastille indigo ombrée, à moitié visible sous la barre du bas (selon la hauteur de
-   l'écran et les cartes du haut), il avait encore l'air de flotter sur les tuiles. C'est maintenant une ligne de la
-   page, de la largeur des tuiles, blanche comme elles : coupée par la barre, elle défile comme le reste. */
-#view-home:has(#btn-install:not([hidden])) { padding-bottom: calc(196px + env(safe-area-inset-bottom)); }
-.install-fab {
+/* « Installer Papote » (Tanguy, 03/12) : mis en avant en haut de l'accueil, au-dessus des cartes, tant que l'appli n'est
+   pas sur l'écran d'accueil. Une ligne fine, une touche de bleu, tout l'encart se touche. Avant : une ligne blanche
+   sous les tuiles, à moitié sous la barre du bas, que l'on ne voyait pas.
+   Hors ligne : pas d'installation possible. */
+body:has(#hors-ligne-bandeau:not([hidden])) .install-encart { display: none; }
+.install-encart {
   display: flex;
-  position: static;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  margin: 14px 0 0;
-  gap: 10px;
-  padding: 16px 18px;
-  border-radius: 22px;
-  background: var(--surface);
-  color: var(--accent);
-  box-shadow: var(--shadow);
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
   white-space: normal;
-  text-align: center;
+  transition: transform .12s;
 }
-.install-fab svg { width: 22px; height: 22px; }
+.install-encart[hidden] { display: none; }
+.install-encart:active { transform: scale(.98); }
+.install-icone { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-text); }
+.install-icone svg { width: 22px; height: 22px; }
+.install-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.install-texte strong { color: var(--accent); }
+.install-texte .small { color: var(--muted); }
+.install-encart .rg-chev { color: var(--accent); opacity: 1; }
 /* Fin de l'installation de la tablette et connexion : l'installation de l'app proposée aussi (27/10). */
 /* Photos et Messages ouverts depuis la barre du bas : pas de flèche retour, la barre reste en bas. */
 .depuis-barre .page-head .back { display: none; }
@@ -2154,6 +2158,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .photo-cta br, .photo-cta .small { display: none; }
   .photo-cta-icon { width: 40px; height: 40px; }
   .photo-cta-icon svg { width: 22px; height: 22px; }
+  .install-encart { margin-bottom: 10px; padding: 8px 12px; }
   .tile-note { margin-top: 0; font-size: 15px; }
 }
 /* Petit téléphone ET texte agrandi (zoom 130 %, ~300 px de large) : pas la place pour l'icône à côté du mot

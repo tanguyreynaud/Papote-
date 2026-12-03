@@ -6502,10 +6502,18 @@ function launchedFromHomeScreen() {
     || document.referrer.startsWith('android-app://');
 }
 
-// Les endroits qui proposent l'installation : bouton de l'accueil, fin de l'installation de la tablette, connexion.
+// Les endroits qui proposent l'installation : l'encart du haut de l'accueil et la connexion.
 const PROPOSITIONS_INSTALL = ['btn-install', 'login-install'];
 function rememberInstalled() {
-  for (const id of PROPOSITIONS_INSTALL) $(id).hidden = true;
+  for (const id of PROPOSITIONS_INSTALL) {
+    const el = $(id);
+    if (el.hidden) continue;
+    // Rien ne disparaît d'un coup : l'encart s'efface et sa place se referme avant d'être rangé.
+    if (el.offsetHeight) {
+      const depart = partir(el);
+      depart.fini.then(() => { el.hidden = true; depart.revenir(); });
+    } else el.hidden = true;
+  }
 }
 
 // Chrome Android propose l'installation : on garde l'invitation pour notre bouton.
@@ -6515,17 +6523,20 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 window.addEventListener('appinstalled', rememberInstalled);
 
-// La carte « Installez Papote » ne s'affiche que si l'app n'est pas déjà sur l'écran d'accueil.
+// « Installer Papote » ne s'affiche que si l'app n'est pas déjà sur l'écran d'accueil.
 async function renderInstallCard() {
-  if (launchedFromHomeScreen()) { rememberInstalled(); return; }
+  if (launchedFromHomeScreen() || inNativeApp()) { for (const id of PROPOSITIONS_INSTALL) $(id).hidden = true; return; }
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
   try { localStorage.removeItem('papote.installed'); } catch (e) { /* rien */ }
-  for (const id of PROPOSITIONS_INSTALL) $(id).hidden = false;
-  // Chrome Android sait dire si l'app est déjà installée, même ouverte dans le navigateur.
+  // Sur iPhone, une appli web ne reçoit de notification qu'une fois sur l'écran d'accueil : c'est la raison qui compte.
+  if (isIos()) $('install-raison').textContent = 'Pour que votre téléphone sonne';
+  // Chrome Android sait dire si l'app est déjà installée, même ouverte dans le navigateur : on attend sa réponse
+  // (une seconde au plus) pour ne pas montrer l'encart puis le retirer.
   try {
-    const apps = await navigator.getInstalledRelatedApps?.();
-    if (apps && apps.length) rememberInstalled();
+    const apps = await Promise.race([navigator.getInstalledRelatedApps?.(), new Promise((r) => setTimeout(r, 1000))]);
+    if (apps && apps.length) return;
   } catch (e) { /* non pris en charge */ }
+  for (const id of PROPOSITIONS_INSTALL) $(id).hidden = false;
 }
 
 // App Android famille sur le Play Store : à remplir une fois validée. Tant que c'est vide,
