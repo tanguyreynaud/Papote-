@@ -18,7 +18,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -27,8 +27,8 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, messageMedia } from './autorisations.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
@@ -2609,8 +2609,8 @@ async function renderPhoneCard() {
       : `Votre téléphone sonne quand ${nom} appelle, même app fermée.`;
   }
   else if (pushRefused()) {
-    $('phone-push-text').textContent = 'Bloquées : autorisez les notifications pour Papote dans les réglages du téléphone.';
-    push.disabled = true;
+    // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
+    $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = isIos()
       ? "Sur iPhone, les notifications ne marchent que dans l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus récent) : voir Support."
@@ -2636,7 +2636,8 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
   e.preventDefault();
   const push = $('phone-push');
   push.checked = pushAllowed();
-  if (push.disabled) toast($('phone-push-text').textContent);
+  if (!pushAllowed() && pushRefused() && !nativeNotificationsOff()) fenetreEtapes(messageNotifications(session.family.name));
+  else if (push.disabled) toast($('phone-push-text').textContent);
   else if (pushAllowed()) toast('Les notifications sont activées sur ce téléphone. Pour les couper, passez par les réglages du téléphone.');
   else $('push-nudge').click();
 });
@@ -2943,7 +2944,10 @@ function finVisio() {
   $('call-forfait').hidden = true;
 }
 
+let fermerAutorisationAppel = null; // fenêtre « Autoriser la caméra » ouverte pendant un appel (« Passer en vidéo »)
 function leaveCallScreen() {
+  fermerAutorisationAppel?.();
+  fermerAutorisationAppel = null;
   finNatif();
   noteAppel = '';
   finVisio();
@@ -2973,14 +2977,19 @@ async function cameraAllowed() {
 // Caméra ou micro pas encore autorisé, ou bloqué (Tanguy, 2/12) : la fenêtre Papote dit lequel, et son bouton
 // relance la vraie demande du téléphone pendant le toucher. Elle reste tant que ce n'est pas autorisé.
 // Rend le flux, 'repli' (2e bouton), ou null si la personne renonce. Une autre panne est relancée telle quelle.
-async function autoriserMedia(err, contraintes, usage, repli = null) {
+async function autoriserMedia(err, contraintes, usage, repli = null, garde = null) {
   let manque = err;
   for (;;) {
-    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli);
+    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli, garde);
     if (!r) return null;
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
     if (!autorisationManquante(r.err)) throw r.err;
+    // iPhone : Safari garde son « non » tant que la page n'est pas rechargée, même une fois le réglage rouvert (vu sur
+    // un vrai iPhone le 03/12). « Réessayer » encore sans succès : Papote se recharge, la demande suivante passera.
+    const ferme = (e) => Object.values(e.media || {}).includes('bloque');
+    // Jamais pendant un appel en cours (« Passer en vidéo ») : il serait coupé.
+    if (usage !== 'video' && appareil().ios && ferme(manque) && ferme(r.err)) { location.reload(); return null; }
     manque = r.err;
   }
 }
@@ -3181,10 +3190,10 @@ async function answerFromTablet(microOuvert = null) {
       manque = err;
       leaveCallScreen();
     } else {
-      if (!err || err.name !== 'TakenError') reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
-      finDAppel(err && err.name === 'TakenError'
-        ? 'Un autre proche a déjà répondu.'
-        : callErrorMessage(err));
+      if (!err || !['TakenError', 'EndedError'].includes(err.name)) reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
+      finDAppel(err && err.name === 'TakenError' ? 'Un autre proche a déjà répondu.'
+        : err && err.name === 'EndedError' ? (err.raccroche ? `${caller} a raccroché.` : `L'appel ${deOuD(caller)}${caller} ne sonne plus.`)
+          : callErrorMessage(err));
       setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
     }
   } finally {
@@ -3194,11 +3203,32 @@ async function answerFromTablet(microOuvert = null) {
   if (!manque) return;
   // Micro pas autorisé : l'appel sonne encore chez Mamie. On le demande, puis on décroche ; si la personne
   // renonce, l'écran « vous appelle » revient tant que ça sonne.
-  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro').catch(() => null);
+  // Mamie raccroche pendant ce temps (le proche est parti dans les Réglages du téléphone) : la fenêtre se ferme,
+  // un petit mot le dit, et rien ne sonne ni ne s'ouvre pour cet appel fini (revue du 03/12 : « Annuler » ramenait
+  // « Mamie vous appelle » avec la sonnerie, « Autoriser » ouvrait l'écran d'appel sur « Un autre proche a déjà
+  // répondu »).
+  attenteMicro = { id: call.id, fermer: null };
+  const attente = attenteMicro;
+  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro', null, (fermer) => { attente.fermer = fermer; }).catch(() => null);
+  if (attenteMicro === attente) attenteMicro = null;
   if (currentCall || callStarting) { if (flux) fermerFlux(flux); return; }
+  if (!appelsQuiSonnent.has(call.id)) {
+    if (flux) fermerFlux(flux);
+    toast(`L'appel ${deOuD(caller)}${caller} ne sonne plus.`, 4000);
+    return;
+  }
   if (flux) { incoming = call; await answerFromTablet(flux); return; }
-  const age = call.createdAt && call.createdAt.toMillis ? Date.now() - call.createdAt.toMillis() : 0;
+  const age = call.createdAt && call.createdAt.toMillis ? heureServeur() - call.createdAt.toMillis() : 0;
   if (age < 60_000) showIncoming(call);
+}
+// Appels de Mamie qui sonnent encore pour moi (watchIncomingCalls), et la fenêtre « Autoriser le micro » ouverte pour
+// l'un d'eux.
+let appelsQuiSonnent = new Set();
+let attenteMicro = null;
+function appelsEntrants(list) {
+  appelsQuiSonnent = new Set(list.map((c) => c.id));
+  if (attenteMicro && !appelsQuiSonnent.has(attenteMicro.id)) attenteMicro.fermer?.();
+  showIncoming(list[list.length - 1] || null);
 }
 
 $('incoming-answer').addEventListener('click', () => answerFromTablet());
@@ -3215,6 +3245,21 @@ function bloquerRaccrocher() {
   b.disabled = true;
   clearTimeout(finBlocageRaccrocher);
   finBlocageRaccrocher = setTimeout(() => { b.disabled = false; }, 4000);
+}
+// Notification touchée trop tard (Mamie a raccroché, ou un autre proche a répondu) : on le dit dès que la famille est
+// chargée, au lieu de laisser « Connexion… » 15 s devant un appel fini (passe du 03/12).
+async function verifierAppelAttendu(cid) {
+  for (let i = 0; i < 40 && answerPending === cid && !session; i++) await new Promise((ok) => setTimeout(ok, 250));
+  if (answerPending !== cid || !session) return;
+  let etat;
+  try {
+    const snap = await getDoc(doc(db, 'families', session.fid, 'calls', cid));
+    etat = snap.exists() ? snap.data().state : 'absent';
+  } catch (e) { return; } // pas de réseau : l'attente de 15 s décide, comme avant
+  if (answerPending !== cid || etat === 'ringing' || currentCall || callStarting) return;
+  answerPending = null;
+  finDAppel(etat === 'accepted' ? 'Un autre proche a déjà répondu.' : "L'appel est terminé");
+  setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
 }
 function answerOnArrival(cid) {
   answerPending = cid;
@@ -3234,6 +3279,7 @@ function answerOnArrival(cid) {
   else $('call-face').replaceChildren();
   $('call').hidden = false;
   setCallStatus('Connexion…');
+  verifierAppelAttendu(cid);
   setTimeout(() => {
     if (answerPending !== cid) return;
     answerPending = null;
@@ -3262,7 +3308,10 @@ $('call-video').addEventListener('click', async () => {
       $('call').classList.remove('force-landscape');
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video');
+      // Mamie raccroche pendant la fenêtre : elle se ferme avec l'écran d'appel (leaveCallScreen), au lieu de rester
+      // seule sur l'accueil à demander la caméra pour un appel fini (revue du 03/12).
+      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video', null, (fermer) => { fermerAutorisationAppel = fermer; });
+      fermerAutorisationAppel = null;
       if (!camera || !currentCall || !currentCall.enableVideo) {
         if (camera) fermerFlux(camera);
         $('call-video').disabled = !currentCall;
@@ -3311,7 +3360,7 @@ $('push-nudge').addEventListener('click', async () => {
   renderPushNudge();
   renderPhoneCard();
   if (!ok && pushRefused()) {
-    notice(`Les notifications sont bloquées pour Papote. Autorisez-les dans les réglages du téléphone pour que ${session.family.name} puisse vous appeler.`);
+    fenetreEtapes(messageNotifications(session.family.name));
   }
 });
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner
@@ -6618,7 +6667,7 @@ renderInstallCard();
 let tabletMembers = [];
 
 function ago(ms) {
-  const min = Math.round((Date.now() - ms) / 60000);
+  const min = Math.round((heureServeur() - ms) / 60000);
   if (min < 2) return "à l'instant";
   if (min < 60) return `il y a ${min} min`;
   const h = Math.floor(min / 60);
@@ -6690,7 +6739,7 @@ document.addEventListener('visibilitychange', () => {
 
 function tabletteEnLigne() {
   const t = targetTablet();
-  return !!(t?.lastOnline && Date.now() - toDate(t.lastOnline).getTime() < enLigneMs());
+  return !!(t?.lastOnline && heureServeur() - toDate(t.lastOnline).getTime() < enLigneMs());
 }
 
 // Garde-fou du forfait de la carte SIM (tablette, members/{uid}.sim : dataCycleMo, plafondMo, niveau,
@@ -7467,7 +7516,7 @@ function stopSession() {
   stopTabletBusy = null;
   stopIncoming?.();
   stopIncoming = null;
-  showIncoming(null);
+  appelsEntrants([]);
   stopFamily?.();
   stopFamily = null;
   stopInvitations?.();
@@ -7947,7 +7996,7 @@ async function enterApp() {
   stopTabletBusy = watchTabletBusy(session.fid, (busy) => { tabletInCall = busy; renderCallTile(); });
   stopIncoming?.();
   stopIncoming = watchIncomingCalls(session.fid, session.uid,
-    (uid) => tabletMembers.some((m) => m.id === uid), (list) => showIncoming(list[list.length - 1] || null));
+    (uid) => tabletMembers.some((m) => m.id === uid), appelsEntrants);
   const nudge = renderPushNudge();
   renderPauseNudge();
   // App Android aux notifications coupées : enablePush retire son jeton (le serveur prévient autrement).

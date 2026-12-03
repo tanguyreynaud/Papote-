@@ -162,7 +162,8 @@ function dialog(message, buttons, extra = null) {
       use.setAttribute('href', `#i-${extra.icone}`);
       svg.append(use);
       rond.append(svg);
-      box.append(rond);
+      // Fenêtre à titre : le dessin passe au-dessus du titre.
+      if (h.parentNode === box) h.before(rond); else box.append(rond);
       box.classList.add('avec-icone');
     }
     box.append(text);
@@ -174,8 +175,10 @@ function dialog(message, buttons, extra = null) {
         const li = document.createElement('li');
         li.innerHTML = `<span class="etape-num">${i + 1}</span><svg class="etape-icone" aria-hidden="true"><use href="#${e.icone}"/></svg>`
           + '<span class="etape-texte"><strong></strong><span></span></span>';
-        li.querySelector('strong').textContent = e.titre;
-        li.querySelector('.etape-texte span').textContent = e.texte;
+        // Un guillemet ne reste jamais seul en bout de ligne (« Chrome / » coupé en deux, vu le 03/12).
+        const colle = (t) => String(t ?? '').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+        li.querySelector('strong').textContent = colle(e.titre);
+        li.querySelector('.etape-texte span').textContent = colle(e.texte);
         ol.append(li);
       });
       box.append(ol);
@@ -320,20 +323,48 @@ export function queFaireTablette(nom, depuis) {
  * « Réessayer ») lance demander() pendant le toucher même : c'est ce qui permet au téléphone d'afficher sa propre
  * fenêtre. v : { titre, texte, etapes, bouton } ; repli : mot d'un 2e bouton (facultatif).
  * Rend { flux } si c'est autorisé, { err } si la demande échoue encore, 'repli', ou false (Annuler, fond).
+ * garde(fermer) : reçoit de quoi fermer la fenêtre de l'extérieur (l'appel de Mamie qui ne sonne plus). Un flux
+ * obtenu après la fermeture est aussitôt éteint (jamais de micro ou de caméra laissés allumés sans fenêtre).
  */
-export function fenetreAutoriser(v, demander, repli = null) {
+export function fenetreAutoriser(v, demander, repli = null, garde = null) {
   let api = null;
-  return dialog(v.texte, [
+  const fenetre = dialog(v.texte, [
     { label: v.bouton, cls: 'primary', action: (b) => {
       if (b.disabled) return;
       b.disabled = true;
-      demander().then((flux) => api.fermer({ flux }), (err) => api.fermer({ err }));
+      demander().then((flux) => {
+        if (api.ouverte()) api.fermer({ flux });
+        else flux.getTracks().forEach((t) => t.stop());
+      }, (err) => api.fermer({ err }));
     } },
     ...(repli ? [{ label: repli, value: 'repli', cls: 'secondary' }] : []),
     { label: 'Annuler', value: false, cls: repli ? 'link' : 'secondary' },
   ], {
     title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire dialog-autoriser' : 'dialog-autoriser',
-    etapes: v.etapes, api: (a) => { api = a; },
+    etapes: v.etapes, icone: v.icone, api: (a) => { api = a; },
+  });
+  // Le mot du bouton à toucher en gras (« Autoriser », « Réessayer ») : c'est lui qu'on cherche des yeux. Le texte
+  // lu reste le même, mot pour mot.
+  const p = [...document.querySelectorAll('.dialog-autoriser > p')].pop();
+  if (p && !p.querySelector('strong')) {
+    const morceaux = p.textContent.split(/(«\s?[^»]+?\s?»)/);
+    if (morceaux.length > 1) {
+      p.replaceChildren(...morceaux.map((m) => {
+        if (!/^«/.test(m)) return document.createTextNode(m);
+        const fort = document.createElement('strong');
+        fort.textContent = m;
+        return fort;
+      }));
+    }
+  }
+  garde?.(() => api.fermer(false));
+  return fenetre;
+}
+
+/** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */
+export function fenetreEtapes(v) {
+  return dialog(v.texte, [{ label: 'Compris', value: true, cls: 'primary' }], {
+    title: v.titre, stack: true, cls: 'dialog-que-faire', etapes: v.etapes,
   });
 }
 

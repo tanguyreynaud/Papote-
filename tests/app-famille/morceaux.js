@@ -12,6 +12,8 @@
 // équilibrés sur les durées mesurées en CI (pour chaque fichier, la plus longue de Chromium, run 44517288935, et de WebKit
 // iPhone 15 et SE, run 44522085882, du 19/11 : ~13 min de scénarios par morceau) : garder des totaux proches.
 // 28/11 : touchers et wifi passés du morceau 3 au 2 (WebKit iPhone 15, morceau 3 : tout vert mais 25 min, coupé par la limite).
+// 03/12 : 4e morceau (WebKit iPhone 15 coupé à 25 min en morceau 1 puis 3, après les essais d'autorisations, d'horloge,
+// de réseau et de boîte noire) : les plus récents y passent, la CI garde ses 4 tâches en parallèle.
 
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -41,6 +43,7 @@ const MORCEAUX = [
     'resiliation-responsables.test.js', 'resiliation.test.js', 'session-perdue.test.js', 'touchers.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js', 'premiere-visite.test.js', 'sepa.test.js',
+    'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
   ],
 ];
 
