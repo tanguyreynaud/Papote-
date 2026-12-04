@@ -539,10 +539,10 @@ const VIDEO_MAX_BITRATE = 700_000;
 const SIM_SEND_BITRATE = 120_000;
 const SIM_RECEIVE_KBPS = 500;
 // Garde-fou du forfait (Forfait.java, pont simBudget), jamais sur le Wi-Fi :
-//   palier 1 (70 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
+//   palier 1 (60 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
 //                               29/10 sur T-003, 2 min 08 = 5,9 Mo, qualité jugée suffisante par Tanguy) ;
-//   palier 2 (88 %) « mini »  : Mamie en 320x240 à 60 kbit/s, le proche à 150 : ≈ 1,6 Mo la minute ;
-//   palier 3 (95 %) « audio » : appels sans image, le son seul (≈ 0,5 Mo la minute).
+//   palier 2 (70 %) « mini »  : Mamie en 320x240 à 60 kbit/s, le proche à 150 : ≈ 1,6 Mo la minute ;
+//   palier 3 (80 %) « audio » : appels sans image, le son seul (≈ 0,5 Mo la minute).
 const ECO_SEND_BITRATE = 100_000;
 const ECO_RECEIVE_KBPS = 300;
 const MINI_SEND_BITRATE = 60_000;
@@ -569,8 +569,8 @@ function onSimData() {
     return false;
   }
 }
-// 'wifi' : rien ne compte ; 'sim' : pleine qualité sur SIM ; 'eco' : forfait à 70 % ; 'mini' : 88 % ;
-// 'audio' : 95 %. Écrit tel quel dans answer.regime / offre.regime pour l'app famille (appel.js).
+// 'wifi' : rien ne compte ; 'sim' : pleine qualité sur SIM ; 'eco' : forfait à 60 % ; 'mini' : 70 % ;
+// 'audio' : 80 % (Tanguy, 04/12 ; avant 70, 88 et 95 %). Écrit tel quel dans answer.regime / offre.regime pour l'app famille (appel.js).
 function regime() {
   if (!onSimData()) return 'wifi';
   let niveau = 0;
@@ -636,6 +636,8 @@ function capVideo(pc) {
       if (!p.encodings || !p.encodings.length) p.encodings = [{}];
       p.encodings[0].maxBitrate = mini ? MINI_SEND_BITRATE : eco ? ECO_SEND_BITRATE : sim ? envoiSim : VIDEO_MAX_BITRATE;
       p.encodings[0].maxFramerate = mini ? 8 : sim ? 12 : 20;
+      // Palier « sans image » franchi pendant l'appel (suivreRegime) : la tablette n'envoie plus d'image.
+      p.encodings[0].active = r !== 'audio';
       // Quand Mamie bouge, l'encodeur perd des images plutôt que de la netteté.
       p.degradationPreference = 'maintain-resolution';
       try { s.track.contentHint = 'detail'; } catch (e) { /* ancien navigateur */ }
@@ -1079,6 +1081,27 @@ function traiterAppels(snap) {
     }
 }
 
+// ---------- Palier du forfait franchi pendant l'appel ----------
+// Avant le 04/12 le palier était choisi au début de l'appel et gardé jusqu'au bout : un long appel traversait
+// 80 % en pleine qualité (jusqu'à 4,4 Mo la minute). Maintenant la tablette le relit chaque minute : s'il monte,
+// elle baisse ce qu'elle envoie (capVideo), l'écrit dans answer.regime (l'app famille baisse alors ce qu'elle
+// envoie et l'explique au proche, appel.js noterReseau) et, à « audio », surAudio() retire l'image des deux
+// côtés. L'appel n'est jamais coupé, et rien ne remonte pendant l'appel (pas de va-et-vient).
+const REGIME_TOUR_MS = 60_000;
+const RANG_REGIME = { wifi: 0, sim: 0, eco: 1, mini: 2, audio: 3 };
+function suivreRegime(pc, callRef, surAudio) {
+  let rang = RANG_REGIME[regime()] || 0;
+  const t = setInterval(() => {
+    const r = regime();
+    if ((RANG_REGIME[r] || 0) <= rang) return;
+    rang = RANG_REGIME[r];
+    capVideo(pc);
+    updateDoc(callRef, { 'answer.regime': r }).catch(() => {});
+    if (r === 'audio') surAudio();
+  }, REGIME_TOUR_MS);
+  return () => clearInterval(t);
+}
+
 // ---------- Image du proche arrêtée alors que la liaison tient ----------
 // Le proche reçoit un appel téléphonique, verrouille son téléphone ou passe sur une autre appli : son téléphone coupe
 // sa caméra, mais la liaison reste bonne (pas de « Reconnexion… »). Avant : Mamie gardait une image figée, sans un
@@ -1171,7 +1194,7 @@ async function connectAnswer(id, data, callRef, stream) {
   const pc = new RTCPeerConnection(await iceServers());
   active = { id, pc, stream, stops: [] };
   // Forfait presque épuisé : la caméra de Mamie reste éteinte, et l'image du proche n'est pas demandée.
-  const audioSeul = regime() === 'audio';
+  let audioSeul = regime() === 'audio';
   stream.getTracks().forEach((t) => {
     if (audioSeul && t.kind === 'video') { t.stop(); return; }
     pc.addTrack(t, stream);
@@ -1211,6 +1234,17 @@ async function connectAnswer(id, data, callRef, stream) {
     },
   });
   active.stops.push(() => image.arreter());
+  // Forfait à 80 % franchi pendant l'appel : l'image s'en va des deux côtés, l'appel continue avec le son.
+  active.stops.push(suivreRegime(pc, callRef, () => {
+    if (!active || active.id !== id) return;
+    audioSeul = true;
+    image.arreter();
+    stream.getVideoTracks().forEach((t) => t.stop());
+    $('call-local').srcObject = null;
+    $('call-out-hangup').hidden = true;
+    $('call-wait-name').textContent = data.callerName || '';
+    setStatus(perdue ? 'Reconnexion…' : 'Appel sans image');
+  }));
   const liaison = suivreLiaison(pc, {
     offrant: false,
     envoyer: (message) => { addDoc(collection(callRef, 'calleeCandidates'), message).catch(() => {}); },
@@ -1515,6 +1549,15 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
         }
         call.liaison.rajouter();
         call.liaison.reponseRecue();
+        // Forfait à 80 % franchi pendant un appel passé en vidéo : retour à l'appel sans image (écran d'appel de Mamie).
+        call.stops.push(suivreRegime(pc, ref, () => {
+          if (done) return;
+          if (call.cam) { call.cam.getTracks().forEach((t) => t.stop()); call.cam = null; call.video.sender.replaceTrack(null).catch(() => {}); }
+          $('call-out-hangup').hidden = true;
+          $('call-view').hidden = true;
+          $('call-remote').srcObject = null;
+          $('call-local').srcObject = null;
+        }));
         call.nom = data.answer.name || '';
         // La photo du proche si la liste est déjà là (au plus 1,5 s d'attente), sinon son prénom seul.
         const people = await Promise.race([peopleP, new Promise((r) => setTimeout(() => r([]), 1500))]);

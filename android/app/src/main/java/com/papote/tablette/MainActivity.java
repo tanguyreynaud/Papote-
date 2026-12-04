@@ -311,7 +311,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             }
             new Thread(() -> {
                 // Forfait SIM presque épuisé (palier 3) : les 3 Mo de l'appli attendent le Wi-Fi ou la recharge.
-                if (Forfait.economie(getApplicationContext(), 3)) {
+                if (Forfait.economie(getApplicationContext(), Forfait.PALIER_SERRE)) {
                     handler.postDelayed(this, 6 * 3600_000L);
                     return;
                 }

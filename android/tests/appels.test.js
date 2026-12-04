@@ -348,11 +348,43 @@ test('test du son demandé par le téléphone du proche : la tablette joue, puis
 // Garde-fou du forfait SIM (Forfait.java, pont simBudget) : la tablette est sur la carte SIM.
 const SUR_SIM = { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' };
 
-// Paliers du forfait (Forfait.java, 29/10) : 70 % Éco, 88 % visio réduite, 95 % sans image.
-test('forfait SIM à 75 % : la visio continue en qualité Éco, « regime: eco » écrit pour le proche', async () => {
+// Paliers du forfait (Forfait.java, Tanguy 04/12) : 60 % Éco, 70 % visio réduite, 80 % sans image.
+// Franchis PENDANT un appel : relus chaque minute, appliqués sans couper (avant : gardés jusqu'à la fin de l'appel).
+test('palier du forfait franchi pendant l\'appel : Éco écrit pour le proche, puis à 80 % « Appel sans image », l\'appel continue', async () => {
   const b = await tablette();
   try {
-    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 750, niveau: 1, sim: true } });
+    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 590, niveau: 0, sim: true } });
+    await enAppel(b, 'c1');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).answer.regime, undefined, 'pleine qualité au départ');
+    await b.etat({ forfait: { plafondMo: 1000, consoMo: 605, niveau: 1, sim: true } });
+    for (let i = 0; i < 61; i += 1) { await images(b, 100 + i); await b.avancer(1000); }
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).answer.regime, 'eco');
+    assert.ok(!(await b.visible('#call-wait')), 'rien de changé à l\'écran de Mamie');
+    await b.etat({ forfait: { plafondMo: 1000, consoMo: 805, niveau: 3, sim: true } });
+    for (let i = 0; i < 61; i += 1) { await images(b, 200 + i); await b.avancer(1000); }
+    const appel = await b.lire('families/F1/calls/c1');
+    assert.strictEqual(appel.answer.regime, 'audio');
+    assert.ok(appel.answer.sdp, 'la réponse du départ est gardée');
+    assert.strictEqual(appel.state, 'accepted');
+    assert.ok(await b.visible('#call-wait'));
+    assert.strictEqual(await b.texte('#call-wait-name'), 'Julie');
+    assert.strictEqual(await b.texte('#call-status'), 'Appel sans image');
+    assert.ok(!(await b.visible('#call-out-hangup')));
+    // Plus d'image du proche, et c'est voulu : ni « Momentanément indisponible », ni fin au bout de 3 min.
+    await b.avancer(200_000);
+    assert.strictEqual(await b.texte('#call-status'), 'Appel sans image');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted');
+    // Le forfait ne « remonte » pas pendant l'appel : rien n'est réécrit.
+    await b.etat({ forfait: { plafondMo: 1000, consoMo: 100, niveau: 0, sim: true } });
+    await b.avancer(61_000);
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).answer.regime, 'audio');
+  } finally { await b.fermer(); }
+});
+
+test('forfait SIM à 65 % : la visio continue en qualité Éco, « regime: eco » écrit pour le proche', async () => {
+  const b = await tablette();
+  try {
+    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 650, niveau: 1, sim: true } });
     await appelEntrant(b, 'c1');
     await b.toucher('#ring-answer');
     await b.patienter(3000);
@@ -368,10 +400,10 @@ test('forfait SIM à 75 % : la visio continue en qualité Éco, « regime: eco �
   } finally { await b.fermer(); }
 });
 
-test('forfait SIM à 90 % : visio réduite, « regime: mini » écrit pour le proche', async () => {
+test('forfait SIM à 75 % : visio réduite, « regime: mini » écrit pour le proche', async () => {
   const b = await tablette();
   try {
-    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 900, niveau: 2, sim: true } });
+    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 750, niveau: 2, sim: true } });
     await appelEntrant(b, 'c1');
     await b.toucher('#ring-answer');
     await b.patienter(3000);
@@ -385,10 +417,10 @@ test('forfait SIM à 90 % : visio réduite, « regime: mini » écrit pour le pr
   } finally { await b.fermer(); }
 });
 
-test('forfait SIM à 96 % : appel sans image (voie vidéo fermée), « regime: audio » écrit pour le proche', async () => {
+test('forfait SIM à 85 % : appel sans image (voie vidéo fermée), « regime: audio » écrit pour le proche', async () => {
   const b = await tablette();
   try {
-    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 960, niveau: 3, sim: true } });
+    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 850, niveau: 3, sim: true } });
     await appelEntrant(b, 'c1');
     await b.toucher('#ring-answer');
     await b.patienter(3000);
@@ -405,10 +437,10 @@ test('forfait SIM à 96 % : appel sans image (voie vidéo fermée), « regime: a
   } finally { await b.fermer(); }
 });
 
-test('forfait SIM à 96 % mais tablette en Wi-Fi : rien ne change, visio pleine qualité', async () => {
+test('forfait SIM à 85 % mais tablette en Wi-Fi : rien ne change, visio pleine qualité', async () => {
   const b = await tablette();
   try {
-    await b.etat({ forfait: { plafondMo: 1000, consoMo: 960, niveau: 3, sim: false } });
+    await b.etat({ forfait: { plafondMo: 1000, consoMo: 850, niveau: 3, sim: false } });
     await appelEntrant(b, 'c1');
     await b.toucher('#ring-answer');
     await b.patienter(3000);

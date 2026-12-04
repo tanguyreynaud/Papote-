@@ -1154,7 +1154,7 @@ final class Sync {
      * forfait presque épuisé, ou qui a eu ses 3 essais du jour, attend sans faire tourner la tablette plus souvent.
      */
     private boolean mediaEnAttente(boolean bientot) {
-        if (bientot && Forfait.economie(context, 3)) return false;
+        if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE)) return false;
         for (Post p : posts.values()) {
             if (abandonne(p)) continue;
             if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
@@ -1206,7 +1206,7 @@ final class Sync {
             if (p.chunks <= 0 && p.videoUrl == null) continue;
             // Forfait SIM presque épuisé (palier 3) : la vidéo (3 à 30 Mo) attend le Wi-Fi ou la recharge ;
             // l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
-            if (existing(p.id) == null && Forfait.economie(context, 3)) continue;
+            if (existing(p.id) == null && Forfait.economie(context, Forfait.PALIER_SERRE)) continue;
             File file = existing(p.id);
             if (file == null && p.videoUrl != null && !videoPermise(p.id)) continue; // 3 essais aujourd'hui : demain
             if (file == null && p.videoUrl != null) {
@@ -1980,7 +1980,7 @@ final class Sync {
         long now = System.currentTimeMillis();
         if (fid == null || now - lastFamilyExtras < REMINDERS_MS) return;
         if (nuit() && lastFamilyJson != null) return; // la nuit, relus au matin
-        if (lastFamilyJson != null && Forfait.economie(context, 3)) return; // forfait SIM presque épuisé : visages gardés
+        if (lastFamilyJson != null && Forfait.economie(context, Forfait.PALIER_SERRE)) return; // forfait SIM presque épuisé : visages gardés
         lastFamilyExtras = now;
         try {
             JSONObject faces = new JSONObject();
@@ -2223,7 +2223,7 @@ final class Sync {
         long now = System.currentTimeMillis();
         boolean aLire = now - lastWeather >= WEATHER_MS
                 && !(nuit() && lastWeather > 0) // la nuit, la météo attend le matin (sauf si jamais lue)
-                && !(lastWeather > 0 && Forfait.economie(context, 3)); // forfait SIM presque épuisé : celle gardée suffit
+                && !(lastWeather > 0 && Forfait.economie(context, Forfait.PALIER_SERRE)); // forfait SIM presque épuisé : celle gardée suffit
         if (!aLire) { rejouerMeteo(now); return; }
         try {
             if (!Meteo.hasCity(context)) return; // pas encore de ville : pas de météo

@@ -70,13 +70,16 @@ public class OutilsTest {
     @Test
     public void forfaitPaliers() {
         assertEquals(0, Forfait.niveau(1000, 0));
-        assertEquals(0, Forfait.niveau(1000, 699));
-        assertEquals(1, Forfait.niveau(1000, 700));
-        assertEquals(2, Forfait.niveau(1000, 880));
-        assertEquals(3, Forfait.niveau(1000, 950));
+        assertEquals(0, Forfait.niveau(1000, 599));
+        assertEquals(1, Forfait.niveau(1000, 600));
+        assertEquals(2, Forfait.niveau(1000, 700));
+        assertEquals(2, Forfait.niveau(1000, 799));
+        assertEquals(3, Forfait.niveau(1000, 800)); // au-dessus de 80 % : appels sans image (Tanguy, 04/12)
+        assertEquals(3, Forfait.niveau(1000, 949));
+        assertEquals(4, Forfait.niveau(1000, 950));
         assertEquals(0, Forfait.niveau(0, 5000));   // pas de limite
         assertEquals(0, Forfait.niveau(1000, -1));  // compteur inconnu : on ne bride pas
-        assertEquals(1, Forfait.niveau(2000, 1500)); // forfait 2 Go : 75 %
+        assertEquals(2, Forfait.niveau(2000, 1500)); // forfait 2 Go : 75 %
     }
 
     @Test

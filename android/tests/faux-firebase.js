@@ -69,7 +69,15 @@ const fs = window.__fs || (window.__fs = (() => {
     ecrire(chemin, donnees) { docs.set(chemin, enJson(resoudre(donnees))); signal(); },
     modifier(chemin, donnees) {
       if (!docs.has(chemin)) throw Object.assign(new Error('absent : ' + chemin), { code: 'not-found' });
-      docs.set(chemin, { ...docs.get(chemin), ...enJson(resoudre(donnees)) });
+      // Comme le vrai updateDoc : une clé « a.b » ne change que le champ b de a.
+      const neuf = JSON.parse(JSON.stringify(docs.get(chemin)));
+      Object.entries(enJson(resoudre(donnees))).forEach(([cle, valeur]) => {
+        const pas = cle.split('.');
+        let o = neuf;
+        pas.slice(0, -1).forEach((k) => { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; o = o[k]; });
+        o[pas[pas.length - 1]] = valeur;
+      });
+      docs.set(chemin, neuf);
       signal();
     },
     effacer(chemin) { docs.delete(chemin); signal(); },

@@ -16,11 +16,13 @@ import java.util.TimeZone;
  * La tablette compte les Mo RÉELLEMENT passés par la carte SIM depuis le début du cycle de recharge
  * (compteur Android, le même que la page « Forfaits SIM » de l'admin) et se retient par paliers :
  *   niveau 0 : rien ne change ;
- *   niveau 1 (70 %) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
- *   niveau 2 (88 %) : visio réduite (≈ 1,6 Mo la minute) ;
- *   niveau 3 (95 %) : plus d'image dans les appels (le son seul), plus de vidéos reçues, de météo ni de
- *                     mise à jour sur SIM (textes et photos passent).
- * Décision de Tanguy du 29/10 : « 2 h de visio en pleine qualité, puis jusqu'à 3 h en qualité réduite ».
+ *   niveau 1 (60 %) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
+ *   niveau 2 (70 %) : visio réduite (≈ 1,6 Mo la minute) ;
+ *   niveau 3 (80 %) : plus d'image dans les appels (le son seul) ;
+ *   niveau 4 (95 %) : en plus, plus de vidéos reçues, de météo ni de mise à jour sur SIM (textes et photos passent).
+ * Décision de Tanguy du 04/12 : au-dessus de 80 % plus d'appel vidéo, les 20 % qui restent sont gardés pour
+ * les fonctions de base (photos, messages, rappels, appels sans image). Avant : 70, 88 et 95 % (29/10).
+ * Le palier est relu chaque minute pendant un appel (appels.js, suivreRegime) : il s'applique en cours d'appel.
  * Sur le Wi-Fi, aucune limite, jamais. Les appels SOS passent toujours (en audio au pire).
  *
  * Réglage par la famille (families/{fid}.forfaitSim, écrit par l'admin) : { mo, jour | debut }.
@@ -32,7 +34,8 @@ import java.util.TimeZone;
  */
 final class Forfait {
     static final long DEFAUT_MO = 1000;
-    static final int ECO = 70, MINI = 88, AUDIO = 95; // pour cent du forfait (1 Go : ≈ 2 h de visio normale, puis Éco, réduite, son seul)
+    static final int ECO = 60, MINI = 70, AUDIO = 80, SERRE = 95; // pour cent du forfait (1 Go : ≈ 2 h 15 de visio normale, puis Éco, réduite, son seul)
+    static final int PALIER_SERRE = 4; // ni vidéo reçue, ni météo, ni mise à jour sur SIM
     static final long CYCLE_MS = 30L * 24 * 3600_000;
     private static final String TAG = "Papote";
 
@@ -102,10 +105,11 @@ final class Forfait {
         return SimInfo.dataDepuisMb(c, debutCycleMs(c));
     }
 
-    /** Palier atteint : 0 (rien), 1 (visio Éco), 2 (visio réduite), 3 (son seul, textes et photos seulement). */
+    /** Palier atteint : 0 (rien), 1 (visio Éco), 2 (visio réduite), 3 (appels sans image), 4 (en plus : textes et photos seulement). */
     static int niveau(long plafondMo, long consoMo) {
         if (plafondMo <= 0 || consoMo < 0) return 0;
         long pourCent = consoMo * 100 / plafondMo;
+        if (pourCent >= SERRE) return 4;
         if (pourCent >= AUDIO) return 3;
         if (pourCent >= MINI) return 2;
         if (pourCent >= ECO) return 1;
@@ -152,7 +156,7 @@ final class Forfait {
             if (p.getInt("forfaitNiveau", 0) != niveau) {
                 p.edit().putInt("forfaitNiveau", niveau).apply();
                 Journal.log(c, "Forfait SIM : " + conso + " Mo sur " + plafond + ", palier " + niveau
-                        + (niveau == 0 ? " (normal)" : niveau == 1 ? " (visio Éco)" : niveau == 2 ? " (visio réduite)" : " (appels sans image, ni vidéo, ni météo, ni mise à jour)"));
+                        + (niveau == 0 ? " (normal)" : niveau == 1 ? " (visio Éco)" : niveau == 2 ? " (visio réduite)" : niveau == 3 ? " (appels sans image)" : " (appels sans image, ni vidéo, ni météo, ni mise à jour)"));
             }
         } catch (Exception e) {
             Log.w(TAG, "Forfait", e);
