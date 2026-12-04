@@ -148,7 +148,7 @@ async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
   const java = await lancerJava(dossier);
   // Notée tout de suite : si la suite échoue, elle est quand même éteinte à la fin du scénario (sinon l'essai ne finit jamais).
   allumees.push({ java, dossier });
-  const t = await banc.telephone('Tablette', { largeur: 1280, hauteur: 800, fuseau });
+  const t = await banc.telephone('Tablette', { largeur: 1280, hauteur: 800, fuseau, android: true });
   t.java = java;
   t.dossier = dossier;
   t.evenements = java.evenements;
