@@ -131,9 +131,8 @@ const sansPersonne = (texte) => texte
 
 // Pages lues en plus de l'accueil : sans elles, le chat ne connaissait ni les conditions de vente ni la
 // confidentialité (banc du 18/11 : 1 réponse sur 3 incomplète sur 996 questions nouvelles).
+// CGV et confidentialité : leurs passages utiles sont résumés dans le guide (04/12, prompt allégé d'un quart).
 const PAGES_REFERENCE = [
-  ['cgv.html', 'Conditions générales de vente (page mapapote.fr/cgv.html)'],
-  ['confidentialite.html', 'Politique de confidentialité (page mapapote.fr/confidentialite.html)'],
   ['resilier.html', 'Page « Résilier mon abonnement » (mapapote.fr/resilier.html)'],
 ];
 
