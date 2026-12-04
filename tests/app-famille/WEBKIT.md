@@ -65,6 +65,15 @@ vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas
 (La préparation d'une vidéo réencode dans le navigateur avec MediaRecorder, et « Filmer » n'est proposé que s'il
 existe : sans lui, l'app suivrait un chemin qu'aucun iPhone ne prend.)
 
+### interruptions (1 essai sur 10)
+
+- `Appli fermée pendant l'envoi d'une vidéo : elle part à la réouverture, une seule fois`
+
+Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
+vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone
+
+(Les mêmes essais avec une photo, trois photos et un message tournent sous WebKit.)
+
 ### partage (5 essais sur 5)
 
 - `Une photo partagée depuis WhatsApp avec un texte joint : « Envoyer » s'ouvre prêt, légende vide, un appui et elle part`

@@ -79,23 +79,30 @@ test('Appli fermée pendant « Envoi… » d\'une photo : elle part à la procha
   banc.tolerer(julie, RESEAU);
 });
 
-test('Appli fermée pendant l\'envoi de 3 photos, puis d\'une vidéo : un seul envoi de chaque à la réouverture', async () => {
+test('Appli fermée pendant l\'envoi de 3 photos : un seul envoi, les trois photos dedans, à la réouverture', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await choisirPhotos(julie, 'Trois photos', 3);
-  let frein = await retenirStorage(julie);
+  const frein = await retenirStorage(julie);
   await julie.page.click('#btn-send');
   await g.attendreBase(() => frein.nombre() > 0, 'transfert commencé');
   await fermerPuisRouvrir(julie);
   const [album] = await g.attendreBase(async () => { const l = await envois(fid, 'Trois photos'); return l.length && l; }, 'photos parties après la réouverture', 30_000);
   assert.strictEqual(album.photos.length, 3, 'les trois photos dans un seul envoi');
   await julie.page.locator('#outbox').waitFor({ state: 'hidden' });
+  await pause(2500);
+  assert.strictEqual((await envois(fid, 'Trois photos')).length, 1);
+  banc.tolerer(julie, RESEAU);
+});
 
+test('Appli fermée pendant l\'envoi d\'une vidéo : elle part à la réouverture, une seule fois', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await ouvrirFeuille(julie, 'video');
   await julie.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   await julie.page.fill('#post-text', 'Une vidéo');
-  frein = await retenirStorage(julie);
+  const frein = await retenirStorage(julie);
   await julie.page.click('#btn-send');
   await g.attendreBase(() => frein.nombre() > 0, 'transfert commencé');
   await fermerPuisRouvrir(julie);
@@ -103,7 +110,6 @@ test('Appli fermée pendant l\'envoi de 3 photos, puis d\'une vidéo : un seul e
   assert.match(film.videoUrl, /^https:\/\/firebasestorage\.googleapis\.com\//, 'la vidéo est dans Storage');
   await julie.page.locator('#outbox').waitFor({ state: 'hidden' });
   await pause(2500);
-  assert.strictEqual((await envois(fid, 'Trois photos')).length, 1);
   assert.strictEqual((await envois(fid, 'Une vidéo')).length, 1);
   banc.tolerer(julie, RESEAU);
 });
@@ -236,4 +242,24 @@ test('Téléphone tourné au milieu d\'un envoi : photo et légende gardées, «
   await g.attendreBase(async () => (await envois(fid, 'Tournée')).length === 1, 'photo partie');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
   assert.strictEqual(await g.vue(julie), 'view-photos');
+});
+
+test('Message commencé, page rechargée par le téléphone : le texte revient ; une fois envoyé, il ne revient plus', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'messages');
+  await julie.page.fill('#message-text', 'Je passe te voir dim');
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home');
+  await g.ouvrirTuile(julie, 'messages');
+  assert.strictEqual(await julie.page.inputValue('#message-text'), 'Je passe te voir dim', 'le message commencé est revenu');
+  await julie.page.fill('#message-text', 'Je passe te voir dimanche');
+  await julie.page.click('#btn-message');
+  await g.attendreBase(async () => (await envois(fid, 'Je passe te voir dimanche')).length === 1, 'message parti');
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home');
+  await g.ouvrirTuile(julie, 'messages');
+  assert.strictEqual(await julie.page.inputValue('#message-text'), '', 'rien ne revient après l\'envoi');
+  await pause(1500);
+  assert.strictEqual((await envois(fid, 'Je passe te voir dimanche')).length, 1, 'une seule fois');
 });

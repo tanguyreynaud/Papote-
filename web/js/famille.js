@@ -1234,6 +1234,27 @@ function updateCount() {
   // La zone de texte grandit avec le message.
   $('message-text').style.height = 'auto';
   $('message-text').style.height = `${$('message-text').scrollHeight}px`;
+  garderBrouillonMessage();
+}
+// Brouillon du message : un téléphone recharge parfois la page quand Papote revient de derrière (appel reçu, autre
+// appli, écran verrouillé longtemps). Le message commencé revient, au lieu d'être à retaper (passe « interruptions »
+// du 04/12). Gardé pour cet onglet, ce compte et cette famille ; effacé dès que le champ est vide (message envoyé).
+const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
+function garderBrouillonMessage() {
+  if (!session) return;
+  try {
+    const texte = $('message-text').value;
+    if (texte.trim()) sessionStorage.setItem(MESSAGE_BROUILLON_KEY, JSON.stringify({ uid: session.uid, fid: session.fid, texte }));
+    else sessionStorage.removeItem(MESSAGE_BROUILLON_KEY);
+  } catch (e) { /* rien */ }
+}
+function reprendreBrouillonMessage() {
+  try {
+    const b = JSON.parse(sessionStorage.getItem(MESSAGE_BROUILLON_KEY) || 'null');
+    if (!b || b.uid !== session.uid || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return;
+    $('message-text').value = b.texte.slice(0, 160);
+    updateCount();
+  } catch (e) { /* rien */ }
 }
 $('message-text').addEventListener('input', updateCount);
 
@@ -8187,6 +8208,7 @@ async function enterApp() {
   await Promise.race([Promise.all([membresServeur, nudge, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
   goHome();
+  reprendreBrouillonMessage();
   renderOutbox();
   flushOutbox();
   annoncerDemande();
