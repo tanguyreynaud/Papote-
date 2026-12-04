@@ -813,6 +813,8 @@ exports.gestionDonnees = onCall(async (request) => {
   // Tout est lu en même temps : « à vendre » et les batteries (qui attendent seulement le stock) ne font plus
   // deux allers-retours de plus vers la base après les autres lectures.
   const lectureStock = db().collection('stock').get();
+  // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
+  const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
   const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
@@ -942,6 +944,8 @@ exports.gestionDonnees = onCall(async (request) => {
     // lignes « À faire » qu'ils donnent (mêmes textes que le récap). « Réglé » : gestionCourrielTraite({ id }).
     courrielsPerdus: courrielsPerdus.map(aplatir),
     courrielsAFaire: require('./courriels-perdus').lignesAFaire(courrielsPerdus),
+    // État de Papote (surveillance.js) : { le, lignes: [{ sujet, titre, etat: 'ok'|'attention'|'panne', texte }] } ou null.
+    etat: await lectureEtat,
     // Plus de 8 jours sans sauvegarde réussie : la ligne « À faire » (même texte que le récap), sinon null.
     sauvegardeAFaire: require('./sauvegarde-alerte').ligneAFaire(sauvegarde && sauvegarde.exists ? sauvegarde.data() : null, Date.now()),
     // Cartes SIM sans réseau depuis plus de 2 h (sim-hors-service.js) : une ligne par panne, levée au retour du réseau.

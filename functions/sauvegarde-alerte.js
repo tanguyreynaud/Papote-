@@ -66,7 +66,7 @@ async function alerteSauvegarde({ db, prevenir, maintenant = Date.now() }) {
       'Allumez le PC et lancez sauvegarder.bat (dossier outils\\admin).',
       `${e.reussie ? `La dernière sauvegarde réussie date du ${date(e.depuis)}.` : 'Le PC n\'a encore signalé aucune sauvegarde réussie.'} Sans sauvegarde, une panne ferait perdre les données des familles.`,
       echec(s).trim() || null,
-      'Si elle échoue encore, donnez à Claude le fichier journal.txt du dossier des sauvegardes.',
+      'Si elle échoue encore, donnez à Claude le fichier journal.txt du dossier .papote\\sauvegarde-hebdo (dans votre dossier utilisateur).',
     ],
   );
   return 'alerte';

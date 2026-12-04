@@ -3238,7 +3238,23 @@ exports.tachesHoraires = require('./taches').planifier({
   alerteSauvegarde: () => require('./sauvegarde-alerte').alerteSauvegarde({ db, prevenir: (titre, detail) => prevenirPapote(titre, null, detail) }),
   // Purge mensuelle des données de plus de 12 mois (chat, paniers, familles résiliées) : purge.js.
   purgeMensuelle: require('./purge').purgeMensuelle,
+  // Ce qui casse, vu chaque heure : un e-mail à Papote par nouveauté (tablette muette 24 h, alerte reçue par aucun
+  // téléphone, impayé, e-mails bloqués, surveillance arrêtée), et l'e-mail de secours des familles dont l'alerte
+  // « ne répond plus » ou « débranchée » n'a atteint aucun téléphone (surveillance.js).
+  bilanSurveillance: () => require('./surveillance').bilanSurveillance({
+    db, logger,
+    // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
+    prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
+    responsables: (fid, famille) => responsablesActifs(db, fid, famille, { logger }),
+    secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, () => mail.alerteProche(message)),
+    messageTablette: (type, nom) => require('./alertes').message(type, nom, false),
+  }),
 });
+
+// Page santé (surveillance.js) : « ok » (200) ou « en panne : … » (503), sans aucune donnée de famille. Une
+// vérification Google Cloud l'appelle toutes les 5 min et écrit au Gmail de Tanguy par Google, même si Brevo ou les
+// tâches planifiées sont en panne (docs/surveillance/A-FAIRE-UNE-FOIS.md).
+exports.sante = onRequest({ maxInstances: 1, memory: '128MiB' }, require('./surveillance').pageSante(db));
 
 // Voix des messages et des rappels sur la tablette : son créé une fois, rejoué autant qu'il faut (voix.js).
 // Limites contre les abus (limites.js, A12) : comptées à la création seulement, sans lecture de plus ensuite.

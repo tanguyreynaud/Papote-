@@ -11,6 +11,11 @@
 //                                              (7 jours), voir RESTAURER-UN-FICHIER.md.
 //   node sauvegarder.js --garder 4           : nombre de sauvegardes complètes gardées (4 par défaut ; 0 = tout garder)
 //   node sauvegarder.js --auto               : lancé par la tâche planifiée (voir installer-sauvegarde-hebdo.bat)
+//   node sauvegarder.js --si-plus-de 6       : ne fait rien si la dernière sauvegarde réussie a moins de 6 jours (la
+//                                              tâche se lance à chaque allumage et chaque midi : elle rattrape un
+//                                              dimanche manqué sans sauvegarder tous les jours)
+//   node sauvegarder.js --attendre 15        : attend jusqu'à 15 min que le dossier --vers soit là (G: de Google Drive
+//                                              monte quelques minutes après l'allumage) ; sinon échec noté dans la base
 //   node sauvegarder.js --copie E:\Papote     : écrit AUSSI une copie chiffrée (AES-256) dans ce dossier, hors du
 //                                              compte Google (clé USB, disque, dossier d'un autre nuage) ; 12 copies
 //                                              gardées. Phrase : PAPOTE_PHRASE_SAUVEGARDE ou
@@ -56,11 +61,38 @@ const dossier = option('vers', path.join(__dirname, 'sauvegardes'));
 const photos = process.argv.includes('--photos');
 let db = null;
 
+const JOUR = 864e5;
+const heure = () => new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
+
+// Le dossier de destination est-il là (lecteur G: monté) ? Attend jusqu'à `minutes`.
+async function attendreDossier(minutes) {
+  const fin = Date.now() + minutes * 60e3;
+  for (;;) {
+    try { fs.mkdirSync(dossier, { recursive: true }); return true; } catch (e) { /* pas encore monté */ }
+    if (Date.now() >= fin) return false;
+    await new Promise((r) => setTimeout(r, 30e3));
+  }
+}
+
 (async () => {
+  console.log(`--- ${heure()} : sauvegarde ${process.argv.slice(2).join(' ')}`);
   const cle = require(keyPath);
   const app = admin.initializeApp({ credential: admin.credential.cert(cle) });
   db = await ouvrirBase(app);
   const base = db.databaseId || '(default)';
+  // Rattrapage (tâche lancée à l'allumage et chaque midi) : rien à faire si la dernière réussie est récente.
+  const siPlusDe = Number(option('si-plus-de', 0));
+  if (siPlusDe > 0) {
+    const etat = await db.doc('interne/sauvegarde').get();
+    const derniere = etat.exists && etat.get('derniereReussie') ? etat.get('derniereReussie').toMillis() : 0;
+    if (Date.now() - derniere < siPlusDe * JOUR) {
+      console.log(`Rien à faire : dernière sauvegarde réussie le ${new Date(derniere).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}.`);
+      process.exit(0);
+    }
+  }
+  if (!(await attendreDossier(Number(option('attendre', 0))))) {
+    throw new Error(`dossier ${dossier} introuvable (Google Drive pas encore démarré, ou lecteur G: absent).`);
+  }
   const config = await getFirestore(app).doc('config/base').get().catch(() => null);
   console.log(`Base « ${base} » du projet ${cle.project_id} : lecture…`);
   const phrase = phraseSecrete();
