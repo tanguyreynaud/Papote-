@@ -77,6 +77,10 @@ public class AppelEnCours extends Activity {
         r.setJavaScriptEnabled(true);
         r.setDomStorageEnabled(true);
         r.setMediaPlaybackRequiresUserGesture(false);
+        // Police du téléphone au maximum : une WebView grossit le texte de la page (jusqu'à ×2), pas Chrome.
+        // L'écran d'appel garde sa taille, comme le reste de l'app et comme la tablette : sinon
+        // « Raccrocher » et « Vidéo » sortaient de l'écran.
+        r.setTextZoom(100);
         r.setUserAgentString(r.getUserAgentString() + " PapoteNatif");
         CookieManager.getInstance().setAcceptCookie(true);
         page.addJavascriptInterface(new Pont(), "PapoteNatif");
