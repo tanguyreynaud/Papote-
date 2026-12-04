@@ -779,7 +779,7 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   // Famille suspendue pour impayé : pas de deuxième abonnement (60 € de plus, dette oubliée) ; le paiement en
   // retard se règle dans le portail Stripe (C3, Tanguy 2026-10-27).
   if (fam.abonnement && fam.abonnement.statut === 'suspendu' && fam.abonnement.stripeSubscriptionId) {
-    throw new HttpsError('failed-precondition', 'Réglez d\'abord le paiement en retard (« Gérer le paiement ») : tout reviendra automatiquement.');
+    throw new HttpsError('failed-precondition', 'Réglez d\'abord le paiement en retard (« Régler le paiement ») : tout reviendra automatiquement.');
   }
   // Abonnement fini : pas de reprise seule s'il a été arrêté par Papote ou s'il reste des mois impayés.
   const refusReprise = await repriseRefusee(fid, fam.abonnement);
