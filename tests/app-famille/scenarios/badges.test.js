@@ -1,5 +1,6 @@
-// Invitations de l'accueil (Tanguy, 13/11) : une seule à la fois, la plus importante d'abord ; quand elle est faite
-// (ou repoussée par « Plus tard »), la suivante prend sa place. Ordre : notifications bloquées (app Android),
+// Choses à faire de l'accueil (Tanguy, 13/11, puis 03/12) : une seule carte à l'écran, on glisse du doigt vers la suivante,
+// des points disent combien il y en a ; la plus importante d'abord, toutes de la même couleur ; quand la première est faite (ou repoussée par « Plus tard »),
+// la suivante prend sa place. Ordre : notifications bloquées (app Android),
 // « Recevoir les appels », mise en pause d'Android, numéro de la tablette, photo de profil, prélèvement (responsables).
 // Dans la vraie vie, les deux premières et la 3e ne se croisent pas : « Recevoir les appels » est pour le navigateur,
 // les notifications bloquées et la mise en pause pour l'app Android. D'où deux enchaînements : 1 → 3 → 4 → 5 → 6
@@ -90,18 +91,39 @@ const releve = (t) => t.page.evaluate(() => window.__releve);
 const visibles = (t) => t.page.evaluate((ids) => ids.filter((id) => document.getElementById(id)
   .checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true })), BADGES);
 
-/** Attend que cette carte (et elle seule) soit visible, avec ce compteur (null : pas de compteur). */
+/** Attend que cette carte soit la première de la liste, avec ce nombre de cartes (« 1 / 3 » : 3 cartes côte à côte ;
+ *  null : elle seule). Depuis le 03/12 les cartes dues sont toutes posées, dans une liste qui défile à l'horizontale. */
 async function seule(t, id, compte) {
+  const nombre = compte ? Number(compte.split('/')[1]) : 1;
   await t.page.locator(`#${id}`).waitFor({ state: 'visible' });
-  // Les cartes dues arrivent à leur rythme (famille, membres, abonnement) : le compteur se règle en quelques instants.
-  await t.page.waitForFunction((attendu) => {
-    const c = document.getElementById('badges-compte');
-    return attendu ? !c.hidden && c.textContent === attendu : c.hidden;
-  }, compte, { timeout: 10_000 }).catch(async () => {
-    const c = t.page.locator('#badges-compte');
-    assert.fail(`compteur sous ${id} : ${await c.isVisible() ? await c.innerText() : 'absent'}, attendu ${compte || 'absent'}`);
-  });
-  assert.deepStrictEqual(await visibles(t), [id], `seule ${id} est visible`);
+  // Les cartes dues arrivent à leur rythme (famille, membres, abonnement) : la liste se règle en quelques instants.
+  const fin = Date.now() + 10_000;
+  let vues = await visibles(t);
+  while ((vues.length !== nombre || vues[0] !== id) && Date.now() < fin) {
+    await t.page.waitForTimeout(100);
+    vues = await visibles(t);
+  }
+  // Dans un navigateur (appli pas installée), « Installer Papote » est une carte de plus, la première (Tanguy, 04/12) :
+  // elle compte dans les points ; `id` est alors la première des choses à faire, juste après elle.
+  const installer = await t.page.locator('#btn-install').isVisible() ? 1 : 0;
+  const total = nombre + installer;
+  assert.strictEqual(vues[0], id, `${id} est la première carte (${vues.join(', ')})`);
+  assert.strictEqual(vues.length, nombre, `${nombre} carte(s) dans la liste (${vues.join(', ')})`);
+  // La première carte est calée à gauche, entière à l'écran.
+  const forme = await t.page.evaluate((premiere) => {
+    const liste = document.getElementById('badges');
+    const cartes = [...liste.querySelectorAll('[data-badge]')].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect());
+    const fonds = [...liste.querySelectorAll('[data-badge]')].filter((e) => !e.hidden).map((e) => getComputedStyle(e).backgroundColor);
+    return { gauche: cartes[0].left, droite: cartes[0].right, suivante: cartes[1] ? cartes[1].left : null, hauteurs: cartes.map((c) => Math.round(c.height)), fonds, largeur: innerWidth, defile: document.getElementById('badges-liste').scrollLeft, points: ((p) => ({ vus: !p.hidden, nombre: p.children.length, ici: [...p.children].findIndex((e) => e.classList.contains('ici')) }))(document.getElementById('badges-points')), page: document.documentElement.scrollWidth, premiere };
+  }, id);
+  assert.ok(forme.gauche >= 0 && forme.droite <= forme.largeur, `première carte entière à l'écran (${JSON.stringify(forme)})`);
+  assert.strictEqual(forme.defile, 0, 'liste calée sur la première carte');
+  assert.ok(forme.page <= forme.largeur, 'la page ne déborde pas sur le côté');
+  // Une seule carte à l'écran : la suivante est entièrement hors de l'écran, et il y a un point par carte, le premier allumé.
+  if (total > 1) assert.ok(forme.suivante >= forme.largeur, `la carte suivante est hors de l'écran (${JSON.stringify(forme)})`);
+  assert.deepStrictEqual(forme.points, total > 1 ? { vus: true, nombre: total, ici: 0 } : { vus: false, nombre: forme.points.nombre, ici: forme.points.ici }, 'points sous la carte');
+  assert.strictEqual(new Set(forme.hauteurs).size, 1, `cartes de la même hauteur (${forme.hauteurs})`);
+  assert.strictEqual(new Set(forme.fonds).size, 1, `cartes de la même couleur (${forme.fonds})`);
   // La carte à faire passe avant « Envoyer une photo » (Tanguy 17/11) : au-dessus, jamais en dessous. Jugé une fois
   // la place de la carte ouverte (pendant qu'elle s'ouvre, la carte peut déborder sur la photo).
   await t.page.waitForFunction(() => !document.getElementById('badges').classList.contains('figee'), null, { timeout: 5_000 }).catch(() => {});
@@ -115,7 +137,6 @@ async function remplacee(t, id, compte, nom) {
   await seule(t, id, compte);
   await t.page.waitForTimeout(400); // fin du glissement
   const r = await releve(t);
-  assert.strictEqual(r.max, 1, `jamais deux cartes à la fois (${nom})`);
   glissement(r, nom);
 }
 
@@ -155,14 +176,30 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.attendreVue(julie, 'view-home', 30_000);
   await surveiller(julie);
 
-  // 1. « Votre téléphone ne sonnera pas », en indigo plein, texte blanc ; 4 choses à faire.
+  // 1. « Recevoir les appels de Mamie » (notifications Android coupées), la première de 4 choses à faire.
   await seule(julie, 'notifs-nudge', '1 / 4');
   const style = await julie.page.evaluate(() => {
     const st = getComputedStyle(document.getElementById('notifs-nudge'));
     return { fond: st.backgroundColor, texte: st.color, titre: getComputedStyle(document.querySelector('#notifs-nudge strong')).color };
   });
-  assert.deepStrictEqual(style, { fond: 'rgb(79, 70, 229)', texte: 'rgb(255, 255, 255)', titre: 'rgb(255, 255, 255)' });
+  // Plus d'indigo plein (Tanguy, 03/12) : il se confondait avec « Envoyer une photo », juste dessous.
+  assert.notStrictEqual(style.fond, 'rgb(79, 70, 229)', 'carte de la même couleur que les autres');
+  assert.notStrictEqual(style.texte, 'rgb(255, 255, 255)');
   await capture(julie, '1-notifs');
+  // On glisse vers la carte suivante : la liste s'arrête sur elle, entière à l'écran, et le 2e point s'allume.
+  await julie.page.evaluate(() => { const l = document.getElementById('badges-liste'); l.scrollTo({ left: l.clientWidth - 20 }); });
+  await julie.page.waitForFunction(() => [...document.getElementById('badges-points').children].findIndex((e) => e.classList.contains('ici')) === 1);
+  await julie.page.waitForTimeout(400);
+  const deuxieme = await julie.page.evaluate((ids) => {
+    const vues = ids.map((id) => document.getElementById(id)).filter((e) => !e.hidden);
+    const r = vues[1].getBoundingClientRect();
+    return { id: vues[1].id, gauche: Math.round(r.left), droite: Math.round(r.right), largeur: innerWidth, premiere: Math.round(vues[0].getBoundingClientRect().right) };
+  }, BADGES);
+  assert.ok(deuxieme.gauche >= 0 && deuxieme.droite <= deuxieme.largeur && deuxieme.premiere <= 0, `2e carte seule à l'écran (${JSON.stringify(deuxieme)})`);
+  await capture(julie, '1b-suivante');
+  await julie.page.evaluate(() => document.getElementById('badges-liste').scrollTo({ left: 0 }));
+  await julie.page.waitForFunction(() => document.getElementById('badges-liste').scrollLeft === 0);
+  await julie.page.waitForTimeout(700); // au-delà de la pause qui suit un geste
   // Double appui : le réglage d'Android ne s'ouvre qu'une fois, la carte pâlit tout de suite.
   await g.doubleAppui(julie, '#notifs-nudge');
   assert.strictEqual(await julie.page.locator('#notifs-nudge').getAttribute('aria-busy'), 'true');
@@ -173,7 +210,7 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.attendreVue(julie, 'view-home', 30_000);
   await surveiller(julie);
 
-  // 3. « Empêcher Android de mettre Papote en pause » : double appui, un seul réglage, la carte part tout de suite.
+  // 3. « Ne manquer aucun appel de Mamie » (Android peut mettre Papote en pause) : double appui, un seul réglage, la carte part tout de suite.
   await seule(julie, 'pause-nudge', '1 / 3');
   // La photo de Julie retirée de sa fiche : « Ajoutez votre photo » prend son rang, derrière.
   await sansPhoto(fid, uid);
@@ -210,7 +247,6 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await g.toast(julie, 'reproposerons');
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), []);
-  assert.strictEqual(await julie.page.locator('#badges-compte').isVisible(), false);
   assert.strictEqual(g.nbAppels('passerAuSepa'), 0, 'le 2e appui n\'a pas touché « Passer au prélèvement »');
   // Plus rien de dû : la place se referme en glissant, rien ne reste réservé.
   await julie.page.waitForFunction(() => document.getElementById('badges').offsetHeight === 0);
@@ -221,8 +257,6 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await capture(julie, '6-plus-rien');
 });
 
-// Dans un navigateur, l'appli n'est pas installée : « Installer Papote » attend en dernier dans la file et compte dans
-// « 1 / N » (04/12). Dans l'appli Android (essai du dessus), elle n'existe pas.
 test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; double appui sur chaque bouton = un seul effet', async () => {
   const julie = await banc.telephone('Julie');
   // Navigateur où les notifications sont possibles mais pas encore demandées (le banc les coupe d'habitude).
@@ -253,13 +287,13 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
   await surveiller(julie);
 
   // 2. « Recevoir les appels de Mamie Emma » : une seule demande d'autorisation, la carte pâlit pendant la question.
-  await seule(julie, 'push-nudge', '1 / 4');
+  await seule(julie, 'push-nudge', '1 / 3');
   await capture(julie, '2-push');
   await surveiller(julie);
   await g.doubleAppui(julie, '#push-nudge');
   assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), 'true');
   await g.toast(julie, 'Notifications activées');
-  await remplacee(julie, 'contact-encart', '1 / 3', 'appels → numéro');
+  await remplacee(julie, 'contact-encart', '1 / 2', 'appels → numéro');
   assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1, 'une seule demande');
 
   // 4. « Enregistrer le numéro » en double appui : une seule fiche contact.
@@ -272,7 +306,7 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
     await g.texteFenetre(julie).then((txt) => assert.match(txt, /Ouvrez vos notifications/));
     await g.repondre(julie, 'Compris');
   }
-  await remplacee(julie, 'sepa-encart', '1 / 2', 'numéro → prélèvement');
+  await remplacee(julie, 'sepa-encart', null, 'numéro → prélèvement');
   assert.strictEqual(fiches, 1, 'une seule fiche contact');
 
   // 6. « Passer au prélèvement » en double appui : une seule page Stripe.
@@ -292,15 +326,13 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), [], 'photo, pas de numéro, pas de prélèvement à proposer : rien');
-  // Dans un navigateur (appli pas installée), « Installer Papote » est la dernière carte de la file (04/12) : elle
-  // n'occupe la place que si rien d'autre n'est dû, et sans compteur.
-  assert.strictEqual(await julie.page.locator('#btn-install').isVisible(), true, 'rien à faire : « Installer Papote » seule');
-  assert.strictEqual(await julie.page.locator('#badges > [data-badge]:not([hidden])').count(), 1, 'une seule carte à la fois');
-  assert.strictEqual(await julie.page.locator('#badges-compte').isVisible(), false);
+  // Rien à faire, dans un navigateur : « Installer Papote » seule, sans points.
+  assert.deepStrictEqual(await julie.page.evaluate(() => [...document.querySelectorAll('#badges-liste > [data-badge]')].filter((e) => !e.hidden).map((e) => e.id)), ['btn-install'], '« Installer Papote » seule');
+  assert.strictEqual(await julie.page.locator('#badges-points').isVisible(), false, 'une seule carte : pas de points');
 
   // La photo retirée : « Ajoutez votre photo », seule, sans compteur.
   await sansPhoto(fid, uid);
-  await seule(julie, 'face-nudge', '1 / 2');
+  await seule(julie, 'face-nudge', null);
   await julie.page.waitForTimeout(400); // la place a fini de s'ouvrir
 
   // Le doigt posé sur la carte, la tablette reçoit son numéro (plus important) : rien ne change sous le doigt.
@@ -309,7 +341,6 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   const doigt = await g.doigt(julie);
   await doigt.poser(x, y);
   await avecNumero(fid, tab);
-  await julie.page.locator('#badges-compte', { hasText: '/ 3' }).waitFor();
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), ['face-nudge'], 'toujours la même carte sous le doigt');
   const pendant = await releve(julie);
@@ -317,7 +348,7 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   await surveiller(julie);
   // Le doigt glisse et se lève sans toucher (pas de clic) : le numéro prend la place, les tuiles glissent ensuite.
   await doigt.annuler();
-  await remplacee(julie, 'contact-encart', '1 / 3', 'photo → numéro (plus important)');
+  await remplacee(julie, 'contact-encart', '1 / 2', 'photo → numéro (plus important)');
   assert.strictEqual(await g.vue(julie), 'view-home');
 });
 
@@ -331,19 +362,19 @@ test('Proche qui n\'est pas responsable : jamais le prélèvement ; la responsab
     await t.page.reload();
     await g.attendreVue(t, 'view-home', 30_000);
   }
-  await seule(julie, 'contact-encart', '1 / 3');
-  await seule(paul, 'contact-encart', '1 / 2');
+  await seule(julie, 'contact-encart', '1 / 2');
+  await seule(paul, 'contact-encart', null);
   await g.doubleAppui(paul, '#contact-fait');
   await g.toast(paul, 'C\'est noté.');
   await paul.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(paul), [], 'pas de prélèvement pour Paul');
   await g.doubleAppui(julie, '#contact-fait');
-  await seule(julie, 'sepa-encart', '1 / 2');
+  await seule(julie, 'sepa-encart', null);
 });
 
-// Réglages > Ce téléphone (Tanguy 17/11 : « Notifications » et « Arrière-plan » semblaient cliquables mais ne faisaient
+// Réglages > Ce téléphone (Tanguy 17/11 : « Notifications » et « Ne manquer aucun appel » semblaient cliquables mais ne faisaient
 // rien une fois allumés) : chaque toucher a un effet visible, double appui compris.
-test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-plan a un effet visible', async () => {
+test('Réglages > Ce téléphone : chaque toucher sur Notifications et « Ne manquer aucun appel » a un effet visible', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await famillePayee(julie);
   await avecNumero(fid, tab);
@@ -358,7 +389,20 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-
   await julie.page.locator('#phone-push-text').evaluate((el) => el.scrollIntoView({ block: 'center' })); // au milieu : jamais sous la barre du bas
   const ligne = await julie.page.locator('#phone-push-text').boundingBox();
   await julie.page.touchscreen.tap(ligne.x + 20, ligne.y + ligne.height / 2);
-  await g.toast(julie, await julie.page.locator('#phone-push-text').innerText());
+  // Notifications non autorisées (le banc les refuse) : le toucher ouvre la marche à suivre de ce navigateur
+  // (Fable, 03/12 : avant, un simple toast « dans les réglages du téléphone »).
+  // Safari sur iPhone, hors de l'appli installée : pas de notifications possibles, la ligne le dit au toucher (toast).
+  const texte = await julie.page.locator('#phone-push-text').innerText();
+  if (/^Non autorisées/.test(texte)) {
+    const etapes = await g.texteFenetre(julie);
+    assert.match(etapes, /Notifications non autorisées/);
+    assert.match(etapes, /Revenez dans Papote/);
+    assert.doesNotMatch(etapes, /refus/i);
+    await g.repondre(julie, 'Compris');
+  } else {
+    assert.ok(banc.WEBKIT, `Chromium : notifications non autorisées attendues (texte : ${texte})`);
+    await g.toast(julie, texte);
+  }
   assert.strictEqual(await julie.page.locator('#phone-pause').isVisible(), false, 'pas d\'arrière-plan hors de l\'app Android');
 
   // App Android, notifications permises et pas de pause : les deux allumés ; les toucher le dit, sans rien éteindre.
@@ -370,11 +414,11 @@ test('Réglages > Ce téléphone : chaque toucher sur Notifications et Arrière-
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true);
   assert.strictEqual(await julie.page.locator('#phone-pause-toggle').isChecked(), true);
   await g.doubleAppui(julie, '#phone-push');
-  await g.toast(julie, 'Les notifications sont activées');
+  await g.toast(julie, 'Pour couper les notifications');
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true, 'toujours allumé');
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await g.doubleAppui(julie, '#phone-pause-toggle');
-  await g.toast(julie, 'Android ne met jamais Papote en pause');
+  await g.toast(julie, 'votre téléphone sonne à chaque appel');
   assert.strictEqual(await julie.page.locator('#phone-pause-toggle').isChecked(), true, 'toujours allumé');
   assert.strictEqual(intents.length, 0, 'aucun réglage d\'Android ouvert');
 

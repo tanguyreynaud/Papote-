@@ -120,7 +120,7 @@ test('App Android : retour depuis l\'accueil demande « Voulez-vous quitter Papo
   await lea.page.goBack();
   await question(lea).waitFor();
   await g.attendreVue(lea, 'view-home');
-  const boutons = question(lea).locator('button');
+  const boutons = question(lea).locator('.dialog-buttons button');
   assert.deepStrictEqual(await boutons.allInnerTexts(), ['Rester', 'Quitter']);
   await lea.page.waitForTimeout(400); // fin de l'apparition
   const [a, b] = await Promise.all([boutons.nth(0).boundingBox(), boutons.nth(1).boundingBox()]);

@@ -32,7 +32,7 @@ test('Serveur en panne (503) : un message s\'affiche tout de suite, une photo ne
   await julie.page.fill('#message-text', 'Pendant la panne');
   await julie.page.click('#btn-message');
   await julie.page.locator('#messages li.bubble.mine', { hasText: 'Pendant la panne' }).waitFor({ timeout: 10_000 });
-  await julie.page.locator('#toast').filter({ hasText: 'Le serveur ne répond pas' }).waitFor({ state: 'visible', timeout: 25_000 });
+  await julie.page.locator('#toast').filter({ hasText: "L'envoi partira tout seul" }).waitFor({ state: 'visible', timeout: 25_000 });
   await julie.page.locator('#btn-message:not([disabled])').waitFor({ timeout: 25_000 });
   assert.strictEqual(await julie.page.locator('#messages li.bubble.mine', { hasText: 'Pendant la panne' }).count(), 1, 'le message une seule fois à l\'écran');
   assert.ok(panne.coupees > 0, 'le serveur a bien été coupé');
@@ -48,7 +48,7 @@ test('Serveur en panne (503) : un message s\'affiche tout de suite, une photo ne
   await julie.page.fill('#post-text', 'Photo pendant la panne');
   await julie.page.click('#btn-send');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
-  await julie.page.locator('#toast').filter({ hasText: 'Le serveur ne répond pas' }).waitFor({ state: 'visible', timeout: 5_000 });
+  await julie.page.locator('#toast').filter({ hasText: "L'envoi partira tout seul" }).waitFor({ state: 'visible', timeout: 5_000 });
   // Rien n'est parti : le serveur est en panne, et rien n'est mis dans la file « en attente de réseau » (ce serait deux fois).
   assert.strictEqual((await postsDe(fid, 'message')).filter((m) => m.text === 'Pendant la panne').length, 0);
   assert.ok(await julie.page.locator('#outbox').isHidden(), 'pas de file « en attente de réseau »');
@@ -81,4 +81,39 @@ test('Serveur en panne (503) à l\'ouverture : l\'appli s\'ouvre sur ce qu\'elle
   panne.active = false;
   assert.ok(fid);
   banc.tolerer(julie, PANNE);
+});
+
+// Vrai iPhone 13 (iOS 16.3, Safari), 03/12 : la mémoire du téléphone (IndexedDB) ne répondait jamais ; après le lien de
+// connexion, l'appli restait sans fin sur « On y est presque… ». Défaut connu de Safari. La page se recharge une fois
+// toute seule (souvent ça suffit) ; encore bloquée, elle le dit clairement au lieu d'attendre sans fin.
+test('Mémoire du téléphone qui ne répond pas (Safari) : un rechargement tout seul, puis un mot clair, jamais d\'attente sans fin', async () => {
+  const t = await banc.telephone('iPhone bloqué');
+  await t.context.addInitScript(() => {
+    IDBFactory.prototype.open = function () { return new EventTarget(); }; // la demande ne répond jamais
+    IDBFactory.prototype.deleteDatabase = function () { return new EventTarget(); };
+  });
+  let chargements = 0;
+  t.page.on('load', () => { chargements += 1; });
+  await g.ouvrir(t);
+  await t.page.waitForFunction(() => /n'arrive pas à s'ouvrir/.test(document.getElementById('splash-note').textContent), null, { timeout: 20_000 });
+  assert.strictEqual(chargements, 2, 'un seul rechargement automatique');
+  assert.strictEqual(await t.page.locator('#splash-note').innerText(), 'Papote n\'arrive pas à s\'ouvrir. Fermez cette page, puis rouvrez Papote.');
+  assert.ok(await t.page.locator('#loading .splash-dots').isHidden(), 'plus de points qui tournent');
+  // Le mot reste : « On y est presque… » ne revient pas par-dessus.
+  await t.page.waitForTimeout(5000);
+  // (Ici la connexion finit par se passer de cette mémoire et l'appli s'ouvre ; sur le vrai iPhone elle restait bloquée.)
+  if (await t.page.locator('#loading').isVisible()) assert.match(await t.page.locator('#splash-note').innerText(), /n'arrive pas à s'ouvrir/);
+  assert.strictEqual(chargements, 2, 'pas de rechargement en boucle');
+  banc.tolerer(t, /./);
+});
+
+test('Mémoire du téléphone qui répond : aucun rechargement, rien de gardé', async () => {
+  const t = await banc.telephone('Téléphone normal');
+  let chargements = 0;
+  t.page.on('load', () => { chargements += 1; });
+  await g.ouvrir(t);
+  await g.attendreVue(t, 'view-login');
+  await t.page.waitForTimeout(3500);
+  assert.strictEqual(chargements, 1);
+  assert.strictEqual(await t.page.evaluate(() => sessionStorage.getItem('papote.idb')), null);
 });

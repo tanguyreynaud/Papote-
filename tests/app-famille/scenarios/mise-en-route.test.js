@@ -112,7 +112,7 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
     const txt = await g.texteFenetre(julie);
     assert.match(txt, /Enregistrer Mamie Emma/);
     assert.match(txt, /Ouvrez vos notifications/);
-    assert.match(txt, /Touchez « Mamie Emma\.vcf »/);
+    assert.match(txt, /Touchez «\s?Mamie Emma\.vcf\s?»/);
     assert.match(txt, /Choisissez Contacts/);
     assert.doesNotMatch(txt, /en bas de l'écran/);
     await g.repondre(julie, 'Compris');

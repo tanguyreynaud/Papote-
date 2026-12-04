@@ -107,6 +107,7 @@
     <symbol id="i-famille" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.500 6.500 0 0 1 13 0"/><circle cx="17.500" cy="9" r="2.500"/><path d="M17 14.200a5 5 0 0 1 4.500 5"/></symbol>
     <symbol id="i-son" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></symbol>
     <symbol id="i-voix" viewBox="0 0 24 24"><path d="M21 11.500a8.500 8.500 0 0 1-12.400 7.600L3 20.500l1.400-5A8.500 8.500 0 1 1 21 11.500z"/><path d="M9 10v3M12 8.500v6M15 10v3"/></symbol>
+    <symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol>
     <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></symbol>
     <symbol id="i-lune" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></symbol>
     <symbol id="i-chrono" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/></symbol>
@@ -132,7 +133,28 @@
     </div>
     <script>
       // Au bout de 4 s de démarrage (réseau lent), un mot pour dire que ça avance (Tanguy, 2/11).
-      setTimeout(function () { var n = document.getElementById('splash-note'); if (n && !document.getElementById('loading').hidden) n.textContent = 'On y est presque…'; }, 4000);
+      setTimeout(function () { var n = document.getElementById('splash-note'); if (n && !document.getElementById('loading').hidden && !window.__papoteBloquee) n.textContent = 'On y est presque…'; }, 4000);
+      // Vrai iPhone 13 (iOS 16.3), 03/12 : la mémoire du téléphone (IndexedDB) ne répondait jamais, la connexion
+      // attendait sans fin sur « On y est presque… ». Défaut connu de Safari, qu'un rechargement débloque souvent :
+      // sans réponse en 3 s, la page se recharge une fois toute seule ; encore bloquée, elle le dit au lieu d'attendre.
+      (function () {
+        try {
+          var repondu = false;
+          var r = indexedDB.open('papote-sonde');
+          r.onsuccess = function () { repondu = true; try { r.result.close(); } catch (e) {} try { sessionStorage.removeItem('papote.idb'); } catch (e) {} };
+          r.onerror = r.onblocked = function () { repondu = true; };
+          setTimeout(function () {
+            if (repondu || document.getElementById('loading').hidden) return;
+            var deja = null;
+            try { deja = sessionStorage.getItem('papote.idb'); sessionStorage.setItem('papote.idb', '1'); } catch (e) { deja = '1'; }
+            if (!deja) { location.reload(); return; }
+            var n = document.getElementById('splash-note');
+            if (n) n.textContent = 'Papote n\'arrive pas à s\'ouvrir. Fermez cette page, puis rouvrez Papote.';
+            var d = document.querySelector('#loading .splash-dots'); if (d) d.hidden = true;
+            window.__papoteBloquee = true;
+          }, 3000);
+        } catch (e) { /* pas d'IndexedDB : l'appli démarre comme elle peut */ }
+      })();
     </script>
 
     <!-- Connexion -->
@@ -147,15 +169,15 @@
         <button type="button" id="btn-google" class="google-btn wide"><svg><use href="#i-google"/></svg>Continuer avec Google</button>
         <div class="or"><span>ou</span></div>
         <form id="form-email">
-          <label>Recevoir un lien de connexion par e-mail
+          <label><span id="login-email-titre">Recevoir un lien de connexion par e-mail</span>
             <input id="login-email" type="email" autocomplete="email" placeholder="prenom@exemple.fr" required>
           </label>
           <button type="submit" class="primary wide" id="btn-email">Recevoir le lien</button>
         </form>
         <p id="email-sent" class="seen small" hidden></p>
-        <!-- App installée sur iPhone : le lien de l'e-mail s'ouvrirait dans Safari, pas ici. On le colle. -->
+        <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
         <form id="form-paste-link" hidden>
-          <p class="small">Sur iPhone, le lien s'ouvre dans Safari et pas dans l'appli. Dans l'e-mail, <strong>appuyez longtemps</strong> sur le lien, touchez « Copier le lien », revenez ici et collez-le :</p>
+          <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
           <label>Lien reçu par e-mail
             <input id="paste-link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
           </label>
@@ -167,19 +189,50 @@
       <button type="button" class="link wide" id="login-install" hidden>Installer l'appli sur ce téléphone</button>
     </section>
 
+    <!-- Appli installée sur l'écran d'accueil d'un iPhone : un lien d'e-mail ne peut pas l'ouvrir (règle d'Apple).
+         L'e-mail donne un code à 6 chiffres, tapé sur cette page à part (Tanguy, 03/12). -->
+    <section id="view-code" class="page-pad" hidden>
+      <!-- Retour à l'adresse, en haut comme sur les autres pages (Tanguy, 03/12 : à la place de « Changer d'adresse »). -->
+      <div class="join-top">
+        <h1 class="brand">Papote</h1>
+        <button type="button" id="code-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
+      </div>
+      <form id="form-code" class="card" novalidate>
+        <h2>Entrez votre code</h2>
+        <p class="muted" id="code-envoye"></p>
+        <input id="login-code" class="code-saisie" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
+        <p id="code-error" class="error" hidden></p>
+        <button type="submit" class="primary wide" id="btn-code">Entrer</button>
+      </form>
+      <button type="button" class="link wide" id="code-renvoyer">Recevoir un nouveau code</button>
+    </section>
+
     <!-- Lien e-mail ouvert sur un autre appareil : redemander l'adresse -->
     <section id="view-link-email" class="page-pad" hidden>
-      <h1 class="brand">Papote</h1>
+      <div class="join-top">
+        <h1 class="brand">Papote</h1>
+        <button type="button" id="link-retour" class="back-pill"><svg><use href="#i-back"/></svg>Retour</button>
+      </div>
       <form id="form-link-email" class="card">
-        <h2>Confirmez votre adresse</h2>
-        <p class="muted">Le lien a été ouvert sur un autre appareil. Retapez l'adresse e-mail qui l'a reçu.</p>
-        <label>Adresse e-mail
-          <input id="link-email" type="email" autocomplete="email" required>
-        </label>
+        <!-- Seulement quand le lien ne porte pas l'adresse (ancien e-mail) : sinon la connexion est directe (03/12). -->
+        <div id="link-confirmer">
+          <h2>Confirmez votre adresse</h2>
+          <p class="muted">Retapez l'adresse e-mail qui a reçu le lien.</p>
+          <label>Adresse e-mail
+            <input id="link-email" type="email" autocomplete="email" required>
+          </label>
+        </div>
+        <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Une seule chose
+             à faire, un seul bouton (Tanguy, 03/12 : « rien compris au truc de copier le lien »). -->
+        <div id="link-appli" hidden>
+          <h2 id="link-appli-titre">Encore une étape</h2>
+          <p id="link-appli-texte">Touchez « Copier le lien ». Ensuite, ouvrez Papote depuis l'écran d'accueil et collez le lien.</p>
+          <button type="button" id="btn-copy-appli" class="primary wide">Copier le lien</button>
+        </div>
         <p id="link-error" class="error" hidden></p>
-        <button type="submit" class="primary wide">Se connecter</button>
+        <button type="submit" class="primary wide" id="link-entrer">Se connecter</button>
         <button type="button" class="link lien-aide" data-aide="Je n'arrive pas à me connecter.">Besoin d'aide ?</button>
-        <!-- iPhone : lien demandé depuis l'app de l'écran d'accueil, ouvert ici dans Safari. -->
+        <!-- iPhone : lien demandé depuis l'app de l'écran d'accueil, ouvert ici dans le navigateur. -->
         <div id="link-ios" hidden>
           <p class="small muted">Vous l'avez demandé depuis l'appli Papote de l'écran d'accueil ? Copiez ce lien, puis ouvrez l'appli et collez-le.</p>
           <button type="button" id="btn-copy-link" class="secondary wide">Copier le lien pour l'appli</button>
@@ -281,7 +334,6 @@
         <h1 class="brand">Papote</h1>
         <button type="button" id="btn-join-back" class="back-pill" hidden><svg><use href="#i-back"/></svg>Retour</button>
       </div>
-      <p id="join-account" class="muted small"></p>
       <div class="card">
         <h2 id="join-title">Rejoindre une famille</h2>
         <p id="join-help" class="muted">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
@@ -334,14 +386,23 @@
       <p id="tablette-en-route" class="card small" hidden>La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.</p>
       <p id="activity" class="activity" hidden></p>
       <p id="outbox" class="outbox" hidden></p>
-      <!-- Invitations de l'accueil (Tanguy 13/11) : une seule visible à la fois, la plus importante d'abord, au-dessus
-           de « Envoyer une photo » (Tanguy 17/11) ;
-           l'ordre ici est celui de la file (famille.js, majBadges). -->
+      <!-- Choses à faire de l'accueil, au-dessus de « Envoyer une photo » (Tanguy 17/11). Depuis le 03/12 : une seule
+           carte à l'écran, pleine largeur ; on glisse du doigt vers la suivante, des petits points disent combien il y
+           en a. La plus importante d'abord, toutes de la même couleur (blanc cassé) ; l'ordre ici est celui de la liste
+           (famille.js, majBadges). -->
       <div id="badges" class="badges">
-        <span id="badges-compte" class="badges-compte" hidden></span>
+        <div id="badges-liste" class="badges-liste">
+        <!-- « Installer Papote » : tant que l'appli n'est pas sur l'écran d'accueil. Une carte de la liste comme les
+             autres, la première (Tanguy, 04/12) : on glisse vers les suivantes. Sur iPhone, sans installation, pas de
+             notification et Safari vide le téléphone après 7 jours sans visite. -->
+        <button type="button" id="btn-install" class="card nudge install-encart" data-badge hidden>
+          <span class="install-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
+          <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
+          <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+        </button>
         <a id="notifs-nudge" class="card nudge prioritaire" data-badge href="intent://notifications#Intent;scheme=papote;package=fr.mapapote.famille;end" hidden>
-          <span class="avatar avatar-empty" aria-hidden="true">&#128277;</span>
-          <span><strong>Votre téléphone ne sonnera pas</strong><br><span class="small">Android bloque les notifications de Papote. Touchez ici pour les autoriser.</span></span>
+          <span class="avatar avatar-empty" aria-hidden="true">&#128276;</span>
+          <span><strong>Recevoir les appels de <span class="grand-name"></span></strong><br><span class="small">Touchez ici, puis autorisez les notifications.</span></span>
         </a>
         <button type="button" id="push-nudge" class="card nudge" data-badge hidden>
           <span class="avatar avatar-empty" aria-hidden="true">&#128276;</span>
@@ -349,7 +410,7 @@
         </button>
         <button type="button" id="pause-nudge" class="card nudge" data-badge hidden>
           <span class="avatar avatar-empty" aria-hidden="true">&#128241;</span>
-          <span><strong>Empêcher Android de mettre Papote en pause</strong><br><span class="muted small">Sinon, votre téléphone pourrait ne plus sonner. Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
+          <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
         </button>
         <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro s'affiche, à enregistrer pour décrocher. -->
         <section id="contact-encart" class="card contact-encart" data-badge aria-labelledby="contact-titre" hidden>
@@ -373,15 +434,9 @@
           </div>
           <p id="sepa-erreur" class="sepa-erreur" role="alert" hidden></p>
         </section>
-        <!-- « Installer Papote » : tant que l'appli n'est pas sur l'écran d'accueil. Une carte de la file comme les autres
-             (Tanguy, 04/12 : une seule chose à la fois au-dessus de « Envoyer une photo »), la dernière : elle n'a pas
-             de « Plus tard », elle ne fait donc attendre aucune autre. Sur iPhone, sans installation, pas de
-             notification et Safari vide le téléphone après 7 jours sans visite. -->
-        <button type="button" id="btn-install" class="card nudge install-encart" data-badge hidden>
-          <span class="install-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
-          <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
-          <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-        </button>
+        </div>
+        <!-- Un point par carte, celui de la carte à l'écran en couleur ; rien quand il n'y a qu'une carte. -->
+        <div id="badges-points" class="badges-points" aria-hidden="true" hidden></div>
       </div>
       <button type="button" id="photo-nudge" class="card nudge photo-cta">
         <span class="avatar photo-cta-icon" aria-hidden="true"><svg><use href="#i-camera"/></svg></span>
@@ -741,12 +796,12 @@
             <p id="wifi-current" class="setting-value"></p>
           </div>
           <details id="remote-card" class="card rg" hidden>
-            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur">État, redémarrage</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur">Vérifier, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
             <p id="remote-intro" hidden></p>
             <p id="remote-tablet" class="muted small"></p>
             <div class="remote-buttons">
-              <button type="button" class="primary" data-cmd="status">Obtenir l'état</button>
+              <button type="button" class="primary" data-cmd="status">Vérifier la tablette</button>
               <button type="button" class="secondary" data-cmd="restart">Redémarrer la tablette</button>
               <button type="button" class="secondary" id="btn-logs" hidden>Obtenir le journal</button>
             </div>
@@ -964,7 +1019,7 @@
         <div class="rg-liste">
           <label class="toggle-row rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><span class="toggle-text"><strong>Notifications</strong><span id="phone-push-text"></span></span><input type="checkbox" class="toggle" id="phone-push"></label>
           <label class="toggle-row rg-ligne" id="rappels-photos-row" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><span class="toggle-text"><strong>Petits rappels</strong><span id="rappels-photos-text"></span></span><input type="checkbox" class="toggle" id="rappels-photos" checked></label>
-          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><span class="toggle-text"><strong>Arrière-plan</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
+          <label class="toggle-row rg-ligne" id="phone-pause" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><span class="toggle-text"><strong>Ne manquer aucun appel</strong><span id="phone-pause-text"></span></span><input type="checkbox" class="toggle" id="phone-pause-toggle"></label>
           <details class="card rg" id="apparence-card">
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-contraste"/></svg></span><span class="rg-texte"><strong class="rg-titre">Apparence</strong><span class="rg-valeur" id="apparence-value"></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
@@ -1011,10 +1066,7 @@
         <div class="faq">
           <details>
             <summary>Installer l'appli sur mon téléphone</summary>
-            <p>En haut de l'accueil, touchez « Installer Papote » : Papote vous montre le chemin pour votre téléphone.</p>
-            <p><strong>iPhone</strong> : dans Safari, bouton Partager (le carré avec une flèche) puis « Sur l'écran d'accueil ».</p>
-            <p><strong>Android</strong> : menu du navigateur (⋮ ou ☰) puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».</p>
-            <p>Au premier lancement de l'appli installée, reconnectez-vous comme la première fois (avec Google ou votre adresse e-mail).</p>
+            <p>En haut de l'accueil, touchez « Installer Papote » : Papote vous guide, étape par étape.</p>
           </details>
           <details>
             <summary>Inviter quelqu'un de la famille</summary>
@@ -1086,6 +1138,8 @@
         <button type="button" class="picker" id="pick-camera"><svg><use href="#i-camera"/></svg><span id="pick-camera-label"></span></button>
         <button type="button" class="picker" id="pick-gallery"><svg><use href="#i-gallery"/></svg><span id="pick-gallery-label"></span></button>
       </div>
+      <!-- iPhone, Chrome/Firefox/Edge : appareil photo revenu sans photo (écran noir quand il n'est pas autorisé). -->
+      <button type="button" class="link wide" id="camera-noire" hidden>L'appareil photo est resté noir ?</button>
       <p class="muted small" id="video-hint" hidden>1 minute au maximum.</p>
       <button type="button" id="video-go" class="primary wide" hidden>Touchez ici pour préparer la vidéo</button>
       <!-- Après le film ou le choix : la vidéo à sa forme (debout ou couchée), Revoir et Plein écran. -->

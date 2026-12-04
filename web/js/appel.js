@@ -110,7 +110,38 @@ function limiterALaConnexion(pc) {
 export function warmUpCalls() {
   iceServers().catch(() => {});
   envoyerErreurs();
+  mesurerHorloge();
 }
+
+// Horloge du téléphone fausse (réglée à la main, quelques minutes d'avance : ça existe) : l'heure d'un appel est
+// celle du serveur, « sonne-t-il encore ? » la comparait à l'heure du téléphone. Avec 5 minutes d'avance, l'appel
+// de Mamie ne sonnait jamais dans l'appli ouverte, et la tablette semblait hors ligne (03/12, jamais joué avant).
+// L'écart est mesuré avec l'heure du serveur du site (en-tête Date d'une petite requête, sans copie gardée) ; en
+// dessous de 10 s il est ignoré. Pas de réseau : l'heure du téléphone, comme avant.
+let ecartHorloge = 0;
+export const heureServeur = () => Date.now() + ecartHorloge;
+let horlogeEnCours = false;
+async function mesurerHorloge() {
+  if (horlogeEnCours) return;
+  horlogeEnCours = true;
+  try {
+    const depart = Date.now();
+    const rep = await fetch(`manifest.webmanifest?heure=${depart}`, { method: 'HEAD', cache: 'no-store' });
+    const duree = Date.now() - depart;
+    // Une copie gardée par un cache (CDN) garde la Date d'origine et dit son âge (« Age », en secondes) : on l'ajoute.
+    const age = Number(rep.headers.get('age')) || 0;
+    const serveur = Date.parse(rep.headers.get('date') || '') + Math.max(0, age) * 1000;
+    // L'en-tête est à la seconde près (d'où + 500 ms) ; une réponse qui a traîné ne dit rien de précis.
+    if (rep.ok && serveur && duree < 5000) {
+      const ecart = serveur + 500 - (depart + duree / 2);
+      ecartHorloge = Math.abs(ecart) > 10_000 ? ecart : 0;
+    }
+  } catch (e) { /* hors ligne : on garde le dernier écart connu */ }
+  horlogeEnCours = false;
+}
+// L'heure peut être changée, ou le téléphone se remettre à l'heure, pendant que l'appli est derrière.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') mesurerHorloge(); });
+addEventListener('online', mesurerHorloge);
 
 // Boîte noire (index.html) : les erreurs de l'appli gardées dans window.__papoteErreurs partent au relevé des
 // incidents (raison « erreur-appli »), une fois la personne connectée. Au plus 5 par ouverture de l'appli ; le
@@ -211,36 +242,18 @@ function landscapeStream(cameraDepart) {
     clearTimeout(secours);
     secours = setTimeout(go, 50);
   };
-  // Écran resté en portrait mais appel tourné en CSS (famille.js, .force-landscape) : le téléphone
-  // est tenu couché alors que la caméra livre l'image dans le sens de l'écran, donc couchée.
-  // On la redresse d'un quart de tour (le haut du monde est à gauche de l'image brute).
-  const forcedTurn = () => !!document.querySelector('.call.force-landscape')
-    && window.matchMedia('(orientation: portrait)').matches;
+  // Téléphone tenu debout : on garde une bande à l'horizontale à hauteur du visage (40 % du haut). L'image n'est
+  // jamais tournée : une page ne sait pas comment le téléphone est tenu quand l'écran ne tourne pas (03/12).
   const draw = () => {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     if (vw && vh) {
-      const turn = forcedTurn() && vh > vw;
-      // Dimensions de l'image une fois redressée.
-      const w = turn ? vh : vw;
-      const h = turn ? vw : vh;
-      let sw = w;
-      let sh = (w * 9) / 16;
-      if (sh > h) { sh = h; sw = (h * 16) / 9; }
-      const sx = (w - sw) / 2;
-      const sy = Math.max(0, Math.min(h - sh, h * 0.4 - sh / 2));
-      if (turn) {
-        const k = canvas.width / sw;
-        ctx.save();
-        ctx.scale(k, k);
-        ctx.translate(-sx, -sy);
-        ctx.translate(w, 0);
-        ctx.rotate(Math.PI / 2);
-        ctx.drawImage(video, 0, 0, vw, vh);
-        ctx.restore();
-      } else {
-        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-      }
+      let sw = vw;
+      let sh = (vw * 9) / 16;
+      if (sh > vh) { sh = vh; sw = (vh * 16) / 9; }
+      const sx = (vw - sw) / 2;
+      const sy = Math.max(0, Math.min(vh - sh, vh * 0.4 - sh / 2));
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       images++;
     }
     next();
@@ -556,8 +569,8 @@ function suivreCapture({ flux, rallumer, lecteurs = () => [] }) {
 const busyQuery = (fid) => query(collection(db, 'families', fid, 'calls'), where('state', 'in', ['ringing', 'accepted']));
 
 function isBusyCall(data) {
-  const at = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : Date.now();
-  const age = Date.now() - at;
+  const at = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : heureServeur();
+  const age = heureServeur() - at;
   return data.state === 'ringing' ? age < 60_000 : age < 2 * 3600_000;
 }
 
@@ -804,7 +817,7 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
   let calls = [];
   let last = '';
   const evaluate = () => {
-    const now = Date.now();
+    const now = heureServeur();
     const list = calls.filter((c) => c.callerUid !== uid && isTablet(c.callerUid)
       && (!c.calleeUid || c.calleeUid === uid)
       && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS);
@@ -821,7 +834,7 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
 
 /**
  * Répond à un appel de la tablette. ui.audio : élément <audio> ; ui.onState('connected') ;
- * ui.onEnd(reason) : 'ended' | 'failed'. Lève une erreur nommée TakenError si un autre
+ * ui.onEnd(reason) : 'ended' | 'failed'. Lève une erreur nommée EndedError si Mamie a raccroché avant, TakenError si un autre
  * proche a répondu avant. Renvoie { hangup() }.
  */
 export async function answerIncoming(fid, callId, me, ui) {
@@ -831,13 +844,23 @@ export async function answerIncoming(fid, callId, me, ui) {
   // ui.micro : le micro demandé pendant le toucher sur « Répondre » (promesse). Appel déjà pris : il est refermé.
   const micro = ui.micro || navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
   micro.catch(() => {});
-  const taken = () => { micro.then(arreter, () => {}); const e = new Error('Un autre proche a déjà répondu'); e.name = 'TakenError'; return e; };
+  // Plus de sonnerie : un autre proche a répondu (TakenError), ou Mamie a raccroché sans que personne réponde
+  // (EndedError ; revue du 03/12 : on disait « Un autre proche a déjà répondu » dans les deux cas).
+  const taken = (d) => {
+    micro.then(arreter, () => {});
+    // 'missed' : la tablette a cessé de sonner d'elle-même (personne n'a répondu à temps, ou abonnement en pause).
+    const fini = !!d && !d.answer && (d.state === 'ended' || d.state === 'missed');
+    const e = new Error(fini ? 'Appel terminé avant la réponse' : 'Un autre proche a déjà répondu');
+    e.name = fini ? 'EndedError' : 'TakenError';
+    e.raccroche = fini && d.state === 'ended';
+    return e;
+  };
   let first = (await getDoc(ref)).data();
-  if (!first || first.state !== 'ringing') throw taken();
+  if (!first || first.state !== 'ringing') throw taken(first);
   // La tablette écrit l'appel avant d'avoir préparé la liaison (pour faire sonner plus tôt) :
   // si on répond très vite, on attend son offre quelques secondes.
   if (!first.offer) first = await attendreOffre(ref);
-  if (!first || first.state !== 'ringing' || !first.offer) throw taken();
+  if (!first || first.state !== 'ringing' || !first.offer) throw taken(first);
 
   const [premierMicro, ice] = await Promise.all([micro, iceServers()]);
   let stream = premierMicro; // remplacé si le téléphone coupe le micro (iPhone passé derrière)
@@ -904,7 +927,7 @@ export async function answerIncoming(fid, callId, me, ui) {
     limiterVideo(pc);
     await runTransaction(db, async (tx) => {
       const cur = await tx.get(ref);
-      if (!cur.exists() || cur.data().state !== 'ringing') throw taken();
+      if (!cur.exists() || cur.data().state !== 'ringing') throw taken(cur.exists() ? cur.data() : null);
       tx.update(ref, { state: 'accepted', answer: { type: answer.type, sdp: answer.sdp, uid: me.uid, name: me.name } });
     });
   } catch (e) {

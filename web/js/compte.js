@@ -3,7 +3,7 @@
 import {
   GoogleAuthProvider, EmailAuthProvider, signInWithPopup, linkWithPopup, signInWithCredential,
   signInWithRedirect, linkWithRedirect, getRedirectResult,
-  linkWithCredential, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut,
+  linkWithCredential, isSignInWithEmailLink, signInWithEmailLink, sendSignInLinkToEmail, signOut, signInWithCustomToken,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
@@ -69,17 +69,51 @@ export async function finishRedirect() {
 // entamée. Le lien est alors demandé à Firebase, en français (e-mail de Google, mêmes réglages de retour) :
 // personne n'est bloqué, et les e-mails d'alerte et de SOS gardent leur place. Un double appui pendant l'envoi reçoit la même
 // réponse : un seul e-mail part.
+//
+// L'adresse voyage dans le lien (« adresse= », Tanguy 03/12) : celui qui touche le lien de son e-mail est connecté tout
+// de suite, même sur un autre téléphone ou dans un autre navigateur, sans « Confirmez votre adresse ». Le lien reste à
+// usage unique et de courte durée (code de Firebase) ; l'adresse, elle, est déjà connue de qui a reçu l'e-mail.
+// « appli=1 » : demandé depuis l'appli de l'écran d'accueil d'un iPhone, où le lien s'ouvrira dans le navigateur ;
+// la page propose alors de le copier pour l'appli au lieu de connecter le navigateur à sa place (famille.js).
+const appliIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
+  && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true);
+export function retourDuLien(email) {
+  return `${location.origin}/?lien=1&adresse=${encodeURIComponent(email)}${appliIphone() ? '&appli=1' : ''}`;
+}
+/** L'adresse portée par un lien de connexion (lien de connexion : adresse= ; e-mail d'invitation : code= et email=). */
+export function adresseDuLien(lien = location.href) {
+  try {
+    // Lien copié dans l'e-mail (appui long) : c'est l'adresse de Firebase, la nôtre est dans « continueUrl ».
+    const u = new URL(lien);
+    const q = u.searchParams.get('continueUrl') ? new URL(u.searchParams.get('continueUrl')).searchParams : u.searchParams;
+    const a = (q.get('adresse') || (q.get('code') && q.get('email')) || '').trim().slice(0, 120);
+    return /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(a) ? a : '';
+  } catch (e) { return ''; }
+}
+/** Lien demandé depuis l'appli de l'écran d'accueil (iPhone) et ouvert ici, dans le navigateur. */
+export function lienPourAppli(lien = location.href) {
+  try { return new URL(lien).searchParams.get('appli') === '1'; } catch (e) { return false; }
+}
+
 let envoiEnCours = null;
 export function sendEmailLink(email) {
   if (envoiEnCours) return envoiEnCours;
   envoiEnCours = (async () => {
-    const retour = `${location.origin}/?lien=1`;
-    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'lienConnexion')({ email, retour });
+    const retour = retourDuLien(email);
+    // Appli de l'écran d'accueil d'un iPhone : un lien ne peut pas l'ouvrir (règle d'Apple), on demande un code à
+    // 6 chiffres à taper ici (Tanguy, 03/12). Le serveur répond « code: true » s'il l'a envoyé ; sinon (repli sur
+    // l'e-mail de Firebase, serveur d'avant) c'est un lien, à coller comme avant.
+    const demande = { email, retour };
+    if (codePossible()) demande.code = true;
+    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'lienConnexion')(demande);
     if (data && data.repli === true) {
       auth.languageCode = 'fr';
       await sendSignInLinkToEmail(auth, email, { url: retour, handleCodeInApp: true });
     }
-    try { localStorage.setItem(EMAIL_KEY, email); } catch (e) { /* stockage indisponible */ }
+    try {
+      localStorage.setItem(EMAIL_KEY, email);
+      if (data && data.code === true) localStorage.setItem(`${EMAIL_KEY}.code`, '1'); else localStorage.removeItem(`${EMAIL_KEY}.code`);
+    } catch (e) { /* stockage indisponible */ }
   })().finally(() => { envoiEnCours = null; });
   return envoiEnCours;
 }
@@ -89,6 +123,25 @@ export function pendingEmail() {
   try { return localStorage.getItem(EMAIL_KEY) || ''; } catch (e) { return ''; }
 }
 
+/** Appli de l'écran d'accueil d'un iPhone : la connexion passe par un code à taper (pas pour un ancien profil sans
+ *  compte, qui garde le lien pour conserver son profil). */
+export const codePossible = () => appliIphone() && !(auth.currentUser && auth.currentUser.isAnonymous);
+/** Un code à 6 chiffres a été envoyé à pendingEmail() et pas encore utilisé. */
+export function codeAttendu() {
+  try { return localStorage.getItem(`${EMAIL_KEY}.code`) === '1' && !!localStorage.getItem(EMAIL_KEY); } catch (e) { return false; }
+}
+/** « Changer d'adresse » : le code attendu est oublié, retour à la connexion. */
+export function oublierCode() {
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
+}
+/** Termine la connexion avec le code reçu par e-mail (fonction connexionParCode). */
+export async function completeCode(email, code) {
+  const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParCode')({ email, code });
+  const { user } = await signInWithCustomToken(auth, data.jeton);
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
+  return user;
+}
+
 export const isEmailLink = (lien = location.href) => isSignInWithEmailLink(auth, lien);
 
 /**
@@ -96,7 +149,8 @@ export const isEmailLink = (lien = location.href) => isSignInWithEmailLink(auth,
  * lien : l'adresse de la page (lien touché), ou le lien collé dans l'app installée sur iPhone.
  */
 export async function completeEmailLink(emailTyped, lien = location.href) {
-  let email = emailTyped;
+  // Dans l'ordre : l'adresse retapée (correction), celle que porte le lien, celle gardée sur ce téléphone.
+  let email = emailTyped || adresseDuLien(lien);
   if (!email) {
     try { email = localStorage.getItem(EMAIL_KEY); } catch (e) { /* rien */ }
   }
@@ -112,7 +166,7 @@ export async function completeEmailLink(emailTyped, lien = location.href) {
     }
   }
   if (!result) result = (await signInWithEmailLink(auth, email, href)).user;
-  try { localStorage.removeItem(EMAIL_KEY); } catch (e) { /* rien */ }
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
   if (href === location.href) history.replaceState(null, '', location.pathname);
   return result;
 }

@@ -297,6 +297,9 @@ const TOLERE_PAGE = WEBKIT ? [
   /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/google\.firestore\.v1\.Firestore\/(Listen|Write)\/channel\?\S* due to access control checks\./,
   // Même abandon pour un comptage (runAggregationQuery) coupé à la fermeture de la page : rattrapé par l'app (.catch).
   /^(Fetch API cannot load http:)?\/\/?127\.0\.0\.1:\d+\/v1\/projects\/demo-papote\/databases\/\S*:runAggregationQuery\S* due to access control checks\./,
+  // Même abandon pour « finDeContrat », encore en route quand la page se ferme (iPhone SE, 04/12) : l'app le rattrape
+  // déjà (famille.js, « Fin de contrat illisible »). Seulement cet appel, mot pour mot.
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/finDeContrat due to access control checks\./,
 ] : [];
 
 async function routerInternet(context) {
@@ -381,8 +384,10 @@ function NOTER_TOASTS() {
  * défaut), pour qu'il soit une autre heure sur cet appareil sans toucher à l'horloge (comptes, serveur).
  * android : un appareil Android (la tablette), ouvert dans Chromium même quand les téléphones sont des iPhone.
  * serviceWorker : le service worker de l'appli est laissé actif (coupé sinon).
+ * media : false = caméra et micro jamais autorisés pour de vrai (WebKit seulement : le navigateur rejette lui-même
+ * getUserMedia, sans rien simuler dans la page ; `t.autoriserMedia()` les permet ensuite, comme dans les Réglages).
  */
-async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false } = {}) {
+async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', android = false, serviceWorker = false, media = true } = {}) {
   const webkit = WEBKIT && !android;
   if (WEBKIT && android && !navigateurAndroid) navigateurAndroid = await playwright.chromium.launch({ args: ARGS_CHROMIUM });
   let reglages;
@@ -412,7 +417,8 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
     serviceWorkers: serviceWorker ? 'allow' : 'block',
   });
   // Caméra et micro permis, comme Chromium avec --use-fake-ui-for-media-stream (le proche a dit « Autoriser »).
-  if (webkit) await context.grantPermissions(['camera', 'microphone']);
+  if (webkit && media) await context.grantPermissions(['camera', 'microphone']);
+  if (!media && !webkit) throw new Error('media: false : WebKit seulement (Chromium les autorise d\'office, --use-fake-ui-for-media-stream)');
   // Safari d'iPhone n'a pas le plein écran d'un élément (seulement celui d'une vidéo, webkitEnterFullscreen), que le
   // WebKit de Playwright (Linux) a : on l'enlève, pour que l'app prenne le chemin d'un iPhone.
   if (webkit && reglages.isMobile) {
@@ -431,6 +437,7 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
   const t = {
     nom, context, page, erreurs: [], console: [],
     largeur: reglages.viewport.width, hauteur: reglages.viewport.height,
+    autoriserMedia: () => context.grantPermissions(['camera', 'microphone']),
   };
   page.on('pageerror', (e) => {
     // Première ligne : WebKit met la pile sous le message.

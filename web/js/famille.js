@@ -1,6 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
-import { suivreSelecteur } from './boite-noire.js';
+import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
 import {
   query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
@@ -18,7 +18,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -27,14 +27,14 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, messageMedia } from './autorisations.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
 import { startAgenda, stopAgenda, limiteDuJour } from './agenda.js';
 import {
-  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, logOut,
+  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
@@ -48,6 +48,9 @@ const $ = (id) => document.getElementById(id);
 // dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
 function ouvrirSelecteur(id) {
   const input = $(id);
+  // Appareil photo du téléphone : l'iPhone ne prête pas la caméra à deux endroits à la fois. Hors appel, ce que la
+  // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
+  if (input.hasAttribute('capture') && !currentCall && !callStarting && !filmerOuvert()) libererCameras();
   suivreSelecteur(input);
   input.click();
 }
@@ -75,7 +78,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -83,12 +86,12 @@ const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'v
 // part tout de suite ; sa place reste vide, à sa hauteur, tant que le doigt est posé et un instant après (700 ms). Puis
 // la suivante arrive et la place passe en douceur (250 ms) à sa hauteur : les tuiles glissent, jamais sous le doigt.
 // Hors de la file : demandes pour rejoindre, bandeau d'abonnement, nom à donner, tablette en route, « Envoyer une photo ».
-// « Installer Papote » (04/12) : dans la file, en dernier (pas de « Plus tard » : elle ne fait attendre personne).
-const BADGES = ['notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart', 'btn-install'];
+// « Installer Papote » (Tanguy, 04/12) : une carte de la liste, la première tant que l'appli n'est pas installée.
+const BADGES = ['btn-install', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
-let badgeMontre = null; // la carte visible
+let badgeMontre = ''; // les cartes visibles (leurs noms, dans l'ordre)
 let badgeEnAttente = false; // une carte vient de partir : la suivante attend que le doigt soit levé
 let badgeTimer = null;
 let badgeGlisse = null;
@@ -101,13 +104,29 @@ function badgeDu(id, du) {
   majBadges();
 }
 
-function poserBadges(visible, dus) {
-  for (const id of BADGES) $(id).hidden = id !== visible;
-  const compte = $('badges-compte');
-  compte.hidden = !visible || dus.length < 2;
-  compte.textContent = `${dus.indexOf(visible) + 1} / ${dus.length}`;
-  $('badges').classList.toggle('prioritaire', visible === 'notifs-nudge');
+// Toutes les cartes dues sont posées côte à côte, dans l'ordre de BADGES, une seule à l'écran : on glisse du doigt
+// vers la suivante, et un point par carte dit combien il y en a (Tanguy, 03/12, à la place du compteur « 1 / 3 »).
+function poserBadges(dus) {
+  for (const id of BADGES) $(id).hidden = !dus.includes(id);
+  const liste = $('badges-liste');
+  const points = $('badges-points');
+  if (dus.join(' ') !== badgesPoses) {
+    liste.scrollLeft = 0; // la plus importante d'abord
+    points.replaceChildren(...dus.map(() => document.createElement('span')));
+  }
+  points.hidden = dus.length < 2;
+  badgesPoses = dus.join(' ');
+  pointerBadge();
 }
+let badgesPoses = '';
+// Le point de la carte à l'écran.
+function pointerBadge() {
+  const liste = $('badges-liste');
+  const pas = Math.max(1, liste.clientWidth - 20); // une carte et l'écart qui la sépare de la suivante
+  const n = Math.round(Math.abs(liste.scrollLeft) / pas);
+  [...$('badges-points').children].forEach((p, i) => p.classList.toggle('ici', i === n));
+}
+$('badges-liste').addEventListener('scroll', pointerBadge, { passive: true });
 
 // Hauteur exacte : offsetHeight l'arrondit au pixel ; figer la place (ou le bouton « Un instant… ») à cet entier
 // faisait bouger les tuiles d'un demi-pixel sous le doigt.
@@ -144,43 +163,43 @@ function glisserCase(depart) {
 function majBadges() {
   const slot = $('badges');
   const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id));
-  const premier = dus[0] || null;
+  const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
     clearTimeout(badgeTimer);
     badgeTimer = null;
     badgeEnAttente = false;
     libererCase();
-    badgeMontre = premier;
-    poserBadges(premier, dus);
+    badgeMontre = cle;
+    poserBadges(dus);
     return;
   }
-  if (!badgeEnAttente && badgeMontre && premier !== badgeMontre) {
+  if (!badgeEnAttente && badgeMontre && cle !== badgeMontre) {
     const doigt = doigtSurBadges || performance.now() - dernierGeste < BADGE_PAUSE_MS;
     if (doigt) {
-      if (badgesDus.has(badgeMontre)) {
-        // Une plus importante arrive pendant qu'on touche celle-ci : rien ne change avant que le doigt soit levé.
-        poserBadges(badgeMontre, dus);
+      if (badgeMontre.split(' ').every((id) => badgesDus.has(id))) {
+        // Une carte de plus arrive pendant qu'on touche la liste : rien ne change avant que le doigt soit levé.
         if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
         return;
       }
-      // Faite ou « Plus tard » : elle s'en va tout de suite, sa place reste à sa hauteur le temps de lever le doigt.
+      // Une carte faite ou « Plus tard » : la liste s'efface tout de suite, sa place reste à sa hauteur le temps de
+      // lever le doigt (sinon la carte suivante glisserait sous le doigt et serait touchée par erreur).
       figerCase(hauteurExacte(slot));
-      badgeMontre = null;
+      badgeMontre = '';
       badgeEnAttente = true;
       badgeDepuis = performance.now();
     }
   }
   if (badgeEnAttente) {
-    poserBadges(null, dus);
+    poserBadges([]);
     if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
     return;
   }
   const depart = hauteurExacte(slot);
-  // Autre carte, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
-  const change = premier !== badgeMontre || slot.classList.contains('figee');
-  badgeMontre = premier;
-  poserBadges(premier, dus);
+  // Liste changée, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
+  const change = cle !== badgeMontre || slot.classList.contains('figee');
+  badgeMontre = cle;
+  poserBadges(dus);
   if (change) glisserCase(depart);
 }
 
@@ -222,8 +241,8 @@ function show(view) {
   entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
-  $('splash-note').textContent = '';
-  if (view === 'loading') splashNoteTimer = setTimeout(() => { if (!$('loading').hidden) $('splash-note').textContent = 'On y est presque…'; }, 4000);
+  if (!window.__papoteBloquee) $('splash-note').textContent = '';
+  if (view === 'loading') splashNoteTimer = setTimeout(() => { if (!$('loading').hidden && !window.__papoteBloquee) $('splash-note').textContent = 'On y est presque…'; }, 4000);
   document.body.classList.remove('depuis-barre', 'chat-libre');
   document.body.classList.toggle('on-support', view === 'view-support');
   // La barre du bas n'apparaît que sur Accueil, Profil et Aide (plus Notifications : page à part, 23/11).
@@ -722,7 +741,7 @@ window.addEventListener('popstate', (e) => {
   else goHome();
 });
 
-const VUES_PARCOURS = ['view-login', 'view-link-email', 'view-moi', 'view-invited', 'view-pending', 'view-join'];
+const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-invited', 'view-pending', 'view-join'];
 
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
@@ -1138,7 +1157,9 @@ $('viewer-save').addEventListener('click', async () => {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-      toast('Enregistré dans le téléphone');
+      // Le fichier part dans les téléchargements du navigateur : sur Android il arrive dans la galerie, sur un
+      // ordinateur dans le dossier Téléchargements (« dans le téléphone » y était faux, 03/12).
+      toast(isAndroid() ? 'Enregistré dans le téléphone' : 'Enregistré dans vos téléchargements');
     }
   } catch (err) {
     if (err.name !== 'AbortError') {
@@ -1365,7 +1386,7 @@ async function envoyerMessage(text) {
 // l'appli est fermée entre-temps. Au bout de 15 s, on ferme la fenêtre et on le dit, plutôt que de laisser
 // « Envoi… » tourner sans fin. Rien n'est remis en attente (outbox) : ce serait envoyé deux fois (inspection 5, 3/11).
 const SERVEUR_MUET_MS = 15_000;
-const TOAST_SERVEUR_MUET = "Le serveur ne répond pas : l'envoi partira tout seul";
+const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant";
 function serveurMuet(promesse) {
   return Promise.race([promesse.then(() => false), new Promise((r) => setTimeout(() => r(true), SERVEUR_MUET_MS))]);
 }
@@ -1771,11 +1792,48 @@ document.addEventListener('pointerdown', () => {
     if (choixAttendu !== depuis) return;
     choixAttendu = 0;
     alertePhoto('galerie ou appareil photo refermés sans photo ni annulation');
+    if (dernierChoix === 'camera') appareilPhotoSansPhoto();
   }, 1500);
 }, { capture: true, passive: true });
 for (const id of ['in-photo-camera', 'in-photo-gallery']) {
-  $(id).addEventListener('cancel', () => { choixAttendu = 0; notePhoto('annulé'); });
+  $(id).addEventListener('cancel', () => { choixAttendu = 0; notePhoto('annulé'); if (id === 'in-photo-camera') appareilPhotoSansPhoto(); });
 }
+
+// Appareil photo noir (vrai iPhone, Chrome, 03/12). Sur iPhone, Chrome, Firefox et Edge ouvrent l'appareil photo du
+// téléphone sur un écran noir quand l'iPhone ne le leur autorise pas, et la page n'en sait rien : Papote ne peut ni
+// le voir ni le redemander. Deux protections :
+//   - le navigateur dit lui-même que la caméra n'est pas autorisée : la fenêtre Papote s'ouvre à la place, avec le
+//     chemin dans les Réglages de l'iPhone pour CE navigateur ;
+//   - sinon, si l'appareil photo revient sans photo, une ligne « L'appareil photo est resté noir ? » ouvre cette
+//     même fenêtre. « Réessayer » rouvre l'appareil photo pendant le toucher.
+let cameraSue = null;
+let dernierChoix = '';
+function montrerCameraNoire(oui) {
+  const el = $('camera-noire');
+  if (el.hidden === !oui) return;
+  hauteurDouce($('form-post'), () => { el.hidden = !oui; });
+}
+function appareilPhotoSansPhoto() {
+  if (!appareilPhotoNoirPossible() || addMode !== 'photo' || $('sheet-post').hidden || pendingPhotos.length) return;
+  notePhoto('appareil photo revenu sans photo');
+  montrerCameraNoire(true);
+}
+async function expliquerCameraNoire() {
+  notePhoto('fenêtre appareil photo non autorisé');
+  // Deux causes possibles, que la page ne sait pas distinguer : un appel en cours sur le téléphone (la caméra est
+  // prise), ou l'appareil photo pas autorisé à ce navigateur dans les Réglages.
+  const m = messageMedia({ camera: 'bloque' }, 'photo');
+  // « Réessayer » rouvre l'appareil photo, sans recharger Papote (la photo en cours serait perdue).
+  const etapes = m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « Réessayer ».' } : e));
+  const v = { ...m, etapes, titre: 'Appareil photo resté noir', texte: 'Vous êtes en appel ? Raccrochez d\'abord. Sinon, pour autoriser l\'appareil photo :' };
+  await fenetreAutoriser(v, async () => {
+    attendreChoix('appareil photo');
+    dernierChoix = 'camera';
+    ouvrirSelecteur('in-photo-camera');
+    return {};
+  });
+}
+$('camera-noire').addEventListener('click', expliquerCameraNoire);
 
 function openAdd(kind, titre) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
@@ -1792,6 +1850,9 @@ function openAdd(kind, titre) {
   $('post-text').value = '';
   compterLegende();
   setStatus('');
+  $('camera-noire').hidden = true;
+  cameraSue = null;
+  if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
   syncAddSheet();
   $('sheet-post').hidden = false;
   empiler({ page, sheet: true });
@@ -1808,6 +1869,7 @@ $('post-text').addEventListener('input', compterLegende);
 function syncAddSheet() {
   const chosen = addMode === 'photo' ? pendingPhotos.length > 0 : !!pendingVideo;
   $('pickers').hidden = chosen;
+  if (chosen) $('camera-noire').hidden = true;
   $('video-hint').hidden = addMode !== 'video' || chosen;
   $('post-extra').hidden = !chosen;
   $('previews').hidden = addMode !== 'photo';
@@ -1914,10 +1976,14 @@ for (const id of ['incoming', 'call']) {
 
 $('pick-camera').addEventListener('click', () => {
   if (addMode === 'video') { filmer(); return; }
+  // Le navigateur dit que la caméra n'est pas autorisée : l'explication, pas un écran noir.
+  if (cameraSue === 'denied' && appareilPhotoNoirPossible()) { expliquerCameraNoire(); return; }
   attendreChoix('appareil photo');
+  dernierChoix = 'camera';
   ouvrirSelecteur('in-photo-camera');
 });
 $('pick-gallery').addEventListener('click', () => {
+  dernierChoix = 'galerie';
   if (addMode === 'video') unlockVideo();
   else attendreChoix('galerie');
   ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
@@ -2602,22 +2668,22 @@ async function renderPhoneCard() {
   push.checked = pushAllowed();
   push.disabled = false;
   if (nativeNotificationsOff()) {
-    $('phone-push-text').textContent = "Votre téléphone ne sonnera pas : Android bloque les notifications de l'appli Papote. Touchez la carte indigo de l'accueil pour les autoriser.";
+    $('phone-push-text').textContent = `Sur l'accueil, touchez « Recevoir les appels de ${nom} ».`;
     push.disabled = true;
   } else if (pushAllowed()) {
     $('phone-push-text').textContent = isIos()
-      ? `Une notification vous prévient quand ${nom} appelle, même app fermée (un seul son, laissez le mode silencieux coupé).`
-      : `Votre téléphone sonne quand ${nom} appelle, même app fermée.`;
+      ? `Une notification vous prévient quand ${nom} appelle. Gardez le son du téléphone allumé.`
+      : `Votre téléphone sonne quand ${nom} appelle.`;
   }
   else if (pushRefused()) {
-    $('phone-push-text').textContent = 'Bloquées : autorisez les notifications pour Papote dans les réglages du téléphone.';
-    push.disabled = true;
+    // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
+    $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = isIos()
-      ? "Sur iPhone, les notifications ne marchent que dans l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus récent) : voir Support."
-      : 'Ce navigateur ne sait pas recevoir les notifications. Ouvrez Papote dans Chrome.';
+      ? `Pour que votre iPhone sonne quand ${nom} appelle, installez Papote sur l'écran d'accueil.`
+      : `Pour que votre téléphone sonne quand ${nom} appelle, ouvrez Papote dans Chrome.`;
     push.disabled = true;
-  } else $('phone-push-text').textContent = `Pour que votre téléphone sonne quand ${nom} appelle, même app fermée.`;
+  } else $('phone-push-text').textContent = `Pour que votre téléphone sonne quand ${nom} appelle.`;
   // L'app Android dit (?pause=1 ou 0) si Android peut encore la mettre en pause.
   let pause = null;
   try { pause = sessionStorage.getItem('papote.pause'); } catch (e) { /* rien */ }
@@ -2628,8 +2694,8 @@ async function renderPhoneCard() {
   $('phone-pause').hidden = !ouvertParApp;
   $('phone-pause-toggle').checked = pause === '0';
   $('phone-pause-text').textContent = pause === '0'
-    ? "Android ne met jamais Papote en pause : le téléphone sonne toujours."
-    : "Pour qu'Android ne mette jamais Papote en pause, sinon le téléphone ne sonnerait plus.";
+    ? `Votre téléphone sonne à chaque appel de ${nom}.`
+    : `Pour que votre téléphone sonne à chaque appel de ${nom}.`;
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -2637,8 +2703,9 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
   e.preventDefault();
   const push = $('phone-push');
   push.checked = pushAllowed();
-  if (push.disabled) toast($('phone-push-text').textContent);
-  else if (pushAllowed()) toast('Les notifications sont activées sur ce téléphone. Pour les couper, passez par les réglages du téléphone.');
+  if (!pushAllowed() && pushRefused() && !nativeNotificationsOff()) fenetreEtapes(messageNotifications(session.family.name));
+  else if (push.disabled) toast($('phone-push-text').textContent);
+  else if (pushAllowed()) toast('Pour couper les notifications, passez par les réglages du téléphone.');
   else $('push-nudge').click();
 });
 $('phone-pause').addEventListener('click', (e) => {
@@ -2646,7 +2713,7 @@ $('phone-pause').addEventListener('click', (e) => {
   let pause = null;
   try { pause = sessionStorage.getItem('papote.pause'); } catch (err) { /* rien */ }
   $('phone-pause-toggle').checked = pause === '0';
-  if (pause === '0') toast("C'est déjà réglé : Android ne met jamais Papote en pause.");
+  if (pause === '0') toast("C'est déjà réglé : votre téléphone sonne à chaque appel.");
   else ouvrirReglagePause('reglages');
 });
 
@@ -2817,22 +2884,18 @@ function regimeAppel(regime) {
   setCallStatus('');
 }
 
-// Pendant l'appel : plein écran. L'écran n'est pas forcé à l'horizontale : un téléphone tenu
-// debout filmerait alors de travers. L'image envoyée est mise à l'horizontale dans appel.js.
-// Pendant l'appel : plein écran et toujours à l'horizontale, même sans rotation automatique.
-// Android : l'écran est verrouillé à l'horizontale. Sinon (iPhone), l'écran d'appel est tourné
-// d'un quart de tour tant que le téléphone est tenu debout. L'image envoyée reste à l'horizontale (appel.js).
+// Pendant l'appel : plein écran, et l'écran d'appel reste dans le sens où le téléphone est tenu (iPhone et Android :
+// plus de verrou à l'horizontale non plus, un Android tenu debout arrivait couché de la même façon). Avant le 03/12 il était tourné d'un quart de tour
+// quand le téléphone était debout, et l'image envoyée tournée avec lui : un proche qui gardait son iPhone debout
+// arrivait couché sur la tablette (vrai essai du 03/12). Une page ne sait pas comment le téléphone est tenu quand
+// l'écran ne tourne pas : on ne devine plus. Ce que le proche voit dans sa petite image est ce que la tablette reçoit.
 // Vrai plein écran (barres du téléphone cachées) aussi dans l'app Android (Tanguy, 28/10). En sortant du
 // plein écran, Chrome en TWA laissait la barre du haut noire aux icônes foncées : on lui redonne sa
 // couleur (theme-color) une fois sorti, et le plein écran ne reste jamais en dehors d'un appel.
 function enterCallScreen() {
-  $('call').classList.add('force-landscape');
   const el = document.documentElement;
   if (!el.requestFullscreen || document.fullscreenElement) return;
-  el.requestFullscreen({ navigationUI: 'hide' })
-    .then(() => screen.orientation?.lock?.('landscape'))
-    .then(() => $('call').classList.remove('force-landscape'))
-    .catch(() => {});
+  el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
 
 function recolorerBarres() {
@@ -2944,7 +3007,10 @@ function finVisio() {
   $('call-forfait').hidden = true;
 }
 
+let fermerAutorisationAppel = null; // fenêtre « Autoriser la caméra » ouverte pendant un appel (« Passer en vidéo »)
 function leaveCallScreen() {
+  fermerAutorisationAppel?.();
+  fermerAutorisationAppel = null;
   finNatif();
   noteAppel = '';
   finVisio();
@@ -2974,14 +3040,19 @@ async function cameraAllowed() {
 // Caméra ou micro pas encore autorisé, ou bloqué (Tanguy, 2/12) : la fenêtre Papote dit lequel, et son bouton
 // relance la vraie demande du téléphone pendant le toucher. Elle reste tant que ce n'est pas autorisé.
 // Rend le flux, 'repli' (2e bouton), ou null si la personne renonce. Une autre panne est relancée telle quelle.
-async function autoriserMedia(err, contraintes, usage, repli = null) {
+async function autoriserMedia(err, contraintes, usage, repli = null, garde = null) {
   let manque = err;
   for (;;) {
-    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli);
+    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli, garde);
     if (!r) return null;
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
     if (!autorisationManquante(r.err)) throw r.err;
+    // iPhone : Safari garde son « non » tant que la page n'est pas rechargée, même une fois le réglage rouvert (vu sur
+    // un vrai iPhone le 03/12). « Réessayer » encore sans succès : Papote se recharge, la demande suivante passera.
+    const ferme = (e) => Object.values(e.media || {}).includes('bloque');
+    // Jamais pendant un appel en cours (« Passer en vidéo ») : il serait coupé.
+    if (usage !== 'video' && appareil().ios && ferme(manque) && ferme(r.err)) { location.reload(); return null; }
     manque = r.err;
   }
 }
@@ -2990,7 +3061,7 @@ const fermerFlux = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); 
 function callErrorMessage(err) {
   if (err && err.name === 'BusyError') return `${session.family.name} est déjà en communication avec un proche. Réessayez un peu plus tard.`;
   if (err && err.name === 'NotAllowedError') return "La caméra ou le micro n'est pas autorisé pour Papote.";
-  if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) return 'La caméra est déjà utilisée par une autre application.';
+  if (err && (err.name === 'NotReadableError' || err.name === 'AbortError')) return 'La caméra est déjà prise, peut-être par un appel en cours. Raccrochez, puis réessayez.';
   if (err && err.name === 'NotFoundError') return "Aucune caméra ou aucun micro n'a été trouvé.";
   // Le détail reste dans la console : il ne dit rien à la famille.
   if (err) console.warn('Appel non démarré', err);
@@ -3182,10 +3253,10 @@ async function answerFromTablet(microOuvert = null) {
       manque = err;
       leaveCallScreen();
     } else {
-      if (!err || err.name !== 'TakenError') reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
-      finDAppel(err && err.name === 'TakenError'
-        ? 'Un autre proche a déjà répondu.'
-        : callErrorMessage(err));
+      if (!err || !['TakenError', 'EndedError'].includes(err.name)) reportCallIncident('reponse-audio', `${err && err.name}: ${err && err.message}`, call.id);
+      finDAppel(err && err.name === 'TakenError' ? 'Un autre proche a déjà répondu.'
+        : err && err.name === 'EndedError' ? (err.raccroche ? `${caller} a raccroché.` : `L'appel ${deOuD(caller)}${caller} ne sonne plus.`)
+          : callErrorMessage(err));
       setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 3000);
     }
   } finally {
@@ -3195,11 +3266,32 @@ async function answerFromTablet(microOuvert = null) {
   if (!manque) return;
   // Micro pas autorisé : l'appel sonne encore chez Mamie. On le demande, puis on décroche ; si la personne
   // renonce, l'écran « vous appelle » revient tant que ça sonne.
-  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro').catch(() => null);
+  // Mamie raccroche pendant ce temps (le proche est parti dans les Réglages du téléphone) : la fenêtre se ferme,
+  // un petit mot le dit, et rien ne sonne ni ne s'ouvre pour cet appel fini (revue du 03/12 : « Annuler » ramenait
+  // « Mamie vous appelle » avec la sonnerie, « Autoriser » ouvrait l'écran d'appel sur « Un autre proche a déjà
+  // répondu »).
+  attenteMicro = { id: call.id, fermer: null };
+  const attente = attenteMicro;
+  const flux = await autoriserMedia(manque, MEDIA_MICRO, 'micro', null, (fermer) => { attente.fermer = fermer; }).catch(() => null);
+  if (attenteMicro === attente) attenteMicro = null;
   if (currentCall || callStarting) { if (flux) fermerFlux(flux); return; }
+  if (!appelsQuiSonnent.has(call.id)) {
+    if (flux) fermerFlux(flux);
+    toast(`L'appel ${deOuD(caller)}${caller} ne sonne plus.`, 4000);
+    return;
+  }
   if (flux) { incoming = call; await answerFromTablet(flux); return; }
-  const age = call.createdAt && call.createdAt.toMillis ? Date.now() - call.createdAt.toMillis() : 0;
+  const age = call.createdAt && call.createdAt.toMillis ? heureServeur() - call.createdAt.toMillis() : 0;
   if (age < 60_000) showIncoming(call);
+}
+// Appels de Mamie qui sonnent encore pour moi (watchIncomingCalls), et la fenêtre « Autoriser le micro » ouverte pour
+// l'un d'eux.
+let appelsQuiSonnent = new Set();
+let attenteMicro = null;
+function appelsEntrants(list) {
+  appelsQuiSonnent = new Set(list.map((c) => c.id));
+  if (attenteMicro && !appelsQuiSonnent.has(attenteMicro.id)) attenteMicro.fermer?.();
+  showIncoming(list[list.length - 1] || null);
 }
 
 $('incoming-answer').addEventListener('click', () => answerFromTablet());
@@ -3216,6 +3308,21 @@ function bloquerRaccrocher() {
   b.disabled = true;
   clearTimeout(finBlocageRaccrocher);
   finBlocageRaccrocher = setTimeout(() => { b.disabled = false; }, 4000);
+}
+// Notification touchée trop tard (Mamie a raccroché, ou un autre proche a répondu) : on le dit dès que la famille est
+// chargée, au lieu de laisser « Connexion… » 15 s devant un appel fini (passe du 03/12).
+async function verifierAppelAttendu(cid) {
+  for (let i = 0; i < 40 && answerPending === cid && !session; i++) await new Promise((ok) => setTimeout(ok, 250));
+  if (answerPending !== cid || !session) return;
+  let etat;
+  try {
+    const snap = await getDoc(doc(db, 'families', session.fid, 'calls', cid));
+    etat = snap.exists() ? snap.data().state : 'absent';
+  } catch (e) { return; } // pas de réseau : l'attente de 15 s décide, comme avant
+  if (answerPending !== cid || etat === 'ringing' || currentCall || callStarting) return;
+  answerPending = null;
+  finDAppel(etat === 'accepted' ? 'Un autre proche a déjà répondu.' : "L'appel est terminé");
+  setTimeout(() => { if (!currentCall && !callStarting) leaveCallScreen(); }, 2000);
 }
 function answerOnArrival(cid) {
   answerPending = cid;
@@ -3235,6 +3342,7 @@ function answerOnArrival(cid) {
   else $('call-face').replaceChildren();
   $('call').hidden = false;
   setCallStatus('Connexion…');
+  verifierAppelAttendu(cid);
   setTimeout(() => {
     if (answerPending !== cid) return;
     answerPending = null;
@@ -3263,7 +3371,10 @@ $('call-video').addEventListener('click', async () => {
       $('call').classList.remove('force-landscape');
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video');
+      // Mamie raccroche pendant la fenêtre : elle se ferme avec l'écran d'appel (leaveCallScreen), au lieu de rester
+      // seule sur l'accueil à demander la caméra pour un appel fini (revue du 03/12).
+      camera = await autoriserMedia(err, MEDIA_CAMERA, 'video', null, (fermer) => { fermerAutorisationAppel = fermer; });
+      fermerAutorisationAppel = null;
       if (!camera || !currentCall || !currentCall.enableVideo) {
         if (camera) fermerFlux(camera);
         $('call-video').disabled = !currentCall;
@@ -3312,7 +3423,7 @@ $('push-nudge').addEventListener('click', async () => {
   renderPushNudge();
   renderPhoneCard();
   if (!ok && pushRefused()) {
-    notice(`Les notifications sont bloquées pour Papote. Autorisez-les dans les réglages du téléphone pour que ${session.family.name} puisse vous appeler.`);
+    fenetreEtapes(messageNotifications(session.family.name));
   }
 });
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner
@@ -3364,6 +3475,9 @@ let appelConfirme = false; // « Rappeler » a déjà demandé confirmation
 
 $('tile-call').addEventListener('click', async () => {
   if (currentCall || callStarting) return;
+  // Pas encore dans une famille (« Vos informations » encore affiché, vrai iPhone 03/12) : sans ce garde-fou, la
+  // confirmation plantait et le bouton restait mort jusqu'au rechargement.
+  if (!session) return;
   if (paused()) return;
   callStarting = true;
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
@@ -4615,7 +4729,7 @@ function renderSepa() {
   badgeDu('sepa-encart', voir);
   if (!voir) return;
   const nom = fam?.name;
-  $('sepa-texte').textContent = `Une carte expire ou change, et le paiement échoue : la tablette${nom ? ` ${deOuD(nom)}${nom}` : ''} risque alors une pause. Avec le prélèvement sur votre compte, plus rien à mettre à jour. Même montant, même date.`;
+  $('sepa-texte').textContent = 'Avec le prélèvement sur votre compte, plus de carte à mettre à jour. Même montant, même date.';
 }
 $('sepa-oui').addEventListener('click', async () => {
   $('sepa-erreur').hidden = true;
@@ -5050,14 +5164,14 @@ async function sendCommand(type, extra = {}) {
     await batch.commit();
   } catch (err) {
     console.error(err);
-    showRemote("La commande n'a pas pu être envoyée.", 'warn');
+    showRemote("La demande n'est pas partie. Vérifiez la connexion.", 'warn');
     return;
   }
   // Hors ligne : ce n'est pas une erreur, la demande attend la tablette (banc du 19/11 : en rouge, elle inquiétait).
   showRemote(tabletteEnLigne() ? 'Envoyé, en attente de la tablette…'
-    : "Demande envoyée. La tablette est hors ligne : elle la recevra dès qu'elle sera de nouveau connectée.");
+    : "C'est noté : la tablette le fera dès qu'elle retrouvera internet.");
   stopCommand?.();
-  let timer = setTimeout(() => showRemote("La tablette n'a pas encore répondu. Elle exécutera la commande dès qu'elle sera connectée.", 'warn'), 90_000);
+  let timer = setTimeout(() => showRemote("La tablette n'a pas encore répondu. Elle le fera dès qu'elle retrouvera internet.", 'warn'), 90_000);
   stopCommand = onSnapshot(ref2, (snap) => {
     const cmd = snap.data();
     if (!cmd || cmd.state === 'pending') return;
@@ -5101,7 +5215,7 @@ $('btn-logs').addEventListener('click', async () => {
     const latest = snap.docs.map((d) => d.data())
       .sort((a, b) => (toDate(b.updatedAt)?.getTime() || 0) - (toDate(a.updatedAt)?.getTime() || 0))[0];
     if (!latest) { $('logs-info').textContent = "La tablette n'a encore envoyé aucun journal."; return; }
-    $('logs-info').textContent = `Envoyé ${ago(toDate(latest.updatedAt).getTime())}${latest.version ? ` · version ${latest.version}` : ''}. Touchez « Obtenir l'état » pour en recevoir un tout neuf.`;
+    $('logs-info').textContent = `Envoyé ${ago(toDate(latest.updatedAt).getTime())}${latest.version ? ` · version ${latest.version}` : ''}. Touchez « Vérifier la tablette » pour en recevoir un tout neuf.`;
     $('logs').textContent = latest.lines || '(vide)';
   } catch (err) {
     console.error(err);
@@ -5263,10 +5377,7 @@ function ligneReseau(r, actuel) {
       info.setAttribute('role', 'status');
       const p1 = document.createElement('p');
       p1.textContent = `La tablette est connectée à « ${r.ssid} ». Pour changer de réseau, touchez-en un autre dans la liste : elle ne quitte celui-ci que si le nouveau marche.`;
-      const p2 = document.createElement('p');
-      p2.className = 'muted small';
-      p2.textContent = 'Lui faire oublier ce réseau n\'est pas encore possible depuis l\'appli. Sans Wi-Fi, elle reste reliée par sa carte SIM.';
-      info.append(p1, p2);
+      info.append(p1);
       li.append(info);
     });
     return li;
@@ -6547,6 +6658,12 @@ async function renderInstallCard() {
 // tout le monde (Android, iPhone, ordinateur) installe l'app web.
 const PLAY_STORE_URL = '';
 const isAndroid = () => /android/i.test(navigator.userAgent);
+// Le navigateur Android réellement utilisé, pour les marches à suivre qui en dépendent (fiche contact).
+const navigateurAndroid = (ua = navigator.userAgent) => (/SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /EdgA/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : 'Chrome');
+// Page ouverte à l'intérieur d'une autre appli (lien d'invitation touché dans Messenger, Facebook, Instagram…) : ce
+// n'est pas un vrai navigateur. Google refuse d'y connecter un compte (sa page d'erreur est en anglais), on ne peut
+// pas y installer Papote, et rien n'y est gardé d'une fois sur l'autre.
+const dansUneAutreAppli = (ua = navigator.userAgent) => /FBAN|FBAV|FB_IAB|Instagram|; wv\)|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|MicroMessenger/.test(ua);
 
 async function installerApp() {
   if (PLAY_STORE_URL && isAndroid() && !inNativeApp()) {
@@ -6619,7 +6736,7 @@ renderInstallCard();
 let tabletMembers = [];
 
 function ago(ms) {
-  const min = Math.round((Date.now() - ms) / 60000);
+  const min = Math.round((heureServeur() - ms) / 60000);
   if (min < 2) return "à l'instant";
   if (min < 60) return `il y a ${min} min`;
   const h = Math.floor(min / 60);
@@ -6677,9 +6794,15 @@ async function quitterFamilleRetire(fid) {
   // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
   // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
   viderEcransFamille();
-  await viderCacheLocal();
+  // Le message d'abord, le ménage pendant qu'il est lu. Avant (vrai iPhone, 03/12) le ménage passait en premier : il
+  // dure plusieurs secondes sur un iPhone, le proche avait le temps de retaper le code de la famille, et le message
+  // « Vous ne faites plus partie… » arrivait alors par-dessus sa nouvelle demande, à contretemps.
+  const menage = viderCacheLocal().then(() => true, () => true);
   await notice(`Vous ne faites plus partie de la famille${nom ? ` ${deOuD(nom)}${nom}` : ''}. Un responsable vous a retiré.`);
+  // « OK » touché avant la fin du ménage : on l'attend (8 s au plus) ; s'il ne finit pas, Papote se recharge propre.
+  const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);
   quitteEnCours = false;
+  if (!fini) { location.reload(); return; }
   enterApp();
 }
 
@@ -6691,7 +6814,7 @@ document.addEventListener('visibilitychange', () => {
 
 function tabletteEnLigne() {
   const t = targetTablet();
-  return !!(t?.lastOnline && Date.now() - toDate(t.lastOnline).getTime() < enLigneMs());
+  return !!(t?.lastOnline && heureServeur() - toDate(t.lastOnline).getTime() < enLigneMs());
 }
 
 // Garde-fou du forfait de la carte SIM (tablette, members/{uid}.sim : dataCycleMo, plafondMo, niveau,
@@ -6809,7 +6932,7 @@ function enregistrerContact(nom, tel, bouton) {
       a.remove();
       // Un instant après l'appui (le bouton dit « Un instant… ») : le 2e appui d'un double appui tombe sur le bouton
       // désactivé, pas sur la fenêtre, qu'il refermait avant qu'on ait pu la lire.
-      if (isAndroid()) setTimeout(() => etapesFicheContact(nom, fichier), 450);
+      if (isAndroid()) setTimeout(() => etapesFicheContact(nom, fichier, navigateurAndroid()), 450);
     }
   } catch (e) {
     console.error(e);
@@ -7137,7 +7260,7 @@ function oublierCompte() {
   document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, ''));
   viderEcransFamille();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
-  for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'join-account',
+  for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'phone-push-text', 'phone-pause-text',
     'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
   document.querySelectorAll('.grand-name').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
@@ -7422,6 +7545,7 @@ for (const input of [$('join-code'), ...document.querySelectorAll('.order-code')
 const INVITE_CODE_KEY = 'papote.codeInvite';
 let myFamilies = []; // [{ fid, name }]
 let skipInvites = false;
+let parInvitationDirecte = false; // connecté à l'instant par le bouton de l'e-mail d'invitation (lien direct)
 // Demande pour rejoindre une famille faite alors qu'on est déjà dans une autre : dite une fois sur l'accueil.
 let demandeEnvoyee = null;
 let stopPending = null;
@@ -7467,7 +7591,7 @@ function stopSession() {
   stopTabletBusy = null;
   stopIncoming?.();
   stopIncoming = null;
-  showIncoming(null);
+  appelsEntrants([]);
   stopFamily?.();
   stopFamily = null;
   stopInvitations?.();
@@ -7490,6 +7614,23 @@ function showLoginError(message) {
 
 $('btn-google').addEventListener('click', async () => {
   showLoginError('');
+  // Dans Messenger, Facebook, Instagram… : Google afficherait une erreur en anglais. On le dit avant, avec les deux
+  // chemins qui marchent : le lien par e-mail (juste en dessous), ou le vrai navigateur du téléphone (03/12).
+  if (dansUneAutreAppli() && !inNativeApp()) {
+    const nav = isIos() ? 'Safari' : 'Chrome';
+    const choix = await etapesInstaller('Cette page est ouverte dans une autre appli : Google ne s\'y connecte pas.', [
+      { icone: 'i-mail', titre: 'Le plus simple : le lien par e\u2011mail', texte: 'Juste sous ce bouton. Il marche ici.' },
+      { icone: 'i-expand', titre: `Ou copiez le lien, puis ouvrez ${nav}`, texte: 'Collez-le dans la barre d\'adresse : Google s\'y connecte.' },
+    ], true, 'Connexion avec Google');
+    if (choix !== 'copier') return;
+    try {
+      await navigator.clipboard.writeText(location.href);
+      toast(`Lien copié. Collez-le dans ${nav}.`, 4000);
+    } catch (e) {
+      notice(`Tapez cette adresse dans ${nav} : ${location.host}`);
+    }
+    return;
+  }
   try {
     // null : la page part vers Google et reviendra (redirection).
     if (await signInGoogle()) await enterApp();
@@ -7535,19 +7676,88 @@ $('form-email').addEventListener('submit', async (e) => {
   $('btn-email').disabled = true;
   try {
     await sendEmailLink(email);
-    // App installée sur iPhone : elle ne s'ouvre pas par un lien, on y colle donc le lien reçu.
-    const coller = isIos() && launchedFromHomeScreen();
-    $('email-sent').textContent = coller
-      ? `Lien envoyé à ${email} (pensez aux courriers indésirables).`
-      : `Lien envoyé à ${email}. Ouvrez l'e-mail sur ce téléphone et touchez le lien (pensez aux courriers indésirables).`;
-    $('email-sent').hidden = false;
+    // Appli installée sur iPhone : elle ne s'ouvre pas par un lien. L'e-mail porte un code à taper ici ; en secours
+    // (e-mail sans code), on y colle le lien reçu.
+    const parCode = codeAttendu();
+    const coller = !parCode && isIos() && launchedFromHomeScreen();
+    $('email-sent').textContent = parCode ? '' : coller
+        ? `Lien envoyé à ${email} (pensez aux courriers indésirables).`
+        : `Lien envoyé à ${email}. Ouvrez l'e-mail sur ce téléphone et touchez le lien (pensez aux courriers indésirables).`;
+    $('email-sent').hidden = parCode;
     $('form-paste-link').hidden = !coller;
+    // Le code se tape sur sa page à part (Tanguy, 03/12).
+    if (parCode) showCode(email);
   } catch (err) {
     console.error(err);
     showLoginError(erreurLien(err));
   } finally {
     $('btn-email').disabled = false;
   }
+});
+
+// ---------- Code à 6 chiffres (appli installée sur l'écran d'accueil d'un iPhone) ----------
+// Une page à part : l'adresse où le code est parti, les 6 chiffres, « Entrer ». Le serveur dit en clair ce qui ne va
+// pas (mauvais code, code qui ne marche plus, trop d'essais) ; sinon c'est le réseau. L'erreur est sous le champ.
+let adresseDuCode = '';
+function showCode(email) {
+  adresseDuCode = email;
+  $('code-envoye').textContent = `Envoyé à ${email}. Pensez aux courriers indésirables.`;
+  $('login-code').value = '';
+  showError($('code-error'), '');
+  show('view-code');
+  $('login-code').focus();
+}
+// Les chiffres se rangent en « 123 456 » pendant la frappe ; le 6e chiffre valide tout seul.
+$('login-code').addEventListener('input', () => {
+  const c = $('login-code').value.replace(/\D/g, '').slice(0, 6);
+  $('login-code').value = c.length > 3 ? `${c.slice(0, 3)} ${c.slice(3)}` : c;
+  showError($('code-error'), '');
+  if (c.length === 6) $('form-code').requestSubmit();
+});
+let codeEnCours = false;
+$('form-code').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (codeEnCours) return;
+  const code = $('login-code').value.replace(/\D/g, '');
+  if (code.length !== 6) { showError($('code-error'), 'Tapez les 6 chiffres reçus par e-mail.'); return; }
+  codeEnCours = true;
+  showError($('code-error'), '');
+  try {
+    await completeCode(adresseDuCode, code);
+    await enterApp();
+  } catch (err) {
+    console.error(err);
+    const refus = String(err?.code || '').replace(/^functions\//, '');
+    // Le message du serveur, sans le « [403] » technique que le téléphone peut y coller (vrai iPhone, 03/12).
+    const mot = String(err?.message || '').replace(/\s*\[\d+\]\s*$/, '');
+    const clair = ['permission-denied', 'not-found', 'resource-exhausted', 'invalid-argument'].includes(refus) && /^[^[\]{}<>]{5,160}$/.test(mot);
+    showError($('code-error'), clair ? mot : "La connexion n'a pas pu se faire. Vérifiez la connexion internet, puis réessayez.");
+    $('login-code').value = '';
+    $('login-code').focus();
+  } finally {
+    codeEnCours = false;
+  }
+});
+$('code-renvoyer').addEventListener('click', async () => {
+  showError($('code-error'), '');
+  try {
+    await sendEmailLink(adresseDuCode);
+    if (!codeAttendu()) { showLogin(false); return; } // secours : un lien est parti à la place, il se colle
+    $('login-code').value = '';
+    toast('Nouveau code envoyé');
+  } catch (err) {
+    console.error(err);
+    showError($('code-error'), erreurLien(err).replace(/lien/g, 'code').replace('« Recevoir le code »', '« Recevoir un nouveau code »'));
+  }
+});
+$('code-retour').addEventListener('click', () => {
+  oublierCode();
+  showLogin(false);
+});
+// « Confirmez votre adresse » (lien de connexion ouvert sans adresse) : Retour ramène à la connexion, le lien oublié.
+$('link-retour').addEventListener('click', () => {
+  history.replaceState(history.state, '', location.pathname);
+  showLogin(false);
 });
 
 $('form-paste-link').addEventListener('submit', async (e) => {
@@ -7570,10 +7780,32 @@ $('form-paste-link').addEventListener('submit', async (e) => {
   }
 });
 
+// Lien demandé depuis l'appli de l'écran d'accueil d'un iPhone et ouvert dans le navigateur (compte.js, « appli=1 ») :
+// le navigateur ne se connecte pas à la place de l'appli. Une seule chose à faire : copier le lien (un seul bouton).
+function showLienPourAppli(oui) {
+  $('link-appli').hidden = !oui;
+  $('link-confirmer').hidden = oui;
+  $('link-email').disabled = oui;
+  $('link-entrer').hidden = oui;
+  $('link-ios').hidden = oui || !isIos() || launchedFromHomeScreen();
+  $('link-error').hidden = true;
+  show('view-link-email');
+}
+
 $('btn-copy-link').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(location.href);
     notice("Lien copié. Ouvrez Papote depuis l'écran d'accueil, touchez « Recevoir le lien » si besoin, puis collez-le.");
+  } catch (e) {
+    notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
+  }
+});
+// La suite s'écrit à la place de la consigne, sans fenêtre par-dessus : une chose à la fois.
+$('btn-copy-appli').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $('link-appli-titre').textContent = 'Lien copié';
+    $('link-appli-texte').textContent = "Ouvrez maintenant Papote depuis l'écran d'accueil et collez le lien.";
   } catch (e) {
     notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
   }
@@ -7656,7 +7888,12 @@ function showLogin(legacy) {
   $('email-sent').hidden = true;
   // iPhone, app installée, rouverte après être allée chercher le lien dans l'e-mail : on peut le coller.
   const attendu = isIos() && launchedFromHomeScreen() ? pendingEmail() : '';
+  // Appli rouverte après être allée lire le code dans l'e-mail : la page du code, directement.
+  if (attendu && codeAttendu()) { showCode(attendu); return; }
   $('form-paste-link').hidden = !attendu;
+  // Appli installée sur iPhone : on y reçoit un code, pas un lien.
+  $('login-email-titre').textContent = codePossible() ? 'Recevoir un code par e-mail' : 'Recevoir un lien de connexion par e-mail';
+  $('btn-email').textContent = codePossible() ? 'Recevoir le code' : 'Recevoir le lien';
   if (attendu) $('login-email').value = attendu;
   else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;
   phraseInvitation();
@@ -7682,7 +7919,6 @@ const JOIN_AIDE = 'Entrez le code famille reçu. Pas de code ? Demandez à un pr
 
 // lienInconnu : lien ou QR code d'invitation dont le code ne correspond à aucune famille (code montré, avec le mot).
 function showJoin(canGoBack, { lienInconnu = false } = {}) {
-  $('join-account').textContent = `Connecté avec ${myEmail()}`;
   showError($('join-error'), '');
   let code = inviteCode();
   const pour = code ? invitePour() : null;
@@ -7797,6 +8033,22 @@ async function enterApp() {
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
     if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
+    // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
+    // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.
+    if (parInvitationDirecte && invitations.length && inviteCode()) {
+      parInvitationDirecte = false;
+      const fidLien = await familleDuCode(inviteCode()).catch(() => null);
+      const inv = fidLien && invitations.find((i) => i.fid === fidLien);
+      if (inv) {
+        try {
+          await acceptInvitation(inv, savedPrenom());
+          saveFamilyId(inv.fid);
+          forgetInviteCode();
+          await enterApp();
+          return;
+        } catch (err) { console.error('Invitation directe', err); }
+      }
+    }
     if (invitations.length && !skipInvites) { showInvitations(invitations); return; }
     const active = memberships.filter((m) => m.status !== 'pending');
     if (!active.length) {
@@ -7840,7 +8092,7 @@ async function enterApp() {
   stopTabletBusy = watchTabletBusy(session.fid, (busy) => { tabletInCall = busy; renderCallTile(); });
   stopIncoming?.();
   stopIncoming = watchIncomingCalls(session.fid, session.uid,
-    (uid) => tabletMembers.some((m) => m.id === uid), (list) => showIncoming(list[list.length - 1] || null));
+    (uid) => tabletMembers.some((m) => m.id === uid), appelsEntrants);
   const nudge = renderPushNudge();
   renderPauseNudge();
   // App Android aux notifications coupées : enablePush retire son jeton (le serveur prévient autrement).
@@ -7984,17 +8236,20 @@ async function start() {
   if (isEmailLink() && isRealAccount(await currentUser().catch(() => null))) {
     history.replaceState(null, '', location.pathname);
   } else if (isEmailLink()) {
+    // L'adresse voyage dans le lien (Tanguy, 03/12) : connexion directe, sur n'importe quel téléphone ou navigateur.
+    // Seule exception : lien demandé depuis l'appli de l'écran d'accueil d'un iPhone, à copier pour l'appli.
+    if (lienPourAppli() && adresseDuLien() && isIos() && !launchedFromHomeScreen()) { showLienPourAppli(true); return; }
+    const adresse = adresseDuLien();
     try {
       const user = await completeEmailLink();
-      if (!user) {
-        $('link-ios').hidden = !isIos() || launchedFromHomeScreen();
-        show('view-link-email');
-        return;
-      }
+      if (!user) { showLienPourAppli(false); return; }
+      parInvitationDirecte = !!params.get('code');
     } catch (err) {
       console.error(err);
       history.replaceState(null, '', location.pathname);
       showLogin(false);
+      // L'adresse du lien est déjà remplie : il reste à toucher « Recevoir le lien ».
+      if (adresse && !$('login-email').value) $('login-email').value = adresse;
       showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
       return;
     }

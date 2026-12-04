@@ -164,7 +164,7 @@ async function installerCache(t) {
     toast.textContent = 'Photo envoyée';
     document.body.append(toast);
     const nom = (el) => el.id || (typeof el.className === 'string' ? el.className : el.tagName);
-    const CONTENU = '.tile, .card, .badges > *, #tablette-en-route';
+    const CONTENU = '.tile, .card, .badges-liste > *, #tablette-en-route';
     const max = document.documentElement.scrollHeight - innerHeight;
     const pas = [];
     for (let y = 0; y < max; y += 40) pas.push(y);
