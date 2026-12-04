@@ -162,7 +162,9 @@ function glisserCase(depart) {
 
 function majBadges() {
   const slot = $('badges');
-  const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id));
+  // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
+  const horsLigne = !$('hors-ligne-bandeau').hidden;
+  const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
   const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
@@ -213,6 +215,7 @@ function attendreDoigtLeve() {
   majBadges();
 }
 
+new MutationObserver(() => majBadges()).observe($('hors-ligne-bandeau'), { attributes: true, attributeFilter: ['hidden'] });
 $('badges').addEventListener('pointerdown', () => { doigtSurBadges = true; dernierGeste = performance.now(); });
 for (const type of ['pointerup', 'pointercancel']) {
   window.addEventListener(type, () => { doigtSurBadges = false; dernierGeste = performance.now(); }, true);
