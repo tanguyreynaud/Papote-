@@ -45,6 +45,10 @@ Messages de Safari tolérés (et seulement sous WebKit, voir `banc.js`) :
   deux canaux, mot pour mot.
 - Nom d'un fichier téléchargé : le WebKit de Playwright remplace les espaces par « _ » (`Mamie_Emma.vcf`).
 
+- Petit cadre où l'on se voit pendant un appel vidéo (`#call-local`) : le WebKit de Playwright ne lui donne aucune
+  image (largeur 0) alors que la tablette reçoit bien l'image envoyée. On y vérifie seulement que le lecteur tourne
+  (il restait en pause avant le 04/12) ; l'image elle-même se regarde sur un vrai iPhone.
+
 ## Non couvert sous WebKit
 
 Chaque saut est écrit dans le code par `banc.nonCouvert('webkit', '<raison>')` : sous WebKit, l'essai (ou la partie)

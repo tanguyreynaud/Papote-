@@ -93,6 +93,17 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   // existait, Mamie ne voyait rien). Dans l'autre sens, Julie voit et entend Mamie.
   await tablette.mediaVivant(mamie);
   await g.voitEtEntend(julie, { idVideo: 'call-remote', idSon: 'call-remote' });
+  // Julie se voit dans le petit cadre : un lecteur qui tourne, pas un cadre en pause (parcours d'un nouveau proche,
+  // 04/12 : sous Safari il restait en pause, seul « srcObject » était vérifié). Le WebKit de Playwright ne donne
+  // aucune image à ce lecteur-là (largeur 0) : on n'y vérifie que la lecture, l'image se regarde sur un vrai iPhone.
+  const moi = await julie.page.evaluate(async () => {
+    const v = document.getElementById('call-local');
+    const t0 = v.currentTime;
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return { largeur: v.videoWidth, pret: v.readyState, avance: v.currentTime - t0, pause: v.paused, visible: !!v.offsetParent };
+  });
+  assert.ok(moi.visible && !moi.pause && moi.avance > 0.5, `le petit cadre de Julie tourne (${JSON.stringify(moi)})`);
+  if (!banc.WEBKIT) assert.ok(moi.largeur > 0 && moi.pret >= 2, `Julie se voit dans le petit cadre (${JSON.stringify(moi)})`);
 
   // Cadrage de l'image de Mamie : entière avec la même vidéo floutée derrière quand l'écran a une autre forme,
   // agrandie jusqu'à 25 % coupés, plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
