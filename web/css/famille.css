@@ -2200,55 +2200,67 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
 }
 
-/* Dans Chrome, la barre d'adresse prend ~70 px de haut : le même téléphone passait sous 800 px et l'accueil basculait
-   d'un coup sur le dessin « petit téléphone » (icônes de 40 px à côté du mot, cases de 60 px), avec un grand vide en
-   dessous (Tanguy, 04/12 : « tout petits dans Chrome, comparé à l'appli »). Quand RIEN n'est affiché au-dessus de
-   « Envoyer une photo » (ni alerte, ni carte ; la carte « Installer Papote » est comptée à part) et tant que les six
-   cases tiennent sans faire défiler, on garde le dessin de l'appli installée : icône de 44 px au-dessus du mot,
-   hauteur des cases selon la place qui reste, puis « Envoyer une photo » en grand dès qu'il tient aussi (jamais
-   avec la carte « Installer Papote » : il faudrait 808 px). Dès qu'une
-   alerte ou une carte s'affiche : dessin resserré, comme avant. Trop petit ou étroit (≤ 340 px) : rien ne change.
-   --haut = tout ce qui entoure les trois rangées (339 px ; + 100 px avec la carte « Installer Papote » ; + 75 px avec le grand bouton).
-   Navigateur sans « :has » : règles ignorées, dessin resserré. */
-@media (min-height: 620px) and (max-height: 799px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) { --haut: 339px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) { --haut: 439px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .tile { min-height: clamp(60px, calc((100dvh - var(--haut)) / 3), 84px); gap: 8px; padding: 8px 10px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+/* Accueil : les six cases prennent la place qui reste (Tanguy, 04/12).
+   Avant, le dessin se choisissait sur la seule hauteur de l'écran : dans Chrome, la barre d'adresse (~70 px) faisait
+   passer le téléphone sous 800 px et tout basculait sur le dessin « petit téléphone » (icônes de 40 px à côté du mot,
+   cases de 60 px), avec un grand vide en dessous ; et dès qu'une carte à faire s'affichait, les cases restaient
+   petites même quand la place ne manquait pas (« ça ne fait pas très pro »).
+   Maintenant l'accueil est une colonne qui remplit l'écran et la grille des cases s'étire dans ce qui reste, entre
+   les petites cases en ligne (3 × 65 px) et les grandes de l'appli installée (3 × 110 px). Le dessin suit la hauteur
+   vraiment obtenue, que famille.js mesure (classes .cases-moyennes et .cases-hautes) : icône de 44 px au-dessus du
+   mot dès 98 px par case, sinon à côté du mot. Une requête de conteneur ne convenait pas : Chrome gardait la hauteur
+   d'avant l'étirement. Pas de place : cases au plus petit et la page défile, comme avant. Écran de plus de 960 px
+   de haut, étroit (≤ 340 px), gros caractères (.serre) ou navigateur sans ResizeObserver (.souple absent) : rien
+   ne change. */
+@media (max-height: 960px) and (min-width: 341px) {
+  #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { display: flex; flex-direction: column; min-height: 100dvh; }
+  #view-home:has(> .tiles.souple:not(.serre)) > * { flex: none; }
+  /* Dans une colonne souple, la marge du titre ne sort plus de l'en-tête : on la pose sur l'en-tête, pour que la cloche et « Inviter » restent à leur place. */
+  #view-home:has(> .tiles.souple:not(.serre)) > .home-head { margin-top: 8px; }
+  #view-home:has(> .tiles.souple:not(.serre)) > .home-head .brand { margin-top: 0; }
+  #view-home > .tiles.souple:not(.serre) { flex: 1 1 0; min-height: 196px; max-height: 354px; grid-auto-rows: minmax(0, 1fr); }
+  /* Par défaut (moins de 250 px pour les trois rangées) : le dessin « petit téléphone ». */
+  #view-home > .tiles.souple:not(.serre) > .tile { min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 8px 12px; border-radius: 18px; font-size: 17px; }
+  #view-home > .tiles.souple:not(.serre) .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; flex: none; }
+  #view-home > .tiles.souple:not(.serre) .tile-note { margin-top: 0; font-size: 15px; }
+  /* De 250 à 310 px : toujours en ligne, icône de 44 px. */
+  #view-home > .tiles.souple:not(.serre).cases-moyennes > .tile { gap: 8px; padding: 8px 10px; }
+  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+  /* 310 px et plus (98 px par case) : le dessin de l'appli installée. */
+  #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; padding: 10px 14px; border-radius: 22px; font-size: 19px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-note { margin-top: 4px; font-size: 14px; }
 }
-@media (min-height: 633px) and (max-height: 799px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: clamp(98px, calc((100dvh - var(--haut)) / 3), 110px); padding: 10px 14px; font-size: 19px; }
-}
-@media (min-height: 733px) and (max-height: 799px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: clamp(98px, calc((100dvh - var(--haut)) / 3), 110px); padding: 10px 14px; font-size: 19px; }
-}
+/* Sous 800 px, 8 px d'écart entre les cases (12 px au-dessus) : trois cases de 110 px au plus dans les deux cas. */
+@media (max-height: 799px) and (min-width: 341px) { #view-home > .tiles.souple:not(.serre) { max-height: 346px; } }
+/* « Envoyer une photo » en grand (deux lignes) seulement quand rien n'est affiché au-dessus (Tanguy, 04/12) et que
+   les grandes cases tiennent encore : dès 708 px de haut, ou 816 px avec la carte « Installer Papote ». Sinon sur une
+   ligne : la place va d'abord aux cases. Navigateur sans « :has » : comme avant (une ligne sous 800 px). */
 @media (min-height: 708px) and (max-height: 799px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) { --haut: 414px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta { padding: 20px 18px; gap: 16px; margin-bottom: 16px; border-radius: 20px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta strong { font-size: 21px; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta br { display: inline; }
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta .small { display: inline; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta br, #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta .small { display: inline; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta-icon { width: 58px; height: 58px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):not(:has(#btn-install:not([hidden]))) .photo-cta-icon svg { width: 30px; height: 30px; }
 }
-
-/* Petit écran : la carte « Installer Papote » resserrée, pour que les six cases tiennent. */
-@media (max-height: 659px) { .badges-liste > .install-encart { margin-bottom: 10px; padding: 8px 12px; } }
-@media (min-height: 620px) and (max-height: 659px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) { --haut: 413px; }
-}
-/* Grand téléphone dans Chrome (800 à 880 px) avec la carte « Installer Papote », une vraie carte depuis le 04/12 : les six
-   cases tiennent toujours sans faire défiler. Jusqu'à 815 px, « Envoyer une photo » sur une ligne. */
-@media (min-height: 800px) and (max-height: 880px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .tile { gap: 6px; padding: 10px 14px; min-height: clamp(98px, calc((100dvh - var(--haut, 522px)) / 3), 110px); }
+@media (min-height: 800px) and (max-height: 960px) and (min-width: 341px) {
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta { padding: 10px 14px; gap: 12px; margin-bottom: 10px; border-radius: 18px; }
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta strong { font-size: 19px; }
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta br, #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta .small { display: none; }
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta-icon { width: 40px; height: 40px; }
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) .photo-cta-icon svg { width: 22px; height: 22px; }
 }
 @media (min-height: 800px) and (max-height: 815px) and (min-width: 341px) {
-  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) { --haut: 447px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta { padding: 10px 14px; gap: 12px; margin-bottom: 10px; border-radius: 18px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta strong { font-size: 19px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta br, #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta .small { display: none; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta-icon { width: 40px; height: 40px; }
   #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))):has(#btn-install:not([hidden])) .photo-cta-icon svg { width: 22px; height: 22px; }
+}
+/* Petit écran : la carte « Installer Papote » resserrée quand elle est seule. */
+@media (max-height: 659px) {
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .badges-liste > .install-encart { margin-bottom: 10px; padding: 8px 12px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install))) .install-icone { width: 40px; height: 40px; }
 }
 
 /* ---------- Sonneries de la tablette (Réglages > Son, Tanguy 23/11) ---------- */
