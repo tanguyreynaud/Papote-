@@ -145,7 +145,7 @@ function libererCase() {
   const slot = $('badges');
   slot.style.transition = '';
   slot.style.height = '';
-  slot.classList.remove('figee');
+  slot.classList.remove('figee', 'attend');
 }
 // De la hauteur d'avant à celle de la carte qui vient d'arriver (ou à rien), en douceur.
 function glisserCase(depart) {
@@ -187,6 +187,7 @@ function majBadges() {
       // Une carte faite ou « Plus tard » : la liste s'efface tout de suite, sa place reste à sa hauteur le temps de
       // lever le doigt (sinon la carte suivante glisserait sous le doigt et serait touchée par erreur).
       figerCase(hauteurExacte(slot));
+      slot.classList.add('attend'); // l'accueil reste dessiné « avec une carte » tant que la place est tenue
       badgeMontre = '';
       badgeEnAttente = true;
       badgeDepuis = performance.now();
@@ -8413,9 +8414,17 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
       || [...cases.children].some((c) => c.getBoundingClientRect().right > bord || c.scrollWidth > c.clientWidth + 1);
     cases.classList.toggle('serre', deborde);
   };
+  // Les cases prennent la place qui reste sur l'accueil (Tanguy, 04/12 ; famille.css, « .souple ») : leur dessin suit
+  // la hauteur des trois rangées. Réglé tout de suite, avant que l'écran soit peint : rien ne change à l'œil après coup.
+  const dessiner = () => {
+    const h = cases.clientHeight;
+    cases.classList.toggle('cases-hautes', h >= 310);
+    cases.classList.toggle('cases-moyennes', h >= 250 && h < 310);
+  };
   if (cases && window.ResizeObserver) {
     let prevu = 0;
-    new ResizeObserver(() => { cancelAnimationFrame(prevu); prevu = requestAnimationFrame(mesurer); }).observe(cases);
+    cases.classList.add('souple');
+    new ResizeObserver(() => { dessiner(); cancelAnimationFrame(prevu); prevu = requestAnimationFrame(mesurer); }).observe(cases);
     document.fonts?.ready.then(mesurer);
   }
 }
