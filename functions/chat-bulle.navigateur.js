@@ -1,7 +1,10 @@
 // La bulle du chat (vitrine/chat-support.js) dans un vrai navigateur, Chrome et Safari d'iPhone (WebKit) :
 // dans l'appli, elle envoie le jeton de connexion et la famille ouverte ; sur le site, rien. Gestes de la vraie vie :
 // double clic et Entrée en même temps (une seule question), jeton lent ou absent, coupure du réseau puis reprise.
-// Lancer : NAVIGATEURS=chromium,webkit node --test chat-bulle.navigateur.js (Playwright installé à part, voir tests.yml).
+// Et la mémoire de la conversation (04/12) : correction envoyée avant la réponse, page rechargée pendant l'attente,
+// conversation retrouvée après rechargement, autre page, onglet fermé puis rouvert, deux onglets.
+// Lancer : NAVIGATEURS=chromium,chromium-tel,webkit node --test chat-bulle.navigateur.js (Playwright installé à part,
+// voir tests.yml). chromium-tel = Chrome sur un téléphone Android (Pixel 7), webkit = Safari d'iPhone.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -19,13 +22,28 @@ function page(crochets) {
 <body><main>Papote</main><script>${crochets || ''}</script><script src="/chat-support.js"></script></body></html>`;
 }
 
+const moteur = (nom) => (nom === 'webkit' ? webkit : chromium);
+const appareil = (nom) => (nom === 'webkit' ? { ...devices['iPhone 13'] } : nom === 'chromium-tel' ? { ...devices['Pixel 7'] } : { viewport: { width: 1200, height: 900 } });
+const json = (route, corps) => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(corps) }).catch(() => {});
+// Ouvre la bulle sur une page (la conversation gardée s'y réaffiche).
+async function bulle(p) {
+  await p.locator('.ps-bouton').click();
+  await p.locator('.ps-panneau.ps-ouvert').waitFor();
+}
+const envoyerQuestion = async (p, texte) => {
+  await p.locator('.ps-saisie textarea').fill(texte);
+  await p.locator('.ps-saisie textarea').press('Enter');
+};
+const roles = (req) => req.corps.messages.map((m) => m.role).join(',');
+
 async function ouvrir(navigateur, nom, { hote = 'app.mapapote.fr', crochets = '', repondre } = {}) {
-  const contexte = await navigateur.newContext(nom === 'webkit' ? { ...devices['iPhone 13'] } : { viewport: { width: 1200, height: 900 } });
+  const contexte = await navigateur.newContext(appareil(nom));
   const p = await contexte.newPage();
   const recues = [];
-  await p.route(`https://${hote}/`, (r) => r.fulfill({ contentType: 'text/html', body: page(crochets) }));
-  await p.route(`https://${hote}/chat-support.js`, (r) => r.fulfill({ contentType: 'application/javascript', body: BULLE }));
-  await p.route(API, async (r) => {
+  // Routes posées sur le contexte : elles valent pour chaque onglet et chaque page du site.
+  await contexte.route(new RegExp(`^https://${hote.replace(/\./g, '\\.')}/(?:[a-z]+\\.html)?(?:#.*)?$`), (r) => r.fulfill({ contentType: 'text/html', body: page(crochets) }));
+  await contexte.route(`https://${hote}/chat-support.js`, (r) => r.fulfill({ contentType: 'application/javascript', body: BULLE }));
+  await contexte.route(API, async (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
     const req = { entetes: r.request().headers(), corps: JSON.parse(r.request().postData() || '{}') };
     recues.push(req);
@@ -42,7 +60,7 @@ const APPLI = "window.papoteJeton = () => Promise.resolve('JETON-DE-TEST-0123456
 for (const nom of NAVIGATEURS) {
   test.describe(`bulle du chat (${nom})`, () => {
     let navigateur;
-    test.before(async () => { navigateur = await (nom === 'webkit' ? webkit : chromium).launch(); });
+    test.before(async () => { navigateur = await moteur(nom).launch(); });
     test.after(async () => { await navigateur.close(); });
 
     test('appli connectée : jeton et famille envoyés, double clic + Entrée = une seule question, « … » tout de suite', async () => {
@@ -176,7 +194,7 @@ for (const nom of NAVIGATEURS) {
       await p.locator('.ps-saisie textarea').press('Enter');
       await p.locator('.ps-attente').waitFor({ timeout: 2000 });
       // La question est gardée tout de suite (page rechargée pendant l'attente : elle est encore là).
-      assert.match(await p.evaluate(() => JSON.stringify(Object.values(sessionStorage))), /Comment envoyer une photo/);
+      assert.match(await p.evaluate(() => JSON.stringify(Object.values(localStorage))), /Comment envoyer une photo/);
       await visibilite('hidden');
       lacher();
       await p.waitForTimeout(600);
@@ -189,8 +207,215 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // ───── La personne se corrige, la conversation est gardée (Tanguy, 04/12 : « c'est hyper important ») ─────
+
+    test('correction envoyée AVANT la réponse : les deux messages restent affichés, une seule réponse, qui tient compte des deux', async () => {
+      const lachers = [];
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: async (req, route) => {
+          const n = recues.length;
+          if (n <= 2) await new Promise((r) => { lachers.push(r); });
+          return json(route, { reponse: n === 1 ? 'Réponse à la question non corrigée.' : n === 2 ? 'L’abonnement est à 25 € par mois.' : 'Réponse suivante.' });
+        },
+      });
+      await envoyerQuestion(p, 'Combien coûte la tablette ?');
+      await p.locator('.ps-attente').waitFor({ timeout: 2000 });
+      const envoyer = p.locator('.ps-saisie button');
+      assert.ok(await envoyer.isDisabled(), '« Envoyer » ne sert à rien tant que rien n\'est écrit');
+      // Elle se corrige sans attendre : « Envoyer » revient dès qu'elle écrit, et le message part.
+      await p.locator('.ps-saisie textarea').fill('pardon, je voulais dire l’abonnement');
+      assert.ok(!(await envoyer.isDisabled()), '« Envoyer » revient dès qu\'elle écrit pendant l\'attente');
+      assert.strictEqual(await envoyer.evaluate((b) => getComputedStyle(b).pointerEvents), 'auto');
+      await envoyer.click();
+      await p.waitForFunction(() => document.querySelectorAll('.ps-moi').length === 2);
+      assert.strictEqual(await p.locator('.ps-attente').count(), 1, 'un seul « en train d\'écrire »');
+      await p.waitForTimeout(300);
+      assert.strictEqual(recues.length, 2);
+      // L'assistant reçoit UN message, les deux lignes dans l'ordre : la correction en bas.
+      assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Combien coûte la tablette ?\npardon, je voulais dire l’abonnement' }]);
+      // La première réponse arrive quand même, en retard : elle n'est jamais affichée.
+      lachers.forEach((l) => l());
+      await p.getByText('L’abonnement est à 25 € par mois.').waitFor();
+      await p.waitForTimeout(400);
+      assert.strictEqual(await p.getByText('Réponse à la question non corrigée.').count(), 0, 'pas de réponse à l\'ancienne question');
+      assert.strictEqual(await p.locator('.ps-ia').count(), 2, 'le bonjour et une seule réponse');
+      assert.strictEqual(await p.locator('.ps-attente').count(), 0);
+      // La suite de la conversation reste en ordre : question, réponse, question.
+      await envoyerQuestion(p, 'Et la mise en service ?');
+      await p.getByText('Réponse suivante.').waitFor();
+      assert.strictEqual(roles(recues[2]), 'user,assistant,user');
+      assert.match(recues[2].corps.messages[0].content, /tablette[\s\S]*abonnement/);
+      await contexte.close();
+    });
+
+    test('correction d\'un mot APRÈS la réponse : l\'assistant reçoit la question, sa réponse et la correction, dans l\'ordre', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await envoyerQuestion(p, 'Faut-il une box pour la tablette ?');
+      await p.getByText('Réponse 1').waitFor();
+      await envoyerQuestion(p, 'pardon, une carte SIM');
+      await p.getByText('Réponse 2').waitFor();
+      assert.deepStrictEqual(recues[1].corps.messages, [
+        { role: 'user', content: 'Faut-il une box pour la tablette ?' }, { role: 'assistant', content: 'Réponse 1' }, { role: 'user', content: 'pardon, une carte SIM' }]);
+      await contexte.close();
+    });
+
+    test('page rechargée pendant l\'attente : au retour la question est là et repart toute seule, la suite passe', async () => {
+      let muet = true;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => (muet ? undefined : json(route, { reponse: `Réponse ${recues.length}` })),
+      });
+      await envoyerQuestion(p, 'Comment se passe l’installation ?');
+      await p.locator('.ps-attente').waitFor({ timeout: 2000 });
+      muet = false;
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-moi', { hasText: 'Comment se passe l’installation ?' }).waitFor();
+      await p.getByText('Réponse 2').waitFor();
+      assert.strictEqual(await p.locator('.ps-moi').count(), 1, 'la question n\'est pas en double');
+      assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Comment se passe l’installation ?' }]);
+      await envoyerQuestion(p, 'Et le Wi-Fi ?');
+      await p.getByText('Réponse 3').waitFor();
+      assert.strictEqual(roles(recues[2]), 'user,assistant,user', 'jamais deux messages du même côté à la suite');
+      await contexte.close();
+    });
+
+    test('conversation retrouvée : page rechargée, autre page du site, onglet fermé puis rouvert ; effacée après 7 jours', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => json(route, { reponse: `Réponse ${recues.length}`, actions: ['commander'] }),
+      });
+      await envoyerQuestion(p, 'Combien ça coûte ?');
+      await p.getByText('Réponse 1').waitFor();
+      await p.locator('a.ps-aller', { hasText: 'Commander' }).waitFor();
+      const retrouvee = async (page, ou) => {
+        await bulle(page);
+        await page.locator('.ps-moi', { hasText: 'Combien ça coûte ?' }).waitFor({ timeout: 3000 });
+        await page.locator('.ps-ia', { hasText: 'Réponse 1' }).waitFor({ timeout: 3000 });
+        assert.strictEqual(await page.locator('a.ps-aller', { hasText: 'Commander' }).count(), 1, `bouton proposé retrouvé (${ou})`);
+        assert.strictEqual(await page.locator('.ps-rappeler').count(), 1, `« Être rappelé » retrouvé (${ou})`);
+        assert.strictEqual(await page.locator('.ps-idees').count(), 0, `pas de questions toutes faites par-dessus (${ou})`);
+        assert.strictEqual(await page.locator('.ps-attente').count(), 0, `rien n'est redemandé (${ou})`);
+      };
+      await p.reload();
+      await retrouvee(p, 'page rechargée');
+      await p.goto('https://mapapote.fr/commande.html');
+      await retrouvee(p, 'autre page du site');
+      // Onglet fermé, puis le site rouvert dans un nouvel onglet (sur téléphone : navigateur fermé puis rouvert).
+      await p.close();
+      const p2 = await contexte.newPage();
+      await p2.goto('https://mapapote.fr/');
+      await retrouvee(p2, 'onglet fermé puis rouvert');
+      assert.strictEqual(recues.length, 1, 'aucune question renvoyée pour autant');
+      // La conversation continue là où elle en était.
+      await envoyerQuestion(p2, 'Et la livraison ?');
+      await p2.getByText('Réponse 2').waitFor();
+      assert.strictEqual(roles(recues[1]), 'user,assistant,user');
+      // 8 jours après le dernier message : le chat repart de zéro.
+      await p2.evaluate(() => { const d = JSON.parse(localStorage.getItem('papote-support')); d.le -= 8 * 86400000; localStorage.setItem('papote-support', JSON.stringify(d)); });
+      await p2.reload();
+      await bulle(p2);
+      await p2.locator('.ps-idees').waitFor({ timeout: 3000 });
+      assert.strictEqual(await p2.locator('.ps-moi').count(), 0);
+      await contexte.close();
+    });
+
+    test('l\'assistant a passé la main, page rechargée : le formulaire annoncé « juste en dessous » est encore là', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => json(route, { reponse: 'Laissez votre téléphone et votre e-mail juste en dessous, et quelqu’un de l’équipe vous recontactera.', contact: true }),
+      });
+      await envoyerQuestion(p, 'Je veux parler à quelqu’un');
+      await p.locator('.ps-rappel').waitFor();
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-rappel').waitFor({ timeout: 3000 });
+      await contexte.close();
+    });
+
+    test('connexion coupée : « Réessayer » repose la question sans la retaper, même après rechargement ; le message de coupure ne part jamais vers l\'assistant', async () => {
+      let coupe = true;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => (coupe ? route.abort('internetdisconnected') : json(route, { reponse: 'Revoilà la réponse.' })),
+      });
+      await envoyerQuestion(p, 'Faut-il une box internet ?');
+      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.locator('.ps-reessayer').waitFor();
+      await p.reload();
+      await bulle(p);
+      await p.getByText(/la connexion semble coupée/).waitFor();
+      assert.strictEqual(recues.length, 1, 'rien ne repart tout seul après une coupure');
+      coupe = false;
+      await p.locator('.ps-reessayer').click();
+      await p.getByText('Revoilà la réponse.').waitFor();
+      assert.strictEqual(await p.getByText(/la connexion semble coupée/).count(), 0, 'le message de coupure s\'en va');
+      assert.strictEqual(await p.locator('.ps-moi').count(), 1);
+      assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Faut-il une box internet ?' }]);
+      // Autre façon : la personne retape au lieu de toucher « Réessayer ». L'assistant ne voit pas le message de coupure.
+      coupe = true;
+      await envoyerQuestion(p, 'Et sans Wi-Fi ?');
+      await p.getByText(/la connexion semble coupée/).waitFor();
+      coupe = false;
+      await envoyerQuestion(p, 'Vous êtes là ?');
+      await p.getByText('Revoilà la réponse.').nth(1).waitFor();
+      const derniere = recues[recues.length - 1].corps.messages;
+      assert.ok(!JSON.stringify(derniere).includes('connexion semble coupée'));
+      assert.strictEqual(derniere[derniere.length - 1].content, 'Et sans Wi-Fi ?\nVous êtes là ?');
+      assert.strictEqual(roles(recues[recues.length - 1]), 'user,assistant,user');
+      await contexte.close();
+    });
+
+    test('deux onglets du site : la conversation est la même dans les deux', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      const p2 = await contexte.newPage();
+      await p2.goto('https://mapapote.fr/cgv.html');
+      await bulle(p2);
+      await envoyerQuestion(p, 'Combien ça coûte ?');
+      await p.getByText('Réponse 1').waitFor();
+      // L'autre onglet, déjà ouvert sur le chat, suit sans rien redemander.
+      await p2.getByText('Réponse 1').waitFor({ timeout: 3000 });
+      assert.strictEqual(recues.length, 1);
+      await envoyerQuestion(p2, 'Et l’abonnement ?');
+      await p2.getByText('Réponse 2').waitFor();
+      assert.strictEqual(roles(recues[1]), 'user,assistant,user');
+      await p.getByText('Réponse 2').waitFor({ timeout: 3000 });
+      await contexte.close();
+    });
+
+    test('message commencé puis page rechargée : le texte est encore dans le champ', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await p.locator('.ps-saisie textarea').fill('Est-ce que la tablette');
+      await p.reload();
+      await bulle(p);
+      assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), 'Est-ce que la tablette');
+      await p.locator('.ps-saisie textarea').press('Enter');
+      await p.getByText('Réponse 1').waitFor();
+      await p.reload();
+      await bulle(p);
+      assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), '', 'une fois envoyé, le champ est vide au retour');
+      assert.strictEqual(recues.length, 1);
+      await contexte.close();
+    });
+
+    test('appli : un autre compte sur le même téléphone ne retrouve pas la conversation du précédent', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI });
+      await envoyerQuestion(p, 'Ma tablette est-elle en ligne ?');
+      await p.getByText('Réponse 1').waitFor();
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-moi', { hasText: 'Ma tablette est-elle en ligne ?' }).waitFor({ timeout: 3000 });
+      await p.evaluate(() => { window.papoteFamille = () => 'famille-456'; });
+      await p.locator('.ps-tete button').click();
+      await bulle(p);
+      await p.locator('.ps-idees').waitFor({ timeout: 3000 });
+      assert.strictEqual(await p.locator('.ps-moi').count(), 0);
+      await contexte.close();
+    });
+
     test('site : un « Écrivez-nous dans le chat » de la page ouvre le chat, double toucher compris', async () => {
-      const contexte = await navigateur.newContext(nom === 'webkit' ? { ...devices['iPhone 13'] } : { viewport: { width: 1200, height: 900 } });
+      const contexte = await navigateur.newContext(appareil(nom));
       const p = await contexte.newPage();
       await p.route('https://mapapote.fr/', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body><main><p>Une question ? <button type="button" class="ps-lien" data-ouvrir-chat>Écrivez-nous dans le chat</button></p></main><script src="/chat-support.js"></script></body></html>` }));

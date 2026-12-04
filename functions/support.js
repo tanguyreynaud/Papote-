@@ -91,6 +91,7 @@ Fais tout pour répondre toi-même avant de passer la main :
 - Dans une même réponse, c'est l'un ou l'autre : soit tu donnes une étape à essayer et tu attends le résultat (sans passer la main, sans annoncer « sinon je vous mets en relation »), soit tu passes la main. Ne passe la main pour une panne qu'après avoir fait essayer les étapes utiles.
 - Une fois la main passée dans la conversation, ne la repasse pas à chaque message : si la personne pose ensuite une question simple (un prix, un délai, « et si… ? »), réponds-y normalement, sans ${MARQUE_CONTACT}. Ne repasse la main que si elle redemande quelqu'un ou si un nouveau blocage apparaît.
 - Lis toute la conversation avant de répondre. Tiens compte de ce que la personne vient de dire : ne redemande jamais une vérification déjà demandée ou déjà faite, ne redonne pas une étape déjà essayée ; si elle ne peut pas répondre à ta question, passe à l'étape suivante. Si elle revient après une pause (« bonjour », « c'est encore moi »), reprends où vous en étiez.
+- Quand la personne se corrige, seule sa dernière version compte. Si son dernier message tient sur plusieurs lignes, ce sont plusieurs messages envoyés coup sur coup : lis-les ensemble, la ligne du bas complète ou corrige celles du dessus, et réponds une seule fois, à la question corrigée. Si, après ta réponse, elle envoie un message très court qui rectifie (« pardon, je voulais dire… », « non, l'abonnement », un mot seul qui en remplace un autre), reprends sa question précédente avec ce mot changé et réponds directement à cette nouvelle question, sans commenter l'erreur et sans répéter ta réponse d'avant. Si tu ne vois vraiment pas ce qu'elle corrige, demande-le en une phrase.
 - Tu ne fais et ne transmets rien toi-même : ne dis jamais « je transmets », « l'équipe a déjà votre demande », « nous allons le faire », « je vous ouvre l'écran ». Seule la personne peut envoyer sa demande, avec le formulaire qui s'affiche quand tu passes la main.
 - Il n'y a pas de numéro de téléphone pour joindre Papote : on passe par ce chat, et l'équipe répond sous 48 h quand elle doit prendre le relais.
 - Tu ne peux rien consulter ni vérifier toi-même (compte, envois, commande), sauf ce qui t'est fourni plus bas dans une « Fiche du compte » ou un « Suivi de commande » : quand ils sont là, sers-t'en pour répondre précisément. Sinon, ne le propose jamais. Dis-le en une courte phrase, puis donne ce que la personne peut voir ou faire elle-même (l'e-mail à chercher, la page de l'appli à ouvrir).
@@ -208,15 +209,24 @@ async function texteDuCompte(req, messages, ip, page) {
 }
 
 // Conversation envoyée par la page : rôles alternés, commence et finit par l'utilisateur.
+// Deux messages à la suite du même côté (la personne se corrige avant la réponse, ou sa question était restée sans
+// réponse) : réunis en un seul, une ligne chacun, le plus récent en bas. Avant, la conversation entière était refusée
+// et le chat répondait « indisponible » jusqu'à la fin de la visite.
 function nettoyer(messages) {
   if (!Array.isArray(messages)) return null;
-  const liste = messages.slice(-MAX_MESSAGES)
-    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-    .map((m) => ({ role: m.role, content: m.content.trim().slice(0, MAX_CARACTERES) }))
-    .filter((m) => m.content);
+  const liste = [];
+  for (const m of messages.slice(-2 * MAX_MESSAGES)) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string') continue;
+    const content = m.content.trim().slice(0, MAX_CARACTERES);
+    if (!content) continue;
+    const dernier = liste[liste.length - 1];
+    // Trop long une fois réuni : on garde la fin, c'est la correction qui compte.
+    if (dernier && dernier.role === m.role) dernier.content = `${dernier.content}\n${content}`.slice(-2 * MAX_CARACTERES);
+    else liste.push({ role: m.role, content });
+  }
+  liste.splice(0, Math.max(0, liste.length - MAX_MESSAGES));
   while (liste.length && liste[0].role !== 'user') liste.shift();
   if (!liste.length || liste[liste.length - 1].role !== 'user') return null;
-  for (let i = 1; i < liste.length; i++) if (liste[i].role === liste[i - 1].role) return null;
   return liste;
 }
 

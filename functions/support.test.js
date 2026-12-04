@@ -13,8 +13,25 @@ test('refuse ce qui ne finit pas par une question', () => {
   assert.strictEqual(nettoyer([]), null);
 });
 
-test('refuse deux messages du même côté et les rôles inconnus', () => {
-  assert.strictEqual(nettoyer([{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }]), null);
+test('deux messages à la suite du même côté (correction avant la réponse) : réunis en un seul, le plus récent en bas', () => {
+  assert.deepStrictEqual(nettoyer([{ role: 'user', content: 'Combien coûte la tablette ?' }, { role: 'user', content: 'pardon, l\u2019abonnement' }]),
+    [{ role: 'user', content: 'Combien coûte la tablette ?\npardon, l\u2019abonnement' }]);
+  // Question restée sans réponse (page rechargée pendant l'attente), puis une autre : la conversation n'est plus refusée.
+  const r = nettoyer([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }, { role: 'user', content: 'd' }, { role: 'user', content: 'e' }]);
+  assert.deepStrictEqual(r.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.strictEqual(r[2].content, 'c\nd\ne');
+  // Très longs : la fin (la correction) est gardée.
+  const longs = nettoyer([{ role: 'user', content: 'x'.repeat(1000) }, { role: 'user', content: 'y'.repeat(1000) }, { role: 'user', content: 'FIN' }]);
+  assert.ok(longs[0].content.endsWith('\nFIN') && longs[0].content.length <= 2000);
+});
+
+test('les consignes disent quoi faire quand la personne se corrige', () => {
+  const { CONSIGNES } = require('./support')._test;
+  assert.match(CONSIGNES, /Quand la personne se corrige, seule sa dernière version compte/);
+  assert.match(CONSIGNES, /réponds une seule fois, à la question corrigée/);
+});
+
+test('ignore les rôles inconnus', () => {
   assert.deepStrictEqual(nettoyer([{ role: 'system', content: 'x' }, { role: 'user', content: 'a' }]), [{ role: 'user', content: 'a' }]);
 });
 
