@@ -126,8 +126,10 @@ function dialog(message, buttons, extra = null) {
       x.innerHTML = '<svg><use href="#i-close"/></svg>';
       x.addEventListener('click', (e) => { if (!doublon(e)) close(false); });
       box.append(x);
-      box.classList.add('avec-croix');
-      if (!extra?.croix) box.classList.add('croix-ajoutee');
+      // Croix ajoutée d'office : la marque est sur la croix, pas sur la fenêtre (les classes de la fenêtre servent de
+      // repère à la revue mesurée : les changer faisait ressortir des textes déjà acceptés).
+      if (extra?.croix) box.classList.add('avec-croix');
+      else x.classList.add('ajoutee');
     }
     // Menu d'une personne : sa photo (ou son initiale), son prénom et son adresse en tête de la fenêtre.
     if (extra?.title && extra.tete) {
