@@ -682,6 +682,9 @@
         .catch(function () { return { coupure: true }; })
         .then(function (d) {
           if (!actuelle()) return; // une demande plus récente est partie : c'est sa réponse qui s'affichera
+          // La page s'en va (rechargement, autre page, onglet fermé) : Safari coupe la demande AVANT de quitter la page.
+          // Ce n'est pas une coupure de connexion : rien n'est noté, la question repartira toute seule au retour.
+          if (d.coupure && partie) { moi.morte = true; return; }
           enAttente = null;
           attente.remove();
           var entree;
@@ -707,6 +710,18 @@
           }
         });
     }
+
+    var partie = false; // la page est en train d'être quittée
+    window.addEventListener('pagehide', function () { partie = true; });
+    // Page rendue telle quelle par le navigateur (retour arrière) : la demande coupée au départ est reposée.
+    window.addEventListener('pageshow', function () {
+      partie = false;
+      if (!enAttente || !enAttente.morte) return;
+      enAttente.attente.remove();
+      enAttente = null;
+      majSaisie();
+      if (panneau.classList.contains('ps-ouvert')) contenu(false);
+    });
 
     // Message commencé, pas encore envoyé : gardé si la page recharge ou si on passe sur une autre page du site.
     function brouillon() {
