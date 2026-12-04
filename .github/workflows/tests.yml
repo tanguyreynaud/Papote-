@@ -27,7 +27,8 @@ env:
 
 jobs:
   # Bulle du chat (vitrine/chat-support.js) dans Chrome et Safari d'iPhone (WebKit), en parallèle des autres tests :
-  # jeton de l'appli envoyé, double clic, jeton lent ou absent, coupure (functions/chat-bulle.navigateur.js).
+  # jeton de l'appli envoyé, double clic, jeton lent ou absent, coupure, correction avant la réponse, conversation
+  # retrouvée après rechargement ou fermeture (functions/chat-bulle.navigateur.js).
   # Image officielle de Playwright : navigateurs et bibliothèques déjà installés (l'installation à la main de WebKit
   # prenait plus de 10 min).
   bulle-chat:
@@ -46,7 +47,7 @@ jobs:
         env:
           HOME: /root
           NODE_PATH: /tmp/pw/node_modules
-          NAVIGATEURS: chromium,webkit
+          NAVIGATEURS: chromium,chromium-tel,webkit
         run: node --test chat-bulle.navigateur.js
 
   tests:

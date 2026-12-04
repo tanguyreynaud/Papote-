@@ -123,7 +123,8 @@
     '.ps-saisie button{border:0;border-radius:12px;background:var(--ps-indigo);color:#fff;font:inherit;font-weight:700;padding:0 1rem;cursor:pointer}' +
     '.ps-saisie button:disabled{opacity:.5;cursor:default}' +
     // Jamais de bouton pendant un chargement (Tanguy, 1/12) : « Envoyer » s'efface tant que Papote écrit, puis revient.
-    '.ps-saisie button{transition:opacity .2s ease-out}.ps-saisie.ps-attend button{opacity:0;pointer-events:none}' +
+    // Sauf si la personne écrit pendant l'attente (elle se corrige) : il revient, puisqu'il sert (04/12).
+    '.ps-saisie button{transition:opacity .2s ease-out}.ps-saisie.ps-attend:not(.ps-ecrit) button{opacity:0;pointer-events:none}' +
     '.ps-rappel{align-self:stretch;display:flex;flex-direction:column;gap:.5rem;background:var(--ps-carte);border:1px solid var(--ps-indigo);border-radius:14px;padding:.8rem}' +
     '.ps-rappel label{font-size:.95rem;color:var(--ps-gris);display:flex;flex-direction:column;gap:.25rem}' +
     '.ps-rappel input{border:1px solid var(--ps-ligne);border-radius:10px;padding:.55rem .7rem;font:inherit;font-size:1.05rem;color:var(--ps-texte);background:var(--ps-fond)}' +
@@ -148,15 +149,58 @@
     '.ps-rappeler{align-self:flex-start;border:0;background:none;color:var(--ps-gris);border-radius:8px;min-height:40px;padding:0 .2rem;font:inherit;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
     '@media (max-width:600px){.ps-panneau{width:100vw;height:100vh;height:100dvh;left:0;right:0;bottom:0;border-radius:0;max-height:none}}';
 
-  var historique = [];
-  try { historique = JSON.parse(sessionStorage.getItem(CLE)) || []; } catch (e) { historique = []; }
+  // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
+  // page du site, onglet ou navigateur fermé puis rouvert, appli installée relancée. Elle s'efface toute seule
+  // GARDE_JOURS jours après le dernier message. Si le téléphone refuse (navigation privée), elle tient au moins le
+  // temps de l'onglet (sessionStorage), sinon le temps de la page.
+  var GARDE_JOURS = 7;
+  var CLE_BROUILLON = 'papote-support-brouillon';
+  var familleGardee = null; // appli : la famille de la conversation gardée (elle ne suit pas un autre compte)
+  var gardeSure = true;     // false : rien ne s'écrit sur cet appareil, la conversation ne vit que dans la page
+  function lireConversation() {
+    var brut = null;
+    try { brut = localStorage.getItem(CLE); } catch (e) { /* navigation privée */ }
+    if (!brut) { try { brut = sessionStorage.getItem(CLE); } catch (e) { /* navigation privée */ } }
+    try {
+      var d = JSON.parse(brut);
+      var liste = Array.isArray(d) ? d : null; // ancienne version : la liste seule
+      if (!liste && d && Array.isArray(d.m) && Date.now() - d.le < GARDE_JOURS * 86400000) {
+        liste = d.m;
+        familleGardee = typeof d.f === 'string' ? d.f : null;
+      }
+      return (liste || []).filter(function (m) {
+        return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content;
+      });
+    } catch (e) { return []; }
+  }
+  function ecrireConversation() {
+    try {
+      var f = typeof window.papoteFamille === 'function' ? window.papoteFamille() : null;
+      if (f) familleGardee = String(f);
+    } catch (e) { /* appli pas prête */ }
+    if (!historique.length) {
+      familleGardee = null;
+      try { localStorage.removeItem(CLE); } catch (e) { /* rien */ }
+      try { sessionStorage.removeItem(CLE); } catch (e) { /* rien */ }
+      return;
+    }
+    var texte = JSON.stringify({ le: Date.now(), f: familleGardee, m: historique.slice(-20) });
+    try {
+      localStorage.setItem(CLE, texte);
+      gardeSure = true;
+      try { sessionStorage.removeItem(CLE); } catch (e) { /* rien */ }
+    } catch (e) {
+      try { sessionStorage.setItem(CLE, texte); gardeSure = true; } catch (e2) { gardeSure = false; }
+    }
+  }
+  var historique = lireConversation();
   // Arrivée depuis le site par « Dans l'appli » : la conversation suit, et l'écran demandé attend la connexion
   // (un lien de connexion reçu par e-mail peut rouvrir l'appli dans un autre onglet : d'où localStorage, 30 minutes).
   var suite = PAGE === 'appli' ? lireSuite() : null;
   if (suite) {
     if (suite.messages.length) {
       historique = suite.messages;
-      try { sessionStorage.setItem(CLE, JSON.stringify(historique)); } catch (e) { /* navigation privée */ }
+      ecrireConversation();
     }
     try {
       if (suite.ecran) localStorage.setItem(CLE_SUITE, JSON.stringify({ ecran: suite.ecran, messages: suite.messages, le: Date.now() }));
@@ -398,9 +442,7 @@
       fil.scrollTop = fil.scrollHeight;
     }
 
-    function sauver() {
-      try { sessionStorage.setItem(CLE, JSON.stringify(historique.slice(-20))); } catch (e) { /* navigation privée */ }
-    }
+    function sauver() { ecrireConversation(); }
 
     var BONJOUR_MS = 700; // le bonjour s'écrit lui aussi : un court « en train d'écrire », puis le texte mot après mot
     var bonjourVu = false; // une fois par page : rouvrir la fenêtre ne rejoue pas l'arrivée
@@ -413,16 +455,18 @@
       if (doux) {
         bonjourVu = true;
         bonjourEnRoute = true;
-        saisie.classList.add('ps-attend');
+        majSaisie();
         enTrainDEcrire();
         setTimeout(function () { if (ceTour === tour && bonjourEnRoute) contenu(true); }, BONJOUR_MS);
         return;
       }
       contenu(false);
     }
-    function contenu(ecrit) {
+    // sansRelance : la conversation vient d'être relue parce qu'un autre onglet l'a changée ; c'est lui qui attend
+    // la réponse, on ne redemande rien ici.
+    function contenu(ecrit, sansRelance) {
       bonjourEnRoute = false;
-      saisie.classList.remove('ps-attend');
+      majSaisie();
       fil.textContent = '';
       var bonjour = ajouter('assistant', PAGE === 'appli' ? 'Bonjour ! Une question sur la tablette ou l’appli ? Je vous réponds tout de suite.' : 'Bonjour ! Je réponds à vos questions sur Papote : la tablette, les tarifs, l’installation ou l’appli famille.', '', ecrit);
       if (!historique.length) {
@@ -438,7 +482,50 @@
       }
       historique.forEach(function (m) { ajouter(m.role, m.content); });
       var dernier = historique[historique.length - 1];
-      if (dernier && dernier.contact && declarationPossible()) proposerDeclaration();
+      if (enAttente) {
+        // Fenêtre refermée puis rouverte pendant l'attente : les trois points sont toujours là.
+        fil.appendChild(enAttente.attente);
+        fil.scrollTop = fil.scrollHeight;
+      } else if (dernier && dernier.role === 'user') {
+        // Question restée sans réponse (page rechargée, fermée ou quittée pendant l'attente) : elle est reposée toute
+        // seule, la personne n'a rien à retaper.
+        if (!sansRelance) demander();
+      } else if (dernier) suites(dernier);
+    }
+
+    // Ce qui suit la dernière réponse : boutons proposés, formulaire quand l'assistant passe la main, « Être rappelé »,
+    // ou « Réessayer » si la réponse n'est pas arrivée. Pareil à l'arrivée de la réponse et quand on retrouve la
+    // conversation plus tard : rien de ce qui était proposé ne manque au retour.
+    function suites(m) {
+      if (m.erreur) { boutonReessayer(); return; }
+      boutonsAller(m.actions);
+      if (m.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); return; }
+      var avant = historique[historique.length - 2];
+      // Demande déjà envoyée (dernier mot : « Merci ! Votre demande est bien arrivée… ») : pas de « Être rappelé » dessous.
+      if (avant && avant.role === 'user' && /^\((Demande|Déclaration)[^)]*envoyée[^)]*\)$/.test(avant.content)) return;
+      boutonRappel();
+    }
+
+    // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
+    function boutonReessayer() {
+      var b = el('button', 'ps-aller ps-reessayer', 'Réessayer');
+      b.type = 'button';
+      b.onclick = function () {
+        if (enAttente) return;
+        while (historique.length && historique[historique.length - 1].erreur) historique.pop();
+        sauver();
+        contenu(false);
+      };
+      fil.appendChild(b);
+      fil.scrollTop = fil.scrollHeight;
+    }
+
+    // « Envoyer » : effacé pendant l'attente tant que rien n'est écrit, présent dès que la personne écrit.
+    function majSaisie() {
+      var ecrit = !!zone.value.trim();
+      saisie.classList.toggle('ps-attend', !!enAttente || bonjourEnRoute);
+      saisie.classList.toggle('ps-ecrit', ecrit);
+      envoyer.disabled = !!enAttente && !ecrit;
     }
 
     // Appli à jour (jeton exposé) et chat-declaration.js chargé : demande guidée ; sinon l'ancien « Être rappelé ».
@@ -486,7 +573,18 @@
       if (depart) { var d = depart; depart = null; d.cancel(); panneau.classList.remove('ps-ferme'); }
       panneau.classList.toggle('ps-ouvert', oui);
       bouton.setAttribute('aria-expanded', String(oui));
-      if (oui) { bouton.style.display = 'none'; afficher(); zone.focus(); return; }
+      if (oui) {
+        bouton.style.display = 'none';
+        // Un autre onglet a pu continuer la conversation ; dans l'appli, un autre compte ne retrouve pas celle d'avant.
+        if (!enAttente && gardeSure && !etait) historique = lireConversation();
+        try {
+          var f = PAGE === 'appli' && typeof window.papoteFamille === 'function' ? window.papoteFamille() : null;
+          if (f && familleGardee && String(f) !== familleGardee && !enAttente) { historique = []; sauver(); }
+        } catch (e) { /* appli pas prête */ }
+        afficher();
+        zone.focus();
+        return;
+      }
       var finir = function () { bouton.style.display = ''; bouton.focus(); };
       // Fermeture en douceur (24/11) : la fenêtre est déjà « fermée » pour tout le reste (ps-ouvert retiré) ; elle
       // reste seulement dessinée 0,2 s, le temps de repartir comme elle est venue. Puis la bulle revient.
@@ -503,26 +601,58 @@
     // au bout de `ms` et l'écran passe à son message habituel, au lieu de tourner jusqu'à la limite du navigateur.
     function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
 
+    // Conversation envoyée au serveur : sans les messages « connexion coupée » de la bulle, et les messages envoyés à
+    // la suite par la personne (correction avant la réponse, question restée sans réponse) réunis en un seul, une
+    // ligne chacun, le plus récent en bas : l'assistant les lit ensemble et ne répond qu'une fois.
+    function pourServeur() {
+      var liste = [];
+      historique.forEach(function (m) {
+        if (m.erreur) return;
+        var d = liste[liste.length - 1];
+        if (d && d.role === m.role) d.content = (d.content + '\n' + m.content).slice(-1000);
+        else liste.push({ role: m.role, content: m.content });
+      });
+      return liste.slice(-12);
+    }
+
+    var enAttente = null; // demande en route : { attente: la bulle « … », controle: pour l'abandonner }
+    var numero = 0;       // seule la dernière demande partie a le droit d'afficher sa réponse
+
     function poser(question) {
       question = question.trim();
       // « Envoyer » touché sans rien d'écrit : le champ prend la main (le clavier s'ouvre), au lieu d'un toucher sans effet.
-      if (!question) { if (!envoyer.disabled) zone.focus(); return; }
-      if (envoyer.disabled) return;
+      if (!question) { if (!enAttente) zone.focus(); return; }
+      var dernier = historique[historique.length - 1];
+      // La même question renvoyée pendant l'attente (double toucher, Entrée en plus) : elle ne part pas deux fois.
+      if (enAttente && dernier && dernier.role === 'user' && dernier.content === question) { zone.value = ''; brouillon(); majSaisie(); return; }
       if (bonjourEnRoute) contenu(false); // question partie avant la fin du bonjour : il est là d'un coup, la question dessous
       var idees = fil.querySelector('.ps-idees');
       if (idees) idees.remove();
-      ['.ps-rappel', '.ps-rappeler', '.ps-decl'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
+      ['.ps-rappel', '.ps-rappeler', '.ps-decl', '.ps-reessayer'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
       Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
       historique.push({ role: 'user', content: question });
       sauver(); // gardée tout de suite : page rechargée pendant l'attente, la question est encore dans la conversation
       ajouter('user', question);
       zone.value = '';
-      envoyer.disabled = true;
-      saisie.classList.add('ps-attend');
+      brouillon();
+      demander();
+    }
+
+    // Demande la réponse à la conversation telle qu'elle est. Si une demande est déjà en route (la personne vient
+    // d'ajouter un message pour se corriger), elle est abandonnée : une seule réponse, qui tient compte de tout.
+    function demander() {
+      var n = ++numero;
+      var actuelle = function () { return n === numero; };
+      if (enAttente) {
+        enAttente.attente.remove();
+        if (enAttente.controle) enAttente.controle.abort();
+      }
       // Bulle « … » : trois points qui montent et descendent tant que la réponse se prépare (quelques secondes),
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
       var attente = enTrainDEcrire();
-      var corps = { messages: historique.slice(-12), page: PAGE, declaration: !!window.PapoteDeclaration };
+      var moi = enAttente = { attente: attente, controle: null };
+      majSaisie();
+      var corps = { messages: pourServeur(), page: PAGE, declaration: !!window.PapoteDeclaration };
       // Appli ouverte depuis l'écran d'accueil : les étapes données par le chat (autorisations, installation) ne sont
       // pas les mêmes que dans le navigateur. Le navigateur lui-même est lu par le serveur dans la demande.
       try {
@@ -530,18 +660,25 @@
       } catch (e) { /* vieux navigateur */ }
       entetesCompte()
         .then(function (compte) {
+          if (!actuelle()) throw new Error('remplacée');
           if (compte.famille) corps.famille = compte.famille;
           // Le serveur répond en 60 s au plus : au-delà, la connexion ne répond plus, les trois points ne restent pas.
-          var demander = function () { return fetch(API, { method: 'POST', headers: compte.entetes, body: JSON.stringify(corps), signal: limite(65000) }); };
+          var appeler = function () {
+            if (!actuelle()) return Promise.reject(new Error('remplacée'));
+            var c = window.AbortController ? new AbortController() : null;
+            moi.controle = c;
+            if (c) setTimeout(function () { c.abort(); }, 65000);
+            return fetch(API, { method: 'POST', headers: compte.entetes, body: JSON.stringify(corps), signal: c ? c.signal : undefined });
+          };
           // Téléphone passé sur une autre appli (ou verrouillé) pendant l'attente : il coupe la demande. Ce n'est pas
           // une panne : un nouvel essai, un seul, quand la personne revient, au lieu de « Je suis indisponible ».
           var cachee = document.visibilityState === 'hidden';
           var noter = function () { if (document.visibilityState === 'hidden') cachee = true; };
           document.addEventListener('visibilitychange', noter);
           var fin = function () { document.removeEventListener('visibilitychange', noter); };
-          return demander().then(function (r) { fin(); return r; }, function (e) {
+          return appeler().then(function (r) { fin(); return r; }, function (e) {
             fin();
-            if (!cachee) throw e;
+            if (!cachee || !actuelle()) throw e;
             return new Promise(function (ok) {
               var retour = function () {
                 if (document.visibilityState !== 'visible') return;
@@ -550,7 +687,7 @@
               };
               document.addEventListener('visibilitychange', retour);
               retour();
-            }).then(demander);
+            }).then(appeler);
           });
         })
         // Réponse illisible du serveur : « indisponible ». Pas de réponse du tout (connexion coupée ou qui ne répond
@@ -558,16 +695,25 @@
         .then(function (r) { return r.json().catch(function () { return {}; }); })
         .catch(function () { return { coupure: true }; })
         .then(function (d) {
+          if (!actuelle()) return; // une demande plus récente est partie : c'est sa réponse qui s'affichera
+          enAttente = null;
           attente.remove();
-          var reponse = d.reponse || (d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
-            : 'Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.');
-          historique.push(d.contact && declarationPossible() ? { role: 'assistant', content: reponse, contact: true } : { role: 'assistant', content: reponse });
-          var bulle = ajouter('assistant', reponse, '', true);
+          var entree;
+          if (d.reponse) {
+            entree = { role: 'assistant', content: String(d.reponse) };
+            if (d.contact) entree.contact = true;
+            if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
+          } else {
+            // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
+            entree = { role: 'assistant', erreur: true, content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
+              : 'Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.' };
+          }
+          historique.push(entree);
+          var bulle = ajouter('assistant', entree.content, '', true);
           sauver();
-          envoyer.disabled = false;
-          saisie.classList.remove('ps-attend');
-          boutonsAller(d.actions);
-          if (d.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); } else { boutonRappel(); zone.focus(); }
+          majSaisie();
+          suites(entree);
+          if (!entree.contact) zone.focus();
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
           for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {
             suite.classList.add('ps-suite');
@@ -575,6 +721,22 @@
           }
         });
     }
+
+    // Message commencé, pas encore envoyé : gardé si la page recharge ou si on passe sur une autre page du site.
+    function brouillon() {
+      try {
+        if (zone.value) sessionStorage.setItem(CLE_BROUILLON, zone.value); else sessionStorage.removeItem(CLE_BROUILLON);
+      } catch (e) { /* navigation privée */ }
+    }
+    try { zone.value = sessionStorage.getItem(CLE_BROUILLON) || ''; } catch (e) { /* navigation privée */ }
+    zone.addEventListener('input', function () { brouillon(); majSaisie(); });
+    // La conversation a changé dans un autre onglet : celui-ci la suit, sauf pendant une attente ou un formulaire.
+    window.addEventListener('storage', function (e) {
+      if (e.key !== CLE || enAttente) return;
+      if (fil.querySelector('.ps-rappel,.ps-decl')) return;
+      historique = lireConversation();
+      if (panneau.classList.contains('ps-ouvert')) contenu(false, true);
+    });
 
     // Venu du site : sans écran demandé, la conversation se rouvre tout de suite. Avec un écran, on attend que
     // l'appli sache l'ouvrir (personne connectée), sans rien afficher par-dessus ; la conversation reste dans la bulle.
