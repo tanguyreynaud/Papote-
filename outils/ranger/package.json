@@ -1,0 +1,10 @@
+{
+  "name": "papote-outil-ranger",
+  "private": true,
+  "description": "Découpe un très gros module de web/js en un module par chapitre, sans retaper le code (04/12). Sert seulement au moment du rangement : rien de ceci n'est publié.",
+  "type": "module",
+  "devDependencies": {
+    "@babel/parser": "7.29.17",
+    "@babel/traverse": "7.29.17"
+  }
+}

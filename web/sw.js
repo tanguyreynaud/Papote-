@@ -14,6 +14,20 @@ const PRECACHE = [
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/impaye.js', 'vendor/qrcode.js',
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
   'js/retour.js', 'js/zip.js',
+  // Chapitres de js/famille.js (rangé le 04/12) : chacun doit être ici, sinon l'appli ne s'ouvre plus sans réseau.
+  'js/famille/00-debut.js', 'js/famille/01-invitations-de-l-accueil-une.js', 'js/famille/02-rejoindre-creer.js',
+  'js/famille/03-navigation-l-accueil-et-une.js', 'js/famille/04-besoin-d-aide-l-assistant.js', 'js/famille/05-photos-et-videos-galerie.js',
+  'js/famille/06-visionneuse.js', 'js/famille/07-messages.js', 'js/famille/08-premiere-ouverture-regler-la-tablette.js',
+  'js/famille/09-tout-telecharger-photos-videos-et.js', 'js/famille/10-ajouter-une-photo-ou-une.js',
+  'js/famille/11-partager-vers-papote-depuis-la.js', 'js/famille/12-envois-en-attente-de-reseau.js',
+  'js/famille/13-fichiers-dans-firebase-storage.js', 'js/famille/14-support.js', 'js/famille/15-nettoyage-rester-dans-le-quota.js',
+  'js/famille/16-reglages.js', 'js/famille/17-appel-video.js', 'js/famille/18-mamie-appelle-audio.js', 'js/famille/19-sos-suivi-en-direct-un.js',
+  'js/famille/20-famille-nom-de-la-personne.js', 'js/famille/21-apparence-clair-sombre-ou-automatique.js', 'js/famille/22-abonnement.js',
+  'js/famille/23-boutons-de-l-assistant-bulle.js', 'js/famille/24-fin-de-contrat-annulation-de.js',
+  'js/famille/25-tablette-a-distance-responsables.js', 'js/famille/26-reglages-chaque-valeur-s-affiche.js',
+  'js/famille/27-supprimer-la-famille-et-toutes.js', 'js/famille/28-ajouter-a-l-ecran-d.js', 'js/famille/29-veille-activite-de-la-tablette.js',
+  'js/famille/30-demarrage.js', 'js/famille/31-connexion-et-choix-de-la.js', 'js/famille/32-code-a-6-chiffres-appli.js',
+  'js/famille/33-barres-de-defilement-visibles.js', 'js/famille/etat.js', 'js/famille/liens.js',
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',
   ...['app', 'app-check', 'auth', 'firestore', 'functions', 'messaging', 'storage']
     .map((m) => `${FIREBASE}firebase-${m}.js`),

@@ -10,7 +10,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const racine = path.join(__dirname, '..');
-const admin = fs.readFileSync(path.join(racine, 'web', 'js', 'gestion.js'), 'utf8');
+// web/js/gestion.js est rangé par chapitres (web/js/gestion/, 04/12) : on lit tous ses chapitres.
+const chapitresAdmin = path.join(racine, 'web', 'js', 'gestion');
+const admin = fs.readdirSync(chapitresAdmin).sort().map((f) => fs.readFileSync(path.join(chapitresAdmin, f), 'utf8')).join('\n');
 
 function fonctionsDeMain() {
   for (const f of [process.env.PAPOTE_FONCTIONS, path.join(racine, 'functions', 'gestion.js')]) {

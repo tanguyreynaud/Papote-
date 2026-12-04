@@ -11,7 +11,9 @@ const POLICES = ['polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polic
 
 test('aucune demande à Google Fonts dans l\'appli', () => {
   const fichiers = [...fs.readdirSync(web).filter((f) => /\.(html|js)$/.test(f)),
-    ...fs.readdirSync(path.join(web, 'js')).map((f) => `js/${f}`), ...fs.readdirSync(path.join(web, 'css')).map((f) => `css/${f}`)];
+    // { recursive } : les chapitres des gros fichiers rangés (js/famille/…, 04/12) sont lus aussi.
+    ...fs.readdirSync(path.join(web, 'js'), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`),
+    ...fs.readdirSync(path.join(web, 'css')).map((f) => `css/${f}`)];
   for (const f of fichiers) assert.doesNotMatch(lire(f), /fonts\.(googleapis|gstatic)\.com/, f);
 });
 
