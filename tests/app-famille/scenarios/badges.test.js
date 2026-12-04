@@ -103,6 +103,10 @@ async function seule(t, id, compte) {
     await t.page.waitForTimeout(100);
     vues = await visibles(t);
   }
+  // Dans un navigateur (appli pas installée), « Installer Papote » est une carte de plus, la première (Tanguy, 04/12) :
+  // elle compte dans les points ; `id` est alors la première des choses à faire, juste après elle.
+  const installer = await t.page.locator('#btn-install').isVisible() ? 1 : 0;
+  const total = nombre + installer;
   assert.strictEqual(vues[0], id, `${id} est la première carte (${vues.join(', ')})`);
   assert.strictEqual(vues.length, nombre, `${nombre} carte(s) dans la liste (${vues.join(', ')})`);
   // La première carte est calée à gauche, entière à l'écran.
@@ -116,8 +120,8 @@ async function seule(t, id, compte) {
   assert.strictEqual(forme.defile, 0, 'liste calée sur la première carte');
   assert.ok(forme.page <= forme.largeur, 'la page ne déborde pas sur le côté');
   // Une seule carte à l'écran : la suivante est entièrement hors de l'écran, et il y a un point par carte, le premier allumé.
-  if (nombre > 1) assert.ok(forme.suivante >= forme.largeur, `la carte suivante est hors de l'écran (${JSON.stringify(forme)})`);
-  assert.deepStrictEqual(forme.points, nombre > 1 ? { vus: true, nombre, ici: 0 } : { vus: false, nombre: forme.points.nombre, ici: forme.points.ici }, 'points sous la carte');
+  if (total > 1) assert.ok(forme.suivante >= forme.largeur, `la carte suivante est hors de l'écran (${JSON.stringify(forme)})`);
+  assert.deepStrictEqual(forme.points, total > 1 ? { vus: true, nombre: total, ici: 0 } : { vus: false, nombre: forme.points.nombre, ici: forme.points.ici }, 'points sous la carte');
   assert.strictEqual(new Set(forme.hauteurs).size, 1, `cartes de la même hauteur (${forme.hauteurs})`);
   assert.strictEqual(new Set(forme.fonds).size, 1, `cartes de la même couleur (${forme.fonds})`);
   // La carte à faire passe avant « Envoyer une photo » (Tanguy 17/11) : au-dessus, jamais en dessous. Jugé une fois
@@ -322,7 +326,9 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), [], 'photo, pas de numéro, pas de prélèvement à proposer : rien');
-  assert.strictEqual(await julie.page.locator('#badges').evaluate((e) => e.offsetHeight), 0, 'aucune place réservée');
+  // Rien à faire, dans un navigateur : « Installer Papote » seule, sans points.
+  assert.deepStrictEqual(await julie.page.evaluate(() => [...document.querySelectorAll('#badges-liste > [data-badge]')].filter((e) => !e.hidden).map((e) => e.id)), ['btn-install'], '« Installer Papote » seule');
+  assert.strictEqual(await julie.page.locator('#badges-points').isVisible(), false, 'une seule carte : pas de points');
 
   // La photo retirée : « Ajoutez votre photo », seule, sans compteur.
   await sansPhoto(fid, uid);
