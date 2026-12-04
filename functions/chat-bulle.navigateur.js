@@ -294,7 +294,7 @@ for (const nom of NAVIGATEURS) {
         await page.locator('.ps-moi', { hasText: 'Combien ça coûte ?' }).waitFor({ timeout: 3000 });
         await page.locator('.ps-ia', { hasText: 'Réponse 1' }).waitFor({ timeout: 3000 });
         assert.strictEqual(await page.locator('a.ps-aller', { hasText: 'Commander' }).count(), 1, `bouton proposé retrouvé (${ou})`);
-        assert.strictEqual(await page.locator('.ps-rappeler').count(), 1, `« Être rappelé » retrouvé (${ou})`);
+        assert.strictEqual(await page.getByText('Être rappelé').count(), 0, `« Être rappelé » n'est pas proposé sous une réponse (${ou})`);
         assert.strictEqual(await page.locator('.ps-idees').count(), 0, `pas de questions toutes faites par-dessus (${ou})`);
         assert.strictEqual(await page.locator('.ps-attente').count(), 0, `rien n'est redemandé (${ou})`);
       };
@@ -328,6 +328,7 @@ for (const nom of NAVIGATEURS) {
       });
       await envoyerQuestion(p, 'Je veux parler à quelqu’un');
       await p.locator('.ps-rappel').waitFor();
+      assert.strictEqual(await p.getByRole('button', { name: 'Être rappelé', exact: true }).count(), 1, 'le formulaire vient quand l\'assistant passe la main');
       await p.reload();
       await bulle(p);
       await p.locator('.ps-rappel').waitFor({ timeout: 3000 });

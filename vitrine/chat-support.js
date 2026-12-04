@@ -145,8 +145,6 @@
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
     '.ps-panneau a.ps-aller:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
     '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}' +
-    // Discret (Tanguy, 1/12) : un petit lien gris sous la réponse, pas un bouton qui saute aux yeux dès la première question.
-    '.ps-rappeler{align-self:flex-start;border:0;background:none;color:var(--ps-gris);border-radius:8px;min-height:40px;padding:0 .2rem;font:inherit;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
     '@media (max-width:600px){.ps-panneau{width:100vw;height:100vh;height:100dvh;left:0;right:0;bottom:0;border-radius:0;max-height:none}}';
 
   // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
@@ -430,17 +428,9 @@
       prenom.input.focus();
     }
 
-    // Sur le site, après chaque réponse : le visiteur peut demander à être rappelé.
-    function boutonRappel() {
-      var ancien = fil.querySelector('.ps-rappeler');
-      if (ancien) ancien.remove();
-      if (PAGE !== 'site') return;
-      var b = el('button', 'ps-rappeler', 'Être rappelé');
-      b.type = 'button';
-      b.onclick = function () { b.remove(); proposerRappel(); };
-      fil.appendChild(b);
-      fil.scrollTop = fil.scrollHeight;
-    }
+    // « Être rappelé » n'est plus proposé sous chaque réponse (Tanguy, 04/12) : le formulaire ne vient que lorsque
+    // l'assistant passe la main, c'est-à-dire quand la personne le demande ou qu'il ne peut vraiment pas répondre
+    // sans l'équipe (le serveur renvoie alors contact: true).
 
     function sauver() { ecrireConversation(); }
 
@@ -493,17 +483,13 @@
       } else if (dernier) suites(dernier);
     }
 
-    // Ce qui suit la dernière réponse : boutons proposés, formulaire quand l'assistant passe la main, « Être rappelé »,
+    // Ce qui suit la dernière réponse : boutons proposés, formulaire quand l'assistant passe la main,
     // ou « Réessayer » si la réponse n'est pas arrivée. Pareil à l'arrivée de la réponse et quand on retrouve la
     // conversation plus tard : rien de ce qui était proposé ne manque au retour.
     function suites(m) {
       if (m.erreur) { boutonReessayer(); return; }
       boutonsAller(m.actions);
-      if (m.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); return; }
-      var avant = historique[historique.length - 2];
-      // Demande déjà envoyée (dernier mot : « Merci ! Votre demande est bien arrivée… ») : pas de « Être rappelé » dessous.
-      if (avant && avant.role === 'user' && /^\((Demande|Déclaration)[^)]*envoyée[^)]*\)$/.test(avant.content)) return;
-      boutonRappel();
+      if (m.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); }
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
@@ -628,7 +614,7 @@
       if (bonjourEnRoute) contenu(false); // question partie avant la fin du bonjour : il est là d'un coup, la question dessous
       var idees = fil.querySelector('.ps-idees');
       if (idees) idees.remove();
-      ['.ps-rappel', '.ps-rappeler', '.ps-decl', '.ps-reessayer'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
+      ['.ps-rappel', '.ps-decl', '.ps-reessayer'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
       Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
       historique.push({ role: 'user', content: question });
       sauver(); // gardée tout de suite : page rechargée pendant l'attente, la question est encore dans la conversation
