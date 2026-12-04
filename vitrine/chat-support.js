@@ -681,9 +681,14 @@
         .then(function (r) { return r.json().catch(function () { return {}; }); })
         .catch(function () { return { coupure: true }; })
         .then(function (d) {
+          // La page s'en va (rechargement, autre page, onglet fermé) : Safari coupe la demande AVANT de quitter la page,
+          // et avant même de le dire (pagehide). Une coupure n'est donc notée qu'une demi-seconde plus tard : si la
+          // page est partie entre-temps, rien n'est écrit, et la question repartira toute seule au retour.
+          if (!d.coupure) return d;
+          return new Promise(function (ok) { setTimeout(function () { ok(d); }, 500); });
+        })
+        .then(function (d) {
           if (!actuelle()) return; // une demande plus récente est partie : c'est sa réponse qui s'affichera
-          // La page s'en va (rechargement, autre page, onglet fermé) : Safari coupe la demande AVANT de quitter la page.
-          // Ce n'est pas une coupure de connexion : rien n'est noté, la question repartira toute seule au retour.
           if (d.coupure && partie) { moi.morte = true; return; }
           enAttente = null;
           attente.remove();
