@@ -144,7 +144,9 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
       assert.ok(code, `code reçu par e-mail (${m.sujet})`);
       await p.click('#login-code'); await p.keyboard.type(code);
       await shot(paul, 'code-tape');
-      await p.click('#btn-code');
+      await p.waitForTimeout(400);
+      notes.codeParti = await p.locator('#btn-code').getAttribute('aria-busy') === 'true' || !(await p.locator('#view-code').isVisible()) ? 'le 6e chiffre envoie tout seul' : 'il faut toucher « Entrer »';
+      if (/toucher/.test(notes.codeParti)) await p.click('#btn-code');
     }
     await p.waitForFunction(() => [...document.querySelectorAll('main > section')].some((e) => !e.hidden && !['view-login', 'view-code'].includes(e.id)), null, { timeout: 30_000 });
     await p.waitForTimeout(800);
@@ -153,6 +155,7 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
   });
 
   await etape('Invitation (appli installée : par où entre-t-il ?)', async () => {
+    await p.waitForTimeout(1500);
     if ((await g.vue(paul)) === 'view-invited') {
       notes.invitation = await texte(paul);
       await shot(paul, 'invitation');
