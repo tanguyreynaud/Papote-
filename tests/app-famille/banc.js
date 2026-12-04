@@ -297,6 +297,9 @@ const TOLERE_PAGE = WEBKIT ? [
   /^Fetch API cannot load http:\/\/127\.0\.0\.1:\d+\/google\.firestore\.v1\.Firestore\/(Listen|Write)\/channel\?\S* due to access control checks\./,
   // Même abandon pour un comptage (runAggregationQuery) coupé à la fermeture de la page : rattrapé par l'app (.catch).
   /^(Fetch API cannot load http:)?\/\/?127\.0\.0\.1:\d+\/v1\/projects\/demo-papote\/databases\/\S*:runAggregationQuery\S* due to access control checks\./,
+  // Même abandon pour « finDeContrat », encore en route quand la page se ferme (iPhone SE, 04/12) : l'app le rattrape
+  // déjà (famille.js, « Fin de contrat illisible »). Seulement cet appel, mot pour mot.
+  /^Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*\/finDeContrat due to access control checks\./,
 ] : [];
 
 async function routerInternet(context) {
