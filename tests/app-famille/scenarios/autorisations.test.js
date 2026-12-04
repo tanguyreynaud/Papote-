@@ -239,9 +239,64 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   await ouvrirFeuille();
   await p.waitForTimeout(300);
   await p.click('#pick-camera');
-  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo resté noir' }).waitFor();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo non autorisé' }).waitFor();
   assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0, 'l\'appareil photo du téléphone n\'a pas été ouvert');
   await g.repondre(julie, 'Annuler');
+
+  // Vérification avant d'ouvrir (Tanguy, 04/12) : le navigateur ne dit rien d'avance, Papote essaie la caméra un instant.
+  // Elle ne répond pas (pas autorisée à Chrome dans les Réglages de l'iPhone) : la fenêtre, l'appareil photo reste fermé.
+  await p.evaluate(() => {
+    navigator.permissions.query = async () => ({ state: 'prompt' });
+    window.__essais = 0;
+    window.__camera = 'non';
+    const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      window.__essais++;
+      if (window.__camera === 'oui') return vrai(c);
+      const e = new Error('essai'); e.name = window.__camera === 'prise' ? 'NotReadableError' : 'NotAllowedError'; throw e;
+    };
+  });
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await ouvrirFeuille();
+  await p.waitForTimeout(300);
+  await p.click('#pick-camera');
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo non autorisé' }).waitFor();
+  const avant = await g.texteFenetre(julie);
+  assert.match(avant, /Pour autoriser l'appareil photo :/);
+  assert.match(avant, /Touchez «\s*Apps\s*», puis «\s*Chrome\s*»\./);
+  assert.doesNotMatch(avant, /refus|bloqu|noir/i);
+  assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0, 'pas d\'écran noir : l\'appareil photo n\'est pas ouvert');
+  await capture(p, 'photo-verification-fenetre');
+  // « Réessayer » sans avoir rien changé : la même fenêtre revient, toujours sans ouvrir l'appareil photo.
+  await p.waitForTimeout(600);
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await p.waitForTimeout(800);
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo non autorisé' }).waitFor();
+  assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0);
+  // Autorisé entre-temps : « Réessayer » vérifie puis ouvre l'appareil photo.
+  await p.evaluate(() => { window.__camera = 'oui'; });
+  await p.waitForTimeout(600);
+  const apresReglage = p.waitForEvent('filechooser');
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await apresReglage;
+  assert.strictEqual(await p.evaluate(() => window.__ouvertures), 1);
+  // Une fois vérifiée, plus d'essai de caméra pour cette feuille : le toucher suivant ouvre tout de suite.
+  const essais = await p.evaluate(() => window.__essais);
+  await p.waitForTimeout(600);
+  await appareilPhoto();
+  assert.strictEqual(await p.evaluate(() => window.__essais), essais);
+  // Caméra déjà prise (appel en cours sur le téléphone) : un mot, l'appareil photo reste fermé.
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.evaluate(() => { window.__camera = 'prise'; window.__ouvertures = 0; });
+  await ouvrirFeuille();
+  await p.waitForTimeout(300);
+  await p.click('#pick-camera');
+  await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
+  assert.match(await g.texteFenetre(julie), /La caméra est déjà prise, peut-être par un appel en cours\. Raccrochez, puis réessayez\./);
+  assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0);
+  await g.repondre(julie, 'OK');
   // La galerie reste utilisable derrière.
   const galerie = p.waitForEvent('filechooser');
   await p.click('#pick-gallery');

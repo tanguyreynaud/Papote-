@@ -1851,6 +1851,7 @@ function openAdd(kind, titre) {
   setStatus('');
   $('camera-noire').hidden = true;
   cameraSue = null;
+  cameraVerifiee = false;
   if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
   syncAddSheet();
   $('sheet-post').hidden = false;
@@ -1973,13 +1974,63 @@ for (const id of ['incoming', 'call']) {
   }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 }
 
-$('pick-camera').addEventListener('click', () => {
-  if (addMode === 'video') { filmer(); return; }
-  // Le navigateur dit que la caméra n'est pas autorisée : l'explication, pas un écran noir.
-  if (cameraSue === 'denied' && appareilPhotoNoirPossible()) { expliquerCameraNoire(); return; }
+// Vérification AVANT d'ouvrir l'appareil photo (Tanguy, 04/12 : « on devrait lancer d'abord un check et afficher une
+// popup, plutôt que de dire écran noir »). Là où l'appareil photo peut s'ouvrir noir (Chrome, Firefox, Edge d'iPhone),
+// Papote allume la caméra une fraction de seconde pour savoir si elle répond :
+//   - pas autorisée : la fenêtre Papote avec le chemin dans les Réglages, l'appareil photo ne s'ouvre pas ;
+//   - déjà prise (appel en cours) : un mot pour raccrocher d'abord ;
+//   - elle répond : l'appareil photo s'ouvre, comme avant.
+// Ailleurs (Safari, appli installée, Android), l'appareil photo du téléphone n'a pas besoin de cette autorisation :
+// rien n'est vérifié, pour ne pas faire apparaître une demande d'autorisation inutile.
+let cameraVerifiee = false;
+let verificationCamera = false;
+function ouvrirAppareilPhotoDirect() {
   attendreChoix('appareil photo');
   dernierChoix = 'camera';
   ouvrirSelecteur('in-photo-camera');
+}
+// Renvoie true si l'appareil photo a été ouvert ou peut l'être au prochain toucher ; lève l'erreur de la caméra sinon.
+async function verifierPuisOuvrir() {
+  if (verificationCamera) return;
+  verificationCamera = true;
+  try {
+    const flux = await demanderMedia({ video: true, audio: false }, true);
+    flux.getTracks().forEach((t) => t.stop());
+  } finally {
+    verificationCamera = false;
+  }
+  cameraVerifiee = true;
+  notePhoto('caméra vérifiée');
+  if (addMode !== 'photo' || $('sheet-post').hidden) return;
+  // Le téléphone n'ouvre l'appareil photo que « pendant un toucher ». Si la demande d'autorisation a duré, le toucher
+  // est périmé : on le dit, et le toucher suivant ouvre tout de suite (plus rien à vérifier).
+  if (navigator.userActivation && !navigator.userActivation.isActive) {
+    toast('C\'est autorisé. Touchez de nouveau « Appareil photo ».');
+    return;
+  }
+  ouvrirAppareilPhotoDirect();
+}
+async function cameraPasPrete(err) {
+  if (!autorisationManquante(err)) {
+    notePhoto(`caméra pas prête : ${err && err.name}`);
+    await notice(err && err.name === 'NotFoundError' ? 'Aucune caméra n\'a été trouvée sur ce téléphone.' : 'La caméra est déjà prise, peut-être par un appel en cours. Raccrochez, puis réessayez.');
+    return;
+  }
+  notePhoto('fenêtre appareil photo non autorisé (avant ouverture)');
+  const m = messageMedia(err.media, 'photo');
+  // « Réessayer » revérifie puis ouvre l'appareil photo, sans recharger Papote.
+  const v = m.etapes
+    ? { ...m, titre: 'Appareil photo non autorisé', texte: 'Pour autoriser l\'appareil photo :', etapes: m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « Réessayer ».' } : e)) }
+    : m;
+  const r = await fenetreAutoriser(v, async () => { await verifierPuisOuvrir(); return { getTracks: () => [] }; });
+  if (r && r.err) await cameraPasPrete(r.err);
+}
+$('pick-camera').addEventListener('click', async () => {
+  if (addMode === 'video') { filmer(); return; }
+  if (!appareilPhotoNoirPossible() || cameraVerifiee || currentCall || callStarting) { ouvrirAppareilPhotoDirect(); return; }
+  // Le navigateur dit déjà que la caméra n'est pas autorisée : la fenêtre tout de suite.
+  if (cameraSue === 'denied') { const err = new Error('caméra non autorisée'); err.name = 'NotAllowedError'; err.media = { camera: 'bloque' }; cameraPasPrete(err); return; }
+  try { await verifierPuisOuvrir(); } catch (err) { await cameraPasPrete(err); }
 });
 $('pick-gallery').addEventListener('click', () => {
   dernierChoix = 'galerie';
