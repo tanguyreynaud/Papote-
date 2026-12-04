@@ -119,7 +119,11 @@
         '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>' +
         '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
       listen.addEventListener('click', function () {
-        if (lastGuide) playGuide(lastGuide);
+        if (!lastGuide) return;
+        playGuide(lastGuide);
+        // L'appui se voit aussi (revue des boutons du 04/12) : le haut-parleur reste éclairé le temps de la phrase.
+        listen.className = 'welcome-listen parle';
+        setTimeout(function () { listen.className = 'welcome-listen'; }, 2500);
       }, false);
       head.appendChild(listen);
     }

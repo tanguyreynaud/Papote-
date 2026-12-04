@@ -2449,13 +2449,28 @@
   }
 
   var raccrochage = 0;
+  function raccrochageVu() {
+    if (!callScreen || callScreen.hasAttribute('hidden')) return;
+    var bouton = callScreen.querySelector('.call-hangup');
+    var sub = callScreen.querySelector('.call-sub');
+    // « Ça part » n'a pas de petite ligne : le titre le dit alors (même place, rien ne saute).
+    var ligne = sub || callScreen.querySelector('.call-title');
+    if (ligne) ligne.textContent = 'Fin de l’appel…';
+    if (!bouton) return;
+    // Pas de bouton pendant l'attente ; il garde sa place, rien ne saute. Si Android ne dit rien, il revient.
+    bouton.style.visibility = 'hidden';
+    setTimeout(function () { if (document.body.contains(bouton)) bouton.style.visibility = ''; }, 4000);
+  }
+
   function gsmHangup() {
     // Double touche sur « Raccrocher » : un seul raccrochage (le 2e disait à tort « plus d'appel »).
     if (Date.now() - raccrochage < 1500) return;
     raccrochage = Date.now();
     var ok = false;
     if (android() && android().phoneHangup) { try { ok = android().phoneHangup() !== false; } catch (e) { ok = false; } }
-    if (ok) return;
+    // Android raccroche et le dira (« fin ») : en attendant, l'écran montre tout de suite que l'appui a été pris
+    // (revue des boutons du 04/12 : rien ne bougeait jusqu'à la réponse d'Android).
+    if (ok) { raccrochageVu(); return; }
     // Android n'a plus d'appel à raccrocher (bug du 29/10 : écran resté sur « Appel vers… ») :
     // l'écran se ferme quand même, comme à la fin de l'appel.
     if (gsm) onGsm({ etat: 'fin', cause: 'raccroche' }); else closeCallScreen();
@@ -2598,8 +2613,12 @@
     yes.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg><span>Décrocher</span>';
     on(yes, 'click', function () {
       decrocheA = Date.now();
-      if (android() && android().phoneAnswer) { try { android().phoneAnswer(); } catch (e) { } }
+      var pris = false;
+      if (android() && android().phoneAnswer) { try { pris = android().phoneAnswer() !== false; } catch (e) { pris = false; } }
       yes.disabled = true;
+      // Android n'a pas pris l'appel, ou ne répond pas : « Décrocher » revient, jamais grisé pour de bon tant que ça
+      // sonne (revue des boutons du 04/12). Appel pris : l'écran change et ce bouton n'existe plus.
+      setTimeout(function () { if (document.body.contains(yes)) yes.disabled = false; }, pris ? 5000 : 1500);
     });
     // Plus de « Pas maintenant » (Tanguy, 20/11) : un seul bouton, Mamie ne refuse pas l'appel par erreur.
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
