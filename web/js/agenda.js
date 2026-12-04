@@ -500,6 +500,9 @@ $('form-reminder').addEventListener('submit', async (e) => {
   const nouveauRappel = seg === 'reminder' && !editing;
   if (nouveauRappel && rappelsEnCours() >= MAX_RAPPELS_EN_COURS) { limite(TEXTE_RAPPELS_EN_COURS); return; }
   $('btn-reminder').disabled = true;
+  // Feuille fermée pendant l'enregistrement (croix, retour du téléphone) : à la fin, on ne revient pas une page de
+  // trop en arrière (passe « interruptions » du 04/12).
+  const ouverture = feuilleOuverteLe;
   try {
     const batch = writeBatch(db);
     if (editing) {
@@ -526,7 +529,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
     $('bday-name').value = '';
     $('bday-year').value = '';
     bdayPhoto = null;
-    history.back();
+    if (!$('sheet-reminder').hidden && feuilleOuverteLe === ouverture) history.back();
   } catch (error) {
     // Refusé par les règles : les 10 rappels du jour sont peut-être déjà ajoutés (le dire calmement).
     if (nouveauRappel && error?.code === 'permission-denied' && await limiteDuJour(session.fid, 'rappelsBloquesJusqua')) {
