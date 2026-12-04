@@ -3219,7 +3219,15 @@ let tabletCanCall = false;
 let tabletInCall = false;
 function renderCallTile() {
   const tile = $('tile-call');
-  const busy = tabletInCall && !currentCall && !callStarting;
+  // Mamie au téléphone par la carte SIM (Tanguy, 04/12) : la tablette l'écrit sur sa fiche (callable.occupe, appels.js
+  // de la tablette) ; même bouton gris « Déjà en appel » que pour un appel vidéo. Avant : bouton actif, puis « Pas de
+  // réponse » alors qu'elle était bien là. Oubli de la tablette (éteinte en plein appel) : plus compté après 2 h.
+  const auTelephone = tabletMembers.some((m) => {
+    const c = m.callable;
+    const depuis = c && c.occupe && c.depuis && c.depuis.toMillis ? c.depuis.toMillis() : 0;
+    return !!depuis && Date.now() - depuis < 2 * 3600_000;
+  });
+  const busy = (tabletInCall || auTelephone) && !currentCall && !callStarting;
   tile.disabled = !tabletCanCall || busy;
   tile.classList.toggle('busy', busy);
   tile.querySelector('span').textContent = busy ? 'Déjà en appel' : 'Appel vidéo';
