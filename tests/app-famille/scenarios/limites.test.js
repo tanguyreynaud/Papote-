@@ -114,7 +114,7 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
   await ouvrirAjout(julie);
   const note = julie.page.locator('#rem-limite');
   await note.waitFor({ state: 'visible' });
-  assert.match(await note.innerText(), /30 rappels dans l'agenda : c'est le maximum/);
+  assert.match(await note.innerText(), /30 rappels : c'est le maximum/);
   await julie.page.fill('#rem-title', 'Un de trop');
   await g.doubleAppui(julie, '#btn-reminder');
   await julie.page.waitForTimeout(600);

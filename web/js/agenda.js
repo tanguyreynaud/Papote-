@@ -298,7 +298,7 @@ function openSheet() {
 
 $('add-reminder').addEventListener('click', () => {
   editing = null;
-  $('reminder-title').textContent = "Ajouter à l'agenda";
+  $('reminder-title').textContent = 'Ajouter aux rappels';
   $('agenda-seg').hidden = false;
   $('rem-title').value = '';
   $('bday-name').value = '';
@@ -393,7 +393,7 @@ export async function limiteDuJour(fid, champ) {
 }
 export const MAX_RAPPELS_EN_COURS = 30;
 const TEXTE_RAPPELS_JOUR = "10 rappels ajoutés aujourd'hui : c'est le maximum pour la journée. Vous pourrez en ajouter de nouveau demain.";
-const TEXTE_RAPPELS_EN_COURS = `${MAX_RAPPELS_EN_COURS} rappels dans l'agenda : c'est le maximum. Supprimez un rappel qui ne sert plus pour en ajouter un nouveau.`;
+const TEXTE_RAPPELS_EN_COURS = `${MAX_RAPPELS_EN_COURS} rappels : c'est le maximum. Supprimez un rappel qui ne sert plus pour en ajouter un nouveau.`;
 // Rappel en cours : « une fois » pas encore passé, ou qui se répète sans être terminé (en pause compris). Même
 // définition que le serveur (limites.js, rappelEnCours).
 function rappelsEnCours() {
@@ -464,7 +464,7 @@ function prevenirDoublon(data) {
     const o = origine(b);
     return `${b.name}, le ${quand(b)}${o ? ` (${o})` : ''}`;
   });
-  $('bday-doublon').textContent = `Déjà dans l'agenda : ${lignes.join(' ; ')}.`;
+  $('bday-doublon').textContent = `Déjà dans les rappels : ${lignes.join(' ; ')}.`;
   $('bday-doublon').hidden = false;
   $('btn-reminder').textContent = editing ? 'Enregistrer quand même' : 'Ajouter quand même';
   return true;
