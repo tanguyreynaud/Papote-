@@ -139,6 +139,9 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
   .menu-bouton { display: inline-grid; place-items: center; order: 2; width: 2.75rem; height: 2.75rem; margin-left: .6rem; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 1.35rem; line-height: 1; cursor: pointer; }
   .top .brand { order: 0; }
   .top nav { order: 1; margin-left: auto; }
+  /* Écran très étroit (zoom ou police du téléphone au maximum) : « Commander » passait sur le nom et poussait ☰ hors de
+     l'écran. Il reste dans le menu ☰ et juste dessous, dans la page (revue mesurée du 03/12). */
+  @media (max-width: 310px) { .top:not(.ouvert, .ferme) nav .btn { display: none; } }
   .top:is(.ouvert, .ferme) nav { position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: .4rem 16px 1rem; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px rgba(0, 0, 0, .06); }
   .top:is(.ouvert, .ferme) nav a:not(.btn) { display: flex; align-items: center; min-height: 3rem; font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--line); }
   .top:is(.ouvert, .ferme) nav .btn { margin-top: .8rem; min-height: 3rem; justify-content: center; }
