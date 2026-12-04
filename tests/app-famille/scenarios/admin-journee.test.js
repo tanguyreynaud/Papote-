@@ -319,6 +319,39 @@ test('admin : « Colis déposé » dont la sortie du stock échoue reste ouvert,
   assert.strictEqual(s.boite.filter((m) => m.a === 'claire@exemple.fr' && /en route/i.test(m.sujet)).length, 1, 'un seul e-mail « en route »');
 });
 
+// Relecture du 04/12 : même panne, mais le parcours est fermé avant de réessayer. La commande n'est plus dans
+// « À préparer » ; la page de la tablette propose « Finir le départ », qui la sort du stock sans renvoyer le départ.
+test('admin : « Colis déposé » en panne puis parcours fermé, « Finir le départ » sur la page de la tablette', async () => {
+  const { tablette, id } = await commandePrete();
+  const t = await ouvrirAdmin('ordinateur', { hash: `#commande/${id}` });
+  const p = t.page;
+  await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+  await parcours(t).waitFor();
+  for (let i = 0; i < 10; i++) {
+    await remplirEtape(t, { tablette });
+    assert.strictEqual(await suivant(t), '', `étape ${i + 1}`);
+  }
+  await cocher(t);
+  banc.pannes.set('gestionStock', { status: 'UNAVAILABLE' });
+  assert.match(await suivant(t), /pas encore sortie du stock/);
+  banc.pannes.delete('gestionStock');
+  banc.tolerer(t, /status of 503 .*gestionStock|pas encore sortie du stock/); // la panne jouée ci-dessus, voulue
+  await parcours(t).locator('button.fermer').click();
+  await parcours(t).waitFor({ state: 'detached', timeout: 10_000 });
+
+  await p.goto(`${banc.origine}/admin.html#tablette/${tablette.fiche}`);
+  const finir = p.getByRole('button', { name: /Finir le départ/ });
+  await finir.waitFor({ timeout: 15_000 });
+  await finir.click();
+  await fenetre(t).getByRole('button', { name: 'Confirmer' }).click();
+  await finir.waitFor({ state: 'detached', timeout: 15_000 });
+  await s.calme();
+  assert.strictEqual(nbAppels('tabletteEnvoyee'), 1, 'le départ n\'est pas renvoyé');
+  const fiche = await s.lire(`stock/${tablette.fiche}`);
+  assert.strictEqual(fiche.etat, 'envoyee');
+  assert.strictEqual(fiche.commande, id);
+});
+
 // ---------- Sur le téléphone ----------
 
 test('admin sur téléphone (390 px) : chaque étape de « Préparer l\'envoi » tient dans l\'écran, bouton atteignable, jusqu\'au colis déposé', async () => {

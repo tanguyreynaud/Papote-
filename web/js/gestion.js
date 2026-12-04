@@ -3651,8 +3651,22 @@ function actionsTablette(t, c) {
     principal = ['Tablette revenue', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && c && c.restitution && ['rendue', 'echec'].includes(c.restitution.statut)) {
     // Retour déjà enregistré sur la commande, mais la fiche n'a pas suivi (coupure pendant « Enregistrer le retour ») :
-    // de quoi la remettre d'accord sans passer par la base.
-    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez Papote ?\n\nLe retour est déjà enregistré sur la commande. Elle passe « Revenue », à vérifier avant de repartir.`)];
+    // de quoi la remettre d'accord sans passer par la base. Les manquants ne sont pas lus ici (gestionDonnees ne les
+    // donne pas) : la question rappelle « Déclarer perdue » si la tablette n'est pas revenue (relecture du 04/12).
+    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez Papote ?\n\nLe retour est déjà enregistré sur la commande. Elle passe « Revenue », à vérifier avant de repartir.\n\nSi elle n'était pas dans le colis retour, annulez et choisissez plutôt ⋮ puis « Déclarer perdue ».`)];
+  } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'envoyee'
+    && !donnees.stock.some((x) => x.id !== t.id && x.commande === c.id && !['en-stock', 'preparee'].includes(x.etat))) {
+    // Départ noté (« Colis déposé », « Tablette remise ») mais la sortie du stock a échoué et le parcours a été fermé
+    // avant de réessayer : la commande n'est plus dans « À préparer », c'est ici qu'on finit (relecture du 04/12).
+    // Seulement si aucune autre tablette de la commande n'est déjà partie (remplacement, tablette changée en route).
+    const sim = !t.simId && c.preparation && c.preparation.sim;
+    principal = ['Finir le départ', async () => {
+      if (!await demander(`${nom} est bien partie chez le client ?\n\nLe départ est déjà noté sur la commande. Elle sort du stock avec ses accessoires.`, { oui: 'Confirmer' })) return;
+      await enregistrerTablette(async () => {
+        if (sim) await appeler('gestionSim', { action: 'modifier', id: sim, champs: { tablette: t.id } });
+        await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id } });
+      }, 'Tablette sortie du stock', 'Sortie du stock…');
+    }];
   } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
     principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nRéglages d'usine faits et tablette prête à repartir. Sans remise à zéro, les photos de l'ancienne famille restent dessus.\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];

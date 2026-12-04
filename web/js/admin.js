@@ -639,14 +639,14 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cases: ['Le colis est déposé au relais'],
       bouton: 'Colis déposé',
       async valider(e) {
-        if (e.departNote !== e.suivi) {
+        if (!e.departNote) {
           try {
             await httpsCallable(functions, 'tabletteEnvoyee')({ commande: c.id, suivi: e.suivi, ...(e.tabletteLue ? { tablette: e.tabletteLue } : {}) });
           } catch (err) {
             if (err.code?.endsWith('failed-precondition')) throw new Error(err.message);
             throw new Error(err.code?.endsWith('invalid-argument') ? 'Ce numéro de suivi ne semble pas valide.' : 'L\'enregistrement a échoué. Réessayez.');
           }
-          e.departNote = e.suivi;
+          e.departNote = e.suivi || true;
         }
         await sortirDuStock(e);
       },
@@ -668,7 +668,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       async valider(e) {
         // Un 2e appui après un échec de la sortie du stock : la remise est déjà notée (le serveur refuserait
         // « déjà envoyée »), on ne refait que la sortie du stock.
-        if (e.departNote !== 'main') {
+        if (!e.departNote) {
           try {
             await httpsCallable(functions, 'tabletteEnvoyee')({ commande: c.id, mainPropre: true });
           } catch (err) {
