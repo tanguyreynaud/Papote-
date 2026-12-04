@@ -553,11 +553,14 @@
             }).then(demander);
           });
         })
-        .then(function (r) { return r.json(); })
-        .catch(function () { return {}; })
+        // Réponse illisible du serveur : « indisponible ». Pas de réponse du tout (connexion coupée ou qui ne répond
+        // plus) : on dit que c'est la connexion (Tanguy, 04/12).
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .catch(function () { return { coupure: true }; })
         .then(function (d) {
           attente.remove();
-          var reponse = d.reponse || ('Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.');
+          var reponse = d.reponse || (d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
+            : 'Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.');
           historique.push(d.contact && declarationPossible() ? { role: 'assistant', content: reponse, contact: true } : { role: 'assistant', content: reponse });
           var bulle = ajouter('assistant', reponse, '', true);
           sauver();

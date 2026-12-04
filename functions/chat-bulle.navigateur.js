@@ -117,7 +117,7 @@ for (const nom of NAVIGATEURS) {
       });
       await p.locator('.ps-saisie textarea').fill('Bonjour');
       await p.locator('.ps-saisie textarea').press('Enter');
-      await p.getByText(/indisponible pour le moment/).waitFor();
+      await p.getByText(/la connexion semble coupée/).waitFor();
       assert.ok(!(await p.locator('.ps-saisie button').isDisabled()), 'Envoyer revient');
       coupe = false;
       await p.locator('.ps-saisie textarea').fill('Vous êtes là ?');
@@ -142,10 +142,10 @@ for (const nom of NAVIGATEURS) {
       // Une minute plus tard : toujours en attente (le serveur a 60 s pour répondre), rien d'affiché à tort.
       await p.clock.fastForward(60_000);
       await p.waitForTimeout(300);
-      assert.strictEqual(await p.getByText(/indisponible pour le moment/).count(), 0, 'pas d\'abandon avant 65 s');
+      assert.strictEqual(await p.getByText(/indisponible pour le moment|connexion semble coupée/).count(), 0, 'pas d\'abandon avant 65 s');
       assert.strictEqual(await p.locator('.ps-attente').count(), 1, 'les trois points sont encore là à 60 s');
       await p.clock.fastForward(6_000);
-      await p.getByText(/indisponible pour le moment/).waitFor({ timeout: 5000 });
+      await p.getByText(/la connexion semble coupée/).waitFor({ timeout: 5000 });
       assert.strictEqual(await p.locator('.ps-attente').count(), 0, 'plus de trois points');
       assert.ok(!(await p.locator('.ps-saisie button').isDisabled()), 'Envoyer revient');
       muet = false;
@@ -180,12 +180,12 @@ for (const nom of NAVIGATEURS) {
       await visibilite('hidden');
       lacher();
       await p.waitForTimeout(600);
-      assert.strictEqual(await p.getByText(/indisponible pour le moment/).count(), 0, 'pas de « indisponible » pendant que le téléphone est ailleurs');
+      assert.strictEqual(await p.getByText(/indisponible pour le moment|connexion semble coupée/).count(), 0, 'pas de « indisponible » pendant que le téléphone est ailleurs');
       assert.strictEqual(recues.length, 1, 'pas de nouvel essai tant que la personne n\'est pas revenue');
       await visibilite('visible');
       await p.getByText('Me revoilà.').waitFor();
       assert.strictEqual(recues.length, 2, 'un seul nouvel essai');
-      assert.strictEqual(await p.getByText(/indisponible pour le moment/).count(), 0);
+      assert.strictEqual(await p.getByText(/indisponible pour le moment|connexion semble coupée/).count(), 0);
       await contexte.close();
     });
 
