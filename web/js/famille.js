@@ -1,6 +1,7 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 // Rangé par chapitres le 04/12 (dossier famille/). Ce fichier charge les bibliothèques puis les chapitres, dans
-// l'ordre d'avant : ne pas changer cet ordre. Nouveau chapitre : l'ajouter ici ET dans PRECACHE (web/sw.js).
+// l'ordre d'avant : ne pas changer cet ordre. Nouveau chapitre : l'ajouter ici, dans les modulepreload de la page,
+// et dans PRECACHE (web/sw.js) si ce fichier y est (c'est le cas de l'appli, pas de l'admin).
 import './retour.js';
 import './boite-noire.js';
 import './clavier.js';

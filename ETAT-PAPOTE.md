@@ -11,7 +11,7 @@ teste et publie, et les règles à ne pas enfreindre. **À mettre à jour après
 | Appli des proches (web, installable) | la famille | `web/index.html`, `web/js/famille.js` et ses chapitres `web/js/famille/`, `web/css/famille.css` | `claude/project-thread-dlattc` |
 | Admin | Papote | `web/admin.html`, `web/js/admin.js`, `web/js/gestion.js` et ses chapitres `web/js/gestion/` | `claude/project-thread-dlattc` |
 | Règles de la base et du stockage | tous | `firestore.rules`, `storage-eu.rules` | `claude/project-thread-dlattc` |
-| Serveur (fonctions Firebase) | tous | `functions/` (`index.js` paiements et commandes, `gestion.js` admin, un fichier par sujet pour le reste) | `main` |
+| Serveur (fonctions Firebase) | tous | `functions/` (`index.js` et `paiements/`, `gestion.js` et `gestion/`, un fichier par sujet pour le reste) | `main` |
 | Site et chat d'aide | visiteurs, clients | `vitrine/` (`chat-support.js`), `functions/support.js` | `main` |
 | Appli Android des proches (enveloppe) | la famille | `telephone/` | `main` |
 | Outils (sauvegarde, stock, publication, galerie d'écrans) | Papote | `outils/` | `main` |
@@ -21,16 +21,26 @@ Ces copies ne sont pas publiées. Toujours modifier une partie sur la branche qu
 
 ## Gros fichiers rangés par chapitres (04/12)
 
-`web/js/famille.js` ne contient plus que la liste de ses chapitres : `web/js/famille/00-debut.js` à
-`33-…js`, plus `etat.js` (variables que plusieurs chapitres modifient, changées par `fixerXxx(valeur)`) et
-`liens.js` (ce qu'un chapitre utilise d'un chapitre chargé après lui).
+Les très gros fichiers sont coupés en un fichier par sujet. Le fichier d'origine ne contient plus que la liste de
+ses chapitres, dans l'ordre de chargement : **ne pas changer cet ordre**.
 
-- Un chapitre n'importe directement que des chapitres de numéro plus petit.
-- L'ordre de la liste dans `famille.js` est l'ordre de chargement : ne pas le changer.
-- Tout nouveau fichier de `web/js/` doit être ajouté à `PRECACHE` dans `web/sw.js`, sinon l'appli ne s'ouvre plus
-  sans réseau (`tests/copie-hors-ligne.test.js` le vérifie).
-- `web/js/gestion.js` (admin) est rangé de la même façon dans `web/js/gestion/` (35 chapitres).
-- L'outil qui a fait le découpage : `outils/ranger/decouper.mjs` (branche de l'appli).
+| Fichier d'entrée | Chapitres | Branche |
+| --- | --- | --- |
+| `web/js/famille.js` (appli des proches) | `web/js/famille/` (34) | dlattc |
+| `web/js/gestion.js` (admin) | `web/js/gestion/` (35) | dlattc |
+| `functions/index.js` (paiements, commandes) | `functions/paiements/` (11) | main |
+| `functions/gestion.js` (serveur de l'admin) | `functions/gestion/` (23) | main |
+| `android/app/src/main/assets/tablette.js`, `appels.js` | `android/chapitres/` (30 et 11) | cmnwxy |
+
+- **Appli et admin** : un chapitre n'importe directement que des chapitres de numéro plus petit. `etat.js` porte
+  les variables que plusieurs chapitres modifient (on les change par `fixerXxx(valeur)`), `liens.js` ce qu'un
+  chapitre utilise d'un chapitre chargé après lui. Tout nouveau fichier de l'appli va aussi dans `PRECACHE`
+  (`web/sw.js`, sinon l'appli ne s'ouvre plus sans réseau) et dans les `modulepreload` de la page.
+- **Serveur** : un chapitre lit les précédents par `require('./NN-…')._interne` ; seul `exports.xxx` est publié.
+- **Tablette** : le code est d'un seul bloc (vieux Android). On modifie un chapitre puis
+  `node android/chapitres/chapitres.mjs assembler` recolle le fichier installé ; un essai vérifie qu'ils disent
+  la même chose.
+- Outils du rangement : `outils/ranger/` (`decouper.mjs` pour web, `decouper-cjs.mjs` pour le serveur).
 
 ## Tester
 
@@ -87,4 +97,4 @@ pas sans l'accord de Tanguy.
 - Chat d'aide : « Être rappelé » n'est proposé que si l'utilisateur le demande ou si l'agent ne peut pas répondre.
 - E-mails : renvoyer vers l'agent d'aide plutôt que vers le support direct.
 
-_Dernière mise à jour : 04/12/2026 (rangement de l'appli par chapitres)._
+_Dernière mise à jour : 04/12/2026 (rangement par chapitres : appli, admin, serveur, écran de la tablette)._

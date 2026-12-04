@@ -4,7 +4,8 @@
 // Les factures déposées sont lues automatiquement (gestionLireFacture) pour préremplir les fiches.
 // La connexion et les sections familles, envois et maintenance sont dans admin.js.
 // Rangé par chapitres le 04/12 (dossier gestion/). Ce fichier charge les bibliothèques puis les chapitres, dans
-// l'ordre d'avant : ne pas changer cet ordre. Nouveau chapitre : l'ajouter ici ET dans PRECACHE (web/sw.js).
+// l'ordre d'avant : ne pas changer cet ordre. Nouveau chapitre : l'ajouter ici, dans les modulepreload de la page,
+// et dans PRECACHE (web/sw.js) si ce fichier y est (c'est le cas de l'appli, pas de l'admin).
 import './retour.js';
 import './silence.js';
 import './impaye.js';

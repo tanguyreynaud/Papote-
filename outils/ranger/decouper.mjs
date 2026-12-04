@@ -19,8 +19,9 @@ const traverse = _traverse.default;
 
 const [fichier, dossier] = process.argv.slice(2);
 const ECRIRE = process.argv.includes('--ecrire');
-// --accepte=f1,f2 : fonctions qu'on sait ne jamais être exécutées pendant le chargement (raison à écrire dans le
-// message du commit) : les chemins qui passent par elles ne bloquent pas le découpage.
+// --accepte=f1,f2 : fonctions dont on a vérifié à la main qu'elles n'atteignent aucun chapitre suivant pendant le
+// chargement (raison à écrire dans le message du commit). L'outil ne regarde pas ce qu'elles appellent ; tout autre
+// chemin vers un chapitre suivant reste signalé.
 const ACCEPTE = new Set((process.argv.find((a) => a.startsWith('--accepte=')) || '').slice(10).split(',').filter(Boolean));
 const src = fs.readFileSync(fichier, 'utf8');
 const base = path.basename(fichier, '.js');
@@ -177,6 +178,8 @@ const auChargement = (p) => {
     if (!q.isFunction()) continue;
     if (q.isFunctionDeclaration()) return q.parentPath.isProgram() ? q.node.id.name : null;
     const par = q.parentPath;
+    // « const f = () => … » au premier niveau : suivie comme une fonction nommée (relecture du 04/12).
+    if (par.isVariableDeclarator() && par.node.init === q.node && par.node.id.type === 'Identifier' && par.parentPath.parentPath.isProgram()) return par.node.id.name;
     const surPlace = par.isCallExpression() && (par.node.callee === q.node
       || (par.node.arguments.includes(q.node) && par.node.callee.type === 'MemberExpression' && SYNC.has(par.node.callee.property.name))
       || (par.node.arguments.includes(q.node) && par.isNewExpression?.()));
@@ -201,9 +204,9 @@ for (const [nom, i] of Object.entries(info)) {
 const atteintes = [];
 for (const c of chap) {
   const vus = new Map(); const pile = [...(appels.get('@' + c.k) || [])].map((n) => [n, 'chargement']);
-  while (pile.length) { const [n, par] = pile.pop(); if (vus.has(n)) continue; vus.set(n, par); if (info[n].genre === 'fonction') for (const m of appels.get(n) || []) pile.push([m, n]); }
+  while (pile.length) { const [n, par] = pile.pop(); if (vus.has(n)) continue; vus.set(n, par); if (appels.has(n) && !ACCEPTE.has(n)) for (const m of appels.get(n) || []) pile.push([m, n]); }
   const chemin = (n) => { const l = [n]; while (vus.get(l[0]) !== 'chargement') l.unshift(vus.get(l[0])); return l.join(' > '); };
-  for (const n of vus.keys()) if (info[n].d > c.k && !info[n].etat && !chemin(n).split(' > ').some((x) => ACCEPTE.has(x))) atteintes.push(`chapitre ${c.k} (${c.nom}) peut atteindre ${n} (${info[n].genre}, chapitre ${info[n].d}) pendant le chargement : ${chemin(n)}`);
+  for (const n of vus.keys()) if (info[n].d > c.k && !info[n].etat && !ACCEPTE.has(n)) atteintes.push(`chapitre ${c.k} (${c.nom}) peut atteindre ${n} (${info[n].genre}, chapitre ${info[n].d}) pendant le chargement : ${chemin(n)}`);
 }
 
 // ---- texte de chaque chapitre ----
@@ -294,7 +297,8 @@ sorties['etat.js'] = [
 const entree = [
   ...(/^((?:\/\/[^\n]*\n)+)/.exec(src)?.[1].trimEnd().split('\n') || []),
   `// Rangé par chapitres le 04/12 (dossier ${base}/). Ce fichier charge les bibliothèques puis les chapitres, dans`,
-  '// l\'ordre d\'avant : ne pas changer cet ordre. Nouveau chapitre : l\'ajouter ici ET dans PRECACHE (web/sw.js).',
+  '// l\'ordre d\'avant : ne pas changer cet ordre. Nouveau chapitre : l\'ajouter ici, dans les modulepreload de la page,',
+  '// et dans PRECACHE (web/sw.js) si ce fichier y est (c\'est le cas de l\'appli, pas de l\'admin).',
   ...importsOrigine.map((n) => `import '${n.source.value}';`).filter((l, i, a) => a.indexOf(l) === i),
   `import './${base}/etat.js';`, `import './${base}/liens.js';`,
   ...chap.map((c) => `import './${base}/${c.nom}';`),
