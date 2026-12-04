@@ -128,6 +128,67 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    test('connexion qui ne répond plus (4G très faible, serveur muet) : les trois points ne restent pas, le chat le dit après 65 s et on peut réécrire', async () => {
+      let muet = true;
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        crochets: APPLI,
+        repondre: (req, route) => (muet ? undefined /* jamais de réponse */
+          : route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ reponse: 'Revoilà la réponse.' }) })),
+      });
+      await p.clock.install();
+      await p.locator('.ps-saisie textarea').fill('Bonjour');
+      await p.locator('.ps-saisie textarea').press('Enter');
+      await p.locator('.ps-attente').waitFor({ timeout: 2000 });
+      // Une minute plus tard : toujours en attente (le serveur a 60 s pour répondre), rien d'affiché à tort.
+      await p.clock.fastForward(60_000);
+      await p.waitForTimeout(300);
+      assert.strictEqual(await p.getByText(/indisponible pour le moment/).count(), 0, 'pas d\'abandon avant 65 s');
+      assert.strictEqual(await p.locator('.ps-attente').count(), 1, 'les trois points sont encore là à 60 s');
+      await p.clock.fastForward(6_000);
+      await p.getByText(/indisponible pour le moment/).waitFor({ timeout: 5000 });
+      assert.strictEqual(await p.locator('.ps-attente').count(), 0, 'plus de trois points');
+      assert.ok(!(await p.locator('.ps-saisie button').isDisabled()), 'Envoyer revient');
+      muet = false;
+      await p.locator('.ps-saisie textarea').fill('Vous êtes là ?');
+      await p.locator('.ps-saisie textarea').press('Enter');
+      await p.clock.fastForward(3_000);
+      await p.getByText('Revoilà la réponse.').waitFor();
+      assert.strictEqual(recues.length, 2);
+      await contexte.close();
+    });
+
+    test('téléphone passé sur une autre appli pendant l\'attente (la demande est coupée) : un nouvel essai au retour, la réponse arrive, jamais « indisponible »', async () => {
+      let n = 0;
+      let lacher;
+      const coupee = new Promise((r) => { lacher = r; });
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        crochets: APPLI,
+        repondre: async (req, route) => {
+          if (n++ === 0) { await coupee; return route.abort('connectionreset'); }
+          return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ reponse: 'Me revoilà.' }) });
+        },
+      });
+      const visibilite = (etat) => p.evaluate((e) => {
+        Object.defineProperty(document, 'visibilityState', { get: () => e, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, etat);
+      await p.locator('.ps-saisie textarea').fill('Comment envoyer une photo ?');
+      await p.locator('.ps-saisie textarea').press('Enter');
+      await p.locator('.ps-attente').waitFor({ timeout: 2000 });
+      // La question est gardée tout de suite (page rechargée pendant l'attente : elle est encore là).
+      assert.match(await p.evaluate(() => JSON.stringify(Object.values(sessionStorage))), /Comment envoyer une photo/);
+      await visibilite('hidden');
+      lacher();
+      await p.waitForTimeout(600);
+      assert.strictEqual(await p.getByText(/indisponible pour le moment/).count(), 0, 'pas de « indisponible » pendant que le téléphone est ailleurs');
+      assert.strictEqual(recues.length, 1, 'pas de nouvel essai tant que la personne n\'est pas revenue');
+      await visibilite('visible');
+      await p.getByText('Me revoilà.').waitFor();
+      assert.strictEqual(recues.length, 2, 'un seul nouvel essai');
+      assert.strictEqual(await p.getByText(/indisponible pour le moment/).count(), 0);
+      await contexte.close();
+    });
+
     test('site : un « Écrivez-nous dans le chat » de la page ouvre le chat, double toucher compris', async () => {
       const contexte = await navigateur.newContext(nom === 'webkit' ? { ...devices['iPhone 13'] } : { viewport: { width: 1200, height: 900 } });
       const p = await contexte.newPage();

@@ -330,7 +330,7 @@
       go.type = 'submit';
       [prenom.label, nom.label, tel.label, mel.label, lCase, mention, erreur, go].forEach(function (n) { form.appendChild(n); });
       var poster = function (corps) {
-        return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) })
+        return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps), signal: limite(30000) })
           .then(function (r) { return r.json().then(function (d) { return r.ok && d.ok ? d : Promise.reject(d); }); });
       };
       // Le message d'erreur s'efface dès qu'on corrige un champ (banc utilisateurs du 30/11 : « Indiquez votre adresse
@@ -499,6 +499,10 @@
       a.onfinish = function () { if (depart !== a) return; depart = null; panneau.classList.remove('ps-ferme'); finir(); };
     }
 
+    // Aucune attente sans fin (passe réseau du 04/12) : sur une connexion qui ne répond plus, la demande est abandonnée
+    // au bout de `ms` et l'écran passe à son message habituel, au lieu de tourner jusqu'à la limite du navigateur.
+    function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
+
     function poser(question) {
       question = question.trim();
       // « Envoyer » touché sans rien d'écrit : le champ prend la main (le clavier s'ouvre), au lieu d'un toucher sans effet.
@@ -510,6 +514,7 @@
       ['.ps-rappel', '.ps-rappeler', '.ps-decl'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
       Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
       historique.push({ role: 'user', content: question });
+      sauver(); // gardée tout de suite : page rechargée pendant l'attente, la question est encore dans la conversation
       ajouter('user', question);
       zone.value = '';
       envoyer.disabled = true;
@@ -526,7 +531,27 @@
       entetesCompte()
         .then(function (compte) {
           if (compte.famille) corps.famille = compte.famille;
-          return fetch(API, { method: 'POST', headers: compte.entetes, body: JSON.stringify(corps) });
+          // Le serveur répond en 60 s au plus : au-delà, la connexion ne répond plus, les trois points ne restent pas.
+          var demander = function () { return fetch(API, { method: 'POST', headers: compte.entetes, body: JSON.stringify(corps), signal: limite(65000) }); };
+          // Téléphone passé sur une autre appli (ou verrouillé) pendant l'attente : il coupe la demande. Ce n'est pas
+          // une panne : un nouvel essai, un seul, quand la personne revient, au lieu de « Je suis indisponible ».
+          var cachee = document.visibilityState === 'hidden';
+          var noter = function () { if (document.visibilityState === 'hidden') cachee = true; };
+          document.addEventListener('visibilitychange', noter);
+          var fin = function () { document.removeEventListener('visibilitychange', noter); };
+          return demander().then(function (r) { fin(); return r; }, function (e) {
+            fin();
+            if (!cachee) throw e;
+            return new Promise(function (ok) {
+              var retour = function () {
+                if (document.visibilityState !== 'visible') return;
+                document.removeEventListener('visibilitychange', retour);
+                ok();
+              };
+              document.addEventListener('visibilitychange', retour);
+              retour();
+            }).then(demander);
+          });
         })
         .then(function (r) { return r.json(); })
         .catch(function () { return {}; })
