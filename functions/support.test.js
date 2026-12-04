@@ -29,6 +29,8 @@ test('les consignes disent quoi faire quand la personne se corrige', () => {
   const { CONSIGNES } = require('./support')._test;
   assert.match(CONSIGNES, /Quand la personne se corrige, seule sa dernière version compte/);
   assert.match(CONSIGNES, /réponds une seule fois, à la question corrigée/);
+  // « Être rappelé » n'est pas mis en avant (Tanguy, 04/12).
+  assert.match(CONSIGNES, /Ne propose jamais de toi-même d'être rappelé ou recontacté/);
 });
 
 test('ignore les rôles inconnus', () => {
