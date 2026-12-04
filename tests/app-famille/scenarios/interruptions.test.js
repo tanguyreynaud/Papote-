@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const banc = require('../banc');
 const g = require('../gestes');
+const tablette = require('../tablette');
 
 banc.brancher();
 
@@ -262,4 +263,62 @@ test('Message commencé, page rechargée par le téléphone : le texte revient ;
   assert.strictEqual(await julie.page.inputValue('#message-text'), '', 'rien ne revient après l\'envoi');
   await pause(1500);
   assert.strictEqual((await envois(fid, 'Je passe te voir dimanche')).length, 1, 'une seule fois');
+});
+
+test('Appel vidéo : onglet fermé au milieu : la tablette apprend la fin de l\'appel en moins de 5 s (au lieu de 30 s de « Reconnexion… »)', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.click('#tile-call');
+  await g.repondre(julie, 'Appeler');
+  await julie.page.locator('#call').waitFor({ state: 'visible' });
+  const [appel] = await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid); return l.length && l; }, 'appel écrit');
+  await tablette.decrocher(mamie, appel.id);
+  await julie.page.locator('#call-status').waitFor({ state: 'hidden' });
+  // L'onglet quitte Papote (fermé, ou parti vers une autre adresse) sans que personne ne touche « Raccrocher ».
+  await julie.page.goto('about:blank').catch(() => {});
+  await julie.page.close({ runBeforeUnload: false });
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé pour la tablette', 5_000);
+  julie.page = await julie.context.newPage();
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home');
+  await julie.page.locator('#tile-call:not([disabled])').waitFor({ timeout: 15_000 });
+  await mamie.arreterRelais?.();
+  banc.tolerer(julie, RESEAU);
+});
+
+test('Appel oublié : « Toujours là ? » ; « Continuer » garde l\'appel et la question revient ; sans réponse, l\'appel se raccroche tout seul', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  // Les vraies durées (15 min sur carte SIM, 45 min en Wi-Fi, 1 min pour répondre) sont raccourcies pour l'essai.
+  await julie.page.evaluate(() => { window.__papoteToujoursLaMs = 4_000; window.__papoteToujoursLaReponseMs = 4_000; });
+  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.click('#tile-call');
+  await g.repondre(julie, 'Appeler');
+  await julie.page.locator('#call').waitFor({ state: 'visible' });
+  const [appel] = await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid); return l.length && l; }, 'appel écrit');
+  await tablette.decrocher(mamie, appel.id);
+  await julie.page.locator('#call-status').waitFor({ state: 'hidden' });
+  const question = julie.page.locator('.dialog', { hasText: 'Toujours là ?' });
+  await question.waitFor({ timeout: 15_000 });
+  // Deux boutons de même taille, côte à côte.
+  const tailles = await question.locator('button').evaluateAll((l) => l.filter((b) => /Continuer|Raccrocher/.test(b.textContent)).map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.top)]; }));
+  assert.equal(tailles.length, 2);
+  assert.deepEqual(tailles[0], tailles[1], 'Continuer et Raccrocher : même taille, même ligne');
+  if (process.env.PAPOTE_CAPTURE) await julie.page.screenshot({ path: process.env.PAPOTE_CAPTURE });
+  await g.repondre(julie, 'Continuer');
+  await question.waitFor({ state: 'hidden' });
+  assert.equal((await tablette.ref(mamie, appel.id).get()).data().state, 'accepted', 'l\'appel continue');
+  await julie.page.locator('#call').waitFor({ state: 'visible' });
+  // La question revient ; cette fois personne ne répond.
+  await question.waitFor({ timeout: 15_000 });
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel raccroché tout seul', 15_000);
+  await question.waitFor({ state: 'hidden' });
+  await g.attendreVue(julie, 'view-home');
+  await mamie.arreterRelais?.();
+  banc.tolerer(julie, RESEAU);
 });

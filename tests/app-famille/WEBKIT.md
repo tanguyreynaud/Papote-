@@ -65,7 +65,7 @@ vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas
 (La préparation d'une vidéo réencode dans le navigateur avec MediaRecorder, et « Filmer » n'est proposé que s'il
 existe : sans lui, l'app suivrait un chemin qu'aucun iPhone ne prend.)
 
-### interruptions (1 essai sur 10)
+### interruptions (1 essai sur 12)
 
 - `Appli fermée pendant l'envoi d'une vidéo : elle part à la réouverture, une seule fois`
 

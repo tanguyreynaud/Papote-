@@ -18,7 +18,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes } from './listes.js';
 habillerLesListes();
@@ -3083,11 +3083,51 @@ document.addEventListener('visibilitychange', () => {
 // que l'appel passe par le forfait de la tablette (Tanguy, 28/10). Rien sur la tablette, ni en Wi-Fi.
 const FORFAIT_TOUTES_MIN = 10;
 let visio = { reseau: null, debut: 0, timer: null, cache: null, deja: 0 };
+// Appel oublié (Tanguy, 04/12) : au bout de 15 min quand la tablette est sur sa carte SIM (puis 30, 45… : toutes les 15 min) (environ 7,5 Mo par minute
+// au plus sur son forfait de 1 Go), 45 min en Wi-Fi, le proche lit « Toujours là ? ». « Continuer » repart pour la
+// même durée ; sans réponse pendant 1 min, l'appel est raccroché (Mamie voit « Appel terminé », comme d'habitude).
+const TOUJOURS_LA_MIN = { sim: 15, wifi: 45 };
+const TOUJOURS_LA_REPONSE_MS = 60_000;
+let questionSuivante = 0;
+let veilleAppel = null;
+// Lancée dès que l'appel est établi (image de Mamie reçue, ou appel de Mamie décroché) ; une seule par appel.
+function veillerAppel() {
+  if (veilleAppel) return;
+  const debut = Date.now();
+  questionSuivante = 0;
+  veilleAppel = setInterval(() => {
+    // Le réseau de la tablette arrive juste après le début : la durée est fixée au premier passage qui le connaît.
+    if (!questionSuivante && (visio.reseau || Date.now() - debut > 10_000)) questionSuivante = debut + dureeToujoursLa();
+    if (questionSuivante && Date.now() >= questionSuivante) demanderToujoursLa();
+  }, 1000);
+}
+function finVeilleAppel() {
+  clearInterval(veilleAppel);
+  veilleAppel = null;
+  // L'appel finit pendant « Toujours là ? » : la question s'en va avec lui.
+  if (toujoursLa) { toujoursLa.fini = true; toujoursLa = null; fermerFenetre(); }
+}
+let toujoursLa = null; // { sansReponse, fini } pendant que la question est à l'écran
+const dureeToujoursLa = () => (window.__papoteToujoursLaMs || (visio.reseau === 'wifi' ? TOUJOURS_LA_MIN.wifi : TOUJOURS_LA_MIN.sim) * 60_000);
+async function demanderToujoursLa() {
+  if (toujoursLa || $('call').hidden) return;
+  const q = toujoursLa = { sansReponse: false, fini: false };
+  const nom = (session && session.family && session.family.name) || 'la tablette';
+  const delai = setTimeout(() => { if (toujoursLa === q) { q.sansReponse = true; fermerFenetre(); } }, window.__papoteToujoursLaReponseMs || TOUJOURS_LA_REPONSE_MS);
+  // « Continuer » est aussi la réponse du retour du téléphone : seul le silence raccroche.
+  const raccrocher = await toujoursEnAppel(`Sans réponse d'ici une minute, l'appel avec ${nom} se termine.`);
+  clearTimeout(delai);
+  if (toujoursLa === q) toujoursLa = null;
+  if (q.fini || $('call').hidden) return;
+  if (raccrocher || q.sansReponse) { $('call-hangup').click(); return; }
+  questionSuivante = Date.now() + dureeToujoursLa();
+}
 function noterReseauAppel(reseau) {
   visio.reseau = reseau;
 }
 function debutVisio() {
   if (visio.debut) return;
+  veillerAppel();
   visio.debut = Date.now();
   visio.timer = setInterval(() => {
     const minutes = Math.floor((Date.now() - visio.debut) / 60_000);
@@ -3102,6 +3142,7 @@ function debutVisio() {
   }, 5_000);
 }
 function finVisio() {
+  finVeilleAppel();
   clearInterval(visio.timer);
   clearTimeout(visio.cache);
   visio = { reseau: null, debut: 0, timer: null, cache: null, deja: 0 };
@@ -3200,6 +3241,7 @@ let callTimer = null;
 function startCallTimer() {
   stopCallTimer();
   const start = Date.now();
+  veillerAppel();
   const show = () => {
     const s = Math.floor((Date.now() - start) / 1000);
     $('call-timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

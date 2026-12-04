@@ -1,9 +1,40 @@
 // Appel vidéo de la famille vers la tablette, en WebRTC.
 // La signalisation passe par Firestore : families/{fid}/calls/{cid} et ses sous-collections de candidats.
 import {
-  db, auth, doc, getDoc, collection, setDoc, addDoc, updateDoc, onSnapshot, serverTimestamp,
+  db, auth, doc, getDoc, collection, setDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, jetonsRest, adresseRest,
 } from './firebase.js';
 import { query, where, getDocs, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+
+// ---------- « J'ai raccroché », même quand la page se ferme ----------
+// Onglet fermé ou rechargé en plein appel : l'écriture ordinaire (updateDoc) n'a pas le temps de partir, la tablette
+// croyait à une panne de réseau et montrait « Reconnexion… » 30 s avant « Appel terminé » (passe du 04/12). À la
+// fermeture, la fin de l'appel part donc aussi par une demande que le navigateur finit après la page (keepalive).
+// Seulement à la fermeture : passer derrière (autre appli, écran verrouillé) ne ferme pas la page, et une coupure
+// de réseau garde sa reprise de 30 s. Les jetons se demandent pendant l'appel : à la fermeture il est trop tard.
+let pageSeFerme = false;
+window.addEventListener('pagehide', () => { pageSeFerme = true; });
+window.addEventListener('pageshow', () => { pageSeFerme = false; });
+function suivreJetons() {
+  const etat = { jetons: null };
+  const prendre = () => jetonsRest().then((j) => { etat.jetons = j; }, () => {});
+  prendre();
+  const tour = setInterval(prendre, 10 * 60_000);
+  etat.arreter = () => clearInterval(tour);
+  return etat;
+}
+function direFinEnFermant(ref, etat, jetons) {
+  if (!pageSeFerme || !jetons || !jetons.id) return;
+  try {
+    const entetes = { 'Content-Type': 'application/json', Authorization: `Bearer ${jetons.id}` };
+    if (jetons.appli) entetes['X-Firebase-AppCheck'] = jetons.appli;
+    fetch(`${adresseRest(ref.path)}?updateMask.fieldPaths=state&updateMask.fieldPaths=endedAt&currentDocument.exists=true`, {
+      method: 'PATCH',
+      keepalive: true,
+      headers: entetes,
+      body: JSON.stringify({ fields: { state: { stringValue: etat }, endedAt: { timestampValue: new Date(heureServeur()).toISOString() } } }),
+    }).catch(() => {});
+  } catch (e) { /* l'écriture ordinaire reste tentée */ }
+}
 
 // Sans relais TURN, la vidéo ne passe pas entre deux réseaux différents (4G, box…).
 // Le relais est décrit dans Firestore (config/turn), pas dans le code, qui est public :
@@ -715,6 +746,7 @@ export async function startCall(fid, caller, ui) {
   let bilan = null;
   let liaison = null;
   const stops = [];
+  const suiviJetons = suivreJetons();
   const finish = (reason, notify) => {
     if (finished) return;
     finished = true;
@@ -728,7 +760,11 @@ export async function startCall(fid, caller, ui) {
     stops.forEach((stop) => stop());
     pc.close();
     sent.stop();
-    if (notify) updateDoc(callRef, { state: notify, endedAt: serverTimestamp() }).catch(() => {});
+    suiviJetons.arreter();
+    if (notify) {
+      direFinEnFermant(callRef, notify, suiviJetons.jetons);
+      updateDoc(callRef, { state: notify, endedAt: serverTimestamp() }).catch(() => {});
+    }
     ui.onEnd(reason);
   };
 
@@ -897,6 +933,7 @@ export async function answerIncoming(fid, callId, me, ui) {
   let liaison = null;
   let bilan = null;
   let arreterCapture = () => {};
+  const suiviJetons = suivreJetons();
   const finish = (reason, notify) => {
     if (finished) return;
     finished = true;
@@ -910,7 +947,11 @@ export async function answerIncoming(fid, callId, me, ui) {
     stream.getTracks().forEach((t) => t.stop());
     ui.audio.srcObject = null;
     if (cam) cam.stop();
-    if (notify) updateDoc(ref, { state: notify, endedAt: serverTimestamp() }).catch(() => {});
+    suiviJetons.arreter();
+    if (notify) {
+      direFinEnFermant(ref, notify, suiviJetons.jetons);
+      updateDoc(ref, { state: notify, endedAt: serverTimestamp() }).catch(() => {});
+    }
     ui.onEnd(reason);
   };
 
@@ -932,6 +973,7 @@ export async function answerIncoming(fid, callId, me, ui) {
     });
   } catch (e) {
     finished = true;
+    suiviJetons.arreter();
     pc.close();
     stream.getTracks().forEach((t) => t.stop());
     throw e;
