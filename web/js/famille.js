@@ -1135,7 +1135,7 @@ $('viewer-save').addEventListener('click', async () => {
       // Storage refuse la lecture depuis la page (réglage CORS absent) : on ouvre le fichier,
       // un appui long permet alors de l'enregistrer.
       // Jamais autre chose qu'une adresse https (un envoi modifié pourrait contenir « javascript: »).
-      if (!/^https:\/\//i.test(String(src))) return;
+      if (!/^https:\/\//i.test(String(src))) { notice(video ? "La vidéo n'a pas pu être enregistrée." : "La photo n'a pas pu être enregistrée."); return; }
       window.open(src, '_blank', 'noopener');
       toast("Appuyez longuement sur la photo pour l'enregistrer");
       return;
@@ -3707,7 +3707,8 @@ async function offerCallBack(sos = null) {
       $('tile-phone').click();
       return;
     }
-    if ($('tile-call').disabled) return;
+    // Tablette hors ligne ou déjà en appel : on le dit, au lieu de ne rien faire (revue du 04/12).
+    if ($('tile-call').disabled) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
     if (!await askConfirm(`Rappeler ${session.family.name} en vidéo ?`, 'Appeler')) return;
     appelConfirme = true;
     $('tile-call').click();

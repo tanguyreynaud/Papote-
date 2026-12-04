@@ -57,8 +57,31 @@ function occuper(b, promesse, evenement) {
   const suivi = setInterval(() => { if (fenetreOuverte()) enlever(); else poser(); }, 150);
   const debut = setTimeout(poser, ATTENTE);
   const fin = () => { fini = true; occupes.delete(b); clearInterval(suivi); clearTimeout(debut); clearTimeout(limite); enlever(); };
-  const limite = setTimeout(fin, MAX);
-  promesse.then(fin, fin);
+  // La roue tournait encore au bout d'une minute : on ne la retire pas sans un mot.
+  const limite = setTimeout(() => { const tournait = pose; fin(); if (tournait) dire(b, null); }, MAX);
+  promesse.then(fin, (err) => { fin(); dire(b, err); });
+}
+
+// Tout toucher a un effet, échec compris (Tanguy, 04/12). Avant, une action qui échouait sans avoir prévu son propre
+// message (erreur inattendue du serveur, de la base, du téléphone) retirait la roue et ne disait rien, et l'erreur
+// n'était notée nulle part. Maintenant : un mot simple à l'écran, sauf si l'action a déjà ouvert sa propre fenêtre,
+// et l'erreur part dans la boîte noire. err vide : l'action n'a pas fini au bout d'une minute.
+let motEnCours = false;
+function dire(b, err) {
+  if (err && (err.name === 'AbortError' || err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) return;
+  const nom = b.id || (b.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  if (err) console.error('Action échouée', nom, err);
+  try { window.__papoteNoter?.(`bouton ${nom} : ${err ? `${err.code || err.name || ''} ${err.message || err}` : 'pas fini après 60 s'}`); } catch (e) { /* rien */ }
+  if (motEnCours || fenetreOuverte()) return;
+  motEnCours = true;
+  const admin = /admin|gestion/.test(location.pathname);
+  const texte = err
+    ? 'L\'action n\'a pas pu se faire. Vérifiez la connexion, puis réessayez.'
+    : 'C\'est plus long que prévu. Vérifiez la connexion, puis réessayez.';
+  (admin
+    ? import('./dialogue.js').then((m) => m.prevenir(err ? `${texte} (${err.message || err})` : texte))
+    : import('./ui.js').then((m) => m.notice(texte))
+  ).catch(() => {}).then(() => { motEnCours = false; });
 }
 
 // Tous les écouteurs « click » et « submit » : si l'action rend une promesse (fonction async), le bouton touché
