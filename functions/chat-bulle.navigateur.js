@@ -261,18 +261,23 @@ for (const nom of NAVIGATEURS) {
     });
 
     test('page rechargée pendant l\'attente : au retour la question est là et repart toute seule, la suite passe', async () => {
-      let muet = true;
+      // La première demande reste sans réponse ; elle est lâchée (coupée) une fois la page rechargée.
+      let enSuspens = null;
       const { p, contexte, recues } = await ouvrir(navigateur, nom, {
         hote: 'mapapote.fr',
-        repondre: (req, route) => (muet ? undefined : json(route, { reponse: `Réponse ${recues.length}` })),
+        repondre: (req, route) => { if (recues.length === 1) { enSuspens = route; return undefined; } return json(route, { reponse: `Réponse ${recues.length}` }); },
       });
       await envoyerQuestion(p, 'Comment se passe l’installation ?');
       await p.locator('.ps-attente').waitFor({ timeout: 2000 });
-      muet = false;
+      await p.waitForFunction(() => /installation/.test(localStorage.getItem('papote-support') || ''));
       await p.reload();
+      if (enSuspens) await enSuspens.abort().catch(() => {});
       await bulle(p);
       await p.locator('.ps-moi', { hasText: 'Comment se passe l’installation ?' }).waitFor();
-      await p.getByText('Réponse 2').waitFor();
+      await p.getByText('Réponse 2').waitFor({ timeout: 8000 }).catch(async (e) => {
+        const etat = await p.evaluate(() => ({ fil: document.querySelector('.ps-fil').innerText, garde: localStorage.getItem('papote-support') }));
+        assert.fail(`pas de réponse après le rechargement : ${recues.length} demande(s) reçue(s), ${JSON.stringify(etat)} (${e.message.split('\n')[0]})`);
+      });
       assert.strictEqual(await p.locator('.ps-moi').count(), 1, 'la question n\'est pas en double');
       assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Comment se passe l’installation ?' }]);
       await envoyerQuestion(p, 'Et le Wi-Fi ?');
