@@ -32,8 +32,9 @@ test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmeme
     lastOnline: s.Timestamp.now(), lastActive: s.Timestamp.now(),
     sim: { operateur: 'Lyca', dataMoisMo: dataCycleMo, dataCycleMo, plafondMo: 1000, niveau, cycleDebut: debut, vuLe: s.Timestamp.now() },
   });
-  await sim(750, 1);
+  await sim(750, 2);
   await julie.page.locator('#activity').waitFor({ state: 'hidden' });
+  // Tablette pas encore mise à jour (anciens paliers) : elle dit encore « image réduite » à 82 %.
   await sim(820, 1);
   await julie.page.locator('#activity.calme', { hasText: 'Forfait de la tablette utilisé à 82 %.' }).waitFor();
   assert.ok(!(await julie.page.locator('#activity').evaluate((e) => e.classList.contains('warn'))), 'pas d\'alerte rouge pour le forfait');
@@ -41,7 +42,11 @@ test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmeme
   await sim(900, 2);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 90 %' }).waitFor();
   assert.ok((await julie.page.locator('#activity').textContent()).includes(`image très réduite jusqu'au ${fin}. Photos et messages passent toujours.`));
-  await sim(960, 3);
+  // Paliers du 04/12 : au-dessus de 80 %, appels sans image ; photos et messages passent ; à 95 % les vidéos attendent.
+  await sim(830, 3);
+  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 83 %' }).waitFor();
+  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Forfait de la tablette utilisé à 83 %. Appels sans image jusqu'au ${fin}. Photos et messages passent toujours.`));
+  await sim(960, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 96 %' }).waitFor();
   assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}, et les vidéos attendent le Wi-Fi. Branchez-la au Wi-Fi si vous pouvez.`));
   await sim(900, 2);
@@ -69,11 +74,11 @@ test('Forfait « internet coupé » au bout : la date de coupure, puis une table
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 82 %' }).waitFor();
   // Même alerte courte que pour un forfait sans coupure (Tanguy, 27/11) : pas de phrase en plus.
   assert.strictEqual(await julie.page.locator('#activity').textContent(), `Forfait de la tablette utilisé à 82 %. Appels vidéo en image réduite jusqu'au ${fin}. Photos et messages passent toujours.`);
-  await sim(970, 3);
+  await sim(970, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 97 %' }).waitFor();
   assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}, et les vidéos attendent le Wi-Fi. Branchez-la au Wi-Fi si vous pouvez.`));
   // L'opérateur coupe : la tablette ne donne plus de nouvelles depuis 4 h (au-delà des 3 h tolérées la nuit).
-  await sim(990, 3, s.Timestamp.fromMillis(Date.now() - 4 * 3600_000));
+  await sim(990, 4, s.Timestamp.fromMillis(Date.now() - 4 * 3600_000));
   await julie.page.locator('#activity.calme', { hasText: 'n\'a sans doute plus internet' }).waitFor();
   const texte = await julie.page.locator('#activity').textContent();
   assert.strictEqual(texte, `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${fin} : branchez-la au Wi-Fi si vous pouvez.`);
@@ -103,18 +108,18 @@ test('Appel vers la tablette au forfait presque épuisé : image réduite, puis 
   await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim', 'answer.regime': 'eco' });
   await julie.page.waitForFunction(() => (window.__debits || []).some((d) => d.maxBitrate === 300_000));
   const eco = await dernier();
-  assert.deepStrictEqual([eco.maxBitrate, eco.maxFramerate, eco.scaleResolutionDownBy, eco.active], [300_000, 12, 1.5, true], 'image réduite à 70 %');
-  await julie.page.locator('#call-status', { hasText: 'utilisé à 70 %' }).waitFor();
+  assert.deepStrictEqual([eco.maxBitrate, eco.maxFramerate, eco.scaleResolutionDownBy, eco.active], [300_000, 12, 1.5, true], 'image réduite');
+  await julie.page.locator('#call-status', { hasText: 'Image réduite pour ménager le forfait internet de la tablette.' }).waitFor();
 
   await tablette.ref(mamie, appel.id).update({ 'answer.regime': 'mini' });
   await julie.page.waitForFunction(() => (window.__debits || []).some((d) => d.maxBitrate === 150_000));
   const mini = await dernier();
-  assert.deepStrictEqual([mini.maxBitrate, mini.maxFramerate, mini.scaleResolutionDownBy, mini.active], [150_000, 10, 2, true], 'image très réduite à 88 %');
-  await julie.page.locator('#call-status', { hasText: 'utilisé à 88 %' }).waitFor();
+  assert.deepStrictEqual([mini.maxBitrate, mini.maxFramerate, mini.scaleResolutionDownBy, mini.active], [150_000, 10, 2, true], 'image très réduite');
+  await julie.page.locator('#call-status', { hasText: 'Image très réduite pour ménager le forfait internet de la tablette.' }).waitFor();
   assert.ok(!(await julie.page.locator('#call').evaluate((c) => c.classList.contains('audio'))), 'toujours en vidéo');
 
   await tablette.ref(mamie, appel.id).update({ 'answer.regime': 'audio' });
-  await julie.page.locator('#call-status', { hasText: 'Appel sans image : le forfait internet de la tablette est presque épuisé.' }).waitFor();
+  await julie.page.locator('#call-status', { hasText: 'Appel sans image pour ménager le forfait internet de la tablette.' }).waitFor();
   assert.ok(await julie.page.locator('#call').evaluate((c) => c.classList.contains('audio')), 'écran d\'appel audio (photo et nom)');
   await julie.page.waitForFunction(() => (window.__debits || []).some((d) => d.active === false));
   assert.ok(await julie.page.locator('#call-hangup').isVisible(), 'Raccrocher visible');
