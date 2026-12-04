@@ -67,6 +67,9 @@ function occuper(b, promesse, evenement) {
 // n'était notée nulle part. Maintenant : un mot simple à l'écran, sauf si l'action a déjà ouvert sa propre fenêtre,
 // et l'erreur part dans la boîte noire. err vide : l'action n'a pas fini au bout d'une minute.
 let motEnCours = false;
+// Pour une action lancée sans être attendue par son écouteur (message qui part pendant qu'on écrit le suivant…) :
+// window.__papoteEchec(bouton, erreur) dit le même mot.
+window.__papoteEchec = (b, err) => dire(b || document.body, err);
 function dire(b, err) {
   if (err && (err.name === 'AbortError' || err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) return;
   const nom = b.id || (b.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
