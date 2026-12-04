@@ -637,6 +637,9 @@ export async function startCall(fid, caller, ui) {
   const sent = landscapeStream(camera);
   const stream = sent.stream;
   ui.local.srcObject = stream; // l'appelant voit exactement l'image envoyée
+  // Safari ne lance pas de lui-même la lecture d'un lecteur posé pendant que l'écran d'appel est encore caché : le
+  // petit cadre restait vide pendant tout l'appel (parcours d'un nouveau proche, 04/12). On la demande.
+  if (ui.local.play) ui.local.play().catch(() => {});
   if (cancelled()) { sent.stop(); throw abortError(); }
 
   const ice = await iceServers();

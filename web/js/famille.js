@@ -3033,6 +3033,13 @@ document.addEventListener('visibilitychange', () => {
     if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
   }
 });
+// Le petit cadre où l'on se voit : Safari laisse en pause un lecteur posé pendant que l'écran d'appel était caché
+// (cadre vide pendant tout l'appel, 04/12). À chaque changement de l'écran d'appel (affiché, ça sonne, en ligne,
+// audio puis vidéo), il repart s'il est en pause.
+new MutationObserver(() => {
+  const moi = $('call-local');
+  if (!$('call').hidden && moi.srcObject && moi.paused) moi.play().catch(() => {});
+}).observe($('call'), { attributes: true, attributeFilter: ['hidden', 'class'] });
 
 // Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
 // au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même : le fond glisse
@@ -3488,6 +3495,7 @@ $('call-video').addEventListener('click', async () => {
       enterCallScreen();
     }
     $('call-local').srcObject = await currentCall.enableVideo(camera);
+    $('call-local').play().catch(() => {});
     etatNatif('en_cours', true);
     $('call').classList.remove('audio');
     if (!$('call-remote').srcObject) {
