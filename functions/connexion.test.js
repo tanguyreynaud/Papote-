@@ -195,17 +195,19 @@ test('réserve des e-mails urgents entamée : repli aussi, même sous le plafond
 function bancCode() {
   const b = banc();
   const comptes = new Map();
+  const fermes = []; // comptes dont les connexions ouvertes ont été fermées
   b.auth.createCustomToken = async (uid) => `jeton-${uid}`;
   const auth = {
     getUserByEmail: async (e) => { if (!comptes.has(e)) throw Object.assign(new Error('absent'), { code: 'auth/user-not-found' }); return comptes.get(e); },
     createUser: async (c) => { const u = { uid: `u${comptes.size + 1}`, ...c }; comptes.set(c.email, u); return u; },
     updateUser: async (uid, c) => { for (const u of comptes.values()) if (u.uid === uid) Object.assign(u, c); },
+    revokeRefreshTokens: async (uid) => { fermes.push(uid); },
     createCustomToken: async (uid) => `jeton-${uid}`,
   };
   const f = connexion.creerParCode({ db: b.db, auth, logger: { warn: () => {}, error: () => {} } });
   const entrer = (data, ip = '203.0.113.7') => f({ data, rawRequest: { headers: { 'x-forwarded-for': ip } } });
   const codeRecu = () => /^(\d{3}) (\d{3}) : votre code Papote$/.exec(b.envois[b.envois.length - 1].contenu.subject).slice(1).join('');
-  return { ...b, comptes, entrer, codeRecu };
+  return { ...b, comptes, fermes, entrer, codeRecu };
 }
 
 test('code à 6 chiffres : demandé par l\'appli iPhone, l\'e-mail porte le code et aucun lien ; le bon code connecte une seule fois', async () => {
@@ -266,4 +268,25 @@ test('code à 6 chiffres : sans « code: true », ou sur un serveur qui ne sait 
   const b = banc();
   assert.deepStrictEqual(await b.appeler({ email: 'julie@exemple.fr', retour: RETOUR, code: true }), { ok: true });
   assert.strictEqual(b.liens.length, 1);
+});
+
+// Passe sécurité du 04/12. Quelqu'un ouvre d'avance un compte à l'adresse de Julie, avec un mot de passe à lui
+// (adresse jamais vérifiée : il n'entre nulle part). Julie arrive ensuite avec son code : sans ménage, le compte
+// devenait « vérifié » et l'autre entrait derrière elle avec son mot de passe.
+test('code à 6 chiffres : un compte ouvert d\'avance par un autre à cette adresse perd son mot de passe et ses connexions', async () => {
+  const b = bancCode();
+  b.comptes.set('julie@exemple.fr', { uid: 'piege', email: 'julie@exemple.fr', emailVerified: false, password: 'connu-de-l-autre' });
+  await b.appeler({ email: 'julie@exemple.fr', retour: RETOUR, code: true });
+  assert.deepStrictEqual(await b.entrer({ email: 'julie@exemple.fr', code: b.codeRecu() }), { jeton: 'jeton-piege' });
+  const compte = b.comptes.get('julie@exemple.fr');
+  assert.strictEqual(compte.emailVerified, true);
+  assert.notStrictEqual(compte.password, 'connu-de-l-autre', 'le mot de passe de l\'autre ne marche plus');
+  assert.ok(compte.password.length >= 40, 'remplacé par un mot de passe au hasard, long');
+  assert.deepStrictEqual(b.fermes, ['piege'], 'ses connexions déjà ouvertes sont fermées');
+  // Un compte déjà vérifié (le cas de tous les jours) n'est pas touché : ni mot de passe, ni connexions fermées.
+  b.comptes.set('paul@exemple.fr', { uid: 'paul', email: 'paul@exemple.fr', emailVerified: true });
+  await b.appeler({ email: 'paul@exemple.fr', retour: RETOUR, code: true });
+  await b.entrer({ email: 'paul@exemple.fr', code: b.codeRecu() });
+  assert.strictEqual(b.comptes.get('paul@exemple.fr').password, undefined);
+  assert.deepStrictEqual(b.fermes, ['piege']);
 });

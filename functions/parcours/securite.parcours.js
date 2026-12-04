@@ -28,11 +28,25 @@ test('un responsable parti de la famille ne touche plus à son abonnement', asyn
   for (const nom of ['creerPaiement', 'portailClient', 'resilierAbonnement', 'retracter', 'finDeContrat', 'rattacherCommande']) {
     await assert.rejects(s.appeler(nom, { fid, formule: 'wifi', tablette: 'incluse' }, paul), /responsables/, nom);
   }
-  await assert.rejects(s.appeler('inviterParEmail', { fid, email: 'x@exemple.fr' }, paul), /membres/);
+  await assert.rejects(s.appeler('inviterParEmail', { fid, email: 'x@exemple.fr' }, paul), /responsables/);
 
   // Julie, toujours membre, peut prendre l'abonnement.
   const { url } = await s.appeler('creerPaiement', { fid, formule: 'wifi', tablette: 'incluse' }, julie);
   assert.ok(url);
+});
+
+// Passe sécurité du 04/12 : seuls les responsables invitent. Le bouton de l'appli était déjà réservé aux responsables,
+// mais un simple proche pouvait appeler la fonction à la main et faire partir un e-mail « Paul vous invite ».
+test('un simple proche ne fait pas partir d\'invitation par e-mail ; un responsable désigné, oui', async () => {
+  const julie = await s.compte('Julie', 'julie@exemple.fr');
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const fid = await familleInstallee(julie);
+  await a.rejoindre(paul, fid);
+  await assert.rejects(s.appeler('inviterParEmail', { fid, email: 'cousin@exemple.fr' }, paul), /responsables/);
+  assert.strictEqual(mailsA('cousin@exemple.fr').length, 0);
+  await s.db.doc(`families/${fid}`).update({ admins: [paul.uid] });
+  await s.appeler('inviterParEmail', { fid, email: 'cousin@exemple.fr' }, paul);
+  assert.strictEqual(mailsA('cousin@exemple.fr').length, 1);
 });
 
 test('un compte n\'envoie pas plus de 20 invitations par jour, même avec plusieurs familles', async () => {
