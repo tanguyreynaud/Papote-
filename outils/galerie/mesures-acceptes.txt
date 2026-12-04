@@ -50,3 +50,4 @@ famille | largeurs | * | #quick-messages| | messages rapides : des pastilles à 
 famille | largeurs | * | label > span.duo-papote.heure-papote| | heure d'un rappel : deux listes (heures, minutes), pas deux boutons
 famille | largeurs | * | #opt-radio-wrap > div.station-row| | radio : la liste des stations prend la place, « Écouter ici » reste petit à côté
 famille | largeurs | * | #ma-photo-card > div.face-buttons| | photo de profil : un petit bouton « Changer ma photo » et « Retirer » en rouge, voulu (Tanguy, 23/11)
+famille | largeurs | * | #call > div.call-actions|Vidéo|Raccrocher | appel audio : « Raccrocher » garde sa taille d'avant, plus large que « Vidéo » (Tanguy, 3/12)
