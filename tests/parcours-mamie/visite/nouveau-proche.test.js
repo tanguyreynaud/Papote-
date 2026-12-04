@@ -350,6 +350,14 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
     notes.enAppel = (await p.locator('#call').innerText()).replace(/\n+/g, ' | ');
     await shot(paul, 'en-appel');
     await shot(mamie, 'mamie-en-appel');
+    const mesure = (t, id) => t.page.evaluate((x) => { const v = document.getElementById(x); if (!v) return 'absent'; const c = document.createElement('canvas'); c.width = 80; c.height = 45; let clairs = -1; try { const k = c.getContext('2d'); k.drawImage(v, 0, 0, 80, 45); const d = k.getImageData(0, 0, 80, 45).data; clairs = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 90) clairs++; } catch (e) { clairs = String(e); } const r = v.getBoundingClientRect(); return { l: v.videoWidth, h: v.videoHeight, pret: v.readyState, t: v.currentTime, clairs, visible: !!v.offsetParent, boite: [Math.round(r.width), Math.round(r.height)], pistes: v.srcObject ? v.srcObject.getVideoTracks().map((k) => `${k.readyState}/${k.enabled}/${k.muted}`) : null }; }, id);
+    await p.waitForTimeout(5000);
+    notes.imageChezMamie = await mesure(mamie, 'call-remote');
+    notes.imageChezPaul = await mesure(paul, 'call-remote');
+    notes.retourChezPaul = await mesure(paul, 'call-local');
+    notes.ecranMamieEnAppel = await mamie.page.evaluate(() => document.getElementById('call-view').innerText.replace(/\s+/g, ' ').slice(0, 200));
+    await shot(paul, 'en-appel-5s');
+    await shot(mamie, 'mamie-en-appel-5s');
     await p.click('#call-hangup');
     await p.locator('#call').waitFor({ state: 'hidden', timeout: 15_000 });
     await p.waitForTimeout(800);
