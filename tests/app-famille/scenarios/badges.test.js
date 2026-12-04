@@ -221,6 +221,8 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   await capture(julie, '6-plus-rien');
 });
 
+// Dans un navigateur, l'appli n'est pas installée : « Installer Papote » attend en dernier dans la file et compte dans
+// « 1 / N » (04/12). Dans l'appli Android (essai du dessus), elle n'existe pas.
 test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; double appui sur chaque bouton = un seul effet', async () => {
   const julie = await banc.telephone('Julie');
   // Navigateur où les notifications sont possibles mais pas encore demandées (le banc les coupe d'habitude).
@@ -251,13 +253,13 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
   await surveiller(julie);
 
   // 2. « Recevoir les appels de Mamie Emma » : une seule demande d'autorisation, la carte pâlit pendant la question.
-  await seule(julie, 'push-nudge', '1 / 3');
+  await seule(julie, 'push-nudge', '1 / 4');
   await capture(julie, '2-push');
   await surveiller(julie);
   await g.doubleAppui(julie, '#push-nudge');
   assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), 'true');
   await g.toast(julie, 'Notifications activées');
-  await remplacee(julie, 'contact-encart', '1 / 2', 'appels → numéro');
+  await remplacee(julie, 'contact-encart', '1 / 3', 'appels → numéro');
   assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1, 'une seule demande');
 
   // 4. « Enregistrer le numéro » en double appui : une seule fiche contact.
@@ -270,7 +272,7 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
     await g.texteFenetre(julie).then((txt) => assert.match(txt, /Ouvrez vos notifications/));
     await g.repondre(julie, 'Compris');
   }
-  await remplacee(julie, 'sepa-encart', null, 'numéro → prélèvement');
+  await remplacee(julie, 'sepa-encart', '1 / 2', 'numéro → prélèvement');
   assert.strictEqual(fiches, 1, 'une seule fiche contact');
 
   // 6. « Passer au prélèvement » en double appui : une seule page Stripe.
@@ -290,12 +292,15 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), [], 'photo, pas de numéro, pas de prélèvement à proposer : rien');
-  assert.strictEqual(await julie.page.locator('#badges').evaluate((e) => e.offsetHeight), 0, 'aucune place réservée');
+  // Dans un navigateur (appli pas installée), « Installer Papote » est la dernière carte de la file (04/12) : elle
+  // n'occupe la place que si rien d'autre n'est dû, et sans compteur.
+  assert.strictEqual(await julie.page.locator('#btn-install').isVisible(), true, 'rien à faire : « Installer Papote » seule');
+  assert.strictEqual(await julie.page.locator('#badges > [data-badge]:not([hidden])').count(), 1, 'une seule carte à la fois');
   assert.strictEqual(await julie.page.locator('#badges-compte').isVisible(), false);
 
   // La photo retirée : « Ajoutez votre photo », seule, sans compteur.
   await sansPhoto(fid, uid);
-  await seule(julie, 'face-nudge', null);
+  await seule(julie, 'face-nudge', '1 / 2');
   await julie.page.waitForTimeout(400); // la place a fini de s'ouvrir
 
   // Le doigt posé sur la carte, la tablette reçoit son numéro (plus important) : rien ne change sous le doigt.
@@ -304,7 +309,7 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   const doigt = await g.doigt(julie);
   await doigt.poser(x, y);
   await avecNumero(fid, tab);
-  await julie.page.locator('#badges-compte', { hasText: '/ 2' }).waitFor();
+  await julie.page.locator('#badges-compte', { hasText: '/ 3' }).waitFor();
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(julie), ['face-nudge'], 'toujours la même carte sous le doigt');
   const pendant = await releve(julie);
@@ -312,7 +317,7 @@ test('Rien de dû : aucune carte ; une plus importante qui arrive sous le doigt 
   await surveiller(julie);
   // Le doigt glisse et se lève sans toucher (pas de clic) : le numéro prend la place, les tuiles glissent ensuite.
   await doigt.annuler();
-  await remplacee(julie, 'contact-encart', '1 / 2', 'photo → numéro (plus important)');
+  await remplacee(julie, 'contact-encart', '1 / 3', 'photo → numéro (plus important)');
   assert.strictEqual(await g.vue(julie), 'view-home');
 });
 
@@ -326,14 +331,14 @@ test('Proche qui n\'est pas responsable : jamais le prélèvement ; la responsab
     await t.page.reload();
     await g.attendreVue(t, 'view-home', 30_000);
   }
-  await seule(julie, 'contact-encart', '1 / 2');
-  await seule(paul, 'contact-encart', null);
+  await seule(julie, 'contact-encart', '1 / 3');
+  await seule(paul, 'contact-encart', '1 / 2');
   await g.doubleAppui(paul, '#contact-fait');
   await g.toast(paul, 'C\'est noté.');
   await paul.page.waitForTimeout(1500);
   assert.deepStrictEqual(await visibles(paul), [], 'pas de prélèvement pour Paul');
   await g.doubleAppui(julie, '#contact-fait');
-  await seule(julie, 'sepa-encart', null);
+  await seule(julie, 'sepa-encart', '1 / 2');
 });
 
 // Réglages > Ce téléphone (Tanguy 17/11 : « Notifications » et « Arrière-plan » semblaient cliquables mais ne faisaient

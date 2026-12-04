@@ -334,14 +334,6 @@
       <p id="tablette-en-route" class="card small" hidden>La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.</p>
       <p id="activity" class="activity" hidden></p>
       <p id="outbox" class="outbox" hidden></p>
-      <!-- « Installer Papote » (Tanguy, 03/12) : en haut de l'accueil tant que l'appli n'est pas sur l'écran d'accueil,
-           hors de la file des cartes (elle ne fait attendre aucune autre). Sur iPhone, sans installation, pas de
-           notification et Safari vide le téléphone après 7 jours sans visite. -->
-      <button type="button" id="btn-install" class="install-encart" hidden>
-        <span class="install-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
-        <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
-        <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-      </button>
       <!-- Invitations de l'accueil (Tanguy 13/11) : une seule visible à la fois, la plus importante d'abord, au-dessus
            de « Envoyer une photo » (Tanguy 17/11) ;
            l'ordre ici est celui de la file (famille.js, majBadges). -->
@@ -381,6 +373,15 @@
           </div>
           <p id="sepa-erreur" class="sepa-erreur" role="alert" hidden></p>
         </section>
+        <!-- « Installer Papote » : tant que l'appli n'est pas sur l'écran d'accueil. Une carte de la file comme les autres
+             (Tanguy, 04/12 : une seule chose à la fois au-dessus de « Envoyer une photo »), la dernière : elle n'a pas
+             de « Plus tard », elle ne fait donc attendre aucune autre. Sur iPhone, sans installation, pas de
+             notification et Safari vide le téléphone après 7 jours sans visite. -->
+        <button type="button" id="btn-install" class="card nudge install-encart" data-badge hidden>
+          <span class="install-icone" aria-hidden="true"><svg><use href="#i-download"/></svg></span>
+          <span class="install-texte"><strong>Installer Papote</strong><span class="small" id="install-raison">Pour l'ouvrir d'un toucher</span></span>
+          <svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+        </button>
       </div>
       <button type="button" id="photo-nudge" class="card nudge photo-cta">
         <span class="avatar photo-cta-icon" aria-hidden="true"><svg><use href="#i-camera"/></svg></span>
