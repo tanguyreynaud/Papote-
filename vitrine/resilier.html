@@ -116,6 +116,18 @@ main a:not([class]) { font-weight: 700; }
     var saisie = null;
     var code = new URLSearchParams(location.search).get('code');
     if (code) $('code').value = code;
+    // Page rechargée au milieu (téléphone qui reprend l'onglet, réseau perdu) : l'adresse et le numéro déjà tapés
+    // reviennent, il reste à toucher « Continuer » (04/12). Gardés pour cet onglet seulement, effacés une fois la
+    // résiliation enregistrée. Rien n'est gardé onglet fermé : ces deux informations suffisent à résilier.
+    var CLE = 'papote-resilier';
+    function garder() { try { sessionStorage.setItem(CLE, JSON.stringify({ email: $('email').value, code: $('code').value })); } catch (_) {} }
+    try {
+      var d = JSON.parse(sessionStorage.getItem(CLE) || 'null');
+      if (d && typeof d.email === 'string') $('email').value = d.email.slice(0, 120);
+      if (d && typeof d.code === 'string' && !code) $('code').value = d.code.slice(0, 40);
+    } catch (_) {}
+    $('email').addEventListener('input', garder);
+    $('code').addEventListener('input', garder);
 
     function dateFr(ms) { return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
     // Le fait en gras, la suite en écriture normale (revue mesurée du 24/11) : plus de pavé tout en gras.
@@ -128,6 +140,7 @@ main a:not([class]) { font-weight: 700; }
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d.statut = r.status; return d; }); });
     }
     function fini(d) {
+      try { sessionStorage.removeItem(CLE); } catch (_) {}
       $('identifier').hidden = true; $('confirmer').hidden = true; $('fait').hidden = false;
       if (d.etat === 'termine') {
         $('fait-titre').textContent = 'Cet abonnement est déjà terminé.';

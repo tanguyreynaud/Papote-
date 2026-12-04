@@ -150,6 +150,101 @@ test('Retour arrière depuis la page de paiement : tout est encore rempli et « 
   await ctx.close();
 });
 
+// Garder où l'on en était (Tanguy, 04/12) : la commande remplie survit à l'onglet fermé (ici : mémoire de l'onglet
+// vidée puis page rouverte, ce que voit un onglet neuf du même navigateur).
+const ongletNeuf = async (page) => { await page.evaluate(() => sessionStorage.clear()); await page.reload(); };
+const vieillir = (page, champ, heures) => page.evaluate(([c, h]) => {
+  const d = JSON.parse(localStorage.getItem('papote-commande'));
+  d[c] = Date.now() - h * 3600000;
+  localStorage.setItem('papote-commande', JSON.stringify(d));
+}, [champ, heures]);
+
+test('Commande remplie, onglet fermé puis page rouverte : adresse, point relais, nom, e-mail et accord sont revenus, « Payer » est prêt', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  await page.check('#accord');
+  const adresse = await page.inputValue('#adresse');
+  const relais = await page.locator('#choisi-nom').innerText();
+  await ongletNeuf(page);
+  await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
+  assert.strictEqual(await page.inputValue('#adresse'), adresse, 'adresse du proche');
+  assert.strictEqual(await page.locator('#choisi-nom').innerText(), relais, 'point relais');
+  assert.strictEqual(await page.inputValue('#destinataire'), 'Marie Dupont');
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
+  assert.ok(await page.isChecked('#accord'), 'case d\'accord');
+  assert.ok(await visible(page, '#reprise'), '« il ne reste que le paiement »');
+  // Arrêtée à mi-chemin (adresse seule) : gardée aussi.
+  await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+  await page.reload();
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  const seule = await page.inputValue('#adresse');
+  await ongletNeuf(page);
+  await page.waitForFunction((v) => document.getElementById('adresse').value === v, seule);
+  assert.strictEqual(await page.inputValue('#destinataire'), '');
+  assert.ok(!(await visible(page, '#reprise')), 'pas de « il ne reste que le paiement » pour une commande à moitié remplie');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Commande gardée : oubliée après 24 heures ; une heure après « Payer », la page repart vide (jamais deux paiements proposés)', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  await vieillir(page, 't', 23);
+  await ongletNeuf(page);
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr', '23 heures après : encore là');
+  await vieillir(page, 't', 25);
+  await ongletNeuf(page);
+  assert.strictEqual(await page.inputValue('#email'), '', '25 heures après : oubliée');
+  assert.strictEqual(await page.evaluate(() => localStorage.getItem('papote-commande')), null, 'et retirée du navigateur');
+  // « Payer » touché : gardée une heure, pas plus.
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.waitForFunction(() => document.getElementById('payer').textContent === 'Un instant…');
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('papote-commande')).p > 0), 'l\'heure du paiement est notée');
+  await vieillir(page, 'p', 0.5);
+  await ongletNeuf(page);
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr', 'une demi-heure après « Payer » : encore là');
+  await vieillir(page, 'p', 2);
+  await ongletNeuf(page);
+  assert.strictEqual(await page.inputValue('#email'), '', 'deux heures après « Payer » : page vide');
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  await ctx.close();
+});
+
+test('Rien de bancaire ni de secret dans ce que le navigateur garde de la commande', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  const cles = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('papote-commande'))).sort());
+  assert.deepStrictEqual(cles, ['accord', 'cp', 'email', 'nom', 'pays', 'proche', 'relais', 't', 'ville'].sort());
+  await ctx.close();
+});
+
+test('Résilier : page rechargée au milieu, l\'adresse et le numéro tapés reviennent ; résiliation enregistrée, plus rien n\'est gardé', async () => {
+  const { ctx, page, erreurs } = await ouvrir('resilier.html');
+  await page.route('**/resilierSansCompte**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+    body: JSON.stringify(JSON.parse(r.request().postData() || '{}').confirmer ? { etat: 'resilie', le: Date.now() + 20 * 864e5 } : { etat: 'a-confirmer', le: Date.now() + 20 * 864e5, famille: 'Mamie Emma' }) }));
+  await page.fill('#email', 'marie@exemple.fr');
+  await page.fill('#code', 'ABCD-EFGH');
+  await page.reload();
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
+  assert.strictEqual(await page.inputValue('#code'), 'ABCD-EFGH');
+  await page.click('#verifier');
+  await page.locator('#valider').waitFor({ state: 'visible' });
+  // Rechargée sur « Confirmer » : retour à la première étape, déjà remplie ; rien n'a été résilié.
+  await page.reload();
+  assert.ok(await visible(page, '#identifier'));
+  assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
+  await page.click('#verifier');
+  await page.locator('#valider').waitFor({ state: 'visible' });
+  await page.click('#valider');
+  await page.locator('#fait').waitFor({ state: 'visible' });
+  assert.strictEqual(await page.evaluate(() => sessionStorage.getItem('papote-resilier')), null, 'effacé une fois la résiliation enregistrée');
+  assert.strictEqual(await page.evaluate(() => localStorage.getItem('papote-resilier')), null, 'jamais gardé onglet fermé');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
 test('« Payer » sans réseau : la page le dit, rien ne part, la commande reste remplie', async () => {
   const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
@@ -356,7 +451,7 @@ test('Statistiques : une commande complète compte chaque étape du tunnel une s
   const comptes = [];
   const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
   await page.route('**/compter**', (r) => { comptes.push(new URL(r.request().url()).searchParams); return r.fulfill({ status: 204, headers: CORS }); });
-  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
   await page.reload();
   await remplir(page);
   await page.fill('#email', 'marie@exemple.f');
@@ -392,7 +487,7 @@ test('Statistiques : plus de tablette, la rupture vue est comptée sur l\'accuei
   const { ctx, page } = await ouvrir('commande.html', { stock: () => false });
   await page.route('**/compter**', (r) => { comptes.push(new URL(r.request().url()).searchParams.get('e')); return r.fulfill({ status: 204, headers: CORS }); });
   await page.waitForURL(/complet=1/);
-  await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
   await page.reload();
   await page.locator('#prevenir').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);

@@ -592,7 +592,7 @@ body .ps-bouton { bottom: 6.5rem; }
     // Page ressortie de la mémoire du navigateur après le paiement (Retour depuis « Merci ») : merci.html a effacé
     // la commande gardée, la page est rechargée vide au lieu de proposer de payer une deuxième fois.
     var gardee = true;
-    try { gardee = !!sessionStorage.getItem(CLE); } catch (_) {}
+    try { gardee = !!localStorage.getItem(CLE); } catch (_) {}
     if (e.persisted && !gardee && (relais || proche)) { location.reload(); return; }
     document.getElementById('vers-paiement').hidden = true;
     if (!payer.classList.contains('attend')) return;
@@ -614,6 +614,8 @@ body .ps-bouton { bottom: 6.5rem; }
       payer.classList.add('attend');
       document.getElementById('vers-paiement').hidden = false;
       try { sessionStorage.setItem('papote-paiement', String(Date.now())); } catch (_) {}
+      paiementOuvertLe = Date.now();
+      retenir();
       compter('paiement');
       return;
     }
@@ -918,21 +920,34 @@ body .ps-bouton { bottom: 6.5rem; }
     }, function (e) { fin(false, e); }, { maximumAge: 600000, timeout: 20000 });
   });
 
-  // Retour depuis la page de paiement (bouton Retour, page fermée) : ce qui était rempli est gardé
-  // dans le navigateur pendant une heure et remis en place, il ne reste que le paiement.
+  // Ce qui est rempli est gardé dans ce navigateur à chaque étape et remis en place au retour : page rechargée,
+  // onglet ou navigateur fermé, retour depuis la page de paiement, réseau perdu (Tanguy, 04/12 : « c'est important
+  // d'enregistrer »). Avant : gardé pour l'onglet seulement (sessionStorage), donc perdu onglet fermé.
+  // 24 heures au plus. Une fois « Payer » touché : une heure seulement, comme avant (passé ce délai, on ne sait plus
+  // si le paiement a été fait : la page repart vide plutôt que de proposer de payer une deuxième fois).
+  // merci.html l'efface dès que la commande est payée. Rien de bancaire n'y est jamais (le paiement est chez Stripe).
   var CLE = 'papote-commande';
+  var paiementOuvertLe = 0;
   function retenir() {
     try {
-      sessionStorage.setItem(CLE, JSON.stringify({
-        t: Date.now(), proche: proche, ville: villeProche, cp: cp.value, pays: pays.value,
+      localStorage.setItem(CLE, JSON.stringify({
+        t: Date.now(), p: paiementOuvertLe || undefined, proche: proche, ville: villeProche, cp: cp.value, pays: pays.value,
         relais: relais, nom: destinataire.value, email: champEmail.value, accord: accord.checked
       }));
     } catch (_) {}
   }
   function reprendre() {
     var d = null;
-    try { d = JSON.parse(sessionStorage.getItem(CLE) || 'null'); } catch (_) {}
-    if (!d || !d.t || Date.now() - d.t > 3600000) return;
+    try {
+      // Onglet ouvert avec une version d'avant : sa commande gardée suit.
+      var avant = sessionStorage.getItem(CLE);
+      if (avant) { sessionStorage.removeItem(CLE); if (!localStorage.getItem(CLE)) localStorage.setItem(CLE, avant); }
+      d = JSON.parse(localStorage.getItem(CLE) || 'null');
+    } catch (_) {}
+    if (!d || !d.t) return;
+    var perime = d.p ? Date.now() - d.p > 3600000 : Date.now() - d.t > 24 * 3600000;
+    if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} return; }
+    paiementOuvertLe = d.p || 0;
     if (d.ville && d.ville.insee) demanderRue(d.ville);
     if (d.proche && d.proche.adresse) { proche = d.proche; champAdresse.value = proche.adresse; montrerVerdict(); }
     if (d.cp) cp.value = d.cp;
