@@ -53,16 +53,20 @@ jobs:
         name: SHA à publier
         env:
           VERSION: ${{ inputs.version }}
+          QUOI: ${{ inputs.quoi }}
         run: |
           git fetch -q origin "$ADMIN" --tags --force
           if [ "$VERSION" = "la précédente (revenir en arrière)" ]; then
+            # Seulement la partie demandée : revenir en arrière sur les fonctions ne demande pas d'étiquette admin
+            # (relecture 04/12 : avant, il fallait les deux, et le premier retour en arrière d'une seule partie échouait).
             for nom in main admin; do
+              if [ "$nom" = main ] && [ "$QUOI" = "app et admin (hébergement et règles)" ]; then echo "main=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"; continue; fi
+              if [ "$nom" = admin ] && [ "$QUOI" = "fonctions et vitrine (main)" ]; then echo "admin=$(git rev-parse "origin/$ADMIN")" >> "$GITHUB_OUTPUT"; continue; fi
               if ! git rev-parse -q --verify "refs/tags/publie/avant-$nom" >/dev/null; then
                 echo "::error::Pas de version précédente connue pour $nom (étiquette publie/avant-$nom absente) : voir docs/surveillance/REVENIR-EN-ARRIERE.md, solution par la console."; exit 1
               fi
+              echo "$nom=$(git rev-parse "refs/tags/publie/avant-$nom^{commit}")" >> "$GITHUB_OUTPUT"
             done
-            echo "main=$(git rev-parse 'refs/tags/publie/avant-main^{commit}')" >> "$GITHUB_OUTPUT"
-            echo "admin=$(git rev-parse 'refs/tags/publie/avant-admin^{commit}')" >> "$GITHUB_OUTPUT"
             echo "## Retour en arrière : la version d'avant la dernière publication" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "main=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
@@ -211,7 +215,8 @@ jobs:
           noter() {
             nom=$1; sha=$2
             avant=$(git rev-parse -q --verify "refs/tags/publie/$nom^{commit}" || true)
-            if [ "$VERSION" = "la dernière" ] && [ -n "$avant" ] && [ "$avant" != "$sha" ]; then
+            # Tout sauf un retour en arrière (une version vide, lancement sans ce choix, compte comme « la dernière »).
+            if [ "$VERSION" != "la précédente (revenir en arrière)" ] && [ -n "$avant" ] && [ "$avant" != "$sha" ]; then
               git tag -f "publie/avant-$nom" "$avant"; git push -f origin "refs/tags/publie/avant-$nom"
             fi
             git tag -f "publie/$nom" "$sha"; git push -f origin "refs/tags/publie/$nom"

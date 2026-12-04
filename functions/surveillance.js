@@ -9,7 +9,8 @@
 //
 // 2. Le bilan de chaque heure (bilanSurveillance, dans tachesHoraires). Il fait le constat (constat) et envoie UN
 //    e-mail à Papote seulement pour ce qui est NOUVEAU depuis le bilan d'avant (champ « signales ») : pas un e-mail par
-//    heure tant que ça dure. Ce qui disparaît est oublié ; si ça revient, un nouvel e-mail part. Ce qui a déjà son
+//    heure tant que ça dure. Ce qui disparaît est oublié ; si ça revient, un nouvel e-mail part (sauf lecture ratée
+//    de son sujet, ou problème « du jour » qui va et vient : gardé, voir bilanSurveillance). Ce qui a déjà son
 //    propre e-mail (clé IA, sauvegarde, carte SIM…) n'en reçoit pas un deuxième. Ce qu'il regarde :
 //      - alertesTablettes ne tourne plus (dernier battement de plus de 20 min) ;
 //      - une tablette ne répond plus depuis 24 h (la famille a eu sa notification au bout d'1 h 10) ;
@@ -46,8 +47,13 @@ const RETARDS = { alertesTablettes: 20 * MINUTE, tachesHoraires: 2 * HEURE + 30 
 const NOMS_TACHES = { alertesTablettes: 'la surveillance des tablettes (toutes les 5 min)', tachesHoraires: 'les tâches de chaque heure' };
 const MUETTE_LONGTEMPS = 24 * HEURE;
 const COURRIELS_EN_PANNE = 3; // e-mails importants en attente d'un nouvel essai : Brevo ne répond sans doute plus
-const QUOTA_ALERTE = 240;
+// Plafond du jour de Brevo (quota-courriels.js, 300 par défaut) : alerte à 80 %, soit 240.
+const { PLAFOND_JOUR } = require('./quota-courriels');
+const QUOTA_ALERTE = Math.round(PLAFOND_JOUR * 0.8);
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
+// Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
+// est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
+const SUJET_DE_CLE = { tache: 'taches', muette: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde' };
 const ERREURS_APPLI = 'erreur-appli';
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : null);
@@ -143,7 +149,8 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   const lignes = [];
   const problemes = [];
   const secours = [];
-  const illisible = (sujet, titre) => lignes.push({ sujet, titre, etat: 'attention', texte: 'Impossible à vérifier pour l\'instant.' });
+  const illisibles = new Set();
+  const illisible = (sujet, titre) => { illisibles.add(sujet); lignes.push({ sujet, titre, etat: 'attention', texte: 'Impossible à vérifier pour l\'instant.' }); };
 
   // 1. Tâches automatiques.
   {
@@ -212,15 +219,16 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     const enEssai = courriels.v.filter((c) => c.statut !== 'a-faire').length;
     const aFaire = courriels.v.length - enEssai;
     const n = quota.ok ? quota.v : null;
+    if (!quota.ok) illisibles.add('courriels');
     courrielsEnPanne = enEssai >= COURRIELS_EN_PANNE;
     if (courrielsEnPanne) problemes.push({ cle: `courriels:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: 'Les e-mails ne partent plus',
       detail: `${enEssai} e-mails importants attendent un nouvel essai : Brevo ne répond sans doute plus. Regarder brevo.com (état du compte, quota) ; ils repartiront seuls à l'heure suivante.` });
-    if (n != null && n >= QUOTA_ALERTE) problemes.push({ cle: `quota:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `Quota d'e-mails presque atteint : ${n} sur 300 aujourd'hui`,
-      detail: 'Au-delà de 300, Brevo refuse les e-mails du jour (offre gratuite). Les plus importants passent en premier ; passer à une offre payante si cela se répète.' });
+    if (n != null && n >= QUOTA_ALERTE) problemes.push({ cle: `quota:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `Quota d'e-mails presque atteint : ${n} sur ${PLAFOND_JOUR} aujourd'hui`,
+      detail: `Au-delà de ${PLAFOND_JOUR}, Brevo refuse les e-mails du jour (offre gratuite). Les plus importants passent en premier ; passer à une offre payante si cela se répète.` });
     const morceaux = [
       courrielsEnPanne ? `${enEssai} e-mails ne partent plus` : enEssai ? `${enEssai} en attente d'un nouvel essai` : null,
       aFaire ? `${aFaire} perdu${aFaire > 1 ? 's' : ''} (voir À faire)` : null,
-      n != null ? `${n} sur 300 aujourd'hui` : null,
+      n != null ? `${n} sur ${PLAFOND_JOUR} aujourd'hui` : null,
     ].filter(Boolean);
     lignes.push({ sujet: 'courriels', titre: 'E-mails', etat: courrielsEnPanne || (n != null && n >= QUOTA_ALERTE) ? 'panne' : enEssai || aFaire ? 'attention' : 'ok',
       texte: `${morceaux.join(', ') || 'Tout part'}.` });
@@ -258,14 +266,17 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   // 8. Sauvegarde. Plus de 8 jours sans réussite : l'e-mail part déjà (sauvegarde-alerte.js). Un ÉCHEC noté par le PC
   // (outils/admin/sauvegarder.js : dernierEchec, erreur) : un e-mail ici dans l'heure, une fois par échec (04/12 : la
   // sauvegarde n'avait réussi qu'une fois en 8 jours sans que personne le sache).
-  if (sauvegarde.ok) {
+  if (!sauvegarde.ok) illisibles.add('sauvegarde');
+  else {
     const v = sauvegarde.v || {};
     const ligne = require('./sauvegarde-alerte').ligneAFaire(v, maintenant);
     const reussie = ms(v.derniereReussie);
     const echec = ms(v.dernierEchec);
     const echoue = echec && (!reussie || echec > reussie);
     if (echoue) {
-      problemes.push({ cle: `sauvegarde-echec:${echec}`, titre: 'La sauvegarde de la base a échoué',
+      // Clé = la dernière réussite : UN e-mail par série d'échecs (la tâche réessaie à chaque allumage et chaque midi ;
+      // avant, chaque nouvel essai raté refaisait un e-mail). Une réussite puis un nouvel échec : nouvel e-mail.
+      problemes.push({ cle: `sauvegarde-echec:${reussie || 0}`, titre: 'La sauvegarde de la base a échoué',
         detail: `Le ${heureParis(echec)} : ${v.erreur || 'raison inconnue'}. ${reussie ? `La dernière réussie date du ${heureParis(reussie)}.` : 'Aucune sauvegarde réussie pour l\'instant.'} Elle réessaiera seule au prochain allumage du PC ou à midi ; si l'échec revient, donnez à Claude le fichier journal.txt du dossier .papote\\sauvegarde-hebdo.` });
     }
     lignes.push({ sujet: 'sauvegarde', titre: 'Sauvegarde de la base', etat: ligne || echoue ? 'panne' : 'ok',
@@ -273,7 +284,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
         : reussie ? `À jour : dernière le ${heureParis(reussie)}.` : 'Pas encore de sauvegarde notée.' });
   }
 
-  return { lignes, problemes, secours, courrielsEnPanne, battements: doc.battements || {}, doc, familles: fam };
+  return { lignes, problemes, secours, courrielsEnPanne, illisibles, battements: doc.battements || {}, doc, familles: fam };
 }
 
 // Pour l'admin : seulement les lignes, avec l'heure du constat.
@@ -304,6 +315,14 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
   for (const p of c.problemes) {
     signales[p.cle] = avant[p.cle] || maintenant;
     if (!avant[p.cle] && !p.deja) nouveaux.push(p);
+  }
+  // Anti-rafale : ce qui n'est plus vu est oublié, SAUF si son sujet n'a pas pu être lu cette fois-ci, ou si c'est un
+  // problème « du jour » (e-mails bloqués, quota) qui va et vient autour du seuil : un seul e-mail par jour.
+  const aujourdhui = new Date(maintenant).toISOString().slice(0, 10);
+  for (const [cle, le] of Object.entries(avant)) {
+    if (signales[cle]) continue;
+    const sujet = SUJET_DE_CLE[cle.split(':')[0]];
+    if ((sujet && c.illisibles.has(sujet)) || cle.endsWith(`:${aujourdhui}`)) signales[cle] = le;
   }
   let envoye = !nouveaux.length;
   if (nouveaux.length) {
@@ -336,7 +355,9 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
       try {
         const uids = await responsables(s.fid, famille);
         const n = await secourir(s.fid, uids, messageTablette(s.type, famille.name || 'Mamie'));
-        courrielsFamille[s.cle] = maintenant;
+        // ecrire() n'échoue jamais : il rend le nombre d'e-mails partis. 0 (Brevo en panne, ou personne avec un
+        // e-mail) : pas noté, l'heure suivante réessaie tant que l'alerte dure (avant : noté comme parti, jamais refait).
+        if (n > 0) courrielsFamille[s.cle] = maintenant;
         secoursPartis += n || 0;
       } catch (e) {
         logger.error(`Surveillance : e-mail de secours famille ${s.fid} non envoyé`, e.message);

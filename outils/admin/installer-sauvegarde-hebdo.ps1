@@ -1,5 +1,5 @@
-﻿# Installe la sauvegarde automatique de Papote : chaque dimanche à 3 h (ou au prochain allumage du PC si
-# celui-ci était éteint), sauvegarder.bat --auto --vers <dossier>, avec un journal dans <dossier>\journal.txt.
+﻿# Installe la sauvegarde automatique de Papote : chaque dimanche à 3 h (rattrapée à l'allumage ou à midi si elle
+# a plus de 6 jours), sauvegarder.bat --auto --vers <dossier>, journal dans %USERPROFILE%\.papote\sauvegarde-hebdo\journal.txt.
 # Utilisation : .\installer-sauvegarde-hebdo.bat "G:\Mon Drive\PapoteSauvegardes"   (dossier par défaut : Documents\PapoteSauvegardes)
 #               .\installer-sauvegarde-hebdo.bat -Retirer                 (supprime la tâche)
 #               .\installer-sauvegarde-hebdo.bat "G:\Mon Drive\PapoteSauvegardes" -Copie "E:\Papote"
@@ -71,8 +71,12 @@ Register-ScheduledTask -TaskName $Nom -Action $action -Trigger $dimanche, $allum
 Write-Host "Tâche « $Nom » installée : dimanche 3 h, et rattrapée à l'allumage ou à midi si la dernière a plus de 6 jours, vers $Dossier." -ForegroundColor Green
 Write-Host "Journal : $journal. Vérifier une fois par mois, depuis outils\admin du dépôt : .\verifier-sauvegarde.bat `"$Dossier\papote-<date>`""
 Write-Host "Premier essai maintenant (sauvegarde complète, sans attendre les 6 jours)..." -ForegroundColor Cyan
-& cmd.exe /c "`"$bat`" --auto --attendre 1 --vers `"$Dossier`"$copieArg >> `"$journal`" 2>&1"
-if ($LASTEXITCODE -eq 0) {
+# Même forme que la commande de la tâche (/c ""bat" ... 2>&1"), passée telle quelle par Start-Process (relecture
+# 04/12) : avec « & cmd.exe /c "..." », le résultat dépendait de la façon dont PowerShell remet les guillemets, et cmd
+# retire le premier et le dernier guillemet de la ligne : le chemin « G:\Mon Drive\... » pouvait être coupé.
+$essai = "/c `"`"$bat`" --auto --attendre 1 --vers `"$Dossier`"$copieArg >> `"$journal`" 2>&1`""
+$p = Start-Process -FilePath 'cmd.exe' -ArgumentList $essai -WorkingDirectory $ici -Wait -PassThru -NoNewWindow
+if ($p.ExitCode -eq 0) {
     Write-Host "Sauvegarde réussie. Détail : $journal" -ForegroundColor Green
 } else {
     Write-Host "La sauvegarde a échoué : ouvrir $journal (dernières lignes) et le donner à Claude." -ForegroundColor Red

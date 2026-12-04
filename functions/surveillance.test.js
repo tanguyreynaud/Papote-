@@ -246,3 +246,64 @@ test('sauvegarde : un échec noté par le PC = un e-mail dans l\'heure, une fois
   await bilanA(opts, T0 + 5 * H);
   assert.strictEqual(envoyes.length, 2, 'nouvel échec : nouvel e-mail');
 });
+
+// Relecture Fable (04/12) : les trois trous d'anti-rafale et l'e-mail de secours jamais refait.
+test('anti-rafale : une lecture ratée d\'une heure ne refait pas partir les e-mails déjà envoyés', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  let impayes = async () => [{ fid: 'f1', nom: 'Dupont', statut: 'impaye' }];
+  const envoyes = [];
+  const opts = () => ({ db, prevenir: async (t) => envoyes.push(t), lectures: lectures(db, { impayes }), estActif, logger: { error() {}, warn() {} } });
+  await bilanA(opts(), T0);
+  impayes = async () => { throw new Error('base indisponible'); };
+  await bilanA(opts(), T0 + H);
+  impayes = async () => [{ fid: 'f1', nom: 'Dupont', statut: 'impaye' }];
+  await bilanA(opts(), T0 + 2 * H);
+  assert.deepStrictEqual(envoyes, ['Famille Dupont : paiement refusé'], 'toujours le même impayé : un seul e-mail');
+});
+
+test('anti-rafale : e-mails bloqués qui vont et viennent autour du seuil = un seul e-mail par jour', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const trois = [{ statut: 'a-reessayer' }, { statut: 'a-reessayer' }, { statut: 'a-reessayer' }];
+  const envoyes = [];
+  const opts = (courriels) => ({ db, prevenir: async (t) => envoyes.push(t), lectures: lectures(db, { courriels: async () => courriels }), estActif, logger: { error() {}, warn() {} } });
+  await bilanA(opts(trois), T0);
+  await bilanA(opts(trois.slice(1)), T0 + H);
+  await bilanA(opts(trois), T0 + 2 * H);
+  await bilanA(opts(trois.slice(1)), T0 + 3 * H);
+  await bilanA(opts(trois), T0 + 4 * H);
+  assert.deepStrictEqual(envoyes, ['Les e-mails ne partent plus']);
+});
+
+test('sauvegarde : plusieurs essais ratés de suite (allumage, midi) = un seul e-mail', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const reussie = ts(T0 - 7 * 864e5);
+  let sauvegarde = { derniereReussie: reussie, dernierEchec: ts(T0 - 20 * MIN), erreur: 'G: absent' };
+  const envoyes = [];
+  const opts = { db, estActif, logger: { error() {}, warn() {} }, prevenir: async (t) => envoyes.push(t), lectures: lectures(db, { sauvegarde: async () => sauvegarde }) };
+  await bilanA(opts, T0);
+  sauvegarde = { ...sauvegarde, dernierEchec: ts(T0 + 2 * H) };
+  await bilanA(opts, T0 + 3 * H);
+  sauvegarde = { ...sauvegarde, dernierEchec: ts(T0 + 26 * H) };
+  await bilanA(opts, T0 + 27 * H);
+  assert.deepStrictEqual(envoyes, ['La sauvegarde de la base a échoué']);
+});
+
+test('e-mail de secours : aucun parti (Brevo en panne) = réessayé l\'heure suivante', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const alertes = [{ id: 'a1', genre: 'silence', fid: 'f1', tablette: 't1', telephones: 0, le: T0 - 20 * MIN }];
+  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN }];
+  let partis = 0;
+  const essais = [];
+  const opts = {
+    db, estActif, logger: { error() {}, warn() {} },
+    lectures: lectures(db, { alertes: async () => alertes, tablettesEnAlerte: async () => enAlerte }),
+    prevenir: async () => {}, responsables: async (fid) => [`resp-${fid}`],
+    secourir: async (fid) => { essais.push(fid); return partis; },
+    messageTablette: (type, nom) => ({ titre: `${type} ${nom}`, texte: '…' }),
+  };
+  await bilanA(opts, T0);
+  partis = 1;
+  await bilanA(opts, T0 + H);
+  await bilanA(opts, T0 + 2 * H);
+  assert.deepStrictEqual(essais, ['f1', 'f1'], 'raté puis réussi, puis plus rien');
+});

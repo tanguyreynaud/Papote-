@@ -3254,7 +3254,9 @@ exports.tachesHoraires = require('./taches').planifier({
 // Page santé (surveillance.js) : « ok » (200) ou « en panne : … » (503), sans aucune donnée de famille. Une
 // vérification Google Cloud l'appelle toutes les 5 min et écrit au Gmail de Tanguy par Google, même si Brevo ou les
 // tâches planifiées sont en panne (docs/surveillance/A-FAIRE-UNE-FOIS.md).
-exports.sante = onRequest({ maxInstances: 1, memory: '128MiB' }, require('./surveillance').pageSante(db));
+// 256 Mio comme « accueil » : tout index.js se charge au démarrage, 128 Mio risquait de manquer (faux « en panne »).
+// 3 instances : la vérification Google appelle depuis plusieurs régions en même temps.
+exports.sante = onRequest({ maxInstances: 3, memory: '256MiB' }, require('./surveillance').pageSante(db));
 
 // Voix des messages et des rappels sur la tablette : son créé une fois, rejoué autant qu'il faut (voix.js).
 // Limites contre les abus (limites.js, A12) : comptées à la création seulement, sans lecture de plus ensuite.
