@@ -2178,17 +2178,42 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 
 /* Dans Chrome, la barre d'adresse prend ~70 px de haut : le même téléphone passait sous 800 px et l'accueil basculait
    d'un coup sur le dessin « petit téléphone » (icônes de 40 px à côté du mot, cases de 60 px), avec un grand vide en
-   dessous (Tanguy, 04/12 : « tout petits dans Chrome, comparé à l'appli »). Tant que les six cases tiennent sans
-   faire défiler (700 px), on garde le dessin de l'appli installée : icône de 44 px au-dessus du mot, et la hauteur
-   des cases suit la place qui reste. Entre 620 et 700 px, les cases en ligne grandissent elles aussi avec la place
-   libre. Plus petit, ou étroit (≤ 340 px) : rien ne change. 406 px = tout ce qui entoure les trois rangées. */
-@media (min-height: 700px) and (max-height: 799px) and (min-width: 341px) {
-  .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: clamp(98px, calc((100dvh - 406px) / 3), 110px); padding: 10px 14px; font-size: 19px; }
-  .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+   dessous (Tanguy, 04/12 : « tout petits dans Chrome, comparé à l'appli »). Quand RIEN n'est affiché au-dessus de
+   « Envoyer une photo » (ni alerte, ni carte ; l'encart « Installer Papote » est compté à part) et tant que les six
+   cases tiennent sans faire défiler, on garde le dessin de l'appli installée : icône de 44 px au-dessus du mot,
+   hauteur des cases selon la place qui reste, puis « Envoyer une photo » en grand dès qu'il tient aussi. Dès qu'une
+   alerte ou une carte s'affiche : dessin resserré, comme avant. Trop petit ou étroit (≤ 340 px) : rien ne change.
+   --haut = tout ce qui entoure les trois rangées (339 px ; + 67 px avec l'encart ; + 75 px avec le grand bouton).
+   Navigateur sans « :has » : règles ignorées, dessin resserré. */
+@media (min-height: 620px) and (max-height: 799px) and (min-width: 341px) {
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) { --haut: 339px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):has(> #btn-install:not([hidden])) { --haut: 406px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .tile { min-height: clamp(60px, calc((100dvh - var(--haut)) / 3), 84px); gap: 8px; padding: 8px 10px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
 }
-@media (min-height: 620px) and (max-height: 699px) and (min-width: 341px) {
-  .tile { min-height: clamp(60px, calc((100dvh - 406px) / 3), 84px); gap: 8px; padding: 8px 10px; }
-  .tile-icon { width: 44px; height: 44px; padding: 10px; border-radius: 14px; }
+@media (min-height: 633px) and (max-height: 799px) and (min-width: 341px) {
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: clamp(98px, calc((100dvh - var(--haut)) / 3), 110px); padding: 10px 14px; font-size: 19px; }
+}
+@media (min-height: 700px) and (max-height: 799px) and (min-width: 341px) {
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .tile { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: clamp(98px, calc((100dvh - var(--haut)) / 3), 110px); padding: 10px 14px; font-size: 19px; }
+}
+@media (min-height: 708px) and (max-height: 799px) and (min-width: 341px) {
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) { --haut: 414px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .photo-cta { padding: 20px 18px; gap: 16px; margin-bottom: 16px; border-radius: 20px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .photo-cta strong { font-size: 21px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .photo-cta br { display: inline; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .photo-cta .small { display: inline; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .photo-cta-icon { width: 58px; height: 58px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):not(:has(> #btn-install:not([hidden]))) .photo-cta-icon svg { width: 30px; height: 30px; }
+}
+@media (min-height: 775px) and (max-height: 799px) and (min-width: 341px) {
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))):has(> #btn-install:not([hidden])) { --haut: 481px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .photo-cta { padding: 20px 18px; gap: 16px; margin-bottom: 16px; border-radius: 20px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .photo-cta strong { font-size: 21px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .photo-cta br { display: inline; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .photo-cta .small { display: inline; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .photo-cta-icon { width: 58px; height: 58px; }
+  #view-home:not(:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox):not([hidden]), #badges > [data-badge]:not([hidden]))) .photo-cta-icon svg { width: 30px; height: 30px; }
 }
 
 /* ---------- Sonneries de la tablette (Réglages > Son, Tanguy 23/11) ---------- */
