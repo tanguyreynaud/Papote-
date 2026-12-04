@@ -43,6 +43,8 @@ import {
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
+// Action lancée sans que le bouton l'attende : si elle échoue sans message prévu, le filet de retour.js le dit quand même.
+const sansAttendre = (bouton, promesse) => { Promise.resolve(promesse).catch((err) => window.__papoteEchec?.(bouton, err)); };
 
 // Ouvre le sélecteur de photos ou de vidéos du téléphone, pendant le toucher (sinon l'iPhone ne l'ouvre pas), et note
 // dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
@@ -1241,7 +1243,8 @@ $('form-message').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('message-text').value.trim();
   if (!text) { $('message-text').focus(); return; }
-  envoyerMessage(text);
+  // Pas attendu par le bouton (on peut écrire le message suivant pendant que celui-ci part) : son échec est dit quand même.
+  sansAttendre($('btn-message'), envoyerMessage(text));
 });
 
 // Envoie un message écrit. Le champ est vidé tout de suite : le message s'affiche dans la conversation
@@ -1675,7 +1678,7 @@ $('btn-photos-zip').addEventListener('click', async () => {
 document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click', () => {
   if (Date.now() - (b.dernier || 0) < 2000) return;
   b.dernier = Date.now();
-  envoyerMessage(b.textContent);
+  sansAttendre(b, envoyerMessage(b.textContent));
 }));
 
 // ---------- Ajouter une photo ou une vidéo ----------
@@ -1964,7 +1967,7 @@ $('filmer-repli').addEventListener('click', () => {
   const direct = !appareilPhotoNoirPossible() || cameraVerifiee();
   if (direct) ouvrirAppareilDirect(CIBLE_FILM);
   history.back();
-  if (!direct) setTimeout(() => ouvrirAppareilVerifie(CIBLE_FILM), 300);
+  if (!direct) setTimeout(() => sansAttendre($('pick-camera'), ouvrirAppareilVerifie(CIBLE_FILM)), 300);
 });
 // Un appel qui arrive ou qui part : la caméra est libérée (ce qui était filmé est gardé).
 for (const id of ['incoming', 'call']) {
@@ -6360,7 +6363,7 @@ document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('cl
   const libelle = b.querySelector('span');
   libelle.textContent = 'Écoute…';
   setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
-  ecouterVolume(b.dataset.essai);
+  return ecouterVolume(b.dataset.essai);
 }));
 SETTINGS['volume-card'] = {
   fill() {
@@ -6446,7 +6449,7 @@ for (const quoi of ['appel', 'arrivee']) {
       b.querySelector('span').textContent = 'Écoute…';
       setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); b.querySelector('span').textContent = 'Écouter'; }, ESSAI_MS);
       radio.checked = true;
-      ecouterSon(quoi, x.id);
+      return ecouterSon(quoi, x.id);
     });
     ligne.append(label, b);
     return ligne;
@@ -7480,7 +7483,7 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
   try { sessionStorage.removeItem(MOI_BROUILLON_KEY); } catch (e) { /* rien */ }
-  enterApp();
+  return enterApp();
 });
 
 // Listes du jour, du mois et de l'année (l'âge s'affiche sur la tablette).
@@ -7967,9 +7970,9 @@ document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.add
 }));
 
 // « Retour » et « Plus tard » : le lien d'invitation est oublié (sinon il serait reproposé aussitôt).
-$('btn-join-back').addEventListener('click', () => { forgetInviteCode(); enterApp(); });
-$('join-later').addEventListener('click', () => { forgetInviteCode(); enterApp(); });
-$('btn-skip-invites').addEventListener('click', () => { skipInvites = true; enterApp(); });
+$('btn-join-back').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
+$('join-later').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
+$('btn-skip-invites').addEventListener('click', () => { skipInvites = true; return enterApp(); });
 
 // Plusieurs familles : le nom en haut de l'accueil ouvre la liste, dans la page.
 $('family-switch').addEventListener('click', async () => {
