@@ -1073,6 +1073,12 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
   /* Contenu qui change dans un bloc déjà là (tableau filtré, fiche redessinée) : il ne repart pas du vide. */
   .admin-body .adoucit { animation: admin-adoucit .25s ease-out; }
 }
+/* Téléphone en très gros texte (300 px ou moins) : dans les fiches, l'intitulé prenait toute la place et la valeur
+   s'écrivait une lettre par ligne (« Oui, il ou elle a donné son accord », dates). L'intitulé passe à la ligne. */
+@media (max-width: 300px) {
+  .admin-body dl.fiche.kv { grid-template-columns: fit-content(46%) minmax(0, 1fr); }
+  .admin-body dl.fiche.kv dt { overflow-wrap: anywhere; }
+}
 
 /* ---------- Accueil : carte « État de Papote » (04/12) ---------- */
 .admin-body .etat-lignes { list-style: none; margin: 0 0 6px; padding: 0; }
