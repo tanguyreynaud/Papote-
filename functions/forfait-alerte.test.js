@@ -83,7 +83,7 @@ test('forfait « internet coupé » passé 95 % puis silencieux : Papote sait qu
 test('e-mails à Papote : seuil, conso, ce qui arrive au bout du forfait', () => {
   const e80 = f.emailAdmin(f.etatForfait(tablette(812), REDUIT, JOUR), { nom: 'Mamie Jeanne', famille: 'f1', seuil: 80 });
   assert.strictEqual(e80.subject, 'Forfait SIM à 80 % : tablette de Mamie Jeanne');
-  assert.match(e80.text, /au bout du forfait, les appels vidéo seront seulement plus lents jusqu'au 5 décembre\.\n\n.*812 Mo utilisés sur 1 Go depuis le 5 novembre\./);
+  assert.match(e80.text, /dès 80 %, les appels se font sans image \(le son seul\) ; au bout du forfait, internet sera seulement ralenti jusqu'au 5 décembre\.\n\n.*812 Mo utilisés sur 1 Go depuis le 5 novembre\./);
   assert.doesNotMatch(e80.text, /famille est prévenue/);
   const e95 = f.emailAdmin(f.etatForfait(tablette(960), BLOQUE, JOUR), { nom: 'Mamie Jeanne', famille: 'f1', seuil: 95 });
   assert.match(e95.text, /Au bout du forfait, la tablette n'aura plus internet jusqu'au 5 décembre \(sauf en Wi-Fi\)[^]*La famille est prévenue par e-mail/);
