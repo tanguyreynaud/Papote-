@@ -43,6 +43,7 @@ const MORCEAUX = [
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js',
     'partage.test.js', 'plusieurs-proches.test.js', 'retour.test.js',
     'interruptions.test.js', // 04/12, ~1 min 45
+    'progression.test.js', // 04/12, ~1 min 30
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',

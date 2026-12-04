@@ -32,7 +32,7 @@ import { demanderMedia, autorisationManquante, messageMedia, messageNotification
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
-import { startAgenda, stopAgenda, limiteDuJour } from './agenda.js';
+import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
@@ -1236,25 +1236,52 @@ function updateCount() {
   $('message-text').style.height = `${$('message-text').scrollHeight}px`;
   garderBrouillonMessage();
 }
+// ---------- Ce qui est commencé est gardé sur le téléphone ----------
+// Un message, « Vos informations », une photo choisie, un rappel en cours d'écriture : gardés sur ce téléphone dès la
+// première lettre, pour ce compte seulement, et remis en place à la prochaine ouverture, que la page ait été
+// rechargée par le téléphone, que l'appli ait été fermée ou que le réseau ait disparu (Tanguy, 04/12 : « c'est
+// important d'enregistrer »). Avant : gardés pour l'onglet seulement (sessionStorage), donc perdus appli fermée.
+// 24 h au plus ; effacés dès que c'est envoyé, enregistré ou refermé par la personne, et à la déconnexion.
+// Rien de secret n'y va : ni mot de passe du Wi-Fi, ni code de connexion.
+const BROUILLON_MS = 24 * 3600 * 1000;
+// Revenu dans l'heure : l'écran où l'on écrivait se rouvre tout seul. Plus tard, le texte attend dans son champ.
+const REPRISE_ECRAN_MS = 60 * 60 * 1000;
+function brouillonEcrire(cle, v) {
+  try {
+    if (v) localStorage.setItem(cle, JSON.stringify({ ...v, le: Date.now() }));
+    else localStorage.removeItem(cle);
+  } catch (e) { /* mémoire du téléphone indisponible : rien n'est gardé, rien ne casse */ }
+}
+/** Le brouillon de ce compte (uid), s'il a moins de 24 h ; sinon il est oublié. */
+function brouillonLire(cle, uid) {
+  try {
+    const b = JSON.parse(localStorage.getItem(cle) || 'null');
+    if (!b) return null;
+    if (!uid || b.uid !== uid || !(Date.now() - b.le < BROUILLON_MS)) { localStorage.removeItem(cle); return null; }
+    return b;
+  } catch (e) { return null; }
+}
+const brouillonRecent = (b) => !!b && Date.now() - b.le < REPRISE_ECRAN_MS;
+
 // Brouillon du message : un téléphone recharge parfois la page quand Papote revient de derrière (appel reçu, autre
-// appli, écran verrouillé longtemps). Le message commencé revient, au lieu d'être à retaper (passe « interruptions »
-// du 04/12). Gardé pour cet onglet, ce compte et cette famille ; effacé dès que le champ est vide (message envoyé).
+// appli, écran verrouillé longtemps), ou ferme l'appli. Le message commencé revient, au lieu d'être à retaper (passe
+// « interruptions » du 04/12). Gardé pour ce compte et cette famille ; effacé dès que le champ est vide (message envoyé).
 const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
 function garderBrouillonMessage() {
   if (!session) return;
-  try {
-    const texte = $('message-text').value;
-    if (texte.trim()) sessionStorage.setItem(MESSAGE_BROUILLON_KEY, JSON.stringify({ uid: session.uid, fid: session.fid, texte }));
-    else sessionStorage.removeItem(MESSAGE_BROUILLON_KEY);
-  } catch (e) { /* rien */ }
+  const texte = $('message-text').value;
+  brouillonEcrire(MESSAGE_BROUILLON_KEY, texte.trim() ? { uid: session.uid, fid: session.fid, texte } : null);
 }
+/** Remet le message commencé dans son champ. Rend true s'il vient d'être écrit (moins d'une heure). */
 function reprendreBrouillonMessage() {
-  try {
-    const b = JSON.parse(sessionStorage.getItem(MESSAGE_BROUILLON_KEY) || 'null');
-    if (!b || b.uid !== session.uid || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return;
-    $('message-text').value = b.texte.slice(0, 160);
-    updateCount();
-  } catch (e) { /* rien */ }
+  try { sessionStorage.removeItem(MESSAGE_BROUILLON_KEY); } catch (e) { /* version d'avant */ }
+  const b = brouillonLire(MESSAGE_BROUILLON_KEY, session.uid);
+  if (!b || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return false;
+  $('message-text').value = b.texte.slice(0, 160);
+  updateCount();
+  // Remis en place, pas retapé : il garde l'heure où il a été écrit (sinon il ne vieillirait jamais).
+  try { localStorage.setItem(MESSAGE_BROUILLON_KEY, JSON.stringify(b)); } catch (e) { /* rien */ }
+  return brouillonRecent(b);
 }
 $('message-text').addEventListener('input', updateCount);
 
@@ -1869,7 +1896,8 @@ async function expliquerCameraNoire() {
 }
 $('camera-noire').addEventListener('click', expliquerCameraNoire);
 
-function openAdd(kind, titre) {
+// repris : la feuille commencée avant que l'appli ne soit fermée ou rechargée (voir lireBrouillonEnvoi).
+function openAdd(kind, titre, repris = null) {
   if (paused()) { refusPhoto = performance.now(); notePhoto('en pause'); return; }
   if (!$('sheet-post').hidden) { notePhoto('déjà ouverte'); return; } // double toucher : une seule entrée d'historique
   feuillePhoto = true;
@@ -1882,13 +1910,24 @@ function openAdd(kind, titre) {
   $('pick-camera-label').textContent = kind === 'photo' ? 'Appareil photo' : 'Filmer';
   $('pick-gallery-label').textContent = 'Galerie';
   $('post-text').value = '';
+  brouillonPid = repris?.meta.pid || nouvelIdEnvoi();
+  if (repris) {
+    notePhoto('reprise');
+    pendingPhotos = Array.isArray(repris.medias?.photos) ? repris.medias.photos.filter((ph) => ph && typeof ph.full === 'string').slice(0, MAX_PHOTOS) : [];
+    pendingVideo = kind === 'video' && repris.medias?.video?.blob instanceof Blob ? repris.medias.video : null;
+    $('post-text').value = String(repris.meta.text || '').slice(0, LEGENDE_MAX);
+    if (pendingVideo) { oublierApercuVideo(); $('video-preview').src = URL.createObjectURL(pendingVideo.blob); }
+  }
   compterLegende();
   setStatus('');
   $('camera-noire').hidden = true;
   cameraSue = null;
   if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
-  syncAddSheet();
   $('sheet-post').hidden = false;
+  brouillonReprise = !!repris;
+  brouillonRepriseLe = repris ? repris.meta.le : 0;
+  syncAddSheet();
+  brouillonReprise = false;
   empiler({ page, sheet: true });
 }
 
@@ -1898,6 +1937,7 @@ function compterLegende() {
   $('post-text-compte').textContent = `${$('post-text').value.length} / ${LEGENDE_MAX}`;
 }
 $('post-text').addEventListener('input', compterLegende);
+$('post-text').addEventListener('input', () => garderBrouillonEnvoi(false));
 
 // Avant le choix : les deux boutons ; après : l'aperçu, la légende et « Envoyer ».
 function syncAddSheet() {
@@ -1909,6 +1949,7 @@ function syncAddSheet() {
   $('previews').hidden = addMode !== 'photo';
   $('video-review').hidden = addMode !== 'video' || !chosen;
   renderPreviews();
+  garderBrouillonEnvoi(true);
 }
 
 function closeSheets() {
@@ -1920,9 +1961,12 @@ function closeSheets() {
     // Fermée pendant « Envoi… » : l'envoi continue derrière ; la feuille, elle, se rouvrira neuve.
     feuilleNo++;
     if ($('form-post').classList.contains('busy')) setBusy('');
+    // Refermée par la personne, ou envoi parti : il n'y a plus rien à reprendre.
+    oublierBrouillonEnvoi();
   }
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
+  if (!$('sheet-reminder').hidden) oublierAgendaCommence();
   $('sheet-reminder').hidden = true;
   $('sheet-wifi').hidden = true;
   stopScan?.();
@@ -2197,8 +2241,8 @@ $('form-post').addEventListener('submit', async (e) => {
   if (kind === 'video' ? !pendingVideo : !pendingPhotos.length) return;
   // Une photo à la fois : en cas de coupure, seules les photos restantes sont mises en attente.
   const items = kind === 'video'
-    ? [{ kind, text, video: pendingVideo, author }]
-    : [{ kind, text, photos: pendingPhotos.slice(0, MAX_PHOTOS), author }];
+    ? [{ kind, text, video: pendingVideo, author, pid: brouillonPid }]
+    : [{ kind, text, photos: pendingPhotos.slice(0, MAX_PHOTOS), author, pid: brouillonPid }];
   let sent = 0;
   // Feuille fermée pendant « Envoi… » (croix, retour du téléphone) : l'envoi continue derrière. Il ne doit alors plus
   // toucher à l'écran : ni revenir une page de trop en arrière à la fin (04/12 : on se retrouvait sur l'accueil, ou
@@ -2212,6 +2256,8 @@ $('form-post').addEventListener('submit', async (e) => {
       if (!navigator.onLine) throw new Error('hors ligne');
       setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
       const envoi = envoyerGarde(item);
+      // L'envoi est noté sur le téléphone (papote-envois) : c'est lui qui repartira, plus le brouillon de la feuille.
+      enVol.get(item.pid)?.then(oublierBrouillonEnvoi);
       if (await serveurMuet(envoi)) {
         fermer();
         toast(TOAST_SERVEUR_MUET);
@@ -2245,6 +2291,98 @@ $('form-post').addEventListener('submit', async (e) => {
     if (ici()) setBusy('');
   }
 });
+
+// ---------- Feuille d'envoi commencée : gardée sur le téléphone ----------
+// Photos choisies, vidéo préparée, légende : gardées (papote-brouillons, mémoire du téléphone) tant que la feuille
+// est ouverte. L'appli fermée, rechargée par le téléphone ou tuée derrière une autre : à la prochaine ouverture la
+// feuille revient comme elle était, il reste à toucher « Envoyer » (Tanguy, 04/12). Refermée par la personne ou
+// envoi parti : oubliée. Deux lignes : la légende (réécrite à chaque lettre) et les images (seulement quand elles
+// changent, elles sont lourdes). pid : l'identifiant du futur envoi ; s'il est déjà dans papote-envois, c'est que
+// « Envoyer » a été touché juste avant la fermeture : l'envoi part tout seul et la feuille ne revient pas (pas de doublon).
+let brouillonPid = null;
+let brouillonReprise = false; // openAdd est en train de remettre la feuille en place
+let brouillonRepriseLe = 0;
+let fileBrouillons = Promise.resolve();
+let baseBrouillons = null;
+function brouillons(mode, fn) {
+  const op = fileBrouillons.then(async () => {
+    if (!baseBrouillons) {
+      baseBrouillons = new Promise((resolve, reject) => {
+        const req = indexedDB.open('papote-brouillons', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('brouillons', { keyPath: 'cle' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      baseBrouillons.catch(() => { baseBrouillons = null; });
+    }
+    const dbi = await baseBrouillons;
+    return new Promise((resolve, reject) => {
+      const tx = dbi.transaction('brouillons', mode);
+      const req = fn(tx.objectStore('brouillons'));
+      tx.oncomplete = () => resolve(req?.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  });
+  fileBrouillons = op.catch(() => {});
+  return op;
+}
+let brouillonEnvoiTimer = 0;
+// medias : les photos ou la vidéo ont changé (sinon seule la légende est réécrite, un tiers de seconde après la frappe).
+function garderBrouillonEnvoi(medias) {
+  if (!session || $('sheet-post').hidden || $('form-post').classList.contains('busy') || !brouillonPid) return;
+  const ecrire = (avecMedias) => {
+    if (!session || $('sheet-post').hidden || $('form-post').classList.contains('busy')) return;
+    // Feuille reprise et pas encore retouchée : elle garde l'heure où elle a été laissée.
+    const meta = { cle: 'envoi', uid: session.uid, fid: session.fid, kind: addMode, pid: brouillonPid, le: brouillonRepriseLe || Date.now(),
+      text: $('post-text').value, titre: $('post-title').textContent };
+    const lourd = avecMedias ? { cle: 'envoi-medias', pid: brouillonPid, photos: pendingPhotos.slice(0, MAX_PHOTOS), video: pendingVideo } : null;
+    brouillons('readwrite', (store) => { store.put(meta); if (lourd) store.put(lourd); }).catch(() => {});
+  };
+  clearTimeout(brouillonEnvoiTimer);
+  if (!brouillonReprise) brouillonRepriseLe = 0;
+  if (medias) ecrire(true);
+  else brouillonEnvoiTimer = setTimeout(() => ecrire(false), 300);
+}
+function oublierBrouillonEnvoi() {
+  clearTimeout(brouillonEnvoiTimer);
+  brouillonPid = null;
+  return brouillons('readwrite', (store) => store.clear()).catch(() => {});
+}
+/** La feuille d'envoi commencée par ce compte dans cette famille (moins de 24 h, pas encore envoyée), ou null. */
+async function lireBrouillonEnvoi() {
+  const ouverte = session;
+  let meta = null;
+  let medias = null;
+  try {
+    // 2 s au plus : une mémoire du téléphone qui ne répond pas ne retarde pas l'accueil.
+    [meta, medias] = await Promise.race([
+      Promise.all([brouillons('readonly', (store) => store.get('envoi')), brouillons('readonly', (store) => store.get('envoi-medias'))]),
+      new Promise((r) => setTimeout(() => r([null, null]), 2000)),
+    ]);
+  } catch (e) { return null; }
+  if (!meta || session !== ouverte || !session) return null;
+  if (meta.uid !== session.uid || meta.fid !== session.fid || !(Date.now() - meta.le < BROUILLON_MS) || !['photo', 'video'].includes(meta.kind)) {
+    oublierBrouillonEnvoi();
+    return null;
+  }
+  const partis = await outbox('readonly', (store) => store.getAll()).catch(() => []);
+  if (session !== ouverte) return null;
+  if ((partis || []).some((i) => i.pid === meta.pid)) { oublierBrouillonEnvoi(); return null; }
+  return { meta, medias: medias && medias.pid === meta.pid ? medias : null };
+}
+/** À l'ouverture de l'appli : la feuille d'envoi commencée se rouvre. Rend true si elle est rouverte. */
+async function rouvrirEnvoiCommence() {
+  const b = await lireBrouillonEnvoi();
+  if (!b) return false;
+  const aDesMedias = !!(b.medias && ((b.medias.photos || []).length || b.medias.video));
+  // Feuille restée vide (rien de choisi) : elle ne revient que dans l'heure.
+  if (!aDesMedias && !brouillonRecent(b.meta)) { oublierBrouillonEnvoi(); return false; }
+  if (!$('sheet-post').hidden || paused() || sansAbonnement() || $('view-home').hidden) return false;
+  if (document.querySelector('.dialog-back:not(.closing), .guide-back') || !$('call').hidden || !$('incoming').hidden) return false;
+  openAdd(b.meta.kind, /^Message vidéo pour /.test(b.meta.titre || '') ? b.meta.titre : undefined, b);
+  return !$('sheet-post').hidden;
+}
 
 // ---------- Envois en attente de réseau ----------
 // Sans réseau (ou si l'envoi échoue), l'envoi est gardé sur le téléphone et part tout seul
@@ -7458,6 +7596,11 @@ function oublierCompte() {
     'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`]) {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
   }
+  // Ce qui était commencé (message, « Vos informations », photo choisie, rappel) ne reste pas pour le compte suivant.
+  for (const cle of [MESSAGE_BROUILLON_KEY, MOI_BROUILLON_KEY]) brouillonEcrire(cle, null);
+  oublierAgendaCommence();
+  oublierBrouillonEnvoi();
+  $('message-text').value = '';
   saveFamilyId(null);
   document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, ''));
   viderEcransFamille();
@@ -7535,21 +7678,21 @@ function showMoi() {
 }
 // Brouillon de « Vos informations » : un iPhone recharge souvent la page au retour de l'appareil photo ou de la boîte
 // mail (mémoire reprise par Safari). Ce qui était déjà tapé revient (nuit du 02/12 : le prénom et le numéro étaient
-// à retaper). Gardé pour cet onglet seulement, effacé à « Continuer ».
+// à retaper), même appli fermée entre-temps (04/12). Effacé à « Continuer » et à la déconnexion.
 const MOI_BROUILLON_KEY = 'papote-moi-brouillon';
 function garderBrouillonMoi() {
-  try {
-    sessionStorage.setItem(MOI_BROUILLON_KEY, JSON.stringify({
-      uid: authUser?.uid || '', // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
-      prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
-      jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
-    }));
-  } catch (e) { /* rien */ }
+  if (!authUser?.uid) return;
+  brouillonEcrire(MOI_BROUILLON_KEY, {
+    uid: authUser.uid, // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
+    prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
+    jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
+  });
 }
 function reprendreBrouillonMoi() {
   try {
-    const b = JSON.parse(sessionStorage.getItem(MOI_BROUILLON_KEY) || 'null');
-    if (!b || !b.uid || b.uid !== authUser?.uid) return;
+    sessionStorage.removeItem(MOI_BROUILLON_KEY); // version d'avant
+    const b = brouillonLire(MOI_BROUILLON_KEY, authUser?.uid);
+    if (!b) return;
     if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
     if (b.sansTel) $('moi-sans-tel').checked = true;
     else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
@@ -7584,7 +7727,7 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberGenre(genreDe($('form-moi')));
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
-  try { sessionStorage.removeItem(MOI_BROUILLON_KEY); } catch (e) { /* rien */ }
+  brouillonEcrire(MOI_BROUILLON_KEY, null);
   enterApp();
 });
 
@@ -8098,6 +8241,9 @@ function showLogin(legacy) {
   $('btn-email').textContent = codePossible() ? 'Recevoir le code' : 'Recevoir le lien';
   if (attendu) $('login-email').value = attendu;
   else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;
+  // Lien demandé puis page rechargée ou appli fermée avant de l'avoir touché (04/12) : l'adresse est déjà là, il n'y
+  // a qu'à toucher « Recevoir le lien » si l'e-mail n'est pas arrivé.
+  else if (!$('login-email').value && pendingEmail()) $('login-email').value = pendingEmail();
   phraseInvitation();
   showLoginError('');
   show('view-login');
@@ -8312,7 +8458,7 @@ async function enterApp() {
   await Promise.race([Promise.all([membresServeur, nudge, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
   goHome();
-  reprendreBrouillonMessage();
+  const messageRecent = reprendreBrouillonMessage();
   renderOutbox();
   flushOutbox();
   annoncerDemande();
@@ -8324,6 +8470,8 @@ async function enterApp() {
   const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
+  // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
+  if (!parLien) reprendreEcran(messageRecent);
   if (sharedPending) { sharedPending = false; openShared(); }
   if (sepaOkPending) {
     sepaOkPending = false;
@@ -8338,6 +8486,19 @@ async function enterApp() {
   else if (reglagesPending) { reglagesPending = false; ouvrirReglages('profil'); } // « Arrière-plan » est dans Mon profil
   else if (abonnementPending) { abonnementPending = false; ouvrirAbonnement(); }
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
+}
+
+// Revenu sur l'appli après une fermeture ou un rechargement : l'écran où l'on écrivait se rouvre. Un seul à la fois,
+// dans cet ordre : la photo ou la vidéo prête à partir, le rappel en cours, le message commencé (dans l'heure).
+async function reprendreEcran(messageRecent) {
+  const ouverte = session;
+  const libre = () => session === ouverte && !$('view-home').hidden && $('sheet-post').hidden && $('sheet-reminder').hidden
+    && !document.querySelector('.dialog-back:not(.closing), .guide-back') && $('call').hidden && $('incoming').hidden;
+  if (!session || sansAbonnement() || paused() || window.PapoteNatif) return;
+  if (await rouvrirEnvoiCommence()) return;
+  if (!libre()) return;
+  if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage('agenda'); rouvrirAgendaCommence(); return; }
+  if (messageRecent && $('message-text').value) openPage('messages');
 }
 
 function annoncerDemande() {
