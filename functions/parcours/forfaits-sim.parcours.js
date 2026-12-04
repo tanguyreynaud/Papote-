@@ -138,7 +138,7 @@ test('fin de forfait « débit réduit » : Papote à 80 et 95 %, la famille une
   assert.deepStrictEqual(mailsA(ADMIN), ['Forfait SIM à 80 % : tablette de Mamie', 'Forfait SIM à 95 % : tablette de Mamie']);
   assert.deepStrictEqual(mailsA(paul.email), ['Tablette de Mamie : forfait internet presque épuisé']);
   const texte = s.boite.find((m) => m.a === paul.email).texte;
-  assert.ok(texte.includes(`Jusqu'au ${date}, les appels vidéo seront plus lents.`) && texte.includes('branchez la tablette au Wi-Fi'), texte);
+  assert.ok(texte.includes(`Jusqu'au ${date}, les appels se feront sans image et les vidéos attendront le Wi-Fi.`) && texte.includes('branchez la tablette au Wi-Fi'), texte);
   await conso(990);
   await s.tache('alerteForfait');
   assert.strictEqual(s.boite.length, 3, 'rien de plus pendant ce forfait');

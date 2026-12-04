@@ -275,7 +275,7 @@ const REFUS = /\s*Je ne peux vous aider que pour Papote\s*[.:,]?\s*(Avez-vous|av
 const ACTIONS = {
   appli: {
     depanner: 'Réglages, « La tablette », « Dépanner »',
-    abonnement: 'Profil, partie Abonnement (paiement, factures, résiliation, renvoi de la tablette)',
+    abonnement: 'Réglages, « Mon profil », carte « Abonnement » (paiement, factures, résiliation, renvoi de la tablette)',
     wifi: 'Réglages, « La tablette », « Wi-Fi »',
     inviter: 'page « Inviter »',
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
@@ -285,7 +285,7 @@ const ACTIONS = {
     notifications: 'page Notifications',
     photos: 'page Photos',
     messages: 'page Messages',
-    agenda: 'page Agenda',
+    agenda: 'page Rappels',
     profil: 'Réglages, « Mon profil »',
   },
   site: {
