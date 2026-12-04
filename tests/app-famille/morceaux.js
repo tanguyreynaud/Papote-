@@ -28,6 +28,7 @@ const MORCEAUX = [
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
     'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
     'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js',
+    'reseau-faible.test.js', // 04/12, ~1 min 30
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
@@ -41,6 +42,7 @@ const MORCEAUX = [
     'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'lien-connexion.test.js', 'panne.test.js',
     'partage.test.js', 'plusieurs-proches.test.js', 'retour.test.js',
+    'interruptions.test.js', // 04/12, ~1 min 45
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',

@@ -18,7 +18,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 habillerLesListes();
@@ -1241,6 +1241,27 @@ function updateCount() {
   // La zone de texte grandit avec le message.
   $('message-text').style.height = 'auto';
   $('message-text').style.height = `${$('message-text').scrollHeight}px`;
+  garderBrouillonMessage();
+}
+// Brouillon du message : un téléphone recharge parfois la page quand Papote revient de derrière (appel reçu, autre
+// appli, écran verrouillé longtemps). Le message commencé revient, au lieu d'être à retaper (passe « interruptions »
+// du 04/12). Gardé pour cet onglet, ce compte et cette famille ; effacé dès que le champ est vide (message envoyé).
+const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
+function garderBrouillonMessage() {
+  if (!session) return;
+  try {
+    const texte = $('message-text').value;
+    if (texte.trim()) sessionStorage.setItem(MESSAGE_BROUILLON_KEY, JSON.stringify({ uid: session.uid, fid: session.fid, texte }));
+    else sessionStorage.removeItem(MESSAGE_BROUILLON_KEY);
+  } catch (e) { /* rien */ }
+}
+function reprendreBrouillonMessage() {
+  try {
+    const b = JSON.parse(sessionStorage.getItem(MESSAGE_BROUILLON_KEY) || 'null');
+    if (!b || b.uid !== session.uid || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return;
+    $('message-text').value = b.texte.slice(0, 160);
+    updateCount();
+  } catch (e) { /* rien */ }
 }
 $('message-text').addEventListener('input', updateCount);
 
@@ -1355,7 +1376,7 @@ async function envoyerMessage(text) {
   montrerBullesEnRoute();
   try {
     if (!navigator.onLine) throw new Error('hors ligne');
-    const envoi = sendItem(item);
+    const envoi = envoyerGarde(item);
     if (await serveurMuet(envoi)) {
       // Le serveur ne répond pas : le message est déjà dans la conversation (mémoire de l'appli) et partira tout
       // seul. On retire la bulle « Envoi… » (sinon il serait affiché deux fois), on le dit, et rien n'est remis en
@@ -1363,7 +1384,7 @@ async function envoyerMessage(text) {
       retirerBulleEnRoute(bulle);
       toast(TOAST_SERVEUR_MUET);
       envoi.catch(async (err) => {
-        if (await refusParLimite(err)) return;
+        if (await refusParLimite(err)) { oublierEnvoi(item); return; }
         console.warn('Message mis en attente', err);
         queue(item);
       });
@@ -1375,6 +1396,7 @@ async function envoyerMessage(text) {
     // Journée pleine : le message n'est pas mis en attente (il serait refusé à chaque essai) ; son texte revient
     // dans le champ, rien n'est perdu.
     if (await refusParLimite(err)) {
+      await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
       if (!$('message-text').value) { $('message-text').value = text; updateCount(); }
       return;
@@ -1394,8 +1416,17 @@ async function envoyerMessage(text) {
 // « Envoi… » tourner sans fin. Rien n'est remis en attente (outbox) : ce serait envoyé deux fois (inspection 5, 3/11).
 const SERVEUR_MUET_MS = 15_000;
 const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant";
+// Un transfert qui avance (photo ou vidéo sur une 4G faible) n'est pas un serveur muet : les 15 s se comptent
+// depuis le dernier progrès du transfert (passe réseau du 04/12 : une photo ou une vidéo qui mettait plus de 15 s à
+// monter voyait sa fenêtre se refermer en plein envoi, à 47 %, avec « partira tout seul dans un instant »).
+let dernierProgres = 0;
 function serveurMuet(promesse) {
-  return Promise.race([promesse.then(() => false), new Promise((r) => setTimeout(() => r(true), SERVEUR_MUET_MS))]);
+  const debut = Date.now();
+  let veille;
+  const muet = new Promise((r) => {
+    veille = setInterval(() => { if (Date.now() - Math.max(debut, dernierProgres) >= SERVEUR_MUET_MS) r(true); }, 500);
+  });
+  return Promise.race([promesse.then(() => false), muet]).finally(() => clearInterval(veille));
 }
 
 // ---------- Première ouverture : régler la tablette pas à pas (responsable) ----------
@@ -1689,6 +1720,10 @@ document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click
 // ---------- Ajouter une photo ou une vidéo ----------
 
 let addMode = null; // 'photo' | 'video'
+// Chaque ouverture de la feuille d'envoi a son numéro : un envoi qui finit après la fermeture de sa feuille ne touche
+// plus à l'écran (voir le formulaire d'envoi). envoiDeFeuille : la feuille dont l'envoi montre son avancement.
+let feuilleNo = 0;
+let envoiDeFeuille = 0;
 let pendingPhotos = []; // { full, thumb } : data URLs prêtes à envoyer
 let pendingVideo = null; // { base64, mime, thumb, duration }
 let preparationPhoto = 0; // préparations de photos en cours (témoin de « Envoyer une photo »)
@@ -1891,6 +1926,9 @@ function closeSheets() {
     if (preparationPhoto) alertePhoto('feuille fermée pendant la préparation');
     choixAttendu = 0;
     finFeuillePhoto();
+    // Fermée pendant « Envoi… » : l'envoi continue derrière ; la feuille, elle, se rouvrira neuve.
+    feuilleNo++;
+    if ($('form-post').classList.contains('busy')) setBusy('');
   }
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
@@ -2246,41 +2284,49 @@ $('form-post').addEventListener('submit', async (e) => {
     ? [{ kind, text, video: pendingVideo, author }]
     : [{ kind, text, photos: pendingPhotos.slice(0, MAX_PHOTOS), author }];
   let sent = 0;
+  // Feuille fermée pendant « Envoi… » (croix, retour du téléphone) : l'envoi continue derrière. Il ne doit alors plus
+  // toucher à l'écran : ni revenir une page de trop en arrière à la fin (04/12 : on se retrouvait sur l'accueil, ou
+  // devant « Voulez-vous quitter Papote ? »), ni griser la feuille rouverte pour une autre photo.
+  const feuille = feuilleNo;
+  envoiDeFeuille = feuille;
+  const ici = () => feuilleNo === feuille && !$('sheet-post').hidden;
+  const fermer = () => { if (ici()) { setBusy(''); history.back(); } };
   try {
     for (const item of items) {
       if (!navigator.onLine) throw new Error('hors ligne');
       setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
-      const envoi = sendItem(item);
+      const envoi = envoyerGarde(item);
       if (await serveurMuet(envoi)) {
-        setBusy('');
-        history.back();
+        fermer();
         toast(TOAST_SERVEUR_MUET);
         envoi.then(() => pruneOld(kind)).catch(async (err) => {
           console.warn('Envoi mis en attente', err);
-          if (!/trop lourde/.test(err.message)) await queue(item);
+          if (/trop lourde/.test(err.message)) await oublierEnvoi(item);
+          else { item.reseauBloque = !!err.reseauBloque; await queue(item); }
         });
         return;
       }
       sent++;
     }
-    setBusy('');
-    history.back();
+    fermer();
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
     const qui = session?.family?.name || 'la tablette';
     toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {
-    setBusy('');
+    if (ici()) setBusy('');
     if (/trop lourde/.test(err.message)) {
-      setStatus('Cette vidéo est trop longue pour le moment : gardez-la sous 30 secondes.');
+      for (const item of items.slice(sent)) await oublierEnvoi(item);
+      const trop = 'Cette vidéo est trop longue pour le moment : gardez-la sous 30 secondes.';
+      if (ici()) setStatus(trop); else notice(trop);
       return;
     }
     console.warn('Envoi mis en attente', err);
-    for (const item of items.slice(sent)) await queue(item);
-    history.back();
+    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; await queue(item); }
+    fermer();
   } finally {
-    setBusy('');
+    if (ici()) setBusy('');
   }
 });
 
@@ -2288,11 +2334,58 @@ $('form-post').addEventListener('submit', async (e) => {
 // Sans réseau (ou si l'envoi échoue), l'envoi est gardé sur le téléphone et part tout seul
 // dès que la connexion revient, même si l'app a été fermée entre-temps.
 
+// item.pid : l'identifiant de l'envoi dans la base, choisi d'avance. Le même envoi rejoué (appli fermée au milieu,
+// puis rouverte) retombe sur le même identifiant : il ne peut pas arriver deux fois chez Mamie.
 function sendItem(item) {
-  if (item.kind === 'message') return addPost(session.fid, { type: 'message', text: item.text, ...item.author });
-  if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, item.silencieux);
+  if (item.kind === 'message') return addPost(session.fid, { type: 'message', text: item.text, ...item.author, id: item.pid });
+  if (item.kind === 'video') return sendVideo(item.video, item.text, item.author, item.silencieux, item.pid);
   if (!item.photos) item.photos = [item.photo]; // envois en attente d'une ancienne version
   return sendPhotos(item);
+}
+
+// Tout envoi est noté sur le téléphone (papote-envois) AVANT de partir, et n'en est retiré qu'une fois arrivé
+// (passe « interruptions » du 04/12). Avant : il n'y était mis qu'après un échec vu par la page ; l'appli fermée,
+// rechargée par le téléphone ou tuée en arrière-plan pendant « Envoi… », la photo était perdue sans un mot.
+// enVol : les envois que CETTE page est en train de faire (pid → fin de l'écriture sur le téléphone) ; l'envoi de
+// fond (flushOutbox) et le compteur « en attente de réseau » les laissent de côté.
+const enVol = new Map();
+function nouvelIdEnvoi() { return doc(collection(db, 'families')).id; }
+function envoyerGarde(item) {
+  if (!item.pid) item.pid = nouvelIdEnvoi();
+  const pid = item.pid;
+  // La copie est prise tout de suite (avant que l'envoi ne retire les photos parties), l'écriture se fait pendant
+  // l'envoi : aucun temps perdu.
+  // 3 s au plus : une mémoire du téléphone qui ne répond pas (vu sur un iPhone 13) ne retient jamais l'envoi.
+  const garde = Promise.race([
+    outbox('readwrite', (store) => store.add({ ...item, fid: session.fid })).then((id) => { item.id = id; return id; }, () => null),
+    new Promise((r) => setTimeout(() => r(null), 3000)),
+  ]);
+  enVol.set(pid, garde);
+  const envoi = sendItem(item);
+  // Un autre onglet (ou l'appli installée, qui partage la même mémoire) ne reprend pas cet envoi tant qu'il est en
+  // route ici ; le verrou tombe tout seul si cette page disparaît.
+  try { navigator.locks?.request(`papote-envoi-${pid}`, () => envoi.then(() => {}, () => {})); } catch (e) { /* vieux navigateur */ }
+  return envoi.then(async (r) => { await oublierEnvoi(item); return r; });
+}
+// L'envoi n'est plus en route dans cette page (arrivé, mis en attente, ou refusé).
+async function lacherEnvoi(item) {
+  const garde = enVol.get(item.pid);
+  if (garde) await garde;
+  enVol.delete(item.pid);
+}
+// Arrivé, ou refusé pour de bon : il quitte le téléphone.
+async function oublierEnvoi(item) {
+  await lacherEnvoi(item);
+  if (item.id == null) return;
+  const id = item.id;
+  item.id = null;
+  await outbox('readwrite', (store) => store.delete(id)).catch(() => {});
+}
+// Déjà arrivé à un essai d'avant (appli fermée juste après) ? Seulement pour un envoi dont rien n'est encore parti
+// à part, sous un autre identifiant (photos une à une, sans Storage).
+async function dejaArrive(item) {
+  if (!item.pid || item.legendeEnvoyee) return false;
+  return (await getDoc(doc(db, 'families', session.fid, 'posts', item.pid))).exists();
 }
 
 function outboxDb() {
@@ -2314,11 +2407,22 @@ async function outbox(mode, fn) {
   });
 }
 
+// Storage bloqué par le réseau : seules les vidéos assez légères pour la base passent (50 s environ ; on dit 40 pour
+// garder de la marge). La vidéo reste en attente (Tanguy, 04/12).
+const TEXTE_RESEAU_BLOQUE = 'Ce réseau ne laisse passer que les vidéos de moins de 40 secondes. La vôtre partira toute seule dès qu\'un autre réseau le permettra.';
 async function queue(item) {
   let id = null;
   try {
-    id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
-    toast("Pas de réseau : l'envoi partira tout seul");
+    await lacherEnvoi(item);
+    // Mis en attente sans être parti (hors ligne) : il reçoit son identifiant ici, pour qu'un essai interrompu
+    // (base muette, appli fermée) ne puisse pas arriver deux fois à la reprise (passe réseau du 04/12).
+    if (!item.pid) item.pid = nouvelIdEnvoi();
+    // Déjà noté au départ (envoyerGarde) : la même ligne est mise à jour, avec ce qui est déjà fait.
+    if (item.id != null) { id = item.id; await outbox('readwrite', (store) => store.put({ ...item, fid: session.fid })); }
+    else id = item.id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
+    // Vidéo que le réseau ne laisse pas passer (Tanguy, 04/12) : on le dit en clair, elle reste en attente.
+    if (item.reseauBloque && !item.silencieux) notice(TEXTE_RESEAU_BLOQUE);
+    else toast("Pas de réseau : l'envoi partira tout seul");
   } catch (err) {
     console.error(err);
     noticeAvecAide("L'envoi a échoué. Vérifiez la connexion et réessayez.");
@@ -2330,6 +2434,8 @@ async function queue(item) {
 async function renderOutbox() {
   let count = 0;
   try { count = await outbox('readonly', (store) => store.count()); } catch (e) { /* stockage indisponible */ }
+  // Les envois en route dans cette page ne sont pas « en attente de réseau ».
+  for (const garde of [...enVol.values()]) { if (count > 0 && await garde != null) count--; }
   // Sur l'accueil et sur les pages d'envoi : un message envoyé sans réseau ne doit pas sembler perdu.
   document.querySelectorAll('.outbox').forEach((e) => {
     e.hidden = !count;
@@ -2343,11 +2449,22 @@ async function flushOutbox() {
   flushing = true;
   try {
     const items = await outbox('readonly', (store) => store.getAll());
+    let partis = 0;
+    const verrous = navigator.locks?.request ? navigator.locks : null;
     for (const item of items) {
+      // Envoi mis en attente par une version d'avant, sans identifiant : il en reçoit un, gardé avant tout essai.
+      if (!item.pid && item.fid === session.fid) { item.pid = nouvelIdEnvoi(); await outbox('readwrite', (store) => store.put(item)); }
+      if (item.pid && enVol.has(item.pid)) continue; // en route dans cette page
+      // En route dans un autre onglet (ou dans l'appli installée) : il s'en occupe.
+      if (verrous && item.pid && !await verrous.request(`papote-envoi-${item.pid}`, { ifAvailable: true }, async (v) => !!v)) continue;
       if (item.fid !== session.fid) { await outbox('readwrite', (store) => store.delete(item.id)); continue; }
+      // Parti pour de bon juste avant que l'appli ne soit fermée : rien à refaire.
+      if (await dejaArrive(item)) { await outbox('readwrite', (store) => store.delete(item.id)); continue; }
       item.silencieux = true; // envoi de fond : pas d'avancement sur le bouton Envoyer
+      const envoi = sendItem(item);
+      if (verrous && item.pid) verrous.request(`papote-envoi-${item.pid}`, () => envoi.then(() => {}, () => {}));
       try {
-        await sendItem(item);
+        await envoi;
       } catch (err) {
         // Message écrit refusé parce que la journée est pleine (50) : retiré de l'attente (il serait refusé à chaque
         // essai), et on le dit une fois.
@@ -2356,14 +2473,22 @@ async function flushOutbox() {
           notice(`Votre message « ${item.text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
           continue;
         }
+        // Vidéo trop lourde pour partir sans Storage : elle serait refusée à chaque essai, sans un mot. Retirée de
+        // l'attente, avec la même phrase que sur la fenêtre d'envoi.
+        if (/trop lourde/.test(err?.message || '')) {
+          await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
+          notice('Cette vidéo est trop longue pour le moment : gardez-la sous 30 secondes.');
+          continue;
+        }
         // Ce qui est déjà fait (photos transférées ou parties) est gardé pour le prochain essai.
         await outbox('readwrite', (store) => store.put(item)).catch(() => {});
         throw err;
       }
       await outbox('readwrite', (store) => store.delete(item.id));
+      partis++;
       pruneOld(item.kind === 'message' ? null : item.kind);
     }
-    if (items.length) toast(items.length > 1 ? 'Envois en attente partis' : 'Envoi en attente parti');
+    if (partis) toast(partis > 1 ? 'Envois en attente partis' : 'Envoi en attente parti');
   } catch (err) {
     console.warn('Envois en attente : nouvel essai plus tard', err);
   } finally {
@@ -2373,6 +2498,8 @@ async function flushOutbox() {
 }
 
 window.addEventListener('online', flushOutbox);
+// Retour sur l'appli (téléphone déverrouillé, mode avion enlevé pendant qu'elle dormait) : sans attendre la minute.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flushOutbox(); });
 setInterval(flushOutbox, 60_000);
 
 // ---------- Fichiers dans Firebase Storage ----------
@@ -2391,11 +2518,27 @@ try {
   ouvrirStorage(bucketUrl());
 } catch (e) { /* Storage indisponible */ }
 
+// Storage n'a pas répondu (coupure, 4G trop faible, téléphone verrouillé en plein transfert) : ce n'est pas un refus.
+// Une coupure passagère ne condamne plus Storage pour toute la session (passe réseau du 04/12 : après UN transfert
+// raté, toutes les photos suivantes passaient par la base, en plus petit, et une vidéo de plus de 50 s était refusée
+// avec « trop longue »). À la deuxième coupure de suite (réseau qui bloque Storage : hôtel, hôpital), ou sur un vrai
+// refus du serveur, on s'en passe comme avant. Renvoie true si c'était une coupure.
+let coupuresStorage = 0;
+// storageCoupe : Storage mis de côté parce que le réseau ne le laisse pas passer (pas parce qu'il a refusé). Une
+// vidéo trop lourde pour la base continue de l'essayer : elle attend le bon réseau au lieu d'être refusée.
+let storageCoupe = null;
+function storageSansReponse(err) {
+  const coupure = err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled';
+  if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
+  if (!coupure) { storage = null; storageCoupe = null; }
+  return coupure;
+}
+
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
-async function upload(blob, ext, avancement) {
+async function upload(blob, ext, avancement, st = storage) {
   const path = `families/${session.fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
-  const fileRef = ref(storage, path);
+  const fileRef = ref(st, path);
   const meta = { contentType: blob.type, customMetadata: { auteur: session.uid } };
   if (avancement) {
     const tache = uploadBytesResumable(fileRef, blob, meta);
@@ -2404,20 +2547,25 @@ async function upload(blob, ext, avancement) {
   } else {
     await uploadBytes(fileRef, blob, meta);
   }
+  coupuresStorage = 0;
+  if (!storage && st === storageCoupe) { storage = st; storageCoupe = null; } // le réseau le laisse de nouveau passer
   return { path, url: await getDownloadURL(fileRef) };
 }
 
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
 function avancementEnvoi(quoi, part) {
+  if (part > 0) dernierProgres = Date.now(); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
+  if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
   $('send-progress').hidden = false;
   $('send-progress').firstElementChild.style.width = `${pct}%`;
 }
 
-async function addStoragePost(data) {
+async function addStoragePost(data, pid) {
   const batch = writeBatch(db);
-  batch.set(doc(collection(db, 'families', session.fid, 'posts')), {
+  const posts = collection(db, 'families', session.fid, 'posts');
+  batch.set(pid ? doc(posts, pid) : doc(posts), {
     ...data, image: null, createdAt: serverTimestamp(), seenAt: null, hearts: 0,
   });
   bumpRev(batch, session.fid);
@@ -2433,7 +2581,9 @@ async function sendPhotos(item) {
   const { photos, text, author } = item;
   if (photos.length === 1 || !storage) {
     while (photos.length) {
-      await sendPhoto(photos[0], item.legendeEnvoyee ? '' : text, author, item.silencieux);
+      // La première porte la légende et l'identifiant de l'envoi ; les suivantes (repli sans Storage) ont le leur.
+      const premiere = !item.legendeEnvoyee;
+      await sendPhoto(photos[0], premiere ? text : '', author, item.silencieux, premiere ? item.pid : null);
       photos.shift();
       item.legendeEnvoyee = true;
     }
@@ -2451,33 +2601,36 @@ async function sendPhotos(item) {
   } catch (err) {
     if (!navigator.onLine) throw err; // les fichiers déjà transférés serviront à la reprise
     console.warn('Storage indisponible, une photo par envoi', err);
-    for (const f of uploaded) deleteObject(ref(storage, f.storagePath)).catch(() => {});
+    const st = storage;
+    for (const f of uploaded) deleteObject(ref(st, f.storagePath)).catch(() => {});
     item.uploaded = [];
-    storage = null;
-    return sendPhotos(item);
+    storageSansReponse(err);
+    const ensuite = storage; // simple coupure : les envois suivants réessaieront Storage
+    storage = null; // cet envoi-ci finit par la base, une photo à la fois
+    try { return await sendPhotos(item); } finally { storage = ensuite; }
   }
   await addStoragePost({
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
     storagePath: uploaded[0].storagePath, photos: uploaded, ...author,
-  });
+  }, item.pid);
 }
 
-async function sendPhoto(photo, text, author, silencieux) {
+async function sendPhoto(photo, text, author, silencieux, pid) {
   if (storage) {
     try {
       const file = await upload(await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
-      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...author });
+      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...author }, pid);
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      storage = null; // pour les envois suivants de cette session
+      storageSansReponse(err); // refus, ou 2e coupure de suite : sans Storage pour les envois suivants de cette session
     }
   }
   // Repli sur la base : la photo doit tenir sous 1 Mo.
   const full = photo.full.length <= MAX_IMAGE_CHARS ? photo.full
     : fullSize(await loadImage(await (await fetch(photo.full)).blob()), true);
-  await addPost(session.fid, { type: 'photo', text, image: full, thumb: photo.thumb, ...author });
+  await addPost(session.fid, { type: 'photo', text, image: full, thumb: photo.thumb, ...author, id: pid });
 }
 
 function toBase64(blob) {
@@ -2488,26 +2641,32 @@ function toBase64(blob) {
   });
 }
 
-async function sendVideo(video, text, author, silencieux) {
+async function sendVideo(video, text, author, silencieux, pid) {
   const ext = video.mime.includes('mp4') ? 'mp4' : 'webm';
-  if (storage) {
+  // Trop lourde pour passer par la base (plus de 50 s environ) : elle ne peut partir que par Storage.
+  const lourde = video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK;
+  const st = storage || (lourde ? storageCoupe : null);
+  if (st) {
     try {
-      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part));
+      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
       await addStoragePost({
         type: 'video', text, thumb: video.thumb, videoUrl: file.url, storagePath: file.path,
         mime: video.mime, duration: video.duration, ...author,
-      });
+      }, pid);
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      storage = null; // pour les envois suivants de cette session
+      // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
+      // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
+      // reseauBloque : on le dit en clair (voir queue).
+      if (storageSansReponse(err) && lourde) { err.reseauBloque = true; throw err; }
     }
   }
   const base64 = await toBase64(video.blob);
   if (base64.length > MAX_VIDEO_CHUNKS * VIDEO_CHUNK) throw new Error('Vidéo trop lourde pour la base');
   await addPost(session.fid, {
-    type: 'video', text, video: base64, mime: video.mime, thumb: video.thumb, duration: video.duration, ...author,
+    type: 'video', text, video: base64, mime: video.mime, thumb: video.thumb, duration: video.duration, ...author, id: pid,
   });
 }
 
@@ -2952,9 +3111,11 @@ function finDAppel(texte) {
 // message ne s'affiche.
 let noteAppel = '';
 const NOTES_REGIME = {
-  eco: 'Image réduite : le forfait internet de la tablette est utilisé à 70 %.',
-  mini: 'Image très réduite : le forfait internet de la tablette est utilisé à 88 %.',
-  audio: 'Appel sans image : le forfait internet de la tablette est presque épuisé.',
+  // Sans pourcentage (04/12) : les paliers de la tablette ont changé (60, 70 et 80 %) et peuvent encore changer.
+  // Ils arrivent aussi PENDANT l'appel (la tablette relit son forfait chaque minute) : même phrase, même calme.
+  eco: 'Image réduite pour ménager le forfait internet de la tablette.',
+  mini: 'Image très réduite pour ménager le forfait internet de la tablette.',
+  audio: 'Appel sans image pour ménager le forfait internet de la tablette.',
 };
 function setCallStatus(text) {
   const t = text || noteAppel;
@@ -3078,11 +3239,51 @@ new MutationObserver(() => {
 // que l'appel passe par le forfait de la tablette (Tanguy, 28/10). Rien sur la tablette, ni en Wi-Fi.
 const FORFAIT_TOUTES_MIN = 10;
 let visio = { reseau: null, debut: 0, timer: null, cache: null, deja: 0 };
+// Appel oublié (Tanguy, 04/12) : au bout de 15 min quand la tablette est sur sa carte SIM (puis 30, 45… : toutes les 15 min) (environ 7,5 Mo par minute
+// au plus sur son forfait de 1 Go), 45 min en Wi-Fi, le proche lit « Toujours là ? ». « Continuer » repart pour la
+// même durée ; sans réponse pendant 1 min, l'appel est raccroché (Mamie voit « Appel terminé », comme d'habitude).
+const TOUJOURS_LA_MIN = { sim: 15, wifi: 45 };
+const TOUJOURS_LA_REPONSE_MS = 60_000;
+let questionSuivante = 0;
+let veilleAppel = null;
+// Lancée dès que l'appel est établi (image de Mamie reçue, ou appel de Mamie décroché) ; une seule par appel.
+function veillerAppel() {
+  if (veilleAppel) return;
+  const debut = Date.now();
+  questionSuivante = 0;
+  veilleAppel = setInterval(() => {
+    // Le réseau de la tablette arrive juste après le début : la durée est fixée au premier passage qui le connaît.
+    if (!questionSuivante && (visio.reseau || Date.now() - debut > 10_000)) questionSuivante = debut + dureeToujoursLa();
+    if (questionSuivante && Date.now() >= questionSuivante) demanderToujoursLa();
+  }, 1000);
+}
+function finVeilleAppel() {
+  clearInterval(veilleAppel);
+  veilleAppel = null;
+  // L'appel finit pendant « Toujours là ? » : la question s'en va avec lui.
+  if (toujoursLa) { toujoursLa.fini = true; toujoursLa = null; fermerFenetre(); }
+}
+let toujoursLa = null; // { sansReponse, fini } pendant que la question est à l'écran
+const dureeToujoursLa = () => (window.__papoteToujoursLaMs || (visio.reseau === 'wifi' ? TOUJOURS_LA_MIN.wifi : TOUJOURS_LA_MIN.sim) * 60_000);
+async function demanderToujoursLa() {
+  if (toujoursLa || $('call').hidden) return;
+  const q = toujoursLa = { sansReponse: false, fini: false };
+  const nom = (session && session.family && session.family.name) || 'la tablette';
+  const delai = setTimeout(() => { if (toujoursLa === q) { q.sansReponse = true; fermerFenetre(); } }, window.__papoteToujoursLaReponseMs || TOUJOURS_LA_REPONSE_MS);
+  // « Continuer » est aussi la réponse du retour du téléphone : seul le silence raccroche.
+  const raccrocher = await toujoursEnAppel(`Sans réponse d'ici une minute, l'appel avec ${nom} se termine.`);
+  clearTimeout(delai);
+  if (toujoursLa === q) toujoursLa = null;
+  if (q.fini || $('call').hidden) return;
+  if (raccrocher || q.sansReponse) { $('call-hangup').click(); return; }
+  questionSuivante = Date.now() + dureeToujoursLa();
+}
 function noterReseauAppel(reseau) {
   visio.reseau = reseau;
 }
 function debutVisio() {
   if (visio.debut) return;
+  veillerAppel();
   visio.debut = Date.now();
   visio.timer = setInterval(() => {
     const minutes = Math.floor((Date.now() - visio.debut) / 60_000);
@@ -3097,6 +3298,7 @@ function debutVisio() {
   }, 5_000);
 }
 function finVisio() {
+  finVeilleAppel();
   clearInterval(visio.timer);
   clearTimeout(visio.cache);
   visio = { reseau: null, debut: 0, timer: null, cache: null, deja: 0 };
@@ -3195,6 +3397,7 @@ let callTimer = null;
 function startCallTimer() {
   stopCallTimer();
   const start = Date.now();
+  veillerAppel();
   const show = () => {
     const s = Math.floor((Date.now() - start) / 1000);
     $('call-timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -6973,8 +7176,11 @@ function texteForfait(f, name) {
   const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'à sa recharge';
   // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
   // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
-  if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}, et les vidéos attendent le Wi-Fi.${f.fin ? ' Branchez-la au Wi-Fi si vous pouvez.' : ''}`;
-  // Paliers de la tablette (Forfait.java) : 70 % image réduite, 88 % très réduite, 95 % son seul.
+  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 60 % image réduite, 70 % très réduite, 80 % son seul,
+  // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
+  // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
+  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}, et les vidéos attendent le Wi-Fi.${f.fin ? ' Branchez-la au Wi-Fi si vous pouvez.' : ''}`;
+  if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}. Photos et messages passent toujours.`;
   const image = f.niveau >= 2 ? 'très réduite' : 'réduite';
   return `${debut} Appels vidéo en image ${image} ${jusqua}. Photos et messages passent toujours.`;
 }
@@ -7191,9 +7397,9 @@ function renderActivity() {
     // Ton calme (Tanguy, 5/11) : une information, pas une alerte rouge.
     el.classList.add('calme');
     el.textContent = texteForfait(forfaitTablette(), name);
-    // Forfait presque épuisé (88 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
+    // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
     const tel = numeroTablette();
-    if (forfaitTablette().niveau >= 2 && tel) {
+    if (forfaitTablette().niveau >= 3 && tel) {
       const a = document.createElement('a');
       a.href = `tel:${tel.replace(/\s/g, '')}`;
       a.textContent = `Appeler ${name} par téléphone`;
@@ -8226,6 +8432,7 @@ async function enterApp() {
   await Promise.race([Promise.all([membresServeur, nudge, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
   goHome();
+  reprendreBrouillonMessage();
   renderOutbox();
   flushOutbox();
   annoncerDemande();
