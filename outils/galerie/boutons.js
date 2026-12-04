@@ -117,10 +117,10 @@ async function essayer(mod, browser, base, scene, taille, nom) {
   }
 }
 
-// partie : 'famille' ou 'admin'. Rend la liste des problèmes { scene, bouton, probleme }.
+// partie : 'famille', 'admin', 'vitrine' (téléphone) ou 'tablette'. Rend la liste des problèmes { scene, bouton, probleme }.
 async function balayer({ browser, base, partie, progression }) {
   const mod = require(`./${partie}`);
-  const tailleDe = (scene) => (partie === 'famille' ? mod.TAILLES[0] : mod.TAILLES[(scene.tailles || ['pc'])[0]]);
+  const tailleDe = (scene) => (Array.isArray(mod.TAILLES) ? mod.TAILLES[0] : mod.TAILLES[(scene.tailles || ['pc'])[0]]);
   const scenes = mod.SCENES.filter((s) => !s.avant);
   // 1. Les boutons de chaque écran, dans l'ordre des scènes.
   const parScene = new Array(scenes.length);
