@@ -1824,6 +1824,14 @@
       t.appendChild(el2('span', 'nom-entier', deName(today[i].name)));
     }
     show(el, true);
+    // Deux prénoms longs le même jour (« d'Anne-Sophie-Charlotte ») sortaient du bandeau : le texte rapetisse
+    // jusqu'à tenir dedans. Les prénoms courants gardent leur taille.
+    t.style.fontSize = '';
+    var taille = parseFloat(getComputedStyle(t).fontSize);
+    for (var k = 0; k < 8 && taille && t.clientWidth && t.scrollWidth > t.clientWidth + 1; k++) {
+      taille *= 0.93;
+      t.style.fontSize = taille + 'px';
+    }
   }
 
   function checkBirthdays() {
