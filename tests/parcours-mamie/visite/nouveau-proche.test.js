@@ -132,10 +132,13 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
       // Appli déjà sur l'écran d'accueil : le lien du mail s'ouvre dans Safari, pas dans l'appli. Il ouvre l'appli.
       await g.ouvrir(paul);
       await g.attendreVue(paul, 'view-login');
+      await p.waitForTimeout(700);
       await shot(paul, 'connexion');
       await p.click('#login-email'); await p.keyboard.type('paul@exemple.fr');
       await p.click('#btn-email');
       await g.attendreVue(paul, 'view-code');
+      await p.waitForTimeout(700);
+      notes.codeDemande = await texte(paul);
       await shot(paul, 'code-demande');
       const m = g.dernierMail('paul@exemple.fr');
       notes.mailCode = { sujet: m.sujet, texte: m.texte };
@@ -191,6 +194,13 @@ test(`Visite : nouveau proche (${PERSONA})`, { timeout: 30 * 60_000 }, async () 
     }
     await shot(paul, 'vos-informations-remplies', { entier: true });
     await p.click('#form-moi button[type=submit]');
+    await p.waitForFunction(() => ['view-home', 'view-invited'].some((v) => !document.getElementById(v).hidden), null, { timeout: 30_000 });
+    await p.waitForTimeout(800);
+    if ((await g.vue(paul)) === 'view-invited') {
+      notes.invitationApresInfos = await texte(paul);
+      await shot(paul, 'invitation-apres-infos');
+      await p.locator('#invitations button[type=submit]').first().click();
+    }
     await g.attendreVue(paul, 'view-home', 30_000);
   });
 
