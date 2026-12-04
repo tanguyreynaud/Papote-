@@ -101,3 +101,35 @@ test('admin : un colis parti mais pas encore installé reste « en route » (pas
   }
   assert.match(texte, attendu);
 });
+
+// Passe « erreurs de manip » (04/12) : « Le client a reçu le colis » fait partir les 30 jours et le premier
+// prélèvement, sans retour possible. Une question d'abord ; « Annuler » ne note rien.
+test('admin : « Le client a reçu le colis » demande d\'abord, et « Annuler » ne note rien', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const tablette = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email, nom: 'Paul Martin' });
+  await a.preparerEtEnvoyer(id, tablette);
+  s.avancer(1);
+  const t = await ouvrirAdmin('ordinateur', { hash: '#commandes' });
+  const p = t.page;
+  await p.waitForFunction(() => /Paul Martin/.test(document.querySelector('#shipped').textContent), null, { timeout: 10_000 });
+  const bouton = p.locator('#shipped button', { hasText: 'Le client a reçu le colis' });
+  const fenetre = p.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const recus = () => banc.appels.filter((x) => x.nom === 'gestionParcours' && x.data && x.data.type === 'recu').length;
+
+  await bouton.click();
+  await fenetre.waitFor();
+  assert.match(await fenetre.innerText(), /a bien reçu le colis/);
+  assert.match(await fenetre.innerText(), /30 jours/);
+  await fenetre.getByRole('button', { name: 'Annuler' }).click();
+  assert.strictEqual(recus(), 0, 'rien n\'est noté après « Annuler »');
+  assert.ok(await bouton.isVisible(), 'le bouton est toujours là');
+  assert.ok(!(await s.lire(`commandes/${id}`)).preparation?.recuLe);
+
+  await bouton.click();
+  await fenetre.getByRole('button', { name: /Oui, il l.a reçu/ }).click();
+  await bouton.waitFor({ state: 'detached' });
+  await s.calme();
+  assert.strictEqual(recus(), 1);
+  assert.ok((await s.lire(`commandes/${id}`)).preparation.recuLe, 'réception notée');
+});

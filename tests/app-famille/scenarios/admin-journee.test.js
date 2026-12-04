@@ -286,6 +286,39 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   assert.doesNotMatch(reste, /à récupérer|à vérifier/);
 });
 
+// Passe « erreurs de manip » (04/12) : la sortie du stock échoue juste après « Colis déposé ». Avant, une fenêtre le
+// disait puis l'étape passait pour faite : commande « envoyée », tablette restée « Préparée », rien pour réessayer.
+test('admin : « Colis déposé » dont la sortie du stock échoue reste ouvert, et le 2e appui finit sans renvoyer le départ', async () => {
+  const { tablette, id } = await commandePrete();
+  const t = await ouvrirAdmin('ordinateur', { hash: `#commande/${id}` });
+  const p = t.page;
+  await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
+  await parcours(t).waitFor();
+  for (let i = 0; i < 10; i++) {
+    await remplirEtape(t, { tablette });
+    assert.strictEqual(await suivant(t), '', `étape ${i + 1}`);
+  }
+  assert.strictEqual(await titreEtape(t), 'Déposer au relais');
+  await cocher(t);
+  banc.pannes.set('gestionStock', { status: 'UNAVAILABLE' });
+  assert.match(await suivant(t), /pas encore sortie du stock/, 'le message reste dans l\'étape');
+  assert.strictEqual(await titreEtape(t), 'Déposer au relais', 'l\'étape n\'est pas passée pour faite');
+  assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'envoyee', 'le départ, lui, est noté');
+  assert.notStrictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'envoyee');
+  banc.pannes.delete('gestionStock');
+  banc.tolerer(t, /status of 503 .*gestionStock|pas encore sortie du stock/); // la panne jouée ci-dessus, voulue
+
+  assert.strictEqual(await suivant(t), '');
+  await parcours(t).waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
+  assert.strictEqual(await parcours(t).count(), 0, 'le parcours se ferme');
+  await s.calme();
+  assert.strictEqual(nbAppels('tabletteEnvoyee'), 1, 'le départ n\'est pas renvoyé au 2e appui');
+  const fiche = await s.lire(`stock/${tablette.fiche}`);
+  assert.strictEqual(fiche.etat, 'envoyee');
+  assert.strictEqual(fiche.commande, id);
+  assert.strictEqual(s.boite.filter((m) => m.a === 'claire@exemple.fr' && /en route/i.test(m.sujet)).length, 1, 'un seul e-mail « en route »');
+});
+
 // ---------- Sur le téléphone ----------
 
 test('admin sur téléphone (390 px) : chaque étape de « Préparer l\'envoi » tient dans l\'écran, bouton atteignable, jusqu\'au colis déposé', async () => {

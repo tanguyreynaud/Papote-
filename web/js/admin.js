@@ -209,12 +209,16 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   const enMain = (e) => e.mode === 'main';
   // Dernier verdict du serveur sur la carte SIM (« Installer la carte SIM »), relu par l'étape.
   let simVerdict = null;
+  // Passe « erreurs de manip » (04/12) : avant, un échec ici affichait une fenêtre puis l'étape passait quand même
+  // pour faite. La commande était « envoyée » mais la tablette restait « Préparée » et ses accessoires en stock, sans
+  // aucun bouton pour réessayer. Maintenant l'étape reste ouverte avec le message, et un nouvel appui ne refait que
+  // ce qui manque (le départ du colis, déjà noté, n'est pas renvoyé : e.departNote).
   const sortirDuStock = async (e) => {
     try {
       if (e.sim) await appeler('gestionSim', { action: 'modifier', id: e.sim, champs: { tablette: e.tablette } });
       await appeler('gestionStock', { action: 'modifier', id: e.tablette, champs: { etat: 'envoyee', commande: c.id } });
     } catch (err) {
-      prevenir(`Commande enregistrée, mais le kit n'a pas pu être sorti du stock : ${err.message}`);
+      throw new Error(`Le départ est bien noté, mais la tablette n'est pas encore sortie du stock (${err.message}). Touchez à nouveau le bouton pour finir.`);
     }
   };
   // Groupes montrés dans la liste des étapes (style du 20/11) : les noms se lisent en entier, rangés par moment.
@@ -635,11 +639,14 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cases: ['Le colis est déposé au relais'],
       bouton: 'Colis déposé',
       async valider(e) {
-        try {
-          await httpsCallable(functions, 'tabletteEnvoyee')({ commande: c.id, suivi: e.suivi, ...(e.tabletteLue ? { tablette: e.tabletteLue } : {}) });
-        } catch (err) {
-          if (err.code?.endsWith('failed-precondition')) throw new Error(err.message);
-          throw new Error(err.code?.endsWith('invalid-argument') ? 'Ce numéro de suivi ne semble pas valide.' : 'L\'enregistrement a échoué. Réessayez.');
+        if (e.departNote !== e.suivi) {
+          try {
+            await httpsCallable(functions, 'tabletteEnvoyee')({ commande: c.id, suivi: e.suivi, ...(e.tabletteLue ? { tablette: e.tabletteLue } : {}) });
+          } catch (err) {
+            if (err.code?.endsWith('failed-precondition')) throw new Error(err.message);
+            throw new Error(err.code?.endsWith('invalid-argument') ? 'Ce numéro de suivi ne semble pas valide.' : 'L\'enregistrement a échoué. Réessayez.');
+          }
+          e.departNote = e.suivi;
         }
         await sortirDuStock(e);
       },
@@ -659,10 +666,15 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cases: ['Tout est remis à la famille'],
       bouton: 'Tablette remise',
       async valider(e) {
-        try {
-          await httpsCallable(functions, 'tabletteEnvoyee')({ commande: c.id, mainPropre: true });
-        } catch (err) {
-          throw new Error(err.code?.endsWith('failed-precondition') ? err.message : 'L\'enregistrement a échoué. Réessayez.');
+        // Un 2e appui après un échec de la sortie du stock : la remise est déjà notée (le serveur refuserait
+        // « déjà envoyée »), on ne refait que la sortie du stock.
+        if (e.departNote !== 'main') {
+          try {
+            await httpsCallable(functions, 'tabletteEnvoyee')({ commande: c.id, mainPropre: true });
+          } catch (err) {
+            throw new Error(err.code?.endsWith('failed-precondition') ? err.message : 'L\'enregistrement a échoué. Réessayez.');
+          }
+          e.departNote = 'main';
         }
         await sortirDuStock(e);
       },
@@ -749,6 +761,9 @@ async function loadShipped() {
         b.className = 'secondary small-btn';
         b.textContent = 'Le client a reçu le colis';
         b.addEventListener('click', async () => {
+          // Passe « erreurs de manip » (04/12) : ce bouton fait partir les 30 jours pour changer d'avis et le premier
+          // prélèvement, et rien dans l'admin ne permet de l'annuler. Un appui par erreur ne doit pas suffire.
+          if (!await demander(`${c.nom || 'Le client'} a bien reçu le colis ?\n\nSes 30 jours pour changer d'avis et son premier prélèvement partent d'aujourd'hui. Ce n'est plus modifiable ensuite.\n\nSans rien toucher, la date se note toute seule d'après le suivi du colis ou quand la tablette entre dans la famille.`, { oui: 'Oui, il l\'a reçu' })) return;
           b.disabled = true;
           boutonCharge(b, true);
           try {
@@ -756,6 +771,7 @@ async function loadShipped() {
             suite.children[1].className = 'fait';
             suite.children[2].className = 'actuelle';
             b.remove();
+            annoncer('Réception notée');
           } catch (err) {
             prevenir(`Enregistrement impossible : ${err.message}`);
             b.disabled = false;
@@ -907,12 +923,13 @@ async function showPending(f, li) {
         row.replaceChildren(el('span', 'membre-nom', asOwner ? `${m.name} est maintenant propriétaire.` : `${m.name} a été accepté.`));
       } catch (err) {
         console.error(err);
-        prevenir("L'opération a échoué.");
+        prevenir("L'opération n'a pas pu se faire. Vérifiez la connexion, puis réessayez.");
       }
     };
-    ok.addEventListener('click', async () => { if (await demander(`Accepter ${m.name} dans la famille de ${f.name} ?`, { oui: 'Accepter' })) accept(false); });
+    // L'action est attendue (await) : le bouton garde sa roue pendant l'enregistrement et un double appui ne repart pas.
+    ok.addEventListener('click', async () => { if (await demander(`Accepter ${m.name} dans la famille de ${f.name} ?`, { oui: 'Accepter' })) await accept(false); });
     row.append(nom, ok, menuPoints([
-      { libelle: 'Accepter comme propriétaire', faire: async () => { if (await demander(`Accepter ${m.name} et en faire le propriétaire de la famille de ${f.name} ?`)) accept(true); } },
+      { libelle: 'Accepter comme propriétaire', faire: async () => { if (await demander(`Accepter ${m.name} et en faire le propriétaire de la famille de ${f.name} ?`)) await accept(true); } },
     ], `Actions pour ${m.name}`));
     box.append(row);
   }
@@ -942,7 +959,7 @@ async function toggleMembers(f, li) {
   const admins = new Set(data.admins || []);
   const rerender = () => { out.hidden = true; toggleMembers(f, li); };
   const act = async (fn) => {
-    try { await fn(); rerender(); } catch (err) { console.error(err); prevenir("L'opération a échoué."); }
+    try { await patienter('Enregistrement…', fn); annoncer('Enregistré'); rerender(); } catch (err) { console.error(err); prevenir("L'opération n'a pas pu se faire. Vérifiez la connexion, puis réessayez."); }
   };
   const famRef = doc(db, 'families', f.id);
   const rows = snap.docs.filter((d) => d.data().status !== 'pending').map((d) => {
@@ -957,18 +974,18 @@ async function toggleMembers(f, li) {
     row.append(menuPoints([
       { libelle: isResp ? 'Ne plus le rendre responsable' : 'Rendre responsable', faire: async () => {
         if (!await demander(isResp ? `${m.name} ne sera plus responsable de la famille de ${f.name}.` : `Rendre ${m.name} responsable de la famille de ${f.name} ?`)) return;
-        act(() => {
+        await act(() => {
           const next = new Set(admins);
           if (isResp) next.delete(d.id); else next.add(d.id);
           return updateDoc(famRef, { admins: [...next] });
         });
       } },
       { libelle: 'Faire propriétaire', faire: async () => {
-        if (await demander(`Faire de ${m.name} le propriétaire de la famille de ${f.name} ?`)) act(() => updateDoc(famRef, { createdBy: d.id }));
+        if (await demander(`Faire de ${m.name} le propriétaire de la famille de ${f.name} ?`)) await act(() => updateDoc(famRef, { createdBy: d.id }));
       } },
       { libelle: 'Retirer de la famille', danger: true, faire: async () => {
         if (!await demander(`Retirer ${m.name} de la famille de ${f.name} ?`, { oui: 'Retirer', danger: true })) return;
-        act(async () => {
+        await act(async () => {
           if (admins.has(d.id)) { const next = new Set(admins); next.delete(d.id); await updateDoc(famRef, { admins: [...next] }); }
           await deleteDoc(d.ref);
         });
