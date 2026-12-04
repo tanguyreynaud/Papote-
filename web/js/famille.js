@@ -1408,8 +1408,17 @@ async function envoyerMessage(text) {
 // « Envoi… » tourner sans fin. Rien n'est remis en attente (outbox) : ce serait envoyé deux fois (inspection 5, 3/11).
 const SERVEUR_MUET_MS = 15_000;
 const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant";
+// Un transfert qui avance (photo ou vidéo sur une 4G faible) n'est pas un serveur muet : les 15 s se comptent
+// depuis le dernier progrès du transfert (passe réseau du 04/12 : une photo ou une vidéo qui mettait plus de 15 s à
+// monter voyait sa fenêtre se refermer en plein envoi, à 47 %, avec « partira tout seul dans un instant »).
+let dernierProgres = 0;
 function serveurMuet(promesse) {
-  return Promise.race([promesse.then(() => false), new Promise((r) => setTimeout(() => r(true), SERVEUR_MUET_MS))]);
+  const debut = Date.now();
+  let veille;
+  const muet = new Promise((r) => {
+    veille = setInterval(() => { if (Date.now() - Math.max(debut, dernierProgres) >= SERVEUR_MUET_MS) r(true); }, 500);
+  });
+  return Promise.race([promesse.then(() => false), muet]).finally(() => clearInterval(veille));
 }
 
 // ---------- Première ouverture : régler la tablette pas à pas (responsable) ----------
@@ -2317,6 +2326,9 @@ async function queue(item) {
   let id = null;
   try {
     await lacherEnvoi(item);
+    // Mis en attente sans être parti (hors ligne) : il reçoit son identifiant ici, pour qu'un essai interrompu
+    // (base muette, appli fermée) ne puisse pas arriver deux fois à la reprise (passe réseau du 04/12).
+    if (!item.pid) item.pid = nouvelIdEnvoi();
     // Déjà noté au départ (envoyerGarde) : la même ligne est mise à jour, avec ce qui est déjà fait.
     if (item.id != null) { id = item.id; await outbox('readwrite', (store) => store.put({ ...item, fid: session.fid })); }
     else id = item.id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
@@ -2350,6 +2362,8 @@ async function flushOutbox() {
     let partis = 0;
     const verrous = navigator.locks?.request ? navigator.locks : null;
     for (const item of items) {
+      // Envoi mis en attente par une version d'avant, sans identifiant : il en reçoit un, gardé avant tout essai.
+      if (!item.pid && item.fid === session.fid) { item.pid = nouvelIdEnvoi(); await outbox('readwrite', (store) => store.put(item)); }
       if (item.pid && enVol.has(item.pid)) continue; // en route dans cette page
       // En route dans un autre onglet (ou dans l'appli installée) : il s'en occupe.
       if (verrous && item.pid && !await verrous.request(`papote-envoi-${item.pid}`, { ifAvailable: true }, async (v) => !!v)) continue;
@@ -2367,6 +2381,13 @@ async function flushOutbox() {
         if (item.kind === 'message' && await refusParLimite(err)) {
           await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
           notice(`Votre message « ${item.text} » n'est pas parti : ${TEXTE_LIMITE_MESSAGES.charAt(0).toLowerCase()}${TEXTE_LIMITE_MESSAGES.slice(1)}`);
+          continue;
+        }
+        // Vidéo trop lourde pour partir sans Storage : elle serait refusée à chaque essai, sans un mot. Retirée de
+        // l'attente, avec la même phrase que sur la fenêtre d'envoi.
+        if (/trop lourde/.test(err?.message || '')) {
+          await outbox('readwrite', (store) => store.delete(item.id)).catch(() => {});
+          notice('Cette vidéo est trop longue pour le moment : gardez-la sous 30 secondes.');
           continue;
         }
         // Ce qui est déjà fait (photos transférées ou parties) est gardé pour le prochain essai.
@@ -2387,6 +2408,8 @@ async function flushOutbox() {
 }
 
 window.addEventListener('online', flushOutbox);
+// Retour sur l'appli (téléphone déverrouillé, mode avion enlevé pendant qu'elle dormait) : sans attendre la minute.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flushOutbox(); });
 setInterval(flushOutbox, 60_000);
 
 // ---------- Fichiers dans Firebase Storage ----------
@@ -2405,6 +2428,18 @@ try {
   ouvrirStorage(bucketUrl());
 } catch (e) { /* Storage indisponible */ }
 
+// Storage n'a pas répondu (coupure, 4G trop faible, téléphone verrouillé en plein transfert) : ce n'est pas un refus.
+// Une coupure passagère ne condamne plus Storage pour toute la session (passe réseau du 04/12 : après UN transfert
+// raté, toutes les photos suivantes passaient par la base, en plus petit, et une vidéo de plus de 50 s était refusée
+// avec « trop longue »). À la deuxième coupure de suite (réseau qui bloque Storage : hôtel, hôpital), ou sur un vrai
+// refus du serveur, on s'en passe comme avant. Renvoie true si c'était une coupure.
+let coupuresStorage = 0;
+function storageSansReponse(err) {
+  const coupure = err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled';
+  if (!coupure || ++coupuresStorage >= 2) storage = null;
+  return coupure;
+}
+
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
 async function upload(blob, ext, avancement) {
@@ -2418,11 +2453,13 @@ async function upload(blob, ext, avancement) {
   } else {
     await uploadBytes(fileRef, blob, meta);
   }
+  coupuresStorage = 0;
   return { path, url: await getDownloadURL(fileRef) };
 }
 
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
 function avancementEnvoi(quoi, part) {
+  if (part > 0) dernierProgres = Date.now(); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
   if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
@@ -2469,10 +2506,13 @@ async function sendPhotos(item) {
   } catch (err) {
     if (!navigator.onLine) throw err; // les fichiers déjà transférés serviront à la reprise
     console.warn('Storage indisponible, une photo par envoi', err);
-    for (const f of uploaded) deleteObject(ref(storage, f.storagePath)).catch(() => {});
+    const st = storage;
+    for (const f of uploaded) deleteObject(ref(st, f.storagePath)).catch(() => {});
     item.uploaded = [];
-    storage = null;
-    return sendPhotos(item);
+    storageSansReponse(err);
+    const ensuite = storage; // simple coupure : les envois suivants réessaieront Storage
+    storage = null; // cet envoi-ci finit par la base, une photo à la fois
+    try { return await sendPhotos(item); } finally { storage = ensuite; }
   }
   await addStoragePost({
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
@@ -2489,7 +2529,7 @@ async function sendPhoto(photo, text, author, silencieux, pid) {
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      storage = null; // pour les envois suivants de cette session
+      storageSansReponse(err); // refus, ou 2e coupure de suite : sans Storage pour les envois suivants de cette session
     }
   }
   // Repli sur la base : la photo doit tenir sous 1 Mo.
@@ -2519,7 +2559,9 @@ async function sendVideo(video, text, author, silencieux, pid) {
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      storage = null; // pour les envois suivants de cette session
+      // Simple coupure et vidéo trop lourde pour la base : elle attend et repartira par Storage (avant : « trop
+      // longue… gardez-la sous 30 secondes », alors que seul le réseau avait flanché).
+      if (storageSansReponse(err) && storage && video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK) throw err;
     }
   }
   const base64 = await toBase64(video.blob);
