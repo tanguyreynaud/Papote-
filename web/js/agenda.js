@@ -149,13 +149,27 @@ function item(kindClass, kindLabel, titleText, whenText, onOpen) {
   return { li, body };
 }
 
+// Une liste dont rien n'a changé n'est pas redessinée (04/12). La base redonne parfois les rappels à l'identique (un
+// anniversaire vient d'être ajouté, par exemple) : refaire les lignes pendant que la liste glisse vers sa nouvelle
+// place les faisait arriver d'un coup, un cran plus bas (essai « rien de brusque »), et lâchait le doigt posé dessus.
+// Le texte dépend aussi du jour (« terminé le… », « Dans 3 jours ») et du nom de la famille : ils sont dans l'empreinte.
+const empreintes = new WeakMap();
+function inchangee(ul, lignes) {
+  let e;
+  try { e = JSON.stringify([todayKey(), session?.family?.name, lignes]); } catch (err) { return false; }
+  if (empreintes.get(ul) === e && ul.children.length === lignes.length) return true;
+  empreintes.set(ul, e);
+  return false;
+}
+
 function renderReminders() {
   const ul = $('reminders');
+  reminders.sort((a, b) => a.time.localeCompare(b.time));
+  if (inchangee(ul, reminders)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
   hauteurDouce(ul, () => {
   ul.replaceChildren();
-  reminders.sort((a, b) => a.time.localeCompare(b.time));
   for (const r of reminders) {
     const { li, body } = item(`k-${r.kind || 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => openEdit('reminders', r));
     const plus = document.createElement('p');
@@ -210,6 +224,7 @@ function daysUntil(b) {
 
 function renderBirthdays() {
   const ul = $('birthdays');
+  if (inchangee(ul, birthdays)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
   const list = birthdays.map((b) => ({ ...b, ...daysUntil(b) })).sort((a, b) => a.days - b.days);
