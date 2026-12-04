@@ -164,6 +164,9 @@ test('Autres proches, famille en SEPA, retard de paiement : jamais d\'encart ; p
 
   // Clavier ouvert (petite hauteur) : les deux boutons restent dans la largeur de l'écran.
   await g.clavier(julie, true);
+  // Dans un navigateur, « Installer Papote » est la première carte (04/12) : on glisse jusqu'à celle du prélèvement.
+  await julie.page.evaluate(() => { const l = document.getElementById('badges-liste'); l.scrollTo({ left: l.scrollWidth, behavior: 'instant' }); });
+  await julie.page.waitForTimeout(300);
   const box = await julie.page.locator('#sepa-plus-tard').boundingBox();
   assert.ok(box.x + box.width <= julie.largeur, 'pas de débordement à droite');
   await g.clavier(julie, false);
