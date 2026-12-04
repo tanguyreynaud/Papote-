@@ -17,6 +17,13 @@ on:
         type: choice
         default: tout
         options: [tout, fonctions et vitrine (main), app et admin (hébergement et règles)]
+      version:
+        description: Quelle version
+        type: choice
+        default: la dernière
+        # « la précédente » : revenir en arrière (04/12) : republie ce qui était en ligne AVANT la dernière
+        # publication (étiquettes publie/avant-main et publie/avant-admin). Mode d'emploi : docs/surveillance/REVENIR-EN-ARRIERE.md
+        options: [la dernière, la précédente (revenir en arrière)]
 
 concurrency:
   group: publier
@@ -44,10 +51,23 @@ jobs:
           fetch-depth: 0
       - id: sha
         name: SHA à publier
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          git fetch -q origin "$ADMIN" --tags
-          echo "main=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
-          echo "admin=$(git rev-parse "origin/$ADMIN")" >> "$GITHUB_OUTPUT"
+          git fetch -q origin "$ADMIN" --tags --force
+          if [ "$VERSION" = "la précédente (revenir en arrière)" ]; then
+            for nom in main admin; do
+              if ! git rev-parse -q --verify "refs/tags/publie/avant-$nom" >/dev/null; then
+                echo "::error::Pas de version précédente connue pour $nom (étiquette publie/avant-$nom absente) : voir docs/surveillance/REVENIR-EN-ARRIERE.md, solution par la console."; exit 1
+              fi
+            done
+            echo "main=$(git rev-parse 'refs/tags/publie/avant-main^{commit}')" >> "$GITHUB_OUTPUT"
+            echo "admin=$(git rev-parse 'refs/tags/publie/avant-admin^{commit}')" >> "$GITHUB_OUTPUT"
+            echo "## Retour en arrière : la version d'avant la dernière publication" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "main=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+            echo "admin=$(git rev-parse "origin/$ADMIN")" >> "$GITHUB_OUTPUT"
+          fi
       - name: CI verte
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,9 +202,22 @@ jobs:
           fi
       - name: Noter ce qui est en ligne
         working-directory: main
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          if [ "$FONCTIONS" = true ]; then git tag -f publie/main "${{ needs.verifier.outputs.main }}"; git push -f origin refs/tags/publie/main; fi
-          if [ "$APP" = true ]; then git fetch -q origin "${{ needs.verifier.outputs.admin }}"; git tag -f publie/admin "${{ needs.verifier.outputs.admin }}"; git push -f origin refs/tags/publie/admin; fi
+          # Ce qui était en ligne avant devient « publie/avant-… » (le retour en arrière le republie), sauf pendant un
+          # retour en arrière lui-même : on garde alors la même version précédente (relancer ne recule pas plus loin).
+          git fetch -q origin --tags --force
+          noter() {
+            nom=$1; sha=$2
+            avant=$(git rev-parse -q --verify "refs/tags/publie/$nom^{commit}" || true)
+            if [ "$VERSION" = "la dernière" ] && [ -n "$avant" ] && [ "$avant" != "$sha" ]; then
+              git tag -f "publie/avant-$nom" "$avant"; git push -f origin "refs/tags/publie/avant-$nom"
+            fi
+            git tag -f "publie/$nom" "$sha"; git push -f origin "refs/tags/publie/$nom"
+          }
+          if [ "$FONCTIONS" = true ]; then noter main "${{ needs.verifier.outputs.main }}"; fi
+          if [ "$APP" = true ]; then git fetch -q origin "${{ needs.verifier.outputs.admin }}"; noter admin "${{ needs.verifier.outputs.admin }}"; fi
           echo "En ligne : main ${{ needs.verifier.outputs.main }} / admin ${{ needs.verifier.outputs.admin }} ($QUOI)" | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: rm -f "$RUNNER_TEMP/cle.json"
