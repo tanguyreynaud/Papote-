@@ -134,6 +134,12 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
     const vrai = caches.delete.bind(caches);
     caches.delete = (nom) => new Promise((r) => setTimeout(r, 4000)).then(() => vrai(nom));
   });
+  // Paul avait parlé à l'assistant (conversation gardée 7 jours sur le téléphone, avec l'état de la tablette).
+  await paul.page.evaluate(() => {
+    localStorage.setItem('papote-support', JSON.stringify({ le: Date.now(), f: 'x', m: [{ role: 'user', content: 'Ma tablette est-elle en ligne ?' }, { role: 'assistant', content: 'Oui, vue il y a 2 min.' }] }));
+    localStorage.setItem('papote-support-contact', JSON.stringify({ nom: 'Paul', tel: '06 12 34 56 78' }));
+    sessionStorage.setItem('papote-support-brouillon', 'et l’abonnement');
+  });
   await julie.page.click('button[aria-label="Actions pour Paul"]');
   await g.repondre(julie, 'Retirer de la famille');
   const retire = Date.now();
@@ -147,6 +153,8 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   // Plus rien de la famille sur son téléphone : ni dans la page (même caché), ni dans les photos gardées (03/12).
   assert.strictEqual(await paul.page.evaluate(() => document.querySelectorAll('#members li, #photos > *, #messages > *').length), 0, 'écrans de la famille vidés');
   assert.strictEqual(await paul.page.evaluate(() => caches.has('papote-media-v1')), false, 'photos gardées effacées');
+  // Ni la conversation avec l'assistant, ni ses coordonnées de rappel (passe sécurité du 04/12).
+  assert.deepStrictEqual(await paul.page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k.startsWith('papote-support'))), [], 'conversation avec l\'assistant effacée');
   // Il peut redemander à rejoindre avec le code : la demande attend de nouveau un responsable.
   await paul.page.fill('#join-code', (await g.lire(`families/${fid}`)).code);
   await paul.page.click('#form-join button[type=submit]');

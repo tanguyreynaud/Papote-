@@ -7299,6 +7299,7 @@ async function quitterFamilleRetire(fid) {
   // Retiré : plus rien de cette famille ne reste sur ce téléphone, ni dans la page (même caché), ni dans la copie
   // locale de la base, ni dans les photos gardées en taille réelle (question de Tanguy, 03/12).
   viderEcransFamille();
+  oublierChat();
   // Le message d'abord, le ménage pendant qu'il est lu. Avant (vrai iPhone, 03/12) le ménage passait en premier : il
   // dure plusieurs secondes sur un iPhone, le proche avait le temps de retaper le code de la famille, et le message
   // « Vous ne faites plus partie… » arrivait alors par-dessus sa nouvelle demande, à contretemps.
@@ -7759,7 +7760,19 @@ function viderEcransFamille() {
   for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
 }
+// Conversation avec l'assistant (bulle d'aide, mapapote.fr/chat-support.js, gardée 7 jours sur le téléphone) : elle
+// parle de la tablette et de l'abonnement de la famille. Elle part à la déconnexion et au retrait de la famille, comme
+// le reste (passe sécurité du 04/12 : elle restait lisible par la personne suivante sur ce téléphone, ou par le proche
+// retiré). Les clés sont effacées ici aussi, pour que rien ne reste même si la bulle n'est pas chargée (hors ligne).
+function oublierChat() {
+  try { window.papoteChat?.oublier?.(); } catch (e) { /* bulle pas chargée */ }
+  for (const cle of ['papote-support', 'papote-support-suite', 'papote-support-contact', 'papote-support-brouillon']) {
+    try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
+    try { sessionStorage.removeItem(cle); } catch (e) { /* rien */ }
+  }
+}
 function oublierCompte() {
+  oublierChat();
   for (const cle of [PRENOM_KEY, GENRE_KEY, VISAGE_KEY, ANNIV_KEY, TEL_KEY, MOI_A_ECRIRE_KEY, MOI_DE_KEY,
     'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`]) {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }

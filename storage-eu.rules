@@ -45,8 +45,9 @@ service firebase.storage {
         && (request.resource.metadata == null
           || request.resource.metadata.get('auteur', request.auth.uid) == request.auth.uid);
       allow update: if false;
+      // L'auteur doit encore être membre : retiré de la famille, il n'efface plus ses anciennes photos (04/12).
       allow delete: if isResponsable()
-        || (request.auth != null && resource.metadata != null
+        || (isMember() && resource.metadata != null
           && resource.metadata.get('auteur', '') == request.auth.uid);
     }
   }

@@ -691,8 +691,10 @@ service cloud.firestore {
           && request.resource.data.hearts <= resource.data.hearts + 1;
         // Un responsable de la famille, ou l'auteur de l'envoi : personne d'autre (Tanguy 12/11, règles 2, R4).
         // Le nettoyage des plus anciennes photos et vidéos (quota gratuit) se fait depuis le téléphone d'un responsable.
+        // L'auteur doit encore être membre : retiré de la famille, un proche n'efface plus ses anciens envois (il ne
+        // les lit déjà plus ; passe sécurité du 04/12).
         allow delete: if isFamilyAdmin(fid);
-        allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+        allow delete: if isMember(fid) && resource.data.authorUid == request.auth.uid;
 
         // Photo ou son en taille réelle, chargé seulement à la demande.
         match /media/{kind} {
@@ -705,7 +707,7 @@ service cloud.firestore {
             && request.resource.data.data is string
             && getAfter(/databases/$(database)/documents/families/$(fid)/posts/$(pid)).data.authorUid == request.auth.uid;
           allow update: if false;
-          allow delete: if signedIn()
+          allow delete: if isMember(fid)
             && get(/databases/$(database)/documents/families/$(fid)/posts/$(pid)).data.authorUid == request.auth.uid;
         }
       }

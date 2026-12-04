@@ -36,6 +36,11 @@ const fenetresOuvertes = (t) => t.page.locator('.dialog-back:not(.closing) .dial
 test('Se déconnecter retire le jeton du téléphone ; un double appui ne fait qu\'une déconnexion', async () => {
   const { julie, fid, uid } = await julieDansLApp('julie.deco@exemple.fr');
 
+  // Julie avait parlé à l'assistant : la conversation est gardée sur le téléphone (7 jours).
+  await julie.page.evaluate(() => {
+    localStorage.setItem('papote-support', JSON.stringify({ le: Date.now(), f: 'x', m: [{ role: 'user', content: 'Mon prélèvement ?' }, { role: 'assistant', content: 'Le 12.' }] }));
+    localStorage.setItem('papote-support-contact', JSON.stringify({ nom: 'Julie', tel: '06 12 34 56 78' }));
+  });
   // Double appui : deux touchers coup sur coup sur « Se déconnecter » (avant que la fenêtre ne couvre le bouton).
   await julie.page.evaluate(() => {
     const b = document.querySelector('#view-profile [data-action="logout"]');
@@ -50,6 +55,8 @@ test('Se déconnecter retire le jeton du téléphone ; un double appui ne fait q
   assert.strictEqual(await fenetresOuvertes(julie), 0, 'pas de deuxième question après la déconnexion');
   await g.attendreVue(julie, 'view-login');
   assert.deepStrictEqual((await jetons(fid, uid)).natifs, [], 'ce téléphone ne sonne plus pour Julie');
+  // La personne suivante sur ce téléphone ne relit pas la conversation de Julie avec l'assistant (passe sécurité du 04/12).
+  assert.deepStrictEqual(await julie.page.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k.startsWith('papote-support'))), [], 'conversation avec l\'assistant effacée');
 
   // Annuler ne déconnecte pas et ne retire rien ; le bouton remarche ensuite.
   await g.seConnecter(julie, 'julie.deco@exemple.fr');
