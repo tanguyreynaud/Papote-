@@ -1,0 +1,76 @@
+// Carte « État de Papote » de l'accueil de l'admin (04/12, fil « Être prévenu si quelque chose casse ») : lit le champ
+// etat de gestionDonnees (functions/surveillance.js). Tout va bien : une phrase. Un souci : sa ligne en premier, point
+// rouge, et le reste à un toucher. Il faut des fonctions qui donnent etat (PAPOTE_FONCTIONS=<dossier functions> tant
+// que main ne l'a pas) ; sans lui, la carte reste cachée. PAPOTE_CAPTURES=<dossier> : captures téléphone et ordinateur.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const banc = require('../banc');
+
+const { s, acteurs: a } = banc;
+const GSTATIC = 'https://www.gstatic.com/firebasejs/12.19.0/';
+const CAPTURES = process.env.PAPOTE_CAPTURES || null;
+
+banc.brancher();
+
+async function ouvrirAdmin(nom, { largeur = 1280, hauteur = 900 } = {}) {
+  await banc.admin.auth().createUser({ uid: a.TANGUY.uid, email: a.TANGUY.email, emailVerified: true, displayName: 'Tanguy' }).catch(() => {});
+  const jeton = await banc.admin.auth().createCustomToken(a.TANGUY.uid, { admin: true });
+  const t = await banc.telephone(nom, { largeur, hauteur });
+  await t.context.route('**/version.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await t.page.clock.install({ time: new Date(Date.now()) });
+  await t.page.goto(`${banc.origine}/admin.html#accueil`);
+  await t.page.evaluate(async ({ jeton: j, G }) => {
+    const { getApp } = await import(`${G}firebase-app.js`);
+    const { getAuth, signInWithCustomToken } = await import(`${G}firebase-auth.js`);
+    await signInWithCustomToken(getAuth(getApp('admin')), j);
+  }, { jeton, G: GSTATIC });
+  await t.page.locator('#dashboard').waitFor({ state: 'visible' });
+  await t.page.waitForFunction(() => document.querySelector('#a-faire') && !document.querySelector('#a-faire .fantome-ligne'), null, { timeout: 20_000 });
+  return t;
+}
+
+async function capture(t, nom) {
+  if (!CAPTURES) return;
+  await t.page.waitForTimeout(400);
+  await t.page.screenshot({ path: path.join(CAPTURES, `${nom}.png`), fullPage: false });
+}
+
+const battre = () => s.db.doc('interne/surveillance').set({ battements: {
+  alertesTablettes: s.Timestamp.fromMillis(Date.now() - 2 * 60e3), tachesHoraires: s.Timestamp.fromMillis(Date.now() - 10 * 60e3),
+} }, { merge: true });
+
+test('admin : « État de Papote » dit « Tout tourne normalement », puis met un impayé en premier, en rouge', async () => {
+  await battre();
+  const t = await ouvrirAdmin('ordinateur');
+  const carte = t.page.locator('#etat-papote');
+  await carte.waitFor({ state: 'visible' });
+  assert.match(await carte.innerText(), /État de Papote[\s\S]*Tout tourne normalement\./);
+  assert.strictEqual(await carte.locator('.etat-ligne').count(), 0, 'rien à lire quand tout va bien');
+  await capture(t, 'etat-ok-pc');
+  await carte.getByRole('button', { name: /Voir le détail/ }).click();
+  assert.ok(await carte.locator('.etat-ligne.ok').count() >= 6);
+  await capture(t, 'etat-detail-pc');
+
+  // Une famille en retard de paiement : la ligne rouge en premier.
+  const julie = await s.compte('Julie', 'julie@exemple.fr');
+  const tablette = await a.tablettePreparee();
+  await a.afficherCode(tablette);
+  const fid = await a.installer(julie, tablette, { nom: 'Mamie Rose' });
+  await s.db.doc(`families/${fid}`).set({ abonnement: { statut: 'impaye' } }, { merge: true });
+  await t.page.reload();
+  await carte.waitFor({ state: 'visible' });
+  const premiere = carte.locator('.etat-ligne').first();
+  assert.match(await premiere.getAttribute('class'), /panne/);
+  assert.match(await premiere.innerText(), /Paiements[\s\S]*À regarder : 1 famille en retard de paiement/);
+  assert.doesNotMatch(await carte.innerText(), /null|undefined/);
+  await capture(t, 'etat-impaye-pc');
+
+  const tel = await ouvrirAdmin('telephone', { largeur: 390, hauteur: 844 });
+  const carteTel = tel.page.locator('#etat-papote');
+  await carteTel.scrollIntoViewIfNeeded();
+  const boite = await carteTel.boundingBox();
+  assert.ok(boite.width <= 390, 'la carte tient dans la largeur du téléphone');
+  await capture(tel, 'etat-impaye-tel');
+});
