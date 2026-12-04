@@ -92,6 +92,94 @@ test('appel entrant : ça sonne, « Décrocher » répond, la famille raccroche'
   } finally { await b.fermer(); }
 });
 
+// Le proche reçoit un coup de téléphone ou verrouille son écran : son image s'arrête, la liaison tient (04/12).
+const images = (b, n) => b.page.evaluate((v) => {
+  window.__images = v;
+  RTCPeerConnection.prototype.getStats = async () => new Map([['v', { type: 'inbound-rtp', kind: 'video', framesDecoded: window.__images }]]);
+}, n);
+// Le banc n'a pas de vrai téléphone en face : la liaison de la tablette est dite « bonne » (sinon elle raccroche
+// d'elle-même au bout de 12 s, « La connexion a été perdue. », et ce n'est pas ce qu'on regarde ici).
+const liaisonBonne = (b) => b.page.evaluate(() => {
+  ['iceConnectionState', 'connectionState'].forEach((p) => Object.defineProperty(RTCPeerConnection.prototype, p, { get: () => 'connected' }));
+  const creer = RTCPeerConnection.prototype.createAnswer;
+  RTCPeerConnection.prototype.createAnswer = function reponse(...a) { window.__pcTablette = this; return creer.apply(this, a); };
+});
+async function enAppel(b, id) {
+  await appelEntrant(b, id);
+  await liaisonBonne(b);
+  await b.toucher('#ring-answer');
+  await b.patienter(3000);
+  assert.strictEqual((await b.lire(`families/F1/calls/${id}`)).state, 'accepted');
+  await b.page.evaluate(() => window.__pcTablette.dispatchEvent(new Event('iceconnectionstatechange')));
+  await images(b, 10);
+  await b.avancer(2000);
+  await b.page.evaluate(() => { document.getElementById('call-wait').hidden = true; }); // l'image du proche est à l'écran
+}
+
+test('image du proche arrêtée, liaison bonne : « Momentanément indisponible » et « Raccrocher » ; l\'image revient, tout s\'efface', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    assert.ok(!(await b.visible('#call-out-hangup')), 'pas de bouton tant que l\'image arrive');
+    for (let i = 11; i < 14; i += 1) { await images(b, i); await b.avancer(1000); }
+    assert.ok(!(await b.visible('#call-wait')), 'image qui avance : rien à l\'écran');
+    await b.avancer(3000);
+    assert.ok(!(await b.visible('#call-wait')), '3 s sans image : encore rien (une image en retard arrive)');
+    await b.avancer(3000);
+    assert.ok(await b.visible('#call-wait'), 'écran d\'attente par-dessus l\'image figée');
+    assert.strictEqual(await b.texte('#call-wait-name'), 'Julie');
+    assert.strictEqual(await b.texte('#call-status'), 'Momentanément indisponible');
+    assert.ok(await b.visible('#call-out-hangup'), '« Raccrocher » proposé');
+    await images(b, 20);
+    await b.avancer(2000);
+    assert.ok(!(await b.visible('#call-wait')), 'image revenue : l\'attente s\'efface');
+    assert.ok(!(await b.visible('#call-out-hangup')), 'et le bouton aussi');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted', 'l\'appel continue');
+  } finally { await b.fermer(); }
+});
+
+test('image du proche arrêtée : Mamie touche « Raccrocher », l\'appel finit pour tout le monde', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await b.avancer(6000);
+    await b.toucher('#call-out-hangup');
+    await b.patienter(500);
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'ended');
+    assert.strictEqual(await b.texte('#call-status'), 'Appel terminé');
+    assert.ok(!(await b.visible('#call-out-hangup')), 'plus de bouton pendant « Appel terminé »');
+    await b.avancer(3000);
+    assert.ok(!(await b.visible('#call-view')), 'retour à l\'accueil');
+    assert.deepStrictEqual((await b.appels('inCall')).map((a) => a.args[0]), [true, false]);
+  } finally { await b.fermer(); }
+});
+
+test('image du proche arrêtée et proche jamais revenu : au bout de 3 min la tablette raccroche toute seule', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await b.avancer(170_000);
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted', 'pas avant 3 min');
+    assert.ok(await b.visible('#call-view'));
+    await b.avancer(15_000);
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'ended');
+    assert.ok(!(await b.visible('#call-view')), 'retour à l\'accueil');
+  } finally { await b.fermer(); }
+});
+
+test('appel sans image depuis le début : jamais « Momentanément indisponible »', async () => {
+  const b = await tablette();
+  try {
+    await appelEntrant(b, 'c1');
+    await b.toucher('#ring-answer');
+    await b.patienter(3000);
+    await images(b, 0);
+    await b.avancer(200_000);
+    assert.notStrictEqual(await b.texte('#call-status'), 'Momentanément indisponible');
+    assert.ok(!(await b.visible('#call-out-hangup')));
+  } finally { await b.fermer(); }
+});
+
 test('appelant disparu pendant la sonnerie : elle s\'arrête au bout d\'une minute', async () => {
   const b = await tablette();
   try {

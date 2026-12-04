@@ -1079,6 +1079,41 @@ function traiterAppels(snap) {
     }
 }
 
+// ---------- Image du proche arrêtée alors que la liaison tient ----------
+// Le proche reçoit un appel téléphonique, verrouille son téléphone ou passe sur une autre appli : son téléphone coupe
+// sa caméra, mais la liaison reste bonne (pas de « Reconnexion… »). Avant : Mamie gardait une image figée, sans un
+// mot, aussi longtemps que le proche ne revenait pas (Tanguy, 04/12). Maintenant : au bout de 4 s sans image
+// nouvelle, sa photo et « Julie est momentanément indisponible » ; l'image revient toute seule avec lui ; un bouton
+// « Raccrocher » est là pendant l'attente, et au bout de 3 min sans image la tablette raccroche.
+// Un appel sans image dès le départ (forfait presque épuisé) n'est pas concerné : il n'y a jamais eu d'image.
+const IMAGE_ARRET_MS = 4_000;
+const IMAGE_ABANDON_MS = 180_000;
+function suivreImage(pc, { surArret, surRetour, surAbandon }) {
+  let vues = -1;
+  let depuis = Date.now();
+  let arretee = false;
+  let fini = false;
+  const tour = async () => {
+    let n = null;
+    try {
+      (await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'video') n = r.framesDecoded || 0; });
+    } catch (e) { return; }
+    if (fini || n === null) return;
+    const now = Date.now();
+    if (n !== vues) {
+      const reprise = arretee;
+      vues = n; depuis = now; arretee = false;
+      if (reprise) surRetour();
+      return;
+    }
+    if (!n) return;
+    if (!arretee && now - depuis >= IMAGE_ARRET_MS) { arretee = true; surArret(); }
+    if (arretee && now - depuis >= IMAGE_ABANDON_MS) { fini = true; clearInterval(t); surAbandon(); }
+  };
+  const t = setInterval(tour, 1000);
+  return { arreter() { fini = true; clearInterval(t); }, arretee: () => arretee };
+}
+
 // ---------- Appel ----------
 
 // Tant que la vidéo de la famille n'est pas là, l'écran d'attente reste affiché.
@@ -1154,14 +1189,40 @@ async function connectAnswer(id, data, callRef, stream) {
   // disparu pour de bon (app fermée, plus de réseau), la caméra de Mamie ne reste pas allumée : on raccroche au
   // bout de 30 s. Avant : raccroché après 20 s, et tout de suite sur un échec de la liaison.
   let relie = false;
+  let perdue = false;
+  // Sous le prénom et la photo du proche (déjà à l'écran d'attente) : « Julie », « Momentanément indisponible ».
+  const indisponible = 'Momentanément indisponible';
+  const image = suivreImage(pc, {
+    surArret: () => {
+      if (!active || active.id !== id || perdue) return;
+      $('call-wait-name').textContent = data.callerName || '';
+      setStatus(indisponible);
+      $('call-out-hangup').hidden = false;
+    },
+    surRetour: () => {
+      if (!active || active.id !== id || perdue) return;
+      $('call-status').textContent = '';
+      $('call-wait').hidden = true;
+      $('call-out-hangup').hidden = true;
+    },
+    surAbandon: () => {
+      reportCallIncident('image-arretee', `sans image ${Math.round(IMAGE_ABANDON_MS / 1000)} s ice=${pc.iceConnectionState}`, id);
+      if (active && active.id === id) hangup('Appel terminé');
+    },
+  });
+  active.stops.push(() => image.arreter());
   const liaison = suivreLiaison(pc, {
     offrant: false,
     envoyer: (message) => { addDoc(collection(callRef, 'calleeCandidates'), message).catch(() => {}); },
     ajuster: limitReceive,
-    surPerte: () => { if (active && active.id === id && relie) setStatus('Reconnexion…'); },
+    surPerte: () => { if (active && active.id === id && relie) { perdue = true; setStatus('Reconnexion…'); $('call-out-hangup').hidden = false; } },
     surRetour: () => {
       if (!active || active.id !== id) return;
+      perdue = false;
       capVideo(pc);
+      // Liaison revenue mais toujours pas d'image du proche : le message d'attente reste, avec « Raccrocher ».
+      if (image.arretee()) { setStatus(indisponible); return; }
+      $('call-out-hangup').hidden = true;
       $('call-status').textContent = audioSeul ? 'Appel sans image' : '';
       // L'image du proche est toujours là : on retire l'écran d'attente (« playing » ne revient pas tout seul).
       const v = $('call-remote');
@@ -1231,6 +1292,7 @@ function hangup(message, remoteEnded) {
   if (!remoteEnded) {
     updateDoc(doc(db, 'families', fid, 'calls', id), { state: 'ended', endedAt: serverTimestamp() }).catch(() => {});
   }
+  $('call-out-hangup').hidden = true;
   setStatus(message || 'Appel terminé');
   setTimeout(closeView, 2000);
 }
@@ -1529,7 +1591,8 @@ window.papoteAppelsForget = () => {
 window.papoteAppelsRejoindre = () => { if (!fid && !forgetting) start(); };
 
 $('ring-answer').addEventListener('click', answer);
-$('call-out-hangup').addEventListener('click', () => { if (active && active.finish) active.finish('ended', 'ended'); });
+// Appel lancé par Mamie : finish ; appel d'un proche en attente (« momentanément indisponible », « Reconnexion… ») : hangup.
+$('call-out-hangup').addEventListener('click', () => { if (active && active.finish) active.finish('ended', 'ended'); else if (active) hangup('Appel terminé'); });
 $('call-remote').addEventListener('playing', () => { if (active) $('call-wait').hidden = true; });
 
 // Écoute en direct du marqueur de changement : la tablette se met à jour aussitôt,
