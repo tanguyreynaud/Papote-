@@ -168,7 +168,7 @@ test('Appel refusé par la tablette : proposition de laisser un message vidéo ;
   await lancerAppel(julie);
   const [appel] = await g.attendreBase(async () => { const l = await appelsDe(fid, uid); return l.length && l; }, 'appel écrit');
   await s.db.doc(`families/${fid}/calls/${appel.id}`).update({ state: 'declined', endedAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#call-status', { hasText: 'L\'appel a été refusé' }).waitFor();
+  await julie.page.locator('#call-status', { hasText: 'Ne peut pas répondre pour le moment' }).waitFor();
   assert.match(await g.texteFenetre(julie), /Mamie Emma ne peut pas répondre pour le moment\. Lui laisser un message vidéo/);
   await g.repondre(julie, 'Annuler');
   await g.attendreVue(julie, 'view-home');
