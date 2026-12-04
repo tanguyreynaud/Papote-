@@ -501,7 +501,9 @@
 
     function poser(question) {
       question = question.trim();
-      if (!question || envoyer.disabled) return;
+      // « Envoyer » touché sans rien d'écrit : le champ prend la main (le clavier s'ouvre), au lieu d'un toucher sans effet.
+      if (!question) { if (!envoyer.disabled) zone.focus(); return; }
+      if (envoyer.disabled) return;
       if (bonjourEnRoute) contenu(false); // question partie avant la fin du bonjour : il est là d'un coup, la question dessous
       var idees = fil.querySelector('.ps-idees');
       if (idees) idees.remove();

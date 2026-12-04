@@ -145,7 +145,7 @@ async function boutons(args) {
     if (SOURCES[k] && v) SOURCES[k].ref = v;
   }
   const choix = args.filter((a) => !a.startsWith('--'));
-  const quoi = (choix.length ? choix : ['famille', 'admin']).filter((n) => n === 'famille' || n === 'admin');
+  const quoi = (choix.length ? choix : ['famille', 'admin']).filter((n) => ['famille', 'admin', 'vitrine', 'tablette'].includes(n));
   const sortie = path.join(__dirname, 'sortie');
   fs.mkdirSync(sortie, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--lang=fr-FR'] });
