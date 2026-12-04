@@ -11,7 +11,14 @@ const g = require('../gestes');
 
 const { s } = banc;
 const FONCTIONS = process.env.PAPOTE_FONCTIONS || path.join(__dirname, '..', '.fonctions', 'functions');
-const decesConnuDesFonctions = () => fs.readFileSync(path.join(FONCTIONS, 'index.js'), 'utf8').includes("motif === 'deces'");
+// index.js peut être rangé par chapitres (functions/paiements/, 04/12) : on lit alors aussi les chapitres, sinon le motif
+// « décès » ne serait plus vérifié sans que rien ne le dise.
+const sourceFonctions = () => {
+  const chap = path.join(FONCTIONS, 'paiements');
+  return [path.join(FONCTIONS, 'index.js'), ...(fs.existsSync(chap) ? fs.readdirSync(chap).filter((f) => f.endsWith('.js')).sort().map((f) => path.join(chap, f)) : [])]
+    .map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+};
+const decesConnuDesFonctions = () => sourceFonctions().includes("motif === 'deces'");
 
 banc.brancher();
 

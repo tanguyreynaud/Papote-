@@ -16,12 +16,22 @@ const admin = fs.readdirSync(chapitresAdmin).sort().map((f) => fs.readFileSync(p
 
 function fonctionsDeMain() {
   for (const f of [process.env.PAPOTE_FONCTIONS, path.join(racine, 'functions', 'gestion.js')]) {
-    if (f && fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
+    // Serveur rangé par chapitres (functions/gestion/, 04/12) : gestion.js ne contient plus que leur liste.
+    if (f && fs.existsSync(f)) {
+      const d = f.replace(/\.js$/, '');
+      const chap = fs.existsSync(d) && fs.statSync(d).isDirectory() ? fs.readdirSync(d).filter((x) => x.endsWith('.js')).sort().map((x) => fs.readFileSync(path.join(d, x), 'utf8')) : [];
+      return [fs.readFileSync(f, 'utf8'), ...chap].join('\n');
+    }
   }
   const git = (...args) => execFileSync('git', args, { cwd: racine, encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'ignore'] });
   try { git('fetch', '--quiet', '--depth=1', 'origin', 'main'); } catch { /* hors ligne : on tente la copie déjà là */ }
   for (const ref of ['FETCH_HEAD', 'origin/main']) {
-    try { return git('show', `${ref}:functions/gestion.js`); } catch { /* référence absente */ }
+    try {
+      const entree = git('show', `${ref}:functions/gestion.js`);
+      let chap = [];
+      try { chap = git('ls-tree', '--name-only', ref, 'functions/gestion/').split('\n').filter((x) => x.endsWith('.js')).sort().map((x) => git('show', `${ref}:${x}`)); } catch { /* pas encore rangé */ }
+      return [entree, ...chap].join('\n');
+    } catch { /* référence absente */ }
   }
   return null;
 }
