@@ -445,12 +445,17 @@ function rappelJumelage({ nom, numero, code, preparee }) {
 // ---------- Famille ----------
 
 // Invitation d'un proche par e-mail, depuis l'appli famille (inviterParEmail).
-function invitation({ prenom, tablette, lien, email }) {
+// direct : le bouton connecte tout de suite avec l'adresse invitée (lien de connexion à usage unique, 03/12).
+function invitation({ prenom, tablette, lien, email, direct = false }) {
   const qui = prenom ? echapper(prenom) : 'Un proche';
   return message(`${prenom || 'Un proche'} vous invite sur Papote`, [
     'Bonjour,',
     `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
-    { etapes: [
+    { etapes: direct ? [
+      // Rien sur la connexion : il touche, il arrive dans l'appli (Tanguy, 03/12 : « trop d'info, c'est stressant »).
+      'Touchez le bouton « Rejoindre la famille » ci-dessous.',
+      'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
+    ] : [
       'Touchez le bouton « Rejoindre la famille » ci-dessous.',
       `Connectez-vous avec cette adresse e-mail : <b>${echapper(email)}</b>.`,
       'Donnez votre prénom, une photo de vous, votre numéro et votre anniversaire : c\'est tout.',
@@ -462,19 +467,36 @@ function invitation({ prenom, tablette, lien, email }) {
 
 // Lien de connexion à l'appli famille (connexion.js, lienConnexion) : remplace l'e-mail anglais de Firebase
 // (Tanguy 20/11 : « moche et pas travaillé »). Urgent, jamais retenu : sans lui, personne n'entre dans l'appli.
-function lienConnexion({ email, lien }) {
+function lienConnexion({ lien }) {
+  // Le moins de mots possible (Tanguy, 03/12) : il touche le bouton, il arrive dans l'appli. Rien sur le mot de
+  // passe, l'adresse ou le compte : ces précisions inquiètent plus qu'elles n'aident.
   return message('Votre lien pour ouvrir Papote', [
     'Bonjour,',
-    `<b>Touchez le bouton ci-dessous</b> pour ouvrir l'appli Papote avec l'adresse <b>${echapper(email)}</b>. Pas de mot de passe à retenir.`,
-    { encadre: 'Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone.' },
+    '<b>Touchez le bouton ci-dessous</b> pour ouvrir l\'appli Papote.',
   ], { texte: 'Ouvrir l\'appli Papote', lien }, {
-    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote : pas de mot de passe à retenir.',
+    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote.',
     apres: [
       // Jamais l'adresse brute ici : sans coupure possible, elle élargissait tout l'e-mail sur iPhone (Mail Orange, 02/12).
-      { petit: `Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
-      { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail : personne n\'aura accès à votre compte.' },
+      { petit: `Ce lien marche une seule fois, pendant 1 heure. Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
+      { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
     ],
   });
+}
+
+// Code de connexion à 6 chiffres (connexion.js) : appli installée sur l'écran d'accueil d'un iPhone, où un lien ne peut
+// pas ouvrir l'appli. Le code est dans l'objet : il se lit dans la notification de l'e-mail, sans même l'ouvrir.
+function codeConnexion({ code }) {
+  const lisible = `${code.slice(0, 3)} ${code.slice(3)}`;
+  // Le code est dans l'objet (notification), pas répété dans le titre de l'e-mail : une seule fois, en grand.
+  const m = message('Votre code Papote', [
+    'Bonjour,',
+    'Tapez ce code dans l\'appli Papote :',
+    { html: `<p style="margin:0 0 20px;font-family:${POLICE_TITRE};font-size:36px;line-height:1.2;font-weight:bold;letter-spacing:4px;color:${C.texte}">${lisible.replace(' ', '&nbsp;')}</p>` },
+    { petit: 'Ce code marche une seule fois, pendant 15 minutes.' },
+    { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
+  ], null, { apercu: 'Tapez ce code dans l\'appli Papote.' });
+  m.subject = `${lisible} : votre code Papote`;
+  return m;
 }
 
 // Demande pour rejoindre la famille, envoyée aux responsables (nouveauMembre).
@@ -492,6 +514,17 @@ function demandeAcceptee({ prenom, famille, lien }) {
     bonjour(prenom),
     '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».',
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+}
+
+// Proche retiré de la famille par un responsable (retrait-proche.js, Tanguy 03/12) : neutre, sans dire qui, sans
+// reproche, et avec la façon de revenir. Pas de bouton : l'appli ne lui montre plus rien de cette famille.
+function retireDeLaFamille({ prenom, famille }) {
+  const qui = `${deOuD(famille || 'votre proche')}${echapper(famille || 'votre proche')}`;
+  return message(`Vous ne faites plus partie de la famille ${deOuD(famille || 'votre proche')}${famille || 'votre proche'}`, [
+    bonjour(prenom),
+    `Vous ne faites plus partie de la famille ${qui} sur Papote : votre téléphone ne reçoit plus ses appels ni ses nouvelles.`,
+    'Si c\'est une erreur, demandez à un proche de la famille de vous inviter de nouveau : cela prend une minute.',
+  ]);
 }
 
 // Installation terminée (finirInstallation) : le mode d'emploi en trois lignes, à garder.
@@ -520,10 +553,52 @@ function appelSansTelephone({ nom, sos, lien }) {
     'Pour que les appels sonnent la prochaine fois :',
     { etapes: [
       'Dans l\'appli Papote : Réglages, « Mon profil ». Sous « Ce téléphone », activez « Notifications ».',
-      'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil (bouton Partager, « Sur l\'écran d\'accueil ») : sinon, les notifications n\'arrivent pas.',
+      // Pas de chemin de menu ici (03/12) : il dépend du navigateur (Safari, Chrome, Firefox…) et l'e-mail ne sait pas
+      // lequel sera utilisé. Le bouton de l'appli, lui, montre les étapes du vrai navigateur.
+      'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez le bouton « Installer » et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
       'Ajoutez votre numéro de portable (« Mon profil », « Mon numéro de portable ») : la tablette vous appellera comme un téléphone.',
     ] },
   ], { texte: 'Ouvrir l\'appli Papote', lien });
+}
+
+// Le dernier téléphone d'un proche ne reçoit plus les notifications (sonnerie-perdue.js ; Tanguy, 03/12) : téléphone
+// vidé (Safari d'iPhone après 7 jours sans visite), données effacées, appli désinstallée. Un e-mail, un rappel au plus.
+function telephoneNeSonnePlus({ prenom, nom, email, rappel, lien }) {
+  const qui = echapper(nom || 'votre proche');
+  return message(rappel ? 'Rappel : votre téléphone ne sonne plus' : 'Votre téléphone ne sonne plus sur Papote', [
+    bonjour(prenom),
+    rappel
+      ? `<b>Quand ${qui} vous appelle depuis sa tablette, votre téléphone ne sonne toujours pas.</b> C'est notre dernier rappel.`
+      : `<b>Quand ${qui} vous appelle depuis sa tablette, votre téléphone ne sonne plus.</b> Il n'est plus relié à Papote : il suffit de rouvrir l'appli.`,
+    { etapes: [
+      'Touchez « Ouvrir l\'appli Papote » ci-dessous.',
+      `Si l'appli demande votre adresse, donnez celle-ci : <b>${echapper(email)}</b>.`,
+      'Dans Réglages, « Mon profil », sous « Ce téléphone », vérifiez que « Notifications » est activé.',
+    ] },
+    { petit: 'Sur iPhone, ajoutez l\'appli à l\'écran d\'accueil (bouton Partager, « Sur l\'écran d\'accueil ») : elle y reste connectée.' },
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+}
+
+// Alertes de la tablette aux responsables, par e-mail quand la notification n'a atteint aucun téléphone (Tanguy,
+// 03/12 : des téléphones débranchés ne doivent pas faire rater « pas vue depuis N jours » ni « n'a pas vu vos envois »).
+// titre et texte : ceux de la notification (alertes.js), pour dire la même chose partout.
+function alerteProche({ titre, texte, lien }) {
+  return message(titre, [
+    'Bonjour,',
+    // Le titre est déjà au-dessus : la première phrase en gras, puis la suite (pas de doublon).
+    echapper(texte).replace(/^(.*?[.?!])(\s|$)/, '<b>$1</b>$2'),
+    { petit: 'Vous recevez cet e-mail parce que vous êtes responsable de la famille sur Papote.' },
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+}
+
+// « Une photo pour Mamie ? » (relances-photos.js) quand la notification n'a atteint aucun téléphone.
+function relancePhoto({ prenom, nom, lien }) {
+  const qui = nom || 'votre proche';
+  return message(`Une photo pour ${qui} ?`, [
+    bonjour(prenom),
+    `<b>Un petit moment de votre journée, et ${echapper(qui)} le voit tout de suite sur sa tablette.</b>`,
+    { petit: 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Petits rappels ».' },
+  ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
@@ -628,7 +703,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
     bonjour(nom),
     relance
       ? `Il est encore temps de régler l'abonnement Papote${de} par prélèvement plutôt que par carte : une minute suffit.`
-      : `L'abonnement Papote${de} est réglé par carte. Une carte expire ou se perd : le paiement échoue, et la tablette risque de se mettre en pause.`,
+      : `L'abonnement Papote${de} est réglé par carte. Une carte expire un jour, et il faut alors penser à la changer.`,
     { encadre: '<b>Avec le prélèvement sur votre compte (SEPA), plus rien à mettre à jour.</b> Même montant, même date, toujours sans engagement.' },
     { etapes: [
       'Ouvrez l\'appli Papote : l\'encart doré est sur l\'accueil.',
@@ -1152,7 +1227,7 @@ function budget({ palier, montant, paliers, coupee = true }) {
 // Quand il reste moins de 100 envois Brevo dans la journée (quota-courriels.js), ils ne partent plus : les 100 derniers
 // restent aux e-mails urgents (SOS, commande, paiement, colis, connexion, alertes pour Papote). Tout e-mail qui n'est
 // pas dans cette liste est urgent : un oubli ici laisse passer un e-mail, il n'en bloque jamais un important.
-const CONFORT = ['listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
+const CONFORT = ['relancePhoto', 'listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
 // La marque n'est pas énumérable : elle ne part pas vers nodemailer avec le reste du contenu (...contenu).
 const marquerConfort = (f) => (...args) => Object.defineProperty(f(...args), 'confort', { value: true });
 const estConfort = (contenu) => Boolean(contenu && contenu.confort === true);
@@ -1211,7 +1286,7 @@ module.exports = {
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
   // famille
-  invitation, lienConnexion, demandeRejoindre, demandeAcceptee, installationFinie, appelSansTelephone, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
+  invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat

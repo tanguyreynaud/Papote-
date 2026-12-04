@@ -29,6 +29,12 @@ const { FieldValue } = require('firebase-admin').firestore;
 const journal = require('./journal-alertes');
 const { veilleSure } = require('./veille');
 
+// « Pas vue » et « envois non vus » partent par e-mail aux responsables quand la notification n'a atteint aucun
+// téléphone (remplaçable dans les essais).
+let ecrireAuxProches = (...a) => require('./sonnerie-perdue').ecrire(...a);
+const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, uids, () => require('./mail').alerteProche({ titre, texte }));
+exports._courriels = (f) => { ecrireAuxProches = f; };
+
 const DEBRANCHEE_MS = 10 * 60_000;
 // La tablette se signale toutes les 30 min sur la carte SIM (android/Sync.java, Tanguy 28/10) : deux tours
 // manqués plus une marge avant d'alerter.
@@ -289,6 +295,8 @@ async function matinPour(db, fam, maintenant, enPause) {
     const nom = famille.name || 'Mamie';
     try {
       const n = await envoyer(db, fam.id, responsables, { type: 'alerte', ...messagePasVue(nom, jours) }, 6 * 3600);
+      // Aucun téléphone atteint : l'alerte part par e-mail (Tanguy, 03/12), une fois par épisode comme la notification.
+      if (n === 0) await courriel(db, fam.id, responsables, messagePasVue(nom, jours));
       await fam.ref.update({ alertePasVue: { le: new Date(maintenant), depuis: new Date(depuis) }, alerteMatinLe: FieldValue.delete() });
       await journal.noter(db, { genre: 'pas-vue', fid: fam.id, tablette: idsTablettes.length === 1 ? idsTablettes[0] : null, telephones: n });
       logger.info(`Famille ${fam.id} : pas vue depuis ${joursTexte(jours)}, ${n} téléphone(s)`);
@@ -437,6 +445,7 @@ exports.alerteNonVus = async () => {
       if (famille.alerteNonVus && enMillis(famille.alerteNonVus.depuis) === r.depuis) continue;
       const responsables = await responsablesActifs(db, fam.id, famille, { logger });
       const n = await envoyer(db, fam.id, responsables, { type: 'alerte', ...messageNonVus(famille.name || 'Mamie', r.nombre) }, 6 * 3600);
+      if (n === 0) await courriel(db, fam.id, responsables, messageNonVus(famille.name || 'Mamie', r.nombre));
       await fam.ref.update({ alerteNonVus: { le: new Date(maintenant), depuis: new Date(r.depuis), nombre: r.nombre } });
       await journal.noter(db, { genre: 'non-vus', fid: fam.id, tablette: tablettes.length === 1 ? tablettes[0].uid : null, telephones: n });
       logger.info(`Famille ${fam.id} : ${r.nombre} envois sans réponse, ${n} téléphone(s)`);

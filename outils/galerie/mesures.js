@@ -1,6 +1,7 @@
 // Revue mesurée (24/11/2026) : chaque écran, en téléphone ET en ordinateur, est mesuré dans le navigateur au lieu d'être
 // jugé à l'œil sur une capture. Sept mesures :
 //   boutons     boutons d'un même groupe de hauteurs différentes
+//   largeurs    boutons côte à côte de largeurs différentes (3/12 ; appli et site, pas l'admin)
 //   alignement  blocs empilés décalés de quelques pixels, ou voisins d'une même ligne ni en haut, ni au milieu, ni en bas
 //   colles      deux blocs l'un sous l'autre sans espace (moins de 4 px)
 //   gras        texte en gras sur 3 lignes ou plus (hors titres)
@@ -29,6 +30,9 @@ const REGLAGES = {
     texteLibre: '.journal, pre, code, textarea, .aide-reponse, .courriel, iframe',
     longLibre: '[data-panneau="validation"], [data-panneau="aide"]',
     rangees: '.barre-liste, .tete, .actions, .tete-fiche, .tete-actions',
+    // Outil de travail de Papote, surtout sur ordinateur : pastilles de filtre et petits boutons à la largeur de leur mot,
+    // voulu. La mesure « largeurs » (3/12) vaut pour ce que voient les familles : l'appli et le site.
+    largeursLibres: true,
   },
   famille: {
     // .picker : tuile « dessin au-dessus, mots en dessous » (comme .tile) ; .tablet-chip : pastille d'état sous le titre,
@@ -39,7 +43,7 @@ const REGLAGES = {
 };
 
 // Dans la page : rend [{ type, sig, detail, r: { x, y, w, h } }].
-function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees }) {
+function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, largeursLibres }) {
   // Gras : 3 lignes ou plus. À 2 lignes, ce sont surtout des titres de ligne qui passent à la ligne sur téléphone
   // (regardés un par un le 24/11) ; à 3, c'est un pavé.
   const GRAS_MIN = 3;
@@ -106,6 +110,20 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees }) {
     const bs = [...p.children].filter((b) => boutons.includes(b)); if (bs.length < 2) continue;
     const hs = bs.map((b) => Math.round(b.getBoundingClientRect().height * 2) / 2);
     if (Math.max(...hs) - Math.min(...hs) > 1) out.push({ type: 'boutons', sig: chemin(p) + '|' + bs.map((b) => chiffres(txt(b, 24))).join('|'), detail: bs.map((b, i) => `« ${txt(b, 30)} » ${hs[i]} px`).join(' ; '), r: union(...bs) });
+  }
+
+  // 1 ter. Boutons côte à côte (même parent, même ligne) de largeurs différentes (Tanguy, 3/12 : « les boutons ne font
+  // pas la même taille »). Deux boutons voisins se partagent la ligne à parts égales ; un écart voulu s'accepte à la main.
+  for (const p of largeursLibres ? [] : new Set(boutons.map((b) => b.parentElement))) {
+    const bs = [...p.children].filter((b) => boutons.includes(b)).map((b) => ({ b, q: b.getBoundingClientRect() })).sort((x, y) => x.q.top - y.q.top);
+    const ls = [];
+    for (const c of bs) { const l = ls.find((x) => c.q.top < x.bas - 4); if (l) { l.c.push(c); l.bas = Math.max(l.bas, c.q.bottom); } else ls.push({ c: [c], bas: c.q.bottom }); }
+    for (const l of ls) {
+      if (l.c.length < 2) continue;
+      const ws = l.c.map((c) => Math.round(c.q.width));
+      if (Math.max(...ws) - Math.min(...ws) <= 2) continue;
+      out.push({ type: 'largeurs', sig: chemin(p) + '|' + l.c.map((c) => chiffres(txt(c.b, 24))).join('|'), detail: l.c.map((c, i) => `« ${txt(c.b, 30)} » ${ws[i]} px de large`).join(' ; '), r: union(...l.c.map((c) => c.b)) });
+    }
   }
 
   // 1 bis. Rangée d'outils au-dessus d'une liste (réglage « rangees ») : pastilles, boutons et champs de la même ligne,
@@ -295,7 +313,7 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees }) {
   return out;
 }
 
-const PETITS = ['boutons', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'outil'];
+const PETITS = ['boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'outil'];
 
 function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
@@ -335,7 +353,7 @@ async function balayer({ browser, base, partie, progression }) {
         // Fondus menés à leur fin : un bloc à moitié apparu ne se mesure pas.
         await page.evaluate(() => document.getAnimations().forEach((a) => { const t = a.effect && a.effect.getTiming(); if (t && t.iterations !== Infinity) { try { a.finish(); } catch (_) {} } })).catch(() => {});
         // Les textes de loi (CGV, mentions, confidentialité) sont longs par nature.
-        const trouves = await page.evaluate(mesurer, { pasBouton: reg.pasBouton || '', texteLibre: reg.texteLibre || '', longLibre: reg.longLibre || '', rangees: reg.rangees || '', textesLongs: scene.groupe === 'Textes' });
+        const trouves = await page.evaluate(mesurer, { pasBouton: reg.pasBouton || '', texteLibre: reg.texteLibre || '', longLibre: reg.longLibre || '', rangees: reg.rangees || '', largeursLibres: !!reg.largeursLibres, textesLongs: scene.groupe === 'Textes' });
         for (const d of trouves) {
           if (taille.court && !PETITS.includes(d.type)) continue;
           const cle = `${d.type}§${court}§${d.sig}`;
@@ -384,7 +402,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', outil: 'Écran non mesuré' };
+const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();

@@ -36,6 +36,9 @@
 //                                        longues, boutons sur deux lignes, doublons) ; écarts acceptés : mesures-acceptes.txt (mesures.js)
 //   --appui [vitrine famille tablette admin]  au lieu des captures : garde le doigt 1,2 s sur chaque bouton, serveur
 //                                        bloqué : une action au plus, rien de sélectionné, pas de menu (appui.js)
+//   --fluide [vitrine famille tablette admin]  au lieu des captures : touche chaque bouton, animations permises, et filme
+//                                        1,5 s : page jamais rechargée en entier, aucun gros bloc qui arrive d'un coup, aucun
+//                                        bouton pendant un chargement ; écarts gardés : fluide-acceptes.txt (fluide.js)
 //
 // Chaque balayage, et la galerie elle-même (erreurs de page, clavier ouvert, largeur), finit en erreur (code 1)
 // dès qu'un souci est trouvé : c'est ce qui bloque la fusion dans GitHub Actions (.github/workflows/balayages.yml).
@@ -67,6 +70,7 @@ async function main() {
   if (args.includes('--iphone')) return double(args.filter((a) => a !== '--iphone'), require('./iphone'), ['vitrine', 'famille', 'admin'], 'webkit');
   if (args.includes('--accessibilite')) return double(args.filter((a) => a !== '--accessibilite'), require('./accessibilite'), ['famille', 'vitrine', 'admin', 'tablette']);
   if (args.includes('--mesures')) return double(args.filter((a) => a !== '--mesures'), require('./mesures'), ['vitrine', 'admin', 'famille']);
+  if (args.includes('--fluide')) return double(args.filter((a) => a !== '--fluide'), require('./fluide'), ['vitrine', 'famille', 'tablette', 'admin']);
   if (args.includes('--appui')) return double(args.filter((a) => a !== '--appui'), require('./appui'), ['vitrine', 'famille', 'tablette', 'admin']);
   const choix = args.filter((a) => !a.startsWith('--'));
   for (const a of args.filter((a) => a.startsWith('--'))) {

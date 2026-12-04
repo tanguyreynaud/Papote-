@@ -104,7 +104,11 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .liste-papote-choix { flex: none; display: block; width: 100%; min-height: 2.75rem; margin: 0; padding: .6rem .75rem; font: inherit; text-align: left; color: var(--text); background: none; border: 0; border-radius: 10px; cursor: pointer; }
 .liste-papote-choix:hover, .liste-papote-choix:focus-visible { background: var(--accent-soft); outline: none; }
 .liste-papote-choix[aria-selected="true"] { color: var(--accent-strong); font-weight: 700; background: var(--accent-soft); }
-@media (prefers-reduced-motion: reduce) { .liste-papote-chevron { transition: none; } }
+/* La liste s'ouvre en douceur, comme dans l'appli (rien de brusque, Tanguy 01/12). */
+.liste-papote-menu { animation: liste-papote-ouvre .12s ease-out; transform-origin: top center; }
+.liste-papote-menu.vers-le-haut { transform-origin: bottom center; }
+@keyframes liste-papote-ouvre { from { opacity: 0; transform: scaleY(.96); } }
+@media (prefers-reduced-motion: reduce) { .liste-papote-menu { animation: none; } .liste-papote-chevron { transition: none; } }
 /* 44 px de haut au moins : un lien d'une seule ligne de texte se rate au doigt (audit du 11/11). */
 .lien { min-height: 2.75rem; display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-strong); font-weight: 700; text-decoration: none; cursor: pointer; text-align: left; }
 .lien[hidden] { display: none; }
@@ -139,6 +143,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 @keyframes point-calme { 30% { opacity: 1; transform: translateY(-.2rem); } }
 @media (prefers-reduced-motion: no-preference) {
   .vers-paiement { animation: apparait .3s ease-out; }
+  #adresse-aide { animation: apparait .25s ease-out; } /* aide « la 4G dépend des rues » : fondu (balayage fluide.js, 03/12) */
   .vers-paiement-points i { animation: point-calme 1.2s ease-in-out infinite; }
   .vers-paiement-points i:nth-child(2) { animation-delay: .15s; }
   .vers-paiement-points i:nth-child(3) { animation-delay: .3s; }
@@ -268,7 +273,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <label id="ville-libre" hidden>Ville<input id="ville-texte" autocomplete="address-level2" maxlength="60"></label>
     </div>
     <p class="petit">Points relais Mondial Relay près de chez votre proche, ou tapez un autre code postal.</p>
-    <p class="erreur" id="erreur-position" hidden>Impossible de trouver votre position. Tapez votre code postal.</p>
+    <p class="erreur" id="erreur-position" hidden>Votre position n'a pas été trouvée. Tapez votre code postal.</p>
     <p class="muted" id="recherche" hidden>Recherche des points relais…</p>
     <div class="points" id="points" hidden></div>
     <div class="choisi" id="choisi" hidden>
@@ -871,14 +876,22 @@ body .ps-bouton { bottom: 6.5rem; }
   autour.addEventListener('click', function () {
     var erreur = document.getElementById('erreur-position');
     erreur.hidden = true;
-    if (!navigator.geolocation) { erreur.hidden = false; return; }
+    if (!navigator.geolocation) { erreur.textContent = 'Votre position n\'a pas été trouvée. Tapez votre code postal.'; erreur.hidden = false; return; }
     var texte = autour.textContent;
     autour.textContent = 'Recherche…';
     autour.disabled = true;
-    function fin(ok) {
+    // Deux pannes, deux phrases (03/12) : position non autorisée pour ce site (code 1), ou autorisée mais pas trouvée
+    // (à l'intérieur, GPS éteint, délai). Avant, « Impossible de trouver votre position » dans les deux cas : la
+    // personne recommençait sans fin alors que rien ne pouvait changer. Dans les deux cas le code postal suffit,
+    // inutile d'envoyer qui que ce soit dans les réglages de son navigateur.
+    function fin(ok, e) {
       autour.textContent = texte;
       autour.disabled = false;
-      if (!ok) erreur.hidden = false;
+      if (ok) return;
+      erreur.textContent = e && e.code === 1
+        ? 'La position n\'est pas autorisée pour ce site. Tapez votre code postal.'
+        : 'Votre position n\'a pas été trouvée. Tapez votre code postal.';
+      erreur.hidden = false;
     }
     // Dès que la position est connue, les points relais sont cherchés tout de suite avec les coordonnées.
     // Le code postal (Base Adresse Nationale) n'est retrouvé qu'en parallèle, pour le champ et la carte de
@@ -899,7 +912,7 @@ body .ps-bouton { bottom: 6.5rem; }
           }
         })
         .catch(function () {});
-    }, function () { fin(false); }, { maximumAge: 600000, timeout: 20000 });
+    }, function (e) { fin(false, e); }, { maximumAge: 600000, timeout: 20000 });
   });
 
   // Retour depuis la page de paiement (bouton Retour, page fermée) : ce qui était rempli est gardé

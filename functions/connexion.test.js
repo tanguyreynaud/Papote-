@@ -11,11 +11,16 @@ function fausseBase() {
   const snap = (chemin) => ({ exists: docs.has(chemin), get: (c) => (docs.get(chemin) || {})[c] });
   return {
     docs,
-    doc: (chemin) => ({ chemin }),
+    doc: (chemin) => ({ chemin, set: async (d) => { docs.set(chemin, d); } }),
     runTransaction: async (f) => {
       const ecritures = [];
-      const r = await f({ getAll: async (...refs) => refs.map((x) => snap(x.chemin)), set: (ref, d) => ecritures.push([ref.chemin, d]) });
-      for (const [c, d] of ecritures) docs.set(c, d);
+      const r = await f({
+        getAll: async (...refs) => refs.map((x) => snap(x.chemin)),
+        set: (ref, d) => ecritures.push([ref.chemin, d]),
+        update: (ref, d) => ecritures.push([ref.chemin, { ...docs.get(ref.chemin), ...d }]),
+        delete: (ref) => ecritures.push([ref.chemin, null]),
+      });
+      for (const [c, d] of ecritures) { if (d === null) docs.delete(c); else docs.set(c, d); }
       return r;
     },
   };
@@ -49,9 +54,10 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   assert.match(m.html, /Ouvrir l'appli Papote&nbsp;→<\/a>/);
   assert.ok(m.html.includes(`href="${mail.echapper(lien)}"`), 'le bouton mène au lien');
   assert.match(m.text, /Ouvrir l'appli Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
-  assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure, sur ce téléphone\./);
-  assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail : personne n'aura accès à votre compte\./);
-  assert.match(m.text, /julie@exemple\.fr/);
+  assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure\./);
+  assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail\./);
+  // Rien qui inquiète (Tanguy, 03/12) : ni mot de passe, ni compte, ni adresse.
+  assert.doesNotMatch(m.text + m.html, /mot de passe|compte|julie@exemple\.fr/);
   assert.match(m.text, /Le bouton ne marche pas \? Touchez ce lien : ouvrir l'appli Papote\./);
   // Jamais l'adresse brute visible dans le HTML : elle élargissait tout l'e-mail sur iPhone (Mail Orange).
   assert.ok(!m.html.includes(`>${mail.echapper(lien)}<`), 'pas d\'adresse brute affichée');
@@ -86,7 +92,10 @@ test('adresse de retour : seulement l\'appli (localhost avec les émulateurs)', 
 test('envoi : lien fabriqué avec les réglages de l\'appli, e-mail à la bonne adresse, réponse sans rien révéler', async () => {
   const b = banc();
   assert.deepStrictEqual(await b.appeler({ email: 'Julie@Exemple.fr', retour: RETOUR }), { ok: true });
-  assert.deepStrictEqual(b.liens, [{ email: 'julie@exemple.fr', reglages: { url: RETOUR, handleCodeInApp: true } }]);
+  // L'adresse vérifiée voyage dans le retour : l'appli connecte sans « Confirmez votre adresse » (Tanguy, 03/12).
+  assert.deepStrictEqual(b.liens, [{ email: 'julie@exemple.fr', reglages: { url: `${RETOUR}&adresse=julie%40exemple.fr`, handleCodeInApp: true } }]);
+  // Celle du serveur, quoi qu'ait écrit l'appli ; les autres réglages du retour (« appli=1 ») sont gardés.
+  assert.strictEqual(connexion.retourAvecAdresse(`${RETOUR}&adresse=autre%40x.fr&appli=1`, 'julie@exemple.fr'), `${RETOUR}&adresse=julie%40exemple.fr&appli=1`);
   assert.strictEqual(b.envois.length, 1);
   assert.strictEqual(b.envois[0].a, 'julie@exemple.fr');
   assert.strictEqual(b.envois[0].contenu.subject, 'Votre lien pour ouvrir Papote');
@@ -179,4 +188,82 @@ test('réserve des e-mails urgents entamée : repli aussi, même sous le plafond
   });
   assert.deepStrictEqual(await f({ data: { email: 'julie@exemple.fr', retour: RETOUR }, rawRequest: { headers: {} } }), { ok: true, repli: true });
   assert.strictEqual(envois.length, 0);
+});
+
+// ---------- Code à 6 chiffres : appli installée sur l'écran d'accueil d'un iPhone (Tanguy, 03/12) ----------
+
+function bancCode() {
+  const b = banc();
+  const comptes = new Map();
+  b.auth.createCustomToken = async (uid) => `jeton-${uid}`;
+  const auth = {
+    getUserByEmail: async (e) => { if (!comptes.has(e)) throw Object.assign(new Error('absent'), { code: 'auth/user-not-found' }); return comptes.get(e); },
+    createUser: async (c) => { const u = { uid: `u${comptes.size + 1}`, ...c }; comptes.set(c.email, u); return u; },
+    updateUser: async (uid, c) => { for (const u of comptes.values()) if (u.uid === uid) Object.assign(u, c); },
+    createCustomToken: async (uid) => `jeton-${uid}`,
+  };
+  const f = connexion.creerParCode({ db: b.db, auth, logger: { warn: () => {}, error: () => {} } });
+  const entrer = (data, ip = '203.0.113.7') => f({ data, rawRequest: { headers: { 'x-forwarded-for': ip } } });
+  const codeRecu = () => /^(\d{3}) (\d{3}) : votre code Papote$/.exec(b.envois[b.envois.length - 1].contenu.subject).slice(1).join('');
+  return { ...b, comptes, entrer, codeRecu };
+}
+
+test('code à 6 chiffres : demandé par l\'appli iPhone, l\'e-mail porte le code et aucun lien ; le bon code connecte une seule fois', async () => {
+  const b = bancCode();
+  assert.deepStrictEqual(await b.appeler({ email: 'Julie@Exemple.fr', retour: RETOUR, code: true }), { ok: true, code: true });
+  assert.strictEqual(b.liens.length, 0, 'aucun lien fabriqué');
+  const m = b.envois[0].contenu;
+  assert.match(m.subject, /^\d{3} \d{3} : votre code Papote$/);
+  assert.match(m.text, /Tapez ce code dans l'appli Papote :\n\n\d{3} \d{3}\n/);
+  assert.match(m.text, /une seule fois, pendant 15 minutes/);
+  assert.doesNotMatch(m.text + m.html, /mot de passe|compte|julie@exemple\.fr|oobCode/);
+  const code = b.codeRecu();
+  // Le code n'est pas gardé en clair.
+  assert.ok(![...b.db.docs.values()].some((d) => JSON.stringify(d).includes(code)), 'seule l\'empreinte est gardée');
+  // Tapé avec une espace : accepté. Compte créé, adresse vérifiée.
+  assert.deepStrictEqual(await b.entrer({ email: 'julie@exemple.fr', code: `${code.slice(0, 3)} ${code.slice(3)}` }), { jeton: 'jeton-u1' });
+  assert.strictEqual(b.comptes.get('julie@exemple.fr').emailVerified, true);
+  // Une seule fois.
+  await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code }), (e) => e.code === 'not-found' && /ne marche plus/.test(e.message));
+});
+
+test('code à 6 chiffres : compte existant retrouvé ; mauvais code refusé ; 5 essais ratés détruisent le code ; code d\'une autre adresse refusé', async () => {
+  const b = bancCode();
+  b.comptes.set('paul@exemple.fr', { uid: 'paul', email: 'paul@exemple.fr', emailVerified: false });
+  await b.appeler({ email: 'paul@exemple.fr', retour: RETOUR, code: true });
+  const code = b.codeRecu();
+  const faux = code === '000000' ? '000001' : '000000';
+  // Le code de Paul ne connecte pas Julie.
+  await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code }), (e) => e.code === 'not-found');
+  await assert.rejects(b.entrer({ email: 'paul@exemple.fr', code: faux }), (e) => e.code === 'permission-denied' && /pas le bon code/.test(e.message));
+  assert.deepStrictEqual(await b.entrer({ email: 'paul@exemple.fr', code }), { jeton: 'jeton-paul' });
+  assert.strictEqual(b.comptes.get('paul@exemple.fr').emailVerified, true);
+  // 5 essais ratés : le code est détruit, même le bon ne marche plus.
+  await b.appeler({ email: 'paul@exemple.fr', retour: RETOUR, code: true });
+  const code2 = b.codeRecu();
+  const faux2 = code2 === '000000' ? '000001' : '000000';
+  for (let i = 0; i < connexion.ESSAIS_CODE - 1; i++) await assert.rejects(b.entrer({ email: 'paul@exemple.fr', code: faux2 }), (e) => e.code === 'permission-denied');
+  await assert.rejects(b.entrer({ email: 'paul@exemple.fr', code: faux2 }), (e) => e.code === 'not-found');
+  await assert.rejects(b.entrer({ email: 'paul@exemple.fr', code: code2 }), (e) => e.code === 'not-found');
+  // Code incomplet : refusé sans rien compter.
+  await assert.rejects(b.entrer({ email: 'paul@exemple.fr', code: '123' }), (e) => e.code === 'invalid-argument');
+});
+
+test('code à 6 chiffres : périmé après 15 minutes ; 20 vérifications par heure depuis une même adresse internet', async () => {
+  const b = bancCode();
+  await b.appeler({ email: 'julie@exemple.fr', retour: RETOUR, code: true });
+  const code = b.codeRecu();
+  const vrai = Date.now;
+  Date.now = () => vrai() + connexion.CODE_MS + 1000;
+  try {
+    await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code }), (e) => e.code === 'not-found');
+  } finally { Date.now = vrai; }
+  for (let i = 0; i < connexion.VERIFS_PAR_IP; i++) await assert.rejects(b.entrer({ email: `x${i}@exemple.fr`, code: '123456' }, '198.51.100.9'), (e) => e.code === 'not-found');
+  await assert.rejects(b.entrer({ email: 'x@exemple.fr', code: '123456' }, '198.51.100.9'), (e) => e.code === 'resource-exhausted');
+});
+
+test('code à 6 chiffres : sans « code: true », ou sur un serveur qui ne sait pas faire de jeton, c\'est le lien comme avant', async () => {
+  const b = banc();
+  assert.deepStrictEqual(await b.appeler({ email: 'julie@exemple.fr', retour: RETOUR, code: true }), { ok: true });
+  assert.strictEqual(b.liens.length, 1);
 });

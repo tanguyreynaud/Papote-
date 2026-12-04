@@ -201,29 +201,6 @@ const SCENES = [
   { groupe: 'Démarrage et installation', titre: 'Wifi connecté', faire: async (t) => {
     await t.statut({ state: 'welcome', step: 'wifi' }); await t.attendre(1600);
   } },
-  { groupe: 'Démarrage et installation', titre: 'La météo : choisir la ville', faire: async (t) => {
-    await t.statut({ state: 'welcome', step: 'meteo' }); await t.attendre(1600);
-  } },
-  { groupe: 'Démarrage et installation', titre: 'La météo : code postal à taper', faire: async (t) => {
-    await t.statut({ state: 'welcome', step: 'meteo' }); await t.attendre(1600);
-    await t.page.getByText('Choisir la ville').click(); await t.attendre(600);
-    await taper(t, '07');
-  } },
-  { groupe: 'Démarrage et installation', titre: 'La météo : villes du code postal', faire: async (t) => {
-    await t.statut({ state: 'welcome', step: 'meteo' }); await t.attendre(1600);
-    await t.page.getByText('Choisir la ville').click(); await t.attendre(600);
-    await taper(t, '07160');
-  } },
-  { groupe: 'Démarrage et installation', titre: 'La météo : aucune ville pour ce code', faire: async (t) => {
-    await t.statut({ state: 'welcome', step: 'meteo' }); await t.attendre(1600);
-    await t.page.getByText('Choisir la ville').click(); await t.attendre(600);
-    await taper(t, '99999');
-  } },
-  { groupe: 'Démarrage et installation', titre: 'La météo : ville choisie', faire: async (t) => {
-    await t.statut({ state: 'welcome', step: 'meteo' }); await t.attendre(1600);
-    await t.page.getByText('Choisir la ville').click(); await t.attendre(600);
-    await taper(t, '07160'); await t.page.locator('.network').first().click(); await t.attendre(600);
-  } },
   // Seul Papote relie une tablette (Tanguy, 12/11) : plus de QR code ni de code à taper avant la famille.
   { groupe: 'Démarrage et installation', titre: 'Je cherche internet (carte SIM, sans box)', faire: async (t) => {
     await t.faux({ wifi: { wifi: '', internet: false, sim: true } });

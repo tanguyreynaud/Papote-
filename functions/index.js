@@ -47,7 +47,7 @@
 
 const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https');
 // Déclencheurs coupés pendant une restauration (base.js, sansRestauration).
-const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('./base').declencheurs;
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten, onDocumentDeletedWithAuthContext } = require('./base').declencheurs;
 const { setGlobalOptions, logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
@@ -434,10 +434,22 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   const code = String(fam.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const lien = `${APPLI_FAMILLE}?code=${code.length === 8 ? regles.afficherCode(code) : code}`
     + (fam.name ? `&pour=${encodeURIComponent(fam.name)}` : '')
+    // Prénom de celui qui invite : la page de connexion dit « Julie vous invite dans la famille de Mamie » (03/12).
+    + (membre.exists && membre.get('name') ? `&de=${encodeURIComponent(String(membre.get('name')).slice(0, 30))}` : '')
     // L'adresse invitée voyage dans le lien : l'appli la remplit toute seule à la connexion (Tanguy, 29/11).
     + `&email=${encodeURIComponent(email)}`;
+  // Le bouton de l'e-mail connecte directement (Tanguy, 03/12) : plus de 2e e-mail à attendre ni d'adresse à retaper.
+  // C'est un lien de connexion à usage unique et de courte durée, qui revient sur le lien d'invitation ; trop vieux ou
+  // déjà utilisé, l'appli montre la connexion habituelle, l'adresse déjà remplie. Fabrication impossible : l'invitation
+  // part quand même, avec le lien simple d'avant.
+  let direct = null;
+  try {
+    direct = await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true });
+  } catch (e) {
+    logger.warn('Invitation : lien de connexion directe impossible, lien simple envoyé', e.message);
+  }
   await envoyerMail(email, mail.invitation({
-    prenom: (membre.exists && membre.get('name')) || null, tablette: fam.name, lien, email,
+    prenom: (membre.exists && membre.get('name')) || null, tablette: fam.name, lien: direct || lien, email, direct: Boolean(direct),
   }));
   return { ok: true };
 });
@@ -447,13 +459,24 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
 // heure plus tard (courriels-perdus.js) : un lien de connexion qui arrive en retard ne sert plus, et il ne doit pas
 // dormir dans la base. L'appli dit tout de suite que l'e-mail n'est pas parti, la personne réessaie.
 exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, require('./connexion').creer({
-  db, auth: { generateSignInWithEmailLink: (email, reglages) => admin.auth().generateSignInWithEmailLink(email, reglages) },
+  db, auth: {
+    generateSignInWithEmailLink: (email, reglages) => admin.auth().generateSignInWithEmailLink(email, reglages),
+    createCustomToken: (uid) => admin.auth().createCustomToken(uid), // sa présence permet l'e-mail à code (iPhone)
+  },
   envoyerMail: (a, contenu) => mail.expedier({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
   }),
   mail, logger,
   // Réserve des e-mails urgents entamée (200 partis aujourd'hui) : le lien passe par Firebase, pas par notre quota.
   reserveEntamee: async () => !require('./quota-courriels').confortPermis(await require('./quota-courriels').partisAujourdhui(db)),
+}));
+
+// Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).
+exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').creerParCode({
+  db, logger, auth: {
+    getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
+    updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
+  },
 }));
 
 // Résiliation et annulation : les responsables de la famille, ou l'administrateur de Papote (badge admin).
@@ -2625,6 +2648,21 @@ exports.membreAccepte = onDocumentUpdated(
       await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: fam.get('name'), lien: APPLI_FAMILLE }));
     } catch (e) {
       logger.error(`Demande ${event.params.fid}/${event.params.uid} : e-mail « acceptée » non parti`, e.message);
+    }
+  });
+
+// Proche retiré de la famille par un responsable : un e-mail neutre (retrait-proche.js). Rien quand il part de lui-même.
+exports.procheRetire = onDocumentDeletedWithAuthContext(
+  { document: 'families/{fid}/members/{uid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE] },
+  async (event) => {
+    const fiche = event.data && event.data.exists ? event.data.data() : null;
+    try {
+      await require('./retrait-proche').surSuppression({
+        db, fid: event.params.fid, uid: event.params.uid, fiche, auteur: event.authId, typeAuteur: event.authType,
+        envoyer: envoyerMail, mail, logger,
+      });
+    } catch (e) {
+      logger.error(`Famille ${event.params.fid} : e-mail « retiré de la famille » non parti pour ${event.params.uid}`, e.message);
     }
   });
 

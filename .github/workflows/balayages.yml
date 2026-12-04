@@ -56,6 +56,10 @@ jobs:
           - 'vitrine emails'
           # Site dans WebKit (moteur de Safari) en iPhone SE et iPhone 15 : simulé, pas un vrai iPhone.
           - '--iphone vitrine'
+          # Rien de brusque (fluide.js, 03/12) : chaque bouton du site et du chat touché, animations permises, filmé 1,5 s :
+          # page jamais rechargée en entier, aucun gros bloc qui arrive d'un coup, aucun bouton pendant un chargement.
+          # Écarts gardés : fluide-acceptes.txt. fluide.test.js prouve d'abord que la sonde voit chaque défaut.
+          - '--fluide vitrine'
     defaults:
       run:
         working-directory: outils/galerie
@@ -68,6 +72,9 @@ jobs:
       - run: npm install --no-audit --no-fund
       # Déjà dans l'image (rien n'est téléchargé) ; ne servirait que si la version du package changeait sans l'image.
       - run: npx playwright install chromium ${{ contains(matrix.mode, '--iphone') && 'webkit' || '' }}
+      - name: La sonde « rien de brusque » voit bien chaque défaut
+        if: contains(matrix.mode, '--fluide')
+        run: node --test fluide.test.js
       - name: Balayage ${{ matrix.mode }}
         run: node galerie.js ${{ matrix.mode }} --vitrine=ici --emails=ici
       - name: Rapports

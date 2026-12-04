@@ -42,3 +42,12 @@ famille | long | tel | #abo-choices > p.muted.small|La tablette est prêtée et 
 famille | long | tel | div.dialog.avec-icone > p.dialog-msg|Garder la tablette ? L'abonnement repren | confirmation qui engage un paiement : gardée telle quelle (Tanguy, 29/11)
 famille | long | tel | #retract-info|Annulation possible jusqu'au | ce que l'annulation rembourse, avant le lien « Annuler ma commande » : gardé tel quel (Tanguy, 29/11)
 famille | long | tel | div.dialog.avec-icone > p.dialog-msg|Annuler votre commande ? Votre abonnemen | confirmation d'annulation de commande : gardée telle quelle (Tanguy, 29/11)
+famille | deux-lignes | tel | #btn-install|Installer Papote Pour l'ouvrir d'un touc | encart « Installer Papote » en haut de l'accueil (03/12, validé par Tanguy) : titre puis sous-titre sur deux lignes, voulu
+
+# Largeurs des boutons côte à côte (mesure du 3/12/2026). Acceptés : ce ne sont pas deux boutons d'action jumeaux.
+famille | largeurs | * | #form-moi > div.moi-date| | date de naissance : trois listes (jour, mois, année), chacune à la largeur de son mot le plus long
+famille | largeurs | * | #quick-messages| | messages rapides : des pastilles à la largeur de leur phrase, qui passent à la ligne
+famille | largeurs | * | label > span.duo-papote.heure-papote| | heure d'un rappel : deux listes (heures, minutes), pas deux boutons
+famille | largeurs | * | #opt-radio-wrap > div.station-row| | radio : la liste des stations prend la place, « Écouter ici » reste petit à côté
+famille | largeurs | * | #ma-photo-card > div.face-buttons| | photo de profil : un petit bouton « Changer ma photo » et « Retirer » en rouge, voulu (Tanguy, 23/11)
+famille | largeurs | * | #call > div.call-actions|Vidéo|Raccrocher | appel audio : « Raccrocher » garde sa taille d'avant, plus large que « Vidéo » (Tanguy, 3/12)
