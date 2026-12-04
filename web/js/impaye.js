@@ -30,12 +30,12 @@ export function blocImpaye(o) {
   const titre = suspendu ? `Suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}` : 'Mensualité impayée';
   let suite;
   if (!suspendu) {
-    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote est en pause ».`
-      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote est en pause ».';
+    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote se repose un moment ».`
+      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote se repose un moment ».';
   } else if (o.resiliationLe) suite = 'Abonnement arrêté par Papote : la tablette doit revenir.';
-  else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote est en pause ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
+  else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote se repose un moment ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
   else {
-    suite = `La tablette affiche « Papote est en pause ».${o.suspenduLe ? ` Sans paiement, l'abonnement s'arrête tout seul le ${jour(o.suspenduLe + ARRET_JOURS * 864e5)}.` : ''}`;
+    suite = `La tablette affiche « Papote se repose un moment ».${o.suspenduLe ? ` Sans paiement, l'abonnement s'arrête tout seul le ${jour(o.suspenduLe + ARRET_JOURS * 864e5)}.` : ''}`;
   }
   const montant = el('p', { class: 'impaye-montant', hidden: '' });
   const boutons = [
