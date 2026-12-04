@@ -76,7 +76,7 @@ function juger(seuilContraste) {
     const bouton = el.matches('button, [role=button], a.primary, a.secondary, .nav-item');
     if (bouton && (r.right > W + 2 || r.left < -2) && !defile(el)) pb.push(`bouton hors de l'écran : ${nom(el)}`);
     if (bouton && el.scrollWidth > el.clientWidth + 3 && st.overflow !== 'visible' && st.textOverflow !== 'ellipsis') pb.push(`texte coupé : ${nom(el)}`);
-    if (!bouton && r.right > W + 2 && el.textContent.trim()) pb.push(`texte qui dépasse de l'écran : ${nom(el)}`);
+    if (!bouton && r.right > W + 2 && el.textContent.trim() && !(defile(el) && r.left > W - 2)) pb.push(`texte qui dépasse de l'écran : ${nom(el)}`);
     // Lisibilité : couleur du texte contre le fond réel (sauf fond en image).
     const texte = (el.textContent || '').trim();
     if (texte && !el.querySelector('img, svg, video') && alpha(st.color) > 0.5) {
