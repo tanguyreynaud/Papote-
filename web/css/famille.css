@@ -2235,8 +2235,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-croix { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; color: var(--muted); }
 .dialog-croix svg { width: 22px; height: 22px; }
 /* Croix posée sur toutes les fenêtres (03/12) : sans dessin rond en tête, le texte commence sous la croix. */
-.dialog.croix-ajoutee:not(:has(> .dialog-icone)) { padding-top: 48px; }
-.dialog.croix-ajoutee .dialog-croix { top: 6px; right: 6px; }
+.dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)) { padding-top: 48px; }
+.dialog-croix.ajoutee { top: 6px; right: 6px; }
 .dialog-photo .dialog-title { padding-right: 44px; }
 .dialog-photo .dialog-buttons.stack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row; gap: 10px; }
 .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case {

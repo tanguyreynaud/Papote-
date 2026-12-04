@@ -15,6 +15,9 @@
 // 03/12 : 4e morceau (WebKit iPhone 15 coupé à 25 min en morceau 1 puis 3, après les essais d'autorisations, d'horloge,
 // de réseau et de boîte noire) : les plus récents y passent, la CI garde ses 4 tâches en parallèle.
 
+// 04/12 : WebKit iPhone 15, morceau 4 coupé à 25 min tout vert (il lui restait deux essais) alors que le morceau 2 finissait en
+// 15 min : touchers, sepa et session-perdue (~5 min) passent du 4 au 2.
+
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,6 +34,7 @@ const MORCEAUX = [
     'alerte-pas-vue.test.js', 'appels.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
+    'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js',
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
@@ -40,9 +44,9 @@ const MORCEAUX = [
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
-    'resiliation-responsables.test.js', 'resiliation.test.js', 'session-perdue.test.js', 'touchers.test.js',
+    'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
-    'installer-navigateurs.test.js', 'premiere-visite.test.js', 'sepa.test.js',
+    'installer-navigateurs.test.js', 'premiere-visite.test.js',
     'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
     'navigateurs.test.js',
   ],
