@@ -420,6 +420,44 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // Passe sécurité du 04/12 : à la déconnexion et au retrait de la famille, l'appli appelle papoteChat.oublier().
+    test('appli : déconnexion ou retrait de la famille (oublier) : plus rien de la conversation sur le téléphone, même pendant l\'attente', async () => {
+      let lacher;
+      const { p, contexte } = await ouvrir(navigateur, nom, {
+        crochets: APPLI,
+        repondre: (req, route) => (req.corps.messages.length > 1
+          ? new Promise((ok) => { lacher = () => { json(route, { reponse: 'Réponse tardive' }); ok(); }; })
+          : json(route, { reponse: 'Votre tablette est en ligne.' })),
+      });
+      await envoyerQuestion(p, 'Ma tablette est-elle en ligne ?');
+      await p.getByText('Votre tablette est en ligne.').waitFor();
+      // Une deuxième question, encore sans réponse, et un texte en cours.
+      await envoyerQuestion(p, 'Et mon abonnement ?');
+      await p.locator('.ps-saisie textarea').fill('je commence à écrire');
+      await p.evaluate(() => {
+        localStorage.setItem('papote-support-contact', JSON.stringify({ nom: 'Julie', tel: '06 12 34 56 78' }));
+        window.papoteChat.oublier();
+      });
+      assert.strictEqual(await p.locator('.ps-panneau.ps-ouvert').count(), 0, 'la fenêtre se referme');
+      const reste = await p.evaluate(() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k.startsWith('papote-support')));
+      assert.deepStrictEqual(reste, [], 'rien de gardé sur le téléphone');
+      // La réponse qui était en route arrive après : elle ne revient ni à l'écran ni dans ce qui est gardé.
+      if (lacher) lacher();
+      await p.waitForTimeout(400);
+      await bulle(p);
+      await p.locator('.ps-idees').waitFor({ timeout: 3000 });
+      assert.strictEqual(await p.locator('.ps-moi').count(), 0);
+      assert.strictEqual(await p.getByText('Réponse tardive').count(), 0);
+      assert.strictEqual(await p.getByText('Votre tablette est en ligne.').count(), 0);
+      assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), '');
+      // Page rechargée : toujours rien.
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-idees').waitFor({ timeout: 3000 });
+      assert.strictEqual(await p.locator('.ps-moi').count(), 0);
+      await contexte.close();
+    });
+
     test('site : un « Écrivez-nous dans le chat » de la page ouvre le chat, double toucher compris', async () => {
       const contexte = await navigateur.newContext(appareil(nom));
       const p = await contexte.newPage();
