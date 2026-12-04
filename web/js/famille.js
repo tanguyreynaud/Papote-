@@ -145,7 +145,7 @@ function libererCase() {
   const slot = $('badges');
   slot.style.transition = '';
   slot.style.height = '';
-  slot.classList.remove('figee');
+  slot.classList.remove('figee', 'attend');
 }
 // De la hauteur d'avant à celle de la carte qui vient d'arriver (ou à rien), en douceur.
 function glisserCase(depart) {
@@ -187,6 +187,7 @@ function majBadges() {
       // Une carte faite ou « Plus tard » : la liste s'efface tout de suite, sa place reste à sa hauteur le temps de
       // lever le doigt (sinon la carte suivante glisserait sous le doigt et serait touchée par erreur).
       figerCase(hauteurExacte(slot));
+      slot.classList.add('attend'); // l'accueil reste dessiné « avec une carte » tant que la place est tenue
       badgeMontre = '';
       badgeEnAttente = true;
       badgeDepuis = performance.now();
