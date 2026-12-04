@@ -1365,6 +1365,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
   text-align: center;
 }
 .incoming[hidden] { display: none; }
+/* Fenêtre déjà ouverte quand un appel arrive : dessous l'écran d'appel (36) et « vous appelle » (40), voir fenetresSousAppel. */
+.dialog-back.sous-appel { z-index: 34; }
 .incoming-kind { margin: 0 0 18px; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #5b5794; }
 .call-face {
   width: 148px; height: 148px; border-radius: 50%;

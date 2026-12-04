@@ -563,3 +563,112 @@ test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote
   assert.strictEqual(await fenetre(julie).count(), 0, 'aucune fenêtre après le rechargement');
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien n\'a sonné chez Mamie');
 });
+
+// Revue « chaque bouton vérifie avant d'ouvrir » (Tanguy, 04/12) : la vérification faite pour « Envoyer une photo »
+// manquait partout ailleurs où l'appareil photo du téléphone s'ouvre : « Ma photo », le message vidéo proposé après
+// un appel sans réponse, et le secours « Filmer avec l'appareil photo du téléphone ».
+test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vidéo après un appel et le secours de « Filmer » n\'ouvrent jamais l\'appareil photo sans vérifier', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const p = julie.page;
+  banc.tolerer(julie, /./);
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1' });
+    navigator.permissions.query = async () => ({ state: 'prompt' });
+    window.__camera = 'non';
+    window.__ouvertures = {};
+    for (const id of ['in-face-camera', 'in-video-camera', 'in-photo-camera', 'in-tface-camera']) document.getElementById(id).addEventListener('click', () => { window.__ouvertures[id] = (window.__ouvertures[id] || 0) + 1; });
+    const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      if (window.__camera === 'oui') return vrai(c);
+      const e = new Error('essai'); e.name = window.__camera === 'prise' ? 'NotReadableError' : 'NotAllowedError'; throw e;
+    };
+  });
+  const ouvertures = () => p.evaluate(() => window.__ouvertures);
+
+  // Ma photo > Appareil photo : la fenêtre Papote, l'appareil photo reste fermé.
+  await g.ouvrirProfil(julie);
+  await g.attendreVue(julie, 'view-profile');
+  await p.click('#my-name-card .setting-modify');
+  await p.click('#face-changer');
+  await p.waitForTimeout(600);
+  await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appareil photo' }).click();
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo non autorisé' }).waitFor();
+  const texte = await g.texteFenetre(julie);
+  assert.match(texte, /Touchez «\s*Apps\s*», puis «\s*Chrome\s*»\./);
+  assert.doesNotMatch(texte, /refus|bloqu|noir/i);
+  assert.deepStrictEqual(await ouvertures(), {}, 'l\'appareil photo du téléphone n\'a pas été ouvert');
+  // Autorisé entre-temps : « Réessayer » vérifie puis ouvre l'appareil photo, pour la bonne photo.
+  await p.evaluate(() => { window.__camera = 'oui'; });
+  await p.waitForTimeout(600);
+  const [choix] = await Promise.all([p.waitForEvent('filechooser'), fenetre(julie).locator('button', { hasText: 'Réessayer' }).click()]);
+  assert.strictEqual(await choix.element().getAttribute('id'), 'in-face-camera');
+  await choix.setFiles([]).catch(() => {});
+  await p.click('#my-name-card .setting-cancel');
+  await g.retourAccueil(julie);
+  await g.attendreVue(julie, 'view-home');
+
+  // Appel sans réponse, « Lui laisser un message vidéo ? » > Filmer : la caméra dans Papote (qui demande et explique),
+  // plus jamais l'appareil photo du téléphone ouvert à l'aveugle.
+  await p.evaluate(() => { window.__ouvertures = {}; });
+  await lancerAppel(julie);
+  const [appel] = await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid); return l.length && l; }, 'appel écrit');
+  await banc.s.db.doc(`families/${fid}/calls/${appel.id}`).update({ state: 'declined', endedAt: banc.s.FieldValue.serverTimestamp() });
+  await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Filmer' }).waitFor({ timeout: 15_000 });
+  await p.evaluate(() => { window.__camera = 'non'; });
+  await p.waitForTimeout(600);
+  await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Filmer' }).click();
+  await fenetre(julie).waitFor();
+  assert.doesNotMatch(await g.texteFenetre(julie), /refus|bloqu/i);
+  assert.strictEqual(await fenetre(julie).locator('button', { hasText: 'appareil photo du téléphone' }).count(), 0, 'pas de secours vers un appareil photo qui s\'ouvrirait noir');
+  assert.deepStrictEqual(await ouvertures(), {}, 'l\'appareil photo du téléphone n\'a pas été ouvert');
+  await p.waitForTimeout(600);
+  await fenetre(julie).locator('button', { hasText: 'Annuler' }).click();
+  await p.locator('#filmer').waitFor({ state: 'hidden' });
+
+  // Caméra prise (elle ne s'ouvre pas dans Papote) : l'écran « Papote n'arrive pas à ouvrir la caméra », puis le
+  // secours « Filmer avec l'appareil photo du téléphone » vérifie lui aussi : un mot, rien ne s'ouvre.
+  await p.evaluate(() => { window.__camera = 'prise'; });
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  await p.click('#pick-camera');
+  await p.locator('#filmer-erreur').waitFor({ state: 'visible' });
+  await p.click('#filmer-repli');
+  await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
+  assert.match(await g.texteFenetre(julie), /La caméra est déjà prise, peut-être par un appel en cours\. Raccrochez, puis réessayez\./);
+  assert.deepStrictEqual(await ouvertures(), {});
+  await g.repondre(julie, 'OK');
+  await p.locator('#filmer').waitFor({ state: 'hidden' });
+});
+
+// Revue du 04/12, actions en même temps : une fenêtre Papote déjà ouverte (ici « Appareil photo / Galerie » de
+// « Ma photo ») restait par-dessus « Mamie vous appelle » : « Répondre » était couvert, on ne pouvait pas le toucher.
+test('Mamie appelle pendant qu\'une fenêtre est ouverte : « Répondre » se touche tout de suite, la fenêtre revient après l\'appel', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const mamie = await tablette.ouvrir(fid, tab);
+  const p = julie.page;
+  await g.ouvrirProfil(julie);
+  await g.attendreVue(julie, 'view-profile');
+  await p.click('#my-name-card .setting-modify');
+  await p.click('#face-changer');
+  await p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Galerie' }).waitFor();
+
+  const cid = await tablette.appeler(mamie, { vers: uid });
+  await p.locator('#incoming').waitFor({ state: 'visible' });
+  // Ce qui est réellement sous le doigt au milieu de « Répondre » : le bouton, pas la fenêtre.
+  const dessus = await p.evaluate(() => {
+    const r = document.getElementById('incoming-answer').getBoundingClientRect();
+    const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return e && e.closest('#incoming-answer') ? 'repondre' : (e && (e.closest('.dialog-back') ? 'fenetre' : e.id || e.className));
+  });
+  assert.strictEqual(dessus, 'repondre', '« Répondre » est couvert par la fenêtre ouverte avant l\'appel');
+  await tablette.raccrocher(mamie, cid);
+  await p.locator('#incoming').waitFor({ state: 'hidden', timeout: 10_000 });
+  // L'appel fini, la fenêtre est toujours là et marche.
+  await p.waitForTimeout(600);
+  const [choix] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Galerie' }).click()]);
+  assert.strictEqual(await choix.element().getAttribute('id'), 'in-face-gallery');
+  await mamie.arreterRelais();
+});

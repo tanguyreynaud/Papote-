@@ -401,3 +401,6 @@ export function habillerLesListes(racine = document) {
     }
   }).observe(document.body, { childList: true, subtree: true });
 }
+
+/** Ferme la liste ou le calendrier ouvert, s'il y en a un (un appel arrive : rien ne doit rester par-dessus). */
+export function fermerListeOuverte() { if (fermerOuvert) fermerOuvert(false); }
