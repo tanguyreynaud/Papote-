@@ -725,6 +725,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       msg.classList.toggle('sous-champ', !!champ);
       faitEnGras(msg, texte); msg.hidden = false;
     }
+    function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var email = form.email.value.trim();
@@ -738,6 +739,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email, telephone: tel, accord: form.accord.checked, adresse2: form.adresse2.value }),
+        signal: limite(20000), // connexion qui ne répond plus : le message habituel au bout de 20 s, pas un bouton grisé sans fin
       }).then(function (r) {
         if (!r.ok) throw new Error(r.status);
         form.querySelectorAll('label, .mel-suggestion').forEach(function (l) { l.hidden = true; });

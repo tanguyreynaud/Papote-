@@ -121,8 +121,10 @@ main a:not([class]) { font-weight: 700; }
     // Le fait en gras, la suite en écriture normale (revue mesurée du 24/11) : plus de pavé tout en gras.
     function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte); el.textContent = ''; if (!texte) return; var s = document.createElement('strong'); s.textContent = m ? m[1] : texte; el.appendChild(s); if (m) el.appendChild(document.createTextNode(' ' + m[2])); }
     function erreur(id, texte) { faitEnGras($(id), texte); $(id).hidden = !texte; }
+    function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     function demander(corps) {
-      return fetch(ADRESSE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corps) })
+      // Connexion qui ne répond plus : le message habituel au bout de 30 s (une résiliation déjà passée est reconnue au nouvel essai).
+      return fetch(ADRESSE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corps), signal: limite(30000) })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d.statut = r.status; return d; }); });
     }
     function fini(d) {

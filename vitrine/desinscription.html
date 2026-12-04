@@ -105,6 +105,7 @@ main a:not([class]) { font-weight: 700; }
     function erreur(texte) { faitEnGras($('erreur'), texte); $('erreur').hidden = !texte; }
     if (!valide && !test) { montrer('inconnu'); return; }
 
+    function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     $('valider').addEventListener('click', function () {
       var b = $('valider');
       if (b.disabled) return;
@@ -113,6 +114,7 @@ main a:not([class]) { font-weight: 700; }
       fetch('/desinscription', {
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(test ? { test: '1' } : { c: c, j: j }),
+        signal: limite(20000), // connexion qui ne répond plus : le message habituel au bout de 20 s
       })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d.statut = r.status; return d; }); })
         .then(function (d) {

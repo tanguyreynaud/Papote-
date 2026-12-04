@@ -160,6 +160,26 @@ test('« Payer » sans réseau : la page le dit, rien ne part, la commande reste
   await ctx.close();
 });
 
+test('Connexion qui ne répond plus pendant la vérification de la 4G (passe réseau du 04/12) : au bout de 20 s la page le dit et propose « Réessayer », qui marche', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  // La vérification part et n'a jamais de réponse (4G très faible) ; le deuxième essai, lui, répond.
+  let essais = 0;
+  await page.route('**/couverture?**', (r) => (essais++ === 0 ? undefined : r.fallback()));
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.locator('#verification').waitFor({ state: 'visible' });
+  await page.clock.fastForward(15_000);
+  assert.ok(await visible(page, '#verification'), 'à 15 s, la vérification est encore en cours');
+  await page.clock.fastForward(6_000);
+  await page.locator('#verdict', { hasText: 'La vérification ne répond pas.' }).waitFor();
+  assert.ok(!await visible(page, '#verification'), 'plus de « vérification en cours » sans fin');
+  await capture(page, 'verification-muette');
+  await page.locator('#verdict button', { hasText: 'Réessayer' }).tap();
+  await page.waitForFunction(() => { const v = document.getElementById('verdict'); return !v.hidden && !/ne répond pas/.test(v.textContent); });
+  assert.strictEqual(essais, 2, 'un seul nouvel essai');
+  await ctx.close();
+});
+
 test('E-mail ou nom incomplet : « Payer » reste éteint et dit ce qui manque', async () => {
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
