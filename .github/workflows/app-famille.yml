@@ -32,14 +32,14 @@ jobs:
     # Chaque navigateur passe tous les scénarios, coupés en 4 morceaux parallèles (tests/app-famille/morceaux.js) : chaque
     # scénario tourne exactement une fois par navigateur, chaque morceau avec ses propres émulateurs. D'un bloc, la suite
     # prenait 26 à 30 min par navigateur (jusqu'à 50 en WebKit) ; en morceaux, ~10 min (Tanguy, 19/11 : CI sous 30 min).
-    name: app-famille (${{ matrix.appareil && format('webkit, {0}', matrix.appareil) || 'chromium' }}, morceau ${{ matrix.morceau }}/4)
+    name: app-famille (${{ matrix.appareil && format('webkit, {0}', matrix.appareil) || 'chromium' }}, morceau ${{ matrix.morceau }}/5)
     strategy:
       fail-fast: false
       matrix:
         # Appareil vide = Chromium ; sinon WebKit avec cet iPhone.
         appareil: ['', 'iPhone 15', 'iPhone SE (3rd gen)']
         # Doit aller de 1 au nombre de morceaux de morceaux.js (vérifié ci-dessous, sinon la tâche est rouge).
-        morceau: [1, 2, 3, 4]
+        morceau: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     # ~10 à 12 min attendues par morceau (installation comprise) : le double, pas plus. 03/12 : WebKit atteignait 23 à 25 min
     # sur 3 morceaux (essais réseau et boîte noire ajoutés), un 4e morceau les ramène sous la limite.
@@ -91,7 +91,7 @@ jobs:
       # Aucun scénario oublié ni lancé deux fois, et autant de tâches que de morceaux.
       - name: Chaque scénario dans exactement un morceau
         env:
-          MORCEAUX_CI: 4
+          MORCEAUX_CI: 5
         run: |
           node morceaux.js verifier
           n=$(node morceaux.js nombre)
