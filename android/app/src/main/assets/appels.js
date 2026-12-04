@@ -992,6 +992,18 @@ function refuseCall(id) {
   updateDoc(doc(db, 'families', fid, 'calls', id), { state: 'missed', endedAt: serverTimestamp() }).catch(() => {});
 }
 
+// Au téléphone par la carte SIM : la tablette le dit sur sa fiche (callable, seul champ libre que les règles lui
+// laissent écrire), l'app famille grise alors « Appel vidéo » avec « Déjà en appel » (Tanguy, 04/12). Avant, le
+// proche pouvait lancer une visio, écartée en silence : il lisait « Pas de réponse ». Deux écritures par appel.
+let gsmDit = false;
+setInterval(() => {
+  const enCours = !!(window.Papote && window.Papote.gsmEnCours && window.Papote.gsmEnCours());
+  const u = auth.currentUser;
+  if (enCours === gsmDit || !fid || !u) return;
+  gsmDit = enCours;
+  updateDoc(doc(db, 'families', fid, 'members', u.uid), { callable: enCours ? { occupe: true, depuis: serverTimestamp() } : true }).catch(() => {});
+}, 2000);
+
 // La pause peut commencer pendant une sonnerie ou un appel : on coupe aussitôt.
 setInterval(() => {
   if (!paused()) return;

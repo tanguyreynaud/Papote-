@@ -180,6 +180,22 @@ test('appel sans image depuis le début : jamais « Momentanément indisponible 
   } finally { await b.fermer(); }
 });
 
+// Mamie au téléphone par la carte SIM : la fiche de la tablette le dit, l'app famille grise « Appel vidéo » (04/12).
+test('au téléphone par la carte SIM : « callable.occupe » écrit sur la fiche de la tablette, effacé à la fin', async () => {
+  const b = await tablette();
+  try {
+    await b.avancer(3000);
+    assert.strictEqual((await b.lire(`families/F1/members/${MOI}`)).callable, undefined, 'rien d\'écrit sans appel');
+    await b.page.evaluate(() => { window.__gsm = true; const vrai = window.Papote.gsmEnCours; window.Papote.gsmEnCours = () => window.__gsm || vrai(); });
+    await b.avancer(2500);
+    const fiche = await b.lire(`families/F1/members/${MOI}`);
+    assert.ok(fiche.callable && fiche.callable.occupe === true && fiche.callable.depuis, JSON.stringify(fiche.callable));
+    await b.page.evaluate(() => { window.__gsm = false; });
+    await b.avancer(2500);
+    assert.strictEqual((await b.lire(`families/F1/members/${MOI}`)).callable, true);
+  } finally { await b.fermer(); }
+});
+
 test('appelant disparu pendant la sonnerie : elle s\'arrête au bout d\'une minute', async () => {
   const b = await tablette();
   try {
