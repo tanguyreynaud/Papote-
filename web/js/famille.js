@@ -2217,7 +2217,8 @@ $('form-post').addEventListener('submit', async (e) => {
         toast(TOAST_SERVEUR_MUET);
         envoi.then(() => pruneOld(kind)).catch(async (err) => {
           console.warn('Envoi mis en attente', err);
-          if (/trop lourde/.test(err.message)) await oublierEnvoi(item); else await queue(item);
+          if (/trop lourde/.test(err.message)) await oublierEnvoi(item);
+          else { item.reseauBloque = !!err.reseauBloque; await queue(item); }
         });
         return;
       }
@@ -2238,7 +2239,7 @@ $('form-post').addEventListener('submit', async (e) => {
       return;
     }
     console.warn('Envoi mis en attente', err);
-    for (const item of items.slice(sent)) await queue(item);
+    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; await queue(item); }
     fermer();
   } finally {
     if (ici()) setBusy('');
@@ -2322,6 +2323,9 @@ async function outbox(mode, fn) {
   });
 }
 
+// Storage bloqué par le réseau : seules les vidéos assez légères pour la base passent (50 s environ ; on dit 40 pour
+// garder de la marge). La vidéo reste en attente (Tanguy, 04/12).
+const TEXTE_RESEAU_BLOQUE = 'Ce réseau ne laisse passer que les vidéos de moins de 40 secondes. La vôtre partira toute seule dès qu\'un autre réseau le permettra.';
 async function queue(item) {
   let id = null;
   try {
@@ -2332,7 +2336,9 @@ async function queue(item) {
     // Déjà noté au départ (envoyerGarde) : la même ligne est mise à jour, avec ce qui est déjà fait.
     if (item.id != null) { id = item.id; await outbox('readwrite', (store) => store.put({ ...item, fid: session.fid })); }
     else id = item.id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
-    toast("Pas de réseau : l'envoi partira tout seul");
+    // Vidéo que le réseau ne laisse pas passer (Tanguy, 04/12) : on le dit en clair, elle reste en attente.
+    if (item.reseauBloque && !item.silencieux) notice(TEXTE_RESEAU_BLOQUE);
+    else toast("Pas de réseau : l'envoi partira tout seul");
   } catch (err) {
     console.error(err);
     noticeAvecAide("L'envoi a échoué. Vérifiez la connexion et réessayez.");
@@ -2434,17 +2440,21 @@ try {
 // avec « trop longue »). À la deuxième coupure de suite (réseau qui bloque Storage : hôtel, hôpital), ou sur un vrai
 // refus du serveur, on s'en passe comme avant. Renvoie true si c'était une coupure.
 let coupuresStorage = 0;
+// storageCoupe : Storage mis de côté parce que le réseau ne le laisse pas passer (pas parce qu'il a refusé). Une
+// vidéo trop lourde pour la base continue de l'essayer : elle attend le bon réseau au lieu d'être refusée.
+let storageCoupe = null;
 function storageSansReponse(err) {
   const coupure = err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled';
-  if (!coupure || ++coupuresStorage >= 2) storage = null;
+  if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
+  if (!coupure) { storage = null; storageCoupe = null; }
   return coupure;
 }
 
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
-async function upload(blob, ext, avancement) {
+async function upload(blob, ext, avancement, st = storage) {
   const path = `families/${session.fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
-  const fileRef = ref(storage, path);
+  const fileRef = ref(st, path);
   const meta = { contentType: blob.type, customMetadata: { auteur: session.uid } };
   if (avancement) {
     const tache = uploadBytesResumable(fileRef, blob, meta);
@@ -2454,6 +2464,7 @@ async function upload(blob, ext, avancement) {
     await uploadBytes(fileRef, blob, meta);
   }
   coupuresStorage = 0;
+  if (!storage && st === storageCoupe) { storage = st; storageCoupe = null; } // le réseau le laisse de nouveau passer
   return { path, url: await getDownloadURL(fileRef) };
 }
 
@@ -2548,9 +2559,12 @@ function toBase64(blob) {
 
 async function sendVideo(video, text, author, silencieux, pid) {
   const ext = video.mime.includes('mp4') ? 'mp4' : 'webm';
-  if (storage) {
+  // Trop lourde pour passer par la base (plus de 50 s environ) : elle ne peut partir que par Storage.
+  const lourde = video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK;
+  const st = storage || (lourde ? storageCoupe : null);
+  if (st) {
     try {
-      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part));
+      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
       await addStoragePost({
         type: 'video', text, thumb: video.thumb, videoUrl: file.url, storagePath: file.path,
         mime: video.mime, duration: video.duration, ...author,
@@ -2559,9 +2573,10 @@ async function sendVideo(video, text, author, silencieux, pid) {
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      // Simple coupure et vidéo trop lourde pour la base : elle attend et repartira par Storage (avant : « trop
-      // longue… gardez-la sous 30 secondes », alors que seul le réseau avait flanché).
-      if (storageSansReponse(err) && storage && video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK) throw err;
+      // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
+      // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
+      // reseauBloque : on le dit en clair (voir queue).
+      if (storageSansReponse(err) && lourde) { err.reseauBloque = true; throw err; }
     }
   }
   const base64 = await toBase64(video.blob);
