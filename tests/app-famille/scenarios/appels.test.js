@@ -229,6 +229,25 @@ test('Mamie appelle toute la famille : Paul répond, la sonnerie s\'arrête chez
   await mamie.arreterRelais();
 });
 
+test('Mamie au téléphone par la carte SIM : « Appel vidéo » grisé « Déjà en appel », puis de nouveau libre', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.locator('#tile-call:not([disabled])', { hasText: 'Appel vidéo' }).waitFor();
+  const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
+  const ref = s.db.doc(`families/${fid}/members/${fiche.id}`);
+  // Ce que la tablette écrit quand un appel par la carte SIM commence (appels.js de la tablette).
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.now() } });
+  await julie.page.locator('#tile-call', { hasText: 'Déjà en appel' }).waitFor();
+  assert.strictEqual(await julie.page.locator('#tile-call').isDisabled(), true);
+  await ref.update({ callable: true });
+  await julie.page.locator('#tile-call:not([disabled])', { hasText: 'Appel vidéo' }).waitFor();
+  // Tablette éteinte en plein appel, jamais revenue le dire : au bout de 2 h le bouton n'est plus retenu.
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.fromMillis(Date.now() - 3 * 3600_000) } });
+  await ref.update({ lastActive: s.Timestamp.now() });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('#tile-call').isDisabled(), false);
+});
+
 test('Refuser l\'appel de Mamie : il s\'arrête pour la tablette', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
