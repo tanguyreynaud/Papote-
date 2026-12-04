@@ -20,7 +20,7 @@ import {
 } from './firebase.js';
 import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
-import { habillerLesListes } from './listes.js';
+import { habillerLesListes, fermerListeOuverte } from './listes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import {
@@ -1855,6 +1855,7 @@ function openAdd(kind, titre) {
   setStatus('');
   $('camera-noire').hidden = true;
   cameraSue = null;
+  cameraVerifieeLe = -Infinity;
   if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
   syncAddSheet();
   $('sheet-post').hidden = false;
@@ -1946,16 +1947,13 @@ $('video-autre').addEventListener('click', () => {
 // « Filmer » : la caméra dans Papote (filmer.js). Sans elle (vieux navigateur, caméra refusée),
 // l'appareil photo du téléphone comme avant.
 function filmer() {
-  if (!filmerPossible()) {
-    unlockVideo();
-    ouvrirSelecteur('in-video-camera');
-    return;
-  }
+  if (currentCall || callStarting) { notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
+  if (!filmerPossible()) { ouvrirAppareilVerifie(CIBLE_FILM); return; }
   if (filmerOuvert()) return; // déjà ouverte (double toucher)
   empiler({ page, sheet: true, filmer: true });
   ouvrirFilmer({
     max: MAX_VIDEO_SECONDS,
-    onRefus: (err, contraintes) => autoriserMedia(err, contraintes, 'film', 'Filmer avec l\'appareil photo du téléphone'),
+    onRefus: (err, contraintes) => autoriserMedia(err, contraintes, 'film', appareilPhotoNoirPossible() ? null : 'Filmer avec l\'appareil photo du téléphone'),
     onVideo: (v) => {
       oublierApercuVideo();
       pendingVideo = v;
@@ -1966,9 +1964,11 @@ function filmer() {
   });
 }
 $('filmer-repli').addEventListener('click', () => {
-  unlockVideo();
-  ouvrirSelecteur('in-video-camera');
+  // La caméra de Papote se ferme d'abord (elle tient la caméra), puis l'appareil photo du téléphone, vérifié lui aussi.
+  const direct = !appareilPhotoNoirPossible() || cameraVerifiee();
+  if (direct) ouvrirAppareilDirect(CIBLE_FILM);
   history.back();
+  if (!direct) setTimeout(() => ouvrirAppareilVerifie(CIBLE_FILM), 300);
 });
 // Un appel qui arrive ou qui part : la caméra est libérée (ce qui était filmé est gardé).
 for (const id of ['incoming', 'call']) {
@@ -1977,13 +1977,89 @@ for (const id of ['incoming', 'call']) {
   }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 }
 
+// Vérification AVANT d'ouvrir l'appareil photo (Tanguy, 04/12 : « on devrait lancer d'abord un check et afficher une
+// popup, plutôt que de dire écran noir »). Là où l'appareil photo peut s'ouvrir noir (Chrome, Firefox, Edge d'iPhone),
+// Papote allume la caméra une fraction de seconde pour savoir si elle répond :
+//   - pas autorisée : la fenêtre Papote avec le chemin dans les Réglages, l'appareil photo ne s'ouvre pas ;
+//   - déjà prise (appel en cours) : un mot pour raccrocher d'abord ;
+//   - elle répond : l'appareil photo s'ouvre, comme avant.
+// Ailleurs (Safari, appli installée, Android), l'appareil photo du téléphone n'a pas besoin de cette autorisation :
+// rien n'est vérifié, pour ne pas faire apparaître une demande d'autorisation inutile.
+// Depuis la revue « chaque bouton vérifie avant d'ouvrir » (04/12), TOUS les boutons qui ouvrent l'appareil photo du
+// téléphone passent par ouvrirAppareilVerifie : photo à envoyer, film (repli, message vidéo après un appel sans
+// réponse, vieux téléphone), ma photo, photo de la tablette. cible : { id du champ, usage ('photo' ou 'film'),
+// encore() : l'écran d'où l'on a touché est toujours là, avant() : à noter juste avant l'ouverture, redire : le petit
+// mot si le toucher est périmé et que le bouton est encore sous le doigt }.
+let cameraVerifieeLe = -Infinity;
+let verificationCamera = false;
+const cameraVerifiee = () => performance.now() - cameraVerifieeLe < 120_000;
+const CIBLE_PHOTO = {
+  id: 'in-photo-camera', usage: 'photo',
+  encore: () => addMode === 'photo' && !$('sheet-post').hidden,
+  avant: () => { attendreChoix('appareil photo'); dernierChoix = 'camera'; },
+  redire: 'C\'est autorisé. Touchez de nouveau « Appareil photo ».',
+};
+const CIBLE_FILM = {
+  id: 'in-video-camera', usage: 'film',
+  encore: () => addMode === 'video' && !$('sheet-post').hidden,
+  avant: () => unlockVideo(),
+  redire: 'C\'est autorisé. Touchez de nouveau « Filmer ».',
+};
+function ouvrirAppareilDirect(cible) {
+  cible.avant?.();
+  ouvrirSelecteur(cible.id);
+}
+// Lève l'erreur de la caméra si elle ne répond pas ; sinon ouvre l'appareil photo du téléphone.
+async function verifierPuisOuvrir(cible) {
+  if (verificationCamera) return;
+  verificationCamera = true;
+  try {
+    const flux = await demanderMedia({ video: true, audio: false }, true);
+    flux.getTracks().forEach((t) => t.stop());
+  } finally {
+    verificationCamera = false;
+  }
+  cameraVerifieeLe = performance.now();
+  notePhoto('caméra vérifiée');
+  if (cible.encore && !cible.encore()) return;
+  // Le téléphone n'ouvre l'appareil photo que « pendant un toucher ». Si la demande d'autorisation a duré, le toucher
+  // est périmé : on le dit, et le toucher suivant ouvre tout de suite (plus rien à vérifier).
+  if (navigator.userActivation && !navigator.userActivation.isActive) {
+    if (cible.redire) { toast(cible.redire); return; }
+    // Le bouton touché n'est plus à l'écran (fenêtre refermée) : un bouton pour ouvrir, pendant ce nouveau toucher.
+    if (await askConfirm('L\'appareil photo est autorisé.', 'Ouvrir l\'appareil photo')) ouvrirAppareilDirect(cible);
+    return;
+  }
+  ouvrirAppareilDirect(cible);
+}
+async function cameraPasPrete(err, cible) {
+  if (!autorisationManquante(err)) {
+    notePhoto(`caméra pas prête : ${err && err.name}`);
+    await notice(err && err.name === 'NotFoundError' ? 'Aucune caméra n\'a été trouvée sur ce téléphone.' : 'La caméra est déjà prise, peut-être par un appel en cours. Raccrochez, puis réessayez.');
+    return;
+  }
+  notePhoto('fenêtre appareil photo non autorisé (avant ouverture)');
+  const m = messageMedia(err.media, cible.usage);
+  // « Réessayer » revérifie puis ouvre l'appareil photo, sans recharger Papote.
+  const v = m.etapes
+    ? { ...m, titre: 'Appareil photo non autorisé', texte: 'Pour autoriser l\'appareil photo :', etapes: m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « Réessayer ».' } : e)) }
+    : m;
+  const r = await fenetreAutoriser(v, async () => { await verifierPuisOuvrir(cible); return { getTracks: () => [] }; });
+  if (r && r.err) await cameraPasPrete(r.err, cible);
+}
+async function ouvrirAppareilVerifie(cible, su = null) {
+  // Pendant un appel, la caméra et le micro servent à l'appel : l'appareil photo s'ouvrirait noir ou couperait l'appel
+  // (possible quand une fenêtre « Appareil photo / Galerie » était ouverte au moment où l'appel a commencé).
+  if (currentCall || callStarting) { await notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
+  // Rien à vérifier : Safari, appli installée, Android (l'appareil photo du téléphone n'a pas besoin de l'autorisation).
+  if (!appareilPhotoNoirPossible() || cameraVerifiee()) { ouvrirAppareilDirect(cible); return; }
+  // Le navigateur dit déjà que la caméra n'est pas autorisée : la fenêtre tout de suite.
+  if (su === 'denied') { const err = new Error('caméra non autorisée'); err.name = 'NotAllowedError'; err.media = { camera: 'bloque' }; await cameraPasPrete(err, cible); return; }
+  try { await verifierPuisOuvrir(cible); } catch (err) { await cameraPasPrete(err, cible); }
+}
 $('pick-camera').addEventListener('click', () => {
-  if (addMode === 'video') { filmer(); return; }
-  // Le navigateur dit que la caméra n'est pas autorisée : l'explication, pas un écran noir.
-  if (cameraSue === 'denied' && appareilPhotoNoirPossible()) { expliquerCameraNoire(); return; }
-  attendreChoix('appareil photo');
-  dernierChoix = 'camera';
-  ouvrirSelecteur('in-photo-camera');
+  if (addMode === 'video') { filmer(); return undefined; }
+  return ouvrirAppareilVerifie(CIBLE_PHOTO, cameraSue);
 });
 $('pick-gallery').addEventListener('click', () => {
   dernierChoix = 'galerie';
@@ -2570,7 +2646,9 @@ async function faceTabletteChoisie(file) {
 // navigateur refuse de les ouvrir).
 async function menuPhoto(titre, prefixe) {
   const choix = await choisirPhoto(titre);
-  if (choix === 'camera' || choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-${choix}`);
+  if (choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-gallery`);
+  // Vérifié avant d'ouvrir, comme « Envoyer une photo » (04/12).
+  else if (choix === 'camera') await ouvrirAppareilVerifie({ id: `in-${prefixe}-camera`, usage: 'photo' });
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
 const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');
@@ -2766,9 +2844,13 @@ async function renderSettings() {
 $('btn-share').addEventListener('click', async () => {
   const text = `Rejoins la famille sur Papote pour envoyer des photos à ${session.family.name} ! Code famille : ${formatCode(session.family.code)}`;
   const url = inviteLink();
-  if (navigator.share) {
-    try { await navigator.share({ title: 'Papote', text, url }); } catch (e) { /* annulé */ }
-  } else {
+  let partage = !!navigator.share;
+  if (partage) {
+    // Fermé par la personne (AbortError) : rien à dire. Tout autre échec (page ouverte dans Messenger, Instagram… où
+    // le partage existe mais ne s'ouvre pas) : avant, le toucher restait sans effet ; maintenant le lien est copié.
+    try { await navigator.share({ title: 'Papote', text, url }); } catch (e) { if (e && e.name !== 'AbortError') partage = false; }
+  }
+  if (!partage) {
     // Presse-papiers refusé (navigateur ancien, permission) : le lien s'affiche, à copier à la main.
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`);
@@ -3164,9 +3246,24 @@ function stopRingTone() {
   ringTone = null;
 }
 
+// Revue du 04/12 : une fenêtre déjà ouverte (une question, « Appareil photo / Galerie »…) restait AU-DESSUS de
+// « Mamie vous appelle » et de l'écran d'appel : « Répondre » était couvert, impossible à toucher, même pour un SOS.
+// Quand un appel arrive, ces fenêtres passent dessous (elles sont toujours là une fois l'appel fini) et une liste
+// ouverte se referme. Les fenêtres ouvertes ensuite par l'appel lui-même (« Autoriser le micro ») restent au-dessus.
+function fenetresSousAppel() {
+  document.querySelectorAll('.dialog-back:not(.closing)').forEach((f) => f.classList.add('sous-appel'));
+  fermerListeOuverte();
+}
+for (const id of ['incoming', 'call']) {
+  new MutationObserver(() => {
+    if ($('incoming').hidden && $('call').hidden) document.querySelectorAll('.dialog-back.sous-appel').forEach((f) => f.classList.remove('sous-appel'));
+  }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+}
+
 function showIncoming(call) {
   if (currentCall || callStarting) call = null; // déjà en communication
   if (call && incoming && incoming.id === call.id) return;
+  if (call) fenetresSousAppel();
   incoming = call;
   // « Répondre » déjà touché sur la notification ou l'app Android : on décroche directement.
   if (call && answerPending === call.id) {
@@ -3329,6 +3426,7 @@ async function verifierAppelAttendu(cid) {
 }
 function answerOnArrival(cid) {
   answerPending = cid;
+  fenetresSousAppel();
   etatNatif('connexion', false);
   bloquerRaccrocher();
   if (incoming && incoming.id === cid) {
@@ -3823,7 +3921,9 @@ async function offerVideoMessage(reason) {
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
   // après l'appel (tests du 21/11 : Léa, Thomas).
   openAdd('video', `Message vidéo pour ${name}`);
-  ouvrirSelecteur('in-video-camera');
+  // Comme le bouton « Filmer » : la caméra dans Papote, qui demande l'autorisation et dit clairement s'il en manque une
+  // (avant le 04/12 : l'appareil photo du téléphone, ouvert sans rien vérifier).
+  if (!$('sheet-post').hidden) filmer();
 }
 
 // Raccrocher, même pendant le démarrage : l'appel est annulé, la caméra s'éteint.
