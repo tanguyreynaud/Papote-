@@ -80,6 +80,12 @@ p { margin: 0; }
 .cherche #autour { font: 700 1rem inherit; min-height: 3.25rem; padding: 0 1rem; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; }
 .cherche #autour:disabled { color: var(--muted); }
 .cherche [hidden] { display: none; }
+/* Très gros texte (300 px ou moins) : la case « Code postal » n'avait plus que la place de deux chiffres à côté
+   de « Autour de moi ». Elle passe au-dessus, sur toute la largeur. */
+@media (max-width: 300px) {
+  .cherche { flex-wrap: wrap; }
+  .cherche #cp, .cherche #autour { flex: 1 1 100%; width: auto; }
+}
 .pays-ville { display: flex; flex-wrap: wrap; gap: .6rem; }
 .pays-ville label { display: grid; gap: .25rem; font-size: .95rem; color: var(--muted); flex: 1 1 10rem; }
 .pays-ville[hidden], .pays-ville label[hidden] { display: none; }
