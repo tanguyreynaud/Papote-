@@ -70,6 +70,9 @@ p.ecran { color: var(--text); }
   .ecran, .code, #imprimer, a.btn, .ps-bouton, .ps-panneau { display: none !important; }
   .recap, .recap[hidden] { display: grid !important; border: 0; padding: 0; }
 }
+/* Bulle du chat sur téléphone : un simple rond, comme sur l'accueil. Avec son texte « Une question ? », elle recouvrait
+   le bouton « Ouvrir l'appli Papote » à l'arrivée sur la page (parcours d'un nouveau client, 04/12). */
+@media (max-width: 760px) { body .ps-bouton span { display: none; } body .ps-bouton { padding: .95rem; } }
 a.btn { justify-self: start; display: inline-flex; align-items: center; min-height: 3.25rem; padding: .7rem 1.5rem; border: 2px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 700; text-decoration: none; }
 /* Pas de soulignement des liens (Tanguy, 2026-10-22) : ils restent repérables par leur couleur et le gras. */
 a { text-decoration: none; }
