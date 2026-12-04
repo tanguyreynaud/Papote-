@@ -3001,7 +3001,8 @@ const CALL_MESSAGES = {
 };
 const END_MESSAGES = {
   ended: 'Appel terminé',
-  declined: `L'appel a été refusé`,
+  // Jamais « refusé » (règle de Tanguy) : le nom est écrit juste au-dessus, la phrase le continue.
+  declined: 'Ne peut pas répondre pour le moment',
   missed: 'Pas de réponse',
   failed: 'La connexion vidéo a échoué',
 };
