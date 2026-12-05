@@ -482,11 +482,11 @@ exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').cr
 // « Supprimer mon compte » dans l'appli (exigé par Apple et Google Play, décision de Tanguy du 05/12) : le proche quitte
 // toutes ses familles, son compte est effacé, ses envois restent dans l'album. Refusé s'il paie un abonnement en cours :
 // l'appli affiche alors le texte de « refus » (suppression-compte.js). Une seule fois par toucher : maxInstances bas.
+// Compte vérifié seulement (e-mail ou Google) : jamais le compte sans adresse d'une tablette.
 exports.supprimerMonCompte = onCall({ maxInstances: 2 }, async (request) => {
-  if (!request.auth) throw new HttpsError('unauthenticated', 'Connectez-vous d\'abord.');
+  const { uid, email } = compteVerifie(request);
   return require('./suppression-compte').supprimer({
-    db, auth: { deleteUser: (uid) => admin.auth().deleteUser(uid) }, uid: request.auth.uid,
-    email: request.auth.token.email || '', logger,
+    db, auth: { deleteUser: (u) => admin.auth().deleteUser(u) }, uid, email, logger,
   });
 });
 
