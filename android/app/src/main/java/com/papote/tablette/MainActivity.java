@@ -362,7 +362,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                 } catch (Exception ignored) { }
                 handler.postDelayed(() -> {
                     try {
-                        dpm().wipeData(0);
+                        Sync.effacerTablette(dpm());
                     } catch (Throwable e) {
                         Journal.log(this, "Remise à l'état usine impossible : " + e);
                         Log.w(TAG, "Remise à l'état usine", e);

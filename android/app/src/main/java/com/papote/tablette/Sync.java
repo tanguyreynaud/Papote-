@@ -2419,7 +2419,7 @@ final class Sync {
                 try {
                     android.app.admin.DevicePolicyManager dpm = (android.app.admin.DevicePolicyManager)
                             context.getSystemService(Context.DEVICE_POLICY_SERVICE);
-                    if (effacer) dpm.wipeData(0);
+                    if (effacer) effacerTablette(dpm);
                     else dpm.reboot(new android.content.ComponentName(context, AdminReceiver.class));
                 } catch (Exception e) {
                     Log.w(TAG, effacer ? "Remise à zéro" : "Redémarrage", e);
@@ -3207,6 +3207,16 @@ final class Sync {
             lastStatusJson = json;
             listener.onStatus(s);
         } catch (JSONException ignored) { }
+    }
+
+    /**
+     * Remise à l'état usine. Depuis Android 14, wipeData(0) est refusé à l'appli propriétaire de l'appareil
+     * (« User 0 is a system user and cannot be removed ») : il faut wipeDevice(0). wipeData(0) reste en dessous.
+     */
+    @SuppressWarnings("deprecation")
+    static void effacerTablette(android.app.admin.DevicePolicyManager dpm) {
+        if (android.os.Build.VERSION.SDK_INT >= 34) dpm.wipeDevice(0);
+        else dpm.wipeData(0);
     }
 
     /** N° de série Android (le même que « adb shell getprop ro.serialno »), ou null s'il est illisible. */
