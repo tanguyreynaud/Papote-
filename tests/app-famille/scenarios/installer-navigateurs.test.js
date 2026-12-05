@@ -126,3 +126,57 @@ test('« Installer Papote » : en haut de l\'accueil, sa raison selon le télép
   assert.deepStrictEqual(echecs, []);
   await julie.context.close();
 });
+
+// Tanguy (05/12) : l'encart « Installer Papote » avait disparu de Chrome, et rien ne proposait plus l'installation
+// après avoir désinstallé l'appli. Le jeton de l'app Android (papote.natif) est gardé par Chrome, dont elle partage le
+// stockage : il ne prouve pas que la page tourne dans l'app. Seule l'app elle-même (papote.app, posé pour son onglet)
+// ou l'icône de l'écran d'accueil cachent la proposition. Réglages, « Ce téléphone » : « Installer l'appli » à côté des
+// notifications, tant que l'appli n'est pas installée.
+test('« Installer » : proposé dans Chrome malgré le jeton d\'une app Android ouverte un jour ; aussi dans Réglages', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  // L'app Android a été ouverte une fois (jeton gardé), puis désinstallée : on revient dans Chrome.
+  await p.evaluate(() => localStorage.setItem('papote.natif', 'jeton_natif_de_test_0123456789abcdef'));
+  await p.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await p.locator('#btn-install').waitFor({ state: 'visible' });
+  // Réglages, Mon profil, Ce téléphone : la ligne « Installer l'appli » juste sous Notifications, qui ouvre le chemin.
+  await p.click('#nav-reglages');
+  await p.click('#view-settings [data-reglages-choix="profil"]');
+  await p.locator('#phone-install').waitFor({ state: 'visible' });
+  const voisin = await p.evaluate(() => document.getElementById('phone-install').previousElementSibling.querySelector('#phone-push') !== null);
+  assert.ok(voisin, 'à côté des notifications');
+  await p.locator('#phone-install').scrollIntoViewIfNeeded();
+  await p.click('#phone-install');
+  const fenetre = p.locator('.dialog').last();
+  await fenetre.locator('.dialog-etapes').waitFor();
+  assert.match(await fenetre.innerText(), /Installer Papote/);
+  await p.waitForTimeout(600);
+  await fenetre.getByRole('button', { name: 'Compris' }).click();
+  await p.locator('.dialog-back:not(.closing) .dialog').waitFor({ state: 'detached' });
+  // Dans l'app Android elle-même : rien à installer, ni sur l'accueil ni dans Réglages.
+  await p.evaluate(() => sessionStorage.setItem('papote.app', '1'));
+  await p.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await p.waitForTimeout(1500);
+  assert.ok(await p.locator('#btn-install').isHidden(), 'dans l\'app : pas d\'encart');
+  assert.ok(await p.locator('#phone-install').isHidden(), 'dans l\'app : pas de ligne dans Réglages');
+  await julie.context.close();
+});
+
+// « Inviter » s'ouvrait après un petit temps la première fois (Tanguy, 05/12) : le QR code attendait son script.
+// Il est chargé en fond une fois l'accueil affiché : la page s'ouvre avec son QR code déjà dessiné.
+test('« Inviter » : le QR code est prêt dès l\'ouverture de la page', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await p.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await p.waitForFunction(() => typeof window.qrcode === 'function', null, { timeout: 8000 });
+  await p.click('#btn-invite');
+  // Dans la même image que l'ouverture (ou presque) : pas d'attente du réseau.
+  const svg = await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(!!document.querySelector('#invite-qr svg')))));
+  assert.ok(svg, 'QR code dessiné dès l\'ouverture');
+  await julie.context.close();
+});
