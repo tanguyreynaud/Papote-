@@ -1865,6 +1865,14 @@ a { text-decoration: none; }
 .rg-liste.rg-vide { display: none; }
 .rg-liste > * { border-top: 1px solid var(--line); }
 .rg-liste > :first-child, .rg-liste > [hidden] + :not([hidden]):not(:nth-child(n + 3)) { border-top: none; }
+/* Un seul fond bleu qui glisse d'un choix à l'autre (Tanguy, 05/12 : il passait par « La tablette » et clignotait).
+   Posé par placerIndicateur (famille.js) ; sans lui, le choix en cours garde son propre fond. */
+.reglages-choix.indicateur { position: relative; isolation: isolate; }
+.reglages-choix.indicateur::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--choix-w, 0); height: var(--choix-h, 0); transform: translate(var(--choix-x, 0), var(--choix-y, 0)); border-radius: 12px; background: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .28s cubic-bezier(.25, .8, .3, 1), width .28s cubic-bezier(.25, .8, .3, 1); }
+.reglages-choix.indicateur .seg.active { background: transparent; box-shadow: none; }
+.reglages-choix.indicateur .seg { transition: color .28s ease; }
+.reglages-choix.sans-glisse::before, .reglages-choix.sans-glisse .seg { transition: none; }
+@media (prefers-reduced-motion: reduce) { .reglages-choix.indicateur::before, .reglages-choix.indicateur .seg { transition: none; } }
 .rg-liste > .card { margin: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .rg-ico { flex: none; width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
 .rg-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

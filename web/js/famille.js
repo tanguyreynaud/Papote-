@@ -93,6 +93,8 @@ const BADGES = ['btn-install', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'con
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
+// Réglages : le choix sous lequel le fond bleu des trois choix est posé (placerIndicateur), tant qu'on y est.
+let indicateurChoix = null;
 let badgeMontre = ''; // les cartes visibles (leurs noms, dans l'ordre)
 let badgeEnAttente = false; // une carte vient de partir : la suivante attend que le doigt soit levé
 let badgeTimer = null;
@@ -296,7 +298,7 @@ function show(view) {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', `view-${b.dataset.tab}` === view || (reglages && b.id === 'nav-reglages')));
   // De retour sur l'accueil : Réglages rouvrira sur son premier choix (toujours le même écran au même bouton).
   if (view === 'view-home') reglagesPanneau = 'tablette';
-  if (reglages) majReglagesChoix(view);
+  if (reglages) majReglagesChoix(view); else indicateurChoix = null; // revenu sur Réglages : le fond est déjà posé
   // « Ce téléphone » (notifications, petits rappels) est dans « Mon profil » : à jour à chaque ouverture.
   if (view === 'view-profile' && session?.family) { renderPhoneCard(); renderRappelsPhotos(); }
   if (view === 'view-notifs') markNotifsRead();
@@ -468,7 +470,8 @@ const PAGES = {
 function openPage(name, push = true, onglet = false) {
   const dejaOnglet = surUnOnglet();
   // Réglages ouverts (tuile, barre du bas) : toujours sur le premier choix, quel que soit le dernier panneau regardé.
-  if (name === 'settings' && push && $('view-settings').hidden) reglagesPanneau = 'tablette';
+  // (Sauf un autre choix demandé : « La famille » touché depuis « Mon profil », ouvrirReglages.)
+  if (name === 'settings' && push && $('view-settings').hidden) reglagesPanneau = panneauDemande || 'tablette';
   stopPage?.();
   stopPage = PAGES[name]();
   page = name;
@@ -630,6 +633,7 @@ function ouvrirOnglet(nom) {
 // « Mon profil » est l'onglet Profil. La barre ouvre toujours le premier choix : « La tablette » pour un responsable,
 // « La famille » pour un proche (il n'a rien à régler sur la tablette).
 let reglagesPanneau = 'tablette';
+let panneauDemande = null; // le choix à ouvrir, le temps que la page Réglages s'ouvre
 const panneauReglages = () => (reglagesPanneau === 'tablette' && !amFamilyAdmin() ? 'famille' : reglagesPanneau);
 function majReglagesChoix(view = $('view-profile').hidden ? 'view-settings' : 'view-profile') {
   // Page ouverte : le panneau montré reste le même si mes droits changent sous mes yeux (un proche sur « La famille »
@@ -648,7 +652,42 @@ function majReglagesChoix(view = $('view-profile').hidden ? 'view-settings' : 'v
     if (montre && p.hidden && !$('view-settings').hidden) entrer(p);
     p.hidden = !montre;
   });
+  placerIndicateur($(view).querySelector('.reglages-choix'));
 }
+// Le fond bleu des trois choix (Tanguy, 05/12 : de « Mon profil » à « La famille », le bleu passait par « La
+// tablette » et clignotait avant de se poser). Chaque page a ses trois choix ; un seul fond bleu, posé sous le choix en
+// cours, glisse d'un trait de l'ancien choix au nouveau, même d'une page à l'autre (même place à l'écran).
+function placerIndicateur(groupe) {
+  const actif = groupe?.querySelector('.seg.active');
+  if (!actif || !actif.offsetWidth) return;
+  const segs = [...groupe.querySelectorAll('.seg')];
+  const poser = (b) => {
+    groupe.style.setProperty('--choix-x', `${b.offsetLeft}px`);
+    groupe.style.setProperty('--choix-y', `${b.offsetTop}px`);
+    groupe.style.setProperty('--choix-w', `${b.offsetWidth}px`);
+    groupe.style.setProperty('--choix-h', `${b.offsetHeight}px`);
+  };
+  const depart = indicateurChoix && segs.find((b) => b.dataset.reglagesChoix === indicateurChoix && !b.hidden);
+  indicateurChoix = actif.dataset.reglagesChoix;
+  if (depart === actif && groupe.classList.contains('indicateur')) { poser(actif); return; }
+  // Le départ tel qu'il était à l'écran (fond et couleurs de l'ancien choix), sans animation ; puis le glissement.
+  groupe.classList.add('indicateur', 'sans-glisse');
+  if (depart && depart !== actif) segs.forEach((b) => b.classList.toggle('active', b === depart));
+  poser(depart || actif);
+  void getComputedStyle(depart || actif).color;
+  groupe.classList.remove('sans-glisse');
+  segs.forEach((b) => b.classList.toggle('active', b === actif));
+  poser(actif);
+}
+// Texte agrandi, téléphone tourné, police arrivée après : le fond suit son choix.
+const suivreTaille = new ResizeObserver(() => {
+  const g = VUES_REGLAGES.map($).find((v) => !v.hidden)?.querySelector('.reglages-choix.indicateur');
+  const b = g?.querySelector('.seg.active');
+  if (!b?.offsetWidth) return;
+  g.style.setProperty('--choix-x', `${b.offsetLeft}px`);
+  g.style.setProperty('--choix-w', `${b.offsetWidth}px`);
+});
+document.querySelectorAll('.reglages-choix').forEach((g) => suivreTaille.observe(g));
 // Le haut de Réglages (en-tête, titre, les trois choix) ne bouge jamais d'un choix à l'autre (Tanguy, 02/12).
 // La page un peu descendue quand on touche un choix : elle reste exactement où elle est (avant, elle remontait d'un
 // coup et tout le haut sautait sous le doigt). Les trois choix déjà sortis de l'écran : on repart du haut.
@@ -684,7 +723,10 @@ function ouvrirReglages(choix = 'tablette') {
   const garde = defilementAGarder(); // aussi en venant de « Mon profil » : même haut, même place
   if (!dejaLa) {
     if (!surUnOnglet()) goHome();
-    openPage('settings', true, true);
+    // Le bon panneau dès l'ouverture : avant, la page s'ouvrait un instant sur « La tablette » (en bleu) puis
+    // passait sur « La famille » (Tanguy, 05/12).
+    panneauDemande = choix === 'famille' ? 'famille' : 'tablette';
+    try { openPage('settings', true, true); } finally { panneauDemande = null; }
   }
   reglagesPanneau = choix === 'famille' ? 'famille' : 'tablette';
   majReglagesChoix('view-settings');
