@@ -30,7 +30,7 @@ ses chapitres, dans l'ordre de chargement : **ne pas changer cet ordre**.
 | `web/js/gestion.js` (admin) | `web/js/gestion/` (35) | dlattc |
 | `functions/index.js` (paiements, commandes) | `functions/paiements/` (11) | main |
 | `functions/gestion.js` (serveur de l'admin) | `functions/gestion/` (23) | main |
-| `android/app/src/main/assets/tablette.js`, `appels.js` | `android/chapitres/` (30 et 11) | cmnwxy |
+| `android/app/src/main/assets/tablette.js`, `appels.js` | `android/chapitres/` (30 et 13) | cmnwxy |
 
 - **Appli et admin** : un chapitre n'importe directement que des chapitres de numéro plus petit. `etat.js` porte
   les variables que plusieurs chapitres modifient (on les change par `fixerXxx(valeur)`), `liens.js` ce qu'un
@@ -97,4 +97,4 @@ pas sans l'accord de Tanguy.
 - Chat d'aide : « Être rappelé » n'est proposé que si l'utilisateur le demande ou si l'agent ne peut pas répondre.
 - E-mails : renvoyer vers l'agent d'aide plutôt que vers le support direct.
 
-_Dernière mise à jour : 04/12/2026 (rangement par chapitres : appli, admin, serveur, écran de la tablette)._
+_Dernière mise à jour : 05/12/2026 (lot k publié ; rangement par chapitres rejoué dessus : appli, admin, serveur, écran de la tablette)._
