@@ -54,6 +54,7 @@ const MORCEAUX = [
   [
     'interruptions.test.js', 'lien-connexion.test.js', 'plusieurs-proches.test.js', 'appels.test.js',
     'navigateurs.test.js', 'reseau-faible.test.js',
+    'progression.test.js', // 04/12, ~1 min 30
   ],
 ];
 

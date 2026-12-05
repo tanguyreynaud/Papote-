@@ -251,8 +251,8 @@ test('Message commencé, page rechargée par le téléphone : le texte revient ;
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.fill('#message-text', 'Je passe te voir dim');
   await julie.page.reload();
-  await g.attendreVue(julie, 'view-home');
-  await g.ouvrirTuile(julie, 'messages');
+  // Rechargée au milieu d'un message : on revient sur Messages, pas sur l'accueil (fil « Garder la progression », 04/12).
+  await g.attendreVue(julie, 'view-messages');
   assert.strictEqual(await julie.page.inputValue('#message-text'), 'Je passe te voir dim', 'le message commencé est revenu');
   await julie.page.fill('#message-text', 'Je passe te voir dimanche');
   await julie.page.click('#btn-message');

@@ -22,7 +22,7 @@ function montrerPhoto() {
   $('bday-photo-texte').textContent = bdayPhoto ? 'Changer la photo' : 'Ajouter une photo (facultatif)';
 }
 $('bday-photo-choisir').addEventListener('click', () => $('in-bday-photo').click());
-$('bday-photo-retirer').addEventListener('click', () => { bdayPhoto = null; montrerPhoto(); });
+$('bday-photo-retirer').addEventListener('click', () => { bdayPhoto = null; montrerPhoto(); garderBrouillon(); });
 $('in-bday-photo').addEventListener('change', async (e) => {
   // Le champ n'est vidé qu'après la lecture de la photo (copie provisoire de Safari sur iPhone, nuit du 02/12).
   const input = e.target;
@@ -31,6 +31,7 @@ $('in-bday-photo').addEventListener('change', async (e) => {
     if (!file || !preparerPhoto) return;
     bdayPhoto = await preparerPhoto(file);
     montrerPhoto();
+    garderBrouillon();
   } catch (err) {
     console.error(err);
     fail('Cette photo ne peut pas être lue. Essayez-en une autre.');
@@ -325,10 +326,76 @@ $('add-reminder').addEventListener('click', () => {
   $('rem-avance').value = '15';
   $('rem-fin').value = '';
   $('rem-fin').min = todayKey();
-  setSeg('reminder');
+  setSeg(reprendreBrouillon() || 'reminder');
   openSheet();
   $('rem-title').focus();
 });
+
+// ---------- Rappel ou anniversaire commencé : gardé sur le téléphone ----------
+// Ce qui est tapé dans « Ajouter à l'agenda » est gardé à chaque changement, pour ce compte et cette famille, 24 h au
+// plus. L'appli fermée ou rechargée par le téléphone au milieu : la fenêtre revient remplie (famille.js la rouvre
+// dans l'heure, sinon elle se retrouve remplie au prochain « + »). Oublié dès que c'est ajouté ou que la fenêtre est
+// refermée. Seulement pour un ajout : une modification repart de ce qui est enregistré.
+const BROUILLON_CLE = 'papote-agenda-brouillon';
+function lireBrouillon(current = session, age = 24 * 3600 * 1000) {
+  try {
+    const b = JSON.parse(localStorage.getItem(BROUILLON_CLE) || 'null');
+    if (!b || !current || b.uid !== current.uid || b.fid !== current.fid || !(Date.now() - b.le < 24 * 3600 * 1000)) {
+      if (b) localStorage.removeItem(BROUILLON_CLE);
+      return null;
+    }
+    return Date.now() - b.le < age ? b : null;
+  } catch (e) { return null; }
+}
+function garderBrouillon() {
+  if (!session || editing || $('sheet-reminder').hidden) return;
+  try {
+    const titre = $('rem-title').value;
+    const nom = $('bday-name').value;
+    if (!titre.trim() && !nom.trim()) { localStorage.removeItem(BROUILLON_CLE); return; }
+    localStorage.setItem(BROUILLON_CLE, JSON.stringify({
+      uid: session.uid, fid: session.fid, le: Date.now(), seg, titre, nom,
+      kind: document.querySelector('input[name="rem-kind"]:checked')?.value || 'medicament',
+      repeat: $('rem-repeat').value, date: $('rem-date').value, time: $('rem-time').value,
+      days: Array.from($('rem-days').querySelectorAll('input:checked')).map((i) => i.value),
+      avance: $('rem-avance').value, fin: $('rem-fin').value,
+      jour: $('bday-day').value, mois: $('bday-month').value, annee: $('bday-year').value,
+      // La photo (petite, carrée) suit si elle tient ; sinon elle sera à rechoisir.
+      photo: typeof bdayPhoto === 'string' && bdayPhoto.length < 300000 ? bdayPhoto : null,
+    }));
+  } catch (e) { /* mémoire du téléphone indisponible ou pleine : rien n'est gardé */ }
+}
+// Remet le brouillon dans la fenêtre (déjà remise à zéro). Rend le côté à montrer (rappel ou anniversaire), ou null.
+function reprendreBrouillon() {
+  const b = lireBrouillon();
+  if (!b) return null;
+  const choisir = (id, v) => { if (v != null && [...$(id).options].some((o) => o.value === String(v))) $(id).value = String(v); };
+  $('rem-title').value = String(b.titre || '').slice(0, 120);
+  const kind = [...document.querySelectorAll('input[name="rem-kind"]')].find((i) => i.value === b.kind);
+  if (kind) kind.checked = true;
+  choisir('rem-repeat', b.repeat);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') && b.date >= todayKey()) $('rem-date').value = b.date;
+  if (/^\d{2}:\d{2}$/.test(b.time || '')) $('rem-time').value = b.time;
+  $('rem-days').querySelectorAll('input').forEach((i) => { i.checked = (b.days || []).includes(i.value); });
+  choisir('rem-avance', b.avance);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(b.fin || '') && b.fin >= todayKey()) $('rem-fin').value = b.fin;
+  syncRepeatFields();
+  $('bday-name').value = String(b.nom || '').slice(0, 40);
+  choisir('bday-day', b.jour);
+  choisir('bday-month', b.mois);
+  if (/^\d{4}$/.test(b.annee || '')) $('bday-year').value = b.annee;
+  if (typeof b.photo === 'string' && b.photo.startsWith('data:image/')) { bdayPhoto = b.photo; montrerPhoto(); }
+  return b.seg === 'birthday' ? 'birthday' : 'reminder';
+}
+$('form-reminder').addEventListener('input', garderBrouillon);
+$('form-reminder').addEventListener('change', garderBrouillon);
+document.querySelectorAll('#agenda-seg .seg').forEach((b) => b.addEventListener('click', garderBrouillon));
+/** Un ajout à l'agenda commencé par ce compte dans cette famille depuis moins de « age » millisecondes ? */
+export function agendaCommence(current, age) { return !!lireBrouillon(current, age); }
+/** Rouvre « Ajouter à l'agenda », rempli comme il avait été laissé. */
+export function rouvrirAgendaCommence() { if ($('sheet-reminder').hidden) $('add-reminder').click(); }
+/** Fenêtre refermée, ajout enregistré ou déconnexion : plus rien à reprendre. */
+export function oublierAgendaCommence() { try { localStorage.removeItem(BROUILLON_CLE); } catch (e) { /* rien */ } }
 
 // Modifier un rappel ou un anniversaire : même fenêtre, remplie, sans changer de type.
 function openEdit(coll, data) {
@@ -539,6 +606,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
       toastAgenda('Pas de réseau : enregistré dès son retour');
     } else if (editing) toastAgenda(editing.coll === 'reminders' ? 'Rappel modifié' : 'Anniversaire modifié');
     else toastAgenda(seg === 'reminder' ? 'Rappel ajouté' : 'Anniversaire ajouté');
+    if (!editing) oublierAgendaCommence();
     editing = null;
     $('rem-title').value = '';
     $('bday-name').value = '';
