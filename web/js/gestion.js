@@ -3903,6 +3903,16 @@ function afficherCompta() {
     { valeur: 'verifier', libelle: 'À vérifier', n: nb('verifier') },
     { valeur: 'sans-piece', libelle: 'Sans justificatif', n: nb('sans-piece') },
   ], filtreDepenses, (v) => { filtreDepenses = v; afficherCompta(); });
+  // Mêmes tuiles que les recettes, sur toute la période (le filtre ne change que la liste) : total, le mois en cours
+  // (ou le dernier mois d'une période passée), nombre de dépenses.
+  const total = (l) => l.reduce((s, d) => s + (d.montant || 0), 0);
+  const cleMois = moisCle(periode ? Math.min(Date.now(), periode.fin - 1) : Date.now());
+  const duMois = toutes.filter((d) => d.date && moisCle(d.date) === cleMois);
+  $('kpi-depenses').replaceChildren(
+    stat(euros(total(toutes)), 'dépensés'),
+    stat(euros(total(duMois)), cleMois === moisCle(Date.now()) ? 'ce mois-ci' : moisNom(cleMois), duMois.length ? pluriel(duMois.length, 'dépense') : 'aucune dépense'),
+    stat(String(toutes.length), `dépense${toutes.length > 1 ? 's' : ''}`),
+  );
   const etat = (d) => {
     if (d.aVerifier) return badge('à vérifier', 'ko');
     if (estAchat(d) && d.confirmation) return badge('facture attendue', 'info');

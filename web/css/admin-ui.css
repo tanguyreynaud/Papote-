@@ -730,6 +730,8 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
   .admin-body #t-achats td:first-child small.categorie { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 1px; }
 }
 @media (max-width: 760px) { .admin-body #t-achats small.categorie { display: none; } }
+/* Dépenses comme Recettes : tuiles, liste pleine largeur, puis « Par catégorie » et factures@ dessous (même écart que entre deux cartes). */
+.admin-body [data-panneau="compta"] [data-onglet="depenses"] > .table + .card { margin-top: 12px; }
 
 /* ---------- Tablette : le détail en une seule carte de lignes repliées ---------- */
 .admin-body .card.plis { padding: 0 14px; overflow: hidden; margin-top: 12px; }
