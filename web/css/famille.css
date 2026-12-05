@@ -274,9 +274,12 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   text-align: left;
   font-size: 19px;
   font-weight: 700;
-  transition: transform .12s;
+  transition: transform .12s, opacity .3s, box-shadow .3s;
 }
 .tile:active { transform: scale(.97); }
+/* Mamie déjà en appel (vrai essai du 05/12) : « Appeler » et « Appel vidéo » estompés dans leur couleur, toujours
+   touchables (un mot calme dit pourquoi). Le passage se fait en fondu, jamais d'un coup. */
+.tile.tile-occupee { opacity: .5; box-shadow: none; }
 /* « Appeler » pour un proche sans numéro : grisée, à sa place (la toucher mène au numéro dans Profil). */
 .tile.tile-off { opacity: .5; filter: grayscale(1); box-shadow: none; }
 .tile.tile-off:active { transform: none; }

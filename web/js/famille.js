@@ -520,7 +520,32 @@ function montrerGuide() {
   // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
   // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
   // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
-  showGuideOnce(session.family.name, { enRoute: !!session.family.installation?.preparee && !tabletMembers.length });
+  // Vrai essai du 05/12 (iPhone, Papote ajouté à l'écran d'accueil) : l'appli de l'écran d'accueil n'a rien gardé de
+  // Safari, les fiches des membres n'étaient pas encore là à l'ouverture (1,5 s au plus) et le guide disait « dès
+  // son arrivée » alors que la tablette était dans la famille depuis une heure. Tant que le serveur n'a pas donné les
+  // fiches (rien en mémoire, ou une copie d'avant l'arrivée de la tablette), on attend un peu ; toujours inconnu :
+  // le guide attend l'ouverture suivante plutôt que de dire faux.
+  if (session.family.installation?.preparee && !tabletMembers.length && membresDuCache) {
+    const ouverte = session;
+    Promise.race([membresServeur, new Promise((ok) => { setTimeout(ok, 4000); })]).then(() => {
+      if (session !== ouverte || membresDuCache || !accueilLibre()) return;
+      montrerGuide();
+    });
+    return;
+  }
+  showGuideOnce(session.family.name, { enRoute: tabletteEnRoute() });
+}
+
+// Rien d'autre à l'écran que l'accueil (pas d'appel, de feuille, de fenêtre ni de guide).
+function accueilLibre() {
+  return !$('view-home').hidden && $('call').hidden && $('incoming').hidden && $('sheet-post').hidden
+    && $('sheet-reminder').hidden && !document.querySelector('.dialog-back:not(.closing), .guide-back');
+}
+
+// Famille préparée à la commande dont la tablette n'est vraiment pas encore entrée : seulement d'après les fiches
+// données par le serveur. Une copie gardée sur le téléphone peut dater d'avant son arrivée (05/12).
+function tabletteEnRoute() {
+  return !!session?.family?.installation?.preparee && !membresDuCache && !tabletMembers.length;
 }
 
 function renderSansAbo() {
@@ -1663,7 +1688,8 @@ function showIntroTablette() {
     // Le dernier mot dit le vrai (testeur, V7 du 17/11) : « est réglée » seulement si la tablette est là ; en route,
     // les réglages l'attendent.
     if (i === steps.length - 1) {
-      const arrivee = tabletMembers.length > 0;
+      // Fiches pas encore données par le serveur : on ne dit pas « dès son arrivée » (vrai essai du 05/12).
+      const arrivee = tabletMembers.length > 0 || membresDuCache;
       $i('[data-step="5"] h2').textContent = arrivee ? "C'est prêt" : "C'est noté";
       $i('[data-step="5"] p').textContent = arrivee
         ? "Invitez la famille pour qu'elle envoie des photos."
@@ -3673,24 +3699,45 @@ function callErrorMessage(err) {
   return "L'appel n'a pas pu démarrer. Vérifiez la connexion internet, puis réessayez dans un instant.";
 }
 
-// Bouton d'appel : grisé si la tablette ne sait pas recevoir d'appel, ou si elle est déjà
-// en communication avec un proche (« Déjà en appel »).
+// Bouton d'appel : grisé si la tablette ne sait pas recevoir d'appel (vraiment désactivé), ou estompé si elle est
+// déjà en communication (« Déjà en appel »).
 let tabletCanCall = false;
 let tabletInCall = false;
-function renderCallTile() {
-  const tile = $('tile-call');
-  // Mamie au téléphone par la carte SIM (Tanguy, 04/12) : la tablette l'écrit sur sa fiche (callable.occupe, appels.js
-  // de la tablette) ; même bouton gris « Déjà en appel » que pour un appel vidéo. Avant : bouton actif, puis « Pas de
-  // réponse » alors qu'elle était bien là. Oubli de la tablette (éteinte en plein appel) : plus compté après 2 h.
+// La tablette est déjà en communication : appel vidéo Papote (qui sonne ou décroché, families/{fid}/calls, suivi par
+// watchTabletBusy) ou appel par la carte SIM. Mamie au téléphone par la carte SIM (Tanguy, 04/12) : la tablette
+// l'écrit sur sa fiche (callable.occupe, appels.js de la tablette). Oubli de la tablette (éteinte en plein appel) :
+// plus compté après 2 h. Mon propre appel ne compte pas.
+function tabletteOccupee() {
   const auTelephone = tabletMembers.some((m) => {
     const c = m.callable;
     const depuis = c && c.occupe && c.depuis && c.depuis.toMillis ? c.depuis.toMillis() : 0;
     return !!depuis && Date.now() - depuis < 2 * 3600_000;
   });
-  const busy = (tabletInCall || auTelephone) && !currentCall && !callStarting;
-  tile.disabled = !tabletCanCall || busy;
-  tile.classList.toggle('busy', busy);
-  tile.querySelector('span').textContent = busy ? 'Déjà en appel' : 'Appel vidéo';
+  return (tabletInCall || auTelephone) && !currentCall && !callStarting;
+}
+// Vrai essai du 05/12 (iPhone) : « Appeler » et « Appel vidéo » ne disaient rien alors que Mamie était déjà en appel.
+// Les deux tuiles restent à leur place, estompées dans leur couleur, avec « Déjà en appel » (lu aussi par un lecteur
+// d'écran) ; les toucher dit calmement pourquoi, sans rien lancer (Tanguy : un bouton qui ne sert à rien se voit, et
+// chaque toucher répond). Ni disabled ni aria-disabled : la tuile reste un bouton qu'on touche.
+function direOccupee() {
+  const nom = session?.family?.name || 'Votre proche';
+  toast(`${nom} est déjà en appel. Réessayez dans un moment.`, 4000);
+}
+function renderCallTile() {
+  const busy = tabletteOccupee();
+  const tile = $('tile-call');
+  tile.disabled = !tabletCanCall;
+  tile.classList.toggle('tile-occupee', busy && tabletCanCall);
+  tile.querySelector('.tile-note').hidden = !(busy && tabletCanCall);
+  // « Appeler » (la carte SIM de la tablette) : même état, sauf pour un proche sans numéro (sa tuile dit déjà quoi faire).
+  const tel = $('tile-phone');
+  const occupeTel = busy && !tel.classList.contains('tile-off');
+  tel.classList.toggle('tile-occupee', occupeTel);
+  const note = tel.querySelector('.tile-note');
+  if (!tel.classList.contains('tile-off')) {
+    note.textContent = 'Déjà en appel';
+    note.hidden = !occupeTel;
+  }
 }
 
 // ---------- Mamie appelle (audio) ----------
@@ -4110,6 +4157,7 @@ $('tile-call').addEventListener('click', async () => {
   // confirmation plantait et le bouton restait mort jusqu'au rechargement.
   if (!session) return;
   if (paused()) return;
+  if (tabletteOccupee()) { appelConfirme = false; direOccupee(); return; }
   callStarting = true;
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
   const dejaConfirme = appelConfirme;
@@ -4232,6 +4280,8 @@ async function offerCallBack(sos = null) {
       await rappelerTablette();
       return;
     }
+    // Déjà en appel : on le dit tout de suite, sans demander « Rappeler ? » pour rien.
+    if (tabletteOccupee()) { notice(`${session.family.name} est déjà en appel. Réessayez dans un moment.`); return; }
     if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) {
       if (!await askConfirm(`Rappeler ${session.family.name} par téléphone ?`, 'Appeler')) return;
       $('tile-phone').click();
@@ -4252,8 +4302,10 @@ async function rappelerTablette() {
   if (!session || currentCall || callStarting) return;
   const nom = session.family.name;
   if (numeroTablette() && !$('tile-phone').classList.contains('tile-off')) { $('tile-phone').click(); return; }
-  for (let i = 0; i < 60 && $('tile-call').disabled; i++) await new Promise((r) => { setTimeout(r, 250); });
+  // Une sonnerie qui finit (SOS) libère la tablette en quelques secondes : on l'attend un peu.
+  for (let i = 0; i < 60 && ($('tile-call').disabled || tabletteOccupee()); i++) await new Promise((r) => { setTimeout(r, 250); });
   if ($('tile-call').disabled) { notice(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel pour le moment.`); return; }
+  if (tabletteOccupee()) { notice(`${nom} est déjà en appel. Réessayez dans un moment.`); return; }
   if (currentCall || callStarting) return;
   appelConfirme = true;
   $('tile-call').click();
@@ -4414,6 +4466,11 @@ async function appelerDesQuePossible() {
   for (let i = 0; i < 60 && $('tile-call').disabled; i++) await new Promise((r) => setTimeout(r, 250));
   if ($('tile-call').disabled) {
     notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
+    finNatif();
+    return;
+  }
+  if (tabletteOccupee()) {
+    notice(`${session.family.name} est déjà en appel. Réessayez dans un moment.`);
     finNatif();
     return;
   }
@@ -7195,7 +7252,9 @@ function renderPreparee() {
   const nomADonner = !!fam.nomAChoisir && amFamilyAdmin();
   if ($('nom-prepare').hidden && nomADonner) $('nom-prepare-error').hidden = true;
   $('nom-prepare').hidden = !nomADonner;
-  $('tablette-en-route').hidden = nomADonner || !fam.installation?.preparee || tabletMembers.length > 0;
+  // Seulement d'après les fiches du serveur (vrai essai du 05/12 : la carte s'affichait à l'ouverture de l'appli
+  // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
+  $('tablette-en-route').hidden = nomADonner || !tabletteEnRoute();
 }
 
 $('nom-prepare').addEventListener('submit', async (e) => {
@@ -7628,11 +7687,17 @@ function renderTuileTelephone() {
   tuile.href = tel && !sansMonNumero ? `tel:${tel.replace(/\s/g, '')}` : 'tel:';
   tuile.hidden = !tel;
   tuile.classList.toggle('tile-off', sansMonNumero);
+  if (sansMonNumero) tuile.querySelector('.tile-note').textContent = 'Ajoutez votre numéro';
   tuile.querySelector('.tile-note').hidden = !sansMonNumero;
   $('tile-photo').hidden = !!tel;
+  renderCallTile(); // « Déjà en appel » (Mamie déjà en communication)
 }
 $('tile-phone').addEventListener('click', (e) => {
-  if (!$('tile-phone').classList.contains('tile-off')) return;
+  if (!$('tile-phone').classList.contains('tile-off')) {
+    // Mamie déjà en appel : le téléphone ne compose rien, un mot calme le dit (vrai essai du 05/12).
+    if (tabletteOccupee()) { e.preventDefault(); direOccupee(); }
+    return;
+  }
   e.preventDefault();
   toast(`Ajoutez votre numéro de portable : la tablette ${deOuD(session?.family?.name || 'votre proche')}${session?.family?.name || 'votre proche'} ne répond qu'aux numéros de la famille.`);
   ouvrirReglages('profil');
