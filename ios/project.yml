@@ -55,6 +55,9 @@ targets:
         NSCameraUsageDescription: "Papote utilise l'appareil photo pour les appels vidéo avec la tablette et pour prendre des photos à envoyer."
         NSMicrophoneUsageDescription: "Papote utilise le micro pendant les appels avec la tablette et pour enregistrer un message vocal ou une vidéo."
         NSPhotoLibraryUsageDescription: "Papote ouvre vos photos pour que vous choisissiez celles à envoyer à la tablette."
+        # « Enregistrer » une photo ou une vidéo reçue passe par la feuille de partage d'iOS : sans ce texte, iOS
+        # ferme l'appli d'un coup au moment d'enregistrer dans Photos (relecture du 05/12).
+        NSPhotoLibraryAddUsageDescription: "Papote enregistre dans vos photos la photo ou la vidéo que vous choisissez de garder."
         # Domaines de Papote : seuls eux s'ouvrent dans l'appli (le reste part dans Safari). Indispensable pour que
         # l'appli fonctionne sans réseau (service worker) et pour le pont avec la page (window.PapoteiOS).
         # Google et gstatic : le contrôle anti-robots de Firebase (App Check, reCAPTCHA) tourne dans un cadre de google.com.
