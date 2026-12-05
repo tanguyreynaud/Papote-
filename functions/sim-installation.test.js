@@ -265,3 +265,57 @@ test('refusSimNonTestee : un répondeur pas coupé ne bloque pas l\'envoi', () =
   const fiche = { ref: 'T-009', simId: 's1', simTest: { ...m.resultatPropre(resultat({ repondeur: { ok: false, essais: 2, raison: 'refuse' } })), le: Date.now(), ok: true, simAttendue: ICCID } };
   assert.strictEqual(m.refusSimNonTestee(fiche, { iccid: ICCID }), '');
 });
+
+// Carte sans ICCID noté (support perdu, Sosh qui ne le montre pas : Tanguy, 05/12) : le test part quand même et
+// l'ICCID que la tablette lit sert, puis est noté sur la carte.
+const sansIccid = { ...ordre, simAttendue: '', iccidAApprendre: true, sim: 's1' };
+
+test('iccidAppris : seulement pour un ordre parti sans ICCID, et un ICCID lu d\'au moins 13 chiffres', () => {
+  assert.strictEqual(m.iccidAppris(sansIccid, resultat()), ICCID);
+  assert.strictEqual(m.iccidAppris(sansIccid, resultat({ iccid: '8933 1500 0000 0001 234' })), ICCID, 'espaces retirés');
+  assert.strictEqual(m.iccidAppris(sansIccid, resultat({ iccid: null })), '');
+  assert.strictEqual(m.iccidAppris(sansIccid, resultat({ iccid: '123456789012' })), '', '12 chiffres : trop court');
+  assert.strictEqual(m.iccidAppris({ ...ordre, simAttendue: ICCID }, resultat({ iccid: '8933150000000005678' })), '', 'ICCID noté : rien à apprendre');
+  assert.strictEqual(m.iccidAppris({ ...ordre, simAttendue: '' }, resultat()), '', 'ancien ordre sans la marque');
+  assert.strictEqual(m.iccidAppris(null, resultat()), '');
+});
+
+test('iccidPourVerdict : ICCID lu noté sur une carte vide, jamais à la place d\'un ICCID tapé', () => {
+  assert.deepStrictEqual(m.iccidPourVerdict(sansIccid, resultat(), ''), { attendue: ICCID, aNoter: ICCID });
+  assert.deepStrictEqual(m.iccidPourVerdict(sansIccid, resultat(), undefined), { attendue: ICCID, aNoter: ICCID });
+  assert.deepStrictEqual(m.iccidPourVerdict(sansIccid, resultat(), '1234'), { attendue: ICCID, aNoter: ICCID }, 'quelques chiffres : inutilisables pour comparer');
+  // Tapé pendant le test : c'est lui qui compte (et il peut dire que ce n'est pas la bonne carte).
+  assert.deepStrictEqual(m.iccidPourVerdict(sansIccid, resultat(), '8933150000000005678'), { attendue: '8933150000000005678', aNoter: '' });
+  assert.deepStrictEqual(m.iccidPourVerdict(sansIccid, resultat({ iccid: null }), ''), { attendue: '', aNoter: '' });
+  assert.deepStrictEqual(m.iccidPourVerdict({ ...ordre, simAttendue: ICCID }, resultat({ iccid: '8933150000000005678' }), ''), { attendue: ICCID, aNoter: '' });
+});
+
+test('verdict sans ICCID noté : l\'ICCID lu coche « Bonne carte » ; pas lu, le message le dit calmement avec la fiche de la carte', () => {
+  const lu = v(resultat(), { ordre: sansIccid, simAttendue: '' });
+  assert.strictEqual(lu.ok, true);
+  assert.strictEqual(lu.coches.carte, true);
+  assert.strictEqual(lu.lue, '1234');
+  assert.strictEqual(lu.details, undefined);
+
+  const pasLu = v(resultat({ iccid: null }), { ordre: sansIccid, simAttendue: '' });
+  assert.strictEqual(pasLu.ok, false);
+  assert.strictEqual(pasLu.coches.carte, false);
+  assert.strictEqual(pasLu.coches.internet, true, 'le reste du test compte');
+  assert.strictEqual(pasLu.message, m.MESSAGE_SANS_ICCID);
+  assert.match(pasLu.message, /n'a pas pu lire le numéro de la carte \(ICCID\).*support de la carte.*opérateur/);
+  assert.doesNotMatch(pasLu.message, /pas la carte choisie|…\?/);
+  assert.deepStrictEqual(pasLu.details, { simId: 's1' });
+  // Carte absente : c'est l'état de la tablette qui est dit, pas l'ICCID.
+  const absente = v(resultat({ etat: 'absente', iccid: null }), { ordre: sansIccid, simAttendue: '' });
+  assert.match(absente.message, /Aucune carte détectée/);
+  assert.strictEqual(absente.details, undefined);
+  // ICCID noté : une autre carte reste « pas la carte choisie », comme avant.
+  const autre = v(resultat({ iccid: '8933150000000005678' }));
+  assert.match(autre.message, /Ce n'est pas la carte choisie.*…5678.*…1234/);
+  assert.strictEqual(autre.details, undefined);
+});
+
+test('refusSimNonTestee : test réussi avec l\'ICCID appris, noté ensuite sur la carte : l\'envoi passe', () => {
+  const fiche = { ref: 'T-003', simId: 's1', simTest: { ...m.resultatPropre(resultat()), ok: true, simAttendue: ICCID, iccidAppris: true } };
+  assert.strictEqual(m.refusSimNonTestee(fiche, { iccid: ICCID }), '');
+});

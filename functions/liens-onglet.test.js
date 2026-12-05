@@ -86,7 +86,8 @@ test('bulle du chat (site) : les liens proposés en pleine conversation s\'ouvre
 
 test('erreurs du serveur qui renvoient à un autre écran de l\'admin : l\'écran est dans details (lien direct)', () => {
   const sim = lire('functions/sim-installation.js');
-  assert.match(sim, /Notez d\\'abord l\\'ICCID[^\n]*\{ simId: t\.simId \}\)/);
+  // ICCID ni noté ni lu par la tablette (05/12) : plus un refus, le verdict porte la fiche de la carte dans details.
+  assert.match(sim, /details: \{ simId: ordre\.sim \}/);
   assert.match(sim, /faites d'abord sa réception\.`, \{ tablette: fiche\.id \}\)/);
   const gestion = lire('functions/gestion.js');
   // Plus aucun refus de carte SIM levé sans son écran.

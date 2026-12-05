@@ -19,6 +19,9 @@
 //   répondeur (Tanguy, 19/11) : après son test, la tablette coupe le répondeur de sa ligne (##002#) et ajoute
 //             repondeur = { ok, essais, raison? } (écrit à part, quelques secondes plus tard). Affiché dans l'admin,
 //             sans bloquer l'envoi : la tablette réessaie seule chaque jour tant que ce n'est pas fait.
+//   ICCID     (Tanguy, 05/12 : carte Sosh sans son support, ICCID introuvable) : une carte sans ICCID noté se teste
+//             quand même. L'ordre part avec simAttendue '' (simOrdre.iccidAApprendre) ; l'ICCID que la tablette lit
+//             est noté sur sims/{id}.iccid s'il n'y en a toujours pas, et le verdict se fait avec lui.
 //
 // Logique pure en haut (testée dans sim-installation.test.js), accès à la base dans brancher().
 
@@ -67,6 +70,27 @@ function memeCarte(attendue, lue) {
   if (a.slice(-13) === b.slice(-13)) return true;
   const [court, long] = a.length < b.length ? [a, b] : [b, a];
   return long.length - court.length === 1 && court.length >= 18 && long.startsWith(court);
+}
+
+// ICCID que la tablette a lu, à noter sur la carte : l'ordre est parti sans ICCID (iccidAApprendre) et la tablette
+// en a lu un d'au moins 13 chiffres. '' sinon.
+function iccidAppris(ordre, test) {
+  if (!ordre || ordre.iccidAApprendre !== true || chiffres(ordre.simAttendue).length >= 13) return '';
+  const lu = chiffres(test && test.iccid);
+  return lu.length >= 13 ? lu : '';
+}
+
+// ICCID à comparer quand le résultat arrive (copier). ordre : stock.simOrdre ; test : résultat de la tablette ;
+// noteSurCarte : sims/{ordre.sim}.iccid tel qu'il est à ce moment. → { attendue, aNoter }
+// aNoter : l'ICCID lu à écrire sur la carte (elle n'en a toujours pas d'utilisable), '' sinon. Un ICCID tapé
+// entre-temps sur la carte n'est jamais remplacé : c'est lui qui sert à comparer.
+function iccidPourVerdict(ordre, test, noteSurCarte) {
+  const attendue = chiffres(ordre && ordre.simAttendue);
+  if (attendue.length >= 13 || !ordre || ordre.iccidAApprendre !== true) return { attendue, aNoter: '' };
+  const note = chiffres(noteSurCarte);
+  if (note.length >= 13) return { attendue: note, aNoter: '' };
+  const lu = iccidAppris(ordre, test);
+  return { attendue: lu, aNoter: lu };
 }
 
 // Numéro d'essai : un portable français (06 ou 07), rendu en +336… / +337…. null sinon.
@@ -164,6 +188,9 @@ function etatRepondeur(t, maintenant) {
 
 const nomOperateur = (t) => (t && (t.operateur || OPERATEURS[String(t.mnc || '').padStart(2, '0')])) || '';
 
+// L'ordre est parti sans ICCID et la tablette n'a pas pu le lire non plus (05/12).
+const MESSAGE_SANS_ICCID = 'La tablette n\'a pas pu lire le numéro de la carte (ICCID). Notez-le sur la fiche de la carte SIM : il est imprimé sur le support de la carte, ou donné par l\'opérateur dans son espace client. Puis testez à nouveau.';
+
 const MESSAGES = {
   absente: 'Aucune carte détectée : vérifiez qu\'elle est bien dans la tablette, puis redémarrez-la.',
   pin: 'La carte demande un code PIN : touchez « Retirer le code PIN ».',
@@ -196,9 +223,11 @@ function messageSmsAppel(t) {
 }
 
 // Verdict pour l'écran de l'admin et pour l'envoi. ordre : stock.simOrdre ; test : le dernier résultat (stock.simTest,
-// ou le résultat brut) ; simAttendue : ICCID de la carte choisie.
-// → { ok, attente, coches: { carte, reseau, inscrite, internet, sms?, appel? }, ms, operateur, lue, message, sms?, appel? }
-// sms et appel seulement quand l'ordre avait un numéro d'essai (ordre.appel).
+// ou le résultat brut) ; simAttendue : ICCID de la carte choisie (vide si l'ordre est parti sans : celui que la
+// tablette a lu sert alors, iccidAppris).
+// → { ok, attente, coches: { carte, reseau, inscrite, internet, sms?, appel? }, ms, operateur, lue, message, sms?, appel?,
+//     details? } — sms et appel seulement quand l'ordre avait un numéro d'essai (ordre.appel) ; details.simId quand
+// il faut ouvrir la fiche de la carte (ICCID ni noté ni lu : l'admin en fait un lien, comme pour une erreur).
 function verdict({ ordre, test, simAttendue, maintenant }) {
   const avecAppel = !!(ordre && ordre.appel);
   const vide = { carte: false, reseau: false, inscrite: false, internet: false, ...(avecAppel ? { sms: false, appel: false } : {}) };
@@ -217,7 +246,9 @@ function verdict({ ordre, test, simAttendue, maintenant }) {
     };
   }
   const t = test;
-  const carte = memeCarte(simAttendue, t.iccid);
+  const attendue = chiffres(simAttendue).length >= 13 ? simAttendue : (iccidAppris(ordre, t) || simAttendue);
+  const sansIccid = chiffres(attendue).length < 13;
+  const carte = memeCarte(attendue, t.iccid);
   const francais = String(t.mcc || '') === '208' && t.etat !== 'etrangere';
   const coches = {
     carte,
@@ -233,7 +264,8 @@ function verdict({ ordre, test, simAttendue, maintenant }) {
   let message = 'La carte marche : vous pouvez passer à la suite.';
   if (ok && avecAppel) message = 'La carte marche : SMS parti et appel passé. Vous pouvez passer à la suite.';
   if (t.etat !== 'ok') message = MESSAGES[t.etat] || 'La tablette n\'a pas pu tester la carte : testez à nouveau.';
-  else if (!carte) message = `Ce n'est pas la carte choisie : la tablette lit une carte qui finit par …${fin(t.iccid) || '?'}, la carte choisie finit par …${fin(simAttendue) || '?'}. Mettez la bonne carte, redémarrez la tablette, puis testez à nouveau.`;
+  else if (!carte && sansIccid) message = MESSAGE_SANS_ICCID;
+  else if (!carte) message = `Ce n'est pas la carte choisie : la tablette lit une carte qui finit par …${fin(t.iccid) || '?'}, la carte choisie finit par …${fin(attendue) || '?'}. Mettez la bonne carte, redémarrez la tablette, puis testez à nouveau.`;
   else if (t.itinerance === true) message = 'La carte est en itinérance : elle ne doit pas partir comme ça. Prenez une carte d\'un opérateur français.';
   else if (!coches.internet) message = MESSAGES['donnees-ko'];
   else if (smsAppel) message = smsAppel;
@@ -247,6 +279,7 @@ function verdict({ ordre, test, simAttendue, maintenant }) {
       sms: t.sms ? { ok: t.sms.ok === true, ms: Number.isFinite(t.sms.ms) ? t.sms.ms : null } : null,
       appel: t.appel ? { ok: t.appel.ok === true, secondes: Number.isFinite(t.appel.secondes) ? t.appel.secondes : null, raison: t.appel.raison || null } : null,
     } : {}),
+    ...(t.etat === 'ok' && !carte && sansIccid && ordre.sim ? { details: { simId: ordre.sim } } : {}),
   };
 }
 
@@ -310,10 +343,9 @@ function brancher({ db, logger }) {
     const { fiche, t, ligne } = await ficheEtCarte(stock);
     const nom = t.ref || 'la tablette';
     if (!ligne) throw new HttpsError('failed-precondition', `Reliez d'abord une carte SIM à ${nom} (étape « Activer la carte SIM »).`);
-    if (chiffres(ligne.iccid).length < 13) {
-      // details.simId : l'admin met un lien « Ouvrir la carte SIM » sous le message (Tanguy, 05/12).
-      throw new HttpsError('failed-precondition', 'Notez d\'abord l\'ICCID de la carte (le long numéro imprimé sur la carte), dans Stock, Cartes SIM : il sert à vérifier que c\'est la bonne carte.', { simId: t.simId });
-    }
+    // Carte sans ICCID noté (support perdu, opérateur qui ne le montre pas : Tanguy, 05/12) : le test part quand
+    // même, la tablette lit l'ICCID et copier() le note sur la carte.
+    const simAttendue = chiffres(ligne.iccid).length >= 13 ? chiffres(ligne.iccid) : '';
     if (!t.serieAndroid) throw new HttpsError('failed-precondition', `${nom} n'est pas encore installée : faites d'abord sa réception.`, { tablette: fiche.id });
     const maintenant = Date.now();
     if (ordreDejaParti(t.simOrdre, type, maintenant)) {
@@ -329,12 +361,15 @@ function brancher({ db, logger }) {
     }
     const id = randomBytes(9).toString('base64url');
     const appel = appelPourOrdre(await lireNumero(), t.ref);
-    const ordre = { id, type, demandeLe: Timestamp.fromMillis(maintenant), simAttendue: chiffres(ligne.iccid), ...(appel ? { appel } : {}) };
+    const ordre = { id, type, demandeLe: Timestamp.fromMillis(maintenant), simAttendue, ...(appel ? { appel } : {}) };
     await base().doc(`pairings/${choisi.code}`).update({ ordre });
     await fiche.ref.update({
-      simOrdre: { id, type, demandeLe: maintenant, simAttendue: ordre.simAttendue, sim: t.simId, code: choisi.code, codes: [choisi.code], par: qui || null, ...(appel ? { appel } : {}) },
+      simOrdre: {
+        id, type, demandeLe: maintenant, simAttendue, sim: t.simId, code: choisi.code, codes: [choisi.code], par: qui || null,
+        ...(simAttendue ? {} : { iccidAApprendre: true }), ...(appel ? { appel } : {}),
+      },
     });
-    logger.info(`Carte SIM : ordre ${type} ${id} envoyé à ${nom} (code ${choisi.code})${appel ? ', avec SMS et appel d\'essai' : ''}.`);
+    logger.info(`Carte SIM : ordre ${type} ${id} envoyé à ${nom} (code ${choisi.code})${appel ? ', avec SMS et appel d\'essai' : ''}${simAttendue ? '' : ', ICCID à lire par la tablette'}.`);
     return { ok: true, id, code: choisi.code, ref: t.ref || null, appel: !!appel };
   }
 
@@ -349,6 +384,8 @@ function brancher({ db, logger }) {
       ok: true, ref: t.ref || null, attendue: fin(ligne && ligne.iccid),
       ordre: o ? { id: o.id, type: o.type, demandeLe: ms(o.demandeLe), code: o.code, appel: !!o.appel } : null,
       verdict: v, numero: numeroLisible(numero),
+      // ICCID lu par la tablette et noté sur la carte par ce test (l'admin le dit en une ligne).
+      iccidAppris: o && t.simTest && t.simTest.iccidAppris === true && t.simTest.ordre === o.id ? fin(t.simTest.iccid) : '',
     };
   }
 
@@ -391,17 +428,28 @@ function brancher({ db, logger }) {
       logger.warn(`Carte SIM : résultat ${r.id} écrit sur le code ${code}, qui n'est pas celui de ${t.ref || fiche.id} : ignoré.`);
       return false;
     }
-    return base().runTransaction(async (tx) => {
+    const appris = await base().runTransaction(async (tx) => {
       const f = await tx.get(fiche.ref);
       const o = f.get('simOrdre');
       if (!o || !repondA(o, r)) return false;
-      const v = verdict({ ordre: o, test: r, simAttendue: o.simAttendue, maintenant: Date.now() });
+      // Ordre parti sans ICCID : la carte telle qu'elle est maintenant (un ICCID a pu être tapé pendant le test).
+      const carteRef = o.iccidAApprendre === true && typeof o.sim === 'string' && o.sim ? base().doc(`sims/${o.sim}`) : null;
+      const carte = carteRef ? await tx.get(carteRef) : null;
+      const { attendue, aNoter } = iccidPourVerdict(o, r, carte && carte.exists ? carte.get('iccid') : '');
+      const v = verdict({ ordre: { ...o, simAttendue: attendue }, test: r, simAttendue: attendue, maintenant: Date.now() });
+      if (aNoter && carte && carte.exists) tx.update(carteRef, { iccid: aNoter });
       tx.update(fiche.ref, {
-        simTest: { ...r, simAttendue: o.simAttendue, ordre: o.id, type: o.type, code, ok: v.ok, avecAppel: !!o.appel, copieLe: Date.now() },
+        simTest: {
+          ...r, simAttendue: attendue, ordre: o.id, type: o.type, code, ok: v.ok, avecAppel: !!o.appel, copieLe: Date.now(),
+          ...(aNoter && carte && carte.exists ? { iccidAppris: true } : {}),
+        },
         'simOrdre.repondu': true,
+        ...(attendue !== chiffres(o.simAttendue) ? { 'simOrdre.simAttendue': attendue } : {}),
       });
-      return true;
+      return aNoter && carte && carte.exists ? aNoter : true;
     });
+    if (typeof appris === 'string') logger.info(`Carte SIM : ICCID …${fin(appris)} lu par ${t.ref || fiche.id} et noté sur la carte ${t.simId || ''}.`.replace(' .', '.'));
+    return !!appris;
   }
 
   return { ordonner, etat, reporter, copier, noterNumero };
@@ -409,6 +457,6 @@ function brancher({ db, logger }) {
 
 module.exports = {
   brancher, verdict, memeCarte, pairingPourOrdre, ordreDejaParti, ordreAReporter, ordreReporte, resultatPropre, refusSimNonTestee,
-  idDeBase, repondA, etatRepondeur, RAISONS_REPONDEUR, REPONDEUR_MS, numeroEssai, numeroLisible, appelPourOrdre, messageSmsAppel,
+  idDeBase, repondA, etatRepondeur, iccidAppris, iccidPourVerdict, MESSAGE_SANS_ICCID, RAISONS_REPONDEUR, REPONDEUR_MS, numeroEssai, numeroLisible, appelPourOrdre, messageSmsAppel,
   TYPES, ETATS, FRAIS_MS, DOUBLON_MS, REPORT_MS, SUFFIXE_PIN, SILENCE_MS, SILENCE_APPEL_MS, APPEL_SECONDES, RAISONS_APPEL,
 };

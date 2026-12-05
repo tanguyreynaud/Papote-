@@ -167,12 +167,65 @@ test('carte SIM avec numéro d\'essai : l\'ordre porte l\'appel, SMS et appel ex
   assert.strictEqual((await s.lire('gestion/reglages')).numeroEssai, '');
 });
 
-test('carte SIM sans ICCID : refus avec l\'écran de la carte dans details (lien « Ouvrir la carte SIM » de l\'admin, 05/12)', async () => {
-  const { t, simId } = await tabletteAvecCarte();
+// Carte Sosh sans son support (Tanguy, 05/12) : l'ICCID n'est écrit nulle part. Le test part quand même, la tablette
+// lit l'ICCID et il est noté sur la carte ; avant, « Tester la carte » était refusé et Tanguy a dû tricher.
+test('carte SIM sans ICCID : le test part, l\'ICCID lu par la tablette est noté sur la carte, « Bonne carte » cochée, envoi possible', async () => {
+  const { t, id, simId, iccid } = await tabletteAvecCarte();
   await s.appeler('gestionSim', { action: 'modifier', id: simId, champs: { iccid: '' } }, a.TANGUY);
-  await assert.rejects(ordre(t), (e) => {
-    assert.match(e.message, /Notez d'abord l'ICCID de la carte/);
-    assert.deepStrictEqual(e.details, { simId });
-    return true;
-  });
+  await a.afficherCode(t);
+  const r = await ordre(t);
+  const o = (await s.lire(`pairings/${r.code}`)).ordre;
+  assert.strictEqual(o.simAttendue, '', 'ordre parti sans ICCID');
+  assert.strictEqual((await s.lire(`stock/${t.fiche}`)).simOrdre.iccidAApprendre, true);
+  assert.strictEqual((await etat(t)).verdict.attente, true);
+
+  await a.repondreOrdreSim(t, { iccid });
+  assert.strictEqual((await s.lire(`sims/${simId}`)).iccid, iccid, 'ICCID lu noté sur la carte');
+  const fiche = await s.lire(`stock/${t.fiche}`);
+  assert.strictEqual(fiche.simTest.ok, true);
+  assert.strictEqual(fiche.simTest.simAttendue, iccid);
+  assert.strictEqual(fiche.simTest.iccidAppris, true);
+  assert.strictEqual(fiche.simOrdre.simAttendue, iccid);
+  const e = await etat(t);
+  assert.strictEqual(e.verdict.ok, true, e.verdict.message);
+  assert.strictEqual(e.verdict.coches.carte, true);
+  assert.strictEqual(e.iccidAppris, iccid.slice(-4));
+  assert.strictEqual(e.attendue, iccid.slice(-4));
+  // La carte a maintenant son ICCID : un test suivant compare avec lui (plus rien à apprendre), l'envoi la reconnaît.
+  await a.afficherCode(t);
+  const r2 = await ordre(t);
+  assert.strictEqual((await s.lire(`pairings/${r2.code}`)).ordre.simAttendue, iccid);
+  assert.strictEqual((await s.lire(`stock/${t.fiche}`)).simOrdre.iccidAApprendre, undefined);
+  await a.repondreOrdreSim(t);
+  const e2 = await etat(t);
+  assert.strictEqual(e2.verdict.ok, true, e2.verdict.message);
+  assert.strictEqual(e2.iccidAppris, '');
+  await s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true }, a.TANGUY);
+});
+
+test('carte SIM sans ICCID que la tablette ne lit pas non plus : message calme avec la fiche de la carte ; un ICCID tapé pendant le test n\'est jamais remplacé', async () => {
+  const { t, simId, iccid } = await tabletteAvecCarte();
+  await s.appeler('gestionSim', { action: 'modifier', id: simId, champs: { iccid: '' } }, a.TANGUY);
+  await a.afficherCode(t);
+  await ordre(t);
+  await a.repondreOrdreSim(t, { iccid: null });
+  let e = await etat(t);
+  assert.strictEqual(e.verdict.ok, false);
+  assert.strictEqual(e.verdict.coches.carte, false);
+  assert.strictEqual(e.verdict.coches.internet, true);
+  assert.match(e.verdict.message, /n'a pas pu lire le numéro de la carte \(ICCID\)/);
+  assert.deepStrictEqual(e.verdict.details, { simId });
+  assert.strictEqual(e.iccidAppris, '');
+  assert.ok(!(await s.lire(`sims/${simId}`)).iccid, 'rien noté sur la carte');
+  assert.strictEqual((await s.lire(`stock/${t.fiche}`)).simTest.ok, false);
+
+  // Nouvel essai sans ICCID ; Tanguy le tape sur la carte avant la réponse : c'est lui qui compte, pas celui lu.
+  await ordre(t);
+  await s.appeler('gestionSim', { action: 'modifier', id: simId, champs: { iccid } }, a.TANGUY);
+  await a.repondreOrdreSim(t, { iccid: '8933209999999999999' });
+  assert.strictEqual((await s.lire(`sims/${simId}`)).iccid, iccid, 'ICCID tapé gardé');
+  e = await etat(t);
+  assert.strictEqual(e.verdict.ok, false);
+  assert.match(e.verdict.message, /Ce n'est pas la carte choisie.*…9999/);
+  assert.strictEqual(e.iccidAppris, '');
 });
