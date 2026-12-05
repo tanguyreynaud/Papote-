@@ -561,6 +561,10 @@
           b = el('a', 'ps-aller', 'Dans l’appli : ' + ECRANS[nom].replace(/^(Ouvrir|Voir) /, ''));
           b.href = lienAppli(nom, historique);
         } else return;
+        // Lien proposé en pleine conversation : nouvel onglet, la bulle et la page restent où elles en sont
+        // (Tanguy, 05/12 : « déjà en train de faire un truc »).
+        b.target = '_blank';
+        b.rel = 'noopener';
         fil.appendChild(b);
       });
       fil.scrollTop = fil.scrollHeight;
