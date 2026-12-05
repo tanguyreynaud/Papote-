@@ -166,3 +166,13 @@ test('carte SIM avec numéro d\'essai : l\'ordre porte l\'appel, SMS et appel ex
   }
   assert.strictEqual((await s.lire('gestion/reglages')).numeroEssai, '');
 });
+
+test('carte SIM sans ICCID : refus avec l\'écran de la carte dans details (lien « Ouvrir la carte SIM » de l\'admin, 05/12)', async () => {
+  const { t, simId } = await tabletteAvecCarte();
+  await s.appeler('gestionSim', { action: 'modifier', id: simId, champs: { iccid: '' } }, a.TANGUY);
+  await assert.rejects(ordre(t), (e) => {
+    assert.match(e.message, /Notez d'abord l'ICCID de la carte/);
+    assert.deepStrictEqual(e.details, { simId });
+    return true;
+  });
+});
