@@ -1103,6 +1103,7 @@ function afficherAccueil() {
   pastille('n-menu', taches.length);
   pastille('n-commandes', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette);
+  blocEtat($('etat-papote'), donnees.etat);
   blocAlertes($('alertes-accueil'), donnees.alertes || [], { titre: 'Alertes envoyées aux familles', avecTablette: true });
   afficherAutomatique();
   afficherCourrier();
@@ -2800,6 +2801,31 @@ function afficherBatterie(t) {
 // Alertes envoyées aux proches (journal du serveur, 90 derniers jours) : un chiffre par sorte d'alerte, qui ouvre
 // la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur l'accueil (toutes) et sur la page
 // de chaque tablette (les siennes).
+// Carte « État de Papote » (functions/surveillance.js, champ etat de gestionDonnees) : une ligne par sujet surveillé,
+// point vert (tout va bien), orange (la famille est prévenue, rien à faire tout de suite) ou rouge (à regarder ; un
+// e-mail est aussi parti à contact@). Tout est vert : une seule phrase, le détail à un toucher.
+let etatDeplie = false;
+function blocEtat(zone, etat) {
+  zone.hidden = !(etat && Array.isArray(etat.lignes) && etat.lignes.length);
+  if (zone.hidden) return;
+  const ordre = { panne: 0, attention: 1, ok: 2 };
+  const lignes = [...etat.lignes].sort((x, y) => (ordre[x.etat] ?? 1) - (ordre[y.etat] ?? 1));
+  const aVoir = lignes.filter((l) => l.etat !== 'ok');
+  const ligne = (l) => h('li', { class: `etat-ligne ${l.etat}` },
+    h('span', { class: 'etat-point', 'aria-hidden': 'true' }),
+    h('span', { class: 'etat-texte' }, h('span', { class: 'etat-titre' }, l.titre),
+      h('span', { class: 'etat-detail' }, `${l.etat === 'panne' ? 'À regarder : ' : l.etat === 'attention' ? 'À suivre : ' : ''}${l.texte}`)));
+  const montrees = etatDeplie ? lignes : aVoir;
+  const heure = etat.le ? new Date(etat.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ') : '';
+  zone.replaceChildren(...[
+    h('div', { class: 'carte-tete' }, h('h2', {}, 'État de Papote'), h('span', { class: 'muted small' }, heure ? `vérifié à ${heure}` : '')),
+    aVoir.length ? null : h('p', { class: 'etat-resume' }, h('span', { class: 'etat-point ok', 'aria-hidden': 'true' }), 'Tout tourne normalement.'),
+    montrees.length ? h('ul', { class: 'etat-lignes' }, ...montrees.map(ligne)) : null,
+    lignes.length > aVoir.length ? h('button', { type: 'button', class: 'link small', onclick: () => { etatDeplie = !etatDeplie; blocEtat(zone, etat); } },
+      etatDeplie ? 'Masquer ce qui va bien' : `Voir le détail (${lignes.length - aVoir.length} sans souci)`) : null,
+  ].filter(Boolean));
+}
+
 function blocAlertes(zone, liste, { titre, avecTablette }) {
   zone.hidden = !donnees.genresAlerte;
   if (zone.hidden) return;
