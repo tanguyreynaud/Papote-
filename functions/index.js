@@ -401,7 +401,9 @@ async function auteurDuGeste(fid, request) {
 }
 
 // Invitation d'un proche par e-mail depuis l'appli famille : un vrai e-mail part, avec le lien du code
-// famille. Réservé aux membres actifs ; 20 envois par jour et par famille (limites/invitations-{fid}).
+// famille. Réservé aux responsables de la famille, comme le bouton de l'appli et l'invitation elle-même dans les
+// règles (« seuls les responsables invitent » ; avant le 04/12, un simple proche pouvait appeler cette fonction
+// à la main et faire partir l'e-mail). 20 envois par jour et par famille (limites/invitations-{fid}).
 const INVITATIONS_PAR_JOUR = 20;
 exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, async (request) => {
   const { uid } = compteVerifie(request);
@@ -414,9 +416,9 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   ]);
   if (!famille.exists) throw new HttpsError('not-found', 'Famille introuvable.');
   const fam = famille.data();
-  // Membre actif seulement, responsable compris (un ancien responsable parti de la famille n'invite plus).
-  if (!(membre.exists && (membre.get('status') || 'active') === 'active')) {
-    throw new HttpsError('permission-denied', 'Réservé aux membres de la famille.');
+  // Responsable encore membre actif (un ancien responsable parti de la famille n'invite plus).
+  if (!regles.peutGererAbonnement(fam, uid, membre.exists ? membre.data() : null)) {
+    throw new HttpsError('permission-denied', 'Réservé aux responsables de la famille.');
   }
   if (!fam.code) throw new HttpsError('failed-precondition', 'Cette famille n\'a pas de code.');
   const jour = new Date(Date.now()).toISOString().slice(0, 10);
@@ -476,6 +478,7 @@ exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').cr
   db, logger, auth: {
     getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
     updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
+    revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
   },
 }));
 

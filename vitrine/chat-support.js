@@ -779,6 +779,28 @@
       var dernierePosee = null;
       for (var i = historique.length - 1; i >= 0; i--) if (historique[i].role === 'user') { dernierePosee = historique[i].content; break; }
       if (dernierePosee !== question.trim()) poser(question.slice(0, 300));
+    },
+    // Déconnexion ou retrait de la famille (l'appli l'appelle, passe sécurité du 04/12) : la conversation, la demande
+    // en route, le texte en cours et les coordonnées du formulaire de rappel quittent ce téléphone. Sans ça, la
+    // personne suivante sur ce téléphone (ou le proche retiré) relisait ce que l'assistant avait dit de la tablette
+    // et de l'abonnement de la famille, jusqu'à 7 jours après.
+    oublier: function () {
+      numero++; // la réponse d'une demande encore en route ne s'affichera pas
+      if (enAttente) {
+        enAttente.attente.remove();
+        if (enAttente.controle) enAttente.controle.abort();
+        enAttente = null;
+      }
+      historique = [];
+      sauver();
+      contact = null;
+      suite = null;
+      [CLE_CONTACT, CLE_SUITE].forEach(function (c) { try { localStorage.removeItem(c); } catch (e) { /* rien */ } });
+      zone.value = '';
+      brouillon();
+      if (panneau.classList.contains('ps-ouvert')) ouvrir(false);
+      fil.textContent = '';
+      majSaisie();
     } };
     fermer.onclick = function () { ouvrir(false); };
     panneau.addEventListener('keydown', function (e) { if (e.key === 'Escape') ouvrir(false); });

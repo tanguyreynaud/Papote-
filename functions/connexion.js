@@ -221,7 +221,16 @@ function creerParCode({ db, auth, logger }) {
       let compte;
       try {
         compte = await auth.getUserByEmail(email);
-        if (!compte.emailVerified) await auth.updateUser(compte.uid, { emailVerified: true });
+        // Compte déjà là mais à l'adresse jamais vérifiée : ni Papote ni Google n'en créent (lien, Google et code
+        // vérifient toujours). C'est donc quelqu'un d'autre qui l'a ouvert d'avance avec un mot de passe à lui, en
+        // attendant que la vraie personne arrive. Avant de la laisser entrer, ce mot de passe est remplacé par un
+        // autre que personne ne connaît et les connexions déjà ouvertes sur ce compte sont fermées : sinon l'autre
+        // entrerait derrière elle, dans sa famille (passe sécurité du 04/12). Le lien de connexion de Google fait
+        // déjà ce ménage tout seul ; le code à 6 chiffres doit le faire lui-même.
+        if (!compte.emailVerified) {
+          await auth.updateUser(compte.uid, { emailVerified: true, password: crypto.randomBytes(32).toString('base64url') });
+          await auth.revokeRefreshTokens(compte.uid);
+        }
       } catch (e) {
         if (e.code !== 'auth/user-not-found') throw e;
         compte = await auth.createUser({ email, emailVerified: true });
