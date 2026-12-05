@@ -172,12 +172,9 @@ if (!CLE) {
     const premier = require('../abonnement').premierPrelevementDe(abo, Date.now());
     assert.ok(Math.abs(premier - (Date.now() + 33 * s.JOUR)) < 2 * s.JOUR, 'premier prélèvement 30 jours après la réception estimée');
 
-    // 5. [accroc 6] La tablette qui attend entre tout de suite (son code n'a pas changé) ; sinon, code suivant.
-    const p = await s.lire(`pairings/${t.code}`);
-    if (p.status !== 'confirmed') {
-      accrocs.push(`[accroc 6] la tablette attend son prochain code (statut ${p.status})`);
-      await a.afficherCode(t);
-    }
+    // 5. Colis déposé : la tablette n'est reliée qu'à son premier code chez le proche (l'accroc 6, remise en main
+    //    propre, est vérifié dans vraie-commande-05-12.parcours.js).
+    await a.afficherCode(t);
     await a.entrerDansLaFamille(t);
     await a.entrerParInvitation(payeur, c.fid);
     assert.strictEqual((await s.lire(`families/${c.fid}`)).createdBy, payeur.uid, 'le payeur est responsable');

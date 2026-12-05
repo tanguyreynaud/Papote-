@@ -8,7 +8,7 @@
 //   2  « 36 jours gratuits » affiché sur la page de paiement              essai de la page : 30 jours au plus
 //   3  ICCID exigé, introuvable sur une carte sans support                test de la carte avec le seul numéro
 //   5  répondeur Orange pas coupé (##002# refusé)                         PAS ENCORE couvert : attend le correctif choisi
-//   6  tablette reliée seulement au renouvellement de son code (15 min)   reliée dès le colis noté parti
+//   6  tablette reliée seulement au renouvellement de son code (15 min)   reliée dès « Remis en main propre »
 //   7  e-mails de jumelageAutomatique jamais partis (secret non déclaré)  simulation.js : secret non déclaré = erreur
 // 4 (numéros des étapes de « Préparer l'envoi ») et 8 (alignements) sont dans l'admin (dlattc) : pas couverts ici.
 // Le vrai Stripe (page de paiement ouverte dans un navigateur) : vrai-stripe.reel.js.
@@ -101,14 +101,24 @@ test('commande du 05/12 rejouée : T-003 allumée chez Tanguy, SIM sans ICCID, p
   }
   assert.strictEqual(v.ok, true, `carte lue par la tablette mais pas acceptée : « ${v.message} »`);
 
-  //    Étapes de l'envoi, puis « Colis déposé ». La tablette, elle, n'a pas bougé : toujours le même code.
-  await a.preparerEtEnvoyer(id, t);
+  //    Étapes de l'envoi, puis « Remis en main propre » (le 05/12, T-003 est restée chez Tanguy). Pour « Colis
+  //    déposé », la tablette n'est volontairement PAS reliée au dépôt : elle le sera à son premier code chez le proche
+  //    (sinon l'abonnement démarrerait avant la réception). La tablette, elle, n'a pas bougé : toujours le même code.
+  const faits = {};
+  for (const cle of ['mode', 'tablette', 'sim', 'sim-installer']) {
+    faits[cle] = Date.now();
+    await s.appeler('gestionParcours', { type: 'envoi', commande: id, preparation: { etape: Object.keys(faits).length, faits, tablette: t.fiche, mode: 'main' } }, a.TANGUY);
+  }
+  await s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true, tablette: t.ref }, a.TANGUY);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: 'envoyee', commande: id } }, a.TANGUY);
+  await s.calme();
   c = await commande(id);
   assert.strictEqual(c.expedition, 'envoyee');
+  assert.strictEqual(c.remise, 'main-propre');
   assert.strictEqual(t.code, codeDuMatin, 'aucun nouveau code : la tablette n\'a pas été touchée');
 
-  // 4. [accroc 6] La tablette qui attend avec son code entre TOUT DE SUITE dans la famille, sans attendre le code
-  //    suivant (un quart d'heure plus tard le 05/12).
+  // 4. [accroc 6] Remise en main propre : la tablette qui attend avec son code entre TOUT DE SUITE dans la famille,
+  //    sans attendre le code suivant (un quart d'heure plus tard le 05/12).
   const p = await s.lire(`pairings/${codeDuMatin}`);
   if (!constater(p.status === 'confirmed' && p.fid === fid, `[accroc 6] la tablette attend son prochain code (statut ${p.status}) au lieu d'entrer tout de suite`)) {
     await a.afficherCode(t); // le code suivant, un quart d'heure plus tard le 05/12
