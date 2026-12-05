@@ -138,7 +138,14 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     // Appli installée sur l'écran d'accueil d'un iPhone (« code: true ») : un lien touché dans l'e-mail s'ouvre dans le
     // navigateur, jamais dans l'appli installée, et les deux ne partagent pas la connexion (règle d'Apple). L'e-mail
     // porte donc un code à 6 chiffres, à taper dans l'appli (Tanguy, 03/12 : « rien compris au truc de copier le lien »).
-    if (d.code === true && auth.createCustomToken) {
+    // Compte de démonstration des examinateurs (reglages/compte-demo, voir creerParCode) : toujours un code, même sur
+    // Android ou dans un navigateur, pour que la page montre où taper le code fixe donné aux examinateurs.
+    let demo = false;
+    try {
+      const snap = (await db.runTransaction((tx) => tx.getAll(db.doc('reglages/compte-demo'))))[0];
+      demo = Boolean(snap && snap.exists && snap.get('email') === email);
+    } catch (e) { /* réglage illisible : cas normal */ }
+    if ((d.code === true || demo) && auth.createCustomToken) {
       const code = nouveauCode();
       await db.doc(`limites/code-connexion-${hacher(`code:${email}`)}`).set({
         h: empreinte(email, code), essais: 0, expireLe: Timestamp.fromMillis(Date.now() + CODE_MS),

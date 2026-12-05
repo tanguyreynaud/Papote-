@@ -273,9 +273,11 @@ test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Googl
   // Absent : un code inventé ne connecte personne.
   await assert.rejects(b.entrer({ email: 'demo@mapapote.fr', code: '246810' }), (e) => e.code === 'not-found');
   b.db.docs.set('reglages/compte-demo', { email: 'demo@mapapote.fr', h: connexion.empreinte('demo@mapapote.fr', '246810') });
+  // Demandé depuis Android ou un navigateur (sans « code: true ») : la page reçoit quand même « code », pour le taper.
+  assert.deepStrictEqual(await b.appeler({ email: 'demo@mapapote.fr', retour: RETOUR }), { ok: true, code: true });
   assert.deepStrictEqual(await b.entrer({ email: 'demo@mapapote.fr', code: '246 810' }), { jeton: 'jeton-u1' });
   // Réutilisable (les examinateurs se reconnectent), mais pas pour une autre adresse ni avec un autre code.
   assert.deepStrictEqual(await b.entrer({ email: 'demo@mapapote.fr', code: '246810' }), { jeton: 'jeton-u1' });
   await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code: '246810' }), (e) => e.code === 'not-found');
-  await assert.rejects(b.entrer({ email: 'demo@mapapote.fr', code: '111111' }), (e) => e.code === 'not-found');
+  await assert.rejects(b.entrer({ email: 'demo@mapapote.fr', code: '111111' }), (e) => e.code === 'permission-denied');
 });
