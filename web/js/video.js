@@ -61,9 +61,10 @@ async function lire(video, ctx, demanderToucher) {
 
 /**
  * Renvoie { blob, mime, thumb, duration }. onProgress(secondes traitées, durée totale).
+ * onThumb(image, largeur, hauteur) : appelé dès que l'aperçu est prêt, avant le traitement.
  * Le traitement se fait en temps réel : une vidéo de 20 s prend environ 20 s.
  */
-export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, demanderToucher = null) {
+export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, demanderToucher = null, onThumb = null) {
   const url = URL.createObjectURL(file);
   const debloque = pret && pret.ctx.state !== 'closed' ? pret : null;
   pret = null;
@@ -87,6 +88,7 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
   await waitFor(video, 'seeked');
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   const thumb = canvas.toDataURL('image/jpeg', 0.7);
+  onThumb?.(thumb, canvas.width, canvas.height); // l'image de la vidéo, montrée pendant la préparation
   video.currentTime = 0;
   await waitFor(video, 'seeked');
 
