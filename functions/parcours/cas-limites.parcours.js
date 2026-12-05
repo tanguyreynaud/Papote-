@@ -58,8 +58,9 @@ test('abonnement pris depuis l\'appli avec la tablette déjà installée : rien 
   const { url } = await s.appeler('creerPaiement', { fid, formule: 'wifi', tablette: 'incluse' }, julie);
   const session = url.split('/').pop();
   const params = s.stripe.etat.sessions.get(session).params;
-  // Stripe n'accepte pas plus d'un mois sur la page de paiement : départ à 27 jours, la vraie date est posée au paiement.
-  assert.ok(Math.abs(params.subscription_data.billing_cycle_anchor * 1000 - (Date.now() + 27 * s.JOUR)) < 3600e3, 'page de paiement : 27 jours au plus');
+  // Période d'essai jusqu'au premier prélèvement (30 jours), sans prorata « none » que Stripe refuse avec les 60 €.
+  assert.ok(Math.abs(params.subscription_data.trial_end * 1000 - (Date.now() + 30 * s.JOUR)) < 3600e3, 'page de paiement : essai jusqu\'au premier prélèvement');
+  assert.strictEqual(params.subscription_data.proration_behavior, undefined, 'pas de prorata « none » avec un prix unique');
   assert.ok(Math.abs(Number(params.subscription_data.metadata.premier) * 1000 - (Date.now() + 30 * s.JOUR)) < 3600e3, 'date voulue : 30 jours');
   assert.match(params.custom_text.submit.message, /dans 30 jours/);
   assert.strictEqual(params.subscription_data.metadata.dejaInstallee, '1');
