@@ -76,12 +76,24 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   await g.repondre(julie, 'OK').catch(() => {});
   assert.ok((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, 'fiche gardée');
 
-  // 2. Abonnement résilié : compte effacé, fiche partie, l'envoi reste dans l'album.
+  // 2. Abonnement résilié, mais la connexion coupe pendant la demande : message calme, « Réessayer », rien n'est
+  //    effacé à moitié. Puis la connexion revient : compte effacé, fiche partie, l'envoi reste dans l'album.
   await banc.s.db.doc(`families/${fid}`).set({ abonnement: { statut: 'resilie' } }, { merge: true });
+  // Chez Stripe aussi l'abonnement est fini (le serveur regarde la commande payée avec cette adresse).
+  for (const c of (await banc.s.db.collection('commandes').where('email', '==', 'julie.supp@exemple.fr').get()).docs) {
+    await c.ref.update({ statutStripe: 'canceled', expedition: 'livree' });
+  }
   await g.attendreVue(julie, 'view-home', 30_000).catch(() => {});
   await g.ouvrirProfil(julie);
+  let coupe = true;
+  await julie.page.route('**/supprimerMonCompte', (route) => (coupe ? route.abort('connectionfailed') : route.continue()));
   await julie.page.click('#btn-supprimer-compte');
   await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'n\'a pas pu être supprimé' }).waitFor({ timeout: 30_000 });
+  assert.ok((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, 'connexion coupée : fiche gardée');
+  banc.tolerer(julie, /supprimerMonCompte/); // la demande coupée exprès
+  coupe = false;
+  await g.repondre(julie, 'Réessayer');
   await g.attendreVue(julie, 'view-login', 30_000);
   await g.toast(julie, 'Votre compte est supprimé');
   assert.strictEqual((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, false);
