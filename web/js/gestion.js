@@ -2798,9 +2798,6 @@ function afficherBatterie(t) {
   ].filter(Boolean));
 }
 
-// Alertes envoyées aux proches (journal du serveur, 90 derniers jours) : un chiffre par sorte d'alerte, qui ouvre
-// la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur l'accueil (toutes) et sur la page
-// de chaque tablette (les siennes).
 // Carte « État de Papote » (functions/surveillance.js, champ etat de gestionDonnees) : une ligne par sujet surveillé,
 // point vert (tout va bien), orange (la famille est prévenue, rien à faire tout de suite) ou rouge (à regarder ; un
 // e-mail est aussi parti à contact@). Tout est vert : une seule phrase, le détail à un toucher.
@@ -2826,6 +2823,9 @@ function blocEtat(zone, etat) {
   ].filter(Boolean));
 }
 
+// Alertes envoyées aux proches (journal du serveur, 90 derniers jours) : un chiffre par sorte d'alerte, qui ouvre
+// la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur l'accueil (toutes) et sur la page
+// de chaque tablette (les siennes).
 function blocAlertes(zone, liste, { titre, avecTablette }) {
   zone.hidden = !donnees.genresAlerte;
   if (zone.hidden) return;
