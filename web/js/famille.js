@@ -7251,7 +7251,7 @@ function launchedFromHomeScreen() {
 }
 
 // Les endroits qui proposent l'installation : l'encart du haut de l'accueil et la connexion.
-const PROPOSITIONS_INSTALL = ['btn-install', 'login-install'];
+const PROPOSITIONS_INSTALL = ['btn-install', 'login-install', 'phone-install'];
 function rememberInstalled() {
   for (const id of PROPOSITIONS_INSTALL) {
     const el = $(id);
@@ -7274,12 +7274,17 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', rememberInstalled);
 
 // « Installer Papote » ne s'affiche que si l'app n'est pas déjà sur l'écran d'accueil.
+// Ouverte dans l'app Android, ou installée et lancée de son icône : rien à proposer. Avant, inNativeApp() suffisait à
+// tout cacher, mais son jeton est gardé par Chrome (même stockage que l'app) : une fois l'app Android ouverte, Papote
+// dans Chrome ne proposait plus jamais l'installation, même après avoir désinstallé l'app (Tanguy, 05/12).
+const appliInstalleeOuverte = () => launchedFromHomeScreen() || dansAppAndroid() || !!window.PapoteNatif;
 async function renderInstallCard() {
-  if (launchedFromHomeScreen() || inNativeApp()) { badgeDu('btn-install', false); $('login-install').hidden = true; return; }
+  if (appliInstalleeOuverte()) { badgeDu('btn-install', false); $('login-install').hidden = true; $('phone-install').hidden = true; return; }
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
   try { localStorage.removeItem('papote.installed'); } catch (e) { /* rien */ }
   // Sur iPhone, une appli web ne reçoit de notification qu'une fois sur l'écran d'accueil : c'est la raison qui compte.
   if (isIos()) $('install-raison').textContent = 'Pour que votre téléphone sonne';
+  if (isIos()) $('phone-install').querySelector('.rg-valeur').textContent = 'Pour que votre iPhone sonne quand on vous appelle';
   // Chrome Android sait dire si l'app est déjà installée, même ouverte dans le navigateur : on attend sa réponse
   // (une seconde au plus) pour ne pas montrer l'encart puis le retirer.
   try {
@@ -7288,6 +7293,9 @@ async function renderInstallCard() {
   } catch (e) { /* non pris en charge */ }
   badgeDu('btn-install', true);
   $('login-install').hidden = false;
+  // Aussi dans Réglages, « Ce téléphone », à côté des notifications : la carte de l'accueil peut avoir laissé la place
+  // à une autre ; ici, le bouton reste tant que l'appli n'est pas installée.
+  $('phone-install').hidden = false;
 }
 
 // App Android famille sur le Play Store : à remplir une fois validée. Tant que c'est vide,
@@ -7363,7 +7371,7 @@ function cheminInstaller(ua, iphone) {
     e('i-home', 'Choisissez « Ajouter à l\'écran d\'accueil »', 'Le mot peut être « Installer l\'application ».'),
     e('i-check', 'Touchez « Installer »', 'Papote arrive avec vos autres applis.')]];
 }
-for (const id of ['btn-install', 'login-install']) $(id).addEventListener('click', installerApp);
+for (const id of ['btn-install', 'login-install', 'phone-install']) $(id).addEventListener('click', installerApp);
 // Dès l'ouverture : la connexion et la fin de l'installation le proposent aussi (Tanguy, 27/10).
 renderInstallCard();
 
@@ -7582,14 +7590,6 @@ function enregistrerContact(nom, tel, bouton) {
   }
 }
 
-// Dès que la tablette a un numéro (carte SIM), la tuile Photos laisse la place à
-// « Appeler » (par téléphone, à gauche ; Photos reste dans la barre du bas) : six tuiles, jamais cinq.
-// Proche sans numéro (« Je n'ai pas de numéro, ou un numéro étranger ») : la tablette ne décroche que les numéros
-// de la famille, son appel serait refusé. La tuile reste à sa place, grisée ; la toucher mène au numéro dans Profil
-// (Tanguy, 13/11).
-function renderTuileTelephone() {
-  const tel = numeroTablette();
-  const sansMonNumero = !!tel && !!session?.member && !telPropre(session.member.telephone);
 // Ce qu'il reste à faire sur Android, sous les boutons de la carte (mêmes mots que etapesFicheContact, en court) :
 // où trouver le fichier dépend du navigateur.
 let contactSuiteVue = null; // { fid, tel } : la carte reste à l'écran avec sa ligne, le temps de la lire
@@ -7609,6 +7609,14 @@ function suiteContact(fichier, nav) {
   entrer(el);
 }
 
+// Dès que la tablette a un numéro (carte SIM), la tuile Photos laisse la place à
+// « Appeler » (par téléphone, à gauche ; Photos reste dans la barre du bas) : six tuiles, jamais cinq.
+// Proche sans numéro (« Je n'ai pas de numéro, ou un numéro étranger ») : la tablette ne décroche que les numéros
+// de la famille, son appel serait refusé. La tuile reste à sa place, grisée ; la toucher mène au numéro dans Profil
+// (Tanguy, 13/11).
+function renderTuileTelephone() {
+  const tel = numeroTablette();
+  const sansMonNumero = !!tel && !!session?.member && !telPropre(session.member.telephone);
   const tuile = $('tile-phone');
   tuile.href = tel && !sansMonNumero ? `tel:${tel.replace(/\s/g, '')}` : 'tel:';
   tuile.hidden = !tel;
@@ -7636,6 +7644,7 @@ function noterContact(fid, tel) {
 function renderContact() {
   const tel = numeroTablette();
   // Proche sans numéro : la tablette ne l'appellera jamais, la carte n'a pas de sens pour lui.
+  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   const voir = !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
     && telPropre(session.member.telephone) && (lireContact()[session.fid] !== tel || suite));
   if (!suite) $('contact-suite').hidden = true;
@@ -7645,7 +7654,6 @@ function renderContact() {
   // Deux lignes seulement (test des 5 secondes, oui de Tanguy le 30/11) : le numéro dans le titre, d'un seul
   // tenant, jamais coupé en fin de ligne (testeur, V13 du 17/11).
   const numero = document.createElement('span');
-  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   numero.className = 'numero';
   numero.textContent = tel;
   $('contact-titre').replaceChildren(`${nom} vous appelle du `, numero);
@@ -7658,6 +7666,7 @@ $('contact-oui').addEventListener('click', () => {
   setTimeout(renderContact, 1500);
 });
 $('contact-fait').addEventListener('click', () => {
+  contactSuiteVue = null;
   noterContact(session.fid, numeroTablette());
   renderContact();
   toast('C\'est noté.');
@@ -7666,7 +7675,6 @@ $('contact-fait').addEventListener('click', () => {
 // Alerte « n'a pas vu vos 3 derniers envois » posée par le serveur (families/{fid}.alerteNonVus = { le, depuis, nombre })
 // et toujours d'actualité : aucun signe de vie (toucher ou visage) depuis.
 function nonVusEnCours(dernierSigne) {
-  contactSuiteVue = null;
   const a = session.family?.alerteNonVus;
   if (!a || !a.depuis) return false;
   return !(dernierSigne > toDate(a.depuis).getTime() + 1000);
@@ -8809,6 +8817,7 @@ async function enterApp() {
   await Promise.race([Promise.all([membresServeur, nudge, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
   goHome();
+  prechargerQr();
   const messageRecent = reprendreBrouillonMessage();
   renderOutbox();
   flushOutbox();
@@ -8817,7 +8826,6 @@ async function enterApp() {
   // d'abord. Le petit guide de bienvenue ne s'ouvre pas par-dessus (vrai iPhone, 03/12 : deux fenêtres l'une sur
   // l'autre sur un nouveau téléphone) ; il attend la prochaine ouverture de l'appli.
   let retourPaiement = false;
-  prechargerQr();
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || retourPaiement;
