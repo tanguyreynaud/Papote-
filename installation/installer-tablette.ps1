@@ -245,15 +245,29 @@ if ($owner -match "$([regex]::Escape($Package)).*DeviceOwner") {
 
 # Carte SIM : numéro ICCID noté pour la page « Forfaits SIM »
 $sim = Adb shell content query --uri content://telephony/siminfo --projection icc_id:display_name
-$iccids = @([regex]::Matches($sim, 'icc_id=(\d{10,22})') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-$simState = Adb shell getprop gsm.sim.state
+$iccids = @([regex]::Matches("$sim", 'icc_id=(\d{10,22})') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+if (-not $iccids.Count) {
+    # Seconde lecture sans --projection (une colonne demandée peut faire échouer la requête sur un Android récent).
+    $sim = Adb shell content query --uri content://telephony/siminfo
+    $iccids = @([regex]::Matches("$sim", 'icc_id=(\d{10,22})') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+}
+$simState = "$(Adb shell getprop gsm.sim.state)"
+# SIM présente même si l'ICCID est illisible (05/12 : « Pas de carte SIM. » sur une Tab 60 Pro Android 15, Orange,
+# internet par le réseau mobile, gsm.sim.state = « LOADED,ABSENT » : un état par emplacement, séparés par des
+# virgules). Présente si un emplacement est READY ou LOADED, ou si un réseau mobile est connecté (dumpsys connectivity).
+$slotsPrets = @($simState -split ',' | Where-Object { $_.Trim() -match '^(READY|LOADED)$' })
+$simPresente = ($slotsPrets.Count -gt 0) -or
+    [bool]((Adb shell dumpsys connectivity) -match 'ni\{(MOBILE|CELLULAR)(\[[^\]]*\])? CONNECTED')
 if ($simState -match 'PIN_REQUIRED|PUK_REQUIRED|NETWORK_LOCKED') {
     # Le client ne connaît pas ce code : la tablette resterait bloquée sur la demande au démarrage.
     Say "`nATTENTION : la carte SIM demande un code PIN." 'Red'
     Say 'Avant l''envoi, retirez Papote (retirer-papote.bat), tapez le code PIN, puis désactivez-le :' 'Red'
     Say 'Paramètres > Sécurité > Verrouillage de la carte SIM. Relancez ensuite cette installation.' 'Red'
-} elseif ($simState -match 'READY|LOADED' -and $iccids.Count) {
+} elseif ($simPresente -and $iccids.Count) {
     Say "Carte SIM : ICCID $($iccids -join ', ')" 'Green'
+    Say 'Si elle a demandé un code PIN au démarrage, désactivez-le avant l''envoi (Paramètres > Sécurité > Verrouillage de la carte SIM).' 'Yellow'
+} elseif ($simPresente) {
+    Say 'Carte SIM présente, numéro de carte (ICCID) illisible : à noter à la main (Paramètres > À propos > État de la SIM, ou sur la carte).' 'Yellow'
     Say 'Si elle a demandé un code PIN au démarrage, désactivez-le avant l''envoi (Paramètres > Sécurité > Verrouillage de la carte SIM).' 'Yellow'
 } else {
     Say 'Pas de carte SIM.' 'DarkGray'
