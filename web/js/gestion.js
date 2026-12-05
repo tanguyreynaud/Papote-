@@ -1721,22 +1721,35 @@ function zoneMaterielRecu(c, t) {
   valider.addEventListener('click', async () => {
     const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value);
     const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
-    if (!await demander(total
+    // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
+    // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
+    const perte = t && manquants.includes('tablette')
+      ? `\n\nLa tablette ${t.ref || ''} passera « Perdue » : elle sort de sa famille et ne reçoit plus rien.`.replace('  ', ' ') : '';
+    if (!await demander((total
       ? `Prélever ${total} € à ${c.email || 'ce client'} pour le matériel manquant (${manquants.join(', ')}) ?`
-      : manquants.length ? `Noter comme manquant : ${manquants.join(', ')} ?` : 'Tout le matériel est bien revenu ?', { oui: 'Enregistrer' })) return;
+      : manquants.length ? `Noter comme manquant : ${manquants.join(', ')} ?` : 'Tout le matériel est bien revenu ?') + perte,
+    { oui: 'Enregistrer', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
     try {
       const r = await patienter('Enregistrement du retour…', async () => {
         if (enMain && !(c.restitution && c.restitution.mainPropreLe)) await appeler('gestionCommande', { commande: c.id, action: 'retourEnMain', main: true });
         const res = await appeler('tabletteRendue', { commande: c.id, manquants });
-        if (t) await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: manquants.includes('tablette') ? 'perdue' : 'revenue' } }).catch(() => null);
+        // Avant, un échec ici était avalé : la page disait « Retour enregistré » et la fiche restait « Chez le client ».
+        let ficheKo = null;
+        if (t) {
+          await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: manquants.includes('tablette') ? 'perdue' : 'revenue' } })
+            .catch((err) => { ficheKo = err; });
+        }
         donnees = await lireDonnees(true);
-        return res;
+        return { ...(res || {}), ficheKo };
       });
-      annonceCommande = r && r.erreur ? `Prélèvement refusé : ${r.erreur}. À relancer depuis Stripe.`
+      const suite = r.ficheKo
+        ? ` Attention : la fiche de la tablette n'a pas changé (${messageErreur(r.ficheKo)}). Sur sa page : ${manquants.includes('tablette') ? '⋮ puis « Déclarer perdue »' : '« Revenue, à vérifier »'}.`
+        : '';
+      annonceCommande = (r && r.erreur ? `Prélèvement refusé : ${r.erreur}. À relancer depuis Stripe.`
         : c.restitution && c.restitution.statut === 'facturee' ? 'Retour enregistré : le matériel prélevé est remboursé au client.'
-        : `Retour enregistré.${t && !manquants.includes('tablette') ? ' La tablette est à vérifier avant de repartir.' : ''}`;
+        : `Retour enregistré.${t && !manquants.includes('tablette') && !r.ficheKo ? ' La tablette est à vérifier avant de repartir.' : ''}`) + suite;
       commandeAffichee = null;
       afficherTout();
       signalerChangement();
@@ -2930,8 +2943,12 @@ const ORDRES = [
     confirmer: (t) => demander(`Redémarrer ${nomTablette(t)} ? Elle sera indisponible une minute, puis dira si Papote est bien revenue verrouillée.`, { oui: 'Redémarrer' }).then((ok) => (ok ? {} : null)) },
   { type: 'status', titre: 'État complet maintenant', sous: () => 'Wifi, internet, carte SIM, batterie, version', attente: 120_000 },
   { type: 'journal', titre: 'Lire le journal', sous: () => 'Ses 200 dernières lignes, à l\'instant', attente: 120_000 },
-  { type: 'maj', titre: 'Mettre à jour maintenant', sous: (t, m) => (m && m.appVersion ? `Version ${m.appVersion} installée` : 'Vérifie la version publiée'), attente: 120_000 },
-  { type: 'recharger', titre: 'Recharger l\'écran', sous: () => 'Si l\'écran semble figé, sans redémarrer', attente: 120_000 },
+  // Passe « erreurs de manip » (04/12) : ces deux ordres relancent Papote sur la tablette ; un appui par erreur pendant
+  // un appel le couperait. Une question d'abord, comme pour « Redémarrer ».
+  { type: 'maj', titre: 'Mettre à jour maintenant', sous: (t, m) => (m && m.appVersion ? `Version ${m.appVersion} installée` : 'Vérifie la version publiée'), attente: 120_000,
+    confirmer: (t) => demander(`Mettre à jour ${nomTablette(t)} maintenant ?\n\nSi une version plus récente est publiée, Papote se relance sur la tablette : un appel en cours serait coupé.`, { oui: 'Mettre à jour' }).then((ok) => (ok ? {} : null)) },
+  { type: 'recharger', titre: 'Recharger l\'écran', sous: () => 'Si l\'écran semble figé, sans redémarrer', attente: 120_000,
+    confirmer: (t) => demander(`Recharger l'écran de ${nomTablette(t)} ?\n\nPapote se réaffiche en quelques secondes : un appel en cours serait coupé.`, { oui: 'Recharger' }).then((ok) => (ok ? {} : null)) },
   { type: 'volumes', titre: 'Volumes', sous: (t, m, f) => (f ? `Général ${f.volume ?? 'auto'} · appel ${f.volumeAppel ?? 100} · sonnerie ${f.volumeSonnerie ?? 100}` : 'Général, appel, sonnerie'), choix: true },
   { type: 'verrouiller', titre: 'Verrouiller (perdue ou volée)', sous: () => 'Écran « tablette verrouillée », plus rien ne répond ; photos et données gardées', attente: 120_000, danger: true },
   { type: 'deverrouiller', titre: 'Déverrouiller', sous: () => 'Papote revient tel quel sur la tablette', attente: 120_000 },
@@ -3658,6 +3675,24 @@ function actionsTablette(t, c) {
   } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && retour) {
     // Le colis se coche sur la page de la commande (ce qui manque y est prélevé au client).
     principal = ['Tablette revenue', () => { location.hash = `#commande/${encodeURIComponent(c.id)}`; }];
+  } else if (['envoyee', 'chez-client', 'en-retour'].includes(t.etat) && c && c.restitution && ['rendue', 'echec'].includes(c.restitution.statut)) {
+    // Retour déjà enregistré sur la commande, mais la fiche n'a pas suivi (coupure pendant « Enregistrer le retour ») :
+    // de quoi la remettre d'accord sans passer par la base. Les manquants ne sont pas lus ici (gestionDonnees ne les
+    // donne pas) : la question rappelle « Déclarer perdue » si la tablette n'est pas revenue (relecture du 04/12).
+    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez Papote ?\n\nLe retour est déjà enregistré sur la commande. Elle passe « Revenue », à vérifier avant de repartir.\n\nSi elle n'était pas dans le colis retour, annulez et choisissez plutôt ⋮ puis « Déclarer perdue ».`)];
+  } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'envoyee'
+    && !donnees.stock.some((x) => x.id !== t.id && x.commande === c.id && !['en-stock', 'preparee'].includes(x.etat))) {
+    // Départ noté (« Colis déposé », « Tablette remise ») mais la sortie du stock a échoué et le parcours a été fermé
+    // avant de réessayer : la commande n'est plus dans « À préparer », c'est ici qu'on finit (relecture du 04/12).
+    // Seulement si aucune autre tablette de la commande n'est déjà partie (remplacement, tablette changée en route).
+    const sim = !t.simId && c.preparation && c.preparation.sim;
+    principal = ['Finir le départ', async () => {
+      if (!await demander(`${nom} est bien partie chez le client ?\n\nLe départ est déjà noté sur la commande. Elle sort du stock avec ses accessoires.`, { oui: 'Confirmer' })) return;
+      await enregistrerTablette(async () => {
+        if (sim) await appeler('gestionSim', { action: 'modifier', id: sim, champs: { tablette: t.id } });
+        await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id } });
+      }, 'Tablette sortie du stock', 'Sortie du stock…');
+    }];
   } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
     principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nRéglages d'usine faits et tablette prête à repartir. Sans remise à zéro, les photos de l'ancienne famille restent dessus.\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
@@ -5485,7 +5520,9 @@ function etapesReceptionTablette() {
       contenu(zone, e, maj) {
         const commande = '.\\installation\\installer-tablette.bat';
         const copier = h('button', { type: 'button', class: 'secondary small-btn' }, 'Copier');
-        copier.addEventListener('click', () => navigator.clipboard.writeText(commande).then(() => { copier.textContent = 'Copié'; }).catch(() => null));
+        // Copie refusée par le navigateur : le bouton le dit aussi (avant, il ne se passait rien).
+        copier.addEventListener('click', () => navigator.clipboard.writeText(commande).then(() => { copier.textContent = 'Copié'; })
+          .catch(() => { copier.textContent = 'Copie impossible : recopiez la ligne'; }));
         const ref = h('input', { placeholder: 'T-012', value: e.ref || '', autocomplete: 'off', 'aria-label': 'Numéro donné par l\'installation' });
         ref.addEventListener('input', () => { e.ref = ref.value.trim(); maj(); });
         // L'installation note le T-0… sur la fiche de cette réception (preparer-tablette.js) : il s'affiche tout seul.

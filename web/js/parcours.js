@@ -126,6 +126,9 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
     const e = liste[i];
     suivant.disabled = true;
     boutonCharge(suivant, true);
+    // Nouvel essai après un échec : l'ancien message s'efface pendant l'attente (avant, il restait affiché et on ne
+    // savait pas si le 2e appui avait marché ; passe « erreurs de manip », 04/12).
+    erreur.hidden = true;
     try {
       if (e.valider) await e.valider(etat);
       etat.faits[e.cle] = Date.now();
