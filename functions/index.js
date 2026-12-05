@@ -2726,7 +2726,12 @@ exports.tabletteEnvoyee = onCall(async (request) => {
   const simIds = [...new Set(fiches.docs.map((d) => d.get('simId')).filter(Boolean))];
   const lignes = Object.fromEntries(await Promise.all(simIds.map(async (id) => [id, (await db.doc(`sims/${id}`).get()).data() || null])));
   const refusSim = statuts.refusEnvoiSansSim(snap.data(), fiches.docs.map((d) => d.data()), lignes);
-  if (refusSim) throw new HttpsError('failed-precondition', refusSim);
+  if (refusSim) {
+    // L'écran où le régler, en lien sous le message de l'admin (gestion-api.js lienErreur, Tanguy 05/12).
+    const reliee = fiches.docs.find((d) => ['en-stock', 'preparee', 'envoyee'].includes(d.get('etat')));
+    const details = !reliee ? undefined : reliee.get('simId') ? { simId: reliee.get('simId') } : { tablette: reliee.id };
+    throw new HttpsError('failed-precondition', refusSim, details);
+  }
   // Carte testée par la tablette elle-même (« Installer la carte SIM », 13/11) : sinon la famille la reçoit sans internet.
   if (snap.get('formule') !== 'wifi') {
     const t = fiches.docs.map((d) => d.data()).find((x) => ['en-stock', 'preparee', 'envoyee'].includes(x.etat));

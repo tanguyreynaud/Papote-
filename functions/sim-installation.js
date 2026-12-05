@@ -308,9 +308,10 @@ function brancher({ db, logger }) {
     const nom = t.ref || 'la tablette';
     if (!ligne) throw new HttpsError('failed-precondition', `Reliez d'abord une carte SIM à ${nom} (étape « Activer la carte SIM »).`);
     if (chiffres(ligne.iccid).length < 13) {
-      throw new HttpsError('failed-precondition', 'Notez d\'abord l\'ICCID de la carte (le long numéro imprimé sur la carte), dans Stock, Cartes SIM : il sert à vérifier que c\'est la bonne carte.');
+      // details.simId : l'admin met un lien « Ouvrir la carte SIM » sous le message (Tanguy, 05/12).
+      throw new HttpsError('failed-precondition', 'Notez d\'abord l\'ICCID de la carte (le long numéro imprimé sur la carte), dans Stock, Cartes SIM : il sert à vérifier que c\'est la bonne carte.', { simId: t.simId });
     }
-    if (!t.serieAndroid) throw new HttpsError('failed-precondition', `${nom} n'est pas encore installée : faites d'abord sa réception.`);
+    if (!t.serieAndroid) throw new HttpsError('failed-precondition', `${nom} n'est pas encore installée : faites d'abord sa réception.`, { tablette: fiche.id });
     const maintenant = Date.now();
     if (ordreDejaParti(t.simOrdre, type, maintenant)) {
       return { ok: true, deja: true, id: t.simOrdre.id, code: t.simOrdre.code, ref: t.ref || null };

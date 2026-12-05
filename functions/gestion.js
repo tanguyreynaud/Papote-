@@ -1074,6 +1074,13 @@ async function ajouterAchat(d, qui) {
 
 // Carte SIM avec numéro obligatoire avant tout départ de tablette (Tanguy, 8/11) : '' ou la raison du refus.
 // Une ancienne commande Wi-Fi (sans carte) passe.
+// Refus de refusSimAvantDepart en erreur, avec l'écran où le régler (details lus par l'admin, gestion-api.js
+// lienErreur : lien qui s'ouvre dans un nouvel onglet, Tanguy 05/12) : la carte SIM, sinon la tablette.
+function erreurSim(refus, fiche, tablette) {
+  const details = fiche && fiche.simId ? { simId: fiche.simId } : tablette ? { tablette } : undefined;
+  return new HttpsError('failed-precondition', refus, details);
+}
+
 async function refusSimAvantDepart(commande, fiche) {
   const c = commande ? (await db().doc(`commandes/${commande}`).get()).data() : null;
   if (c && c.formule === 'wifi') return '';
@@ -1193,7 +1200,7 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
   if (neuve.get('fid')) throw new HttpsError('failed-precondition', 'Cette tablette est dans une famille : pas à vendre. Choisissez-en une autre.');
   const avecSim = neuve.get('simId') ? neuve.data() : { ...neuve.data(), simId: kit.get('simId') || null };
   const refusSim = await refusSimAvantDepart(commande, avecSim);
-  if (refusSim) throw new HttpsError('failed-precondition', refusSim);
+  if (refusSim) throw erreurSim(refusSim, avecSim, neuve.id);
   await db().runTransaction(async (tx) => {
     const [c, k, n] = await Promise.all([tx.get(ref), tx.get(kit.ref), tx.get(neuve.ref)]);
     if (k.get('commande') !== commande) throw new HttpsError('already-exists', 'Le remplacement est déjà fait : rechargez la page.');
@@ -1247,7 +1254,7 @@ async function remplacer(d, qui) {
     // Perte ou vol : la carte SIM est partie avec l'ancienne tablette, la remplaçante doit avoir la sienne.
     const avecSim = neuve.get('simId') || perdue ? neuve.data() : { ...neuve.data(), simId: kit.get('simId') || null };
     const refusSim = await refusSimAvantDepart(commande, avecSim);
-    if (refusSim) throw new HttpsError('failed-precondition', perdue && !neuve.get('simId') ? `${refusSim} (la carte SIM de la tablette perdue ne peut pas resservir).` : refusSim);
+    if (refusSim) throw erreurSim(perdue && !neuve.get('simId') ? `${refusSim} (la carte SIM de la tablette perdue ne peut pas resservir).` : refusSim, avecSim, neuve.id);
     if (montant > 0) await preleverRemplacement({ commande, kit: kit.id, raison, montant, cmd, qui });
     await kit.ref.update(perdue ? {
       etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
@@ -1273,7 +1280,7 @@ async function remplacer(d, qui) {
       throw new HttpsError('failed-precondition', 'Choisissez une carte SIM libre.');
     }
     if (!sim.get('numero') && !sim.get('iccid')) {
-      throw new HttpsError('failed-precondition', "Notez d'abord le numéro ou l'ICCID de cette carte SIM.");
+      throw new HttpsError('failed-precondition', "Notez d'abord le numéro ou l'ICCID de cette carte SIM.", { simId: sim.id });
     }
     const ancienne = kit.get('simId');
     if (ancienne) await enregistrerSim(ancienne, { statut: 'suspendue', tablette: null }, qui);
@@ -1421,7 +1428,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
         // Départ du colis : les accessoires qui partent avec cette formule sortent du stock.
         if (champs.etat === 'envoyee' && commande) {
           const refusSim = await refusSimAvantDepart(commande, snap.data());
-          if (refusSim) throw new HttpsError('failed-precondition', refusSim);
+          if (refusSim) throw erreurSim(refusSim, snap.data(), snap.id);
           sortis = await sortirAccessoires(commande);
           // Partie chez un client : à son retour, elle ne se revend qu'une fois remise en vente à la main.
           maj.enVente = false;
@@ -1623,7 +1630,7 @@ async function enregistrerSim(id, c, qui) {
     // Une carte sans numéro ni ICCID ne se retrouverait plus : pas de tablette tant qu'elle n'est pas identifiée
     // (une carte déjà dans une tablette peut toujours passer dans sa remplaçante).
     if (!ligne.numero && !ligne.iccid && !avant.tablette) {
-      throw new HttpsError('failed-precondition', "Notez d'abord le numéro ou l'ICCID de cette carte SIM : une carte sans identifiant ne peut pas aller dans une tablette.");
+      throw new HttpsError('failed-precondition', "Notez d'abord le numéro ou l'ICCID de cette carte SIM : une carte sans identifiant ne peut pas aller dans une tablette.", id ? { simId: id } : undefined);
     }
     const t = await db().doc(`stock/${tablette}`).get();
     if (!t.exists) throw new HttpsError('not-found', 'Tablette introuvable.');
@@ -2791,10 +2798,10 @@ async function etiquetteRemplacement(ref, c, qui, reglagesSnap) {
     const fiche = await db().doc(`stock/${nouvelle}`).get();
     if (!fiche.exists || fiche.get('commande') !== commande) throw new HttpsError('failed-precondition', 'La tablette de remplacement n\'est plus reliée à cette commande : rechargez la page.');
     const refusSim = await refusSimAvantDepart(commande, fiche.data());
-    if (refusSim) throw new HttpsError('failed-precondition', refusSim);
+    if (refusSim) throw erreurSim(refusSim, fiche.data(), fiche.id);
     const reglages = lireReglages(reglagesSnap.data());
     const papote = sendcloud.adressePapote(reglages.expediteur);
-    if (!papote) throw new HttpsError('failed-precondition', "Renseignez l'adresse d'expédition de Papote (Réglages, Étiquettes Sendcloud).");
+    if (!papote) throw new HttpsError('failed-precondition', "Renseignez l'adresse d'expédition de Papote (Réglages, Étiquettes Sendcloud).", { ecran: 'outils/expedition' });
     const cl = sendcloud.adresseClient(c);
     if (!cl) throw new HttpsError('failed-precondition', "Cette commande n'a pas d'adresse ni de point relais utilisable.");
     let api;
@@ -2843,7 +2850,7 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
     const t = fiches.find((x) => ['en-stock', 'preparee', 'envoyee'].includes(x.etat));
     if (!t && c.formule !== 'wifi') throw new HttpsError('failed-precondition', "Reliez d'abord la tablette à cette commande (Stock).");
     const refusSim = t ? await refusSimAvantDepart(commande, t) : '';
-    if (refusSim) throw new HttpsError('failed-precondition', refusSim);
+    if (refusSim) throw erreurSim(refusSim, t);
     // Carte testée dans la tablette (« Installer la carte SIM », 13/11).
     const ligne = t && t.simId && c.formule !== 'wifi' ? (await db().doc(`sims/${t.simId}`).get()).data() : null;
     const refusTest = ligne ? simInstallation.refusSimNonTestee(t, ligne) : '';
@@ -2851,7 +2858,7 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
   }
   const reglages = lireReglages(reglagesSnap.data());
   const papote = sendcloud.adressePapote(reglages.expediteur);
-  if (!papote) throw new HttpsError('failed-precondition', "Renseignez l'adresse d'expédition de Papote (Réglages, Étiquettes Sendcloud).");
+  if (!papote) throw new HttpsError('failed-precondition', "Renseignez l'adresse d'expédition de Papote (Réglages, Étiquettes Sendcloud).", { ecran: 'outils/expedition' });
   const cl = sens === 'retour' ? sendcloud.adresseRetour(c) : sendcloud.adresseClient(c);
   if (!cl) throw new HttpsError('failed-precondition', "Cette commande n'a pas d'adresse ni de point relais utilisable.");
   const poids = Math.max(0.1, (reglages.poidsColis || 1500) / 1000);
@@ -4294,7 +4301,7 @@ exports.gestionSupprimerFamille = onCall({ timeoutSeconds: 540, memory: '512MiB'
   // Le statut de la famille ne suffit pas : une autre commande reliée peut encore être prélevée chez Stripe.
   const vivante = commandes.docs.find((d) => STRIPE_VIVANTS.includes(d.get('statutStripe')));
   if (vivante) {
-    throw new HttpsError('failed-precondition', `La commande ${codeDe(vivante)} de cette famille a encore un abonnement Stripe en cours : arrêtez-le d'abord, sinon le client continuerait à payer.`);
+    throw new HttpsError('failed-precondition', `La commande ${codeDe(vivante)} de cette famille a encore un abonnement Stripe en cours : arrêtez-le d'abord, sinon le client continuerait à payer.`, { commande: vivante.id });
   }
   // Commande offerte partie chez le proche : l'admin dit si la tablette et ses accessoires sont récupérés.
   const { offertes, parties } = offertesOuvertes(commandes.docs);
