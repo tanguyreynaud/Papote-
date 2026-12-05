@@ -167,10 +167,12 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
   // Période d'essai Stripe jusqu'au premier prélèvement : la mise en service (prix unique) est payée tout de suite,
   // l'abonnement rien avant cette date. Avant (05/12) : billing_cycle_anchor + proration_behavior « none », que Stripe
   // refuse dès qu'un prix unique est dans la page (« Le paiement n'a pas pu s'ouvrir » sur toute commande du site).
-  // Stripe exige au moins 48 h d'essai : 49 h au minimum.
+  // Stripe exige au moins 48 h d'essai : 49 h au minimum. La page affiche au plus « 30 jours gratuits » (Tanguy, 05/12 :
+  // « 36 jours ? » = 7 jours d'envoi estimés + 30) ; la date voulue (metadata.premier) est posée au paiement reçu
+  // (premierPrelevementVoulu), puis recalée à la réception (debutApresReception) : rien n'est prélevé plus tôt.
   const subscriptionData = {
     metadata,
-    trial_end: Math.ceil(Math.max(premier, maintenant + 49 * 3600e3) / 1000),
+    trial_end: Math.ceil(Math.max(Math.min(premier, maintenant + 30 * 86400e3), maintenant + 49 * 3600e3) / 1000),
   };
   const regle = reprise
     ? 'Rien à régler aujourd\'hui. Premier prélèvement dans 30 jours, puis chaque mois pour le mois écoulé. Sans engagement.'

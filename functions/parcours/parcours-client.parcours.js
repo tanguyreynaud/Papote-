@@ -28,7 +28,8 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.ok(Math.abs(Number(params.subscription_data.metadata.premier) * 1000 - (Date.now() + 37 * s.JOUR)) < 3600e3, 'premier prélèvement estimé : envoi 7 jours + 30');
   // Rien pour l'abonnement aujourd'hui : essai Stripe jusqu'au premier prélèvement (05/12 : Stripe refuse le prorata
   // « none » avec les 60 € de mise en service dans la page).
-  assert.ok(Math.abs(params.subscription_data.trial_end * 1000 - (Date.now() + 37 * s.JOUR)) < 3600e3, 'rien pour l\'abonnement avant le premier prélèvement');
+  // La page affiche « 30 jours gratuits », pas « 36 » (Tanguy, 05/12) : les 37 jours sont posés au paiement reçu (plus bas).
+  assert.ok(Math.abs(params.subscription_data.trial_end * 1000 - (Date.now() + 30 * s.JOUR)) < 3600e3, 'page de paiement : 30 jours gratuits affichés');
   assert.strictEqual(params.subscription_data.proration_behavior, undefined, 'pas de prorata « none » avec un prix unique');
   assert.match(params.custom_text.submit.message, /réception de la tablette/);
   assert.match(params.custom_text.submit.message, /\[conditions générales de vente\]\(https:\/\/[^)]+\/cgv\.html\)/, 'CGV acceptées sur la page de paiement');
