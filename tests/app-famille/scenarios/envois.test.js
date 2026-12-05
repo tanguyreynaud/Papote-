@@ -305,6 +305,42 @@ test('Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour
   assert.strictEqual(v.text, 'Filmé dans Papote');
 });
 
+// Vrai test du 05/12 (iPhone, appli installée) : la caméra s'ouvrait sans image, écran noir avec un bouton Filmer.
+// Une caméra qui n'envoie que du noir : message calme, Réessayer et l'appareil photo du téléphone, jamais « Filmer ».
+test('Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d\'écran noir', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux) : « Filmer dans Papote » ne s\'y ouvre pas') }, async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await p.evaluate(() => {
+    const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__cameraVraie = vrai;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas');
+      c.width = 320; c.height = 240;
+      const g2 = c.getContext('2d');
+      const noir = () => { g2.fillStyle = '#000'; g2.fillRect(0, 0, 320, 240); };
+      noir(); setInterval(noir, 100);
+      return c.captureStream(10);
+    };
+  });
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  await p.click('#pick-camera');
+  await p.locator('#filmer').waitFor({ state: 'visible' });
+  await p.waitForFunction(() => document.getElementById('filmer').dataset.etat === 'erreur', null, { timeout: 15_000 });
+  assert.match(await p.locator('#filmer-erreur-texte').innerText(), /L'image de la caméra n'arrive pas dans Papote/);
+  assert.ok(await p.locator('#filmer-repli').isVisible(), 'pas de bouton vers l\'appareil photo du téléphone');
+  assert.ok(await p.locator('#filmer-rec').isDisabled(), '« Filmer » touchable sur un écran noir');
+  assert.strictEqual(await p.evaluate(() => document.getElementById('filmer-live').srcObject), null, 'caméra noire restée allumée');
+  // La caméra revient : Réessayer redonne l'image et « Filmer ».
+  await p.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__cameraVraie; });
+  await p.click('#filmer-reessayer');
+  await p.waitForFunction(() => document.getElementById('filmer').dataset.etat === 'pret', null, { timeout: 15_000 });
+  assert.ok(await p.locator('#filmer-erreur').isHidden(), 'message resté après Réessayer');
+  await p.click('#filmer-annuler');
+  await p.locator('#filmer').waitFor({ state: 'hidden' });
+});
+
 test('Filmer : caméra pas encore autorisée, la fenêtre Papote redemande ; repli sur l\'appareil photo du téléphone', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });

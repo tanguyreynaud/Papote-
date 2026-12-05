@@ -39,8 +39,30 @@ function arreterFlux() {
   $('filmer-live').srcObject = null;
 }
 
-function etat(nom) {
+const TEXTE_ERREUR = "Papote n'arrive pas à ouvrir la caméra. Une autre appli l'utilise peut-être.";
+// Vrai test du 05/12 (iPhone, appli installée sur l'écran d'accueil) : la caméra s'ouvrait sans image, écran noir.
+const TEXTE_NOIR = "L'image de la caméra n'arrive pas dans Papote. L'appareil photo du téléphone, lui, marche.";
+
+// Vraie image ou écran noir ? Une caméra qui marche n'envoie jamais une image où tout est exactement noir
+// (même dans le noir il y a du bruit) ; une piste coupée ou sans taille n'envoie rien.
+function imageArrivee(v, f) {
+  const piste = f?.getVideoTracks()[0];
+  if (!piste || piste.readyState === 'ended' || piste.muted) return false;
+  if (!v.videoWidth) return false;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    for (let i = 0; i < d.length; i += 4) if (d[i] || d[i + 1] || d[i + 2]) return true;
+    return false;
+  } catch { return true; } // lecture impossible : on ne bloque pas
+}
+
+function etat(nom, texte = TEXTE_ERREUR) {
   // nom : 'attente' (caméra qui s'ouvre), 'pret', 'film', 'erreur'
+  if (nom === 'erreur') $('filmer-erreur-texte').textContent = texte;
   $('filmer').dataset.etat = nom;
   $('filmer-rec').disabled = nom !== 'pret' && nom !== 'film';
   $('filmer-rec').setAttribute('aria-label', nom === 'film' ? 'Arrêter' : 'Filmer');
@@ -77,6 +99,14 @@ async function ouvrirFlux() {
   const live = $('filmer-live');
   if (!live.videoWidth) await new Promise((r) => { live.addEventListener('loadedmetadata', r, { once: true }); setTimeout(r, 3000); });
   if (!filmerOuvert() || live.srcObject !== flux) return;
+  // Jamais d'écran noir avec un bouton « Filmer » : on attend la première vraie image (3 s au plus),
+  // sinon le message calme avec « Réessayer » et « Filmer avec l'appareil photo du téléphone ».
+  const fin = Date.now() + 3000;
+  while (!imageArrivee(live, flux) && Date.now() < fin) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (!filmerOuvert() || live.srcObject !== flux) return;
+  }
+  if (!imageArrivee(live, flux)) { arreterFlux(); etat('erreur', TEXTE_NOIR); return; }
   afficherTemps(0);
   etat('pret');
 }
