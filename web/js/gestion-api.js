@@ -66,3 +66,37 @@ export function messageErreur(e) {
   }
   return (e && e.message) || String(e);
 }
+
+// Lien qu'on suit en pleine tâche (fenêtre, étape d'un parcours, message d'erreur, aide) : nouvel onglet, la page
+// d'où l'on vient reste où elle en est (Tanguy, 05/12 : « déjà en train de faire un truc, il faut une nouvelle
+// onglet »). Les menus, les fiches et les retours restent dans l'onglet. tests/liens-onglet.test.js le vérifie.
+export function lienOnglet(href, texte, classe = '') {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  if (classe) a.className = classe;
+  a.textContent = texte;
+  return a;
+}
+
+// Erreur du serveur qui renvoie à un autre écran (« Notez d'abord l'ICCID… dans Stock, Cartes SIM », Tanguy 05/12) :
+// functions/ met dans details l'écran où faire ce qui manque, la page en fait un lien direct. Rien d'autre n'est suivi.
+const ECRANS_ERREUR = { 'outils/expedition': 'Ouvrir les réglages d\'expédition' };
+const idPermis = (v) => typeof v === 'string' && /^[\w.@-]{1,120}$/.test(v);
+export function lienErreur(e) {
+  const d = e && e.details;
+  if (!d || typeof d !== 'object') return null;
+  if (idPermis(d.simId)) return { href: `#sim/${encodeURIComponent(d.simId)}`, texte: 'Ouvrir la carte SIM' };
+  if (idPermis(d.tablette)) return { href: `#tablette/${encodeURIComponent(d.tablette)}`, texte: 'Ouvrir la tablette' };
+  if (idPermis(d.commande)) return { href: `#commande/${encodeURIComponent(d.commande)}`, texte: 'Ouvrir la commande' };
+  if (Object.prototype.hasOwnProperty.call(ECRANS_ERREUR, d.ecran)) return { href: `#${d.ecran}`, texte: ECRANS_ERREUR[d.ecran] };
+  return null;
+}
+
+// Le message d'une erreur dans el, suivi du lien direct quand le serveur en donne un (nouvel onglet).
+export function afficherErreur(el, e, texte = messageErreur(e)) {
+  el.textContent = texte;
+  const l = lienErreur(e);
+  if (l) el.append(' ', lienOnglet(l.href, l.texte));
+}

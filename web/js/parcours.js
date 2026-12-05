@@ -6,7 +6,7 @@
 //   plusTard (étape sans risque : « Plus tard » la remet, elle revient d'office juste avant la dernière étape) }.
 // L'avancement est rendu à sauver(etat) après chaque étape : on peut fermer et reprendre plus tard.
 
-import { messageErreur } from './gestion-api.js';
+import { afficherErreur } from './gestion-api.js';
 import { boutonCharge } from './dialogue.js';
 
 const el = (tag, attrs = {}, ...enfants) => {
@@ -147,7 +147,8 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
       afficher();
     } catch (err) {
       console.error(err);
-      erreur.textContent = messageErreur(err);
+      // Avec le lien direct vers l'écran dont parle le serveur (carte SIM, tablette…), dans un nouvel onglet.
+      afficherErreur(erreur, err);
       erreur.hidden = false;
       majBouton();
     }

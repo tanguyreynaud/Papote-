@@ -21,7 +21,7 @@ import {
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
 import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
-import { appeler, donnees, signalerChangement } from './gestion-api.js';
+import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 
@@ -264,6 +264,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           e.tablette = choix.value || null;
           const t = tablette(e);
           alerte.textContent = dispo.length ? '' : 'Installez d\'abord une tablette : Matériel, « + Ajouter », « Recevoir une tablette ».';
+          if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
           maj();
@@ -469,7 +470,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
               ? { attente: true, coches: { sms: false, appel: false }, message: 'La tablette teste la carte, puis envoie un SMS et appelle votre portable (environ une minute)…' }
               : { attente: true, coches: {}, message: 'La tablette teste la carte, quelques secondes…' } });
           } catch (err) {
-            info.textContent = err.message;
+            // ICCID pas noté, tablette pas reçue… : le message et le lien direct vers la carte SIM ou la tablette,
+            // dans un nouvel onglet (Tanguy, 05/12) ; cette étape reste où elle en est.
+            afficherErreur(info, err, err.message);
           }
           boutonCharge(bouton, false);
           tester.disabled = false;
@@ -607,7 +610,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
             if (fenetre) fenetre.location = r.url;
           } catch (err) {
             if (fenetre) fenetre.close();
-            prevenir(`Étiquette impossible : ${err.message}`);
+            prevenir(`Étiquette impossible : ${err.message}`, { lien: lienErreur(err) });
           }
           bouton.disabled = false;
           boutonCharge(bouton, false);
@@ -1121,7 +1124,7 @@ async function supprimerFamille(f, li, btn, commandes = []) {
     render();
     prevenir(`La famille « ${f.name} » et toutes ses données sont supprimées.`);
   } catch (err) {
-    prevenir(`Suppression impossible : ${err.message}`);
+    prevenir(`Suppression impossible : ${err.message}`, { lien: lienErreur(err) });
     btn.disabled = false;
   }
 }
@@ -1212,7 +1215,7 @@ function carteFamille(f) {
       const bloc = blocImpaye({ statut: abo, graceJusqua: g.graceJusqua, suspenduLe: g.suspenduLe || (abo === 'suspendu' ? g.majLe : null), resiliationLe: g.resiliationLe,
         payeur: c.nom, telephone: c.telephone, email: c.email,
         stripe: c.stripeCustomerId ? `https://dashboard.stripe.com/customers/${encodeURIComponent(c.stripeCustomerId)}` : null });
-      if (c.id) bloc.querySelector('.boutons-impaye')?.append(Object.assign(el('a', 'secondary small-btn', 'Ouvrir la commande'), { href: `#commande/${encodeURIComponent(c.id)}` }));
+      if (c.id) bloc.querySelector('.boutons-impaye')?.append(lienOnglet(`#commande/${encodeURIComponent(c.id)}`, 'Ouvrir la commande', 'secondary small-btn'));
       placeImpaye.replaceChildren(bloc);
       placeImpaye.hidden = false;
     });

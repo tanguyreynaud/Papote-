@@ -11,7 +11,7 @@ import { demander, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, bout
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
-  appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller,
+  appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
 import { ouvrirParcours, fermerParcours } from './parcours.js';
 import {
@@ -247,7 +247,7 @@ async function ouvrirPiece(piece) {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (e) {
     if (fenetre) fenetre.close();
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -1044,7 +1044,7 @@ function afficherAccueil() {
       afficherAccueil();
       annoncer(jours ? 'Masquée 7 jours' : 'Tout est réaffiché');
     } catch (e) {
-      prevenir(messageErreur(e));
+      prevenir(messageErreur(e), { lien: lienErreur(e) });
     }
   };
   taches = taches.filter((t) => !masquees.has(cleTache(t)));
@@ -1340,7 +1340,7 @@ async function remplirCommande(id) {
       h('strong', {}, doublon.mauvaisPayeur ? '⚠ Client déjà mauvais payeur : ne pas envoyer avant vérification' : 'Ce client a déjà commandé'),
       doublon.mauvaisPayeur ? h('p', {}, `Sur une commande précédente : ${doublon.raisons.join(', ')}.`) : null,
       h('p', {}, 'Même IBAN, e-mail, téléphone ou adresse que : ',
-        ...doublon.commandes.flatMap((x, i) => [i ? ', ' : null, h('a', { href: `#commande/${encodeURIComponent(x.id)}` }, [x.code, x.nom].filter(Boolean).join(' · ') || 'commande')]))) : null,
+        ...doublon.commandes.flatMap((x, i) => [i ? ', ' : null, h('a', { href: `#commande/${encodeURIComponent(x.id)}`, target: '_blank', rel: 'noopener' }, [x.code, x.nom].filter(Boolean).join(' · ') || 'commande')]))) : null,
     zoneRemplacement,
     zoneReception,
     h('div', { class: 'deux-colonnes' },
@@ -1461,7 +1461,7 @@ async function lancerActionCommande(faire) {
       afficherTout();
       signalerChangement();
     } catch (e) {
-      if (e !== 'non') prevenir(messageErreur(e));
+      if (e !== 'non') prevenir(messageErreur(e), { lien: lienErreur(e) });
     } finally {
       actionCommandeEnCours = false;
     }
@@ -1558,7 +1558,7 @@ function blocCouverture(c) {
     } catch (e) {
       b.disabled = false;
       boutonCharge(b, false);
-      prevenir(messageErreur(e));
+      prevenir(messageErreur(e), { lien: lienErreur(e) });
     }
   };
   // Épuration du 24/11 : une fois vérifiée, il ne reste qu'une ligne (« Revoir » rouvre le détail).
@@ -1755,7 +1755,7 @@ function zoneMaterielRecu(c, t) {
       signalerChangement();
     } catch (e) {
       msg.hidden = false;
-      msg.textContent = messageErreur(e);
+      afficherErreur(msg, e);
       valider.disabled = false;
     }
   });
@@ -1786,7 +1786,7 @@ function boutonEtiquetteRetour(c, plein) {
     } catch (err) {
       if (fenetre) fenetre.close();
       msg.className = 'small error';
-      msg.textContent = messageErreur(err);
+      afficherErreur(msg, err);
       bouton.disabled = false;
     }
   });
@@ -1808,7 +1808,7 @@ function boutonRenvoyerCode(c) {
       msg.textContent = `Code envoyé à ${r.a}.`;
     } catch (err) {
       msg.className = 'small error';
-      msg.textContent = messageErreur(err);
+      afficherErreur(msg, err);
     }
     bouton.disabled = false;
   });
@@ -1925,7 +1925,7 @@ function formulaireRemplacement(c, t) {
           const r = await patienter('Création des étiquettes…', () => appeler('gestionEtiquette', { commande: c.id, sens: s }));
           faites.push([s, r.url]);
         } catch (err) {
-          prevenir(`Étiquette ${s === 'aller' ? 'd\'envoi' : 'de retour'} impossible : ${messageErreur(err)}. Faites-la depuis la commande.`);
+          prevenir(`Étiquette ${s === 'aller' ? 'd\'envoi' : 'de retour'} impossible : ${messageErreur(err)}. Faites-la depuis la commande.`, { lien: lienErreur(err) });
         }
       }
       const aller = faites.find(([s]) => s === 'aller');
@@ -1937,7 +1937,7 @@ function formulaireRemplacement(c, t) {
     } catch (err) {
       if (fenetre) fenetre.close();
       msg.className = 'small error';
-      msg.textContent = messageErreur(err);
+      afficherErreur(msg, err);
       bouton.disabled = false;
     } finally {
       enCours = false;
@@ -2521,7 +2521,7 @@ async function noterRecharge(l) {
     afficherTout();
     annoncer(r.prochaineRecharge ? `Recharge notée, prochaine le ${jour(r.prochaineRecharge)}` : 'Recharge notée');
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -2537,7 +2537,7 @@ async function modifierChampsSim(id, champs, fait, attente) {
     annoncer(fait || 'Enregistré');
     return true;
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
     return false;
   }
 }
@@ -2556,7 +2556,7 @@ async function supprimerSim(id) {
     location.hash = '#stock/sim';
     afficherTout();
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -2745,7 +2745,7 @@ async function sauverAccessoire(donneesAppel, fait = 'Enregistré', attente) {
     annoncer(fait);
     return true;
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
     return false;
   }
 }
@@ -3739,7 +3739,7 @@ async function retirerPiece(collection, id, piece) {
     afficherTout();
     if (collection === 'stock') afficherFiche();
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -3877,7 +3877,7 @@ choixFichier.addEventListener('change', async () => {
     afficherTout();
     annoncer(fichiers.length > 1 ? `${fichiers.length} fichiers ajoutés` : 'Fichier ajouté');
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   } finally {
     boutonCharge(bouton, false);
   }
@@ -4101,7 +4101,7 @@ function boutonPasLaFacture(d) {
     } catch (err) {
       b.disabled = false;
       boutonCharge(b, false);
-      prevenir(messageErreur(err));
+      prevenir(messageErreur(err), { lien: lienErreur(err) });
     }
   });
   return b;
@@ -4125,7 +4125,7 @@ async function verifierDepense(d) {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'verifier', id: d.id }));
     signalerChangement();
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -4147,7 +4147,7 @@ async function modifierDepense(d, champs) {
     }
     return true;
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
     return false;
   }
 }
@@ -4158,7 +4158,7 @@ async function arreterDepense(d) {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'arreter', id: d.id }));
     signalerChangement();
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   }
 }
 
@@ -4169,7 +4169,7 @@ async function supprimerDepense(d) {
     signalerChangement();
     return true;
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
     return false;
   }
 }
@@ -4944,7 +4944,8 @@ function afficherRentabilite() {
       ligne('Envoi', r.fraisEnvoi), ligne('Retour', r.fraisRetour), ligne('Mise en service (en moins)', r.miseEnService)),
     h('p', { class: 'small' }, accessoires.length
       ? 'Modifier le contenu : Matériel, Accessoires.'
-      : 'Aucun article de colis. Ajoutez-les dans Matériel, Accessoires, avec « Part avec : Chaque envoi ».'),
+      : 'Aucun article de colis. Ajoutez-les dans Matériel, Accessoires, avec « Part avec : Chaque envoi ».',
+    ' ', lienOnglet('#stock/accessoires', 'Ouvrir les accessoires')),
   );
   afficherReglagesCalculs();
 }
@@ -4958,7 +4959,7 @@ async function sauverReglages(valeurs, fait = 'Réglage enregistré') {
     annoncer(fait);
     return true;
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
     return false;
   }
 }
@@ -5018,7 +5019,7 @@ $('btn-recap').addEventListener('click', async () => {
     const r = await appeler('gestionRecapMaintenant');
     prevenir(`Récap envoyé à contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` ${pluriel(r.aFaire, 'point')} à faire.` : ''}`);
   } catch (e) {
-    prevenir(messageErreur(e));
+    prevenir(messageErreur(e), { lien: lienErreur(e) });
   } finally {
     b.disabled = false;
   }
@@ -5416,7 +5417,7 @@ async function envoyerCampagne(test) {
     if (!test) { form.reset(); await chargerClients(); }
   } catch (e) {
     msg.className = 'f-msg small error';
-    msg.textContent = messageErreur(e);
+    afficherErreur(msg, e);
   }
   boutons.forEach((b) => { b.disabled = false; });
   if (clients) afficherClients();
@@ -5442,7 +5443,7 @@ async function envoyerLancement(test) {
     if (!test && r.erreurs) msg.className = 'small error';
   } catch (e) {
     msg.className = 'small error';
-    msg.textContent = messageErreur(e);
+    afficherErreur(msg, e);
   }
   boutons.forEach((b) => { b.disabled = false; });
 }
@@ -5829,7 +5830,9 @@ function ligneAide(texte) {
   const rangee = h('p', { class: 'aide-liens' });
   for (const l of liens) {
     const exterieur = l.href.startsWith('https://');
-    rangee.append(h('a', { class: 'secondary small-btn', href: l.href, ...(exterieur ? { target: '_blank', rel: 'noopener' } : {}) }, exterieur ? `${l.libelle} ↗` : l.libelle));
+    // Nouvel onglet aussi pour un écran de l'admin : la réponse de l'aide reste là pendant qu'on suit ses étapes
+    // (Tanguy, 05/12).
+    rangee.append(h('a', { class: 'secondary small-btn', href: l.href, target: '_blank', rel: 'noopener' }, exterieur ? `${l.libelle} ↗` : l.libelle));
   }
   return [p, rangee];
 }

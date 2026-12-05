@@ -13,7 +13,7 @@ export function decouper(texte) {
   return [titre, ...(reste ? [reste] : []), ...alineas.slice(1)];
 }
 
-function boite({ texte, oui, non, danger, saisie }) {
+function boite({ texte, oui, non, danger, saisie, lien }) {
   return new Promise((resoudre) => {
     const d = document.createElement('dialog');
     d.className = 'dialogue-papote';
@@ -47,6 +47,17 @@ function boite({ texte, oui, non, danger, saisie }) {
       b.textContent = non;
       b.addEventListener('click', () => fin(champ ? null : false));
       boutons.append(b);
+    }
+    // Lien direct vers l'écran dont parle le message (lienErreur de gestion-api.js) : nouvel onglet, la boîte et la
+    // page restent où elles en sont (Tanguy, 05/12).
+    if (lien && lien.href) {
+      const a = document.createElement('a');
+      a.className = 'secondary';
+      a.href = lien.href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = lien.texte;
+      boutons.append(a);
     }
     const ok = document.createElement('button');
     ok.type = 'button';
@@ -112,7 +123,8 @@ export const demander = (texte, { oui = 'Confirmer', non = 'Annuler', danger = f
 // Un texte à saisir : null si annulé.
 export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ texte, oui, non: 'Annuler', saisie: valeur });
 // Une information : un seul bouton.
-export const prevenir = (texte) => boite({ texte, oui: 'D\'accord' });
+// lien : { href, texte } en option, un lien direct à côté de « D'accord » (nouvel onglet).
+export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });
 
 // Petite confirmation en bas de l'écran (« Enregistré ✓ ») qui disparaît toute seule.
 let bulle = null;
