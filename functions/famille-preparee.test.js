@@ -90,3 +90,104 @@ test('tablette connectée sans famille : Papote prévenu sauf si elle entre, ou 
   // Ni n° de série ni compte : rien pour reconnaître la tablette, pas d'alerte.
   assert.strictEqual(alerteSansFamille({ decision: { etat: 'inconnue' }, p: {} }), null);
 });
+
+// Remise en main propre (T-003, 05/12) : le code déjà affiché est confirmé tout de suite, s'il est encore frais.
+test('remise en main propre : seul le dernier code, encore « waiting » et récent, est confirmé', () => {
+  const { codeAuDepart, CODE_FRAIS_MS } = regles;
+  const t0 = 1_800_000_000_000;
+  const code = (id, status, ilYaMin) => ({ id, data: { status, createdAt: { toMillis: () => t0 - ilYaMin * 60_000 } } });
+  assert.strictEqual(codeAuDepart([], t0), null);
+  assert.strictEqual(codeAuDepart([code('A', 'waiting', 3), code('B', 'waiting', 10)], t0).id, 'A', 'le code affiché : le dernier écrit');
+  assert.strictEqual(codeAuDepart([code('A', 'confirmed', 3), code('B', 'waiting', 10)], t0), null,
+    'déjà dans sa famille : jamais un ancien code confirmé en plus');
+  assert.strictEqual(codeAuDepart([code('A', 'closed', 900), code('B', 'waiting', 10)], t0).id, 'B', 'ancienne famille close : sans effet');
+  assert.strictEqual(codeAuDepart([code('A', 'waiting', 50)], t0).id, 'A', 'sommeil long : un code par heure');
+  assert.strictEqual(codeAuDepart([code('A', 'waiting', 70)], t0), null, 'éteinte depuis : elle entrera à son prochain code');
+  assert.ok(CODE_FRAIS_MS > 60 * 60_000, 'un code par heure au plus : le code affiché est toujours assez frais');
+  // Ancienne tablette sans createdAt : son échéance (15 min après l'écriture).
+  assert.strictEqual(codeAuDepart([{ id: 'C', data: { status: 'waiting', expiresAt: t0 + 10 * 60_000 } }], t0).id, 'C');
+  assert.strictEqual(codeAuDepart([{ id: 'D', data: { status: 'waiting' } }], t0), null);
+});
+
+// Base Firestore en mémoire, juste ce qu'utilisent jumeler et jumelerCommande.
+function fausseBase(docs) {
+  const base = new Map(Object.entries(docs));
+  const instantane = (chemin) => {
+    const d = base.get(chemin);
+    return { id: chemin.split('/').pop(), ref: ref(chemin), exists: !!d, data: () => (d ? { ...d } : undefined), get: (k) => d && d[k] };
+  };
+  const ref = (chemin) => ({ id: chemin.split('/').pop(), path: chemin, get: async () => instantane(chemin) });
+  const requete = (nom, filtres = []) => ({
+    where: (champ, op, valeur) => requete(nom, [...filtres, [champ, valeur]]),
+    limit: () => requete(nom, filtres),
+    get: async () => {
+      const docs = [...base.keys()].filter((c) => c.startsWith(`${nom}/`) && c.split('/').length === 2)
+        .filter((c) => filtres.every(([champ, valeur]) => base.get(c)[champ] === valeur)).map(instantane);
+      return { docs, empty: docs.length === 0 };
+    },
+  });
+  return {
+    base,
+    collection: (nom) => requete(nom),
+    doc: ref,
+    runTransaction: async (fn) => fn({
+      get: async (r) => instantane(r.path),
+      update: (r, champs) => base.set(r.path, { ...base.get(r.path), ...champs }),
+    }),
+  };
+}
+
+test('remise en main propre : la tablette qui affiche son code entre tout de suite, une seule fois', async () => {
+  const { brancher } = require('./famille-preparee');
+  const maintenant = Date.now();
+  const il_y_a = (min) => ({ toMillis: () => maintenant - min * 60_000 });
+  const db = fausseBase({
+    'stock/k1': { ref: 'T-003', etat: 'preparee', commande: 'sub_1', serieAndroid: 'R9XN', tabletUid: null },
+    'commandes/sub_1': { fid: 'F1', expedition: 'envoyee', remise: 'main-propre', famillePreparee: true },
+    'families/F1': { name: 'Votre proche', nomAChoisir: true, installation: { preparee: true } },
+    'clesTablettes/h1': { serie: 'R9XN', tabletUid: 'tab1' },
+    'pairings/VIEUX': { status: 'waiting', serie: 'R9XN', tabletUid: 'tab1', createdAt: il_y_a(20) },
+    'pairings/AFFICHE': { status: 'waiting', serie: 'R9XN', tabletUid: 'tab1', createdAt: il_y_a(4) },
+    'pairings/AUTRE': { status: 'waiting', serie: 'ZZZZ', tabletUid: 'tab2', createdAt: il_y_a(1) },
+  });
+  const journal = [];
+  const logger = { info: (m) => journal.push(m), warn: (m) => journal.push(m), error: (m) => journal.push(m) };
+  const fp = brancher({ db, logger, villeAvecCoordonnees: async () => null });
+  const faits = await fp.jumelerCommande('sub_1', { maintenant });
+  assert.deepStrictEqual(faits, [{ fiche: 'k1', code: 'AFFICHE', etat: 'jumeler' }]);
+  const p = db.base.get('pairings/AFFICHE');
+  assert.strictEqual(p.status, 'confirmed');
+  assert.strictEqual(p.fid, 'F1');
+  assert.strictEqual(p.auto, true);
+  assert.strictEqual(p.familyName, '', 'nom d\'attente : la tablette garde « Tablette »');
+  assert.ok(db.base.get('commandes/sub_1').tabletteRelieeLe, 'plus de rappel « votre tablette vous attend »');
+  assert.strictEqual(db.base.get('pairings/VIEUX').status, 'waiting', 'un seul code confirmé');
+  assert.strictEqual(db.base.get('pairings/AUTRE').status, 'waiting', 'jamais le code d\'une autre tablette');
+  // Deuxième passage (déclencheur rejoué) : plus rien à confirmer.
+  assert.deepStrictEqual(await fp.jumelerCommande('sub_1', { maintenant }), []);
+  // Le même code repassé à jumeler (création rejouée) : déjà pris, rien d'écrit deux fois.
+  assert.deepStrictEqual(await fp.jumeler(db.doc('pairings/AFFICHE'), { ...p, status: 'waiting' }), { etat: 'deja-pris' });
+});
+
+test('remise en main propre : tablette éteinte, perdue ou n° de série non prouvé, rien n\'est confirmé', async () => {
+  const { brancher } = require('./famille-preparee');
+  const maintenant = Date.now();
+  const il_y_a = (min) => ({ toMillis: () => maintenant - min * 60_000 });
+  const logger = { info() {}, warn() {}, error() {} };
+  const docs = (fiche, cles = { 'clesTablettes/h1': { serie: 'R9XN', tabletUid: 'tab1' } }, ilYaMin = 3) => ({
+    'stock/k1': { ref: 'T-003', etat: 'preparee', commande: 'sub_1', serieAndroid: 'R9XN', ...fiche },
+    'commandes/sub_1': { fid: 'F1', expedition: 'envoyee', famillePreparee: true },
+    'families/F1': { name: 'Votre proche', installation: { preparee: true } },
+    ...cles,
+    'pairings/CODE': { status: 'waiting', serie: 'R9XN', tabletUid: 'tab1', createdAt: il_y_a(ilYaMin) },
+  });
+  const essai = async (d) => {
+    const db = fausseBase(d);
+    await brancher({ db, logger }).jumelerCommande('sub_1', { maintenant });
+    return db.base.get('pairings/CODE').status;
+  };
+  assert.strictEqual(await essai(docs({})), 'confirmed');
+  assert.strictEqual(await essai(docs({}, undefined, 90)), 'waiting', 'code d\'il y a 1 h 30 : tablette éteinte depuis');
+  assert.strictEqual(await essai(docs({ etat: 'perdue' })), 'waiting');
+  assert.strictEqual(await essai(docs({}, {})), 'waiting', 'n° de série écrit par un autre compte : jamais cru');
+});

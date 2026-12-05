@@ -2769,10 +2769,28 @@ exports.commandeModifiee = onDocumentUpdated(
     const avant = event.data.before.data();
     const apres = event.data.after.data();
     await mailEnvoi(event, avant, apres);
+    await tabletteAuDepart(event, avant, apres);
     await adresseCorrigee(event, avant, apres);
     await debutApresReception(event, avant, apres);
     await suiviRetour(event, avant.restitution || {}, apres.restitution || {}, apres);
   });
+
+// Tablette remise en main propre : si elle affiche déjà son code, elle entre dans sa famille préparée tout de suite
+// (famille-preparee.js, jumelerCommande). Avant, elle attendait son code suivant, jusqu'à 15 min (T-003 le 05/12).
+// Pas pour un colis : la tablette voyage dans le carton (allumée pendant la préparation, elle reste hors famille).
+// Heure du passage « envoyee » : celle du serveur.
+async function tabletteAuDepart(event, avant, apres) {
+  if (apres.expedition !== 'envoyee' || avant.expedition === 'envoyee' || apres.remise !== 'main-propre') return;
+  if (!apres.famillePreparee || apres.tabletteRelieeLe) return;
+  const ecrite = event.data.after.updateTime;
+  try {
+    await famillePreparee.jumelerCommande(event.params.id, {
+      maintenant: ecrite && ecrite.toMillis ? ecrite.toMillis() : Date.now(),
+    });
+  } catch (e) {
+    logger.error(`Commande ${event.params.id} : tablette non reliée au départ du colis (elle le sera à son prochain code)`, e.message);
+  }
+}
 
 // Adresse e-mail de la commande corrigée (faute de frappe à la commande) : les e-mails perdus de l'ancienne adresse
 // quittent « À faire » et mailErreur s'efface (courriels-perdus.js).

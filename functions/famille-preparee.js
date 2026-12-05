@@ -9,6 +9,11 @@
 //                    une commande envoyée dont la famille est préparée, le serveur confirme lui-même le jumelage.
 //                    La tablette entre dans sa famille sans que personne ne scanne (Sync.java : « confirmed »).
 //                    Le QR code ne sert plus qu'aux anciennes commandes et aux tablettes sans commande.
+//   jumelerCommande  remise en main propre : la tablette est déjà chez la personne et affiche son code ; il est
+//                    confirmé tout de suite, sans attendre son code suivant (jusqu'à 15 min, 1 h en sommeil long :
+//                    T-003 le 05/12). Pas pour un colis : la tablette voyage, éteinte dans le carton ; allumée chez
+//                    Tanguy pendant la préparation, elle reste hors famille (sinon dite reçue au dépôt du colis,
+//                    début de l'abonnement compris). Chez Mamie, son allumage écrit un code aussitôt.
 //   proprietaire     le premier proche qui entre dans une famille préparée sans responsable (celui qui a payé,
 //                    par son invitation, ou avec le code famille de l'e-mail) en devient le responsable.
 //   nommer           « Comment appelez-vous la personne ? » dans l'appli, la première fois.
@@ -56,6 +61,27 @@ function decisionJumelage({ fiche, commande, famille }) {
   if (commande.expedition !== 'envoyee') return { etat: 'pas-envoyee' };
   if (fiche.fid && fiche.fid !== commande.fid) return { etat: 'autre-famille' };
   return { etat: 'jumeler', fid: commande.fid };
+}
+
+// Code encore affiché par une tablette allumée (Sync.java : un nouveau code tous les quarts d'heure, toutes les
+// heures après 24 h sans geste). Plus vieux, la tablette est éteinte : on attend son prochain code.
+const CODE_FRAIS_MS = 65 * 60 * 1000;
+
+const millis = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : typeof t === 'number' ? t : 0);
+
+// Le code à confirmer à la remise en main propre (pure, testée) : le dernier code écrit par la tablette (le seul qu'elle
+// affiche, les anciens restent « waiting » sur le serveur), s'il est encore « waiting » et écrit au plus
+// `fraicheurMs` avant `maintenant`. Déjà confirmé : elle est dans sa famille, rien à refaire (jamais un ancien code
+// confirmé en plus). Un code vieux est celui d'une tablette éteinte depuis : il ne sert plus.
+// codes : [{ id, data }] ; → l'élément choisi, ou null.
+function codeAuDepart(codes, maintenant, fraicheurMs = CODE_FRAIS_MS) {
+  const cree = (p) => millis(p.createdAt) || (millis(p.expiresAt) ? millis(p.expiresAt) - 15 * 60 * 1000 : 0);
+  const dates = (codes || []).filter((c) => c && c.data && cree(c.data) > 0);
+  dates.sort((x, y) => cree(y.data) - cree(x.data));
+  const dernier = dates[0];
+  if (!dernier || dernier.data.status !== 'waiting') return null;
+  const quand = cree(dernier.data);
+  return quand >= maintenant - fraicheurMs && quand <= maintenant + 5 * 60 * 1000 ? dernier : null;
 }
 
 // Tablette qui a internet (elle vient d'écrire son code) mais ne trouve pas sa famille (pure, testée) : ce qui manque,
@@ -197,6 +223,31 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
     return fait ? d : { etat: 'deja-pris' };
   }
 
+  // Tablette remise en main propre (commande passée « envoyee », remise: 'main-propre') : si elle affiche déjà
+  // un code, elle entre dans sa famille tout de suite, par le même jumeler qu'à la création d'un code. Sans risque de double entrée : jumeler ne
+  // confirme qu'un code encore « waiting » (transaction), et un deuxième passage ne trouve plus rien à confirmer.
+  // maintenant : heure du passage « envoyee » (heure du serveur). → [{ fiche, code, etat }].
+  async function jumelerCommande(commandeId, { maintenant = Date.now() } = {}) {
+    const fiches = await db.collection('stock').where('commande', '==', commandeId).get();
+    const faits = [];
+    for (const fiche of fiches.docs) {
+      const t = fiche.data();
+      if (ETATS_BLOQUES.includes(t.etat)) continue;
+      // Les codes de cette tablette : par son compte (déjà connu) ou par son n° de série (jumeler le vérifie).
+      const trouves = new Map();
+      for (const [champ, valeur] of [['tabletUid', t.tabletUid], ['serie', t.serieAndroid]]) {
+        if (!valeur) continue;
+        (await db.collection('pairings').where(champ, '==', valeur).get()).docs
+          .forEach((d) => trouves.set(d.id, { id: d.id, ref: d.ref, data: d.data() }));
+      }
+      const code = codeAuDepart([...trouves.values()], maintenant);
+      if (!code) continue;
+      const d = await jumeler(code.ref, code.data);
+      faits.push({ fiche: fiche.id, code: code.id, etat: d.etat });
+    }
+    return faits;
+  }
+
   // Tablette sans famille (alerteSansFamille) : Papote prévenu une seule fois par tablette et par commande, même si
   // elle refait un code tous les quarts d'heure (alertesJumelage/{cle}, créé une fois, serveur seulement).
   async function signalerSansFamille(ref, p, contexte) {
@@ -274,10 +325,10 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
     });
   }
 
-  return { creer, jumeler, proprietaire, nommer, nomDeLaTablette };
+  return { creer, jumeler, jumelerCommande, proprietaire, nommer, nomDeLaTablette };
 }
 
 module.exports = {
   brancher, ficheDeLaTablette, serieProuvee,
-  regles: { prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, ETATS_BLOQUES, NOM_D_ATTENTE },
+  regles: { prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
 };

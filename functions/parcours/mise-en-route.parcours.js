@@ -36,6 +36,64 @@ test('tablette allumée avant le dépôt du colis, puis chez Mamie : elle entre 
   assert.strictEqual((await familles()).length, 1);
 });
 
+// Code écrit il y a `minutes` (heure du serveur) : la tablette est éteinte depuis.
+async function vieillirCode(t, minutes) {
+  await s.db.doc(`pairings/${t.code}`).update({ createdAt: s.Timestamp.fromMillis(Date.now() - minutes * 60_000) });
+  await s.calme();
+}
+
+// T-003 (05/12) : remise en main propre, la tablette affichait son code depuis un moment et a attendu son code suivant
+// (jusqu'à 15 min). Maintenant, le passage « envoyee » confirme le code déjà affiché : elle entre tout de suite.
+test('remise en main propre : la tablette qui affiche déjà son code entre dans sa famille sans attendre un nouveau code', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  const { fid } = await commande(id);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { commande: id } }, a.TANGUY);
+  await a.simSurTablette(t);
+  const code = await a.afficherCode(t);
+  // Allumée chez la personne depuis 40 min (sommeil long : un code par heure).
+  await vieillirCode(t, 40);
+  assert.strictEqual((await s.lire(`pairings/${code}`)).status, 'waiting', 'pas encore remise : pas de famille');
+  s.boite.length = 0;
+  await s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true, tablette: t.ref }, a.TANGUY);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: 'envoyee', commande: id } }, a.TANGUY);
+  await s.calme();
+  const p = await s.lire(`pairings/${code}`);
+  assert.strictEqual(p.status, 'confirmed', 'le code déjà affiché est confirmé, sans nouveau code');
+  assert.strictEqual(p.fid, fid);
+  assert.strictEqual(p.auto, true);
+  assert.ok((await commande(id)).tabletteRelieeLe);
+  assert.strictEqual(t.code, code);
+  assert.strictEqual(await a.entrerDansLaFamille(t), fid);
+  assert.strictEqual((await s.lire(`stock/${t.fiche}`)).fid, fid, 'sa fiche du stock la dit dans sa famille');
+  assert.strictEqual((await familles()).length, 1);
+  assert.deepStrictEqual(mailsA('contact@mapapote.fr').filter((m) => /sans famille/.test(m)), [], 'rien à réparer pour Tanguy');
+  // Code suivant (tablette rallumée avant d'avoir lu la confirmation) : la même famille, jamais une deuxième entrée.
+  await a.afficherCode(t);
+  assert.strictEqual((await s.lire(`pairings/${t.code}`)).fid, fid);
+  assert.strictEqual((await s.db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get()).size, 2,
+    'ses deux comptes (Sync et appels), une seule fois');
+});
+
+test('« Colis déposé » juste après la préparation, tablette encore allumée : pas dans la famille avant d\'arriver', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  const { fid } = await commande(id);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { commande: id } }, a.TANGUY);
+  const code = await a.afficherCode(t);
+  await a.preparerEtEnvoyer(id, t);
+  // Le colis voyage : la tablette n'est pas dite reçue (début de l'abonnement) au dépôt.
+  assert.strictEqual((await s.lire(`pairings/${code}`)).status, 'waiting', 'colis : seulement à son code suivant, chez Mamie');
+  const c = await commande(id);
+  assert.ok(!c.tabletteRelieeLe);
+  assert.ok(!(c.preparation && c.preparation.recuLe), 'pas reçue au dépôt du colis');
+  await a.afficherCode(t);
+  assert.strictEqual(await a.entrerDansLaFamille(t), fid);
+  assert.strictEqual((await familles()).length, 1);
+});
+
 // M2 et A29 (Tanguy 12/11 : « il ne doit y avoir aucune trace de l'ancien parcours », seul Papote relie une tablette).
 // La tablette montre son QR tant que le jumelage tout seul n'est pas fait (colis pas noté « déposé ») : celui qui a
 // payé le scanne quand même. Refusé, aucune famille en plus ; la tablette entre seule dans sa famille une fois partie.
