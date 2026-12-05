@@ -99,7 +99,9 @@ export function appareil(ua = navigator.userAgent) {
   else if (android) nav = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox/.test(ua) ? 'Firefox' : /EdgA/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : 'Chrome';
   const version = /OS (\d+)[_.]/.exec(ua);
   const iosAncien = ios && !!version && Number(version[1]) < 18;
-  return { ios, android, installee, nav, iosAncien };
+  // App iPhone Papote (ios/) : caméra, micro et notifications ont leur ligne « Papote » dans les Réglages.
+  const appli = ios && /PapoteiOS\//.test(ua);
+  return { ios, android, installee, nav, iosAncien, appli };
 }
 
 /**
@@ -143,6 +145,15 @@ function etapes(noms, a = appareil(), recharge = true) {
     // page rechargée : « Réessayer » recharge donc Papote (famille.js, autoriserMedia).
     // Pendant un appel (« Passer en vidéo »), rien ne se recharge : l'appel serait coupé.
     const finIos = recharge ? { ...fin, texte: 'Touchez « Réessayer ». Papote se recharge.' } : fin;
+    if (a.appli) {
+      // L'appli iPhone : sa propre ligne « Papote » dans les Réglages, avec un interrupteur par appareil. iOS relance
+      // l'appli quand on change ce réglage : on revient simplement dans Papote.
+      return [
+        { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: a.iosAncien ? 'Descendez jusqu\'à « Papote » et touchez-le.' : 'Touchez « Apps », puis « Papote ».' },
+        { icone: icone(noms), titre: quoi, texte: pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
+        { ...fin, texte: 'Touchez « Réessayer ».' },
+      ];
+    }
     if (a.nav === 'Safari' && !a.installee) {
       const mots = noms.map((n) => (n === 'micro' ? 'Micro' : a.iosAncien ? 'Appareil photo' : 'Caméra')).join(' et ');
       return [

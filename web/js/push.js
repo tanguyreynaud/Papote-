@@ -20,6 +20,34 @@ const PAR_APP_ANDROID = /^android-app:\/\/fr\.mapapote\.famille(\/|$)/;
 const JETON_FCM = /^[A-Za-z0-9_:-]{20,4096}$/;
 try { localStorage.removeItem('papote.jetonNatif'); } catch (e) { /* rien */ }
 
+// App iPhone Papote (dossier ios/ du dépôt) : la page tourne dans l'appli, qui pose window.PapoteiOS avant tout script
+// de la page (jeton de notification, réglage des notifications d'iOS) et reçoit ses demandes par
+// window.webkit.messageHandlers.papote. Une page web ordinaire n'a ni l'un ni l'autre, et un lien ne peut pas les
+// remplir. Les notifications de ce téléphone passent par l'appli : jeton rangé dans le champ « ios » de la fiche
+// (functions/push.js y ajoute le texte de la notification, l'iPhone n'affichant rien pour des données seules).
+export const inIosApp = () => !!window.PapoteiOS && typeof window.PapoteiOS === 'object'
+  && !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.papote);
+const etatIos = () => (inIosApp() ? window.PapoteiOS : {});
+const jetonIos = () => (JETON_FCM.test(etatIos().jeton || '') ? etatIos().jeton : null);
+function demanderIos(action) {
+  try { window.webkit.messageHandlers.papote.postMessage({ action }); } catch (e) { /* rien */ }
+}
+/** « Ouvrir les réglages » : la page de Papote dans les Réglages de l'iPhone (caméra, micro, notifications). */
+export const ouvrirReglagesIos = () => demanderIos('reglages');
+/** L'appli redit son état (jeton, notifications) : à appeler au démarrage de la page. */
+export const appliIosPrete = () => { if (inIosApp()) demanderIos('pret'); };
+// Attend que l'appli annonce un état qui passe le test (évènement « papote-ios »), au plus `ms`.
+function attendreIos(test, ms) {
+  return new Promise((fini) => {
+    if (test()) { fini(true); return; }
+    let minuterie;
+    const verifier = () => { if (test()) fin(true); };
+    function fin(v) { window.removeEventListener('papote-ios', verifier); clearTimeout(minuterie); fini(v); }
+    minuterie = setTimeout(() => fin(test()), ms);
+    window.addEventListener('papote-ios', verifier);
+  });
+}
+
 /**
  * Paramètres que seule l'app Android peut donner (natif, notifs, pause, quitter), ou null si la
  * page n'a pas été ouverte par elle. Le dernier ?natif= est le sien (Ouverture l'ajoute à la fin,
@@ -55,6 +83,7 @@ function nativeToken() {
 }
 
 export async function pushSupported() {
+  if (inIosApp()) return true;
   if (nativeToken()) return true;
   try {
     return 'Notification' in window && 'serviceWorker' in navigator && await isSupported();
@@ -64,11 +93,13 @@ export async function pushSupported() {
 }
 
 export function pushAllowed() {
+  if (inIosApp()) return etatIos().notifs === 'autorisees';
   if (nativeToken()) return !nativeNotificationsOff();
   return 'Notification' in window && Notification.permission === 'granted';
 }
 
 export function pushRefused() {
+  if (inIosApp()) return etatIos().notifs === 'refusees';
   if (nativeToken()) return nativeNotificationsOff();
   return 'Notification' in window && Notification.permission === 'denied';
 }
@@ -78,6 +109,7 @@ export function pushRefused() {
 // onGranted : appelé dès que l'autorisation est donnée, avant l'enregistrement du jeton (plus lent).
 export async function enablePush(fid, uid, onGranted) {
   if (!fid || !uid) return false;
+  if (inIosApp()) return enableIosPush(fid, uid, onGranted);
   if (nativeToken()) { onGranted?.(); return enableNativePush(fid, uid); }
   if (!await pushSupported()) return false;
   if (Notification.permission === 'default') {
@@ -96,6 +128,30 @@ export async function enablePush(fid, uid, onGranted) {
     return true;
   } catch (e) {
     console.warn('Notifications : jeton impossible', e);
+    return false;
+  }
+}
+
+// App iPhone : la fenêtre d'iOS (une seule fois dans la vie de l'appli), puis le jeton que l'appli donne quelques
+// secondes après. Notifications coupées dans les Réglages : rien à demander, la page montre où les rouvrir.
+async function enableIosPush(fid, uid, onGranted) {
+  if (etatIos().notifs === 'refusees') return false;
+  if (etatIos().notifs !== 'autorisees') {
+    demanderIos('notifications');
+    // La fenêtre d'iOS attend la réponse de la personne : 2 minutes au plus.
+    await attendreIos(() => etatIos().notifs !== 'a-demander', 120000);
+    if (etatIos().notifs !== 'autorisees') return false;
+  }
+  onGranted?.();
+  if (!await attendreIos(() => !!jetonIos(), 20000)) return false;
+  try {
+    await setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
+      ios: arrayUnion(jetonIos()),
+      majLe: serverTimestamp(),
+    }, { merge: true });
+    return true;
+  } catch (e) {
+    console.warn('Notifications : jeton de l\'app iPhone impossible à ranger', e);
     return false;
   }
 }
@@ -139,8 +195,10 @@ export async function forgetThisPhone(fids, uid, delaiMs = 3000) {
     doc(db, 'families', fid, 'members', uid, 'private', 'push'), { [champ]: arrayRemove(jeton) },
   ).catch(() => { /* pas de fiche, pas le droit : rien à retirer */ })));
   const natif = nativeToken();
+  const ios = jetonIos();
   const travail = Promise.all([
     natif ? retirer('natifs', natif) : null,
+    ios ? retirer('ios', ios) : null,
     (async () => {
       // Jeton du navigateur seulement si l'autorisation est déjà donnée et le service worker inscrit :
       // getToken relit alors le jeton de ce navigateur sans rien demander à la personne.

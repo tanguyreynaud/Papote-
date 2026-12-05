@@ -29,7 +29,7 @@ import {
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
-import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, nativeNotificationsOff, forgetThisPhone } from './push.js';
+import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
 import { startAgenda, stopAgenda, limiteDuJour } from './agenda.js';
@@ -3060,6 +3060,42 @@ $('btn-share').addEventListener('click', async () => {
     } catch (e) {
       notice(`Envoyez ce lien par SMS ou par e-mail : ${url}`);
     }
+  }
+});
+
+// « Supprimer mon compte » (exigé par Apple et Google Play ; décision de Tanguy du 05/12) : le compte est effacé et le
+// proche quitte toutes ses familles ; ses photos et messages déjà envoyés restent dans l'album de la tablette. Le
+// serveur refuse s'il paie un abonnement en cours (supprimerMonCompte, functions/suppression-compte.js) et dit quoi faire.
+let suppressionEnCours = false;
+$('btn-supprimer-compte').addEventListener('click', async () => {
+  if (suppressionEnCours) return;
+  suppressionEnCours = true;
+  try {
+    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles. Vos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
+    const uid = session?.uid || authUser?.uid;
+    const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
+    show('loading');
+    let r;
+    try {
+      r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte')({})).data || {};
+    } catch (e) {
+      await enterApp();
+      notice('Le compte n\'a pas pu être supprimé. Vérifiez la connexion, puis réessayez.');
+      return;
+    }
+    if (r.refus) { await enterApp(); notice(r.refus); return; }
+    stopSession();
+    clearTimeout(toast.timer);
+    $('toast').hidden = true;
+    await forgetThisPhone(fids, uid, 1500);
+    try { await logOut(); } catch (e) { /* compte déjà effacé : la session locale part quand même */ }
+    myFamilies = [];
+    oublierCompte();
+    await viderCacheLocal();
+    showLogin(false);
+    toast('Votre compte est supprimé.');
+  } finally {
+    suppressionEnCours = false;
   }
 });
 
@@ -7981,6 +8017,22 @@ function showLoginError(message) {
   $('login-error').textContent = message;
   $('login-error').hidden = !message;
 }
+
+// Appli iPhone : Google refuse de connecter un compte dans une appli, et Apple exigerait alors « Se connecter avec
+// Apple » (règle 4.8). La connexion y passe par l'e-mail et le code à 6 chiffres, comme l'appli de l'écran d'accueil.
+if (inIosApp()) {
+  $('btn-google').hidden = true;
+  const ou = $('btn-google').nextElementSibling;
+  if (ou && ou.classList.contains('or')) ou.hidden = true;
+}
+// L'appli iPhone redonne son état au démarrage, puis à chaque changement (jeton, notifications autorisées dans les
+// Réglages) : la carte « Ce téléphone » suit, et le nouveau jeton est rangé.
+appliIosPrete();
+window.addEventListener('papote-ios', () => {
+  if (!session) return;
+  if (pushAllowed()) enablePush(session.fid, session.uid);
+  renderPhoneCard();
+});
 
 $('btn-google').addEventListener('click', async () => {
   showLoginError('');
