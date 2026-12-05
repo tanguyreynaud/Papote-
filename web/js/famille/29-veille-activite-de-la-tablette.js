@@ -151,8 +151,11 @@ function texteForfait(f, name) {
   const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'à sa recharge';
   // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
   // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
-  if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}, et les vidéos attendent le Wi-Fi.${f.fin ? ' Branchez-la au Wi-Fi si vous pouvez.' : ''}`;
-  // Paliers de la tablette (Forfait.java) : 70 % image réduite, 88 % très réduite, 95 % son seul.
+  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 60 % image réduite, 70 % très réduite, 80 % son seul,
+  // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
+  // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
+  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}, et les vidéos attendent le Wi-Fi.${f.fin ? ' Branchez-la au Wi-Fi si vous pouvez.' : ''}`;
+  if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}. Photos et messages passent toujours.`;
   const image = f.niveau >= 2 ? 'très réduite' : 'réduite';
   return `${debut} Appels vidéo en image ${image} ${jusqua}. Photos et messages passent toujours.`;
 }
@@ -369,9 +372,9 @@ function renderActivity() {
     // Ton calme (Tanguy, 5/11) : une information, pas une alerte rouge.
     el.classList.add('calme');
     el.textContent = texteForfait(forfaitTablette(), name);
-    // Forfait presque épuisé (88 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
+    // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
     const tel = numeroTablette();
-    if (forfaitTablette().niveau >= 2 && tel) {
+    if (forfaitTablette().niveau >= 3 && tel) {
       const a = document.createElement('a');
       a.href = `tel:${tel.replace(/\s/g, '')}`;
       a.textContent = `Appeler ${name} par téléphone`;

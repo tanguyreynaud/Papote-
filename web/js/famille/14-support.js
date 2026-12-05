@@ -4,7 +4,7 @@ import { askConfirm, notice, choisirPhoto, deOuD } from '../ui.js';
 import { $, ouvrirSelecteur, avecFichiers } from './00-debut.js';
 import { badgeDu, toast } from './01-invitations-de-l-accueil-une.js';
 import { ouvrirReglages, amFamilyAdmin } from './04-besoin-d-aide-l-assistant.js';
-import { loadImage } from './10-ajouter-une-photo-ou-une.js';
+import { loadImage, ouvrirAppareilVerifie } from './10-ajouter-une-photo-ou-une.js';
 import {
   recolorerBarres, etatReglage, etatsOuverture, closeSetting, SANS_VISAGE, rememberVisage, bumpFamilyRev, lierAvatar,
 } from './liens.js';
@@ -132,7 +132,9 @@ async function faceTabletteChoisie(file) {
 // navigateur refuse de les ouvrir).
 async function menuPhoto(titre, prefixe) {
   const choix = await choisirPhoto(titre);
-  if (choix === 'camera' || choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-${choix}`);
+  if (choix === 'gallery') ouvrirSelecteur(`in-${prefixe}-gallery`);
+  // Vérifié avant d'ouvrir, comme « Envoyer une photo » (04/12).
+  else if (choix === 'camera') await ouvrirAppareilVerifie({ id: `in-${prefixe}-camera`, usage: 'photo' });
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
 const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');

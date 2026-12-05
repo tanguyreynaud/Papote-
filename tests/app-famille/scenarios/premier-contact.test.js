@@ -106,4 +106,12 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   // Garde-fou : 27 touchers et 29 caractères le 28/11 ; 21 touchers le 03/12 (le bouton de l'e-mail connecte et fait
   // entrer dans la famille). Un chemin plus long doit être une décision, pas un accident.
   assert.ok(total <= 21, `le premier contact s'est allongé : ${total} touchers (21 au plus)`);
+  // La cloche du nouveau : sa propre arrivée seulement, pas « Julie a rejoint la famille » (elle était là avant lui ;
+  // Tanguy, 04/12).
+  await p.waitForTimeout(3000); // le petit message « Envoyé » parti
+  await p.click('#btn-bell');
+  await g.attendreVue(paul, 'view-notifs');
+  const cloche = await p.locator('#notifs').innerText();
+  assert.match(cloche, /Vous avez rejoint la famille/);
+  assert.doesNotMatch(cloche, /Julie a rejoint la famille/);
 });

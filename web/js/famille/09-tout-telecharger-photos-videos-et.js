@@ -2,7 +2,7 @@
 import { query, where, getDocs } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { db, collection, loadMedia, toDate } from '../firebase.js';
 import { notice, heureFr, deOuD } from '../ui.js';
-import { $ } from './00-debut.js';
+import { $, sansAttendre } from './00-debut.js';
 import { toast } from './01-invitations-de-l-accueil-une.js';
 import { envoyerMessage } from './07-messages.js';
 import { session } from './etat.js';
@@ -108,6 +108,6 @@ $('btn-photos-zip').addEventListener('click', async () => {
 document.querySelectorAll('.quick-msg').forEach((b) => b.addEventListener('click', () => {
   if (Date.now() - (b.dernier || 0) < 2000) return;
   b.dernier = Date.now();
-  envoyerMessage(b.textContent);
+  sansAttendre(b, envoyerMessage(b.textContent));
 }));
 

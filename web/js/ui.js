@@ -249,6 +249,14 @@ export function askConfirm(message, okLabel = actionLabel(message), nonLabel = '
   ], { icone: iconeDe(message), danger, adresse });
 }
 
+/** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
+export function toujoursEnAppel(message) {
+  return dialog(message, [
+    { label: 'Raccrocher', value: true, cls: 'secondary' },
+    { label: 'Continuer', value: false, cls: 'primary' },
+  ], { title: 'Toujours là ?' });
+}
+
 /** Étape « Avant de partir » avant une résiliation : garder (principal) ou résilier quand même. */
 export function avantDePartir({ intro, perdu, suite }) {
   return dialog(intro, [

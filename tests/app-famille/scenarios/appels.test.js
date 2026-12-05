@@ -93,6 +93,17 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   // existait, Mamie ne voyait rien). Dans l'autre sens, Julie voit et entend Mamie.
   await tablette.mediaVivant(mamie);
   await g.voitEtEntend(julie, { idVideo: 'call-remote', idSon: 'call-remote' });
+  // Julie se voit dans le petit cadre : un lecteur qui tourne, pas un cadre en pause (parcours d'un nouveau proche,
+  // 04/12 : sous Safari il restait en pause, seul « srcObject » était vérifié). Le WebKit de Playwright ne donne
+  // aucune image à ce lecteur-là (largeur 0) : on n'y vérifie que la lecture, l'image se regarde sur un vrai iPhone.
+  const moi = await julie.page.evaluate(async () => {
+    const v = document.getElementById('call-local');
+    const t0 = v.currentTime;
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return { largeur: v.videoWidth, pret: v.readyState, avance: v.currentTime - t0, pause: v.paused, visible: !!v.offsetParent };
+  });
+  assert.ok(moi.visible && !moi.pause && moi.avance > 0.5, `le petit cadre de Julie tourne (${JSON.stringify(moi)})`);
+  if (!banc.WEBKIT) assert.ok(moi.largeur > 0 && moi.pret >= 2, `Julie se voit dans le petit cadre (${JSON.stringify(moi)})`);
 
   // Cadrage de l'image de Mamie : entière avec la même vidéo floutée derrière quand l'écran a une autre forme,
   // agrandie jusqu'à 25 % coupés, plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
@@ -157,7 +168,7 @@ test('Appel refusé par la tablette : proposition de laisser un message vidéo ;
   await lancerAppel(julie);
   const [appel] = await g.attendreBase(async () => { const l = await appelsDe(fid, uid); return l.length && l; }, 'appel écrit');
   await s.db.doc(`families/${fid}/calls/${appel.id}`).update({ state: 'declined', endedAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#call-status', { hasText: 'L\'appel a été refusé' }).waitFor();
+  await julie.page.locator('#call-status', { hasText: 'Ne peut pas répondre pour le moment' }).waitFor();
   assert.match(await g.texteFenetre(julie), /Mamie Emma ne peut pas répondre pour le moment\. Lui laisser un message vidéo/);
   await g.repondre(julie, 'Annuler');
   await g.attendreVue(julie, 'view-home');
@@ -227,6 +238,25 @@ test('Mamie appelle toute la famille : Paul répond, la sonnerie s\'arrête chez
   await g.attendreBase(async () => (await tablette.ref(mamie, cid).get()).data().state === 'ended', 'appel terminé');
   await julie.page.locator('#tile-call', { hasText: 'Appel vidéo' }).waitFor();
   await mamie.arreterRelais();
+});
+
+test('Mamie au téléphone par la carte SIM : « Appel vidéo » grisé « Déjà en appel », puis de nouveau libre', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.locator('#tile-call:not([disabled])', { hasText: 'Appel vidéo' }).waitFor();
+  const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
+  const ref = s.db.doc(`families/${fid}/members/${fiche.id}`);
+  // Ce que la tablette écrit quand un appel par la carte SIM commence (appels.js de la tablette).
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.now() } });
+  await julie.page.locator('#tile-call', { hasText: 'Déjà en appel' }).waitFor();
+  assert.strictEqual(await julie.page.locator('#tile-call').isDisabled(), true);
+  await ref.update({ callable: true });
+  await julie.page.locator('#tile-call:not([disabled])', { hasText: 'Appel vidéo' }).waitFor();
+  // Tablette éteinte en plein appel, jamais revenue le dire : au bout de 2 h le bouton n'est plus retenu.
+  await ref.update({ callable: { occupe: true, depuis: s.Timestamp.fromMillis(Date.now() - 3 * 3600_000) } });
+  await ref.update({ lastActive: s.Timestamp.now() });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('#tile-call').isDisabled(), false);
 });
 
 test('Refuser l\'appel de Mamie : il s\'arrête pour la tablette', async () => {

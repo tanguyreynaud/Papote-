@@ -295,7 +295,7 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
   try { sessionStorage.removeItem(MOI_BROUILLON_KEY); } catch (e) { /* rien */ }
-  enterApp();
+  return enterApp();
 });
 
 // Listes du jour, du mois et de l'année (l'âge s'affiche sur la tablette).

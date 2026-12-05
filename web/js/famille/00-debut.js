@@ -8,6 +8,8 @@ import { session, currentCall, callStarting } from './etat.js';
 habillerLesListes();
 
 const $ = (id) => document.getElementById(id);
+// Action lancée sans que le bouton l'attende : si elle échoue sans message prévu, le filet de retour.js le dit quand même.
+const sansAttendre = (bouton, promesse) => { Promise.resolve(promesse).catch((err) => window.__papoteEchec?.(bouton, err)); };
 
 // Ouvre le sélecteur de photos ou de vidéos du téléphone, pendant le toucher (sinon l'iPhone ne l'ouvre pas), et note
 // dans la boîte noire s'il ne s'est rien passé ensuite (boite-noire.js).
@@ -42,4 +44,4 @@ window.papoteFamille = () => (session && session.fid) || null;
 const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
 
 
-export { $, ouvrirSelecteur, avecFichiers, APP_URL, SETTINGS, MAX_IMAGE_CHARS, VIEWS };
+export { $, sansAttendre, ouvrirSelecteur, avecFichiers, APP_URL, SETTINGS, MAX_IMAGE_CHARS, VIEWS };

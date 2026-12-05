@@ -46,14 +46,16 @@ export let showIntroTablette; // 08-premiere-ouverture-regler-la-tablette.js
 export function lierShowIntroTablette(v) { showIntroTablette = v; }
 export let closeSheets; // 10-ajouter-une-photo-ou-une.js
 export function lierCloseSheets(v) { closeSheets = v; }
+export let envoyerGarde; // 12-envois-en-attente-de-reseau.js
+export function lierEnvoyerGarde(v) { envoyerGarde = v; }
+export let oublierEnvoi; // 12-envois-en-attente-de-reseau.js
+export function lierOublierEnvoi(v) { oublierEnvoi = v; }
 export let outbox; // 12-envois-en-attente-de-reseau.js
 export function lierOutbox(v) { outbox = v; }
 export let queue; // 12-envois-en-attente-de-reseau.js
 export function lierQueue(v) { queue = v; }
 export let renderOutbox; // 12-envois-en-attente-de-reseau.js
 export function lierRenderOutbox(v) { renderOutbox = v; }
-export let sendItem; // 12-envois-en-attente-de-reseau.js
-export function lierSendItem(v) { sendItem = v; }
 export let MAX_VIDEO_SECONDS; // 13-fichiers-dans-firebase-storage.js
 export function lierMAX_VIDEO_SECONDS(v) { MAX_VIDEO_SECONDS = v; }
 export let removePost; // 13-fichiers-dans-firebase-storage.js

@@ -187,8 +187,12 @@ function events() {
       else if (c.state !== 'ringing') add(date, 'call', `${from} ${verb} appelé ${grand}`, moi, false, PAGE.call, true);
     }
   }
+  // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
+  // arrivée, puis celles d'après (Tanguy, 04/12).
+  const monArrivee = toDate((members.find((m) => m.id === session.uid) || {}).joinedAt);
   for (const m of members) {
     if (m.role === 'tablette' || !m.joinedAt) continue;
+    if (m.id !== session.uid && monArrivee && toDate(m.joinedAt) < monArrivee) continue;
     add(toDate(m.joinedAt), 'member', m.id === session.uid ? 'Vous avez rejoint la famille' : `${m.name} a rejoint la famille`, m.id === session.uid);
   }
   for (const r of reminders) {

@@ -21,6 +21,7 @@ import { show, showError, toast } from './01-invitations-de-l-accueil-une.js';
 import { CODE_INCONNU } from './02-rejoindre-creer.js';
 import { goHome, sansAbonnement, accueilPremiereFois } from './03-navigation-l-accueil-et-une.js';
 import { ouvrirReglages } from './04-besoin-d-aide-l-assistant.js';
+import { reprendreBrouillonMessage } from './07-messages.js';
 import { openAdd } from './10-ajouter-une-photo-ou-une.js';
 import { openShared } from './11-partager-vers-papote-depuis-la.js';
 import { renderOutbox, flushOutbox } from './12-envois-en-attente-de-reseau.js';
@@ -233,9 +234,9 @@ document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.add
 }));
 
 // « Retour » et « Plus tard » : le lien d'invitation est oublié (sinon il serait reproposé aussitôt).
-$('btn-join-back').addEventListener('click', () => { forgetInviteCode(); enterApp(); });
-$('join-later').addEventListener('click', () => { forgetInviteCode(); enterApp(); });
-$('btn-skip-invites').addEventListener('click', () => { fixerSkipInvites(true); enterApp(); });
+$('btn-join-back').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
+$('join-later').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
+$('btn-skip-invites').addEventListener('click', () => { fixerSkipInvites(true); return enterApp(); });
 
 // Plusieurs familles : le nom en haut de l'accueil ouvre la liste, dans la page.
 $('family-switch').addEventListener('click', async () => {
@@ -472,6 +473,7 @@ async function enterApp() {
   await Promise.race([Promise.all([membresServeur, nudge, install]), new Promise((ok) => setTimeout(ok, 1500))]);
   if (session !== ouverte) return;
   goHome();
+  reprendreBrouillonMessage();
   renderOutbox();
   flushOutbox();
   annoncerDemande();

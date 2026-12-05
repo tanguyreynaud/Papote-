@@ -1,6 +1,6 @@
 // Initialisation Firebase et accès aux données, partagés par l'app famille et la tablette.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as jetonDeAppCheck } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js';
 import {
   getAuth, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -26,9 +26,10 @@ const app = initializeApp(firebaseConfig);
 // App Check : prouve que les requêtes viennent de l'app Papote (et pas d'un script). Clé de site
 // reCAPTCHA Enterprise (publique) créée dans la console Google Cloud ; vide = App Check pas encore actif.
 const RECAPTCHA_SITE_KEY = '6Lc33fYtAAAAAJSeuhEVo8IK1rs0BwlDS5zN9A7M';
+let appCheck = null;
 if (RECAPTCHA_SITE_KEY) {
   try {
-    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    appCheck = initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
   } catch (e) {
     console.warn('App Check indisponible', e);
   }
@@ -94,6 +95,20 @@ export async function viderCacheLocal() {
   // Les photos et les sons gardés en taille réelle sur le téléphone partent avec (03/12 : ils restaient après une
   // déconnexion ou un retrait de la famille).
   try { await caches.delete(MEDIA_CACHE); } catch (e) { /* cache indisponible */ }
+}
+// Écriture d'un document par une simple demande web, pour le seul moment où l'écriture ordinaire ne part plus :
+// la page qui se ferme (appel.js, « j'ai raccroché »). jetonsRest() se demande d'avance, tant que la page vit.
+export async function jetonsRest() {
+  const id = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+  let appli = '';
+  try { if (appCheck) appli = (await jetonDeAppCheck(appCheck, false)).token || ''; } catch (e) { /* sans App Check */ }
+  return { id, appli };
+}
+export function adresseRest(chemin) {
+  const r = db._settings || {};
+  const hote = r.host && r.host !== 'firestore.googleapis.com' ? `${r.ssl === false ? 'http' : 'https'}://${r.host}` : 'https://firestore.googleapis.com';
+  const base_ = base.database && base.database !== '(default)' ? base.database : '(default)';
+  return `${hote}/v1/projects/${(db.app && db.app.options && db.app.options.projectId) || firebaseConfig.projectId}/databases/${base_}/documents/${chemin}`;
 }
 // Pour les appels vidéo (appel.js).
 export {
@@ -256,9 +271,10 @@ export const VIDEO_CHUNK = 700_000; // morceaux de base64 (un document Firestore
 export const MAX_VIDEO_CHUNKS = 14; // 9,8 Mo au plus : sous la limite de 10 Mo d’une écriture groupée (repli si Storage est indisponible)
 
 export async function addPost(fid, {
-  type, text, image, thumb, audio, duration, video, mime, authorUid, authorName,
+  type, text, image, thumb, audio, duration, video, mime, authorUid, authorName, id,
 }) {
-  const postRef = doc(collection(db, 'families', fid, 'posts'));
+  // id : identifiant choisi d'avance par l'appelant (un envoi rejoué retombe sur le même, jamais de doublon).
+  const postRef = id ? doc(db, 'families', fid, 'posts', id) : doc(collection(db, 'families', fid, 'posts'));
   const batch = writeBatch(db);
   const data = {
     type, text, image: null, authorUid, authorName,

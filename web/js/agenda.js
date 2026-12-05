@@ -149,13 +149,27 @@ function item(kindClass, kindLabel, titleText, whenText, onOpen) {
   return { li, body };
 }
 
+// Une liste dont rien n'a changé n'est pas redessinée (04/12). La base redonne parfois les rappels à l'identique (un
+// anniversaire vient d'être ajouté, par exemple) : refaire les lignes pendant que la liste glisse vers sa nouvelle
+// place les faisait arriver d'un coup, un cran plus bas (essai « rien de brusque »), et lâchait le doigt posé dessus.
+// Le texte dépend aussi du jour (« terminé le… », « Dans 3 jours ») et du nom de la famille : ils sont dans l'empreinte.
+const empreintes = new WeakMap();
+function inchangee(ul, lignes) {
+  let e;
+  try { e = JSON.stringify([todayKey(), session?.family?.name, lignes]); } catch (err) { return false; }
+  if (empreintes.get(ul) === e && ul.children.length === lignes.length) return true;
+  empreintes.set(ul, e);
+  return false;
+}
+
 function renderReminders() {
   const ul = $('reminders');
+  reminders.sort((a, b) => a.time.localeCompare(b.time));
+  if (inchangee(ul, reminders)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
   hauteurDouce(ul, () => {
   ul.replaceChildren();
-  reminders.sort((a, b) => a.time.localeCompare(b.time));
   for (const r of reminders) {
     const { li, body } = item(`k-${r.kind || 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => openEdit('reminders', r));
     const plus = document.createElement('p');
@@ -210,6 +224,7 @@ function daysUntil(b) {
 
 function renderBirthdays() {
   const ul = $('birthdays');
+  if (inchangee(ul, birthdays)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
   const list = birthdays.map((b) => ({ ...b, ...daysUntil(b) })).sort((a, b) => a.days - b.days);
@@ -298,7 +313,7 @@ function openSheet() {
 
 $('add-reminder').addEventListener('click', () => {
   editing = null;
-  $('reminder-title').textContent = "Ajouter à l'agenda";
+  $('reminder-title').textContent = 'Ajouter aux rappels';
   $('agenda-seg').hidden = false;
   $('rem-title').value = '';
   $('bday-name').value = '';
@@ -393,7 +408,7 @@ export async function limiteDuJour(fid, champ) {
 }
 export const MAX_RAPPELS_EN_COURS = 30;
 const TEXTE_RAPPELS_JOUR = "10 rappels ajoutés aujourd'hui : c'est le maximum pour la journée. Vous pourrez en ajouter de nouveau demain.";
-const TEXTE_RAPPELS_EN_COURS = `${MAX_RAPPELS_EN_COURS} rappels dans l'agenda : c'est le maximum. Supprimez un rappel qui ne sert plus pour en ajouter un nouveau.`;
+const TEXTE_RAPPELS_EN_COURS = `${MAX_RAPPELS_EN_COURS} rappels : c'est le maximum. Supprimez un rappel qui ne sert plus pour en ajouter un nouveau.`;
 // Rappel en cours : « une fois » pas encore passé, ou qui se répète sans être terminé (en pause compris). Même
 // définition que le serveur (limites.js, rappelEnCours).
 function rappelsEnCours() {
@@ -464,7 +479,7 @@ function prevenirDoublon(data) {
     const o = origine(b);
     return `${b.name}, le ${quand(b)}${o ? ` (${o})` : ''}`;
   });
-  $('bday-doublon').textContent = `Déjà dans l'agenda : ${lignes.join(' ; ')}.`;
+  $('bday-doublon').textContent = `Déjà dans les rappels : ${lignes.join(' ; ')}.`;
   $('bday-doublon').hidden = false;
   $('btn-reminder').textContent = editing ? 'Enregistrer quand même' : 'Ajouter quand même';
   return true;
@@ -500,6 +515,9 @@ $('form-reminder').addEventListener('submit', async (e) => {
   const nouveauRappel = seg === 'reminder' && !editing;
   if (nouveauRappel && rappelsEnCours() >= MAX_RAPPELS_EN_COURS) { limite(TEXTE_RAPPELS_EN_COURS); return; }
   $('btn-reminder').disabled = true;
+  // Feuille fermée pendant l'enregistrement (croix, retour du téléphone) : à la fin, on ne revient pas une page de
+  // trop en arrière (passe « interruptions » du 04/12).
+  const ouverture = feuilleOuverteLe;
   try {
     const batch = writeBatch(db);
     if (editing) {
@@ -526,7 +544,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
     $('bday-name').value = '';
     $('bday-year').value = '';
     bdayPhoto = null;
-    history.back();
+    if (!$('sheet-reminder').hidden && feuilleOuverteLe === ouverture) history.back();
   } catch (error) {
     // Refusé par les règles : les 10 rappels du jour sont peut-être déjà ajoutés (le dire calmement).
     if (nouveauRappel && error?.code === 'permission-denied' && await limiteDuJour(session.fid, 'rappelsBloquesJusqua')) {

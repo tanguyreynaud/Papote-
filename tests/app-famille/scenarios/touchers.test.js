@@ -204,3 +204,38 @@ test('V14 : « Tout télécharger » caché sur la page Photos vide, de retour a
   await julie.page.locator('#btn-photos-zip').waitFor({ state: 'visible' });
   assert.strictEqual(await julie.page.locator('#photos-empty').isVisible(), false);
 });
+
+// Tanguy, 04/12 : « ils doivent toujours avoir un effet », échec compris. Une action de bouton qui échoue sans avoir
+// prévu son propre message retirait la roue et ne disait rien (retour.js). Maintenant : un mot simple, et l'erreur
+// part dans la boîte noire. Une action qui a déjà ouvert sa fenêtre n'en reçoit pas une deuxième.
+test('Une action de bouton qui échoue sans message prévu : un mot simple à l\'écran, l\'erreur notée ; rien en double si elle a sa fenêtre', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  banc.prevoirIncidents(/bouton essai-echec/);
+  await p.evaluate(() => {
+    const b = document.createElement('button');
+    b.id = 'essai-echec';
+    b.textContent = 'Essai';
+    b.style.cssText = 'position:fixed;left:10px;top:10px;z-index:30;min-width:80px;min-height:44px';
+    b.addEventListener('click', async () => { await new Promise((r) => { setTimeout(r, 300); }); const e = new Error('panne inattendue'); e.code = 'unavailable'; throw e; });
+    document.body.append(b);
+  });
+  await p.click('#essai-echec');
+  assert.match(await g.texteFenetre(julie), /L'action n'a pas pu se faire\. Vérifiez la connexion, puis réessayez\./);
+  assert.doesNotMatch(await g.texteFenetre(julie), /panne|unavailable|erreur/i, 'aucun détail technique');
+  assert.ok((await p.evaluate(() => window.__papoteErreurs)).some((t) => /bouton essai-echec : unavailable panne inattendue/.test(t)), 'erreur notée dans la boîte noire');
+  await g.repondre(julie, 'OK');
+  // Fermé par la personne (annulation) : rien n'est dit.
+  await p.evaluate(() => {
+    const b = document.getElementById('essai-echec');
+    const c = b.cloneNode(true);
+    c.id = 'essai-annule';
+    c.addEventListener('click', async () => { const e = new Error('fermé'); e.name = 'AbortError'; throw e; });
+    b.replaceWith(c);
+  });
+  await p.click('#essai-annule');
+  await p.waitForTimeout(600);
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing)').count(), 0);
+  banc.tolerer(julie, /Action échouée essai-echec|panne inattendue/);
+});

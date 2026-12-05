@@ -8,9 +8,9 @@ import {
   VIDEO_CHUNK, bucketUrl,
 } from '../firebase.js';
 import { $, MAX_IMAGE_CHARS } from './00-debut.js';
-import { loadImage, fullSize, setBusy } from './10-ajouter-une-photo-ou-une.js';
+import { feuilleNo, loadImage, fullSize, setBusy } from './10-ajouter-une-photo-ou-une.js';
 import { lierMAX_VIDEO_SECONDS, lierSendPhotos, lierSendVideo, lierRemovePost } from './liens.js';
-import { session, storage, fixerStorage } from './etat.js';
+import { session, fixerDernierProgres, envoiDeFeuille, storage, fixerStorage } from './etat.js';
 
 lierSendPhotos(sendPhotos);
 lierSendVideo(sendVideo);
@@ -31,11 +31,27 @@ try {
   ouvrirStorage(bucketUrl());
 } catch (e) { /* Storage indisponible */ }
 
+// Storage n'a pas répondu (coupure, 4G trop faible, téléphone verrouillé en plein transfert) : ce n'est pas un refus.
+// Une coupure passagère ne condamne plus Storage pour toute la session (passe réseau du 04/12 : après UN transfert
+// raté, toutes les photos suivantes passaient par la base, en plus petit, et une vidéo de plus de 50 s était refusée
+// avec « trop longue »). À la deuxième coupure de suite (réseau qui bloque Storage : hôtel, hôpital), ou sur un vrai
+// refus du serveur, on s'en passe comme avant. Renvoie true si c'était une coupure.
+let coupuresStorage = 0;
+// storageCoupe : Storage mis de côté parce que le réseau ne le laisse pas passer (pas parce qu'il a refusé). Une
+// vidéo trop lourde pour la base continue de l'essayer : elle attend le bon réseau au lieu d'être refusée.
+let storageCoupe = null;
+function storageSansReponse(err) {
+  const coupure = err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled';
+  if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; fixerStorage(null); }
+  if (!coupure) { fixerStorage(null); storageCoupe = null; }
+  return coupure;
+}
+
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
-async function upload(blob, ext, avancement) {
+async function upload(blob, ext, avancement, st = storage) {
   const path = `families/${session.fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
-  const fileRef = ref(storage, path);
+  const fileRef = ref(st, path);
   const meta = { contentType: blob.type, customMetadata: { auteur: session.uid } };
   if (avancement) {
     const tache = uploadBytesResumable(fileRef, blob, meta);
@@ -44,20 +60,25 @@ async function upload(blob, ext, avancement) {
   } else {
     await uploadBytes(fileRef, blob, meta);
   }
+  coupuresStorage = 0;
+  if (!storage && st === storageCoupe) { fixerStorage(st); storageCoupe = null; } // le réseau le laisse de nouveau passer
   return { path, url: await getDownloadURL(fileRef) };
 }
 
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
 function avancementEnvoi(quoi, part) {
+  if (part > 0) fixerDernierProgres(Date.now()); // le transfert avance : le serveur n'est pas « muet » (voir serveurMuet)
+  if (envoiDeFeuille !== feuilleNo || $('sheet-post').hidden) return; // feuille fermée : l'envoi continue sans elle
   const pct = Math.round(Math.min(1, Math.max(0, part)) * 100);
   setBusy(`${quoi} · ${pct} %`);
   $('send-progress').hidden = false;
   $('send-progress').firstElementChild.style.width = `${pct}%`;
 }
 
-async function addStoragePost(data) {
+async function addStoragePost(data, pid) {
   const batch = writeBatch(db);
-  batch.set(doc(collection(db, 'families', session.fid, 'posts')), {
+  const posts = collection(db, 'families', session.fid, 'posts');
+  batch.set(pid ? doc(posts, pid) : doc(posts), {
     ...data, image: null, createdAt: serverTimestamp(), seenAt: null, hearts: 0,
   });
   bumpRev(batch, session.fid);
@@ -73,7 +94,9 @@ async function sendPhotos(item) {
   const { photos, text, author } = item;
   if (photos.length === 1 || !storage) {
     while (photos.length) {
-      await sendPhoto(photos[0], item.legendeEnvoyee ? '' : text, author, item.silencieux);
+      // La première porte la légende et l'identifiant de l'envoi ; les suivantes (repli sans Storage) ont le leur.
+      const premiere = !item.legendeEnvoyee;
+      await sendPhoto(photos[0], premiere ? text : '', author, item.silencieux, premiere ? item.pid : null);
       photos.shift();
       item.legendeEnvoyee = true;
     }
@@ -91,33 +114,36 @@ async function sendPhotos(item) {
   } catch (err) {
     if (!navigator.onLine) throw err; // les fichiers déjà transférés serviront à la reprise
     console.warn('Storage indisponible, une photo par envoi', err);
-    for (const f of uploaded) deleteObject(ref(storage, f.storagePath)).catch(() => {});
+    const st = storage;
+    for (const f of uploaded) deleteObject(ref(st, f.storagePath)).catch(() => {});
     item.uploaded = [];
-    fixerStorage(null);
-    return sendPhotos(item);
+    storageSansReponse(err);
+    const ensuite = storage; // simple coupure : les envois suivants réessaieront Storage
+    fixerStorage(null); // cet envoi-ci finit par la base, une photo à la fois
+    try { return await sendPhotos(item); } finally { fixerStorage(ensuite); }
   }
   await addStoragePost({
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
     storagePath: uploaded[0].storagePath, photos: uploaded, ...author,
-  });
+  }, item.pid);
 }
 
-async function sendPhoto(photo, text, author, silencieux) {
+async function sendPhoto(photo, text, author, silencieux, pid) {
   if (storage) {
     try {
       const file = await upload(await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
-      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...author });
+      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...author }, pid);
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      fixerStorage(null); // pour les envois suivants de cette session
+      storageSansReponse(err); // refus, ou 2e coupure de suite : sans Storage pour les envois suivants de cette session
     }
   }
   // Repli sur la base : la photo doit tenir sous 1 Mo.
   const full = photo.full.length <= MAX_IMAGE_CHARS ? photo.full
     : fullSize(await loadImage(await (await fetch(photo.full)).blob()), true);
-  await addPost(session.fid, { type: 'photo', text, image: full, thumb: photo.thumb, ...author });
+  await addPost(session.fid, { type: 'photo', text, image: full, thumb: photo.thumb, ...author, id: pid });
 }
 
 function toBase64(blob) {
@@ -128,26 +154,32 @@ function toBase64(blob) {
   });
 }
 
-async function sendVideo(video, text, author, silencieux) {
+async function sendVideo(video, text, author, silencieux, pid) {
   const ext = video.mime.includes('mp4') ? 'mp4' : 'webm';
-  if (storage) {
+  // Trop lourde pour passer par la base (plus de 50 s environ) : elle ne peut partir que par Storage.
+  const lourde = video.blob.size * 4 / 3 > MAX_VIDEO_CHUNKS * VIDEO_CHUNK;
+  const st = storage || (lourde ? storageCoupe : null);
+  if (st) {
     try {
-      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part));
+      const file = await upload(new Blob([video.blob], { type: video.mime }), ext, silencieux ? null : (part) => avancementEnvoi('Vidéo', part), st);
       await addStoragePost({
         type: 'video', text, thumb: video.thumb, videoUrl: file.url, storagePath: file.path,
         mime: video.mime, duration: video.duration, ...author,
-      });
+      }, pid);
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
       if (!navigator.onLine) throw err;
-      fixerStorage(null); // pour les envois suivants de cette session
+      // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
+      // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
+      // reseauBloque : on le dit en clair (voir queue).
+      if (storageSansReponse(err) && lourde) { err.reseauBloque = true; throw err; }
     }
   }
   const base64 = await toBase64(video.blob);
   if (base64.length > MAX_VIDEO_CHUNKS * VIDEO_CHUNK) throw new Error('Vidéo trop lourde pour la base');
   await addPost(session.fid, {
-    type: 'video', text, video: base64, mime: video.mime, thumb: video.thumb, duration: video.duration, ...author,
+    type: 'video', text, video: base64, mime: video.mime, thumb: video.thumb, duration: video.duration, ...author, id: pid,
   });
 }
 

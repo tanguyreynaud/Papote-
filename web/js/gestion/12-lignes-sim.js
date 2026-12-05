@@ -408,7 +408,7 @@ function ligneFinForfait(l) {
 
 // Garde-fou du forfait vu par la tablette (Forfait.java) : Mo passés par la carte depuis le début du pass,
 // sur le forfait recopié dans sa famille (Go de la carte, 1 Go sinon), et ce qu'elle retient.
-const PALIERS = ['normal', 'visio Éco', 'visio très réduite', 'appels sans image, ni vidéo, ni météo, ni mise à jour'];
+const PALIERS = ['normal', 'visio Éco', 'visio très réduite', 'appels sans image', 'appels sans image, ni vidéo, ni météo, ni mise à jour'];
 const moTexte = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Go` : `${Math.round(mo)} Mo`);
 function ligneGardeFou(sim) {
   if (!sim || !(sim.plafondMo > 0) || !(sim.dataCycleMo >= 0)) return [];

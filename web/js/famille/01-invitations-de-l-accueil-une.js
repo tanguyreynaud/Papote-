@@ -5,7 +5,7 @@ import {
   majReglagesChoix, VUES_REGLAGES, defilementAGarder, resterEnHaut, fonduSousLesChoix, redescendreSurAccueil,
   VUES_PARCOURS, renderPhoneCard, renderRappelsPhotos,
 } from './liens.js';
-import { session, fixerReglagesPanneau } from './etat.js';
+import { session, dessinerCases, fixerReglagesPanneau } from './etat.js';
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -13,7 +13,8 @@ import { session, fixerReglagesPanneau } from './etat.js';
 // part tout de suite ; sa place reste vide, à sa hauteur, tant que le doigt est posé et un instant après (700 ms). Puis
 // la suivante arrive et la place passe en douceur (250 ms) à sa hauteur : les tuiles glissent, jamais sous le doigt.
 // Hors de la file : demandes pour rejoindre, bandeau d'abonnement, nom à donner, tablette en route, « Envoyer une photo ».
-const BADGES = ['notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
+// « Installer Papote » (Tanguy, 04/12) : une carte de la liste, la première tant que l'appli n'est pas installée.
+const BADGES = ['btn-install', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
@@ -71,7 +72,7 @@ function libererCase() {
   const slot = $('badges');
   slot.style.transition = '';
   slot.style.height = '';
-  slot.classList.remove('figee');
+  slot.classList.remove('figee', 'attend');
 }
 // De la hauteur d'avant à celle de la carte qui vient d'arriver (ou à rien), en douceur.
 function glisserCase(depart) {
@@ -88,7 +89,9 @@ function glisserCase(depart) {
 
 function majBadges() {
   const slot = $('badges');
-  const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id));
+  // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
+  const horsLigne = !$('hors-ligne-bandeau').hidden;
+  const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
   const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
@@ -111,6 +114,7 @@ function majBadges() {
       // Une carte faite ou « Plus tard » : la liste s'efface tout de suite, sa place reste à sa hauteur le temps de
       // lever le doigt (sinon la carte suivante glisserait sous le doigt et serait touchée par erreur).
       figerCase(hauteurExacte(slot));
+      slot.classList.add('attend'); // l'accueil reste dessiné « avec une carte » tant que la place est tenue
       badgeMontre = '';
       badgeEnAttente = true;
       badgeDepuis = performance.now();
@@ -121,12 +125,16 @@ function majBadges() {
     if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
     return;
   }
-  const depart = hauteurExacte(slot);
   // Liste changée, ou fin d'une attente (place tenue vide) : on glisse vers la nouvelle hauteur.
   const change = cle !== badgeMontre || slot.classList.contains('figee');
+  // Rien n'a changé : on ne mesure rien. À l'ouverture de l'accueil, chaque carte redit son état une dizaine de fois
+  // de suite ; mesurer la place à chaque fois refaisait toute la mise en page, l'écran restait figé plus longtemps
+  // que le fondu d'entrée (160 ms) et l'accueil arrivait d'un coup (essai « rien de brusque », 04/12).
+  if (!change) return;
+  const depart = hauteurExacte(slot);
   badgeMontre = cle;
   poserBadges(dus);
-  if (change) glisserCase(depart);
+  glisserCase(depart);
 }
 
 function attendreDoigtLeve() {
@@ -139,18 +147,53 @@ function attendreDoigtLeve() {
   majBadges();
 }
 
+new MutationObserver(() => majBadges()).observe($('hors-ligne-bandeau'), { attributes: true, attributeFilter: ['hidden'] });
 $('badges').addEventListener('pointerdown', () => { doigtSurBadges = true; dernierGeste = performance.now(); });
 for (const type of ['pointerup', 'pointercancel']) {
   window.addEventListener(type, () => { doigtSurBadges = false; dernierGeste = performance.now(); }, true);
 }
 
 let splashNoteTimer = null;
+// Accueil : le dessin des six cases (posé plus bas, « .souple ») se règle AVANT le fondu d'entrée de la page. Laissé à
+// l'image suivante, il refaisait toute la mise en page pendant le fondu (160 ms) : sur un téléphone lent, l'accueil
+// arrivait d'un coup, sans fondu (essai « rien de brusque » rouge une fois sur trois, 04/12).
 // Fondu d'entrée d'une page, d'un panneau de Réglages ou de la photo en grand : la classe repart à chaque ouverture.
 function entrer(el, oui = true) {
   el.classList.remove('entre');
+  if (el.__entree) { el.__entree = 0; el.style.opacity = ''; } // un fondu qui attendait encore (entrerAuCalme)
   if (!oui) return;
   el.offsetWidth; // repart de zéro si la même page se rouvre vite
   el.classList.add('entre');
+}
+
+// L'accueil, lui, attend que l'écran soit libre pour commencer son fondu. À son ouverture (entrée dans la famille,
+// retour d'un autre écran), l'appli range tout ce qu'elle vient de recevoir et l'écran peut rester figé plus longtemps
+// que le fondu (160 ms) : le fondu se jouait alors sans être vu et l'accueil arrivait d'un coup (essai « rien de
+// brusque » rouge une fois sur trois, 04/12). La page reste invisible jusqu'à deux images de suite rapprochées, puis
+// le fondu part. Jamais plus d'une seconde d'attente, même si le téléphone n'affiche rien (appli passée derrière).
+let entreeNo = 0;
+function entrerAuCalme(el) {
+  entrer(el, false);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const no = el.__entree = ++entreeNo;
+  el.style.opacity = '0';
+  const debut = performance.now();
+  let avant = 0;
+  const partir = () => {
+    if (el.__entree !== no) return;
+    clearTimeout(secours);
+    el.__entree = 0;
+    el.style.opacity = '';
+    entrer(el);
+  };
+  const image = (t) => {
+    if (el.__entree !== no) return;
+    if ((avant && t - avant < 50) || t - debut > 800) { partir(); return; }
+    avant = t;
+    requestAnimationFrame(image);
+  };
+  const secours = setTimeout(partir, 1000);
+  requestAnimationFrame(image);
 }
 
 function show(view) {
@@ -164,7 +207,7 @@ function show(view) {
   const memeHaut = change && VUES_REGLAGES.includes(view) && VUES_REGLAGES.some((v) => v !== view && !$(v).hidden);
   const garde = memeHaut ? defilementAGarder() : 0;
   for (const id of VIEWS) $(id).hidden = id !== view;
-  entrer($(view), change && !memeHaut);
+  if (view === 'view-home' && change) { dessinerCases?.(); entrerAuCalme($(view)); } else entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
   if (!window.__papoteBloquee) $('splash-note').textContent = '';

@@ -1,5 +1,6 @@
 // famille.js, chapitre 33 : Barres de défilement visibles
 import { $ } from './00-debut.js';
+import { fixerDessinerCases } from './etat.js';
 
 // ---------- Barres de défilement visibles ----------
 // Le téléphone cache sa barre : on en dessine une (rail clair, curseur indigo) sur les listes
@@ -45,9 +46,18 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
       || [...cases.children].some((c) => c.getBoundingClientRect().right > bord || c.scrollWidth > c.clientWidth + 1);
     cases.classList.toggle('serre', deborde);
   };
+  // Les cases prennent la place qui reste sur l'accueil (Tanguy, 04/12 ; famille.css, « .souple ») : leur dessin suit
+  // la hauteur des trois rangées. Réglé tout de suite, avant que l'écran soit peint : rien ne change à l'œil après coup.
+  const dessiner = () => {
+    const h = cases.clientHeight;
+    cases.classList.toggle('cases-hautes', h >= 310);
+    cases.classList.toggle('cases-moyennes', h >= 250 && h < 310);
+  };
   if (cases && window.ResizeObserver) {
     let prevu = 0;
-    new ResizeObserver(() => { cancelAnimationFrame(prevu); prevu = requestAnimationFrame(mesurer); }).observe(cases);
+    cases.classList.add('souple');
+    fixerDessinerCases(dessiner);
+    new ResizeObserver(() => { dessiner(); cancelAnimationFrame(prevu); prevu = requestAnimationFrame(mesurer); }).observe(cases);
     document.fonts?.ready.then(mesurer);
   }
 }

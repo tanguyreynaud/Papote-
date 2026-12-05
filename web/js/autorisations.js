@@ -238,7 +238,7 @@ export function messageNotifications(nom, a = appareil()) {
 }
 
 const maj = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const USAGES = { appel: 'l\'appel vidéo', video: 'passer en vidéo', micro: 'répondre', film: 'filmer' };
+const USAGES = { appel: 'l\'appel vidéo', video: 'passer en vidéo', micro: 'répondre', film: 'filmer', photo: 'prendre une photo' };
 
 /**
  * La fenêtre à afficher pour une autorisation manquante. media : err.media ; usage : 'appel', 'video', 'micro', 'film'.

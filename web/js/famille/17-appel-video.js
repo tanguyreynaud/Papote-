@@ -1,14 +1,14 @@
 // famille.js, chapitre 17 : Appel vidéo
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
-import { fenetreAutoriser, deOuD, voileSortie } from '../ui.js';
+import { fenetreAutoriser, fermerFenetre, toujoursEnAppel, deOuD, voileSortie } from '../ui.js';
 import { demanderMedia, autorisationManquante, messageMedia, appareil } from '../autorisations.js';
 import { $ } from './00-debut.js';
 import { cleApp } from './04-besoin-d-aide-l-assistant.js';
 import { hangupCall, lierRecolorerBarres, lierAutoriserMedia } from './liens.js';
 import {
   session, currentCall, fermerAutorisationAppel, fixerFermerAutorisationAppel, tabletCanCall, tabletInCall,
-  callStarting,
+  callStarting, tabletMembers,
 } from './etat.js';
 
 lierRecolorerBarres(recolorerBarres);
@@ -72,7 +72,8 @@ const CALL_MESSAGES = {
 };
 const END_MESSAGES = {
   ended: 'Appel terminé',
-  declined: `L'appel a été refusé`,
+  // Jamais « refusé » (règle de Tanguy) : le nom est écrit juste au-dessus, la phrase le continue.
+  declined: 'Ne peut pas répondre pour le moment',
   missed: 'Pas de réponse',
   failed: 'La connexion vidéo a échoué',
 };
@@ -92,9 +93,11 @@ function finDAppel(texte) {
 // message ne s'affiche.
 let noteAppel = '';
 const NOTES_REGIME = {
-  eco: 'Image réduite : le forfait internet de la tablette est utilisé à 70 %.',
-  mini: 'Image très réduite : le forfait internet de la tablette est utilisé à 88 %.',
-  audio: 'Appel sans image : le forfait internet de la tablette est presque épuisé.',
+  // Sans pourcentage (04/12) : les paliers de la tablette ont changé (60, 70 et 80 %) et peuvent encore changer.
+  // Ils arrivent aussi PENDANT l'appel (la tablette relit son forfait chaque minute) : même phrase, même calme.
+  eco: 'Image réduite pour ménager le forfait internet de la tablette.',
+  mini: 'Image très réduite pour ménager le forfait internet de la tablette.',
+  audio: 'Appel sans image pour ménager le forfait internet de la tablette.',
 };
 function setCallStatus(text) {
   const t = text || noteAppel;
@@ -173,6 +176,13 @@ document.addEventListener('visibilitychange', () => {
     if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
   }
 });
+// Le petit cadre où l'on se voit : Safari laisse en pause un lecteur posé pendant que l'écran d'appel était caché
+// (cadre vide pendant tout l'appel, 04/12). À chaque changement de l'écran d'appel (affiché, ça sonne, en ligne,
+// audio puis vidéo), il repart s'il est en pause.
+new MutationObserver(() => {
+  const moi = $('call-local');
+  if (!$('call').hidden && moi.srcObject && moi.paused) moi.play().catch(() => {});
+}).observe($('call'), { attributes: true, attributeFilter: ['hidden', 'class'] });
 
 // Rien de brusque (01/12) : l'écran d'appel (« ça sonne », « X vous appelle ») arrive en fondu et repart en fondu,
 // au lieu de remplacer l'accueil d'un coup. De « X vous appelle » à l'appel lui-même : le fond glisse
@@ -211,11 +221,51 @@ document.addEventListener('visibilitychange', () => {
 // que l'appel passe par le forfait de la tablette (Tanguy, 28/10). Rien sur la tablette, ni en Wi-Fi.
 const FORFAIT_TOUTES_MIN = 10;
 let visio = { reseau: null, debut: 0, timer: null, cache: null, deja: 0 };
+// Appel oublié (Tanguy, 04/12) : au bout de 15 min quand la tablette est sur sa carte SIM (puis 30, 45… : toutes les 15 min) (environ 7,5 Mo par minute
+// au plus sur son forfait de 1 Go), 45 min en Wi-Fi, le proche lit « Toujours là ? ». « Continuer » repart pour la
+// même durée ; sans réponse pendant 1 min, l'appel est raccroché (Mamie voit « Appel terminé », comme d'habitude).
+const TOUJOURS_LA_MIN = { sim: 15, wifi: 45 };
+const TOUJOURS_LA_REPONSE_MS = 60_000;
+let questionSuivante = 0;
+let veilleAppel = null;
+// Lancée dès que l'appel est établi (image de Mamie reçue, ou appel de Mamie décroché) ; une seule par appel.
+function veillerAppel() {
+  if (veilleAppel) return;
+  const debut = Date.now();
+  questionSuivante = 0;
+  veilleAppel = setInterval(() => {
+    // Le réseau de la tablette arrive juste après le début : la durée est fixée au premier passage qui le connaît.
+    if (!questionSuivante && (visio.reseau || Date.now() - debut > 10_000)) questionSuivante = debut + dureeToujoursLa();
+    if (questionSuivante && Date.now() >= questionSuivante) demanderToujoursLa();
+  }, 1000);
+}
+function finVeilleAppel() {
+  clearInterval(veilleAppel);
+  veilleAppel = null;
+  // L'appel finit pendant « Toujours là ? » : la question s'en va avec lui.
+  if (toujoursLa) { toujoursLa.fini = true; toujoursLa = null; fermerFenetre(); }
+}
+let toujoursLa = null; // { sansReponse, fini } pendant que la question est à l'écran
+const dureeToujoursLa = () => (window.__papoteToujoursLaMs || (visio.reseau === 'wifi' ? TOUJOURS_LA_MIN.wifi : TOUJOURS_LA_MIN.sim) * 60_000);
+async function demanderToujoursLa() {
+  if (toujoursLa || $('call').hidden) return;
+  const q = toujoursLa = { sansReponse: false, fini: false };
+  const nom = (session && session.family && session.family.name) || 'la tablette';
+  const delai = setTimeout(() => { if (toujoursLa === q) { q.sansReponse = true; fermerFenetre(); } }, window.__papoteToujoursLaReponseMs || TOUJOURS_LA_REPONSE_MS);
+  // « Continuer » est aussi la réponse du retour du téléphone : seul le silence raccroche.
+  const raccrocher = await toujoursEnAppel(`Sans réponse d'ici une minute, l'appel avec ${nom} se termine.`);
+  clearTimeout(delai);
+  if (toujoursLa === q) toujoursLa = null;
+  if (q.fini || $('call').hidden) return;
+  if (raccrocher || q.sansReponse) { $('call-hangup').click(); return; }
+  questionSuivante = Date.now() + dureeToujoursLa();
+}
 function noterReseauAppel(reseau) {
   visio.reseau = reseau;
 }
 function debutVisio() {
   if (visio.debut) return;
+  veillerAppel();
   visio.debut = Date.now();
   visio.timer = setInterval(() => {
     const minutes = Math.floor((Date.now() - visio.debut) / 60_000);
@@ -230,6 +280,7 @@ function debutVisio() {
   }, 5_000);
 }
 function finVisio() {
+  finVeilleAppel();
   clearInterval(visio.timer);
   clearTimeout(visio.cache);
   visio = { reseau: null, debut: 0, timer: null, cache: null, deja: 0 };
@@ -300,7 +351,15 @@ function callErrorMessage(err) {
 // en communication avec un proche (« Déjà en appel »).
 function renderCallTile() {
   const tile = $('tile-call');
-  const busy = tabletInCall && !currentCall && !callStarting;
+  // Mamie au téléphone par la carte SIM (Tanguy, 04/12) : la tablette l'écrit sur sa fiche (callable.occupe, appels.js
+  // de la tablette) ; même bouton gris « Déjà en appel » que pour un appel vidéo. Avant : bouton actif, puis « Pas de
+  // réponse » alors qu'elle était bien là. Oubli de la tablette (éteinte en plein appel) : plus compté après 2 h.
+  const auTelephone = tabletMembers.some((m) => {
+    const c = m.callable;
+    const depuis = c && c.occupe && c.depuis && c.depuis.toMillis ? c.depuis.toMillis() : 0;
+    return !!depuis && Date.now() - depuis < 2 * 3600_000;
+  });
+  const busy = (tabletInCall || auTelephone) && !currentCall && !callStarting;
   tile.disabled = !tabletCanCall || busy;
   tile.classList.toggle('busy', busy);
   tile.querySelector('span').textContent = busy ? 'Déjà en appel' : 'Appel vidéo';
@@ -309,6 +368,6 @@ function renderCallTile() {
 
 export {
   etatNatif, finNatif, chargerJetonNatif, appelDansApp, CALL_MESSAGES, END_MESSAGES, finDAppel, setCallStatus,
-  regimeAppel, enterCallScreen, noterReseauAppel, debutVisio, leaveCallScreen, cameraAllowed, autoriserMedia,
-  fermerFlux, callErrorMessage, renderCallTile,
+  regimeAppel, enterCallScreen, veillerAppel, noterReseauAppel, debutVisio, leaveCallScreen, cameraAllowed,
+  autoriserMedia, fermerFlux, callErrorMessage, renderCallTile,
 };

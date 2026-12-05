@@ -761,7 +761,7 @@ document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('cl
   const libelle = b.querySelector('span');
   libelle.textContent = 'Écoute…';
   setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
-  ecouterVolume(b.dataset.essai);
+  return ecouterVolume(b.dataset.essai);
 }));
 SETTINGS['volume-card'] = {
   fill() {
@@ -847,7 +847,7 @@ for (const quoi of ['appel', 'arrivee']) {
       b.querySelector('span').textContent = 'Écoute…';
       setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); b.querySelector('span').textContent = 'Écouter'; }, ESSAI_MS);
       radio.checked = true;
-      ecouterSon(quoi, x.id);
+      return ecouterSon(quoi, x.id);
     });
     ligne.append(label, b);
     return ligne;

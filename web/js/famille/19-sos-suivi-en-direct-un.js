@@ -5,11 +5,11 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import { db, doc, updateDoc, deleteDoc, saveFamilyId } from '../firebase.js';
 import { askConfirm, notice, chooseAction, fenetreSosSuivie, glisserDebut, heureFr, deOuD } from '../ui.js';
 import { setNotifMembers } from '../notifs.js';
-import { $, ouvrirSelecteur } from './00-debut.js';
+import { $ } from './00-debut.js';
 import { toast } from './01-invitations-de-l-accueil-une.js';
 import { sansAbonnement } from './03-navigation-l-accueil-et-une.js';
 import { amFamilyAdmin } from './04-besoin-d-aide-l-assistant.js';
-import { openAdd } from './10-ajouter-une-photo-ou-une.js';
+import { openAdd, filmer } from './10-ajouter-une-photo-ou-une.js';
 import { avatar, renderFace, renderTabletFace } from './14-support.js';
 import { finNatif, setCallStatus, debutVisio, leaveCallScreen, renderCallTile } from './17-appel-video.js';
 import { answerOnArrival, rappelOuvert, offerCallBack, rappelerTablette } from './18-mamie-appelle-audio.js';
@@ -224,7 +224,9 @@ async function offerVideoMessage(reason) {
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
   // après l'appel (tests du 21/11 : Léa, Thomas).
   openAdd('video', `Message vidéo pour ${name}`);
-  ouvrirSelecteur('in-video-camera');
+  // Comme le bouton « Filmer » : la caméra dans Papote, qui demande l'autorisation et dit clairement s'il en manque une
+  // (avant le 04/12 : l'appareil photo du téléphone, ouvert sans rien vérifier).
+  if (!$('sheet-post').hidden) filmer();
 }
 
 // Raccrocher, même pendant le démarrage : l'appel est annulé, la caméra s'éteint.

@@ -2,13 +2,14 @@
 import { toDate } from '../firebase.js';
 import { askConfirm, notice, fonduNouveaux } from '../ui.js';
 import { limiteDuJour } from '../agenda.js';
-import { $ } from './00-debut.js';
+import { $, sansAttendre } from './00-debut.js';
 import { icon, toast } from './01-invitations-de-l-accueil-une.js';
 import { timeLabel, canDelete, confirmDelete } from './04-besoin-d-aide-l-assistant.js';
 import {
-  sendItem, outbox, queue, renderOutbox, avatar, paused, lierRenderMessages, lierVerifierLimiteMessages,
+  envoyerGarde, oublierEnvoi, outbox, queue, renderOutbox, avatar, paused, lierRenderMessages,
+  lierVerifierLimiteMessages,
 } from './liens.js';
-import { session, faces } from './etat.js';
+import { session, dernierProgres, faces } from './etat.js';
 
 lierRenderMessages(renderMessages);
 lierVerifierLimiteMessages(verifierLimiteMessages);
@@ -77,6 +78,27 @@ function updateCount() {
   // La zone de texte grandit avec le message.
   $('message-text').style.height = 'auto';
   $('message-text').style.height = `${$('message-text').scrollHeight}px`;
+  garderBrouillonMessage();
+}
+// Brouillon du message : un téléphone recharge parfois la page quand Papote revient de derrière (appel reçu, autre
+// appli, écran verrouillé longtemps). Le message commencé revient, au lieu d'être à retaper (passe « interruptions »
+// du 04/12). Gardé pour cet onglet, ce compte et cette famille ; effacé dès que le champ est vide (message envoyé).
+const MESSAGE_BROUILLON_KEY = 'papote-message-brouillon';
+function garderBrouillonMessage() {
+  if (!session) return;
+  try {
+    const texte = $('message-text').value;
+    if (texte.trim()) sessionStorage.setItem(MESSAGE_BROUILLON_KEY, JSON.stringify({ uid: session.uid, fid: session.fid, texte }));
+    else sessionStorage.removeItem(MESSAGE_BROUILLON_KEY);
+  } catch (e) { /* rien */ }
+}
+function reprendreBrouillonMessage() {
+  try {
+    const b = JSON.parse(sessionStorage.getItem(MESSAGE_BROUILLON_KEY) || 'null');
+    if (!b || b.uid !== session.uid || b.fid !== session.fid || typeof b.texte !== 'string' || $('message-text').value) return;
+    $('message-text').value = b.texte.slice(0, 160);
+    updateCount();
+  } catch (e) { /* rien */ }
 }
 $('message-text').addEventListener('input', updateCount);
 
@@ -84,7 +106,8 @@ $('form-message').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('message-text').value.trim();
   if (!text) { $('message-text').focus(); return; }
-  envoyerMessage(text);
+  // Pas attendu par le bouton (on peut écrire le message suivant pendant que celui-ci part) : son échec est dit quand même.
+  sansAttendre($('btn-message'), envoyerMessage(text));
 });
 
 // Envoie un message écrit. Le champ est vidé tout de suite : le message s'affiche dans la conversation
@@ -190,7 +213,7 @@ async function envoyerMessage(text) {
   montrerBullesEnRoute();
   try {
     if (!navigator.onLine) throw new Error('hors ligne');
-    const envoi = sendItem(item);
+    const envoi = envoyerGarde(item);
     if (await serveurMuet(envoi)) {
       // Le serveur ne répond pas : le message est déjà dans la conversation (mémoire de l'appli) et partira tout
       // seul. On retire la bulle « Envoi… » (sinon il serait affiché deux fois), on le dit, et rien n'est remis en
@@ -198,7 +221,7 @@ async function envoyerMessage(text) {
       retirerBulleEnRoute(bulle);
       toast(TOAST_SERVEUR_MUET);
       envoi.catch(async (err) => {
-        if (await refusParLimite(err)) return;
+        if (await refusParLimite(err)) { oublierEnvoi(item); return; }
         console.warn('Message mis en attente', err);
         queue(item);
       });
@@ -210,6 +233,7 @@ async function envoyerMessage(text) {
     // Journée pleine : le message n'est pas mis en attente (il serait refusé à chaque essai) ; son texte revient
     // dans le champ, rien n'est perdu.
     if (await refusParLimite(err)) {
+      await oublierEnvoi(item);
       retirerBulleEnRoute(bulle);
       if (!$('message-text').value) { $('message-text').value = text; updateCount(); }
       return;
@@ -229,9 +253,19 @@ async function envoyerMessage(text) {
 // « Envoi… » tourner sans fin. Rien n'est remis en attente (outbox) : ce serait envoyé deux fois (inspection 5, 3/11).
 const SERVEUR_MUET_MS = 15_000;
 const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant";
+// Un transfert qui avance (photo ou vidéo sur une 4G faible) n'est pas un serveur muet : les 15 s se comptent
+// depuis le dernier progrès du transfert (passe réseau du 04/12 : une photo ou une vidéo qui mettait plus de 15 s à
+// monter voyait sa fenêtre se refermer en plein envoi, à 47 %, avec « partira tout seul dans un instant »).
 function serveurMuet(promesse) {
-  return Promise.race([promesse.then(() => false), new Promise((r) => setTimeout(() => r(true), SERVEUR_MUET_MS))]);
+  const debut = Date.now();
+  let veille;
+  const muet = new Promise((r) => {
+    veille = setInterval(() => { if (Date.now() - Math.max(debut, dernierProgres) >= SERVEUR_MUET_MS) r(true); }, 500);
+  });
+  return Promise.race([promesse.then(() => false), muet]).finally(() => clearInterval(veille));
 }
 
 
-export { TEXTE_LIMITE_MESSAGES, refusParLimite, envoyerMessage, TOAST_SERVEUR_MUET, serveurMuet };
+export {
+  reprendreBrouillonMessage, TEXTE_LIMITE_MESSAGES, refusParLimite, envoyerMessage, TOAST_SERVEUR_MUET, serveurMuet,
+};

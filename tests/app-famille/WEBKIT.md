@@ -45,6 +45,10 @@ Messages de Safari tolérés (et seulement sous WebKit, voir `banc.js`) :
   deux canaux, mot pour mot.
 - Nom d'un fichier téléchargé : le WebKit de Playwright remplace les espaces par « _ » (`Mamie_Emma.vcf`).
 
+- Petit cadre où l'on se voit pendant un appel vidéo (`#call-local`) : le WebKit de Playwright ne lui donne aucune
+  image (largeur 0) alors que la tablette reçoit bien l'image envoyée. On y vérifie seulement que le lecteur tourne
+  (il restait en pause avant le 04/12) ; l'image elle-même se regarde sur un vrai iPhone.
+
 ## Non couvert sous WebKit
 
 Chaque saut est écrit dans le code par `banc.nonCouvert('webkit', '<raison>')` : sous WebKit, l'essai (ou la partie)
@@ -64,6 +68,15 @@ vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas
 
 (La préparation d'une vidéo réencode dans le navigateur avec MediaRecorder, et « Filmer » n'est proposé que s'il
 existe : sans lui, l'app suivrait un chemin qu'aucun iPhone ne prend.)
+
+### interruptions (1 essai sur 12)
+
+- `Appli fermée pendant l'envoi d'une vidéo : elle part à la réouverture, une seule fois`
+
+Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
+vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone
+
+(Les mêmes essais avec une photo, trois photos et un message tournent sous WebKit.)
 
 ### partage (5 essais sur 5)
 

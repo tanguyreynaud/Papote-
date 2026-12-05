@@ -323,6 +323,6 @@ async function envoyerLancement(test) {
 }
 $('lancement-test').addEventListener('click', () => envoyerLancement(true));
 $('lancement-envoyer').addEventListener('click', () => envoyerLancement(false));
-$('f-campagne').addEventListener('submit', (e) => { e.preventDefault(); envoyerCampagne(false); });
+$('f-campagne').addEventListener('submit', (e) => { e.preventDefault(); return envoyerCampagne(false); });
 
 

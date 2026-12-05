@@ -133,7 +133,7 @@ $('viewer-save').addEventListener('click', async () => {
       // Storage refuse la lecture depuis la page (réglage CORS absent) : on ouvre le fichier,
       // un appui long permet alors de l'enregistrer.
       // Jamais autre chose qu'une adresse https (un envoi modifié pourrait contenir « javascript: »).
-      if (!/^https:\/\//i.test(String(src))) return;
+      if (!/^https:\/\//i.test(String(src))) { notice(video ? "La vidéo n'a pas pu être enregistrée." : "La photo n'a pas pu être enregistrée."); return; }
       window.open(src, '_blank', 'noopener');
       toast("Appuyez longuement sur la photo pour l'enregistrer");
       return;

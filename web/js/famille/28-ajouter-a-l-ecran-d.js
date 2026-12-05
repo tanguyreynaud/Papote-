@@ -2,7 +2,7 @@
 import { notice, etapesInstaller, partir } from '../ui.js';
 import { inNativeApp } from '../push.js';
 import { $ } from './00-debut.js';
-import { toast } from './01-invitations-de-l-accueil-une.js';
+import { badgesDus, badgeDu, toast } from './01-invitations-de-l-accueil-une.js';
 import { lierIsIos, lierIsAndroid } from './liens.js';
 import { session } from './etat.js';
 
@@ -24,12 +24,14 @@ const PROPOSITIONS_INSTALL = ['btn-install', 'login-install'];
 function rememberInstalled() {
   for (const id of PROPOSITIONS_INSTALL) {
     const el = $(id);
-    if (el.hidden) continue;
+    if (id === 'btn-install' ? !badgesDus.has(id) : el.hidden) continue;
     // Rien ne disparaît d'un coup : l'encart s'efface et sa place se referme avant d'être rangé.
+    // L'encart de l'accueil est une carte de la file : c'est elle qui le range.
+    const ranger = () => { if (id === 'btn-install') badgeDu(id, false); else el.hidden = true; };
     if (el.offsetHeight) {
       const depart = partir(el);
-      depart.fini.then(() => { el.hidden = true; depart.revenir(); });
-    } else el.hidden = true;
+      depart.fini.then(() => { ranger(); depart.revenir(); });
+    } else ranger();
   }
 }
 
@@ -42,7 +44,7 @@ window.addEventListener('appinstalled', rememberInstalled);
 
 // « Installer Papote » ne s'affiche que si l'app n'est pas déjà sur l'écran d'accueil.
 async function renderInstallCard() {
-  if (launchedFromHomeScreen() || inNativeApp()) { for (const id of PROPOSITIONS_INSTALL) $(id).hidden = true; return; }
+  if (launchedFromHomeScreen() || inNativeApp()) { badgeDu('btn-install', false); $('login-install').hidden = true; return; }
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
   try { localStorage.removeItem('papote.installed'); } catch (e) { /* rien */ }
   // Sur iPhone, une appli web ne reçoit de notification qu'une fois sur l'écran d'accueil : c'est la raison qui compte.
@@ -53,7 +55,8 @@ async function renderInstallCard() {
     const apps = await Promise.race([navigator.getInstalledRelatedApps?.(), new Promise((r) => setTimeout(r, 1000))]);
     if (apps && apps.length) return;
   } catch (e) { /* non pris en charge */ }
-  for (const id of PROPOSITIONS_INSTALL) $(id).hidden = false;
+  badgeDu('btn-install', true);
+  $('login-install').hidden = false;
 }
 
 // App Android famille sur le Play Store : à remplir une fois validée. Tant que c'est vide,

@@ -136,9 +136,13 @@ async function renderSettings() {
 $('btn-share').addEventListener('click', async () => {
   const text = `Rejoins la famille sur Papote pour envoyer des photos à ${session.family.name} ! Code famille : ${formatCode(session.family.code)}`;
   const url = inviteLink();
-  if (navigator.share) {
-    try { await navigator.share({ title: 'Papote', text, url }); } catch (e) { /* annulé */ }
-  } else {
+  let partage = !!navigator.share;
+  if (partage) {
+    // Fermé par la personne (AbortError) : rien à dire. Tout autre échec (page ouverte dans Messenger, Instagram… où
+    // le partage existe mais ne s'ouvre pas) : avant, le toucher restait sans effet ; maintenant le lien est copié.
+    try { await navigator.share({ title: 'Papote', text, url }); } catch (e) { if (e && e.name !== 'AbortError') partage = false; }
+  }
+  if (!partage) {
     // Presse-papiers refusé (navigateur ancien, permission) : le lien s'affiche, à copier à la main.
     try {
       await navigator.clipboard.writeText(`${text}\n${url}`);

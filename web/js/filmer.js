@@ -195,7 +195,7 @@ $('filmer-rec').addEventListener('click', () => {
 });
 $('filmer-tourner').addEventListener('click', () => {
   face = face === 'environment' ? 'user' : 'environment';
-  ouvrirFlux();
+  return ouvrirFlux();
 });
 $('filmer-annuler').addEventListener('click', () => {
   jeter = true;

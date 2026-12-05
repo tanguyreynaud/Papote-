@@ -1,6 +1,7 @@
 // famille.js, chapitre 18 : Mamie appelle (audio)
 import { db, doc, getDoc } from '../firebase.js';
 import { fenetreEtapes, askConfirm, notice, fenetreSos, deOuD } from '../ui.js';
+import { fermerListeOuverte } from '../listes.js';
 import {
   startCall, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO,
   MEDIA_CAMERA,
@@ -15,8 +16,8 @@ import { noticeAvecAide } from './04-besoin-d-aide-l-assistant.js';
 import { renderPhoneCard } from './16-reglages.js';
 import {
   etatNatif, appelDansApp, CALL_MESSAGES, END_MESSAGES, finDAppel, setCallStatus, regimeAppel, enterCallScreen,
-  noterReseauAppel, debutVisio, leaveCallScreen, cameraAllowed, autoriserMedia, fermerFlux, callErrorMessage,
-  renderCallTile,
+  veillerAppel, noterReseauAppel, debutVisio, leaveCallScreen, cameraAllowed, autoriserMedia, fermerFlux,
+  callErrorMessage, renderCallTile,
 } from './17-appel-video.js';
 import {
   sosDeLaTablette, sosFenetre, quandSos, offerVideoMessage, tuileLibre, paused, isIos, numeroTablette,
@@ -49,6 +50,7 @@ let callTimer = null;
 function startCallTimer() {
   stopCallTimer();
   const start = Date.now();
+  veillerAppel();
   const show = () => {
     const s = Math.floor((Date.now() - start) / 1000);
     $('call-timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -111,9 +113,24 @@ function stopRingTone() {
   ringTone = null;
 }
 
+// Revue du 04/12 : une fenêtre déjà ouverte (une question, « Appareil photo / Galerie »…) restait AU-DESSUS de
+// « Mamie vous appelle » et de l'écran d'appel : « Répondre » était couvert, impossible à toucher, même pour un SOS.
+// Quand un appel arrive, ces fenêtres passent dessous (elles sont toujours là une fois l'appel fini) et une liste
+// ouverte se referme. Les fenêtres ouvertes ensuite par l'appel lui-même (« Autoriser le micro ») restent au-dessus.
+function fenetresSousAppel() {
+  document.querySelectorAll('.dialog-back:not(.closing)').forEach((f) => f.classList.add('sous-appel'));
+  fermerListeOuverte();
+}
+for (const id of ['incoming', 'call']) {
+  new MutationObserver(() => {
+    if ($('incoming').hidden && $('call').hidden) document.querySelectorAll('.dialog-back.sous-appel').forEach((f) => f.classList.remove('sous-appel'));
+  }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+}
+
 function showIncoming(call) {
   if (currentCall || callStarting) call = null; // déjà en communication
   if (call && incoming && incoming.id === call.id) return;
+  if (call) fenetresSousAppel();
   incoming = call;
   // « Répondre » déjà touché sur la notification ou l'app Android : on décroche directement.
   if (call && answerPending === call.id) {
@@ -275,6 +292,7 @@ async function verifierAppelAttendu(cid) {
 }
 function answerOnArrival(cid) {
   answerPending = cid;
+  fenetresSousAppel();
   etatNatif('connexion', false);
   bloquerRaccrocher();
   if (incoming && incoming.id === cid) {
@@ -332,6 +350,7 @@ $('call-video').addEventListener('click', async () => {
       enterCallScreen();
     }
     $('call-local').srcObject = await currentCall.enableVideo(camera);
+    $('call-local').play().catch(() => {});
     etatNatif('en_cours', true);
     $('call').classList.remove('audio');
     if (!$('call-remote').srcObject) {
@@ -552,7 +571,8 @@ async function offerCallBack(sos = null) {
       $('tile-phone').click();
       return;
     }
-    if ($('tile-call').disabled) return;
+    // Tablette hors ligne ou déjà en appel : on le dit, au lieu de ne rien faire (revue du 04/12).
+    if ($('tile-call').disabled) { notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`); return; }
     if (!await askConfirm(`Rappeler ${session.family.name} en vidéo ?`, 'Appeler')) return;
     fixerAppelConfirme(true);
     $('tile-call').click();
