@@ -71,7 +71,8 @@ test('celui qui paie un abonnement en cours ne peut pas supprimer son compte, m�
   assert.ok(await compteExiste(paul.uid));
   // Julie, qui a installé mais ne paie pas : elle est seule responsable et Paul est encore là.
   const rj = await s.appeler('supprimerMonCompte', {}, julie);
-  assert.match(rj.refus, /seul responsable/);
+  assert.match(rj.refus, /responsable de la famille.*abonnement est en cours/);
+  assert.ok(await existe(`families/${fid}/members/${julie.uid}`), 'rien n\'est effacé');
   assert.ok(await compteExiste(julie.uid));
 });
 
