@@ -1029,9 +1029,11 @@ button.action-directe.discret:hover { color: var(--text); }
 
 /* Test des 5 secondes (30/11). « Fermer le colis » : le numéro lu sur la tablette est un champ à remplir, pas une case.
    Il héritait de la taille des cases (20 px) : un petit rond pâle où « T-003 » ne tenait pas. */
-.admin-body .pc-case:has(input:not([type=checkbox])) { flex-wrap: wrap; justify-content: space-between; cursor: default; }
-.admin-body .pc-case input:not([type=checkbox]) { flex: 0 0 120px; width: 120px; height: 40px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--accent); border-radius: 10px; }
-.admin-body .pc-case input:not([type=checkbox])::placeholder { font-weight: 400; color: var(--muted); }
+/* (5/12) Sans « radio » dans le :not(), les ronds « Envoi ou main propre ? » prenaient eux aussi ce style de champ :
+   un rond de 120 × 40 px et la phrase rejetée à la ligne en dessous. */
+.admin-body .pc-case:has(input:not([type=checkbox]):not([type=radio])) { flex-wrap: wrap; justify-content: space-between; cursor: default; }
+.admin-body .pc-case input:not([type=checkbox]):not([type=radio]) { flex: 0 0 120px; width: 120px; height: 40px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--accent); border-radius: 10px; }
+.admin-body .pc-case input:not([type=checkbox]):not([type=radio])::placeholder { font-weight: 400; color: var(--muted); }
 /* Test des 5 secondes (30/11) : le bouton « choisir un fichier » au style Papote, pas celui du navigateur. */
 .admin-body input[type=file] { font: inherit; font-size: 13px; color: var(--muted); max-width: 100%; }
 .admin-body input[type=file]::file-selector-button { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line, #e6e1d8); border-radius: 10px; padding: 7px 12px; margin-right: 10px; cursor: pointer; }
@@ -1095,3 +1097,10 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .etat-ligne.ok .etat-detail { color: var(--muted); }
 .admin-body .etat-resume { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
 .admin-body .etat-resume .etat-point { margin-top: 0; }
+
+/* Case ou rond en face de la PREMIÈRE ligne de sa phrase (Tanguy, 5/12 ; mesure « case » de outils/galerie/mesures.js).
+   align-items: center les posait au milieu du pavé dès que la phrase passe sur deux lignes (téléphone) ;
+   1lh = la hauteur d'une ligne du texte, quelle que soit la taille du texte. */
+.admin-body .pc-case:has(> input:is([type=checkbox], [type=radio])), .admin-body .grille .case { align-items: flex-start; }
+.admin-body .pc-case > input:is([type=checkbox], [type=radio]) { font: inherit; margin-top: calc((1lh - 20px) / 2); }
+.admin-body .grille .case > input:is([type=checkbox], [type=radio]) { font: inherit; width: 13px; height: 13px; margin-top: calc((1lh - 13px) / 2); }
