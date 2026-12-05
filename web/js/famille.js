@@ -3212,14 +3212,16 @@ $('btn-supprimer-compte').addEventListener('click', async () => {
     if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles. Vos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
-    show('loading');
-    let r;
-    try {
-      r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte')({})).data || {};
-    } catch (e) {
-      await enterApp();
-      notice('Le compte n\'a pas pu être supprimé. Vérifiez la connexion, puis réessayez.');
-      return;
+    let r = null;
+    // Échec (connexion coupée, serveur muet) : message calme et « Réessayer », sans refaire tout le chemin.
+    while (!r) {
+      show('loading');
+      try {
+        r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: 30000 })({})).data || {};
+      } catch (e) {
+        await enterApp();
+        if (!await askConfirm('Votre compte n\'a pas pu être supprimé. Vérifiez la connexion.', 'Réessayer', 'Fermer')) return;
+      }
     }
     if (r.refus) { await enterApp(); notice(r.refus); return; }
     stopSession();

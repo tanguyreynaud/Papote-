@@ -53,7 +53,7 @@ const MORCEAUX = [
   // d'interruptions et de réseau faible ; les quatre autres morceaux finissaient entre 19 et 20 min).
   [
     'interruptions.test.js', 'lien-connexion.test.js', 'plusieurs-proches.test.js', 'appels.test.js',
-    'navigateurs.test.js', 'reseau-faible.test.js',
+    'navigateurs.test.js', 'reseau-faible.test.js', 'appli-iphone.test.js',
     'progression.test.js', // 04/12, ~1 min 30
   ],
 ];
