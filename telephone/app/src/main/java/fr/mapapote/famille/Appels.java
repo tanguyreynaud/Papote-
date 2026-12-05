@@ -271,16 +271,18 @@ final class Appels {
 
     /** Alerte sur la tablette (débranchée, silencieuse…). */
     static void alerte(Context ctx, String titre, String texte) {
-        alerte(ctx, titre, texte, estSos(null, null, titre));
+        alerte(ctx, titre, texte, null, null, null);
     }
 
     /**
-     * Pour un SOS sans réponse : canal SOS (alarme), en rouge, gardée jusqu'à ce que le proche la
-     * touche (pas de délai, et une alerte ordinaire qui suit ne la remplace pas : autre étiquette).
+     * Alerte sur la tablette (débranchée, silencieuse…), ou SOS resté sans réponse (urgence « sos », ou « SOS »
+     * devant le titre) : celle-ci passe par le canal SOS (alarme), en rouge, gardée jusqu'à ce que le proche la touche
+     * (autre étiquette : une alerte ordinaire qui suit ne la remplace pas), et ouvre l'app famille sur la fenêtre
+     * « Rappeler » (Tanguy, 20/11 : avant, on arrivait juste sur l'accueil).
      */
-    static void alerte(Context ctx, String titre, String texte, boolean sos) {
+    static void alerte(Context ctx, String titre, String texte, String urgence, String fid, String quand) {
         creerCanaux(ctx);
-        if (sos) {
+        if (estSos(urgence, null, titre)) {
             NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANAL_SOS)
                     .setSmallIcon(R.drawable.ic_notif)
                     .setContentTitle(titre == null || titre.isEmpty() ? "SOS" : titre)
@@ -291,19 +293,32 @@ final class Appels {
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setColor(0xFFDC2626)
                     .setAutoCancel(true)
-                    .setContentIntent(ouvrir(ctx, URL_APP + "?rappeler=1", 1));
+                    .setContentIntent(ouvrir(ctx, urlRappelSos(fid, quand), 1));
             ctx.getSystemService(NotificationManager.class).notify(TAG_SOS, ID_SOS, b.build());
             return;
         }
+        String url = URL_APP;
         Notification n = new NotificationCompat.Builder(ctx, CANAL_INFOS)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(titre == null || titre.isEmpty() ? "Papote" : titre)
                 .setContentText(texte == null ? "" : texte)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(texte == null ? "" : texte))
                 .setAutoCancel(true)
-                .setContentIntent(ouvrir(ctx, URL_APP, 0))
+                .setContentIntent(ouvrir(ctx, url, 0))
                 .build();
         ctx.getSystemService(NotificationManager.class).notify("alerte", ID_ALERTE, n);
+    }
+
+    /**
+     * Adresse de l'app famille pour rappeler après un SOS : /?famille=…&rappeler=1&sos=1&quand=… (même « rappeler »
+     * que l'appel manqué). fid et quand ne passent que bien formés ; l'heure de réception sinon.
+     */
+    static String urlRappelSos(String fid, String quand) {
+        Uri.Builder u = Uri.parse(URL_APP).buildUpon();
+        if (fid != null && fid.matches("[A-Za-z0-9_-]{1,64}")) u.appendQueryParameter("famille", fid);
+        u.appendQueryParameter("rappeler", "1").appendQueryParameter("sos", "1");
+        u.appendQueryParameter("quand", quand != null && quand.matches("\\d{1,15}") ? quand : String.valueOf(System.currentTimeMillis()));
+        return u.build().toString();
     }
 
     static Intent ecranAppel(Context ctx, String cid, String nom, String action) {
