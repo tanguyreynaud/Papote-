@@ -7601,13 +7601,20 @@ function suiteContact(fichier, nav) {
     ? `Puis choisissez Contacts. Disparu ? Menu ⋮ de Firefox, ${g('Téléchargements')}.`
     : `Glissez un doigt du haut de l'écran, touchez ${g(fichier)}, puis Contacts. Sinon : appli ${g(nav === 'Samsung Internet' ? 'Mes fichiers' : 'Fichiers')}, Téléchargements.`;
   titre.textContent = nav === 'Firefox' ? `Ensuite, touchez ${g('Ouvrir')} en bas de l'écran` : 'Ensuite, ouvrez vos notifications';
-  contactSuiteVue = { fid: session?.fid, tel: numeroTablette() };
+  contactSuiteVue = { fid: session?.fid, tel: numeroTablette(), le: Date.now() };
   hauteurDouce($('badges'), () => {
     el.replaceChildren(titre, document.createElement('br'), texte);
     el.hidden = false;
   });
   entrer(el);
 }
+// Revenu dans Papote après être passé par Contacts (ou Fichiers) : c'est fait, la carte laisse la place. Pas dans les
+// 3 premières secondes : la fenêtre de téléchargement du navigateur peut faire passer la page derrière un instant.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !contactSuiteVue || Date.now() - contactSuiteVue.le < 3000) return;
+  contactSuiteVue = null;
+  renderContact();
+});
 
 // Dès que la tablette a un numéro (carte SIM), la tuile Photos laisse la place à
 // « Appeler » (par téléphone, à gauche ; Photos reste dans la barre du bas) : six tuiles, jamais cinq.
@@ -7647,7 +7654,9 @@ function renderContact() {
   const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   const voir = !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
     && telPropre(session.member.telephone) && (lireContact()[session.fid] !== tel || suite));
-  if (!suite) $('contact-suite').hidden = true;
+  // La ligne s'efface avec sa carte (la place des cartes glisse depuis sa hauteur), jamais avant : les tuiles
+  // auraient sauté. Revenue pour un nouveau numéro, la carte repart sans elle.
+  if (voir && !suite) $('contact-suite').hidden = true;
   badgeDu('contact-encart', voir);
   if (!voir) return;
   const nom = session.family.name;
