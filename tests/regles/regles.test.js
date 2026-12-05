@@ -1138,6 +1138,10 @@ test('R7 : jeton privé seulement « push », dans sa propre famille, champs con
   const julie = proche('julie');
   await assertSucceeds(setDoc(doc(julie, `families/${FID}/members/julie/private/push`), { tokens: ['a'], majLe: serverTimestamp() }, { merge: true }));
   await assertSucceeds(setDoc(doc(julie, `families/${FID}/members/julie/private/push`), { natifs: ['n'], natifsV: 2, majLe: serverTimestamp() }, { merge: true }));
+  // App iPhone (05/12) : champ « ios », 5 jetons au plus.
+  await assertSucceeds(setDoc(doc(julie, `families/${FID}/members/julie/private/push`), { ios: ['i'], majLe: serverTimestamp() }, { merge: true }));
+  await assertFails(setDoc(doc(julie, `families/${FID}/members/julie/private/push`), { ios: Array.from({ length: 6 }, (_, i) => `i${i}`) }, { merge: true }));
+  await assertFails(setDoc(doc(julie, `families/${FID}/members/julie/private/push`), { ios: 'i' }, { merge: true }));
   await assertSucceeds(setDoc(doc(tablette('tab'), `families/${FID}/members/tab/private/push`), { tablette: ['t'], pingDemande: serverTimestamp() }, { merge: true }));
   await assertFails(setDoc(doc(julie, `families/${FID}/members/julie/private/nimporte`), { tokens: ['a'] }));
   // « Petits rappels » (20/11) : oui ou non, sur sa propre fiche seulement.

@@ -1,0 +1,90 @@
+// Appli iPhone Papote (dossier ios/ de main, 05/12) : la page tourne dans l'appli, qui pose window.PapoteiOS et
+// reçoit ses demandes par window.webkit.messageHandlers.papote. Ici, une fausse appli joue ce rôle. On vérifie :
+// pas de bouton Google (Google refuse les applis, Apple exigerait « Se connecter avec Apple »), pas d'encart
+// « Installer Papote », le jeton de l'appli rangé dans le champ « ios » (vraies règles Firestore), et
+// « Supprimer mon compte » (vraie fonction supprimerMonCompte : envois gardés, refus pour qui paie).
+
+const test = require('node:test');
+const assert = require('node:assert');
+const banc = require('../banc');
+const g = require('../gestes');
+
+banc.brancher();
+
+const JETON = 'fJetonIphone:APA91b' + 'I'.repeat(140);
+
+// La fausse appli : état de départ, puis réponse aux demandes de la page comme Notifications.swift.
+async function dansLAppli(t, { notifs = 'a-demander' } = {}) {
+  await t.context.addInitScript(({ jeton, notifs }) => {
+    window.__demandesAppli = [];
+    window.PapoteiOS = { jeton: notifs === 'autorisees' ? jeton : '', notifs, version: '1.0' };
+    Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
+    const repondre = (etat) => setTimeout(() => {
+      Object.assign(window.PapoteiOS, etat);
+      window.dispatchEvent(new CustomEvent('papote-ios', { detail: { ...window.PapoteiOS } }));
+    }, 50);
+    window.webkit = { messageHandlers: { papote: { postMessage: (m) => {
+      window.__demandesAppli.push(m.action);
+      if (m.action === 'notifications') { repondre({ notifs: 'autorisees' }); setTimeout(() => repondre({ jeton }), 300); }
+      if (m.action === 'pret') repondre({});
+    } } } };
+  }, { jeton: JETON, notifs });
+}
+
+const uidDe = async (fid, email) => (await g.liste(`families/${fid}/members`)).find((m) => m.email === email).id;
+
+test('Appli iPhone : ni Google ni « Installer Papote » ; notifications par l\'appli, jeton rangé dans « ios »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.ios@exemple.fr', prenom: 'Julie' });
+  const uid = await uidDe(fid, 'julie.ios@exemple.fr');
+
+  await dansLAppli(julie);
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  assert.ok(await julie.page.evaluate(() => window.__demandesAppli.includes('pret')), 'la page demande son état à l\'appli');
+  assert.strictEqual(await julie.page.locator('#btn-google').isVisible(), false);
+
+  // « Recevoir les appels » (ici : la page demande l'autorisation, l'appli répond oui puis donne son jeton).
+  await julie.page.evaluate(() => window.webkit.messageHandlers.papote.postMessage({ action: 'notifications' }));
+  await g.attendreBase(async () => {
+    const d = await banc.s.db.doc(`families/${fid}/members/${uid}/private/push`).get();
+    return d.exists && JSON.stringify(d.get('ios')) === JSON.stringify([JETON]);
+  }, 'jeton de l\'appli iPhone rangé dans « ios »');
+
+  // Écran de connexion dans l'appli : pas de bouton Google ni de « ou ».
+  const lea = await banc.telephone('Léa');
+  await dansLAppli(lea);
+  await g.ouvrir(lea);
+  await g.attendreVue(lea, 'view-login', 30_000);
+  assert.strictEqual(await lea.page.locator('#btn-google').isVisible(), false);
+  assert.strictEqual(await lea.page.locator('#view-login .or').first().isVisible(), false);
+  assert.strictEqual(await lea.page.locator('#login-install').isVisible(), false);
+});
+
+test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon compte effacé, envois gardés', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.supp@exemple.fr', prenom: 'Julie' });
+  const uid = await uidDe(fid, 'julie.supp@exemple.fr');
+  await banc.s.db.doc(`families/${fid}/posts/garde`).set({ type: 'text', text: 'Bisous', authorUid: uid, authorName: 'Julie', createdAt: new Date() });
+
+  // 1. Elle paie l'abonnement : rien n'est effacé, la page dit quoi faire.
+  await banc.s.db.doc(`families/${fid}`).set({ proprietaireEmail: 'julie.supp@exemple.fr', abonnement: { statut: 'actif' } }, { merge: true });
+  await g.ouvrirProfil(julie);
+  await julie.page.click('#btn-supprimer-compte');
+  await g.repondre(julie, 'Supprimer');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Résiliez-le d\'abord' }).waitFor({ timeout: 20_000 });
+  await g.repondre(julie, 'OK').catch(() => {});
+  assert.ok((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, 'fiche gardée');
+
+  // 2. Abonnement résilié : compte effacé, fiche partie, l'envoi reste dans l'album.
+  await banc.s.db.doc(`families/${fid}`).set({ abonnement: { statut: 'resilie' } }, { merge: true });
+  await g.attendreVue(julie, 'view-home', 30_000).catch(() => {});
+  await g.ouvrirProfil(julie);
+  await julie.page.click('#btn-supprimer-compte');
+  await g.repondre(julie, 'Supprimer');
+  await g.attendreVue(julie, 'view-login', 30_000);
+  await g.toast(julie, 'Votre compte est supprimé');
+  assert.strictEqual((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, false);
+  assert.ok((await banc.s.db.doc(`families/${fid}/posts/garde`).get()).exists, 'envoi gardé dans l\'album');
+  await assert.rejects(banc.admin.auth().getUser(uid), (e) => e.code === 'auth/user-not-found');
+});
