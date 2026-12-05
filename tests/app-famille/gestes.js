@@ -217,8 +217,10 @@ async function seConnecter(t, email, suite = '') {
     codes = await codesEmail(email);
     if (codes.length <= avant) await new Promise((r) => setTimeout(r, 100));
   }
-  // Le lien de l'e-mail ramène sur l'app avec le code de connexion.
-  await t.page.goto(adresseDuLienMail(codes[codes.length - 1]));
+  // Le lien de l'e-mail ramène sur l'app avec le code de connexion. Gardé (t.lienConnexion) : l'émulateur oublie un
+  // code dès qu'il a servi, un lien rouvert plus tard (lien-connexion) ne se relit donc plus dans codesEmail.
+  t.lienConnexion = adresseDuLienMail(codes[codes.length - 1]);
+  await t.page.goto(t.lienConnexion);
   t.email = email;
 }
 

@@ -112,8 +112,9 @@ test('famille installée, lien de connexion rouvert : on retrouve l\'accueil, sa
   const nina = await banc.telephone('Nina');
   await g.familleInstallee(nina, { email: 'nina@exemple.fr', prenom: 'Nina' });
   await g.attendreVue(nina, 'view-home');
-  const codes = await g.codesEmail('nina@exemple.fr');
-  await nina.page.goto(g.adresseDuLienMail(codes[codes.length - 1]));
+  // Le lien de l'e-mail qui l'a connectée (déjà servi : l'émulateur ne le liste plus), rouvert depuis Mail.
+  assert.ok(nina.lienConnexion, 'lien de connexion gardé');
+  await nina.page.goto(nina.lienConnexion);
   await g.attendreVue(nina, 'view-home');
   assert.ok(await nina.page.locator('#view-link-email').isHidden(), 'pas d\'écran « Confirmez votre adresse »');
   assert.strictEqual(new URL(nina.page.url()).search, '', 'le lien est retiré de l\'adresse');
