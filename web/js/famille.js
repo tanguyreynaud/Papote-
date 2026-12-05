@@ -1972,6 +1972,7 @@ function closeSheets() {
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
   preparationVideo(null);
+  $('form-post').classList.remove('video-attend');
   $('sheet-reminder').hidden = true;
   $('sheet-wifi').hidden = true;
   stopScan?.();
@@ -2274,15 +2275,21 @@ async function addVideoFile(file) {
   pendingVideo = null;
   oublierApercuVideo();
   syncAddSheet();
-  $('pickers').hidden = true;
-  $('video-hint').hidden = true;
   setStatus('');
-  preparationVideo(0);
+  // Jusqu'à la première image (moins d'une seconde), les deux choix s'effacent sur place : la feuille ne saute pas.
+  const feuille = $('form-post');
+  feuille.classList.add('video-attend');
+  const montrer = (image) => {
+    feuille.classList.remove('video-attend');
+    $('pickers').hidden = true;
+    $('video-hint').hidden = true;
+    preparationVideo(0, image);
+  };
   try {
     // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
     // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
     const result = await prepareVideo(file, (done, total) => preparationVideo(total > 0 ? done / total : 0),
-      MAX_VIDEO_SECONDS, demanderToucherVideo, (image) => preparationVideo(0, image));
+      MAX_VIDEO_SECONDS, demanderToucherVideo, montrer);
     pendingVideo = { blob: result.blob, mime: result.mime, thumb: result.thumb, duration: result.duration };
     oublierApercuVideo();
     $('video-preview').src = URL.createObjectURL(result.blob);
@@ -2291,6 +2298,7 @@ async function addVideoFile(file) {
     console.error(err);
     setStatus("Cette vidéo n'a pas pu être préparée.");
   }
+  feuille.classList.remove('video-attend');
   preparationVideo(null);
   syncAddSheet();
 }
