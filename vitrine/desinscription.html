@@ -40,8 +40,12 @@ p b { color: var(--text); }
 [hidden] { display: none !important; }
 .btn { justify-self: start; font: inherit; font-weight: 700; min-height: 3.25rem; padding: .7rem 1.5rem; border-radius: 999px; border: 2px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer; }
 .btn:disabled { opacity: .6; cursor: progress; }
-.erreur { color: var(--text); }
-.erreur strong { display: block; color: var(--erreur); } /* une ligne en gras, puis le texte en noir (5/12) */
+/* Messages du site (Tanguy, 5/12) : UN seul style, le même sur chaque page. Encadré arrondi, première ligne en gras,
+   puis le texte en noir. Erreur : rouge pâle, ligne rouge ; message rassurant (.calme) : même encadré, couleur calme. */
+.alerte { margin: 0; padding: .8rem 1rem; border-radius: 14px; background: #fdecec; color: #b91c1c; font-size: 1.05rem; line-height: 1.5; font-weight: 700; }
+.alerte p, .alerte b { margin: 0; color: inherit; }
+.alerte small, .alerte p + p { display: block; margin-top: .2rem; font-size: 1rem; font-weight: 400; color: var(--text); }
+.alerte.calme { background: #e8e6fd; color: #3730a3; }
 .carte { display: grid; gap: .6rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 .carte ul { margin: 0; padding-left: 1.25rem; color: var(--muted); }
 a { color: var(--accent); text-decoration: none; }
@@ -52,7 +56,7 @@ main a:not([class]) { font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .btn, [role="button"]):not(:disabled):active { scale: .97; }
   :is(summary, .point, .opt, .option):active { scale: .985; }
-  #fait, #inconnu, .erreur { animation: apparait .25s ease-out; }
+  #fait, #inconnu, .alerte { animation: apparait .25s ease-out; }
 }
 </style>
 </head>
@@ -68,21 +72,22 @@ main a:not([class]) { font-weight: 700; }
       <p>Ce bouton vous retire des <b>e&#8209;mails d'information de Papote</b> : rappels de commande, ouverture des commandes, nouvelles.</p>
     </div>
     <p>Les <b>e&#8209;mails de service</b> continuent d'arriver : livraison, factures, paiements, SOS.</p>
-    <p class="erreur" id="erreur" role="alert" hidden></p>
+    <p class="alerte" id="erreur" role="alert" hidden></p>
     <button class="btn" type="button" id="valider">Me désinscrire</button>
   </section>
 
   <section class="etape" id="fait" hidden>
-    <div class="carte" role="status">
-      <p id="fait-titre"><strong>C'est fait.</strong> Vous ne recevrez plus les e&#8209;mails d'information de Papote.</p>
-      <p id="fait-texte">Les e&#8209;mails de service (livraison, factures, paiements, SOS) continuent d'arriver.</p>
+    <div class="alerte calme" role="status">
+      <p id="fait-titre">C'est fait.</p>
+      <p id="fait-texte">Vous ne recevrez plus les e&#8209;mails d'information de Papote.</p>
     </div>
+    <p>Les <b>e&#8209;mails de service</b> continuent d'arriver : livraison, factures, paiements, SOS.</p>
     <p>Vous changez d'avis ? <button type="button" class="ps-lien" data-ouvrir-chat>Écrivez-nous dans le chat</button>.</p>
   </section>
 
   <section class="etape" id="inconnu" hidden>
-    <div class="carte">
-      <p><b>Ce lien de désinscription n'est pas valable.</b></p>
+    <div class="alerte">
+      <p>Ce lien de désinscription n'est pas valable.</p>
       <p>Répondez simplement à notre e-mail, ou <button type="button" class="ps-lien" data-ouvrir-chat>écrivez-nous dans le chat</button> : nous vous retirons de la liste.</p>
     </div>
   </section>
@@ -101,7 +106,7 @@ main a:not([class]) { font-weight: 700; }
     var valide = /^[0-9a-f]{32}$/.test(c) && /^[0-9a-f]{32}$/.test(j);
     function montrer(id) { ['demander', 'fait', 'inconnu'].forEach(function (x) { $(x).hidden = x !== id; }); }
     // Le fait en gras, la suite en écriture normale (revue mesurée du 24/11) : plus de pavé tout en gras.
-    function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte); el.textContent = ''; if (!texte) return; var s = document.createElement('strong'); s.textContent = m ? m[1] : texte; el.appendChild(s); if (m) el.appendChild(document.createTextNode(' ' + m[2])); }
+    function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte || ''); el.textContent = m ? m[1] : (texte || ''); if (m) { var s = document.createElement('small'); s.textContent = m[2]; el.appendChild(s); } } // 1re ligne en gras, la suite en <small> (style .alerte, 5/12)
     function erreur(texte) { faitEnGras($('erreur'), texte); $('erreur').hidden = !texte; }
     if (!valide && !test) { montrer('inconnu'); return; }
 
@@ -120,7 +125,7 @@ main a:not([class]) { font-weight: 700; }
         .then(function (d) {
           if (d.ok) {
             if (d.test) {
-              faitEnGras($('fait-titre'), 'Lien de test : rien n\'a changé.');
+              $('fait-titre').textContent = 'Lien de test : rien n\'a changé.';
               $('fait-texte').textContent = 'C\'est ici que les destinataires se désinscrivent des e-mails d\'information.';
             }
             montrer('fait');

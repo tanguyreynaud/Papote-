@@ -48,8 +48,12 @@ input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-colo
 .boutons { display: flex; flex-wrap: wrap; gap: .75rem; }
 /* Les deux choix ont la même taille (règle du site) : côte à côte sur ordinateur, l'un sous l'autre sur téléphone. */
 .boutons .btn { flex: 1 1 14rem; padding-inline: .8rem; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
-.erreur { color: var(--text); }
-.erreur strong { display: block; color: var(--erreur); } /* une ligne en gras, puis le texte en noir (5/12) */
+/* Messages du site (Tanguy, 5/12) : UN seul style, le même sur chaque page. Encadré arrondi, première ligne en gras,
+   puis le texte en noir. Erreur : rouge pâle, ligne rouge ; message rassurant (.calme) : même encadré, couleur calme. */
+.alerte { margin: 0; padding: .8rem 1rem; border-radius: 14px; background: #fdecec; color: #b91c1c; font-size: 1.05rem; line-height: 1.5; font-weight: 700; }
+.alerte p, .alerte b { margin: 0; color: inherit; }
+.alerte small, .alerte p + p { display: block; margin-top: .2rem; font-size: 1rem; font-weight: 400; color: var(--text); }
+.alerte.calme { background: #e8e6fd; color: #3730a3; }
 .carte { display: grid; gap: .6rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 a { color: var(--accent); text-decoration: none; }
 main a:not([class]) { font-weight: 700; }
@@ -59,7 +63,7 @@ main a:not([class]) { font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .btn, [role="button"]):not(:disabled):active { scale: .97; }
   :is(summary, .point, .opt, .option):active { scale: .985; }
-  #confirmer, #fait, .erreur { animation: apparait .25s ease-out; }
+  #confirmer, #fait, .alerte { animation: apparait .25s ease-out; }
 }
 </style>
 </head>
@@ -79,7 +83,7 @@ main a:not([class]) { font-weight: 700; }
     <label>Numéro de commande <span>8 lettres et chiffres, par exemple ABCD-EFGH</span>
       <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
     </label>
-    <p class="erreur" id="erreur" role="alert" hidden></p>
+    <p class="alerte" id="erreur" role="alert" hidden></p>
     <button class="btn" type="submit" id="verifier">Continuer</button>
   </form>
 
@@ -89,7 +93,7 @@ main a:not([class]) { font-weight: 700; }
       <p>Il s'arrêtera le <b id="date"></b>. Jusque-là, tout continue de marcher, et aucun mois n'est prélevé après cette date.</p>
       <p>Le retour de la tablette prêtée est offert : la marche à suivre arrive par e-mail.</p>
     </div>
-    <p class="erreur" id="erreur2" role="alert" hidden></p>
+    <p class="alerte" id="erreur2" role="alert" hidden></p>
     <div class="boutons">
       <button class="btn" type="button" id="valider">Confirmer la résiliation</button>
       <a class="btn second" href="/">Garder mon abonnement</a>
@@ -97,8 +101,8 @@ main a:not([class]) { font-weight: 700; }
   </section>
 
   <section class="etape" id="fait" hidden>
-    <div class="carte">
-      <p><b id="fait-titre">Votre résiliation est enregistrée.</b></p>
+    <div class="alerte calme" role="status">
+      <p id="fait-titre">Votre résiliation est enregistrée.</p>
       <p id="fait-texte"></p>
     </div>
     <p>Vous changez d'avis ? Dans l'appli : Réglages, « Mon profil », « Garder mon abonnement », ou <button type="button" class="ps-lien" data-ouvrir-chat>écrivez-nous</button>.</p>
@@ -131,7 +135,7 @@ main a:not([class]) { font-weight: 700; }
 
     function dateFr(ms) { return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
     // Le fait en gras, la suite en écriture normale (revue mesurée du 24/11) : plus de pavé tout en gras.
-    function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte); el.textContent = ''; if (!texte) return; var s = document.createElement('strong'); s.textContent = m ? m[1] : texte; el.appendChild(s); if (m) el.appendChild(document.createTextNode(' ' + m[2])); }
+    function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte || ''); el.textContent = m ? m[1] : (texte || ''); if (m) { var s = document.createElement('small'); s.textContent = m[2]; el.appendChild(s); } } // 1re ligne en gras, la suite en <small> (style .alerte, 5/12)
     function erreur(id, texte) { faitEnGras($(id), texte); $(id).hidden = !texte; }
     function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     function demander(corps) {

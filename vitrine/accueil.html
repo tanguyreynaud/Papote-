@@ -257,10 +257,13 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .attente .attente-accord { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; color: var(--muted); cursor: pointer; }
 /* Case en face de la première ligne de sa phrase, à toutes les tailles de texte (5/12) : 1lh = une ligne de l'étiquette. */
 .attente-accord input { width: 1.5rem; height: 1.5rem; margin-top: .2rem; margin-top: calc((1lh - 1.5rem) / 2); flex: none; font: inherit; accent-color: var(--accent); }
-.attente-msg { margin: 0; }
-/* Règle des messages (Tanguy, 5/12) : une ligne en gras, puis le texte en noir. */
-.attente-msg strong { display: block; }
-.attente-msg.sous-champ { margin-top: -.5rem; font-size: 1rem; color: var(--erreur, #b91c1c); }
+/* Messages du site (Tanguy, 5/12) : UN seul style, le même sur chaque page. Encadré arrondi, première ligne en gras,
+   puis le texte en noir (<small>). Erreur : rouge pâle, ligne rouge ; message rassurant (.calme) : même encadré, couleur
+   calme du site. Une erreur sous son champ reste une ligne rouge en gras (.erreur-champ). */
+.alerte { margin: 0; padding: .8rem 1rem; border-radius: 14px; background: #fdecec; color: #b91c1c; font-size: 1.05rem; line-height: 1.5; font-weight: 700; }
+.alerte small { display: block; margin-top: .2rem; font-size: 1rem; font-weight: 400; color: var(--text); }
+.alerte.calme { background: var(--accent-soft); color: var(--accent-strong); }
+.erreur-champ { margin: -.5rem 0 0; color: #b91c1c; font-size: 1rem; line-height: 1.5; font-weight: 700; }
 .attente [hidden] { display: none; }
 /* Champ piège anti-robot (audit sécurité 11/11, L1) : hors de l'écran, jamais vu ni atteint au clavier par une personne. */
 .attente-piege { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
@@ -722,14 +725,16 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 
     var form = document.getElementById('attente');
     var msg = document.getElementById('attente-msg');
-    // Le fait en gras, la suite en écriture normale (revue mesurée du 24/11) : plus de pavé tout en gras.
-    function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte); el.textContent = ''; if (!texte) return; var s = document.createElement('strong'); s.textContent = m ? m[1] : texte; el.appendChild(s); if (m) el.appendChild(document.createTextNode(' ' + m[2])); }
-    // Une erreur s'affiche sous le champ qu'elle concerne (épuration du 24/11) ; le résultat de l'envoi, sous le bouton.
-    function dire(texte, champ) {
+    // Le fait sur la première ligne en gras, la suite en dessous en écriture normale (<small>, style commun .alerte, 5/12).
+    function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte); el.textContent = m ? m[1] : texte; if (m) { var s = document.createElement('small'); s.textContent = m[2]; el.appendChild(s); } }
+    // Une erreur s'affiche sous le champ qu'elle concerne (épuration du 24/11), en ligne rouge ; le résultat de l'envoi,
+    // sous le bouton, dans l'encadré commun (calme : c'est noté ; rouge : pas abouti).
+    function dire(texte, champ, calme) {
       var ou = champ ? champ.closest('label') : form.querySelector('button[type="submit"]');
       ou.after(msg);
-      msg.classList.toggle('sous-champ', !!champ);
-      faitEnGras(msg, texte); msg.hidden = false;
+      msg.className = 'attente-msg ' + (champ ? 'erreur-champ' : calme ? 'alerte calme' : 'alerte');
+      if (champ) msg.textContent = texte; else faitEnGras(msg, texte);
+      msg.hidden = false;
     }
     function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     form.addEventListener('submit', function (e) {
@@ -750,7 +755,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         if (!r.ok) throw new Error(r.status);
         form.querySelectorAll('label, .mel-suggestion').forEach(function (l) { l.hidden = true; });
         bouton.hidden = true;
-        dire('C\u2019est noté, merci ! Vous serez prévenu dès qu\u2019une tablette est prête.');
+        dire('C\u2019est noté, merci ! Vous serez prévenu dès qu\u2019une tablette est prête.', null, true);
         section.scrollIntoView({ block: 'start' });
       }).catch(function () {
         bouton.disabled = false;

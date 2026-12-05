@@ -153,7 +153,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
   .vers-paiement-points i { animation: point-calme 1.2s ease-in-out infinite; }
   .vers-paiement-points i:nth-child(2) { animation-delay: .15s; }
   .vers-paiement-points i:nth-child(3) { animation-delay: .3s; }
-  .verdict, .erreur, .choisi, .reprise, .etape .ok, .mel-suggestion, .barre .manque, .point:not(.fantome), .pays-ville { animation: apparait .25s ease-out; }
+  .verdict, .alerte, .choisi, .etape .ok, .mel-suggestion, .barre .manque, .point:not(.fantome), .pays-ville { animation: apparait .25s ease-out; }
   /* « Payer » passe du gris au bleu en douceur quand tout est rempli. */
   .btn { transition: background-color .2s, scale .1s; }
   .point, .opt { transition: border-color .15s, background-color .15s, scale .1s; }
@@ -179,19 +179,17 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .resume p { display: flex; justify-content: space-between; gap: 1rem; }
 .resume p b { white-space: nowrap; }
 .resume .total { border-top: 2px solid var(--line); padding-top: .5rem; font-size: 1.15rem; }
-.resume .petit, .resume .reprise { display: block; }
-.reprise[hidden], .erreur[hidden], #recherche[hidden] { display: none; }
-.reprise { padding: .6rem .9rem; border-radius: 12px; background: var(--accent-soft); color: var(--text); }
-/* Règle des messages (Tanguy, 5/12) : une ligne en gras, puis le texte en noir. */
-.reprise strong { display: block; color: var(--accent-strong); }
-.erreur { color: var(--text); }
-.erreur strong { display: block; color: #b91c1c; }
-.verdict { margin: 0; padding: .8rem 1rem; border-radius: 14px; font-weight: 700; }
+.resume .petit { display: block; }
+#recherche[hidden] { display: none; }
+/* Messages du site (Tanguy, 5/12) : UN seul style, le même sur chaque page. Encadré arrondi, première ligne en gras,
+   puis le texte en noir (<small>). Erreur : rouge pâle, ligne rouge ; message rassurant (.calme, verdict .oui) : même
+   encadré, couleur calme du site. Une erreur sous son champ reste une ligne rouge en gras (.erreur-champ). */
+.alerte, .verdict { margin: 0; padding: .8rem 1rem; border-radius: 14px; background: #fdecec; color: #b91c1c; font-size: 1.05rem; line-height: 1.5; font-weight: 700; }
+.alerte small, .verdict small { display: block; margin-top: .2rem; font-size: 1rem; font-weight: 400; color: var(--text); }
+.alerte.calme, .verdict.oui { background: var(--accent-soft); color: var(--accent-strong); }
+.alerte[hidden] { display: none; }
 /* Le verdict de la 4G est affiché : la phrase « Nous vérifions… » ne le répète plus (épuration du 24/11). */
 #etape-proche:has(#verdict:not([hidden])) #adresse-aide { display: none; }
-.verdict small { display: block; font-weight: 400; margin-top: .2rem; color: var(--text); }
-.verdict.oui { background: var(--accent-soft); color: var(--accent-strong); }
-.verdict.non { background: #fdecec; color: #b91c1c; }
 .verdict[hidden], #suggestions[hidden] { display: none; }
 /* Arrivée par « Vérifiez la 4G avant de payer » (30/11) : les visiteurs croyaient s'être trompés de page (titre
    « Votre commande », « Payer 60 € » en bas). La page ne montre que la vérification ; « Commander la tablette »
@@ -213,7 +211,8 @@ body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
 .barre-in small { color: var(--muted); }
 .barre .manque { margin: .4rem auto 0; max-width: 40rem; font-size: .9rem; color: var(--accent-strong); font-weight: 700; }
 .barre .manque[hidden] { display: none; }
-.barre .manque span { display: block; font-weight: 400; color: var(--text); }
+/* « Pas de connexion internet » : une erreur, dans l'encadré commun (le reste du temps, « Il reste à… » est un rappel). */
+.barre .manque.alerte { font-size: 1.05rem; color: #b91c1c; }
 /* Petit téléphone (moins de 360 px) : le prix sur toute la largeur, la bulle du chat et « Payer » dessous. À côté
    du bouton, il ne restait que 84 px au prix : « aujourd'h / ui » (audit du 11/11). */
 @media (max-width: 359px) {
@@ -257,8 +256,8 @@ body .ps-bouton { bottom: 6.5rem; }
     <h1 id="titre-page">Votre commande</h1>
     <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
   </div>
-  <p class="reprise" id="reprise" hidden><strong>Votre commande vous attend.</strong> Tout est déjà rempli, il ne reste que le paiement.</p>
-  <p class="verdict non" id="avis" role="alert" hidden></p>
+  <p class="alerte calme" id="reprise" hidden>Votre commande vous attend.<small>Tout est déjà rempli, il ne reste que le paiement.</small></p>
+  <p class="alerte" id="avis" role="alert" hidden></p>
 
   <section class="etape" id="etape-proche">
     <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
@@ -285,7 +284,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <label id="ville-libre" hidden>Ville<input id="ville-texte" autocomplete="address-level2" maxlength="60"></label>
     </div>
     <p class="petit">Points relais Mondial Relay près de chez votre proche, ou tapez un autre code postal.</p>
-    <p class="erreur" id="erreur-position" hidden><strong>Votre position n'a pas été trouvée.</strong> Tapez votre code postal.</p>
+    <p class="alerte" id="erreur-position" hidden>Votre position n'a pas été trouvée.<small>Tapez votre code postal.</small></p>
     <p class="muted" id="recherche" hidden>Recherche des points relais…</p>
     <div class="points" id="points" hidden></div>
     <div class="choisi" id="choisi" hidden>
@@ -294,7 +293,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <span id="choisi-adresse"></span>
     </div>
     <button class="lien" type="button" id="voir-carte" hidden>Voir plus de points relais, ou sur une carte</button>
-    <p class="erreur" id="erreur-carte" hidden><strong>Les points relais ne s'affichent pas pour l'instant.</strong></p>
+    <p class="alerte" id="erreur-carte" hidden>Les points relais ne s'affichent pas pour l'instant.</p>
     <button class="reessayer" type="button" id="reessayer-relais" hidden>Réessayer</button>
   </section>
 
@@ -567,6 +566,7 @@ body .ps-bouton { bottom: 6.5rem; }
   // La barre reste visible : quand il manque quelque chose, elle le dit, et le bouton y mène.
   var cible = null;
   function lienPaiement() {
+    manque.className = 'manque';
     var nom = destinataire.value.trim().replace(/\s+/g, ' ');
     var mel = champEmail.value.trim();
     var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel);
@@ -617,8 +617,9 @@ body .ps-bouton { bottom: 6.5rem; }
       // Sans réseau, le lien mènerait à la page d'erreur du navigateur : on le dit ici, la commande reste remplie.
       if (navigator.onLine === false) {
         e.preventDefault();
+        manque.className = 'manque alerte';
         manque.textContent = 'Pas de connexion internet.';
-        var suite = document.createElement('span');
+        var suite = document.createElement('small');
         suite.textContent = 'Réessayez dès que le réseau revient.';
         manque.append(suite);
         manque.hidden = false;
@@ -897,7 +898,7 @@ body .ps-bouton { bottom: 6.5rem; }
     var erreur = document.getElementById('erreur-position');
     erreur.hidden = true;
     // Une ligne en gras (ce qui s'est passé), puis quoi faire en texte noir (5/12).
-    function direPosition(fait) { erreur.textContent = ''; var b = document.createElement('strong'); b.textContent = fait; erreur.append(b, ' Tapez votre code postal.'); erreur.hidden = false; }
+    function direPosition(fait) { erreur.textContent = fait; var sm = document.createElement('small'); sm.textContent = 'Tapez votre code postal.'; erreur.append(sm); erreur.hidden = false; }
     if (!navigator.geolocation) { direPosition('Votre position n\'a pas été trouvée.'); return; }
     var texte = autour.textContent;
     autour.textContent = 'Recherche…';
