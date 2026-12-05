@@ -303,8 +303,13 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
   await g.doubleAppui(julie, '#contact-oui');
   assert.strictEqual(await julie.page.locator('#contact-oui').innerText(), 'Un instant…', 'réaction visible tout de suite');
   if (!banc.WEBKIT) {
-    await g.texteFenetre(julie).then((txt) => assert.match(txt, /Ouvrez vos notifications/));
-    await g.repondre(julie, 'Compris');
+    // Android : pas de fenêtre en plus du téléchargement, la marche à suivre est sous les boutons (05/12) ; la carte
+    // reste le temps de la lire, « C'est déjà fait » la range.
+    await julie.page.locator('#contact-suite').waitFor({ state: 'visible' });
+    assert.strictEqual(await julie.page.locator('.dialog-back .dialog').count(), 0, 'aucune fenêtre Papote');
+    await julie.page.waitForTimeout(1600);
+    await surveiller(julie);
+    await julie.page.click('#contact-fait');
   }
   await remplacee(julie, 'sepa-encart', null, 'numéro → prélèvement');
   assert.strictEqual(fiches, 1, 'une seule fiche contact');

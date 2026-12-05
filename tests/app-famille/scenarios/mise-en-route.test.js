@@ -108,14 +108,25 @@ test('M8 : « Enregistrez le numéro de Mamie Emma » sur l\'accueil dès que la
     // iPhone : la fiche Apple s'ouvre, aucune fenêtre de l'app.
     assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'aucune fenêtre à fermer');
   } else {
-    // Android (Tanguy, 27/11) : 3 étapes qui passent par la notification ou l'app Fichiers, plus de « Ouvrir en bas ».
-    const txt = await g.texteFenetre(julie);
-    assert.match(txt, /Enregistrer Mamie Emma/);
-    assert.match(txt, /Ouvrez vos notifications/);
-    assert.match(txt, /Touchez «\s?Mamie Emma\.vcf\s?»/);
-    assert.match(txt, /Choisissez Contacts/);
-    assert.doesNotMatch(txt, /en bas de l'écran/);
-    await g.repondre(julie, 'Compris');
+    // Android (Tanguy, 05/12) : le navigateur montre déjà sa fenêtre de téléchargement ; Papote n'en ouvre pas une
+    // 2e. Une ligne sous les boutons dit quoi toucher ensuite (notification ou appli Fichiers, puis Contacts).
+    const suite = julie.page.locator('#contact-suite');
+    await suite.waitFor({ state: 'visible' });
+    await julie.page.waitForTimeout(1500);
+    assert.strictEqual(await julie.page.locator('.dialog-back .dialog').count(), 0, 'aucune fenêtre Papote en plus du téléchargement');
+    const txt = (await suite.innerText()).replace(/\s+/g, ' ');
+    assert.match(txt, /^Ensuite, ouvrez vos notifications/);
+    assert.match(txt, /touchez «\s?Mamie Emma\.vcf\s?», puis Contacts/);
+    assert.match(txt, /appli «\s?Fichiers\s?»/);
+    assert.ok(await julie.page.locator('#contact-encart').isVisible(), 'la carte reste, le temps de lire la ligne');
+    // Retour dans Papote après Contacts : la carte s'en va.
+    await julie.page.waitForTimeout(2000);
+    await julie.page.evaluate(() => {
+      for (const etat of ['hidden', 'visible']) {
+        Object.defineProperty(document, 'visibilityState', { value: etat, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+    });
   }
   await julie.page.locator('#contact-encart').waitFor({ state: 'hidden' });
   await julie.page.reload();
