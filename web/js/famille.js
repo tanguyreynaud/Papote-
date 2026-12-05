@@ -18,7 +18,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesFicheContact, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 habillerLesListes();
@@ -7556,9 +7556,9 @@ function enregistrerContact(nom, tel, bouton) {
       document.body.append(a);
       a.click();
       a.remove();
-      // Un instant après l'appui (le bouton dit « Un instant… ») : le 2e appui d'un double appui tombe sur le bouton
-      // désactivé, pas sur la fenêtre, qu'il refermait avant qu'on ait pu la lire.
-      if (isAndroid()) setTimeout(() => etapesFicheContact(nom, fichier, navigateurAndroid()), 450);
+      // Android : le navigateur montre déjà sa propre fenêtre de téléchargement. Plus de fenêtre Papote en plus (deux
+      // fenêtres pour un seul toucher, Tanguy le 05/12) : une ligne calme sous le bouton dit quoi toucher ensuite.
+      if (isAndroid()) suiteContact(fichier, navigateurAndroid());
     }
   } catch (e) {
     console.error(e);
@@ -7590,6 +7590,25 @@ $('tile-phone').addEventListener('click', (e) => {
   ouvrirReglages('profil');
   setTimeout(() => { const carte = $('my-tel-card'); if (carte && !carte.classList.contains('editing')) openSetting(carte); }, 300);
 });
+// Ce qu'il reste à faire sur Android, sous les boutons de la carte (mêmes mots que etapesFicheContact, en court) :
+// où trouver le fichier dépend du navigateur.
+let contactSuiteVue = null; // { fid, tel } : la carte reste à l'écran avec sa ligne, le temps de la lire
+function suiteContact(fichier, nav) {
+  const el = $('contact-suite');
+  const titre = document.createElement('strong');
+  const g = (mot) => `«\u00a0${mot}\u00a0»`; // guillemets qui tiennent à leur mot
+  const texte = nav === 'Firefox'
+    ? `Puis choisissez Contacts. Disparu ? Menu ⋮ de Firefox, ${g('Téléchargements')}.`
+    : `Glissez un doigt du haut de l'écran, touchez ${g(fichier)}, puis Contacts. Sinon : appli ${g(nav === 'Samsung Internet' ? 'Mes fichiers' : 'Fichiers')}, Téléchargements.`;
+  titre.textContent = nav === 'Firefox' ? `Ensuite, touchez ${g('Ouvrir')} en bas de l'écran` : 'Ensuite, ouvrez vos notifications';
+  contactSuiteVue = { fid: session?.fid, tel: numeroTablette() };
+  hauteurDouce($('badges'), () => {
+    el.replaceChildren(titre, document.createElement('br'), texte);
+    el.hidden = false;
+  });
+  entrer(el);
+}
+
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.
@@ -7604,7 +7623,8 @@ function renderContact() {
   const tel = numeroTablette();
   // Proche sans numéro : la tablette ne l'appellera jamais, la carte n'a pas de sens pour lui.
   const voir = !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
-    && telPropre(session.member.telephone) && lireContact()[session.fid] !== tel);
+    && telPropre(session.member.telephone) && (lireContact()[session.fid] !== tel || suite));
+  if (!suite) $('contact-suite').hidden = true;
   badgeDu('contact-encart', voir);
   if (!voir) return;
   const nom = session.family.name;
@@ -7625,6 +7645,7 @@ $('contact-oui').addEventListener('click', () => {
 $('contact-fait').addEventListener('click', () => {
   noterContact(session.fid, numeroTablette());
   renderContact();
+  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   toast('C\'est noté.');
 });
 
@@ -7645,6 +7666,7 @@ function renderActivity() {
   const latest = (field) => Math.max(0, ...tabletMembers.map((m) => (m[field] ? toDate(m[field]).getTime() : 0)));
   const online = latest('lastOnline');
   // Dernier signe de vie : toucher ou visage vu (Tanguy, 21/11 : ne pas toucher n'est pas grave si rien n'a été reçu).
+  contactSuiteVue = null;
   const active = Math.max(latest('lastActive'), latest('lastSeen'));
   // Ni l'Aide ni Notifications ne répètent l'état de la tablette (Tanguy, 24/11) : il est sur l'accueil.
   const copies = [];
