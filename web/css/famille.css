@@ -2754,3 +2754,34 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .code-saisie::placeholder { font-weight: 400; opacity: .45; }
 /* Écran d'appel : « Vidéo » et « Raccrocher » gardent leur dessin d'avant (Tanguy, 03/12 au soir : la même largeur
    forcée allait trop loin pour Raccrocher). Les autres boutons côte à côte restent de même largeur. */
+
+/* ---------- La vidéo se prépare (05/12) : aucun chiffre, l'image de la vidéo et un anneau bleu qui se remplit ---------- */
+.video-prep { margin: 2px 0 6px; text-align: center; animation: fade-in .35s ease-out; }
+.video-prep[hidden] { display: none; }
+.prep-cadre { position: relative; display: flex; justify-content: center; align-items: center; min-height: 120px; }
+.prep-cadre img { display: block; max-width: 100%; max-height: 46vh; width: auto; height: auto; opacity: .55; animation: fade-in .4s ease-out; }
+.prep-cadre img[hidden] { display: none; }
+.prep-rond {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 72px; height: 72px; border-radius: 50%;
+  background: var(--surface); box-shadow: 0 4px 16px rgba(36, 33, 47, .18); display: grid; place-items: center;
+}
+.prep-anneau { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; }
+.prep-fond { stroke: var(--line); }
+.prep-part { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--part, 0)); transition: stroke-dashoffset .35s linear; }
+.prep-icone { width: 28px; height: 28px; color: var(--accent); animation: vide-respire 1.6s ease-in-out infinite; }
+.prep-barre { display: none; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 14px 0 0; }
+.prep-barre span { display: block; height: 100%; width: calc(var(--part, 0) * 1%); background: var(--accent); border-radius: 3px; transition: width .35s linear; }
+.prep-titre { margin: 14px 0 2px; font-weight: 700; font-size: 17px; color: var(--text); }
+.prep-detail { margin: 0 0 8px; font-size: 15px; color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .video-prep, .prep-cadre img, .prep-icone { animation: none; } }
+/* Variantes des propositions (retirées après le choix de Tanguy). */
+[data-prep="barre"] .prep-cadre { display: none; }
+[data-prep="barre"] .prep-barre { display: block; margin-top: 4px; }
+[data-prep="barre"] .video-prep { text-align: left; display: flex; flex-direction: column; }
+[data-prep="barre"] .prep-titre { order: -2; margin-top: 4px; } [data-prep="barre"] .prep-barre { order: -1; margin: 10px 0 12px; }
+[data-prep="anneau"] .prep-cadre img { display: none; }
+[data-prep="anneau"] .prep-rond { box-shadow: none; }
+/* Les champs « fichier » invisibles de la feuille d'envoi restent en haut de la feuille : posés à la fin, ils
+   dépassaient de quelques pixels et faisaient apparaître la barre de défilement pour rien. */
+#form-post { position: relative; }
+#form-post > input.sr-only { top: 0; left: 0; }

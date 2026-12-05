@@ -1971,6 +1971,7 @@ function closeSheets() {
   }
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
+  preparationVideo(null);
   $('sheet-reminder').hidden = true;
   $('sheet-wifi').hidden = true;
   stopScan?.();
@@ -2154,13 +2155,32 @@ function demanderToucherVideo(lancer) {
   return new Promise((resolve, reject) => {
     const btn = $('video-go');
     setStatus('');
+    $('video-prep').hidden = true;
     btn.hidden = false;
     btn.onclick = () => {
       btn.hidden = true;
       btn.onclick = null;
+      $('video-prep').hidden = false;
       lancer().then(resolve, reject);
     };
   });
+}
+
+// La vidéo choisie se prépare (elle est relue en entier : 20 s de vidéo = 20 s d'attente). Aucun chiffre (Tanguy,
+// 05/12 : « 10 s sur 20 » n'était pas beau) : l'image de la vidéo vient déjà à la place de l'aperçu, et un anneau
+// bleu se remplit là où sera le bouton de lecture. part : 0..1, null pour fermer.
+function preparationVideo(part, image) {
+  const bloc = $('video-prep');
+  if (part === null) {
+    bloc.hidden = true;
+    bloc.style.removeProperty('--part');
+    $('prep-image').hidden = true;
+    $('prep-image').removeAttribute('src');
+    return;
+  }
+  if (image) { $('prep-image').src = image; $('prep-image').hidden = false; }
+  bloc.style.setProperty('--part', String(Math.round(Math.min(1, Math.max(0, part)) * 1000) / 10));
+  if ($('video-go').hidden) bloc.hidden = false;
 }
 
 function renderPreviews() {
@@ -2255,13 +2275,14 @@ async function addVideoFile(file) {
   oublierApercuVideo();
   syncAddSheet();
   $('pickers').hidden = true;
-  $('video-hint').hidden = false;
+  $('video-hint').hidden = true;
+  setStatus('');
+  preparationVideo(0);
   try {
-    const result = await prepareVideo(file, (done, total) => {
-      // « 1 / 3 s » ne parlait pas (banc du 19/11) : on dit ce qui se passe et que rien n'est encore parti.
-      // « Restez sur cet écran » sonnait comme un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
-      setStatus(`On prépare votre vidéo (${Math.round(done)} s sur ${Math.round(total)}). Rien n'est encore envoyé.`);
-    }, MAX_VIDEO_SECONDS, demanderToucherVideo);
+    // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
+    // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
+    const result = await prepareVideo(file, (done, total) => preparationVideo(total > 0 ? done / total : 0),
+      MAX_VIDEO_SECONDS, demanderToucherVideo, (image) => preparationVideo(0, image));
     pendingVideo = { blob: result.blob, mime: result.mime, thumb: result.thumb, duration: result.duration };
     oublierApercuVideo();
     $('video-preview').src = URL.createObjectURL(result.blob);
@@ -2270,6 +2291,7 @@ async function addVideoFile(file) {
     console.error(err);
     setStatus("Cette vidéo n'a pas pu être préparée.");
   }
+  preparationVideo(null);
   syncAddSheet();
 }
 
