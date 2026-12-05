@@ -157,6 +157,20 @@ test('« aucun » achat gardé et aucune tablette : tout le stock part, les rég
   assert.ok(reste.includes('gestion/reglages') && reste.includes('gestion/compteurs') && reste.includes('config/version'));
 });
 
+test('--comptes admin-seul : seul l\'administrateur reste ; sans administrateur, refus', async () => {
+  const bucket = await remplir();
+  const plan = await preparer({ db, auth, bucket, ...BONS, comptesAdminSeul: true });
+  assert.deepStrictEqual(plan.refus, []);
+  assert.match(plan.lignes.join('\n'), /\[GARDÉ \] patron@example\.com \(administrateur\)/);
+  assert.strictEqual((await auth.listUsers()).users.length, 5);
+  await executer({ db, auth, bucket, plan, attente: 0 });
+  assert.deepStrictEqual((await auth.listUsers()).users.map((u) => u.uid), ['patron']);
+  await remplir();
+  await auth.setCustomUserClaims('patron', null);
+  const sans = await preparer({ db, auth, bucket, ...BONS, comptesAdminSeul: true });
+  assert.match(sans.refus.join('\n'), /aucun compte ne porte le badge administrateur/);
+});
+
 test('le drapeau de silence est levé même si l\'effacement plante', async () => {
   const bucket = await remplir();
   const plan = await preparer({ db, auth, bucket, ...BONS });

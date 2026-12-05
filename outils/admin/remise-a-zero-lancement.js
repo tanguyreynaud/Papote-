@@ -6,6 +6,9 @@
 //   ... --tablettes T-003                                         : fiches de stock gardées (déliées de leur famille)
 //   ... --garder-achats <id>,<id>   (ou « aucun »)                : achats gardés, avec leurs pièces, cartes SIM,
 //                                                                   accessoires et tablettes
+//   ... --comptes admin-seul                                      : efface TOUS les comptes sauf ceux qui portent le
+//                                                                   badge administrateur (sinon : seuls les comptes
+//                                                                   des tablettes et les anonymes sont effacés)
 //   ... --sauvegarde "<dossier papote-date>" --oui                : le fait (IRRÉVERSIBLE sans la sauvegarde)
 //
 // Garde-fous, tous vérifiés AVANT la première écriture (un seul refus : rien n'est changé) :
@@ -58,7 +61,7 @@ const jour = (v) => {
 
 // Lit la base et décide de tout, sans rien écrire. Rend { lignes, refus, avertissements, ... } : `refus` non vide =
 // rien ne doit être fait. `garderAchats` : null (pas dit), [] (« aucun ») ou des identifiants de dépenses.
-async function preparer({ db, auth = null, bucket = null, tablettes = [], garderAchats = null }) {
+async function preparer({ db, auth = null, bucket = null, tablettes = [], garderAchats = null, comptesAdminSeul = false }) {
   const lignes = [];
   const refus = [];
   const avertissements = [];
@@ -156,6 +159,7 @@ async function preparer({ db, auth = null, bucket = null, tablettes = [], garder
   for (const d of await lire('pairings')) [d.get('tabletUid'), d.get('callsUid')].filter(Boolean).forEach((u) => uidsTablettes.add(u));
   const comptesEffaces = [];
   let comptesGardes = 0;
+  const gardesNoms = [];
   if (auth) {
     let jeton;
     do {
@@ -163,12 +167,19 @@ async function preparer({ db, auth = null, bucket = null, tablettes = [], garder
       for (const u of r.users) {
         const adminOuPersonne = (u.customClaims && u.customClaims.admin) || (u.email && !uidsTablettes.has(u.uid));
         const anonyme = !u.email && !u.providerData.length;
-        if (!adminOuPersonne && (uidsTablettes.has(u.uid) || anonyme)) comptesEffaces.push({ uid: u.uid, quoi: uidsTablettes.has(u.uid) ? 'tablette' : 'anonyme' });
-        else comptesGardes += 1;
+        const estAdmin = !!(u.customClaims && u.customClaims.admin);
+        // --comptes admin-seul : tout part sauf les comptes qui portent le badge administrateur.
+        const efface = comptesAdminSeul ? !estAdmin : !adminOuPersonne && (uidsTablettes.has(u.uid) || anonyme);
+        if (efface) comptesEffaces.push({ uid: u.uid, quoi: uidsTablettes.has(u.uid) ? 'tablette' : anonyme ? 'anonyme' : 'personne' });
+        else { comptesGardes += 1; gardesNoms.push(`${u.email || u.uid}${estAdmin ? ' (administrateur)' : ''}`); }
       }
       jeton = r.pageToken;
     } while (jeton);
-    dire(`\nComptes : ${comptesEffaces.filter((c) => c.quoi === 'tablette').length} compte(s) de tablette et ${comptesEffaces.filter((c) => c.quoi === 'anonyme').length} anonyme(s) effacés · ${comptesGardes} gardé(s) (adresses e-mail, administrateur)`);
+    const nb = (q) => comptesEffaces.filter((c) => c.quoi === q).length;
+    dire(`\nComptes effacés : ${nb('tablette')} de tablette, ${nb('anonyme')} anonyme(s), ${nb('personne')} avec adresse e-mail`);
+    dire(`Comptes gardés : ${comptesGardes}`);
+    for (const n of gardesNoms) dire(`  [GARDÉ ] ${n}`);
+    if (comptesAdminSeul && !comptesGardes) refus.push('--comptes admin-seul : aucun compte ne porte le badge administrateur, tous seraient effacés (badge-admin.bat d\'abord).');
   }
 
   // Stockage.
@@ -287,6 +298,9 @@ async function main() {
   const garderAchats = !achats ? null : achats.toLowerCase() === 'aucun' ? [] : liste(achats);
   const tablettes = liste(option('tablettes'));
   const dossierSauvegarde = option('sauvegarde');
+  const choixComptes = option('comptes');
+  if (choixComptes && choixComptes !== 'admin-seul') { console.error(`ARRÊT : --comptes « ${choixComptes} » inconnu (seul « admin-seul » existe). Rien n'a été changé.`); process.exit(1); }
+  const comptesAdminSeul = choixComptes === 'admin-seul';
 
   const app = admin.initializeApp({ credential: admin.credential.cert(cle) });
   const db = await ouvrirBase(app);
@@ -296,7 +310,7 @@ async function main() {
   if (await refuserSiCommandesReelles(db, 'remise-a-zero-lancement')) process.exit(1);
 
   console.log(`Projet ${cle.project_id} · base « ${base} »${oui ? '' : ' · ESSAI À BLANC : rien ne sera changé'}\n`);
-  const plan = await preparer({ db, auth, bucket, tablettes, garderAchats });
+  const plan = await preparer({ db, auth, bucket, tablettes, garderAchats, comptesAdminSeul });
   for (const l of plan.lignes) console.log(l);
   for (const a of plan.avertissements) console.log(`\nATTENTION : ${a}`);
 
