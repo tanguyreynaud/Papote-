@@ -1184,7 +1184,9 @@ $('viewer-save').addEventListener('click', async () => {
     }
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
     const file = new File([blob], `papote-${post.id}.${ext}`, { type: blob.type || (video ? 'video/mp4' : 'image/jpeg') });
-    if (isIos() && navigator.canShare?.({ files: [file] })) {
+    // Appli iPhone : le fichier passe par le téléchargement, que l'appli remet à la feuille de partage d'iOS
+    // (« Enregistrer l'image », « Enregistrer dans Fichiers ») ; le partage web n'y est pas garanti.
+    if (isIos() && !inIosApp() && navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
       } catch (err) {
@@ -1204,7 +1206,7 @@ $('viewer-save').addEventListener('click', async () => {
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       // Le fichier part dans les téléchargements du navigateur : sur Android il arrive dans la galerie, sur un
       // ordinateur dans le dossier Téléchargements (« dans le téléphone » y était faux, 03/12).
-      toast(isAndroid() ? 'Enregistré dans le téléphone' : 'Enregistré dans vos téléchargements');
+      if (!inIosApp()) toast(isAndroid() ? 'Enregistré dans le téléphone' : 'Enregistré dans vos téléchargements');
     }
   } catch (err) {
     if (err.name !== 'AbortError') {
@@ -3204,8 +3206,10 @@ $('btn-share').addEventListener('click', async () => {
 // « Supprimer mon compte » (exigé par Apple et Google Play ; décision de Tanguy du 05/12) : le compte est effacé et le
 // proche quitte toutes ses familles ; ses photos et messages déjà envoyés restent dans l'album de la tablette. Le
 // serveur refuse s'il paie un abonnement en cours (supprimerMonCompte, functions/suppression-compte.js) et dit quoi faire.
+// Aussi sous « Se déconnecter » sur les pages d'avant la famille (Vos informations, Rejoindre, Demande envoyée) : un
+// compte sans famille doit pouvoir se supprimer (Apple 5.1.1(v), relecture du 05/12).
 let suppressionEnCours = false;
-$('btn-supprimer-compte').addEventListener('click', async () => {
+async function supprimerMonCompte() {
   if (suppressionEnCours) return;
   suppressionEnCours = true;
   try {
@@ -3237,7 +3241,9 @@ $('btn-supprimer-compte').addEventListener('click', async () => {
   } finally {
     suppressionEnCours = false;
   }
-});
+}
+$('btn-supprimer-compte').addEventListener('click', supprimerMonCompte);
+document.querySelectorAll('[data-action=supprimer-compte]').forEach((btn) => btn.addEventListener('click', supprimerMonCompte));
 
 $('btn-leave').addEventListener('click', async () => {
   if (!await askConfirm(`Quitter la famille ${deOuD(session.family.name)}${session.family.name} ? Il faudra une nouvelle invitation pour revenir.`)) return;
@@ -8517,6 +8523,7 @@ function showJoin(canGoBack, { lienInconnu = false } = {}) {
   // Venu de sa famille : « Retour » en haut à droite (sauf quand « Plus tard » est là), pas de déconnexion ici.
   $('btn-join-back').hidden = !canGoBack || proposition;
   $('join-logout').hidden = canGoBack;
+  $('join-supprimer').hidden = canGoBack;
   // Lien d'invitation d'un proche : le code est déjà là, il n'y a qu'à toucher « Rejoindre ».
   $('join-code-wrap').hidden = !!code;
   $('join-title').textContent = code

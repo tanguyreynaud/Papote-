@@ -100,3 +100,15 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   assert.ok((await banc.s.db.doc(`families/${fid}/posts/garde`).get()).exists, 'envoi gardé dans l\'album');
   await assert.rejects(banc.admin.auth().getUser(uid), (e) => e.code === 'auth/user-not-found');
 });
+
+test('Supprimer mon compte : possible aussi sans famille (page « Rejoindre une famille »)', async () => {
+  const leo = await banc.telephone('Léo');
+  await g.inscrire(leo, 'leo.seul@exemple.fr', 'Léo', { genre: 'homme' });
+  await g.attendreVue(leo, 'view-join');
+  const avant = (await banc.admin.auth().getUserByEmail('leo.seul@exemple.fr')).uid;
+  await leo.page.click('#join-supprimer');
+  await g.repondre(leo, 'Supprimer');
+  await g.attendreVue(leo, 'view-login', 30_000);
+  await g.toast(leo, 'Votre compte est supprimé');
+  await assert.rejects(banc.admin.auth().getUser(avant), (e) => e.code === 'auth/user-not-found');
+});
