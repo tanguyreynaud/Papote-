@@ -172,7 +172,9 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .mel-suggestion[hidden] { display: none; }
 .mel-suggestion button { font: inherit; font-weight: 700; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 999px; padding: .25rem .9rem; min-height: 2.5rem; cursor: pointer; }
 .accord { display: flex; gap: .6rem; align-items: flex-start; color: var(--muted); font-size: .95rem; cursor: pointer; }
-.accord input { width: 1.5rem; height: 1.5rem; margin-top: .15rem; flex: none; accent-color: var(--accent); }
+/* La case en face de la PREMIÈRE ligne de sa phrase, à toutes les tailles de texte (Tanguy, 5/12 : elle tombait 3 px
+   plus bas) : son milieu sur celui de la ligne (1lh = hauteur d'une ligne de l'étiquette). */
+.accord input { width: 1.5rem; height: 1.5rem; margin-top: .15rem; margin-top: calc((1lh - 1.5rem) / 2); flex: none; font: inherit; accent-color: var(--accent); }
 .resume { display: grid; gap: .45rem; }
 .resume p { display: flex; justify-content: space-between; gap: 1rem; }
 .resume p b { white-space: nowrap; }

@@ -255,7 +255,8 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .verif-4g { margin: .9rem 0 0; font-weight: 600; }
 .verif-4g a { color: var(--accent); }
 .attente .attente-accord { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; color: var(--muted); cursor: pointer; }
-.attente-accord input { width: 1.5rem; height: 1.5rem; margin-top: .2rem; flex: none; accent-color: var(--accent); }
+/* Case en face de la première ligne de sa phrase, à toutes les tailles de texte (5/12) : 1lh = une ligne de l'étiquette. */
+.attente-accord input { width: 1.5rem; height: 1.5rem; margin-top: .2rem; margin-top: calc((1lh - 1.5rem) / 2); flex: none; font: inherit; accent-color: var(--accent); }
 .attente-msg { margin: 0; }
 .attente-msg.sous-champ { margin-top: -.5rem; font-size: 1rem; color: var(--erreur, #b91c1c); }
 .attente [hidden] { display: none; }

@@ -9,6 +9,8 @@
 //   deux-lignes bouton dont le mot passe sur deux lignes
 //   doublon     la même phrase affichée deux fois sur le même écran
 //   coupe       bouton trop étroit pour son mot (27/11 : l'appli est aussi mesurée en 360 et 320 px)
+//   case        case à cocher ou rond dont le milieu n'est pas en face de la première ligne de sa phrase (à 2 px, 5/12) ;
+//               un interrupteur peut aussi être centré sur tout son texte (titre + détail d'une ligne de réglage)
 // Un écart = une signature (mesure, élément, texte, taille d'écran) : le même défaut sur 40 écrans compte une fois, avec
 // une capture de la première fois (sortie/mesures/). Les écarts regardés et acceptés sont dans mesures-acceptes.txt
 // (« partie | mesure | taille | début de la signature | pourquoi ») ; tout autre écart fait échouer le balayage.
@@ -304,6 +306,49 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
       out.push({ type: 'bouton-seul', sig: chemin(vus[0]), detail: `« ${txt(vus[0], 30)} » est seul d'un côté d'une rangée à deux boutons`, r: rect(vus[0]) });
     }
   }
+  // --- Ajout du 5/12 (Tanguy : la case « Recevoir les nouvelles de Papote » plus basse que sa phrase) ---
+  // Case à cocher ou rond visible (natif ou dessiné avec appearance: none) : son milieu doit tomber sur le milieu de la
+  // PREMIÈRE ligne de sa phrase, à 2 px près. Une phrase sur une ligne : milieux alignés ; sur plusieurs lignes : la case
+  // reste en face de la première (pas au milieu du pavé). Les mesures « alignement » et « colles » laissent les cases de
+  // côté, et ne regardent que les bords des boîtes, jamais le texte : ce défaut leur échappait.
+  for (const c of document.querySelectorAll('input[type=checkbox], input[type=radio]')) {
+    if (!vis(c)) continue;
+    const rc = c.getBoundingClientRect();
+    if (rc.width < 8 || rc.height < 8) continue;
+    const lab = c.closest('label') || (c.labels && c.labels[0]) || null;
+    const zone = lab || c.parentElement;
+    if (!zone) continue;
+    // Premier morceau de texte visible de la phrase (hors la case elle-même), sa première ligne.
+    let ligne = null; let noeud = null;
+    const w = document.createTreeWalker(zone, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n && !ligne; n = w.nextNode()) {
+      if (!n.textContent.trim() || c.contains(n) || !vis(n.parentElement)) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      const q = [...r.getClientRects()].find((x) => x.width > 1 && x.height > 1);
+      // Dans l'étiquette, sa première ligne ; sans étiquette, un texte à côté de la case, pas un titre au-dessus d'elle.
+      if (q && (lab || (q.bottom > rc.top - 4 && q.top < rc.bottom + 40))) { ligne = q; noeud = n; }
+    }
+    if (!ligne) continue;
+    const ecart = (rc.top + rc.height / 2) - (ligne.top + ligne.height / 2);
+    if (Math.abs(ecart) <= 2) continue;
+    // Interrupteur (plus large que haut, au bout d'une ligne de réglage : titre + détail) : centré sur tout le texte de
+    // la ligne, comme dans les réglages du téléphone ; c'est voulu (une case carrée, elle, suit la première ligne).
+    if (lab && rc.width > rc.height * 1.4) {
+      const rs = [];
+      const w2 = document.createTreeWalker(lab, NodeFilter.SHOW_TEXT);
+      for (let n = w2.nextNode(); n; n = w2.nextNode()) {
+        if (!n.textContent.trim() || c.contains(n) || !vis(n.parentElement)) continue;
+        const r = document.createRange(); r.selectNodeContents(n);
+        rs.push(...[...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1));
+      }
+      const haut = Math.min(...rs.map((x) => x.top)); const bas = Math.max(...rs.map((x) => x.bottom));
+      if (Math.abs((rc.top + rc.height / 2) - (haut + bas) / 2) <= 2) continue;
+    }
+    const nomCase = noeud.textContent.replace(/\s+/g, ' ').trim().slice(0, 50);
+    out.push({ type: 'case', sig: chemin(c) + '|' + chiffres(nomCase),
+      detail: `case mal alignée avec son texte : « ${nomCase} » (écart ${Math.round(Math.abs(ecart) * 10) / 10} px, case plus ${ecart > 0 ? 'basse' : 'haute'})`,
+      r: union(c, lab || c) });
+  }
   // Élément standard du téléphone (liste, date, heure) : sa fenêtre est dessinée par le téléphone, hors style Papote,
   // et aucune capture ne la montre. Interdit : passer par une liste Papote (web/js/listes.js).
   for (const e of document.querySelectorAll('select, input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week], input[type=color]')) {
@@ -313,7 +358,7 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
   return out;
 }
 
-const PETITS = ['boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'outil'];
+const PETITS = ['boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'outil'];
 
 function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
@@ -402,7 +447,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', outil: 'Écran non mesuré' };
+const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();

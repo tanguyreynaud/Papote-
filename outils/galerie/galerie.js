@@ -33,7 +33,7 @@
 //                                        et iPhone 15 : erreurs de page, page trop large, texte écrasé (iphone.js)
 //   --mesures [vitrine admin famille]    au lieu des captures : chaque écran mesuré en téléphone et en ordinateur (boutons d'un
 //                                        groupe de hauteurs différentes, blocs collés ou décalés, pavés en gras, explications
-//                                        longues, boutons sur deux lignes, doublons) ; écarts acceptés : mesures-acceptes.txt (mesures.js)
+//                                        longues, boutons sur deux lignes, doublons, cases pas en face de leur texte) ; écarts acceptés : mesures-acceptes.txt (mesures.js)
 //   --appui [vitrine famille tablette admin]  au lieu des captures : garde le doigt 1,2 s sur chaque bouton, serveur
 //                                        bloqué : une action au plus, rien de sélectionné, pas de menu (appui.js)
 //   --fluide [vitrine famille tablette admin]  au lieu des captures : touche chaque bouton, animations permises, et filme
