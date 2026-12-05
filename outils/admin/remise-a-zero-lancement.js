@@ -350,7 +350,12 @@ async function main() {
         try {
           const abo = await stripe.subscriptions.retrieve(id);
           clients.add(abo.customer);
-          if (abo.status !== 'canceled') await stripe.subscriptions.cancel(id);
+          // Marque d'annulation par l'admin AVANT l'arrêt : le serveur ne tente pas de prélever le « dernier mois »
+          // (prelevementDernierMois), qui échouait sur le client effacé juste après (alertes du 05/12).
+          if (abo.status !== 'canceled') {
+            await stripe.subscriptions.update(id, { metadata: { annulation: 'remise-a-zero' } });
+            await stripe.subscriptions.cancel(id);
+          }
           console.log(`  ${id} : arrêté`);
         } catch (e) { console.log(`  ${id} : ${e.message}`); }
       }
