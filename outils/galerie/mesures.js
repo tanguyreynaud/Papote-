@@ -11,6 +11,10 @@
 //   coupe       bouton trop étroit pour son mot (27/11 : l'appli est aussi mesurée en 360 et 320 px)
 //   case        case à cocher ou rond dont le milieu n'est pas en face de la première ligne de sa phrase (à 2 px, 5/12) ;
 //               un interrupteur peut aussi être centré sur tout son texte (titre + détail d'une ligne de réglage)
+//   libelle-valeur  libellé et valeur côte à côte (dt / dd, th / td, .ligne-kv…) dont les premières lignes ne sont pas
+//               sur la même ligne de base (à 2 px, 5/12) ; libellé au-dessus de sa valeur (téléphone) : pas mesuré
+//   rangee-texte    rangée icône + texte + bouton ou lien côte à côte : milieu de l'icône et du bouton en face du milieu
+//               de la première ligne du texte (à 2 px, 5/12)
 // Un écart = une signature (mesure, élément, texte, taille d'écran) : le même défaut sur 40 écrans compte une fois, avec
 // une capture de la première fois (sortie/mesures/). Les écarts regardés et acceptés sont dans mesures-acceptes.txt
 // (« partie | mesure | taille | début de la signature | pourquoi ») ; tout autre écart fait échouer le balayage.
@@ -349,6 +353,148 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
       detail: `case mal alignée avec son texte : « ${nomCase} » (écart ${Math.round(Math.abs(ecart) * 10) / 10} px, case plus ${ecart > 0 ? 'basse' : 'haute'})`,
       r: union(c, lab || c) });
   }
+  // --- Ajout du 5/12 (Tanguy, carte « Matériel » de l'admin : « Tablette » plus haut que « T-003 · Préparée › ») ---
+  // Libellé et valeur côte à côte (dt / dd, th / td d'une ligne, .ligne-kv, .ll-quoi, réglage et sa valeur…) : la
+  // première ligne du libellé et la première ligne de la valeur doivent être sur la même ligne de base, à 2 px près.
+  // Les mesures « alignement » ne regardent que les bords des boîtes : deux boîtes alignées peuvent porter des textes
+  // décalés (un lien-bouton avec un padding dans la valeur pousse son texte vers le bas).
+  // Exemptions (pas de signalement) : libellé AU-DESSUS de sa valeur (mise en page empilée, téléphone surtout) ; textes
+  // qui ne sont pas sur la même rangée (écart vertical plus grand que la ligne) ; tailles de police très différentes
+  // centrées l'une sur l'autre (un gros montant et sa légende).
+  {
+    // Première ligne de texte visible d'un élément : son rectangle, sa ligne de base et l'élément qui la porte.
+    const mesureur = document.createElement('canvas').getContext('2d');
+    const premiere = (e) => {
+      const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (!n.textContent.trim() || !vis(n.parentElement)) continue;
+        // Texte pour lecteur d'écran (.sr-only : boîte de 1 px) : pas une ligne qu'on voit.
+        let cache = false;
+        // Pastille posée en absolu sur le coin d'un bouton (« 25 » sur ☰) : pas sa ligne non plus.
+        for (let p = n.parentElement; p && p !== e.parentElement; p = p.parentElement) {
+          const b = p.getBoundingClientRect();
+          if (b.width <= 2 || b.height <= 2 || (p !== e && /absolute|fixed/.test(getComputedStyle(p).position))) { cache = true; break; }
+        }
+        if (cache) continue;
+        const r = document.createRange(); r.selectNodeContents(n);
+        const q = [...r.getClientRects()].find((x) => x.width > 1 && x.height > 1);
+        if (!q) continue;
+        // Le rectangle d'un texte couvre la hauteur de sa police (ascendante + descendante) : la ligne de base est à
+        // l'ascendante sous son haut. La police réelle donne cette ascendante (canvas, même police calculée).
+        const s = getComputedStyle(n.parentElement);
+        mesureur.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        const m = mesureur.measureText(n.textContent.trim().slice(0, 20));
+        const asc = m.fontBoundingBoxAscent; const desc = m.fontBoundingBoxDescent;
+        const base = asc + desc > 0 ? q.top + q.height * asc / (asc + desc) : q.bottom;
+        return { q, base, taille: parseFloat(s.fontSize), el: n.parentElement };
+      }
+      return null;
+    };
+    const paires = [];
+    // dt / dd : chaque dd avec le dt qui le précède (dans le dl, ou dans un div de regroupement).
+    for (const dd of document.querySelectorAll('dd')) {
+      let dt = dd.previousElementSibling;
+      while (dt && dt.tagName !== 'DT') dt = dt.previousElementSibling;
+      if (dt) paires.push([dt, dd]);
+    }
+    // Ligne de tableau avec un en-tête de ligne : th puis le premier td.
+    for (const th of document.querySelectorAll('tr > th:first-child')) {
+      const td = th.parentElement.querySelector(':scope > td');
+      if (td && !th.closest('thead')) paires.push([th, td]);
+    }
+    // Lignes « libellé … valeur » faites de blocs : la valeur (classe *-val, *-value, *-valeur, .n d'une .ligne-kv…)
+    // avec son frère précédent ; .ll-quoi (libellé d'une ligne de liste) avec son frère suivant.
+    for (const v of document.querySelectorAll('.ligne-kv > .n, [class*="-val "], [class$="-val"], [class*="-value"], [class*="-valeur"], .valeur')) {
+      const l = v.previousElementSibling;
+      if (l && !l.matches('dt, th')) paires.push([l, v]);
+    }
+    for (const l of document.querySelectorAll('.ll-quoi')) if (l.nextElementSibling) paires.push([l, l.nextElementSibling]);
+    const vues = new Set();
+    for (const [lib, val] of paires) {
+      if (vues.has(val) || !vis(lib) || !vis(val)) continue;
+      vues.add(val);
+      const a = premiere(lib); const b = premiere(val);
+      if (!a || !b) continue;
+      // Côte à côte : la valeur commence à droite du libellé (ou à gauche, écriture inversée), sur la même rangée.
+      const cote = b.q.left >= a.q.right - 1 || b.q.right <= a.q.left + 1;
+      const rangee = Math.abs((b.q.top + b.q.height / 2) - (a.q.top + a.q.height / 2)) < Math.max(a.q.height, b.q.height) * 0.9;
+      if (!cote || !rangee) continue; // empilés (libellé au-dessus) ou rangées différentes : exempté
+      const ecart = b.base - a.base;
+      if (Math.abs(ecart) <= 2) continue;
+      const milieux = (b.q.top + b.q.height / 2) - (a.q.top + a.q.height / 2);
+      if (Math.abs(a.taille - b.taille) >= 4 && Math.abs(milieux) <= 2) continue; // gros montant centré sur sa légende
+      const libTxt = txt(lib, 40);
+      out.push({ type: 'libelle-valeur', sig: chemin(val) + '|' + chiffres(libTxt),
+        detail: `libellé pas en face de sa valeur : « ${libTxt} » et « ${txt(val, 30)} » (lignes de base à ${Math.round(Math.abs(ecart) * 10) / 10} px, valeur plus ${ecart > 0 ? 'basse' : 'haute'})`,
+        r: union(lib, val) });
+    }
+
+    // --- Ajout du 5/12 (Tanguy : « ✓ Couverture 4G vérifiée le … Revoir », le rond, la phrase et le bouton pas sur une
+    // ligne) --- Rangée icône + texte + bouton ou lien, côte à côte : le milieu de l'icône (rond, image, dessin, ou
+    // rond dessiné en ::before posé en absolu) et le milieu de la première ligne du bouton tombent sur le milieu de la
+    // première ligne du texte, à 2 px près. Ne sont regardés que les enfants directs d'un même bloc (pas l'intérieur
+    // d'un bouton).
+    // Exemptions : texte sur plusieurs lignes et élément centré sur tout le pavé (titre + détail d'une ligne de liste,
+    // chevron, interrupteur : comme les réglages du téléphone) ; élément passé à la ligne (sous le texte) ; icône de plus
+    // de 32 px (une vignette, une photo, la tuile de 40 px d'une notification : elle porte tout le bloc titre + date,
+    // calée sur son haut, pas une ligne).
+    const ACTION = 'button, a[href], [role=button], input[type=submit], input[type=button]';
+    const ICONE = 'svg, img, picture, .ico, [class*="-ico"], [class*="icone"], [class*="icon"]';
+    const milieu = (q) => q.top + q.height / 2;
+    for (const c of document.querySelectorAll('body *')) {
+      if (c.matches(ACTION) || c.closest(ACTION) || !c.children.length && !c.matches('.alerte-couverture, .bandeau')) continue;
+      if (/^(svg|SVG|P|H1|H2|H3|H4|LABEL|SELECT|TEXTAREA|SPAN|STRONG|B|EM|SMALL|DT|DD|TH|TD|OPTION)$/.test(c.tagName) || !vis(c)) continue;
+      const items = []; // { genre: texte|action|icone, q (première ligne ou boîte), bloc (tout le pavé), el }
+      for (const n of c.childNodes) {
+        if (n.nodeType === 3) {
+          if (!n.textContent.trim()) continue;
+          const r = document.createRange(); r.selectNodeContents(n);
+          const qs = [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1);
+          if (qs.length) items.push({ genre: 'texte', q: qs[0], bloc: r.getBoundingClientRect(), el: c, nom: n.textContent.trim().slice(0, 40) });
+          continue;
+        }
+        if (n.nodeType !== 1 || !vis(n)) continue;
+        const s = getComputedStyle(n);
+        if (s.position === 'absolute' || s.position === 'fixed') continue;
+        const bq = n.getBoundingClientRect();
+        if (n.matches(ACTION)) {
+          const p = premiere(n); // un bouton sans mot (icône seule) : sa boîte
+          items.push({ genre: 'action', q: p ? p.q : bq, bloc: bq, el: n, nom: txt(n, 30) || nom(n) });
+        } else if (n.matches(ICONE) && !(n.textContent || '').trim()) {
+          if (bq.height <= 32) items.push({ genre: 'icone', q: bq, bloc: bq, el: n, nom: nom(n) });
+        } else {
+          const p = premiere(n);
+          if (p && !n.querySelector(ACTION)) items.push({ genre: 'texte', q: p.q, bloc: bq, el: n, nom: txt(n, 40) });
+        }
+      }
+      // Rond dessiné en ::before posé en absolu (bandeaux de l'admin) : sa boîte se déduit de son style.
+      const sb = getComputedStyle(c, '::before');
+      if (sb.content && sb.content !== 'none' && sb.content !== 'normal' && sb.position === 'absolute' && /px$/.test(sb.width) && /px$/.test(sb.height) && /px$/.test(sb.top) && /px$/.test(sb.left)) {
+        const rc = c.getBoundingClientRect(); const sc = getComputedStyle(c);
+        const x = rc.left + parseFloat(sc.borderLeftWidth) + parseFloat(sb.left); const y = rc.top + parseFloat(sc.borderTopWidth) + parseFloat(sb.top);
+        const w = parseFloat(sb.width); const hh = parseFloat(sb.height);
+        if (w >= 8 && hh >= 8 && hh <= 32 && sb.transform === 'none') items.push({ genre: 'icone', q: { top: y, height: hh, left: x, right: x + w, bottom: y + hh }, bloc: null, el: c, nom: 'rond ' + sb.content.replace(/"/g, '') });
+      }
+      const textes = items.filter((i) => i.genre === 'texte');
+      if (textes.length !== 1 || items.length < 2 || !items.some((i) => i.genre !== 'texte')) continue;
+      const t = textes[0];
+      const mt = milieu(t.q);
+      const multi = t.bloc && t.bloc.height > t.q.height * 1.5;
+      for (const i of items) {
+        if (i === t) continue;
+        // Côte à côte : pas l'un sous l'autre (élément passé à la ligne) ni par-dessus.
+        if (!(i.q.left >= t.q.right - 1 || i.q.right <= t.q.left + 1)) continue;
+        const ib = i.bloc || i.q;
+        if (ib.top >= t.q.bottom || ib.bottom <= t.q.top) continue;
+        const ecart = milieu(i.q) - mt;
+        if (Math.abs(ecart) <= 2) continue;
+        if (multi && Math.abs(milieu(i.q) - milieu(t.bloc)) <= 2) continue; // centré sur tout le pavé : voulu
+        out.push({ type: 'rangee-texte', sig: chemin(c) + '|' + i.genre + '|' + chiffres(t.nom),
+          detail: `${i.genre === 'icone' ? 'icône' : 'bouton'} « ${i.nom} » pas en face de la première ligne de « ${t.nom} » (milieux à ${Math.round(Math.abs(ecart) * 10) / 10} px, ${i.genre === 'icone' ? 'icône' : 'bouton'} plus ${ecart > 0 ? 'bas' : 'haut'})`,
+          r: union(c) });
+      }
+    }
+  }
   // Élément standard du téléphone (liste, date, heure) : sa fenêtre est dessinée par le téléphone, hors style Papote,
   // et aucune capture ne la montre. Interdit : passer par une liste Papote (web/js/listes.js).
   for (const e of document.querySelectorAll('select, input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=week], input[type=color]')) {
@@ -358,7 +504,7 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
   return out;
 }
 
-const PETITS = ['boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'outil'];
+const PETITS = ['boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'libelle-valeur', 'rangee-texte', 'outil'];
 
 function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
@@ -447,7 +593,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', outil: 'Écran non mesuré' };
+const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', 'libelle-valeur': 'Libellés pas en face de leur valeur', 'rangee-texte': 'Icône ou bouton pas en face de la première ligne du texte', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();
