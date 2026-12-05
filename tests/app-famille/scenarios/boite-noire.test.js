@@ -132,9 +132,17 @@ test('iPhone qui recharge l\'appli au retour de l\'appareil photo (feuille d\'en
   // Le téléphone manque de mémoire pendant la photo : il recharge la page au retour.
   await p.reload();
   await g.attendreVue(julie, 'view-home');
-  assert.ok(await p.locator('#sheet-post').isHidden(), 'la feuille n\'est plus là (la photo est perdue)');
+  // Depuis « Garder où l'on en était » (Tanguy, 04/12, progression.test.js) : la feuille commencée revient, vide (la
+  // photo prise est perdue), les deux boutons de choix prêts. Avant, l'accueil revenait sans elle.
+  await p.locator('#sheet-post').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.ok(await p.locator('#pickers').isVisible(), 'la feuille revient avec « Appareil photo » et « Galerie »');
+  assert.strictEqual(await p.locator('#previews img').count(), 0, 'aucune photo (celle prise est perdue)');
   await attendre(() => incidents().length === 1, 'le rechargement pendant l\'envoi n\'est pas parti au relevé');
   assert.match(incidents()[0].data.detail, /^photo : appli rechargée, feuille d'envoi ouverte \| .*ouverte photo > .*appareil photo$/);
+  // Refermée par la croix : l'accueil.
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  assert.strictEqual(await g.vue(julie), 'view-home');
 
   // Le proche recommence : un seul toucher ouvre la feuille, la photo part, la croix et « retour » marchent.
   const c = await g.centre(julie, '#photo-nudge');

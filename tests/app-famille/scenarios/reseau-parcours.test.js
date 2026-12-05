@@ -168,11 +168,19 @@ test('Page rechargée en plein parcours (iPhone qui recharge l\'onglet au retour
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
   await choisirPhotos(paul, 1, 'Rechargée');
+  await p.waitForTimeout(700); // la légende est gardée un tiers de seconde après la frappe
   await p.reload();
-  // Retour à l'accueil, sans feuille ni voile resté ouvert, et rien n'est parti tout seul.
+  // La feuille commencée revient telle quelle (« Garder où l'on en était », Tanguy 04/12 : progression.test.js), et
+  // rien n'est parti tout seul. Avant, l'accueil revenait sans elle.
   await g.attendreVue(paul, 'view-home');
+  await p.locator('#sheet-post').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.strictEqual(await p.locator('#previews img').count(), 1, 'la photo choisie est revenue');
+  assert.strictEqual(await p.inputValue('#post-text'), 'Rechargée', 'la légende aussi');
   await p.waitForTimeout(1500);
-  assert.ok(await p.locator('#sheet-post').isHidden(), 'la feuille d\'envoi n\'est pas restée ouverte');
+  assert.strictEqual((await postsDe(fid, 'Rechargée')).length, 0, 'rien n\'est parti tout seul');
+  // Rien de figé : la croix referme la feuille, sans voile resté ouvert, l'accueil se touche.
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.locator('.tile[data-page="messages"], .nav-item[data-page="photos"]').first().click({ trial: true, timeout: 5000 });
   assert.strictEqual((await postsDe(fid, 'Rechargée')).length, 0, 'rien n\'est parti tout seul');
   banc.tolerer(paul, RESEAU);
