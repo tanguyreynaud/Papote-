@@ -59,6 +59,17 @@ function juger(seuilContraste) {
     }
     return false;
   };
+  // Entièrement hors de la partie visible d'une liste qui défile de côté (la carte suivante, pas encore glissée).
+  const cache = (el, r) => {
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const ox = getComputedStyle(e).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && e.scrollWidth > e.clientWidth + 3) {
+        const b = e.getBoundingClientRect();
+        return r.left >= b.right - 2 || r.right <= b.left + 2;
+      }
+    }
+    return false;
+  };
   const fond = (el) => {
     for (let e = el; e; e = e.parentElement) {
       const st = getComputedStyle(e);
@@ -76,7 +87,8 @@ function juger(seuilContraste) {
     const bouton = el.matches('button, [role=button], a.primary, a.secondary, .nav-item');
     if (bouton && (r.right > W + 2 || r.left < -2) && !defile(el)) pb.push(`bouton hors de l'écran : ${nom(el)}`);
     if (bouton && el.scrollWidth > el.clientWidth + 3 && st.overflow !== 'visible' && st.textOverflow !== 'ellipsis') pb.push(`texte coupé : ${nom(el)}`);
-    if (!bouton && r.right > W + 2 && el.textContent.trim() && !(defile(el) && r.left > W - 2)) pb.push(`texte qui dépasse de l'écran : ${nom(el)}`);
+    // Une carte d'une liste qu'on fait glisser du doigt (choses à faire de l'accueil) attend hors de la liste : c'est voulu.
+    if (!bouton && r.right > W + 2 && el.textContent.trim() && !cache(el, r)) pb.push(`texte qui dépasse de l'écran : ${nom(el)}`);
     // Lisibilité : couleur du texte contre le fond réel (sauf fond en image).
     const texte = (el.textContent || '').trim();
     if (texte && !el.querySelector('img, svg, video') && alpha(st.color) > 0.5) {
