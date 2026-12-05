@@ -180,3 +180,64 @@ test('push : « fin d\'appel » (app seulement) avec un jeton d\'app périmé : 
   assert.strictEqual(await envoyer(db, 'F1', ['julie'], { type: 'fin' }, 60, { natifsSeulement: true, messagerie: m }), 0);
   assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['vieux']], 'le navigateur ne reçoit pas un message qu\'il ne comprend pas');
 });
+
+// App iPhone (ios/, 05/12) : jetons « ios », prévenus comme un navigateur mais avec le texte de la notification.
+test('push : app iPhone : envoi à part avec le texte de la notification (bloc apns), comme le navigateur', async () => {
+  const db = base({ julie: { ios: ['i-julie'] }, marc: { tokens: ['w-marc'] } });
+  const m = messagerie();
+  const n = await envoyer(db, 'F1', ['julie', 'marc'], { type: 'appel', cid: 'c1', fid: 'F1', nom: 'Mamie' }, 45, { messagerie: m });
+  assert.strictEqual(n, 2);
+  assert.strictEqual(m.envois.length, 2);
+  assert.deepStrictEqual(m.envois[0].tokens, ['w-marc']);
+  assert.strictEqual(m.envois[0].apns, undefined);
+  const ios = m.envois[1];
+  assert.deepStrictEqual(ios.tokens, ['i-julie']);
+  assert.strictEqual(ios.apns.payload.aps.alert.title, 'Mamie vous appelle');
+  assert.strictEqual(ios.apns.payload.aps['interruption-level'], 'time-sensitive');
+  assert.strictEqual(ios.apns.payload.lien, '/?appel=c1&famille=F1');
+  assert.strictEqual(ios.apns.headers['apns-collapse-id'], 'appel-c1');
+  assert.strictEqual(ios.data.type, 'appel');
+});
+
+test('push : app iPhone : jamais les messages réservés à l\'app Android (connexion)', async () => {
+  const db = base({ julie: { ios: ['i-julie'], natifs: ['n-julie'] } });
+  const m = messagerie();
+  await envoyer(db, 'F1', ['julie'], { type: 'connexion', cid: 'c1', connexion: 'secret' }, 45, { messagerie: m, natifsSeulement: true });
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['n-julie']]);
+});
+
+test('push : app iPhone : « fin » (un autre proche a décroché) part en message discret, pour retirer « X vous appelle »', async () => {
+  const db = base({ julie: { ios: ['i-julie'] }, marc: { tokens: ['w-marc'] } });
+  const m = messagerie();
+  await envoyer(db, 'F1', ['julie', 'marc'], { type: 'fin', cid: 'c1' }, 60, { messagerie: m, natifsSeulement: true });
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['i-julie']], 'le navigateur ne le reçoit toujours pas');
+  const e = m.envois[0];
+  assert.strictEqual(e.apns.headers['apns-push-type'], 'background');
+  assert.strictEqual(e.apns.payload.aps['content-available'], 1);
+  assert.strictEqual(e.apns.payload.aps.alert, undefined);
+  assert.deepStrictEqual([e.data.type, e.data.cid], ['fin', 'c1']);
+});
+
+test('push : app iPhone : jeton périmé oublié, et le proche compte comme sans téléphone', async () => {
+  const db = base({ julie: { ios: ['i-julie'] } });
+  const m = messagerie(() => perime);
+  const sans = [];
+  const n = await envoyer(db, 'F1', ['julie'], { type: 'alerte', titre: 'Tablette débranchée', texte: 'x' }, 60, { messagerie: m, debranche: async (_db, _fid, s) => { sans.push(...s); } });
+  assert.strictEqual(n, 0);
+  assert.deepStrictEqual(db.maj, [{ chemin: 'families/F1/members/julie/private/push', champ: 'ios' }]);
+  assert.deepStrictEqual(sans, [{ uid: 'julie', perdu: true }]);
+});
+
+test('push : textes iPhone identiques à ceux du navigateur (web/sw.js), liens sûrs', () => {
+  const { pourIphone, apnsPour } = push;
+  assert.deepStrictEqual(pourIphone({ type: 'manque', cid: 'c2', nom: 'Papi' }), { titre: 'Appel manqué de Papi', texte: 'Touchez pour la rappeler', lien: '/?rappeler=1', groupe: 'appel-c2', urgent: false });
+  const sos = pourIphone({ type: 'alerte', urgence: 'sos', fid: 'F1', quand: '123', nom: 'Mamie' });
+  assert.strictEqual(sos.lien, '/?famille=F1&rappeler=1&sos=1&quand=123');
+  assert.strictEqual(sos.urgent, true);
+  assert.strictEqual(pourIphone({ type: 'alerte', relance: 'photo', fid: 'F1', titre: 'Une photo ?' }).lien, '/?famille=F1&envoyer=photo');
+  assert.strictEqual(pourIphone({ type: 'alerte', titre: 'Paiement', abonnement: '1' }).lien, '/?abonnement=1');
+  // Identifiants mal formés : jamais recopiés dans le lien.
+  assert.strictEqual(pourIphone({ type: 'appel', cid: '../x', fid: 'a&b=c' }).lien, '/?appel=');
+  assert.strictEqual(pourIphone({ type: 'fin', cid: 'c1' }), null);
+  assert.strictEqual(apnsPour({ type: 'fin' }, 60).headers['apns-push-type'], 'background');
+});

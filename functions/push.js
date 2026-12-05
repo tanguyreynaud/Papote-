@@ -3,7 +3,11 @@
 //   tokens  navigateurs (app famille web), écrits par web/js/push.js ; web/sw.js affiche les messages
 //   natifs  app Android Papote (telephone/), qui sonne comme un vrai appel ; jeton transmis à
 //           l'app famille au lancement (?natif=…) puis rangé par web/js/push.js
+//   ios     app iPhone Papote (ios/) : jeton Firebase de l'app, donné à la page par l'app elle-même
+//           (window.PapoteiOS) puis rangé par web/js/push.js
 // Messages « data » seulement, en priorité haute : un téléphone Android en veille les reçoit tout de suite.
+// L'iPhone n'affiche rien pour un message « data » seul : les jetons « ios » reçoivent en plus le texte de la
+// notification (bloc apns, voir pourIphone), le même que celui qu'affiche le navigateur (web/sw.js).
 //
 // Solidité (passe du 02/12) :
 //   - un jeton mal formé dans la base (vide, pas un texte : les règles ne contrôlent que la taille des listes) est
@@ -94,6 +98,10 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
     // le même téléphone) feraient sonner une deuxième fois.
     const natif = jetonsDuChamp(d.get('natifs')).length > 0;
     const champs = natif ? (websSeulement ? [] : ['natifs']) : (natifsSeulement ? [] : ['tokens']);
+    // App iPhone : prévenue comme un navigateur (pas les messages que seule l'app Android comprend). Un renvoi de
+    // sonnerie remplace la notification de l'appel (même apns-collapse-id) et la refait sonner. Exception : « fin »
+    // (un autre proche a décroché), qui retire la notification « X vous appelle » restée sur l'iPhone.
+    if (!natifsSeulement || data?.type === 'fin') champs.push('ios');
     champs.forEach((champ) => jetons.push(...jetonsDe(i, champ)));
   });
   const texte = enTexte(data);
@@ -113,7 +121,7 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
   try {
     const sans = [];
     docs.forEach((d, i) => {
-      const tous = [...jetonsDuChamp(d.get('tokens')), ...jetonsDuChamp(d.get('natifs'))];
+      const tous = [...jetonsDuChamp(d.get('tokens')), ...jetonsDuChamp(d.get('natifs')), ...jetonsDuChamp(d.get('ios'))];
       if (!tous.length) sans.push({ uid: uids[i], perdu: false });
       else if (tous.every((t) => perimes.has(t))) sans.push({ uid: uids[i], perdu: true });
     });
@@ -123,31 +131,97 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
   return n;
 }
 
+// Notification iPhone pour ces données (mêmes textes et mêmes liens que web/sw.js), ou null pour un message que
+// l'iPhone n'a pas à montrer. lien : chemin de app.mapapote.fr que l'app iPhone ouvre quand on touche la
+// notification. urgent : SOS et appels, qui passent devant le mode Concentration (interruption « time-sensitive »).
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+function pourIphone(data) {
+  const d = data || {};
+  const nom = d.nom || 'Mamie';
+  const cid = ID.test(d.cid || '') ? d.cid : '';
+  const famille = ID.test(d.fid || '') ? `famille=${encodeURIComponent(d.fid)}` : '';
+  if (d.type === 'appel') {
+    return { titre: `${nom} vous appelle`, texte: 'Touchez pour répondre', lien: `/?appel=${cid}${famille ? `&${famille}` : ''}`, groupe: `appel-${cid}`, urgent: true };
+  }
+  if (d.type === 'manque') {
+    return { titre: `Appel manqué de ${nom}`, texte: 'Touchez pour la rappeler', lien: '/?rappeler=1', groupe: `appel-${cid}`, urgent: false };
+  }
+  if (d.type === 'alerte' && d.urgence === 'sos') {
+    const quand = /^\d{1,15}$/.test(String(d.quand || '')) ? String(d.quand) : String(Date.now());
+    return {
+      titre: d.titre || `${nom} a appuyé sur SOS`,
+      texte: d.texte || 'Personne n\'a pu répondre. Rappelez dès que possible.',
+      lien: `/?${famille ? `${famille}&` : ''}rappeler=1&sos=1&quand=${quand}`,
+      groupe: 'alerte-sos',
+      urgent: true,
+    };
+  }
+  if (!d.titre && !d.texte) return null; // fin, connexion… : rien à montrer
+  const photo = d.relance === 'photo';
+  let lien = '/';
+  if (photo && famille) lien = `/?${famille}&envoyer=photo`;
+  else if (famille) lien = `/?${famille}${d.abonnement ? '&abonnement=1' : ''}`;
+  else if (d.abonnement) lien = '/?abonnement=1';
+  return {
+    titre: d.titre || 'Papote', texte: d.texte || '', lien,
+    groupe: photo ? 'relance-photo' : d.type === 'alerte' ? 'alerte-tablette' : '',
+    urgent: false,
+  };
+}
+
+// Bloc apns d'un message vers l'app iPhone.
+function apnsPour(data, ttlSecondes) {
+  const n = pourIphone(data);
+  const expiration = String(Math.floor(Date.now() / 1000) + ttlSecondes);
+  if (!n) {
+    // Message discret (rien à afficher) : l'app le reçoit si iOS le permet, sans bruit.
+    return { headers: { 'apns-push-type': 'background', 'apns-priority': '5', 'apns-expiration': expiration }, payload: { aps: { 'content-available': 1 } } };
+  }
+  const headers = { 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': expiration };
+  if (n.groupe) headers['apns-collapse-id'] = n.groupe.slice(0, 64);
+  const aps = {
+    alert: { title: n.titre, body: n.texte },
+    sound: 'default',
+    'interruption-level': n.urgent ? 'time-sensitive' : 'active',
+  };
+  if (n.groupe) aps['thread-id'] = n.groupe;
+  return { headers, payload: { aps, lien: n.lien } };
+}
+
 // Envoie à ces jetons ; oublie les jetons périmés. Renvoie, pour chaque jeton, s'il a été accepté.
+// Les jetons de l'app iPhone partent dans leurs propres envois (avec le bloc apns), les autres comme avant.
 async function pousser(jetons, data, ttlSecondes, messagerie, trouvesPerimes) {
   if (!jetons.length) return [];
-  const reussis = [];
+  const reussis = new Array(jetons.length).fill(false);
   const perimes = [];
-  for (let debut = 0; debut < jetons.length; debut += LOT) {
-    const lot = jetons.slice(debut, debut + LOT);
-    const reponses = await multidiffusion(messagerie, {
-      tokens: lot.map((j) => j.t),
-      data,
-      android: { priority: 'high', ttl: ttlSecondes * 1000 },
-      webpush: { headers: { Urgency: 'high', TTL: String(ttlSecondes) } },
-    });
-    lot.forEach((j, i) => {
-      const r = reponses[i] || {};
-      // Jetons périmés (app désinstallée, autorisation retirée) : on les oublie.
-      if (perime(r.error)) { perimes.push(j); if (trouvesPerimes) trouvesPerimes.add(j.t); }
-      reussis.push(Boolean(r.success));
-    });
+  const groupes = [
+    jetons.map((j, k) => ({ j, k })).filter(({ j }) => j.champ !== 'ios'),
+    jetons.map((j, k) => ({ j, k })).filter(({ j }) => j.champ === 'ios'),
+  ];
+  for (const [g, groupe] of groupes.entries()) {
+    for (let debut = 0; debut < groupe.length; debut += LOT) {
+      const lot = groupe.slice(debut, debut + LOT);
+      const message = {
+        tokens: lot.map(({ j }) => j.t),
+        data,
+        android: { priority: 'high', ttl: ttlSecondes * 1000 },
+        webpush: { headers: { Urgency: 'high', TTL: String(ttlSecondes) } },
+      };
+      if (g === 1) message.apns = apnsPour(data, ttlSecondes);
+      const reponses = await multidiffusion(messagerie, message);
+      lot.forEach(({ j, k }, i) => {
+        const r = reponses[i] || {};
+        // Jetons périmés (app désinstallée, autorisation retirée) : on les oublie.
+        if (perime(r.error)) { perimes.push(j); if (trouvesPerimes) trouvesPerimes.add(j.t); }
+        reussis[k] = Boolean(r.success);
+      });
+    }
   }
   await Promise.all(perimes.map((j) => j.ref.update({ [j.champ]: admin.firestore.FieldValue.arrayRemove(j.t) }).catch(() => {})));
   return reussis;
 }
 
 module.exports = {
-  envoyer, multidiffusion, jetonsDuChamp, enTexte, passagere, perime,
+  envoyer, multidiffusion, jetonsDuChamp, enTexte, passagere, perime, pourIphone, apnsPour,
   _test: { reglerPause: (ms) => { pauseMs = ms; }, LOT },
 };

@@ -12,7 +12,7 @@
 const { FieldValue } = require('firebase-admin/firestore');
 
 // Champs de jetons de téléphone (les jetons de tablette, champ « tablette », ne sont pas concernés).
-const CHAMPS = ['tokens', 'natifs'];
+const CHAMPS = ['tokens', 'natifs', 'ios'];
 
 const liste = (doc, champ) => (doc && Array.isArray(doc[champ]) ? doc[champ].filter((t) => typeof t === 'string' && t) : []);
 
@@ -44,6 +44,7 @@ function fichesARetirer(uid, trouvees) {
 const chercher = {
   tokens: (db, jeton) => db.collectionGroup('private').where('tokens', 'array-contains', jeton),
   natifs: (db, jeton) => db.collectionGroup('private').where('natifs', 'array-contains', jeton),
+  ios: (db, jeton) => db.collectionGroup('private').where('ios', 'array-contains', jeton),
 };
 
 /**

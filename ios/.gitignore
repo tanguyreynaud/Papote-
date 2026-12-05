@@ -1,0 +1,6 @@
+# Projet Xcode fabriqué par XcodeGen (project.yml)
+Papote.xcodeproj/
+build/
+DerivedData/
+# Identifiants Firebase de l'app iPhone : téléchargés depuis la console Firebase, gardés hors du dépôt public
+Papote/GoogleService-Info.plist

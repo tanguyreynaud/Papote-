@@ -1,0 +1,171 @@
+// « Supprimer mon compte » dans l'appli des proches (exigé par Apple, règle 5.1.1(v), et par Google Play).
+// Décision de Tanguy (05/12) : le proche quitte toutes ses familles et son compte est effacé ; ses photos, vidéos et
+// messages déjà envoyés RESTENT dans l'album de la tablette (ils appartiennent à la famille). Non autorisé tant qu'il
+// paie un abonnement en cours (il résilie d'abord, sinon la tablette n'aurait plus de payeur).
+//
+// Ce qui part : sa fiche dans chaque famille (members/{uid} et tout ce qu'elle contient : jetons de notification,
+// sonnerie choisie), son journal d'appli, puis son compte de connexion. Le déclencheur procheRetire n'écrit pas au
+// proche : la suppression vient du serveur.
+//
+// Relecture du 05/12 (Fable) :
+//   - celui qui paie est reconnu par l'adresse de la COMMANDE (commandes/{abonnement}.email), pas seulement par
+//     proprietaireEmail, que seules les familles préparées à la commande portent ; une commande payée dont la famille
+//     n'est pas encore reliée compte aussi ;
+//   - les fiches d'avant le champ « uid » sont retrouvées par la famille (créateur, responsables) : sinon le compte
+//     partait et la fiche restait, avec ses jetons de notification ;
+//   - une famille ne reste jamais sans responsable alors que d'autres proches y sont : seul responsable, il en nomme
+//     un autre d'abord (dans l'appli, un responsable ne peut déjà pas « Quitter cette famille ») ; s'il a créé la
+//     famille et qu'un autre responsable est là, celui-ci en devient le propriétaire ;
+//   - un responsable ne part pas tant que l'abonnement de la famille n'est pas résilié, même s'il ne paie pas (Tanguy, 05/12) ;
+//   - jamais pour une tablette (son compte ne s'efface que par l'admin).
+
+const { FieldValue } = require('firebase-admin/firestore');
+const { STRIPE_VIVANTS } = require('./abonnement');
+const { responsablesInscrits } = require('./responsables');
+
+// Abonnement qui court encore (même logique que creerPaiement : actif, impayé ou suspendu).
+const STATUTS_EN_COURS = ['actif', 'impaye', 'suspendu'];
+
+const minuscules = (t) => String(t || '').trim().toLowerCase();
+const deOuD = (nom) => (/^[aeiouyàâäéèêëîïôöùûüh]/i.test(nom) ? 'd\'' : 'de ');
+const deLaFamille = (nom) => (nom ? ` ${deOuD(nom)}${nom}` : '');
+
+function enMillis(t) {
+  if (!t) return null;
+  if (typeof t.toMillis === 'function') return t.toMillis();
+  if (t instanceof Date) return t.getTime();
+  return typeof t === 'number' ? t : null;
+}
+const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+
+// Commande que ce compte paie encore : abonnement vivant chez Stripe, ou payée et pas encore partie.
+function commandePayee(c) {
+  if (!c || c.offerte || c.expedition === 'annulee') return false;
+  return STRIPE_VIVANTS.includes(c.statutStripe) || ['paiement-en-attente', 'a-preparer'].includes(c.expedition);
+}
+
+/**
+ * Pourquoi ne pas supprimer, ou null (pure, testée).
+ * familles : [{ fid, nom, proprietaireEmail, emailCommande, abonnement, responsable, autresResponsables, autresProches }]
+ * des familles du proche ; email : son adresse (minuscules) ou '' ; commandes : ses commandes (par adresse).
+ */
+function refus(familles, email, commandes = []) {
+  const liste = (familles || []).filter(Boolean);
+  if (email) {
+    const payee = liste.find((f) => (minuscules(f.proprietaireEmail) === email || minuscules(f.emailCommande) === email)
+      && f.abonnement && STATUTS_EN_COURS.includes(f.abonnement.statut));
+    if (payee) {
+      const fin = enMillis(payee.abonnement.resiliationLe);
+      if (fin && payee.abonnement.statut !== 'suspendu') {
+        return `Votre abonnement${deLaFamille(payee.nom)} est résilié et s'arrête le ${jour(fin)}. Vous pourrez supprimer votre compte à partir de ce jour-là.`;
+      }
+      return `Vous payez l'abonnement${deLaFamille(payee.nom)}. Résiliez-le d'abord dans « Abonnement », puis supprimez votre compte.`;
+    }
+    if ((commandes || []).some(commandePayee)) {
+      return 'Vous avez une commande Papote en cours. Posez la question depuis la page Aide : nous supprimons votre compte avec vous.';
+    }
+  }
+  // Tanguy, 05/12 : un responsable ne quitte pas une famille dont l'abonnement n'est pas résilié, qu'il paie ou non.
+  // Résiliation déjà demandée (resiliationLe) : il peut partir, s'il ne paie pas.
+  const geree = liste.find((f) => f.responsable && f.abonnement && STATUTS_EN_COURS.includes(f.abonnement.statut)
+    && !(enMillis(f.abonnement.resiliationLe) && f.abonnement.statut !== 'suspendu'));
+  if (geree) {
+    return `Vous êtes responsable de la famille${deLaFamille(geree.nom)}, et son abonnement est en cours. Résiliez-le d'abord dans « Abonnement », ou demandez à un autre responsable de vous retirer ce rôle. Ensuite, supprimez votre compte.`;
+  }
+  const seul = liste.find((f) => f.responsable && !(f.autresResponsables || []).length && (f.autresProches || 0) > 0);
+  if (seul) {
+    return `Vous êtes le seul responsable de la famille${deLaFamille(seul.nom)}. Dans Réglages, « La famille », touchez un proche puis « Rendre responsable ». Ensuite, supprimez votre compte.`;
+  }
+  return null;
+}
+
+// Fiches du compte : par le champ « uid », et par les familles qu'il a créées ou dont il est responsable (fiches
+// d'avant le champ « uid »). Une par famille.
+async function fichesDe(db, uid) {
+  const [parUid, crees, gerees] = await Promise.all([
+    db.collectionGroup('members').where('uid', '==', uid).get(),
+    db.collection('families').where('createdBy', '==', uid).get(),
+    db.collection('families').where('admins', 'array-contains', uid).get(),
+  ]);
+  const parChemin = new Map();
+  parUid.docs.filter((d) => d.id === uid && d.ref.parent.parent).forEach((d) => parChemin.set(d.ref.path, d));
+  const autres = [...crees.docs, ...gerees.docs].map((f) => f.ref.collection('members').doc(uid))
+    .filter((ref) => !parChemin.has(ref.path));
+  for (const d of await Promise.all(autres.map((ref) => ref.get()))) {
+    if (d.exists) parChemin.set(d.ref.path, d);
+  }
+  return [...parChemin.values()];
+}
+
+/**
+ * Supprime le compte `uid`. db : Firestore (admin) ; auth : { deleteUser(uid) } ; email : adresse du compte.
+ * Renvoie { familles: n } ou { refus: texte } sans rien effacer.
+ */
+async function supprimer({ db, auth, uid, email, logger = console }) {
+  const adresse = minuscules(email);
+  const fiches = await fichesDe(db, uid);
+  if (fiches.some((d) => d.get('role') === 'tablette')) {
+    return { refus: 'Ce compte est celui d\'une tablette : il ne se supprime pas ici.' };
+  }
+  // Compte de démonstration des examinateurs Apple et Google (reglages/compte-demo, connexion.js) : jamais effacé,
+  // sinon l'examen suivant trouverait un compte sans famille. La page le dit ; un vrai compte se supprime vraiment.
+  if (adresse) {
+    const demo = await db.doc('reglages/compte-demo').get();
+    if (demo.exists && minuscules(demo.get('email')) === adresse) {
+      return { refus: 'Ce compte de démonstration n\'est pas supprimé, pour que l\'examen puisse continuer. Avec votre propre adresse e-mail, « Supprimer mon compte » efface vraiment le compte.' };
+    }
+  }
+  const familles = await Promise.all(fiches.map(async (d) => {
+    const ref = d.ref.parent.parent;
+    const fam = await ref.get();
+    const f = fam.exists ? fam.data() : {};
+    const abonnement = f.abonnement || null;
+    const inscrits = responsablesInscrits(f);
+    const responsable = inscrits.includes(uid) && (d.get('status') || 'active') !== 'pending';
+    let emailCommande = null;
+    let proches = [];
+    if (abonnement && abonnement.stripeSubscriptionId && STATUTS_EN_COURS.includes(abonnement.statut)) {
+      const commande = await db.doc(`commandes/${abonnement.stripeSubscriptionId}`).get();
+      emailCommande = commande.exists ? commande.get('email') || null : null;
+    }
+    if (responsable) {
+      proches = (await ref.collection('members').where('role', '==', 'famille').get()).docs
+        .filter((m) => m.id !== uid && (m.get('status') || 'active') === 'active').map((m) => m.id);
+    }
+    return {
+      ref, existe: fam.exists, fid: ref.id, nom: f.nomAChoisir ? null : f.name || null,
+      proprietaireEmail: f.proprietaireEmail || null, emailCommande, abonnement,
+      responsable, createur: f.createdBy === uid,
+      autresResponsables: proches.filter((p) => inscrits.includes(p)), autresProches: proches.length,
+    };
+  }));
+  const commandes = adresse
+    ? (await db.collection('commandes').where('email', '==', adresse).get()).docs.map((c) => c.data())
+    : [];
+  const pourquoi = refus(familles, adresse, commandes);
+  if (pourquoi) return { refus: pourquoi };
+  for (const [i, d] of fiches.entries()) {
+    const f = familles[i];
+    // Jetons d'abord : plus aucun téléphone ne sonne pour ce compte, même si la suite échoue.
+    await d.ref.collection('private').doc('push').delete().catch(() => {});
+    // La famille garde un propriétaire : s'il l'a créée, un autre responsable encore là la reprend.
+    if (f.existe && f.responsable) {
+      const suite = f.createur && f.autresResponsables.length ? f.autresResponsables[0] : null;
+      await f.ref.update(suite
+        ? { createdBy: suite, admins: FieldValue.arrayRemove(uid, suite) }
+        : { admins: FieldValue.arrayRemove(uid) })
+        .catch((e) => logger.warn(`Famille ${f.fid} : responsables non mis à jour au départ de ${uid}`, e && e.message));
+    }
+    await db.recursiveDelete(d.ref);
+    await f.ref.collection('logs').doc(uid).delete().catch(() => {});
+  }
+  try {
+    await auth.deleteUser(uid);
+  } catch (e) {
+    if (e && e.code !== 'auth/user-not-found') throw e;
+  }
+  logger.info(`Compte ${uid} supprimé à sa demande (${fiches.length} famille(s) quittée(s))`);
+  return { familles: fiches.length };
+}
+
+module.exports = { refus, supprimer, commandePayee, STATUTS_EN_COURS };
