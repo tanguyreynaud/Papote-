@@ -2157,6 +2157,9 @@ async function prelevementDernierMois(abo) {
   const ref = db.doc(`commandes/${abo.id}`);
   // Famille suspendue pour impayé dont Tanguy arrête l'abonnement (C2) : pas de dernier mois en plus de la dette.
   const commandeDoc = await ref.get();
+  // Plus de commande (effacée par une remise à zéro, ou abonnement sans commande) : rien à prélever, et surtout ne pas
+  // la recréer pour y noter le dernier mois.
+  if (!commandeDoc.exists) return;
   const famille = commandeDoc.exists && commandeDoc.get('fid') ? await db.doc(`families/${commandeDoc.get('fid')}`).get() : null;
   if (famille && famille.exists && famille.get('abonnement.statut') === 'suspendu') {
     logger.info(`Commande ${abo.id} : famille suspendue, pas de dernier mois.`);
@@ -2164,7 +2167,8 @@ async function prelevementDernierMois(abo) {
   }
   const aPrelever = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const c = snap.exists ? snap.data() : {};
+    if (!snap.exists) return false;
+    const c = snap.data();
     if (c.dernierMois || c.retractation || c.offerte || ['a-preparer', 'paiement-en-attente', 'annulee'].includes(c.expedition)) return false;
     // Hospitalisation de plus de 2 semaines pendant ce dernier mois (Tanguy, 12/11, A8) : il n'est pas prélevé.
     const fin = (abo.ended_at || abo.canceled_at || Math.floor(Date.now() / 1000)) * 1000;
@@ -2195,7 +2199,9 @@ async function prelevementDernierMois(abo) {
     await ref.update({ 'dernierMois.statut': payee && payee.status === 'paid' ? 'fait' : 'en-attente', 'dernierMois.facture': facture.id });
   } catch (e) {
     logger.error(`Commande ${abo.id} : dernier mois non prélevé`, e.message);
-    await ref.update({ 'dernierMois.statut': 'echec', 'dernierMois.erreur': e.message });
+    // Commande effacée entre-temps : ne pas faire échouer tout le message (Stripe le renverrait pendant 3 jours).
+    await ref.update({ 'dernierMois.statut': 'echec', 'dernierMois.erreur': e.message })
+      .catch((err) => logger.warn(`Commande ${abo.id} : échec du dernier mois non noté`, err.message));
   }
 }
 
