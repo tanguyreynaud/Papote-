@@ -5706,6 +5706,8 @@ function renderAbonnement() {
     $('abo-page-resume').hidden = !details.length;
     const enCours = ['actif', 'impaye'].includes(statut);
     // En pause avec son abonnement Stripe : un seul geste, régler le paiement (plus de choix de formule).
+    // Même couleur aussi (Tanguy, 05/12) : « Actif » en vert ; en retard, en pause, résilié en rouge.
+    $('abo-page-etat').className = `abo-page-etat ${$('abo-status').className}`;
     const aRegler = statut === 'impaye' || (statut === 'suspendu' && !!abo.stripeSubscriptionId);
     // Le reste (moyen de paiement, factures, résilier) est sur la page « Abonnement et paiement ».
     $('btn-portail').hidden = !admin || !abo.stripeCustomerId || !aRegler;
@@ -7588,8 +7590,6 @@ function renderTuileTelephone() {
   tuile.href = tel && !sansMonNumero ? `tel:${tel.replace(/\s/g, '')}` : 'tel:';
   tuile.hidden = !tel;
   tuile.classList.toggle('tile-off', sansMonNumero);
-  tuile.querySelector('.tile-note').hidden = !sansMonNumero;
-  $('tile-photo').hidden = !!tel;
 // Ce qu'il reste à faire sur Android, sous les boutons de la carte (mêmes mots que etapesFicheContact, en court) :
 // où trouver le fichier dépend du navigateur.
 let contactSuiteVue = null; // { fid, tel } : la carte reste à l'écran avec sa ligne, le temps de la lire
@@ -7609,6 +7609,8 @@ function suiteContact(fichier, nav) {
   entrer(el);
 }
 
+  tuile.querySelector('.tile-note').hidden = !sansMonNumero;
+  $('tile-photo').hidden = !!tel;
 }
 $('tile-phone').addEventListener('click', (e) => {
   if (!$('tile-phone').classList.contains('tile-off')) return;
@@ -7643,9 +7645,9 @@ function renderContact() {
   numero.textContent = tel;
   $('contact-titre').replaceChildren(`${nom} vous appelle du `, numero);
 }
+  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
 $('contact-oui').addEventListener('click', () => {
   const tel = numeroTablette();
-  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   if (!tel) return;
   enregistrerContact(session.family.name, tel, $('contact-oui'));
   noterContact(session.fid, tel);
@@ -7664,9 +7666,9 @@ function nonVusEnCours(dernierSigne) {
   if (!a || !a.depuis) return false;
   return !(dernierSigne > toDate(a.depuis).getTime() + 1000);
 }
+  contactSuiteVue = null;
 
 function renderActivity() {
-  contactSuiteVue = null;
   renderTabletChip();
   renderTuileTelephone();
   renderContact();
@@ -8815,9 +8817,9 @@ async function enterApp() {
   const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
+  prechargerQr();
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
-  prechargerQr();
   if (sharedPending) { sharedPending = false; openShared(); }
   if (sepaOkPending) {
     sepaOkPending = false;
