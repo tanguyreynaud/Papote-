@@ -479,6 +479,17 @@ exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').cr
   },
 }));
 
+// « Supprimer mon compte » dans l'appli (exigé par Apple et Google Play, décision de Tanguy du 05/12) : le proche quitte
+// toutes ses familles, son compte est effacé, ses envois restent dans l'album. Refusé s'il paie un abonnement en cours :
+// l'appli affiche alors le texte de « refus » (suppression-compte.js). Une seule fois par toucher : maxInstances bas.
+exports.supprimerMonCompte = onCall({ maxInstances: 2 }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Connectez-vous d\'abord.');
+  return require('./suppression-compte').supprimer({
+    db, auth: { deleteUser: (uid) => admin.auth().deleteUser(uid) }, uid: request.auth.uid,
+    email: request.auth.token.email || '', logger,
+  });
+});
+
 // Résiliation et annulation : les responsables de la famille, ou l'administrateur de Papote (badge admin).
 async function familleGeree(fid, request) {
   const { uid } = compteVerifie(request);
@@ -3119,7 +3130,7 @@ exports.telephoneAppels = onDocumentWritten(
   { document: 'families/{fid}/members/{uid}/private/push', database: BASE_FIRESTORE, region: REGION_FIRESTORE },
   async (event) => {
     const apres = event.data && event.data.after;
-    const recoit = Boolean(apres && apres.exists && ((apres.get('tokens') || []).length || (apres.get('natifs') || []).length));
+    const recoit = Boolean(apres && apres.exists && ((apres.get('tokens') || []).length || (apres.get('natifs') || []).length || (apres.get('ios') || []).length));
     const membre = db.doc(`families/${event.params.fid}/members/${event.params.uid}`);
     try {
       const snap = await membre.get();

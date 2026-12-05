@@ -192,11 +192,20 @@ function creerParCode({ db, auth, logger }) {
     const maintenant = Date.now();
     const refIp = db.doc(`limites/code-ip-${hacher(`code:${adresseAppelant(request.rawRequest) || '?'}`)}`);
     const ref = db.doc(`limites/code-connexion-${hacher(`code:${email}`)}`);
+    // Compte de démonstration des examinateurs d'Apple et de Google (ils ne lisent pas la boîte mail) : un code fixe,
+    // pour une seule adresse, posé à la main par Papote dans reglages/compte-demo { email, h: empreinte(email, code) }.
+    // Absent (cas normal) : rien ne change. Même limite d'essais par adresse internet que les vrais codes.
+    const refDemo = db.doc('reglages/compte-demo');
     const verdict = await db.runTransaction(async (tx) => {
-      const [ip, snap] = await tx.getAll(refIp, ref);
+      const [ip, snap, demo] = await tx.getAll(refIp, ref, refDemo);
       const suite = compterEnvoi(ip.exists ? ip.get('essais') : null, VERIFS_PAR_IP, maintenant);
       if (!suite) return 'trop';
       tx.set(refIp, { essais: suite, expireLe: Timestamp.fromMillis(maintenant + HEURE_MS) });
+      if (demo.exists && demo.get('email') === email && typeof demo.get('h') === 'string') {
+        const a = Buffer.from(demo.get('h'), 'hex');
+        const r = Buffer.from(empreinte(email, code), 'hex');
+        if (a.length === r.length && crypto.timingSafeEqual(a, r)) return 'bon';
+      }
       if (!snap.exists) return 'fini';
       const expire = snap.get('expireLe');
       if (!expire || expire.toMillis() <= maintenant || (snap.get('essais') || 0) >= ESSAIS_CODE) { tx.delete(ref); return 'fini'; }
