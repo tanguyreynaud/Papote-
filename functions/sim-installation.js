@@ -41,7 +41,7 @@ const SILENCE_APPEL_MS = 90_000;
 const APPEL_SECONDES = 20;
 const RAISONS_APPEL = ['coupe', 'refuse', 'sans-permission', 'erreur', 'numero'];
 const SUFFIXE_PIN = '-apres-pin';
-const RAISONS_REPONDEUR = ['refuse', 'indisponible', 'delai', 'sans-permission', 'sans-reseau', 'occupe', 'erreur'];
+const RAISONS_REPONDEUR = ['refuse', 'indisponible', 'delai', 'sans-permission', 'sans-reseau', 'occupe', 'erreur', 'envoye'];
 // Après le résultat du test, la tablette met au plus ~40 s à couper le répondeur (2 essais de 15 s).
 const REPONDEUR_MS = 60_000;
 
@@ -155,6 +155,9 @@ function etatRepondeur(t, maintenant) {
     return { ok: false, attente: false, message: 'La tablette n\'a pas dit si le répondeur est coupé : mettez à jour l\'appli Papote de la tablette. Elle le coupera ensuite toute seule.' };
   }
   if (r.raison === 'refuse') return { ok: false, attente: false, message: 'L\'opérateur a refusé de couper le répondeur. La tablette réessaiera chaque jour ; sinon, coupez-le depuis l\'espace client de l\'opérateur.' };
+  // Tablette 2.99.133 (05/12) : ##002# composé comme au clavier quand la voie USSD est refusée ; Android ne rend pas
+  // la réponse de l'opérateur.
+  if (r.raison === 'envoye') return { ok: false, attente: false, message: 'Code de coupure du répondeur envoyé à l\'opérateur, sa réponse n\'est pas connue. Vérifiez une fois : appelez la tablette sans décrocher, aucune messagerie ne doit répondre.' };
   if (r.raison === 'sans-permission') return { ok: false, attente: false, message: 'La tablette n\'a pas l\'autorisation Téléphone : autorisez-la pour l\'appli Papote (Paramètres de la tablette, Applications). Elle coupera ensuite le répondeur toute seule.' };
   return { ok: false, attente: false, message: 'Le répondeur n\'est pas encore coupé (réseau occupé). La tablette réessaiera toute seule chaque jour, rien à faire.' };
 }
