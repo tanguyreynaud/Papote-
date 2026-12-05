@@ -49,7 +49,7 @@ input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-colo
 /* Les deux choix ont la même taille (règle du site) : côte à côte sur ordinateur, l'un sous l'autre sur téléphone. */
 .boutons .btn { flex: 1 1 14rem; padding-inline: .8rem; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
 .erreur { color: var(--text); }
-.erreur strong { color: var(--erreur); }
+.erreur strong { display: block; color: var(--erreur); } /* une ligne en gras, puis le texte en noir (5/12) */
 .carte { display: grid; gap: .6rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 a { color: var(--accent); text-decoration: none; }
 main a:not([class]) { font-weight: 700; }

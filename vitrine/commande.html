@@ -181,8 +181,11 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .resume .total { border-top: 2px solid var(--line); padding-top: .5rem; font-size: 1.15rem; }
 .resume .petit, .resume .reprise { display: block; }
 .reprise[hidden], .erreur[hidden], #recherche[hidden] { display: none; }
-.reprise { padding: .6rem .9rem; border-radius: 12px; background: var(--accent-soft); color: var(--accent-strong); }
-.erreur { color: #b91c1c; }
+.reprise { padding: .6rem .9rem; border-radius: 12px; background: var(--accent-soft); color: var(--text); }
+/* Règle des messages (Tanguy, 5/12) : une ligne en gras, puis le texte en noir. */
+.reprise strong { display: block; color: var(--accent-strong); }
+.erreur { color: var(--text); }
+.erreur strong { display: block; color: #b91c1c; }
 .verdict { margin: 0; padding: .8rem 1rem; border-radius: 14px; font-weight: 700; }
 /* Le verdict de la 4G est affiché : la phrase « Nous vérifions… » ne le répète plus (épuration du 24/11). */
 #etape-proche:has(#verdict:not([hidden])) #adresse-aide { display: none; }
@@ -210,6 +213,7 @@ body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
 .barre-in small { color: var(--muted); }
 .barre .manque { margin: .4rem auto 0; max-width: 40rem; font-size: .9rem; color: var(--accent-strong); font-weight: 700; }
 .barre .manque[hidden] { display: none; }
+.barre .manque span { display: block; font-weight: 400; color: var(--text); }
 /* Petit téléphone (moins de 360 px) : le prix sur toute la largeur, la bulle du chat et « Payer » dessous. À côté
    du bouton, il ne restait que 84 px au prix : « aujourd'h / ui » (audit du 11/11). */
 @media (max-width: 359px) {
@@ -281,7 +285,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <label id="ville-libre" hidden>Ville<input id="ville-texte" autocomplete="address-level2" maxlength="60"></label>
     </div>
     <p class="petit">Points relais Mondial Relay près de chez votre proche, ou tapez un autre code postal.</p>
-    <p class="erreur" id="erreur-position" hidden>Votre position n'a pas été trouvée. Tapez votre code postal.</p>
+    <p class="erreur" id="erreur-position" hidden><strong>Votre position n'a pas été trouvée.</strong> Tapez votre code postal.</p>
     <p class="muted" id="recherche" hidden>Recherche des points relais…</p>
     <div class="points" id="points" hidden></div>
     <div class="choisi" id="choisi" hidden>
@@ -290,7 +294,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <span id="choisi-adresse"></span>
     </div>
     <button class="lien" type="button" id="voir-carte" hidden>Voir plus de points relais, ou sur une carte</button>
-    <p class="erreur" id="erreur-carte" hidden>Les points relais ne s'affichent pas pour l'instant.</p>
+    <p class="erreur" id="erreur-carte" hidden><strong>Les points relais ne s'affichent pas pour l'instant.</strong></p>
     <button class="reessayer" type="button" id="reessayer-relais" hidden>Réessayer</button>
   </section>
 
@@ -613,7 +617,10 @@ body .ps-bouton { bottom: 6.5rem; }
       // Sans réseau, le lien mènerait à la page d'erreur du navigateur : on le dit ici, la commande reste remplie.
       if (navigator.onLine === false) {
         e.preventDefault();
-        manque.textContent = 'Pas de connexion internet. Réessayez dès que le réseau revient.';
+        manque.textContent = 'Pas de connexion internet.';
+        var suite = document.createElement('span');
+        suite.textContent = 'Réessayez dès que le réseau revient.';
+        manque.append(suite);
         manque.hidden = false;
         return;
       }
@@ -889,7 +896,9 @@ body .ps-bouton { bottom: 6.5rem; }
   autour.addEventListener('click', function () {
     var erreur = document.getElementById('erreur-position');
     erreur.hidden = true;
-    if (!navigator.geolocation) { erreur.textContent = 'Votre position n\'a pas été trouvée. Tapez votre code postal.'; erreur.hidden = false; return; }
+    // Une ligne en gras (ce qui s'est passé), puis quoi faire en texte noir (5/12).
+    function direPosition(fait) { erreur.textContent = ''; var b = document.createElement('strong'); b.textContent = fait; erreur.append(b, ' Tapez votre code postal.'); erreur.hidden = false; }
+    if (!navigator.geolocation) { direPosition('Votre position n\'a pas été trouvée.'); return; }
     var texte = autour.textContent;
     autour.textContent = 'Recherche…';
     autour.disabled = true;
@@ -901,10 +910,7 @@ body .ps-bouton { bottom: 6.5rem; }
       autour.textContent = texte;
       autour.disabled = false;
       if (ok) return;
-      erreur.textContent = e && e.code === 1
-        ? 'La position n\'est pas autorisée pour ce site. Tapez votre code postal.'
-        : 'Votre position n\'a pas été trouvée. Tapez votre code postal.';
-      erreur.hidden = false;
+      direPosition(e && e.code === 1 ? 'La position n\'est pas autorisée pour ce site.' : 'Votre position n\'a pas été trouvée.');
     }
     // Dès que la position est connue, les points relais sont cherchés tout de suite avec les coordonnées.
     // Le code postal (Base Adresse Nationale) n'est retrouvé qu'en parallèle, pour le champ et la carte de

@@ -258,6 +258,8 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 /* Case en face de la première ligne de sa phrase, à toutes les tailles de texte (5/12) : 1lh = une ligne de l'étiquette. */
 .attente-accord input { width: 1.5rem; height: 1.5rem; margin-top: .2rem; margin-top: calc((1lh - 1.5rem) / 2); flex: none; font: inherit; accent-color: var(--accent); }
 .attente-msg { margin: 0; }
+/* Règle des messages (Tanguy, 5/12) : une ligne en gras, puis le texte en noir. */
+.attente-msg strong { display: block; }
 .attente-msg.sous-champ { margin-top: -.5rem; font-size: 1rem; color: var(--erreur, #b91c1c); }
 .attente [hidden] { display: none; }
 /* Champ piège anti-robot (audit sécurité 11/11, L1) : hors de l'écran, jamais vu ni atteint au clavier par une personne. */

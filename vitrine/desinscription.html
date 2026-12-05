@@ -41,7 +41,7 @@ p b { color: var(--text); }
 .btn { justify-self: start; font: inherit; font-weight: 700; min-height: 3.25rem; padding: .7rem 1.5rem; border-radius: 999px; border: 2px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer; }
 .btn:disabled { opacity: .6; cursor: progress; }
 .erreur { color: var(--text); }
-.erreur strong { color: var(--erreur); }
+.erreur strong { display: block; color: var(--erreur); } /* une ligne en gras, puis le texte en noir (5/12) */
 .carte { display: grid; gap: .6rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 .carte ul { margin: 0; padding-left: 1.25rem; color: var(--muted); }
 a { color: var(--accent); text-decoration: none; }

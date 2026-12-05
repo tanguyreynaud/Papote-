@@ -139,7 +139,7 @@
     '.ps-rappel .ps-case input{margin:.2rem 0 0;width:1.2rem;height:1.2rem;flex:none;accent-color:var(--ps-indigo)}' +
     '.ps-mention{font-size:.8rem;color:var(--ps-gris);margin:0}' +
     '.ps-panneau .ps-fin{display:block;margin:.4rem auto 0;border:0;border-radius:12px;background:var(--ps-indigo);color:#fff;font:inherit;font-weight:700;padding:.7rem 1.2rem;cursor:pointer}' +
-    '.ps-erreur{color:#b91c1c;font-size:.95rem}' +
+    '.ps-erreur{color:var(--ps-texte);font-size:.95rem}.ps-erreur b{display:block;color:#b91c1c}' +
     '.ps-note{font-size:.8rem;color:var(--ps-gris);text-align:center;padding:0 .75rem .6rem;background:var(--ps-carte)}' +
     '.ps-aller{align-self:flex-start;display:inline-block;border:0;background:var(--ps-indigo);color:#fff;border-radius:999px;padding:.6rem 1rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
@@ -241,6 +241,14 @@
     if (cls) n.className = cls;
     if (texte) n.textContent = texte;
     return n;
+  }
+  // Message d'erreur : la première phrase en gras sur sa ligne, la suite en texte noir (Tanguy, 5/12).
+  function enGras(n, texte) {
+    var m = /^(.*?[.!?])\s+(\S[\s\S]*)$/.exec(texte || '');
+    n.textContent = '';
+    if (!texte) return;
+    n.appendChild(el('b', '', m ? m[1] : texte));
+    if (m) n.appendChild(document.createTextNode(m[2]));
   }
 
   function demarrer() {
@@ -385,7 +393,7 @@
           : v.telephone.replace(/\D/g, '').length < 9 ? [tel, 'Indiquez votre numéro de téléphone.']
           : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) ? [mel, 'Indiquez votre adresse e-mail.'] : null;
         if (manque) {
-          erreur.textContent = manque[1];
+          enGras(erreur, manque[1]);
           manque[0].input.focus();
           return;
         }
@@ -420,7 +428,8 @@
             go.disabled = false;
             go.classList.remove('ps-envoi');
             go.textContent = 'Réessayer';
-            erreur.textContent = (d && d.erreur) || ('Envoi impossible. Écrivez-nous à ' + EMAIL + '.');
+            // Une ligne en gras, puis le texte en noir (5/12).
+            enGras(erreur, (d && d.erreur) || ('Envoi impossible. Écrivez-nous à ' + EMAIL + '.'));
           });
       };
       fil.appendChild(form);
