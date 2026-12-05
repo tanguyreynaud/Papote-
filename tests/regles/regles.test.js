@@ -380,7 +380,7 @@ test('carte SIM : la tablette ajoute simTest.repondeur bien formé, et rien d\'a
   const ecrire = (db, repondeur) => updateDoc(r(db), { 'simTest.repondeur': repondeur, 'simTest.le': serverTimestamp() });
   const t9 = tablette('tab9');
   await assertSucceeds(ecrire(t9, { ok: true, essais: 1 }));
-  for (const raison of ['refuse', 'indisponible', 'delai', 'sans-permission', 'sans-reseau', 'occupe', 'erreur']) {
+  for (const raison of ['refuse', 'indisponible', 'delai', 'sans-permission', 'sans-reseau', 'occupe', 'erreur', 'envoye']) {
     await assertSucceeds(ecrire(t9, { ok: false, essais: 2, raison }), raison);
   }
   await assertFails(ecrire(t9, { ok: 'oui', essais: 1 }));

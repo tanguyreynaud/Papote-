@@ -241,7 +241,7 @@ service cloud.firestore {
             && (t.repondeur.get('essais', null) == null
               || (t.repondeur.essais is int && t.repondeur.essais >= 0 && t.repondeur.essais <= 10))
             && (t.repondeur.get('raison', null) == null
-              || t.repondeur.raison in ['refuse', 'indisponible', 'delai', 'sans-permission', 'sans-reseau', 'occupe', 'erreur'])));
+              || t.repondeur.raison in ['refuse', 'indisponible', 'delai', 'sans-permission', 'sans-reseau', 'occupe', 'erreur', 'envoye'])));
     }
     match /pairings/{code} {
       // Lu par la tablette (ses deux comptes) et l'administrateur seulement : l'adresse e-mail de celui qui a
