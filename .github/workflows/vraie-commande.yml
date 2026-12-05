@@ -17,6 +17,9 @@ concurrency:
   group: vraie-commande-stripe
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 env:
   TZ: Europe/Paris
 
@@ -28,31 +31,46 @@ jobs:
       run:
         working-directory: functions
     steps:
+      # Sans le secret, rien à essayer : on le dit et on s'arrête là (pas d'installation pour rien).
+      - name: Secret du bac à sable Stripe
+        id: cle
+        working-directory: .
+        env:
+          STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
+        run: |
+          if [ -n "$STRIPE_REEL" ]; then echo "present=oui" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Secret STRIPE_BAC_A_SABLE absent : vraie commande sautée."; fi
       - uses: actions/checkout@v4
+        if: steps.cle.outputs.present == 'oui'
       - uses: actions/setup-node@v4
+        if: steps.cle.outputs.present == 'oui'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: functions/package-lock.json
       - uses: actions/setup-java@v4
+        if: steps.cle.outputs.present == 'oui'
         with:
           distribution: temurin
           java-version: 21
       - uses: actions/cache@v4
+        if: steps.cle.outputs.present == 'oui'
         with:
           path: ~/.cache/firebase/emulators
           key: emulateurs-firebase-14
-      - run: npm ci
+      - if: steps.cle.outputs.present == 'oui'
+        run: npm ci
       - name: Chromium (Playwright, hors du dépôt)
+        if: steps.cle.outputs.present == 'oui'
         working-directory: /tmp
         run: mkdir -p pw && cd pw && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
       - name: Vraie commande, vrai Stripe de test
+        if: steps.cle.outputs.present == 'oui'
         env:
           STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
           NODE_PATH: /tmp/pw/node_modules
           TRACES_VRAI_STRIPE: ${{ runner.temp }}/vrai-stripe
         run: |
-          if [ -z "$STRIPE_REEL" ]; then echo "::notice::Secret STRIPE_BAC_A_SABLE absent : vraie commande sautée."; fi
           npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json \
             "node --test --test-timeout=600000 --test-reporter=spec parcours/vrai-stripe.reel.js"
       # Captures et texte de la vraie page de paiement (jamais la clé), pour voir ce que le client a vu.

@@ -132,11 +132,22 @@ if (STRIPE_REEL) {
     envoyes: new Set(),
     depuis: Math.floor(Date.now() / 1000) - 5,
   };
-} else {
+}
+// Le client Stripe est créé une fois puis gardé (index.js, gestion.js) : la clé n'est lue qu'au premier appel. Chaque
+// usage vérifie donc que la fonction en cours déclare STRIPE_SECRET (en ligne, sans lui, la clé serait vide).
+// webhooks (vérification de signature) ne se sert pas de la clé.
+const surveillerStripe = (client) => new Proxy(client, {
+  get(cible, cle, recepteur) {
+    if (typeof cle === 'string' && cle !== 'webhooks' && !cle.startsWith('_')) secretNonDeclare('STRIPE_SECRET');
+    return Reflect.get(cible, cle, recepteur);
+  },
+});
+{
+  const VraiStripe = STRIPE_REEL ? require(resoudre('stripe')) : null;
   require.cache[resoudre('stripe')] = {
     id: resoudre('stripe'), filename: resoudre('stripe'), loaded: true,
     // eslint-disable-next-line prefer-arrow-callback
-    exports: function Stripe() { return stripe.api; },
+    exports: function Stripe(cle) { return surveillerStripe(VraiStripe ? new VraiStripe(cle) : stripe.api); },
   };
 }
 
@@ -145,7 +156,9 @@ const mail = require('../mail');
 // Seul l'envoi lui-même est remplacé : le tri des e-mails de confort (mail.envoyer, quota-courriels.js) tourne pour de vrai.
 // Le compteur du quota Brevo (interne/courriels-…) n'avance pas en simulation : un scénario le remplit lui-même.
 // reglages.mailsEnPanne = n : les n prochains envois échouent (Brevo en panne ou qui refuse, courriels-perdus.js).
-mail.expedier = async ({ a, contenu }) => {
+mail.expedier = async ({ a, contenu, motDePasse, expediteur }) => {
+  // Comme le vrai : sans mot de passe (secret non déclaré par la fonction), rien ne part.
+  if (!motDePasse || !expediteur) throw new Error('E-mails non configurés (MAIL_EXPEDITEUR, MAIL_MOT_DE_PASSE).');
   if (reglages.mailsEnPanne > 0) {
     reglages.mailsEnPanne -= 1;
     throw new Error('Simulation : serveur SMTP injoignable');
@@ -294,26 +307,28 @@ const fonctions = require('../index');
 // Ici, un secret lu par une fonction qui ne le déclare pas vaut "" ET compte comme une erreur du scénario.
 // Une tâche regroupée (s.tache('restitutions')) a les secrets de tachesHoraires, qui la lance en ligne.
 const secretsLus = [];
+const declares = (nom) => {
+  const f = fonctions[nom] || (fonctions.tachesHoraires && fonctions.tachesHoraires.taches && fonctions.tachesHoraires.taches[nom] ? fonctions.tachesHoraires : null);
+  if (!f || !f.__endpoint) return null; // la simulation elle-même (préparation des scénarios)
+  return (f.__endpoint.secretEnvironmentVariables || []).map((x) => x.key);
+};
+// Vrai si la fonction en cours ne déclare pas ce secret (noté une fois par scénario, et compté comme erreur).
+function secretNonDeclare(secret) {
+  const ctx = contexteFonction.getStore();
+  const liste = ctx ? declares(ctx.fonction) : null;
+  if (!liste || liste.includes(secret)) return false;
+  const message = `Secret ${secret} lu par ${ctx.fonction} sans être déclaré (en ligne il vaudrait "") : ajouter ${secret} à « secrets: [...] » de ${ctx.fonction}`;
+  if (!secretsLus.includes(message)) {
+    secretsLus.push(message);
+    erreurs.push(message);
+  }
+  return true;
+}
 {
   const SecretParam = Object.getPrototypeOf(require('firebase-functions/params').defineSecret('SIMULATION')).constructor;
   const vraieValeur = SecretParam.prototype.runtimeValue;
-  const declares = (nom) => {
-    const f = fonctions[nom] || (fonctions.tachesHoraires && fonctions.tachesHoraires.taches && fonctions.tachesHoraires.taches[nom] ? fonctions.tachesHoraires : null);
-    if (!f || !f.__endpoint) return null; // la simulation elle-même (préparation des scénarios)
-    return (f.__endpoint.secretEnvironmentVariables || []).map((s) => s.key);
-  };
   SecretParam.prototype.runtimeValue = function runtimeValue() {
-    const ctx = contexteFonction.getStore();
-    const liste = ctx ? declares(ctx.fonction) : null;
-    if (liste && !liste.includes(this.name)) {
-      const message = `Secret ${this.name} lu par ${ctx.fonction} sans être déclaré (en ligne il vaudrait "") : ajouter ${this.name} à « secrets: [...] » de ${ctx.fonction}`;
-      if (!secretsLus.includes(message)) {
-        secretsLus.push(message);
-        erreurs.push(message);
-      }
-      return '';
-    }
-    return vraieValeur.call(this);
+    return secretNonDeclare(this.name) ? '' : vraieValeur.call(this);
   };
 }
 const db = require('../base').db();
@@ -509,7 +524,9 @@ async function calme(maxMs = stripeReel ? 120_000 : 30_000) {
     }
     if (enCours.size) await Promise.allSettled([...enCours]);
     await new Promise((r) => vraiSetTimeout(r, 60));
-    if (!enCours.size && !stripe.etat.evenements.length && vraiMaintenant() - derniereActivite > (stripeReel ? 4000 : 250)) return;
+    const tranquille = vraiMaintenant() - derniereActivite > (stripeReel ? 4000 : 250);
+    // Vrai Stripe : ses événements arrivent un peu après le geste ; au moins 6 s d'écoute à chaque calme().
+    if (!enCours.size && !stripe.etat.evenements.length && tranquille && (!stripeReel || vraiMaintenant() - debut > 6000)) return;
     if (vraiMaintenant() - debut > maxMs) throw new Error(`La simulation ne se calme pas (${enCours.size} déclencheur(s) en cours).`);
   }
 }
@@ -553,7 +570,18 @@ async function viderBase() {
 
 const lire = async (chemin) => (await db.doc(chemin).get()).data();
 
+// Vrai Stripe : jamais un compte qui a un webhook (le compte de test actuel en a un vers le vrai serveur : chaque
+// paiement d'essai y créerait une vraie commande dans la vraie base).
+async function bacASableSansWebhook() {
+  const { data } = await stripeReel.api.webhookEndpoints.list({ limit: 10 });
+  if (data.length) {
+    throw new Error(`Ce compte Stripe a ${data.length} webhook(s) (${data.map((w) => new URL(w.url).host).join(', ')}) : `
+      + 'les paiements d\'essai partiraient vers un vrai serveur. Utilisez la clé d\'un bac à sable Stripe sans webhook.');
+  }
+}
+
 async function demarrer() {
+  if (stripeReel) await bacASableSansWebhook();
   await demarrerServeur();
   await ecouter();
 }

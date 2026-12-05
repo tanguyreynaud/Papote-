@@ -5,12 +5,12 @@
 //
 // Chaque accroc du 05/12 a son contrôle, marqué [accroc n] ; ce scénario échoue tant qu'il n'est pas corrigé :
 //   1  paiement refusé par Stripe (prorata « none » avec un prix unique)  faux-stripe.js refuse comme Stripe
-//   2  « 36 jours gratuits » affiché sur la page de paiement              pas de période d'essai dans la page
+//   2  « 36 jours gratuits » affiché sur la page de paiement              essai de la page : 30 jours au plus
 //   3  ICCID exigé, introuvable sur une carte sans support                test de la carte avec le seul numéro
-//   5  répondeur Orange pas coupé (##002# refusé)                         voir le scénario du répondeur plus bas
+//   5  répondeur Orange pas coupé (##002# refusé)                         PAS ENCORE couvert : attend le correctif choisi
 //   6  tablette reliée seulement au renouvellement de son code (15 min)   reliée dès le colis noté parti
 //   7  e-mails de jumelageAutomatique jamais partis (secret non déclaré)  simulation.js : secret non déclaré = erreur
-// 4 (numéros des étapes de « Préparer l'envoi ») et 8 (alignements) sont dans l'admin : banc de l'appli (dlattc).
+// 4 (numéros des étapes de « Préparer l'envoi ») et 8 (alignements) sont dans l'admin (dlattc) : pas couverts ici.
 // Le vrai Stripe (page de paiement ouverte dans un navigateur) : vrai-stripe.reel.js.
 
 const test = require('node:test');
@@ -56,10 +56,12 @@ test('commande du 05/12 rejouée : T-003 allumée chez Tanguy, SIM sans ICCID, p
   //    [accroc 1] faux-stripe.js refuse proration_behavior « none » avec la mise en service (prix unique), comme Stripe.
   const session = await a.commanderSurLeSite({ email: tanguy.email });
   const params = s.stripe.etat.sessions.get(session).params;
-  //    [accroc 2] Stripe écrit « N jours gratuits » en tête de sa page dès qu'il y a une période d'essai dans la page
-  //    (trial_end ou trial_period_days). Papote n'annonce aucun essai gratuit (Tanguy, 27/10).
-  constater(params.subscription_data.trial_end == null && params.subscription_data.trial_period_days == null,
-    '[accroc 2] période d\'essai dans la page de paiement : Stripe affiche « N jours gratuits »');
+  //    [accroc 2] Stripe écrit « N jours gratuits » en tête de sa page, N = la période d'essai de la page. Le 05/12 :
+  //    36 (envoi estimé 7 jours + 30). Correctif de Gestion (lot l) : 30 jours au plus sur la page, la vraie date du
+  //    premier prélèvement étant posée au paiement reçu puis recalée à la réception.
+  const sd = params.subscription_data || {};
+  const joursAffiches = sd.trial_end ? Math.round((sd.trial_end * 1000 - Date.now()) / s.JOUR) : (sd.trial_period_days || 0);
+  constater(joursAffiches <= 30, `[accroc 2] la page de paiement annoncera « ${joursAffiches} jours gratuits » (30 au plus)`);
   const { abonnement: id } = s.stripe.payerSession(session, { email: tanguy.email, nom: 'Tanguy R', carte: true });
   await s.calme();
   let c = await commande(id);
@@ -73,9 +75,10 @@ test('commande du 05/12 rejouée : T-003 allumée chez Tanguy, SIM sans ICCID, p
   await s.appeler('gestionSim', { action: 'modifier', id: simId, champs: { tablette: t.fiche } }, a.TANGUY);
   assert.strictEqual((await s.lire(`stock/${t.fiche}`)).simId, simId, 'carte reliée à T-003');
 
-  //    [accroc 3] « Tester la carte » avec le seul numéro : la tablette lit l'ICCID elle-même, l'admin le reprend.
-  //    Le 05/12, Tanguy a dû mettre un faux ICCID puis recopier stock/T-003.simTest.iccid à la main (contournement
-  //    rejoué ici si besoin).
+  //    [accroc 3] « Tester la carte » avec le seul numéro : la tablette lit l'ICCID elle-même. Le 05/12, Tanguy a dû
+  //    mettre un faux ICCID pour pouvoir tester, puis recopier stock/T-003.simTest.iccid à la main. Ce qui est vérifié :
+  //    le test part sans ICCID. La reprise de l'ICCID lu (automatique, ou bouton de l'admin) n'est pas figée ici : si
+  //    la carte n'a toujours pas d'ICCID, le geste de l'admin est rejoué avec l'ICCID que la tablette a lu.
   const ordre = () => s.appeler('gestionStock', { action: 'simOrdre', stock: t.fiche, type: 'simTest' }, a.TANGUY);
   let refus = null;
   await ordre().catch((e) => { refus = e; });
@@ -84,9 +87,19 @@ test('commande du 05/12 rejouée : T-003 allumée chez Tanguy, SIM sans ICCID, p
     await ordre();
   }
   await a.repondreOrdreSim(t, { iccid: ICCID_LU_PAR_LA_TABLETTE, mnc: '01', operateur: 'Orange F' });
-  const v = await etatSim(t);
+  let v = await etatSim(t);
+  if (!v.ok && !(await s.lire(`sims/${simId}`)).iccid) {
+    const lu = ((await s.lire(`stock/${t.fiche}`)).simTest || {}).iccid;
+    assert.strictEqual(lu, ICCID_LU_PAR_LA_TABLETTE, 'l\'ICCID lu par la tablette est gardé sur sa fiche (stock.simTest.iccid)');
+    await s.appeler('gestionSim', { action: 'modifier', id: simId, champs: { iccid: lu } }, a.TANGUY);
+    v = await etatSim(t);
+    if (!v.ok) { // le serveur veut un test fait avec la carte notée
+      await ordre();
+      await a.repondreOrdreSim(t, { iccid: ICCID_LU_PAR_LA_TABLETTE, mnc: '01', operateur: 'Orange F' });
+      v = await etatSim(t);
+    }
+  }
   assert.strictEqual(v.ok, true, `carte lue par la tablette mais pas acceptée : « ${v.message} »`);
-  constater((await s.lire(`sims/${simId}`)).iccid === ICCID_LU_PAR_LA_TABLETTE, '[accroc 3] ICCID lu par la tablette pas noté sur la carte');
 
   //    Étapes de l'envoi, puis « Colis déposé ». La tablette, elle, n'a pas bougé : toujours le même code.
   await a.preparerEtEnvoyer(id, t);
@@ -128,6 +141,6 @@ test('[accroc 7] alerte de jumelage : l\'e-mail à Papote part vraiment (MAIL_MO
   await a.afficherCode(t);
   assert.deepStrictEqual(s.secretsLus, [], '[accroc 7] jumelageAutomatique lit MAIL_MOT_DE_PASSE sans le déclarer');
   assert.ok(s.boite.some((m) => m.a === 'contact@mapapote.fr' && /sans famille/.test(m.sujet)), '[accroc 7] aucune alerte e-mail à Papote');
-  // Le scénario a vérifié lui-même l'erreur de secret : elle ne compte pas une 2e fois à la fin.
-  s.erreurs.length = 0;
+  // Le scénario a vérifié lui-même l'erreur de secret : elle ne compte pas une 2e fois à la fin (les autres, si).
+  s.secretsLus.forEach((m) => s.erreurs.splice(s.erreurs.indexOf(m), 1));
 });
