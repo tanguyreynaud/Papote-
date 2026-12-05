@@ -75,6 +75,9 @@ jobs:
       - name: La sonde « rien de brusque » voit bien chaque défaut
         if: contains(matrix.mode, '--fluide')
         run: node --test fluide.test.js
+      - name: La revue mesurée voit bien les libellés et rangées décalés
+        if: contains(matrix.mode, '--mesures')
+        run: node --test mesures.test.js
       - name: Balayage ${{ matrix.mode }}
         run: node galerie.js ${{ matrix.mode }} --vitrine=ici --emails=ici
       - name: Rapports
