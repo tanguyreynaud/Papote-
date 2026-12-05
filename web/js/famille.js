@@ -544,6 +544,10 @@ function accueilLibre() {
 
 // Famille préparée à la commande dont la tablette n'est vraiment pas encore entrée : seulement d'après les fiches
 // données par le serveur. Une copie gardée sur le téléphone peut dater d'avant son arrivée (05/12).
+// Fiches pas encore données par le serveur et aucune tablette dans la copie : on ne sait pas encore, rien de grisé.
+function appelEnAttente() {
+  return membresDuCache && !!session?.family?.installation?.preparee && !tabletMembers.some((m) => m.canCall);
+}
 function tabletteEnRoute() {
   return !!session?.family?.installation?.preparee && !membresDuCache && !tabletMembers.length;
 }
@@ -4170,6 +4174,19 @@ $('tile-call').addEventListener('click', async () => {
   // confirmation plantait et le bouton restait mort jusqu'au rechargement.
   if (!session) return;
   if (paused()) return;
+  if (appelEnAttente()) {
+    // Le toucher se voit (tuile estompée) le temps que le serveur dise si la tablette peut recevoir l'appel.
+    const tuile = $('tile-call');
+    tuile.classList.add('tile-attente');
+    tuile.setAttribute('aria-busy', 'true');
+    await Promise.race([membresServeur, new Promise((r) => { setTimeout(r, 8000); })]);
+    tuile.classList.remove('tile-attente');
+    tuile.removeAttribute('aria-busy');
+    if (tuile.disabled || appelEnAttente()) {
+      notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
+      return;
+    }
+  }
   if (tabletteOccupee()) { appelConfirme = false; direOccupee(); return; }
   callStarting = true;
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
@@ -4698,7 +4715,9 @@ function renderMembers(all) {
   renderRemote();
   // Le bouton d'appel n'apparaît que si une tablette sait recevoir les appels (Android 5 et plus).
   const canCall = members.some((m) => m.role === 'tablette' && m.canCall);
-  tabletCanCall = canCall && !!navigator.mediaDevices;
+  // Vrai test du 05/12 (appli de l'écran d'accueil, copie des fiches d'avant l'arrivée de la tablette) : « Appel vidéo »
+  // grisé jusqu'à la réponse du serveur. Tant que seule la copie est là, on ne grise pas ; le toucher attend le serveur.
+  tabletCanCall = (canCall || appelEnAttente()) && !!navigator.mediaDevices;
   renderCallTile();
   const list = $('members');
   const glisser = glisserDebut(list);

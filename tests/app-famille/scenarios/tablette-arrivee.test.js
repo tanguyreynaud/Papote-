@@ -42,6 +42,9 @@ const NOTER_EN_ROUTE = () => {
     if (carte && accueil && !accueil.hidden && carte.offsetParent !== null) window.__enRouteVu.push('carte « en route »');
     const guide = document.querySelector('.guide-back p');
     if (guide && /dès son arrivée/.test(guide.textContent)) window.__enRouteVu.push(`guide : ${guide.textContent}`);
+    // Même essai : « Appel vidéo » grisé tant que la copie d'avant était seule là.
+    const appel = document.getElementById('tile-call');
+    if (appel && accueil && !accueil.hidden && appel.offsetParent !== null && appel.disabled) window.__enRouteVu.push('« Appel vidéo » grisé');
   }, 50);
 };
 
@@ -65,7 +68,7 @@ async function familleAvantPuisApresTablette(email, { fermee = false } = {}) {
 
 async function rienVuEnRoute(t) {
   const vu = await t.page.evaluate(() => [...new Set(window.__enRouteVu || [])]);
-  assert.deepStrictEqual(vu, [], 'tablette dans la famille : jamais « en route » ni « dès son arrivée »');
+  assert.deepStrictEqual(vu, [], 'tablette dans la famille : jamais « en route », « dès son arrivée » ni « Appel vidéo » grisé');
 }
 
 test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau lent : jamais « tablette en route » ni « dès son arrivée »', async () => {
