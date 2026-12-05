@@ -193,11 +193,20 @@ Adb shell settings put system show_navigationbar 0 | Out-Null
 # Données : seul Papote utilise internet (Économiseur de données, applis inutiles désactivées).
 # Limite de charge à 70 % sur les tablettes Blackview (Tanguy, 23/11 : durée de vie de la batterie ; 70 est le
 # minimum du réglage). Sans effet ailleurs : le réglage n'existe pas. Papote relance la charge à 60 % (Charge.java).
+# Une Blackview qui sort de remise à l'état usine n'a pas encore la clé (« null », 05/12, Tab 60 Pro Android 15) :
+# sur une Blackview, le mode « personnalisé » (2) et le maximum 70 sont donc toujours écrits, puis relus.
+$marque = "$(Adb shell getprop ro.product.brand) $(Adb shell getprop ro.product.manufacturer)"
 $limiteCharge = "$(Adb shell settings get system bv_custom_charging_max)".Trim()
-if ($limiteCharge -match '^\d+$') {
+if ($marque -match 'blackview' -or $limiteCharge -match '^\d+$') {
     Adb shell settings put system bv_charging_protection_mode 2 | Out-Null
     Adb shell settings put system bv_custom_charging_max 70 | Out-Null
-    Say 'Limite de charge de la batterie : 70 %.' 'Green'
+    $modeLu = "$(Adb shell settings get system bv_charging_protection_mode)".Trim()
+    $maxLu = "$(Adb shell settings get system bv_custom_charging_max)".Trim()
+    if ($modeLu -eq '2' -and $maxLu -eq '70') {
+        Say 'Limite de charge de la batterie : 70 %.' 'Green'
+    } else {
+        Say "Limite de charge pas confirmée (relu : mode $modeLu, maximum $maxLu) : à régler à la main (Paramètres > Batterie)." 'Yellow'
+    }
 }
 & (Join-Path $PSScriptRoot 'economie-donnees.ps1')
 # Tablette en français, clavier AZERTY : Papote change la langue au démarrage grâce à ces droits
