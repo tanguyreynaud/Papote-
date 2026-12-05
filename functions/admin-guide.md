@@ -11,8 +11,8 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 
 ## Paiement refusé (prélèvement SEPA ou carte)
 
-1. Repérez la famille. L'accueil l'affiche dans « À faire » : « en retard de paiement », avec la date de mise en pause. Pendant 7 jours, tout marche encore ; ensuite la tablette affiche « Papote est en pause ». Lien : [Ouvrir l'accueil](#accueil)
-2. Appelez la famille. Elle met à jour sa carte ou son compte dans l'appli famille : Réglages, page Abonnement, « Carte bancaire et factures ». Tout repart dès que le paiement passe. Son numéro est dans la liste des clients. Lien : [Ouvrir les clients](#clients/liste)
+1. Repérez la famille. L'accueil l'affiche dans « À faire » : « en retard de paiement », avec la date de mise en pause. Pendant 7 jours, tout marche encore ; ensuite la tablette affiche « Papote se repose un moment ». Lien : [Ouvrir l'accueil](#accueil)
+2. Appelez la famille. Elle règle dans l'appli famille : Réglages, « Mon profil », partie « Abonnement », « Régler le paiement » (ou change de carte ou de compte dans « Factures et résiliation », « Changer de moyen de paiement »). Tout repart dès que le paiement passe. Son numéro est dans la liste des clients. Lien : [Ouvrir les clients](#clients/liste)
 3. Toujours rien ? Regardez le paiement dans Stripe (refus, contestation). Après 30 jours de pause, l'accueil vous propose de demander le retour de la tablette (« Arrêter l'abonnement » sur la commande). Liens : [Ouvrir Stripe](https://dashboard.stripe.com), [Voir les factures](#compta/factures)
 
 ## Mamie à l'hôpital (absence longue)

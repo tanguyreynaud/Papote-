@@ -131,9 +131,8 @@ const sansPersonne = (texte) => texte
 
 // Pages lues en plus de l'accueil : sans elles, le chat ne connaissait ni les conditions de vente ni la
 // confidentialité (banc du 18/11 : 1 réponse sur 3 incomplète sur 996 questions nouvelles).
+// CGV et confidentialité : leurs passages utiles sont résumés dans le guide (04/12, prompt allégé d'un quart).
 const PAGES_REFERENCE = [
-  ['cgv.html', 'Conditions générales de vente (page mapapote.fr/cgv.html)'],
-  ['confidentialite.html', 'Politique de confidentialité (page mapapote.fr/confidentialite.html)'],
   ['resilier.html', 'Page « Résilier mon abonnement » (mapapote.fr/resilier.html)'],
 ];
 
@@ -275,7 +274,7 @@ const REFUS = /\s*Je ne peux vous aider que pour Papote\s*[.:,]?\s*(Avez-vous|av
 const ACTIONS = {
   appli: {
     depanner: 'Réglages, « La tablette », « Dépanner »',
-    abonnement: 'Profil, partie Abonnement (paiement, factures, résiliation, renvoi de la tablette)',
+    abonnement: 'Réglages, « Mon profil », partie « Abonnement » (« Régler le paiement », « Factures et résiliation », renvoi de la tablette)',
     wifi: 'Réglages, « La tablette », « Wi-Fi »',
     inviter: 'page « Inviter »',
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
@@ -285,7 +284,7 @@ const ACTIONS = {
     notifications: 'page Notifications',
     photos: 'page Photos',
     messages: 'page Messages',
-    agenda: 'page Agenda',
+    agenda: 'page Rappels',
     profil: 'Réglages, « Mon profil »',
   },
   site: {
@@ -330,7 +329,7 @@ const BALISE_ACTION = /\[ALLER\s*:\s*([a-z]+)\s*\]/gi;
 const LIBELLES_ECRANS = [
   [/Dépanner la tablette|«\s*Dépanner\s*»/i, 'depanner'], [/Changer le Wi-?Fi|«\s*Wi-?Fi\s*»/i, 'wifi'], [/«\s*Volumes\s*»/i, 'volumes'],
   [/Écran éteint la nuit|«\s*Nuit\s*»/i, 'nuit'], [/Options de la tablette|Sur l[’']accueil de la tablette|«\s*Lecture à voix haute\s*»|«\s*Durée d[’']un envoi/i, 'options'],
-  [/Gérer le paiement et les factures|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
+  [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
   [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'],
 ];
 function boutonsDeduits(reponse, page) {

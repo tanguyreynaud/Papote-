@@ -83,7 +83,7 @@ test('forfait « internet coupé » passé 95 % puis silencieux : Papote sait qu
 test('e-mails à Papote : seuil, conso, ce qui arrive au bout du forfait', () => {
   const e80 = f.emailAdmin(f.etatForfait(tablette(812), REDUIT, JOUR), { nom: 'Mamie Jeanne', famille: 'f1', seuil: 80 });
   assert.strictEqual(e80.subject, 'Forfait SIM à 80 % : tablette de Mamie Jeanne');
-  assert.match(e80.text, /au bout du forfait, les appels vidéo seront seulement plus lents jusqu'au 5 décembre\.\n\n.*812 Mo utilisés sur 1 Go depuis le 5 novembre\./);
+  assert.match(e80.text, /dès 80 %, les appels se font sans image \(le son seul\) ; au bout du forfait, internet sera seulement ralenti jusqu'au 5 décembre\.\n\n.*812 Mo utilisés sur 1 Go depuis le 5 novembre\./);
   assert.doesNotMatch(e80.text, /famille est prévenue/);
   const e95 = f.emailAdmin(f.etatForfait(tablette(960), BLOQUE, JOUR), { nom: 'Mamie Jeanne', famille: 'f1', seuil: 95 });
   assert.match(e95.text, /Au bout du forfait, la tablette n'aura plus internet jusqu'au 5 décembre \(sauf en Wi-Fi\)[^]*La famille est prévenue par e-mail/);
@@ -93,7 +93,7 @@ test('e-mail à la famille : calme, adapté au forfait, avec la date', () => {
   const fin = Date.parse('2026-12-05T12:00:00Z');
   const r = mail.forfaitPresqueEpuise({ nom: 'Mamie', type: 'reduit', fin });
   assert.strictEqual(r.subject, 'Tablette de Mamie : forfait internet presque épuisé');
-  assert.match(r.text, /Jusqu'au 5 décembre, les appels vidéo seront plus lents\.[^]*branchez la tablette au Wi-Fi\./);
+  assert.match(r.text, /Jusqu'au 5 décembre, les appels se feront sans image et les vidéos attendront le Wi-Fi\.[^]*branchez la tablette au Wi-Fi\./);
   const b = mail.forfaitPresqueEpuise({ nom: 'Mamie', type: 'bloque', fin });
   assert.match(b.text, /Jusqu'au 5 décembre, internet sera coupé sur la tablette[^]*branchez la tablette au Wi-Fi\./);
   for (const m of [r, b]) {

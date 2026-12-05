@@ -534,7 +534,7 @@ function installationFinie({ prenom, famille, lien }) {
     bonjour(prenom),
     `<b>C'est fait : la tablette ${deOuD(qui)}${qui} est reliée à votre famille.</b>`,
     { etapes: [
-      '<b>Envoyer une photo ou un message</b> : touchez « Photos » ou « Messages ». La tablette l\'affiche tout de suite.',
+      '<b>Envoyer une photo ou un message</b> : touchez « Envoyer une photo » ou « Messages ». La tablette l\'affiche tout de suite.',
       `<b>Appeler en vidéo</b> : touchez « Appel vidéo ». La tablette sonne ; l'appel démarre dès que ${qui} regarde l'écran ou touche « Décrocher ».`,
       '<b>Inviter la famille</b> : bouton « Inviter », en haut de l\'accueil. Chacun reçoit un lien et utilise l\'appli Papote sur son téléphone.',
       `<b>Être prévenu</b> : si la tablette est débranchée ou si ${qui} appuie sur SOS, votre téléphone vous prévient.`,
@@ -555,7 +555,7 @@ function appelSansTelephone({ nom, sos, lien }) {
       'Dans l\'appli Papote : Réglages, « Mon profil ». Sous « Ce téléphone », activez « Notifications ».',
       // Pas de chemin de menu ici (03/12) : il dépend du navigateur (Safari, Chrome, Firefox…) et l'e-mail ne sait pas
       // lequel sera utilisé. Le bouton de l'appli, lui, montre les étapes du vrai navigateur.
-      'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez le bouton « Installer » et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
+      'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez la carte « Installer Papote », en haut de l\'accueil, et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
       'Ajoutez votre numéro de portable (« Mon profil », « Mon numéro de portable ») : la tablette vous appellera comme un téléphone.',
     ] },
   ], { texte: 'Ouvrir l\'appli Papote', lien });
@@ -575,7 +575,8 @@ function telephoneNeSonnePlus({ prenom, nom, email, rappel, lien }) {
       `Si l'appli demande votre adresse, donnez celle-ci : <b>${echapper(email)}</b>.`,
       'Dans Réglages, « Mon profil », sous « Ce téléphone », vérifiez que « Notifications » est activé.',
     ] },
-    { petit: 'Sur iPhone, ajoutez l\'appli à l\'écran d\'accueil (bouton Partager, « Sur l\'écran d\'accueil ») : elle y reste connectée.' },
+    // Pas de chemin de menu (règle du 03/12) : il dépend du navigateur ; la carte de l'appli montre les étapes du vrai.
+    { petit: 'Sur iPhone, ajoutez l\'appli à l\'écran d\'accueil (dans Papote, carte « Installer Papote ») : elle y reste connectée.' },
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
@@ -643,7 +644,7 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
     'Bonjour,',
     type === 'bloque'
       ? `<b>Jusqu'au ${date}, internet sera coupé sur la tablette</b>, sauf si elle est branchée au Wi-Fi.`
-      : `<b>Jusqu'au ${date}, les appels vidéo seront plus lents.</b> Photos et messages continuent d'arriver.`,
+      : `<b>Jusqu'au ${date}, les appels se feront sans image et les vidéos attendront le Wi-Fi.</b> Photos et messages continuent d'arriver.`,
     `Rien n'est cassé : le forfait repart tout seul le ${date}. Si vous pouvez, branchez la tablette au Wi-Fi.`,
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
@@ -949,7 +950,7 @@ function miseEnDemeure({ nom, montant, impaye }) {
     { encadre: `Nous vous mettons en demeure, <b>sous 8 jours</b> à compter de cet e-mail :<br>• soit de nous renvoyer la tablette : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette » (QR code prépayé, rien à imprimer) ;<br>• soit de régler <b>${euros(montant)}</b>${impaye ? ', ainsi que les mois d\'abonnement restés impayés' : ''}.` },
     'Sans retour ni règlement dans ce délai, nous engagerons le recouvrement de ces sommes.',
     'Si le colis est déjà en route ou si vous pensez qu\'il y a une erreur, répondez à cet e-mail : nous regardons tout de suite.',
-    'Pour régler : touchez le bouton ci-dessous (appli Papote, page Abonnement), puis « Gérer le paiement et les factures » et « Changer de moyen de paiement ». Répondez ensuite à cet e-mail : nous refaisons le prélèvement.',
+    'Pour régler : touchez le bouton ci-dessous (appli Papote, partie Abonnement), puis « Factures et résiliation » et « Changer de moyen de paiement ». Répondez ensuite à cet e-mail : nous refaisons le prélèvement.',
   ], { texte: 'Régler le paiement', lien: LIEN_ABONNEMENT }, {
     formel: true,
     apercu: `Tablette non rendue et prélèvement refusé : merci de la renvoyer ou de régler ${euros(montant)} sous 8 jours.`,
@@ -1044,7 +1045,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
     detail: [
       type === 'bloque'
         ? `Au bout du forfait, la tablette n'aura plus internet jusqu'au ${jourMois(fin)} (sauf en Wi-Fi) : rechargez si besoin.`
-        : `Rien d'obligatoire : au bout du forfait, les appels vidéo seront seulement plus lents jusqu'au ${jourMois(fin)}.`,
+        : `Rien d'obligatoire : dès 80 %, les appels se font sans image (le son seul) ; au bout du forfait, internet sera seulement ralenti jusqu'au ${jourMois(fin)}.`,
       `La tablette ${deOuD(qui)}${qui} a utilisé ${pourCent} % de son forfait internet. ${utilise}${seuil >= 95 ? ' La famille est prévenue par e-mail (en journée).' : ''}`,
       'Pour recharger ou augmenter le forfait : admin, Stock, cartes SIM.',
     ],
