@@ -549,13 +549,13 @@ test('tâches regroupées (tachesHoraires) : l\'alerte « pas vue » part à 10 
   s.notifications.length = 0;
   // Mercredi 4 novembre 2026 à 3 h (Paris) : les tâches horaires seulement.
   const nuit = await s.fonctions.tachesHoraires.run({ scheduleTime: '2026-11-04T02:00:00.000Z' });
-  // alerteNonVus (21/11) est lancée chaque heure mais ne fait rien hors de 9 h-20 h.
-  assert.deepStrictEqual(nuit, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok' });
+  // alerteNonVus (21/11) est lancée chaque heure mais ne fait rien hors de 9 h-20 h ; bilanSurveillance (04/12) aussi chaque heure.
+  assert.deepStrictEqual(nuit, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', courrielsAReessayer: 'ok' });
   await s.calme();
   assert.strictEqual(alertes().length, 0, '3 h : pas d\'alerte « pas vue »');
   // Le même jour à 10 h : en plus, rappels de jumelage et alerte du matin.
   const matin = await s.fonctions.tachesHoraires.run({ scheduleTime: '2026-11-04T09:00:00.000Z' });
-  assert.deepStrictEqual(matin, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', rappelsJumelage: 'ok', alerteMatin: 'ok', courrielsAReessayer: 'ok' });
+  assert.deepStrictEqual(matin, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', bilanSurveillance: 'ok', rappelsJumelage: 'ok', alerteMatin: 'ok', courrielsAReessayer: 'ok' });
   await s.calme();
   assert.strictEqual(alertes().length, 1, '10 h : alerte « pas vue »');
 });
