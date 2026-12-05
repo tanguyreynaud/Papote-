@@ -811,6 +811,11 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .parcours .pc-pied .pc-plus-tard { margin-left: auto; min-height: 36px; padding: 0 10px; font-size: 14px; color: var(--muted); background: none; border: 0; text-decoration: underline; flex: none; }
 .admin-body .parcours .pc-pied .pc-plus-tard:not([hidden]) + .pc-suivant { margin-left: 0; }
 .admin-body .parcours .pc-etapes li.remise span { border-style: dashed; color: var(--muted); }
+/* Liste des étapes (05/12) : les intertitres de groupe sous un trait, sans rond, jamais pris pour une étape ; les noms
+   des étapes aussi au téléphone (gestion.css les cachait sous 560 px : on ne voyait que des ronds). */
+.admin-body .parcours .pc-etapes li.pc-groupe { margin-top: 8px; border-top: 1px solid var(--line); border-radius: 0; color: var(--text); }
+.admin-body .parcours .pc-etapes li.pc-groupe:first-child { margin-top: 0; border-top: 0; }
+.admin-body .parcours .pc-etapes li em { display: inline; font-style: normal; }
 .admin-body .parcours .pc-remise { background: var(--surface-2, #f6f1e7); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; }
 .admin-body .voir-suite { margin-top: 8px; }
 .admin-body .table.cartes tr[hidden] { display: none !important; }

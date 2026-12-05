@@ -78,10 +78,12 @@ export function ouvrirParcours({ titre, etapes, etat, sauver, fin }) {
     const attente = remises(liste);
     const dernierVu = rattrapage ? liste.length - 1 : i;
     // Liste des étapes, noms en entier, rangées par groupe (« Tablette et carte SIM », « Le colis »…) quand il y en a.
+    // Chaque étape garde son numéro, faite ou non (Tanguy, 05/12 : « ✓ ✓ ✓ 4 … 5 » sous « Étape 4 sur 5 », les
+    // numéros semblaient ne pas se suivre) : 1, 2, 3… à la suite, comme l'en-tête ; une étape faite a son rond vert.
     d.querySelector('.pc-etapes').replaceChildren(...liste.flatMap((x, n) => [
       x.groupe && (n === 0 || liste[n - 1].groupe !== x.groupe) ? el('li', { class: 'pc-groupe', 'aria-hidden': 'true' }, x.groupe) : null,
       el('li', { class: n === i ? 'actuelle' : attente.includes(n) && n < dernierVu ? 'remise' : n < dernierVu ? 'fait' : '', 'aria-current': n === i ? 'step' : null },
-        el('span', {}, n === i ? String(n + 1) : attente.includes(n) && n < dernierVu ? '…' : n < dernierVu ? '✓' : String(n + 1)),
+        el('span', {}, String(n + 1)),
         el('em', {}, x.titre, attente.includes(n) && n < dernierVu && n !== i ? el('small', { class: 'muted' }, ' · plus tard') : null)),
     ]).filter(Boolean));
     d.classList.remove('etapes-ouvertes');
