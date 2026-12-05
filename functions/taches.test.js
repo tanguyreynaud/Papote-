@@ -23,6 +23,7 @@ const ANCIEN = {
   relancesSepa: 'every day 11:00', // nouvelle (10/11) : « passer au prélèvement »
   gestionCopieVentes: 'every day 06:00', // nouvelle (10/11) : copie des PDF des factures de vente
   alerteSauvegarde: 'every day 09:00', // nouvelle (12/11) : sauvegarde du dimanche de plus de 8 jours
+  bilanSurveillance: 'every 60 minutes', // nouvelle (04/12) : ce qui casse, un e-mail à Papote par nouveauté
   relancesPhotos: 'every day 18:00', // nouvelle (20/11) : « Une photo pour Mamie ? »
   gestionRecap: 'every monday 08:00',
   bilanSupport: 'every monday 09:00',
@@ -72,7 +73,7 @@ test('chaque heure pile de 2026 et 2027 (changements d\'heure compris) : les mê
 });
 
 test('table de dates à Paris, dont les changements d\'heure', () => {
-  const H = ['relancesPaniers', 'finDeGrace', 'gestionCourrier', 'alerteForfait', 'alerteNonVus', 'courrielsAReessayer'];
+  const H = ['relancesPaniers', 'finDeGrace', 'gestionCourrier', 'alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'bilanSurveillance'];
   const cas = [
     // [instant UTC, heure de Paris, tâches en plus des horaires]
     ['2026-03-29T00:00:00Z', 'dim. 29/03 1 h (avant le passage à l\'heure d\'été)', []],
@@ -135,8 +136,8 @@ test('tachesHoraires : toutes les heures pile à Paris, lance les tâches dues',
   assert.strictEqual(f.__endpoint.timeoutSeconds, 1800);
   // Lundi 1er février 2027, 4 h à Paris.
   const bilan = await f.run({ scheduleTime: '2027-02-01T03:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'finDeGrace', 'gestionAutomatique', 'gestionCourrier', 'purgeMensuelle', 'relancesPaniers']);
-  assert.deepStrictEqual(Object.values(bilan), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionAutomatique', 'gestionCourrier', 'purgeMensuelle', 'relancesPaniers']);
+  assert.deepStrictEqual(Object.values(bilan), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
 });
 
 test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.error)', async (ctx) => {
@@ -147,9 +148,9 @@ test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.er
   const f = taches.planifier(t);
   // Lundi 2 novembre 2026, 9 h à Paris.
   const bilan = await f.run({ scheduleTime: '2026-11-02T08:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'alerteSauvegarde', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'alerteSauvegarde', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
   assert.deepStrictEqual(bilan, {
-    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', restitutions: 'erreur', alerteSauvegarde: 'ok', bilanSupport: 'erreur',
+    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'ok', bilanSupport: 'erreur',
   });
   assert.deepStrictEqual(journal.map((j) => j[0]).sort(), [
     'Tâche planifiée bilanSupport en erreur', 'Tâche planifiée relancesPaniers en erreur', 'Tâche planifiée restitutions en erreur',
@@ -167,12 +168,13 @@ test('une tâche lente ne retarde pas le départ des autres', async () => {
     alerteForfait: async () => { parties.push('alerteForfait'); },
     alerteNonVus: async () => { parties.push('alerteNonVus'); },
     courrielsAReessayer: async () => { parties.push('courrielsAReessayer'); },
+    bilanSurveillance: async () => { parties.push('bilanSurveillance'); },
   };
   const course = taches._test.lancer(t, Date.parse('2026-11-04T22:00:00Z'));
   await new Promise((r) => setImmediate(r));
-  assert.deepStrictEqual(parties.sort(), ['alerteForfait', 'alerteNonVus', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers']);
+  assert.deepStrictEqual(parties.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers']);
   liberer();
-  assert.deepStrictEqual(await course, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok' });
+  assert.deepStrictEqual(await course, { relancesPaniers: 'ok', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok' });
 });
 
 test('index.js : deux fonctions planifiées seulement, alertesTablettes inchangée, toutes les tâches branchées', () => {

@@ -1,0 +1,309 @@
+// Surveillance (surveillance.js) : battements, page santé, constat et bilan de chaque heure sur une base simulée.
+const test = require('node:test');
+const assert = require('node:assert');
+const { Timestamp } = require('firebase-admin/firestore');
+const s = require('./surveillance');
+
+const MIN = 60e3;
+const H = 60 * MIN;
+const T0 = Date.parse('2026-12-14T10:00:00Z');
+
+function fausseBase(initial = {}) {
+  const docs = new Map(Object.entries(initial));
+  return {
+    docs,
+    doc: (chemin) => ({
+      get: async () => ({ exists: docs.has(chemin), data: () => docs.get(chemin) }),
+      set: async (v, opt) => {
+        const avant = docs.get(chemin) || {};
+        if (opt && opt.merge) {
+          const fus = { ...avant };
+          for (const [k, x] of Object.entries(v)) fus[k] = x && typeof x === 'object' && !(x instanceof Timestamp) && avant[k] ? { ...avant[k], ...x } : x;
+          docs.set(chemin, fus);
+        } else if (opt && opt.mergeFields) {
+          const fus = { ...avant };
+          for (const k of opt.mergeFields) fus[k] = v[k];
+          docs.set(chemin, fus);
+        } else docs.set(chemin, v);
+      },
+    }),
+  };
+}
+
+const ts = (t) => Timestamp.fromMillis(t);
+const tout = { alertesTablettes: ts(T0 - 3 * MIN), tachesHoraires: ts(T0 - 2 * MIN) };
+
+// Lectures par défaut : tout va bien.
+function lectures(db, plus = {}) {
+  return {
+    surveillance: async () => (db.docs.get(s.DOCUMENT) || {}),
+    tablettesEnAlerte: async () => [],
+    familles: async (fids) => new Map(fids.map((fid) => [fid, { name: `Fam-${fid}`, abonnement: { statut: 'actif' } }])),
+    impayes: async () => [],
+    alertes: async () => [],
+    courriels: async () => [],
+    quota: async () => 12,
+    cleIa: async () => ({ cle: null, credit: null }),
+    sauvegarde: async () => ({ derniereReussie: ts(T0 - 2 * 864e5) }),
+    incidents: async () => [],
+    ...plus,
+  };
+}
+// Le bilan à l'heure t, les deux tâches ayant battu juste avant (comme en vrai).
+async function bilanA(o, t) {
+  await s.battre(o.db, 'alertesTablettes', { maintenant: t - MIN });
+  await s.battre(o.db, 'tachesHoraires', { maintenant: t });
+  return s.bilanSurveillance({ ...o, maintenant: t });
+}
+const estActif = (a) => !!a && ['actif', 'impaye', 'offert'].includes(a.statut);
+
+test('battre : note le passage sans effacer l\'autre tâche, et ne lève jamais d\'erreur', async () => {
+  const db = fausseBase();
+  await s.battre(db, 'alertesTablettes', { maintenant: T0 });
+  await s.battre(db, 'tachesHoraires', { maintenant: T0 + MIN });
+  const b = db.docs.get(s.DOCUMENT).battements;
+  assert.strictEqual(b.alertesTablettes.toMillis(), T0);
+  assert.strictEqual(b.tachesHoraires.toMillis(), T0 + MIN);
+  await s.battre({ doc: () => ({ set: async () => { throw new Error('base en panne'); } }) }, 'x', { logger: { warn() {} } });
+});
+
+test('page santé : ok quand tout tourne, 503 avec des mots neutres sinon', () => {
+  assert.deepStrictEqual(s.sante({ battements: tout }, T0), { ok: true, raisons: [] });
+  assert.deepStrictEqual(s.sante({}, T0), { ok: true, raisons: [] }, 'avant la première publication : pas de fausse panne');
+  assert.deepStrictEqual(s.sante({ battements: { ...tout, alertesTablettes: ts(T0 - 21 * MIN) } }, T0).raisons, ['surveillance-tablettes']);
+  assert.deepStrictEqual(s.sante({ battements: { ...tout, tachesHoraires: ts(T0 - 2 * H - 31 * MIN) } }, T0).raisons, ['taches-horaires']);
+  assert.strictEqual(s.sante({ battements: { ...tout, tachesHoraires: ts(T0 - 2 * H) } }, T0).ok, true, '1er du mois : tâches longues tolérées');
+  assert.deepStrictEqual(s.sante({ battements: tout, sante: { ok: false, raisons: ['courriels'], le: ts(T0 - H) } }, T0).raisons, ['courriels']);
+  assert.strictEqual(s.sante({ battements: tout, sante: { ok: false, raisons: ['courriels'], le: ts(T0 - 4 * H) } }, T0).ok, true, 'vieux bilan oublié');
+});
+
+test('pageSante : 200 « ok » ou 503, une seule lecture par minute', async () => {
+  let lectures = 0;
+  let t = T0;
+  const db = { doc: () => ({ get: async () => { lectures += 1; return { exists: true, data: () => ({ battements: tout }) }; } }) };
+  const page = s.pageSante(db, { horloge: () => t });
+  const rep = () => { const r = { code: null, corps: null, set() {}, status(c) { this.code = c; return this; }, send(x) { this.corps = x; } }; return r; };
+  const r1 = rep(); await page({}, r1);
+  assert.deepStrictEqual([r1.code, r1.corps], [200, 'ok']);
+  await page({}, rep()); await page({}, rep());
+  assert.strictEqual(lectures, 1);
+  t = T0 + 30 * MIN;
+  const r2 = rep(); await page({}, r2);
+  assert.strictEqual(lectures, 2);
+  assert.deepStrictEqual([r2.code, r2.corps], [503, 'en panne : surveillance-tablettes']);
+  const r3 = rep();
+  await s.pageSante({ doc: () => ({ get: async () => { throw new Error('x'); } }) })({}, r3);
+  assert.strictEqual(r3.code, 503);
+});
+
+test('constat : tout va bien, toutes les lignes vertes', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const c = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+  assert.deepStrictEqual(c.lignes.map((l) => `${l.sujet}:${l.etat}`), ['taches:ok', 'tablettes:ok', 'notifications:ok', 'courriels:ok', 'paiements:ok', 'ia:ok', 'incidents:ok', 'sauvegarde:ok']);
+  assert.deepStrictEqual(c.problemes, []);
+});
+
+test('constat : une lecture ratée donne « impossible à vérifier », pas une erreur', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const c = await s.constat(db, { maintenant: T0, lectures: lectures(db, { impayes: async () => { throw new Error('index'); } }), estActif });
+  assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'paiements'), { sujet: 'paiements', titre: 'Paiements', etat: 'attention', texte: 'Impossible à vérifier pour l\'instant.' });
+});
+
+test('tablettes : muette 2 h = orange (famille prévenue) ; 24 h = rouge et e-mail ; abonnement suspendu ignoré', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const tablettes = [
+    { fid: 'a', uid: 't1', type: 'silence', le: T0 - H, lastOnline: T0 - 2 * H },
+    { fid: 'b', uid: 't2', type: 'silence', le: T0 - 25 * H, lastOnline: T0 - 26 * H },
+    { fid: 'c', uid: 't3', type: 'debranchee', le: T0 - H, lastOnline: T0 },
+    { fid: 'z', uid: 't9', type: 'silence', le: T0 - 90 * H, lastOnline: T0 - 90 * H },
+  ];
+  const familles = async (fids) => new Map(fids.map((fid) => [fid, { name: `Fam-${fid}`, abonnement: { statut: fid === 'z' ? 'suspendu' : 'actif' } }]));
+  const c = await s.constat(db, { maintenant: T0, lectures: lectures(db, { tablettesEnAlerte: async () => tablettes, familles }), estActif });
+  const l = c.lignes.find((x) => x.sujet === 'tablettes');
+  assert.strictEqual(l.etat, 'panne');
+  assert.strictEqual(l.texte, '1 tablette muette depuis plus de 24 h, 1 ne répond plus (famille prévenue), 1 débranchée (famille prévenue).');
+  assert.deepStrictEqual(c.problemes.map((p) => p.titre), ['Tablette de la famille Fam-b muette depuis 26 heures']);
+});
+
+test('bilan : un e-mail par nouveauté, pas un par heure ; ce qui revient repart', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  let impayes = [{ fid: 'f1', nom: 'Dupont', statut: 'impaye' }];
+  const envoyes = [];
+  const opts = () => ({ db, prevenir: async (titre, detail) => envoyes.push({ titre, detail }), lectures: lectures(db, { impayes: async () => impayes }), estActif, logger: { error() {}, warn() {} } });
+  await bilanA(opts(), T0);
+  assert.deepStrictEqual(envoyes.map((e) => e.titre), ['Famille Dupont : paiement refusé']);
+  assert.match(envoyes[0].detail[0], /carte « État de Papote »/, 'première ligne (en gras) : quoi faire');
+  await bilanA(opts(), T0 + H);
+  assert.strictEqual(envoyes.length, 1, 'toujours impayé une heure après : pas de nouvel e-mail');
+  impayes = [{ fid: 'f1', nom: 'Dupont', statut: 'suspendu' }, { fid: 'f2', nom: 'Martin', statut: 'impaye' }];
+  await bilanA(opts(), T0 + 2 * H);
+  assert.strictEqual(envoyes[1].titre, 'Papote : 2 choses à regarder', 'plusieurs nouveautés : un seul e-mail');
+  impayes = [];
+  await bilanA(opts(), T0 + 3 * H);
+  impayes = [{ fid: 'f2', nom: 'Martin', statut: 'impaye' }];
+  await bilanA(opts(), T0 + 4 * H);
+  assert.strictEqual(envoyes.length, 3, 'réglé puis de nouveau impayé : nouvel e-mail');
+});
+
+test('bilan : e-mail à Papote raté = réessayé l\'heure suivante, et la page santé passe au rouge', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  let panne = true;
+  const envoyes = [];
+  const opts = { db, prevenir: async (t) => { if (panne) throw new Error('Brevo'); envoyes.push(t); }, lectures: lectures(db, { impayes: async () => [{ fid: 'f1', nom: 'D', statut: 'impaye' }] }), estActif, logger: { error() {}, warn() {} } };
+  const r = await bilanA(opts, T0);
+  assert.strictEqual(r.envoye, false);
+  assert.deepStrictEqual(s.sante(db.docs.get(s.DOCUMENT), T0 + MIN).raisons, ['courriels']);
+  panne = false;
+  await bilanA(opts, T0 + H);
+  assert.strictEqual(envoyes.length, 1);
+  assert.strictEqual(s.sante(db.docs.get(s.DOCUMENT), T0 + H + MIN).ok, true);
+});
+
+test('alerte reçue par aucun téléphone : e-mail à Papote, et e-mail de secours à la famille tant que la tablette est muette', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const alertes = [
+    { id: 'a1', genre: 'silence', fid: 'f1', tablette: 't1', telephones: 0, le: T0 - 20 * MIN },
+    { id: 'a2', genre: 'debranchee', fid: 'f2', tablette: 't2', telephones: 0, le: T0 - 30 * MIN },
+    { id: 'a3', genre: 'impaye', fid: 'f3', telephones: 0, le: T0 - 30 * MIN },
+    { id: 'a4', genre: 'pas-vue', fid: 'f4', telephones: 2, le: T0 - 30 * MIN },
+  ];
+  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN }];
+  const envoyes = [];
+  const secours = [];
+  const opts = {
+    db, estActif, logger: { error() {}, warn() {} },
+    lectures: lectures(db, { alertes: async () => alertes, tablettesEnAlerte: async () => enAlerte }),
+    prevenir: async (titre, detail) => envoyes.push({ titre, detail }),
+    responsables: async (fid) => [`resp-${fid}`],
+    secourir: async (fid, uids, m) => { secours.push({ fid, uids, m }); return 1; },
+    messageTablette: (type, nom) => ({ titre: `${type} ${nom}`, texte: '…' }),
+  };
+  const r = await bilanA(opts, T0);
+  assert.strictEqual(envoyes.length, 1);
+  assert.strictEqual(envoyes[0].titre, 'Papote : 2 choses à regarder', 'impayé : l\'e-mail au client suffit, pas compté ici');
+  assert.deepStrictEqual(secours, [{ fid: 'f1', uids: ['resp-f1'], m: { titre: 'silence Fam-f1', texte: '…' } }], 'f2 rebranchée depuis : pas d\'e-mail');
+  assert.strictEqual(r.secours, 1);
+  const c = await s.constat(db, { maintenant: T0, lectures: opts.lectures, estActif });
+  assert.strictEqual(c.lignes.find((l) => l.sujet === 'notifications').texte, '2 alertes sur 4 n\'ont atteint aucun téléphone en 24 h.');
+  await bilanA(opts, T0 + H);
+  assert.strictEqual(secours.length, 1, 'une seule fois par épisode');
+  assert.strictEqual(envoyes.length, 1);
+});
+
+test('e-mails : 3 en attente = Brevo en panne (rouge, page santé rouge) ; quota à 240 = e-mail', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const courriels = [{ statut: 'a-reessayer' }, { statut: 'a-reessayer' }, { statut: 'reessai-en-cours' }, { statut: 'a-faire' }];
+  const envoyes = [];
+  await s.bilanSurveillance({ db, estActif, logger: { error() {}, warn() {} }, maintenant: T0, prevenir: async (t, d) => envoyes.push({ t, d }),
+    lectures: lectures(db, { courriels: async () => courriels, quota: async () => 251 }) });
+  assert.strictEqual(envoyes[0].t, 'Papote : 2 choses à regarder');
+  assert.match(envoyes[0].d.join(' '), /Les e-mails ne partent plus.*Quota d'e-mails presque atteint : 251 sur 300/);
+  assert.deepStrictEqual(s.sante(db.docs.get(s.DOCUMENT), T0 + MIN).raisons, ['courriels']);
+  const c = await s.constat(db, { maintenant: T0, lectures: lectures(db, { courriels: async () => courriels.slice(3), quota: async () => 40 }), estActif });
+  assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'courriels'), { sujet: 'courriels', titre: 'E-mails', etat: 'attention', texte: '1 perdu (voir À faire), 40 sur 300 aujourd\'hui.' });
+});
+
+test('surveillance des tablettes arrêtée : e-mail ; tâches de chaque heure arrêtées : seulement la page santé', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: { alertesTablettes: ts(T0 - H), tachesHoraires: ts(T0 - 3 * H) } } });
+  const envoyes = [];
+  await s.bilanSurveillance({ db, estActif, logger: { error() {}, warn() {} }, maintenant: T0, prevenir: async (t) => envoyes.push(t), lectures: lectures(db) });
+  assert.deepStrictEqual(envoyes, ['La surveillance des tablettes ne tourne plus']);
+  const c = await s.constat(db, { maintenant: T0, lectures: lectures(db), estActif });
+  assert.strictEqual(c.lignes[0].etat, 'panne');
+  assert.match(c.lignes[0].texte, /Arrêtée : la surveillance des tablettes.*Arrêtée : les tâches de chaque heure/);
+});
+
+test('chat et IA, erreurs des applis, sauvegarde : sur le tableau, sans e-mail de plus', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const c = await s.constat(db, { maintenant: T0, estActif, lectures: lectures(db, {
+    cleIa: async () => ({ cle: T0 - H, credit: null }),
+    incidents: async () => [...Array(8).fill('erreur-appli'), 'appli-selecteur', 'sans-reponse', 'sans-reponse'],
+    sauvegarde: async () => ({ derniereReussie: ts(T0 - 10 * 864e5) }),
+  }) });
+  const par = Object.fromEntries(c.lignes.map((l) => [l.sujet, l]));
+  assert.deepStrictEqual([par.ia.etat, par.ia.texte], ['panne', 'Clé Anthropic refusée : le chat répond « indisponible ».']);
+  assert.deepStrictEqual([par.incidents.etat, par.incidents.texte], ['attention', '9 erreurs de l\'appli, 2 appels ratés en 24 h.']);
+  assert.strictEqual(par.sauvegarde.etat, 'panne');
+  assert.deepStrictEqual(c.problemes, []);
+});
+
+test('sauvegarde : un échec noté par le PC = un e-mail dans l\'heure, une fois ; une réussite ensuite efface l\'alerte', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  let sauvegarde = { derniereReussie: ts(T0 - 7 * 864e5), dernierEchec: ts(T0 - 20 * MIN), erreur: 'dossier G:\\Mon Drive\\PapoteSauvegardes introuvable' };
+  const envoyes = [];
+  const opts = { db, estActif, logger: { error() {}, warn() {} }, prevenir: async (t, d) => envoyes.push({ t, d }), lectures: lectures(db, { sauvegarde: async () => sauvegarde }) };
+  await bilanA(opts, T0);
+  assert.deepStrictEqual(envoyes.map((e) => e.t), ['La sauvegarde de la base a échoué']);
+  assert.match(envoyes[0].d[1], /introuvable\. La dernière réussie date du 7 décembre/);
+  await bilanA(opts, T0 + H);
+  assert.strictEqual(envoyes.length, 1, 'le même échec ne repart pas');
+  let c = await s.constat(db, { maintenant: T0 + H, lectures: opts.lectures, estActif });
+  assert.strictEqual(c.lignes.find((l) => l.sujet === 'sauvegarde').etat, 'panne');
+  sauvegarde = { ...sauvegarde, derniereReussie: ts(T0 + 2 * H) };
+  c = await s.constat(db, { maintenant: T0 + 3 * H, lectures: opts.lectures, estActif });
+  assert.match(c.lignes.find((l) => l.sujet === 'sauvegarde').texte, /^À jour : dernière le 14 décembre/);
+  sauvegarde = { ...sauvegarde, dernierEchec: ts(T0 + 4 * H), erreur: 'quota' };
+  await bilanA(opts, T0 + 5 * H);
+  assert.strictEqual(envoyes.length, 2, 'nouvel échec : nouvel e-mail');
+});
+
+// Relecture Fable (04/12) : les trois trous d'anti-rafale et l'e-mail de secours jamais refait.
+test('anti-rafale : une lecture ratée d\'une heure ne refait pas partir les e-mails déjà envoyés', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  let impayes = async () => [{ fid: 'f1', nom: 'Dupont', statut: 'impaye' }];
+  const envoyes = [];
+  const opts = () => ({ db, prevenir: async (t) => envoyes.push(t), lectures: lectures(db, { impayes }), estActif, logger: { error() {}, warn() {} } });
+  await bilanA(opts(), T0);
+  impayes = async () => { throw new Error('base indisponible'); };
+  await bilanA(opts(), T0 + H);
+  impayes = async () => [{ fid: 'f1', nom: 'Dupont', statut: 'impaye' }];
+  await bilanA(opts(), T0 + 2 * H);
+  assert.deepStrictEqual(envoyes, ['Famille Dupont : paiement refusé'], 'toujours le même impayé : un seul e-mail');
+});
+
+test('anti-rafale : e-mails bloqués qui vont et viennent autour du seuil = un seul e-mail par jour', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const trois = [{ statut: 'a-reessayer' }, { statut: 'a-reessayer' }, { statut: 'a-reessayer' }];
+  const envoyes = [];
+  const opts = (courriels) => ({ db, prevenir: async (t) => envoyes.push(t), lectures: lectures(db, { courriels: async () => courriels }), estActif, logger: { error() {}, warn() {} } });
+  await bilanA(opts(trois), T0);
+  await bilanA(opts(trois.slice(1)), T0 + H);
+  await bilanA(opts(trois), T0 + 2 * H);
+  await bilanA(opts(trois.slice(1)), T0 + 3 * H);
+  await bilanA(opts(trois), T0 + 4 * H);
+  assert.deepStrictEqual(envoyes, ['Les e-mails ne partent plus']);
+});
+
+test('sauvegarde : plusieurs essais ratés de suite (allumage, midi) = un seul e-mail', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const reussie = ts(T0 - 7 * 864e5);
+  let sauvegarde = { derniereReussie: reussie, dernierEchec: ts(T0 - 20 * MIN), erreur: 'G: absent' };
+  const envoyes = [];
+  const opts = { db, estActif, logger: { error() {}, warn() {} }, prevenir: async (t) => envoyes.push(t), lectures: lectures(db, { sauvegarde: async () => sauvegarde }) };
+  await bilanA(opts, T0);
+  sauvegarde = { ...sauvegarde, dernierEchec: ts(T0 + 2 * H) };
+  await bilanA(opts, T0 + 3 * H);
+  sauvegarde = { ...sauvegarde, dernierEchec: ts(T0 + 26 * H) };
+  await bilanA(opts, T0 + 27 * H);
+  assert.deepStrictEqual(envoyes, ['La sauvegarde de la base a échoué']);
+});
+
+test('e-mail de secours : aucun parti (Brevo en panne) = réessayé l\'heure suivante', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const alertes = [{ id: 'a1', genre: 'silence', fid: 'f1', tablette: 't1', telephones: 0, le: T0 - 20 * MIN }];
+  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN }];
+  let partis = 0;
+  const essais = [];
+  const opts = {
+    db, estActif, logger: { error() {}, warn() {} },
+    lectures: lectures(db, { alertes: async () => alertes, tablettesEnAlerte: async () => enAlerte }),
+    prevenir: async () => {}, responsables: async (fid) => [`resp-${fid}`],
+    secourir: async (fid) => { essais.push(fid); return partis; },
+    messageTablette: (type, nom) => ({ titre: `${type} ${nom}`, texte: '…' }),
+  };
+  await bilanA(opts, T0);
+  partis = 1;
+  await bilanA(opts, T0 + H);
+  await bilanA(opts, T0 + 2 * H);
+  assert.deepStrictEqual(essais, ['f1', 'f1'], 'raté puis réussi, puis plus rien');
+});

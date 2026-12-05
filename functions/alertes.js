@@ -141,6 +141,8 @@ async function tablettesARegarder(db, maintenant) {
 exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Europe/Paris' }, async () => {
   const db = base();
   const maintenant = Date.now();
+  // Battement : le bilan de chaque heure et la page santé voient si cette surveillance s'arrête (surveillance.js).
+  await require('./surveillance').battre(db, 'alertesTablettes', { maintenant, logger });
   const [enPause, parFamille] = await Promise.all([
     famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); }),
     tablettesARegarder(db, maintenant),

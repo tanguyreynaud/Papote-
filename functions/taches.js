@@ -31,6 +31,7 @@ const PLANNING = {
   alerteMatin: { heure: 10 }, //               (alertes.HORAIRE_PAS_VUE : every day 10:00)
   alerteNonVus: TOUTES_LES_HEURES, //          (nouvelle, 21/11 : 3 envois de suite pas vus ; ne fait rien hors 9 h-20 h)
   relancesPhotos: { heure: 18 }, //            (nouvelle, 20/11 : « Une photo pour Mamie ? », relances-photos.js)
+  bilanSurveillance: TOUTES_LES_HEURES, //     (nouvelle, 04/12 : ce qui casse, un e-mail à Papote par nouveauté, surveillance.js)
   courrielsAReessayer: TOUTES_LES_HEURES, //   (nouvelle, 12/11 : e-mail important non parti, un seul nouvel essai)
   alerteForfait: TOUTES_LES_HEURES, //         (nouvelle, 5/11 : forfait SIM à 80 et 95 %, forfait-alerte.js)
   gestionRecap: { heure: 8, lundi: true }, //  (every monday 08:00)
@@ -82,8 +83,12 @@ const SECRETS = ['STRIPE_SECRET', 'SENDCLOUD_API', 'MAIL_MOT_DE_PASSE', 'ANTHROP
 function planifier(taches) {
   const f = onSchedule(
     { schedule: '0 * * * *', timeZone: 'Europe/Paris', secrets: SECRETS, timeoutSeconds: 1800, memory: '1GiB' },
-    (event) => {
+    async (event) => {
       const t = event && Date.parse(event.scheduleTime);
+      // Battement au départ (surveillance.js) : une tâche longue du 1er du mois ne fait pas croire à un arrêt.
+      try {
+        await require('./surveillance').battre(require('./base').db(), 'tachesHoraires', { logger });
+      } catch (e) { logger.warn('Battement tachesHoraires non noté', e.message); }
       return lancer(taches, Number.isFinite(t) ? t : Date.now());
     });
   f.taches = taches;
