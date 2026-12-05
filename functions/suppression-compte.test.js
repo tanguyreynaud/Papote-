@@ -45,11 +45,21 @@ test('suppression : le seul responsable d\'une famille où il reste des proches 
   assert.strictEqual(refus([{ ...seul, responsable: false }], 'julie@x.fr'), null);
 });
 
+test('suppression : un responsable, même s\'il ne paie pas, ne part pas tant que l\'abonnement n\'est pas résilié (Tanguy, 05/12)', () => {
+  const r = (abonnement, plus = {}) => ({ nom: 'Mamie Jo', proprietaireEmail: 'marc@x.fr', responsable: true, autresResponsables: ['u2'], autresProches: 2, abonnement, ...plus });
+  for (const statut of ['actif', 'impaye', 'suspendu']) assert.match(refus([r({ statut })], 'julie@x.fr'), /responsable de la famille de Mamie Jo.*abonnement est en cours/);
+  assert.strictEqual(refus([r({ statut: 'actif', resiliationLe: new Date('2027-01-12T10:00:00Z') })], 'julie@x.fr'), null); // résiliation demandée
+  assert.strictEqual(refus([r({ statut: 'resilie' })], 'julie@x.fr'), null);
+  assert.strictEqual(refus([r({ statut: 'offert' })], 'julie@x.fr'), null);
+  assert.strictEqual(refus([r({ statut: 'actif' }, { responsable: false })], 'julie@x.fr'), null); // simple proche
+});
+
 test('suppression : aucun texte ne dit « refusé »', () => {
   const textes = [
     refus([f('actif')], 'julie@x.fr'),
     refus([], 'julie@x.fr', [{ statutStripe: 'active' }]),
     refus([{ nom: 'A', responsable: true, autresResponsables: [], autresProches: 1 }], ''),
+    refus([{ nom: 'A', responsable: true, autresResponsables: ['u2'], autresProches: 1, abonnement: { statut: 'actif' } }], ''),
   ];
   for (const t of textes) assert.doesNotMatch(t, /refus/i);
 });

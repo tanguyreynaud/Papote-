@@ -16,6 +16,7 @@
 //   - une famille ne reste jamais sans responsable alors que d'autres proches y sont : seul responsable, il en nomme
 //     un autre d'abord (dans l'appli, un responsable ne peut déjà pas « Quitter cette famille ») ; s'il a créé la
 //     famille et qu'un autre responsable est là, celui-ci en devient le propriétaire ;
+//   - un responsable ne part pas tant que l'abonnement de la famille n'est pas résilié, même s'il ne paie pas (Tanguy, 05/12) ;
 //   - jamais pour une tablette (son compte ne s'efface que par l'admin).
 
 const { FieldValue } = require('firebase-admin/firestore');
@@ -63,6 +64,13 @@ function refus(familles, email, commandes = []) {
     if ((commandes || []).some(commandePayee)) {
       return 'Vous avez une commande Papote en cours. Posez la question depuis la page Aide : nous supprimons votre compte avec vous.';
     }
+  }
+  // Tanguy, 05/12 : un responsable ne quitte pas une famille dont l'abonnement n'est pas résilié, qu'il paie ou non.
+  // Résiliation déjà demandée (resiliationLe) : il peut partir, s'il ne paie pas.
+  const geree = liste.find((f) => f.responsable && f.abonnement && STATUTS_EN_COURS.includes(f.abonnement.statut)
+    && !(enMillis(f.abonnement.resiliationLe) && f.abonnement.statut !== 'suspendu'));
+  if (geree) {
+    return `Vous êtes responsable de la famille${deLaFamille(geree.nom)}, et son abonnement est en cours. Résiliez-le d'abord dans « Abonnement », ou demandez à un autre responsable de vous retirer ce rôle. Ensuite, supprimez votre compte.`;
   }
   const seul = liste.find((f) => f.responsable && !(f.autresResponsables || []).length && (f.autresProches || 0) > 0);
   if (seul) {
