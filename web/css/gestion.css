@@ -708,9 +708,10 @@ button.secondary.charge::after, button.link.charge::after { border-color: rgba(7
 .aide-cas[open] summary::after { transform: rotate(90deg); }
 .aide-cas summary:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: inherit; }
 .aide-etapes { list-style: none; counter-reset: etape; margin: 0; padding: 0 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+/* Le numéro au milieu de la première ligne de l'étape (1lh : la hauteur de ligne du texte), pas 4 px plus bas (5/12). */
 .aide-etapes li { counter-increment: etape; position: relative; padding-left: 40px; }
 .aide-etapes li::before {
-  content: counter(etape); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
+  content: counter(etape); position: absolute; left: 0; top: calc((1lh - 28px) / 2); width: 28px; height: 28px; border-radius: 50%;
   background: var(--accent); color: var(--accent-text); font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
 .aide-etapes p { margin: 0; overflow-wrap: anywhere; }

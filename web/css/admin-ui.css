@@ -31,6 +31,10 @@
 .admin-body .contenu .wide { width: 100%; }
 .admin-body button.danger { background: var(--surface); }
 .admin-body .link { min-height: 0; padding: 4px 0; font-size: 14px; }
+/* Lien-bouton dans la valeur d'une fiche (« T-003 · Préparée › ») : il garde ses 4 px de cible au-dessus et en dessous,
+   mais sans agrandir sa ligne (marges négatives) : sinon son texte descend de 4 px sous le libellé d'en face (5/12).
+   La règle .fiche .link { padding: 0 } de gestion.css perdait contre celle du dessus (même poids, chargée après). */
+.admin-body .fiche dd .link { margin-block: -4px; }
 
 /* Lien « Retour » : discret, en haut à gauche. */
 .admin-body a.retour, .admin-body button.retour {
@@ -613,6 +617,11 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body dl.fiche.kv .crayon { color: var(--chevron); margin-left: 6px; }
 .admin-body dl.fiche.kv .crayon:hover { color: var(--accent); }
 .admin-body dl.fiche.kv dt.modifiable, .admin-body dl.fiche.kv dd.modifiable { padding: 5px 0; border-bottom: 0; min-height: 0; border-top: 1px solid var(--line); }
+/* Ligne modifiable (5/12) : libellé et valeur partent du haut, leur première ligne au milieu des 28 px du crayon ; le
+   crayon ne grandit plus la ligne (marges négatives). Centrés sur toute la case (align-items: center), le libellé
+   tombait au milieu d'une valeur sur deux lignes (« Achat » en face de la pastille « facture pas encore reçue »). */
+.admin-body .fiche dt.modifiable, .admin-body .fiche dd.modifiable { align-items: flex-start; padding-top: calc(5px + (28px - 1lh) / 2); padding-bottom: calc(5px + (28px - 1lh) / 2); }
+.admin-body .fiche dd.modifiable .crayon { margin-block: calc((1lh - 28px) / 2); }
 .admin-body dl.fiche.kv dt.modifiable { padding-right: 14px; }
 .admin-body dl.fiche.kv dt:first-of-type, .admin-body dl.fiche.kv dd:first-of-type { border-top: 0; }
 .admin-body dl.fiche.kv dd.modifiable { justify-content: flex-end; gap: 2px; }
@@ -632,11 +641,19 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .card > .tete-fiche { margin: 0 0 6px; }
 .admin-body dl.fiche.kv dd .badge { margin-left: 4px; }
 .admin-body dl.fiche.kv dd label.interrupteur { font-size: 14px; font-weight: 400; justify-content: flex-end; }
+/* Valeur plus haute qu'une ligne de texte (interrupteur de 32 px, boutons « Débit réduit / Internet coupé » de 36 px,
+   posés 2 px plus bas) : le libellé d'en face descend jusqu'à leur milieu (5/12). Sur téléphone, « À la fin du forfait »
+   passe au-dessus de ses boutons (règle plus bas) : rien à aligner. */
+.admin-body dl.fiche.kv dt:has(+ dd > label.interrupteur:first-child) { padding-top: calc(8px + (32px - 1lh) / 2); }
+/* Sa phrase sur deux lignes (téléphone) : la première ligne reste en face de l'interrupteur et du libellé. */
+.admin-body dl.fiche.kv dd label.interrupteur { align-items: flex-start; }
+.admin-body dl.fiche.kv dd label.interrupteur > span { padding-top: calc((32px - 1lh) / 2); }
+.admin-body dl.fiche.kv dt:has(+ dd > .fins-forfait) { padding-top: calc(8px + 2px + (36px - 1lh) / 2); }
 .admin-body dl.fiche.kv dd .pieces-liste { justify-content: flex-end; }
 /* Fiches restées en pleine largeur (réglages) : libellés gris, un seul trait fin par ligne. */
 .admin-body dl.fiche:not(.kv) { gap: 0; grid-template-columns: minmax(150px, max-content) minmax(0, 1fr); }
 .admin-body dl.fiche:not(.kv) dt { color: var(--muted); font-weight: 400; padding-right: 20px; }
-.admin-body dl.fiche:not(.kv) dt.modifiable, .admin-body dl.fiche:not(.kv) dd.modifiable { border-bottom: 0; border-top: 1px solid var(--line); padding: 5px 0; min-height: 0; }
+.admin-body dl.fiche:not(.kv) dt.modifiable, .admin-body dl.fiche:not(.kv) dd.modifiable { border-bottom: 0; border-top: 1px solid var(--line); padding: calc(5px + (28px - 1lh) / 2) 0; min-height: 0; }
 .admin-body dl.fiche:not(.kv) dt:first-of-type, .admin-body dl.fiche:not(.kv) dd:first-of-type { border-top: 0; }
 @media (max-width: 640px) { .admin-body dl.fiche:not(.kv) { grid-template-columns: minmax(0, 1fr); } .admin-body dl.fiche:not(.kv) dt.modifiable { padding-bottom: 0; } .admin-body dl.fiche:not(.kv) dd.modifiable { border-top: 0; padding-top: 0; } }
 /* Liens vers une autre page : des lignes fines avec un chevron, plus des boîtes empilées. */
@@ -744,7 +761,11 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .tuiles ~ .push-mode { margin: 4px 2px 0; }
 .admin-body .tuiles .stat > span.warn { color: var(--orange, #b45309); }
 /* « Chez qui » et « La tablette » : mêmes hauteurs de ligne, crayon ou pas. */
-.admin-body #dt-infos dl.fiche.kv dt, .admin-body #dt-infos dl.fiche.kv dd { min-height: 40px; display: flex; align-items: center; padding-top: 4px; padding-bottom: 4px; }
+/* (5/12) Libellé et valeur partent du haut, leur première ligne au milieu des 32 px de la ligne : centrés sur toute la
+   case, le libellé tombait au milieu d'une valeur sur deux lignes (« Installation » en face de deux lignes). Ce qui est
+   plus haut qu'une ligne de texte (crayon, rangée « En vente · Retirer de la vente ») ne grandit pas la ligne. */
+.admin-body #dt-infos dl.fiche.kv dt, .admin-body #dt-infos dl.fiche.kv dd { min-height: 40px; display: flex; align-items: flex-start; padding-top: calc(4px + (32px - 1lh) / 2); padding-bottom: calc(4px + (32px - 1lh) / 2); }
+.admin-body #dt-infos dl.fiche.kv dd > .ligne-vente { margin-block: calc((1lh - 36px) / 2); }
 .admin-body #dt-infos dl.fiche.kv dd { justify-content: flex-end; }
 
 /* Bloc couverture : trois petits boutons identiques, les liens vers l'extérieur marqués d'une flèche. */
@@ -1010,6 +1031,12 @@ button.action-directe.danger { color: var(--danger); }
 }
 /* Couverture 4G : un bouton à la place de la case qui enregistrait toute seule. */
 .admin-body .alerte-couverture.vue { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* « ✓ Couverture 4G vérifiée le … Revoir » (5/12) : le rond était posé en absolu en haut du bandeau (12 px), la phrase
+   et « Revoir » centrés plus bas sur la hauteur du bouton. Le rond entre dans la rangée et les trois se calent sur la
+   même ligne de base : en face, même si la phrase passe sur deux lignes au téléphone. */
+.admin-body .alerte-couverture.vue { align-items: baseline; padding-left: 14px; gap: 12px; }
+.admin-body .alerte-couverture.vue::before { position: static; flex: none; }
+.admin-body .alerte-couverture.vue > span { flex: 1 1 auto; min-width: 0; }
 .admin-body .alerte-couverture .boutons-couverture-fin { margin-top: 4px; }
 .admin-body .accord-emails { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* Action secondaire répétée sur chaque ligne d’une liste (« Masquer ») : discrète, pour laisser la place au titre. */
