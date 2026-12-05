@@ -49,7 +49,7 @@ export function blocImpaye(o) {
     el('strong', {}, titre),
     montant,
     el('p', {}, suite),
-    o.resiliationLe ? null : el('p', {}, `${o.payeur || 'Le client'} règle dans l'appli : Réglages, « Mon profil », Abonnement, « Régler le paiement ». Tout repart dès que le paiement passe.`),
+    o.resiliationLe ? null : el('p', {}, `${o.payeur || 'Le client'} règle dans l'appli : Réglages, « Mon profil », Abonnement, « Régler le paiement ». Tout repart aussitôt.`),
     boutons.length ? el('div', { class: 'boutons-impaye' }, ...boutons) : null);
   bloc.montant = (texte) => { montant.textContent = texte || ''; montant.hidden = !texte; };
   return bloc;
