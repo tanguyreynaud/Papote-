@@ -1,0 +1,78 @@
+# Appli iPhone des proches (ios/) : compilée, testée et lancée sur un iPhone simulé à chaque changement.
+# Pas de Mac chez Papote : GitHub prête un Mac (gratuit tant que le dépôt est public). Rien n'est signé ni envoyé
+# chez Apple ici ; les identifiants Firebase (GoogleService-Info.plist) restent hors du dépôt, l'appli tourne sans.
+# Captures d'écran dans l'artefact « appli-iphone » : accueil, texte du téléphone au maximum (rien ne doit grossir),
+# mode sombre. Les liens d'e-mail et les notifications ne s'essaient que sur un vrai iPhone (appli signée).
+name: Appli iPhone
+
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projet Xcode (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: ios/build/paquets
+          key: paquets-${{ hashFiles('ios/project.yml') }}
+      - name: Choisir un iPhone simulé
+        run: |
+          xcodebuild -version
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; l=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro Max' not in x['name']]; print(l[-1]['udid'])")
+          echo "SIMU=$ID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$ID"
+      - name: Compiler et lancer les tests
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test -project Papote.xcodeproj -scheme Papote -destination "id=$SIMU" \
+            -clonedSourcePackagesDirPath build/paquets -derivedDataPath build/derive \
+            CODE_SIGNING_ALLOWED=NO | tee build/xcodebuild.log | grep -E "error:|warning: .*Papote/|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " || true
+          grep -q "TEST SUCCEEDED" build/xcodebuild.log
+      - name: Lancer l'appli et prendre les captures
+        run: |
+          mkdir -p captures
+          APP=$(find build/derive/Build/Products -name Papote.app -path "*iphonesimulator*" | head -1)
+          xcrun simctl boot "$SIMU" || true
+          xcrun simctl bootstatus "$SIMU" -b
+          xcrun simctl install "$SIMU" "$APP"
+          lancer() { xcrun simctl terminate "$SIMU" fr.mapapote.famille 2>/dev/null || true; xcrun simctl launch "$SIMU" fr.mapapote.famille; sleep "$1"; }
+          xcrun simctl ui "$SIMU" appearance light
+          lancer 30
+          xcrun simctl io "$SIMU" screenshot captures/1-accueil.png
+          # Texte du téléphone au plus grand (Réglages > Luminosité > Taille du texte) : la page ne doit pas changer.
+          xcrun simctl ui "$SIMU" content_size accessibility-extra-extra-extra-large
+          lancer 20
+          xcrun simctl io "$SIMU" screenshot captures/2-texte-maximum.png
+          xcrun simctl ui "$SIMU" content_size large
+          xcrun simctl ui "$SIMU" appearance dark
+          lancer 20
+          xcrun simctl io "$SIMU" screenshot captures/3-sombre.png
+          xcrun simctl ui "$SIMU" appearance light
+          python3 - <<'PY'
+          from pathlib import Path
+          a, b = Path('captures/1-accueil.png').read_bytes(), Path('captures/2-texte-maximum.png').read_bytes()
+          print('Texte au maximum : capture identique à la normale' if a == b else 'Texte au maximum : captures différentes (à regarder)')
+          PY
+      - name: Journal de l'appli
+        if: always()
+        run: xcrun simctl spawn "$SIMU" log show --last 3m --predicate 'process == "Papote"' --style compact | tail -80 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appli-iphone
+          path: |
+            ios/captures/
+            ios/build/xcodebuild.log

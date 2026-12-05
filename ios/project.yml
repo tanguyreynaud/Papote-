@@ -1,0 +1,94 @@
+# Appli iPhone des proches (Papote). Le projet Xcode est fabriqué par XcodeGen à partir de ce fichier :
+#   brew install xcodegen && cd ios && xcodegen
+# (fait par la CI « Appli iPhone », .github/workflows/iphone.yml : aucun Mac n'est nécessaire chez Papote).
+name: Papote
+options:
+  bundleIdPrefix: fr.mapapote
+  deploymentTarget:
+    iOS: "15.0"
+  developmentLanguage: fr
+  createIntermediateGroups: true
+
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "12.0.0"
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    DEVELOPMENT_TEAM: ""          # identifiant d'équipe Apple : à remplir quand le compte Apple existera
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Papote:
+    type: application
+    platform: iOS
+    sources:
+      - path: Papote
+    info:
+      path: Papote/Info.plist
+      properties:
+        CFBundleDisplayName: Papote
+        CFBundleDevelopmentRegion: fr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UILaunchScreen:
+          UIColorName: Fond
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIStatusBarStyle: UIStatusBarStyleDefault
+        UIBackgroundModes: [remote-notification]
+        # Textes des fenêtres d'autorisation d'iOS (relus par Apple) : simples et vrais.
+        NSCameraUsageDescription: "Papote utilise l'appareil photo pour les appels vidéo avec la tablette et pour prendre des photos à envoyer."
+        NSMicrophoneUsageDescription: "Papote utilise le micro pendant les appels avec la tablette et pour enregistrer un message vocal ou une vidéo."
+        NSPhotoLibraryUsageDescription: "Papote ouvre vos photos pour que vous choisissiez celles à envoyer à la tablette."
+        # Domaines de Papote : seuls eux s'ouvrent dans l'appli (le reste part dans Safari). Indispensable pour que
+        # l'appli fonctionne sans réseau (service worker) et pour le pont avec la page (window.PapoteiOS).
+        WKAppBoundDomains: [app.mapapote.fr, papote-famille.firebaseapp.com]
+        FirebaseAppDelegateProxyEnabled: true
+    entitlements:
+      path: Papote/Papote.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.associated-domains: ["applinks:app.mapapote.fr"]
+        com.apple.developer.usernotifications.time-sensitive: true
+    dependencies:
+      - package: Firebase
+        product: FirebaseMessaging
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.mapapote.famille
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UILaunchScreen_Generation: false
+
+  PapoteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PapoteTests]
+    dependencies:
+      - target: Papote
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  Papote:
+    build:
+      targets:
+        Papote: all
+        PapoteTests: [test]
+    test:
+      targets: [PapoteTests]
