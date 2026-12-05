@@ -3103,7 +3103,7 @@ const jumelagePush = require('./jumelage-push');
 // Famille préparée dès la commande (famille-preparee.js) : la tablette affiche son code, le serveur la fait
 // entrer dans la famille de sa commande sans que personne ne scanne. gestionJumelage met ensuite sa fiche à jour.
 exports.jumelageAutomatique = onDocumentCreated(
-  { document: 'pairings/{code}', database: BASE_FIRESTORE, region: REGION_FIRESTORE },
+  { document: 'pairings/{code}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE] },
   async (event) => {
     await famillePreparee.jumeler(event.data.ref, event.data.data());
     // Nouveau code d'une tablette à qui un ordre « carte SIM » n'a pas encore été exécuté : l'ordre y est recopié.
