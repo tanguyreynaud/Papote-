@@ -12,6 +12,7 @@ import Network
 /// - les liens des e-mails qui ouvrent l'appli (SceneDelegate) ;
 /// - une taille de texte fixe : la vue web ne grossit pas le texte avec le réglage « Taille du texte » d'iOS
 ///   (comme la tablette et l'appli Android, setTextZoom(100)), et les textes de l'appli elle-même sont en points fixes ;
+/// - les fichiers de la page (fiche contact, zip « Vos données », photo à garder) remis à iOS (Telechargements) ;
 /// - un écran calme quand il n'y a pas de réseau au lancement (HorsLigneView), qui se rouvre seul.
 final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let depart: URL
@@ -20,6 +21,7 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private let reseau = NWPathMonitor()
     private var dernierEchec: URL?
     private var dejaAffichee = false
+    private lazy var telechargements = Telechargements(presentateur: self)
 
     init(depart: URL) {
         self.depart = depart
@@ -134,6 +136,8 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        // Lien avec « download » (zip « Vos données », photo à garder) : téléchargé puis remis à iOS (Telechargements).
+        if navigationAction.shouldPerformDownload { decisionHandler(.download); return }
         if Liens.dansAppli(url) || Liens.interne(url) { decisionHandler(.allow); return }
         // Cadre intégré à la page (contrôle anti-robots de Firebase, reCAPTCHA de google.com) : il reste dans la page.
         if let cadre = navigationAction.targetFrame, !cadre.isMainFrame, url.scheme?.lowercased() == "https" {
@@ -145,6 +149,26 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
         if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false {
             UIApplication.shared.open(url)
         }
+    }
+
+    /// Réponse que la vue web ne sait pas afficher, ou fiche contact (« Enregistrer dans mes contacts » ouvre une
+    /// vCard) : téléchargée puis remise à iOS au lieu d'une page blanche.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let type = navigationResponse.response.mimeType
+        if navigationResponse.isForMainFrame && (Liens.aTelecharger(type: type) || !navigationResponse.canShowMIMEType) {
+            decisionHandler(.download)
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        telechargements.suivre(download)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        telechargements.suivre(download)
     }
 
     /// target="_blank" ou window.open : une adresse de Papote reste dans l'appli, le reste part dans Safari.

@@ -112,3 +112,16 @@ test('le compte d\'une tablette ne se supprime jamais par cette fonction', async
   assert.match(r.refus, /tablette/);
   assert.ok(await existe(tablette.ref.path));
 });
+
+test('le compte de démonstration des examinateurs ne s\'efface pas (la page dit pourquoi)', async () => {
+  const { fid } = await famille();
+  const demo = await s.compte('Examinateur', 'examen@exemple.fr');
+  await a.rejoindre(demo, fid);
+  await s.db.doc('reglages/compte-demo').set({ email: 'Examen@exemple.fr', h: 'x' });
+  await s.calme();
+  const r = await s.appeler('supprimerMonCompte', {}, demo);
+  assert.match(r.refus, /démonstration/);
+  assert.ok(await existe(`families/${fid}/members/${demo.uid}`), 'toujours dans la famille');
+  assert.strictEqual(await compteExiste(demo.uid), true);
+  await s.db.doc('reglages/compte-demo').delete();
+});

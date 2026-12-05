@@ -111,6 +111,23 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate, Messaging
         completionHandler()
     }
 
+    /// Message discret « fin » (un autre proche a décroché, functions/appels.js) : la notification « X vous
+    /// appelle » de cet appel disparaît. Même identifiant que son apns-collapse-id (« appel-<cid> ») ; recherche par
+    /// le contenu en secours.
+    func appelTermine(_ infos: [AnyHashable: Any], fin: @escaping () -> Void) {
+        guard infos["type"] as? String == "fin", let cid = infos["cid"] as? String, !cid.isEmpty else { fin(); return }
+        let centre = UNUserNotificationCenter.current()
+        centre.removeDeliveredNotifications(withIdentifiers: ["appel-\(cid)"])
+        centre.getDeliveredNotifications { livrees in
+            let ids = livrees.filter {
+                let i = $0.request.content.userInfo
+                return i["type"] as? String == "appel" && i["cid"] as? String == cid
+            }.map { $0.request.identifier }
+            if !ids.isEmpty { centre.removeDeliveredNotifications(withIdentifiers: ids) }
+            fin()
+        }
+    }
+
     func ouvrir(_ url: URL) {
         aOuvrir = url
         NotificationCenter.default.post(name: .papoteOuvrir, object: url)
@@ -128,6 +145,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         // Firebase reçoit le jeton d'Apple tout seul (FirebaseAppDelegateProxyEnabled) ; écrit aussi ici, sans risque.
         if Notifications.shared.firebasePret { Messaging.messaging().apnsToken = deviceToken }
+    }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        Notifications.shared.appelTermine(userInfo) { completionHandler(.noData) }
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

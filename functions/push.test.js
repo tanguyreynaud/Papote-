@@ -199,11 +199,23 @@ test('push : app iPhone : envoi à part avec le texte de la notification (bloc a
   assert.strictEqual(ios.data.type, 'appel');
 });
 
-test('push : app iPhone : jamais les messages réservés à l\'app Android (fin d\'appel, connexion)', async () => {
+test('push : app iPhone : jamais les messages réservés à l\'app Android (connexion)', async () => {
   const db = base({ julie: { ios: ['i-julie'], natifs: ['n-julie'] } });
   const m = messagerie();
   await envoyer(db, 'F1', ['julie'], { type: 'connexion', cid: 'c1', connexion: 'secret' }, 45, { messagerie: m, natifsSeulement: true });
   assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['n-julie']]);
+});
+
+test('push : app iPhone : « fin » (un autre proche a décroché) part en message discret, pour retirer « X vous appelle »', async () => {
+  const db = base({ julie: { ios: ['i-julie'] }, marc: { tokens: ['w-marc'] } });
+  const m = messagerie();
+  await envoyer(db, 'F1', ['julie', 'marc'], { type: 'fin', cid: 'c1' }, 60, { messagerie: m, natifsSeulement: true });
+  assert.deepStrictEqual(m.envois.map((e) => e.tokens), [['i-julie']], 'le navigateur ne le reçoit toujours pas');
+  const e = m.envois[0];
+  assert.strictEqual(e.apns.headers['apns-push-type'], 'background');
+  assert.strictEqual(e.apns.payload.aps['content-available'], 1);
+  assert.strictEqual(e.apns.payload.aps.alert, undefined);
+  assert.deepStrictEqual([e.data.type, e.data.cid], ['fin', 'c1']);
 });
 
 test('push : app iPhone : jeton périmé oublié, et le proche compte comme sans téléphone', async () => {

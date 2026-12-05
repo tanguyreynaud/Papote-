@@ -99,6 +99,14 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
   if (fiches.some((d) => d.get('role') === 'tablette')) {
     return { refus: 'Ce compte est celui d\'une tablette : il ne se supprime pas ici.' };
   }
+  // Compte de démonstration des examinateurs Apple et Google (reglages/compte-demo, connexion.js) : jamais effacé,
+  // sinon l'examen suivant trouverait un compte sans famille. La page le dit ; un vrai compte se supprime vraiment.
+  if (adresse) {
+    const demo = await db.doc('reglages/compte-demo').get();
+    if (demo.exists && minuscules(demo.get('email')) === adresse) {
+      return { refus: 'Ce compte de démonstration n\'est pas supprimé, pour que l\'examen puisse continuer. Avec votre propre adresse e-mail, « Supprimer mon compte » efface vraiment le compte.' };
+    }
+  }
   const familles = await Promise.all(fiches.map(async (d) => {
     const ref = d.ref.parent.parent;
     const fam = await ref.get();

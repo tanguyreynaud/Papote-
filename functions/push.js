@@ -99,8 +99,9 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
     const natif = jetonsDuChamp(d.get('natifs')).length > 0;
     const champs = natif ? (websSeulement ? [] : ['natifs']) : (natifsSeulement ? [] : ['tokens']);
     // App iPhone : prévenue comme un navigateur (pas les messages que seule l'app Android comprend). Un renvoi de
-    // sonnerie remplace la notification de l'appel (même apns-collapse-id) et la refait sonner.
-    if (!natifsSeulement) champs.push('ios');
+    // sonnerie remplace la notification de l'appel (même apns-collapse-id) et la refait sonner. Exception : « fin »
+    // (un autre proche a décroché), qui retire la notification « X vous appelle » restée sur l'iPhone.
+    if (!natifsSeulement || data?.type === 'fin') champs.push('ios');
     champs.forEach((champ) => jetons.push(...jetonsDe(i, champ)));
   });
   const texte = enTexte(data);

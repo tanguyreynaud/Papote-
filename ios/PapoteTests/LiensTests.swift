@@ -48,4 +48,16 @@ final class LiensTests: XCTestCase {
         XCTAssertNil(DemandePage(message: ["action": "effacer"]))
         XCTAssertNil(DemandePage(message: "notifications"))
     }
+
+    func testFichiersRemisAIOS() {
+        XCTAssertTrue(Liens.aTelecharger(type: "text/vcard"))
+        XCTAssertTrue(Liens.aTelecharger(type: "application/zip"))
+        XCTAssertFalse(Liens.aTelecharger(type: "text/html"))
+        XCTAssertFalse(Liens.aTelecharger(type: nil))
+        XCTAssertEqual(Liens.nomDeFichier("3f2a-11", type: "text/vcard"), "3f2a-11.vcf")
+        XCTAssertEqual(Liens.nomDeFichier("Mamie.vcf", type: "text/vcard"), "Mamie.vcf")
+        XCTAssertEqual(Liens.nomDeFichier("Papote - Famille.zip", type: "application/zip"), "Papote - Famille.zip")
+        XCTAssertFalse(Liens.nomDeFichier("../../etc", type: nil).contains("/"))
+        XCTAssertEqual(Liens.nomDeFichier("", type: nil), "Papote")
+    }
 }

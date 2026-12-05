@@ -21,6 +21,22 @@ enum Liens {
         ["about", "blob", "data"].contains(url.scheme?.lowercased() ?? "")
     }
 
+    /// Types que la vue web ne doit pas afficher comme une page : la fiche contact part vers « Créer un contact ».
+    static func aTelecharger(type: String?) -> Bool {
+        ["text/vcard", "text/x-vcard", "text/directory", "application/zip"].contains(type?.lowercased() ?? "")
+    }
+
+    /// Nom du fichier remis à iOS : jamais de chemin, jamais vide ; une fiche contact finit toujours par .vcf
+    /// (la page l'ouvre par une adresse blob: sans nom).
+    static func nomDeFichier(_ propose: String, type: String?) -> String {
+        var nom = propose.replacingOccurrences(of: "/", with: " ").replacingOccurrences(of: ":", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if nom.isEmpty || nom.hasPrefix(".") { nom = "Papote" + nom }
+        let vcard = ["text/vcard", "text/x-vcard", "text/directory"].contains(type?.lowercased() ?? "")
+        if vcard && !nom.lowercased().hasSuffix(".vcf") { nom += ".vcf" }
+        return nom
+    }
+
     /// Lien porté par une notification (champ « lien » envoyé par le serveur, functions/push.js) : un chemin de
     /// app.mapapote.fr comme « /?appel=… ». Tout le reste est ignoré : une notification n'ouvre jamais un autre site.
     static func depuisNotification(_ lien: Any?) -> URL? {
