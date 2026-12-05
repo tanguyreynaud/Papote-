@@ -196,6 +196,42 @@ test('au téléphone par la carte SIM : « callable.occupe » écrit sur la fich
   } finally { await b.fermer(); }
 });
 
+// Essai du 02/12 sur un vrai iPhone : il propose le H264 en premier, que la puce de la tablette décode mal (image
+// noire ou en retard). La tablette répond donc en VP8 d'abord (appels.js, vp8EnPremier). Aucun essai ne le
+// vérifiait : le correctif était parti sans. Ici, le « téléphone » propose un autre codec que le VP8 en premier
+// (le H264 s'il existe dans ce navigateur, sinon le VP9) : la réponse de la tablette doit quand même commencer par le VP8.
+const offreAutreCodecDAbord = (b) => b.page.evaluate(async () => {
+  const pc = new RTCPeerConnection();
+  pc.addTransceiver('audio');
+  const video = pc.addTransceiver('video');
+  const codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+  const autre = ['h264', 'vp9'].map((n) => codecs.filter((c) => c.mimeType.toLowerCase() === `video/${n}`)).find((l) => l.length);
+  video.setCodecPreferences([...autre, ...codecs.filter((c) => !autre.includes(c))]);
+  const o = await pc.createOffer();
+  await pc.setLocalDescription(o);
+  window.__telephone = pc;
+  return { type: o.type, sdp: o.sdp };
+});
+// Nom du premier codec de la ligne vidéo d'une description (m=video … <numéro> …, puis a=rtpmap:<numéro> NOM/90000).
+const premierCodecVideo = (sdp) => {
+  const numero = /^m=video \d+ [A-Z/]+ (\d+)/m.exec(sdp)[1];
+  return new RegExp(`^a=rtpmap:${numero} ([^/]+)/`, 'm').exec(sdp)[1].toUpperCase();
+};
+
+test('le téléphone propose un autre codec en premier (iPhone : H264) : la tablette répond en VP8 d\'abord', async () => {
+  const b = await tablette();
+  try {
+    const o = await offreAutreCodecDAbord(b);
+    assert.notStrictEqual(premierCodecVideo(o.sdp), 'VP8', 'l\'offre du téléphone ne commence pas par le VP8');
+    await appelEntrant(b, 'c-codec', { offer: o });
+    await b.toucher('#ring-answer');
+    await b.patienter(3000);
+    const appel = await b.lire('families/F1/calls/c-codec');
+    assert.strictEqual(appel.state, 'accepted');
+    assert.strictEqual(premierCodecVideo(appel.answer.sdp), 'VP8', 'la tablette répond en VP8 d\'abord');
+  } finally { await b.fermer(); }
+});
+
 test('appelant disparu pendant la sonnerie : elle s\'arrête au bout d\'une minute', async () => {
   const b = await tablette();
   try {
