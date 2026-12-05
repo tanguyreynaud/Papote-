@@ -79,6 +79,6 @@ jobs:
       - name: Sauvegarde et restauration (émulateurs)
         env:
           NODE_PATH: ${{ github.workspace }}/functions/node_modules
-        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json "node --test --test-concurrency=1 ../outils/admin/sauvegarde.test.js ../outils/admin/commandes-reelles.test.js"
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json "node --test --test-concurrency=1 ../outils/admin/sauvegarde.test.js ../outils/admin/commandes-reelles.test.js ../outils/admin/remise-a-zero-lancement.test.js"
       - name: Copie chiffrée des sauvegardes
         run: node --test ../outils/admin/chiffrement.test.js
