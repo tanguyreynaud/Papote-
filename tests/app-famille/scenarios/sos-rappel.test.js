@@ -115,7 +115,7 @@ test('SOS sans réponse, app déjà ouverte : le service worker la prévient ; n
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const uid = (await g.lire(`families/${fid}`)).createdBy;
-  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
   const quand = Date.now() - 60_000;
   const sos = { type: 'alerte', urgence: 'sos', fid, quand: String(quand), titre: 'Mamie Emma a appuyé sur SOS', texte: 'Personne n\'a pu répondre. Rappelez dès que possible.' };
 
@@ -152,7 +152,7 @@ test('SOS sans réponse, app déjà ouverte : le service worker la prévient ; n
 test('Autres notifications inchangées : une alerte de la tablette ouvre l\'accueil, un appel manqué propose de rappeler sans parler de SOS', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
   const alerte = await serviceWorker(julie, { type: 'alerte', titre: 'Tablette débranchée', texte: 'Branchez-la.' });
   assert.strictEqual(alerte.url, '/');
   assert.strictEqual(alerte.options.tag, 'alerte-tablette');

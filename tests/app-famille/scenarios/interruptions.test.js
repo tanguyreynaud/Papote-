@@ -270,7 +270,7 @@ test('Appel vidéo : onglet fermé au milieu : la tablette apprend la fin de l\'
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   const mamie = await tablette.ouvrir(fid, tab);
-  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
   await julie.page.click('#tile-call');
   await g.repondre(julie, 'Appeler');
   await julie.page.locator('#call').waitFor({ state: 'visible' });
@@ -284,7 +284,7 @@ test('Appel vidéo : onglet fermé au milieu : la tablette apprend la fin de l\'
   julie.page = await julie.context.newPage();
   await g.ouvrir(julie);
   await g.attendreVue(julie, 'view-home');
-  await julie.page.locator('#tile-call:not([disabled])').waitFor({ timeout: 15_000 });
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor({ timeout: 15_000 });
   await mamie.arreterRelais?.();
   banc.tolerer(julie, RESEAU);
 });
@@ -296,7 +296,7 @@ test('Appel oublié : « Toujours là ? » ; « Continuer » garde l\'appel et l
   const mamie = await tablette.ouvrir(fid, tab);
   // Les vraies durées (15 min sur carte SIM, 45 min en Wi-Fi, 1 min pour répondre) sont raccourcies pour l'essai.
   await julie.page.evaluate(() => { window.__papoteToujoursLaMs = 4_000; window.__papoteToujoursLaReponseMs = 4_000; });
-  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
   await julie.page.click('#tile-call');
   await g.repondre(julie, 'Appeler');
   await julie.page.locator('#call').waitFor({ state: 'visible' });

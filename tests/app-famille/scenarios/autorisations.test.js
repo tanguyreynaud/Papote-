@@ -43,7 +43,7 @@ const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog-autori
 const titre = (t) => fenetre(t).locator('.dialog-title').innerText();
 
 async function lancerAppel(t) {
-  await t.page.locator('#tile-call:not([disabled])').waitFor();
+  await t.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
   await t.page.click('#tile-call');
   // Pas g.repondre : il attend qu'aucune fenêtre ne reste, or celle des autorisations peut suivre aussitôt.
   await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appeler' }).click();
@@ -559,7 +559,7 @@ test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote
   await julie.page.evaluate((ua) => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), UA.safariIphone);
   await jusquAReessayer();
   await julie.page.waitForFunction(() => window.__memePage !== true, null, { timeout: 15_000 });
-  await julie.page.locator('#tile-call:not([disabled])').waitFor({ timeout: 20_000 });
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor({ timeout: 20_000 });
   assert.strictEqual(await fenetre(julie).count(), 0, 'aucune fenêtre après le rechargement');
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien n\'a sonné chez Mamie');
 });

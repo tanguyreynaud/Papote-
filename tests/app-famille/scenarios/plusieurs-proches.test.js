@@ -82,7 +82,7 @@ test('Deux proches appellent la tablette au même instant : un seul appel sonne,
   const { julie, paul, fid, tab } = await trois();
   await tablette.ouvrir(fid, tab);
   for (const t of [julie, paul]) {
-    await t.page.locator('#tile-call:not([disabled])').waitFor();
+    await t.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
     await t.page.click('#tile-call');
     await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appeler' }).waitFor();
   }

@@ -1,0 +1,114 @@
+// Vrai essai du 05/12 (iPhone d'une cousine) : la tablette était entrée dans la famille à 15 h 54 ; Papote ajouté à
+// l'écran d'accueil, la première ouverture disait pourtant que la tablette n'était pas encore arrivée (petit guide
+// « … la verra sur sa tablette dès son arrivée », carte « La tablette est en route »). L'appli de l'écran d'accueil
+// d'un iPhone ne garde rien de Safari : à son ouverture les fiches des membres n'étaient pas encore là (l'accueil
+// s'affiche au bout de 1,5 s au plus) et « pas de tablette » était pris pour « tablette en route ». Même chose avec
+// une copie des fiches gardée sur le téléphone d'avant l'arrivée de la tablette. « En route » se dit désormais
+// seulement d'après les fiches données par le serveur.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('node:path');
+const banc = require('../banc');
+const g = require('../gestes');
+
+const { acteurs } = banc;
+
+banc.brancher();
+
+const capture = async (t, nom) => {
+  if (!process.env.PAPOTE_CAPTURES) return;
+  await t.page.screenshot({ path: path.join(process.env.PAPOTE_CAPTURES, `10-tablette-arrivee-${process.env.PAPOTE_CAPTURES_QUAND || 'apres'}-${nom}.png`) });
+};
+
+// Réseau lent vers la base : chaque requête du canal d'écoute de Firestore part avec `ms` de retard (une nouvelle
+// écoute, comme celle des membres, met donc plus que les 1,5 s d'attente de l'accueil).
+async function baseLente(t, ms) {
+  t.lenteurBase = ms;
+  if (t.routeLente) return;
+  t.routeLente = true;
+  await t.context.route(/google\.firestore\.v1\.Firestore\/Listen\/channel/, async (route) => {
+    if (t.lenteurBase) await new Promise((ok) => { setTimeout(ok, t.lenteurBase); });
+    await route.fallback().catch(() => {});
+  });
+}
+
+// Note dans la page tout ce que la personne voit dire « en route » : la carte de l'accueil, et le texte du guide.
+const NOTER_EN_ROUTE = () => {
+  window.__enRouteVu = [];
+  setInterval(() => {
+    const carte = document.getElementById('tablette-en-route');
+    const accueil = document.getElementById('view-home');
+    if (carte && accueil && !accueil.hidden && carte.offsetParent !== null) window.__enRouteVu.push('carte « en route »');
+    const guide = document.querySelector('.guide-back p');
+    if (guide && /dès son arrivée/.test(guide.textContent)) window.__enRouteVu.push(`guide : ${guide.textContent}`);
+  }, 50);
+};
+
+// Famille préparée à la commande ; Julie y entre, donne le nom (la tablette n'est pas encore là : « en route »,
+// c'est vrai), puis la tablette arrive et entre seule dans la famille.
+async function familleAvantPuisApresTablette(email, { fermee = false } = {}) {
+  const julie = await banc.telephone('Julie');
+  await g.inscrire(julie, email, 'Julie');
+  const tab = await g.tabletteAllumee({ commande: { email } });
+  const fid = await g.entrerFamillePreparee(julie, tab, { accueil: false });
+  await julie.page.locator('.intro-back').waitFor({ timeout: 10_000 });
+  await g.fermerAccueil(julie);
+  // Avant l'arrivée de la tablette, la carte dit vrai.
+  await julie.page.locator('#tablette-en-route').waitFor({ state: 'visible' });
+  // Appli fermée pendant que la tablette arrive : la copie des fiches gardée sur le téléphone est celle d'avant.
+  if (fermee) await julie.page.goto(`${banc.origine}/__vide.html`);
+  await acteurs.entrerDansLaFamille(tab);
+  if (!fermee) await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  return { julie, fid, tab };
+}
+
+async function rienVuEnRoute(t) {
+  const vu = await t.page.evaluate(() => [...new Set(window.__enRouteVu || [])]);
+  assert.deepStrictEqual(vu, [], 'tablette dans la famille : jamais « en route » ni « dès son arrivée »');
+}
+
+test('Appli ajoutée à l\'écran d\'accueil (rien gardé de Safari), réseau lent : jamais « tablette en route » ni « dès son arrivée »', async () => {
+  const { julie } = await familleAvantPuisApresTablette('julie@exemple.fr');
+  // L'appli de l'écran d'accueil : un autre téléphone pour le navigateur (stockage vide), même compte.
+  const ecran = await banc.telephone('Julie (écran d\'accueil)');
+  await ecran.context.addInitScript(NOTER_EN_ROUTE);
+  await baseLente(ecran, 2500);
+  await g.seConnecter(ecran, 'julie@exemple.fr');
+  await g.attendreVue(ecran, 'view-home', 90_000);
+  // Julie est responsable : « Réglons la tablette » vient sur ce nouveau téléphone, et finit par « C'est prêt ».
+  const intro = ecran.page.locator('.intro-back');
+  await intro.waitFor({ state: 'visible', timeout: 30_000 });
+  await ecran.page.waitForTimeout(300);
+  await capture(ecran, 'ouverture');
+  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
+  await intro.locator('[data-step="5"]').waitFor();
+  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);
+  await intro.locator('.intro-prev').click(); // Terminer
+  await intro.waitFor({ state: 'detached' });
+  await ecran.page.waitForTimeout(1000);
+  await capture(ecran, 'accueil');
+  await rienVuEnRoute(ecran);
+  await ecran.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
+  assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
+});
+
+test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent : jamais « tablette en route » à la réouverture', async () => {
+  const { julie } = await familleAvantPuisApresTablette('julie2@exemple.fr', { fermee: true });
+  // Le téléphone garde sa copie de la base (fiches d'avant : pas de tablette) ; guide pas encore vu sur ce téléphone.
+  await julie.context.addInitScript(NOTER_EN_ROUTE);
+  await julie.page.evaluate(() => localStorage.removeItem('papote.guideVu'));
+  await baseLente(julie, 2500);
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home', 90_000);
+  const guide = julie.page.locator('.guide-back');
+  await guide.waitFor({ state: 'visible', timeout: 30_000 });
+  await julie.page.waitForTimeout(300);
+  await capture(julie, 'reouverture');
+  assert.match(await guide.locator('p').innerText(), /la voit tout de suite/);
+  await guide.locator('.guide-skip').click();
+  await julie.page.waitForTimeout(1000);
+  await rienVuEnRoute(julie);
+  await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
+  assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
+});

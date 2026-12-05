@@ -397,6 +397,8 @@ async function telephone(nom, { largeur, hauteur, fuseau = 'Europe/Paris', andro
       userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36',
       hasTouch: true,
       isMobile: true,
+      // Captures nettes pour les retours d'essai (PAPOTE_ECHELLE=2 : écran de téléphone en double densité).
+      ...(Number(process.env.PAPOTE_ECHELLE) > 1 ? { deviceScaleFactor: Number(process.env.PAPOTE_ECHELLE) } : {}),
     };
   } else if (largeur > 600) {
     // L'admin, sur un ordinateur : Safari sur Mac.
