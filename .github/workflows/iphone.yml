@@ -68,7 +68,18 @@ jobs:
           PY
       - name: Journal de l'appli
         if: always()
-        run: xcrun simctl spawn "$SIMU" log show --last 3m --predicate 'process == "Papote"' --style compact | tail -80 || true
+        run: |
+          echo "--- Page (erreurs, écran affiché) ---"
+          xcrun simctl spawn "$SIMU" log show --last 6m --predicate 'process == "Papote" AND eventMessage CONTAINS "[Papote page]"' --style compact | cut -c1-600 | tail -60 || true
+          echo "--- Fin du journal ---"
+          xcrun simctl spawn "$SIMU" log show --last 3m --predicate 'process == "Papote"' --style compact | tail -30 || true
+      - name: Captures réduites dans le journal (lisibles sans télécharger l'artefact)
+        if: always()
+        run: |
+          for f in captures/*.png; do
+            sips -s format jpeg -s formatOptions 45 --resampleWidth 360 "$f" --out "/tmp/$(basename "$f" .png).jpg" >/dev/null
+            echo "=== CAPTURE $(basename "$f") ==="; base64 -i "/tmp/$(basename "$f" .png).jpg" | tr -d '\n'; echo; echo "=== FIN ==="
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

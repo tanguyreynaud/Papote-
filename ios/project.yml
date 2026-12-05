@@ -57,7 +57,8 @@ targets:
         NSPhotoLibraryUsageDescription: "Papote ouvre vos photos pour que vous choisissiez celles à envoyer à la tablette."
         # Domaines de Papote : seuls eux s'ouvrent dans l'appli (le reste part dans Safari). Indispensable pour que
         # l'appli fonctionne sans réseau (service worker) et pour le pont avec la page (window.PapoteiOS).
-        WKAppBoundDomains: [app.mapapote.fr, papote-famille.firebaseapp.com]
+        # Google et gstatic : le contrôle anti-robots de Firebase (App Check, reCAPTCHA) tourne dans un cadre de google.com.
+        WKAppBoundDomains: [app.mapapote.fr, papote-famille.firebaseapp.com, mapapote.fr, www.google.com, www.gstatic.com, www.recaptcha.net]
         FirebaseAppDelegateProxyEnabled: true
     entitlements:
       path: Papote/Papote.entitlements

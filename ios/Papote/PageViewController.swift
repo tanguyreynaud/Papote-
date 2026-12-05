@@ -43,6 +43,11 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
         contenu.addUserScript(WKUserScript(source: Notifications.shared.etat.scriptDeDepart,
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         contenu.add(Pont(self), name: "papote")
+        #if DEBUG
+        // Essais (CI « Appli iPhone ») : les erreurs de la page et l'écran affiché vont dans le journal de l'appli.
+        contenu.addUserScript(WKUserScript(source: Journal.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        contenu.add(Journal(), name: "journal")
+        #endif
         config.userContentController = contenu
 
         page = WKWebView(frame: .zero, configuration: config)
@@ -130,6 +135,11 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if Liens.dansAppli(url) || Liens.interne(url) { decisionHandler(.allow); return }
+        // Cadre intégré à la page (contrôle anti-robots de Firebase, reCAPTCHA de google.com) : il reste dans la page.
+        if let cadre = navigationAction.targetFrame, !cadre.isMainFrame, url.scheme?.lowercased() == "https" {
+            decisionHandler(.allow)
+            return
+        }
         // Tout le reste (site vitrine, paiement, mailto:, tel:, sms:) s'ouvre hors de l'appli, une fois touché.
         decisionHandler(.cancel)
         if navigationAction.navigationType == .linkActivated || navigationAction.targetFrame?.isMainFrame != false {
@@ -149,6 +159,11 @@ final class PageViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         dejaAffichee = true
         cacherHorsLigne()
+        #if DEBUG
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            webView.evaluateJavaScript(Journal.ecran) { r, _ in NSLog("[Papote page] écran : %@", String(describing: r ?? "?")) }
+        }
+        #endif
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -258,3 +273,27 @@ enum Autorisations {
         }
     }
 }
+
+#if DEBUG
+/// Journal des essais : erreurs JavaScript de la page et écran visible, écrits dans le journal d'iOS.
+private final class Journal: NSObject, WKScriptMessageHandler {
+    static let script = """
+    (function () {
+      var envoyer = function (t) { try { window.webkit.messageHandlers.journal.postMessage(String(t).slice(0, 500)); } catch (e) {} };
+      window.addEventListener('error', function (e) { envoyer('erreur : ' + e.message + ' (' + e.filename + ':' + e.lineno + ')'); });
+      window.addEventListener('unhandledrejection', function (e) { envoyer('promesse : ' + (e.reason && (e.reason.message || e.reason))); });
+      var ce = console.error; console.error = function () { envoyer('console : ' + Array.prototype.join.call(arguments, ' ')); ce.apply(console, arguments); };
+      var cw = console.warn; console.warn = function () { envoyer('avertissement : ' + Array.prototype.join.call(arguments, ' ')); cw.apply(console, arguments); };
+    })();
+    """
+    static let ecran = """
+    (function () {
+      var v = Array.prototype.filter.call(document.querySelectorAll('[id^=view-]'), function (e) { return !e.hidden && e.offsetParent !== null; }).map(function (e) { return e.id; });
+      return JSON.stringify({ vues: v, google: !!(document.getElementById('btn-google') && document.getElementById('btn-google').offsetParent), standalone: navigator.standalone === true, pont: !!window.PapoteiOS, sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller), ua: navigator.userAgent });
+    })();
+    """
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        NSLog("[Papote page] %@", String(describing: message.body))
+    }
+}
+#endif
