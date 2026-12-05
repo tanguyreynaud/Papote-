@@ -1214,6 +1214,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .lien-aide { display: block; margin: 6px auto 0; }
 /* Place sous le dernier élément pour la barre du bas et le bouton du chat. */
 .support-pad { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+.support-ou { margin: 22px 0 16px; font-size: 16px; }
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
@@ -1487,10 +1488,10 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 
 /* Réglages > Ce téléphone */
 .toggle:disabled { opacity: .45; cursor: default; }
-
 /* Allumé et sans effet si on le touche (notifications déjà autorisées, « Ne manquer aucun appel » déjà fait) : bleu
    grisé (05/12). Le toucher affiche quand même une phrase (famille.js). */
 .toggle.fige:checked { background: color-mix(in srgb, var(--accent) 45%, var(--line)); cursor: default; }
+
 /* ---------- Réglage du son de la tablette (Réglages) ---------- */
 /* Une ligne par réglage (titre + valeur, puis barre + bouton « Écouter »). */
 .setup-son-ligne { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
@@ -1781,9 +1782,9 @@ a { text-decoration: none; }
 .contact-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .contact-actions button { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; font-size: 14px; font-weight: 700; padding: 6px 8px; white-space: nowrap; }
 .contact-actions #contact-oui { color: var(--accent); }
-
 /* Android, après « Enregistrer » : quoi toucher ensuite, sous les boutons (pas de fenêtre en plus, 05/12). */
 .contact-suite { margin: 12px 0 0; font-size: 15px; line-height: 1.45; color: var(--text); }
+
 /* Audit des touchers (Tanguy, 17/11) : ce qui se touche réagit tout de suite, ce qui ne se touche pas n'en a pas l'air. */
 .ligne-touchable, .member-row, .notif[data-page], .read-badge, .setting-head h2, .setting-value, #wifi-card h2, #wifi-current,
 #face-img, #face-empty, #tface-img, #tface-empty { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -1864,7 +1865,6 @@ a { text-decoration: none; }
 #apparence-card .segmented { flex-wrap: wrap; }
 #apparence-card .seg { flex: 1 1 auto; min-width: 0; transition: none; }
 .reglages-choix .seg[hidden] { display: none; }
-
 /* Un seul fond bleu qui glisse d'un choix à l'autre (Tanguy, 05/12 : il passait par « La tablette » et clignotait).
    Posé par placerIndicateur (famille.js) ; sans lui, le choix en cours garde son propre fond. */
 .reglages-choix.indicateur { position: relative; isolation: isolate; }
@@ -1873,6 +1873,7 @@ a { text-decoration: none; }
 .reglages-choix.indicateur .seg { transition: color .28s ease; }
 .reglages-choix.sans-glisse::before, .reglages-choix.sans-glisse .seg { transition: none; }
 @media (prefers-reduced-motion: reduce) { .reglages-choix.indicateur::before, .reglages-choix.indicateur .seg { transition: none; } }
+
 .rg-liste { margin: 0 0 16px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
 /* Liste dont toutes les lignes sont cachées : classe posée par famille.js (pas de :has(), Safari ne le recalcule pas toujours). */
 .rg-liste.rg-vide { display: none; }
