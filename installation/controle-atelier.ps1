@@ -168,9 +168,15 @@ if ($Rapide) {
     Note 'Caméra de face' "$cam $img" (($cam -eq 'avant') -and ($img -match '^ok'))
 }
 
-# 6. Automatique : wifi avec internet, kiosque
+# 6. Automatique : internet par le Wi-Fi ou par le réseau mobile (offre SIM : souvent sans Wi-Fi), kiosque
 $net = Adb shell dumpsys connectivity
-$bilan['Wifi et internet'] = $net -match 'ni\{WIFI CONNECTED[^\n]*IS_VALIDATED'
+$wifi = [bool]($net -match 'ni\{WIFI CONNECTED[^\n]*IS_VALIDATED')
+$mobile = [bool]($net -match 'ni\{(MOBILE|CELLULAR)(\[[^\]]*\])? CONNECTED[^\n]*IS_VALIDATED')
+$reseau = 'Internet (ni Wi-Fi ni réseau mobile)'
+if ($mobile) { $reseau = 'Internet par le réseau mobile' }
+if ($wifi) { $reseau = 'Internet par le Wi-Fi' }
+if ($wifi -and $mobile) { $reseau = 'Internet par le Wi-Fi et le réseau mobile' }
+$bilan[$reseau] = $wifi -or $mobile
 $bilan['Mode kiosque'] = (Adb shell dpm list-owners) -match "$([regex]::Escape($Package)).*DeviceOwner"
 
 Adb shell rm -f $Fichier | Out-Null
