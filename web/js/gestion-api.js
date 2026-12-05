@@ -80,7 +80,7 @@ export function lienOnglet(href, texte, classe = '') {
   return a;
 }
 
-// Erreur du serveur qui renvoie à un autre écran (« Notez d'abord l'ICCID… dans Stock, Cartes SIM », Tanguy 05/12) :
+// Erreur du serveur qui renvoie à un autre écran (« … faites d'abord sa réception », Tanguy 05/12) :
 // functions/ met dans details l'écran où faire ce qui manque, la page en fait un lien direct. Rien d'autre n'est suivi.
 const ECRANS_ERREUR = { 'outils/expedition': 'Ouvrir les réglages d\'expédition' };
 const idPermis = (v) => typeof v === 'string' && /^[\w.@-]{1,120}$/.test(v);

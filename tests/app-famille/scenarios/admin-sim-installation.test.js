@@ -69,19 +69,54 @@ async function tester(t, tablette, bouton = 'Tester la carte') {
   return g.ordreSim(tablette.code, { autreQue: avant && avant.id });
 }
 
-test('ICCID pas noté : le message donne le lien direct vers la carte SIM, dans un nouvel onglet (Tanguy, 05/12)', async () => {
-  const { t, sim } = await aLEtapeSim({ iccid: null });
+// Carte Sosh sans son support (Tanguy, 05/12) : ICCID introuvable. « Tester la carte » part quand même, la tablette
+// lit l'ICCID, le serveur le note sur la carte et l'écran le dit en une ligne.
+test('ICCID pas noté : le test part, la tablette lit l\'ICCID, il est noté sur la carte et l\'écran le dit (Tanguy, 05/12)', async () => {
+  const { t, tablette, sim } = await aLEtapeSim({ iccid: null });
   assert.ok(sim, 'id de la carte SIM rendu par gestionSim');
   const p = t.page;
-  await p.getByRole('button', { name: 'Tester la carte' }).click();
-  await p.waitForFunction(() => /Notez d'abord l'ICCID de la carte/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
-  const lien = p.locator('.pc-sim-info a');
+  await a.afficherCode(tablette);
+  const ordre = await tester(t, tablette);
+  assert.strictEqual(ordre.simAttendue, '', 'ordre parti sans ICCID');
+  assert.ok(await p.locator('.pc-sim-iccid').isHidden());
+
+  // La tablette ne lit pas l'ICCID non plus : message calme et lien direct vers la carte, dans un nouvel onglet.
+  await g.repondreSim(tablette, { iccid: null });
+  await attendreMessage(t, /n'a pas pu lire le numéro de la carte \(ICCID\)/);
+  assert.ok(await suivantEteint(t));
+  assert.doesNotMatch(await message(t).innerText(), /erreur|échec|!/i, 'rien d\'anxiogène');
+  assert.match((await coches(t))[0], /^· Bonne carte$/);
+  const lien = message(t).locator('a');
   assert.strictEqual(await lien.innerText(), 'Ouvrir la carte SIM');
-  assert.deepStrictEqual(await lien.evaluate((a) => [a.getAttribute('href'), a.target, a.rel]), [`#sim/${encodeURIComponent(sim)}`, '_blank', 'noopener']);
+  assert.deepStrictEqual(await lien.evaluate((x) => [x.getAttribute('href'), x.target, x.rel]), [`#sim/${encodeURIComponent(sim)}`, '_blank', 'noopener']);
+
+  // Nouveau test : cette fois la tablette lit l'ICCID. Noté sur la carte, « Bonne carte » cochée, « C'est fait » allumé.
+  await tester(t, tablette);
+  await g.repondreSim(tablette, { iccid: ICCID });
+  await attendreMessage(t, /La carte marche/);
+  assert.strictEqual((await s.lire(`sims/${sim}`)).iccid, ICCID);
+  await p.waitForFunction(() => !document.querySelector('.pc-sim-iccid')?.hidden, null, { timeout: 10_000 });
+  assert.strictEqual(await p.locator('.pc-sim-iccid').innerText(), 'ICCID lu par la tablette et noté sur la carte : …4321');
+  assert.strictEqual((await coches(t))[0], '✓ ✓ Bonne carte (…4321)');
+  assert.strictEqual(await message(t).locator('a').count(), 0);
+  assert.ok(!(await suivantEteint(t)));
+});
+
+// Refus du serveur avec son écran dans details (lienErreur, 05/12) : tablette pas encore reçue → « Ouvrir la tablette ».
+test('refus du serveur avec son écran : le message donne le lien direct, dans un nouvel onglet, la préparation reste à son étape', async () => {
+  const { t, tablette } = await aLEtapeSim();
+  // Tablette sortie du carton mais pas encore installée (réception pas faite) : pas de n° de série Android.
+  await s.db.doc(`stock/${tablette.fiche}`).update({ serieAndroid: s.FieldValue.delete() });
+  const p = t.page;
+  await p.getByRole('button', { name: 'Tester la carte' }).click();
+  await p.waitForFunction(() => /n'est pas encore installée : faites d'abord sa réception/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
+  const lien = p.locator('.pc-sim-info a');
+  assert.strictEqual(await lien.innerText(), 'Ouvrir la tablette');
+  assert.deepStrictEqual(await lien.evaluate((x) => [x.getAttribute('href'), x.target, x.rel]), [`#tablette/${encodeURIComponent(tablette.fiche)}`, '_blank', 'noopener']);
   // Le lien s'ouvre à côté : la préparation reste ouverte à son étape.
   const [onglet] = await Promise.all([t.context.waitForEvent('page'), lien.click()]);
   await onglet.waitForLoadState('domcontentloaded');
-  assert.match(onglet.url(), new RegExp(`/admin\\.html#sim/${sim}$`));
+  assert.match(onglet.url(), new RegExp(`/admin\\.html#tablette/${tablette.fiche}$`));
   assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Installer la carte SIM');
   await onglet.close();
 });

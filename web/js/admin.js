@@ -341,7 +341,9 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         const numZone = creer('div', { className: 'pc-sim-numero' });
         // Répondeur de la ligne (##002#, Tanguy 19/11) : ce qu'il en est quand il n'est pas coupé (n'empêche pas l'envoi).
         const repNote = creer('p', { className: 'small muted pc-sim-repondeur', role: 'status', hidden: true });
-        zone.append(boutons, info, coches, message, repNote, numZone);
+        // Carte sans ICCID noté (support perdu, Tanguy 05/12) : la tablette l'a lu et le serveur l'a noté sur la carte.
+        const iccidNote = creer('p', { className: 'small muted pc-sim-iccid', role: 'status', hidden: true });
+        zone.append(boutons, info, coches, message, iccidNote, repNote, numZone);
         let attendue = '';
         let numero = null; // null : pas encore lu ; '' : aucun numéro noté
         let numSaisie = false;
@@ -429,8 +431,16 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           const rep = v.repondeur;
           repNote.hidden = !rep || rep.ok || rep.attente || !rep.message;
           repNote.textContent = rep && !rep.ok && !rep.attente ? rep.message || '' : '';
+          iccidNote.hidden = !r.iccidAppris;
+          iccidNote.textContent = r.iccidAppris ? `ICCID lu par la tablette et noté sur la carte : …${r.iccidAppris}` : '';
           message.hidden = !v.message;
-          message.textContent = v.message || '';
+          // ICCID ni noté ni lu : le message et le lien vers la fiche de la carte (details.simId), comme une erreur.
+          // Relu toutes les 3 s : rien n'est refait s'il n'a pas changé (le lien ne disparaît pas sous le clic).
+          const cleMessage = `${v.message || ''}|${(v.details && v.details.simId) || ''}`;
+          if (message.dataset.cle !== cleMessage) {
+            message.dataset.cle = cleMessage;
+            afficherErreur(message, v, v.message || '');
+          }
           message.classList.toggle('ok', !!v.ok);
           message.classList.toggle('attente', !!v.attente);
           maj();
