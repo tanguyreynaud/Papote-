@@ -274,12 +274,15 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   text-align: left;
   font-size: 19px;
   font-weight: 700;
-  transition: transform .12s, opacity .3s, box-shadow .3s;
+  transition: transform .12s, opacity .3s, box-shadow .3s, color .3s;
 }
 .tile:active { transform: scale(.97); }
 /* Mamie déjà en appel (vrai essai du 05/12) : « Appeler » et « Appel vidéo » estompés dans leur couleur, toujours
-   touchables (un mot calme dit pourquoi). Le passage se fait en fondu, jamais d'un coup. */
-.tile.tile-occupee { opacity: .5; box-shadow: none; }
+   touchables (un mot calme dit pourquoi). Le passage se fait en fondu, jamais d'un coup. L'icône s'estompe, le nom
+   passe en gris doux : pas toute la tuile, sinon « Déjà en appel » devenait illisible (contraste 2,2, balayage
+   accessibilité). */
+.tile.tile-occupee { box-shadow: none; color: var(--muted); }
+.tile.tile-occupee .tile-icon { opacity: .45; }
 /* « Appeler » pour un proche sans numéro : grisée, à sa place (la toucher mène au numéro dans Profil). */
 .tile.tile-off { opacity: .5; filter: grayscale(1); box-shadow: none; }
 .tile.tile-off:active { transform: none; }
@@ -293,6 +296,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   color: var(--c);
   background: color-mix(in srgb, var(--c) 14%, transparent);
   stroke-width: 2.2;
+  transition: opacity .3s;
 }
 .t-call { --c: var(--c-call); }
 .t-phone { --c: var(--c-phone); }
@@ -1872,7 +1876,10 @@ a { text-decoration: none; }
    Posé par placerIndicateur (famille.js) ; sans lui, le choix en cours garde son propre fond. */
 .reglages-choix.indicateur { position: relative; isolation: isolate; }
 .reglages-choix.indicateur::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--choix-w, 0); height: var(--choix-h, 0); transform: translate(var(--choix-x, 0), var(--choix-y, 0)); border-radius: 12px; background: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .28s cubic-bezier(.25, .8, .3, 1), width .28s cubic-bezier(.25, .8, .3, 1); }
-.reglages-choix.indicateur .seg.active { background: transparent; box-shadow: none; }
+/* Pendant le glissement seulement : une fois arrivé (.pose), le choix reprend son propre fond et celui qui glisse
+   s'efface dessous (même place, même couleur : rien ne bouge). */
+.reglages-choix.indicateur:not(.pose) .seg.active { background: transparent; box-shadow: none; }
+.reglages-choix.indicateur.pose::before { visibility: hidden; }
 .reglages-choix.indicateur .seg { transition: color .28s ease; }
 .reglages-choix.sans-glisse::before, .reglages-choix.sans-glisse .seg { transition: none; }
 @media (prefers-reduced-motion: reduce) { .reglages-choix.indicateur::before, .reglages-choix.indicateur .seg { transition: none; } }

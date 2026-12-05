@@ -682,6 +682,7 @@ function majReglagesChoix(view = $('view-profile').hidden ? 'view-settings' : 'v
 // Le fond bleu des trois choix (Tanguy, 05/12 : de « Mon profil » à « La famille », le bleu passait par « La
 // tablette » et clignotait avant de se poser). Chaque page a ses trois choix ; un seul fond bleu, posé sous le choix en
 // cours, glisse d'un trait de l'ancien choix au nouveau, même d'une page à l'autre (même place à l'écran).
+const poseTimers = new Map(); // le fond qui glisse, jusqu'à son arrivée (placerIndicateur)
 function placerIndicateur(groupe) {
   const actif = groupe?.querySelector('.seg.active');
   if (!actif || !actif.offsetWidth) return;
@@ -694,15 +695,27 @@ function placerIndicateur(groupe) {
   };
   const depart = indicateurChoix && segs.find((b) => b.dataset.reglagesChoix === indicateurChoix && !b.hidden);
   indicateurChoix = actif.dataset.reglagesChoix;
-  if (depart === actif && groupe.classList.contains('indicateur')) { poser(actif); return; }
+  if (depart === actif && groupe.classList.contains('indicateur')) {
+    poser(actif);
+    if (!poseTimers.has(groupe)) groupe.classList.add('pose');
+    return;
+  }
   // Le départ tel qu'il était à l'écran (fond et couleurs de l'ancien choix), sans animation ; puis le glissement.
+  clearTimeout(poseTimers.get(groupe));
+  poseTimers.delete(groupe);
   groupe.classList.add('indicateur', 'sans-glisse');
-  if (depart && depart !== actif) segs.forEach((b) => b.classList.toggle('active', b === depart));
+  groupe.classList.remove('pose');
+  const glisse = !!depart && depart !== actif;
+  if (glisse) segs.forEach((b) => b.classList.toggle('active', b === depart));
   poser(depart || actif);
   void getComputedStyle(depart || actif).color;
   groupe.classList.remove('sans-glisse');
   segs.forEach((b) => b.classList.toggle('active', b === actif));
   poser(actif);
+  // Arrivé : le choix reprend son propre fond bleu (le fond qui glisse s'efface dessous, rien ne bouge à l'écran). Le
+  // texte blanc est ainsi sur un fond qui est le sien, comme partout ailleurs (balayage des gestes : contraste).
+  if (!glisse) { groupe.classList.add('pose'); return; }
+  poseTimers.set(groupe, setTimeout(() => { poseTimers.delete(groupe); groupe.classList.add('pose'); }, 320));
 }
 // Texte agrandi, téléphone tourné, police arrivée après : le fond suit son choix.
 const suivreTaille = new ResizeObserver(() => {

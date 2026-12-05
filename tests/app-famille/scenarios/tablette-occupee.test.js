@@ -43,11 +43,24 @@ async function tuilesOccupees(t, oui) {
     assert.strictEqual(await t.page.locator(id).isDisabled(), false, `${id} reste touchable`);
   }
   assert.strictEqual(await t.page.locator('#tile-call span').first().evaluate((e) => e.firstChild.textContent.trim()), 'Appel vidéo', 'le nom de la tuile reste');
-  // Estompée en douceur, dans sa couleur (pas grise) : opacité réduite, pas de filtre gris.
-  const style = await t.page.locator('#tile-call').evaluate((e) => ({ op: getComputedStyle(e).opacity, filtre: getComputedStyle(e).filter, transition: getComputedStyle(e).transitionProperty }));
+  // Estompée en douceur, dans sa couleur (pas grise) : l'icône s'estompe (opacité réduite, pas de filtre gris), le nom
+  // passe en gris doux ; la tuile elle-même garde toute son opacité, pour que « Déjà en appel » reste lisible
+  // (contraste 2,2 quand toute la tuile était estompée : balayage accessibilité du 05/12). Le fondu prend un moment :
+  // l'opacité se lit une fois la tuile posée (lue juste après la classe, elle valait encore 0,98 en CI).
   if (oui) {
-    assert.ok(Number(style.op) < 0.7, `opacité ${style.op}`);
+    await t.page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#tile-call .tile-icon')).opacity) < 0.7, null, { timeout: 3_000 })
+      .catch(() => {});
+  }
+  const style = await t.page.locator('#tile-call').evaluate((e) => {
+    const icone = e.querySelector('.tile-icon');
+    return { op: getComputedStyle(icone).opacity, filtre: getComputedStyle(icone).filter, transition: getComputedStyle(icone).transitionProperty,
+      tuile: getComputedStyle(e).opacity, filtreTuile: getComputedStyle(e).filter };
+  });
+  if (oui) {
+    assert.ok(Number(style.op) < 0.7, `opacité de l'icône ${style.op}`);
     assert.strictEqual(style.filtre, 'none');
+    assert.strictEqual(style.filtreTuile, 'none');
+    assert.strictEqual(Number(style.tuile), 1, '« Déjà en appel » n\'est pas estompé avec la tuile');
     assert.match(style.transition, /opacity/, 'le passage se fait en fondu');
   }
 }
