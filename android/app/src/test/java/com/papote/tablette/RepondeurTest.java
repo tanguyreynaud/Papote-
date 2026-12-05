@@ -54,4 +54,35 @@ public class RepondeurTest {
         assertFalse("un délai se retente tout de suite", Repondeur.definitif("delai"));
         assertFalse(Repondeur.definitif("indisponible"));
     }
+
+    /** Orange/Sosh refuse ##002# par sendUssdRequest (T-003, 05/12) : le code est alors composé comme sur un clavier. */
+    @Test
+    public void refusParLaVoieUssdOnComposeLeCode() {
+        assertTrue(Repondeur.parLeComposeur("refuse"));
+        assertTrue(Repondeur.parLeComposeur("indisponible"));
+        assertTrue(Repondeur.parLeComposeur("delai"));
+        assertTrue(Repondeur.parLeComposeur("erreur"));
+        assertFalse("sans droit d'appel, composer ne marcherait pas non plus", Repondeur.parLeComposeur("sans-permission"));
+        assertFalse(Repondeur.parLeComposeur("sans-reseau"));
+        assertFalse("jamais pendant un appel", Repondeur.parLeComposeur("occupe"));
+        assertFalse(Repondeur.parLeComposeur(null));
+        assertFalse("déjà composé", Repondeur.parLeComposeur(Repondeur.ENVOYE));
+    }
+
+    @Test
+    public void codeComposeReponseInconnueOnLeRenvoieChaqueJour() {
+        assertFalse(Repondeur.aFaire(Repondeur.ENVOYE, "", "8933", T - JOUR + 60_000, T));
+        assertTrue(Repondeur.aFaire(Repondeur.ENVOYE, "", "8933", T - JOUR, T));
+    }
+
+    @Test
+    public void leFauxAppelDuCodeNEstPasUnAppelDeMamie() {
+        assertTrue(Repondeur.codeDeService(Repondeur.CODE));
+        assertTrue(Repondeur.codeDeService("*#61#"));
+        assertFalse(Repondeur.codeDeService("0639981234"));
+        assertFalse(Repondeur.codeDeService("+33639981234"));
+        assertFalse(Repondeur.codeDeService(""));
+        assertFalse(Repondeur.codeDeService(null));
+        assertFalse(Repondeur.codeDeService("#"));
+    }
 }

@@ -4,8 +4,11 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.telecom.TelecomManager;
 import android.telephony.ServiceState;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
@@ -23,8 +26,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Bouygues) est un renvoi d'appel « si pas de réponse / injoignable / occupé » vers la messagerie : le code
  * réseau standard ##002# (GSM 02.30, effacement de tous les renvois conditionnels) le coupe chez tous.
  *
- * Envoyé sans écran par TelephonyManager.sendUssdRequest : Android le traite comme un code de service
- * (GsmMmiCode) et rend la réponse du réseau (accepté / refusé). Aucun coût, aucun appel passé.
+ * Deux façons de l'envoyer, sans écran ni coût :
+ *  1. TelephonyManager.sendUssdRequest : Android le traite comme un code de service (GsmMmiCode / ImsPhoneMmiCode)
+ *     et rend la réponse du réseau (accepté / refusé). Mais cette API est faite pour l'USSD (*123#), pas pour les
+ *     services supplémentaires (renvois ##…#, 3GPP TS 22.030) : quand la carte est inscrite en VoLTE, Android
+ *     l'envoie par l'IMS (GsmCdmaPhone.handleUssdRequest : « IMS en service OU Ut actif »), donc par Ut/XCAP pour un
+ *     renvoi. Orange/Sosh répond « refusé » à chaque essai (T-003, 05/12), sans doute pour cette raison.
+ *  2. Si le réseau refuse (ou ne répond pas) : le code est « composé » comme sur le clavier d'un téléphone
+ *     (TelecomManager.placeCall, tel:##002#, Papote est l'application Téléphone). Android le reconnaît comme code
+ *     de service, sans appel ni communication, et ne passe par l'IMS que si Ut est actif (GsmCdmaPhone.dial) :
+ *     sinon par le réseau classique, comme depuis le clavier de n'importe quel téléphone. La réponse n'est alors pas
+ *     rendue à l'appli (Android l'affiche dans une fenêtre du système, MMIDialogActivity, que le mode kiosque
+ *     ne laisse pas s'ouvrir) : l'état noté est « envoye » (code remis au réseau, réponse inconnue) et la
+ *     tablette le renvoie chaque jour, ce qui ne coûte rien et ne change rien s'il est déjà coupé.
  *  - pendant « Installer la carte SIM » (SimTest, ordre de l'admin) : résultat dans pairings/{code}.simTest.repondeur ;
  *  - ensuite, sur toute tablette dont la carte n'a pas encore un « ok » (tablettes déjà chez les clients, nouvelle
  *    carte, refus passager du réseau) : nouvel essai au plus une fois par jour, jamais pendant un appel.
@@ -41,6 +55,10 @@ final class Repondeur {
     static final long REESSAI_MS = 24 * 3600_000L;
     /** Code interne : pas de réponse d'Android dans le délai. */
     static final int DELAI = -999;
+    /** Code remis au réseau par le composeur : le réseau ne dit pas à l'appli s'il l'a accepté. */
+    static final String ENVOYE = "envoye";
+    /** Le faux appel du code (AppelGsm) est raccroché s'il traîne encore après ce temps. */
+    static final long FIN_CODE_MS = 20_000;
 
     static final String PREF_ETAT = "repondeurEtat";   // "ok" ou la raison du dernier échec
     static final String PREF_ESSAI = "repondeurEssai"; // heure murale du dernier essai
@@ -54,7 +72,7 @@ final class Repondeur {
     static final class Resultat {
         boolean ok;
         int essais;
-        String raison; // null si ok : refuse, indisponible, delai, sans-permission, sans-reseau, occupe, erreur
+        String raison; // null si ok : refuse, indisponible, delai, sans-permission, sans-reseau, occupe, erreur, envoye
     }
 
     // ---------- Décisions (sans Android, testées dans RepondeurTest) ----------
@@ -72,6 +90,23 @@ final class Repondeur {
         return "refuse".equals(raison) || "sans-permission".equals(raison);
     }
 
+    /**
+     * Après un échec de sendUssdRequest, faut-il composer le code (placeCall) ? Oui quand le réseau a dit non ou
+     * n'a pas répondu par cette voie ; non sans droit d'appel, sans réseau, ou pendant un appel.
+     */
+    static boolean parLeComposeur(String raison) {
+        return "refuse".equals(raison) || "indisponible".equals(raison) || "delai".equals(raison) || "erreur".equals(raison);
+    }
+
+    /**
+     * Numéro d'un code de service (##002#, *#61#…) et pas d'un vrai numéro : AppelGsm ne le montre pas comme un
+     * appel de Mamie. Un numéro de téléphone ne contient jamais « # ».
+     */
+    static boolean codeDeService(String numero) {
+        return numero != null && numero.length() >= 3 && numero.endsWith("#")
+                && (numero.startsWith("#") || numero.startsWith("*"));
+    }
+
     /** Faut-il (re)couper le répondeur maintenant ? Carte coupée = celle d'aujourd'hui avec « ok ». */
     static boolean aFaire(String etat, String carteCoupee, String carte, long dernierEssai, long maintenant) {
         if ("ok".equals(etat)) {
@@ -84,8 +119,9 @@ final class Repondeur {
     // ---------- Sur la tablette ----------
 
     /**
-     * Coupe le répondeur : jusqu'à 2 essais, la réponse du réseau à chacun. Bloquant (jamais sur le fil
-     * principal) ; garde le résultat pour les essais suivants et le note au journal.
+     * Coupe le répondeur : jusqu'à 2 essais par sendUssdRequest (la réponse du réseau à chacun), puis, si le réseau
+     * a refusé par cette voie, le code composé (« envoye »). Bloquant (jamais sur le fil principal) ; garde le
+     * résultat pour les essais suivants et le note au journal.
      */
     static Resultat couper(Context c) {
         Resultat r = new Resultat();
@@ -97,6 +133,7 @@ final class Repondeur {
             r = essayer(c);
             garder(c, r);
             Journal.log(c, r.ok ? "Répondeur de la carte SIM coupé (" + CODE + ", " + r.essais + " essai(s))"
+                    : ENVOYE.equals(r.raison) ? "Répondeur de la carte SIM : " + CODE + " remis au réseau, réponse inconnue (" + r.essais + " essai(s))"
                     : "Répondeur de la carte SIM pas coupé (" + r.raison + ", " + r.essais + " essai(s))");
             return r;
         } finally {
@@ -152,7 +189,28 @@ final class Repondeur {
             r.raison = raison(code[0]);
             if (definitif(r.raison)) break;
         }
+        if (parLeComposeur(r.raison) && !AppelGsm.enCours()) composer(c, r);
         return r;
+    }
+
+    /**
+     * Le code composé comme sur un clavier (voir l'en-tête) : Android l'envoie au réseau comme code de service,
+     * sans appel. L'appli n'a pas la réponse du réseau : « envoye ». Une erreur d'Android garde la raison d'avant.
+     */
+    @SuppressLint("MissingPermission")
+    private static void composer(Context c, Resultat r) {
+        try {
+            TelecomManager tel = (TelecomManager) c.getSystemService(Context.TELECOM_SERVICE);
+            if (tel == null) return;
+            r.essais++;
+            tel.placeCall(Uri.fromParts("tel", CODE, null), new Bundle());
+            Log.i(TAG, "Répondeur : " + CODE + " composé (refus par sendUssdRequest : " + r.raison + ")");
+            Journal.log(c, "Répondeur : " + CODE + " refusé par la voie USSD (" + r.raison + "), composé comme sur un clavier");
+            r.raison = ENVOYE;
+        } catch (Exception e) {
+            Log.w(TAG, "Répondeur : code non composé", e);
+            Journal.log(c, "Répondeur : " + CODE + " non composé (" + e + ")");
+        }
     }
 
     private static void garder(Context c, Resultat r) {

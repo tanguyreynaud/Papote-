@@ -169,6 +169,12 @@ public class AppelGsm extends InCallService {
     public void onCallAdded(Call call) {
         super.onCallAdded(call);
         noterDiag(call, "ajouté, état " + call.getState());
+        if (call.getState() != Call.STATE_RINGING && Repondeur.codeDeService(numero(call))) {
+            // ##002# composé par Repondeur : un code de service remis au réseau, pas un appel de Mamie. Rien à
+            // l'écran, jamais « déjà en ligne » pour un vrai appel ; Android le termine aussitôt (DIALED_MMI).
+            suivreCode(call);
+            return;
+        }
         if (courant != null && courant != call && !encoreOuvert(courant.getState())) {
             // L'appel d'avant se termine encore (raccroché juste avant de rappeler) : ce n'est pas « déjà
             // en ligne ». On le lâche, le nouvel appel devient l'appel suivi.
@@ -194,6 +200,42 @@ public class AppelGsm extends InCallService {
             Log.w(TAG, "Écran d'appel", e);
         }
         publier(call);
+    }
+
+    private static String numero(Call call) {
+        try {
+            Call.Details d = call.getDetails();
+            Uri handle = d == null ? null : d.getHandle();
+            return handle == null ? "" : handle.getSchemeSpecificPart();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Faux appel d'un code de service : sa fin au journal (cause d'Android), raccroché s'il traîne. */
+    private void suivreCode(Call call) {
+        final String code = numero(call);
+        call.registerCallback(new Call.Callback() {
+            @Override
+            public void onStateChanged(Call c, int state) {
+                if (state != Call.STATE_DISCONNECTED) return;
+                Call.Details d = c.getDetails();
+                DisconnectCause dc = d == null ? null : d.getDisconnectCause();
+                Journal.log(AppelGsm.this, "Code de service " + code + " terminé par Android"
+                        + (dc == null ? "" : " (" + dc.getCode() + (dc.getReason() == null ? "" : ", " + dc.getReason()) + ")"));
+                try { c.unregisterCallback(this); } catch (Exception ignored) { }
+            }
+        });
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                if (encoreOuvert(call.getState())) {
+                    Journal.log(this, "Code de service " + code + " encore ouvert : raccroché");
+                    call.disconnect();
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Code de service", e);
+            }
+        }, Repondeur.FIN_CODE_MS);
     }
 
     @Override
