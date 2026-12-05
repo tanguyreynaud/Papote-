@@ -2159,10 +2159,12 @@ $('video-autre').addEventListener('click', () => {
 });
 
 // « Filmer » : la caméra dans Papote (filmer.js). Sans elle (vieux navigateur, caméra refusée),
-// l'appareil photo du téléphone comme avant.
+// l'appareil photo du téléphone comme avant. Sur iPhone, toujours l'appareil photo du téléphone, comme pour la photo
+// (Tanguy, 05/12, après l'écran noir de « Filmer » dans l'appli installée d'une cousine) : tous les navigateurs et
+// l'appli de l'écran d'accueil ; la vidéo est ensuite préparée à 1 minute au plus comme une vidéo de la galerie.
 function filmer() {
   if (currentCall || callStarting) { notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
-  if (!filmerPossible()) { ouvrirAppareilVerifie(CIBLE_FILM); return; }
+  if (!filmerPossible() || appareil().ios) { ouvrirAppareilVerifie(CIBLE_FILM); return; }
   if (filmerOuvert()) return; // déjà ouverte (double toucher)
   empiler({ page, sheet: true, filmer: true });
   ouvrirFilmer({

@@ -305,6 +305,27 @@ test('Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour
   assert.strictEqual(v.text, 'Filmé dans Papote');
 });
 
+// Sur iPhone (Tanguy, 05/12) : « Filmer » ouvre directement l'appareil photo du téléphone, jamais la caméra dans Papote.
+test('Filmer sur iPhone : l\'appareil photo du téléphone directement, pas la caméra dans Papote', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
+    window.__cameraDemandee = false;
+    const vrai = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
+    if (vrai) navigator.mediaDevices.getUserMedia = (c) => { window.__cameraDemandee = true; return vrai(c); };
+  });
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  const choix = p.waitForEvent('filechooser');
+  await p.click('#pick-camera');
+  const fc = await choix;
+  assert.strictEqual(await fc.element().getAttribute('id'), 'in-video-camera');
+  assert.ok(await p.locator('#filmer').isHidden(), 'caméra dans Papote ouverte sur iPhone');
+  assert.strictEqual(await p.evaluate(() => window.__cameraDemandee), false, 'caméra demandée par Papote sur iPhone');
+});
+
 // Vrai test du 05/12 (iPhone, appli installée) : la caméra s'ouvrait sans image, écran noir avec un bouton Filmer.
 // Une caméra qui n'envoie que du noir : message calme, Réessayer et l'appareil photo du téléphone, jamais « Filmer ».
 test('Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d\'écran noir', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
