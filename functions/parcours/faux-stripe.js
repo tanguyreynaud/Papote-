@@ -89,7 +89,12 @@ function creerFauxStripe(horloge) {
             throw new Error('expires_at doit être au moins 30 minutes après maintenant');
           }
           // Comme Stripe : la date de départ ne peut pas dépasser la prochaine échéance naturelle (un mois plus tard).
-          const ancre = params.subscription_data && params.subscription_data.billing_cycle_anchor;
+          // Comme Stripe : pas de prorata « none » avec un prix unique dans la page, et un essai d'au moins 48 h.
+          const sd = params.subscription_data || {};
+          const unique = (params.line_items || []).some((l) => { const pr = prix.get(l.price); return pr && !pr.recurring; });
+          if (sd.proration_behavior === 'none' && unique) throw new Error('You cannot set `proration_behavior` to `none` in a Checkout Session with one-time prices.');
+          if (sd.trial_end && sd.trial_end < secondes() + 48 * 3600) throw new Error('trial_end must be at least 48 hours in the future');
+          const ancre = sd.billing_cycle_anchor;
           if (ancre) {
             const d = new Date(horloge());
             d.setUTCMonth(d.getUTCMonth() + 1);
@@ -312,10 +317,12 @@ function creerFauxStripe(horloge) {
     client.invoice_settings.default_payment_method = client.moyen.id;
     const lignes = p.line_items.map((l) => prix.get(l.price));
     const mensuel = lignes.find((l) => l.recurring);
-    const essai = p.subscription_data.trial_period_days;
+    // Essai : en jours (trial_period_days) ou jusqu'à une date (trial_end, la page de paiement du site depuis le 05/12).
+    const finEssai = p.subscription_data.trial_end || (p.subscription_data.trial_period_days ? secondes() + p.subscription_data.trial_period_days * 86400 : null);
+    const essai = Boolean(finEssai);
     // Date de départ posée au paiement (billing_cycle_anchor) : abonnement « active », premier mois à cette date.
     const depart = p.subscription_data.billing_cycle_anchor || null;
-    const finPeriode = essai ? secondes() + essai * 86400 : (depart || secondes() + 30 * 86400);
+    const finPeriode = essai ? finEssai : (depart || secondes() + 30 * 86400);
     const a = {
       id: id('sub'), object: 'subscription', customer: client.id, status: essai ? 'trialing' : 'active',
       metadata: { ...p.subscription_data.metadata }, trial_end: essai ? finPeriode : null,
