@@ -307,7 +307,7 @@ test('Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour
 
 // Vrai test du 05/12 (iPhone, appli installée) : la caméra s'ouvrait sans image, écran noir avec un bouton Filmer.
 // Une caméra qui n'envoie que du noir : message calme, Réessayer et l'appareil photo du téléphone, jamais « Filmer ».
-test('Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d\'écran noir', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux) : « Filmer dans Papote » ne s\'y ouvre pas') }, async () => {
+test('Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d\'écran noir', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;

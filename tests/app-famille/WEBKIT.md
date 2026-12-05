@@ -55,13 +55,14 @@ Chaque saut est écrit dans le code par `banc.nonCouvert('webkit', '<raison>')` 
 est sauté avec cette raison dans le compte rendu (`# SKIP` / `# NON COUVERT`), jamais en silence. L'essai
 `scenarios/webkit-liste.test.js` vérifie que chaque raison est ici, mot pour mot.
 
-### envois (5 essais sur 9)
+### envois (6 essais sur 10)
 
 - `Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans la visionneuse`
 - `Vidéo debout : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
 - `Vidéo couchée : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
 - `Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour d'Android, envoi sans préparation`
 - `Filmer : caméra pas encore autorisée, la fenêtre Papote redemande ; repli sur l'appareil photo du téléphone`
+- `Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d'écran noir`
 
 Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
 vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone
