@@ -108,6 +108,17 @@ test('lien rouvert alors qu\'on est déjà connecté (iPhone qui recharge l\'ong
   assert.strictEqual(new URL(marc.page.url()).search, '', 'le lien est retiré de l\'adresse');
 });
 
+test('famille installée, lien de connexion rouvert : on retrouve l\'accueil, sans rien retaper', async () => {
+  const nina = await banc.telephone('Nina');
+  await g.familleInstallee(nina, { email: 'nina@exemple.fr', prenom: 'Nina' });
+  await g.attendreVue(nina, 'view-home');
+  const codes = await g.codesEmail('nina@exemple.fr');
+  await nina.page.goto(g.adresseDuLienMail(codes[codes.length - 1]));
+  await g.attendreVue(nina, 'view-home');
+  assert.ok(await nina.page.locator('#view-link-email').isHidden(), 'pas d\'écran « Confirmez votre adresse »');
+  assert.strictEqual(new URL(nina.page.url()).search, '', 'le lien est retiré de l\'adresse');
+});
+
 // ---------- États jamais joués avant le 02/12 (essai sur un vrai iPhone) ----------
 // Jusqu'ici, le lien était toujours rouvert dans le navigateur qui l'avait demandé. Sur un vrai téléphone, l'e-mail
 // s'ouvre souvent ailleurs : Mail ouvre Safari alors que le lien a été demandé dans Chrome, ou sur l'ordinateur.
