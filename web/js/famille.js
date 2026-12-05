@@ -3149,10 +3149,18 @@ function loadQr() {
     const script = document.createElement('script');
     script.src = 'vendor/qrcode.js';
     script.onload = resolve;
-    script.onerror = reject;
+    // Pas chargé (réseau coupé) : on réessaiera à la prochaine ouverture, au lieu de garder l'échec pour toujours.
+    script.onerror = (e) => { qrLoading = null; script.remove(); reject(e); };
     document.head.append(script);
   });
   return qrLoading;
+}
+// « Inviter » s'ouvrait après un petit temps la première fois : le QR code attendait vendor/qrcode.js (Tanguy, 05/12).
+// Chargé en fond une fois l'accueil à l'écran, quand le téléphone n'a rien d'autre à faire : la page s'ouvre prête.
+function prechargerQr() {
+  const charger = () => loadQr().catch(() => { /* réessayé à l'ouverture d'Inviter */ });
+  if (window.requestIdleCallback) requestIdleCallback(charger, { timeout: 3000 });
+  else setTimeout(charger, 1500);
 }
 
 // Réglages > Ce téléphone : deux interrupteurs, notifications et (app Android) arrière-plan.
@@ -7582,14 +7590,6 @@ function renderTuileTelephone() {
   tuile.classList.toggle('tile-off', sansMonNumero);
   tuile.querySelector('.tile-note').hidden = !sansMonNumero;
   $('tile-photo').hidden = !!tel;
-}
-$('tile-phone').addEventListener('click', (e) => {
-  if (!$('tile-phone').classList.contains('tile-off')) return;
-  e.preventDefault();
-  toast(`Ajoutez votre numéro de portable : la tablette ${deOuD(session?.family?.name || 'votre proche')}${session?.family?.name || 'votre proche'} ne répond qu'aux numéros de la famille.`);
-  ouvrirReglages('profil');
-  setTimeout(() => { const carte = $('my-tel-card'); if (carte && !carte.classList.contains('editing')) openSetting(carte); }, 300);
-});
 // Ce qu'il reste à faire sur Android, sous les boutons de la carte (mêmes mots que etapesFicheContact, en court) :
 // où trouver le fichier dépend du navigateur.
 let contactSuiteVue = null; // { fid, tel } : la carte reste à l'écran avec sa ligne, le temps de la lire
@@ -7609,6 +7609,14 @@ function suiteContact(fichier, nav) {
   entrer(el);
 }
 
+}
+$('tile-phone').addEventListener('click', (e) => {
+  if (!$('tile-phone').classList.contains('tile-off')) return;
+  e.preventDefault();
+  toast(`Ajoutez votre numéro de portable : la tablette ${deOuD(session?.family?.name || 'votre proche')}${session?.family?.name || 'votre proche'} ne répond qu'aux numéros de la famille.`);
+  ouvrirReglages('profil');
+  setTimeout(() => { const carte = $('my-tel-card'); if (carte && !carte.classList.contains('editing')) openSetting(carte); }, 300);
+});
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.
@@ -7637,6 +7645,7 @@ function renderContact() {
 }
 $('contact-oui').addEventListener('click', () => {
   const tel = numeroTablette();
+  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   if (!tel) return;
   enregistrerContact(session.family.name, tel, $('contact-oui'));
   noterContact(session.fid, tel);
@@ -7645,7 +7654,6 @@ $('contact-oui').addEventListener('click', () => {
 $('contact-fait').addEventListener('click', () => {
   noterContact(session.fid, numeroTablette());
   renderContact();
-  const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
   toast('C\'est noté.');
 });
 
@@ -7658,6 +7666,7 @@ function nonVusEnCours(dernierSigne) {
 }
 
 function renderActivity() {
+  contactSuiteVue = null;
   renderTabletChip();
   renderTuileTelephone();
   renderContact();
@@ -7666,7 +7675,6 @@ function renderActivity() {
   const latest = (field) => Math.max(0, ...tabletMembers.map((m) => (m[field] ? toDate(m[field]).getTime() : 0)));
   const online = latest('lastOnline');
   // Dernier signe de vie : toucher ou visage vu (Tanguy, 21/11 : ne pas toucher n'est pas grave si rien n'a été reçu).
-  contactSuiteVue = null;
   const active = Math.max(latest('lastActive'), latest('lastSeen'));
   // Ni l'Aide ni Notifications ne répètent l'état de la tablette (Tanguy, 24/11) : il est sur l'accueil.
   const copies = [];
@@ -8809,6 +8817,7 @@ async function enterApp() {
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
+  prechargerQr();
   if (sharedPending) { sharedPending = false; openShared(); }
   if (sepaOkPending) {
     sepaOkPending = false;
