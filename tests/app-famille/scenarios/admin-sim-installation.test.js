@@ -32,11 +32,12 @@ async function ouvrirAdmin(nom, hash) {
 }
 
 // Commande payée, tablette préparée reliée, carte SIM notée : la préparation reprend à « Installer la carte SIM ».
-async function aLEtapeSim() {
+// iccid : null pour une carte notée seulement par son numéro.
+async function aLEtapeSim({ iccid = ICCID } = {}) {
   const tablette = await a.tablettePreparee();
   const { abonnement: id } = await a.commanderEtPayer({ email: 'claire@exemple.fr', nom: 'Claire Dupont', carte: true });
   await s.appeler('gestionStock', { action: 'modifier', id: tablette.fiche, champs: { commande: id } }, a.TANGUY);
-  await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'active', operateur: 'Orange', iccid: ICCID, numero: '07 45 00 00 11', prix: 299, tablette: tablette.fiche,
+  const sim = await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'active', operateur: 'Orange', ...(iccid ? { iccid } : {}), numero: '07 45 00 00 11', prix: 299, tablette: tablette.fiche,
     horsForfaitBloque: true, blocages: { surtaxes: true, smsPlus: true, internetPlus: true, etranger: true } } }, a.TANGUY);
   const faits = { mode: Date.now(), tablette: Date.now(), sim: Date.now() };
   await s.appeler('gestionParcours', { type: 'envoi', commande: id, preparation: { etape: 3, faits, tablette: tablette.fiche } }, a.TANGUY);
@@ -44,7 +45,7 @@ async function aLEtapeSim() {
   await t.page.getByRole('button', { name: 'Reprendre la préparation' }).first().click();
   await t.page.locator('dialog.parcours[open]').waitFor();
   assert.strictEqual(await t.page.locator('.pc-corps h3').innerText(), 'Installer la carte SIM');
-  return { t, tablette, id };
+  return { t, tablette, id, sim: sim && sim.id };
 }
 
 const message = (t) => t.page.locator('.pc-sim-message');
@@ -67,6 +68,23 @@ async function tester(t, tablette, bouton = 'Tester la carte') {
   await t.page.waitForFunction(() => /Ordre envoyé à T-\d+/.test(document.querySelector('.pc-sim-info')?.textContent || ''), null, { timeout: 10_000 });
   return g.ordreSim(tablette.code, { autreQue: avant && avant.id });
 }
+
+test('ICCID pas noté : le message donne le lien direct vers la carte SIM, dans un nouvel onglet (Tanguy, 05/12)', async () => {
+  const { t, sim } = await aLEtapeSim({ iccid: null });
+  assert.ok(sim, 'id de la carte SIM rendu par gestionSim');
+  const p = t.page;
+  await p.getByRole('button', { name: 'Tester la carte' }).click();
+  await p.waitForFunction(() => /Notez d'abord l'ICCID de la carte/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
+  const lien = p.locator('.pc-sim-info a');
+  assert.strictEqual(await lien.innerText(), 'Ouvrir la carte SIM');
+  assert.deepStrictEqual(await lien.evaluate((a) => [a.getAttribute('href'), a.target, a.rel]), [`#sim/${encodeURIComponent(sim)}`, '_blank', 'noopener']);
+  // Le lien s'ouvre à côté : la préparation reste ouverte à son étape.
+  const [onglet] = await Promise.all([t.context.waitForEvent('page'), lien.click()]);
+  await onglet.waitForLoadState('domcontentloaded');
+  assert.match(onglet.url(), new RegExp(`/admin\\.html#sim/${sim}$`));
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Installer la carte SIM');
+  await onglet.close();
+});
 
 test('carte SIM : chaque état en mots simples, « C\'est fait » éteint tant que pas OK, double appui = un seul ordre, résultat trop vieux', async () => {
   const { t, tablette, id } = await aLEtapeSim();

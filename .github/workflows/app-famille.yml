@@ -82,8 +82,8 @@ jobs:
       # L'admin ne lit que des réglages que les fonctions de main renvoient (panne du 29/11 : tauxUrssaf).
       - run: node --test ../reglages-admin.test.js
       # Contrôles sans navigateur qui ne tournaient qu'avant un push, à la main (revue du 02/12) : copie hors ligne
-      # complète (service worker), polices, en-têtes de sécurité, promesses de l'appli.
-      - run: node --test ../copie-hors-ligne.test.js ../polices.test.js ../entetes-securite.test.js ../promesses-app.test.js
+      # complète (service worker), polices, en-têtes de sécurité, promesses de l'appli, liens en nouvel onglet (05/12).
+      - run: node --test ../copie-hors-ligne.test.js ../polices.test.js ../entetes-securite.test.js ../promesses-app.test.js ../liens-onglet.test.js
       - run: npm ci
       # Déjà dans l'image (rien n'est téléchargé). Sous WebKit, la tablette simulée reste dans Chromium, comme la
       # WebView de la vraie tablette Android (banc.js) : les deux moteurs sont donc nécessaires.
