@@ -2503,7 +2503,8 @@ async function rouvrirEnvoiCommence() {
   const aDesMedias = !!(b.medias && ((b.medias.photos || []).length || b.medias.video));
   // Feuille restée vide (rien de choisi) : elle ne revient que dans l'heure.
   if (!aDesMedias && !brouillonRecent(b.meta)) { oublierBrouillonEnvoi(); return false; }
-  if (!$('sheet-post').hidden || paused() || sansAbonnement() || $('view-home').hidden) return false;
+  // Abonnement en pause ou arrêté : rien ne se rouvre, en silence (paused() montrerait sa fenêtre à l'ouverture).
+  if (!$('sheet-post').hidden || !abonnementOk(session?.family) || sansAbonnement() || $('view-home').hidden) return false;
   if (document.querySelector('.dialog-back:not(.closing), .guide-back') || !$('call').hidden || !$('incoming').hidden) return false;
   openAdd(b.meta.kind, /^Message vidéo pour /.test(b.meta.titre || '') ? b.meta.titre : undefined, b);
   return !$('sheet-post').hidden;
@@ -8736,7 +8737,8 @@ async function reprendreEcran(messageRecent) {
   const ouverte = session;
   const libre = () => session === ouverte && !$('view-home').hidden && $('sheet-post').hidden && $('sheet-reminder').hidden
     && !document.querySelector('.dialog-back:not(.closing), .guide-back') && $('call').hidden && $('incoming').hidden;
-  if (!session || sansAbonnement() || paused() || window.PapoteNatif) return;
+  // Vérifié sans paused() : à l'ouverture, une famille en pause ou résiliée n'a pas de fenêtre « arrêté » en plus.
+  if (!session || sansAbonnement() || !abonnementOk(session.family) || window.PapoteNatif) return;
   if (await rouvrirEnvoiCommence()) return;
   if (!libre()) return;
   if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage('agenda'); rouvrirAgendaCommence(); return; }
