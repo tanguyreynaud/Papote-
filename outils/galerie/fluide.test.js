@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
-const { essayer } = require('./fluide');
+const { essayer, suivreBleu, jugerGlissement } = require('./fluide');
 
 const STYLE = `<style>
   body { margin: 0; font: 16px sans-serif; } button { padding: 12px 20px; margin: 8px; }
@@ -62,4 +62,23 @@ test('bouton visible pendant un chargement : vu ; bouton qui arrive après : rie
 test('lien vers une autre page : normal sur le site, signalé dans l\'appli', async () => {
   assert.deepStrictEqual(await juger('autrePage', '« Autre page »', 'vitrine'), []);
   assert.deepStrictEqual(await juger('autrePage', '« Autre page »', 'famille'), ['recharge']);
+});
+
+// Choix de Réglages (05/12) : le bleu qui passe par un 3e choix avant de se poser est vu ; un fond qui glisse droit,
+// ou deux fonds qui se croisent en fondu, passent.
+const CHOIX = `<style>.g { display: flex; width: 360px; } .g button { flex: 1; height: 40px; border: 0; background: #fff; transition: background-color .2s; }
+  .g button.on { background: rgb(79, 70, 229); }</style><div class="g"><button id="a">A</button><button id="b">B</button><button id="c" class="on">C</button></div>`;
+async function bleu(script) {
+  const page = await browser.newPage();
+  await page.setContent(CHOIX);
+  await page.evaluate(suivreBleu, ['.g']);
+  await page.evaluate(script);
+  await page.waitForTimeout(500);
+  const serie = await page.evaluate(() => window.__bleu());
+  await page.close();
+  return jugerGlissement(serie);
+}
+test('fond bleu des choix : un passage par un autre choix est vu, un fondu direct passe', async () => {
+  assert.match(await bleu(() => { c.classList.remove('on'); a.classList.add('on'); setTimeout(() => { a.classList.remove('on'); b.classList.add('on'); }, 100); }) || '', /revient en arrière/);
+  assert.strictEqual(await bleu(() => { c.classList.remove('on'); b.classList.add('on'); }), null);
 });

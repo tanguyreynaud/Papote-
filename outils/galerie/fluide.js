@@ -198,6 +198,100 @@ async function essayer(partie, browser, base, scene, taille, nom, partieNom) {
   }
 }
 
+// --- Ajout du 05/12 (Tanguy : de « Mon profil » à « La famille », le bleu passait par « La tablette » et clignotait
+// avant de se poser) --- Les trois choix en haut de Réglages : le fond bleu va d'un trait de l'ancien choix au nouveau.
+// À chaque image, on prend le milieu de tout ce qui est bleu dans les choix visibles (fond d'un bouton, ou fond qui
+// glisse dessous) : il doit avancer toujours dans le même sens, sans revenir en arrière ni disparaître en route. Les
+// touchers du balayage général ne passent que sur le premier écran où chaque bouton apparaît : ces cas-là sont joués
+// en plus, d'un écran à l'autre (« Mon profil » est une autre page que « La tablette » et « La famille »).
+const GLISSEMENTS = {
+  famille: [
+    { scene: 'Profil : abonnement actif', toucher: '#view-profile [data-reglages-choix="famille"]', nom: '« Mon profil » → « La famille »' },
+    { scene: 'Profil : abonnement actif', toucher: '#view-profile [data-reglages-choix="tablette"]', nom: '« Mon profil » → « La tablette »' },
+    { scene: 'Réglages (propriétaire)', toucher: '#view-settings [data-reglages-choix="famille"]', nom: '« La tablette » → « La famille »' },
+    { scene: 'Réglages : La famille (responsable)', toucher: '#view-settings [data-reglages-choix="profil"]', nom: '« La famille » → « Mon profil »' },
+  ],
+};
+
+// Posé dans la page juste avant le toucher : le milieu du bleu des choix, image par image.
+function suivreBleu([sel]) {
+  const serie = [];
+  const t0 = performance.now();
+  const bleu = (c) => { const m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?/.exec(c); return m && +m[3] > +m[1] + 30 ? (m[4] == null ? 1 : +m[4]) : 0; };
+  const matrice = (t) => { const m = /matrix\(([^)]+)\)/.exec(t); return m ? m[1].split(',').map(Number) : [1, 0, 0, 1, 0, 0]; };
+  let fini = false;
+  const tour = () => {
+    if (fini) return;
+    let somme = 0;
+    let poids = 0;
+    for (const g of document.querySelectorAll(sel)) {
+      const rg = g.getBoundingClientRect();
+      if (!g.checkVisibility({ checkOpacity: true }) || rg.width < 2) continue;
+      for (const b of g.querySelectorAll('button')) {
+        const r = b.getBoundingClientRect();
+        const a = bleu(getComputedStyle(b).backgroundColor) * r.width;
+        if (a > 0) { somme += a * (r.left + r.width / 2); poids += a; }
+      }
+      const av = getComputedStyle(g, '::before');
+      const w = parseFloat(av.width) || 0;
+      if (av.content !== 'none' && w > 0) {
+        const a = bleu(av.backgroundColor) * w;
+        const x = rg.left + parseFloat(getComputedStyle(g).borderLeftWidth || 0) + (parseFloat(av.left) || 0) + matrice(av.transform)[4] + w / 2;
+        if (a > 0) { somme += a * x; poids += a; }
+      }
+    }
+    serie.push({ t: Math.round(performance.now() - t0), x: poids ? Math.round(somme / poids * 10) / 10 : null });
+    requestAnimationFrame(tour);
+  };
+  requestAnimationFrame(tour);
+  window.__bleu = () => { fini = true; return serie; };
+}
+
+// Une série d'images : null si le bleu va droit de son départ à son arrivée, sinon ce qui ne va pas.
+function jugerGlissement(serie) {
+  const i0 = serie.findIndex((p) => p.x != null);
+  if (i0 < 0) return 'aucun fond bleu dans les choix';
+  let fin = serie.length - 1;
+  while (serie[fin].x == null) fin--;
+  const pts = serie.slice(i0, fin + 1);
+  const trou = pts.find((p) => p.x == null);
+  if (trou) return `le fond bleu disparaît après ${trou.t} ms`;
+  const sens = Math.sign(pts[pts.length - 1].x - pts[0].x);
+  if (!sens) return null;
+  for (let i = 1; i < pts.length; i++) {
+    const recul = (pts[i].x - pts[i - 1].x) * sens;
+    if (recul < -1.5) return `le fond bleu revient en arrière de ${Math.round(-recul)} px après ${pts[i].t} ms (de ${pts[0].x} à ${pts[pts.length - 1].x}, passé par ${pts[i - 1].x} puis ${pts[i].x})`;
+  }
+  return null;
+}
+
+async function glissements(partie, browser, base, nom) {
+  const soucis = [];
+  const vus = [];
+  for (const cas of GLISSEMENTS[nom] || []) {
+    const scene = partie.scenes.find((s) => s.titre === cas.scene);
+    if (!scene) { soucis.push({ scene: cas.scene, bouton: cas.nom, type: 'glisse', detail: 'écran introuvable dans la galerie' }); continue; }
+    const { ctx, page } = await partie.mod.ouvrir(browser, base, scene, partie.tailleDe(scene));
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForTimeout(500);
+      await page.evaluate(suivreBleu, ['.reglages-choix']);
+      await page.locator(cas.toucher).click({ timeout: 2000, noWaitAfter: true });
+      await page.waitForTimeout(900);
+      const serie = await page.evaluate(() => window.__bleu());
+      const detail = jugerGlissement(serie);
+      if (detail) soucis.push({ scene: scene.titre, bouton: cas.nom, type: 'glisse', detail });
+      else vus.push(cas.nom);
+    } catch (e) {
+      soucis.push({ scene: scene.titre, bouton: cas.nom, type: 'glisse', detail: `pas pu être joué (${e.message.split('\n')[0]})` });
+    } finally {
+      await ctx.close();
+    }
+  }
+  return { soucis, vus };
+}
+
 function acceptes() {
   const f = path.join(__dirname, 'fluide-acceptes.txt');
   if (!fs.existsSync(f)) return [];
@@ -260,17 +354,21 @@ async function balayer({ browser, base, partie: nom, progression }) {
     }
   }
   await Promise.all([toucher(), toucher(), toucher(), toucher()]);
+  // Le fond bleu des choix de Réglages, d'un écran à l'autre (ajout du 05/12, voir GLISSEMENTS).
+  const g = await glissements(partie, browser, base, nom);
+  soucis.push(...g.soucis);
   // Plus de la moitié des boutons jamais touchés : la sonde ne regarde plus grand-chose, c'est un échec en soi.
   if (n0 && rates.length > n0 / 2) soucis.push({ scene: '(toute la partie)', bouton: '(sonde)', type: 'sonde', detail: `${rates.length} boutons sur ${n0} n'ont pas pu être touchés : le balayage ne prouve plus rien` });
-  return { total: n0, soucis, gardes, notes, rates };
+  return { total: n0, soucis, gardes, notes, rates, glisses: g.vus };
 }
 
 function rapport(parties, dossier) {
   const lignes = [];
   const tri = (a, b) => a.scene.localeCompare(b.scene) || a.bouton.localeCompare(b.bouton);
   let total = 0;
-  for (const { nom, version, total: n, soucis, gardes, notes, rates = [] } of parties) {
+  for (const { nom, version, total: n, soucis, gardes, notes, rates = [], glisses = [] } of parties) {
     lignes.push(`${nom} (${version}) : ${n - rates.length} boutons sur ${n} touchés et filmés ${FILM_MS / 1000} s, ${soucis.length} souci(s), ${gardes.length} gardé(s), ${notes.length} disparition(s) sèche(s) notée(s), ${rates.length} bouton(s) non touché(s)`);
+    if (glisses.length) lignes.push(`  Choix de Réglages, le fond bleu va droit d'un choix à l'autre : ${glisses.join(' ; ')}`);
     for (const p of soucis.sort(tri)) lignes.push(`  - ${p.scene} : ${p.bouton} : ${p.detail}`);
     if (gardes.length) lignes.push('  Gardés (fluide-acceptes.txt) :');
     for (const p of gardes.sort(tri)) lignes.push(`    · ${p.scene} : ${p.bouton} : ${p.detail} — ${p.raison}`);
@@ -285,4 +383,4 @@ function rapport(parties, dossier) {
   return { fichier, texte: lignes.join('\n'), soucis: total };
 }
 
-module.exports = { balayer, rapport, filmer, essayer, acceptes, accepte };
+module.exports = { balayer, rapport, filmer, essayer, acceptes, accepte, suivreBleu, jugerGlissement, glissements };
