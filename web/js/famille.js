@@ -2302,7 +2302,7 @@ function demanderToucherVideo(lancer) {
 
 // La vidéo choisie se prépare (elle est relue en entier : 20 s de vidéo = 20 s d'attente). Aucun chiffre (Tanguy,
 // 05/12 : « 10 s sur 20 » n'était pas beau) : l'image de la vidéo vient déjà à la place de l'aperçu, et un anneau
-// bleu se remplit là où sera le bouton de lecture. part : 0..1, null pour fermer.
+// bleu se remplit là où sera le bouton de lecture, avec un petit pourcentage au centre (Tanguy, 06/12). part : 0..1, null pour fermer.
 function preparationVideo(part, image) {
   const bloc = $('video-prep');
   if (part === null) {
@@ -2313,7 +2313,9 @@ function preparationVideo(part, image) {
     return;
   }
   if (image) { $('prep-image').src = image; $('prep-image').hidden = false; }
-  bloc.style.setProperty('--part', String(Math.round(Math.min(1, Math.max(0, part)) * 1000) / 10));
+  const borne = Math.min(1, Math.max(0, part));
+  bloc.style.setProperty('--part', String(Math.round(borne * 1000) / 10));
+  $('prep-pct').textContent = `${Math.round(borne * 100)} %`;
   if ($('video-go').hidden) bloc.hidden = false;
 }
 
