@@ -302,8 +302,8 @@ async function familleRelieeParPapote(t, tab, { nom = 'Mamie Emma' } = {}) {
 /**
  * Famille préparée dès la commande, comme un client qui a payé sur le site : il ouvre l'appli par le lien de
  * l'e-mail de confirmation, entre dans « Votre espace famille Papote » (son invitation), donne le nom de la
- * personne ; puis « Réglons la tablette » et le petit guide (fermés ici, sauf accueil: false) ; la tablette, branchée
- * à son arrivée, entre dans la famille ; il envoie la première photo.
+ * personne ; puis le petit guide (fermé ici, sauf accueil: false) ; la tablette, branchée à son arrivée, entre dans
+ * la famille ; il revient sur l'appli : « Réglons la tablette » (fermé ici) ; il envoie la première photo.
  */
 async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = true } = {}) {
   const { fid: attendu } = await lire(`pairings/${tab.code}`);
@@ -327,13 +327,16 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   // En haut de l'accueil : le titre, ou le bouton pour changer de famille quand il y en a plusieurs.
   await t.page.locator('#family-title, #family-switch').filter({ visible: true, hasText: `Pour ${nom}` }).first().waitFor();
   await s.calme();
-  // Le nom donné : « Réglons la tablette » puis le petit guide (A43).
+  // Le nom donné : le petit guide ; « Réglons la tablette » attend la tablette (A43, Tanguy 06/12).
   if (!accueil) return attendu;
-  await t.page.locator('.intro-back').waitFor({ timeout: 10_000 });
+  await t.page.locator('.guide-back').waitFor({ timeout: 10_000 });
   await fermerAccueil(t);
   // La tablette arrive et est branchée : elle entre seule dans la famille (jumelage confirmé par le serveur).
   await acteurs.entrerDansLaFamille(tab);
   await t.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  await revenirSurAppli(t);
+  await t.page.locator('.intro-back').waitFor({ timeout: 10_000 });
+  await fermerAccueil(t);
   // La première photo, comme à l'installation par le code.
   await ouvrirTuile(t, 'photos');
   await t.page.click('.fab[data-add="photo"]');
@@ -349,6 +352,11 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   await attendreVue(t, 'view-home');
   await s.calme();
   return fid;
+}
+
+/** L'appli passée derrière puis revenue (autre appli, écran éteint) : la page reçoit « visibilitychange ». */
+async function revenirSurAppli(t) {
+  await t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 }
 
 /** Ferme le réglage pas à pas (« Plus tard ») et le petit guide (« Passer ») s'ils s'affichent. */
@@ -779,6 +787,6 @@ module.exports = {
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
-  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, familleInstallee, rejoindre, dernierMail, toast,
+  ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
   ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, sansCode, codeRecu, telDe, pageAtelier,
 };

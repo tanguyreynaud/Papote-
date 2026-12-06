@@ -509,11 +509,28 @@ function sansAbonnement() {
 // de l'accueil, famille préparée), puis « Réglons la tablette » pour un responsable, puis le petit guide.
 // Rien tant que le nom n'est pas donné : le guide dirait « Votre proche » (renderPreparee relance à l'arrivée du nom).
 // Pas tant que la tablette attend son abonnement : le guide parlerait de choses encore impossibles.
-function accueilPremiereFois() {
+// « Réglons la tablette » attend que la tablette soit chez la personne (Tanguy, 06/12 : « c'est bizarre » de régler une
+// tablette pas encore reçue). Elle y est quand elle est entrée dans la famille : à son premier allumage après
+// « Colis déposé », le serveur la reconnaît et l'y fait entrer seule (functions/famille-preparee.js, jumeler). On lit
+// les fiches du serveur, jamais la copie gardée sur le téléphone : à l'ouverture, on les attend une fois.
+function accueilPremiereFois(fichesAttendues = false) {
   if (!session || sansAbonnement() || document.querySelector('.guide-back') || window.PapoteNatif) return;
   if (session.family.nomAChoisir) return;
+  if (membresDuCache && !fichesAttendues && introAFaire({ sansTablette: true })) {
+    const fid = session.fid;
+    membresServeur.then(() => { if (session?.fid === fid) setTimeout(() => accueilPremiereFois(true), 0); });
+    return;
+  }
   if (!showIntroTablette()) montrerGuide();
 }
+
+// La tablette entrée dans la famille pendant que l'appli était ouverte : « Réglons la tablette » vient la prochaine
+// fois que le responsable revient sur l'appli, pas en plein milieu de ce qu'il fait.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !session || $('view-home').hidden) return;
+  if (document.querySelector('.dialog-back:not(.closing), .sheet:not([hidden])')) return;
+  if (introAFaire()) accueilPremiereFois();
+});
 
 function montrerGuide() {
   if (!session || document.querySelector('.guide-back')) return;
@@ -1587,9 +1604,10 @@ function serveurMuet(promesse) {
 // toute neuve (ni veille, ni options) aussi. Tout reste modifiable ensuite dans Réglages > La tablette.
 const INTRO_KEY = 'papote.introTablette.';
 
-function introAFaire() {
+function introAFaire({ sansTablette = false } = {}) {
   const f = session.family;
   if (!amFamilyAdmin() || f.nomAChoisir) return false;
+  if (!sansTablette && (membresDuCache || !tabletMembers.length)) return false;
   if (!f.installation?.preparee && (f.veille || f.options)) return false;
   try { return localStorage.getItem(INTRO_KEY + session.fid) !== '1'; } catch (e) { return false; }
 }

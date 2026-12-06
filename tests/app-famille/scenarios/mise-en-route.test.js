@@ -214,10 +214,11 @@ test('A53 : numéro de commande dans « Rejoindre une famille » : refusé, sans
   assert.strictEqual((await g.liste(`families/${fid}/members`)).length, 0, 'personne n\'est entré dans la famille de la commande');
 });
 
-// A43 (M4) : pour le premier qui entre dans une famille préparée, dans l'ordre : le nom, puis « Réglons la tablette »
-// (nuit 23 h – 5 h par défaut, son, SOS). Une seule fenêtre au démarrage (testeur, V8 du 17/11) : pas de petit guide
-// ensuite, et ses boutons ne bougent pas d'une étape à l'autre. Jamais « Votre proche » avec une majuscule (V7).
-test('A43 : famille préparée : le nom, puis « Réglons la tablette », une seule fenêtre', async () => {
+// A43 (M4) : pour le premier qui entre dans une famille préparée : le nom, puis le petit guide tant que la tablette
+// n'est pas chez la personne ; « Réglons la tablette » (nuit 23 h – 5 h par défaut, son, SOS) seulement quand elle est
+// entrée dans la famille, à l'ouverture suivante (Tanguy, 06/12). Une seule fenêtre à chaque fois (testeur, V8 du
+// 17/11), ses boutons ne bougent pas d'une étape à l'autre. Jamais « Votre proche » avec une majuscule (V7).
+test('A43 : famille préparée : le nom, puis « Réglons la tablette » seulement la tablette arrivée', async () => {
   const julie = await banc.telephone('Julie');
   await g.inscrire(julie, 'julie@exemple.fr', 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email: 'julie@exemple.fr' } });
@@ -252,10 +253,29 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette », une se
   await julie.page.fill('#nom-prepare-input', 'Mamie Emma');
   assert.strictEqual(await julie.page.locator('#nom-prepare-error').isVisible(), false, 'le message part dès qu\'on corrige');
   await julie.page.click('#nom-prepare-btn');
-  // 2. « Réglons la tablette ».
+  // 2. Tablette pas encore reçue : le petit guide, qui le dit ; pas « Réglons la tablette ».
+  const guide = julie.page.locator('.guide-back');
+  await guide.waitFor({ timeout: 15_000 });
+  assert.strictEqual(await julie.page.locator('.intro-back').count(), 0, 'pas de réglages tablette pas reçue');
+  assert.match(await guide.locator('p').innerText(), /dès son arrivée/);
+  await guide.locator('.guide-skip').click();
+  await guide.waitFor({ state: 'detached' });
+  // Rouverte avant l'arrivée : toujours rien.
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await julie.page.waitForTimeout(2000);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'rien tant que la tablette n\'est pas là');
+  // 3. La tablette est allumée chez Mamie : elle entre dans la famille. Appli ouverte : rien ne surgit.
+  await acteurs.entrerDansLaFamille(tab);
+  await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas en plein milieu de ce qu\'elle fait');
+  // Julie revient sur l'appli : « Réglons la tablette ».
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
   const intro = julie.page.locator('.intro-back');
   await intro.waitFor({ timeout: 15_000 });
-  assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'le guide attend');
+  assert.strictEqual(await julie.page.locator('.guide-back:not(.intro-back)').count(), 0, 'une seule fenêtre');
   assert.match(await intro.locator('[data-step="0"]').innerText(), /Réglons la tablette[\s\S]*Une minute\. Tout reste modifiable dans Réglages\./);
   // V8 : le bas de la fenêtre et ses deux boutons (même taille) restent à la même place à chaque étape.
   const place = async () => {
@@ -294,13 +314,13 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette », une se
   assert.deepStrictEqual(reglee.veille, { active: true, de: 23, a: 5 });
   assert.strictEqual(reglee.options.sos, true);
   assert.strictEqual(reglee.options.meteo, true, 'les autres options de départ sont gardées');
-  // V7 : la tablette n'est pas encore arrivée : pas « est réglée », les réglages l'attendent.
+  // La tablette est là : « C'est prêt ».
   assert.strictEqual(await place(), depart, 'rien ne bouge sous le doigt (dernière étape)');
   const fin = await intro.locator('[data-step="5"]').innerText();
-  assert.match(fin, /C'est noté[\s\S]*a tablette de Mamie Emma prendra ces réglages dès son arrivée/);
-  assert.doesNotMatch(fin, /est réglée|C'est prêt/);
+  assert.match(fin, /C'est prêt/);
+  assert.doesNotMatch(fin, /dès son arrivée/);
   await intro.locator('.intro-prev').click(); // Terminer
-  // 3. Pas de deuxième fenêtre : l'accueil, tout simplement.
+  // 4. Pas de deuxième fenêtre : l'accueil, tout simplement.
   await intro.waitFor({ state: 'detached' });
   await julie.page.waitForTimeout(1000);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'pas de petit guide après les réglages');
@@ -323,6 +343,15 @@ test('A43 : les e-mails des proches visibles des responsables seulement', async 
   await julie.page.locator('#members li', { hasText: 'Paul' }).locator('.member-email', { hasText: 'paul@exemple.fr' }).waitFor();
   await julie.page.locator('#members li', { hasText: 'Julie' }).locator('.member-email', { hasText: 'julie@exemple.fr' }).waitFor();
   assert.strictEqual(await julie.page.locator('#members .member-email').count(), 2, 'la tablette n\'a pas d\'adresse');
+  // « vous » et « Responsable » sur la même ligne : exactement le même badge (Tanguy, 06/12).
+  const badges = await julie.page.locator('#members li', { hasText: 'Julie' }).evaluate((li) => [...li.querySelectorAll('.member-vous, .badge')].map((b) => {
+    const r = b.getBoundingClientRect(); const c = getComputedStyle(b);
+    return { texte: b.textContent, haut: Math.round(r.height * 10) / 10, milieu: Math.round(r.top + r.height / 2), police: c.fontSize, gras: c.fontWeight, marge: c.paddingTop };
+  }));
+  assert.strictEqual(badges.length, 2, `deux badges sur la ligne de Julie : ${JSON.stringify(badges)}`);
+  const [vous, resp] = badges;
+  assert.deepStrictEqual([vous.haut, vous.police, vous.gras, vous.marge], [resp.haut, resp.police, resp.gras, resp.marge], `même taille : ${JSON.stringify(badges)}`);
+  assert.ok(Math.abs(vous.milieu - resp.milieu) <= 1, `alignés sur la même ligne : ${JSON.stringify(badges)}`);
   await g.verifierLargeur(julie, 'liste des membres');
   await g.ouvrirFamille(paul);
   await paul.page.locator('#members li', { hasText: 'Julie' }).waitFor();
@@ -341,10 +370,16 @@ test('V7, V8 : « C\'est prêt » seulement quand la tablette est là ; le petit
   await g.inscrire(julie, 'julie@exemple.fr', 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email: 'julie@exemple.fr' } });
   const fid = await g.entrerFamillePreparee(julie, tab, { accueil: false });
-  const intro = julie.page.locator('.intro-back');
-  await intro.waitFor({ timeout: 10_000 });
+  // Tablette pas reçue : le petit guide (Tanguy, 06/12), puis la tablette entre dans la famille.
+  await julie.page.locator('.guide-back').waitFor({ timeout: 10_000 });
+  assert.strictEqual(await julie.page.locator('.intro-back').count(), 0);
+  await g.fermerAccueil(julie);
   await acteurs.entrerDansLaFamille(tab);
   await julie.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
+  // Julie revient sur l'appli (passée derrière puis revenue) : « Réglons la tablette ».
+  await g.revenirSurAppli(julie);
+  const intro = julie.page.locator('.intro-back');
+  await intro.waitFor({ timeout: 10_000 });
   for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
   await intro.locator('[data-step="5"]').waitFor();
   assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt[\s\S]*Invitez la famille pour qu'elle envoie des photos\./);

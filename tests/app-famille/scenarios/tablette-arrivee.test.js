@@ -55,7 +55,8 @@ async function familleAvantPuisApresTablette(email, { fermee = false } = {}) {
   await g.inscrire(julie, email, 'Julie');
   const tab = await g.tabletteAllumee({ commande: { email } });
   const fid = await g.entrerFamillePreparee(julie, tab, { accueil: false });
-  await julie.page.locator('.intro-back').waitFor({ timeout: 10_000 });
+  // Tablette pas encore reçue : le petit guide, pas « Réglons la tablette » (Tanguy, 06/12).
+  await julie.page.locator('.guide-back').waitFor({ timeout: 10_000 });
   await g.fermerAccueil(julie);
   // Avant l'arrivée de la tablette, la carte dit vrai.
   await julie.page.locator('#tablette-en-route').waitFor({ state: 'visible' });
@@ -104,12 +105,15 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await baseLente(julie, 2500);
   await g.ouvrir(julie);
   await g.attendreVue(julie, 'view-home', 90_000);
-  const guide = julie.page.locator('.guide-back');
-  await guide.waitFor({ state: 'visible', timeout: 30_000 });
+  // Julie est responsable et la tablette est maintenant là : « Réglons la tablette », d'après les fiches du serveur.
+  const intro = julie.page.locator('.intro-back');
+  await intro.waitFor({ state: 'visible', timeout: 30_000 });
   await julie.page.waitForTimeout(300);
   await capture(julie, 'reouverture');
-  assert.match(await guide.locator('p').innerText(), /la voit tout de suite/);
-  await guide.locator('.guide-skip').click();
+  for (let i = 0; i < 4; i++) await intro.locator('.intro-next').click();
+  await intro.locator('[data-step="5"]').waitFor();
+  assert.match(await intro.locator('[data-step="5"]').innerText(), /C'est prêt/);
+  await intro.locator('.intro-prev').click(); // Terminer
   await julie.page.waitForTimeout(1000);
   await rienVuEnRoute(julie);
   await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
