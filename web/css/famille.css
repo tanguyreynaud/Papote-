@@ -2813,10 +2813,11 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .prep-anneau { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; }
 .prep-fond { stroke: var(--line); }
 .prep-part { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--part, 0)); transition: stroke-dashoffset .35s linear; }
-.prep-icone { width: 28px; height: 28px; color: var(--accent); animation: vide-respire 1.6s ease-in-out infinite; }
+/* Un petit pourcentage au centre de l'anneau (Tanguy, 06/12). */
+.prep-pct { position: relative; font-size: 16px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .prep-titre { margin: 14px 0 2px; font-weight: 700; font-size: 17px; color: var(--text); }
 .prep-detail { margin: 0 0 8px; font-size: 15px; color: var(--text); }
-@media (prefers-reduced-motion: reduce) { .video-prep, .prep-cadre img, .prep-icone { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .video-prep, .prep-cadre img { animation: none; } }
 /* Entre le choix de la vidéo et sa première image (moins d'une seconde) : les deux choix s'effacent sans que la
    feuille change de taille, puis l'image vient à leur place. Aucun bouton visible pendant un chargement. */
 .video-attend .pickers, .video-attend #video-hint { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
@@ -2827,3 +2828,8 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
    dépassaient de quelques pixels et faisaient apparaître la barre de défilement pour rien. */
 #form-post { position: relative; }
 #form-post > input.sr-only { top: 0; left: 0; }
+
+/* Pendant l'envoi, le compteur de la légende (« 16 / 60 ») s'efface sans rien déplacer (Tanguy, 06/12). */
+.legende-compte { transition: opacity .2s ease-out; }
+.busy .legende-compte { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .legende-compte { transition: none; } }
