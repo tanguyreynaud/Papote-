@@ -350,6 +350,7 @@ test('A43 : les e-mails des proches visibles des responsables seulement', async 
   }));
   assert.strictEqual(badges.length, 2, `deux badges sur la ligne de Julie : ${JSON.stringify(badges)}`);
   const [vous, resp] = badges;
+  assert.deepStrictEqual([vous.texte, resp.texte], ['Vous', 'Responsable'], 'les deux avec une majuscule (Tanguy, 06/12)');
   assert.deepStrictEqual([vous.haut, vous.police, vous.gras, vous.marge], [resp.haut, resp.police, resp.gras, resp.marge], `même taille : ${JSON.stringify(badges)}`);
   assert.ok(Math.abs(vous.milieu - resp.milieu) <= 1, `alignés sur la même ligne : ${JSON.stringify(badges)}`);
   await g.verifierLargeur(julie, 'liste des membres');

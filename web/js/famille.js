@@ -4758,7 +4758,7 @@ function renderMembers(all) {
     const name = document.createElement('span');
     name.className = 'member-name';
     name.textContent = m.name;
-    if (m.id === session.uid) { const v = document.createElement('span'); v.className = 'member-vous'; v.textContent = 'vous'; name.append(' ', v); }
+    if (m.id === session.uid) { const v = document.createElement('span'); v.className = 'member-vous'; v.textContent = 'Vous'; name.append(' ', v); } // majuscule comme « Responsable » (Tanguy, 06/12)
     li.append(name);
     if (m.role === 'famille') {
       const f = session.family;
