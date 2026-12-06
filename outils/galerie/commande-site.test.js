@@ -179,6 +179,9 @@ test('Commande remplie, onglet fermé puis page rouverte : adresse, point relais
   await page.fill('#adresse', 'lyon');
   await page.locator('#suggestions .point').first().click();
   const seule = await page.inputValue('#adresse');
+  // L'adresse est gardée une fois la 4G vérifiée (réponse du serveur) : l'onglet se ferme après, pas pendant
+  // (rouge du 05/12 sur main : rechargée avant la réponse, rien n'était encore gardé).
+  await page.waitForFunction(() => { try { return !!JSON.parse(localStorage.getItem('papote-commande')).proche.adresse; } catch (_) { return false; } });
   await ongletNeuf(page);
   await page.waitForFunction((v) => document.getElementById('adresse').value === v, seule);
   assert.strictEqual(await page.inputValue('#destinataire'), '');
