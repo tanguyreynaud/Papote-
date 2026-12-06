@@ -239,3 +239,9 @@ test('le guide du serveur a les 6 cas et les liens de la page #aide', () => {
   assert.ok(liens.length >= 18);
   for (const l of liens) assert.ok(LIENS_FIXES.includes(l), `lien du guide hors de la liste permise : ${l}`);
 });
+
+test('requête : réglage de réflexion accepté par Claude Sonnet 5.5 (« disabled » y est refusé avec une erreur 400)', () => {
+  const corps = require('./ia-admin')._test.requete('Combien de tablettes en stock ?', { texte: '', liens: [] }, Date.now());
+  assert.deepStrictEqual(corps.thinking, { type: 'between_tools' });
+  assert.ok(['low', 'medium', 'high'].includes(corps.output_config.effort));
+});

@@ -210,7 +210,8 @@ function requete(question, parc, maintenant) {
   return {
     model: MODELE,
     max_tokens: MAX_TOKENS,
-    thinking: { type: 'disabled' },
+    // Sonnet 5.5 refuse « disabled » (erreur 400 à chaque question) : « between_tools » = pas de réflexion avant la réponse.
+    thinking: { type: 'between_tools' },
     output_config: { effort: 'low' },
     system: [
       { type: 'text', text: CONSIGNES },
