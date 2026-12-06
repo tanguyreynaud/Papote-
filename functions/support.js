@@ -321,6 +321,68 @@ function consigneMain(page, declaration, etat) {
   return `Passage de main : quand tu termines par ${MARQUE_CONTACT}, cette phrase est ajoutée automatiquement à la fin de ta réponse, avec le formulaire : « ${phraseMain(page, declaration)} » Ne l'écris donc jamais toi-même, ni une phrase du même genre, même si tu la vois dans tes réponses précédentes.`
     + (page === 'appli' && declaration ? ' Ne promets rien sur l\u2019argent (remplacement, montant facturé ou non) : c\u2019est l\u2019équipe qui décide après avoir vu la demande.' : '');
 }
+// Requête envoyée à Anthropic. Ordre fixe, du plus stable au plus changeant, pour que le cache serve :
+//   1. consignes + guide + site : identiques pour tout le monde (site relu au plus une fois par heure)
+//      → point de cache n°1 (≈ 30 000 jetons), relu à 0,05× le prix par toutes les conversations de 5 minutes ;
+//   2. stock, fiche ou suivi, appareil, page, boutons, passage de main : propres à la conversation ;
+//   3. la conversation.
+// Point de cache n°2 (cache_control en haut de la requête) : posé par l'API sur le dernier message, il garde
+// 2 + 3 pour la question suivante. Pas quand la fiche du compte est jointe : elle porte l'heure de lecture
+// (« lue à l'instant, 11:23 »), change à chaque question, et ce point ne serait jamais relu (écriture à 1,25× pour
+// rien). Le contenu envoyé est le même dans tous les cas : seul le cache change, pas les réponses.
+function requeteChat({ texte, etat, compte, appareil, page, declaration, messages }) {
+  const ficheHoraire = Boolean(compte) && compte.startsWith('# Fiche du compte');
+  return {
+    model: MODELE,
+    // La réflexion de l'IA compte dans max_tokens : assez de marge pour ne jamais couper une réponse.
+    max_tokens: 4000,
+    output_config: { effort: 'low' },
+    ...(ficheHoraire ? {} : { cache_control: { type: 'ephemeral' } }),
+    system: [
+      { type: 'text', text: CONSIGNES },
+      { type: 'text', text: `${CONNAISSANCES}\n\n# Contenu du site Papote\n\n${texte}`, cache_control: { type: 'ephemeral' } },
+      // Après le bloc mis en cache : l'état du stock change sans invalider le cache du guide et du site.
+      ...(etat ? [{ type: 'text', text: etat }] : []),
+      // Fiche du compte (appli, jeton vérifié) ou suivi de commande (code + e-mail) : lecture seule.
+      ...(compte ? [{ type: 'text', text: compte }] : []),
+      // Appareil et navigateur de la personne (en-tête de sa demande) : les étapes de SON navigateur (navigateur.js).
+      ...(appareil ? [{ type: 'text', text: appareil }] : []),
+      { type: 'text', text: page === 'appli'
+        ? 'La personne écrit depuis l\u2019appli famille : elle est déjà cliente. Guide-la dans l\u2019appli (« dans Réglages… »).'
+        : 'La personne écrit depuis le site : elle découvre peut-être Papote.' },
+      { type: 'text', text: consigneActions(page) },
+      { type: 'text', text: consigneMain(page, declaration, etatMain(messages)) },
+    ],
+    messages,
+  };
+}
+
+// Jetons de chaque réponse, additionnés par jour dans supportQuota/{jour}.ia : le bilan du lundi en tire le coût
+// et la part lue dans le cache. Jamais d'exception : un compteur raté ne prive pas la personne de sa réponse.
+async function noterUsage(usage, db = base()) {
+  if (!usage) return;
+  const n = (v) => Math.max(0, Number(v) || 0);
+  const inc = admin.firestore.FieldValue.increment;
+  const jour = new Date(Date.now()).toISOString().slice(0, 10);
+  const ia = { reponses: inc(1), lu: inc(n(usage.cache_read_input_tokens)), ecrit: inc(n(usage.cache_creation_input_tokens)),
+    entree: inc(n(usage.input_tokens)), sortie: inc(n(usage.output_tokens)) };
+  logger.info('supportChat jetons', { lu: n(usage.cache_read_input_tokens), ecrit: n(usage.cache_creation_input_tokens),
+    entree: n(usage.input_tokens), sortie: n(usage.output_tokens) });
+  await db.doc(`supportQuota/${jour}`).set({ ia }, { merge: true }).catch((e) => logger.warn('Compteur de jetons du chat', e.message));
+}
+
+// Prix Claude Sonnet 5.5 en dollars par million de jetons (vérifiés le 06/12/2026 sur platform.claude.com).
+const PRIX_IA = { entree: 2, ecrit: 2.5, lu: 0.1, sortie: 10 };
+// Bilan de la semaine : coût en dollars et part de l'entrée lue dans le cache (0 à 1), ou null sans réponse.
+function bilanIA(jours) {
+  const t = { reponses: 0, lu: 0, ecrit: 0, entree: 0, sortie: 0 };
+  for (const j of jours) for (const k of Object.keys(t)) t[k] += Number((j && j[k]) || 0);
+  if (!t.reponses) return null;
+  const dollars = (t.entree * PRIX_IA.entree + t.ecrit * PRIX_IA.ecrit + t.lu * PRIX_IA.lu + t.sortie * PRIX_IA.sortie) / 1e6;
+  const entreeTotale = t.lu + t.ecrit + t.entree;
+  return { reponses: t.reponses, dollars, partCache: entreeTotale ? t.lu / entreeTotale : 0 };
+}
+
 const MAX_ACTIONS = 2;
 const BALISE_ACTION = /\[ALLER\s*:\s*([a-z]+)\s*\]/gi;
 
@@ -471,32 +533,17 @@ exports.supportChat = onRequest(
       return passerLaMain('Je ne peux plus répondre aujourd’hui. Laissez votre téléphone et votre e-mail, nous vous recontacterons.');
     }
 
+    // La personne s'est corrigée ou a quitté la page avant la réponse : la demande en route est abandonnée chez
+    // Anthropic aussi, au lieu de payer une réponse que personne ne lira.
+    const abandon = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) abandon.abort(); });
     try {
       if (!client) client = new (require('@anthropic-ai/sdk'))({ apiKey: ANTHROPIC_API_KEY.value() });
       const [texte, etat, compte] = await Promise.all([texteDuSite(), texteDuStock(), texteDuCompte(req, messages, ip, page)]);
       const appareil = require('./navigateur').texteAppareil(req.headers['user-agent'], req.body.installee === true);
-      const reponse = await client.messages.create({
-        model: MODELE,
-        // La réflexion de l'IA compte dans max_tokens : assez de marge pour ne jamais couper une réponse.
-        max_tokens: 4000,
-        output_config: { effort: 'low' },
-        system: [
-          { type: 'text', text: CONSIGNES },
-          { type: 'text', text: `${CONNAISSANCES}\n\n# Contenu du site Papote\n\n${texte}`, cache_control: { type: 'ephemeral' } },
-          // Après le bloc mis en cache : l'état du stock change sans invalider le cache du guide et du site.
-          ...(etat ? [{ type: 'text', text: etat }] : []),
-          // Fiche du compte (appli, jeton vérifié) ou suivi de commande (code + e-mail) : lecture seule.
-          ...(compte ? [{ type: 'text', text: compte }] : []),
-          // Appareil et navigateur de la personne (en-tête de sa demande) : les étapes de SON navigateur (navigateur.js).
-          ...(appareil ? [{ type: 'text', text: appareil }] : []),
-          { type: 'text', text: page === 'appli'
-            ? 'La personne écrit depuis l\u2019appli famille : elle est déjà cliente. Guide-la dans l\u2019appli (« dans Réglages… »).'
-            : 'La personne écrit depuis le site : elle découvre peut-être Papote.' },
-          { type: 'text', text: consigneActions(page) },
-          { type: 'text', text: consigneMain(page, req.body.declaration === true, etatMain(messages)) },
-        ],
-        messages,
-      });
+      const corps = requeteChat({ texte, etat, compte, appareil, page, declaration: req.body.declaration === true, messages });
+      const reponse = await client.messages.create(corps, { signal: abandon.signal });
+      await noterUsage(reponse.usage);
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages));
@@ -509,6 +556,8 @@ exports.supportChat = onRequest(
       if (!lu.reponse) return passerLaMain('Je ne sais pas répondre à cela. Laissez votre téléphone et votre e-mail, nous vous recontacterons.');
       res.json(lu);
     } catch (e) {
+      // Demande abandonnée par la page (correction, page quittée) : personne n'attend plus de réponse.
+      if (abandon.signal.aborted || res.writableEnded) return;
       logger.error('supportChat', e);
       // Clé refusée (401/403) : alerte à Papote, au plus une fois par 24 h (cle-ia.js). Ne lève jamais d'erreur.
       await require('./cle-ia').signalerCleIA(e, { source: 'le chat du site', db: base });
@@ -525,14 +574,15 @@ exports.bilanSupport = async () => {
   const quotas = await Promise.all(jours.map((j) => db.doc(`supportQuota/${j}`).get()));
   const questions = quotas.reduce((n, d) => n + (d.get('n') || 0), 0);
   const rappels = quotas.reduce((n, d) => n + (d.get('rappels') || 0), 0);
+  const ia = bilanIA(quotas.map((d) => d.get('ia')));
   const sans = await db.collection('supportSansReponse').where('creeLe', '>=', depuis).orderBy('creeLe').get();
   if (!questions && sans.empty) return;
   await mail.envoyer({
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
     a: EMAIL_SUPPORT,
-    contenu: mail.bilanSupport({ questions, rappels, sansReponse: sans.docs.map((d) => d.get('question')) }),
+    contenu: mail.bilanSupport({ questions, rappels, ia, sansReponse: sans.docs.map((d) => d.get('question')) }),
   });
 };
 
 
-exports._test = { CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE };
+exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE };

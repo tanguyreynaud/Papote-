@@ -1151,9 +1151,13 @@ function demandeRappel({ nom, telephone, email, messages }) {
 }
 
 // Pour Papote, chaque semaine : les questions posées au chat, et celles restées sans réponse.
-function bilanSupport({ questions, rappels, sansReponse }) {
+// ia (facultatif, support.js bilanIA) : coût de l'IA sur la semaine et part de l'entrée relue dans le cache.
+function bilanSupport({ questions, rappels, sansReponse, ia = null }) {
+  const euros = (d) => d.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return message(`Support Papote : ${questions} questions cette semaine, ${sansReponse.length} sans réponse`, [
-    { fiche: [['Questions au chat', String(questions)], ['Demandes de rappel', String(rappels)], ['Sans réponse', String(sansReponse.length)]] },
+    { fiche: [['Questions au chat', String(questions)], ['Demandes de rappel', String(rappels)], ['Sans réponse', String(sansReponse.length)],
+      ...(ia ? [['Coût de l\'IA', `${euros(ia.dollars)} $ (${euros(ia.dollars / ia.reponses)} $ par réponse)`],
+        ['Relu dans le cache', `${Math.round(ia.partCache * 100)} %`]] : [])] },
     sansReponse.length ? { section: { titre: 'Questions sans réponse', items: sansReponse.map(echapper) } } : '<b>Le chat a su répondre à tout.</b>',
     sansReponse.length ? 'Pour que le chat sache y répondre, donnez les réponses à Claude.' : null,
   ], null, { interne: true });

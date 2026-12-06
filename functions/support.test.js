@@ -266,3 +266,90 @@ test('les consignes du chat demandent des réponses courtes, la réponse d\'abor
   assert.ok(CONSIGNES.includes('seulement quand c\'est vraiment nécessaire'));
   assert.ok(!CONSIGNES.includes('trois ou quatre phrases'));
 });
+
+// ---------- Cache du prompt (06/12 : Anthropic signalait un taux de cache en baisse de 33 %) ----------
+
+// Petit simulateur du cache d'Anthropic, selon la doc (platform.claude.com, prompt caching) : chaque point de cache
+// (cache_control sur un bloc, ou en haut de la requête = dernier bloc des messages) écrit le préfixe jusqu'à lui ;
+// une requête relit le plus long préfixe déjà écrit, à l'octet près, cherché jusqu'à 20 blocs avant chacun de ses
+// points. Jetons ≈ caractères / 3,4.
+function simulateurCache() {
+  const ecrits = new Set();
+  return (corps) => {
+    const blocs = [...corps.system.map((b) => ({ t: 's:' + b.text, point: Boolean(b.cache_control) })),
+      ...corps.messages.map((m) => ({ t: m.role + ':' + m.content, point: false }))];
+    if (corps.cache_control) blocs[blocs.length - 1].point = true;
+    const prefixes = blocs.map((_, i) => JSON.stringify(blocs.slice(0, i + 1).map((b) => b.t)));
+    const taille = (i) => blocs.slice(0, i + 1).reduce((n, b) => n + Math.round(b.t.length / 3.4), 0);
+    let lu = -1;
+    blocs.forEach((b, i) => {
+      if (b.point) for (let k = i; k >= Math.max(0, i - 20); k--) if (ecrits.has(prefixes[k])) { lu = Math.max(lu, k); break; }
+    });
+    let ecrit = lu;
+    blocs.forEach((b, i) => { if (b.point && i > lu) { ecrits.add(prefixes[i]); ecrit = i; } });
+    return { lu: lu < 0 ? 0 : taille(lu), ecrit: taille(ecrit) - (lu < 0 ? 0 : taille(lu)), total: taille(blocs.length - 1) };
+  };
+}
+
+const { requeteChat, bilanIA } = require('./support')._test;
+const SITE = 'Papote, la tablette pour Mamie. 25 € par mois. '.repeat(200);
+const conv = (n) => {
+  const m = [];
+  for (let i = 0; i < n; i++) m.push({ role: 'user', content: `Question ${i}` }, { role: 'assistant', content: `Réponse ${i}` });
+  m.push({ role: 'user', content: `Question ${n}` });
+  return m;
+};
+const req = (o) => requeteChat({ texte: SITE, etat: '# État du stock\n\nDisponible', compte: '', appareil: 'iPhone, Safari', page: 'site', declaration: false, messages: conv(0), ...o });
+
+test('cache : consignes + guide + site forment un préfixe identique pour tous, avec un point de cache juste après', () => {
+  const a = req({});
+  const b = req({ etat: '# État du stock\n\nÉpuisé', compte: '# Fiche du compte de la personne (lue à l’instant, samedi 6 décembre 12:01)', appareil: 'Android, Chrome', page: 'appli', declaration: true, messages: conv(3) });
+  assert.deepStrictEqual(a.system.slice(0, 2), b.system.slice(0, 2));
+  assert.deepStrictEqual(a.system.map((x) => Boolean(x.cache_control)), [false, true, false, false, false, false, false]);
+  assert.ok(a.system[1].text.endsWith(SITE));
+  // Rien de variable (heure, stock, appareil, fiche) avant le point de cache.
+  const marques = req({ etat: 'STOCK-7Q', appareil: 'APPAREIL-7Q', compte: '# Suivi COMPTE-7Q', messages: [{ role: 'user', content: 'QUESTION-7Q' }] });
+  assert.doesNotMatch(JSON.stringify(marques.system.slice(0, 2)), /7Q/);
+});
+
+test('cache : le contenu envoyé à l\'IA ne change pas (mêmes blocs, même ordre qu\'avant le 06/12)', () => {
+  const r = req({ compte: '# Suivi de commande X' });
+  const { CONSIGNES, consigneActions, consigneMain } = require('./support')._test;
+  assert.deepStrictEqual(r.system.map((x) => x.text), [CONSIGNES, r.system[1].text, '# État du stock\n\nDisponible', '# Suivi de commande X', 'iPhone, Safari',
+    'La personne écrit depuis le site : elle découvre peut-être Papote.', consigneActions('site'), consigneMain('site', false, '')]);
+  assert.strictEqual(r.model, 'claude-sonnet-5-5');
+  assert.deepStrictEqual(r.output_config, { effort: 'low' });
+  assert.deepStrictEqual(r.messages, conv(0));
+});
+
+test('cache : une conversation de 4 questions sur le site relit le cache à chaque question après la première', () => {
+  const api = simulateurCache();
+  const tours = [0, 1, 2, 3].map((n) => api(req({ messages: conv(n) })));
+  assert.strictEqual(tours[0].lu, 0); // première question de la journée : écriture
+  for (let n = 1; n < 4; n++) {
+    // Relu : consignes + guide + site + blocs de la conversation + tout l'échange précédent ; seul le nouveau est écrit.
+    assert.ok(tours[n].lu >= tours[n - 1].total, `question ${n + 1} : ${tours[n].lu} lus sur ${tours[n].total}`);
+    assert.ok(tours[n].ecrit < 30, `question ${n + 1} : ${tours[n].ecrit} écrits`);
+  }
+  // Une autre personne dans les 5 minutes relit au moins consignes + guide + site.
+  const autre = api(req({ appareil: 'Android, Chrome', messages: [{ role: 'user', content: 'Prix ?' }] }));
+  assert.ok(autre.lu >= Math.round(req({}).system[1].text.length / 3.4));
+});
+
+test('cache : dans l\'appli, la fiche lue à la minute ne gâche pas d\'écriture, le guide reste relu', () => {
+  const api = simulateurCache();
+  const fiche = (h) => `# Fiche du compte de la personne (lue à l’instant, samedi 6 décembre ${h}, heure de Paris)`;
+  const a = req({ page: 'appli', compte: fiche('12:01'), messages: conv(0) });
+  assert.strictEqual(a.cache_control, undefined);
+  api(a);
+  const b = api(req({ page: 'appli', compte: fiche('12:03'), messages: conv(1) }));
+  assert.ok(b.lu > 0 && b.ecrit === 0);
+});
+
+test('bilan du lundi : coût de l\'IA et part relue dans le cache', () => {
+  assert.strictEqual(bilanIA([undefined, {}]), null);
+  const b = bilanIA([{ reponses: 3, lu: 2e6, ecrit: 1e6, entree: 1e6, sortie: 1e5 }, { reponses: 1 }]);
+  assert.strictEqual(b.reponses, 4);
+  assert.ok(Math.abs(b.dollars - (2 * 0.1 + 2.5 + 2 + 1)) < 1e-9);
+  assert.strictEqual(b.partCache, 0.5);
+});
