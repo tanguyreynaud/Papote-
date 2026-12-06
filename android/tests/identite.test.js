@@ -105,3 +105,69 @@ test('identité : tablette installée avant (pas de T-… reçu) : le n° de sé
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// « Éteindre pour le colis » (Tanguy, 06/12) : dernière étape de « Préparer l'envoi », tablette en stock seulement.
+async function cadreBienvenue(etat) {
+  const b = await ouvrir('2026-10-26T10:00:00', etat);
+  await b.page.evaluate(() => window.PapoteBienvenue.show({ step: 'pair', code: 'ABCDEFGH' }));
+  await b.avancer(21000);
+  await appuyer(b, '.welcome .welcome-logo', 5200);
+  return b;
+}
+
+test('éteindre pour le colis : batterie à 64 %, consignes du bouton marche/arrêt, gardées 10 min, « Annuler »', async () => {
+  const b = await cadreBienvenue({ identite: { ...IDENTITE, famille: false }, batterie: 64 });
+  try {
+    assert.ok(await b.visible('#identite .identite-bouton'), 'bouton « Éteindre pour le colis »');
+    assert.match(await b.texte('#identite .identite-bouton'), /Éteindre pour le colis/);
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(100);
+    assert.strictEqual((await b.appels('eteindrePourColis')).length, 1);
+    const t = await b.texte('#identite');
+    assert.match(t, /Prête pour le colis/);
+    assert.match(t, /bouton marche\/arrêt/);
+    assert.match(t, /Batterie à 64\s%/);
+    await b.page.screenshot({ path: process.env.CAPTURE_COLIS || '/dev/null' }).catch(() => null);
+    // Un toucher sur le texte ne l'efface pas, et il reste au-delà des 10 s habituelles.
+    await b.toucher('#identite .identite-titre');
+    await b.avancer(30000);
+    assert.ok(await b.visible('#identite'), 'consignes encore là');
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(100);
+    assert.strictEqual((await b.appels('annulerExtinction')).length, 1, 'menu retiré');
+    assert.ok(!(await b.visible('#identite')), 'cadre fermé');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('éteindre pour le colis : batterie à 42 %, « Branchez-la d\'abord », puis « Réessayer » à 55 %', async () => {
+  const b = await cadreBienvenue({ identite: { ...IDENTITE, famille: false }, batterie: 42 });
+  try {
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(100);
+    let t = await b.texte('#identite');
+    assert.match(t, /Branchez-la d’abord/);
+    assert.match(t, /Batterie à 42\s%/);
+    assert.match(t, /au moins 50\s%/);
+    await b.page.screenshot({ path: process.env.CAPTURE_COLIS_BAS || '/dev/null' }).catch(() => null);
+    await b.page.evaluate(() => { window.__etat.batterie = 55; });
+    await b.toucher('#identite .identite-principal');
+    await b.avancer(100);
+    t = await b.texte('#identite');
+    assert.match(t, /Prête pour le colis/);
+    assert.strictEqual((await b.appels('eteindrePourColis')).length, 2);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('éteindre pour le colis : jamais proposé sur une tablette reliée à une famille', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { identite: { ...IDENTITE, famille: true } });
+  try {
+    await b.android('onPosts', lot([], { familyName: 'Mamie Emma' }));
+    await b.avancer(7000);
+    await appuyer(b, '#clock', 5200);
+    assert.ok(await b.visible('#identite'), 'cadre ouvert');
+    assert.strictEqual(await b.page.locator('#identite .identite-bouton').count(), 0, 'pas de bouton');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});

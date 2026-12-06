@@ -4360,7 +4360,9 @@
       ref: info.ref || 'Numéro T- pas encore reçu',
       serie: info.serie ? 'N° de série ' + info.serie : 'N° de série inconnu',
       famille: familyName ? 'Famille : ' + familyName : 'Pas encore reliée à une famille',
-      version: info.version ? 'Papote ' + info.version : ''
+      version: info.version ? 'Papote ' + info.version : '',
+      // Reliée à une famille (d'après Android, ou d'après la page si Android ne le dit pas encore).
+      reliee: info.famille === undefined ? !!familyName : !!info.famille
     };
   }
 
@@ -4385,9 +4387,74 @@
       p.textContent = lignes[i][1];
       cadre.appendChild(p);
     }
-    cadre.addEventListener('click', function (e) { e.stopPropagation(); fermerIdentite(); });
+    // Tablette en stock (pas encore reliée) : dernière étape de « Préparer l'envoi ».
+    if (!t.reliee && android() && android().eteindrePourColis) {
+      var eteindre = document.createElement('button');
+      eteindre.type = 'button';
+      eteindre.className = 'identite-bouton';
+      eteindre.textContent = 'Éteindre pour le colis';
+      eteindre.addEventListener('click', function (e) { e.stopPropagation(); extinctionColis(cadre); });
+      cadre.appendChild(eteindre);
+    }
+    // Consignes d'extinction affichées : un toucher à côté ne les efface pas (« Annuler » est là pour ça).
+    cadre.addEventListener('click', function (e) { e.stopPropagation(); if (!cadre.getAttribute('data-garde')) fermerIdentite(); });
     document.body.appendChild(cadre);
     identiteFermeture = setTimeout(fermerIdentite, IDENTITE_DUREE_MS);
+  }
+
+  // ---------- Éteindre pour le colis (Tanguy, 06/12) ----------
+  // En kiosque, le bouton marche/arrêt n'a pas de menu : Android le rend pour 10 min (une seule fois, le kiosque
+  // revient au rallumage), si la batterie a au moins 50 %. Sinon : « Branchez-la d'abord », et « Réessayer ».
+  // Le cadre reste ouvert tant que les consignes sont utiles (10 min au plus) ; « Annuler » retire le menu.
+  var EXTINCTION_MS = 10 * 60000;
+
+  function ligneIdentite(cadre, classe, texte) {
+    var p = document.createElement('p');
+    if (classe) p.className = classe;
+    p.textContent = texte;
+    cadre.appendChild(p);
+    return p;
+  }
+
+  function boutonIdentite(cadre, texte, principal, action) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'identite-bouton' + (principal ? ' identite-principal' : '');
+    b.textContent = texte;
+    b.addEventListener('click', function (e) { e.stopPropagation(); action(); });
+    cadre.appendChild(b);
+    return b;
+  }
+
+  function extinctionColis(cadre) {
+    var r = {};
+    try { r = JSON.parse(android().eteindrePourColis() || '{}') || {}; } catch (e) { r = {}; }
+    clearTimeout(identiteFermeture);
+    while (cadre.firstChild) cadre.removeChild(cadre.firstChild);
+    cadre.className = 'identite identite-colis';
+    if (r.ok) cadre.setAttribute('data-garde', '1'); else cadre.removeAttribute('data-garde');
+    var pourcent = typeof r.batterie === 'number' && r.batterie >= 0 ? 'Batterie à ' + r.batterie + '\u00a0%. ' : '';
+    if (r.ok) {
+      ligneIdentite(cadre, 'identite-titre', 'Prête pour le colis');
+      ligneIdentite(cadre, '', 'Appuyez 3 secondes sur le bouton marche/arrêt, sur le côté, puis touchez «\u00a0Éteindre\u00a0».');
+      ligneIdentite(cadre, 'identite-version', pourcent + 'Possible pendant ' + (r.minutes || 10) + ' minutes. Au rallumage, Papote revient seule.');
+      boutonIdentite(cadre, 'Annuler', false, function () {
+        try { android().annulerExtinction(); } catch (e) { }
+        fermerIdentite();
+      });
+      identiteFermeture = setTimeout(fermerIdentite, EXTINCTION_MS);
+    } else if (r.raison === 'batterie') {
+      ligneIdentite(cadre, 'identite-titre', 'Branchez-la d’abord');
+      ligneIdentite(cadre, '', pourcent + 'Il faut au moins ' + (r.minimum || 50) + '\u00a0% pour le voyage.');
+      boutonIdentite(cadre, 'Réessayer', true, function () { extinctionColis(cadre); });
+      identiteFermeture = setTimeout(fermerIdentite, IDENTITE_DUREE_MS * 3);
+    } else {
+      // Déjà reliée à une famille (le cadre était ouvert d'avant), ou Android n'a pas répondu.
+      ligneIdentite(cadre, 'identite-titre', r.raison === 'famille' ? 'Tablette déjà chez sa famille' : 'Pas possible pour l’instant');
+      ligneIdentite(cadre, '', r.raison === 'famille' ? 'Elle reste allumée.' : 'Réessayez dans un instant.');
+      if (r.raison !== 'famille') boutonIdentite(cadre, 'Réessayer', true, function () { extinctionColis(cadre); });
+      identiteFermeture = setTimeout(fermerIdentite, IDENTITE_DUREE_MS);
+    }
   }
 
   function annulerAppuiIdentite() {

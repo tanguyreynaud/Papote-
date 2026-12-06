@@ -2069,6 +2069,17 @@ html .sans-reseau-texte { margin: 0; font-family: 'Atkinson Hyperlegible', sans-
 .identite p { margin: 1vmin 0; }
 .identite .identite-ref { font-size: 12vmin; font-weight: bold; color: #4f46e5; margin: 0 0 2vmin; }
 .identite .identite-version { font-size: 3.5vmin; color: #5b5670; }
+/* « Éteindre pour le colis » (06/12) : petit bouton sobre, une touche de bleu ; consignes en une ligne grasse
+   puis texte noir. #4f46e5 sur #fdfaf5 : 6,0:1. */
+.identite .identite-bouton {
+  display: block; margin: 3vmin auto 0; min-width: 40vmin; padding: 1.6vmin 4vmin; box-sizing: border-box;
+  font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.8vmin; font-weight: 700;
+  color: #4f46e5; background: #fdfaf5; border: 0.4vmin solid #4f46e5; border-radius: 2vmin;
+}
+.identite .identite-bouton.identite-principal { color: #fff; background: #4f46e5; }
+.identite.identite-colis { max-width: 70vmin; text-align: left; }
+.identite.identite-colis .identite-bouton { margin-left: 0; }
+.identite .identite-titre { font-weight: 700; font-size: 5vmin; margin: 0 0 1.5vmin; }
 
 /* Quelqu'un a essayé d'appeler (A49, maquette validée 12/11) : carte calme indigo pâle à la place de la météo,
    l'heure en indigo. SOS, heure, date et Appeler gardent leur taille. Texte #24212f sur #eef2ff : 14,6:1 ;

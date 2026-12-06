@@ -604,10 +604,24 @@ public class MainActivity extends Activity implements Sync.Listener {
                         .put("ref", prefs.getString("refStock", ""))
                         .put("serie", serie == null ? "" : serie)
                         .put("version", appVersionName())
+                        // Pas encore reliée à une famille : le cadre propose « Éteindre pour le colis ».
+                        .put("famille", prefs.getString("fid", null) != null)
                         .toString();
             } catch (Exception e) {
                 return "{}";
             }
+        }
+
+        /** « Éteindre pour le colis » (cadre d'identité) : { ok, batterie, raison?, minutes? } en JSON. */
+        @JavascriptInterface
+        public String eteindrePourColis() {
+            return ouvrirExtinction();
+        }
+
+        /** « Annuler » sous les consignes : le menu du bouton marche/arrêt est retiré tout de suite. */
+        @JavascriptInterface
+        public void annulerExtinction() {
+            handler.post(() -> fermerExtinction("annulée"));
         }
 
         /** Compte e-mail et mot de passe réservé aux appels vidéo (appels.js), en JSON. */
@@ -1476,6 +1490,99 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     }
 
+    // ---------- Éteindre pour le colis (Tanguy, 06/12) ----------
+    // En kiosque, le bouton marche/arrêt n'ouvre aucun menu : la tablette voyageait allumée dans le carton et
+    // arrivait vide. Dernière étape de « Préparer l'envoi » : dans le cadre d'identité (appui de 5 s sur le logo),
+    // « Éteindre pour le colis » rend le menu du bouton marche/arrêt pour 10 minutes, une seule fois : au
+    // rallumage (chez le client), setupDeviceOwner le retire, le kiosque est revenu seul. Refusé sous 50 % de
+    // batterie (la tablette est chargée entre 60 et 70 %) et pour une tablette déjà reliée à une famille (Mamie
+    // ne peut jamais l'ouvrir, même par hasard).
+    static final int EXTINCTION_BATTERIE_MIN = 50;
+    static final long EXTINCTION_MS = 10 * 60_000;
+    private final Runnable finExtinction = () -> fermerExtinction("10 minutes passées");
+
+    private int bootCount() {
+        try {
+            return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private int batteriePourcent() {
+        try {
+            android.os.BatteryManager bm = (android.os.BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+            int n = bm == null ? -1 : bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if (n >= 0 && n <= 100) return n;
+            Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int niveau = b == null ? -1 : b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int echelle = b == null ? -1 : b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+            return niveau >= 0 && echelle > 0 ? Math.round(niveau * 100f / echelle) : -1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Fenêtre « Éteindre pour le colis » encore ouverte : même démarrage de la tablette et moins de 10 min. */
+    private boolean extinctionOuverte() {
+        long jusqua = prefs.getLong("extinctionJusqua", 0);
+        if (jusqua == 0) return false;
+        boolean ouverte = prefs.getInt("extinctionBoot", -2) == bootCount() && System.currentTimeMillis() < jusqua;
+        if (!ouverte) {
+            prefs.edit().remove("extinctionJusqua").remove("extinctionBoot").apply();
+        } else {
+            handler.removeCallbacks(finExtinction);
+            handler.postDelayed(finExtinction, Math.max(1000, jusqua - System.currentTimeMillis()));
+        }
+        return ouverte;
+    }
+
+    private String ouvrirExtinction() {
+        JSONObject r = new JSONObject();
+        try {
+            int batterie = batteriePourcent();
+            r.put("batterie", batterie);
+            if (prefs.getString("fid", null) != null) return r.put("ok", false).put("raison", "famille").toString();
+            // Batterie illisible : refusé aussi (jamais un colis qui risque d'arriver vide).
+            if (batterie < EXTINCTION_BATTERIE_MIN) {
+                Journal.log(this, "Éteindre pour le colis : refusé, batterie à " + batterie + " %");
+                return r.put("ok", false).put("raison", "batterie").put("minimum", EXTINCTION_BATTERIE_MIN).toString();
+            }
+            long jusqua = System.currentTimeMillis() + EXTINCTION_MS;
+            prefs.edit().putLong("extinctionJusqua", jusqua).putInt("extinctionBoot", bootCount()).apply();
+            handler.post(() -> {
+                if (isDeviceOwner()) {
+                    try {
+                        dpm().setLockTaskFeatures(admin(), DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS);
+                    } catch (Exception e) {
+                        Log.w(TAG, "Éteindre pour le colis", e);
+                    }
+                }
+                handler.removeCallbacks(finExtinction);
+                handler.postDelayed(finExtinction, EXTINCTION_MS);
+            });
+            Journal.log(this, "Éteindre pour le colis : menu du bouton marche/arrêt ouvert 10 min, batterie à " + batterie + " %");
+            return r.put("ok", true).put("minutes", EXTINCTION_MS / 60_000).toString();
+        } catch (Exception e) {
+            Log.w(TAG, "Éteindre pour le colis", e);
+            return "{\"ok\":false,\"raison\":\"erreur\"}";
+        }
+    }
+
+    private void fermerExtinction(String pourquoi) {
+        handler.removeCallbacks(finExtinction);
+        if (prefs.getLong("extinctionJusqua", 0) == 0) return;
+        prefs.edit().remove("extinctionJusqua").remove("extinctionBoot").apply();
+        if (isDeviceOwner()) {
+            try {
+                dpm().setLockTaskFeatures(admin(), DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+            } catch (Exception e) {
+                Log.w(TAG, "Fin de « Éteindre pour le colis »", e);
+            }
+        }
+        Journal.log(this, "Éteindre pour le colis : menu du bouton marche/arrêt retiré (" + pourquoi + ")");
+    }
+
     private ComponentName admin() {
         return new ComponentName(this, AdminReceiver.class);
     }
@@ -1514,8 +1621,10 @@ public class MainActivity extends Activity implements Sync.Listener {
         try {
             // « Papote Charge » : sa fenêtre invisible doit pouvoir s'ouvrir une seconde en mode kiosque (voir Charge.java).
             dpm.setLockTaskPackages(admin, new String[]{getPackageName(), Charge.MINI_APPLI});
-            // Pas de menu « Éteindre / Redémarrer » sur le bouton marche/arrêt.
-            dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+            // Pas de menu « Éteindre / Redémarrer » sur le bouton marche/arrêt, sauf pendant les 10 min ouvertes par
+            // « Éteindre pour le colis » (écran refait entre-temps : la fenêtre reste ouverte, pas au redémarrage).
+            dpm.setLockTaskFeatures(admin, extinctionOuverte()
+                    ? DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS : DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
             for (String r : RESTRICTIONS) dpm.addUserRestriction(admin, r);
             // Appels par la carte SIM (chantier téléphone 29/10) : Mamie appelle ses proches par la ligne.
             // Avant, les appels sortants étaient interdits (DISALLOW_OUTGOING_CALLS) : levé sur les tablettes déjà installées.

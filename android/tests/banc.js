@@ -45,6 +45,14 @@ function imitation(etat) {
     carillonStop: note('carillonStop'), carillonEnCours: () => false, fenetre: (o) => { window.__fenetre = o; },
     getCode: () => window.__etat.code || null,
     identite: () => JSON.stringify(window.__etat.identite || {}),
+    // « Éteindre pour le colis » : etat.batterie (64 par défaut), refusé sous 50 % ou si etat.identite.famille.
+    eteindrePourColis: () => {
+      const b = window.__etat.batterie == null ? 64 : window.__etat.batterie;
+      window.__appels.push({ nom: 'eteindrePourColis', args: [] });
+      if ((window.__etat.identite || {}).famille) return JSON.stringify({ ok: false, raison: 'famille', batterie: b });
+      return JSON.stringify(b < 50 ? { ok: false, raison: 'batterie', minimum: 50, batterie: b } : { ok: true, minutes: 10, batterie: b });
+    },
+    annulerExtinction: note('annulerExtinction'),
     callsAccount: () => JSON.stringify(window.__etat.code ? { email: 'tablette-appels-essai@tablettes.papote-famille.web.app', password: 'secret' } : {}),
     meteoSearch: () => '[]', meteoChoose: note('meteoChoose'), meteoSkip: note('meteoSkip'),
     wifiScan: () => JSON.stringify(window.__etat.reseaux || []), wifiConnect: (...args) => { window.__appels.push({ nom: 'wifiConnect', args }); return true; },
