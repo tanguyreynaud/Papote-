@@ -567,7 +567,7 @@ test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote
 // Revue « chaque bouton vérifie avant d'ouvrir » (Tanguy, 04/12) : la vérification faite pour « Envoyer une photo »
 // manquait partout ailleurs où l'appareil photo du téléphone s'ouvre : « Ma photo », le message vidéo proposé après
 // un appel sans réponse, et le secours « Filmer avec l'appareil photo du téléphone ».
-test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vidéo après un appel et le secours de « Filmer » n\'ouvrent jamais l\'appareil photo sans vérifier', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
+test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vidéo après un appel et « Filmer » n\'ouvrent jamais l\'appareil photo sans vérifier', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
@@ -627,14 +627,13 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   await fenetre(julie).locator('button', { hasText: 'Annuler' }).click();
   await p.locator('#filmer').waitFor({ state: 'hidden' });
 
-  // Caméra prise (elle ne s'ouvre pas dans Papote) : l'écran « Papote n'arrive pas à ouvrir la caméra », puis le
-  // secours « Filmer avec l'appareil photo du téléphone » vérifie lui aussi : un mot, rien ne s'ouvre.
+  // Caméra prise : sur iPhone, « Filmer » va droit à l'appareil photo du téléphone (Tanguy, 05/12), après la même
+  // vérification : un mot, rien ne s'ouvre, et la caméra dans Papote ne s'ouvre pas non plus.
   await p.evaluate(() => { window.__camera = 'prise'; });
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   await p.click('#pick-camera');
-  await p.locator('#filmer-erreur').waitFor({ state: 'visible' });
-  await p.click('#filmer-repli');
   await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
+  assert.ok(await p.locator('#filmer').isHidden(), 'caméra dans Papote ouverte sur iPhone');
   assert.match(await g.texteFenetre(julie), /La caméra est déjà prise, peut-être par un appel en cours\. Raccrochez, puis réessayez\./);
   assert.deepStrictEqual(await ouvertures(), {});
   await g.repondre(julie, 'OK');
