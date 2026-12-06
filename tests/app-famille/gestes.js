@@ -329,8 +329,11 @@ async function entrerFamillePreparee(t, tab, { nom = 'Mamie Emma', accueil = tru
   await s.calme();
   // Le nom donné : le petit guide ; « Réglons la tablette » attend la tablette (A43, Tanguy 06/12).
   if (!accueil) return attendu;
-  await t.page.locator('.guide-back').waitFor({ timeout: 10_000 });
-  await fermerAccueil(t);
+  // Le petit guide ne vient qu'une fois par téléphone (guide.js) : pour une 2e famille sur le même téléphone, rien.
+  if (!(await t.page.evaluate(() => { try { return localStorage.getItem('papote.guideVu') === '1'; } catch (e) { return false; } }))) {
+    await t.page.locator('.guide-back').waitFor({ timeout: 10_000 });
+    await fermerAccueil(t);
+  }
   // La tablette arrive et est branchée : elle entre seule dans la famille (jumelage confirmé par le serveur).
   await acteurs.entrerDansLaFamille(tab);
   await t.page.locator('#tablette-en-route').waitFor({ state: 'hidden' });
