@@ -73,6 +73,8 @@ test('appel de Mamie : le seul téléphone de Paul est périmé, Julie sonne →
   assert.match(b[0].contenu.subject, /ne sonne plus/);
   assert.match(b[0].contenu.html, /Mamie Jeanne/);
   assert.match(b[0].contenu.html, /Bonjour Paul/);
+  // Le bouton ouvre « Mon profil » (là où est « Notifications »), dans la bonne famille (lien direct, 07/12).
+  assert.match(b[0].contenu.html, /href="https:\/\/app\.mapapote\.fr\/\?famille=f&amp;reglages=1"/);
   // Les reprises de la sonnerie (toutes les quelques secondes) et les appels des jours suivants : rien de plus.
   db.docs['families/f/members/paul/private/push'].tokens = [];
   await push.envoyer(db, 'f', ['paul', 'julie'], { type: 'appel' }, 45, { messagerie: m, debranche });

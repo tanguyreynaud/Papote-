@@ -56,9 +56,10 @@ async function prevenir(db, fid, proches, { sansMail = false, maintenant = Date.
         // L'état d'abord : un e-mail en double serait pire qu'un e-mail manqué (le rappel suit de toute façon).
         await ref.set(d.etat);
         const nom = fam.get('nomAChoisir') ? null : (fam.get('name') || null);
+        // Le bouton du mail ouvre « Mon profil », là où se trouve « Notifications » (lien direct, 07/12).
         await envoyer({
           smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse, a: String(email).toLowerCase(),
-          contenu: mail.telephoneNeSonnePlus({ prenom: fiche.get('name'), nom, email: String(email).toLowerCase(), rappel: d.rappel, lien: APPLI }),
+          contenu: mail.telephoneNeSonnePlus({ prenom: fiche.get('name'), nom, email: String(email).toLowerCase(), rappel: d.rappel, lien: `${APPLI}?famille=${encodeURIComponent(fid)}&reglages=1` }),
         });
         logger.info(`Famille ${fid} : e-mail « votre téléphone ne sonne plus »${d.rappel ? ' (rappel)' : ''} à ${p.uid}`);
       } else {

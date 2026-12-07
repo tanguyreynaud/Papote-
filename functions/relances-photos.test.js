@@ -129,6 +129,8 @@ test('tâche : aucun téléphone atteint → la relance part par e-mail, au mêm
   assert.deepStrictEqual(mails.map((m) => [m.fid, m.uids.join()]), [['f1', 'paul']]);
   assert.match(mails[0].sujet, /^Une photo pour /);
   assert.match(mails[0].html, /Petits rappels/);
+  // Le bouton « Envoyer une photo » mène droit à l'envoi d'une photo, dans la bonne famille (lien direct, 07/12).
+  assert.match(mails[0].html, /href="https:\/\/app\.mapapote\.fr\/\?famille=f1&amp;envoyer=photo"/);
   assert.ok(db.d.get('families/f1/members/paul').relancePhotos, 'relance notée : pas d\'autre e-mail avant une semaine');
   assert.strictEqual(await relancesPhotos({ db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 0);
   assert.strictEqual(mails.length, 1);

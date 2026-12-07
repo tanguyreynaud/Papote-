@@ -67,6 +67,23 @@ test('site : sur une page de tâche, dans un formulaire ou une alerte, un lien s
   assert.deepStrictEqual(fautifs, [], 'ajouter target="_blank" rel="noopener"');
 });
 
+test('site : un lien vers un autre site s\'ouvre toujours dans un nouvel onglet (cnil.fr, MET Norway…)', () => {
+  // Lien externe (Tanguy, 05/12) : le visiteur garde la page Papote derrière. L'appli (app.mapapote.fr) reste un
+  // lien de navigation du site : menu du haut et pied de page, même onglet ; la page Merci a déjà son nouvel onglet.
+  const fautifs = [];
+  let vus = 0;
+  for (const page of PAGES) {
+    for (const l of liens(lire(`vitrine/${page}`))) {
+      const href = attr(l.attrs, 'href') || '';
+      if (!/^https?:\/\//.test(href) || /^https:\/\/(www\.|app\.)?mapapote\.fr(\/|$)/.test(href)) continue;
+      vus += 1;
+      if (!nouvelOnglet(l.attrs)) fautifs.push(`vitrine/${page}:${l.ligne} ${href}`);
+    }
+  }
+  assert.ok(vus >= 3, `liens externes vus : ${vus}`);
+  assert.deepStrictEqual(fautifs, [], 'ajouter target="_blank" rel="noopener"');
+});
+
 test('bulle du chat (site) : les liens proposés en pleine conversation s\'ouvrent dans un nouvel onglet', () => {
   const src = lire('vitrine/chat-support.js');
   const fautifs = [];
