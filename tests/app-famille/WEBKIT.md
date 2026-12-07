@@ -87,6 +87,15 @@ vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas
 
 (Les mêmes essais avec une photo, trois photos et un message tournent sous WebKit.)
 
+### forfait (1 essai sur 4)
+
+- `Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec le jour où Mamie la verra, pas « pas vu »`
+
+Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
+vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone
+
+(L'essai envoie une vidéo, préparée avec MediaRecorder. Les textes du forfait à 80 et 95 % à l'accueil tournent sous WebKit.)
+
 ### partage (5 essais sur 5)
 
 - `Une photo partagée depuis WhatsApp avec un texte joint : « Envoyer » s'ouvre prêt, légende vide, un appui et elle part`

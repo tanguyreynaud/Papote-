@@ -129,7 +129,7 @@ test('Appel vers la tablette au forfait presque épuisé : image réduite, puis 
   await mamie.arreterRelais();
 });
 
-test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec le jour où Mamie la verra, pas « pas vu »', async () => {
+test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec le jour où Mamie la verra, pas « pas vu »', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const tab = await ficheTablette(fid);
