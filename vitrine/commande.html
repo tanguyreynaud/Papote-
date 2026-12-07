@@ -57,7 +57,7 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem max(16px, env(safe-area-i
 .top { display: inline-flex; align-items: center; gap: .5rem; font: 800 1.3rem "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
 .top { min-height: 2.75rem; }
 .top img { width: 2rem; height: 2rem; }
-.retour { color: var(--accent-strong); font-weight: 700; text-decoration: none; min-height: 2.75rem; display: inline-flex; align-items: center; }
+.retour { color: var(--accent-strong); font-weight: 700; text-decoration: none; min-height: 2.75rem; display: inline-flex; align-items: center; gap: .45rem; }
 h1 { margin: 0; font: 800 clamp(1.7rem, 6vw, 2.4rem)/1.1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; text-wrap: balance; }
 h2 { margin: 0; display: flex; align-items: center; gap: .6rem; font: 800 1.15rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 p { margin: 0; }
@@ -250,7 +250,7 @@ body .ps-bouton { bottom: 6.5rem; }
 <main>
   <div class="haut">
     <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
-    <a class="retour" href="./">← Retour</a>
+    <a class="retour" href="./"><svg class="fleche" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg>Retour</a>
   </div>
   <div>
     <h1 id="titre-page">Votre commande</h1>
