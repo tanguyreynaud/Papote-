@@ -64,13 +64,13 @@ async function iceServersReprise() {
 // À l'ouverture de l'app et dès qu'un appel sonne : le relais est prêt avant « Répondre ».
 // Vidéo envoyée à la tablette, selon le réseau de la tablette (champ « reseau » de l'appel, écrit par
 // elle : 'sim' ou 'wifi') et celui du téléphone. Tablette sur SIM, ou téléphone lui-même en 4G (Android
-// seulement : navigator.connection) : 350 kbit/s, 640x360, 15 images/s, pour ménager les forfaits (500 jusqu'au
+// seulement : navigator.connection) : 400 kbit/s au plus (la tablette demande 400 sous 50 % de son forfait, 350 ensuite, Tanguy 07/12), 640x360, 15 images/s, pour ménager les forfaits (500 jusqu'au
 // 07/12 : image presque identique à 350, ≈ 3,5 Mo la minute au lieu de 4,4, mesuré dans outils/mesure-reseau sur cmnwxy).
 // Tablette en Wi-Fi : pleine qualité, 1,2 Mbit/s, 960x540, 20 images/s. Réseau inconnu (tablette pas
 // encore à jour) : comme avant, 500 kbit/s en 960x540 à 20 images/s.
 // À appliquer après setLocalDescription, à la connexion, après replaceTrack et quand un réseau change.
 const REGLAGES_VIDEO = {
-  sim: { maxBitrate: 350_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 },
+  sim: { maxBitrate: 400_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 },
   wifi: { maxBitrate: 1_200_000, maxFramerate: 20, scaleResolutionDownBy: 1 },
   inconnu: { maxBitrate: 500_000, maxFramerate: 20, scaleResolutionDownBy: 1 },
   // Forfait de la tablette à 65 % puis 70 % (« regime » eco puis mini, écrit par elle, aussi en cours d'appel) : image réduite.
