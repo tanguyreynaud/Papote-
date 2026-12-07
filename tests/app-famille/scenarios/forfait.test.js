@@ -147,10 +147,19 @@ test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec l
   await julie.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   await julie.page.click('#btn-send');
-  await g.toast(julie, `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : Mamie Emma la verra le ${fin}.`);
+  await g.toast(julie, `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : Mamie Emma pourra la voir à partir du ${fin}.`);
   const badge = julie.page.locator('#videos li.shot .read-badge').first();
   await badge.waitFor();
   assert.strictEqual((await badge.textContent()).trim(), `Visible le ${fin}`);
+  // Tablette à jour : elle dit depuis quand les vidéos attendent. Une vidéo envoyée avant n'est pas annoncée « visible le … ».
+  await ref.update({ 'sim.videosRetenuesDepuis': s.Timestamp.fromMillis(Date.now() + 3600e3) });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
+  await ref.update({ 'sim.videosRetenuesDepuis': s.Timestamp.fromMillis(Date.now() - 3600e3) });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: `Visible le ${fin}` }).first().waitFor();
+  await ref.update({ 'sim.videosRetenuesDepuis': null });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
+  await ref.update({ 'sim.videosRetenuesDepuis': s.FieldValue.delete() });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: `Visible le ${fin}` }).first().waitFor();
   // Tablette repassée sur le Wi-Fi : retour au texte habituel.
   await ref.update({ wifi: { ssid: 'Box de Mamie' }, lastOnline: s.Timestamp.now() });
   await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();

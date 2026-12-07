@@ -1107,14 +1107,15 @@ function galleryItem(post, what, onOpen) {
   // ne disait pas si elle l'avait vue, et « Lu » surprenait pour une photo).
   // Vidéo pas vue alors que le forfait de la tablette est à 95 % : elle attend le Wi-Fi, ce n'est pas Mamie qui ne l'a pas
   // regardée (Tanguy, 07/12). Remis à jour quand la tablette change de réseau ou de forfait (majAttenteWifi).
-  if (!post.seenAt && post.type === 'video') badge.dataset.attenteWifi = '';
-  const retenue = badge.dataset.attenteWifi !== undefined ? videosEnAttenteWifi() : null;
+  const creeLe = post.createdAt ? toDate(post.createdAt).getTime() : Date.now();
+  if (!post.seenAt && post.type === 'video') badge.dataset.attenteWifi = String(creeLe);
+  const retenue = badge.dataset.attenteWifi !== undefined ? videosEnAttenteWifi(creeLe) : null;
   badge.textContent = post.seenAt ? 'Vu ✓' : retenue ? texteAttenteVideo(retenue, 'badge') : 'Envoyé, pas vu';
   // Touché : il dit quand (audit des touchers, 17/11 : il ne faisait rien).
   badge.setAttribute('role', 'button');
   badge.tabIndex = 0;
   badge.addEventListener('click', () => {
-    const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi() : null;
+    const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
     toast(post.seenAt
       ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
       : attente
@@ -2554,7 +2555,7 @@ $('form-post').addEventListener('submit', async (e) => {
     const qui = session?.family?.name || 'la tablette';
     // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
-    const attente = kind === 'video' ? videosEnAttenteWifi() : null;
+    const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
@@ -7626,11 +7627,18 @@ function forfaitTablette() {
     coupe: reglage.finForfait === 'bloque',
   };
 }
-// Forfait à 95 % (niveau 4) et tablette sur la carte SIM : les vidéos attendent le Wi-Fi ou le forfait suivant (Forfait.java).
-// Renvoie le forfait ({ fin, … }) ou null.
-function videosEnAttenteWifi() {
+// Forfait à 95 % (niveau 4) et tablette réellement sur la carte SIM : les vidéos attendent le forfait suivant (Forfait.java).
+// La tablette écrit depuis quand (sim.videosRetenuesDepuis, 07/12) : une vidéo envoyée avant, déjà sur la tablette, n'est pas
+// retenue. Tablette pas encore à jour (champ absent) : forfait à 95 % sans Wi-Fi. Renvoie le forfait ({ fin, … }) ou null.
+function videosEnAttenteWifi(creeLeMs) {
   const f = forfaitTablette();
-  return f && f.niveau >= 4 && !targetTablet()?.wifi?.ssid ? f : null;
+  if (!f) return null;
+  const sim = targetTablet()?.sim || {};
+  if ('videosRetenuesDepuis' in sim) {
+    if (!sim.videosRetenuesDepuis) return null;
+    return creeLeMs >= toDate(sim.videosRetenuesDepuis).getTime() ? f : null;
+  }
+  return f.niveau >= 4 && !targetTablet()?.wifi?.ssid ? f : null;
 }
 // Textes de la vidéo retenue (Tanguy, 07/12 : « en attente du Wi-Fi » ne dit rien à un proche, qui ne sait pas que la
 // tablette peut avoir du Wi-Fi) : ce qui se passe et QUAND Mamie la verra (jour où le forfait repart).
@@ -7641,7 +7649,7 @@ function texteAttenteVideo(f, quoi) {
   const T = {
     1: {
       badge: f.fin ? `Visible le ${f.fin}` : 'Visible plus tard',
-      envoi: `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : ${nom} la verra ${quand}. Les photos et messages arrivent tout de suite.`,
+      envoi: `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : ${nom} pourra la voir ${f.fin ? `à partir du ${f.fin}` : quand}. Les photos et messages arrivent tout de suite.`,
       accueil: `Les vidéos s'afficheront ${quand}. Photos et messages passent toujours.`,
     },
     2: {
@@ -7658,8 +7666,8 @@ function texteAttenteVideo(f, quoi) {
   return T[quoi];
 }
 function majAttenteWifi() {
-  const f = videosEnAttenteWifi();
   document.querySelectorAll('.read-badge[data-attente-wifi]').forEach((b) => {
+    const f = videosEnAttenteWifi(Number(b.dataset.attenteWifi) || 0);
     b.textContent = f ? texteAttenteVideo(f, 'badge') : 'Envoyé, pas vu';
   });
 }
