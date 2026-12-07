@@ -1156,10 +1156,13 @@ final class Sync {
      */
     private boolean mediaEnAttente(boolean bientot) {
         if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE)) return false;
+        // Vidéo retenue par le forfait (95 % ou enveloppe vidéo) : rien à faire avant le Wi-Fi ou le forfait suivant.
+        boolean retenues = Forfait.videosRetenues(context);
         for (Post p : posts.values()) {
             if (abandonne(p)) continue;
             if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
-                    && !(bientot && (Forfait.videosRetenues(context) || p.videoUrl != null && !videoPermise(p.id)))) return true;
+                    && !(retenues && existing(p.id) == null)
+                    && !(bientot && p.videoUrl != null && !videoPermise(p.id))) return true;
             if ("voice".equals(p.type) && p.audioPath == null) return true;
         }
         // Une photo aussi (nuit du 02/12) : un téléchargement coupé (4G faible) n'était repris qu'au prochain envoi
@@ -1209,7 +1212,8 @@ final class Sync {
             // Wi-Fi ou la recharge ; l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
             if (existing(p.id) == null && Forfait.videosRetenues(context)) continue;
             File file = existing(p.id);
-            boolean neuve = file == null;
+            boolean neuve = file == null, parSim = neuve && Forfait.surSim(context);
+            long transferes = 0;
             if (file == null && p.videoUrl != null && !videoPermise(p.id)) continue; // 3 essais aujourd'hui : demain
             if (file == null && p.videoUrl != null) {
                 // Nouveau format : jusqu'à ~30 Mo, écrit directement dans un fichier.
@@ -1233,6 +1237,7 @@ final class Sync {
                         b64.append(Firebase.str(part.getJSONObject("fields"), "data"));
                     }
                     if (b64 == null) { echecMedia(p); continue; }
+                    transferes = b64.length();
                     byte[] bytes = Base64.decode(b64.toString(), Base64.DEFAULT);
                     String ext = p.mime != null && p.mime.contains("webm") ? "webm" : "mp4";
                     File tmp = new File(imageDir, p.id + ".tmp");
@@ -1251,7 +1256,7 @@ final class Sync {
                 }
             }
             if (file == null) continue;
-            if (neuve) Forfait.noterVideo(context, file.length()); // enveloppe des vidéos reçues sur la SIM
+            if (parSim) Forfait.noterVideoSim(context, transferes > 0 ? transferes : file.length()); // enveloppe vidéo
             essaisMedia.remove(p.id);
             p.videoPath = LocalContent.mediaUrl(file.getName());
         }
@@ -1440,10 +1445,14 @@ final class Sync {
             return new JSONObject().put("nullValue", JSONObject.NULL);
         }
         long depuis = prefs.getLong("videosRetenuesDepuis", 0);
-        if (depuis == 0) {
-            depuis = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
-            prefs.edit().putLong("videosRetenuesDepuis", depuis).apply();
+        if (depuis == 0) depuis = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
+        // Une vidéo du même envoi groupé (ou d'avant un passage en Wi-Fi), envoyée avant le début mais pas encore
+        // téléchargée, est retenue aussi : le début recule jusqu'à elle, pour qu'elle ait son « Visible le … ».
+        for (Post p : posts.values()) {
+            if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
+                    && p.createdAt > 0 && p.createdAt < depuis && existing(p.id) == null) depuis = p.createdAt;
         }
+        if (prefs.getLong("videosRetenuesDepuis", 0) != depuis) prefs.edit().putLong("videosRetenuesDepuis", depuis).apply();
         return horodatage(depuis);
     }
 
@@ -2749,7 +2758,8 @@ final class Sync {
                         .put("pushDirectMin", new JSONObject().put("integerValue", String.valueOf(SecoursPush.directMs(context) / 60_000)))
                         .put("cycleDebut", Firebase.string(forfait.optString("cycleDebut")))
                         // Depuis quand les vidéos attendent (forfait à 95 % ET carte SIM réellement utilisée), ou null :
-                        // l'appli famille n'annonce « visible le … » que pour les vidéos envoyées après (07/12).
+                        // l'appli famille n'annonce « visible le … » que pour les vidéos envoyées après (07/12) ; retenue à 95 % ou
+                        // quand l'enveloppe des vidéos du mois est atteinte (Forfait.videosRetenues).
                         .put("videosRetenuesDepuis", videosRetenuesDepuis())
                         // Heure de la tablette (réglée automatiquement) : un horodatage serveur ne peut pas
                         // viser un champ à l'intérieur de « sim » écrit dans la même requête.

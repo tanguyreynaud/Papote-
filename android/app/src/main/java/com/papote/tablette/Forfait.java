@@ -145,7 +145,7 @@ final class Forfait {
     static final int ENVELOPPE_VIDEO = 20; // pour cent du forfait
 
     static long enveloppeVideoOctets(long plafondMo) {
-        return plafondMo <= 0 ? Long.MAX_VALUE : plafondMo * ENVELOPPE_VIDEO / 100 * 1_000_000L;
+        return plafondMo <= 0 ? Long.MAX_VALUE : plafondMo * 1_000_000L * ENVELOPPE_VIDEO / 100;
     }
 
     /** Octets de vidéos reçues sur la SIM dans le cycle en cours (remis à zéro quand le cycle repart). */
@@ -154,9 +154,9 @@ final class Forfait {
         return p.getLong("videoSimCycle", 0) == debutCycleMs(c) ? p.getLong("videoSimOctets", 0) : 0;
     }
 
-    /** Une vidéo vient d'arriver : comptée si elle est passée par la SIM. */
-    static void noterVideo(Context c, long octets) {
-        if (octets <= 0 || !surSim(c)) return;
+    /** Une vidéo vient d'arriver par la SIM (SIM lue avant le téléchargement) : octets transférés. */
+    static void noterVideoSim(Context c, long octets) {
+        if (octets <= 0) return;
         long avant = videosSimOctets(c), apres = avant + octets, plafond = plafondMo(c);
         prefs(c).edit().putLong("videoSimCycle", debutCycleMs(c)).putLong("videoSimOctets", apres).apply();
         if (avant < enveloppeVideoOctets(plafond) && apres >= enveloppeVideoOctets(plafond)) {
