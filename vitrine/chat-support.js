@@ -124,7 +124,8 @@
     '.ps-saisie textarea{flex:1;min-width:0;resize:none;border:1px solid var(--ps-ligne);border-radius:12px;padding:.6rem .7rem;font:inherit;font-size:1.05rem;line-height:1.4;color:var(--ps-texte);background:var(--ps-fond);max-height:8.2rem;transition:border-color .15s,box-shadow .15s}' +
     // Champ en cours : un liseré bleu doux, pas un double cadre foncé (07/12).
     '.ps-panneau .ps-saisie textarea:focus,.ps-panneau .ps-saisie textarea:focus-visible,.ps-panneau .ps-rappel input:focus{outline:0;border-color:var(--ps-indigo);box-shadow:0 0 0 3px var(--ps-doux)}' +
-    '.ps-saisie button{border:0;border-radius:12px;background:var(--ps-indigo);color:#fff;font:inherit;font-weight:700;padding:0 1rem;height:2.85rem;flex:none;cursor:pointer}' +
+    // Une flèche ronde à la place du mot « Envoyer » (Tanguy, 07/12) : plus de place pour écrire.
+    '.ps-saisie button{border:0;border-radius:50%;background:var(--ps-indigo);color:#fff;padding:0;width:2.85rem;height:2.85rem;flex:none;cursor:pointer;display:flex;align-items:center;justify-content:center}' +
     // Rien d'écrit : « Envoyer » est pâle ; il prend sa couleur dès la première lettre (07/12).
     '.ps-saisie:not(.ps-ecrit) button{opacity:.45}' +
     '.ps-saisie button:disabled{opacity:.5;cursor:default}' +
@@ -154,6 +155,10 @@
     '.ps-erreur.ps-alerte{padding:.8rem 1rem;border-radius:14px;background:#fdecec;font-size:1.05rem}' +
     '.ps-alerte small{display:block;margin-top:.2rem;font-size:1rem;font-weight:400;color:var(--ps-texte)}' +
     '.ps-note{font-size:.8rem;color:var(--ps-gris);text-align:center;padding:0 .75rem .6rem;background:var(--ps-carte)}' +
+    // « Nouvelle conversation » (07/12) : petit lien gris sous la mention, seulement quand il y a une conversation.
+    '.ps-neuf{display:block;margin-top:.15rem}.ps-neuf[hidden]{display:none}.ps-neuf button{border:0;background:none;font:inherit;color:var(--ps-gris);text-decoration:underline;cursor:pointer;padding:.45rem .5rem;margin:-.3rem 0}.ps-neuf button.ps-oui{color:var(--ps-indigo-fonce);font-weight:700}' +
+    // Ligne de date (07/12) : quand on retrouve une conversation d'un autre jour, on voit de quand elle date.
+    '.ps-jour{align-self:center;font-size:.8rem;color:var(--ps-gris);padding:.2rem 0}' +
     '.ps-aller{align-self:flex-start;display:inline-block;border:0;background:var(--ps-indigo);color:#fff;border-radius:999px;padding:.6rem 1rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
     '.ps-panneau a.ps-aller:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
@@ -295,8 +300,11 @@
     zone.maxLength = 1000;
     zone.placeholder = 'Écrivez votre question';
     zone.setAttribute('aria-label', 'Votre question');
-    var envoyer = el('button', '', 'Envoyer');
+    var envoyer = el('button');
     envoyer.type = 'submit';
+    envoyer.setAttribute('aria-label', 'Envoyer');
+    envoyer.title = 'Envoyer';
+    envoyer.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
     saisie.appendChild(zone);
     saisie.appendChild(envoyer);
     var note = el('div', 'ps-note', 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.');
@@ -304,6 +312,31 @@
     panneau.appendChild(fil);
     panneau.appendChild(saisie);
     panneau.appendChild(note);
+    // « Nouvelle conversation » : la conversation est gardée 7 jours ; ce lien la remet à zéro. Un toucher demande
+    // d'abord « Effacer cette conversation ? Oui · Non », sur place : rien ne s'efface par mégarde, aucune fenêtre.
+    var neuf = el('span', 'ps-neuf');
+    neuf.hidden = true;
+    note.appendChild(neuf);
+    function lienNote(texte, cls, faire) { var b = el('button', cls, texte); b.type = 'button'; b.onclick = faire; return b; }
+    function majNeuf(demande) {
+      neuf.textContent = '';
+      neuf.hidden = !historique.length;
+      if (neuf.hidden) return;
+      if (!demande) { neuf.appendChild(lienNote('Nouvelle conversation', '', function () { majNeuf(true); neuf.querySelector('.ps-oui').focus(); })); return; }
+      neuf.appendChild(document.createTextNode('Effacer cette conversation ? '));
+      neuf.appendChild(lienNote('Oui', 'ps-oui', function () {
+        numero++; // la réponse d'une demande encore en route ne s'affichera pas
+        if (enAttente) { enAttente.attente.remove(); if (enAttente.controle) enAttente.controle.abort(); enAttente = null; }
+        historique = [];
+        sauver();
+        bonjourVu = false; // le bonjour revient comme à la première ouverture
+        filPose = false;
+        afficher();
+        filPose = true;
+        if (!TACTILE) zone.focus();
+      }));
+      neuf.appendChild(lienNote('Non', '', function () { majNeuf(false); }));
+    }
     document.body.appendChild(bouton);
     document.body.appendChild(panneau);
 
@@ -504,7 +537,15 @@
     // l'assistant passe la main, c'est-à-dire quand la personne le demande ou qu'il ne peut vraiment pas répondre
     // sans l'équipe (le serveur renvoie alors contact: true).
 
-    function sauver() { ecrireConversation(); }
+    function sauver() { ecrireConversation(); majNeuf(false); }
+    function jourDe(t) { var d = new Date(t); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); }
+    function nomJour(t) {
+      var hier = new Date(); hier.setDate(hier.getDate() - 1);
+      if (jourDe(t) === jourDe(Date.now())) return 'Aujourd’hui';
+      if (jourDe(t) === jourDe(hier.getTime())) return 'Hier';
+      try { var n = new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return n.charAt(0).toUpperCase() + n.slice(1); }
+      catch (e) { return ''; }
+    }
 
     var BONJOUR_MS = 700; // le bonjour s'écrit lui aussi : un court « en train d'écrire », puis le texte mot après mot
     var bonjourVu = false; // une fois par page : rouvrir la fenêtre ne rejoue pas l'arrivée
@@ -542,7 +583,15 @@
         });
         fil.appendChild(idees);
       }
-      historique.forEach(function (m) { ajouter(m.role, m.content); });
+      // Conversation d'un autre jour : une petite ligne dit de quand datent les messages (« Hier », « lundi 30
+      // novembre »…), puis « Aujourd'hui » si elle continue. Une conversation du jour n'a aucune ligne.
+      var jourVu = null;
+      var autreJour = historique.some(function (m) { return m.t && jourDe(m.t) !== jourDe(Date.now()); });
+      historique.forEach(function (m) {
+        if (autreJour && m.t && jourDe(m.t) !== jourVu) { jourVu = jourDe(m.t); fil.appendChild(el('div', 'ps-jour', nomJour(m.t))); }
+        ajouter(m.role, m.content);
+      });
+      majNeuf(false);
       var dernier = historique[historique.length - 1];
       if (enAttente) {
         // Fenêtre refermée puis rouverte pendant l'attente : les trois points sont toujours là.
@@ -658,8 +707,22 @@
     window.addEventListener('resize', ajuster);
     panneau.addEventListener('focusin', ajuster);
     panneau.addEventListener('focusout', function () { setTimeout(ajuster, 0); });
-    function ouvrir(oui) {
+    // Retour du téléphone (07/12) : fenêtre en plein écran, « Retour » la referme au lieu de quitter la page.
+    // Site : la fenêtre pose sa propre marche dans l'historique à l'ouverture, et la reprend si on ferme par la croix.
+    // Appli : c'est elle qui tient son historique ; elle demande papoteChat.estOuvert() puis papoteChat.fermer().
+    function marche() { try { return !!(history.state && history.state.psChat); } catch (e) { return false; } }
+    window.addEventListener('popstate', function () {
+      if (PAGE === 'site' && panneau.classList.contains('ps-ouvert') && !marche()) ouvrir(false, true);
+    });
+    // parRetour : fermée par le Retour du téléphone, la marche est déjà reprise.
+    function ouvrir(oui, parRetour) {
       var etait = panneau.classList.contains('ps-ouvert');
+      if (PAGE === 'site') {
+        try {
+          if (oui && !etait && !marche() && matchMedia('(max-width:600px)').matches) history.pushState({ psChat: true }, '');
+          else if (!oui && etait && !parRetour && marche()) history.back();
+        } catch (e) { /* historique indisponible : la croix suffit */ }
+      }
       if (depart) { var d = depart; depart = null; d.cancel(); panneau.classList.remove('ps-ferme'); }
       panneau.classList.toggle('ps-ouvert', oui);
       bouton.setAttribute('aria-expanded', String(oui));
@@ -729,7 +792,11 @@
       if (idees) idees.remove();
       ['.ps-rappel', '.ps-decl', '.ps-reessayer', '.ps-rouvrir'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
       Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
-      historique.push({ role: 'user', content: question });
+      // La conversation reprend un autre jour : « Aujourd'hui » avant la nouvelle question.
+      var avant = null;
+      for (var k = historique.length - 1; k >= 0 && !avant; k--) if (historique[k].t) avant = historique[k].t;
+      if (avant && jourDe(avant) !== jourDe(Date.now())) fil.appendChild(el('div', 'ps-jour', 'Aujourd’hui'));
+      historique.push({ role: 'user', content: question, t: Date.now() });
       sauver(); // gardée tout de suite : page rechargée pendant l'attente, la question est encore dans la conversation
       ajouter('user', question);
       zone.value = '';
@@ -808,12 +875,12 @@
           attente.remove();
           var entree;
           if (d.reponse) {
-            entree = { role: 'assistant', content: String(d.reponse) };
+            entree = { role: 'assistant', content: String(d.reponse), t: Date.now() };
             if (d.contact) entree.contact = true;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
-            entree = { role: 'assistant', erreur: true, content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
+            entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
               : 'Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.' };
           }
           historique.push(entree);
@@ -895,7 +962,8 @@
     if (/(^|[#&])aide(&|$)/.test(location.hash || '')) ouvrir(true);
     // L'appli peut ouvrir le chat avec une demande déjà envoyée (« Besoin d'aide ? », Tanguy, 24/11) : la personne
     // n'a pas à retaper ce qu'elle vient de voir. La même demande n'est pas posée deux fois de suite.
-    window.papoteChat = { ouvrir: function (question) {
+    window.papoteChat = { estOuvert: function () { return panneau.classList.contains('ps-ouvert'); }, fermer: function () { ouvrir(false); },
+    ouvrir: function (question) {
       ouvrir(true);
       if (typeof question !== 'string' || !question.trim()) return;
       var dernierePosee = null;

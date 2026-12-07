@@ -482,5 +482,86 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(recues[0].entetes.authorization, undefined);
       await contexte.close();
     });
+
+    // Passe design du 07/12.
+    test('longue réponse : on arrive sur sa première ligne, pas sur la fin', async () => {
+      const longue = Array.from({ length: 40 }, (_, i) => `Phrase numéro ${i + 1} de la réponse, assez longue pour remplir la ligne.`).join('\n');
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (req, route) => json(route, { reponse: longue }) });
+      await envoyerQuestion(p, 'Comment inviter un proche ?');
+      await p.locator('.ps-ia', { hasText: 'Phrase numéro 40' }).waitFor();
+      await p.waitForTimeout(900); // le fil glisse
+      const ecart = await p.evaluate(() => {
+        const fil = document.querySelector('.ps-fil');
+        const b = [...fil.querySelectorAll('.ps-ia')].pop();
+        return Math.round(b.getBoundingClientRect().top - fil.getBoundingClientRect().top);
+      });
+      assert.ok(ecart >= 0 && ecart < 40, `le haut de la réponse est en haut du fil (écart ${ecart} px)`);
+      await contexte.close();
+    });
+
+    test('« Nouvelle conversation » : demande d\'abord, « Non » garde tout, « Oui » repart de zéro', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      assert.ok(await p.locator('.ps-neuf').isHidden(), 'pas de lien tant qu\'il n\'y a pas de conversation');
+      await envoyerQuestion(p, 'Combien ça coûte ?');
+      await p.locator('.ps-ia', { hasText: 'Réponse 1' }).waitFor();
+      await p.locator('.ps-neuf button', { hasText: 'Nouvelle conversation' }).click();
+      await p.locator('.ps-neuf button', { hasText: 'Non' }).click();
+      assert.strictEqual(await p.locator('.ps-moi').count(), 1, '« Non » : la conversation est toujours là');
+      await p.locator('.ps-neuf button', { hasText: 'Nouvelle conversation' }).click();
+      await p.locator('.ps-neuf .ps-oui').click();
+      await p.locator('.ps-idees button').first().waitFor();
+      assert.strictEqual(await p.locator('.ps-moi').count(), 0, '« Oui » : plus de question dans le fil');
+      assert.strictEqual(await p.evaluate(() => localStorage.getItem('papote-support')), null, 'plus rien de gardé sur l\'appareil');
+      assert.ok(await p.locator('.ps-neuf').isHidden(), 'le lien repart avec la conversation');
+      await contexte.close();
+    });
+
+    test('conversation d\'un autre jour : une ligne de date, puis « Aujourd\'hui » quand elle continue', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      await p.evaluate(() => {
+        const hier = Date.now() - 86400000;
+        localStorage.setItem('papote-support', JSON.stringify({ le: hier, f: null, m: [{ role: 'user', content: 'Faut-il une box ?', t: hier }, { role: 'assistant', content: 'Non, aucune box.', t: hier }] }));
+      });
+      await p.reload();
+      await bulle(p);
+      assert.deepStrictEqual(await p.locator('.ps-jour').allTextContents(), ['Hier']);
+      await envoyerQuestion(p, 'Et la livraison ?');
+      await p.locator('.ps-ia', { hasText: 'Réponse 1' }).waitFor();
+      assert.deepStrictEqual(await p.locator('.ps-jour').allTextContents(), ['Hier', 'Aujourd’hui']);
+      await contexte.close();
+    });
+
+    test('réponse mise en forme : gras, puces, adresse cliquable dans un nouvel onglet, aucun signe brut', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr', repondre: (req, route) => json(route, { reponse: 'Oui, **aucune box**.\n- Elle marche seule\nVoir https://mapapote.fr/cgv.html.' }) });
+      await envoyerQuestion(p, 'Faut-il une box ?');
+      const b = p.locator('.ps-ia').last();
+      await b.locator('a').waitFor();
+      assert.strictEqual(await b.locator('strong').textContent(), 'aucune box');
+      const texte = await b.textContent();
+      assert.ok(!texte.includes('**') && texte.includes('• Elle marche seule'), texte);
+      assert.deepStrictEqual(await b.locator('a').evaluate((a) => [a.getAttribute('href'), a.target, a.rel]), ['https://mapapote.fr/cgv.html', '_blank', 'noopener']);
+      await contexte.close();
+    });
+
+    test('téléphone, site : le Retour ferme le chat sans quitter la page ; la croix reprend la marche ; l\'appli a estOuvert/fermer', async () => {
+      const { p, contexte } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
+      const etroit = await p.evaluate(() => matchMedia('(max-width:600px)').matches);
+      assert.strictEqual(await p.evaluate(() => !!(history.state && history.state.psChat)), etroit, 'une marche seulement en plein écran');
+      assert.strictEqual(await p.evaluate(() => window.papoteChat.estOuvert()), true);
+      if (etroit) {
+        await p.goBack();
+        await p.locator('.ps-bouton').waitFor();
+        assert.strictEqual(await p.evaluate(() => window.papoteChat.estOuvert()), false, 'Retour : chat fermé');
+        assert.strictEqual(new URL(p.url()).host, 'mapapote.fr', 'toujours sur la page');
+        await bulle(p);
+        await p.locator('.ps-tete button').click();
+        await p.locator('.ps-bouton').waitFor();
+        assert.strictEqual(await p.evaluate(() => !!(history.state && history.state.psChat)), false, 'croix : la marche est reprise');
+      } else {
+        await p.evaluate(() => window.papoteChat.fermer());
+        await p.locator('.ps-bouton').waitFor();
+      }
+      await contexte.close();
+    });
   });
 }
