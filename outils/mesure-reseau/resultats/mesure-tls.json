@@ -1,0 +1,35 @@
+{
+  "echanges": {
+    "firestore": {
+      "code": 401,
+      "neuve_2_requetes": 14318,
+      "reprise_2_requetes": 11730,
+      "reprise_ok": true,
+      "requete_sur_connexion_ouverte": 3548
+    },
+    "jeton": {
+      "code": 401,
+      "neuve_2_requetes": 14976,
+      "reprise_2_requetes": 12319,
+      "reprise_ok": true,
+      "requete_sur_connexion_ouverte": 3698
+    },
+    "fonction": {
+      "code": 405,
+      "neuve_2_requetes": 21618,
+      "reprise_2_requetes": 10140,
+      "reprise_ok": true,
+      "requete_sur_connexion_ouverte": 2809
+    }
+  },
+  "tenue": {
+    "jeton-4min": "fermée",
+    "firestore-4min": "ouverte",
+    "jeton-9min": "fermée",
+    "firestore-9min": "fermée",
+    "jeton-16min": "fermée",
+    "firestore-16min": "fermée",
+    "jeton-31min": "fermée",
+    "firestore-31min": "fermée"
+  }
+}
