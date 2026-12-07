@@ -18,8 +18,7 @@ const envois = async (fid, texte) => (await g.liste(`families/${fid}/posts`)).fi
 
 // L'onglet est fermé sans prévenir, puis Papote est rouverte.
 async function fermerPuisRouvrir(t) {
-  await t.page.close();
-  t.page = await t.context.newPage();
+  await g.fermerAppli(t);
   await g.ouvrir(t);
 }
 // Le brouillon a le temps d'être écrit (la légende l'est un tiers de seconde après la frappe).
