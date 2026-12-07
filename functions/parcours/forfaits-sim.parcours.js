@@ -170,7 +170,7 @@ test('fin de forfait « internet coupé » : la famille sait que c\'est coupé j
   const n = s.notifications.filter((x) => x.type === 'alerte');
   assert.strictEqual(n.length, 1);
   assert.strictEqual(n[0].titre, 'La tablette de Mamie n\'a sans doute plus internet');
-  assert.strictEqual(n[0].texte, `Son forfait du mois est épuisé, internet revient le ${date}. Branchez-la au Wi-Fi si vous pouvez.`);
+  assert.strictEqual(n[0].texte, `Son forfait du mois est épuisé, internet revient le ${date}. Elle reviendra toute seule ce jour-là.`);
 });
 
 test('achat Sosh par e-mail : confirmation, justificatif, puis vraie facture d\'un autre montant (8/11)', async () => {

@@ -1,7 +1,7 @@
 // Alerte sur le téléphone des responsables quand la tablette est débranchée ou ne répond plus.
 //
 //   alertesTablettes  toutes les 5 minutes : une notification par épisode (débranchée depuis
-//                     plus de 10 min, ou silencieuse depuis plus de 1 h 10)
+//                     plus de 10 min, ou silencieuse depuis plus de 1 h 40)
 //   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « {nom} n'a pas été vue depuis N jours » si la
 //                     tablette ne l'a ni vue (lastSeen, caméra) ni touchée (lastActive) depuis N × 24 h ; N réglé par
 //                     la famille de 1 à 5 jours (families/{fid}.alertePasVueJours, 2 par défaut, appli famille, Réglages).
@@ -36,9 +36,9 @@ const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, 
 exports._courriels = (f) => { ecrireAuxProches = f; };
 
 const DEBRANCHEE_MS = 10 * 60_000;
-// La tablette se signale toutes les 30 min sur la carte SIM (android/Sync.java, Tanguy 28/10) : deux tours
-// manqués plus une marge avant d'alerter.
-const SILENCE_MS = 70 * 60_000;
+// La tablette se signale toutes les 45 min le jour (android/Sync.java ; 30 min du 28/10 au 07/12).
+// 1 h 40 (07/12, Tanguy : tour de jour 30 → 45 min pour le forfait SIM ; avant 1 h 10) : un tour manqué ne déclenche rien.
+const SILENCE_MS = 100 * 60_000;
 // Pendant les heures de veille de la famille (families/{fid}.veille, 23 h-5 h par défaut, veille.js), la tablette ne
 // donne signe de vie que toutes les 2 h pour ménager la carte SIM (android/Sync.java ; 1 h avant le 21/11, Tanguy) :
 // un tour manqué plus une marge, on tolère 3 h de silence avant d'alerter.
@@ -78,7 +78,7 @@ function enVeille(veille, maintenant) {
   return false;
 }
 
-// Silence toléré avant « ne répond plus » : 3 h pendant la veille et 30 min après, 1 h 10 sinon (aussi pour fiche-chat.js
+// Silence toléré avant « ne répond plus » : 3 h pendant la veille et 30 min après, 1 h 40 sinon (aussi pour fiche-chat.js
 // et l'appli : web/js/silence.js).
 function silenceTolere(veille, maintenant) {
   return enVeille(veille, maintenant) || enVeille(veille, maintenant - GRACE_MATIN_MS) ? SILENCE_NUIT_MS : SILENCE_MS;
@@ -100,7 +100,7 @@ function etatAlerte(tablette, maintenant, veille) {
 function message(type, nom, coupee) {
   if (type === 'silence' && coupee) {
     const fin = require('./forfait-alerte').jourTexte(coupee);
-    return { titre: `La tablette ${deOuD(nom)}${nom} n'a sans doute plus internet`, texte: `Son forfait du mois est épuisé, internet revient le ${fin}. Branchez-la au Wi-Fi si vous pouvez.` };
+    return { titre: `La tablette ${deOuD(nom)}${nom} n'a sans doute plus internet`, texte: `Son forfait du mois est épuisé, internet revient le ${fin}. Elle reviendra toute seule ce jour-là.` };
   }
   return type === 'silence'
     ? { titre: `La tablette ${deOuD(nom)}${nom} ne répond plus`, texte: 'Est-elle branchée et connectée au Wi-Fi ?' }
@@ -389,6 +389,15 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   // Un envoi lu ou un rappel vu est aussi un signe de vie.
   const aMontrer = envois.filter((e) => e.type !== 'reply' && !uidsTablettes.has(e.authorUid));
   for (const e of aMontrer) signe = Math.max(signe, enMillis(e.seenAt) || 0);
+  // Forfait SIM à 95 % sur la carte SIM : la tablette ne télécharge plus les vidéos (Forfait.java). Une vidéo pas vue
+  // n'est alors pas un signe d'absence de Mamie : elle ne compte pas (Tanguy, 07/12). La tablette dit depuis quand
+  // (sim.videosRetenuesDepuis) ; une tablette pas encore à jour : forfait à 95 % sans Wi-Fi.
+  const retenuePar = (t, quand) => {
+    const sim = t.sim || {};
+    if ('videosRetenuesDepuis' in sim) return !!sim.videosRetenuesDepuis && quand >= enMillis(sim.videosRetenuesDepuis);
+    return sim.niveau >= 4 && !(t.wifi && t.wifi.ssid);
+  };
+  const videoRetenue = (e) => e.type === 'video' && tablettes.every((t) => retenuePar(t, enMillis(e.createdAt)));
   const occ = rappels.flatMap((r) => occurrencesRappel(r, debut, maintenant));
   for (const r of rappels) {
     for (const v of [r.lastSeen, r.lastAck]) {
@@ -398,7 +407,8 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   }
   const depuis = Math.max(signe, debut);
   // Pendant la veille, rien n'est montré : ce qui arrive la nuit ne compte pas.
-  const envoisSansReponse = aMontrer.map((e) => ({ quand: enMillis(e.createdAt), vu: enMillis(e.seenAt) }))
+  const envoisSansReponse = aMontrer.filter((e) => !videoRetenue(e))
+    .map((e) => ({ quand: enMillis(e.createdAt), vu: enMillis(e.seenAt) }))
     .filter((e) => e.quand && e.quand > depuis && maintenant - e.quand > NON_VU_ENVOI_MS && !e.vu && !enVeille(veille, e.quand))
     .map((e) => e.quand);
   const rappelsSansReponse = occ.filter((o) => !o.vu && o.quand > depuis && maintenant - o.quand > NON_VU_RAPPEL_MS && !enVeille(veille, o.quand))

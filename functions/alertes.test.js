@@ -18,12 +18,12 @@ test('débranchée depuis plus de 10 minutes', () => {
   assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(11) } }, maintenant), 'debranchee');
 });
 
-test('silencieuse depuis plus de 1 h 10, même débranchée : le silence passe avant', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: il(75), battery: { charging: false, unpluggedAt: il(85) } }, maintenant), 'silence');
+test('silencieuse depuis plus de 1 h 40, même débranchée : le silence passe avant', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: il(105), battery: { charging: false, unpluggedAt: il(115) } }, maintenant), 'silence');
 });
 
-test('60 minutes de silence en journée : pas encore d’alerte (tour de 30 min, un tour manqué)', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: il(60) }, maintenant), null);
+test('90 minutes de silence en journée : pas encore d’alerte (tour de 45 min, un tour manqué)', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: il(90) }, maintenant), null);
 });
 
 // 3 h du matin à Paris le 19 octobre 2026 = 1 h UTC : pendant la veille (23 h-5 h par défaut).
@@ -47,13 +47,13 @@ test('au réveil, la tolérance de nuit court encore 30 min (premier tour du mat
   // Veille par défaut 23 h-5 h. 5 h 20 à Paris le 19/10/2026 = 3 h 20 UTC, dernier signe de vie à 3 h 30 Paris.
   const matin = Date.parse('2026-10-19T03:20:00Z');
   assert.strictEqual(etatAlerte({ lastOnline: new Date(matin - 110 * MIN) }, matin), null);
-  // 5 h 40 : la grâce est finie, règle de jour (1 h 10).
+  // 5 h 40 : la grâce est finie, règle de jour (1 h 40).
   const plusTard = Date.parse('2026-10-19T03:40:00Z');
   assert.strictEqual(etatAlerte({ lastOnline: new Date(plusTard - 130 * MIN) }, plusTard), 'silence');
 });
 
-test('veille désactivée par la famille : règle de jour (1 h 10)', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: laNuitIl(75) }, nuit, { active: false }), 'silence');
+test('veille désactivée par la famille : règle de jour (1 h 40)', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: laNuitIl(105) }, nuit, { active: false }), 'silence');
 });
 
 test('réveil hors bornes en base (2 h) : ramené à 5 h, 3 h reste la nuit (tolérance de 2 h)', () => {
@@ -70,7 +70,7 @@ test('en journée, la veille de la famille ne change rien', () => {
 
 test('dates Firestore (toMillis) acceptées', () => {
   const ts = (d) => ({ toMillis: () => d.getTime() });
-  assert.strictEqual(etatAlerte({ lastOnline: ts(il(75)) }, maintenant), 'silence');
+  assert.strictEqual(etatAlerte({ lastOnline: ts(il(105)) }, maintenant), 'silence');
 });
 
 test('tablette jamais vue : pas d’alerte', () => {
@@ -93,16 +93,16 @@ test('pas vue, réglé à deux jours : 48 h sans caméra ni toucher, l\'un ou l\
 test('pas vue, réglé à deux jours : seulement si une tablette répond encore (sinon « ne répond plus » a déjà prévenu)', () => {
   const hier = new Date(midi - 50 * H);
   assert.strictEqual(alertePasVueDue([{ lastSeen: hier, lastOnline: new Date(midi - 2 * MIN) }], midi, 2), true);
-  assert.strictEqual(alertePasVueDue([{ lastSeen: hier, lastOnline: new Date(midi - 80 * MIN) }], midi, 2), false, 'tablette hors ligne');
+  assert.strictEqual(alertePasVueDue([{ lastSeen: hier, lastOnline: new Date(midi - 110 * MIN) }], midi, 2), false, 'tablette hors ligne');
   assert.strictEqual(alertePasVueDue([{ lastSeen: new Date(midi - 20 * H), lastOnline: new Date(midi - MIN) }], midi, 2), false, 'vue hier');
   assert.strictEqual(alertePasVueDue([], midi, 2), false);
   // Deux tablettes : il suffit qu'une réponde et qu'aucune ne l'ait vue.
-  assert.strictEqual(alertePasVueDue([{ lastSeen: hier, lastOnline: new Date(midi - 80 * MIN) }, { lastSeen: hier, lastOnline: new Date(midi - MIN) }], midi, 2), true);
+  assert.strictEqual(alertePasVueDue([{ lastSeen: hier, lastOnline: new Date(midi - 110 * MIN) }, { lastSeen: hier, lastOnline: new Date(midi - MIN) }], midi, 2), true);
 });
 
 test('le compte d’appels de la tablette (jamais en ligne) ne compte pas comme une tablette qui répond', () => {
   const vieux = new Date(midi - 60 * H);
-  assert.strictEqual(alertePasVueDue([{ lastSeen: vieux, lastOnline: new Date(midi - 80 * MIN) }, { joinedAt: vieux }], midi, 2), false);
+  assert.strictEqual(alertePasVueDue([{ lastSeen: vieux, lastOnline: new Date(midi - 110 * MIN) }, { joinedAt: vieux }], midi, 2), false);
 });
 
 test('veille par défaut de 23 h à 5 h, demi-heures prises en compte', () => {
@@ -127,7 +127,7 @@ test('réglage aberrant d\'une vraie famille (21 h-20 h 30) : ramené à 21 h-10
   assert.strictEqual(enVeille(v, paris('15:00')), false);
   assert.strictEqual(enVeille(v, paris('21:00')), true);
   // Midi, 2 h sans signe de vie : alerte comme en journée (avant : tolérée, la tablette « dormait »).
-  assert.strictEqual(etatAlerte({ lastOnline: new Date(paris('12:00') - 75 * MIN) }, paris('12:00'), v), 'silence');
+  assert.strictEqual(etatAlerte({ lastOnline: new Date(paris('12:00') - 105 * MIN) }, paris('12:00'), v), 'silence');
 });
 
 test('numéro de la tablette à retrouver seulement s’il n’a jamais été écrit (null = « aucun », déjà cherché)', () => {
@@ -210,6 +210,22 @@ test('non vus : 3 envois de suite sans « vu », sur 2 jours, depuis le dernier 
   assert.match(messageNonVus('Mamie', 3).titre, /^Mamie n'a pas vu vos 3 derniers envois$/);
 });
 
+// Tanguy, 07/12 : forfait à 95 % sur la carte SIM, la tablette ne télécharge plus les vidéos : elles ne comptent pas.
+test('non vus : vidéos retenues par le forfait presque épuisé (sans Wi-Fi) : pas d\'alerte ; photos : alerte', () => {
+  const sim = { sim: { niveau: 4 } };
+  const videos = [envoi('22T18:00', { type: 'video' }), envoi('23T12:00', { type: 'video' }), envoi('23T15:00', { type: 'video' })];
+  assert.strictEqual(nonVus({ tablettes: [tabHier(sim)], envois: videos, maintenant: a16h }).due, false);
+  assert.strictEqual(nonVus({ tablettes: [tabHier({ ...sim, wifi: { ssid: 'Box' } })], envois: videos, maintenant: a16h }).due, true, 'sur le Wi-Fi, elles arrivent');
+  assert.strictEqual(nonVus({ tablettes: [tabHier({ sim: { niveau: 3 } })], envois: videos, maintenant: a16h }).due, true, 'à 80 %, elles arrivent encore');
+  // Tablette à jour : seules les vidéos envoyées depuis la retenue sont écartées.
+  const depuis = (iso) => ({ sim: { niveau: 4, videosRetenuesDepuis: new Date(nov(iso)) } });
+  assert.strictEqual(nonVus({ tablettes: [tabHier(depuis('22T17:00'))], envois: videos, maintenant: a16h }).due, false);
+  assert.strictEqual(nonVus({ tablettes: [tabHier(depuis('23T16:00'))], envois: videos, maintenant: a16h }).due, true, 'vidéos d\'avant la retenue');
+  assert.strictEqual(nonVus({ tablettes: [tabHier({ sim: { niveau: 4, videosRetenuesDepuis: null } })], envois: videos, maintenant: a16h }).due, true, 'box sans internet ou Wi-Fi : null = pas retenues');
+  const photos = videos.map((v) => ({ ...v, type: 'photo' }));
+  assert.strictEqual(nonVus({ tablettes: [tabHier(sim)], envois: photos, maintenant: a16h }).due, true);
+});
+
 // Tanguy, 27/11 : une sieste ou un après-midi dehors ne doit pas alerter toute la famille.
 test('non vus : 3 envois sans « vu » le même jour : pas d\'alerte ; un 4e le lendemain : alerte', () => {
   const memeJour = [envoi('23T10:00'), envoi('23T12:00'), envoi('23T15:00')];
@@ -271,9 +287,9 @@ test('non vus : sur plusieurs jours, et jamais vue depuis l\'arrivée de la tabl
 // Depuis la règle « sur 2 jours différents » (27/11), plusieurs essais ci-dessus ne regardaient que « due » avec des
 // envois du même jour : ils passaient quoi qu'il arrive. Ici, on regarde le NOMBRE compté.
 
-test('silence : l\'alerte part dès 1 h 10 dépassée, pas une minute plus tard', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: new Date(maintenant - 70 * MIN - 30_000) }, maintenant), 'silence');
-  assert.strictEqual(etatAlerte({ lastOnline: new Date(maintenant - 70 * MIN + 30_000) }, maintenant), null);
+test('silence : l\'alerte part dès 1 h 40 dépassée, pas une minute plus tard', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: new Date(maintenant - 100 * MIN - 30_000) }, maintenant), 'silence');
+  assert.strictEqual(etatAlerte({ lastOnline: new Date(maintenant - 100 * MIN + 30_000) }, maintenant), null);
 });
 
 test('débranchée : une tablette en charge n\'alerte pas, même avec une vieille heure de débranchement restée sur la fiche', () => {
