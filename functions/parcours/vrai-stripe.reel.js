@@ -65,17 +65,37 @@ if (!CLE) {
     const page = await navigateur.newPage({ locale: 'fr-FR', viewport: { width: 1200, height: 1000 } });
     // Retour après paiement (merci.html) : jamais le vrai site.
     await page.route(/^https:\/\/(www\.)?mapapote\.fr\//, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>merci (essai)</p>' }));
+    // Trace de ce que montre la page (texte, capture, champs) : écrite à chaque étape, gardée en artefact GitHub.
+    const tracer = async (nom) => {
+      await page.screenshot({ path: path.join(TRACES, `${nom}.png`), fullPage: true }).catch(() => null);
+      const champs = await page.evaluate(() => [...document.querySelectorAll('input, button, select, [data-testid], iframe')]
+        .map((e) => `${e.tagName.toLowerCase()} id=${e.id || ''} name=${e.getAttribute('name') || ''} testid=${e.getAttribute('data-testid') || ''} `
+          + `type=${e.getAttribute('type') || ''} aria=${e.getAttribute('aria-label') || ''} visible=${!!(e.offsetWidth || e.offsetHeight)}`)
+        .join('\n')).catch(() => '');
+      const texte = await page.locator('body').innerText().catch(() => '');
+      fs.writeFileSync(path.join(TRACES, `${nom}.txt`), `${page.url().replace(/#.*$/, '')}\n\n${texte}\n\n--- champs ---\n${champs}`);
+      return texte;
+    };
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
-      await page.locator('#cardNumber, [data-testid="card-accordion-item-button"], [data-testid="card-accordion-item"]').first().waitFor({ timeout: 30_000 });
-      await page.waitForTimeout(1500);
-      const texte = await page.locator('body').innerText();
-      fs.writeFileSync(path.join(TRACES, 'page-paiement.txt'), texte);
-      await page.screenshot({ path: path.join(TRACES, 'page-paiement.png'), fullPage: true });
-      // Plusieurs moyens de paiement : la carte est un volet à ouvrir.
-      const volet = page.locator('[data-testid="card-accordion-item-button"]');
-      if (await volet.count()) await volet.first().click();
-      await page.locator('#cardNumber').waitFor({ timeout: 15_000 });
+      await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 }).catch(() => null);
+      // Plusieurs moyens de paiement : la carte est un volet à ouvrir (bouton, ou ligne « Carte » à cocher).
+      const volet = page.locator('[data-testid="card-accordion-item-button"], [data-testid="card-accordion-item"] button, #payment-method-accordion-item-title-card');
+      const carte = page.locator('#cardNumber');
+      try {
+        await carte.or(volet).first().waitFor({ timeout: 30_000 });
+      } catch (e) {
+        await page.getByRole('radio', { name: /carte|card/i }).first().waitFor({ timeout: 5_000 }).catch(() => null);
+      }
+      const texte = await tracer('page-paiement');
+      if (!(await carte.isVisible().catch(() => false))) {
+        if (await volet.count()) await volet.first().click();
+        else await page.getByRole('radio', { name: /carte|card/i }).first().click({ timeout: 10_000 })
+          .catch(() => page.getByText(/^(Carte|Card)$/).first().click({ timeout: 10_000 }));
+      }
+      await carte.waitFor({ timeout: 15_000 }).catch(async (e) => {
+        await tracer('sans-champ-carte');
+        throw new Error(`Champ de la carte introuvable sur la vraie page Stripe (voir l'artefact « vraie-page-de-paiement ») : ${e.message}`);
+      });
       const remplir = async (sel, valeur) => {
         const champ = page.locator(sel);
         if (await champ.count() && await champ.first().isVisible() && await champ.first().isEditable()) {
@@ -97,11 +117,10 @@ if (!CLE) {
       // Link propose d'enregistrer la carte : refusé si la case existe.
       const link = page.locator('#enableStripePass');
       if (await link.count() && await link.isChecked().catch(() => false)) await link.uncheck().catch(() => null);
-      await page.screenshot({ path: path.join(TRACES, 'page-remplie.png'), fullPage: true });
+      await tracer('page-remplie');
       await page.locator('[data-testid="hosted-payment-submit-button"], button.SubmitButton, button[type="submit"]').first().click();
       await page.waitForURL(/mapapote\.fr\/merci\.html/, { timeout: 60_000 }).catch(async (e) => {
-        await page.screenshot({ path: path.join(TRACES, 'apres-payer.png'), fullPage: true });
-        fs.writeFileSync(path.join(TRACES, 'apres-payer.txt'), await page.locator('body').innerText().catch(() => ''));
+        await tracer('apres-payer');
         throw new Error(`Le paiement n'a pas abouti sur la vraie page Stripe (voir ${TRACES}) : ${e.message}`);
       });
       return texte;
