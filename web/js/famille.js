@@ -7641,29 +7641,16 @@ function videosEnAttenteWifi(creeLeMs) {
   return f.niveau >= 4 && !targetTablet()?.wifi?.ssid ? f : null;
 }
 // Textes de la vidéo retenue (Tanguy, 07/12 : « en attente du Wi-Fi » ne dit rien à un proche, qui ne sait pas que la
-// tablette peut avoir du Wi-Fi) : ce qui se passe et QUAND Mamie la verra (jour où le forfait repart).
-const ATTENTE_VIDEO = 1;
+// tablette peut avoir du Wi-Fi) : QUAND Mamie la verra (jour où le forfait repart). Choix de Tanguy (07/12) : le badge
+// « Visible le X » et le message « Elle s'affichera chez … quand le forfait de la tablette se renouvelle ».
 function texteAttenteVideo(f, quoi) {
   const nom = session?.family?.name || 'la tablette';
   const quand = f.fin ? `le ${f.fin}` : 'au renouvellement du forfait';
-  const T = {
-    1: {
-      badge: f.fin ? `Visible le ${f.fin}` : 'Visible plus tard',
-      envoi: `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : ${nom} pourra la voir ${f.fin ? `à partir du ${f.fin}` : quand}. Les photos et messages arrivent tout de suite.`,
-      accueil: `Les vidéos s'afficheront ${quand}. Photos et messages passent toujours.`,
-    },
-    2: {
-      badge: f.fin ? `Forfait épuisé, le ${f.fin}` : 'Forfait épuisé',
-      envoi: `Vidéo envoyée. Elle s'affichera chez ${nom} ${quand}, quand le forfait de la tablette se renouvelle.`,
-      accueil: `Les vidéos attendront ${quand}. Photos et messages passent toujours.`,
-    },
-    3: {
-      badge: 'En attente du forfait',
-      envoi: `Vidéo envoyée. Le forfait de la tablette est presque épuisé : elle s'affichera ${quand}, ou dès que la tablette sera reliée à une box internet.`,
-      accueil: `Les vidéos s'afficheront ${quand}, ou avant si la tablette est reliée à une box internet. Photos et messages passent toujours.`,
-    },
-  }[ATTENTE_VIDEO];
-  return T[quoi];
+  return {
+    badge: f.fin ? `Visible le ${f.fin}` : 'Visible plus tard',
+    envoi: `Vidéo envoyée. Elle s'affichera chez ${nom} ${quand}, quand le forfait de la tablette se renouvelle.`,
+    accueil: `Les vidéos attendront ${quand}. Photos et messages passent toujours.`,
+  }[quoi];
 }
 function majAttenteWifi() {
   document.querySelectorAll('.read-badge[data-attente-wifi]').forEach((b) => {

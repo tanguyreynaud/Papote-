@@ -48,7 +48,7 @@ test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmeme
   assert.ok((await julie.page.locator('#activity').textContent()).includes(`Forfait de la tablette utilisé à 83 %. Appels sans image jusqu'au ${fin}. Photos et messages passent toujours.`));
   await sim(960, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 96 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos s'afficheront le ${fin}. Photos et messages passent toujours.`));
+  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos attendront le ${fin}. Photos et messages passent toujours.`));
   await sim(900, 2);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 90 %' }).waitFor();
   await julie.page.click('#tablet-chip');
@@ -76,7 +76,7 @@ test('Forfait « internet coupé » au bout : la date de coupure, puis une table
   assert.strictEqual(await julie.page.locator('#activity').textContent(), `Forfait de la tablette utilisé à 82 %. Appels vidéo en image réduite jusqu'au ${fin}. Photos et messages passent toujours.`);
   await sim(970, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 97 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos s'afficheront le ${fin}. Photos et messages passent toujours.`));
+  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos attendront le ${fin}. Photos et messages passent toujours.`));
   // L'opérateur coupe : la tablette ne donne plus de nouvelles depuis 4 h (au-delà des 3 h tolérées la nuit).
   await sim(990, 4, s.Timestamp.fromMillis(Date.now() - 4 * 3600_000));
   await julie.page.locator('#activity.calme', { hasText: 'n\'a sans doute plus internet' }).waitFor();
@@ -147,7 +147,7 @@ test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec l
   await julie.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
   await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
   await julie.page.click('#btn-send');
-  await g.toast(julie, `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : Mamie Emma pourra la voir à partir du ${fin}.`);
+  await g.toast(julie, `Vidéo envoyée. Elle s'affichera chez Mamie Emma le ${fin}, quand le forfait de la tablette se renouvelle.`);
   const badge = julie.page.locator('#videos li.shot .read-badge').first();
   await badge.waitFor();
   assert.strictEqual((await badge.textContent()).trim(), `Visible le ${fin}`);
