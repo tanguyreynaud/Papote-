@@ -1712,68 +1712,6 @@ a { text-decoration: none; }
 .retour-qr { margin: 4px 0 8px; text-align: center; }
 .retour-qr img { display: block; width: 100%; max-width: 320px; margin: 0 auto 8px; background: #fff; border-radius: 8px; }
 
-/* ---------- Filmer dans Papote ---------- */
-/* L'image de la caméra entière (ni déformée ni rognée), sur fond sombre ; en bas, la barre crème :
-   Annuler, le gros bouton Filmer / Arrêter, Retourner (caméra de devant ou de derrière). */
-.filmer {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  background: #24212f;
-}
-.filmer-image { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.filmer-image video { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
-.filmer-image video.miroir { transform: scaleX(-1); }
-.filmer-temps {
-  position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  margin: 0; padding: 6px 14px; border-radius: 999px;
-  background: rgba(36, 33, 47, .7); color: #fff; font: 700 18px var(--body); font-variant-numeric: tabular-nums;
-}
-.filmer[data-etat="film"] .filmer-temps::before {
-  content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%;
-  background: #dc2626; vertical-align: 1px; animation: filmer-clignote 1s steps(2) infinite;
-}
-@keyframes filmer-clignote { 50% { opacity: 0; } }
-.filmer[data-etat="erreur"] .filmer-temps { display: none; }
-.filmer-erreur {
-  position: absolute; inset: auto 18px; max-width: 420px; margin: 0 auto; padding: 18px;
-  border-radius: 18px; background: var(--surface); color: var(--text); text-align: center;
-}
-.filmer-erreur p { margin: 0 0 12px; }
-.filmer-erreur button { width: 100%; margin-top: 8px; justify-content: center; }
-.filmer-bas {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
-  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
-  background: #fdfaf5; color: #24212f;
-}
-.filmer-cote {
-  flex-direction: column; gap: 4px; min-height: 72px; padding: 8px 4px;
-  font-size: 15px; color: #24212f;
-}
-.filmer-cote svg { width: 28px; height: 28px; color: #4f46e5; }
-.filmer-rec { flex-direction: column; gap: 6px; padding: 0; font-size: 16px; font-weight: 700; color: #24212f; }
-.filmer-rond {
-  width: 76px; height: 76px; border-radius: 50%;
-  border: 5px solid #4f46e5; background: #fff; position: relative;
-}
-.filmer-rond::after {
-  content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #dc2626; transition: all .15s;
-}
-.filmer[data-etat="film"] .filmer-rond::after { inset: 20px; border-radius: 6px; }
-/* Téléphone couché : la barre passe à droite, boutons l'un sous l'autre. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .filmer { flex-direction: row; }
-  .filmer-bas {
-    grid-template-columns: none; grid-template-rows: 1fr auto 1fr;
-    padding: 12px calc(12px + env(safe-area-inset-right)) 12px 12px; width: 120px;
-  }
-  .filmer-bas .filmer-cote:first-child { order: 3; }
-  .filmer-bas .filmer-rec { order: 2; }
-  .filmer-bas .filmer-cote:last-child { order: 1; }
-}
-
 /* Accessibilité (30/10) : un lien dans une phrase se voit autrement que par sa couleur. */
 .activity a, .card p a { text-decoration: underline; text-underline-offset: 3px; }
 /* Lien « Appeler … par téléphone » : le bleu de la charte, pas le bleu par défaut du navigateur (revue du 26/11). */
@@ -2787,7 +2725,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
    l'élément réapparaît). L'état ne change pas : rien n'attend la fin du fondu. */
 @keyframes depuis-fond { from { background-color: var(--fond-avant); } }
 @media (prefers-reduced-motion: no-preference) {
-  #nav, #filmer, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
+  #nav, #sans-abo-panel-deja, #sans-abo-panel-prendre, .intro-step { animation: fade-in .22s ease-out; }
   .call.entre-depuis, .incoming.entre-depuis { animation: depuis-fond .25s ease-out; }
   .call.entre-depuis > *, .incoming.entre-depuis > * { animation: fade-in .25s ease-out; }
 }

@@ -609,8 +609,8 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   await g.retourAccueil(julie);
   await g.attendreVue(julie, 'view-home');
 
-  // Appel sans réponse, « Lui laisser un message vidéo ? » > Filmer : la caméra dans Papote (qui demande et explique),
-  // plus jamais l'appareil photo du téléphone ouvert à l'aveugle.
+  // Appel sans réponse, « Lui laisser un message vidéo ? » > Filmer : la même vérification avant l'appareil photo du
+  // téléphone, jamais ouvert à l'aveugle.
   await p.evaluate(() => { window.__ouvertures = {}; });
   await lancerAppel(julie);
   const [appel] = await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid); return l.length && l; }, 'appel écrit');
@@ -625,19 +625,16 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   assert.deepStrictEqual(await ouvertures(), {}, 'l\'appareil photo du téléphone n\'a pas été ouvert');
   await p.waitForTimeout(600);
   await fenetre(julie).locator('button', { hasText: 'Annuler' }).click();
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
 
-  // Caméra prise : sur iPhone, « Filmer » va droit à l'appareil photo du téléphone (Tanguy, 05/12), après la même
-  // vérification : un mot, rien ne s'ouvre, et la caméra dans Papote ne s'ouvre pas non plus.
+  // Caméra prise : « Filmer » va à l'appareil photo du téléphone (Tanguy, 05/12), après la même vérification : un mot,
+  // rien ne s'ouvre.
   await p.evaluate(() => { window.__camera = 'prise'; });
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   await p.click('#pick-camera');
   await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
-  assert.ok(await p.locator('#filmer').isHidden(), 'caméra dans Papote ouverte sur iPhone');
   assert.match(await g.texteFenetre(julie), /La caméra est déjà prise, peut-être par un appel en cours\. Raccrochez, puis réessayez\./);
   assert.deepStrictEqual(await ouvertures(), {});
   await g.repondre(julie, 'OK');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
 });
 
 // Revue du 04/12, actions en même temps : une fenêtre Papote déjà ouverte (ici « Appareil photo / Galerie » de
