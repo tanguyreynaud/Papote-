@@ -1159,7 +1159,7 @@ final class Sync {
         for (Post p : posts.values()) {
             if (abandonne(p)) continue;
             if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
-                    && !(bientot && p.videoUrl != null && !videoPermise(p.id))) return true;
+                    && !(bientot && (Forfait.videosRetenues(context) || p.videoUrl != null && !videoPermise(p.id)))) return true;
             if ("voice".equals(p.type) && p.audioPath == null) return true;
         }
         // Une photo aussi (nuit du 02/12) : un téléchargement coupé (4G faible) n'était repris qu'au prochain envoi
@@ -1205,10 +1205,11 @@ final class Sync {
         for (Post p : posts.values()) {
             if (!"video".equals(p.type) || p.videoPath != null || abandonne(p)) continue;
             if (p.chunks <= 0 && p.videoUrl == null) continue;
-            // Forfait SIM presque épuisé (palier 3) : la vidéo (3 à 30 Mo) attend le Wi-Fi ou la recharge ;
-            // l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
-            if (existing(p.id) == null && Forfait.economie(context, Forfait.PALIER_SERRE)) continue;
+            // Forfait SIM presque épuisé (95 %) ou enveloppe des vidéos du mois atteinte : la vidéo (3 à 30 Mo) attend le
+            // Wi-Fi ou la recharge ; l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
+            if (existing(p.id) == null && Forfait.videosRetenues(context)) continue;
             File file = existing(p.id);
+            boolean neuve = file == null;
             if (file == null && p.videoUrl != null && !videoPermise(p.id)) continue; // 3 essais aujourd'hui : demain
             if (file == null && p.videoUrl != null) {
                 // Nouveau format : jusqu'à ~30 Mo, écrit directement dans un fichier.
@@ -1250,6 +1251,7 @@ final class Sync {
                 }
             }
             if (file == null) continue;
+            if (neuve) Forfait.noterVideo(context, file.length()); // enveloppe des vidéos reçues sur la SIM
             essaisMedia.remove(p.id);
             p.videoPath = LocalContent.mediaUrl(file.getName());
         }
@@ -1431,9 +1433,9 @@ final class Sync {
 
     private boolean pageMorteNotee;
 
-    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos par le forfait (Forfait.PALIER_SERRE), ou null. */
+    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos (95 % ou enveloppe vidéo atteinte), ou null. */
     private JSONObject videosRetenuesDepuis() throws JSONException {
-        if (!Forfait.economie(context, Forfait.PALIER_SERRE)) {
+        if (!Forfait.videosRetenues(context)) {
             if (prefs.contains("videosRetenuesDepuis")) prefs.edit().remove("videosRetenuesDepuis").apply();
             return new JSONObject().put("nullValue", JSONObject.NULL);
         }

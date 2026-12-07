@@ -136,6 +136,43 @@ final class Forfait {
         return surSim(c) && niveau(c) >= palier;
     }
 
+    /**
+     * Enveloppe des vidéos reçues sur la SIM (Tanguy, 07/12 : « s'il envoie 200 vidéos il n'y a plus d'appel »).
+     * Le forfait est d'abord pour les appels : au-delà de 20 % du forfait en vidéos reçues sur la SIM dans le cycle
+     * (200 Mo pour 1 Go, ≈ 23 vidéos d'une minute, bien plus de vidéos courtes), les nouvelles vidéos attendent le
+     * forfait suivant ou le Wi-Fi, comme à 95 %. Les photos restent libres. Aucun compteur montré à la famille.
+     */
+    static final int ENVELOPPE_VIDEO = 20; // pour cent du forfait
+
+    static long enveloppeVideoOctets(long plafondMo) {
+        return plafondMo <= 0 ? Long.MAX_VALUE : plafondMo * ENVELOPPE_VIDEO / 100 * 1_000_000L;
+    }
+
+    /** Octets de vidéos reçues sur la SIM dans le cycle en cours (remis à zéro quand le cycle repart). */
+    static long videosSimOctets(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getLong("videoSimCycle", 0) == debutCycleMs(c) ? p.getLong("videoSimOctets", 0) : 0;
+    }
+
+    /** Une vidéo vient d'arriver : comptée si elle est passée par la SIM. */
+    static void noterVideo(Context c, long octets) {
+        if (octets <= 0 || !surSim(c)) return;
+        long avant = videosSimOctets(c), apres = avant + octets, plafond = plafondMo(c);
+        prefs(c).edit().putLong("videoSimCycle", debutCycleMs(c)).putLong("videoSimOctets", apres).apply();
+        if (avant < enveloppeVideoOctets(plafond) && apres >= enveloppeVideoOctets(plafond)) {
+            Journal.log(c, "Forfait SIM : " + apres / 1_000_000 + " Mo de vidéos reçues sur la SIM ce mois-ci, les suivantes attendront le forfait suivant ou le Wi-Fi");
+        }
+    }
+
+    static boolean enveloppeVideoAtteinte(long plafondMo, long videosOctets) {
+        return videosOctets >= enveloppeVideoOctets(plafondMo);
+    }
+
+    /** Les nouvelles vidéos attendent : sur la SIM, et forfait à 95 % ou enveloppe des vidéos atteinte. */
+    static boolean videosRetenues(Context c) {
+        return surSim(c) && (niveau(c) >= PALIER_SERRE || enveloppeVideoAtteinte(plafondMo(c), videosSimOctets(c)));
+    }
+
     /** État pour la page (pont simBudget) et la famille : {plafondMo, consoMo, niveau, sim, cycleDebut}. */
     static JSONObject etat(Context c) {
         JSONObject j = new JSONObject();
