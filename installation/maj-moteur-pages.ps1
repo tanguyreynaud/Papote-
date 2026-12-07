@@ -1,0 +1,73 @@
+﻿# Mise à jour du moteur des pages (Android System WebView) : c'est lui qui dessine tout l'écran de Papote.
+# Une tablette neuve arrive avec celui de l'usine (127 sur les Blackview Tab 60, été 2024), et il ne se met plus
+# jamais à jour ensuite : le Play Store est coupé par economie-donnees.ps1 et aucun compte Google n'est gardé.
+# Vu le 06/12 sur T-003 : un plantage du moteur (Papote s'est relancée seule). Décidé le 07/12 : mise à jour à
+# chaque installation, EN WI-FI (≈ 80 à 100 Mo, jamais sur la carte SIM).
+# Il faut un compte Google le temps de la mise à jour : la personne qui installe se connecte, met à jour, puis
+# retire le compte (sinon le mode kiosque refuse de s'activer). Le script ouvre chaque écran et vérifie.
+# Lancé par installer-tablette.ps1 AVANT economie-donnees.ps1 ; seul : .\maj-moteur-pages.ps1 [-Serial X] [-Oui]
+param(
+    [string]$Serial,
+    # -Oui : installation sans question (rien n'est demandé, la mise à jour est seulement signalée si elle manque)
+    [switch]$Oui
+)
+
+$ErrorActionPreference = 'Stop'
+$WebView = 'com.google.android.webview'
+# Version minimale acceptée (Chrome/WebView 150 = juin 2026). À remonter de temps en temps.
+$Minimum = 150
+function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
+if (-not $script:AdbExe) {
+    $cmd = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $script:AdbExe = if ($cmd) { $cmd.Path } else { Join-Path $PSScriptRoot 'platform-tools\adb.exe' }
+}
+if ($Serial) { $env:ANDROID_SERIAL = $Serial }
+function Adb {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $out = & $script:AdbExe @args 2>&1 | ForEach-Object { "$_" }
+    $ErrorActionPreference = $old
+    return ($out -join "`n").Trim()
+}
+function Version {
+    $v = [regex]::Match((Adb shell dumpsys package $WebView), 'versionName=([0-9.]+)').Groups[1].Value
+    return $v
+}
+function Majeure($v) { if ($v -match '^(\d+)') { return [int]$Matches[1] } else { return 0 } }
+function EnWifi { return (Adb shell cmd wifi status) -match 'connected to' }
+function Comptes { return [regex]::Matches((Adb shell dumpsys account), 'Account \{name=').Count }
+
+$avant = Version
+if (-not $avant) { Say 'Moteur des pages (WebView) introuvable : rien à faire.' 'Yellow'; return }
+if ((Majeure $avant) -ge $Minimum) { Say "Moteur des pages à jour (version $avant)." 'Green'; return }
+
+Say "`nMoteur des pages trop ancien (version $avant) : mise à jour en Wi-Fi, environ 5 minutes." 'Cyan'
+if ($Oui) { Say 'Mode sans question : mise à jour NON faite, à refaire avec .\maj-moteur-pages.ps1 avant l''envoi.' 'Yellow'; return }
+
+# 1. Wi-Fi obligatoire (jamais sur la carte SIM : 80 à 100 Mo).
+while (-not (EnWifi)) {
+    Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
+    Say 'La tablette n''est pas en Wi-Fi. Connectez-la au Wi-Fi sur l''écran ouvert, puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
+    if ((Read-Host) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi.' 'Yellow'; return }
+}
+# 2. Play Store réactivé le temps de la mise à jour (economie-donnees.ps1 le recoupe juste après).
+Adb shell pm enable com.android.vending | Out-Null
+Adb shell cmd netpolicy set restrict-background false | Out-Null
+Adb shell am start -a android.intent.action.VIEW -d 'market://details?id=com.google.android.webview' | Out-Null
+Say ("Sur la tablette : connectez-vous avec un compte Google (le vôtre, il sera retiré juste après), " +
+     "puis touchez « Mettre à jour » sur « Android System WebView ». Appuyez sur Entrée quand c'est fini.") 'Yellow'
+Read-Host | Out-Null
+for ($i = 0; $i -lt 12 -and (Majeure (Version)) -lt $Minimum; $i++) {
+    Say 'Mise à jour pas encore installée, nouvelle vérification dans 10 s…' 'DarkGray'; Start-Sleep -Seconds 10
+}
+$apres = Version
+if ((Majeure $apres) -ge $Minimum) { Say "Moteur des pages mis à jour : $avant → $apres." 'Green' }
+else { Say "Moteur des pages toujours en version $apres : à refaire avant l'envoi (.\maj-moteur-pages.ps1)." 'Red' }
+# 3. Le compte Google est retiré (le mode kiosque l'exige, et rien de Google ne doit tourner sur la SIM).
+while ((Comptes) -gt 0) {
+    Adb shell am start -a android.settings.SYNC_SETTINGS | Out-Null
+    Say 'Retirez le compte Google sur l''écran ouvert (touchez le compte, puis « Supprimer le compte »), puis appuyez sur Entrée.' 'Yellow'
+    Read-Host | Out-Null
+}
+Say 'Aucun compte sur la tablette.' 'Green'
+Adb shell input keyevent KEYCODE_HOME | Out-Null
