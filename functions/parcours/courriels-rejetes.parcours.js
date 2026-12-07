@@ -87,7 +87,7 @@ test('Brevo : envoi groupé, clé en en-tête, adresse sans commande ; adresse c
   await s.calme();
   const lignes = (await donnees()).courrielsAFaire;
   assert.strictEqual(lignes.length, 2, 'une ligne par adresse');
-  assert.ok(lignes.some((l) => /proche@exemple\.fr : bloqué par Brevo/.test(l) && !/commande de/.test(l)));
+  assert.ok(lignes.some((l) => /proche@exemple\.fr : bloqué par le service d'envoi/.test(l) && !/commande de/.test(l)));
   assert.ok(lignes.some((l) => /jean@exemple\.fr \(commande de Jean Petit\)/.test(l) && /et 1 autre/.test(l)));
   assert.match((await commande(id)).mailErreur, /non reçu par jean@exemple\.fr/);
 
