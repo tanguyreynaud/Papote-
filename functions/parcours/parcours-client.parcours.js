@@ -17,7 +17,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
 
   // 1. Le site annonce une tablette en stock.
   const stock = await s.requete('stockDisponible');
-  assert.deepStrictEqual(stock.json, { disponible: true, precommande: false, attenteLongue: false });
+  assert.deepStrictEqual(stock.json, { disponible: true, ouvert: true, precommande: false, attenteLongue: false });
 
   // 2. Paul commande sur le site et paie (carte en premier, SEPA en second, pas de TVA : 26/10).
   const session = await a.commanderSurLeSite({ email: paul.email });
