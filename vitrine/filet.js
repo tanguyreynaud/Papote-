@@ -72,9 +72,9 @@
   // d'un champ d'une ligne. On voit alors la réponse, le message parti ou l'erreur. Deux cas où il reste : le champ est
   // encore vide (rien n'est parti, la personne va écrire), ou la main est passée à un autre champ (étape suivante).
   function ranger(c) {
-    setTimeout(function () {
-      if (tactile() && c && document.activeElement === c && champ(c) && String(c.value == null ? c.textContent || '' : c.value).trim()) c.blur();
-    }, 0);
+    // Vide ou non : regardé tout de suite, l'envoi vide souvent le champ (message parti).
+    if (!tactile() || !champ(c) || !String(c.value == null ? c.textContent || '' : c.value).trim()) return;
+    setTimeout(function () { if (document.activeElement === c) c.blur(); }, 0);
   }
   document.addEventListener('submit', function () { ranger(document.activeElement); }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.matches && e.target.matches('input')) ranger(e.target); }, true);
