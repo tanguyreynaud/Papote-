@@ -144,8 +144,5 @@ body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
 body.night .jx-place { border-color: #3a3556; color: #3a3556; }
 body.night .jx-place-t.retour { background: #252238; border-color: #3a3556; }
 
-/* ---------- Bouton « Jeux » de l'accueil : à côté d'« Appeler » et de « Radio » ---------- */
+/* ---------- Bouton « Jeux » de l'accueil : à côté d'« Appeler » ---------- */
 
-html .home-left .home-actions.trois { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-html .home-left .home-actions.trois:before { content: ''; -webkit-flex-basis: 100%; flex-basis: 100%; -webkit-order: 1; order: 1; height: 0; }
-html .home-left .home-actions.trois .radio-btn { -webkit-order: 2; order: 2; }

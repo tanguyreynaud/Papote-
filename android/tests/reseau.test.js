@@ -1,6 +1,6 @@
 // Tous les réseaux, un par un (Tanguy, 02/12 : « avec 4G, sans 4G, avec 4G + wifi, tout ») : ce que la page fait
 // sur le Wi-Fi seul, la carte SIM seule, les deux, une box sans internet relayée par la carte SIM, et sans rien ;
-// puis les bascules de l'un à l'autre. Pour chaque cas : l'étiquette « Pas d'internet », la radio (jamais sur la
+// puis les bascules de l'un à l'autre. Pour chaque cas : l'étiquette « Pas d'internet », (radio retirée le 07/12 ; avant : jamais sur la
 // carte SIM), un envoi qui s'affiche et se ferme, et le SOS (carte SIM dès qu'elle peut téléphoner).
 // Ce que seul un vrai réseau montre (antenne, push de Google, box qui redémarre) est dans la liste du vendredi.
 // Lancement : node --test android/tests/reseau.test.js
@@ -52,7 +52,7 @@ async function sansErreur(b) {
 }
 
 for (const [nom, cas] of Object.entries(RESEAUX)) {
-  test(`réseau « ${nom} » : étiquette, radio, envoi`, async () => {
+  test(`réseau « ${nom} » : étiquette, envoi`, async () => {
     const b = await tablette(cas, [envoi({ text: 'Bonjour Mamie' })]);
     try {
       // Un envoi déjà sur la tablette s'affiche quel que soit le réseau, et « OK » le ferme et le compte vu
@@ -64,7 +64,7 @@ for (const [nom, cas] of Object.entries(RESEAUX)) {
       assert.strictEqual((await noms(b, 'markSeen')).length, 1, 'compté vu une fois');
       await b.avancer(100000); // plus d'une minute : l'étiquette a eu le temps de venir
       assert.strictEqual(await b.visible('.net-banner'), cas.etiquette, 'étiquette « Pas d\'internet »');
-      assert.strictEqual(await b.visible('.radio-btn'), cas.radio, 'bouton Radio (jamais sur la carte SIM)');
+      assert.ok(!(await b.visible('.radio-btn')), 'radio retirée le 07/12 : plus de bouton, quel que soit le réseau');
       assert.ok(await b.visible('#sos-btn'), 'le SOS reste là');
       assert.ok(await b.visible('.call-btn'), '« Appeler » reste là');
       await sansErreur(b);
@@ -121,17 +121,14 @@ for (const [nom, cas] of Object.entries(RESEAUX)) {
 
 // ---------- Bascules ----------
 
-test('bascule : le Wi-Fi tombe, la 4G prend le relais, puis le Wi-Fi revient : jamais d\'étiquette, la radio suit', async () => {
+test('bascule : le Wi-Fi tombe, la 4G prend le relais, puis le Wi-Fi revient : jamais d\'étiquette', async () => {
   const b = await tablette(RESEAUX['4G + Wi-Fi']);
   try {
-    assert.ok(await b.visible('.radio-btn'));
     await b.etat({ reseau: RESEAUX['4G seule'].reseau });
     await b.avancer(120000);
     assert.ok(!(await b.visible('.net-banner')), 'internet par la carte SIM : pas d\'étiquette');
-    assert.ok(!(await b.visible('.radio-btn')), 'plus de radio sur la carte SIM');
     await b.etat({ reseau: RESEAUX['4G + Wi-Fi'].reseau });
     await b.avancer(31000);
-    assert.ok(await b.visible('.radio-btn'), 'la radio revient avec le Wi-Fi');
     assert.ok(!(await b.visible('.net-banner')));
     await sansErreur(b);
   } finally { await b.fermer(); }
@@ -149,7 +146,6 @@ test('bascule : tout tombe (box et 4G) 3 minutes, puis la 4G seule revient : l\'
     await b.etat({ reseau: RESEAUX['4G seule'].reseau });
     await b.avancer(4000);
     assert.ok(!(await b.visible('.net-banner')), 'partie en quelques secondes');
-    assert.ok(!(await b.visible('.radio-btn')), 'revenue par la carte SIM : pas de radio');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -165,7 +161,6 @@ test('bascule : coupures courtes à répétition (30 s toutes les 2 min, une heu
       await b.etat({ reseau: RESEAUX['Wi-Fi seul (pas de carte SIM)'].reseau });
       await b.avancer(90000);
     }
-    assert.ok(await b.visible('.radio-btn'));
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

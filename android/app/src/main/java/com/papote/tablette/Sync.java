@@ -2808,7 +2808,7 @@ final class Sync {
     /**
      * Options de la tablette réglées par la famille (families/{fid}.options) :
      * lecture (bouton « Écouter »),
-     * radio { active, nom, url }, sos (bouton « SOS famille »), jeux { paires, mots, solitaire }. Absentes : tout est désactivé.
+     * sos (bouton « SOS famille »), jeux { paires, mots, solitaire }. Absentes : tout est désactivé.
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
      */
@@ -2828,21 +2828,7 @@ final class Sync {
                 out.put("rappelsAccueil", !f.has("rappelsAccueil") || bool(f, "rappelsAccueil"));
                 // Durée d'affichage d'un envoi ou d'un rappel pas encore vu, caméra allumée : 1 à 5 minutes, 3 sans réglage.
                 out.put("dureeAffichage", dureeAffichage(f.optJSONObject("dureeAffichage")));
-                JSONObject r = f.optJSONObject("radio");
-                JSONObject rf = r == null || r.optJSONObject("mapValue") == null ? null
-                        : r.optJSONObject("mapValue").optJSONObject("fields");
-                if (rf != null && bool(rf, "active") && Firebase.str(rf, "url") != null) {
-                    // radio.volume : 0-100, par rapport au volume de la tablette (absent : 40, plus doux).
-                    JSONObject vol = rf.optJSONObject("volume");
-                    int volume = 40;
-                    if (vol != null) {
-                        if (vol.has("integerValue")) volume = vol.optInt("integerValue", 40);
-                        else if (vol.has("doubleValue")) volume = (int) Math.round(vol.optDouble("doubleValue", 40));
-                    }
-                    out.put("radio", new JSONObject().put("nom", nz(Firebase.str(rf, "nom")))
-                            .put("url", Firebase.str(rf, "url"))
-                            .put("volume", Math.max(5, Math.min(100, volume))));
-                }
+                // La radio a été retirée le 07/12 (Tanguy) : options.radio, s'il reste en base, n'est plus lu.
                 // Jeux (07/12) : options.jeux = { paires, mots, solitaire }, chacun allumé par la famille. Absents : aucun jeu.
                 JSONObject j = f.optJSONObject("jeux");
                 JSONObject jf = j == null || j.optJSONObject("mapValue") == null ? null
