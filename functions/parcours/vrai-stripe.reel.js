@@ -73,7 +73,10 @@ if (!CLE) {
           + `type=${e.getAttribute('type') || ''} aria=${e.getAttribute('aria-label') || ''} visible=${!!(e.offsetWidth || e.offsetHeight)}`)
         .join('\n')).catch(() => '');
       const texte = await page.locator('body').innerText().catch(() => '');
-      fs.writeFileSync(path.join(TRACES, `${nom}.txt`), `${page.url().replace(/#.*$/, '')}\n\n${texte}\n\n--- champs ---\n${champs}`);
+      const trace = `${page.url().replace(/#.*$/, '')}\n\n${texte}\n\n--- champs ---\n${champs}`;
+      fs.writeFileSync(path.join(TRACES, `${nom}.txt`), trace);
+      // Aussi dans le journal (l'artefact n'est pas lisible partout). Données d'essai seulement, jamais de clé.
+      console.log(`\n===== trace ${nom} =====\n${trace.replace(/\b(sk|pk|rk)_(test|live)_\w+/g, '[clé masquée]')}\n===== fin ${nom} =====`);
       return texte;
     };
     try {
