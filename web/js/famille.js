@@ -518,7 +518,10 @@ function accueilPremiereFois(fichesAttendues = false) {
   if (session.family.nomAChoisir) return;
   if (membresDuCache && !fichesAttendues && introAFaire({ sansTablette: true })) {
     const fid = session.fid;
-    membresServeur.then(() => { if (session?.fid === fid) setTimeout(() => accueilPremiereFois(true), 0); });
+    // Les fiches arrivent parfois plusieurs secondes après l'accueil (réseau faible) : la personne a pu ouvrir autre
+    // chose entre-temps (feuille d'envoi, appel, une fenêtre, une autre page). Rien ne s'ouvre alors par-dessus : le
+    // guide ou « Réglons la tablette » attend le prochain retour sur l'appli (relecture du 07/12).
+    membresServeur.then(() => { if (session?.fid === fid) setTimeout(() => { if (accueilLibre()) accueilPremiereFois(true); }, 0); });
     return;
   }
   if (!showIntroTablette()) montrerGuide();
@@ -527,8 +530,9 @@ function accueilPremiereFois(fichesAttendues = false) {
 // La tablette entrée dans la famille pendant que l'appli était ouverte : « Réglons la tablette » vient la prochaine
 // fois que le responsable revient sur l'appli, pas en plein milieu de ce qu'il fait.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !session || $('view-home').hidden) return;
-  if (document.querySelector('.dialog-back:not(.closing), .sheet:not([hidden])')) return;
+  if (document.visibilityState !== 'visible' || !session) return;
+  // Seulement sur l'accueil nu : ni pendant un appel (ou un appel qui sonne), ni sur une feuille ou une fenêtre.
+  if (!accueilLibre() || document.querySelector('.sheet:not([hidden])')) return;
   if (introAFaire()) accueilPremiereFois();
 });
 
@@ -4196,14 +4200,19 @@ $('tile-call').addEventListener('click', async () => {
   // confirmation plantait et le bouton restait mort jusqu'au rechargement.
   if (!session) return;
   if (paused()) return;
+  // Déjà en train d'attendre le serveur (2e toucher pendant l'attente) : une seule demande, une seule fenêtre.
+  if ($('tile-call').classList.contains('tile-attente')) return;
   if (appelEnAttente()) {
     // Le toucher se voit (tuile estompée) le temps que le serveur dise si la tablette peut recevoir l'appel.
     const tuile = $('tile-call');
+    const ouverte = session;
     tuile.classList.add('tile-attente');
     tuile.setAttribute('aria-busy', 'true');
     await Promise.race([membresServeur, new Promise((r) => { setTimeout(r, 8000); })]);
     tuile.classList.remove('tile-attente');
     tuile.removeAttribute('aria-busy');
+    // Déconnecté, autre famille, autre page ou appel arrivé pendant l'attente : on ne lance rien dans le dos.
+    if (!session || session.fid !== ouverte.fid || $('view-home').hidden || currentCall || callStarting || !$('incoming').hidden) return;
     if (tuile.disabled || appelEnAttente()) {
       notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
       return;

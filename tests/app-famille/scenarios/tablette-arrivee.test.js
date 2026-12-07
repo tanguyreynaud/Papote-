@@ -119,3 +119,29 @@ test('Copie des fiches gardée d\'avant l\'arrivée de la tablette, réseau lent
   await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
   assert.ok(await julie.page.locator('#tablette-en-route').isHidden());
 });
+
+// Relecture du 07/12 : pendant que le serveur tarde (tuile « Appel vidéo » estompée, 8 s au plus), un 2e toucher ne
+// demande pas l'appel une 2e fois ; et « Réglons la tablette », dû au même moment, ne s'ouvre pas par-dessus la
+// question « Appeler … en vidéo ? » : il attend le prochain retour sur l'appli.
+test('Copie d\'avant, réseau lent : deux touchers sur « Appel vidéo » pendant l\'attente, une seule question, rien par-dessus', async () => {
+  const { julie } = await familleAvantPuisApresTablette('julie3@exemple.fr', { fermee: true });
+  await baseLente(julie, 2500);
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home', 90_000);
+  const tuile = julie.page.locator('#tile-call');
+  await tuile.click();
+  assert.match(await tuile.getAttribute('class'), /tile-attente/, 'le toucher se voit : tuile estompée pendant l\'attente du serveur');
+  await tuile.click();
+  const question = julie.page.locator('.dialog-back:not(.closing)');
+  await question.first().waitFor({ state: 'visible', timeout: 30_000 });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await question.count(), 1, 'une seule question « Appeler … en vidéo ? »');
+  assert.match(await question.innerText(), /Appeler .* en vidéo \?/);
+  assert.strictEqual(await julie.page.locator('.intro-back, .guide-back').count(), 0, 'ni « Réglons la tablette » ni le guide par-dessus la question');
+  await question.getByRole('button', { name: 'Annuler' }).click();
+  await question.waitFor({ state: 'detached' });
+  await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
+  // De retour sur l'appli : « Réglons la tablette » vient à ce moment-là.
+  await julie.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await julie.page.locator('.intro-back').waitFor({ state: 'visible', timeout: 10_000 });
+});
