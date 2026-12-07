@@ -433,6 +433,22 @@ test('palier du forfait franchi pendant l\'appel : Éco écrit pour le proche, p
   } finally { await b.fermer(); }
 });
 
+// Pleine qualité sur SIM (Tanguy, 07/12) : 400 kbit/s demandés au proche sous 50 % du forfait, 350 ensuite.
+for (const [conso, kbps] of [[300, 400], [550, 350]]) {
+  test(`forfait SIM à ${conso / 10} % : vidéo du proche demandée à ${kbps} kbit/s`, async () => {
+    const b = await tablette();
+    try {
+      await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: conso, niveau: 0, sim: true } });
+      await appelEntrant(b, 'c1');
+      await b.toucher('#ring-answer');
+      await b.patienter(3000);
+      const appel = await b.lire('families/F1/calls/c1');
+      assert.strictEqual(appel.answer.regime, undefined, 'pleine qualité');
+      assert.ok(appel.answer.sdp.includes(`b=AS:${kbps}`), `vidéo du proche demandée à ${kbps} kbit/s`);
+    } finally { await b.fermer(); }
+  });
+}
+
 test('forfait SIM à 65 % : la visio continue en qualité Éco, « regime: eco » écrit pour le proche', async () => {
   const b = await tablette();
   try {

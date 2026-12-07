@@ -540,7 +540,10 @@ const SIM_SEND_BITRATE = 120_000;
 // 07/12 (fil « Réduire la conso SIM ») : 500 → 350. Mesuré en rejouant l'appel dans deux vrais Chromium avec une
 // vraie visio filmée à la main (outils/mesure-reseau) : image presque identique, ≈ 3,5 Mo la minute au lieu de 4,4.
 // À 250, le visage devient flou : ne pas descendre plus bas en pleine qualité.
+// Puis (Tanguy, 07/12) : 400 tant que le forfait du mois est sous 50 % (≈ 3,8 Mo la minute), 350 de 50 à 65 %.
 const SIM_RECEIVE_KBPS = 350;
+const SIM_RECEIVE_DEBUT_KBPS = 400;
+const SIM_DEBUT_POURCENT = 50;
 // Garde-fou du forfait (Forfait.java, pont simBudget), jamais sur le Wi-Fi :
 //   palier 1 (65 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
 //                               29/10 sur T-003, 2 min 08 = 5,9 Mo, qualité jugée suffisante par Tanguy) ;
@@ -551,13 +554,16 @@ const ECO_RECEIVE_KBPS = 300;
 const MINI_SEND_BITRATE = 60_000;
 const MINI_RECEIVE_KBPS = 150;
 // Essai de qualité sur SIM, réglé par l'admin pour une famille (families/{fid}.forfaitSim.visio =
-// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 500 / 120 en régime « sim »
+// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 400 ou 350 / 120 en régime « sim »
 // seulement (ni sur le Wi-Fi, ni aux paliers du garde-fou). Absent ou 0 : réglage normal.
 function visioSim() {
   try {
     const a = android();
-    const v = a && a.simBudget ? JSON.parse(a.simBudget()).visio : null;
-    return { reception: (v && v.reception) || SIM_RECEIVE_KBPS, envoi: ((v && v.envoi) || SIM_SEND_BITRATE / 1000) * 1000 };
+    const b = a && a.simBudget ? JSON.parse(a.simBudget()) : {};
+    const v = b.visio;
+    const debut = b.plafondMo > 0 && b.consoMo >= 0 && b.consoMo * 100 < b.plafondMo * SIM_DEBUT_POURCENT;
+    return { reception: (v && v.reception) || (debut ? SIM_RECEIVE_DEBUT_KBPS : SIM_RECEIVE_KBPS),
+      envoi: ((v && v.envoi) || SIM_SEND_BITRATE / 1000) * 1000 };
   } catch (e) {
     return { reception: SIM_RECEIVE_KBPS, envoi: SIM_SEND_BITRATE };
   }
