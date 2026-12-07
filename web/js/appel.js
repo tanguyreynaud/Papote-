@@ -238,10 +238,40 @@ export const MEDIA_MICRO = { audio: AUDIO_APPEL, video: false };
 export const MEDIA_CAMERA = { video: VIDEO_APPEL, audio: false };
 const arreter = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); } catch (e) { /* rien */ } };
 
+// Comment le téléphone est vraiment tenu, d'après le capteur de gravité (Tanguy, 07/12 : rotation automatique coupée,
+// téléphone couché = proche couché sur la tablette). Seulement là où le navigateur le donne sans rien demander
+// (Android : Chrome, Samsung Internet…). Sur iPhone, Safari demanderait une autorisation de plus : on ne la demande pas.
+// Renvoie 0 (rien à faire), 1 (un quart de tour dans le sens des aiguilles d'une montre) ou -1 (dans l'autre sens).
+let quartCapteur = 0;
+let capteurBranche = false;
+function brancherCapteur() {
+  if (capteurBranche || typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined') return;
+  // iPhone et iPad : Safari ne donne le capteur qu'après une fenêtre d'autorisation ; on ne la demande pas. (Chrome a
+  // aussi DeviceMotionEvent.requestPermission désormais, mais donne le capteur sans rien demander : on ne s'y fie pas.)
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (apple) return;
+  capteurBranche = true;
+  window.addEventListener('devicemotion', (ev) => {
+    const g = ev.accelerationIncludingGravity;
+    if (!g || g.x == null || g.y == null) return;
+    const x = g.x;
+    const y = g.y;
+    // Un écart net pour basculer, un autre pour revenir : pas de va-et-vient quand on tient le téléphone de biais.
+    if (!quartCapteur && Math.abs(x) > 7 && Math.abs(y) < 4) quartCapteur = x > 0 ? 1 : -1;
+    else if (quartCapteur && (Math.abs(x) < 5 || Math.abs(y) > 6)) quartCapteur = 0;
+  });
+}
+function tourCapteur() {
+  // L'écran a tourné de lui-même : l'image de la caméra est déjà à l'endroit.
+  const ecranDebout = !window.matchMedia || window.matchMedia('(orientation: portrait)').matches;
+  return ecranDebout ? quartCapteur : 0;
+}
+
 // La tablette est couchée : on lui envoie toujours une image à l'horizontale (16/9),
 // même si le téléphone est tenu debout. On garde alors le haut du buste, là où est le visage.
 function landscapeStream(cameraDepart) {
   let camera = cameraDepart;
+  brancherCapteur();
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -273,18 +303,50 @@ function landscapeStream(cameraDepart) {
     clearTimeout(secours);
     secours = setTimeout(go, 50);
   };
-  // Téléphone tenu debout : on garde une bande à l'horizontale à hauteur du visage (40 % du haut). L'image n'est
-  // jamais tournée : une page ne sait pas comment le téléphone est tenu quand l'écran ne tourne pas (03/12).
+  // Téléphone tenu debout (Tanguy, 07/12 : « ça zoome vraiment trop, Mamie nous voit mal ») : avant, on ne gardait
+  // qu'une bande à l'horizontale à 40 % du haut, soit un tiers de l'image ; un téléphone tenu un peu bas n'envoyait
+  // que le plafond. L'image est maintenant envoyée entière, au milieu, avec la même image floutée de chaque côté
+  // (comme l'image de Mamie sur le téléphone) : le visage est toujours là, quelle que soit la façon de tenir le téléphone.
+  const flou = document.createElement('canvas');
+  flou.width = 24; // dessinée en tout petit puis agrandie : un flou qui ne coûte rien et marche sur tous les navigateurs
+  flou.height = 14;
+  const flouCtx = flou.getContext('2d');
+  const fondFlou = (vw, vh) => {
+    const fh = Math.min(vh, (vw * 9) / 16);
+    const fw = (fh * 16) / 9;
+    flouCtx.drawImage(video, (vw - fw) / 2, (vh - fh) / 2, fw, fh, 0, 0, flou.width, flou.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(flou, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  };
   const draw = () => {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     if (vw && vh) {
-      let sw = vw;
-      let sh = (vw * 9) / 16;
-      if (sh > vh) { sh = vh; sw = (vh * 16) / 9; }
-      const sx = (vw - sw) / 2;
-      const sy = Math.max(0, Math.min(vh - sh, vh * 0.4 - sh / 2));
-      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const quart = vh > vw ? tourCapteur() : 0;
+      if (quart) {
+        // Téléphone tenu couché avec la rotation automatique coupée : l'image arrive debout, la personne couchée
+        // dedans. On la redresse d'un quart de tour : Mamie voit son proche à l'endroit et en grand.
+        const e = Math.min(canvas.width / vh, canvas.height / vw);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((quart * Math.PI) / 2);
+        ctx.drawImage(video, (-vw * e) / 2, (-vh * e) / 2, vw * e, vh * e);
+        ctx.restore();
+      } else if (vh > vw) {
+        fondFlou(vw, vh);
+        const largeur = (vw * canvas.height) / vh;
+        ctx.drawImage(video, 0, 0, vw, vh, (canvas.width - largeur) / 2, 0, largeur, canvas.height);
+      } else {
+        // Téléphone couché (ou caméra déjà à l'horizontale) : image entière ramenée au 16/9, rien ne change.
+        let sw = vw;
+        let sh = (vw * 9) / 16;
+        if (sh > vh) { sh = vh; sw = (vh * 16) / 9; }
+        const sx = (vw - sw) / 2;
+        const sy = Math.max(0, Math.min(vh - sh, vh * 0.4 - sh / 2));
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      }
       images++;
     }
     next();

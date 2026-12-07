@@ -4623,7 +4623,10 @@ $('call-remote').addEventListener('resize', premiereImage);
 // « le haut et le bas comptent peu »). On l'agrandit jusqu'à couper au plus 25 % de sa hauteur (ou de
 // sa largeur), coupés surtout en bas pour garder le visage ; la même vidéo floutée remplit ce qui reste.
 // Si l'écran et l'image ont presque la même forme, elle remplit tout l'écran (.remplit).
+// Téléphone couché (Tanguy, 07/12 : « ça zoome un peu trop Mamie et on perd beaucoup le bas ») : 10 % au plus,
+// coupés autant en haut qu'en bas. Téléphone debout : inchangé (25 %, coupés sur les côtés).
 const COUPE_MAX = 0.25;
+const COUPE_MAX_COUCHE = 0.10;
 const cadrerImage = () => {
   const video = $('call-remote');
   const fond = $('call-remote-fond');
@@ -4639,7 +4642,7 @@ const cadrerImage = () => {
   if (!w || !h || !W || !H) return;
   const entiere = Math.min(W / w, H / h);
   const remplie = Math.max(W / w, H / h);
-  const echelle = Math.min(remplie, entiere / (1 - COUPE_MAX));
+  const echelle = Math.min(remplie, entiere / (1 - (W > H ? COUPE_MAX_COUCHE : COUPE_MAX)));
   const remplit = echelle >= remplie - 1e-6;
   video.classList.toggle('remplit', remplit);
   if (remplit) {
@@ -4654,8 +4657,8 @@ const cadrerImage = () => {
   video.style.width = `${largeur}px`;
   video.style.height = `${hauteur}px`;
   video.style.left = `${(W - largeur) / 2}px`;
-  // Ce qui dépasse en hauteur est coupé pour un tiers en haut et deux tiers en bas.
-  video.style.top = `${hauteur > H ? (H - hauteur) / 3 : (H - hauteur) / 2}px`;
+  // Ce qui dépasse est coupé moitié en haut, moitié en bas (avant : deux tiers en bas, on perdait le bas de Mamie).
+  video.style.top = `${(H - hauteur) / 2}px`;
 };
 for (const evenement of ['playing', 'resize', 'emptied']) $('call-remote').addEventListener(evenement, cadrerImage);
 window.addEventListener('resize', cadrerImage);
