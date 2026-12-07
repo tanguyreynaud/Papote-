@@ -191,7 +191,18 @@ function codeRecu(email) {
 
 /** Ouvre l'app (adresse + paramètres éventuels, ex. « ?code=ABCD1234 »). */
 async function ouvrir(t, suite = '') {
-  await t.page.goto(`${banc.origine}/${suite}`);
+  try {
+    await t.page.goto(`${banc.origine}/${suite}`);
+  } catch (e) {
+    // WebKit de Playwright, réouverture juste après la fermeture d'une page dont un transfert était retenu par
+    // l'essai (CI chargée, lot q du 07/12) : « WebKit encountered an internal error », la page n'a rien chargé.
+    // Erreur du moteur, pas de l'appli : un seul nouvel essai. Si la mémoire du téléphone a été perdue au passage,
+    // le relevé de fermerAppli le dit.
+    if (!banc.WEBKIT || !/WebKit encountered an internal error/.test(e.message)) throw e;
+    t.console.push(`essai : réouverture refaite après « ${e.message.split('\n')[0]} »`);
+    await new Promise((r) => setTimeout(r, 1000));
+    await t.page.goto(`${banc.origine}/${suite}`);
+  }
 }
 
 /** L'appli fermée sans prévenir (onglet fermé) ; le téléphone garde sa mémoire. t.page devient un onglet vide, où
@@ -218,16 +229,20 @@ async function fermerAppli(t) {
   t.page = suivante;
   t.memoireVide = null;
   if (avant > 0) {
-    suivante.once('domcontentloaded', async () => {
+    // Relevé de la première page de Papote qui se charge vraiment (une navigation ratée par le moteur n'en a pas).
+    const releve = async () => {
       const m = await suivante.evaluate(async () => {
         const o = window.__memoireOuverture;
         return o ? { cles: o.cles, bases: await o.bases } : null;
       }).catch(() => null);
-      if (m && m.cles === 0 && !(m.bases || []).includes('papote-envois')) {
+      if (!m) return;
+      suivante.off('domcontentloaded', releve);
+      if (m.cles === 0 && !(m.bases || []).includes('papote-envois')) {
         t.memoireVide = `[${t.nom}] mémoire du téléphone simulé vide dès l'ouverture (${avant} clés avant la fermeture, 0 après, bases : ${(m.bases || []).join(', ') || 'aucune'}) : moteur d'essai, pas l'appli`;
         t.erreurs.push(t.memoireVide);
       }
-    });
+    };
+    suivante.on('domcontentloaded', releve);
   }
   return suivante;
 }

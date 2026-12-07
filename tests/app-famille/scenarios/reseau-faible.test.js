@@ -104,7 +104,7 @@ test('Appli fermée en plein transfert d\'une photo (téléphone verrouillé, ap
   banc.tolerer(julie, RESEAU);
   await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, lent.route);
 
-  await julie.page.goto(banc.origine);
+  await g.ouvrir(julie);
   await g.attendreVue(julie, 'view-home');
   const posts = await g.attendreBase(async () => { const l = await postsDe(fid, 'Fermée en route'); return l.length && l; }, 'photo partie à la réouverture', 60_000);
   assert.strictEqual(posts.length, 1, 'une seule photo');
@@ -145,7 +145,7 @@ test('Envois en attente, réseau revenu mais base muette, appli fermée puis rou
   await julie.context.unroute(BASE, muet);
 
   // Réouverture avec un bon réseau.
-  await julie.page.goto(banc.origine);
+  await g.ouvrir(julie);
   await g.attendreVue(julie, 'view-home');
   await g.attendreBase(async () => (await postsDe(fid, 'Écrit dans le tunnel')).length && (await postsDe(fid, 'Photo du tunnel')).length, 'envois partis à la réouverture', 90_000);
   await julie.page.waitForFunction(() => ![...document.querySelectorAll('.outbox')].some((e) => !e.hidden), null, { timeout: 90_000 });

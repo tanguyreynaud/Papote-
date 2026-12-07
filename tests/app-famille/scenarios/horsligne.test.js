@@ -68,7 +68,7 @@ test('Hors ligne puis app fermée : les envois partent à la prochaine ouverture
   banc.tolerer(julie, RESEAU);
 
   await g.reseau(julie, false);
-  await julie.page.goto(banc.origine);
+  await g.ouvrir(julie);
   await g.attendreVue(julie, 'view-home');
   await g.toast(julie, 'Envois en attente partis');
   await verifierPartis(fid);
