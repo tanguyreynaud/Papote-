@@ -223,7 +223,11 @@ function render() {
     vuPages[ouverte] = Date.now();
     try { localStorage.setItem(clePages(), JSON.stringify(vuPages)); } catch (e) { /* rien */ }
   }
-  const isFresh = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(read, vuPages[e.page] || 0);
+  // Ce qui s'est passé avant mon arrivée dans la famille reste dans la liste, mais n'est pas une nouveauté pour moi :
+  // un proche qui s'installe pendant un repas de famille ne trouve pas déjà « 4 » sur sa cloche (remise du 12/12).
+  const arrivee = toDate((members.find((m) => m.id === session.uid) || {}).joinedAt);
+  const depuis = arrivee ? arrivee.getTime() : 0;
+  const isFresh = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(read, vuPages[e.page] || 0, depuis);
   const fresh = list.filter(isFresh).length;
   $('nav-badge').textContent = fresh > 9 ? '9+' : String(fresh);
   $('nav-badge').hidden = fresh === 0;
