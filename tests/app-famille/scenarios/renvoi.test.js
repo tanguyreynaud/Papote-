@@ -68,7 +68,8 @@ test('Commande sans adresse : « Je renvoie la tablette » demande l\'adresse, e
   await julie.page.click('#btn-renvoyer');
   await julie.page.locator('#retour-adresse').waitFor({ state: 'visible' });
   await julie.page.locator('#btn-renvoyer', { hasText: 'Créer le QR code' }).waitFor();
-  assert.strictEqual(await julie.page.evaluate(() => document.activeElement.id), 'retour-rue', 'le curseur est dans « Numéro et rue »');
+  // Aucun champ ne prend la main tout seul : le clavier ne s'ouvre que si la personne touche le champ (Tanguy, 07/12).
+  assert.notStrictEqual(await julie.page.evaluate(() => document.activeElement.id), 'retour-rue', 'pas de clavier ouvert tout seul');
   assert.strictEqual(g.nbAppels('renvoyerTablette'), 0);
   await g.jamaisMainPropre(julie);
 

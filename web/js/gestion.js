@@ -1840,7 +1840,7 @@ function formulaireRemplacement(c, t) {
     h('option', { value: 'panne' }, 'Panne (gratuit)'),
     h('option', { value: 'casse' }, c.offerte ? 'Casse (offerte : gratuit)' : 'Casse (130 €)'),
     h('option', { value: 'perte' }, c.offerte ? 'Perte ou vol (offerte : gratuit)' : `Perte ou vol (${prixPerte} €)`));
-  const motif = h('input', { placeholder: 'Motif (ex. écran cassé)', hidden: true });
+  const motif = h('input', { placeholder: 'Motif (Ex. : écran cassé)', hidden: true });
   const bouton = h('button', { type: 'submit', class: 'secondary small-btn', hidden: true }, 'Remplacer');
   const msg = h('p', { class: 'small muted', hidden: true });
   const libres = {
@@ -5498,8 +5498,8 @@ function etapesReceptionTablette() {
         const form = h('form', { class: 'grille', onsubmit: (ev) => ev.preventDefault() },
           h('label', {}, 'N° de série ', h('span', { class: 'avec-bouton' }, h('input', { name: 'numero', value: e.numero, autocomplete: 'off' }),
             'BarcodeDetector' in window ? h('button', { type: 'button', class: 'secondary small-btn', onclick: () => scanner(form, 'numero') }, 'Scanner') : null)),
-          h('label', {}, 'Modèle ', h('input', { name: 'modele', value: e.modele, placeholder: 'ex. M107' })),
-          h('label', {}, 'Vendeur ', h('input', { name: 'fournisseur', value: e.fournisseur, placeholder: 'ex. Cdiscount' })));
+          h('label', {}, 'Modèle ', h('input', { name: 'modele', value: e.modele, placeholder: 'Ex. : M107' })),
+          h('label', {}, 'Vendeur ', h('input', { name: 'fournisseur', value: e.fournisseur, placeholder: 'Ex. : Cdiscount' })));
         const lire = () => {
           e.numero = form.numero.value.trim(); e.modele = form.modele.value.trim(); e.fournisseur = form.fournisseur.value.trim(); maj();
         };
@@ -5726,8 +5726,8 @@ function etapesReceptionAccessoire() {
         const form = h('form', { class: 'grille', onsubmit: (ev) => ev.preventDefault() },
           h('label', {}, 'Accessoire ', h('select', { name: 'acc' }, ...liste.map((a) => h('option', { value: a.id, selected: a.id === e.id }, a.nom)))),
           h('label', {}, 'Quantité reçue ', h('input', { name: 'quantite', inputmode: 'numeric', value: e.quantite || '' })),
-          h('label', {}, 'Montant payé (€) ', h('input', { name: 'montant', inputmode: 'decimal', placeholder: 'facultatif', value: e.montant || '' })),
-          h('label', {}, 'Vendeur ', h('input', { name: 'fournisseur', placeholder: 'facultatif', value: e.fournisseur || '' })));
+          h('label', {}, 'Montant payé (€) (facultatif) ', h('input', { name: 'montant', inputmode: 'decimal', value: e.montant || '' })),
+          h('label', {}, 'Vendeur (facultatif) ', h('input', { name: 'fournisseur', value: e.fournisseur || '' })));
         const lire = () => {
           e.id = form.acc.value;
           e.quantite = form.quantite.value.trim();

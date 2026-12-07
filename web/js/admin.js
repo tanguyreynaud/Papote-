@@ -306,7 +306,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         zone.append(creer('p', { className: 'small muted' }, simTexte(l) || 'Carte SIM'),
           champ('Numéro de la ligne', 'simNumero', { inputMode: 'tel', placeholder: '06…' }),
           champ('Activée le', 'simActivation', { type: 'date' }),
-          champ('Prix par mois (€)', 'simPrix', { inputMode: 'decimal', placeholder: 'ex. 2,99' }));
+          champ('Prix par mois (€)', 'simPrix', { inputMode: 'decimal', placeholder: 'Ex. : 2,99' }));
       },
       pret: (e) => /^[\d +.]{6,}$/.test(e.simNumero || '') && /^\d{4}-\d{2}-\d{2}$/.test(e.simActivation || '')
         && /^\d+([.,]\d{1,2})?$/.test(e.simPrix || ''),

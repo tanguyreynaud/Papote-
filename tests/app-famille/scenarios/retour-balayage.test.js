@@ -29,6 +29,8 @@ const CAS = [
   ['famille', '#btn-invite-famille'],
   ['profile', '#view-profile .aide-pastille'], ['profile', '#btn-abo-page'], ['profile', '#view-profile [data-reglages-choix="tablette"]'],
   ['photos', '#view-photos [data-add="photo"]'], ['videos', '#view-videos [data-add="video"]'], ['agenda', '#add-reminder'],
+  // L'Aide dans la barre du bas (Tanguy, 07/12) : un onglet comme Photos et Réglages.
+  ['home', '#nav-aide'], ['settings', '#nav-aide'], ['photos', '#nav-aide'],
 
 ];
 test('Retour, balayage : chaque page ou feuille ouverte (même en double toucher) se quitte en un seul retour', async () => {
@@ -51,7 +53,7 @@ test('Retour, balayage : chaque page ou feuille ouverte (même en double toucher
       await julie.page.goBack(); await julie.page.waitForTimeout(900);
       const apres = await etat(julie);
       // Un onglet (Réglages, Photos, Profil) remplace l'onglet d'avant : retour = accueil.
-      const ok = apres === avant || (apres === e0 && /view-(settings|photos|profile) n1/.test(ouvert) && /n1$/.test(avant));
+      const ok = apres === avant || (apres === e0 && /view-(settings|photos|profile|support) n1/.test(ouvert) && /n1$/.test(avant));
       if (!ok) ecarts.push(`x${fois} ${origine} ${sel} : ${avant} -> ${ouvert} -> ${apres}`);
     } catch (e) { ecarts.push(`x${fois} ${origine} ${sel} : ${e.message.split('\n')[0]}`); }
   }

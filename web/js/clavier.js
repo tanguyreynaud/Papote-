@@ -15,3 +15,27 @@ function majClavier() {
 }
 for (const evenement of ['resize', 'focusin', 'focusout']) addEventListener(evenement, () => setTimeout(majClavier, 0));
 majClavier();
+
+// Jamais de clavier qui s'ouvre tout seul (Tanguy, 07/12 : « Rappel ouvre direct le clavier, il faut éviter, ça fait
+// agressif ; s'il veut écrire il clique sur l'endroit qu'il a envie, on n'ouvre rien directement »). Sur un écran
+// tactile, l'appli et l'admin ne donnent plus la main d'office à un champ à remplir (« Modifier », une fenêtre qui
+// s'ouvre, un message d'erreur, une réponse de l'assistant) : le clavier ne s'ouvre que sous le doigt de la personne.
+// Une règle pour tout le code, même celui écrit plus tard. Le clavier déjà ouvert (on écrit dans un champ) : passer
+// au champ suivant reste permis, il ne surgit pas. Sur ordinateur, rien ne change (pas de clavier qui surgit).
+const tactile = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
+const clavierDejaOuvert = () => !!document.activeElement?.matches?.(CHAMP_A_CLAVIER);
+// Le champ refusé est quand même montré, comme l'aurait fait la prise de main (message d'erreur juste dessous, champ à
+// remplir) : la page l'amène au milieu de l'écran, sans clavier.
+const sansClavierToutSeul = (natif) => function garde(...args) {
+  if (tactile() && this.matches?.(CHAMP_A_CLAVIER) && !this.readOnly && !clavierDejaOuvert()) {
+    if (!args[0]?.preventScroll && this.getClientRects().length) {
+      const r = this.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight) this.scrollIntoView({ block: 'center' });
+    }
+    return undefined;
+  }
+  return natif.apply(this, args);
+};
+HTMLElement.prototype.focus = sansClavierToutSeul(HTMLElement.prototype.focus);
+HTMLInputElement.prototype.select = sansClavierToutSeul(HTMLInputElement.prototype.select);
+HTMLTextAreaElement.prototype.select = sansClavierToutSeul(HTMLTextAreaElement.prototype.select);
