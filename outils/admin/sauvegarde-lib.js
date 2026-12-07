@@ -383,8 +383,15 @@ function optionsHachage(p) {
   }
   return { algorithm: 'SCRYPT', key: Buffer.from(cle, 'base64'), saltSeparator: Buffer.from(separateur, 'base64'), rounds, memoryCost: memoire };
 }
+// Le fichier peut être du JSON, ou le bloc collé tel quel depuis la console (« hash_config { algorithm: SCRYPT,
+// base64_signer_key: …, base64_salt_separator: …, rounds: 8, mem_cost: 14, } ») : plus simple pour Tanguy.
 function lireHachage(fichier) {
-  try { return JSON.parse(require('fs').readFileSync(fichier, 'utf8')); } catch { return null; }
+  let texte;
+  try { texte = require('fs').readFileSync(fichier, 'utf8').replace(/^\uFEFF/, ''); } catch { return null; }
+  try { return JSON.parse(texte); } catch { /* bloc de la console */ }
+  const p = {};
+  for (const m of texte.matchAll(/([A-Za-z0-9_]+)\s*:\s*"?([^",\n\r}]+?)"?\s*(?:,|\r?\n|}|$)/g)) p[m[1]] = m[2].trim();
+  return p.base64_signer_key ? p : null;
 }
 
 // Déchiffre en mémoire le fichier des mots de passe d'une sauvegarde : { hachage, parUid } ou null (pas de fichier).

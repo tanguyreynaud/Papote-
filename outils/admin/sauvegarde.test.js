@@ -582,3 +582,17 @@ test('restaurer.js --effacer : liste de ce qui part, et il faut taper le nom de 
   assert.doesNotMatch(simple.sortie, /tapez le nom/);
   fs.rmSync(dossier, { recursive: true, force: true });
 });
+
+test('paramètres de hachage : JSON, ou bloc collé tel quel depuis la console Firebase', () => {
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'hachage-'));
+  const f = path.join(dossier, 'h.json');
+  fs.writeFileSync(f, '﻿hash_config {\r\n  algorithm: SCRYPT,\r\n  base64_signer_key: ab+/cd==,\r\n  base64_salt_separator: Bw==,\r\n  rounds: 8,\r\n  mem_cost: 14,\r\n}\r\n');
+  const p = lib.lireHachage(f);
+  assert.deepStrictEqual(p, { algorithm: 'SCRYPT', base64_signer_key: 'ab+/cd==', base64_salt_separator: 'Bw==', rounds: '8', mem_cost: '14' });
+  assert.strictEqual(lib.optionsHachage ? lib.optionsHachage(p).rounds : 8, 8);
+  fs.writeFileSync(f, JSON.stringify({ algorithm: 'SCRYPT', base64_signer_key: 'x', base64_salt_separator: 'y', rounds: 8, mem_cost: 14 }));
+  assert.strictEqual(lib.lireHachage(f).rounds, 8);
+  fs.writeFileSync(f, 'rien du tout');
+  assert.strictEqual(lib.lireHachage(f), null);
+  assert.strictEqual(lib.lireHachage(path.join(dossier, 'absent.json')), null);
+});
