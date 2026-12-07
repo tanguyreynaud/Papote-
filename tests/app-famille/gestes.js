@@ -194,6 +194,17 @@ async function ouvrir(t, suite = '') {
   await t.page.goto(`${banc.origine}/${suite}`);
 }
 
+/** L'appli fermée sans prévenir (onglet fermé) ; le téléphone garde sa mémoire. t.page devient un onglet vide, où
+ *  rouvrir Papote. L'onglet vide est ouvert AVANT de fermer l'autre : le WebKit de Playwright efface parfois toute la
+ *  mémoire d'un contexte dont on ferme le dernier onglet (localStorage, IndexedDB, connexion : vu 4 fois sur 22 au
+ *  07/12, l'appli rouverte demandait la connexion). Un vrai iPhone garde la mémoire de Safari quand on ferme Papote. */
+async function fermerAppli(t) {
+  const suivante = await t.context.newPage();
+  await t.page.close();
+  t.page = suivante;
+  return suivante;
+}
+
 /** Ouverture par l'app Android (TWA) : Chrome met document.referrer = android-app://fr.mapapote.famille/,
  *  seule preuve que la page croit pour ?natif=, ?quitter=1… (web/js/push.js, launchFromAndroidApp). */
 async function ouvrirParApp(t, suite = '') {
@@ -783,6 +794,7 @@ async function voitEtEntend(tel, { idVideo = null, idSon }) {
 }
 
 module.exports = {
+  fermerAppli,
   lienInvitation,
   voitEtEntend,
   choisirDansListe,

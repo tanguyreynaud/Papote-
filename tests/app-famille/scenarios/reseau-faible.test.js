@@ -100,11 +100,10 @@ test('Appli fermée en plein transfert d\'une photo (téléphone verrouillé, ap
   await g.attendreBase(async () => lent.morceaux > 0, 'transfert commencé');
   await julie.page.waitForTimeout(2000);
   assert.strictEqual((await postsDe(fid, 'Fermée en route')).length, 0, 'rien n\'est encore parti');
-  await julie.page.close();
+  await g.fermerAppli(julie);
   banc.tolerer(julie, RESEAU);
   await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, lent.route);
 
-  julie.page = await julie.context.newPage();
   await julie.page.goto(banc.origine);
   await g.attendreVue(julie, 'view-home');
   const posts = await g.attendreBase(async () => { const l = await postsDe(fid, 'Fermée en route'); return l.length && l; }, 'photo partie à la réouverture', 60_000);
@@ -141,12 +140,11 @@ test('Envois en attente, réseau revenu mais base muette, appli fermée puis rou
   await julie.page.waitForTimeout(8000);
   assert.ok(muettes > 0, 'la base est bien restée muette');
   assert.strictEqual((await g.liste(`families/${fid}/posts`)).filter((p) => /tunnel/.test(p.text)).length, 0, 'rien n\'a pu partir');
-  await julie.page.close();
+  await g.fermerAppli(julie);
   banc.tolerer(julie, RESEAU);
   await julie.context.unroute(BASE, muet);
 
   // Réouverture avec un bon réseau.
-  julie.page = await julie.context.newPage();
   await julie.page.goto(banc.origine);
   await g.attendreVue(julie, 'view-home');
   await g.attendreBase(async () => (await postsDe(fid, 'Écrit dans le tunnel')).length && (await postsDe(fid, 'Photo du tunnel')).length, 'envois partis à la réouverture', 90_000);

@@ -64,11 +64,10 @@ test('Hors ligne puis app fermée : les envois partent à la prochaine ouverture
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await envoyerHorsLigne(julie);
-  await julie.page.close();
+  await g.fermerAppli(julie);
   banc.tolerer(julie, RESEAU);
 
   await g.reseau(julie, false);
-  julie.page = await julie.context.newPage();
   await julie.page.goto(banc.origine);
   await g.attendreVue(julie, 'view-home');
   await g.toast(julie, 'Envois en attente partis');

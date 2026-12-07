@@ -51,8 +51,7 @@ async function retenirStorage(t) {
 
 // L'onglet est fermé sans prévenir, puis Papote est rouverte (même téléphone, même mémoire).
 async function fermerPuisRouvrir(t) {
-  await t.page.close();
-  t.page = await t.context.newPage();
+  await g.fermerAppli(t);
   await g.ouvrir(t);
   await g.attendreVue(t, 'view-home');
 }
