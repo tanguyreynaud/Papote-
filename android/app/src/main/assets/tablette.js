@@ -16,6 +16,7 @@
   var IDLE_MS = 90000;   // retour à l'accueil après 1 min 30 sans toucher l'écran
   var FRAME_MS = 12000;  // changement de photo sur l'accueil
   var SLIDE_MS = 10000;  // défilement tout seul du diaporama
+  var JEUX_MS = 10 * 60000; // retour à l'accueil après 10 min sans toucher l'écran dans un jeu
   var CALM_MS = 4000;    // les flèches et « Accueil » s'effacent après 4 s sans toucher l'écran
 
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -71,7 +72,7 @@
   // ---------- Navigation ----------
 
   function showView(view) {
-    var ids = ['view-home', 'view-photos', 'view-setup'];
+    var ids = ['view-home', 'view-photos', 'view-setup', 'view-jeux'];
     for (var i = 0; i < ids.length; i++) {
       var v = $(ids[i]);
       // Rien de brusque (03/12, balayage fluide.js) : la vue qui revient (accueil après le diaporama) arrive en fondu.
@@ -94,7 +95,8 @@
         if (enCours && Date.now() - depuis < 15 * 60000) { idleTimer = setTimeout(retour, 15000); return; }
         showView('view-home');
       };
-      idleTimer = setTimeout(retour, isShown('view-photos') ? 5 * 60000 : IDLE_MS);
+      // Jeux : 10 minutes (on réfléchit devant une grille) ; la partie est gardée, « Jeux » la rouvre où elle en était.
+      idleTimer = setTimeout(retour, isShown('view-photos') ? 5 * 60000 : isShown('view-jeux') ? JEUX_MS : IDLE_MS);
     }
   }
 
@@ -743,7 +745,6 @@
     v.setAttribute('src', p.video);
     renforcer(v, p.video, VIDEO_GAIN);
     v.style.display = '';
-    stopRadio();
     v.play().catch(function () { v.onerror(); });
   }
 
@@ -995,7 +996,6 @@
     // sous l'écran noir, ni de lecture à voix haute, ni de « vu » pour un envoi pas montré).
     if (asleep) { overlayPost = null; show($('overlay'), false); return; }
     overlayPost = overlayQueue.shift() || null;
-    if (overlayPost) stopRadio();
     if (!overlayPost) {
       show($('overlay'), false);
       return;
@@ -1682,7 +1682,6 @@
     show($('reminder-alert'), true);
     // La nuit, le rappel sonne quand même, doucement : l'écran se rallume le temps du rappel.
     if (asleep && android() && android().setSleep) { reveilRappel = true; android().setSleep(false); }
-    stopRadio();
     noteVoix(r.title, r.voice);
     showListenButtons();
     if (android()) android().alert();
@@ -1917,7 +1916,6 @@
     if (!android() || !android().wifiStatus) return;
     var st = {};
     try { st = JSON.parse(android().wifiStatus()); } catch (e) { return; }
-    noterReseau(st);
     var now = Date.now();
     internetVu = !!st.internet;
     majSansReseau();
@@ -2557,7 +2555,6 @@
 
   // Mamie appelle un proche par téléphone. onEnd(repondu) : pour le SOS, qui enchaîne les proches.
   function startGsmCall(uid, name, tel, onEnd, essai) {
-    stopRadio();
     var who = name || 'votre proche';
     gsmClear();
     gsm = { uid: uid, name: name, tel: tel, sortant: true, enLigne: false, timer: null, onEnd: onEnd || null, who: who, sos: !!onEnd, depart: Date.now() };
@@ -2604,7 +2601,6 @@
 
   // Un proche appelle par téléphone : sa photo, « vous appelle », Décrocher en grand.
   function showGsmRing(etat) {
-    stopRadio();
     closeOverlayForCall();
     var name = etat.name || '';
     ensureCallScreen();
@@ -2724,7 +2720,6 @@
 
   function startCall(uid, name) {
     decrocheA = Date.now(); // lancé par un appui : « Raccrocher » apparaît sous le doigt (ex. « Appeler Julie »)
-    stopRadio();
     // Par téléphone (carte SIM) dès que le proche a donné son numéro ; sinon par internet, comme avant.
     var p = uid ? personOf(uid) : null;
     if (p && p.tel && gsmReady()) { startGsmCall(uid, name, p.tel); return; }
@@ -3065,7 +3060,6 @@
       sosNoter({ phase: 'decompte', verrou: window.papoteSosEnCours === true });
     }
     leverPausePourSos(true); // même sans pause : une pause arrivée pendant le SOS ne le couvre pas
-    stopRadio();
     ensureCallScreen();
     callScreen.innerHTML = '';
     stopRingback();
@@ -3337,7 +3331,6 @@
     if (e.verrou) window.papoteSosEnCours = true;
     leverPausePourSos(true);
     sosSmsParti = !!e.sms;
-    stopRadio();
     var who = p.name || etat.name || 'votre proche';
     // depart : gardé avec le SOS ; inconnu (0), la règle de la messagerie directe ne s'applique pas à cet appel.
     gsm = { uid: p.uid || etat.uid || null, name: p.name || etat.name || '', tel: p.tel || etat.numero || '', sortant: true, enLigne: false, timer: null, onEnd: sosChaine(liste, idx + 1), who: who, sos: true, depart: e.depart || 0 };
@@ -3397,15 +3390,15 @@
     return true;
   }
 
-  // ---------- Options réglées par la famille : Écouter, Radio ----------
-  // families/{fid}.options = { lecture, radio: { nom, url, volume }, sos, meteo, rappelsAccueil, dureeAffichage } (lu par Sync.java).
+  // ---------- Options réglées par la famille : Écouter, Jeux ----------
+  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
   function setOptions(o) {
     options = o || {};
     showListenButtons();
-    setupRadio();
+    setupJeux();
     showSosButton();
     // Météo et prochain rappel de l'accueil : affichés sauf si la famille les a enlevés.
     if (weatherReady) show($('weather'), options.meteo !== false);
@@ -3604,91 +3597,76 @@
     setSpeech('idle');
   }
 
-  // « Radio » : à côté d'« Appeler », la station choisie par la famille ; le bouton devient « Arrêter ».
-  var radioBtn = null;
-  var radioAudio = null;
-  function setupRadio() {
-    var r = options.radio;
-    if (!radioBtn) {
-      var call = document.querySelector('#view-home .call-btn');
-      if (!call) return;
-      var row = document.createElement('div');
-      row.className = 'home-actions';
-      call.parentNode.insertBefore(row, call);
-      row.appendChild(call);
-      radioBtn = document.createElement('button');
-      radioBtn.className = 'big-btn radio-btn';
-      radioBtn.setAttribute('aria-label', 'Radio');
-      on(radioBtn, 'click', toggleRadio);
-      row.appendChild(radioBtn);
+  // La rangée de l'accueil qui porte « Appeler » et « Jeux » (créée au premier besoin).
+  function rangeeAccueil() {
+    var row = document.querySelector('#view-home .home-actions');
+    if (row) return row;
+    var call = document.querySelector('#view-home .call-btn');
+    if (!call) return null;
+    row = document.createElement('div');
+    row.className = 'home-actions';
+    call.parentNode.insertBefore(row, call);
+    row.appendChild(call);
+    return row;
+  }
+
+  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots, solitaire }), éteints sans réglage.
+  // Tout est dans la page (jeux.js) : rien n'est téléchargé, le forfait SIM n'est pas touché.
+  // Appels, envois, rappels et SOS s'affichent par-dessus comme sur l'accueil ; la nuit, la veille ramène à
+  // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
+  var jeuxBtn = null;
+  var jeuxPret = false;
+  function setupJeux() {
+    var J = window.PapoteJeux;
+    if (!J) return;
+    if (!jeuxPret) {
+      jeuxPret = true;
+      J.init($('view-jeux'), {
+        accueil: function () { showView('view-home'); },
+        // Les photos déjà dans la tablette, sans doublon, les plus récentes d'abord.
+        photos: function () {
+          var out = [], vus = {};
+          for (var i = 0; i < photos.length; i++) {
+            var u = photos[i] && photos[i].image;
+            if (u && !vus[u]) { vus[u] = true; out.push(u); }
+          }
+          return out;
+        }
+      });
     }
-    // Radio seulement sur le Wi-Fi (Tanguy, 28/10) : un flux coûte ≈ 60 Mo par heure, trop pour la carte SIM.
-    // Sur la SIM, le bouton disparaît ; si le Wi-Fi tombe en cours d'écoute, la radio s'arrête.
-    if (!r || !r.url || !radioPossible()) stopRadio();
-    else if (radioAudio) radioAudio.volume = radioVolume(r);
-    var voirRadio = !!(r && r.url && radioPossible());
-    show(radioBtn, voirRadio);
-    // « Appeler » ne rétrécit que si le bouton « Radio » est à côté (Tanguy, 30/11).
-    radioBtn.parentNode.classList[voirRadio ? 'add' : 'remove']('avec-radio');
-    renderRadioBtn();
-  }
-
-  function renderRadioBtn() {
-    if (!radioBtn) return;
-    var on2 = !!radioAudio;
-    radioBtn.className = 'big-btn radio-btn' + (on2 ? ' playing' : '');
-    if (radioBtn.parentNode) radioBtn.parentNode.classList[on2 ? 'add' : 'remove']('en-ecoute');
-    radioBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' +
-      (on2 ? 'M6 6h12v12H6z' : 'M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm3 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm7 1v1h5v-1zm0 3v1h5v-1zM6 8l10-4 .5 1.2L8.5 8z') +
-      '"/></svg><span>' + (on2 ? 'Arrêter' : 'Radio') + '</span>';
-  }
-
-  // Au plus fort (Tanguy, 29/10 : « mieux vaut que 100 % soit trop fort »), réglée par la barre
-  // « Vidéos et messages lus » de la famille (avant : baissée de 6 dB pour sonner comme les vocaux).
-  var RADIO_GAIN = 1;
-  function radioVolume() {
-    return RADIO_GAIN;
-  }
-
-  // Le réseau réellement utilisé (via : wifi | mobile | autre | aucun, Wifi.status). Une tablette sans
-  // carte SIM n'a que le Wi-Fi : la radio reste possible ; sans réseau du tout, le bouton ne sert à rien.
-  var reseauVia = '';
-  function radioPossible() {
-    if (!reseauVia && android() && android().wifiStatus) {
-      try { noterReseau(JSON.parse(android().wifiStatus())); } catch (e) { }
+    // Réglage changé pendant une partie : rien ne bouge sous les doigts, il s'applique à la prochaine ouverture.
+    J.regler(options.jeux, isShown('view-jeux'));
+    if (!jeuxBtn) {
+      var row = rangeeAccueil();
+      if (!row) return;
+      jeuxBtn = document.createElement('button');
+      jeuxBtn.className = 'big-btn radio-btn jeux-btn';
+      jeuxBtn.setAttribute('aria-label', 'Jeux');
+      jeuxBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.5A1.5 1.5 0 0 1 9.5 11H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5zm9.5 0H19A1.5 1.5 0 0 1 20.5 5v4.5A1.5 1.5 0 0 1 19 11h-4.5A1.5 1.5 0 0 1 13 9.5V5a1.5 1.5 0 0 1 1.5-1.5zM5 13h4.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4.5A1.5 1.5 0 0 1 5 13zm9.5 0H19a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.5A1.5 1.5 0 0 1 13 19v-4.5a1.5 1.5 0 0 1 1.5-1.5z"/></svg><span>Jeux</span>';
+      on(jeuxBtn, 'click', function () {
+        if (!window.PapoteJeux.disponible()) return;
+        showView('view-jeux');
+        window.PapoteJeux.ouvrir();
+      });
+      row.appendChild(jeuxBtn);
     }
-    return reseauVia === 'wifi' || reseauVia === 'autre';
-  }
-  function noterReseau(st) {
-    var via = st.via || (st.wifi && st.internet ? 'wifi' : st.mobile ? 'mobile' : 'aucun');
-    if (via === reseauVia) return;
-    reseauVia = via;
-    if (radioBtn) setupRadio();
+    var voir = !!options.jeux && J.disponible();
+    // Éteints pendant une partie : le bouton s'en ira au retour à l'accueil (prochain réglage reçu).
+    if (isShown('view-jeux')) voir = voir || !jeuxBtn.hasAttribute('hidden');
+    show(jeuxBtn, voir);
+    majRangeeAccueil();
   }
 
-  function toggleRadio() {
-    if (radioAudio) { stopRadio(); return; }
-    if (!radioPossible()) return;
-    var r = options.radio;
-    if (!r || !r.url) return;
-    radioAudio = new Audio(r.url);
-    radioAudio.volume = radioVolume(r);
-    radioAudio.onerror = function () { stopRadio(); };
-    var play = radioAudio.play();
-    if (play && play.catch) play.catch(function () { stopRadio(); });
-    // Oubliée allumée : elle s'arrête toute seule au bout de 2 heures.
-    clearTimeout(radioTimer);
-    radioTimer = setTimeout(stopRadio, RADIO_MAX_MS);
-    renderRadioBtn();
+  // « Appeler » ne rétrécit que si « Jeux » est à côté (Tanguy, 30/11, pour la radio d'alors).
+  // La radio a été retirée le 07/12 (Tanguy : accueil trop plein) ; la classe a gardé son nom.
+  function majRangeeAccueil() {
+    var row = document.querySelector('#view-home .home-actions');
+    if (!row) return;
+    var j = !!jeuxBtn && !jeuxBtn.hasAttribute('hidden');
+    row.classList[j ? 'add' : 'remove']('avec-radio');
   }
-  var RADIO_MAX_MS = 2 * 3600000;
-  var radioTimer = null;
 
-  // Écran éteint (veille, bouton marche) : la radio s'arrête.
-  document.addEventListener('visibilitychange', function () { if (document.hidden) stopRadio(); });
 
-  // Appel reçu (sonnerie, puis appel) : la radio se tait, puis reprend une fois l'appel fini.
-  var radioPausedForCall = false;
   function inCall() {
     var ids = ['call-ring', 'call-view'];
     for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) return true;
@@ -3850,26 +3828,11 @@
     return extra;
   }
 
-  function checkCallForRadio() {
+  function suivreAppel() {
     trackCallSpans();
     if (inCall()) stopSlideVideo();
-    if (inCall()) {
-      if (radioAudio) { stopRadio(); radioPausedForCall = true; }
-    } else if (radioPausedForCall) {
-      radioPausedForCall = false;
-      if (!radioAudio && !asleep && options.radio && options.radio.url) toggleRadio();
-    }
   }
-  setInterval(checkCallForRadio, 1000);
-
-  function stopRadio() {
-    clearTimeout(radioTimer);
-    if (radioAudio) {
-      try { radioAudio.pause(); radioAudio.src = ''; } catch (e) { }
-      radioAudio = null;
-    }
-    renderRadioBtn();
-  }
+  setInterval(suivreAppel, 1000);
 
   // ---------- Présence : « vue aujourd'hui » ----------
   // Toutes les 15 minutes en journée, la caméra regarde 30 secondes au plus si quelqu'un est devant.
@@ -4078,7 +4041,7 @@
     var d = new Date();
     if (d.getDay() !== 0 || d.getHours() !== 3) return;
     if (now - pageNeeA < 12 * 3600000 || now - dernierToucher < 30 * 60000) return;
-    if (inCall() || fenetreOuverte() || playing || etatAppelsInternet() || (radioAudio && !radioAudio.paused)) return;
+    if (inCall() || fenetreOuverte() || playing || etatAppelsInternet()) return;
     if (document.body.className.indexOf('video-playing') >= 0) return;
     pageNeeA = now; // pas deux fois si le rechargement tarde
     noteGardeFou('Rechargement de la semaine de la page', false);
@@ -4172,8 +4135,6 @@
     var night = isNight(now.getHours() * 60 + now.getMinutes());
     if (!night) nuitDeja = false;
     var should = night && Date.now() > wakeUntil && !somethingToShow();
-    // Radio arrêtée une fois (pas renderRadioBtn chaque seconde de la nuit, qui refaisait le bouton).
-    if (should && radioAudio) stopRadio();
     if (should === asleep) return;
     asleep = should;
     // Coucher du soir : la carte « a essayé de vous appeler » s'en va (A49), elle ne revient pas le lendemain.
@@ -4203,7 +4164,7 @@
       sleepScreen.style.opacity = '0';
       sleepScreen.style.display = 'none';
     }
-    if (should) { showView('view-home'); stopRadio(); }
+    if (should) showView('view-home');
     // Envoi affiché au moment de la veille : il attend, sans être compté comme vu (comme pour un appel).
     if (should) closeOverlayForCall();
     else if (!overlayPost && overlayQueue.length && !inCall()) nextOverlay();

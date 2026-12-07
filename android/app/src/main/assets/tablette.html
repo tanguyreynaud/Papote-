@@ -6,6 +6,7 @@
   <title>Papote</title>
   <link rel="stylesheet" href="tablette.css">
   <link rel="stylesheet" href="bienvenue.css">
+  <link rel="stylesheet" href="jeux.css">
 </head>
 <body>
   <!-- Chargement au démarrage, jusqu'aux premières nouvelles d'Android (Bienvenue ou accueil) -->
@@ -49,6 +50,9 @@
       <div class="photo-caption"><p id="photo-who" class="photo-who"></p><p id="photo-text" class="photo-text"></p></div>
     </div>
   </section>
+
+  <!-- Jeux (jeux.js) : allumés par la famille, sans internet -->
+  <section id="view-jeux" class="view jeux" hidden></section>
 
   <!-- Écran d'un nouvel envoi (photo, message, vocal, vidéo), dans l'esprit de Linote :
        un mot sur papier posé sur du bois, la photo à droite, l'heure en bas. -->
@@ -135,6 +139,7 @@
 
   <audio id="player"></audio>
   <script src="bienvenue.js"></script>
+  <script src="jeux.js"></script>
   <script src="tablette.js"></script>
 </body>
 </html>
