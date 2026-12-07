@@ -1284,7 +1284,7 @@ $('viewer-save').addEventListener('click', async () => {
       // Jamais autre chose qu'une adresse https (un envoi modifié pourrait contenir « javascript: »).
       if (!/^https:\/\//i.test(String(src))) { notice(video ? "La vidéo n'a pas pu être enregistrée." : "La photo n'a pas pu être enregistrée."); return; }
       window.open(src, '_blank', 'noopener');
-      toast("Appuyez longuement sur la photo pour l'enregistrer");
+      toast("Appuyez longuement sur la photo pour l'enregistrer.");
       return;
     }
     const ext = video ? ((post.mime || blob.type).includes('mp4') ? 'mp4' : 'webm') : 'jpg';
@@ -1588,7 +1588,7 @@ async function envoyerMessage(text) {
 // l'appli est fermée entre-temps. Au bout de 15 s, on ferme la fenêtre et on le dit, plutôt que de laisser
 // « Envoi… » tourner sans fin. Rien n'est remis en attente (outbox) : ce serait envoyé deux fois (inspection 5, 3/11).
 const SERVEUR_MUET_MS = 15_000;
-const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant";
+const TOAST_SERVEUR_MUET = "L'envoi partira tout seul dans un instant.";
 // Un transfert qui avance (photo ou vidéo sur une 4G faible) n'est pas un serveur muet : les 15 s se comptent
 // depuis le dernier progrès du transfert (passe réseau du 04/12 : une photo ou une vidéo qui mettait plus de 15 s à
 // monter voyait sa fenêtre se refermer en plein envoi, à 47 %, avec « partira tout seul dans un instant »).
@@ -2746,7 +2746,7 @@ async function queue(item) {
     else id = item.id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
     // Vidéo que le réseau ne laisse pas passer (Tanguy, 04/12) : on le dit en clair, elle reste en attente.
     if (item.reseauBloque && !item.silencieux) notice(TEXTE_RESEAU_BLOQUE);
-    else toast("Pas de réseau : l'envoi partira tout seul");
+    else toast("Pas de réseau : l'envoi partira tout seul.");
   } catch (err) {
     console.error(err);
     noticeAvecAide("L'envoi a échoué. Vérifiez la connexion et réessayez.");
@@ -4138,7 +4138,7 @@ $('push-nudge').addEventListener('click', async () => {
   try {
     ok = await enablePush(session.fid, session.uid, () => {
       badgeDu('push-nudge', false);
-      toast(`Notifications activées : ${session.family.name} pourra vous appeler`);
+      toast(`Notifications activées : ${session.family.name} pourra vous appeler.`);
     });
   } finally {
     pushEnCours = false;
@@ -4858,7 +4858,7 @@ async function removeMember(m) {
   try {
     await deleteDoc(doc(db, 'families', session.fid, 'members', m.id));
     if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false);
-    toast(`${m.name} ne fait plus partie de la famille`);
+    toast(`${m.name} ne fait plus partie de la famille.`);
   } catch (err) {
     console.error(err);
     notice("Ce membre n'a pas pu être retiré.");
@@ -4904,7 +4904,7 @@ function requestCard(m) {
   const who = document.createElement('strong');
   who.textContent = m.name;
   const what = document.createElement('span');
-  what.textContent = 'veut rejoindre la famille';
+  what.textContent = 'veut rejoindre la famille.';
   txt.append(who, what);
   if (m.email) {
     const mail = document.createElement('span');
@@ -4944,7 +4944,7 @@ function requestCard(m) {
     if (familyFull) { notice('La famille est complète : 30 proches au maximum.'); return; }
     if (!await askConfirm(`Accepter ${m.name} dans la famille ? Cette personne verra les photos et pourra en envoyer sur la tablette.`, 'Accepter')) return;
     ok.disabled = true;
-    try { await acceptMember(session.fid, m.id); toast(`${m.name} a rejoint la famille`); } catch (err) {
+    try { await acceptMember(session.fid, m.id); toast(`${m.name} a rejoint la famille.`); } catch (err) {
       // Demande refusée entre-temps par un autre responsable : rien à accepter.
       const parti = err?.code === 'not-found'
         || !(await getDoc(doc(db, 'families', session.fid, 'members', m.id)).then((d) => d.exists()).catch(() => true));
@@ -5158,7 +5158,7 @@ async function envoyerInvitationVraiment(email) {
     if (code.endsWith('invalid-argument')) { notice("Cette adresse e-mail ne semble pas correcte."); return false; }
     if (code.endsWith('resource-exhausted')) { notice("Trop d'invitations aujourd'hui. Réessayez demain."); return false; }
     $('invite-email').value = '';
-    toast(`Invitation prête : ${email} peut se connecter à Papote`, 4000);
+    toast(`Invitation prête : ${email} peut se connecter à Papote.`, 4000);
     if (navigator.share) {
       navigator.share({
         title: 'Papote',
@@ -5354,7 +5354,7 @@ document.querySelectorAll('[data-order-form]').forEach((form) => form.addEventLi
   try {
     await rattacherCommande(session.fid, input.value);
     input.value = '';
-    toast('Commande reliée : la tablette va démarrer');
+    toast('Commande reliée : la tablette va démarrer.');
   } catch (err) {
     console.error(err);
     const code = err.code || '';
@@ -5536,7 +5536,7 @@ $('btn-resilier').addEventListener('click', async () => {
     ],
     suite,
   });
-  if (!partir) { toast('Merci de rester avec Papote'); return; }
+  if (!partir) { toast('Merci de rester avec Papote.'); return; }
   await withAboError(async () => {
     const { le } = await resilier(session.fid);
     notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}. Un e-mail de confirmation part à l'adresse de la commande.`);
@@ -5634,7 +5634,7 @@ async function useOrderCodeFromSite(statut, owner) {
   try {
     await rattacherCommande(session.fid, code);
     try { localStorage.removeItem('papote.codeCommande'); } catch (e) { /* rien */ }
-    toast('Commande reliée : la tablette va démarrer');
+    toast('Commande reliée : la tablette va démarrer.');
   } catch (err) {
     console.warn('Commande du site non reliée', err);
   }
@@ -6411,7 +6411,7 @@ SETTINGS['family-name-card'] = {
 SETTINGS['my-name-card'] = {
   fill() { $('my-name').value = session.member.name; showError($('my-name-error'), ''); },
   async save() {
-    const name = $('my-name').value.trim();
+    const name = prenomPropre($('my-name').value);
     // Vide (ou sans lettre) : refusé avec un mot, le prénom d'avant reste (audit 17/11 : ignoré sans rien dire).
     showError($('my-name-error'), /\p{L}/u.test(name) ? '' : PRENOM_MANQUANT);
     if (!/\p{L}/u.test(name)) return false;
@@ -6568,7 +6568,7 @@ SETTINGS['sleep-card'] = {
   async save() {
     const veille = veilleChoisie($('sleep-on').checked, $('sleep-from'), $('sleep-to'));
     // Les heures dans le message : on relit « de 21 h à 8 h » sans chercher la ligne (tests du 21/11, Paul).
-    await saveFamily({ veille }, veille.active === false ? "Enregistré : l'écran reste allumé la nuit"
+    await saveFamily({ veille }, veille.active === false ? "Enregistré : l'écran reste allumé la nuit."
       : `Enregistré : écran éteint de ${heureVeille(veille.de, veille.deMin)} à ${heureVeille(veille.a, veille.aMin)}`);
     return true;
   },
@@ -8020,7 +8020,13 @@ function telALaFrappe(el) {
 document.addEventListener('input', (e) => {
   if (e.target.type === 'tel' && e.target.autocomplete === 'tel') telALaFrappe(e.target);
 }, true);
-function rememberPrenom(p) { try { localStorage.setItem(PRENOM_KEY, p); } catch (e) { /* rien */ } }
+// « lucas » ou « jean-pierre » tapé tout en minuscules : enregistré « Lucas », « Jean-Pierre » (Tanguy, 07/12 : c'est ce
+// prénom que lisent la famille, la tablette et les e-mails). Un prénom qui a déjà une majuscule n'est pas touché (« McKenzie »).
+function prenomPropre(p) {
+  const t = String(p || '').replace(/\s+/g, ' ').trim();
+  return t === t.toLocaleLowerCase('fr-FR') ? t.replace(/(^|[\s-])(\p{Ll})/gu, (m, avant, l) => avant + l.toLocaleUpperCase('fr-FR')) : t;
+}
+function rememberPrenom(p) { try { localStorage.setItem(PRENOM_KEY, prenomPropre(p)); } catch (e) { /* rien */ } }
 function savedPrenom() { try { return localStorage.getItem(PRENOM_KEY) || ''; } catch (e) { return ''; } }
 
 // Je suis une femme / un homme : demandé avec le prénom (installation, rejoindre une famille),
