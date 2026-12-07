@@ -16,6 +16,7 @@
   var IDLE_MS = 90000;   // retour à l'accueil après 1 min 30 sans toucher l'écran
   var FRAME_MS = 12000;  // changement de photo sur l'accueil
   var SLIDE_MS = 10000;  // défilement tout seul du diaporama
+  var JEUX_MS = 10 * 60000; // retour à l'accueil après 10 min sans toucher l'écran dans un jeu
   var CALM_MS = 4000;    // les flèches et « Accueil » s'effacent après 4 s sans toucher l'écran
 
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -71,7 +72,7 @@
   // ---------- Navigation ----------
 
   function showView(view) {
-    var ids = ['view-home', 'view-photos', 'view-setup'];
+    var ids = ['view-home', 'view-photos', 'view-setup', 'view-jeux'];
     for (var i = 0; i < ids.length; i++) {
       var v = $(ids[i]);
       // Rien de brusque (03/12, balayage fluide.js) : la vue qui revient (accueil après le diaporama) arrive en fondu.
@@ -94,7 +95,8 @@
         if (enCours && Date.now() - depuis < 15 * 60000) { idleTimer = setTimeout(retour, 15000); return; }
         showView('view-home');
       };
-      idleTimer = setTimeout(retour, isShown('view-photos') ? 5 * 60000 : IDLE_MS);
+      // Jeux : 10 minutes (on réfléchit devant une grille) ; la partie est gardée, « Jeux » la rouvre où elle en était.
+      idleTimer = setTimeout(retour, isShown('view-photos') ? 5 * 60000 : isShown('view-jeux') ? JEUX_MS : IDLE_MS);
     }
   }
 
@@ -3406,6 +3408,7 @@
     options = o || {};
     showListenButtons();
     setupRadio();
+    setupJeux();
     showSosButton();
     // Météo et prochain rappel de l'accueil : affichés sauf si la famille les a enlevés.
     if (weatherReady) show($('weather'), options.meteo !== false);
@@ -3604,18 +3607,84 @@
     setSpeech('idle');
   }
 
+  // La rangée de l'accueil qui porte « Appeler », « Radio » et « Jeux » (créée au premier besoin).
+  function rangeeAccueil() {
+    var row = document.querySelector('#view-home .home-actions');
+    if (row) return row;
+    var call = document.querySelector('#view-home .call-btn');
+    if (!call) return null;
+    row = document.createElement('div');
+    row.className = 'home-actions';
+    call.parentNode.insertBefore(row, call);
+    row.appendChild(call);
+    return row;
+  }
+
+  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots, solitaire }), éteints sans réglage.
+  // Tout est dans la page (jeux.js) : rien n'est téléchargé, le forfait SIM n'est pas touché.
+  // Appels, envois, rappels et SOS s'affichent par-dessus comme sur l'accueil ; la nuit, la veille ramène à
+  // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
+  var jeuxBtn = null;
+  var jeuxPret = false;
+  function setupJeux() {
+    var J = window.PapoteJeux;
+    if (!J) return;
+    if (!jeuxPret) {
+      jeuxPret = true;
+      J.init($('view-jeux'), {
+        accueil: function () { showView('view-home'); },
+        // Les photos déjà dans la tablette, sans doublon, les plus récentes d'abord.
+        photos: function () {
+          var out = [], vus = {};
+          for (var i = 0; i < photos.length; i++) {
+            var u = photos[i] && photos[i].image;
+            if (u && !vus[u]) { vus[u] = true; out.push(u); }
+          }
+          return out;
+        }
+      });
+    }
+    // Réglage changé pendant une partie : rien ne bouge sous les doigts, il s'applique à la prochaine ouverture.
+    J.regler(options.jeux, isShown('view-jeux'));
+    if (!jeuxBtn) {
+      var row = rangeeAccueil();
+      if (!row) return;
+      jeuxBtn = document.createElement('button');
+      jeuxBtn.className = 'big-btn radio-btn jeux-btn';
+      jeuxBtn.setAttribute('aria-label', 'Jeux');
+      jeuxBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.5A1.5 1.5 0 0 1 9.5 11H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5zm9.5 0H19A1.5 1.5 0 0 1 20.5 5v4.5A1.5 1.5 0 0 1 19 11h-4.5A1.5 1.5 0 0 1 13 9.5V5a1.5 1.5 0 0 1 1.5-1.5zM5 13h4.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4.5A1.5 1.5 0 0 1 5 13zm9.5 0H19a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5h-4.5A1.5 1.5 0 0 1 13 19v-4.5a1.5 1.5 0 0 1 1.5-1.5z"/></svg><span>Jeux</span>';
+      on(jeuxBtn, 'click', function () {
+        if (!window.PapoteJeux.disponible()) return;
+        showView('view-jeux');
+        window.PapoteJeux.ouvrir();
+      });
+      row.appendChild(jeuxBtn);
+    }
+    var voir = !!options.jeux && J.disponible();
+    // Éteints pendant une partie : le bouton s'en ira au retour à l'accueil (prochain réglage reçu).
+    if (isShown('view-jeux')) voir = voir || !jeuxBtn.hasAttribute('hidden');
+    show(jeuxBtn, voir);
+    majRangeeAccueil();
+  }
+
+  // « Appeler » ne rétrécit que si « Radio » ou « Jeux » est à côté (Tanguy, 30/11). Les trois ensemble :
+  // « Appeler » garde sa ligne, « Radio » et « Jeux » se mettent dessous.
+  function majRangeeAccueil() {
+    var row = document.querySelector('#view-home .home-actions');
+    if (!row) return;
+    var r = !!radioBtn && !radioBtn.hasAttribute('hidden'), j = !!jeuxBtn && !jeuxBtn.hasAttribute('hidden');
+    row.classList[r || j ? 'add' : 'remove']('avec-radio');
+    row.classList[r && j ? 'add' : 'remove']('trois');
+  }
+
   // « Radio » : à côté d'« Appeler », la station choisie par la famille ; le bouton devient « Arrêter ».
   var radioBtn = null;
   var radioAudio = null;
   function setupRadio() {
     var r = options.radio;
     if (!radioBtn) {
-      var call = document.querySelector('#view-home .call-btn');
-      if (!call) return;
-      var row = document.createElement('div');
-      row.className = 'home-actions';
-      call.parentNode.insertBefore(row, call);
-      row.appendChild(call);
+      var row = rangeeAccueil();
+      if (!row) return;
       radioBtn = document.createElement('button');
       radioBtn.className = 'big-btn radio-btn';
       radioBtn.setAttribute('aria-label', 'Radio');
@@ -3629,7 +3698,7 @@
     var voirRadio = !!(r && r.url && radioPossible());
     show(radioBtn, voirRadio);
     // « Appeler » ne rétrécit que si le bouton « Radio » est à côté (Tanguy, 30/11).
-    radioBtn.parentNode.classList[voirRadio ? 'add' : 'remove']('avec-radio');
+    majRangeeAccueil();
     renderRadioBtn();
   }
 

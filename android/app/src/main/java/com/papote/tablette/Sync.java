@@ -2808,7 +2808,7 @@ final class Sync {
     /**
      * Options de la tablette réglées par la famille (families/{fid}.options) :
      * lecture (bouton « Écouter »),
-     * radio { active, nom, url }, sos (bouton « SOS famille »). Absentes : tout est désactivé.
+     * radio { active, nom, url }, sos (bouton « SOS famille »), jeux { paires, mots, solitaire }. Absentes : tout est désactivé.
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
      */
@@ -2842,6 +2842,17 @@ final class Sync {
                     out.put("radio", new JSONObject().put("nom", nz(Firebase.str(rf, "nom")))
                             .put("url", Firebase.str(rf, "url"))
                             .put("volume", Math.max(5, Math.min(100, volume))));
+                }
+                // Jeux (07/12) : options.jeux = { paires, mots, solitaire }, chacun allumé par la famille. Absents : aucun jeu.
+                JSONObject j = f.optJSONObject("jeux");
+                JSONObject jf = j == null || j.optJSONObject("mapValue") == null ? null
+                        : j.optJSONObject("mapValue").optJSONObject("fields");
+                if (jf != null) {
+                    JSONObject jeux = new JSONObject();
+                    for (String nom : new String[] {"paires", "mots", "solitaire"}) {
+                        if (bool(jf, nom)) jeux.put(nom, true);
+                    }
+                    if (jeux.length() > 0) out.put("jeux", jeux);
                 }
             }
         } catch (JSONException e) {
