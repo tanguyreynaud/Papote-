@@ -49,7 +49,7 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
 
 ## Où on en est
 
-- **Lot q publié le 07/12 vers 21 h 35 (heure de Paris)** : `main` ececadf6, dlattc 2a9a5fb2, cmnwxy a1802acc.
+- **Lot q publié le 07/12 à 22 h 37 (heure de Paris)** : `main` ececadf6, dlattc 2a9a5fb2, cmnwxy a1802acc.
   Contenu : mails par Postmark, conso SIM réduite (vidéo « En attente du Wi-Fi » à 95 % du forfait), CGV,
   « Résilier » en pause, chat d'aide, jeux sur la tablette (radio retirée).
 - **Tablette** : le code est en 2.99.133 (versionCode 240) ; l'APK doit encore être compilé et publié depuis le PC.
