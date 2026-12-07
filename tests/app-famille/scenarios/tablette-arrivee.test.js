@@ -145,3 +145,34 @@ test('Copie d\'avant, réseau lent : deux touchers sur « Appel vidéo » pendan
   await julie.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await julie.page.locator('.intro-back').waitFor({ state: 'visible', timeout: 10_000 });
 });
+
+// Tanguy, 07/12 : le serveur ne répond pas en 8 s au toucher d'« Appel vidéo » : c'est la connexion qui est lente, on
+// ne dit pas que la tablette ne peut pas recevoir d'appel. Et sur iPhone (« Filmer » = l'appareil photo du téléphone,
+// qui ne s'arrête pas seul), la feuille d'envoi d'une vidéo prévient : « 1 minute au maximum, le reste est coupé. »
+test('Copie d\'avant, serveur muet plus de 8 s : « La connexion est lente » ; iPhone : « 1 minute au maximum, le reste est coupé. »', async () => {
+  const { julie } = await familleAvantPuisApresTablette('julie4@exemple.fr', { fermee: true });
+  await baseLente(julie, 6000);
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-home', 90_000);
+  await julie.page.locator('#tile-call').click();
+  assert.match(await g.texteFenetre(julie), /La connexion est lente\. Réessayez dans un instant\./);
+  assert.doesNotMatch(await g.texteFenetre(julie), /ne peut pas recevoir/);
+  await julie.page.locator('.dialog-back:not(.closing) button').last().click();
+  await julie.context.unroute(/google\.firestore\.v1\.Firestore\/Listen\/channel/).catch(() => {});
+  // La feuille d'envoi d'une vidéo, sur un Android puis sur un iPhone.
+  await julie.page.locator('.intro-back .intro-prev').click({ timeout: 3000 }).catch(() => {}); // « Plus tard », si elle est là
+  await julie.page.locator('.tile[data-page="videos"]').click();
+  const indication = async () => {
+    await julie.page.locator('.fab[data-add="video"]').click();
+    await julie.page.locator('#video-hint').waitFor({ state: 'visible' });
+    const texte = (await julie.page.locator('#video-hint').innerText()).trim();
+    await julie.page.goBack();
+    await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
+    return texte;
+  };
+  if (banc.MOTEUR !== 'webkit') assert.strictEqual(await indication(), '1 minute au maximum.');
+  await julie.page.evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
+  });
+  assert.strictEqual(await indication(), '1 minute au maximum, le reste est coupé.');
+});

@@ -2102,6 +2102,9 @@ function syncAddSheet() {
   $('pickers').hidden = chosen;
   if (chosen) $('camera-noire').hidden = true;
   $('video-hint').hidden = addMode !== 'video' || chosen;
+  // iPhone : « Filmer » ouvre l'appareil photo du téléphone, qui ne s'arrête pas seul à 1 minute. On le dit avant
+  // (Tanguy, 07/12) ; ailleurs la caméra de Papote s'arrête d'elle-même, la phrase courte suffit.
+  $('video-hint').textContent = appareil().ios ? '1 minute au maximum, le reste est coupé.' : '1 minute au maximum.';
   $('post-extra').hidden = !chosen;
   $('previews').hidden = addMode !== 'photo';
   $('video-review').hidden = addMode !== 'video' || !chosen;
@@ -4213,7 +4216,9 @@ $('tile-call').addEventListener('click', async () => {
     tuile.removeAttribute('aria-busy');
     // Déconnecté, autre famille, autre page ou appel arrivé pendant l'attente : on ne lance rien dans le dos.
     if (!session || session.fid !== ouverte.fid || $('view-home').hidden || currentCall || callStarting || !$('incoming').hidden) return;
-    if (tuile.disabled || appelEnAttente()) {
+    // Le serveur n'a toujours pas répondu (8 s) : c'est la connexion, pas la tablette (Tanguy, 07/12).
+    if (appelEnAttente()) { notice('La connexion est lente. Réessayez dans un instant.'); return; }
+    if (tuile.disabled) {
       notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
       return;
     }
