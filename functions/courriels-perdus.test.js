@@ -88,3 +88,21 @@ test('A13 : la confirmation de commande (CGV en PDF jointes) est gardée et renv
   assert.strictEqual(cp.contenuGardable({ ...c, attachments: [{ filename: 'x', path: '/etc/passwd' }] }), null);
   assert.ok(!cp.contenuARenvoyer({ subject: 's', documents: [{ filename: 'x', fichier: '../../index.js' }] }).attachments[0].path.includes('..'));
 });
+
+test('événements Postmark (07/12) : rejets, plaintes et suppressions ramenés à la forme de Brevo', () => {
+  const dur = cp.evenementsDe({ RecordType: 'Bounce', Type: 'HardBounce', Email: 'a@b.fr', Subject: 'Votre lien', MessageID: 'm1', BouncedAt: '2026-12-07T10:00:00Z' });
+  assert.strictEqual(dur.length, 1);
+  assert.strictEqual(dur[0].event, 'hard_bounce');
+  assert.strictEqual(dur[0].email, 'a@b.fr');
+  assert.strictEqual(dur[0].subject, 'Votre lien');
+  assert.strictEqual(cp.evenementsDe({ RecordType: 'SpamComplaint', Email: 'a@b.fr', MessageID: 'm2' })[0].event, 'spam');
+  assert.strictEqual(cp.evenementsDe({ RecordType: 'Bounce', Type: 'SoftBounce', Email: 'a@b.fr' })[0].event, 'soft_bounce');
+  assert.strictEqual(cp.evenementsDe({ RecordType: 'SubscriptionChange', Recipient: 'a@b.fr', SuppressSending: true, SuppressionReason: 'ManualSuppression' })[0].event, 'unsubscribed');
+  // Ignorés : réponse automatique, réactivation, livraison, ouverture.
+  assert.strictEqual(cp.evenementsDe([
+    { RecordType: 'Bounce', Type: 'AutoResponder', Email: 'a@b.fr' },
+    { RecordType: 'SubscriptionChange', Recipient: 'a@b.fr', SuppressSending: false },
+    { RecordType: 'Delivery', Recipient: 'a@b.fr' }, { RecordType: 'Open', Recipient: 'a@b.fr' },
+  ]).length, 0);
+  assert.notStrictEqual(cp.idEvenement(dur[0]), cp.idEvenement({ ...dur[0], 'message-id': 'm9' }));
+});

@@ -46,11 +46,11 @@ const TAILLE_MAX = 700 * 1024;
 const EVENEMENTS = {
   hard_bounce: 'adresse inexistante ou refusée par la messagerie du client',
   soft_bounce: 'refusé pour l\'instant (boîte pleine ou messagerie du client indisponible)',
-  blocked: 'bloqué par Brevo (adresse déjà en échec, désinscrite ou signalée)',
+  blocked: 'bloqué par le service d\'envoi (adresse déjà en échec, désinscrite ou signalée)',
   invalid_email: 'adresse e-mail mal écrite',
   spam: 'signalé comme indésirable par le destinataire',
-  unsubscribed: 'désinscrit chez Brevo : les prochains e-mails à cette adresse seront bloqués',
-  error: 'erreur chez Brevo',
+  unsubscribed: 'désinscrit chez le service d\'envoi : les prochains e-mails d\'information à cette adresse seront bloqués',
+  error: 'erreur du service d\'envoi',
 };
 
 const texte = (v, max = 300) => String(v == null ? '' : v).slice(0, max);
@@ -84,8 +84,28 @@ function cleValide(req, secret) {
 // ---------- Rejets envoyés par Brevo ----------
 
 // Le corps d'un appel de Brevo : un événement, ou une liste (envoi groupé). Seuls les rejets, avec une adresse.
+// Postmark (07/12) envoie un événement par appel, d'une autre forme : on le ramène à celle de Brevo.
+//   Bounce { Type: HardBounce|SoftBounce|SpamNotification|…, Email, Subject, MessageID, Description, BouncedAt }
+//   SpamComplaint { Email, Subject, MessageID, BouncedAt }
+//   SubscriptionChange { Recipient, SuppressSending, SuppressionReason, ChangedAt, MessageID }
+const REBONDS_POSTMARK = {
+  HardBounce: 'hard_bounce', BadEmailAddress: 'invalid_email', ManuallyDeactivated: 'blocked', SpamNotification: 'spam',
+  SoftBounce: 'soft_bounce', Transient: 'soft_bounce', DnsError: 'soft_bounce', AutoResponder: null,
+};
+function depuisPostmark(e) {
+  if (!e || typeof e !== 'object' || typeof e.RecordType !== 'string') return e;
+  let event = null;
+  if (e.RecordType === 'Bounce') event = Object.prototype.hasOwnProperty.call(REBONDS_POSTMARK, e.Type) ? REBONDS_POSTMARK[e.Type] : 'error';
+  else if (e.RecordType === 'SpamComplaint') event = 'spam';
+  else if (e.RecordType === 'SubscriptionChange' && e.SuppressSending === true) event = e.SuppressionReason === 'ManualSuppression' ? 'unsubscribed' : 'blocked';
+  return {
+    event, email: e.Email || e.Recipient, subject: e.Subject, reason: e.Description || e.Details || e.SuppressionReason,
+    'message-id': e.MessageID, date: e.BouncedAt || e.ChangedAt, origine: 'postmark',
+  };
+}
+
 function evenementsDe(corps) {
-  const liste = Array.isArray(corps) ? corps : corps && typeof corps === 'object' ? [corps] : [];
+  const liste = (Array.isArray(corps) ? corps : corps && typeof corps === 'object' ? [corps] : []).map(depuisPostmark);
   return liste.filter((e) => e && EVENEMENTS[e.event] && typeof e.email === 'string' && e.email.includes('@'));
 }
 

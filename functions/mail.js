@@ -1239,7 +1239,6 @@ const marquerConfort = (f) => (...args) => Object.defineProperty(f(...args), 'co
 const estConfort = (contenu) => Boolean(contenu && contenu.confort === true);
 
 // smtp : « hote:port:utilisateur » (MAIL_SMTP), expediteur : adresse affichée (MAIL_EXPEDITEUR).
-let transport;
 // Appelé après chaque e-mail parti (index.js y branche le compteur du quota Brevo, quota-courriels.js).
 // enNombre : l'appelant compte lui-même ses envois en une fois (campagne, liste d'attente).
 let apresEnvoi = null;
@@ -1274,21 +1273,49 @@ async function envoyer(options) {
 }
 
 // L'envoi lui-même (la simulation des parcours le remplace : e-mails gardés dans boite[]).
+// MAIL_SMTP (.env) : « hôte:port:utilisateur ». Avec Postmark (07/12, Outlook classait les e-mails Brevo en
+// indésirables à cause des liens réécrits par Brevo) : « smtp.postmarkapp.com:587 », le jeton du serveur Postmark
+// sert d'utilisateur ET de mot de passe (secret MAIL_MOT_DE_PASSE, jamais dans le dépôt). Chaque e-mail part alors :
+//   - sans suivi des ouvertures ni des clics (X-PM-TrackOpens, X-PM-TrackLinks) : les liens restent ceux de Papote ;
+//   - dans le flux des e-mails de service (« outbound »), sauf les e-mails d'information (ceux qui ont un lien de
+//     désinscription : relances de panier, liste d'attente, lancement, campagne) qui partent dans le flux d'annonces
+//     de Postmark (serveur smtp-broadcasts, flux MAIL_FLUX_ANNONCES, « broadcast » par défaut) : Postmark interdit les
+//     annonces dans le flux de service. Postmark y gère lui-même la désinscription (son en-tête et son lien) : notre
+//     en-tête List-Unsubscribe est alors retiré, notre lien en pied d'e-mail reste.
+const transports = new Map();
+function reglagesEnvoi(smtp, motDePasse, expediteur, contenu) {
+  const [hote, port, utilisateur] = String(smtp || '').split(':');
+  if (!/(^|\.)postmarkapp\.com$/i.test(hote || '')) {
+    return { hote, port: Number(port), utilisateur: utilisateur || expediteur, contenu };
+  }
+  const entetes = { ...(contenu.headers || {}) };
+  const annonce = Boolean(entetes['List-Unsubscribe']);
+  if (annonce) { delete entetes['List-Unsubscribe']; delete entetes['List-Unsubscribe-Post']; }
+  entetes['X-PM-Message-Stream'] = annonce ? (process.env.MAIL_FLUX_ANNONCES || 'broadcast') : 'outbound';
+  entetes['X-PM-TrackOpens'] = 'false';
+  entetes['X-PM-TrackLinks'] = 'None';
+  return {
+    hote: annonce ? 'smtp-broadcasts.postmarkapp.com' : hote, port: Number(port) || 587, utilisateur: motDePasse,
+    contenu: { ...contenu, headers: entetes },
+  };
+}
+
 async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = false }) {
   if (!motDePasse || !expediteur) throw new Error('E-mails non configurés (MAIL_EXPEDITEUR, MAIL_MOT_DE_PASSE).');
-  if (!transport) {
-    const [hote, port, utilisateur] = smtp.split(':');
-    transport = require('nodemailer').createTransport({
-      host: hote, port: Number(port), secure: Number(port) === 465,
-      auth: { user: utilisateur || expediteur, pass: motDePasse },
-    });
+  const r = reglagesEnvoi(smtp, motDePasse, expediteur, contenu);
+  const cle = `${r.hote}:${r.port}:${r.utilisateur}`;
+  if (!transports.has(cle)) {
+    transports.set(cle, require('nodemailer').createTransport({
+      host: r.hote, port: r.port, secure: r.port === 465,
+      auth: { user: r.utilisateur, pass: motDePasse },
+    }));
   }
-  await transport.sendMail({ from: `Papote <${expediteur}>`, replyTo: expediteur, to: a, ...contenu });
+  await transports.get(cle).sendMail({ from: `Papote <${expediteur}>`, replyTo: expediteur, to: a, ...r.contenu });
   if (apresEnvoi && !enNombre) await Promise.resolve().then(() => apresEnvoi(1)).catch(() => null);
 }
 
 module.exports = {
-  deOuD,
+  deOuD, reglagesEnvoi,
   // commande et livraison
   colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
   // famille

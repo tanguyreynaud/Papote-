@@ -344,3 +344,31 @@ test('iPhone : marges étroites écrites dans les balises (messageries qui retir
   // La fiche ne peut pas s'élargir au-delà de la carte.
   assert.match(html, /style="width:100%;margin:2px 0 20px;[^"]*table-layout:fixed"/);
 });
+
+test('Postmark (07/12) : jeton pour identifiant, aucun suivi, e-mails de service et annonces dans leur flux', () => {
+  const jeton = 'jeton-de-test';
+  // Brevo : rien ne change.
+  const b = mail.reglagesEnvoi('smtp-relay.brevo.com:587:id@smtp-brevo.com', 'cle', 'contact@mapapote.fr', { subject: 's' });
+  assert.deepStrictEqual([b.hote, b.port, b.utilisateur], ['smtp-relay.brevo.com', 587, 'id@smtp-brevo.com']);
+  assert.ok(!b.contenu.headers);
+  // E-mail de service.
+  const s = mail.reglagesEnvoi('smtp.postmarkapp.com:587', jeton, 'contact@mapapote.fr', mail.lienConnexion({ email: 'a@b.fr', lien: 'https://app.mapapote.fr/x' }));
+  assert.deepStrictEqual([s.hote, s.port, s.utilisateur], ['smtp.postmarkapp.com', 587, jeton]);
+  assert.strictEqual(s.contenu.headers['X-PM-Message-Stream'], 'outbound');
+  assert.strictEqual(s.contenu.headers['X-PM-TrackOpens'], 'false');
+  assert.strictEqual(s.contenu.headers['X-PM-TrackLinks'], 'None');
+  assert.ok(s.contenu.html && s.contenu.subject);
+  // E-mail d'information (lien de désinscription) : flux d'annonces, l'en-tête de désinscription est laissé à Postmark.
+  const info = { subject: 'x', html: '<p>x</p>', text: 'x', headers: { 'List-Unsubscribe': '<https://mapapote.fr/desinscription>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } };
+  const n = mail.reglagesEnvoi('smtp.postmarkapp.com:587', jeton, 'contact@mapapote.fr', info);
+  assert.strictEqual(n.hote, 'smtp-broadcasts.postmarkapp.com');
+  assert.strictEqual(n.contenu.headers['X-PM-Message-Stream'], 'broadcast');
+  assert.ok(!n.contenu.headers['List-Unsubscribe'] && !n.contenu.headers['List-Unsubscribe-Post']);
+  assert.strictEqual(n.contenu.headers['X-PM-TrackLinks'], 'None');
+  assert.ok(info.headers['List-Unsubscribe'], 'le contenu d\'origine n\'est pas modifié');
+});
+
+test('aperçu caché sans bourrage de caractères invisibles (Outlook, 07/12)', () => {
+  const m = mail.lienConnexion({ email: 'a@b.fr', lien: 'https://app.mapapote.fr/x' });
+  assert.ok(!/&#847;|&zwnj;/.test(m.html));
+});
