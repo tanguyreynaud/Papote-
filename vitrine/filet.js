@@ -35,3 +35,65 @@
     dire();
   });
 })();
+
+// Jamais de clavier qui s'ouvre tout seul (Tanguy, 07/12 : « on n'ouvre rien directement, s'il veut écrire il clique
+// sur l'endroit qu'il a envie ; pareil sur le site vitrine, l'admin, le chat »). Sur un écran tactile, aucune page du
+// site ne donne plus la main d'office à un champ à remplir (message d'erreur, adresse corrigée, formulaire qui
+// s'ouvre) : le clavier ne vient que sous le doigt de la personne. Une règle pour toutes les pages qui chargent ce
+// fichier, même pour un code écrit plus tard. Clavier déjà ouvert (on écrit dans un champ) : passer au champ suivant
+// reste permis. Ordinateur : rien ne change.
+(function () {
+  if (!window.matchMedia || !window.HTMLElement) return;
+  var CHAMP = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea, [contenteditable=""], [contenteditable="true"]';
+  function tactile() { return matchMedia('(hover: none) and (pointer: coarse)').matches; }
+  function champ(el) { return !!(el && el.matches && el.matches(CHAMP)); }
+  function garder(proto, nom) {
+    var natif = proto && proto[nom];
+    if (!natif) return;
+    proto[nom] = function () {
+      if (tactile() && champ(this) && !this.readOnly && !champ(document.activeElement)) {
+        // Le champ est quand même montré (message d'erreur dessous), sans clavier.
+        var o = arguments[0];
+        if (!(o && o.preventScroll) && this.getClientRects().length) {
+          var r = this.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > window.innerHeight) this.scrollIntoView({ block: 'center' });
+        }
+        return undefined;
+      }
+      return natif.apply(this, arguments);
+    };
+  }
+  garder(HTMLElement.prototype, 'focus');
+  garder(window.HTMLInputElement && HTMLInputElement.prototype, 'select');
+  garder(window.HTMLTextAreaElement && HTMLTextAreaElement.prototype, 'select');
+}());
+
+// « ← Retour » du site ramène là où l'on était (Tanguy, 07/12 : « quand on fait annuler ça renvoie vraiment pas au bon
+// endroit »). Venu d'une page du site : le Retour du navigateur, qui rend la page d'avant à la hauteur où on l'avait
+// laissée (avant : l'accueil repartait tout en haut, loin de « Commander »). Page ouverte dans un nouvel onglet (CGV
+// depuis la commande) : l'onglet se ferme et l'on retrouve sa commande. Sinon (lien reçu, moteur de recherche) :
+// l'accueil. Pour tout lien marqué data-retour ; son href reste la sortie de secours.
+(function () {
+  // Les « ← Retour » écrits à l'ancienne (javascript:history.back()) des CGV, mentions et confidentialité suivent la
+  // même règle, sans toucher à ces pages (le PDF des CGV est tiré de leur texte).
+  function marquer() {
+    Array.prototype.forEach.call(document.querySelectorAll('a[href^="javascript:history"]'), function (a) {
+      a.setAttribute('data-retour', '');
+      a.setAttribute('href', '/');
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marquer); else marquer();
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[data-retour]') : null;
+    if (!a || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    var depuisLeSite = false;
+    try { depuisLeSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (_) { /* rien */ }
+    if (depuisLeSite && history.length > 1) { e.preventDefault(); history.back(); return; }
+    if (history.length <= 1) {
+      e.preventDefault();
+      try { window.close(); } catch (_) { /* rien */ }
+      // L'onglet n'a pas pu se fermer (ouvert autrement que par un lien du site) : l'accueil.
+      setTimeout(function () { location.assign(a.getAttribute('href') || '/'); }, 250);
+    }
+  });
+}());

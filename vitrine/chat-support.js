@@ -110,6 +110,8 @@
     '.ps-panneau.ps-ferme{display:flex;pointer-events:none}' +
     '@keyframes ps-monte{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
     '@keyframes ps-glisse{from{transform:translateY(100%)}to{transform:none}}' +
+    '@keyframes ps-eclaire{0%,100%{border-color:var(--ps-ligne);box-shadow:none}35%{border-color:var(--ps-indigo);box-shadow:0 0 0 3px var(--ps-doux)}}' +
+    '.ps-saisie textarea.ps-vide{animation:ps-eclaire .7s ease-out}' +
     '@keyframes ps-fondu{from{opacity:0}to{opacity:1}}' +
     '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg,.ps-rappel{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
     '@media (prefers-reduced-motion:no-preference) and (max-width:600px){.ps-panneau.ps-ouvert{animation:ps-glisse .28s cubic-bezier(.2,.7,.2,1)}}' +
@@ -489,7 +491,8 @@
         if (manque) {
           erreur.className = 'ps-erreur';
           erreur.textContent = manque[1];
-          manque[0].input.focus();
+          // Téléphone : on montre le champ à remplir, sans ouvrir le clavier (Tanguy, 07/12 : on n'ouvre rien tout seul).
+          if (TACTILE) manque[0].input.scrollIntoView({ block: 'center', behavior: 'smooth' }); else manque[0].input.focus();
           return;
         }
         erreur.textContent = '';
@@ -529,8 +532,9 @@
       };
       fil.appendChild(form);
       enBas();
-      // Téléphone : le clavier ne s'ouvre pas tout seul par-dessus la réponse qui explique pourquoi on passe la main.
-      if (voulu || !TACTILE) prenom.input.focus({ preventScroll: !voulu });
+      // Téléphone : le clavier ne s'ouvre jamais tout seul, même quand la personne a demandé à être rappelée (Tanguy,
+      // 07/12 : « Rappel ouvre direct le clavier, ça fait agressif ») ; elle touche le champ qu'elle veut remplir.
+      if (!TACTILE) prenom.input.focus({ preventScroll: !voulu });
     }
 
     // « Être rappelé » n'est plus proposé sous chaque réponse (Tanguy, 04/12) : le formulaire ne vient que lorsque
@@ -741,9 +745,10 @@
         hauteurZone();
         fil.scrollTop = fil.scrollHeight;
         filPose = true;
-        // Téléphone, première ouverture : le clavier ne vient pas cacher le bonjour et les questions proposées ; il
-        // s'ouvre quand la personne touche le champ. Ordinateur : on peut écrire tout de suite.
-        if (!TACTILE || historique.length) zone.focus();
+        // Téléphone : le clavier ne vient pas cacher le bonjour, les questions proposées ou la conversation reprise
+        // (07/12 : il s'ouvrait à chaque réouverture d'une conversation) ; il s'ouvre quand la personne touche le champ.
+        // Ordinateur : on peut écrire tout de suite.
+        if (!TACTILE) zone.focus();
         return;
       }
       figer(false);
@@ -782,8 +787,16 @@
 
     function poser(question) {
       question = question.trim();
-      // « Envoyer » touché sans rien d'écrit : le champ prend la main (le clavier s'ouvre), au lieu d'un toucher sans effet.
-      if (!question) { if (!enAttente) zone.focus(); return; }
+      // « Envoyer » touché sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone, le champ
+      // s'éclaire un instant (un effet visible, sans ouvrir le clavier tout seul : Tanguy, 07/12).
+      if (!question) {
+        if (enAttente) return;
+        if (!TACTILE) { zone.focus(); return; }
+        zone.classList.remove('ps-vide');
+        void zone.offsetWidth;
+        zone.classList.add('ps-vide');
+        return;
+      }
       var dernier = historique[historique.length - 1];
       // La même question renvoyée pendant l'attente (double toucher, Entrée en plus) : elle ne part pas deux fois.
       if (enAttente && dernier && dernier.role === 'user' && dernier.content === question) { zone.value = ''; hauteurZone(); brouillon(); majSaisie(); return; }
@@ -889,8 +902,10 @@
           majSaisie();
           suites(entree);
           montrer(bulle);
-          // Téléphone : le clavier reste comme la personne l'a laissé (il ne remonte pas tout seul sur la réponse).
+          // Téléphone : le clavier ne remonte jamais tout seul sur la réponse ; resté ouvert (question envoyée par la
+          // touche Entrée) et rien d'écrit depuis, il se range pour qu'on lise la réponse en entier (Tanguy, 07/12).
           if (!entree.contact && !TACTILE) zone.focus();
+          else if (TACTILE && document.activeElement === zone && !zone.value.trim()) zone.blur();
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
           for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {
             suite.classList.add('ps-suite');
