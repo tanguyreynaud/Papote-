@@ -429,6 +429,14 @@
     'M12 2.5a4 4 0 0 1 3.6 5.8A4 4 0 1 1 13 15.3c.2 2.6.9 4.7 2.5 6.7h-7c1.6-2 2.3-4.1 2.5-6.7A4 4 0 1 1 8.4 8.3 4 4 0 0 1 12 2.5z'
   ];
   var VALEURS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'V', 'D', 'R'];
+  // Noms lus par un lecteur d'écran (chaque bouton du jeu a un nom).
+  var NOMS_ENS = ['pique', 'cœur', 'carreau', 'trèfle'];
+  var NOMS_VAL = ['', 'As', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Valet', 'Dame', 'Roi'];
+  function nomPlace(n) {
+    if (n === 'talon') return 'Tirer une carte';
+    if (n === 'vues') return 'Cartes tirées';
+    return n.charAt(0) === 'f' ? 'Famille de ' + NOMS_ENS[+n.charAt(1)] : 'Colonne ' + (+n.charAt(1) + 1);
+  }
   function enseigne(c) { return '<svg class="jx-ens" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + ENSEIGNES[c] + '"/></svg>'; }
   function rouge(c) { return c === 1 || c === 2; }
 
@@ -461,6 +469,7 @@
         var e = el('button', 'jx-place jx-place-' + noms[i].charAt(0), noms[i].charAt(0) === 'f' ? enseigne(+noms[i].charAt(1)) : '');
         if (noms[i].charAt(0) === 'f' && rouge(+noms[i].charAt(1))) e.className += ' rouge';
         e.setAttribute('data-place', noms[i]);
+        e.setAttribute('aria-label', nomPlace(noms[i]));
         p.cases[noms[i]] = e;
         tapis.appendChild(e);
       }
@@ -499,6 +508,8 @@
         e.style.fontSize = Math.round(h * 0.27) + 'px';
         var cls = 'jx-jeu-carte' + (rouge(c.c) ? ' rouge' : '') + (c.ouv ? '' : ' dos');
         if (e.className.replace(/ jx-signe| jx-non/g, '') !== cls) e.className = cls;
+        var nom = c.ouv ? NOMS_VAL[c.v] + ' de ' + NOMS_ENS[c.c] : 'Carte cachée';
+        if (e.getAttribute('aria-label') !== nom) e.setAttribute('aria-label', nom);
         e.style.pointerEvents = cliquable ? 'auto' : 'none';
       }
       var x = function (col) { return col * pas + marge; };
