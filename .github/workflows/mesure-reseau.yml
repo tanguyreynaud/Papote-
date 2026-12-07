@@ -1,14 +1,45 @@
-name: Mesure réseau (coût d'un échange tablette)
+# Mesures réseau pour le forfait SIM de la tablette (07/12) : coût d'un échange avec Google (TLS) et appel vidéo
+# rejoué dans deux vrais Chromium avec les réglages de Papote. Résultats poussés dans outils/mesure-reseau/resultats/.
+name: Mesure réseau (forfait SIM)
 on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-uzv87k]
-    paths: [outils/mesure-reseau/**, .github/workflows/mesure-reseau.yml]
+    paths: [outils/mesure-reseau/*.py, outils/mesure-reseau/*.js, .github/workflows/mesure-reseau.yml]
+permissions:
+  contents: write
 jobs:
-  mesure:
+  visio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Vraie vidéo de visioconférence (Xiph, vidyo1 720p)
+        run: |
+          curl -sSf -r 0-560000000 -o /tmp/src.y4m https://media.xiph.org/video/derf/y4m/vidyo1_720p_60fps.y4m || true
+          curl -sSf -r 0-560000000 -o /tmp/mamie.y4m https://media.xiph.org/video/derf/y4m/vidyo4_720p_60fps.y4m || cp /tmp/src.y4m /tmp/mamie.y4m
+          ffmpeg -loglevel error -y -i /tmp/src.y4m -vf "fps=30,scale=960:540,format=yuv420p" -frames:v 190 /tmp/proche.y4m
+          ffmpeg -loglevel error -y -i /tmp/mamie.y4m -vf "fps=30,scale=640:480,format=yuv420p" -frames:v 190 /tmp/mamie640.y4m
+      - run: cd outils/mesure-reseau && npm init -y >/dev/null && npm i playwright@1.63.0 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - run: cd outils/mesure-reseau && Y4M_MAMIE=/tmp/mamie640.y4m DUREE_S=60 REGLAGES=500,400,350,300,250 node visio.js /tmp/proche.y4m resultats/visio
+      - run: pip install -q numpy pillow && cd outils/mesure-reseau && REGLAGES=500,400,350,300,250 python3 planche.py /tmp/proche.y4m resultats/visio
+      - name: Pousser les résultats
+        run: |
+          cd outils/mesure-reseau && rm -rf resultats/visio/images-* && cd ../..
+          git config user.name "papote-mesures" && git config user.email "actions@users.noreply.github.com"
+          git add outils/mesure-reseau/resultats && git commit -qm "Mesures : appel vidéo sur SIM (run ${{ github.run_id }})"
+          for i in 1 2 3 4; do git pull -q --rebase origin ${{ github.ref_name }} && git push -q origin HEAD:${{ github.ref_name }} && break; sleep 5; done
+  tls:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get install -y tcpdump >/dev/null
+      - run: sudo apt-get install -y -qq tcpdump >/dev/null
       - run: python3 outils/mesure-reseau/mesure-tls.py
+      - name: Pousser les résultats
+        run: |
+          mkdir -p outils/mesure-reseau/resultats && mv resultats/mesure-tls.json outils/mesure-reseau/resultats/
+          git config user.name "papote-mesures" && git config user.email "actions@users.noreply.github.com"
+          git add outils/mesure-reseau/resultats && git commit -qm "Mesures : coût d'un échange TLS (run ${{ github.run_id }})"
+          for i in 1 2 3 4; do git pull -q --rebase origin ${{ github.ref_name }} && git push -q origin HEAD:${{ github.ref_name }} && break; sleep 5; done
