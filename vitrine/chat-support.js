@@ -530,7 +530,7 @@
       fil.appendChild(form);
       enBas();
       // Téléphone : le clavier ne s'ouvre pas tout seul par-dessus la réponse qui explique pourquoi on passe la main.
-      if (voulu || !TACTILE) prenom.input.focus({ preventScroll: !voulu });
+      if (!TACTILE) prenom.input.focus({ preventScroll: !voulu });
     }
 
     // « Être rappelé » n'est plus proposé sous chaque réponse (Tanguy, 04/12) : le formulaire ne vient que lorsque
@@ -741,9 +741,9 @@
         hauteurZone();
         fil.scrollTop = fil.scrollHeight;
         filPose = true;
-        // Téléphone, première ouverture : le clavier ne vient pas cacher le bonjour et les questions proposées ; il
-        // s'ouvre quand la personne touche le champ. Ordinateur : on peut écrire tout de suite.
-        if (!TACTILE || historique.length) zone.focus();
+        // Téléphone : le clavier ne s'ouvre jamais tout seul, même sur une conversation déjà commencée (Tanguy, 07/12) ;
+        // il s'ouvre quand la personne touche le champ. Ordinateur : on peut écrire tout de suite.
+        if (!TACTILE) zone.focus();
         return;
       }
       figer(false);

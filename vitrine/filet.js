@@ -35,3 +35,24 @@
     dire();
   });
 })();
+
+// « Retour » en haut des pages (data-retour) : il ramène là où l'on était sur le site, au même endroit de la page
+// (Tanguy, 07/12 : chaque Retour et chaque Annuler ramène au bon endroit). Page ouverte depuis un e-mail, un moteur de
+// recherche ou un nouvel onglet : il n'y a pas d'« avant » sur le site, le lien mène simplement à l'accueil (avant,
+// il pouvait renvoyer vers le site d'où l'on venait, ou ne rien faire). data-retour="2" : deux pas en arrière, pour
+// un « Annuler » posé sur la deuxième étape d'une page.
+(function () {
+  var papote = function (h) { return h === location.hostname || (/(^|\.)mapapote\.fr$/.test(h) && /(^|\.)mapapote\.fr$/.test(location.hostname)); };
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[data-retour]') : null;
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var pas = Number(a.getAttribute('data-retour')) || 1;
+    var etape = !!(history.state && history.state.papoteEtape); // étape de cette page même (résiliation)
+    var vient = '';
+    try { vient = new URL(document.referrer).hostname; } catch (_) {}
+    if (pas === 1 && etape) { e.preventDefault(); history.back(); return; }
+    if (!papote(vient) || history.length <= pas) return; // lien ordinaire : l'accueil
+    e.preventDefault();
+    history.go(-pas);
+  });
+})();
