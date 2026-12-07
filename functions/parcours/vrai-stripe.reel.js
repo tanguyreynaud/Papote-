@@ -59,78 +59,103 @@ if (!CLE) {
 
   // Le client remplit la vraie page Stripe : e-mail déjà donné, carte 4242, nom, téléphone, pays, code postal.
   // Rend le texte de la page avant le paiement (pour vérifier ce qui est annoncé).
-  async function payerSurLaVraiePage(url, { nom = 'Tanguy Essai' } = {}) {
+  async function payerSurLaVraiePage(url, { email, nom = 'Tanguy Essai' } = {}) {
     const { chromium } = require('playwright');
     const navigateur = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
-    const page = await navigateur.newPage({ locale: 'fr-FR', viewport: { width: 1200, height: 1000 } });
+    const page = await navigateur.newPage({ locale: 'fr-FR', viewport: { width: 1200, height: 1100 } });
     // Retour après paiement (merci.html) : jamais le vrai site.
     await page.route(/^https:\/\/(www\.)?mapapote\.fr\//, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>merci (essai)</p>' }));
-    // Trace de ce que montre la page (texte, capture, champs) : écrite à chaque étape, gardée en artefact GitHub.
-    const tracer = async (nom) => {
-      await page.screenshot({ path: path.join(TRACES, `${nom}.png`), fullPage: true }).catch(() => null);
-      const champs = await page.evaluate(() => [...document.querySelectorAll('input, button, select, [data-testid], iframe')]
-        .map((e) => `${e.tagName.toLowerCase()} id=${e.id || ''} name=${e.getAttribute('name') || ''} testid=${e.getAttribute('data-testid') || ''} `
-          + `type=${e.getAttribute('type') || ''} aria=${e.getAttribute('aria-label') || ''} visible=${!!(e.offsetWidth || e.offsetHeight)}`)
-        .join('\n')).catch(() => '');
+    // La page Stripe range ses champs dans des cadres (iframes) : chaque recherche passe par la page et tous ses cadres.
+    const cadres = () => page.frames();
+    const LISTE = 'input, button, select, [role="button"], [role="radio"], [role="tab"]';
+    const decrire = (racine) => racine.evaluate((sel) => [...document.querySelectorAll(sel)]
+      .map((e) => [e.tagName.toLowerCase(), `id=${e.id || ''}`, `name=${e.getAttribute('name') || ''}`, `testid=${e.getAttribute('data-testid') || ''}`,
+        `type=${e.getAttribute('type') || ''}`, `auto=${e.getAttribute('autocomplete') || ''}`, `value=${e.tagName === 'BUTTON' ? (e.getAttribute('value') || '') : ''}`,
+        `aria=${e.getAttribute('aria-label') || ''}`, `texte=${(e.innerText || '').trim().slice(0, 40).replace(/\s+/g, ' ')}`,
+        `visible=${!!(e.offsetWidth || e.offsetHeight)}`].join(' ')).join('\n'), LISTE).catch(() => '');
+    // Trace de ce que montre la page (texte, capture, champs de chaque cadre), aussi dans le journal du test.
+    const tracer = async (etape) => {
+      await page.screenshot({ path: path.join(TRACES, `${etape}.png`), fullPage: true }).catch(() => null);
       const texte = await page.locator('body').innerText().catch(() => '');
-      const trace = `${page.url().replace(/#.*$/, '')}\n\n${texte}\n\n--- champs ---\n${champs}`;
-      fs.writeFileSync(path.join(TRACES, `${nom}.txt`), trace);
-      // Aussi dans le journal (l'artefact n'est pas lisible partout). Données d'essai seulement, jamais de clé.
-      console.log(`\n===== trace ${nom} =====\n${trace.replace(/\b(sk|pk|rk)_(test|live)_\w+/g, '[clé masquée]')}\n===== fin ${nom} =====`);
+      const parCadre = [];
+      for (const f of cadres()) {
+        const champs = await decrire(f);
+        if (champs) parCadre.push(`--- cadre ${f === page.mainFrame() ? 'principal' : (f.name() || '?').replace(/\d+$/, '')} ---\n${champs}`);
+      }
+      const trace = `${page.url().replace(/[#?].*$/, '')}\n\n${texte}\n\n${parCadre.join('\n')}`;
+      fs.writeFileSync(path.join(TRACES, `${etape}.txt`), trace);
+      console.log(`\n===== trace ${etape} =====\n${trace.replace(/\b(sk|pk|rk)_(test|live)_\w+/g, '[clé masquée]')}\n===== fin ${etape} =====`);
       return texte;
     };
-    try {
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 }).catch(() => null);
-      // Plusieurs moyens de paiement : la carte est un volet à ouvrir (bouton, ou ligne « Carte » à cocher).
-      const volet = page.locator('[data-testid="card-accordion-item-button"], [data-testid="card-accordion-item"] button, #payment-method-accordion-item-title-card');
-      const carte = page.locator('#cardNumber');
-      try {
-        await carte.or(volet).first().waitFor({ timeout: 30_000 });
-      } catch (e) {
-        await page.getByRole('radio', { name: /carte|card/i }).first().waitFor({ timeout: 5_000 }).catch(() => null);
-      }
-      const texte = await tracer('page-paiement');
-      if (!(await carte.isVisible().catch(() => false))) {
-        if (await volet.count()) await volet.first().click();
-        else await page.getByRole('radio', { name: /carte|card/i }).first().click({ timeout: 10_000 })
-          .catch(() => page.getByText(/^(Carte|Card)$/).first().click({ timeout: 10_000 }));
-      }
-      await carte.waitFor({ timeout: 15_000 }).catch(async (e) => {
-        await tracer('sans-champ-carte');
-        throw new Error(`Champ de la carte introuvable sur la vraie page Stripe (voir l'artefact « vraie-page-de-paiement ») : ${e.message}`);
-      });
-      const remplir = async (sel, valeur) => {
-        const champ = page.locator(sel);
-        if (await champ.count() && await champ.first().isVisible() && await champ.first().isEditable()) {
-          await champ.first().fill(valeur);
-          return true;
+    // Premier élément visible, dans la page ou un cadre, parmi des sélecteurs (le premier qui marche).
+    const trouver = async (selecteurs, { attendreMs = 0 } = {}) => {
+      const fin = Date.now() + attendreMs;
+      do {
+        for (const sel of selecteurs) {
+          for (const f of cadres()) {
+            const l = f.locator(sel);
+            const n = await l.count().catch(() => 0);
+            for (let k = 0; k < n; k += 1) if (await l.nth(k).isVisible().catch(() => false)) return l.nth(k);
+          }
         }
-        return false;
-      };
-      if (!(await remplir('#cardNumber', '4242424242424242'))) throw new Error('Champ du numéro de carte introuvable sur la page Stripe');
-      await remplir('#cardExpiry', '12 / 34');
-      await remplir('#cardCvc', '123');
-      await remplir('#billingName', nom);
-      const pays = page.locator('#billingCountry');
-      if (await pays.count() && await pays.isVisible()) await pays.selectOption('FR');
-      await remplir('#billingPostalCode', '07310');
-      await remplir('#billingAddressLine1', '2 place de l\'Église');
-      await remplir('#billingLocality', 'Saint-Martin-de-Valamas');
-      await remplir('#phoneNumber', '+33612345678');
-      // Link propose d'enregistrer la carte : refusé si la case existe.
-      const link = page.locator('#enableStripePass');
-      if (await link.count() && await link.isChecked().catch(() => false)) await link.uncheck().catch(() => null);
+        if (Date.now() < fin) await page.waitForTimeout(500);
+      } while (Date.now() < fin);
+      return null;
+    };
+    const remplir = async (selecteurs, valeur, { obligatoire = false } = {}) => {
+      const champ = await trouver(selecteurs, { attendreMs: obligatoire ? 10_000 : 0 });
+      if (champ && await champ.isEditable().catch(() => false)) {
+        await champ.fill(valeur);
+        return true;
+      }
+      if (obligatoire) {
+        await tracer('champ-introuvable');
+        throw new Error(`Champ introuvable sur la vraie page Stripe : ${selecteurs[0]} (trace dans le journal)`);
+      }
+      return false;
+    };
+    const NUMERO = ['input[autocomplete="cc-number"]', 'input[name="number"]', 'input[name="cardnumber"]', '#cardNumber'];
+    try {
+      await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
+      // Le formulaire arrive après le résumé : on attend le volet « Carte » ou le champ du numéro (45 s au plus).
+      const VOLET = ['button[value="card"]', '[data-testid="card-accordion-item-button"]', '#payment-method-accordion-item-title-card',
+        '[data-value="card"]', 'button:has-text("Carte")', '[role="radio"]:has-text("Carte")', '[role="tab"]:has-text("Carte")'];
+      await trouver([...NUMERO, ...VOLET], { attendreMs: 45_000 });
+      await page.waitForTimeout(1500);
+      const texte = await tracer('page-paiement');
+      if (!(await trouver(NUMERO))) {
+        const volet = await trouver(VOLET);
+        if (volet) await volet.click();
+      }
+      await remplir(['input[autocomplete="email"]', 'input[name="email"]', '#email'], email);
+      await remplir(NUMERO, '4242424242424242', { obligatoire: true });
+      await remplir(['input[autocomplete="cc-exp"]', 'input[name="expiry"]', '#cardExpiry'], '1234', { obligatoire: true });
+      await remplir(['input[autocomplete="cc-csc"]', 'input[name="cvc"]', '#cardCvc'], '123', { obligatoire: true });
+      await remplir(['input[autocomplete="cc-name"]', '#billingName', 'input[name="name"]', 'input[autocomplete="name"]'], nom);
+      const pays = await trouver(['select[autocomplete="country"]', 'select[name="country"]', '#billingCountry']);
+      if (pays) await pays.selectOption('FR').catch(() => null);
+      await remplir(['input[autocomplete="postal-code"]', 'input[name="postalCode"]', '#billingPostalCode'], '07310');
+      await remplir(['input[autocomplete="address-line1"]', 'input[name="addressLine1"]', '#billingAddressLine1'], '2 place de l\'Église');
+      await remplir(['input[autocomplete="address-level2"]', 'input[name="locality"]', '#billingLocality'], 'Saint-Martin-de-Valamas');
+      await remplir(['input[autocomplete="tel"]', 'input[type="tel"]', '#phoneNumber', 'input[name="phone"]'], '+33612345678');
+      // Link propose d'enregistrer la carte : décoché si la case existe.
+      const link = await trouver(['#enableStripePass', 'input[name="enableStripePass"]']);
+      if (link && await link.isChecked().catch(() => false)) await link.uncheck().catch(() => null);
       await tracer('page-remplie');
-      await page.locator('[data-testid="hosted-payment-submit-button"], button.SubmitButton, button[type="submit"]').first().click();
-      await page.waitForURL(/mapapote\.fr\/merci\.html/, { timeout: 60_000 }).catch(async (e) => {
+      const payer = await trouver(['[data-testid="hosted-payment-submit-button"]', 'button.SubmitButton', 'button[type="submit"]',
+        'button:has-text("S\'abonner")', 'button:has-text("Payer")'], { attendreMs: 10_000 });
+      if (!payer) throw new Error('Bouton de paiement introuvable sur la vraie page Stripe (trace dans le journal)');
+      await payer.click();
+      await page.waitForURL(/mapapote\.fr\/merci\.html/, { timeout: 90_000 }).catch(async (e) => {
         await tracer('apres-payer');
-        throw new Error(`Le paiement n'a pas abouti sur la vraie page Stripe (voir ${TRACES}) : ${e.message}`);
+        throw new Error(`Le paiement n'a pas abouti sur la vraie page Stripe (trace dans le journal) : ${e.message}`);
       });
       return texte;
     } finally {
       await navigateur.close();
     }
   }
+
 
   test('vrai Stripe : commande sur le site, vraie page de paiement, webhook, préparation, tablette reliée, payeur invité', async () => {
     await s.remettreAZero();
@@ -151,7 +176,7 @@ if (!CLE) {
     // 2. Paiement sur la vraie page. Le client est noté pour le ménage dès le paiement, avant toute vérification.
     let texte;
     try {
-      texte = await payerSurLaVraiePage(r.redirection);
+      texte = await payerSurLaVraiePage(r.redirection, { email });
     } finally {
       const fin = await api.checkout.sessions.retrieve(sessionId);
       if (fin.customer) { clients.push(fin.customer); s.stripeReel.nos.add(fin.customer); }
@@ -163,12 +188,14 @@ if (!CLE) {
     //    Correctif du lot l : 30 jours au plus (voir vraie-commande-05-12.parcours.js).
     const annonce = texte.match(/(\d+)\s+jours?\s+gratuits?|(\d+)\s+days?\s+free/i);
     if (annonce && Number(annonce[1] || annonce[2]) > 30) accrocs.push(`[accroc 2] la page de paiement annonce « ${annonce[0]} » (30 au plus)`);
-    assert.match(texte, /60,00\s*€/, 'les 60 € de mise en service sont affichés');
+    // Le montant se vérifie chez Stripe : la page convertit la devise selon le pays du visiteur (dollars sur GitHub).
 
     // 3. Vrais événements Stripe → webhook : commande, famille préparée, payeur invité. La commande est retrouvée par
     //    son e-mail (quel que soit le mode de la page : abonnement, ou paiement puis abonnement créé par le serveur).
     const session = await api.checkout.sessions.retrieve(sessionId);
     assert.strictEqual(session.status, 'complete');
+    assert.strictEqual(session.currency, 'eur');
+    assert.strictEqual(session.amount_total, 6000, '60 € payés aujourd\'hui');
     let trouvee = null;
     for (let i = 0; i < 10 && !trouvee; i += 1) {
       await s.calme();
