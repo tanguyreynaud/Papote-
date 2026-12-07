@@ -101,7 +101,9 @@ if ((Adb shell cmd wifi status) -notmatch 'connected to') {
     Say "La tablette n'est pas en Wi-Fi : tout ce qu'elle télécharge passerait par la carte SIM." 'Yellow'
     if (-not $Oui) {
         Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
-        Read-Host "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée" | Out-Null
+        do {
+            $r = Read-Host "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
+        } while ($r -ne 'passer' -and (Adb shell cmd wifi status) -notmatch 'connected to')
     }
 }
 if ($sdk -lt 28) { Fail "Papote demande une tablette Android 9 ou plus récente (celle-ci : Android $android)." }

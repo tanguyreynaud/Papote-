@@ -18,8 +18,13 @@ $WebView = 'com.google.android.webview'
 $Minimum = 150
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
 if (-not $script:AdbExe) {
+    # Mêmes endroits que installer-tablette.ps1 (Find-Adb) : lancé seul, adb n'est pas toujours dans le PATH.
     $cmd = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $script:AdbExe = if ($cmd) { $cmd.Path } else { Join-Path $PSScriptRoot 'platform-tools\adb.exe' }
+    $script:AdbExe = if ($cmd) { $cmd.Path } else {
+        @((Join-Path $PSScriptRoot 'platform-tools\adb.exe'), "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe",
+          'C:\Android\Sdk\platform-tools\adb.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+    }
+    if (-not $script:AdbExe) { Say 'adb introuvable : mise à jour du moteur des pages non faite.' 'Red'; return }
 }
 if ($Serial) { $env:ANDROID_SERIAL = $Serial }
 function Adb {
@@ -42,6 +47,11 @@ if (-not $avant) { Say 'Moteur des pages (WebView) introuvable : rien à faire.'
 if ((Majeure $avant) -ge $Minimum) { Say "Moteur des pages à jour (version $avant)." 'Green'; return }
 
 Say "`nMoteur des pages trop ancien (version $avant) : mise à jour en Wi-Fi, environ 5 minutes." 'Cyan'
+# Mode kiosque déjà actif (tablette déjà installée) : le Play Store ne peut pas s'afficher par-dessus Papote.
+if ((Adb shell dpm list-owners) -match 'com\.papote\.tablette.*DeviceOwner') {
+    Say 'La tablette est déjà en mode kiosque : la mise à jour du moteur se fait pendant l''installation, avant le kiosque. Rien n''est changé.' 'Yellow'
+    return
+}
 if ($Oui) { Say 'Mode sans question : mise à jour NON faite, à refaire avec .\maj-moteur-pages.ps1 avant l''envoi.' 'Yellow'; return }
 
 # 1. Wi-Fi obligatoire (jamais sur la carte SIM : 80 à 100 Mo).
@@ -50,9 +60,9 @@ while (-not (EnWifi)) {
     Say 'La tablette n''est pas en Wi-Fi. Connectez-la au Wi-Fi sur l''écran ouvert, puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
     if ((Read-Host) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi.' 'Yellow'; return }
 }
-# 2. Play Store réactivé le temps de la mise à jour (economie-donnees.ps1 le recoupe juste après).
+# 2. Play Store réactivé le temps de la mise à jour, toujours recoupé à la fin (même lancé seul, même en cas d'erreur).
+try {
 Adb shell pm enable com.android.vending | Out-Null
-Adb shell cmd netpolicy set restrict-background false | Out-Null
 Adb shell am start -a android.intent.action.VIEW -d 'market://details?id=com.google.android.webview' | Out-Null
 Say ("Sur la tablette : connectez-vous avec un compte Google (le vôtre, il sera retiré juste après), " +
      "puis touchez « Mettre à jour » sur « Android System WebView ». Appuyez sur Entrée quand c'est fini.") 'Yellow'
@@ -66,8 +76,12 @@ else { Say "Moteur des pages toujours en version $apres : à refaire avant l'env
 # 3. Le compte Google est retiré (le mode kiosque l'exige, et rien de Google ne doit tourner sur la SIM).
 while ((Comptes) -gt 0) {
     Adb shell am start -a android.settings.SYNC_SETTINGS | Out-Null
-    Say 'Retirez le compte Google sur l''écran ouvert (touchez le compte, puis « Supprimer le compte »), puis appuyez sur Entrée.' 'Yellow'
-    Read-Host | Out-Null
+    Say 'Retirez le compte Google sur l''écran ouvert (touchez le compte, puis « Supprimer le compte »), puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
+    if ((Read-Host) -eq 'passer') { Say 'Compte laissé : le mode kiosque refusera de s''activer tant qu''il est là.' 'Yellow'; break }
 }
-Say 'Aucun compte sur la tablette.' 'Green'
+if ((Comptes) -eq 0) { Say 'Aucun compte sur la tablette.' 'Green' }
 Adb shell input keyevent KEYCODE_HOME | Out-Null
+} finally {
+    # Comme economie-donnees.ps1 : Play Store coupé, pour qu'il ne télécharge rien sur la carte SIM.
+    Adb shell pm disable-user --user 0 com.android.vending | Out-Null
+}

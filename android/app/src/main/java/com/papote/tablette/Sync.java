@@ -1406,7 +1406,7 @@ final class Sync {
             // Ce qui vient de partir n'est plus en attente (un signe arrivé entre-temps reste pour le prochain envoi).
             if (enLigne || "lastSeen".equals(field)) { if (vueEnAttente == vueEnvoyee) vueEnAttente = 0; }
             if (enLigne || "lastActive".equals(field)) { if (toucheeEnAttente == toucheeEnvoyee) toucheeEnAttente = 0; }
-            if (!enLigne) signeEnvoye = Math.max(signeEnvoye, Math.max(heureSigne(), now));
+            if (!enLigne) signeEnvoye = Math.max(signeEnvoye, heureSigne() > 0 ? heureSigne() : now);
             else if (vueEnvoyee > 0 || toucheeEnvoyee > 0) signeEnvoye = Math.max(signeEnvoye, Math.max(vueEnvoyee, toucheeEnvoyee));
             if (enLigne) {
                 if (vueEnvoyee > 0) lastHeartbeat.put("lastSeen", Math.max(nz(lastHeartbeat.get("lastSeen")), now));
@@ -1430,6 +1430,20 @@ final class Sync {
     }
 
     private boolean pageMorteNotee;
+
+    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos par le forfait (Forfait.PALIER_SERRE), ou null. */
+    private JSONObject videosRetenuesDepuis() throws JSONException {
+        if (!Forfait.economie(context, Forfait.PALIER_SERRE)) {
+            if (prefs.contains("videosRetenuesDepuis")) prefs.edit().remove("videosRetenuesDepuis").apply();
+            return new JSONObject().put("nullValue", JSONObject.NULL);
+        }
+        long depuis = prefs.getLong("videosRetenuesDepuis", 0);
+        if (depuis == 0) {
+            depuis = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
+            prefs.edit().putLong("videosRetenuesDepuis", depuis).apply();
+        }
+        return horodatage(depuis);
+    }
 
     /** Écart minimal entre deux envois « à part » d'un signe de vie (vue par la caméra, tablette touchée). */
     static final long SIGNE_MS = 60 * 60_000L;
@@ -2732,6 +2746,9 @@ final class Sync {
                         .put("push", Firebase.string(SecoursPush.mode(context)))
                         .put("pushDirectMin", new JSONObject().put("integerValue", String.valueOf(SecoursPush.directMs(context) / 60_000)))
                         .put("cycleDebut", Firebase.string(forfait.optString("cycleDebut")))
+                        // Depuis quand les vidéos attendent (forfait à 95 % ET carte SIM réellement utilisée), ou null :
+                        // l'appli famille n'annonce « visible le … » que pour les vidéos envoyées après (07/12).
+                        .put("videosRetenuesDepuis", videosRetenuesDepuis())
                         // Heure de la tablette (réglée automatiquement) : un horodatage serveur ne peut pas
                         // viser un champ à l'intérieur de « sim » écrit dans la même requête.
                         .put("vuLe", new JSONObject().put("timestampValue", isoNow()));
