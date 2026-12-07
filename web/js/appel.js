@@ -241,37 +241,61 @@ const arreter = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); } c
 // Comment le téléphone est vraiment tenu, d'après le capteur de gravité (Tanguy, 07/12 : rotation automatique coupée,
 // téléphone couché = proche couché sur la tablette). Seulement là où le navigateur le donne sans rien demander
 // (Android : Chrome, Samsung Internet…). Sur iPhone, Safari demanderait une autorisation de plus : on ne la demande pas.
-// Renvoie 0 (rien à faire), 1 (un quart de tour dans le sens des aiguilles d'une montre) ou -1 (dans l'autre sens).
+// quartCapteur : 0 (rien à faire), 1 (le haut du monde est à droite de l'écran) ou -1 (à gauche).
 let quartCapteur = 0;
-let capteurBranche = false;
+let capteurUsagers = 0; // appels qui écoutent le capteur : il est débranché quand le dernier se termine
+let gx = 0;
+let gy = 0;
+// Le capteur parle dans le repère de l'APPAREIL (une tablette Android est « couchée » de naissance), pas dans celui de
+// l'écran : on ramène tout à l'écran tel qu'il est affiché. Sans cela, une tablette tenue debout, écran bien tourné,
+// passait pour un téléphone couché et l'image partait de travers (relecture du 07/12).
+export function quartDeTour(x, y, angleEcran, precedent) {
+  const a = ((Math.round((Number(angleEcran) || 0) / 90) * 90) % 360 + 360) % 360;
+  let ex = x;
+  let ey = y;
+  if (a === 90) { ex = -y; ey = x; } else if (a === 180) { ex = -x; ey = -y; } else if (a === 270) { ex = y; ey = -x; }
+  const cote = Math.abs(ex);
+  const haut = Math.abs(ey);
+  // Téléphone tenu en travers, même penché en arrière (on compare les deux axes au lieu d'exiger toute la gravité
+  // sur un seul). Un écart net pour basculer, un autre pour revenir : pas de va-et-vient quand on le tient de biais.
+  if (cote > 3.5 && cote > 2 * haut) return ex > 0 ? 1 : -1;
+  if (haut > 3 && haut > cote) return 0;
+  return precedent; // posé à plat ou de biais : on garde le dernier sens, comme le fait le téléphone lui-même
+}
+const angleEcran = () => {
+  try {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') return window.screen.orientation.angle;
+    if (typeof window.orientation === 'number') return window.orientation;
+  } catch (e) { /* rien */ }
+  return 0;
+};
+const surCapteur = (ev) => {
+  const g = ev.accelerationIncludingGravity;
+  if (!g || g.x == null || g.y == null) return;
+  // Moyenne glissante : un geste brusque de la main ne fait pas basculer l'image.
+  gx = gx * 0.8 + g.x * 0.2;
+  gy = gy * 0.8 + g.y * 0.2;
+  quartCapteur = quartDeTour(gx, gy, angleEcran(), quartCapteur);
+};
 function brancherCapteur() {
-  if (capteurBranche || typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined') return;
+  if (typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined') return false;
   // iPhone et iPad : Safari ne donne le capteur qu'après une fenêtre d'autorisation ; on ne la demande pas. (Chrome a
   // aussi DeviceMotionEvent.requestPermission désormais, mais donne le capteur sans rien demander : on ne s'y fie pas.)
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  if (apple) return;
-  capteurBranche = true;
-  window.addEventListener('devicemotion', (ev) => {
-    const g = ev.accelerationIncludingGravity;
-    if (!g || g.x == null || g.y == null) return;
-    const x = g.x;
-    const y = g.y;
-    // Un écart net pour basculer, un autre pour revenir : pas de va-et-vient quand on tient le téléphone de biais.
-    if (!quartCapteur && Math.abs(x) > 7 && Math.abs(y) < 4) quartCapteur = x > 0 ? 1 : -1;
-    else if (quartCapteur && (Math.abs(x) < 5 || Math.abs(y) > 6)) quartCapteur = 0;
-  });
+  if (apple) return false;
+  if (!capteurUsagers++) { gx = 0; gy = 0; quartCapteur = 0; window.addEventListener('devicemotion', surCapteur); }
+  return true;
 }
-function tourCapteur() {
-  // L'écran a tourné de lui-même : l'image de la caméra est déjà à l'endroit.
-  const ecranDebout = !window.matchMedia || window.matchMedia('(orientation: portrait)').matches;
-  return ecranDebout ? quartCapteur : 0;
+// Fin de l'appel : on n'écoute plus le capteur (sinon il tournait jusqu'à la fermeture de l'appli, pour rien).
+function debrancherCapteur() {
+  if (capteurUsagers > 0 && !--capteurUsagers) { window.removeEventListener('devicemotion', surCapteur); quartCapteur = 0; }
 }
 
 // La tablette est couchée : on lui envoie toujours une image à l'horizontale (16/9),
 // même si le téléphone est tenu debout. On garde alors le haut du buste, là où est le visage.
 function landscapeStream(cameraDepart) {
   let camera = cameraDepart;
-  brancherCapteur();
+  const capteur = brancherCapteur();
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -311,29 +335,45 @@ function landscapeStream(cameraDepart) {
   flou.width = 24; // dessinée en tout petit puis agrandie : un flou qui ne coûte rien et marche sur tous les navigateurs
   flou.height = 14;
   const flouCtx = flou.getContext('2d');
-  const fondFlou = (vw, vh) => {
-    const fh = Math.min(vh, (vw * 9) / 16);
-    const fw = (fh * 16) / 9;
-    flouCtx.drawImage(video, (vw - fw) / 2, (vh - fh) / 2, fw, fh, 0, 0, flou.width, flou.height);
+  const voile = () => {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(flou, 0, 0, canvas.width, canvas.height);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
+  const fondFlou = (vw, vh) => {
+    const fh = Math.min(vh, (vw * 9) / 16);
+    const fw = (fh * 16) / 9;
+    flouCtx.drawImage(video, (vw - fw) / 2, (vh - fh) / 2, fw, fh, 0, 0, flou.width, flou.height);
+    voile();
+  };
+  const cameraDeDos = () => {
+    try {
+      const piste = camera.getVideoTracks()[0];
+      return !!piste && !!piste.getSettings && piste.getSettings().facingMode === 'environment';
+    } catch (e) { return false; }
+  };
   const draw = () => {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     if (vw && vh) {
-      const quart = vh > vw ? tourCapteur() : 0;
+      // Caméra du dos (téléphone sans caméra de face) : son image n'est pas « en miroir » du capteur, le sens s'inverse.
+      const quart = vh > vw && capteur ? quartCapteur * (cameraDeDos() ? -1 : 1) : 0;
       if (quart) {
         // Téléphone tenu couché avec la rotation automatique coupée : l'image arrive debout, la personne couchée
         // dedans. On la redresse d'un quart de tour : Mamie voit son proche à l'endroit et en grand.
-        const e = Math.min(canvas.width / vh, canvas.height / vw);
-        ctx.save();
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate((quart * Math.PI) / 2);
-        ctx.drawImage(video, (-vw * e) / 2, (-vh * e) / 2, vw * e, vh * e);
-        ctx.restore();
+        const tournee = (c, largeur, hauteur, echelle) => {
+          c.save();
+          c.translate(largeur / 2, hauteur / 2);
+          c.rotate((quart * Math.PI) / 2);
+          c.drawImage(video, (-vw * echelle) / 2, (-vh * echelle) / 2, vw * echelle, vh * echelle);
+          c.restore();
+        };
+        // Une caméra en 4/3 (vieux téléphones) ne remplit pas le 16/9 une fois redressée : même fond flouté que
+        // debout, sinon les bords gardaient la dernière image d'avant le quart de tour (relecture du 07/12).
+        tournee(flouCtx, flou.width, flou.height, Math.max(flou.width / vh, flou.height / vw));
+        voile();
+        tournee(ctx, canvas.width, canvas.height, Math.min(canvas.width / vh, canvas.height / vw));
       } else if (vh > vw) {
         fondFlou(vw, vh);
         const largeur = (vw * canvas.height) / vh;
@@ -368,6 +408,7 @@ function landscapeStream(cameraDepart) {
     // Image de la caméra telle quelle, si le dessin redressé ne marche pas sur ce téléphone.
     cameraVideo: () => camera.getVideoTracks()[0] || null,
     stop: () => {
+      if (running && capteur) debrancherCapteur();
       running = false;
       clearTimeout(secours);
       out.getVideoTracks().forEach((t) => t.stop());
