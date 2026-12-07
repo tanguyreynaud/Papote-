@@ -500,12 +500,13 @@ function codeConnexion({ code }) {
 }
 
 // Demande pour rejoindre la famille, envoyée aux responsables (nouveauMembre).
-function demandeRejoindre({ prenom, email, famille }) {
+function demandeRejoindre({ prenom, email, famille, lien }) {
   return message(`${prenom || 'Quelqu\'un'} veut rejoindre la famille`, [
     'Bonjour,',
     `<b>Acceptez ou refusez dans l'appli.</b> D'ici là, cette personne ne peut rien envoyer à la tablette ${deOuD(famille || 'votre proche')}${echapper(famille || 'votre proche')}.`,
     { fiche: [['Prénom', echapper(prenom || 'non indiqué')], ['E-mail', email ? echapper(email) : null]] },
-  ], { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
+  // lien : l'appli ouverte sur les membres, là où la demande s'accepte (lien direct, Tanguy 07/12).
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
 // Demande acceptée par un responsable : la personne peut entrer (membreAccepte).
@@ -893,18 +894,19 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
 
 // Famille arrêtée depuis bientôt 3 mois (purge.js) : les photos seront effacées le … ; un mois pour les garder.
 // deces : version de deuil (motif noté à l'arrêt).
-function avantEffacement({ nom, famille, le, deces }) {
+function avantEffacement({ nom, famille, le, deces, lien }) {
   return message(deces ? 'Les photos de la famille, à garder' : 'Vos photos Papote seront effacées le ' + dateEnClair(le), [
     bonjour(nom),
     deces ? 'Nous pensons toujours bien à vous et à votre famille, et vous renouvelons nos sincères condoléances.' : null,
     `<b>Les photos, les vidéos et les messages de la famille${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''} seront effacés le ${dateEnClair(le)}.</b> Pour les garder :`,
     { etapes: [
-      'Ouvrez l\'appli Papote et touchez Photos.',
+      'Ouvrez l\'appli Papote avec le bouton ci-dessous, page Photos.',
       'Touchez « Tout télécharger » : tout s\'enregistre sur votre téléphone ou votre ordinateur.',
     ] },
     deces ? 'Si vous avez besoin de plus de temps, répondez simplement à cet e-mail : nous attendrons.'
       : 'Besoin de plus de temps ? Demandez à notre assistant : il nous transmet votre demande.',
-  ], { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
+  // lien : l'appli ouverte sur les photos, là où se trouve « Tout télécharger » (lien direct, Tanguy 07/12).
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
 // rembourse : montant remboursé (centimes), 0 ou null s'il n'y a rien à rembourser.
