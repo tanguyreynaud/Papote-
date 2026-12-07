@@ -862,6 +862,9 @@ window.addEventListener('popstate', (e) => {
   if (retoursAnnules > 0) { retoursAnnules--; return; }
   // Une fenêtre de l'app (question, menu) : « retour » vaut « Annuler », l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
+  // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
+  // (07/12). Une ancienne bulle n'a pas estOuvert : rien ne change.
+  try { if (window.papoteChat?.estOuvert?.()) { window.papoteChat.fermer(); annulerRetour(); return; } } catch (err) { /* bulle pas chargée */ }
   // Appel en cours ou qui sonne, guide de départ : « retour » ne fait rien (Raccrocher, Passer…).
   if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) { annulerRetour(); return; }
   // La caméra (Filmer) se ferme d'abord : on revient à la feuille d'envoi.
