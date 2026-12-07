@@ -35,3 +35,79 @@
     dire();
   });
 })();
+
+// Jamais de clavier qui s'ouvre tout seul (Tanguy, 07/12 : « on n'ouvre rien directement, s'il veut écrire il clique
+// sur l'endroit qu'il a envie ; pareil sur le site vitrine, l'admin, le chat »). Sur un écran tactile, aucune page du
+// site ne donne plus la main d'office à un champ à remplir (message d'erreur, adresse corrigée, formulaire qui
+// s'ouvre) : le clavier ne vient que sous le doigt de la personne. Une règle pour toutes les pages qui chargent ce
+// fichier, même pour un code écrit plus tard. Clavier déjà ouvert (on écrit dans un champ) : passer au champ suivant
+// reste permis. Ordinateur : rien ne change.
+(function () {
+  if (!window.matchMedia || !window.HTMLElement) return;
+  var CHAMP = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea, [contenteditable=""], [contenteditable="true"]';
+  function tactile() { return matchMedia('(hover: none) and (pointer: coarse)').matches; }
+  function champ(el) { return !!(el && el.matches && el.matches(CHAMP)); }
+  function garder(proto, nom) {
+    var natif = proto && proto[nom];
+    if (!natif) return;
+    proto[nom] = function () {
+      if (tactile() && champ(this) && !this.readOnly && !champ(document.activeElement)) {
+        // Le champ est quand même montré (message d'erreur dessous), sans clavier.
+        var o = arguments[0];
+        if (!(o && o.preventScroll) && this.getClientRects().length) {
+          var r = this.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > window.innerHeight) this.scrollIntoView({ block: 'center' });
+        }
+        return undefined;
+      }
+      return natif.apply(this, arguments);
+    };
+  }
+  garder(HTMLElement.prototype, 'focus');
+  garder(window.HTMLInputElement && HTMLInputElement.prototype, 'select');
+  garder(window.HTMLTextAreaElement && HTMLTextAreaElement.prototype, 'select');
+
+  // Le clavier se range tout seul après un envoi ou une validation (Tanguy, 07/12 : « le clavier doit se ranger tout seul
+  // quand on clique sur envoyer, il faut juste que ce soit logique ») : bouton d'envoi, bouton principal, touche Entrée
+  // d'un champ d'une ligne. On voit alors la réponse, le message parti ou l'erreur. Deux cas où il reste : le champ est
+  // encore vide (rien n'est parti, la personne va écrire), ou la main est passée à un autre champ (étape suivante).
+  function ranger(c) {
+    setTimeout(function () {
+      if (tactile() && c && document.activeElement === c && champ(c) && String(c.value == null ? c.textContent || '' : c.value).trim()) c.blur();
+    }, 0);
+  }
+  document.addEventListener('submit', function () { ranger(document.activeElement); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.matches && e.target.matches('input')) ranger(e.target); }, true);
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('button.primary, button[type=submit], input[type=submit], .ps-saisie button')) ranger(document.activeElement);
+  }, true);
+}());
+
+// « Retour » en haut des pages (data-retour) : il ramène là où l'on était sur le site, au même endroit de la page
+// (Tanguy, 07/12 : chaque Retour et chaque Annuler ramène au bon endroit). Page ouverte depuis un e-mail, un moteur de
+// recherche ou un nouvel onglet : il n'y a pas d'« avant » sur le site, le lien mène simplement à l'accueil (avant,
+// il pouvait renvoyer vers le site d'où l'on venait, ou ne rien faire). data-retour="2" : deux pas en arrière, pour
+// un « Annuler » posé sur la deuxième étape d'une page.
+(function () {
+  var papote = function (h) { return h === location.hostname || (/(^|\.)mapapote\.fr$/.test(h) && /(^|\.)mapapote\.fr$/.test(location.hostname)); };
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[data-retour]') : null;
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var pas = Number(a.getAttribute('data-retour')) || 1;
+    var etape = !!(history.state && history.state.papoteEtape); // étape de cette page même (résiliation)
+    var vient = '';
+    try { vient = new URL(document.referrer).hostname; } catch (_) {}
+    if (pas === 1 && etape) { e.preventDefault(); history.back(); return; }
+    // Page du site ouverte dans un nouvel onglet (les CGV depuis la commande) : l'onglet se ferme et l'on retrouve
+    // la page d'où l'on vient, sa commande intacte ; s'il ne peut pas se fermer : l'accueil.
+    if (papote(vient) && history.length <= 1) {
+      e.preventDefault();
+      try { window.close(); } catch (_) {}
+      setTimeout(function () { location.assign(a.getAttribute('href') || '/'); }, 250);
+      return;
+    }
+    if (!papote(vient) || history.length <= pas) return; // lien ordinaire : l'accueil
+    e.preventDefault();
+    history.go(-pas);
+  });
+})();

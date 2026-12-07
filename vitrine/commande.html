@@ -57,7 +57,14 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem max(16px, env(safe-area-i
 .top { display: inline-flex; align-items: center; gap: .5rem; font: 800 1.3rem "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
 .top { min-height: 2.75rem; }
 .top img { width: 2rem; height: 2rem; }
-.retour { color: var(--accent-strong); font-weight: 700; text-decoration: none; min-height: 2.75rem; display: inline-flex; align-items: center; gap: .45rem; }
+/* Le même bouton « Retour » que sur les autres pages du site (07/12). */
+.retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; white-space: nowrap; }
+/* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
+.retour svg { width: 1.15em; height: 1.15em; flex: none; }
+/* Champ à remplir montré sans y poser le curseur (téléphone : le clavier ne s'ouvre jamais tout seul, Tanguy 07/12) :
+   un liseré bleu passe sur le champ. */
+@keyframes vise { 0%, 100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); } 25%, 70% { box-shadow: 0 0 0 4px rgba(79, 70, 229, .45); } }
+.vise { animation: vise 1.5s ease; }
 h1 { margin: 0; font: 800 clamp(1.7rem, 6vw, 2.4rem)/1.1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; text-wrap: balance; }
 h2 { margin: 0; display: flex; align-items: center; gap: .6rem; font: 800 1.15rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 p { margin: 0; }
@@ -250,7 +257,7 @@ body .ps-bouton { bottom: 6.5rem; }
 <main>
   <div class="haut">
     <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
-    <a class="retour" href="./"><svg class="fleche" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg>Retour</a>
+    <a class="retour" href="./" data-retour><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour</a>
   </div>
   <div>
     <h1 id="titre-page">Votre commande</h1>
@@ -365,6 +372,14 @@ body .ps-bouton { bottom: 6.5rem; }
   // Étape 1 : l'adresse du proche. Papote vérifie que la 4G de la carte SIM (réseau Bouygues) y passe bien,
   // d'après la carte de l'ARCEP (functions/couverture.js) ; sinon, pas de paiement. Les points relais les plus
   // proches du proche sont ensuite proposés tout seuls.
+  // Téléphone ou tablette tactile : le clavier ne s'ouvre que quand la personne touche un champ (Tanguy, 07/12).
+  // Un champ à remplir est amené au milieu de l'écran et un liseré bleu passe dessus ; à la souris, le curseur s'y pose.
+  var TACTILE = !!(window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches);
+  function viser(champ) {
+    if (!TACTILE) { champ.focus(); return; }
+    champ.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    champ.classList.remove('vise'); void champ.offsetWidth; champ.classList.add('vise');
+  }
   var champAdresse = document.getElementById('adresse');
   var suggestions = document.getElementById('suggestions');
   var verification = document.getElementById('verification');
@@ -397,7 +412,7 @@ body .ps-bouton { bottom: 6.5rem; }
     suggestions.hidden = true;
   }
   autreVille.addEventListener('click', function () {
-    proche = null; verdict.hidden = true; demanderRue(null); lienPaiement(); retenir(); champAdresse.focus();
+    proche = null; verdict.hidden = true; demanderRue(null); lienPaiement(); retenir(); viser(champAdresse);
   });
   var tapeLe = 0;
   champAdresse.addEventListener('input', function () {
@@ -484,7 +499,7 @@ body .ps-bouton { bottom: 6.5rem; }
         if (commune && !d.eligible) {
           demanderRue({ insee: p.citycode, nom: p.name || p.label });
           lienPaiement(); // la barre dit « la rue », plus « la ville »
-          champAdresse.focus();
+          viser(champAdresse);
           return;
         }
         proche = { adresse: p.label, lat: c[1], lon: c[0], cp: p.postcode, niveau: commune ? 'commune' : d.niveau, eligible: !!d.eligible };
@@ -639,7 +654,7 @@ body .ps-bouton { bottom: 6.5rem; }
     manque.hidden = false;
     if (!cible) return;
     cible.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (cible.focus && cible.tagName === 'INPUT') cible.focus({ preventScroll: true });
+    if (cible.focus && cible.tagName === 'INPUT') { if (TACTILE) viser(cible); else cible.focus({ preventScroll: true }); }
   });
 
   // Point relais renvoyé par la liste ou par le sélecteur Sendcloud.
@@ -665,9 +680,9 @@ body .ps-bouton { bottom: 6.5rem; }
     var nom = destinataire.value.trim();
     if (!nom) {
       destinataire.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      destinataire.focus({ preventScroll: true });
+      if (TACTILE) viser(destinataire); else destinataire.focus({ preventScroll: true });
     } else if (payer.getAttribute('aria-disabled') === 'true') {
-      (champEmail.value.trim() ? destinataire : champEmail).focus();
+      viser(champEmail.value.trim() ? destinataire : champEmail);
     }
   }
 

@@ -61,7 +61,9 @@ body { place-items: start center; }
 .haut { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .top { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; font: 800 1.3rem "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
 .top img { width: 2rem; height: 2rem; }
-.retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; color: #3730a3; font-weight: 700; text-decoration: none; }
+.retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid #4f46e5; border-radius: 999px; color: #3730a3; font-weight: 700; text-decoration: none; white-space: nowrap; }
+/* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
+.retour svg { width: 1.15em; height: 1.15em; flex: none; }
 p.ecran { color: var(--text); }
 .recap button.btn { padding: .6rem 1rem; font-size: 1rem; }
 @media print {
@@ -95,7 +97,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
   <!-- Barre du haut comme sur la commande (Tanguy, 01/12) : le logo et le retour à l'accueil. -->
   <div class="haut">
     <a class="top" href="./"><img src="icon.svg?v=271e067f" alt="">Papote</a>
-    <a class="retour" href="./"><svg class="fleche" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg>Accueil</a>
+    <a class="retour" href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Accueil</a>
   </div>
   <h1>Merci, votre commande est enregistrée.</h1>
   <p class="ecran" id="maintenant">Un e-mail de confirmation vous arrive : tout de suite par carte, sous quelques jours par prélèvement SEPA.</p>
