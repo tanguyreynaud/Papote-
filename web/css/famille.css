@@ -321,6 +321,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
+/* Écran ouvert par un lien (mail « veut rejoindre », « Une photo pour… ? », Réglages > Nuit…) : la page descend
+   jusqu'à la carte, mais l'en-tête collé en haut (« Réglages », « Besoin d'aide ? ») la recouvrait : le titre
+   « Demandes pour rejoindre » passait dessous (07/12). La carte s'arrête maintenant juste sous l'en-tête. */
+.card, .rg-liste, .owner-only { scroll-margin-top: calc(var(--bandeau, 0px) + env(safe-area-inset-top) + 72px); }
 .page-head h1 { margin: 0; font-size: 22px; font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
 .page-head svg { width: 26px; height: 26px; }
 
