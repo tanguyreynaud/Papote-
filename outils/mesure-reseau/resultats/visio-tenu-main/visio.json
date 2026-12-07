@@ -1,0 +1,32 @@
+[
+  {
+    "reception_kbps": 500,
+    "mo_par_minute_total": 4.9,
+    "proche_vers_tablette_mo_min": 3.44,
+    "tablette_vers_proche_mo_min": 1.46,
+    "video_proche_kbps": 381,
+    "son_proche_kbps": 36,
+    "video_tablette_kbps": 126,
+    "image_recue_par_tablette": "640 px de large, 15 i/s"
+  },
+  {
+    "reception_kbps": 350,
+    "mo_par_minute_total": 3.91,
+    "proche_vers_tablette_mo_min": 2.45,
+    "tablette_vers_proche_mo_min": 1.46,
+    "video_proche_kbps": 253,
+    "son_proche_kbps": 36,
+    "video_tablette_kbps": 126,
+    "image_recue_par_tablette": "640 px de large, 15 i/s"
+  },
+  {
+    "reception_kbps": 250,
+    "mo_par_minute_total": 3.24,
+    "proche_vers_tablette_mo_min": 1.79,
+    "tablette_vers_proche_mo_min": 1.45,
+    "video_proche_kbps": 168,
+    "son_proche_kbps": 36,
+    "video_tablette_kbps": 126,
+    "image_recue_par_tablette": "640 px de large, 15 i/s"
+  }
+]
