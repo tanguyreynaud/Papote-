@@ -2217,3 +2217,7 @@ html body.etiquette-haut .frame-empty { padding-top: 22vmin; padding-bottom: 3vm
 html #overlay-from, html .call-person-name { overflow-wrap: anywhere; }
 /* Bandeau d'anniversaire : son texte ne dépasse plus du bandeau (tablette.js le rapetisse s'il est trop large). */
 html #bday-banner-text { min-width: 0; }
+
+/* Toucher arrivé à l'instant où un envoi ou un rappel s'affiche (tablette.js, tropTot) : le bouton bouge, rien d'autre. */
+@keyframes trop-tot { 50% { transform: scale(.94); } }
+.trop-tot { animation: trop-tot .3s ease-in-out; }

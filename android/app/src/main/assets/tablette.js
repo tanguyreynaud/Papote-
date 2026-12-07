@@ -69,6 +69,22 @@
     for (var i = 0; i < els.length; i++) els[i].innerHTML = ICONS[els[i].getAttribute('data-icon')];
   }
 
+  // ---------- Un doigt déjà parti ----------
+
+  // Un envoi ou un rappel s'affiche par-dessus ce que Mamie fait (les jeux surtout, 07/12) : le doigt qui visait
+  // « Accueil » ou une carte tombe sur « OK » ou « C'est fait », au même endroit de l'écran, avant qu'elle ait rien vu.
+  // La photo se fermait, comptée « vue » chez la famille ; le rappel était « fait » (remise rejouée, 07/12).
+  // Pendant la première seconde ou presque, ces deux boutons ne font que bouger un peu (un toucher se voit toujours).
+  var GARDE_MS = 700;
+  var apparuLe = {};
+  function apparu(quoi) { apparuLe[quoi] = Date.now(); }
+  function tropTot(quoi, bouton) {
+    var depuis = Date.now() - (apparuLe[quoi] || 0);
+    if (depuis < 0 || depuis >= GARDE_MS) return false;
+    bouton.classList.remove('trop-tot'); void bouton.offsetWidth; bouton.classList.add('trop-tot');
+    return true;
+  }
+
   // ---------- Navigation ----------
 
   function showView(view) {
@@ -1093,6 +1109,7 @@
     // Vocal ou vidéo : d'abord seulement « Écouter » / « Regarder » ; le reste vient une fois fini.
     setOverlayActions(!media, false);
     show($('overlay'), true);
+    apparu('overlay');
     // Sans caméra, on ne peut pas savoir s'il a été vu : un message compte comme lu à l'affichage,
     // une vidéo ou un vocal se lance tout de suite.
     if (!watching) {
@@ -1680,6 +1697,7 @@
     $('reminder-done').innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5l5 5L19.5 7"/></svg><span></span>';
     $('reminder-done').lastChild.textContent = early ? "J'ai compris" : r.kind === 'rdv' ? "J'ai bien noté" : "C'est fait";
     show($('reminder-alert'), true);
+    apparu('reminder');
     // La nuit, le rappel sonne quand même, doucement : l'écran se rallume le temps du rappel.
     if (asleep && android() && android().setSleep) { reveilRappel = true; android().setSleep(false); }
     noteVoix(r.title, r.voice);
@@ -4229,7 +4247,7 @@
       on(homes[i], 'click', function () { stopAudio(); showView('view-home'); });
     }
     on($('home-frame'), 'click', function () { openPhotos(frameIndex); });
-    on($('reminder-done'), 'click', confirmReminder);
+    on($('reminder-done'), 'click', function () { if (!tropTot('reminder', this)) confirmReminder(); });
     on($('overlay-play'), 'click', listenOverlay);
     // Vocal ou vidéo : toucher l'illustration lance aussi la lecture.
     on(document.querySelector('#overlay .ln-wood'), 'click', function () {
@@ -4245,6 +4263,7 @@
     on($('photo-prev'), 'click', olderPhoto);
     on($('photo-next'), 'click', newerPhoto);
     on($('overlay-close'), 'click', function () {
+      if (tropTot('overlay', this)) return;
       if (photoSuivante()) return;
       if (overlayPhotos && Date.now() - overlayPhotos.dernierOk < 1000) return; // double toucher sur la dernière « Suivante »
       stopAudio();

@@ -1207,12 +1207,19 @@ final class Sync {
 
     /** Vidéos : le base64 est découpé en posts/{id}/media/video0, video1… */
     private void downloadVideos(String fid) {
+        if (!Forfait.videosRetenues(context)) { retenueAnnoncee = false; retenueADire = false; }
         for (Post p : posts.values()) {
             if (!"video".equals(p.type) || p.videoPath != null || abandonne(p)) continue;
             if (p.chunks <= 0 && p.videoUrl == null) continue;
             // Forfait SIM presque épuisé (95 %) ou enveloppe des vidéos du mois atteinte : la vidéo (3 à 30 Mo) attend le
             // Wi-Fi ou la recharge ; l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
-            if (existing(p.id) == null && Forfait.videosRetenues(context)) continue;
+            if (existing(p.id) == null && Forfait.videosRetenues(context)) {
+                // Première vidéo retenue : la famille ne l'apprend que par le signal « en ligne » (sim.videosRetenuesDepuis),
+                // 45 min plus tard au pire ; d'ici là celui qui l'a envoyée lisait « Envoyé, pas vu » sans raison (remise
+                // rejouée, 07/12). Le signal part donc à ce tour-ci, une seule fois par retenue (≈ 12 Ko).
+                if (!retenueAnnoncee && !prefs.contains("videosRetenuesDepuis")) retenueADire = true;
+                continue;
+            }
             File file = existing(p.id);
             boolean neuve = file == null, parSim = neuve && Forfait.surSim(context);
             long transferes = 0;
@@ -1380,7 +1387,7 @@ final class Sync {
             if ("lastSeen".equals(field)) vueEnAttente = Math.max(vueEnAttente, heure);
             else toucheeEnAttente = Math.max(toucheeEnAttente, heure);
             if (fid == null || !signeTout(now, last, alerteNonVusDepuis > 0 && signeEnvoye <= alerteNonVusDepuis + 1000)) return;
-        } else if (fid == null || (last != null && now - last < intervalleSignal())) {
+        } else if (fid == null || !signalDu(now, last, intervalleSignal(), retenueADire)) {
             return;
         }
         // Page figée à l'écran (chien de garde) : pas de « en ligne », pour que l'alerte « ne répond
@@ -1412,6 +1419,7 @@ final class Sync {
             long vueEnvoyee = vueEnAttente, toucheeEnvoyee = toucheeEnAttente;
             firebase.commit(new JSONArray().put(memberWrite(fid, fields, mask, field)));
             lastHeartbeat.put(field, now);
+            if (enLigne && retenueADire) { retenueADire = false; retenueAnnoncee = true; }
             // Ce qui vient de partir n'est plus en attente (un signe arrivé entre-temps reste pour le prochain envoi).
             if (enLigne || "lastSeen".equals(field)) { if (vueEnAttente == vueEnvoyee) vueEnAttente = 0; }
             if (enLigne || "lastActive".equals(field)) { if (toucheeEnAttente == toucheeEnvoyee) toucheeEnAttente = 0; }
@@ -1429,6 +1437,7 @@ final class Sync {
                         new JSONObject().put("appVersion", new JSONObject().put("stringValue", appVersion())),
                         new JSONArray().put("appVersion"), field)));
                 lastHeartbeat.put(field, now);
+                if (enLigne && retenueADire) { retenueADire = false; retenueAnnoncee = true; }
             } catch (Exception e2) {
                 Log.w(TAG, "Veille " + field, e2);
             }
@@ -1456,6 +1465,17 @@ final class Sync {
         }
         if (prefs.getLong("videosRetenuesDepuis", 0) != depuis) prefs.edit().putLong("videosRetenuesDepuis", depuis).apply();
         return horodatage(depuis);
+    }
+
+    /**
+     * Une vidéo vient d'être retenue par le forfait et la famille ne le sait pas encore : le prochain signal « en ligne »
+     * part sans attendre son échéance (retenueADire), une fois par retenue (retenueAnnoncee).
+     */
+    private boolean retenueADire, retenueAnnoncee;
+
+    /** Le signal « en ligne » part-il à ce tour ? À l'échéance, ou tout de suite pour annoncer une vidéo retenue. (SyncSigneTest) */
+    static boolean signalDu(long maintenant, Long dernier, long intervalle, boolean retenueADire) {
+        return dernier == null || maintenant - dernier >= intervalle || retenueADire;
     }
 
     /** Écart minimal entre deux envois « à part » d'un signe de vie (vue par la caméra, tablette touchée). */

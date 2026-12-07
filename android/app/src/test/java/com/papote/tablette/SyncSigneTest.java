@@ -25,4 +25,13 @@ public class SyncSigneTest {
     public void alerteDeLaFamilleToutDeSuite() {
         assertTrue(Sync.signeTout(T + 5 * MIN, T, true));
     }
+
+    /** Signal « en ligne » : à l'échéance (44 min le jour), ou tout de suite pour annoncer une vidéo retenue par le forfait. */
+    @Test
+    public void signalEnLigneALEcheanceOuPourUneVideoRetenue() {
+        assertTrue(Sync.signalDu(T, null, 44 * MIN, false));
+        assertFalse(Sync.signalDu(T + 10 * MIN, T, 44 * MIN, false));
+        assertTrue(Sync.signalDu(T + 44 * MIN, T, 44 * MIN, false));
+        assertTrue(Sync.signalDu(T + 10 * MIN, T, 44 * MIN, true));
+    }
 }

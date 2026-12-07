@@ -21,18 +21,69 @@ test('file des envois : 5 au plus, du plus ancien au plus récent, OK passe au s
     const envois = [];
     for (let i = 0; i < 7; i++) envois.push(envoi({ text: `Photo ${i + 1}` }));
     await b.android('onPosts', lot(recentsDabord(envois)));
-    await b.avancer(500);
+    await b.avancer(800);
     // Les 2 plus anciennes ne s'affichent pas en grand (elles restent dans le diaporama).
     assert.match(await b.texte('#overlay-text'), /Photo 3/);
     for (let i = 3; i <= 7; i++) {
       assert.ok(await b.visible('#overlay'), `photo ${i} affichée`);
       assert.match(await b.texte('#overlay-text'), new RegExp(`Photo ${i}`));
       await b.toucher('#overlay-close');
-      await b.avancer(300);
+      await b.avancer(800); // « OK » ne répond qu'après 0,7 s d'affichage (un doigt déjà parti ne ferme pas la suivante)
     }
     assert.ok(!(await b.visible('#overlay')), 'plus rien à montrer');
     const vus = (await b.appels('markSeen')).map((a) => a.args[0]);
     assert.deepStrictEqual(vus, envois.slice(2).map((e) => e.id));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('un doigt déjà parti quand la photo s\'affiche (elle jouait, elle visait « Accueil ») : « OK » bouge, la photo reste et n\'est pas comptée vue', async () => {
+  const b = await ouvrir();
+  try {
+    const e1 = envoi({ text: 'Première' });
+    const e2 = envoi({ text: 'Deuxième' });
+    await b.android('onPosts', lot(recentsDabord([e1, e2])));
+    await b.avancer(200);
+    assert.ok(await b.visible('#overlay'), 'photo affichée');
+    await b.toucher('#overlay-close');
+    await b.avancer(200);
+    assert.ok(await b.visible('#overlay'), 'toujours affichée');
+    assert.match(await b.texte('#overlay-text'), /Première/);
+    assert.deepStrictEqual(await b.appels('markSeen'), [], 'pas comptée vue');
+    assert.ok(await b.page.evaluate(() => document.getElementById('overlay-close').classList.contains('trop-tot')), 'le bouton a bougé : le toucher se voit');
+    // Une fois la photo là depuis 0,7 s, « OK » ferme comme avant ; la suivante est protégée de la même façon
+    // (double toucher sur « OK » : la deuxième ne part pas sans avoir été vue).
+    await b.avancer(600);
+    await b.page.evaluate(() => { const o = document.querySelector('#overlay-close'); o.click(); o.click(); });
+    await b.avancer(300);
+    assert.ok(await b.visible('#overlay'), 'la deuxième est affichée');
+    assert.match(await b.texte('#overlay-text'), /Deuxième/);
+    assert.deepStrictEqual((await b.appels('markSeen')).map((a) => a.args[0]), [e1.id]);
+    await b.avancer(600);
+    await b.toucher('#overlay-close');
+    await b.avancer(300);
+    assert.ok(!(await b.visible('#overlay')), 'plus rien à montrer');
+    assert.deepStrictEqual((await b.appels('markSeen')).map((a) => a.args[0]), [e1.id, e2.id]);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('rappel qui s\'affiche sous le doigt : « C\'est fait » ne confirme pas dans la première demi-seconde', async () => {
+  const b = await ouvrir('2026-10-26T10:29:58');
+  try {
+    await b.android('onPosts', lot([]));
+    await b.android('onReminders', { reminders: [{ id: 'r1', title: 'Cachet du matin', kind: 'medicament', time: '10:30', repeat: 'daily', date: '', days: [], lastAck: '', avanceMin: 0, finLe: '' }] });
+    for (let i = 0; i < 400 && !(await b.visible('#reminder-alert')); i++) await b.avancer(100);
+    assert.ok(await b.visible('#reminder-alert'), 'rappel affiché');
+    await b.toucher('#reminder-done');
+    await b.avancer(100);
+    assert.ok(await b.visible('#reminder-alert'), 'toujours affiché');
+    assert.deepStrictEqual(await b.appels('ackReminder'), [], 'pas confirmé');
+    await b.avancer(800);
+    await b.toucher('#reminder-done');
+    await b.avancer(1000);
+    assert.ok(!(await b.visible('#reminder-alert')));
+    assert.strictEqual((await b.appels('ackReminder')).length, 1, 'confirmé au toucher suivant');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -781,8 +832,8 @@ test('envoi de 3 photos : « Suivante » montre la suivante, double toucher comp
     const e = envoi({ text: 'Trois photos' });
     e.images = [`${e.image}?2`, `${e.image}?3`];
     await b.android('onPosts', lot([e]));
-    await b.avancer(500);
-    // Double toucher tout de suite : une seule photo passée, pas deux.
+    await b.avancer(800);
+    // Double toucher : une seule photo passée, pas deux.
     await b.page.evaluate(() => { const o = document.querySelector('#overlay-close'); o.click(); o.click(); });
     await b.avancer(300);
     assert.strictEqual(await affichee(b), e.images[0], '2e photo, pas la 3e');
