@@ -496,6 +496,8 @@
           return;
         }
         erreur.textContent = '';
+        // Téléphone : la demande part, le clavier se range tout seul (Tanguy, 07/12).
+        if (TACTILE && form.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
         // Le bouton dit ce qu'il fait pendant l'envoi (Tanguy, 2/11 : un signe à chaque attente de plus de 0,25 s).
         go.disabled = true;
         go.classList.add('ps-envoi');
@@ -813,6 +815,9 @@
       sauver(); // gardée tout de suite : page rechargée pendant l'attente, la question est encore dans la conversation
       ajouter('user', question);
       zone.value = '';
+      // Téléphone : la question est partie, le clavier se range tout seul pour qu'on voie la réponse en entier (Tanguy,
+      // 07/12) ; il ne revient que si la personne touche le champ.
+      if (TACTILE && document.activeElement === zone) zone.blur();
       hauteurZone();
       brouillon();
       demander();
@@ -902,8 +907,7 @@
           majSaisie();
           suites(entree);
           montrer(bulle);
-          // Téléphone : le clavier reste comme la personne l'a laissé (il ne remonte pas tout seul sur la réponse, et ne
-          // se range pas tout seul non plus : rien ne bouge sans elle ; relecture du 07/12).
+          // Téléphone : le clavier ne remonte pas tout seul sur la réponse (il s'est rangé à l'envoi de la question).
           if (!entree.contact && !TACTILE) zone.focus();
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
           for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {

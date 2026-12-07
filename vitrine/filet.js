@@ -66,6 +66,21 @@
   garder(HTMLElement.prototype, 'focus');
   garder(window.HTMLInputElement && HTMLInputElement.prototype, 'select');
   garder(window.HTMLTextAreaElement && HTMLTextAreaElement.prototype, 'select');
+
+  // Le clavier se range tout seul après un envoi ou une validation (Tanguy, 07/12 : « le clavier doit se ranger tout seul
+  // quand on clique sur envoyer, il faut juste que ce soit logique ») : bouton d'envoi, bouton principal, touche Entrée
+  // d'un champ d'une ligne. On voit alors la réponse, le message parti ou l'erreur. Deux cas où il reste : le champ est
+  // encore vide (rien n'est parti, la personne va écrire), ou la main est passée à un autre champ (étape suivante).
+  function ranger(c) {
+    setTimeout(function () {
+      if (tactile() && c && document.activeElement === c && champ(c) && String(c.value == null ? c.textContent || '' : c.value).trim()) c.blur();
+    }, 0);
+  }
+  document.addEventListener('submit', function () { ranger(document.activeElement); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.matches && e.target.matches('input')) ranger(e.target); }, true);
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('button.primary, button[type=submit], input[type=submit], .ps-saisie button')) ranger(document.activeElement);
+  }, true);
 }());
 
 // « Retour » en haut des pages (data-retour) : il ramène là où l'on était sur le site, au même endroit de la page
