@@ -34,17 +34,21 @@ if (!CLE) {
     { cle: 'papote_sim_incluse', montant: 2500, recurrent: true, produit: 'Abonnement Papote tout compris (essais)' },
     { cle: 'papote_mise_en_service', montant: 6000, recurrent: false, produit: 'Mise en service Papote (essais)' },
   ];
+  // Un tarif copié du compte réel avec un autre montant est remplacé (sa « lookup key » passe au nouveau), et le dit.
   async function tarifsDuBacASable() {
-    const { data } = await api.prices.list({ lookup_keys: TARIFS.map((t) => t.cle), active: true, limit: 10 });
+    const { data } = await api.prices.list({ lookup_keys: TARIFS.map((t) => t.cle), active: true, limit: 10, expand: ['data.product'] });
     for (const t of TARIFS) {
-      if (data.some((p) => p.lookup_key === t.cle)) continue;
-      const produit = await api.products.create({ name: t.produit });
+      const p = data.find((x) => x.lookup_key === t.cle);
+      if (p && p.unit_amount === t.montant && p.currency === 'eur') continue;
+      if (p) console.log(`Tarif ${t.cle} du bac à sable : ${p.unit_amount / 100} ${p.currency}, remplacé par ${t.montant / 100} eur (copié du compte réel ?)`);
+      const produit = p ? (p.product.id || p.product) : (await api.products.create({ name: t.produit })).id;
       await api.prices.create({
-        product: produit.id, currency: 'eur', unit_amount: t.montant, lookup_key: t.cle,
+        product: produit, currency: 'eur', unit_amount: t.montant, lookup_key: t.cle, transfer_lookup_key: true,
         ...(t.recurrent ? { recurring: { interval: 'month' } } : {}),
       });
     }
   }
+
 
   const clients = [];
   test.before(async () => {
