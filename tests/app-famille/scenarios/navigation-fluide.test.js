@@ -40,16 +40,11 @@ test('Barre du bas : jamais cachée ni refondue d\'un onglet à l\'autre ; Aide 
   assert.strictEqual(await julie.page.locator('#view-support .page-head .back').isVisible(), false, 'pas de flèche depuis la barre');
   await julie.page.goBack();
   await g.attendreVue(julie, 'view-home');
-  // « Besoin d'aide ? » de Réglages : l'Aide s'empile, avec sa flèche ; retour = Réglages ; Accueil de la barre = accueil.
+  // « Besoin d'aide ? » du haut de Réglages retiré (Tanguy, 07/12) ; Réglages → Aide → Accueil de la barre = accueil.
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
-  await julie.page.click('#view-settings .aide-pastille');
-  await g.attendreVue(julie, 'view-support');
-  assert.ok(await julie.page.locator('#view-support .page-head .back').isVisible(), 'flèche retour depuis « Besoin d\'aide ? »');
-  assert.ok(await julie.page.locator('#nav').isVisible(), 'la barre reste');
-  await julie.page.goBack();
-  await g.attendreVue(julie, 'view-settings');
-  await julie.page.click('#view-settings .aide-pastille');
+  assert.strictEqual(await julie.page.locator('#view-settings .page-head [data-aide], #view-profile .page-head [data-aide]').count(), 0, 'plus de « Besoin d\'aide ? » en haut');
+  await julie.page.click('#nav-aide');
   await g.attendreVue(julie, 'view-support');
   await julie.page.click('.nav-item[data-tab="home"]');
   await g.attendreVue(julie, 'view-home');

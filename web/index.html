@@ -249,7 +249,7 @@
       <form id="form-moi" class="card" novalidate>
         <h2>Vos informations</h2>
         <label>Votre prénom
-          <input id="moi-prenom" autocomplete="given-name" maxlength="40" aria-describedby="moi-prenom-error">
+          <input id="moi-prenom" autocomplete="given-name" maxlength="40" placeholder="Votre prénom" aria-describedby="moi-prenom-error">
         </label>
         <p id="moi-prenom-error" class="error" hidden></p>
         <p class="genre-titre">Vous êtes</p><div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
@@ -544,7 +544,6 @@
       <header class="page-head">
         <button type="button" class="icon-btn back" aria-label="Retour"><svg><use href="#i-back"/></svg></button>
         <h1>Réglages</h1>
-        <button type="button" class="aide-pastille" data-aide><svg aria-hidden="true"><use href="#i-help"/></svg>Besoin d'aide ?</button>
       </header>
       <div class="page-pad">
         <div class="segmented reglages-choix" role="group" aria-label="Réglages">
@@ -909,7 +908,7 @@
 
     <!-- Profil : pour chaque membre -->
     <section id="view-profile" class="page tab-page" hidden>
-      <header class="page-head"><h1>Réglages</h1><button type="button" class="aide-pastille" data-aide><svg aria-hidden="true"><use href="#i-help"/></svg>Besoin d'aide ?</button></header>
+      <header class="page-head"><h1>Réglages</h1></header>
       <div class="page-pad">
         <div class="segmented reglages-choix" role="group" aria-label="Réglages">
           <button type="button" class="seg" data-reglages-choix="tablette">La tablette</button>
