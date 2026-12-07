@@ -1105,13 +1105,21 @@ function galleryItem(post, what, onOpen) {
   badge.className = `read-badge ${post.seenAt ? 'read' : 'unread'}`;
   // « Envoyé, pas vu » puis « Vu ✓ » (Tanguy, 22/11 : « Envoyé » dit que c'est bien parti ; aux tests IA, « Envoyé ✓ » seul
   // ne disait pas si elle l'avait vue, et « Lu » surprenait pour une photo).
-  badge.textContent = post.seenAt ? 'Vu ✓' : 'Envoyé, pas vu';
+  // Vidéo pas vue alors que le forfait de la tablette est à 95 % : elle attend le Wi-Fi, ce n'est pas Mamie qui ne l'a pas
+  // regardée (Tanguy, 07/12). Remis à jour quand la tablette change de réseau ou de forfait (majAttenteWifi).
+  if (!post.seenAt && post.type === 'video') badge.dataset.attenteWifi = '';
+  badge.textContent = post.seenAt ? 'Vu ✓' : badge.dataset.attenteWifi !== undefined && videosEnAttenteWifi() ? 'En attente du Wi-Fi' : 'Envoyé, pas vu';
   // Touché : il dit quand (audit des touchers, 17/11 : il ne faisait rien).
   badge.setAttribute('role', 'button');
   badge.tabIndex = 0;
-  badge.addEventListener('click', () => toast(post.seenAt
-    ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
-    : `${session.family.name} ne l'a pas encore vue.`));
+  badge.addEventListener('click', () => {
+    const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi() : null;
+    toast(post.seenAt
+      ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
+      : attente
+        ? `Le forfait de la tablette est presque épuisé : la vidéo arrivera au retour du Wi-Fi${attente.fin ? ` ou le ${attente.fin}` : ''}.`
+        : `${session.family.name} ne l'a pas encore vue.`);
+  });
   meta.append(badge);
   if (canDelete(post)) {
     const del = document.createElement('button');
@@ -2543,7 +2551,11 @@ $('form-post').addEventListener('submit', async (e) => {
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
     const qui = session?.family?.name || 'la tablette';
-    toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
+    // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
+    // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
+    const attente = kind === 'video' ? videosEnAttenteWifi() : null;
+    if (attente) toast(`Vidéo envoyée. Elle arrivera sur la tablette au retour du Wi-Fi${attente.fin ? ` ou le ${attente.fin}` : ''}.`, 6000);
+    else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {
     if (ici()) setBusy('');
@@ -4749,6 +4761,7 @@ function renderMembers(all) {
   renderSosOrdre();
   sosSuivre();
   renderActivity();
+  majAttenteWifi();
   renderRemote();
   // Le bouton d'appel n'apparaît que si une tablette sait recevoir les appels (Android 5 et plus).
   const canCall = members.some((m) => m.role === 'tablette' && m.canCall);
@@ -7611,6 +7624,18 @@ function forfaitTablette() {
     fin: finMs && finMs > Date.now() ? jourMois(new Date(finMs)) : null,
     coupe: reglage.finForfait === 'bloque',
   };
+}
+// Forfait à 95 % (niveau 4) et tablette sur la carte SIM : les vidéos attendent le Wi-Fi ou le forfait suivant (Forfait.java).
+// Renvoie le forfait ({ fin, … }) ou null.
+function videosEnAttenteWifi() {
+  const f = forfaitTablette();
+  return f && f.niveau >= 4 && !targetTablet()?.wifi?.ssid ? f : null;
+}
+function majAttenteWifi() {
+  const attente = !!videosEnAttenteWifi();
+  document.querySelectorAll('.read-badge[data-attente-wifi]').forEach((b) => {
+    b.textContent = attente ? 'En attente du Wi-Fi' : 'Envoyé, pas vu';
+  });
 }
 // Forfait « internet coupé » passé 95 % : si la tablette se tait, c'est sans doute le forfait, pas une panne.
 function coupeeParForfait() {

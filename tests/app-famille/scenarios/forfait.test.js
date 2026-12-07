@@ -128,3 +128,30 @@ test('Appel vers la tablette au forfait presque épuisé : image réduite, puis 
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
   await mamie.arreterRelais();
 });
+
+test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée « en attente du Wi-Fi », pas « pas vu »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const tab = await ficheTablette(fid);
+  const ref = s.db.doc(`families/${fid}/members/${tab.id}`);
+  const debut = aujourdhui();
+  const fin = finDuForfait(debut, false);
+  await ref.update({
+    lastOnline: s.Timestamp.now(), lastActive: s.Timestamp.now(),
+    sim: { operateur: 'Sosh', dataMoisMo: 960, dataCycleMo: 960, plafondMo: 1000, niveau: 4, cycleDebut: debut, vuLe: s.Timestamp.now() },
+  });
+  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 96 %' }).waitFor();
+  await g.ouvrirTuile(julie, 'videos');
+  await julie.page.click('.fab[data-add="video"]');
+  await julie.page.locator('#video-hint').waitFor({ state: 'visible' });
+  await julie.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  await julie.page.click('#btn-send');
+  await g.toast(julie, `Vidéo envoyée. Elle arrivera sur la tablette au retour du Wi-Fi ou le ${fin}.`);
+  const badge = julie.page.locator('#videos li.shot .read-badge').first();
+  await badge.waitFor();
+  assert.strictEqual((await badge.textContent()).trim(), 'En attente du Wi-Fi');
+  // Tablette repassée sur le Wi-Fi : retour au texte habituel.
+  await ref.update({ wifi: { ssid: 'Box de Mamie' }, lastOnline: s.Timestamp.now() });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
+});
