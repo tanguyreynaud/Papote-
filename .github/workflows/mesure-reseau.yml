@@ -1,0 +1,14 @@
+name: Mesure réseau (coût d'un échange tablette)
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-uzv87k]
+    paths: [outils/mesure-reseau/**, .github/workflows/mesure-reseau.yml]
+jobs:
+  mesure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y tcpdump >/dev/null
+      - run: python3 outils/mesure-reseau/mesure-tls.py
