@@ -210,6 +210,17 @@ test('non vus : 3 envois de suite sans « vu », sur 2 jours, depuis le dernier 
   assert.match(messageNonVus('Mamie', 3).titre, /^Mamie n'a pas vu vos 3 derniers envois$/);
 });
 
+// Tanguy, 07/12 : forfait à 95 % sur la carte SIM, la tablette ne télécharge plus les vidéos : elles ne comptent pas.
+test('non vus : vidéos retenues par le forfait presque épuisé (sans Wi-Fi) : pas d\'alerte ; photos : alerte', () => {
+  const sim = { sim: { niveau: 4 } };
+  const videos = [envoi('22T18:00', { type: 'video' }), envoi('23T12:00', { type: 'video' }), envoi('23T15:00', { type: 'video' })];
+  assert.strictEqual(nonVus({ tablettes: [tabHier(sim)], envois: videos, maintenant: a16h }).due, false);
+  assert.strictEqual(nonVus({ tablettes: [tabHier({ ...sim, wifi: { ssid: 'Box' } })], envois: videos, maintenant: a16h }).due, true, 'sur le Wi-Fi, elles arrivent');
+  assert.strictEqual(nonVus({ tablettes: [tabHier({ sim: { niveau: 3 } })], envois: videos, maintenant: a16h }).due, true, 'à 80 %, elles arrivent encore');
+  const photos = videos.map((v) => ({ ...v, type: 'photo' }));
+  assert.strictEqual(nonVus({ tablettes: [tabHier(sim)], envois: photos, maintenant: a16h }).due, true);
+});
+
 // Tanguy, 27/11 : une sieste ou un après-midi dehors ne doit pas alerter toute la famille.
 test('non vus : 3 envois sans « vu » le même jour : pas d\'alerte ; un 4e le lendemain : alerte', () => {
   const memeJour = [envoi('23T10:00'), envoi('23T12:00'), envoi('23T15:00')];

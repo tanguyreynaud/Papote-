@@ -389,6 +389,9 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   // Un envoi lu ou un rappel vu est aussi un signe de vie.
   const aMontrer = envois.filter((e) => e.type !== 'reply' && !uidsTablettes.has(e.authorUid));
   for (const e of aMontrer) signe = Math.max(signe, enMillis(e.seenAt) || 0);
+  // Forfait SIM à 95 % (sim.niveau 4) et pas de Wi-Fi : la tablette ne télécharge plus les vidéos (Forfait.java). Une
+  // vidéo pas vue n'est alors pas un signe d'absence de Mamie : elle ne compte pas (Tanguy, 07/12).
+  const videosRetenues = tablettes.every((t) => (t.sim && t.sim.niveau >= 4) && !(t.wifi && t.wifi.ssid));
   const occ = rappels.flatMap((r) => occurrencesRappel(r, debut, maintenant));
   for (const r of rappels) {
     for (const v of [r.lastSeen, r.lastAck]) {
@@ -398,7 +401,8 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   }
   const depuis = Math.max(signe, debut);
   // Pendant la veille, rien n'est montré : ce qui arrive la nuit ne compte pas.
-  const envoisSansReponse = aMontrer.map((e) => ({ quand: enMillis(e.createdAt), vu: enMillis(e.seenAt) }))
+  const envoisSansReponse = aMontrer.filter((e) => !(videosRetenues && e.type === 'video'))
+    .map((e) => ({ quand: enMillis(e.createdAt), vu: enMillis(e.seenAt) }))
     .filter((e) => e.quand && e.quand > depuis && maintenant - e.quand > NON_VU_ENVOI_MS && !e.vu && !enVeille(veille, e.quand))
     .map((e) => e.quand);
   const rappelsSansReponse = occ.filter((o) => !o.vu && o.quand > depuis && maintenant - o.quand > NON_VU_RAPPEL_MS && !enVeille(veille, o.quand))
