@@ -34,7 +34,7 @@ function famillePleine(o = {}) {
     name: 'Mamie Jeanne', code: 'ABCD2345', createdBy: o.proprietaire === false ? 'u-thomas' : MOI.uid, createdAt: ilYa(30),
     admins: [], rev: 12,
     abonnement: o.abonnement === undefined ? { statut: 'actif', formule: 'wifi', tablette: 'pretee', depuis: ilYa(25), finPeriode: ilYa(-5), stripeCustomerId: 'cus_faux', stripeSubscriptionId: 'sub_faux' } : o.abonnement,
-    options: { lecture: true, sos: true, meteo: true, rappelsAccueil: true, radio: null },
+    options: { lecture: true, sos: true, meteo: true, rappelsAccueil: true },
     veille: o.veille || { active: true, de: 21, a: 6, aMin: 30 }, meteoVille: { nom: 'Saint-Martin-de-Valamas', lat: 44.93, lon: 4.37 },
     volume: 80, faceTablette: visage('Jeanne', 4),
     ...(o.installation ? { installation: o.installation } : {}),
@@ -427,8 +427,8 @@ const SCENES = [
     await toucher(page('settings'), modifier('meteo-card'))(p); await p.locator('#meteo-cp').pressSequentially('99999'); await pause(p, 800);
   } },
   { groupe: 'Réglages', titre: 'Modifier : durée d’un envoi à l’écran', plein: true, donnees: () => connecte(), faire: toucher(page('settings'), modifier('duree-card')) },
-  { groupe: 'Réglages', titre: 'Modifier : radio activée', plein: true, donnees: () => connecte(), faire: async (p) => {
-    await toucher(page('settings'), modifier('radio-card'))(p); await p.check('#opt-radio').catch(() => {}); await p.dispatchEvent('#opt-radio', 'change'); await pause(p);
+  { groupe: 'Réglages', titre: 'Modifier : jeux de la tablette', plein: true, donnees: () => connecte(), faire: async (p) => {
+    await toucher(page('settings'), modifier('jeux-card'))(p); await p.check('#opt-jeu-paires').catch(() => {}); await pause(p);
   } },
   { groupe: 'Réglages', titre: 'Modifier : volumes (sonnerie, vidéos et messages)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('volume-card')) },
   { groupe: 'Réglages', titre: 'Modifier : veille la nuit (23 h - 5 h par défaut)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('sleep-card')) },

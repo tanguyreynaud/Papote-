@@ -105,7 +105,12 @@ const RAPPEL_RDV = { id: 'r2', kind: 'rdv', title: 'Docteur Martin', time: '11:0
 const AVEC_TEL = PROCHES.map((p, i) => ({ ...p, tel: ['0612345678', '0687654321', '0756781234', '0611223344', '0622334455'][i], responsable: i === 0 }));
 const BEAUCOUP_TEL = BEAUCOUP.map((p, i) => ({ ...p, tel: `06${String(12000000 + i * 1111).padStart(8, '0')}`, responsable: i === 0 }));
 const BDAY_LEO = [{ id: 'b1', name: 'Léo', day: 26, month: 10, year: 2019 }];
-const RADIO = { radio: { nom: 'France Bleu', url: 'http://127.0.0.1/radio-fausse.webm' } };
+// Jeux (07/12) : allumés par la famille (options.jeux). La radio a été retirée le même jour.
+const JEUX = { jeux: { paires: true, mots: true, solitaire: true } };
+const jeu = async (t, id, extra) => {
+  await accueil(t, photosVues(), { ...extra, options: JEUX }); await t.cliquer('.jeux-btn'); await t.attendre(400);
+  if (id) { await t.cliquer('[data-jeu=' + id + ']'); await t.attendre(500); }
+};
 
 // Mamie appelle Julie (choix de la personne), par la carte SIM.
 async function appelerJulie(t, extra) {
@@ -239,16 +244,12 @@ const SCENES = [
   { groupe: 'Accueil', titre: 'Météo : neige et moins 3 degrés', faire: async (t) => {
     await accueil(t, photosVues(), { meteo: { current: { weather_code: 73, is_day: 1, temperature_2m: -3.2 }, daily: { weather_code: [73, 71], temperature_2m_max: [0, 1] } } });
   } },
-  { groupe: 'Accueil', titre: 'Accueil avec la radio (Wi-Fi)', faire: async (t) => { await accueil(t, photosVues(), { options: RADIO }); } },
-  { groupe: 'Accueil', titre: 'Radio en cours', faire: async (t) => {
-    await accueil(t, photosVues(), { options: RADIO }); await t.cliquer('.radio-btn'); await t.attendre(1200);
+  { groupe: 'Accueil', titre: 'Accueil avec le bouton « Jeux »', faire: async (t) => { await accueil(t, photosVues(), { options: JEUX }); } },
+  { groupe: 'Accueil', titre: 'Accueil avec « Appeler » et « Jeux » côte à côte (carte SIM)', faire: async (t) => {
+    await parTelephone(t); await accueil(t, photosVues(), { people: AVEC_TEL, options: JEUX });
   } },
-  { groupe: 'Accueil', titre: 'Radio cachée sur la carte SIM', note: 'Radio réglée par la famille, mais la tablette est sur la carte SIM (60 Mo par heure).', faire: async (t) => {
-    await t.faux({ wifi: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
-    await accueil(t, photosVues(), { options: RADIO });
-  } },
-  { groupe: 'Accueil', titre: 'Accueil le plus chargé : radio, anniversaire, SOS', faire: async (t) => {
-    await accueil(t, photosVues(), { birthdays: BDAY_LEO, options: RADIO, rappels: [RAPPEL_MEDOC] });
+  { groupe: 'Accueil', titre: 'Accueil le plus chargé : jeux, anniversaire, SOS', faire: async (t) => {
+    await accueil(t, photosVues(), { birthdays: BDAY_LEO, options: JEUX, rappels: [RAPPEL_MEDOC] });
     await t.cliquer('#bday-ok'); await t.attendre(400);
   } },
   { groupe: 'Accueil', titre: 'Rendez-vous dans moins d’une heure', faire: async (t) => {
@@ -290,12 +291,35 @@ const SCENES = [
   } },
 
   // Soir et nuit (veille par défaut 23h-5h, couleurs du soir deux heures avant)
+  { groupe: 'Jeux', titre: 'Jeux : le choix du jeu', faire: async (t) => { await jeu(t); } },
+  { groupe: 'Jeux', titre: 'Les paires : une paire trouvée, une carte retournée', faire: async (t) => {
+    await jeu(t, 'paires');
+    const cles = await t.page.evaluate(() => Array.from(document.querySelectorAll('.jx-carte .jx-face')).map((f) => f.style.backgroundImage));
+    const second = cles.findIndex((c, k) => cles.indexOf(c) !== k); const autre = cles.findIndex((c) => c !== cles[second]);
+    const cartes = await t.page.$$('.jx-carte');
+    await cartes[cles.indexOf(cles[second])].click(); await cartes[second].click(); await cartes[autre].click(); await t.attendre(600);
+  } },
+  { groupe: 'Jeux', titre: 'Mots mêlés : première lettre touchée', faire: async (t) => {
+    await jeu(t, 'mots'); const cases = await t.page.$$('.jx-case'); await cases[20].click(); await t.attendre(400);
+  } },
+  { groupe: 'Jeux', titre: 'Solitaire : trois cartes tirées', faire: async (t) => {
+    await jeu(t, 'solitaire');
+    for (let k = 0; k < 3; k++) { await t.page.click('[data-place=talon]', { force: true }); await t.attendre(350); }
+  } },
+  { groupe: 'Jeux', titre: 'Solitaire : « Commencer une autre partie ? »', faire: async (t) => {
+    await jeu(t, 'solitaire'); await t.page.click('[data-place=talon]', { force: true }); await t.cliquer('.jx-autre'); await t.attendre(500);
+  } },
+  { groupe: 'Jeux', titre: 'Un seul jeu allumé : le bouton ouvre le jeu directement', faire: async (t) => {
+    await accueil(t, photosVues(), { options: { jeux: { mots: true } } }); await t.cliquer('.jeux-btn'); await t.attendre(500);
+  } },
   { groupe: 'Soir et nuit', titre: 'Accueil le soir (20h30)', heure: '20:30', faire: async (t) => {
     await accueil(t, photosVues(), { meteo: METEO_NUIT });
   } },
-  { groupe: 'Soir et nuit', titre: 'Accueil le soir avec la radio (20h30)', heure: '20:30', faire: async (t) => {
-    await accueil(t, photosVues(), { meteo: METEO_NUIT, options: RADIO });
+  { groupe: 'Soir et nuit', titre: 'Accueil le soir avec « Jeux » (20h30)', heure: '20:30', faire: async (t) => {
+    await accueil(t, photosVues(), { meteo: METEO_NUIT, options: JEUX });
   } },
+  { groupe: 'Soir et nuit', titre: 'Jeux : le choix du jeu, le soir (20h30)', heure: '20:30', faire: async (t) => { await jeu(t, null, { meteo: METEO_NUIT }); } },
+  { groupe: 'Soir et nuit', titre: 'Jeux : solitaire le soir (20h30)', heure: '20:30', faire: async (t) => { await jeu(t, 'solitaire', { meteo: METEO_NUIT }); } },
   { groupe: 'Soir et nuit', titre: 'Nouvelle photo le soir', heure: '20:30', faire: async (t) => {
     await accueil(t, [post({ image: IMAGES.paysage(3), text: 'Bonne nuit Mamie !', seen: false, at: heure('20:28') }), ...photosVues()], { meteo: METEO_NUIT });
     await t.attendre(800);
@@ -528,7 +552,7 @@ async function ouvrir(browser, base, scene, taille, video) {
   await page.clock.install({ time: new Date(`${JOUR}T${scene.heure || '10:30'}:00+01:00`) });
   await page.addInitScript(fausseAndroid, fauxQr());
   // Les appels vidéo (Firebase, caméra) ne sont pas chargés : la scène joue leur rôle.
-  await page.route(/faux\.webm|radio-fausse\.webm/, (r) => r.fulfill({ contentType: 'video/webm', body: video || Buffer.alloc(0) }));
+  await page.route(/faux\.webm/, (r) => r.fulfill({ contentType: 'video/webm', body: video || Buffer.alloc(0) }));
   await page.route('**/appels.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
   try {
