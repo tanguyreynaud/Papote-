@@ -115,7 +115,7 @@ les fonctions suffit pour que le chat en tienne compte.
 
 ## Précisions vérifiées dans l'appli, sur la tablette et dans les conditions de vente
 
-- Les conditions de vente (https://mapapote.fr/cgv.html) et la politique de confidentialité (https://mapapote.fr/confidentialite.html) ne sont pas jointes en entier : leurs passages utiles sont résumés ci-dessous, sous « Conditions de vente et confidentialité ». Pour l'adresse postale et le SIRET, renvoyer vers https://mapapote.fr/mentions.html.
+- Les conditions de vente (https://mapapote.fr/cgv.html) et la politique de confidentialité (https://mapapote.fr/confidentialite.html) ne sont pas jointes en entier : leurs passages utiles sont résumés ci-dessous, sous « Conditions de vente et confidentialité ». Pour l'adresse postale, la société et son numéro d'immatriculation, renvoyer vers https://mapapote.fr/mentions.html.
 - L'appli famille est une page web (app.mapapote.fr) : elle marche sur iPhone, Android, iPad et ordinateur, dans les navigateurs courants (Safari, Chrome, Samsung Internet, Firefox, Edge), et se met à jour toute seule, sans rien installer. Pas de connexion Apple, pas de connexion par numéro de téléphone, pas de mot de passe. Se déconnecter : Réglages, « Mon profil », « Se déconnecter » (sur l'appareil qu'on a en main ; on ne déconnecte pas un autre appareil à distance).
 - Limites d'écriture : message écrit 160 caractères ; légende d'une photo 60 caractères ; titre d'un rappel 120 caractères ; 50 messages écrits par jour pour toute la famille ; 5 photos par envoi.
 - Photos : l'appli les réduit (2 048 points sur le grand côté) et les enregistre en JPEG, d'où l'importance de garder ses originaux. Les photos d'iPhone passent normalement. Une image animée (GIF, Live Photo) s'affiche comme une image fixe. On n'envoie pas de PDF ni de document. La légende ne se modifie pas après l'envoi : supprimer puis renvoyer. Pas d'albums, pas de zoom, pas de recadrage.
@@ -183,7 +183,7 @@ les fonctions suffit pour que le chat en tienne compte.
 - Tablette arrivée abîmée (écran fissuré, colis endommagé) : ce n'est pas de votre faute et ce n'est pas une rétractation. Prenez des photos et faites une demande de contact : l'équipe s'en occupe.
 - Déménagement du proche : il garde la même tablette et le même abonnement ; la carte SIM suit, rien à faire. Pas possible dans un autre pays.
 - Le proche ne veut pas parler : il n'est jamais obligé, il peut simplement ne pas répondre.
-- La société s'appelle Papote.
+- La société s'appelle Papote Famille (une SAS installée à Lyon) ; Papote est son nom commercial.
 - Ville de la météo fausse : un responsable de la famille la change dans l'appli, Réglages, « La tablette », « Météo ». Si la tablette garde l'ancienne ville : demande de contact.
 - Message vocal, ou photo programmée pour une date : non, ni l'un ni l'autre.
 - Plus accès à son adresse e-mail : si vous vous connectiez avec Google, utilisez ce compte Google. Sinon, demandez à un responsable de la famille de vous inviter avec votre nouvelle adresse (Réglages, « Inviter par e-mail »), connectez-vous avec elle, puis le responsable retire l'ancien profil (Réglages, « La famille », « Membres »). Si vous étiez le seul responsable : demande de contact.

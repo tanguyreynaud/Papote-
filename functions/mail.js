@@ -33,7 +33,7 @@ const lienDesinscription = (c, j) => `${DESINSCRIPTION}?c=${encodeURIComponent(c
 // (rappels de commande, « Être prévenu », ouverture des commandes, nouvelles de l'admin). Jamais un e-mail de service
 // (commande, livraison, facture, paiement, SOS…) : se désinscrire ne doit pas couper ceux-là (Tanguy 12/11/2026).
 // Qui est Papote, mot pour mot comme vitrine/mentions.html (mentions légales) : pour un courrier formel.
-const IDENTITE = 'Papote, nom commercial de Tanguy Reynaud, entrepreneur individuel (EI), SIRET 882 988 942 00034, 111 avenue Thiers, 69006 Lyon';
+const IDENTITE = 'Papote Famille, SAS au capital de 1 000 €, RCS Lyon [SIREN à compléter], 111 avenue Thiers, 69006 Lyon';
 const MARKETING = ['relancePanier', 'listeAttenteConfirmee', 'lancement', 'information'];
 
 // « de Jeanne », « d'Anne », « d'Henri » : l'élision devant une voyelle ou un h (relecture du 26/11, Tanguy 27/11).
@@ -945,7 +945,7 @@ function miseEnDemeure({ nom, montant, impaye }) {
   return message('Mise en demeure : tablette Papote non rendue', [
     bonjour(nom),
     { fiche: [
-      ['De la part de', 'Papote, nom commercial de Tanguy Reynaud, entrepreneur individuel (EI)<br>SIRET 882 988 942 00034<br>111 avenue Thiers, 69006 Lyon'],
+      ['De la part de', 'Papote Famille, SAS au capital de 1 000 €<br>RCS Lyon [SIREN à compléter]<br>111 avenue Thiers, 69006 Lyon'],
       ['Objet', 'Mise en demeure de rendre la tablette prêtée ou d\'en régler le prix'],
       ['Somme due', `${euros(montant)}${impaye ? ', et les mois d\'abonnement restés impayés' : ''}`],
     ] },
