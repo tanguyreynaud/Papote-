@@ -270,6 +270,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         IntentFilter power = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
         power.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(powerChange, power);
+        registerReceiver(arretTablette, new IntentFilter(Intent.ACTION_SHUTDOWN));
         handler.postDelayed(daytimeWatch, 60_000);
         Gardien.nouvellePage();
         web.loadUrl(LocalContent.PAGE);
@@ -1497,9 +1498,34 @@ public class MainActivity extends Activity implements Sync.Listener {
     // rallumage (chez le client), setupDeviceOwner le retire, le kiosque est revenu seul. Refusé sous 50 % de
     // batterie (la tablette est chargée entre 60 et 70 %) et pour une tablette déjà reliée à une famille (Mamie
     // ne peut jamais l'ouvrir, même par hasard).
-    static final int EXTINCTION_BATTERIE_MIN = 50;
-    static final long EXTINCTION_MS = 10 * 60_000;
-    private final Runnable finExtinction = () -> fermerExtinction("10 minutes passées");
+    static final int EXTINCTION_BATTERIE_MIN = ExtinctionColis.BATTERIE_MIN;
+    static final long EXTINCTION_MS = ExtinctionColis.DUREE_MS;
+    static final long EXTINCTION_VEILLE_MS = ExtinctionColis.VEILLE_MS;
+    // Relecture du 07/12 : la fenêtre est surveillée toutes les 5 s (plus seulement à la 10e minute) : elle se ferme
+    // dès que la tablette entre dans une famille (« Colis déposé » cliqué alors qu'elle est encore allumée), et
+    // l'heure de la tablette qui saute (remise à l'heure par le réseau) ne peut plus la garder ouverte.
+    private final Runnable veilleExtinction = new Runnable() {
+        @Override
+        public void run() {
+            handler.removeCallbacks(this);
+            if (prefs.getLong("extinctionJusqua", 0) == 0) return;
+            if (prefs.getString("fid", null) != null) {
+                fermerExtinction("tablette entrée dans une famille");
+            } else if (!extinctionValable()) {
+                fermerExtinction("10 minutes passées");
+            } else {
+                handler.postDelayed(this, EXTINCTION_VEILLE_MS);
+            }
+        }
+    };
+
+    /** Extinction ou redémarrage en cours : le menu est retiré AVANT l'arrêt, sans attendre le rallumage. */
+    private final android.content.BroadcastReceiver arretTablette = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            fermerExtinction("la tablette s'éteint");
+        }
+    };
 
     private int bootCount() {
         try {
@@ -1523,16 +1549,35 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     }
 
-    /** Fenêtre « Éteindre pour le colis » encore ouverte : même démarrage de la tablette et moins de 10 min. */
+    /** Sur le secteur ou en USB : les consignes demandent alors de débrancher avant d'éteindre. */
+    private boolean branchee() {
+        try {
+            Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            return b != null && b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean extinctionValable() {
+        return ExtinctionColis.valable(prefs.getLong("extinctionJusqua", 0), System.currentTimeMillis(),
+                prefs.getLong("extinctionOuverteA", -1), SystemClock.elapsedRealtime(),
+                prefs.getInt("extinctionBoot", -2), bootCount());
+    }
+
+    private void oublierExtinction() {
+        prefs.edit().remove("extinctionJusqua").remove("extinctionBoot").remove("extinctionOuverteA").apply();
+    }
+
+    /** Fenêtre « Éteindre pour le colis » encore ouverte (écran refait entre-temps) ; jamais pour une tablette reliée. */
     private boolean extinctionOuverte() {
-        long jusqua = prefs.getLong("extinctionJusqua", 0);
-        if (jusqua == 0) return false;
-        boolean ouverte = prefs.getInt("extinctionBoot", -2) == bootCount() && System.currentTimeMillis() < jusqua;
+        if (prefs.getLong("extinctionJusqua", 0) == 0) return false;
+        boolean ouverte = prefs.getString("fid", null) == null && extinctionValable();
         if (!ouverte) {
-            prefs.edit().remove("extinctionJusqua").remove("extinctionBoot").apply();
+            oublierExtinction();
         } else {
-            handler.removeCallbacks(finExtinction);
-            handler.postDelayed(finExtinction, Math.max(1000, jusqua - System.currentTimeMillis()));
+            handler.removeCallbacks(veilleExtinction);
+            handler.postDelayed(veilleExtinction, EXTINCTION_VEILLE_MS);
         }
         return ouverte;
     }
@@ -1548,31 +1593,34 @@ public class MainActivity extends Activity implements Sync.Listener {
                 Journal.log(this, "Éteindre pour le colis : refusé, batterie à " + batterie + " %");
                 return r.put("ok", false).put("raison", "batterie").put("minimum", EXTINCTION_BATTERIE_MIN).toString();
             }
-            long jusqua = System.currentTimeMillis() + EXTINCTION_MS;
-            prefs.edit().putLong("extinctionJusqua", jusqua).putInt("extinctionBoot", bootCount()).apply();
+            // Le menu est rendu ici même (plus en différé) : si Android refuse, la tablette ne dit pas « Prête ».
+            if (isDeviceOwner()) {
+                dpm().setLockTaskFeatures(admin(), DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS);
+            }
+            prefs.edit().putLong("extinctionJusqua", System.currentTimeMillis() + EXTINCTION_MS)
+                    .putLong("extinctionOuverteA", SystemClock.elapsedRealtime())
+                    .putInt("extinctionBoot", bootCount()).apply();
             handler.post(() -> {
-                if (isDeviceOwner()) {
-                    try {
-                        dpm().setLockTaskFeatures(admin(), DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS);
-                    } catch (Exception e) {
-                        Log.w(TAG, "Éteindre pour le colis", e);
-                    }
-                }
-                handler.removeCallbacks(finExtinction);
-                handler.postDelayed(finExtinction, EXTINCTION_MS);
+                handler.removeCallbacks(veilleExtinction);
+                handler.postDelayed(veilleExtinction, EXTINCTION_VEILLE_MS);
             });
             Journal.log(this, "Éteindre pour le colis : menu du bouton marche/arrêt ouvert 10 min, batterie à " + batterie + " %");
-            return r.put("ok", true).put("minutes", EXTINCTION_MS / 60_000).toString();
+            return r.put("ok", true).put("minutes", EXTINCTION_MS / 60_000).put("branchee", branchee()).toString();
         } catch (Exception e) {
             Log.w(TAG, "Éteindre pour le colis", e);
+            // Menu peut-être rendu avant l'erreur : il est retiré, rien ne reste ouvert sans consignes à l'écran.
+            try {
+                if (isDeviceOwner()) dpm().setLockTaskFeatures(admin(), DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+            } catch (Exception ignored) { }
+            oublierExtinction();
             return "{\"ok\":false,\"raison\":\"erreur\"}";
         }
     }
 
     private void fermerExtinction(String pourquoi) {
-        handler.removeCallbacks(finExtinction);
+        handler.removeCallbacks(veilleExtinction);
         if (prefs.getLong("extinctionJusqua", 0) == 0) return;
-        prefs.edit().remove("extinctionJusqua").remove("extinctionBoot").apply();
+        oublierExtinction();
         if (isDeviceOwner()) {
             try {
                 dpm().setLockTaskFeatures(admin(), DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
@@ -1581,6 +1629,8 @@ public class MainActivity extends Activity implements Sync.Listener {
             }
         }
         Journal.log(this, "Éteindre pour le colis : menu du bouton marche/arrêt retiré (" + pourquoi + ")");
+        // Les consignes ne restent pas à l'écran sans le menu (tablette entrée dans une famille entre-temps).
+        callPage("extinctionFinie", new JSONObject());
     }
 
     private ComponentName admin() {
@@ -1861,6 +1911,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
         try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
         try { unregisterReceiver(powerChange); } catch (Exception ignored) { }
+        try { unregisterReceiver(arretTablette); } catch (Exception ignored) { }
         callAudio.release();
         voicePlayer.stop();
         stopCarillon();

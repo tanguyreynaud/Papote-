@@ -4114,7 +4114,8 @@
     // Volume bas tenu 10 s (MainActivity) : « Redémarrer la tablette ? » Oui / Non.
     demanderRedemarrage: demanderRedemarrage,
     fermerRedemarrage: function () { if (redemarrerEl && !redemarrerLance) cacherRedemarrer(); },
-    redemarrageImpossible: redemarrageImpossible
+    redemarrageImpossible: redemarrageImpossible,
+    extinctionFinie: extinctionFinie
   };
 
   // ---------- La nuit, l'écran se met en veille ----------
@@ -4407,6 +4408,7 @@
   // revient au rallumage), si la batterie a au moins 50 %. Sinon : « Branchez-la d'abord », et « Réessayer ».
   // Le cadre reste ouvert tant que les consignes sont utiles (10 min au plus) ; « Annuler » retire le menu.
   var EXTINCTION_MS = 10 * 60000;
+  var EXTINCTION_ANTI_DOUBLE_MS = 700;
 
   function ligneIdentite(cadre, classe, texte) {
     var p = document.createElement('p');
@@ -4421,7 +4423,14 @@
     b.type = 'button';
     b.className = 'identite-bouton' + (principal ? ' identite-principal' : '');
     b.textContent = texte;
-    b.addEventListener('click', function (e) { e.stopPropagation(); action(); });
+    // Double toucher sur « Éteindre pour le colis » : le 2e tombait sur « Annuler », apparu au même endroit, et
+    // refermait tout sans rien dire. Un bouton qui vient d'apparaître ne répond qu'après un court instant.
+    var apparu = Date.now();
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (Math.abs(Date.now() - apparu) < EXTINCTION_ANTI_DOUBLE_MS) return;
+      action();
+    });
     cadre.appendChild(b);
     return b;
   }
@@ -4436,7 +4445,8 @@
     var pourcent = typeof r.batterie === 'number' && r.batterie >= 0 ? 'Batterie à ' + r.batterie + '\u00a0%. ' : '';
     if (r.ok) {
       ligneIdentite(cadre, 'identite-titre', 'Prête pour le colis');
-      ligneIdentite(cadre, '', 'Appuyez 3 secondes sur le bouton marche/arrêt, sur le côté, puis touchez «\u00a0Éteindre\u00a0».');
+      // Encore sur son chargeur : le dire d'abord (elle part dans le carton sans son câble branché).
+      ligneIdentite(cadre, '', (r.branchee ? 'Débranchez-la, puis appuyez' : 'Appuyez') + ' 3 secondes sur le bouton marche/arrêt, sur le côté, puis touchez «\u00a0Éteindre\u00a0».');
       ligneIdentite(cadre, 'identite-version', pourcent + 'Possible pendant ' + (r.minutes || 10) + ' minutes. Au rallumage, Papote revient seule.');
       boutonIdentite(cadre, 'Annuler', false, function () {
         try { android().annulerExtinction(); } catch (e) { }
@@ -4455,6 +4465,13 @@
       if (r.raison !== 'famille') boutonIdentite(cadre, 'Réessayer', true, function () { extinctionColis(cadre); });
       identiteFermeture = setTimeout(fermerIdentite, IDENTITE_DUREE_MS);
     }
+  }
+
+  // Android a retiré le menu (10 min passées, ou tablette entrée dans une famille entre-temps) : les consignes
+  // ne restent pas à l'écran alors que le bouton marche/arrêt ne fait plus rien.
+  function extinctionFinie() {
+    var cadre = $('identite');
+    if (cadre && cadre.getAttribute('data-garde')) fermerIdentite();
   }
 
   function annulerAppuiIdentite() {

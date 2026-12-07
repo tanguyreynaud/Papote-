@@ -151,6 +151,7 @@ test('éteindre pour le colis : batterie à 42 %, « Branchez-la d\'abord », pu
     assert.match(t, /au moins 50\s%/);
     await b.page.screenshot({ path: process.env.CAPTURE_COLIS_BAS || '/dev/null' }).catch(() => null);
     await b.page.evaluate(() => { window.__etat.batterie = 55; });
+    await b.avancer(1000);
     await b.toucher('#identite .identite-principal');
     await b.avancer(100);
     t = await b.texte('#identite');
@@ -168,6 +169,52 @@ test('éteindre pour le colis : jamais proposé sur une tablette reliée à une 
     await appuyer(b, '#clock', 5200);
     assert.ok(await b.visible('#identite'), 'cadre ouvert');
     assert.strictEqual(await b.page.locator('#identite .identite-bouton').count(), 0, 'pas de bouton');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Relecture du 07/12 (Fable).
+test('éteindre pour le colis : double toucher, le 2e ne tombe pas sur « Annuler »', async () => {
+  const b = await cadreBienvenue({ identite: { ...IDENTITE, famille: false }, batterie: 64 });
+  try {
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(150);
+    await b.toucher('#identite .identite-bouton'); // « Annuler », apparu au même endroit
+    await b.avancer(100);
+    assert.strictEqual((await b.appels('annulerExtinction')).length, 0, 'pas annulé par le 2e toucher');
+    assert.match(await b.texte('#identite'), /Prête pour le colis/);
+    await b.avancer(1000);
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(100);
+    assert.strictEqual((await b.appels('annulerExtinction')).length, 1, '« Annuler » répond ensuite');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('éteindre pour le colis : tablette encore sur son chargeur, « Débranchez-la » d\'abord', async () => {
+  const b = await cadreBienvenue({ identite: { ...IDENTITE, famille: false }, batterie: 66, branchee: true });
+  try {
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(100);
+    assert.match(await b.texte('#identite'), /Débranchez-la, puis appuyez 3 secondes/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('éteindre pour le colis : Android retire le menu (famille rejointe, 10 min), les consignes partent', async () => {
+  const b = await cadreBienvenue({ identite: { ...IDENTITE, famille: false }, batterie: 64 });
+  try {
+    await b.toucher('#identite .identite-bouton');
+    await b.avancer(100);
+    assert.match(await b.texte('#identite'), /Prête pour le colis/);
+    await b.page.evaluate(() => window.Papote.extinctionFinie({}));
+    await b.avancer(100);
+    assert.ok(!(await b.visible('#identite')), 'consignes retirées');
+    // Le cadre d'identité simple, lui, n'est pas touché.
+    await appuyer(b, '.welcome .welcome-logo', 5200);
+    await b.page.evaluate(() => window.Papote.extinctionFinie({}));
+    await b.avancer(100);
+    assert.ok(await b.visible('#identite'), 'cadre d\'identité gardé');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

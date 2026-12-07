@@ -50,7 +50,7 @@ function imitation(etat) {
       const b = window.__etat.batterie == null ? 64 : window.__etat.batterie;
       window.__appels.push({ nom: 'eteindrePourColis', args: [] });
       if ((window.__etat.identite || {}).famille) return JSON.stringify({ ok: false, raison: 'famille', batterie: b });
-      return JSON.stringify(b < 50 ? { ok: false, raison: 'batterie', minimum: 50, batterie: b } : { ok: true, minutes: 10, batterie: b });
+      return JSON.stringify(b < 50 ? { ok: false, raison: 'batterie', minimum: 50, batterie: b } : { ok: true, minutes: 10, batterie: b, branchee: !!window.__etat.branchee });
     },
     annulerExtinction: note('annulerExtinction'),
     callsAccount: () => JSON.stringify(window.__etat.code ? { email: 'tablette-appels-essai@tablettes.papote-famille.web.app', password: 'secret' } : {}),
