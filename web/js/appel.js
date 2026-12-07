@@ -71,6 +71,8 @@ async function iceServersReprise() {
 // À appliquer après setLocalDescription, à la connexion, après replaceTrack et quand un réseau change.
 const REGLAGES_VIDEO = {
   sim: { maxBitrate: 400_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 },
+  // Téléphone lui-même en 4G, tablette en Wi-Fi : c'est le forfait du proche, on reste à 350 (relecture Fable 07/12).
+  telephone4g: { maxBitrate: 350_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 },
   wifi: { maxBitrate: 1_200_000, maxFramerate: 20, scaleResolutionDownBy: 1 },
   inconnu: { maxBitrate: 500_000, maxFramerate: 20, scaleResolutionDownBy: 1 },
   // Forfait de la tablette à 65 % puis 70 % (« regime » eco puis mini, écrit par elle, aussi en cours d'appel) : image réduite.
@@ -88,7 +90,7 @@ function reglagesVideo(pc) {
   if (regimeTablette.has(pc)) return regimeTablette.get(pc) === 'eco' ? REGLAGES_VIDEO.eco : REGLAGES_VIDEO.mini;
   const reseau = reseauTablette.get(pc);
   if (reseau === 'sim') return REGLAGES_VIDEO.sim;
-  if (reseau === 'wifi') return telephoneEnDonneesMobiles() ? REGLAGES_VIDEO.sim : REGLAGES_VIDEO.wifi;
+  if (reseau === 'wifi') return telephoneEnDonneesMobiles() ? REGLAGES_VIDEO.telephone4g : REGLAGES_VIDEO.wifi;
   return REGLAGES_VIDEO.inconnu;
 }
 async function limiterVideo(pc) {
