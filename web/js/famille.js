@@ -5854,7 +5854,8 @@ function renderAbonnement() {
     // Le même bouton en tête de « Abonnement et paiement » : en retard, on y arrive pour payer.
     $('btn-portail-retard').hidden = $('btn-portail').hidden;
     $('btn-abo-page').hidden = !admin || !abo.stripeCustomerId || statut === 'offert';
-    resilierPossible = admin && enCours && !abo.resiliationLe && !!abo.stripeSubscriptionId;
+    // En pause pour impayé aussi (Tanguy, 07/12 : « oui pour le bouton résilier ») : comme la page Résilier du site.
+    resilierPossible = admin && (enCours || statut === 'suspendu') && !abo.resiliationLe && !!abo.stripeSubscriptionId;
     $('btn-resilier').hidden = !resilierPossible || !!finInfo?.retractation;
     $('btn-resilier-deces').hidden = $('btn-resilier').hidden;
     // Arrêté par Papote (impayé…) : le client ne peut pas le reprendre seul.
