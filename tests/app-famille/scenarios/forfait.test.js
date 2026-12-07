@@ -48,7 +48,7 @@ test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmeme
   assert.ok((await julie.page.locator('#activity').textContent()).includes(`Forfait de la tablette utilisé à 83 %. Appels sans image jusqu'au ${fin}. Photos et messages passent toujours.`));
   await sim(960, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 96 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}, et les vidéos attendent le Wi-Fi. Branchez-la au Wi-Fi si vous pouvez.`));
+  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos attendront le ${fin}. Photos et messages passent toujours.`));
   await sim(900, 2);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 90 %' }).waitFor();
   await julie.page.click('#tablet-chip');
@@ -76,12 +76,12 @@ test('Forfait « internet coupé » au bout : la date de coupure, puis une table
   assert.strictEqual(await julie.page.locator('#activity').textContent(), `Forfait de la tablette utilisé à 82 %. Appels vidéo en image réduite jusqu'au ${fin}. Photos et messages passent toujours.`);
   await sim(970, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 97 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}, et les vidéos attendent le Wi-Fi. Branchez-la au Wi-Fi si vous pouvez.`));
+  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos attendront le ${fin}. Photos et messages passent toujours.`));
   // L'opérateur coupe : la tablette ne donne plus de nouvelles depuis 4 h (au-delà des 3 h tolérées la nuit).
   await sim(990, 4, s.Timestamp.fromMillis(Date.now() - 4 * 3600_000));
   await julie.page.locator('#activity.calme', { hasText: 'n\'a sans doute plus internet' }).waitFor();
   const texte = await julie.page.locator('#activity').textContent();
-  assert.strictEqual(texte, `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${fin} : branchez-la au Wi-Fi si vous pouvez.`);
+  assert.strictEqual(texte, `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${fin} : elle reviendra toute seule ce jour-là.`);
   assert.doesNotMatch(texte, /ne répond plus/);
 });
 
@@ -127,4 +127,40 @@ test('Appel vers la tablette au forfait presque épuisé : image réduite, puis 
   await julie.page.click('#call-hangup');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
   await mamie.arreterRelais();
+});
+
+test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec le jour où Mamie la verra, pas « pas vu »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const tab = await ficheTablette(fid);
+  const ref = s.db.doc(`families/${fid}/members/${tab.id}`);
+  const debut = aujourdhui();
+  const fin = finDuForfait(debut, false);
+  await ref.update({
+    lastOnline: s.Timestamp.now(), lastActive: s.Timestamp.now(),
+    sim: { operateur: 'Sosh', dataMoisMo: 960, dataCycleMo: 960, plafondMo: 1000, niveau: 4, cycleDebut: debut, vuLe: s.Timestamp.now() },
+  });
+  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 96 %' }).waitFor();
+  await g.ouvrirTuile(julie, 'videos');
+  await julie.page.click('.fab[data-add="video"]');
+  await julie.page.locator('#video-hint').waitFor({ state: 'visible' });
+  await julie.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  await julie.page.click('#btn-send');
+  await g.toast(julie, `Vidéo envoyée. Elle s'affichera chez Mamie Emma le ${fin}, quand le forfait de la tablette se renouvelle.`);
+  const badge = julie.page.locator('#videos li.shot .read-badge').first();
+  await badge.waitFor();
+  assert.strictEqual((await badge.textContent()).trim(), `Visible le ${fin}`);
+  // Tablette à jour : elle dit depuis quand les vidéos attendent. Une vidéo envoyée avant n'est pas annoncée « visible le … ».
+  await ref.update({ 'sim.videosRetenuesDepuis': s.Timestamp.fromMillis(Date.now() + 3600e3) });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
+  await ref.update({ 'sim.videosRetenuesDepuis': s.Timestamp.fromMillis(Date.now() - 3600e3) });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: `Visible le ${fin}` }).first().waitFor();
+  await ref.update({ 'sim.videosRetenuesDepuis': null });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
+  await ref.update({ 'sim.videosRetenuesDepuis': s.FieldValue.delete() });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: `Visible le ${fin}` }).first().waitFor();
+  // Tablette repassée sur le Wi-Fi : retour au texte habituel.
+  await ref.update({ wifi: { ssid: 'Box de Mamie' }, lastOnline: s.Timestamp.now() });
+  await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
 });

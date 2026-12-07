@@ -1105,13 +1105,23 @@ function galleryItem(post, what, onOpen) {
   badge.className = `read-badge ${post.seenAt ? 'read' : 'unread'}`;
   // « Envoyé, pas vu » puis « Vu ✓ » (Tanguy, 22/11 : « Envoyé » dit que c'est bien parti ; aux tests IA, « Envoyé ✓ » seul
   // ne disait pas si elle l'avait vue, et « Lu » surprenait pour une photo).
-  badge.textContent = post.seenAt ? 'Vu ✓' : 'Envoyé, pas vu';
+  // Vidéo pas vue alors que le forfait de la tablette est à 95 % : elle attend le Wi-Fi, ce n'est pas Mamie qui ne l'a pas
+  // regardée (Tanguy, 07/12). Remis à jour quand la tablette change de réseau ou de forfait (majAttenteWifi).
+  const creeLe = post.createdAt ? toDate(post.createdAt).getTime() : Date.now();
+  if (!post.seenAt && post.type === 'video') badge.dataset.attenteWifi = String(creeLe);
+  const retenue = badge.dataset.attenteWifi !== undefined ? videosEnAttenteWifi(creeLe) : null;
+  badge.textContent = post.seenAt ? 'Vu ✓' : retenue ? texteAttenteVideo(retenue, 'badge') : 'Envoyé, pas vu';
   // Touché : il dit quand (audit des touchers, 17/11 : il ne faisait rien).
   badge.setAttribute('role', 'button');
   badge.tabIndex = 0;
-  badge.addEventListener('click', () => toast(post.seenAt
-    ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
-    : `${session.family.name} ne l'a pas encore vue.`));
+  badge.addEventListener('click', () => {
+    const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
+    toast(post.seenAt
+      ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
+      : attente
+        ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
+        : `${session.family.name} ne l'a pas encore vue.`);
+  });
   meta.append(badge);
   if (canDelete(post)) {
     const del = document.createElement('button');
@@ -2543,7 +2553,11 @@ $('form-post').addEventListener('submit', async (e) => {
     // Dit quoi et à qui, et reste 5 s : en 2,5 s, une personne qui lit lentement ou voit mal le ratait et croyait
     // que rien n'était parti (banc utilisateurs du 19/11).
     const qui = session?.family?.name || 'la tablette';
-    toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
+    // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
+    // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
+    const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
+    if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
+    else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {
     if (ici()) setBusy('');
@@ -3490,7 +3504,7 @@ function finDAppel(texte) {
 // message ne s'affiche.
 let noteAppel = '';
 const NOTES_REGIME = {
-  // Sans pourcentage (04/12) : les paliers de la tablette ont changé (60, 70 et 80 %) et peuvent encore changer.
+  // Sans pourcentage (04/12) : les paliers de la tablette ont changé (65, 70 et 80 %) et peuvent encore changer.
   // Ils arrivent aussi PENDANT l'appel (la tablette relit son forfait chaque minute) : même phrase, même calme.
   eco: 'Image réduite pour ménager le forfait internet de la tablette.',
   mini: 'Image très réduite pour ménager le forfait internet de la tablette.',
@@ -4749,6 +4763,7 @@ function renderMembers(all) {
   renderSosOrdre();
   sosSuivre();
   renderActivity();
+  majAttenteWifi();
   renderRemote();
   // Le bouton d'appel n'apparaît que si une tablette sait recevoir les appels (Android 5 et plus).
   const canCall = members.some((m) => m.role === 'tablette' && m.canCall);
@@ -7519,7 +7534,7 @@ function ago(ms) {
 
 // Petit indicateur de l'accueil : en ligne (Wi-Fi ou carte SIM), branchée, batterie.
 // Au-delà, « ne répond plus » : la tablette se signale toutes les 30 min le jour, toutes les 2 h pendant la veille
-// (silence.js : 1 h 10 le jour, 3 h la nuit, comme alertes.js).
+// (silence.js : 1 h 40 le jour, 3 h la nuit, comme alertes.js).
 const enLigneMs = () => silenceTolereMs(session?.family?.veille);
 // Fiches des membres (dont l'état de la tablette) : écoute relancée si elle tombe en erreur
 // ou au retour sur l'app, pour ne jamais afficher un état périmé.
@@ -7612,6 +7627,38 @@ function forfaitTablette() {
     coupe: reglage.finForfait === 'bloque',
   };
 }
+// Forfait à 95 % (niveau 4), ou enveloppe des vidéos du mois atteinte (20 % du forfait, 07/12), et tablette réellement sur la
+// carte SIM : les vidéos attendent le forfait suivant (Forfait.java).
+// La tablette écrit depuis quand (sim.videosRetenuesDepuis, 07/12) : une vidéo envoyée avant, déjà sur la tablette, n'est pas
+// retenue. Tablette pas encore à jour (champ absent) : forfait à 95 % sans Wi-Fi. Renvoie le forfait ({ fin, … }) ou null.
+function videosEnAttenteWifi(creeLeMs) {
+  const f = forfaitTablette();
+  if (!f) return null;
+  const sim = targetTablet()?.sim || {};
+  if ('videosRetenuesDepuis' in sim) {
+    if (!sim.videosRetenuesDepuis) return null;
+    return creeLeMs >= toDate(sim.videosRetenuesDepuis).getTime() ? f : null;
+  }
+  return f.niveau >= 4 && !targetTablet()?.wifi?.ssid ? f : null;
+}
+// Textes de la vidéo retenue (Tanguy, 07/12 : « en attente du Wi-Fi » ne dit rien à un proche, qui ne sait pas que la
+// tablette peut avoir du Wi-Fi) : QUAND Mamie la verra (jour où le forfait repart). Choix de Tanguy (07/12) : le badge
+// « Visible le X » et le message « Elle s'affichera chez … quand le forfait de la tablette se renouvelle ».
+function texteAttenteVideo(f, quoi) {
+  const nom = session?.family?.name || 'la tablette';
+  const quand = f.fin ? `le ${f.fin}` : 'au renouvellement du forfait';
+  return {
+    badge: f.fin ? `Visible le ${f.fin}` : 'Visible plus tard',
+    envoi: `Vidéo envoyée. Elle s'affichera chez ${nom} ${quand}, quand le forfait de la tablette se renouvelle.`,
+    accueil: `Les vidéos attendront ${quand}. Photos et messages passent toujours.`,
+  }[quoi];
+}
+function majAttenteWifi() {
+  document.querySelectorAll('.read-badge[data-attente-wifi]').forEach((b) => {
+    const f = videosEnAttenteWifi(Number(b.dataset.attenteWifi) || 0);
+    b.textContent = f ? texteAttenteVideo(f, 'badge') : 'Envoyé, pas vu';
+  });
+}
 // Forfait « internet coupé » passé 95 % : si la tablette se tait, c'est sans doute le forfait, pas une panne.
 function coupeeParForfait() {
   const f = forfaitTablette();
@@ -7630,10 +7677,10 @@ function texteForfait(f, name) {
   const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'à sa recharge';
   // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
   // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
-  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 60 % image réduite, 70 % très réduite, 80 % son seul,
+  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
   // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
   // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
-  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}, et les vidéos attendent le Wi-Fi.${f.fin ? ' Branchez-la au Wi-Fi si vous pouvez.' : ''}`;
+  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}. ${texteAttenteVideo(f, 'accueil')}`;
   if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}. Photos et messages passent toujours.`;
   const image = f.niveau >= 2 ? 'très réduite' : 'réduite';
   return `${debut} Appels vidéo en image ${image} ${jusqua}. Photos et messages passent toujours.`;
@@ -7849,7 +7896,7 @@ function renderActivity() {
   } else if (now - online > enLigneMs() && coupeeParForfait()) {
     // Forfait « internet coupé » épuisé : pas de panique « ne répond plus », la vraie raison et la date.
     el.classList.add('calme');
-    el.textContent = `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${coupeeParForfait().fin} : branchez-la au Wi-Fi si vous pouvez.`;
+    el.textContent = `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${coupeeParForfait().fin} : elle reviendra toute seule ce jour-là.`;
   } else if (now - online > enLigneMs()) {
     // Ce que l'app sait déjà (branchée) est utilisé.
     el.classList.add('warn');
