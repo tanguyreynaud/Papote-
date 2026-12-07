@@ -372,3 +372,18 @@ test('aperçu caché sans bourrage de caractères invisibles (Outlook, 07/12)', 
   const m = mail.lienConnexion({ email: 'a@b.fr', lien: 'https://app.mapapote.fr/x' });
   assert.ok(!/&#847;|&zwnj;/.test(m.html));
 });
+
+test('boutons qui parlent d\'un écran précis : le lien donné ouvre cet écran, sinon l\'accueil de l\'appli (Tanguy, 07/12)', () => {
+  const membres = 'https://app.mapapote.fr/?famille=f1&voir=membres';
+  const photos = 'https://app.mapapote.fr/?famille=f1&voir=photos';
+  const bouton = (c) => /<a href="([^"]+)"[^>]*>(?:\s|<[^>]+>)*Ouvrir l(?:'|&#39;|’)appli Papote/.exec(c.html)?.[1];
+  assert.strictEqual(bouton(mail.demandeRejoindre({ prenom: 'Anne', famille: 'Mamie Jeanne', lien: membres })), membres.replace('&', '&amp;'));
+  assert.strictEqual(bouton(mail.demandeRejoindre({ prenom: 'Anne', famille: 'Mamie Jeanne' })), 'https://app.mapapote.fr');
+  const le = Date.UTC(2027, 0, 15);
+  assert.strictEqual(bouton(mail.avantEffacement({ nom: 'Paul', famille: 'Mamie Jeanne', le, lien: photos })), photos.replace('&', '&amp;'));
+  assert.strictEqual(bouton(mail.avantEffacement({ nom: 'Paul', famille: 'Mamie Jeanne', le })), 'https://app.mapapote.fr');
+  // Les expéditeurs donnent bien ce lien.
+  const fs = require('node:fs');
+  assert.match(fs.readFileSync(require.resolve('./index.js'), 'utf8'), /mail\.demandeRejoindre\(\{[^\n]*&voir=membres/);
+  assert.match(fs.readFileSync(require.resolve('./purge.js'), 'utf8'), /&voir=photos/);
+});

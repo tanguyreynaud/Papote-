@@ -2634,7 +2634,7 @@ async function prevenirDemande(fid, uid, membre) {
     push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte }, 86400, { natifsSeulement: true }),
   ];
   const comptes = await Promise.all(responsables.map((r) => admin.auth().getUser(r).catch(() => null)));
-  const contenu = mail.demandeRejoindre({ prenom: membre.name, email: membre.email, famille: fam.get('name') });
+  const contenu = mail.demandeRejoindre({ prenom: membre.name, email: membre.email, famille: fam.get('name'), lien: `${APPLI_FAMILLE}?famille=${encodeURIComponent(fid)}&voir=membres` });
   comptes.filter((c) => c && c.email).forEach((c) => envois.push(envoyerMail(c.email, contenu)));
   (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
     .forEach((r) => logger.error(`Demande ${fid}/${uid} : prévenir les responsables`, r.reason));

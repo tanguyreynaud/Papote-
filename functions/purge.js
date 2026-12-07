@@ -83,6 +83,7 @@ async function prevenirAvantEffacement(db, snap, commandes, maintenant) {
     const mail = require('./mail');
     await require('./gestion').envoyerAuClient(derniere.get('email'), mail.avantEffacement({
       nom: derniere.get('nom') || null, famille: snap.get('name') || null, le, deces: derniere.get('motif') === 'deces',
+      lien: `https://app.mapapote.fr/?famille=${encodeURIComponent(snap.id)}&voir=photos`,
     }));
   }
   await snap.ref.update({ avisEffacementLe: new Date(maintenant) });
