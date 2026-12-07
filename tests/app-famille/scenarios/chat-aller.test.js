@@ -241,3 +241,21 @@ test('Boutons du chat : conversation reprise du site (#chat=…) : false pendant
   await g.attendreVue(julie, 'view-profile');
   await g.repondre(julie, 'Annuler');
 });
+
+// Bouton d'un e-mail qui parle d'un écran précis (Tanguy, 07/12 : un message qui renvoie ailleurs donne le lien direct) :
+// « X veut rejoindre la famille » ouvre les membres, « Vos photos seront effacées » ouvre les photos.
+test('Lien d\'un e-mail (?voir=…) : l\'appli s\'ouvre sur l\'écran dit, retour = accueil ; nom inconnu = accueil', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.voir@exemple.fr', prenom: 'Julie' });
+  for (const nom of ['photos', 'membres']) {
+    await g.ouvrir(julie, `?famille=${fid}&voir=${nom}`);
+    await verifierEcran(julie, nom);
+    await julie.page.waitForFunction(() => (history.state?.niveau || 0) === 1, null, { timeout: 5_000 });
+    await retourAccueil(julie);
+  }
+  await g.ouvrir(julie, '?voir=nimporte');
+  await g.attendreVue(julie, 'view-home');
+  await julie.page.waitForTimeout(1500);
+  assert.ok(await julie.page.locator('#view-home').isVisible(), 'nom inconnu : on reste sur l\'accueil');
+  assert.strictEqual(await niveau(julie), 0);
+});

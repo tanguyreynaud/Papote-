@@ -4552,6 +4552,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     reglagesPending = url.includes('reglages');
     abonnementPending = url.includes('abonnement=1');
     envoyerPending = url.includes('envoyer=photo');
+    voirPending = voirDe(new URL(url, location.origin).searchParams);
     rappelerPending = url.includes('rappeler=1');
     sosPending = sosDe(new URL(url, location.origin).searchParams);
     saveFamilyId(famille);
@@ -8385,6 +8386,21 @@ let appelerPending = false; // écran d'appel de l'app Android : l'appel vidéo 
 let reglagesPending = false; // rouvert par l'app Android après le réglage de mise en pause
 let envoyerPending = false; // notification « Une photo pour Mamie ? » : ouvre l'envoi d'une photo
 let abonnementPending = false; // notification d'abonnement (paiement en retard, pause) : ouvre l'abonnement
+// Bouton d'un e-mail qui parle d'un écran précis (?voir=membres : « X veut rejoindre la famille » ; ?voir=photos :
+// « Vos photos seront effacées ») : l'appli s'ouvre sur cet écran, pas sur l'accueil (lien direct, Tanguy 07/12).
+let voirPending = null;
+const voirDe = (params) => { const nom = params.get('voir'); return nom && Object.hasOwn(ECRANS_ALLER, nom) ? nom : null; };
+// L'accueil finit de s'installer (fondu, fenêtre qui se ferme) : papoteAller rend false tant que ce n'est pas possible,
+// on réessaie quelques secondes puis on laisse l'accueil. Un appel, un autre écran ouvert entre-temps : on s'arrête.
+function voirDesQuePossible(nom, essais = 12) {
+  const ici = session;
+  const essayer = () => {
+    if (session !== ici || page || !$('call').hidden || !$('incoming').hidden) return;
+    if (papoteAller(nom) === true || (essais -= 1) <= 0) return;
+    setTimeout(essayer, 500);
+  };
+  essayer();
+}
 let adresseInvitee = ''; // lien de l'e-mail d'invitation (?code=…&email=…) : préremplit la connexion
 let sepaOkPending = false; // retour de la page du mandat SEPA (?sepa=ok)
 
@@ -8970,7 +8986,7 @@ async function enterApp() {
   let retourPaiement = false;
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
-    || abonnementPending || envoyerPending || retourPaiement;
+    || abonnementPending || envoyerPending || !!voirPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
@@ -8988,6 +9004,7 @@ async function enterApp() {
   else if (reglagesPending) { reglagesPending = false; ouvrirReglages('profil'); } // « Arrière-plan » est dans Mon profil
   else if (abonnementPending) { abonnementPending = false; ouvrirAbonnement(); }
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
+  else if (voirPending) { const nom = voirPending; voirPending = null; voirDesQuePossible(nom); }
 }
 
 // Revenu sur l'appli après une fermeture ou un rechargement : l'écran où l'on écrivait se rouvre. Un seul à la fois,
@@ -9057,6 +9074,7 @@ async function start() {
   appelerPending = params.get('appeler') === 'video';
   abonnementPending = params.get('abonnement') === '1';
   envoyerPending = params.get('envoyer') === 'photo';
+  voirPending = voirDe(params);
   // Retour de la page du mandat SEPA : merci, et l'encart reste caché le temps que le serveur note le compte.
   sepaOkPending = params.get('sepa') === 'ok';
   if (params.get('appel')) answerOnArrival(params.get('appel'));

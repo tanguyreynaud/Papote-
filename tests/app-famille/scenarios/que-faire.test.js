@@ -45,6 +45,9 @@ test('Assistant pas chargé : « Poser une question à l\'assistant » le dit au
   await g.attendreVue(julie, 'view-support');
   await julie.page.click('#support-assistant');
   assert.match(await g.texteFenetre(julie), /L'assistant ne répond pas pour l'instant/);
+  // L'adresse se touche (elle ouvre la messagerie), on n'a pas à la recopier (lien direct, Tanguy 07/12).
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing) .dialog a').getAttribute('href'), 'mailto:contact@mapapote.fr');
+  assert.match(await g.texteFenetre(julie), /Écrivez-nous à contact@mapapote\.fr, nous vous répondons vite\./);
 });
 
 // « Besoin d'aide ? » dans Réglages et Mon profil ouvre la page Aide sans lancer l'assistant (Tanguy, 27/11) ;

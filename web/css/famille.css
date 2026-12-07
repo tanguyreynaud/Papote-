@@ -1976,6 +1976,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-q { font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 25px; text-wrap: balance; }
 .dialog-adresse { display: inline-block; box-sizing: border-box; max-width: 100%; margin-top: 12px; padding: 7px 14px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 9%, var(--bg)); color: var(--text); font-size: 15px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; vertical-align: top; }
 .dialog-adresse + .dialog-d { margin-top: 12px; }
+/* Adresse de Papote dans une fenêtre : touchable, la touche de bleu de l'appli, entière sur sa ligne si possible. */
+.dialog p a[href^="mailto:"] { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .dialog-d { margin-top: 8px; font-size: 16px; line-height: 23px; color: var(--muted); text-wrap: pretty; }
 .dialog p.dialog-msg.seul { font-size: 18px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
 .dialog-buttons button { min-height: 46px; padding: 8px 12px; font-size: 16px; border-radius: 13px; }

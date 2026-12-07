@@ -28,6 +28,24 @@ function poserSansCoupure(el, texte) {
   }));
 }
 
+// « Écrivez-nous à contact@mapapote.fr » : l'adresse se touche (elle ouvre la messagerie du téléphone), on n'a pas à
+// la recopier (un message qui renvoie ailleurs donne le lien direct, Tanguy 07/12). Le texte lu ne change pas.
+const ADRESSE_PAPOTE = 'contact@mapapote.fr';
+function adresseTouchable(el) {
+  const noeuds = [];
+  const marche = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (marche.nextNode()) if (marche.currentNode.data.includes(ADRESSE_PAPOTE) && !marche.currentNode.parentElement.closest('a')) noeuds.push(marche.currentNode);
+  for (const n of noeuds) {
+    n.replaceWith(...n.data.split(ADRESSE_PAPOTE).flatMap((m, i) => {
+      if (!i) return [m];
+      const a = document.createElement('a');
+      a.href = `mailto:${ADRESSE_PAPOTE}`;
+      a.textContent = ADRESSE_PAPOTE;
+      return [a, m];
+    }).filter(Boolean));
+  }
+}
+
 function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
@@ -59,6 +77,7 @@ function dialog(message, buttons, extra = null) {
           d.before(a, ' ');
         }
       }
+      adresseTouchable(text);
       text.hidden = !t;
     };
     poserTexte(message);
