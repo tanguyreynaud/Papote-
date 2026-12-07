@@ -53,6 +53,7 @@ function scenes(mail) {
     { titre: 'Tablette remise en main propre', groupe: G1, fonction: 'tabletteRemise', contenu: si('tabletteRemise', { nom: 'Julie', code: 'ABCD-1234' }) },
     { titre: 'Rappel de jumelage 1 (J+5)', groupe: G1, fonction: 'rappelJumelage', contenu: si('rappelJumelage', { nom: 'Julie', numero: 1, code: 'ABCD-1234' }) },
     { titre: 'Rappel de jumelage 2 (J+12)', groupe: G1, fonction: 'rappelJumelage', contenu: si('rappelJumelage', { nom: 'Julie', numero: 2, code: 'ABCD-1234' }) },
+    { titre: 'Le lendemain de la commande, aucune photo encore envoyée (à celui qui a payé)', groupe: G1, fonction: 'premierePhoto', note: 'Nouveau (07/12, Tanguy) : une seule fois, la photo attend sur la tablette.', contenu: si('premierePhoto', { nom: 'Julie', proche: 'Mamie Jeanne', lien: APPLI }) },
     { titre: 'Tablette branchée, personne dans l\'appli 2 jours après (à celui qui a payé)', groupe: G1, fonction: 'tabletteSansProche', note: 'Ajouté (20/11) : envoyé mais absent de la galerie.', contenu: si('tabletteSansProche', { nom: 'Mamie Jeanne', client: 'Julie', lien: APPLI }) },
     { titre: 'Commande annulée avant l\'envoi (remboursée)', groupe: G1, fonction: 'commandeAnnulee', contenu: si('commandeAnnulee', { nom: 'Julie', rembourse: 6000 }) },
     { titre: 'Commande annulée avant l\'envoi (rien prélevé)', groupe: G1, fonction: 'commandeAnnulee', contenu: si('commandeAnnulee', { nom: 'Julie', rembourse: 0 }) },

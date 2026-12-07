@@ -124,4 +124,14 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
   return envoyees;
 }
 
-module.exports = { relancesPhotos, decision, message, tabletteRegardee, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+// E-mail « première photo » le lendemain de la commande (index.js, premieresPhotos ; Tanguy 07/12) : commande
+// payée depuis 20 h à 4 jours, famille préparée, pas encore écrit. Pure, testée.
+function premierePhotoDue(c, maintenant) {
+  const cree = c && c.creeLe && c.creeLe.toMillis ? c.creeLe.toMillis() : null;
+  if (!c || !cree || c.premierePhotoMail || !c.email || c.offerte || !c.famillePreparee || !c.fid) return false;
+  if (!['a-preparer', 'envoyee'].includes(c.expedition)) return false;
+  const depuis = maintenant - cree;
+  return depuis >= 20 * 3600_000 && depuis <= 4 * JOUR;
+}
+
+module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
