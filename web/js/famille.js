@@ -3504,7 +3504,7 @@ function finDAppel(texte) {
 // message ne s'affiche.
 let noteAppel = '';
 const NOTES_REGIME = {
-  // Sans pourcentage (04/12) : les paliers de la tablette ont changé (60, 70 et 80 %) et peuvent encore changer.
+  // Sans pourcentage (04/12) : les paliers de la tablette ont changé (65, 70 et 80 %) et peuvent encore changer.
   // Ils arrivent aussi PENDANT l'appel (la tablette relit son forfait chaque minute) : même phrase, même calme.
   eco: 'Image réduite pour ménager le forfait internet de la tablette.',
   mini: 'Image très réduite pour ménager le forfait internet de la tablette.',
@@ -7677,7 +7677,7 @@ function texteForfait(f, name) {
   const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'à sa recharge';
   // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
   // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
-  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 60 % image réduite, 70 % très réduite, 80 % son seul,
+  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
   // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
   // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
   if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}. ${texteAttenteVideo(f, 'accueil')}`;

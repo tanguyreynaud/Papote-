@@ -73,12 +73,12 @@ const REGLAGES_VIDEO = {
   sim: { maxBitrate: 350_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 },
   wifi: { maxBitrate: 1_200_000, maxFramerate: 20, scaleResolutionDownBy: 1 },
   inconnu: { maxBitrate: 500_000, maxFramerate: 20, scaleResolutionDownBy: 1 },
-  // Forfait de la tablette à 60 % puis 70 % (« regime » eco puis mini, écrit par elle, aussi en cours d'appel) : image réduite.
+  // Forfait de la tablette à 65 % puis 70 % (« regime » eco puis mini, écrit par elle, aussi en cours d'appel) : image réduite.
   eco: { maxBitrate: 300_000, maxFramerate: 12, scaleResolutionDownBy: 1.5 },
   mini: { maxBitrate: 150_000, maxFramerate: 10, scaleResolutionDownBy: 2 },
 };
 const reseauTablette = new WeakMap(); // pc -> 'sim' | 'wifi'
-// Garde-fou du forfait de la tablette (Forfait.java) : 'eco' (60 %), 'mini' (70 %), 'audio' (80 %, sans image).
+// Garde-fou du forfait de la tablette (Forfait.java) : 'eco' (65 %), 'mini' (70 %), 'audio' (80 %, sans image).
 const regimeTablette = new WeakMap(); // pc -> 'eco' | 'mini' | 'audio'
 function telephoneEnDonneesMobiles() {
   const c = navigator.connection;
