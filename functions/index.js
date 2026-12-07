@@ -2972,14 +2972,14 @@ async function relancerSansProche(snap, c, maintenant) {
   if (depuis >= 5 * JOUR_MS && !c.alerteSansProche) await snap.ref.update({ alerteSansProche: true });
 }
 
-// Le lendemain de la commande (Tanguy, 07/12) : si personne n'a encore envoyé de photo dans l'espace famille
+// Deux jours après la commande (Tanguy, 07/12 : J+2) : si personne n'a encore envoyé de photo dans l'espace famille
 // préparé, un e-mail à celui qui a payé l'invite à en envoyer une, qui attendra sur la tablette. Une seule fois
-// (premierePhotoMail), lancé avec les rappels de 10 h : commandes payées depuis 20 h à 4 jours (premierePhotoDue,
+// (premierePhotoMail), lancé avec les rappels de 10 h : commandes payées depuis 44 h à 5 jours (premierePhotoDue,
 // relances-photos.js).
 const { premierePhotoDue } = require('./relances-photos');
 
 async function premieresPhotos(maintenant = Date.now()) {
-  const recentes = await db.collection('commandes').where('creeLe', '>=', new Date(maintenant - 4 * JOUR_MS)).get();
+  const recentes = await db.collection('commandes').where('creeLe', '>=', new Date(maintenant - 5 * JOUR_MS)).get();
   for (const snap of recentes.docs) {
     const c = snap.data();
     if (!premierePhotoDue(c, maintenant)) continue;

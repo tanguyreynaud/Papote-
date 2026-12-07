@@ -604,7 +604,7 @@ function relancePhoto({ prenom, nom, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
-// Le lendemain de la commande, aucune photo encore envoyée (Tanguy, 07/12) : à celui qui a payé, une seule fois.
+// Deux jours après la commande, aucune photo encore envoyée (Tanguy, 07/12 : J+2) : à celui qui a payé, une seule fois.
 // La photo attend sur la tablette et s'affiche dès qu'elle est branchée (famille préparée : envoi possible avant
 // l'arrivée). Sans reproche, comme relancePhoto.
 function premierePhoto({ nom, proche, lien }) {
