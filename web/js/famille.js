@@ -1108,7 +1108,8 @@ function galleryItem(post, what, onOpen) {
   // Vidéo pas vue alors que le forfait de la tablette est à 95 % : elle attend le Wi-Fi, ce n'est pas Mamie qui ne l'a pas
   // regardée (Tanguy, 07/12). Remis à jour quand la tablette change de réseau ou de forfait (majAttenteWifi).
   if (!post.seenAt && post.type === 'video') badge.dataset.attenteWifi = '';
-  badge.textContent = post.seenAt ? 'Vu ✓' : badge.dataset.attenteWifi !== undefined && videosEnAttenteWifi() ? 'En attente du Wi-Fi' : 'Envoyé, pas vu';
+  const retenue = badge.dataset.attenteWifi !== undefined ? videosEnAttenteWifi() : null;
+  badge.textContent = post.seenAt ? 'Vu ✓' : retenue ? texteAttenteVideo(retenue, 'badge') : 'Envoyé, pas vu';
   // Touché : il dit quand (audit des touchers, 17/11 : il ne faisait rien).
   badge.setAttribute('role', 'button');
   badge.tabIndex = 0;
@@ -1117,7 +1118,7 @@ function galleryItem(post, what, onOpen) {
     toast(post.seenAt
       ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
       : attente
-        ? `Le forfait de la tablette est presque épuisé : la vidéo arrivera au retour du Wi-Fi${attente.fin ? ` ou le ${attente.fin}` : ''}.`
+        ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
         : `${session.family.name} ne l'a pas encore vue.`);
   });
   meta.append(badge);
@@ -2554,7 +2555,7 @@ $('form-post').addEventListener('submit', async (e) => {
     // Forfait de la tablette à 95 % (sur la carte SIM) : la vidéo est bien partie, mais la tablette ne la télécharge
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
     const attente = kind === 'video' ? videosEnAttenteWifi() : null;
-    if (attente) toast(`Vidéo envoyée. Elle arrivera sur la tablette au retour du Wi-Fi${attente.fin ? ` ou le ${attente.fin}` : ''}.`, 6000);
+    if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {
@@ -7631,10 +7632,35 @@ function videosEnAttenteWifi() {
   const f = forfaitTablette();
   return f && f.niveau >= 4 && !targetTablet()?.wifi?.ssid ? f : null;
 }
+// Textes de la vidéo retenue (Tanguy, 07/12 : « en attente du Wi-Fi » ne dit rien à un proche, qui ne sait pas que la
+// tablette peut avoir du Wi-Fi) : ce qui se passe et QUAND Mamie la verra (jour où le forfait repart).
+const ATTENTE_VIDEO = 1;
+function texteAttenteVideo(f, quoi) {
+  const nom = session?.family?.name || 'la tablette';
+  const quand = f.fin ? `le ${f.fin}` : 'au renouvellement du forfait';
+  const T = {
+    1: {
+      badge: f.fin ? `Visible le ${f.fin}` : 'Visible plus tard',
+      envoi: `Vidéo envoyée. Le forfait internet du mois de la tablette est presque épuisé : ${nom} la verra ${quand}. Les photos et messages arrivent tout de suite.`,
+      accueil: `Les vidéos s'afficheront ${quand}. Photos et messages passent toujours.`,
+    },
+    2: {
+      badge: f.fin ? `Forfait épuisé, le ${f.fin}` : 'Forfait épuisé',
+      envoi: `Vidéo envoyée. Elle s'affichera chez ${nom} ${quand}, quand le forfait de la tablette se renouvelle.`,
+      accueil: `Les vidéos attendront ${quand}. Photos et messages passent toujours.`,
+    },
+    3: {
+      badge: 'En attente du forfait',
+      envoi: `Vidéo envoyée. Le forfait de la tablette est presque épuisé : elle s'affichera ${quand}, ou dès que la tablette sera reliée à une box internet.`,
+      accueil: `Les vidéos s'afficheront ${quand}, ou avant si la tablette est reliée à une box internet. Photos et messages passent toujours.`,
+    },
+  }[ATTENTE_VIDEO];
+  return T[quoi];
+}
 function majAttenteWifi() {
-  const attente = !!videosEnAttenteWifi();
+  const f = videosEnAttenteWifi();
   document.querySelectorAll('.read-badge[data-attente-wifi]').forEach((b) => {
-    b.textContent = attente ? 'En attente du Wi-Fi' : 'Envoyé, pas vu';
+    b.textContent = f ? texteAttenteVideo(f, 'badge') : 'Envoyé, pas vu';
   });
 }
 // Forfait « internet coupé » passé 95 % : si la tablette se tait, c'est sans doute le forfait, pas une panne.
@@ -7658,7 +7684,7 @@ function texteForfait(f, name) {
   // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 60 % image réduite, 70 % très réduite, 80 % son seul,
   // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
   // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
-  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}, et les vidéos attendent le Wi-Fi.${f.fin ? ' Branchez-la au Wi-Fi si vous pouvez.' : ''}`;
+  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}. ${texteAttenteVideo(f, 'accueil')}`;
   if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}. Photos et messages passent toujours.`;
   const image = f.niveau >= 2 ? 'très réduite' : 'réduite';
   return `${debut} Appels vidéo en image ${image} ${jusqua}. Photos et messages passent toujours.`;
@@ -7874,7 +7900,7 @@ function renderActivity() {
   } else if (now - online > enLigneMs() && coupeeParForfait()) {
     // Forfait « internet coupé » épuisé : pas de panique « ne répond plus », la vraie raison et la date.
     el.classList.add('calme');
-    el.textContent = `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${coupeeParForfait().fin} : branchez-la au Wi-Fi si vous pouvez.`;
+    el.textContent = `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${coupeeParForfait().fin} : elle reviendra toute seule ce jour-là.`;
   } else if (now - online > enLigneMs()) {
     // Ce que l'app sait déjà (branchée) est utilisé.
     el.classList.add('warn');
