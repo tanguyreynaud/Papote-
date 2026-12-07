@@ -352,7 +352,11 @@ body .ps-bouton { bottom: 6.5rem; }
   // On ne vend que le stock réel (Tanguy, 2026-10-30) : plus de tablette, l'accueil propose « Être prévenu ».
   fetch('/api/stock')
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(function (d) { if (d.disponible === false && !paiementOuvert()) location.replace('/?complet=1#prevenir'); })
+    .then(function (d) {
+      // Commandes pas encore ouvertes : rien à remplir pour rien, l'accueil propose « Être prévenu ».
+      if (d.ouvert === false) location.replace('/?bientot=1#prevenir');
+      else if (d.disponible === false && !paiementOuvert()) location.replace('/?complet=1#prevenir');
+    })
     .catch(function () {});
   // Adresses : Base Adresse Nationale, servie par la Géoplateforme de l'IGN (l'ancienne api-adresse.data.gouv.fr
   // ne répond plus depuis 2026).

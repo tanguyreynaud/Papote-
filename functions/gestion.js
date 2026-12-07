@@ -1093,20 +1093,23 @@ async function refusSimAvantDepart(commande, fiche) {
 // tabletteRendue) ou remplacement payant (remplacer). La description contient « non rendu » ou « remplacée » :
 // facturerPenalites en fait une facture chaque nuit.
 async function preleverMateriel(abonnement, montant, description, cle, metadata = {}) {
-  const abo = await stripe().subscriptions.retrieve(abonnement, { expand: ['customer'] });
-  const moyen = abo.default_payment_method
+  const abo = await stripe().subscriptions.retrieve(abonnement, { expand: ['customer', 'default_payment_method'] });
+  let moyen = abo.default_payment_method
     || (abo.customer.invoice_settings && abo.customer.invoice_settings.default_payment_method);
   if (!moyen) throw new Error('Aucun moyen de paiement enregistré');
+  if (typeof moyen === 'string') moyen = await stripe().paymentMethods.retrieve(moyen);
   return stripe().paymentIntents.create({
     amount: montant,
     currency: 'eur',
     customer: abo.customer.id,
-    payment_method: typeof moyen === 'string' ? moyen : moyen.id,
+    payment_method: moyen.id,
     off_session: true,
     confirm: true,
-    // Sans cela, Stripe exige une adresse de retour (return_url) pour un paiement confirmé côté serveur (audit
-    // argent, 11/11, B1) : jamais de moyen de paiement à redirection ici, seulement la carte ou le mandat enregistré.
-    automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+    // Le type exact du moyen enregistré (carte, Link ou mandat SEPA), jamais les « moyens automatiques » du compte :
+    // ceux-ci suivent les réglages du tableau de bord, où SEPA peut manquer alors que la page de paiement le propose
+    // (vu le 07/12 par l'essai vrai Stripe : « sepa_debit is not allowed for this PaymentIntent », 140 € jamais
+    // prélevés). Un type précis n'a pas de redirection : pas d'adresse de retour à donner (audit argent 11/11, B1).
+    ...(moyen.type ? { payment_method_types: [moyen.type] } : { automatic_payment_methods: { enabled: true, allow_redirects: 'never' } }),
     description,
     metadata: { ...metadata, commande: abonnement },
   }, { idempotencyKey: cle });

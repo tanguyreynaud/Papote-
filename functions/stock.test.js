@@ -80,11 +80,22 @@ test('accueil : l\'état du stock est écrit dans la page, une seule fois, et ri
   const html = '<!doctype html>\n<html lang="fr">\n<head></head><body><a class="js-commander">Commander</a></body></html>';
   assert.match(pageAvecStock(html, true), /<html lang="fr" data-stock="ok">/);
   assert.match(pageAvecStock(html, false), /<html lang="fr" data-stock="complet">/);
+  assert.match(pageAvecStock(html, 'bientot'), /<html lang="fr" data-stock="bientot">/, 'commandes pas encore ouvertes');
   assert.strictEqual(pageAvecStock(html, null), html);
   assert.strictEqual(pageAvecStock(pageAvecStock(html, true), false), pageAvecStock(html, true), 'jamais deux fois');
   // Le vrai gabarit du site commence bien ainsi (sinon le stock ne serait jamais écrit).
   const vrai = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'vitrine', 'accueil.html'), 'utf8');
   assert.match(pageAvecStock(vrai, false), /data-stock="complet"/);
+});
+
+test('stockDisponible : commandes pas encore ouvertes, « ouvert: false » sans lire le stock', async () => {
+  const { routeDisponible } = require('./stock');
+  let lu = false;
+  const db = { collection: () => { lu = true; throw new Error('stock lu'); } };
+  const reponse = () => { const r = { entetes: {}, set(k, v) { r.entetes[k] = v; return r; }, json(d) { r.corps = d; return r; }, status(c) { r.code = c; return r; } }; return r; };
+  const r = reponse();
+  await routeDisponible(db, { error() {} }, { ouvert: () => false })({}, r);
+  assert.deepStrictEqual([r.corps.disponible, r.corps.ouvert, lu], [false, false, false]);
 });
 
 // Durées de garde du site (Tanguy, 20/11) : images 7 jours, polices 1 an, /api/stock 60 s, le reste redemandé.

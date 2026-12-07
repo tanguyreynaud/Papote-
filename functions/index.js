@@ -1,7 +1,7 @@
 // Fonctions serveur de Papote : abonnements et paiements Stripe.
 //
 //   commander          GET  depuis le site vitrine : ouvre la page de paiement Stripe (si une tablette est disponible)
-//   stockDisponible    GET  depuis le site vitrine : { disponible: true|false } (stock.js)
+//   stockDisponible    GET  depuis le site vitrine : { disponible: true|false, ouvert: true|false } (stock.js)
 //   couverture         GET  depuis le site vitrine : la 4G de la carte SIM passe-t-elle chez le proche ? (couverture.js)
 //   creerPaiement      appel depuis l'appli famille : paiement pour une famille existante
 //   portailClient      appel depuis l'appli famille : compte bancaire, factures
@@ -194,6 +194,10 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // Les CGV sont acceptées ici, sur la page de paiement (Tanguy, 29/10/2026 : plus de bloc sous « À payer »).
     custom_text: { submit: { message: `${regle} En payant, vous acceptez les [conditions générales de vente](${SITE_VITRINE.value()}/cgv.html).` } },
     payment_method_collection: 'always',
+    // Toujours en euros (07/12) : avec la « tarification adaptative » de Stripe, un visiteur hors zone euro payait en
+    // dollars ; l'abonnement naissait en dollars et le prélèvement SEPA (euros seulement) devenait impossible
+    // (vu par l'essai vrai Stripe lancé depuis GitHub, aux États-Unis). Papote ne vend qu'en France.
+    adaptive_pricing: { enabled: false },
     success_url: fid ? `${APPLI_FAMILLE}?abonnement=ok`
       : `${SITE_VITRINE.value()}/merci.html?session={CHECKOUT_SESSION_ID}`,
     cancel_url: fid ? APPLI_FAMILLE : `${SITE_VITRINE.value()}/commande.html?formule=${formule}`,
@@ -715,7 +719,9 @@ async function fermerPaiement(r) {
 
 exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => {
   if (!commandesOuvertes()) {
-    res.redirect(303, `${SITE_VITRINE.value()}/#lancement`);
+    // Commandes pas encore ouvertes (clé réelle, COMMANDES_OUVERTES=non) : l'accueil le dit calmement et propose
+    // « Être prévenu » (avant 07/12 : une ancre #lancement qui n'existait plus, retour à l'accueil sans un mot).
+    res.redirect(303, `${SITE_VITRINE.value()}/?bientot=1#prevenir`);
     return;
   }
   const tablette = 'incluse';
@@ -1971,7 +1977,10 @@ exports.couverture = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], m
   res.json(couverture.verifier(req.query.lat, req.query.lon));
 });
 
-exports.stockDisponible = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 2 }, stock.routeDisponible(db, logger));
+// { ouvert: false } tant que les commandes ne sont pas ouvertes : l'accueil et la page de commande proposent
+// « Être prévenu » avec « Les commandes ouvrent très bientôt », au lieu de laisser remplir une commande refusée.
+exports.stockDisponible = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/], maxInstances: 2, secrets: [STRIPE_SECRET] },
+  stock.routeDisponible(db, logger, { ouvert: commandesOuvertes }));
 
 // Garde-fous de la liste d'attente (audit sécurité 11/11, L1, A28) : sans compte, n'importe qui pouvait y inscrire des
 // centaines d'adresses et vider le quota Brevo en une minute avec des « C'est noté ». Désormais :
@@ -2215,7 +2224,7 @@ async function prelevementDernierMois(abo) {
 // la page est gardée 10 minutes par le navigateur et le CDN (Tanguy, 20/11) : un avis modifié dans l'admin apparaît
 // en 10 à 15 minutes, et le bouton « Commander » / « Être prévenu » peut avoir jusqu'à 10 minutes de retard.
 let gabaritAccueil = { html: '', lu: 0 };
-exports.accueil = onRequest({ maxInstances: 5, memory: '256MiB' }, async (req, res) => {
+exports.accueil = onRequest({ maxInstances: 5, memory: '256MiB', secrets: [STRIPE_SECRET] }, async (req, res) => {
   try {
     if (!gabaritAccueil.html || Date.now() - gabaritAccueil.lu > 300e3) {
       const r = await fetch(`${SITE_VITRINE.value()}/accueil.html`);
@@ -2233,7 +2242,8 @@ exports.accueil = onRequest({ maxInstances: 5, memory: '256MiB' }, async (req, r
     // 10 minutes (Tanguy, 20/11 ; /api/stock reste à 60 s) : la page de commande et le paiement revérifient le stock.
     let etat = null;
     try {
-      etat = stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()));
+      // Commandes pas encore ouvertes : « bientot » (Être prévenu, « Les commandes ouvrent très bientôt »).
+      etat = !commandesOuvertes() ? 'bientot' : stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()));
     } catch (e) {
       logger.warn('Accueil : stock illisible, la page le demandera', e.message);
     }

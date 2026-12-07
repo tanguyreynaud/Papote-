@@ -34,3 +34,29 @@ test('tablette ajoutée au stock : pas vendue par le site tant qu\'elle n\'est p
   await modifier({ etat: 'a-reparer' });
   await assert.rejects(modifier({ enVente: true }), /en stock ou préparée/);
 });
+
+// Bascule Stripe en clé réelle (document du 07/12) : tant que COMMANDES_OUVERTES n'est pas à « oui », personne ne paie,
+// et le site le dit calmement (« Les commandes ouvrent très bientôt », Être prévenu) au lieu de laisser remplir une
+// commande refusée puis de renvoyer à l'accueil sans un mot.
+test('clé Stripe réelle, commandes pas encore ouvertes : « bientôt » partout, aucun paiement possible', async () => {
+  await a.tablettePreparee();
+  const avant = process.env.STRIPE_SECRET;
+  process.env.STRIPE_SECRET = 'CLE_LIVE_FACTICE';
+  try {
+    const page = await s.requete('accueil');
+    assert.match(page.texte, /<html lang="fr" data-stock="bientot">/);
+    assert.deepStrictEqual((await s.requete('stockDisponible')).json, { disponible: false, ouvert: false, precommande: false, attenteLongue: false });
+    const r = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, email: 'presse@exemple.fr' } });
+    assert.strictEqual(r.statut, 303);
+    assert.strictEqual(r.redirection, 'https://mapapote.fr/?bientot=1#prevenir');
+    assert.strictEqual(s.stripe.etat.sessions.size, 0, 'aucune page de paiement');
+    assert.strictEqual((await s.db.collection('reservations').get()).size, 0, 'aucune tablette mise de côté');
+    const paul = await s.compte('Paul', 'paul@exemple.fr');
+    // L'appli refuse aussi, avant même de regarder la famille.
+    await assert.rejects(s.appeler('creerPaiement', { fid: 'famille-de-paul' }, paul), /ouvrent très bientôt/);
+  } finally {
+    process.env.STRIPE_SECRET = avant;
+  }
+  // Clé de test : la commande d'essai repasse, comme aujourd'hui.
+  assert.strictEqual((await s.requete('stockDisponible')).json.ouvert, true);
+});

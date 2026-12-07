@@ -1,8 +1,10 @@
 // Vraie commande de bout en bout avec le VRAI Stripe de test : la page de paiement Stripe est ouverte dans un vrai
 // navigateur (Chromium), payée avec la carte de test 4242, puis les vrais événements Stripe vont au webhook des vraies
 // fonctions (émulateurs Firebase), jusqu'à la famille préparée, « Préparer l'envoi », la tablette (simulée) reliée et
-// le payeur invité. Ce que le faux Stripe des autres essais ne voit pas : un réglage refusé par Stripe (accroc 1 du
-// 05/12), le texte affiché sur la page (« 36 jours gratuits », accroc 2), une mise à jour d'abonnement refusée.
+// le payeur invité, puis une casse (130 €, carte) et une perte (140 €, mandat SEPA) prélevées après coup, sans le client.
+// Ce que le faux Stripe des autres essais ne voit pas : un réglage refusé par Stripe (accroc 1 du 05/12), le texte
+// affiché sur la page (« 36 jours gratuits », accroc 2), une mise à jour d'abonnement refusée, un prélèvement après coup
+// refusé (doute B1 de l'audit argent du 11/11 : PaymentIntent sans adresse de retour).
 //
 // Lancer (GitHub : workflow « Vraie commande », sur le PC : jamais nécessaire) :
 //   STRIPE_REEL=sk_test_… npx firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote
@@ -161,7 +163,7 @@ if (!CLE) {
   }
 
 
-  test('vrai Stripe : commande sur le site, vraie page de paiement, webhook, préparation, tablette reliée, payeur invité', async () => {
+  test('vrai Stripe : commande sur le site, vraie page de paiement, webhook, préparation, tablette reliée, payeur invité, casse 130 € (carte) et perte 140 € (SEPA) prélevées après coup', async () => {
     await s.remettreAZero();
     const email = `essai.${Date.now()}@exemple.fr`;
     const payeur = await s.compte('Tanguy', email);
@@ -222,6 +224,8 @@ if (!CLE) {
     assert.strictEqual(c.expedition, 'envoyee');
     const abo = (await api.subscriptions.list({ customer: session.customer, limit: 3 })).data[0];
     assert.ok(abo, 'abonnement chez Stripe');
+    // Toujours en euros, même pour un visiteur hors zone euro (GitHub tourne aux États-Unis) : sinon pas de SEPA.
+    assert.strictEqual(abo.currency, 'eur', 'abonnement en euros');
     const premier = require('../abonnement').premierPrelevementDe(abo, Date.now());
     assert.ok(Math.abs(premier - (Date.now() + 33 * s.JOUR)) < 2 * s.JOUR, 'premier prélèvement 30 jours après la réception estimée');
 
@@ -231,6 +235,52 @@ if (!CLE) {
     await a.entrerDansLaFamille(t);
     await a.entrerParInvitation(payeur, c.fid);
     assert.strictEqual((await s.lire(`families/${c.fid}`)).createdBy, payeur.uid, 'le payeur est responsable');
+
+    // 6. Casse (130 €) prélevée APRÈS COUP sur la carte enregistrée à la commande, sans le client (off_session) : le
+    //    doute B1 de l'audit argent du 11/11 (Stripe exigerait une adresse de retour) n'avait jamais été levé en vrai.
+    //    Même chemin que les 140 € du matériel non rendu (gestion.js, preleverMateriel).
+    const neuve1 = await a.tablettePreparee();
+    await a.simSurTablette(neuve1);
+    const remplacer = (neuve, raison, motif) => s.appeler('gestionStock', {
+      action: 'remplacer', commande: id, element: 'tablette', nouveau: neuve.fiche, raison, motif,
+    }, a.TANGUY);
+    const casse = await remplacer(neuve1, 'casse', 'écran');
+    assert.strictEqual(casse.montant, 13000, 'casse : 130 €');
+    await s.calme();
+    c = await commande(id);
+    assert.strictEqual(c.remplacement.statut, 'preleve', `casse : ${JSON.stringify(c.remplacement)}`);
+    const pi130 = await api.paymentIntents.retrieve(c.remplacement.paiement, { expand: ['payment_method'] });
+    assert.deepStrictEqual([pi130.status, pi130.amount, pi130.currency, pi130.payment_method.type], ['succeeded', 13000, 'eur', 'card'],
+      'casse : 130 € vraiment prélevés sur la carte');
+    // Le sujet ne dit pas le montant (« Votre tablette Papote est remplacée ») : on lit le texte de l'e-mail.
+    assert.ok(s.boite.some((m) => m.a === email && /130/.test(m.texte || '') && /cassée/i.test(m.texte || '')), 'e-mail du prélèvement de la casse');
+
+    // 7. Perte ou vol (140 €) par prélèvement SEPA : le client a remplacé sa carte par un mandat SEPA (IBAN de test de
+    //    Stripe qui accepte). Le prélèvement part « en cours » (la banque répond plus tard) et n'est jamais refusé.
+    const mandat = await api.setupIntents.create({
+      customer: session.customer, payment_method_types: ['sepa_debit'], confirm: true, usage: 'off_session',
+      payment_method_data: { type: 'sepa_debit', sepa_debit: { iban: 'FR1420041010050500013M02606' }, billing_details: { name: 'Tanguy Essai', email } },
+      mandate_data: { customer_acceptance: { type: 'online', online: { ip_address: '127.0.0.1', user_agent: 'Essai Papote' } } },
+    });
+    assert.strictEqual(mandat.status, 'succeeded', 'mandat SEPA de test enregistré');
+    await api.subscriptions.update(abo.id, { default_payment_method: mandat.payment_method });
+    await s.calme();
+    const neuve2 = await a.tablettePreparee();
+    await a.simSurTablette(neuve2);
+    const perte = await remplacer(neuve2, 'perte', 'perdue');
+    assert.strictEqual(perte.montant, 14000, 'perte : 140 €');
+    await s.calme();
+    c = await commande(id);
+    assert.strictEqual(c.remplacement.statut, 'preleve', `perte : ${JSON.stringify(c.remplacement)}`);
+    let pi140 = await api.paymentIntents.retrieve(c.remplacement.paiement, { expand: ['payment_method'] });
+    assert.deepStrictEqual([pi140.amount, pi140.currency, pi140.payment_method.type], [14000, 'eur', 'sepa_debit'], 'perte : 140 € par prélèvement SEPA');
+    // La banque de test répond en quelques secondes ou minutes : on attend 30 secondes au plus, seul un refus compte.
+    for (let i = 0; i < 6 && pi140.status === 'processing'; i += 1) {
+      await new Promise((ok) => setTimeout(ok, 5000));
+      pi140 = await api.paymentIntents.retrieve(pi140.id);
+    }
+    assert.ok(['processing', 'succeeded'].includes(pi140.status), `perte : prélèvement SEPA ${pi140.status} (${(pi140.last_payment_error || {}).message || ''})`);
+    console.log(`Prélèvements après coup : 130 € carte ${pi130.status}, 140 € SEPA ${pi140.status}`);
 
     // [accroc 7] et toute autre erreur des fonctions (webhook refusé, logger.error, secret non déclaré).
     await s.calme();

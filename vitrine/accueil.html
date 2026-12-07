@@ -14,8 +14,9 @@
     var etat = racine.getAttribute('data-stock');
     // « complet » : caché le temps que la page change le libellé (quelques millisecondes, avant le premier dessin).
     if (etat !== 'ok') racine.classList.add('stock-attente');
-    if (etat === 'ok' || etat === 'complet') {
-      window.papoteStock = Promise.resolve({ disponible: etat === 'ok' });
+    // « bientot » : commandes pas encore ouvertes (clé Stripe réelle, COMMANDES_OUVERTES=non, functions/index.js).
+    if (etat === 'ok' || etat === 'complet' || etat === 'bientot') {
+      window.papoteStock = Promise.resolve({ disponible: etat === 'ok', ouvert: etat !== 'bientot' });
       return;
     }
     window.papoteStock = fetch('/api/stock').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -698,11 +699,24 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
   var complet = false;
   (function () {
     var section = document.getElementById('prevenir');
-    function prevenir() {
+    // bientot : les commandes ne sont pas encore ouvertes (et non « toutes les tablettes sont parties »).
+    var bientotAffiche = false;
+    function prevenir(bientot) {
+      // Statistique « complet » : seulement quand le stock manque, pas pendant la fermeture avant l'ouverture.
+      if (!bientot && !complet) compter('complet');
       complet = true;
-      compter('complet');
+      if (bientot) bientotAffiche = true;
       section.hidden = false;
       document.getElementById('hero-complet').hidden = false;
+      if (bientot) {
+        var hero = document.getElementById('hero-complet');
+        hero.textContent = '';
+        var gras = document.createElement('b');
+        gras.textContent = 'Les commandes ouvrent très bientôt.';
+        hero.append(gras, ' Laissez votre e-mail, nous vous prévenons.');
+        section.querySelector('h2').textContent = 'Les commandes ouvrent très bientôt.';
+        section.querySelector('.lead').textContent = 'Nous préparons les premières tablettes à Lyon. Laissez votre e-mail : vous serez prévenu dès l\'ouverture.';
+      }
       document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = true; });
       document.querySelectorAll('.js-commander').forEach(function (b) {
         b.textContent = 'Être prévenu';
@@ -711,14 +725,18 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     }
     var q = new URLSearchParams(location.search);
     var montrer = function () { document.documentElement.classList.remove('stock-attente'); };
-    if (q.get('complet') === '1') { prevenir(); montrer(); }
+    if (q.get('bientot') === '1') { prevenir(true); montrer(); }
+    else if (q.get('complet') === '1') { prevenir(); montrer(); }
     window.papoteStock
       .then(function (d) {
         // Paiement ouvert depuis moins de 32 minutes dans cet onglet : la tablette « manquante » est celle de ce
         // client, mise de côté pendant son paiement (commande.html). « Commander » reste : il retrouve sa page.
         var sienne = false;
         try { sienne = Date.now() - Number(sessionStorage.getItem('papote-paiement') || 0) < 32 * 60000; } catch (_) {}
-        if (d.disponible === false && !sienne) { prevenir(); if (location.hash === '#prevenir') section.scrollIntoView(); }
+        // Lien « ?bientot=1 » gardé après l'ouverture des commandes : la page normale, sans le paramètre.
+        if (q.get('bientot') === '1' && d.ouvert === true) { location.replace('/' + location.hash); return; }
+        if (d.ouvert === false) { prevenir(true); if (location.hash === '#prevenir') section.scrollIntoView(); }
+        else if (d.disponible === false && !sienne) { prevenir(); if (location.hash === '#prevenir') section.scrollIntoView(); }
       })
       .catch(function () {})
       .then(montrer);
@@ -755,7 +773,8 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         if (!r.ok) throw new Error(r.status);
         form.querySelectorAll('label, .mel-suggestion').forEach(function (l) { l.hidden = true; });
         bouton.hidden = true;
-        dire('C\u2019est noté, merci ! Vous serez prévenu dès qu\u2019une tablette est prête.', null, true);
+        dire(bientotAffiche ? 'C\u2019est noté, merci ! Vous serez prévenu dès l\u2019ouverture des commandes.'
+          : 'C\u2019est noté, merci ! Vous serez prévenu dès qu\u2019une tablette est prête.', null, true);
         section.scrollIntoView({ block: 'start' });
       }).catch(function () {
         bouton.disabled = false;
