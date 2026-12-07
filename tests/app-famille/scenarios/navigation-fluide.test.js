@@ -152,9 +152,16 @@ test('Appui long sur une photo et sur un message : un menu d\'actions ; poubelle
   await julie.page.click('#btn-message');
   assert.strictEqual(await champActif(julie), '', '« Envoyer » à vide n\'ouvre pas le clavier');
   assert.ok(await julie.page.evaluate(() => document.getElementById('message-text').classList.contains('champ-eclaire')), '« Envoyer » à vide : le champ s\'éclaire');
+  // Le clavier se range tout seul après un envoi (Tanguy, 07/12). Champ encore vide : il reste (rien n'est parti).
   await julie.page.locator('#message-text').tap();
+  await julie.page.evaluate(() => document.getElementById('form-message').requestSubmit());
+  await julie.page.waitForTimeout(150);
+  assert.strictEqual(await champActif(julie), 'message-text', 'champ vide : le clavier reste, la personne va écrire');
   await julie.page.fill('#message-text', 'Bonjour Mamie');
-  await julie.page.click('#btn-message');
+  // Comme sur iPhone, où toucher « Envoyer » ne retire pas la main au champ.
+  await julie.page.evaluate(() => document.getElementById('form-message').requestSubmit());
+  await julie.page.waitForTimeout(150);
+  assert.strictEqual(await champActif(julie), '', 'message envoyé : le clavier se range tout seul');
   await julie.page.locator('#messages li.bubble.mine:not(.en-route)').first().waitFor({ timeout: 30_000 });
   await julie.page.waitForTimeout(1500); // la bulle redessinée à l'arrivée de l'heure du serveur
   await g.appuiLong(julie, '#messages li.bubble.mine:not(.en-route) .bubble-text', 800);

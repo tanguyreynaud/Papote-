@@ -61,3 +61,18 @@ if (window.HTMLDialogElement) {
     }
   };
 }
+
+// Le clavier se range tout seul après un envoi ou une validation (Tanguy, 07/12 : « le clavier doit se ranger tout seul
+// quand on clique sur envoyer, il faut juste que ce soit logique ») : bouton d'envoi, bouton principal, touche Entrée
+// d'un champ d'une ligne. On voit alors la réponse, le message parti ou l'erreur. Deux cas où il reste : le champ est
+// encore vide (rien n'est parti, la personne va écrire), ou la main est passée à un autre champ (étape suivante).
+const rangerClavier = (champ) => {
+  // Vide ou non : regardé tout de suite, l'envoi vide souvent le champ (message parti).
+  if (!tactile() || !champ?.matches?.(CHAMP_A_CLAVIER) || !String(champ.value ?? champ.textContent ?? '').trim()) return;
+  setTimeout(() => { if (document.activeElement === champ) champ.blur(); }, 0);
+};
+document.addEventListener('submit', () => rangerClavier(document.activeElement), true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('input')) rangerClavier(e.target); }, true);
+document.addEventListener('click', (e) => {
+  if (e.target?.closest?.('button.primary, button[type=submit], input[type=submit]')) rangerClavier(document.activeElement);
+}, true);
