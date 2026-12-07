@@ -556,7 +556,7 @@ function appelSansTelephone({ nom, sos, lien }) {
       'Dans l\'appli Papote : Réglages, « Mon profil ». Sous « Ce téléphone », activez « Notifications ».',
       // Pas de chemin de menu ici (03/12) : il dépend du navigateur (Safari, Chrome, Firefox…) et l'e-mail ne sait pas
       // lequel sera utilisé. Le bouton de l'appli, lui, montre les étapes du vrai navigateur.
-      'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez la carte « Installer Papote », en haut de l\'accueil, et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
+      'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez la carte « Installer Papote », en haut de l\'accueil (ou Réglages, « Mon profil », « Installer l\'appli »), et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
       'Ajoutez votre numéro de portable (« Mon profil », « Mon numéro de portable ») : la tablette vous appellera comme un téléphone.',
     ] },
   ], { texte: 'Ouvrir l\'appli Papote', lien });
