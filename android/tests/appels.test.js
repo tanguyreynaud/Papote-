@@ -400,7 +400,7 @@ test('test du son demandé par le téléphone du proche : la tablette joue, puis
 // Garde-fou du forfait SIM (Forfait.java, pont simBudget) : la tablette est sur la carte SIM.
 const SUR_SIM = { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' };
 
-// Paliers du forfait (Forfait.java, Tanguy 04/12) : 60 % Éco, 70 % visio réduite, 80 % sans image.
+// Paliers du forfait (Forfait.java, Tanguy 04/12) : 65 % Éco (07/12), 70 % visio réduite, 80 % sans image.
 // Franchis PENDANT un appel : relus chaque minute, appliqués sans couper (avant : gardés jusqu'à la fin de l'appel).
 test('palier du forfait franchi pendant l\'appel : Éco écrit pour le proche, puis à 80 % « Appel sans image », l\'appel continue', async () => {
   const b = await tablette();

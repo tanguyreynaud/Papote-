@@ -16,7 +16,7 @@ import java.util.TimeZone;
  * La tablette compte les Mo RÉELLEMENT passés par la carte SIM depuis le début du cycle de recharge
  * (compteur Android, le même que la page « Forfaits SIM » de l'admin) et se retient par paliers :
  *   niveau 0 : rien ne change ;
- *   niveau 1 (60 %) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
+ *   niveau 1 (65 %, 60 % avant le 07/12) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
  *   niveau 2 (70 %) : visio réduite (≈ 1,6 Mo la minute) ;
  *   niveau 3 (80 %) : plus d'image dans les appels (le son seul) ;
  *   niveau 4 (95 %) : en plus, plus de vidéos reçues, de météo ni de mise à jour sur SIM (textes et photos passent).
@@ -34,7 +34,7 @@ import java.util.TimeZone;
  */
 final class Forfait {
     static final long DEFAUT_MO = 1000;
-    static final int ECO = 60, MINI = 70, AUDIO = 80, SERRE = 95; // pour cent du forfait (1 Go : ≈ 2 h 15 de visio normale, puis Éco, réduite, son seul)
+    static final int ECO = 65, MINI = 70, AUDIO = 80, SERRE = 95; // pour cent du forfait (1 Go, 200 Mo de vidéos : ≈ 1 h 30 à 350, puis Éco, réduite, son seul)
     static final int PALIER_SERRE = 4; // ni vidéo reçue, ni météo, ni mise à jour sur SIM
     static final long CYCLE_MS = 30L * 24 * 3600_000;
     private static final String TAG = "Papote";

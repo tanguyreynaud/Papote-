@@ -70,8 +70,8 @@ public class OutilsTest {
     @Test
     public void forfaitPaliers() {
         assertEquals(0, Forfait.niveau(1000, 0));
-        assertEquals(0, Forfait.niveau(1000, 599));
-        assertEquals(1, Forfait.niveau(1000, 600));
+        assertEquals(0, Forfait.niveau(1000, 649));
+        assertEquals(1, Forfait.niveau(1000, 650)); // 65 % (Tanguy, 07/12 : 2 h de visio nette avec 200 Mo de vidéos)
         assertEquals(2, Forfait.niveau(1000, 700));
         assertEquals(2, Forfait.niveau(1000, 799));
         assertEquals(3, Forfait.niveau(1000, 800)); // au-dessus de 80 % : appels sans image (Tanguy, 04/12)

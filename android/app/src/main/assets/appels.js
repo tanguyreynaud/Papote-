@@ -542,7 +542,7 @@ const SIM_SEND_BITRATE = 120_000;
 // À 250, le visage devient flou : ne pas descendre plus bas en pleine qualité.
 const SIM_RECEIVE_KBPS = 350;
 // Garde-fou du forfait (Forfait.java, pont simBudget), jamais sur le Wi-Fi :
-//   palier 1 (60 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
+//   palier 1 (65 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
 //                               29/10 sur T-003, 2 min 08 = 5,9 Mo, qualité jugée suffisante par Tanguy) ;
 //   palier 2 (70 %) « mini »  : Mamie en 320x240 à 60 kbit/s, le proche à 150 : ≈ 1,6 Mo la minute ;
 //   palier 3 (80 %) « audio » : appels sans image, le son seul (≈ 0,5 Mo la minute).
@@ -572,7 +572,7 @@ function onSimData() {
     return false;
   }
 }
-// 'wifi' : rien ne compte ; 'sim' : pleine qualité sur SIM ; 'eco' : forfait à 60 % ; 'mini' : 70 % ;
+// 'wifi' : rien ne compte ; 'sim' : pleine qualité sur SIM ; 'eco' : forfait à 65 % ; 'mini' : 70 % ;
 // 'audio' : 80 % (Tanguy, 04/12 ; avant 70, 88 et 95 %). Écrit tel quel dans answer.regime / offre.regime pour l'app famille (appel.js).
 function regime() {
   if (!onSimData()) return 'wifi';
