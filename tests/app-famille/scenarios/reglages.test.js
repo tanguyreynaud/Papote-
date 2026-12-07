@@ -16,7 +16,7 @@ async function modifier(t, carte) {
 }
 const enregistrer = (t, carte) => t.page.click(`#${carte} .setting-edit button[type=submit]`);
 
-test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, photo de Mamie, dépannage', async () => {
+test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, photo de Mamie, dépannage', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   // Trois choix en haut de Réglages (Tanguy, 20/11) : un responsable arrive sur « La tablette » ; les membres et
@@ -69,23 +69,8 @@ test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, p
   await enregistrer(julie, 'duree-card');
   await g.toast(julie, 'Durée envoyée à la tablette');
   await julie.page.locator('#duree-value', { hasText: '2 minutes' }).waitFor();
-  // Radio seulement en Wi-Fi (Tanguy, 23/11) : cachée tant que la tablette n'a pas de Wi-Fi, là dès qu'elle en a un.
-  assert.strictEqual(await julie.page.locator('#radio-card').isVisible(), false, 'pas de radio sans Wi-Fi');
-  const membreTab = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
-  await s.db.doc(`families/${fid}/members/${membreTab.id}`).update({ wifi: { ssid: 'Livebox-Emma' } });
-  await julie.page.locator('#radio-card').waitFor({ state: 'visible' });
-  // Accueil de la tablette : radio FIP ; prochain rappel enlevé d'un toucher.
-  await modifier(julie, 'radio-card');
-  await julie.page.locator('#form-radio', { hasText: 'Seulement en Wi-Fi' }).waitFor();
-  await julie.page.locator('#opt-radio').setChecked(true);
-  await julie.page.selectOption('#opt-radio-station', { label: 'FIP' });
-  await enregistrer(julie, 'radio-card');
-  await g.toast(julie, 'Radio envoyée à la tablette');
-  await julie.page.locator('#radio-value', { hasText: 'FIP' }).waitFor();
-  // Wi-Fi perdu un moment : une radio déjà activée reste visible, pour pouvoir l'enlever.
-  await s.db.doc(`families/${fid}/members/${membreTab.id}`).update({ wifi: null });
-  await julie.page.waitForTimeout(800);
-  assert.strictEqual(await julie.page.locator('#radio-card').isVisible(), true, 'radio activée gardée sans Wi-Fi');
+  // Radio retirée le 07/12 (Tanguy) : plus de carte dans les réglages.
+  assert.strictEqual(await julie.page.locator('#radio-card').count(), 0, 'plus de réglage Radio');
   // Jeux (07/12) : éteints au départ ; la famille en choisit deux, la tablette les reçoit dans options.jeux.
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.locator('#jeux-value', { hasText: 'Désactivés' }).waitFor();
@@ -126,7 +111,7 @@ test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, p
   assert.strictEqual(options.sos, true);
   assert.strictEqual(options.meteo, false);
   assert.strictEqual(options.rappelsAccueil, false);
-  assert.deepStrictEqual([options.radio.active, options.radio.nom], [true, 'FIP']);
+  assert.strictEqual(options.radio, undefined, 'plus de radio dans les options');
   assert.deepStrictEqual(options.jeux, { paires: true, mots: false, solitaire: true });
 
   // Volumes : sonnerie, vidéos et messages lus, appels. Glisser une barre ne fait rien sonner : la tablette ne
@@ -279,7 +264,7 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   assert.deepStrictEqual(await paul.page.locator('#view-settings [data-reglages-choix]:visible').allInnerTexts(), ['La famille', 'Mon profil']);
   await paul.page.locator('#tablet-owner-note', { hasText: "depuis le téléphone d'un responsable : Julie." }).waitFor();
   await paul.page.locator('#btn-invite-famille').waitFor({ state: 'visible' });
-  for (const carte of ['duree-card', 'radio-card', 'jeux-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
+  for (const carte of ['duree-card', 'jeux-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
     assert.strictEqual(await paul.page.locator(`#${carte}`).isVisible(), false, `${carte} caché pour un proche`);
   }
   await g.retourAccueil(paul); // Réglages : plus de flèche, la barre du bas (23/11)

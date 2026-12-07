@@ -1641,7 +1641,7 @@ function showIntroTablette() {
   // Les réglages déjà en place (famille préparée : SOS allumé, lecture…) ; sinon ceux de départ.
   const o = session.family.options || {};
   const choix = { veille: veilleActuelle(), volume: volumeActuel(),
-    options: { lecture: o.lecture !== false, sos: o.sos !== false, radio: { active: false, nom: RADIOS[0].nom, url: RADIOS[0].url } } };
+    options: { lecture: o.lecture !== false, sos: o.sos !== false } };
   const back = document.createElement('div');
   back.className = 'guide-back intro-back';
   back.innerHTML = `<form class="guide intro" role="dialog" aria-modal="true" novalidate>
@@ -1669,7 +1669,7 @@ function showIntroTablette() {
         </div>
         <div class="intro-son">
           <div class="intro-son-tete"><strong>Vidéos et messages lus</strong><span id="intro-volume-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">Les vidéos, les messages lus à voix haute, la radio</p>
+          <p class="muted small intro-son-aide">Les vidéos, les messages lus à voix haute</p>
           <input id="intro-volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages">
         </div>
         <div class="intro-son">
@@ -1683,8 +1683,6 @@ function showIntroTablette() {
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>Lit les messages et les rappels</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient la famille par SMS, puis appelle les proches. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Radio</strong><span>Seulement en Wi-Fi</span></span><input type="checkbox" class="toggle" id="intro-radio"></label>
-          <label class="station" id="intro-station-wrap" hidden>Station <select id="intro-station"></select></label>
           <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires, mots mêlés, solitaire. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
@@ -1717,21 +1715,13 @@ function showIntroTablette() {
   }
   $i('#intro-lecture').checked = choix.options.lecture;
   $i('#intro-sos').checked = choix.options.sos;
-  const nat = document.createElement('optgroup');
-  nat.label = 'Nationales';
-  const loc = document.createElement('optgroup');
-  loc.label = 'Locales (ex-France Bleu)';
-  RADIOS.forEach((r, k) => (r.locale ? loc : nat).append(new Option(r.nom, String(k))));
-  $i('#intro-station').append(nat, loc);
   $i('#intro-veille').addEventListener('change', () => { $i('#intro-heures').hidden = !$i('#intro-veille').checked; });
-  $i('#intro-radio').addEventListener('change', () => { $i('#intro-station-wrap').hidden = !$i('#intro-radio').checked; });
 
   // Étape plus haute que la fenêtre (téléphone couché) : un fondu en bas montre qu'il y a une suite à faire défiler.
   const suite = () => steps.forEach((s) => s.classList.toggle('suite', !s.hidden && s.scrollTop + s.clientHeight < s.scrollHeight - 4));
   steps.forEach((s) => s.addEventListener('scroll', suite, { passive: true }));
   addEventListener('resize', suite);
   $i('#intro-veille').addEventListener('change', () => requestAnimationFrame(suite));
-  $i('#intro-radio').addEventListener('change', () => requestAnimationFrame(suite));
   let i = 0;
   const render = () => {
     steps.forEach((s, k) => { s.hidden = k !== i; });
@@ -1758,12 +1748,10 @@ function showIntroTablette() {
   async function enregistrer() {
     choix.veille = veilleChoisie($i('#intro-veille').checked, $i('#intro-de'), $i('#intro-a'));
     choix.volume = Number($i('#intro-volume').value);
-    const r = RADIOS[Number($i('#intro-station').value)] || RADIOS[0];
     choix.options = {
       ...sansVocal(session.family.options),
       lecture: $i('#intro-lecture').checked,
       sos: $i('#intro-sos').checked,
-      radio: { active: $i('#intro-radio').checked, nom: r.nom, url: r.url },
       jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked, solitaire: $i('#intro-jeux').checked },
     };
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
@@ -6262,7 +6250,6 @@ $('btn-wifi-scan').addEventListener('click', chercherReseaux);
 // Réseau actuel (la tablette le publie sur sa fiche : wifi = { ssid }). Hors ligne, elle ne
 // recevrait pas le changement : il se fait alors directement sur la tablette.
 function renderWifi() {
-  if (session.family) renderRadioCarte();
   const enLigne = tabletteEnLigne();
   $('wifi-modify').hidden = !enLigne;
   $('wifi-current').textContent = enLigne
@@ -6632,76 +6619,10 @@ SETTINGS['alerte-pas-vue-card'] = {
   },
 };
 
-// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, radio { active, nom, url },
-// jeux { paires, mots, solitaire } }.
+// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots, solitaire } }.
+// La radio a été retirée le 07/12 (Tanguy) : un ancien réglage options.radio est effacé au prochain enregistrement.
 // dureeAffichage (Tanguy, 19/11) : minutes pendant lesquelles un envoi ou un rappel pas encore vu reste à l'écran,
 // caméra allumée ; 1 à 5, 3 sans réglage (mêmes bornes dans firestore.rules, Sync.java et tablette.js).
-const RADIOS = [
-  { nom: 'France Inter', url: 'https://icecast.radiofrance.fr/franceinter-midfi.mp3' },
-  { nom: 'franceinfo', url: 'https://icecast.radiofrance.fr/franceinfo-midfi.mp3' },
-  { nom: 'ici chanson française', url: 'https://icecast.radiofrance.fr/fbchansonfrancaise-midfi.mp3' },
-  { nom: 'France Musique', url: 'https://icecast.radiofrance.fr/francemusique-midfi.mp3' },
-  { nom: 'FIP', url: 'https://icecast.radiofrance.fr/fip-midfi.mp3' },
-  { nom: 'RTL', url: 'https://icecast.rtl.fr/rtl-1-44-128' },
-  { nom: 'RTL2', url: 'https://icecast.rtl2.fr/rtl2-1-44-128' },
-  { nom: 'Europe 1', url: 'https://stream.europe1.fr/europe1.mp3' },
-  { nom: 'Nostalgie', url: 'https://streaming.nrjaudio.fm/oug7girb92oc' },
-  { nom: 'Chérie FM', url: 'https://cdnradio.streamakaci.com/cheriefm1.mp3' },
-  { nom: 'RFM', url: 'https://stream.rfm.fr/rfm.mp3' },
-  { nom: 'Radio Classique', url: 'https://radioclassique.ice.infomaniak.ch/radioclassique-high.mp3' },
-  { nom: 'Rire et Chansons', url: 'https://streaming.nrjaudio.fm/ou8o8xgk7oiu' },
-  { nom: 'ici Paris', url: 'https://icecast.radiofrance.fr/fb1071-midfi.mp3', locale: true },
-  { nom: 'ici Alsace', url: 'https://icecast.radiofrance.fr/fbalsace-midfi.mp3', locale: true },
-  { nom: 'ici Armorique', url: 'https://icecast.radiofrance.fr/fbarmorique-midfi.mp3', locale: true },
-  { nom: 'ici Auxerre', url: 'https://icecast.radiofrance.fr/fbauxerre-midfi.mp3', locale: true },
-  { nom: 'ici Azur', url: 'https://icecast.radiofrance.fr/fbazur-midfi.mp3', locale: true },
-  { nom: 'ici Béarn Bigorre', url: 'https://icecast.radiofrance.fr/fbbearn-midfi.mp3', locale: true },
-  { nom: 'ici Belfort-Montbéliard', url: 'https://icecast.radiofrance.fr/fbbelfort-midfi.mp3', locale: true },
-  { nom: 'ici Berry', url: 'https://icecast.radiofrance.fr/fbberry-midfi.mp3', locale: true },
-  { nom: 'ici Besançon', url: 'https://icecast.radiofrance.fr/fbbesancon-midfi.mp3', locale: true },
-  { nom: 'ici Bourgogne', url: 'https://icecast.radiofrance.fr/fbbourgogne-midfi.mp3', locale: true },
-  { nom: 'ici Breizh Izel', url: 'https://icecast.radiofrance.fr/fbbreizizel-midfi.mp3', locale: true },
-  { nom: 'ici Champagne-Ardenne', url: 'https://icecast.radiofrance.fr/fbchampagne-midfi.mp3', locale: true },
-  { nom: 'ici Cotentin', url: 'https://icecast.radiofrance.fr/fbcotentin-midfi.mp3', locale: true },
-  { nom: 'ici Creuse', url: 'https://icecast.radiofrance.fr/fbcreuse-midfi.mp3', locale: true },
-  { nom: 'ici Drôme Ardèche', url: 'https://icecast.radiofrance.fr/fbdromeardeche-midfi.mp3', locale: true },
-  { nom: 'ici Gard Lozère', url: 'https://icecast.radiofrance.fr/fbgardlozere-midfi.mp3', locale: true },
-  { nom: 'ici Gascogne', url: 'https://icecast.radiofrance.fr/fbgascogne-midfi.mp3', locale: true },
-  { nom: 'ici Gironde', url: 'https://icecast.radiofrance.fr/fbgironde-midfi.mp3', locale: true },
-  { nom: 'ici Hérault', url: 'https://icecast.radiofrance.fr/fbherault-midfi.mp3', locale: true },
-  { nom: 'ici Isère', url: 'https://icecast.radiofrance.fr/fbisere-midfi.mp3', locale: true },
-  { nom: 'ici La Rochelle', url: 'https://icecast.radiofrance.fr/fblarochelle-midfi.mp3', locale: true },
-  { nom: 'ici Limousin', url: 'https://icecast.radiofrance.fr/fblimousin-midfi.mp3', locale: true },
-  { nom: 'ici Loire Océan', url: 'https://icecast.radiofrance.fr/fbloireocean-midfi.mp3', locale: true },
-  { nom: 'ici Lorraine Nord', url: 'https://icecast.radiofrance.fr/fblorrainenord-midfi.mp3', locale: true },
-  { nom: 'ici Maine', url: 'https://icecast.radiofrance.fr/fbmaine-midfi.mp3', locale: true },
-  { nom: 'ici Mayenne', url: 'https://icecast.radiofrance.fr/fbmayenne-midfi.mp3', locale: true },
-  { nom: 'ici Nord', url: 'https://icecast.radiofrance.fr/fbnord-midfi.mp3', locale: true },
-  { nom: 'ici Normandie (Caen)', url: 'https://icecast.radiofrance.fr/fbbassenormandie-midfi.mp3', locale: true },
-  { nom: 'ici Normandie (Rouen)', url: 'https://icecast.radiofrance.fr/fbhautenormandie-midfi.mp3', locale: true },
-  { nom: 'ici Orléans', url: 'https://icecast.radiofrance.fr/fborleans-midfi.mp3', locale: true },
-  { nom: 'ici Pays Basque', url: 'https://icecast.radiofrance.fr/fbpaysbasque-midfi.mp3', locale: true },
-  { nom: "ici Pays d'Auvergne", url: 'https://icecast.radiofrance.fr/fbpaysdauvergne-midfi.mp3', locale: true },
-  { nom: 'ici Pays de Savoie', url: 'https://icecast.radiofrance.fr/fbpaysdesavoie-midfi.mp3', locale: true },
-  { nom: 'ici Périgord', url: 'https://icecast.radiofrance.fr/fbperigord-midfi.mp3', locale: true },
-  { nom: 'ici Picardie', url: 'https://icecast.radiofrance.fr/fbpicardie-midfi.mp3', locale: true },
-  { nom: 'ici Poitou', url: 'https://icecast.radiofrance.fr/fbpoitou-midfi.mp3', locale: true },
-  { nom: 'ici Provence', url: 'https://icecast.radiofrance.fr/fbprovence-midfi.mp3', locale: true },
-  { nom: 'ici Roussillon', url: 'https://icecast.radiofrance.fr/fbroussillon-midfi.mp3', locale: true },
-  { nom: 'ici Sud Lorraine', url: 'https://icecast.radiofrance.fr/fbsudlorraine-midfi.mp3', locale: true },
-  { nom: 'ici Toulouse', url: 'https://icecast.radiofrance.fr/fbtoulouse-midfi.mp3', locale: true },
-  { nom: 'ici Touraine', url: 'https://icecast.radiofrance.fr/fbtouraine-midfi.mp3', locale: true },
-  { nom: 'ici Vaucluse', url: 'https://icecast.radiofrance.fr/fbvaucluse-midfi.mp3', locale: true },
-];
-
-(function remplirRadios() {
-  const nat = document.createElement('optgroup');
-  nat.label = 'Nationales';
-  const loc = document.createElement('optgroup');
-  loc.label = 'Locales (ex-France Bleu)';
-  RADIOS.forEach((r, i) => (r.locale ? loc : nat).append(new Option(r.nom, String(i))));
-  $('opt-radio-station').append(nat, loc);
-}());
 
 const optionsActuelles = () => session.family.options || {};
 const DUREE_AFFICHAGE_DEFAUT = 5; // Tanguy, 27/11 (avant : 3)
@@ -6711,12 +6632,12 @@ function dureeAffichage(options) {
 }
 // Ancienne option des messages vocaux (supprimés) : plus jamais réécrite.
 function sansVocal(options) {
-  const { reponseVocale, ...reste } = options || {};
+  const { reponseVocale, radio, ...reste } = options || {};
   return reste;
 }
 
 // Les anciennes « Options de la tablette » (une seule carte, six réglages sans rapport) sont rangées par sujet
-// (Tanguy, 20/11) : lecture à voix haute avec le son, durée d'un envoi avec l'écran, météo, prochain rappel et radio
+// (Tanguy, 20/11) : lecture à voix haute avec le son, durée d'un envoi avec l'écran, météo, prochain rappel et jeux
 // avec l'accueil de la tablette, SOS avec son ordre d'appel. Tout reste écrit dans families/{fid}.options.
 function renderOptions() {
   const o = optionsActuelles();
@@ -6724,21 +6645,14 @@ function renderOptions() {
   $('duree-card').hidden = !admin;
   $('jeux-card').hidden = !admin;
   $('jeux-value').textContent = JEUX.filter(([id]) => o.jeux?.[id]).map(([, nom]) => nom).join(', ') || 'Désactivés';
-  renderRadioCarte();
   const m = dureeAffichage(o);
   $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''}`;
-  $('radio-value').textContent = o.radio?.active ? (o.radio.nom || 'Activée') : 'Désactivée';
   // Interrupteurs à effet immédiat : ils suivent la base, sauf pendant leur propre envoi.
   for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false]]) {
     if (!$(id).disabled) $(id).checked = on;
   }
 }
-// Radio seulement en Wi-Fi (Tanguy, 23/11) : la tablette ne la joue jamais sur la carte SIM (forfait de 1 Go). Le
-// réglage est caché tant que la tablette n'a pas de Wi-Fi, et revient dès qu'elle en a un. Une radio déjà activée
-// reste visible (Wi-Fi coupé un moment) : on peut toujours l'enlever.
-function renderRadioCarte() {
-  $('radio-card').hidden = !amFamilyAdmin() || !(wifiCourant() || optionsActuelles().radio?.active);
-}
+
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.
@@ -6762,41 +6676,7 @@ for (const [id, champ, oui, non] of [
   });
 }
 
-$('opt-radio').addEventListener('change', () => { $('opt-radio-wrap').hidden = !$('opt-radio').checked; });
 
-// Écouter la station choisie ici, sur le téléphone, pour vérifier qu'elle marche.
-let ecouteRadio = null;
-function arreterEcoute() {
-  ecouteRadio?.pause();
-  ecouteRadio = null;
-  $('opt-radio-test').textContent = 'Écouter ici';
-}
-$('opt-radio-test').addEventListener('click', () => {
-  if (ecouteRadio) { arreterEcoute(); return; }
-  const r = RADIOS[Number($('opt-radio-station').value)] || RADIOS[0];
-  ecouteRadio = new Audio(r.url);
-  $('opt-radio-test').textContent = 'Chargement…';
-  ecouteRadio.addEventListener('playing', () => { $('opt-radio-test').textContent = 'Arrêter'; });
-  ecouteRadio.play().catch(() => { arreterEcoute(); notice(`${r.nom} ne répond pas pour le moment.`); });
-});
-$('opt-radio-station').addEventListener('change', () => { if (ecouteRadio) arreterEcoute(); });
-document.querySelectorAll('#radio-card .setting-cancel, #form-radio').forEach((el) => el.addEventListener(el.tagName === 'FORM' ? 'submit' : 'click', arreterEcoute));
-SETTINGS['radio-card'] = {
-  fill() {
-    const o = optionsActuelles();
-    $('opt-radio').checked = !!o.radio?.active;
-    const i = RADIOS.findIndex((r) => r.url === o.radio?.url);
-    $('opt-radio-station').value = String(i >= 0 ? i : 0);
-    $('opt-radio-wrap').hidden = !$('opt-radio').checked;
-  },
-  async save() {
-    const r = RADIOS[Number($('opt-radio-station').value)] || RADIOS[0];
-    const o = optionsActuelles();
-    const active = $('opt-radio').checked;
-    await saveOptions({ radio: { ...(o.radio || {}), active, nom: r.nom, url: r.url } }, active ? 'Radio envoyée à la tablette' : 'Radio enlevée de la tablette');
-    return true;
-  },
-};
 // Jeux de la tablette (07/12) : éteints au départ. La famille choisit lesquels ; dès qu'il y en a un, le bouton
 // « Jeux » apparaît sur l'accueil de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait.
 SETTINGS['jeux-card'] = {
@@ -7007,7 +6887,7 @@ SETTINGS['sos-ordre-card'] = {
   },
 };
 
-// Volumes : families/{fid}.volume (vidéos, messages lus, radio), volumeSonnerie (appels qui arrivent)
+// Volumes : families/{fid}.volume (vidéos, messages lus), volumeSonnerie (appels qui arrivent)
 // et volumeAppel (voix du proche en visio et au téléphone, au plus fort si absent), de 10 à 100.
 const volumeActuel = () => (Number.isInteger(session.family.volume) ? session.family.volume : 80);
 const sonnerieActuelle = () => (Number.isInteger(session.family.volumeSonnerie) ? session.family.volumeSonnerie : 100);

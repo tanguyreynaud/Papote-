@@ -150,7 +150,7 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   await verifier(['#tablet-chip']);
   // Réglages : les réglages de la tablette (titre, valeur, Modifier), la ligne d'un membre, « Vérifier la tablette ».
   await g.ouvrirTuile(julie, 'settings');
-  for (const carte of ['family-name-card', 'meteo-card', 'duree-card', 'radio-card', 'sos-ordre-card', 'volume-card', 'sleep-card']) {
+  for (const carte of ['family-name-card', 'meteo-card', 'duree-card', 'jeux-card', 'sos-ordre-card', 'volume-card', 'sleep-card']) {
     for (const cible of carte === 'family-name-card' ? ['h2', '.setting-modify'] : ['h2', '.setting-value', '.setting-modify']) {
       await verifier([`#${carte} ${cible}`]);
       await p.click(`#${carte} .setting-cancel`);
