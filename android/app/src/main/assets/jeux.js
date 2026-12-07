@@ -76,12 +76,19 @@
     vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas); vue.appendChild(question);
   }
 
+  // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas) ; les autres arrivent en fondu.
+  var accueilBtn = null;
   function boutonsDuBas(jeu) {
-    bas.innerHTML = '';
-    bas.appendChild(bouton(MAISON + '<span>Accueil</span>', '', function () { hote.accueil(); }));
+    if (!accueilBtn || accueilBtn.parentNode !== bas) {
+      bas.innerHTML = '';
+      accueilBtn = bouton(MAISON + '<span>Accueil</span>', '', function () { hote.accueil(); });
+      bas.appendChild(accueilBtn);
+    }
+    while (bas.lastChild && bas.lastChild !== accueilBtn) bas.removeChild(bas.lastChild);
     if (!jeu) return;
-    if (listePermis().length > 1) bas.appendChild(bouton('Changer de jeu', '', function () { montrer('menu'); }));
-    bas.appendChild(bouton('Autre partie', 'jx-autre', function () {
+    var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
+    if (listePermis().length > 1) ajoute(bouton('Changer de jeu', '', function () { montrer('menu'); }));
+    ajoute(bouton('Autre partie', 'jx-autre', function () {
       var p = parties[jeu.id];
       // Partie commencée et pas finie : on demande avant de l'effacer (un toucher de trop ne perd rien).
       if (p && p.commence && !p.fini) demander('Commencer une autre partie ?', 'Non, continuer', 'Oui', function () { nouvelle(jeu.id); });
