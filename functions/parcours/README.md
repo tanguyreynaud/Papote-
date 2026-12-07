@@ -76,6 +76,17 @@ Le refus lui-même (51e message, 11e rappel) est une règle Firestore, testé da
 Le refus du 31e proche lui-même est une règle Firestore : il est testé avec les règles, dans `tests/regles/`
 (branche de l'app web).
 
+`vraie-commande-05-12.parcours.js` : la première vraie commande (05/12/2026) rejouée telle que vécue : tablette allumée
+qui attend avec son code, carte SIM notée sans ICCID, paiement par carte, « Préparer l'envoi », remise en main propre,
+tablette reliée tout de suite, payeur invité. Liste à la fin tous les accrocs du 05/12 encore présents.
+
+Secrets : une fonction qui lit un secret qu'elle ne déclare pas (`secrets: [...]`) reçoit "" comme en ligne, et le
+scénario échoue (simulation.js). Le client Stripe gardé en mémoire est contrôlé à chaque usage.
+
+`vrai-stripe.reel.js` (hors `npm run parcours`, workflow « Vraie commande ») : la même chaîne avec le VRAI Stripe de
+test, page de paiement ouverte et payée dans Chromium. Secret GitHub `STRIPE_BAC_A_SABLE` = clé d'un environnement de
+test Stripe SANS webhook (« Essais automatiques ») ; jamais le « Mode test » du site, relié au vrai serveur.
+
 ## Comment c'est fait
 
 - `simulation.js` charge `functions/index.js` avec les faux services, rejoue les déclencheurs Firestore à chaque

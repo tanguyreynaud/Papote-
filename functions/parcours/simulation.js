@@ -116,18 +116,49 @@ global.setTimeout = (f, ms, ...args) => vraiSetTimeout(f, ms === 12_000 ? 5 : ms
 const { creerFauxStripe } = require('./faux-stripe');
 const stripe = creerFauxStripe(() => Date.now());
 const resoudre = (m) => require.resolve(m, { paths: [path.join(__dirname, '..')] });
-require.cache[resoudre('stripe')] = {
-  id: resoudre('stripe'), filename: resoudre('stripe'), loaded: true,
-  // eslint-disable-next-line prefer-arrow-callback
-  exports: function Stripe() { return stripe.api; },
-};
+// VRAI Stripe de test (vrai-stripe.reel.js seulement) : STRIPE_REEL = clé secrète d'un bac à sable Stripe SANS webhook
+// (jamais le compte de test relié au vrai serveur). Les fonctions parlent alors au vrai Stripe ; les événements sont
+// relus chez Stripe et envoyés au webhook local, signés avec un secret propre à cette simulation (stripeReel ci-dessous).
+const STRIPE_REEL = process.env.STRIPE_REEL || '';
+let stripeReel = null;
+if (STRIPE_REEL) {
+  if (!/^sk_test_/.test(STRIPE_REEL)) throw new Error('STRIPE_REEL doit être une clé de TEST (sk_test_…), jamais une clé réelle.');
+  process.env.STRIPE_SECRET = STRIPE_REEL;
+  process.env.STRIPE_WEBHOOK_SECRET = `whsec_simulation_${require('node:crypto').randomBytes(12).toString('hex')}`;
+  stripeReel = {
+    api: new (require(resoudre('stripe')))(STRIPE_REEL),
+    // Objets de CE parcours (sessions, clients, abonnements…) : seuls leurs événements sont envoyés au webhook.
+    nos: new Set(),
+    envoyes: new Set(),
+    depuis: Math.floor(Date.now() / 1000) - 5,
+  };
+}
+// Le client Stripe est créé une fois puis gardé (index.js, gestion.js) : la clé n'est lue qu'au premier appel. Chaque
+// usage vérifie donc que la fonction en cours déclare STRIPE_SECRET (en ligne, sans lui, la clé serait vide).
+// webhooks (vérification de signature) ne se sert pas de la clé.
+const surveillerStripe = (client) => new Proxy(client, {
+  get(cible, cle, recepteur) {
+    if (typeof cle === 'string' && cle !== 'webhooks' && !cle.startsWith('_')) secretNonDeclare('STRIPE_SECRET');
+    return Reflect.get(cible, cle, recepteur);
+  },
+});
+{
+  const VraiStripe = STRIPE_REEL ? require(resoudre('stripe')) : null;
+  require.cache[resoudre('stripe')] = {
+    id: resoudre('stripe'), filename: resoudre('stripe'), loaded: true,
+    // eslint-disable-next-line prefer-arrow-callback
+    exports: function Stripe(cle) { return surveillerStripe(VraiStripe ? new VraiStripe(cle) : stripe.api); },
+  };
+}
 
 const boite = [];
 const mail = require('../mail');
 // Seul l'envoi lui-même est remplacé : le tri des e-mails de confort (mail.envoyer, quota-courriels.js) tourne pour de vrai.
 // Le compteur du quota Brevo (interne/courriels-…) n'avance pas en simulation : un scénario le remplit lui-même.
 // reglages.mailsEnPanne = n : les n prochains envois échouent (Brevo en panne ou qui refuse, courriels-perdus.js).
-mail.expedier = async ({ a, contenu }) => {
+mail.expedier = async ({ a, contenu, motDePasse, expediteur }) => {
+  // Comme le vrai : sans mot de passe (secret non déclaré par la fonction), rien ne part.
+  if (!motDePasse || !expediteur) throw new Error('E-mails non configurés (MAIL_EXPEDITEUR, MAIL_MOT_DE_PASSE).');
   if (reglages.mailsEnPanne > 0) {
     reglages.mailsEnPanne -= 1;
     throw new Error('Simulation : serveur SMTP injoignable');
@@ -268,6 +299,38 @@ logger.error = (...args) => {
 
 // ---------- Les vraies fonctions ----------
 const fonctions = require('../index');
+
+// ---------- Secrets : seulement ceux que la fonction déclare, comme en ligne ----------
+// En ligne, une fonction ne reçoit que les secrets de sa liste « secrets: [...] » ; un autre secret lu vaut ""
+// (avertissement seulement) : l'e-mail ou Stripe tombe en panne sans bruit. Accroc vécu le 05/12 :
+// jumelageAutomatique ne déclarait pas MAIL_MOT_DE_PASSE, les alertes de jumelage ne partaient jamais.
+// Ici, un secret lu par une fonction qui ne le déclare pas vaut "" ET compte comme une erreur du scénario.
+// Une tâche regroupée (s.tache('restitutions')) a les secrets de tachesHoraires, qui la lance en ligne.
+const secretsLus = [];
+const declares = (nom) => {
+  const f = fonctions[nom] || (fonctions.tachesHoraires && fonctions.tachesHoraires.taches && fonctions.tachesHoraires.taches[nom] ? fonctions.tachesHoraires : null);
+  if (!f || !f.__endpoint) return null; // la simulation elle-même (préparation des scénarios)
+  return (f.__endpoint.secretEnvironmentVariables || []).map((x) => x.key);
+};
+// Vrai si la fonction en cours ne déclare pas ce secret (noté une fois par scénario, et compté comme erreur).
+function secretNonDeclare(secret) {
+  const ctx = contexteFonction.getStore();
+  const liste = ctx ? declares(ctx.fonction) : null;
+  if (!liste || liste.includes(secret)) return false;
+  const message = `Secret ${secret} lu par ${ctx.fonction} sans être déclaré (en ligne il vaudrait "") : ajouter ${secret} à « secrets: [...] » de ${ctx.fonction}`;
+  if (!secretsLus.includes(message)) {
+    secretsLus.push(message);
+    erreurs.push(message);
+  }
+  return true;
+}
+{
+  const SecretParam = Object.getPrototypeOf(require('firebase-functions/params').defineSecret('SIMULATION')).constructor;
+  const vraieValeur = SecretParam.prototype.runtimeValue;
+  SecretParam.prototype.runtimeValue = function runtimeValue() {
+    return secretNonDeclare(this.name) ? '' : vraieValeur.call(this);
+  };
+}
 const db = require('../base').db();
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 
@@ -398,8 +461,46 @@ async function requete(nom, { query = {}, corps, entetes = {}, depuis = '203.0.1
   return { statut: r.status, redirection: r.headers.get('location'), texte, json, entetes: Object.fromEntries(r.headers) };
 }
 
+// Vrai Stripe : un événement est « à nous » s'il touche un objet de ce parcours (session, client, abonnement,
+// facture…). Les objets liés y sont ajoutés au fur et à mesure.
+function evenementANous(ev) {
+  const o = (ev.data && ev.data.object) || {};
+  const liens = [o.id, o.customer, o.subscription, o.invoice, o.payment_intent, o.checkout_session].filter((x) => typeof x === 'string');
+  if (!liens.some((x) => stripeReel.nos.has(x))) return false;
+  liens.forEach((x) => stripeReel.nos.add(x));
+  return true;
+}
+
+// Vrai Stripe : relit chez Stripe les événements de ce parcours pas encore envoyés, et les envoie au webhook local
+// dans l'ordre, signés comme le ferait Stripe. Rend le nombre envoyé.
+async function relayerVraisEvenements() {
+  const { api } = stripeReel;
+  const tous = [];
+  for await (const ev of api.events.list({ created: { gte: stripeReel.depuis }, limit: 100 })) tous.push(ev);
+  tous.sort((x, y) => x.created - y.created || (x.id < y.id ? -1 : 1));
+  let n = 0;
+  // Deux passes : un événement peut nommer un objet que seul un événement plus récent relie au parcours.
+  for (let passe = 0; passe < 2; passe += 1) {
+    for (const ev of tous) {
+      if (stripeReel.envoyes.has(ev.id) || !evenementANous(ev)) continue;
+      stripeReel.envoyes.add(ev.id);
+      const corps = JSON.stringify(ev);
+      const signature = api.webhooks.generateTestHeaderString({ payload: corps, secret: process.env.STRIPE_WEBHOOK_SECRET });
+      const r = await requete('stripeWebhook', { corps, entetes: { 'stripe-signature': signature } });
+      if (r.statut !== 200) erreurs.push(`Webhook ${ev.type} (vrai Stripe) refusé (${r.statut}) : ${r.texte}`);
+      n += 1;
+    }
+  }
+  return n;
+}
+
 // Événements Stripe en attente : envoyés au webhook, un par un, comme Stripe.
 async function envoyerEvenementsStripe() {
+  if (stripeReel) {
+    const n = await relayerVraisEvenements();
+    if (n) derniereActivite = vraiMaintenant();
+    return n;
+  }
   let n = 0;
   while (stripe.etat.evenements.length) {
     const ev = stripe.etat.evenements.shift();
@@ -412,13 +513,20 @@ async function envoyerEvenementsStripe() {
 }
 
 // Attend que plus rien ne bouge : déclencheurs finis, webhooks envoyés, et aucune écriture depuis 250 ms.
-async function calme(maxMs = 30_000) {
+async function calme(maxMs = stripeReel ? 120_000 : 30_000) {
   const debut = vraiMaintenant();
+  let dernierRelais = 0;
   for (;;) {
-    await envoyerEvenementsStripe();
+    // Vrai Stripe : relu au plus toutes les 1,5 s (ses événements arrivent un peu après l'appel qui les crée).
+    if (!stripeReel || vraiMaintenant() - dernierRelais > 1500) {
+      await envoyerEvenementsStripe();
+      dernierRelais = vraiMaintenant();
+    }
     if (enCours.size) await Promise.allSettled([...enCours]);
     await new Promise((r) => vraiSetTimeout(r, 60));
-    if (!enCours.size && !stripe.etat.evenements.length && vraiMaintenant() - derniereActivite > 250) return;
+    const tranquille = vraiMaintenant() - derniereActivite > (stripeReel ? 4000 : 250);
+    // Vrai Stripe : ses événements arrivent un peu après le geste ; au moins 6 s d'écoute à chaque calme().
+    if (!enCours.size && !stripe.etat.evenements.length && tranquille && (!stripeReel || vraiMaintenant() - debut > 6000)) return;
     if (vraiMaintenant() - debut > maxMs) throw new Error(`La simulation ne se calme pas (${enCours.size} déclencheur(s) en cours).`);
   }
 }
@@ -462,7 +570,18 @@ async function viderBase() {
 
 const lire = async (chemin) => (await db.doc(chemin).get()).data();
 
+// Vrai Stripe : jamais un compte qui a un webhook (le compte de test actuel en a un vers le vrai serveur : chaque
+// paiement d'essai y créerait une vraie commande dans la vraie base).
+async function bacASableSansWebhook() {
+  const { data } = await stripeReel.api.webhookEndpoints.list({ limit: 10 });
+  if (data.length) {
+    throw new Error(`Ce compte Stripe a ${data.length} webhook(s) (${data.map((w) => new URL(w.url).host).join(', ')}) : `
+      + 'les paiements d\'essai partiraient vers un vrai serveur. Utilisez la clé d\'un bac à sable Stripe sans webhook.');
+  }
+}
+
 async function demarrer() {
+  if (stripeReel) await bacASableSansWebhook();
   await demarrerServeur();
   await ecouter();
 }
@@ -482,6 +601,7 @@ async function remettreAZero() {
   boite.length = 0;
   notifications.length = 0;
   erreurs.length = 0;
+  secretsLus.length = 0;
   journal.length = 0;
   fichiersEffaces.length = 0;
   sendcloud.colis.clear();
@@ -499,6 +619,6 @@ async function remettreAZero() {
 
 module.exports = {
   demarrer, arreter, remettreAZero, calme, avancer, JOUR,
-  stripe, boite, notifications, erreurs, journal, voixFaites, fichiersEffaces, fichiersGardes, reglages, sendcloud,
+  stripe, stripeReel, boite, notifications, erreurs, secretsLus, journal, voixFaites, fichiersEffaces, fichiersGardes, reglages, sendcloud,
   fonctions, db, FieldValue, Timestamp, lire, compte, appeler, tache, requete, compteur,
 };
