@@ -322,7 +322,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
         ['Commande', code ? echapper(code) : null],
         ['Réglé', reprise ? 'rien aujourd\'hui' : '60 € de mise en service'],
-        ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé`],
+        ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
         ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
@@ -340,7 +340,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', '60 € de mise en service'],
-      ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception`],
+      ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
