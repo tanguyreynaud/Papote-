@@ -91,6 +91,21 @@ $model = Adb shell getprop ro.product.model
 $android = Adb shell getprop ro.build.version.release
 $sdk = [int](Adb shell getprop ro.build.version.sdk)
 Say "Appareil détecté : $model (Android $android)" 'Green'
+# Tout se fait en Wi-Fi, la carte SIM ne sert qu'à la fin (07/12 : une remise à zéro sur la SIM = ~80 Mo du forfait).
+if ($Wifi) {
+    $res = if ($MotDePasse) { Adb shell cmd wifi connect-network "`"$Wifi`"" wpa2 "`"$MotDePasse`"" } else { Adb shell cmd wifi connect-network "`"$Wifi`"" open }
+    Say "Wifi « $Wifi » : $res" 'DarkGray'
+    Start-Sleep -Seconds 8
+}
+if ((Adb shell cmd wifi status) -notmatch 'connected to') {
+    Say "La tablette n'est pas en Wi-Fi : tout ce qu'elle télécharge passerait par la carte SIM." 'Yellow'
+    if (-not $Oui) {
+        Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
+        do {
+            $r = Read-Host "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
+        } while ($r -ne 'passer' -and (Adb shell cmd wifi status) -notmatch 'connected to')
+    }
+}
 if ($sdk -lt 28) { Fail "Papote demande une tablette Android 9 ou plus récente (celle-ci : Android $android)." }
 
 # Critères des tablettes vendues : vrai Android 13 ou plus (le niveau système ne se maquille pas,
@@ -208,15 +223,12 @@ if ($marque -match 'blackview' -or $limiteCharge -match '^\d+$') {
         Say "Limite de charge pas confirmée (relu : mode $modeLu, maximum $maxLu) : à régler à la main (Paramètres > Batterie)." 'Yellow'
     }
 }
+# Moteur des pages (WebView) à jour, en Wi-Fi, avant que le Play Store soit coupé (07/12).
+& (Join-Path $PSScriptRoot 'maj-moteur-pages.ps1') -Oui:$Oui
 & (Join-Path $PSScriptRoot 'economie-donnees.ps1')
 # Tablette en français, clavier AZERTY : Papote change la langue au démarrage grâce à ces droits
 Adb shell pm grant $Package android.permission.CHANGE_CONFIGURATION | Out-Null
 Adb shell appops set $Package WRITE_SETTINGS allow | Out-Null
-# Wifi (facultatif)
-if ($Wifi) {
-    $res = if ($MotDePasse) { Adb shell cmd wifi connect-network "`"$Wifi`"" wpa2 "`"$MotDePasse`"" } else { Adb shell cmd wifi connect-network "`"$Wifi`"" open }
-    Say "Wifi « $Wifi » : $res" 'DarkGray'
-}
 
 # 5. Mode kiosque (propriétaire de l'appareil) : la tablette reste sur Papote
 #    et les mises à jour s'installent toutes seules.

@@ -61,12 +61,14 @@ final class Sync {
     // même si un tour manque.
     private static final long REALTIME_POLL_MS = 20 * 60_000;
     // Réveil par le serveur vérifié (Push.pret) : chaque changement réveille la tablette, le tour et le
-    // signal « en ligne » passent à 30 min (Tanguy, 28/10 ; le serveur alerte à 1 h 10 sans signal).
-    private static final long PUSH_POLL_MS = 30 * 60_000;
+    // signal « en ligne » passent à 45 min (Tanguy, 07/12, forfait SIM ≈ 7 Mo par mois de moins ; 30 min depuis le 28/10).
+    // Le serveur et l'appli alertent à 1 h 40 sans signal (avant 1 h 10) : un tour manqué ne déclenche rien.
+    // À PUBLIER APRÈS les fonctions et l'appli (functions/alertes.js, web/js/silence.js), sinon fausses alertes.
+    private static final long PUSH_POLL_MS = 45 * 60_000;
     // La nuit (heures de veille de la famille, 23 h-5 h par défaut) : un tour toutes les 2 h seulement (Tanguy, 21/11 ;
     // 1 h avant, 28/10), et ni météo, ni rappels, ni proches relus. Les appels, les ordres et les envois réveillent
     // toujours la tablette par le push. Le serveur tolère 3 h de silence pendant la veille, et encore 30 min après le
-    // réveil (functions/alertes.js), au lieu de 1 h 10 le jour.
+    // réveil (functions/alertes.js), au lieu de 1 h 40 le jour.
     private static final long NIGHT_POLL_MS = 2 * 3600_000;
     // La météo n'affiche qu'aujourd'hui et demain : 2 h suffisent, et seulement si elle a changé (Meteo.forecast).
     /**
@@ -462,7 +464,7 @@ final class Sync {
                 if (reste > 0) delai = Math.min(delai, reste + 1_000);
             }
             delai = delaiJumelageRate(delai, pairingActive() && jumelageRate);
-            // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 30 min).
+            // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 45 min).
             // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
             // d'internet) avait déjà posé le sien, et celui-ci s'y ajoutait : deux relectures au lieu d'une
             // jusqu'au réveil suivant, donc le double de données sur la carte SIM.
@@ -710,13 +712,14 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                alerteNonVusDepuis = alerteDepuis(ff.optJSONObject("alerteNonVus"));
                 familyCode = Firebase.str(ff, "code");
                 reglerForfait(ff.optJSONObject("forfaitSim"));
                 textSize = Firebase.str(ff, "textSize");
@@ -1155,9 +1158,12 @@ final class Sync {
      */
     private boolean mediaEnAttente(boolean bientot) {
         if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE)) return false;
+        // Vidéo retenue par le forfait (95 % ou enveloppe vidéo) : rien à faire avant le Wi-Fi ou le forfait suivant.
+        boolean retenues = Forfait.videosRetenues(context);
         for (Post p : posts.values()) {
             if (abandonne(p)) continue;
             if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
+                    && !(retenues && existing(p.id) == null)
                     && !(bientot && p.videoUrl != null && !videoPermise(p.id))) return true;
             if ("voice".equals(p.type) && p.audioPath == null) return true;
         }
@@ -1204,10 +1210,12 @@ final class Sync {
         for (Post p : posts.values()) {
             if (!"video".equals(p.type) || p.videoPath != null || abandonne(p)) continue;
             if (p.chunks <= 0 && p.videoUrl == null) continue;
-            // Forfait SIM presque épuisé (palier 3) : la vidéo (3 à 30 Mo) attend le Wi-Fi ou la recharge ;
-            // l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
-            if (existing(p.id) == null && Forfait.economie(context, Forfait.PALIER_SERRE)) continue;
+            // Forfait SIM presque épuisé (95 %) ou enveloppe des vidéos du mois atteinte : la vidéo (3 à 30 Mo) attend le
+            // Wi-Fi ou la recharge ; l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
+            if (existing(p.id) == null && Forfait.videosRetenues(context)) continue;
             File file = existing(p.id);
+            boolean neuve = file == null, parSim = neuve && Forfait.surSim(context);
+            long transferes = 0;
             if (file == null && p.videoUrl != null && !videoPermise(p.id)) continue; // 3 essais aujourd'hui : demain
             if (file == null && p.videoUrl != null) {
                 // Nouveau format : jusqu'à ~30 Mo, écrit directement dans un fichier.
@@ -1231,6 +1239,7 @@ final class Sync {
                         b64.append(Firebase.str(part.getJSONObject("fields"), "data"));
                     }
                     if (b64 == null) { echecMedia(p); continue; }
+                    transferes = b64.length();
                     byte[] bytes = Base64.decode(b64.toString(), Base64.DEFAULT);
                     String ext = p.mime != null && p.mime.contains("webm") ? "webm" : "mp4";
                     File tmp = new File(imageDir, p.id + ".tmp");
@@ -1249,6 +1258,7 @@ final class Sync {
                 }
             }
             if (file == null) continue;
+            if (parSim) Forfait.noterVideoSim(context, transferes > 0 ? transferes : file.length()); // enveloppe vidéo
             essaisMedia.remove(p.id);
             p.videoPath = LocalContent.mediaUrl(file.getName());
         }
@@ -1359,12 +1369,20 @@ final class Sync {
         if ("lastOnline".equals(field)) journalUrgent(fid);
         long now = System.currentTimeMillis();
         Long last = lastHeartbeat.get(field);
-        // « En ligne » toutes les 10 min ; « vue » et « touchée » à la minute près, pour que la famille
-        // voie tout de suite que Mamie a regardé (écritures rares : seulement quand elle est là).
-        // Petite marge : le tour de synchronisation arrive quelques millisecondes après le précédent.
-        long every = "lastOnline".equals(field) ? intervalleSignal() : 60_000;
-        if (fid == null || (last != null && now - last < every)) return;
+        // « En ligne » à chaque tour (45 min le jour, 2 h la nuit) ; « vue » et « touchée » : voir ci-dessous.
         boolean enLigne = "lastOnline".equals(field);
+        if (!enLigne) {
+            // « Vue par la caméra » et « touchée » (07/12, forfait SIM) : chacun ouvrait une connexion sécurisée neuve
+            // (~10 à 15 Ko), parfois toutes les quelques minutes. Maintenant : le premier de l'heure part tout de suite,
+            // les suivants attendent le prochain « en ligne » (45 min au plus) et partent dans la même écriture, avec
+            // leur vraie heure. Alerte « n'a pas vu vos envois » en cours : tout de suite, pour l'effacer chez la famille.
+            long heure = heureSigne();
+            if ("lastSeen".equals(field)) vueEnAttente = Math.max(vueEnAttente, heure);
+            else toucheeEnAttente = Math.max(toucheeEnAttente, heure);
+            if (fid == null || !signeTout(now, last, alerteNonVusDepuis > 0 && signeEnvoye <= alerteNonVusDepuis + 1000)) return;
+        } else if (fid == null || (last != null && now - last < intervalleSignal())) {
+            return;
+        }
         // Page figée à l'écran (chien de garde) : pas de « en ligne », pour que l'alerte « ne répond
         // plus » prévienne la famille si le chien de garde n'arrive pas à la réparer.
         if (enLigne && !Gardien.pageVivante()) {
@@ -1387,9 +1405,22 @@ final class Sync {
                 // Fuseau horaire de la tablette : l'admin le voit (la veille et les rappels en dépendent).
                 fields.put("fuseau", Firebase.string(java.util.TimeZone.getDefault().getID()));
                 mask.put("fuseau");
+                // Signes de vie retenus depuis le dernier envoi : dans la même écriture, à leur vraie heure.
+                if (vueEnAttente > 0) { fields.put("lastSeen", horodatage(vueEnAttente)); mask.put("lastSeen"); }
+                if (toucheeEnAttente > 0) { fields.put("lastActive", horodatage(toucheeEnAttente)); mask.put("lastActive"); }
             }
+            long vueEnvoyee = vueEnAttente, toucheeEnvoyee = toucheeEnAttente;
             firebase.commit(new JSONArray().put(memberWrite(fid, fields, mask, field)));
             lastHeartbeat.put(field, now);
+            // Ce qui vient de partir n'est plus en attente (un signe arrivé entre-temps reste pour le prochain envoi).
+            if (enLigne || "lastSeen".equals(field)) { if (vueEnAttente == vueEnvoyee) vueEnAttente = 0; }
+            if (enLigne || "lastActive".equals(field)) { if (toucheeEnAttente == toucheeEnvoyee) toucheeEnAttente = 0; }
+            if (!enLigne) signeEnvoye = Math.max(signeEnvoye, heureSigne() > 0 ? heureSigne() : now);
+            else if (vueEnvoyee > 0 || toucheeEnvoyee > 0) signeEnvoye = Math.max(signeEnvoye, Math.max(vueEnvoyee, toucheeEnvoyee));
+            if (enLigne) {
+                if (vueEnvoyee > 0) lastHeartbeat.put("lastSeen", Math.max(nz(lastHeartbeat.get("lastSeen")), now));
+                if (toucheeEnvoyee > 0) lastHeartbeat.put("lastActive", Math.max(nz(lastHeartbeat.get("lastActive")), now));
+            }
         } catch (Firebase.ApiException e) {
             // Refusé (règles qui n'acceptent pas encore un champ) : au moins « en ligne » passe.
             Log.w(TAG, "Veille " + field, e);
@@ -1408,6 +1439,75 @@ final class Sync {
     }
 
     private boolean pageMorteNotee;
+
+    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos (95 % ou enveloppe vidéo atteinte), ou null. */
+    private JSONObject videosRetenuesDepuis() throws JSONException {
+        if (!Forfait.videosRetenues(context)) {
+            if (prefs.contains("videosRetenuesDepuis")) prefs.edit().remove("videosRetenuesDepuis").apply();
+            return new JSONObject().put("nullValue", JSONObject.NULL);
+        }
+        long depuis = prefs.getLong("videosRetenuesDepuis", 0);
+        if (depuis == 0) depuis = heureSigne() > 0 ? heureSigne() : System.currentTimeMillis();
+        // Une vidéo du même envoi groupé (ou d'avant un passage en Wi-Fi), envoyée avant le début mais pas encore
+        // téléchargée, est retenue aussi : le début recule jusqu'à elle, pour qu'elle ait son « Visible le … ».
+        for (Post p : posts.values()) {
+            if ("video".equals(p.type) && p.videoPath == null && (p.chunks > 0 || p.videoUrl != null)
+                    && p.createdAt > 0 && p.createdAt < depuis && existing(p.id) == null) depuis = p.createdAt;
+        }
+        if (prefs.getLong("videosRetenuesDepuis", 0) != depuis) prefs.edit().putLong("videosRetenuesDepuis", depuis).apply();
+        return horodatage(depuis);
+    }
+
+    /** Écart minimal entre deux envois « à part » d'un signe de vie (vue par la caméra, tablette touchée). */
+    static final long SIGNE_MS = 60 * 60_000L;
+    /** Dernier « vue » / « touchée » pas encore envoyé (heure du serveur en ms), 0 si rien n'attend. */
+    private long vueEnAttente, toucheeEnAttente;
+    /**
+     * families/{fid}.alerteNonVus.depuis (ms) : « n'a pas vu vos 3 derniers envois » est affiché chez la famille tant
+     * qu'aucun signe de vie plus récent n'est arrivé. Tant que c'est le cas, un signe de vie part tout de suite.
+     */
+    private long alerteNonVusDepuis;
+    /** Heure (serveur) du dernier signe de vie envoyé. */
+    private long signeEnvoye;
+
+    static long alerteDepuis(JSONObject champ) {
+        try {
+            JSONObject f = champ == null ? null : champ.optJSONObject("mapValue");
+            f = f == null ? null : f.optJSONObject("fields");
+            JSONObject d = f == null ? null : f.optJSONObject("depuis");
+            String iso = d == null ? null : d.optString("timestampValue", null);
+            if (iso == null) return 0;
+            java.text.SimpleDateFormat p = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.ROOT);
+            p.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            return p.parse(iso.substring(0, 19)).getTime();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Un signe de vie part-il tout de suite ? (sans Android, testé dans SyncSigneTest) */
+    static boolean signeTout(long maintenant, Long dernierEnvoi, boolean alerteEnCours) {
+        return alerteEnCours || dernierEnvoi == null || maintenant - dernierEnvoi >= SIGNE_MS;
+    }
+
+    /** Heure d'un signe de vie : celle du serveur si on la connaît, sinon celle de la tablette si elle est sûre. */
+    private static long heureSigne() {
+        long serveur = Horloge.maintenantServeur();
+        if (serveur > 0) return serveur;
+        return Horloge.sure() ? System.currentTimeMillis() : 0;
+    }
+
+    /** Horodatage Firestore ; heure inconnue (0) : celle de l'envoi, faute de mieux. */
+    private static JSONObject horodatage(long ms) throws JSONException {
+        if (ms <= 0) ms = System.currentTimeMillis();
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return new JSONObject().put("timestampValue", f.format(new java.util.Date(ms)));
+    }
+
+    private static long nz(Long v) {
+        return v == null ? 0 : v;
+    }
 
     /** Journal.urgent : envoi sur le fil de la synchronisation, sans attendre le prochain tour. */
     void incident() {
@@ -2659,6 +2759,10 @@ final class Sync {
                         .put("push", Firebase.string(SecoursPush.mode(context)))
                         .put("pushDirectMin", new JSONObject().put("integerValue", String.valueOf(SecoursPush.directMs(context) / 60_000)))
                         .put("cycleDebut", Firebase.string(forfait.optString("cycleDebut")))
+                        // Depuis quand les vidéos attendent (forfait à 95 % ET carte SIM réellement utilisée), ou null :
+                        // l'appli famille n'annonce « visible le … » que pour les vidéos envoyées après (07/12) ; retenue à 95 % ou
+                        // quand l'enveloppe des vidéos du mois est atteinte (Forfait.videosRetenues).
+                        .put("videosRetenuesDepuis", videosRetenuesDepuis())
                         // Heure de la tablette (réglée automatiquement) : un horodatage serveur ne peut pas
                         // viser un champ à l'intérieur de « sim » écrit dans la même requête.
                         .put("vuLe", new JSONObject().put("timestampValue", isoNow()));

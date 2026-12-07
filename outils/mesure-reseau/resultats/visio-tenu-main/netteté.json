@@ -1,0 +1,13 @@
+{
+  "psnr_moyen_db": {
+    "500": 28.7,
+    "350": 28.4,
+    "250": 28.1
+  },
+  "image_source_comparee": 98,
+  "images_choisies": {
+    "500": "29.png",
+    "350": "41.png",
+    "250": "41.png"
+  }
+}

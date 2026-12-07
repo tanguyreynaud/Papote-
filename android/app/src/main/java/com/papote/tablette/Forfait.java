@@ -16,7 +16,7 @@ import java.util.TimeZone;
  * La tablette compte les Mo RÉELLEMENT passés par la carte SIM depuis le début du cycle de recharge
  * (compteur Android, le même que la page « Forfaits SIM » de l'admin) et se retient par paliers :
  *   niveau 0 : rien ne change ;
- *   niveau 1 (60 %) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
+ *   niveau 1 (65 %, 60 % avant le 07/12) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
  *   niveau 2 (70 %) : visio réduite (≈ 1,6 Mo la minute) ;
  *   niveau 3 (80 %) : plus d'image dans les appels (le son seul) ;
  *   niveau 4 (95 %) : en plus, plus de vidéos reçues, de météo ni de mise à jour sur SIM (textes et photos passent).
@@ -34,7 +34,7 @@ import java.util.TimeZone;
  */
 final class Forfait {
     static final long DEFAUT_MO = 1000;
-    static final int ECO = 60, MINI = 70, AUDIO = 80, SERRE = 95; // pour cent du forfait (1 Go : ≈ 2 h 15 de visio normale, puis Éco, réduite, son seul)
+    static final int ECO = 65, MINI = 70, AUDIO = 80, SERRE = 95; // pour cent du forfait (1 Go, 200 Mo de vidéos : ≈ 1 h 30 à 350, puis Éco, réduite, son seul)
     static final int PALIER_SERRE = 4; // ni vidéo reçue, ni météo, ni mise à jour sur SIM
     static final long CYCLE_MS = 30L * 24 * 3600_000;
     private static final String TAG = "Papote";
@@ -134,6 +134,43 @@ final class Forfait {
     /** Vrai si la tablette est sur la SIM ET a atteint ce palier : ce qui coûte doit attendre. */
     static boolean economie(Context c, int palier) {
         return surSim(c) && niveau(c) >= palier;
+    }
+
+    /**
+     * Enveloppe des vidéos reçues sur la SIM (Tanguy, 07/12 : « s'il envoie 200 vidéos il n'y a plus d'appel »).
+     * Le forfait est d'abord pour les appels : au-delà de 20 % du forfait en vidéos reçues sur la SIM dans le cycle
+     * (200 Mo pour 1 Go, ≈ 23 vidéos d'une minute, bien plus de vidéos courtes), les nouvelles vidéos attendent le
+     * forfait suivant ou le Wi-Fi, comme à 95 %. Les photos restent libres. Aucun compteur montré à la famille.
+     */
+    static final int ENVELOPPE_VIDEO = 20; // pour cent du forfait
+
+    static long enveloppeVideoOctets(long plafondMo) {
+        return plafondMo <= 0 ? Long.MAX_VALUE : plafondMo * 1_000_000L * ENVELOPPE_VIDEO / 100;
+    }
+
+    /** Octets de vidéos reçues sur la SIM dans le cycle en cours (remis à zéro quand le cycle repart). */
+    static long videosSimOctets(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getLong("videoSimCycle", 0) == debutCycleMs(c) ? p.getLong("videoSimOctets", 0) : 0;
+    }
+
+    /** Une vidéo vient d'arriver par la SIM (SIM lue avant le téléchargement) : octets transférés. */
+    static void noterVideoSim(Context c, long octets) {
+        if (octets <= 0) return;
+        long avant = videosSimOctets(c), apres = avant + octets, plafond = plafondMo(c);
+        prefs(c).edit().putLong("videoSimCycle", debutCycleMs(c)).putLong("videoSimOctets", apres).apply();
+        if (avant < enveloppeVideoOctets(plafond) && apres >= enveloppeVideoOctets(plafond)) {
+            Journal.log(c, "Forfait SIM : " + apres / 1_000_000 + " Mo de vidéos reçues sur la SIM ce mois-ci, les suivantes attendront le forfait suivant ou le Wi-Fi");
+        }
+    }
+
+    static boolean enveloppeVideoAtteinte(long plafondMo, long videosOctets) {
+        return videosOctets >= enveloppeVideoOctets(plafondMo);
+    }
+
+    /** Les nouvelles vidéos attendent : sur la SIM, et forfait à 95 % ou enveloppe des vidéos atteinte. */
+    static boolean videosRetenues(Context c) {
+        return surSim(c) && (niveau(c) >= PALIER_SERRE || enveloppeVideoAtteinte(plafondMo(c), videosSimOctets(c)));
     }
 
     /** État pour la page (pont simBudget) et la famille : {plafondMo, consoMo, niveau, sim, cycleDebut}. */

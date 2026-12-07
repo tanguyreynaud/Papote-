@@ -531,15 +531,21 @@ const CAMERA = {
 // Sur la carte SIM (pas de Wi-Fi), mode « économie », réparti selon l'écran (Tanguy, 28/10) : la
 // famille regarde Mamie sur un petit téléphone, Mamie regarde la famille sur la grande tablette.
 // Mamie est filmée en 400x300, 12 i/s, 120 kbit/s (elle bouge peu : on garde la netteté, quitte à
-// perdre des images) ; la vidéo du proche est demandée à 500 kbit/s. Mesuré sur T-003 : 4,4 Mo la minute
-// (≈ 2 h de visio par mois sur 1 Go, le reste du mois compris). Décision de Tanguy du 29/10 : pleine
+// perdre des images) ; la vidéo du proche est demandée à 350 kbit/s (500 jusqu'au 07/12 : 4,4 Mo la minute mesurés
+// sur T-003, ≈ 3,5 maintenant). Décision de Tanguy du 29/10 : pleine
 // qualité par défaut, puis les paliers du garde-fou prennent le relais (ci-dessous).
 // Sur Wi-Fi : 640x480, 20 i/s, 700 kbit/s (au-delà, rien de plus en 480p), réception sans plafond.
 const VIDEO_MAX_BITRATE = 700_000;
 const SIM_SEND_BITRATE = 120_000;
-const SIM_RECEIVE_KBPS = 500;
+// 07/12 (fil « Réduire la conso SIM ») : 500 → 350. Mesuré en rejouant l'appel dans deux vrais Chromium avec une
+// vraie visio filmée à la main (outils/mesure-reseau) : image presque identique, ≈ 3,5 Mo la minute au lieu de 4,4.
+// À 250, le visage devient flou : ne pas descendre plus bas en pleine qualité.
+// Puis (Tanguy, 07/12) : 400 tant que le forfait du mois est sous 50 % (≈ 3,8 Mo la minute), 350 de 50 à 65 %.
+const SIM_RECEIVE_KBPS = 350;
+const SIM_RECEIVE_DEBUT_KBPS = 400;
+const SIM_DEBUT_POURCENT = 50;
 // Garde-fou du forfait (Forfait.java, pont simBudget), jamais sur le Wi-Fi :
-//   palier 1 (60 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
+//   palier 1 (65 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
 //                               29/10 sur T-003, 2 min 08 = 5,9 Mo, qualité jugée suffisante par Tanguy) ;
 //   palier 2 (70 %) « mini »  : Mamie en 320x240 à 60 kbit/s, le proche à 150 : ≈ 1,6 Mo la minute ;
 //   palier 3 (80 %) « audio » : appels sans image, le son seul (≈ 0,5 Mo la minute).
@@ -548,13 +554,16 @@ const ECO_RECEIVE_KBPS = 300;
 const MINI_SEND_BITRATE = 60_000;
 const MINI_RECEIVE_KBPS = 150;
 // Essai de qualité sur SIM, réglé par l'admin pour une famille (families/{fid}.forfaitSim.visio =
-// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 500 / 120 en régime « sim »
+// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 400 ou 350 / 120 en régime « sim »
 // seulement (ni sur le Wi-Fi, ni aux paliers du garde-fou). Absent ou 0 : réglage normal.
 function visioSim() {
   try {
     const a = android();
-    const v = a && a.simBudget ? JSON.parse(a.simBudget()).visio : null;
-    return { reception: (v && v.reception) || SIM_RECEIVE_KBPS, envoi: ((v && v.envoi) || SIM_SEND_BITRATE / 1000) * 1000 };
+    const b = a && a.simBudget ? JSON.parse(a.simBudget()) : {};
+    const v = b.visio;
+    const debut = b.plafondMo > 0 && b.consoMo >= 0 && b.consoMo * 100 < b.plafondMo * SIM_DEBUT_POURCENT;
+    return { reception: (v && v.reception) || (debut ? SIM_RECEIVE_DEBUT_KBPS : SIM_RECEIVE_KBPS),
+      envoi: ((v && v.envoi) || SIM_SEND_BITRATE / 1000) * 1000 };
   } catch (e) {
     return { reception: SIM_RECEIVE_KBPS, envoi: SIM_SEND_BITRATE };
   }
@@ -569,7 +578,7 @@ function onSimData() {
     return false;
   }
 }
-// 'wifi' : rien ne compte ; 'sim' : pleine qualité sur SIM ; 'eco' : forfait à 60 % ; 'mini' : 70 % ;
+// 'wifi' : rien ne compte ; 'sim' : pleine qualité sur SIM ; 'eco' : forfait à 65 % ; 'mini' : 70 % ;
 // 'audio' : 80 % (Tanguy, 04/12 ; avant 70, 88 et 95 %). Écrit tel quel dans answer.regime / offre.regime pour l'app famille (appel.js).
 function regime() {
   if (!onSimData()) return 'wifi';
@@ -1774,6 +1783,17 @@ function modeReseau() {
   } catch (e) { /* ancien pont */ }
   return pushPret() ? 'push' : 'direct';
 }
+// Renouvellement d'avance du jeton de connexion (SDK web : toutes les heures, tant que Firestore est branché) :
+// coupé quand les écoutes sont fermées (07/12, fil « Réduire la conso SIM »). Il doublait celui de l'app Android :
+// 24 échanges par jour, ≈ 7 Mo par mois sur la SIM. Sans écoute ouverte, la page ne s'en sert pas ; à la première
+// lecture (appel, ordre), le SDK renouvelle le jeton s'il a expiré. Méthodes internes du SDK 12.19 : si elles
+// disparaissent à une mise à jour, rien ne casse, on retrouve juste l'ancien comportement.
+function renouvellementJeton(actif) {
+  try {
+    const f = actif ? auth._startProactiveRefresh : auth._stopProactiveRefresh;
+    if (typeof f === 'function') f.call(auth);
+  } catch (e) { /* SDK différent : comme avant */ }
+}
 // Dans les deux sens, vérifié chaque minute (appel local, sans réseau) : l'app Android ne dit « prêt »
 // qu'après un ping du serveur, et retire sa confiance si le contrôle quotidien échoue.
 function surveillerPush() {
@@ -1802,6 +1822,9 @@ function surveillerPush() {
     lireAppels();
     lireOrdres();
   }
+  // Relu chaque minute (relecture Fable 07/12) : la page démarre souvent déjà en mode push, et Firestore rallume le
+  // renouvellement en se branchant. Pendant une sonnerie ou un appel, il reste allumé (flux ouverts).
+  renouvellementJeton(!modePush || !!ringing || !!active);
   clearTimeout(surveillanceTimer);
   surveillanceTimer = setTimeout(surveillerPush, 60_000);
 }

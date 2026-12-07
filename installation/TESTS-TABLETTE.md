@@ -21,6 +21,8 @@ Les autres listes (commandes, stock, app famille) viendront à côté de celle-c
 ## B. Chaque tablette, à l'installation (script)
 
 - 🤖 Tablette autorisée en USB, une seule branchée
+- 👤🤖 Tout en Wi-Fi, la carte SIM seulement à la fin (07/12 : une remise à zéro ou une installation sur la SIM mange ~80 Mo du forfait) ; le script ouvre l'écran Wi-Fi si besoin
+- 👤🤖 Moteur des pages (Android System WebView) mis à jour en Wi-Fi par `maj-moteur-pages.ps1` (lancé par le script) : se connecter avec un compte Google, « Mettre à jour », puis retirer le compte (le script vérifie qu'il n'en reste aucun)
 - 🤖 Dernière version publiée téléchargée, empreinte vérifiée, version installée contrôlée
 - 🤖 Mode kiosque (propriétaire de l'appareil) réellement actif
 - 🤖 Redémarrage : Papote revient seule et verrouillée en moins d'une minute
