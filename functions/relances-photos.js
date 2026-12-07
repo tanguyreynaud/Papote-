@@ -106,9 +106,10 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
           // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : la relance part par e-mail, au
           // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
           // rien de noté, on réessaiera demain.
+          // Le bouton « Envoyer une photo » du mail ouvre l'envoi d'une photo, comme la notification (lien direct, 07/12).
           if (!n) {
             if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) continue;
-            const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: famille.name }));
+            const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: famille.name, lien: `https://app.mapapote.fr/?famille=${encodeURIComponent(fam.id)}&envoyer=photo` }));
             if (!partis) continue;
           }
           envoyees += 1;
