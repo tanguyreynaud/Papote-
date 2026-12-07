@@ -610,6 +610,10 @@ export const deOuD = (nom) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(St
 // Le doigt levé ensuite produit un clic là où il est : sur le voile du menu qui vient de s'ouvrir, ce clic le
 // refermait aussitôt (vu à l'essai du 07/12). Ce clic-là est avalé, et lui seul : le premier qui suit le doigt levé.
 let avalerClic = null; // { jusqua } : le clic du doigt levé après un appui long n'agit pas
+// Un nouveau doigt posé : le doigt de l'appui long est forcément levé, rien n'est plus à avaler. Sans cela, quand le
+// téléphone annule le toucher avant d'ouvrir le menu (aucun doigt levé ne suit), le premier toucher d'après, sur
+// « Supprimer » par exemple, ne faisait rien (relecture du 07/12).
+document.addEventListener('pointerdown', () => { avalerClic = null; }, true);
 document.addEventListener('pointerup', () => { if (avalerClic && !avalerClic.jusqua) avalerClic.jusqua = performance.now() + 500; }, true);
 document.addEventListener('pointercancel', () => { if (avalerClic && !avalerClic.jusqua) avalerClic.jusqua = performance.now() + 500; }, true);
 document.addEventListener('click', (e) => {

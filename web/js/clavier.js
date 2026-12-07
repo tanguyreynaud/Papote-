@@ -39,3 +39,25 @@ const sansClavierToutSeul = (natif) => function garde(...args) {
 HTMLElement.prototype.focus = sansClavierToutSeul(HTMLElement.prototype.focus);
 HTMLInputElement.prototype.select = sansClavierToutSeul(HTMLInputElement.prototype.select);
 HTMLTextAreaElement.prototype.select = sansClavierToutSeul(HTMLTextAreaElement.prototype.select);
+
+// Les fenêtres de l'admin (<dialog>) : en s'ouvrant, le navigateur donne lui-même la main à leur premier champ, sans
+// passer par focus() : le clavier surgissait quand même (relecture du 07/12). Sur écran tactile, la main va à la
+// fenêtre elle-même ; le champ attend le doigt. Un lecteur d'écran annonce toujours la fenêtre à son ouverture.
+if (window.HTMLDialogElement) {
+  const ouvrirNatif = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function ouvrirSansClavier(...args) {
+    if (!tactile() || clavierDejaOuvert()) return ouvrirNatif.apply(this, args);
+    const pose = !this.hasAttribute('autofocus');
+    if (pose) this.setAttribute('autofocus', '');
+    try { return ouvrirNatif.apply(this, args); } finally {
+      if (pose) this.removeAttribute('autofocus');
+      // Navigateur plus ancien, qui ne connaît pas « autofocus » sur la fenêtre : le champ rend la main aussitôt.
+      const a = document.activeElement;
+      if (a && a !== this && this.contains(a) && a.matches(CHAMP_A_CLAVIER)) {
+        a.blur();
+        if (!this.hasAttribute('tabindex')) this.tabIndex = -1;
+        this.focus({ preventScroll: true });
+      }
+    }
+  };
+}

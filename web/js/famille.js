@@ -1492,7 +1492,14 @@ $('message-text').addEventListener('input', updateCount);
 $('form-message').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('message-text').value.trim();
-  if (!text) { $('message-text').focus(); return; }
+  if (!text) {
+    // « Envoyer » sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone (pas de clavier tout
+    // seul), le champ s'éclaire un instant, comme dans le chat : le toucher a un effet visible (relecture du 07/12).
+    const zone = $('message-text');
+    zone.focus();
+    if (document.activeElement !== zone) { zone.classList.remove('champ-eclaire'); zone.getBoundingClientRect(); zone.classList.add('champ-eclaire'); }
+    return;
+  }
   // Pas attendu par le bouton (on peut écrire le message suivant pendant que celui-ci part) : son échec est dit quand même.
   sansAttendre($('btn-message'), envoyerMessage(text));
 });

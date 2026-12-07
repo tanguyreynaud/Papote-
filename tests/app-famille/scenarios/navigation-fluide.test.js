@@ -153,6 +153,10 @@ test('Appui long sur une photo et sur un message : un menu d\'actions ; poubelle
   // Un message, puis un appui long sur sa bulle.
   await g.retourAccueil(julie);
   await g.ouvrirTuile(julie, 'messages');
+  // « Envoyer » sans rien d'écrit : pas de clavier tout seul, mais un effet visible (le champ s'éclaire).
+  await julie.page.click('#btn-message');
+  assert.strictEqual(await champActif(julie), '', '« Envoyer » à vide n\'ouvre pas le clavier');
+  assert.ok(await julie.page.evaluate(() => document.getElementById('message-text').classList.contains('champ-eclaire')), '« Envoyer » à vide : le champ s\'éclaire');
   await julie.page.locator('#message-text').tap();
   await julie.page.fill('#message-text', 'Bonjour Mamie');
   await julie.page.click('#btn-message');
@@ -162,4 +166,20 @@ test('Appui long sur une photo et sur un message : un menu d\'actions ; poubelle
   const menuMsg = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Ce message' });
   await menuMsg.waitFor();
   assert.ok(await menuMsg.getByRole('button', { name: 'Supprimer' }).isVisible(), '« Supprimer » proposé pour mon message');
+  await julie.page.goBack();
+  await menuMsg.waitFor({ state: 'hidden' });
+  await julie.page.waitForTimeout(900);
+  // Le téléphone annule le toucher puis ouvre lui-même le menu (aucun doigt levé ne suit) : le premier toucher d'après
+  // agit quand même (avant la relecture du 07/12, il était avalé).
+  await julie.page.evaluate(() => {
+    const el = document.querySelector('#messages li.bubble.mine:not(.en-route)');
+    const r = el.getBoundingClientRect();
+    const ou = { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5, pointerType: 'touch', pointerId: 7 };
+    el.dispatchEvent(new PointerEvent('pointerdown', ou));
+    el.dispatchEvent(new PointerEvent('pointercancel', ou));
+    el.dispatchEvent(new PointerEvent('contextmenu', ou));
+  });
+  await menuMsg.waitFor();
+  await menuMsg.getByRole('button', { name: 'Supprimer' }).tap();
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'de la tablette' }).getByRole('button', { name: 'Supprimer' }).waitFor();
 });

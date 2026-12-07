@@ -2857,3 +2857,6 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Réglages : le navigateur ne recale pas tout seul la page quand un réglage se replie au-dessus (« ancrage du
    défilement ») : il s'ajoutait au défilement calculé par l'appli, et le titre du réglage ouvert passait sous l'en-tête. */
 #view-settings, #view-profile { overflow-anchor: none; }
+/* « Envoyer » touché sans rien d'écrit, sur téléphone : le champ s'éclaire un instant (pas de clavier tout seul). */
+@keyframes champ-eclaire { 35% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
+.champ-eclaire { animation: champ-eclaire .7s ease-out; }
