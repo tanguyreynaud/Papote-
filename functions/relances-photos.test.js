@@ -146,6 +146,7 @@ test('e-mail « première photo » : deux jours après la commande (J+2), une fo
   assert.strictEqual(premierePhotoDue({ ...c, expedition: 'envoyee' }, t0 + 49 * H), true, 'colis déjà parti : toujours utile');
   assert.strictEqual(premierePhotoDue({ ...c, premierePhotoMail: 'inutile' }, t0 + 49 * H), false, 'une seule fois');
   assert.strictEqual(premierePhotoDue({ ...c, famillePreparee: false }, t0 + 49 * H), false);
+  assert.strictEqual(premierePhotoDue({ ...c, expedition: 'envoyee', tabletteRelieeLe: {} }, t0 + 49 * H), false, 'tablette déjà branchée (main propre) : le texte serait faux');
   assert.strictEqual(premierePhotoDue({ ...c, offerte: true }, t0 + 49 * H), false);
   assert.strictEqual(premierePhotoDue({ ...c, expedition: 'annulee' }, t0 + 49 * H), false);
   assert.strictEqual(premierePhotoDue({ ...c, expedition: 'paiement-en-attente' }, t0 + 49 * H), false, 'pas avant le paiement');

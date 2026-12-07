@@ -207,6 +207,10 @@ test('« Elle trouvera sa famille » : vérifié avant le carton, comme si le co
   assert.strictEqual(verdictAvantColis({ ...base, commande: { ...commande, fid: null }, famille: null }).etat, 'sans-famille');
   assert.strictEqual(verdictAvantColis({ ...base, fiche: { ...fiche, fid: 'F2' } }).etat, 'autre-famille');
   assert.strictEqual(verdictAvantColis({ ...base, fiche: { ...fiche, etat: 'perdue' } }).etat, 'bloquee');
+  // Tablette revenue d'une autre famille, pas remise à zéro : elle n'affiche plus de code. On dit « remettez-la à zéro ».
+  const pasVidee = verdictAvantColis({ ...base, code: null, trouvee: null, fiche: { ...fiche, fid: 'F2' } });
+  assert.strictEqual(pasVidee.etat, 'autre-famille');
+  assert.match(pasVidee.message, /remettez-la à zéro/);
   for (const v of [verdictAvantColis({ ...base, code: null }), verdictAvantColis({ ...base, trouvee: 'S9' })]) {
     assert.ok(v.message && !v.ok, 'chaque refus dit quoi faire');
   }

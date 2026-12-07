@@ -142,19 +142,21 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
 function verdictAvantColis({ code, trouvee, ficheId, fiche, commande, famille }) {
   const non = (etat, message) => ({ ok: false, etat, message });
   if (!fiche) return non('inconnue', 'Tablette introuvable dans le stock.');
-  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la (touchez « Commencer » si elle le demande), vérifiez qu\'elle a internet, puis touchez « Vérifier ».');
-  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).');
-  if (trouvee !== ficheId) return non('autre-tablette', 'La tablette allumée devant vous n\'est pas celle choisie pour cette commande. Prenez la bonne tablette, ou changez-la à l\'étape « Choisir la tablette ».');
   if (fiche.commande !== (commande && commande.id)) return non('sans-commande', 'Sa fiche du stock n\'est pas reliée à cette commande : refaites l\'étape « Choisir la tablette ».');
+  // D'abord ce que disent les fiches (relecture Fable 07/12) : une tablette revenue d'une autre famille et pas remise à
+  // zéro n'affiche plus de code ; on doit lire « remettez-la à zéro », pas « allumez-la ».
   const d = decisionJumelage({ fiche, commande: commande ? { ...commande, expedition: 'envoyee' } : null, famille });
-  if (d.etat === 'jumeler' && d.fid === commande.fid) return { ok: true, etat: 'ok', message: null };
   const raisons = {
     bloquee: `Elle est notée « ${fiche.etat} » dans le stock : elle n'entrerait dans aucune famille.`,
     'sans-famille': 'Cette commande n\'a pas d\'espace famille : la tablette ne saurait pas où aller. Appelez le client.',
     'pas-preparee': 'L\'espace famille de cette commande n\'a pas été préparé à la commande : la tablette ne pourrait pas y entrer seule.',
     'autre-famille': 'Sa fiche du stock la dit dans une autre famille : remettez-la à zéro avant de l\'envoyer.',
   };
-  return non(d.etat, raisons[d.etat] || `Elle ne trouverait pas sa famille (${d.etat}).`);
+  if (d.etat !== 'jumeler' || d.fid !== commande.fid) return non(d.etat, raisons[d.etat] || `Elle ne trouverait pas sa famille (${d.etat}).`);
+  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la (touchez « Commencer » si elle le demande), vérifiez qu\'elle a internet, puis touchez « Vérifier ».');
+  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).');
+  if (trouvee !== ficheId) return non('autre-tablette', 'La tablette allumée devant vous n\'est pas celle choisie pour cette commande. Prenez la bonne tablette, ou changez-la à l\'étape « Choisir la tablette ».');
+  return { ok: true, etat: 'ok', message: null };
 }
 
 // Accès à la base pour verdictAvantColis (gestionStock, action avantColis). → verdict + nom de la famille si ok.
