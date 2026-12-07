@@ -34,3 +34,64 @@ test('confortAutorise : retenu avec une ligne de journal, compteur illisible = e
   assert.match(lignes[0], /non envoyé à x@exemple\.fr/);
   assert.strictEqual(await confortAutorise(db(0, true), {}, logger), true);
 });
+
+// ---------- Plafond par mois (Postmark gratuit : 100 e-mails, 07/12) ----------
+
+test('mois de quota : il repart le jour réglé, à l\'heure de Paris', () => {
+  const { cycleParis } = require('./quota-courriels');
+  assert.strictEqual(cycleParis(Date.parse('2026-12-12T10:00:00Z'), 7), '2026-12-07');
+  assert.strictEqual(cycleParis(Date.parse('2027-01-06T22:00:00Z'), 7), '2026-12-07');
+  assert.strictEqual(cycleParis(Date.parse('2027-01-06T23:30:00Z'), 7), '2027-01-07');
+  assert.strictEqual(cycleParis(Date.parse('2027-03-15T10:00:00Z'), 1), '2027-03-01');
+});
+
+test('e-mails de confort : jamais dans les 30 derniers pour cent du mois ; sans plafond par mois, toujours', () => {
+  const { confortPermisMois } = require('./quota-courriels');
+  assert.strictEqual(confortPermisMois(69, 100), true);
+  assert.strictEqual(confortPermisMois(70, 100), false);
+  assert.strictEqual(confortPermisMois(5000, 0), true);
+});
+
+test('Papote est prévenu une fois à 70 % et une fois à 90 % du mois', () => {
+  const { seuilFranchi } = require('./quota-courriels');
+  assert.strictEqual(seuilFranchi(69, 1, 100), null);
+  assert.strictEqual(seuilFranchi(70, 1, 100), 0.7);
+  assert.strictEqual(seuilFranchi(71, 1, 100), null);
+  assert.strictEqual(seuilFranchi(90, 1, 100), 0.9);
+  assert.strictEqual(seuilFranchi(95, 30, 100), 0.9, 'un envoi en nombre qui saute les deux seuils : un seul e-mail');
+  assert.strictEqual(seuilFranchi(500, 1, 0), null);
+});
+
+test('compterMois : compte dans le document du mois et prévient Papote au seuil', async () => {
+  const fichier = require.resolve('./quota-courriels');
+  delete require.cache[fichier];
+  process.env.MAIL_PLAFOND_MOIS = '100';
+  process.env.MAIL_JOUR_CYCLE = '7';
+  const q = require('./quota-courriels');
+  try {
+    const docs = {};
+    const db = { doc: (chemin) => ({
+      set: async (v) => { docs[chemin] = (docs[chemin] || 0) + v.n.operand; },
+      get: async () => ({ exists: chemin in docs, get: () => docs[chemin] }),
+    }) };
+    const alertes = [];
+    q.surSeuilDuMois(async (titre, detail) => { alertes.push({ titre, detail }); });
+    const logger = { warn: () => {} };
+    for (let i = 0; i < 69; i++) await q.compterMois(db, 1, logger);
+    assert.deepStrictEqual(alertes, []);
+    await q.compterMois(db, 1, logger);
+    assert.strictEqual(alertes.length, 1);
+    assert.match(alertes[0].titre, /70 envoyés sur 100 ce mois-ci/);
+    assert.strictEqual(Object.keys(docs).length, 1);
+    assert.match(Object.keys(docs)[0], /^interne\/courriels-mois-\d{4}-\d{2}-07$/);
+    // Compteur du mois à 70 : un e-mail de confort est retenu, même si la journée est calme.
+    const lignes = [];
+    const dbConfort = { doc: (chemin) => ({ get: async () => ({ exists: true, get: () => (/mois/.test(chemin) ? 70 : 3) }) }) };
+    assert.strictEqual(await q.confortAutorise(dbConfort, { a: 'x@exemple.fr', sujet: 'Bienvenue' }, { warn: (...x) => lignes.push(x.join(' ')) }), false);
+    assert.match(lignes[0], /70 partis ce mois-ci sur 100/);
+  } finally {
+    delete process.env.MAIL_PLAFOND_MOIS;
+    delete process.env.MAIL_JOUR_CYCLE;
+    delete require.cache[fichier];
+  }
+});

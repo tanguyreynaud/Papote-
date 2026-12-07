@@ -77,6 +77,8 @@ setGlobalOptions({ region: 'europe-west1', maxInstances: 5 });
 // Chaque e-mail parti est compté pour le quota Brevo (300 par jour en offre gratuite) : quota-courriels.js.
 const quotaCourriels = require('./quota-courriels');
 mail.surChaqueEnvoi((n) => quotaCourriels.compter(db, n, logger));
+// Plafond par mois de l'envoyeur (Postmark gratuit : 100, MAIL_PLAFOND_MOIS) : Papote est prévenu à 70 % puis 90 %.
+quotaCourriels.surSeuilDuMois((titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })));
 // E-mails de confort (mail.js, CONFORT) retenus quand il reste moins de 100 envois dans la journée (audit 11/11, L1 et L8).
 mail.surEnvoiDeConfort((a, contenu) => quotaCourriels.confortAutorise(db, { a, sujet: contenu && contenu.subject }, logger));
 // E-mail important non parti (Brevo en panne ou qui refuse) : noté, un seul nouvel essai à la tâche horaire suivante,
