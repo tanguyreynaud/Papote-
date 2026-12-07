@@ -27,10 +27,13 @@ compte rendu (la CI WebKit le fait).
 | Plein écran d'un élément (`requestFullscreen`) | Retiré sur iPhone, comme dans Safari d'iPhone (seule une vidéo a son plein écran, `webkitEnterFullscreen`) : l'app prend le chemin d'un iPhone |
 | Invitations de l'accueil : glissement des tuiles jugé au pas d'une image (≤ 40 px) et au nombre d'images (≥ 3) | Jugé à la vitesse (pas ramené à 1/60 s, ≤ 40 px) et à la durée (≥ 150 ms) : le WebKit de Playwright sans écran laisse parfois 230 ms entre deux images pendant que la carte suivante se met en place |
 
-Appli fermée puis rouverte (`gestes.fermerAppli`) : un onglet vide est ouvert avant de fermer celui de Papote. Le WebKit
-de Playwright efface parfois toute la mémoire d'un contexte dont on ferme le dernier onglet (localStorage, IndexedDB,
-connexion) : 4 essais ratés sur 22 le 07/12, l'appli rouverte demandait la connexion. Un vrai iPhone garde la mémoire
-de Safari quand on ferme Papote ; Chromium aussi, le même geste y sert.
+Appli fermée puis rouverte (`gestes.fermerAppli`) : un onglet vide est ouvert avant de fermer celui de Papote. Le 07/12,
+4 ratés sur 23 de « Appli fermée pendant Envoi… d'une photo » : la mémoire entière du téléphone simulé (localStorage,
+IndexedDB, connexion) a été trouvée vide après la réouverture, ce que l'appli ne sait pas effacer. Cause dans le WebKit
+de Playwright probable, non établie ; raté non revu ensuite (0 sur 88, avec ou sans ce geste). La mémoire est relevée
+avant la fermeture et tout au début de la page rouverte : si elle y est vide, l'essai échoue avec « mémoire du
+téléphone simulé vide dès l'ouverture … : moteur d'essai, pas l'appli ». Côté appli, la question se ferme sur un vrai
+iPhone.
 
 La tablette filme en 640 × 480 (comme sa caméra) dans les deux moteurs.
 

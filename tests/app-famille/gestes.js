@@ -22,7 +22,7 @@ async function attendreVue(t, id, delai = 20_000) {
       return vues.length === 1 && vues[0] === v;
     }, id, { timeout: delai });
   } catch (e) {
-    throw new Error(`[${t.nom}] écran ${id} attendu, affiché : ${await vue(t)}\n${t.console.slice(-15).join('\n')}`);
+    throw new Error(`${t.memoireVide ? `${t.memoireVide}\n` : ''}[${t.nom}] écran ${id} attendu, affiché : ${await vue(t)}\n${t.console.slice(-15).join('\n')}`);
   }
   await verifierLargeur(t, id);
 }
@@ -195,13 +195,40 @@ async function ouvrir(t, suite = '') {
 }
 
 /** L'appli fermée sans prévenir (onglet fermé) ; le téléphone garde sa mémoire. t.page devient un onglet vide, où
- *  rouvrir Papote. L'onglet vide est ouvert AVANT de fermer l'autre : le WebKit de Playwright efface parfois toute la
- *  mémoire d'un contexte dont on ferme le dernier onglet (localStorage, IndexedDB, connexion : vu 4 fois sur 22 au
- *  07/12, l'appli rouverte demandait la connexion). Un vrai iPhone garde la mémoire de Safari quand on ferme Papote. */
+ *  rouvrir Papote. L'onglet vide est ouvert AVANT de fermer l'autre. Le 07/12, sous WebKit (essai « Appli fermée
+ *  pendant Envoi… d'une photo »), 4 ratés sur 23 : la mémoire entière du téléphone simulé a été trouvée vide après
+ *  la réouverture (aucune clé localStorage, ni papote-envois ni copie de la base), ce que l'appli ne sait pas
+ *  effacer. Cause dans le WebKit de Playwright probable, NON établie ; raté non revu ensuite (0 sur 88, avec ou
+ *  sans ce geste). Pour que le prochain raté apporte la preuve : la mémoire est relevée juste avant la fermeture et
+ *  tout au début de la page rouverte (avant le code de l'appli) ; vide alors qu'elle était pleine = essai en échec
+ *  avec un message clair (t.memoireVide, repris par attendreVue). */
 async function fermerAppli(t) {
+  if (!t.releveOuverture) {
+    t.releveOuverture = true;
+    await t.context.addInitScript(() => {
+      if (!/^https?:$/.test(location.protocol)) return;
+      let cles = -1;
+      try { cles = Object.keys(localStorage).length; } catch (e) { /* pas de stockage */ }
+      window.__memoireOuverture = { cles, bases: indexedDB.databases().then((l) => l.map((d) => d.name), () => null) };
+    });
+  }
+  const avant = await t.page.evaluate(() => (/^https?:$/.test(location.protocol) ? Object.keys(localStorage).length : 0)).catch(() => 0);
   const suivante = await t.context.newPage();
   await t.page.close();
   t.page = suivante;
+  t.memoireVide = null;
+  if (avant > 0) {
+    suivante.once('domcontentloaded', async () => {
+      const m = await suivante.evaluate(async () => {
+        const o = window.__memoireOuverture;
+        return o ? { cles: o.cles, bases: await o.bases } : null;
+      }).catch(() => null);
+      if (m && m.cles === 0 && !(m.bases || []).includes('papote-envois')) {
+        t.memoireVide = `[${t.nom}] mémoire du téléphone simulé vide dès l'ouverture (${avant} clés avant la fermeture, 0 après, bases : ${(m.bases || []).join(', ') || 'aucune'}) : moteur d'essai, pas l'appli`;
+        t.erreurs.push(t.memoireVide);
+      }
+    });
+  }
   return suivante;
 }
 
