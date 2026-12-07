@@ -7,6 +7,9 @@ description = "Valeurs publiques ou factices de Papote"
 # sk_test_simulation / whsec_simulation : faux secrets des parcours (functions/parcours/simulation.js).
 regexes = [
   '''sk_test_simulation''',
+  # Fausse clé réelle des parcours de la bascule Stripe (branche vcby6k, parcours/accueil-stock.parcours.js) : le
+  # scan lit toutes les branches, ce faux secret doit donc être connu de chacune.
+  '''sk_live_simulation''',
   '''whsec_simulation''',
   # Faux jetons de connexion des tests du chat (parcours/chat-compte.parcours.js, chat-bulle.navigateur.js, branche main) :
   # le contrôle lit tout l'historique du dépôt, la même exception est donc nécessaire ici.
