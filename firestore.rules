@@ -381,11 +381,18 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meteoVille', 'rev'])
             && isFamilyAdmin(fid)
             && villeMeteoOk(request.resource.data.meteoVille))
-          // Options de la tablette : lecture à voix haute, réponse vocale, radio { active, nom, url }.
+          // Options de la tablette : lecture à voix haute, réponse vocale, radio { active, nom, url }, jeux { paires, mots, solitaire }.
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['options', 'rev'])
             && isFamilyAdmin(fid)
             && request.resource.data.options is map
-            && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage'])
+            && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage', 'jeux'])
+            // Jeux de la tablette (07/12) : la famille choisit lesquels s'affichent, { paires, mots, solitaire }.
+            && (!('jeux' in request.resource.data.options)
+                || (request.resource.data.options.jeux is map
+                    && request.resource.data.options.jeux.keys().hasOnly(['paires', 'mots', 'solitaire'])
+                    && (!('paires' in request.resource.data.options.jeux) || request.resource.data.options.jeux.paires is bool)
+                    && (!('mots' in request.resource.data.options.jeux) || request.resource.data.options.jeux.mots is bool)
+                    && (!('solitaire' in request.resource.data.options.jeux) || request.resource.data.options.jeux.solitaire is bool)))
             && (!('lecture' in request.resource.data.options) || request.resource.data.options.lecture is bool)
             && (!('meteo' in request.resource.data.options) || request.resource.data.options.meteo is bool)
             && (!('rappelsAccueil' in request.resource.data.options) || request.resource.data.options.rappelsAccueil is bool)

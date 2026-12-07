@@ -69,6 +69,8 @@ async function avecFichiers(e, lire) {
 const APP_URL = /--|localhost/.test(location.hostname) ? location.origin : 'https://app.mapapote.fr';
 // Réglages « Modifier / Enregistrer » : { fill, save } par carte (voir plus bas).
 const SETTINGS = {};
+// Jeux de la tablette, dans l'ordre de leur menu (réglage « Jeux »).
+const JEUX = [['paires', 'Les paires'], ['mots', 'Mots mêlés'], ['solitaire', 'Solitaire']];
 const MAX_IMAGE_CHARS = 900_000; // un document Firestore est limité à 1 Mo
 
 let session = null; // { fid, family, member, uid }
@@ -1683,6 +1685,7 @@ function showIntroTablette() {
           <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient la famille par SMS, puis appelle les proches. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>Radio</strong><span>Seulement en Wi-Fi</span></span><input type="checkbox" class="toggle" id="intro-radio"></label>
           <label class="station" id="intro-station-wrap" hidden>Station <select id="intro-station"></select></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires, mots mêlés, solitaire. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
@@ -1761,6 +1764,7 @@ function showIntroTablette() {
       lecture: $i('#intro-lecture').checked,
       sos: $i('#intro-sos').checked,
       radio: { active: $i('#intro-radio').checked, nom: r.nom, url: r.url },
+      jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked, solitaire: $i('#intro-jeux').checked },
     };
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
@@ -6628,7 +6632,8 @@ SETTINGS['alerte-pas-vue-card'] = {
   },
 };
 
-// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, radio { active, nom, url } }.
+// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, radio { active, nom, url },
+// jeux { paires, mots, solitaire } }.
 // dureeAffichage (Tanguy, 19/11) : minutes pendant lesquelles un envoi ou un rappel pas encore vu reste à l'écran,
 // caméra allumée ; 1 à 5, 3 sans réglage (mêmes bornes dans firestore.rules, Sync.java et tablette.js).
 const RADIOS = [
@@ -6717,6 +6722,8 @@ function renderOptions() {
   const o = optionsActuelles();
   const admin = amFamilyAdmin();
   $('duree-card').hidden = !admin;
+  $('jeux-card').hidden = !admin;
+  $('jeux-value').textContent = JEUX.filter(([id]) => o.jeux?.[id]).map(([, nom]) => nom).join(', ') || 'Désactivés';
   renderRadioCarte();
   const m = dureeAffichage(o);
   $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''}`;
@@ -6787,6 +6794,20 @@ SETTINGS['radio-card'] = {
     const o = optionsActuelles();
     const active = $('opt-radio').checked;
     await saveOptions({ radio: { ...(o.radio || {}), active, nom: r.nom, url: r.url } }, active ? 'Radio envoyée à la tablette' : 'Radio enlevée de la tablette');
+    return true;
+  },
+};
+// Jeux de la tablette (07/12) : éteints au départ. La famille choisit lesquels ; dès qu'il y en a un, le bouton
+// « Jeux » apparaît sur l'accueil de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait.
+SETTINGS['jeux-card'] = {
+  fill() {
+    const j = optionsActuelles().jeux || {};
+    for (const [id] of JEUX) $(`opt-jeu-${id}`).checked = !!j[id];
+  },
+  async save() {
+    const jeux = Object.fromEntries(JEUX.map(([id]) => [id, $(`opt-jeu-${id}`).checked]));
+    const un = Object.values(jeux).some(Boolean);
+    await saveOptions({ jeux }, un ? 'Jeux envoyés à la tablette' : 'Jeux enlevés de la tablette');
     return true;
   },
 };

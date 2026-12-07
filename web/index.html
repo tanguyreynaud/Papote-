@@ -113,6 +113,7 @@
     <symbol id="i-lune" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></symbol>
     <symbol id="i-chrono" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/></symbol>
     <symbol id="i-meteo" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.500-8A6 6 0 0 1 18 11.500 3.300 3.300 0 0 1 17.500 18z"/></symbol>
+    <symbol id="i-jeux" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8l9-5"/><circle cx="8.500" cy="14" r="2.500"/><path d="M14.500 12.500h3M14.500 15.500h3"/></symbol>
     <symbol id="i-sos" viewBox="0 0 24 24"><path d="M12 3l8 3.500V12c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6.500z"/><path d="M12 8.500v4.500M12 16h.01"/></symbol>
     <symbol id="i-bouclier" viewBox="0 0 24 24"><path d="M12 3l8 3.500V12c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6.500z"/></symbol>
@@ -745,6 +746,22 @@
                   <button type="button" id="opt-radio-test" class="secondary small-btn">Écouter ici</button>
                 </div>
               </div>
+            </div>
+            <div class="setting-actions">
+              <button type="button" class="secondary setting-cancel">Annuler</button>
+              <button type="submit" class="primary">Enregistrer</button>
+            </div>
+            </form>
+          </div>
+          <div id="jeux-card" class="card setting rg" hidden>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><h2>Jeux</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <p id="jeux-value" class="setting-value"></p>
+            <form id="form-jeux" class="setting-edit" hidden>
+            <p class="muted small">Un bouton « Jeux » s'affiche sur l'accueil de la tablette. Les jeux marchent sans internet.</p>
+            <div class="toggle-list">
+            <label class="toggle-row"><span class="toggle-text"><strong>Les paires</strong><span>Avec les photos de la famille</span></span><input type="checkbox" class="toggle" id="opt-jeu-paires"></label>
+            <label class="toggle-row"><span class="toggle-text"><strong>Mots mêlés</strong></span><input type="checkbox" class="toggle" id="opt-jeu-mots"></label>
+            <label class="toggle-row"><span class="toggle-text"><strong>Solitaire</strong><span>Le jeu de cartes</span></span><input type="checkbox" class="toggle" id="opt-jeu-solitaire"></label>
             </div>
             <div class="setting-actions">
               <button type="button" class="secondary setting-cancel">Annuler</button>

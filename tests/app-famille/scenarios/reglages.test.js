@@ -86,6 +86,15 @@ test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, p
   await s.db.doc(`families/${fid}/members/${membreTab.id}`).update({ wifi: null });
   await julie.page.waitForTimeout(800);
   assert.strictEqual(await julie.page.locator('#radio-card').isVisible(), true, 'radio activée gardée sans Wi-Fi');
+  // Jeux (07/12) : éteints au départ ; la famille en choisit deux, la tablette les reçoit dans options.jeux.
+  await julie.page.waitForTimeout(2800); // le toast précédent s'en va
+  await julie.page.locator('#jeux-value', { hasText: 'Désactivés' }).waitFor();
+  await modifier(julie, 'jeux-card');
+  await julie.page.locator('#opt-jeu-paires').setChecked(true);
+  await julie.page.locator('#opt-jeu-solitaire').setChecked(true);
+  await enregistrer(julie, 'jeux-card');
+  await g.toast(julie, 'Jeux envoyés à la tablette');
+  await julie.page.locator('#jeux-value', { hasText: 'Les paires, Solitaire' }).waitFor();
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
@@ -118,6 +127,7 @@ test('Réglages de la tablette : nom, options et radio, volume, nuit, météo, p
   assert.strictEqual(options.meteo, false);
   assert.strictEqual(options.rappelsAccueil, false);
   assert.deepStrictEqual([options.radio.active, options.radio.nom], [true, 'FIP']);
+  assert.deepStrictEqual(options.jeux, { paires: true, mots: false, solitaire: true });
 
   // Volumes : sonnerie, vidéos et messages lus, appels. Glisser une barre ne fait rien sonner : la tablette ne
   // joue un son que sur « Écouter », une seule demande même au double appui (Tanguy, 19/11). Pas de
@@ -269,7 +279,7 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   assert.deepStrictEqual(await paul.page.locator('#view-settings [data-reglages-choix]:visible').allInnerTexts(), ['La famille', 'Mon profil']);
   await paul.page.locator('#tablet-owner-note', { hasText: "depuis le téléphone d'un responsable : Julie." }).waitFor();
   await paul.page.locator('#btn-invite-famille').waitFor({ state: 'visible' });
-  for (const carte of ['duree-card', 'radio-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
+  for (const carte of ['duree-card', 'radio-card', 'jeux-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
     assert.strictEqual(await paul.page.locator(`#${carte}`).isVisible(), false, `${carte} caché pour un proche`);
   }
   await g.retourAccueil(paul); // Réglages : plus de flèche, la barre du bas (23/11)
