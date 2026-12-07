@@ -78,10 +78,10 @@ main a:not([class]) { font-weight: 700; }
   <form id="identifier" novalidate>
     <p>Pas besoin de vous connecter. Le numéro de commande figure sur l'e-mail de confirmation et sur vos factures.</p>
     <label>Adresse e-mail de la commande
-      <input id="email" type="email" autocomplete="email" inputmode="email" required>
+      <input id="email" type="email" placeholder="vous@exemple.fr" autocomplete="email" inputmode="email" required>
     </label>
     <label>Numéro de commande <span>8 lettres et chiffres, par exemple ABCD-EFGH</span>
-      <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
+      <input id="code" type="text" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
     </label>
     <p class="alerte" id="erreur" role="alert" hidden></p>
     <button class="btn" type="submit" id="verifier">Continuer</button>
