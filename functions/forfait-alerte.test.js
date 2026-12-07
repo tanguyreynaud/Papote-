@@ -109,7 +109,7 @@ test('« ne répond plus » adouci quand le forfait « internet coupé » est sa
   assert.strictEqual(f.coupeeParForfait(tablette(900, { lastOnline: silence }), BLOQUE, JOUR), null);
   assert.deepStrictEqual(message('silence', 'Mamie', '2026-12-05'), {
     titre: 'La tablette de Mamie n\'a sans doute plus internet',
-    texte: 'Son forfait du mois est épuisé, internet revient le 5 décembre. Branchez-la au Wi-Fi si vous pouvez.',
+    texte: 'Son forfait du mois est épuisé, internet revient le 5 décembre. Elle reviendra toute seule ce jour-là.',
   });
   assert.strictEqual(message('silence', 'Mamie', null).titre, 'La tablette de Mamie ne répond plus');
   assert.strictEqual(message('debranchee', 'Mamie', '2026-12-05').titre, 'La tablette de Mamie est débranchée');

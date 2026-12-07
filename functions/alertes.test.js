@@ -217,6 +217,11 @@ test('non vus : vidéos retenues par le forfait presque épuisé (sans Wi-Fi) : 
   assert.strictEqual(nonVus({ tablettes: [tabHier(sim)], envois: videos, maintenant: a16h }).due, false);
   assert.strictEqual(nonVus({ tablettes: [tabHier({ ...sim, wifi: { ssid: 'Box' } })], envois: videos, maintenant: a16h }).due, true, 'sur le Wi-Fi, elles arrivent');
   assert.strictEqual(nonVus({ tablettes: [tabHier({ sim: { niveau: 3 } })], envois: videos, maintenant: a16h }).due, true, 'à 80 %, elles arrivent encore');
+  // Tablette à jour : seules les vidéos envoyées depuis la retenue sont écartées.
+  const depuis = (iso) => ({ sim: { niveau: 4, videosRetenuesDepuis: new Date(nov(iso)) } });
+  assert.strictEqual(nonVus({ tablettes: [tabHier(depuis('22T17:00'))], envois: videos, maintenant: a16h }).due, false);
+  assert.strictEqual(nonVus({ tablettes: [tabHier(depuis('23T16:00'))], envois: videos, maintenant: a16h }).due, true, 'vidéos d\'avant la retenue');
+  assert.strictEqual(nonVus({ tablettes: [tabHier({ sim: { niveau: 4, videosRetenuesDepuis: null } })], envois: videos, maintenant: a16h }).due, true, 'box sans internet ou Wi-Fi : null = pas retenues');
   const photos = videos.map((v) => ({ ...v, type: 'photo' }));
   assert.strictEqual(nonVus({ tablettes: [tabHier(sim)], envois: photos, maintenant: a16h }).due, true);
 });

@@ -100,7 +100,7 @@ function etatAlerte(tablette, maintenant, veille) {
 function message(type, nom, coupee) {
   if (type === 'silence' && coupee) {
     const fin = require('./forfait-alerte').jourTexte(coupee);
-    return { titre: `La tablette ${deOuD(nom)}${nom} n'a sans doute plus internet`, texte: `Son forfait du mois est épuisé, internet revient le ${fin}. Branchez-la au Wi-Fi si vous pouvez.` };
+    return { titre: `La tablette ${deOuD(nom)}${nom} n'a sans doute plus internet`, texte: `Son forfait du mois est épuisé, internet revient le ${fin}. Elle reviendra toute seule ce jour-là.` };
   }
   return type === 'silence'
     ? { titre: `La tablette ${deOuD(nom)}${nom} ne répond plus`, texte: 'Est-elle branchée et connectée au Wi-Fi ?' }
@@ -389,9 +389,15 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   // Un envoi lu ou un rappel vu est aussi un signe de vie.
   const aMontrer = envois.filter((e) => e.type !== 'reply' && !uidsTablettes.has(e.authorUid));
   for (const e of aMontrer) signe = Math.max(signe, enMillis(e.seenAt) || 0);
-  // Forfait SIM à 95 % (sim.niveau 4) et pas de Wi-Fi : la tablette ne télécharge plus les vidéos (Forfait.java). Une
-  // vidéo pas vue n'est alors pas un signe d'absence de Mamie : elle ne compte pas (Tanguy, 07/12).
-  const videosRetenues = tablettes.every((t) => (t.sim && t.sim.niveau >= 4) && !(t.wifi && t.wifi.ssid));
+  // Forfait SIM à 95 % sur la carte SIM : la tablette ne télécharge plus les vidéos (Forfait.java). Une vidéo pas vue
+  // n'est alors pas un signe d'absence de Mamie : elle ne compte pas (Tanguy, 07/12). La tablette dit depuis quand
+  // (sim.videosRetenuesDepuis) ; une tablette pas encore à jour : forfait à 95 % sans Wi-Fi.
+  const retenuePar = (t, quand) => {
+    const sim = t.sim || {};
+    if ('videosRetenuesDepuis' in sim) return !!sim.videosRetenuesDepuis && quand >= enMillis(sim.videosRetenuesDepuis);
+    return sim.niveau >= 4 && !(t.wifi && t.wifi.ssid);
+  };
+  const videoRetenue = (e) => e.type === 'video' && tablettes.every((t) => retenuePar(t, enMillis(e.createdAt)));
   const occ = rappels.flatMap((r) => occurrencesRappel(r, debut, maintenant));
   for (const r of rappels) {
     for (const v of [r.lastSeen, r.lastAck]) {
@@ -401,7 +407,7 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   }
   const depuis = Math.max(signe, debut);
   // Pendant la veille, rien n'est montré : ce qui arrive la nuit ne compte pas.
-  const envoisSansReponse = aMontrer.filter((e) => !(videosRetenues && e.type === 'video'))
+  const envoisSansReponse = aMontrer.filter((e) => !videoRetenue(e))
     .map((e) => ({ quand: enMillis(e.createdAt), vu: enMillis(e.seenAt) }))
     .filter((e) => e.quand && e.quand > depuis && maintenant - e.quand > NON_VU_ENVOI_MS && !e.vu && !enVeille(veille, e.quand))
     .map((e) => e.quand);
