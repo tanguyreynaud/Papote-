@@ -61,12 +61,14 @@ final class Sync {
     // même si un tour manque.
     private static final long REALTIME_POLL_MS = 20 * 60_000;
     // Réveil par le serveur vérifié (Push.pret) : chaque changement réveille la tablette, le tour et le
-    // signal « en ligne » passent à 30 min (Tanguy, 28/10 ; le serveur alerte à 1 h 10 sans signal).
-    private static final long PUSH_POLL_MS = 30 * 60_000;
+    // signal « en ligne » passent à 45 min (Tanguy, 07/12, forfait SIM ≈ 7 Mo par mois de moins ; 30 min depuis le 28/10).
+    // Le serveur et l'appli alertent à 1 h 40 sans signal (avant 1 h 10) : un tour manqué ne déclenche rien.
+    // À PUBLIER APRÈS les fonctions et l'appli (functions/alertes.js, web/js/silence.js), sinon fausses alertes.
+    private static final long PUSH_POLL_MS = 45 * 60_000;
     // La nuit (heures de veille de la famille, 23 h-5 h par défaut) : un tour toutes les 2 h seulement (Tanguy, 21/11 ;
     // 1 h avant, 28/10), et ni météo, ni rappels, ni proches relus. Les appels, les ordres et les envois réveillent
     // toujours la tablette par le push. Le serveur tolère 3 h de silence pendant la veille, et encore 30 min après le
-    // réveil (functions/alertes.js), au lieu de 1 h 10 le jour.
+    // réveil (functions/alertes.js), au lieu de 1 h 40 le jour.
     private static final long NIGHT_POLL_MS = 2 * 3600_000;
     // La météo n'affiche qu'aujourd'hui et demain : 2 h suffisent, et seulement si elle a changé (Meteo.forecast).
     /**
@@ -462,7 +464,7 @@ final class Sync {
                 if (reste > 0) delai = Math.min(delai, reste + 1_000);
             }
             delai = delaiJumelageRate(delai, pairingActive() && jumelageRate);
-            // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 30 min).
+            // Jamais au-delà de l'échéance du signal « en ligne » (batterie à jour toutes les 45 min).
             // Un seul prochain tour, jamais deux (nuit du 02/12) : un réveil arrivé pendant ce tour (push, retour
             // d'internet) avait déjà posé le sien, et celui-ci s'y ajoutait : deux relectures au lieu d'une
             // jusqu'au réveil suivant, donc le double de données sur la carte SIM.
@@ -1367,12 +1369,12 @@ final class Sync {
         if ("lastOnline".equals(field)) journalUrgent(fid);
         long now = System.currentTimeMillis();
         Long last = lastHeartbeat.get(field);
-        // « En ligne » à chaque tour (30 min le jour, 2 h la nuit) ; « vue » et « touchée » : voir ci-dessous.
+        // « En ligne » à chaque tour (45 min le jour, 2 h la nuit) ; « vue » et « touchée » : voir ci-dessous.
         boolean enLigne = "lastOnline".equals(field);
         if (!enLigne) {
             // « Vue par la caméra » et « touchée » (07/12, forfait SIM) : chacun ouvrait une connexion sécurisée neuve
             // (~10 à 15 Ko), parfois toutes les quelques minutes. Maintenant : le premier de l'heure part tout de suite,
-            // les suivants attendent le prochain « en ligne » (30 min au plus) et partent dans la même écriture, avec
+            // les suivants attendent le prochain « en ligne » (45 min au plus) et partent dans la même écriture, avec
             // leur vraie heure. Alerte « n'a pas vu vos envois » en cours : tout de suite, pour l'effacer chez la famille.
             long heure = heureSigne();
             if ("lastSeen".equals(field)) vueEnAttente = Math.max(vueEnAttente, heure);

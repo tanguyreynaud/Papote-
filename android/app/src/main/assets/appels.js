@@ -1783,6 +1783,17 @@ function modeReseau() {
   } catch (e) { /* ancien pont */ }
   return pushPret() ? 'push' : 'direct';
 }
+// Renouvellement d'avance du jeton de connexion (SDK web : toutes les heures, tant que Firestore est branché) :
+// coupé quand les écoutes sont fermées (07/12, fil « Réduire la conso SIM »). Il doublait celui de l'app Android :
+// 24 échanges par jour, ≈ 7 Mo par mois sur la SIM. Sans écoute ouverte, la page ne s'en sert pas ; à la première
+// lecture (appel, ordre), le SDK renouvelle le jeton s'il a expiré. Méthodes internes du SDK 12.19 : si elles
+// disparaissent à une mise à jour, rien ne casse, on retrouve juste l'ancien comportement.
+function renouvellementJeton(actif) {
+  try {
+    const f = actif ? auth._startProactiveRefresh : auth._stopProactiveRefresh;
+    if (typeof f === 'function') f.call(auth);
+  } catch (e) { /* SDK différent : comme avant */ }
+}
 // Dans les deux sens, vérifié chaque minute (appel local, sans réseau) : l'app Android ne dit « prêt »
 // qu'après un ping du serveur, et retire sa confiance si le contrôle quotidien échoue.
 function surveillerPush() {
@@ -1811,6 +1822,9 @@ function surveillerPush() {
     lireAppels();
     lireOrdres();
   }
+  // Relu chaque minute (relecture Fable 07/12) : la page démarre souvent déjà en mode push, et Firestore rallume le
+  // renouvellement en se branchant. Pendant une sonnerie ou un appel, il reste allumé (flux ouverts).
+  renouvellementJeton(!modePush || !!ringing || !!active);
   clearTimeout(surveillanceTimer);
   surveillanceTimer = setTimeout(surveillerPush, 60_000);
 }
