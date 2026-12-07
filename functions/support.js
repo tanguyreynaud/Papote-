@@ -280,7 +280,7 @@ const ACTIONS = {
     membres: 'Réglages, « La famille » (membres et demandes pour rejoindre)',
     volumes: 'Réglages, « La tablette », « Volumes »',
     nuit: 'Réglages, « La tablette », « Nuit »',
-    options: 'Réglages, « La tablette » (lecture à voix haute, durée d\u2019un envoi, météo, prochain rappel, radio, SOS)',
+    options: 'Réglages, « La tablette » (lecture à voix haute, durée d\u2019un envoi, météo, prochain rappel, jeux, SOS)',
     notifications: 'page Notifications',
     photos: 'page Photos',
     messages: 'page Messages',

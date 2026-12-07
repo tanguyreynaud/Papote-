@@ -28,7 +28,7 @@ const { TOLERANCE_INSTALLATION_MS: TOLERANCE_MS, TOLERANCE_DEBUT_INSTALLATION_MS
 
 // Options montrées déjà réglées dans le récapitulatif (document du parcours, 21/10).
 const OPTIONS_PAR_DEFAUT = Object.freeze({
-  sos: true, lecture: true, rappelsAccueil: true, meteo: true, radio: { active: false },
+  sos: true, lecture: true, rappelsAccueil: true, meteo: true,
 });
 const VOLUME_SONNERIE = 100;
 // Luminosité de l'écran en journée (families/{fid}.luminosite, 40 à 100 %, Tanguy 20/11) : 70 % à l'installation,
