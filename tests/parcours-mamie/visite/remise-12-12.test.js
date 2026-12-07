@@ -6,8 +6,13 @@
 //   - le frère appelle en vidéo ; une photo surprise arrive PENDANT l'appel ;
 //   - le même appel si le forfait du mois de la carte SIM est à 80 % (dernier jour du forfait Sosh : du 13 au 12) ;
 //   - une proche s'installe pour la première fois pendant le repas (invitation par e-mail), envoie sa première photo, appelle ;
+//   - LOT Q (07/12) : les jeux allumés par la famille (plus de radio) ; un appel puis une photo en pleine partie ; un
+//     toucher de jeu qui tombe sur « OK » à l'instant où la photo s'affiche ; une vidéo retenue par le forfait (enveloppe
+//     des vidéos atteinte, carte SIM) ; l'envoi des e-mails qui échoue une fois (Postmark) pendant une invitation ;
 //   - un rappel posé pour tout à l'heure ;
-//   - la tablette est éteinte pour être ramenée chez Mamie, puis rallumée et rebranchée.
+//   - la tablette est éteinte pour être ramenée chez Mamie : rien à 1 h 31 (un tour de 45 min manqué), « ne répond
+//     plus » à 1 h 45 (seuil de 1 h 40 du lot q) ; rallumée et rebranchée, tout s'efface ;
+//   - à la fin : chaque e-mail de la journée passé par le réglage d'envoi Postmark (flux de service, sans suivi).
 // Hors CI (comme nouveau-proche.test.js) : une étape qui échoue est notée et la suite est jouée. Captures et notes
 // dans visite/captures/remise/ (ou VISITE_CAPTURES).
 //
@@ -173,12 +178,17 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     notes.semaine_pasVue.appliHugo = await activite(hugo);
     await photoEcran('semaine-pas-vue');
     // Tanguy touche la tablette (le matin du 12, en la préparant) : l'alerte s'en va-t-elle de l'appli ?
+    // (Une semaine a passé : la tablette n'a envoyé aucun « touchée » depuis plus d'une heure, le premier part tout de
+    // suite. Dans l'essai, elle vient d'être touchée : on la rallume pour qu'elle reparte de zéro.)
+    assert.match(notes.semaine_pasVue.appliTanguy, /Aucun signe/, 'le responsable lit « Aucun signe … depuis 5 jours »');
+    await mamie.rallumer();
+    await enDirect(mamie, 90_000);
     const debut = Date.now();
     let parti = false;
     while (Date.now() - debut < 100_000 && !parti) {
       await mamie.pont('touched').catch(() => {});
       await mamie.page.waitForTimeout(8000);
-      parti = !(await activite(tanguy)).match(/pas été vue/);
+      parti = !(await activite(tanguy)).match(/Aucun signe|pas été vue/);
     }
     notes.semaine_pasVue.partiApresToucherS = parti ? sec(debut) : 'toujours là après 100 s';
   });
@@ -375,6 +385,290 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     }, 'les trois proches proposés', 150_000);
   });
 
+  // ---------- Lot q : les jeux ----------
+  const centre = async (t, sel) => { const b = await t.page.locator(sel).first().boundingBox(); return b ? [b.x + b.width / 2, b.y + b.height / 2] : null; };
+  const jeu = () => mamie.page.evaluate(() => ({
+    vue: !document.getElementById('view-jeux').hasAttribute('hidden'),
+    etat: window.PapoteJeux ? window.PapoteJeux.etat() : null,
+    cartes: Array.from(document.querySelectorAll('#view-jeux .jx-carte')).map((c) => c.className.replace('jx-carte', '').trim()).join(','),
+  }));
+  const toastsDepuis = (t, depuis) => t.page.evaluate((d) => (window.__toastsVus || []).filter((v) => v.a >= d - 500).map((v) => String(v.texte).replace(/\s+/g, ' ').trim()).join(' | '), depuis);
+  const dessous = (t, x, y) => t.page.evaluate(([px, py]) => { const e = document.elementFromPoint(px, py); return e ? `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ''}.${String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).trim().replace(/\s+/g, '.').slice(0, 50)}` : 'rien'; }, [x, y]);
+
+  await etape('Lot q : Tanguy allume les jeux depuis l\'appli (plus de réglage Radio) ; « Jeux » arrive chez Mamie à côté d\'« Appeler »', async () => {
+    notes.jeux = { avant: { jeux: await mamie.visible('.jeux-btn'), radio: await mamie.page.locator('.radio-btn:not(.jeux-btn)').count() } };
+    await accueil(tanguy);
+    await g.ouvrirTuile(tanguy, 'settings');
+    await tanguy.page.locator('#rg-tablette').waitFor({ state: 'visible' });
+    notes.jeux.reglageRadioDansLAppli = await tanguy.page.locator('#radio-card').count();
+    await tanguy.page.locator('#jeux-value').waitFor({ state: 'visible' });
+    notes.jeux.valeurAvant = (await tanguy.page.locator('#jeux-value').innerText()).trim();
+    await tanguy.page.click('#jeux-card .setting-modify');
+    await tanguy.page.locator('#jeux-card .setting-edit').waitFor({ state: 'visible' });
+    notes.jeux.formulaire = (await tanguy.page.locator('#form-jeux').innerText()).replace(/\s+/g, ' ').trim();
+    await photoEcran('jeux-reglage');
+    for (const id of ['paires', 'mots', 'solitaire']) await tanguy.page.locator(`#opt-jeu-${id}`).setChecked(true);
+    await tanguy.page.click('#jeux-card .setting-edit button[type=submit]');
+    const debut = Date.now();
+    await g.toast(tanguy, 'Jeux envoyés à la tablette');
+    await chezMamie(mamie, '.jeux-btn', 150_000);
+    notes.jeux.arriveChezMamieS = sec(debut);
+    await mamie.page.waitForTimeout(1200);
+    notes.jeux.accueilMamie = await ecran(mamie);
+    notes.jeux.boutons = await mamie.page.evaluate(() => ['.call-btn', '.jeux-btn', '#sos-btn'].map((q) => { const e = document.querySelector(`#view-home ${q}`) || document.querySelector(q); const r = e && e.getBoundingClientRect(); return r ? { q, x: Math.round(r.left), y: Math.round(r.top), l: Math.round(r.width), h: Math.round(r.height) } : { q, absent: true }; }));
+    assert.ok(await mamie.visible('#view-home .call-btn'), '« Appeler » reste sur l\'accueil');
+    assert.strictEqual(await mamie.page.locator('.radio-btn:not(.jeux-btn)').count(), 0, 'plus de bouton Radio');
+    assert.strictEqual(notes.jeux.reglageRadioDansLAppli, 0, 'plus de réglage Radio dans l\'appli');
+    await photoEcran('jeux-accueil-mamie');
+    await accueil(tanguy);
+  });
+
+  await etape('Lot q : Mamie joue aux paires ; Hugo appelle en pleine partie : ça sonne par-dessus, elle décroche ; après l\'appel la partie est où elle l\'a laissée', async () => {
+    await mamie.toucher('.jeux-btn');
+    await chezMamie(mamie, '#view-jeux', 10_000);
+    await mamie.page.waitForTimeout(600);
+    notes.partie = { choix: await mamie.page.locator('#view-jeux .jx-tuile').allInnerTexts() };
+    await photoEcran('jeux-choix');
+    await mamie.page.locator('#view-jeux .jx-tuile').first().click();
+    await mamie.page.locator('#view-jeux .jx-carte').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await mamie.page.waitForTimeout(600);
+    // Elle trouve une paire (deux cartes au même dessin), puis retourne une troisième carte et s'arrête là.
+    const cartes = mamie.page.locator('#view-jeux .jx-carte');
+    const faces = await mamie.page.evaluate(() => Array.from(document.querySelectorAll('#view-jeux .jx-carte .jx-face')).map((f) => f.style.backgroundImage || f.innerHTML));
+    const a = 0;
+    const b = faces.findIndex((f, i) => i > a && f === faces[a]);
+    await cartes.nth(a).click();
+    await mamie.page.waitForTimeout(500);
+    await cartes.nth(b).click();
+    await mamie.page.waitForTimeout(900);
+    const c = faces.findIndex((f, i) => i !== a && i !== b);
+    await cartes.nth(c).click();
+    await mamie.page.waitForTimeout(1600);
+    notes.partie.avantAppel = await jeu();
+    notes.partie.ecran = await ecran(mamie);
+    await photoEcran('jeux-paires-en-cours');
+    assert.ok(notes.partie.avantAppel.etat.commence, 'la partie est commencée');
+    const debut = Date.now();
+    await appeler(hugo);
+    await chezMamie(mamie, '#call-ring:not([hidden])', 30_000);
+    notes.partie.sonnerieS = sec(debut);
+    const [dx, dy] = await centre(mamie, '#ring-answer');
+    notes.partie.auDessusPendantLaSonnerie = await dessous(mamie, dx, dy);
+    await mamie.page.waitForTimeout(1200);
+    await photoEcran('jeux-appel-sonne');
+    await doubleAppui(mamie, '#ring-answer');
+    await chezMamie(mamie, '#call-view:not([hidden])', 15_000);
+    await imageRecue(hugo, 'call-remote');
+    await imageRecue(mamie, 'call-remote');
+    notes.partie.imageS = sec(debut);
+    await photoEcran('jeux-appel-en-cours');
+    await hugo.page.click('#call-hangup');
+    await mamie.page.locator('#call-view').waitFor({ state: 'hidden', timeout: 15_000 });
+    await mamie.page.waitForTimeout(2500);
+    notes.partie.apresAppel = await jeu();
+    notes.partie.ecranApresAppel = await ecran(mamie);
+    await photoEcran('jeux-apres-appel');
+    assert.ok(notes.partie.apresAppel.vue, 'après l\'appel, Mamie retrouve son jeu (pas l\'accueil)');
+    assert.strictEqual(notes.partie.apresAppel.cartes, notes.partie.avantAppel.cartes, 'les cartes sont comme elle les a laissées (la paire trouvée, la carte retournée)');
+  });
+
+  await etape('Lot q : une photo arrive pendant qu\'elle touche l\'écran du jeu, pile là où « OK » apparaît : la photo ne doit pas se fermer sans avoir été vue', async () => {
+    if (!(await mamie.visible('#view-jeux'))) { await mamie.toucher('.jeux-btn'); await chezMamie(mamie, '#view-jeux', 10_000); }
+    // Où « OK » s'affiche pour un envoi (colonne de gauche, en bas) et ce qu'il y a à cet endroit dans chaque jeu.
+    const OK_HABITUEL = [302, 680];
+    notes.photoEnJouant = { sousLeDoigt: {} };
+    for (const id of ['paires', 'mots', 'solitaire']) {
+      await mamie.page.evaluate((x) => { const b = Array.from(document.querySelectorAll('#view-jeux .jx-bas .jx-btn')).find((e) => /Changer de jeu/.test(e.textContent)); if (b) b.click(); const t = document.querySelectorAll('#view-jeux .jx-tuile')[['paires', 'mots', 'solitaire'].indexOf(x)]; if (t) t.click(); }, id);
+      await mamie.page.waitForTimeout(500);
+      notes.photoEnJouant.sousLeDoigt[id] = await dessous(mamie, ...OK_HABITUEL);
+    }
+    await mamie.page.evaluate(() => { const b = Array.from(document.querySelectorAll('#view-jeux .jx-bas .jx-btn')).find((e) => /Changer de jeu/.test(e.textContent)); if (b) b.click(); const t = document.querySelectorAll('#view-jeux .jx-tuile')[1]; if (t) t.click(); });
+    await mamie.page.waitForTimeout(500);
+    // Son doigt allait toucher l'écran à cet endroit (dans un jeu : le bouton du bas noté ci-dessus) au moment où la
+    // photo s'affiche : le toucher tombe sur « OK » dans le dixième de seconde.
+    let stop = false;
+    let touchers = 0;
+    let apresMs = null;
+    let ok = null;
+    const doigt = (async () => {
+      const debutDoigt = Date.now();
+      while (!stop && Date.now() - debutDoigt < 150_000) {
+        const vu = await mamie.page.evaluate(() => { const o = document.getElementById('overlay'); if (!o || o.hasAttribute('hidden')) { window.__vuLe = 0; return null; } if (!window.__vuLe) window.__vuLe = performance.now(); const r = document.getElementById('overlay-close').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, depuis: performance.now() - window.__vuLe }; });
+        if (vu) { await mamie.page.touchscreen.tap(vu.x, vu.y); touchers += 1; ok = [vu.x, vu.y]; apresMs = Math.round(vu.depuis); return; }
+        await mamie.page.waitForTimeout(40);
+      }
+    })();
+    const debut = Date.now();
+    await envoyerPhoto(maman, { texte: 'Dessert', legende: 'Le dessert arrive' });
+    await Promise.race([doigt, new Promise((r) => setTimeout(r, 150_000))]);
+    stop = true;
+    assert.ok(ok, 'la photo s\'affiche par-dessus le jeu');
+    await mamie.page.waitForTimeout(1500);
+    const dernier = (await posts()).pop();
+    Object.assign(notes.photoEnJouant, {
+      afficheeS: sec(debut), touchers, toucherApresAffichageMs: apresMs, positionOk: ok.map(Math.round),
+      encoreAffichee: await mamie.visible('#overlay'), marqueeVue: !!dernier.seenAt,
+    });
+    await photoEcran('jeux-photo-toucher-perdu');
+    assert.ok(notes.photoEnJouant.encoreAffichee, `un toucher de jeu tombé sur « OK » ${apresMs} ms après l'affichage de la photo l'a fermée : Mamie ne l'a pas vue, la famille lit « Vu »`);
+    await mamie.page.waitForTimeout(800);
+    await mamie.toucher('#overlay-close');
+    await mamie.page.locator('#overlay').waitFor({ state: 'hidden', timeout: 15_000 });
+    await mamie.page.waitForTimeout(2000);
+    notes.photoEnJouant.apres = await jeu();
+    notes.photoEnJouant.ecranApres = await ecran(mamie);
+    await photoEcran('jeux-apres-photo');
+    assert.ok(notes.photoEnJouant.apres.vue, 'après « OK », Mamie retrouve son jeu');
+  });
+
+  await etape('Lot q : « Accueil » depuis le jeu, puis « Jeux » : la partie est toujours là ; « Appeler » marche comme avant', async () => {
+    if (await mamie.visible('#overlay')) { await mamie.page.waitForTimeout(1200); await mamie.toucher('#overlay-close'); await mamie.page.waitForTimeout(1500); }
+    if (!(await mamie.visible('#view-jeux'))) { await mamie.toucher('.jeux-btn'); await chezMamie(mamie, '#view-jeux', 10_000); }
+    const avant = await jeu();
+    await mamie.toucher('#view-jeux .jx-bas .jx-btn');
+    await chezMamie(mamie, '#view-home .call-btn', 10_000);
+    await mamie.page.waitForTimeout(800);
+    await mamie.toucher('.jeux-btn');
+    await chezMamie(mamie, '#view-jeux', 10_000);
+    await mamie.page.waitForTimeout(800);
+    notes.retourAuJeu = { avant, apres: await jeu() };
+    assert.strictEqual(notes.retourAuJeu.apres.cartes, avant.cartes, 'la partie est gardée');
+    await mamie.toucher('#view-jeux .jx-bas .jx-btn');
+    await chezMamie(mamie, '#view-home .call-btn', 10_000);
+  });
+
+  // ---------- Lot q : une vidéo retenue par le forfait ----------
+  const envoyerVideo = async (t, legende) => {
+    await accueil(t);
+    await g.ouvrirTuile(t, 'videos');
+    await t.page.click('.fab[data-add="video"]');
+    await t.page.locator('#video-hint').waitFor({ state: 'visible' });
+    await t.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
+    await g.visible(t, '#btn-send').waitFor({ timeout: 30_000 });
+    await t.page.fill('#post-text', legende);
+    const debut = Date.now();
+    await t.page.click('#btn-send');
+    await t.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+    await t.page.waitForTimeout(800);
+    const message = await toastsDepuis(t, debut);
+    await s.calme();
+    return message;
+  };
+  const badgeVideo = async (t) => (await t.page.locator('#view-videos .read-badge').first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+
+  await etape('Lot q : l\'enveloppe des vidéos du mois est atteinte (carte SIM) : la vidéo de Hugo attend ; la tablette le dit tout de suite à la famille ; ce que Hugo lit', async () => {
+    notes.videoRetenue = { surSim: await mamie.pont('sim', true) };
+    await mamie.pont('videosSim', 200_000_000);
+    notes.videoRetenue.retenues = await mamie.pont('videosRetenues');
+    assert.ok(notes.videoRetenue.retenues, 'la tablette retient les nouvelles vidéos');
+    const signalAvant = (await fiche()).lastOnline.toMillis();
+    const debut = Date.now();
+    notes.videoRetenue.messageALEnvoi = await envoyerVideo(hugo, 'La vidéo du repas');
+    await photoEcran('video-retenue-envoi');
+    // La tablette apprend l'envoi, ne télécharge pas la vidéo, et le dit à la famille sans attendre son prochain
+    // signal « en ligne » (45 min au pire) : sinon Hugo lit « Envoyé, pas vu » sans raison.
+    await mamie.pont('changed').catch(() => {});
+    let signal = null;
+    while (Date.now() - debut < 60_000 && !signal) { await mamie.page.waitForTimeout(2000); const l = (await fiche()).lastOnline.toMillis(); if (l > signalAvant) signal = l; }
+    notes.videoRetenue.signalALaFamilleS = signal ? sec(debut) : 'pas dans la minute (au prochain signal « en ligne », 45 min au pire)';
+    notes.videoRetenue.afficheeChezMamie = await mamie.visible('#overlay');
+    notes.videoRetenue.badgeAvantSignal = await badgeVideo(hugo);
+    assert.strictEqual(notes.videoRetenue.afficheeChezMamie, false, 'la vidéo retenue ne s\'affiche pas');
+    // Le banc n'a pas de vraie carte SIM : la tablette n'y écrit pas son champ « sim ». On écrit ce qu'elle écrit en
+    // vrai avec ce signal (Sync.simValue) : forfait à 35 %, cycle du 13 au 12, vidéos retenues depuis cet envoi.
+    const video = (await posts()).pop();
+    const t = await fiche();
+    await s.db.doc(`families/${fid}/members/${t.id}`).update({ sim: { ...(t.sim || {}), plafondMo: 1000, dataCycleMo: 350, niveau: 0, cycleDebut: new Date(Date.now() - 25 * 86400_000).toISOString().slice(0, 10), videosRetenuesDepuis: video.createdAt } });
+    let lu = '';
+    const d2 = Date.now();
+    while (Date.now() - d2 < 30_000 && !/Visible/.test(lu)) { await hugo.page.waitForTimeout(1500); lu = await badgeVideo(hugo); }
+    notes.videoRetenue.badgeApresSignal = lu;
+    await photoEcran('video-retenue-badge');
+    notes.videoRetenue.messageDeuxiemeVideo = await envoyerVideo(hugo, 'Encore une vidéo');
+    await photoEcran('video-retenue-deuxieme');
+    await mamie.pont('changed').catch(() => {});
+    await mamie.page.waitForTimeout(15_000);
+    notes.videoRetenue.deuxiemeAfficheeChezMamie = await mamie.visible('#overlay');
+    notes.videoRetenue.badgeDeuxieme = await badgeVideo(hugo);
+    await accueil(hugo);
+    notes.videoRetenue.accueilHugo = await activite(hugo);
+    assert.match(lu, /Visible le /, 'une fois prévenu par la tablette, Hugo lit « Visible le … » sur sa vidéo');
+    assert.match(notes.videoRetenue.messageDeuxiemeVideo, /s'affichera/, 'la vidéo suivante le dit dès l\'envoi');
+    assert.strictEqual(notes.videoRetenue.deuxiemeAfficheeChezMamie, false);
+    assert.ok(signal, `la tablette ne prévient pas la famille tout de suite : Hugo lit « ${notes.videoRetenue.badgeAvantSignal} » sans raison jusqu'au prochain signal « en ligne » (45 min au pire)`);
+  });
+
+  await etape('Lot q : le forfait repart (le 13) : les vidéos retenues arrivent toutes seules', async () => {
+    await mamie.pont('regler', 'videoSimOctets', 0);
+    notes.videoRetenue = { ...(notes.videoRetenue || {}), retenuesApresRenouvellement: await mamie.pont('videosRetenues') };
+    const debut = Date.now();
+    await mamie.pont('changed').catch(() => {});
+    const vues = [];
+    for (let i = 0; i < 2; i++) {
+      await chezMamie(mamie, '#overlay.mode-video:not([hidden])', 6 * 60_000);
+      if (!i) notes.videoRetenue.arriveeApresS = sec(debut);
+      vues.push((await enGrand(mamie)).replace(/\s+/g, ' ').trim().slice(0, 60));
+      if (!i) await photoEcran('video-retenue-arrivee');
+      await mamie.page.waitForTimeout(1200);
+      await mamie.toucher('#overlay-play');
+      // Sur la tablette, c'est le lecteur d'Android qui joue la vidéo et prévient la page à la fin (2 s ici).
+      await mamie.page.waitForTimeout(2500);
+      await mamie.page.evaluate(() => window.Papote.onVoiceEnded());
+      await chezMamie(mamie, '#overlay-close', 60_000);
+      await mamie.page.waitForTimeout(1200);
+      await mamie.toucher('#overlay-close');
+      await mamie.page.waitForTimeout(2500);
+    }
+    notes.videoRetenue.arrivees = vues;
+    assert.match(vues.join(' | '), /La vidéo du repas/);
+    assert.match(vues.join(' | '), /Encore une vidéo/);
+    await mamie.pont('sim', false);
+    await accueil(hugo);
+  });
+
+  // ---------- Lot q : l'envoi des e-mails échoue une fois ----------
+  await etape('Lot q : l\'envoi d\'e-mails refuse une invitation (Postmark en panne ou compte pas encore approuvé) : ce que lit Tanguy, puis il réessaie', async () => {
+    await accueil(tanguy);
+    await tanguy.page.click('#btn-invite');
+    await g.attendreVue(tanguy, 'view-invite');
+    await tanguy.page.locator('#invite-email-card').waitFor({ state: 'visible' });
+    await tanguy.page.fill('#invite-email', 'tata@exemple.fr');
+    s.reglages.mailsEnPanne = 1;
+    const avant = s.boite.length;
+    const debutInvitation = Date.now();
+    await tanguy.page.click('#form-invite button[type=submit]');
+    await g.repondre(tanguy, 'Inviter');
+    await tanguy.page.waitForTimeout(6000);
+    await s.calme().catch(() => {});
+    notes.mailRefuse = {
+      ecran: (await tanguy.page.locator('#view-invite').innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 500),
+      fenetre: await g.texteFenetre(tanguy).catch(() => ''),
+      toast: await toastsDepuis(tanguy, debutInvitation),
+      partis: s.boite.slice(avant).map((m) => ({ a: m.a, sujet: m.sujet })),
+      invitationEnBase: (await g.liste(`families/${fid}/invitations`).catch(() => [])).filter((i) => /tata/.test(JSON.stringify(i))).length,
+      erreursServeur: s.erreurs.splice(0).map((e) => String(e).slice(0, 200)),
+    };
+    s.reglages.mailsEnPanne = 0;
+    banc.tolerer(tanguy, /inviterParEmail/); // le refus du serveur est voulu ici
+    await photoEcran('mail-refuse');
+    // Il réessaie (ou touche « Réessayer ») : l'invitation part.
+    const fen = tanguy.page.locator('.dialog-back:not(.closing) .dialog button').first();
+    if (await fen.isVisible().catch(() => false)) await fen.click().catch(() => {});
+    await tanguy.page.waitForTimeout(800);
+    if (await tanguy.page.locator('#invite-email').isVisible().catch(() => false)) {
+      await tanguy.page.fill('#invite-email', 'tata@exemple.fr');
+      await tanguy.page.click('#form-invite button[type=submit]');
+      await g.repondre(tanguy, /Inviter|Renvoyer/).catch(() => {});
+      await tanguy.page.waitForTimeout(5000);
+      await s.calme().catch(() => {});
+    }
+    notes.mailRefuse.apresReessai = { partis: s.boite.slice(avant).map((m) => ({ a: m.a, sujet: m.sujet })), ecran: (await tanguy.page.locator('#view-invite').innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 300) };
+    await photoEcran('mail-reessai');
+    await accueil(tanguy);
+    assert.ok(notes.mailRefuse.apresReessai.partis.some((m) => m.a === 'tata@exemple.fr'), 'au deuxième essai, l\'invitation est partie');
+    assert.ok(notes.mailRefuse.toast || notes.mailRefuse.fenetre || /pas pu|n'a pas|réessay/i.test(notes.mailRefuse.ecran), 'Tanguy est prévenu que l\'e-mail n\'est pas parti');
+  });
+
   // ---------- Un rappel ----------
   await etape('Hugo pose un rappel pour dans quelques minutes : ce que voit Mamie', async () => {
     await accueil(hugo);
@@ -414,14 +708,27 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
   });
 
   // ---------- Le retour chez Mamie ----------
-  await etape('La tablette est éteinte 1 h 20 pour être ramenée chez Mamie : ce que reçoit la famille ; rallumée et rebranchée, tout s\'efface', async () => {
-    const avant = s.notifications.length;
+  await etape('La tablette est éteinte pour être ramenée chez Mamie : rien à 1 h 31 (un tour de 45 min manqué), « ne répond plus » à 1 h 45 ; rallumée et rebranchée, tout s\'efface', async () => {
+    let avant = s.notifications.length;
     await mamie.reseau(false);
     const t = await fiche();
-    await s.db.doc(`families/${fid}/members/${t.id}`).update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 80 * 60_000) });
+    // 1 h 31 sans signe de vie : un tour de 45 min manqué, pas d'alerte (seuil 1 h 40 depuis le lot q).
+    await s.db.doc(`families/${fid}/members/${t.id}`).update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 91 * 60_000) });
     await s.tache('alertesTablettes');
     await s.calme();
-    notes.retour = { notifications: notifsDepuis(avant) };
+    await accueil(tanguy);
+    await tanguy.page.waitForTimeout(3000);
+    notes.retour = { a1h31: { notifications: notifsDepuis(avant), appliTanguy: await activite(tanguy) } };
+    await photoEcran('retour-1h31');
+    assert.ok(!notes.retour.a1h31.notifications.some((x) => /ne répond plus/.test(x.titre)), 'pas d\'alerte à 1 h 31');
+    assert.doesNotMatch(notes.retour.a1h31.appliTanguy, /ne répond plus/, 'l\'appli ne dit rien à 1 h 31');
+    // 1 h 45 : l'alerte part.
+    avant = s.notifications.length;
+    await s.db.doc(`families/${fid}/members/${t.id}`).update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 105 * 60_000) });
+    await s.tache('alertesTablettes');
+    await s.calme();
+    notes.retour.notifications = notifsDepuis(avant);
+    assert.ok(notes.retour.notifications.some((x) => /ne répond plus/.test(x.titre)), '« ne répond plus » à 1 h 45');
     await tanguy.page.waitForTimeout(3000);
     notes.retour.appliTanguy = await activite(tanguy);
     notes.retour.appliMaman = await activite(maman);
@@ -450,6 +757,24 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     notes.retour.appliTanguyApres = await activite(tanguy);
     notes.retour.ecranMamie = await ecran(mamie);
     await photoEcran('retour-chez-mamie');
+  });
+
+  await etape('Lot q : chaque e-mail de la journée, passé par le réglage d\'envoi Postmark : flux de service, sans suivi des clics ni des ouvertures, sans désinscription', async () => {
+    const mail = require(path.join(process.env.PAPOTE_FONCTIONS || path.join(__dirname, '..', '..', 'app-famille', '.fonctions', 'functions'), 'mail.js'));
+    const env = fs.readFileSync(path.join(path.dirname(require.resolve(path.join(process.env.PAPOTE_FONCTIONS || path.join(__dirname, '..', '..', 'app-famille', '.fonctions', 'functions'), 'mail.js'))), '.env'), 'utf8');
+    const smtp = (/^MAIL_SMTP=(.+)$/m.exec(env) || [])[1] || '';
+    const lignes = s.boite.map((m) => {
+      const r = mail.reglagesEnvoi(smtp, 'jeton-d-essai', 'contact@mapapote.fr', { subject: m.sujet, text: m.texte, headers: { ...(m.entetes || {}) } });
+      return { a: m.a, sujet: m.sujet, hote: r.hote, flux: r.contenu.headers['X-PM-Message-Stream'], clics: r.contenu.headers['X-PM-TrackLinks'], ouvertures: r.contenu.headers['X-PM-TrackOpens'], desinscription: !!r.contenu.headers['List-Unsubscribe'], liensHorsPapote: (m.texte.match(/https?:\/\/[^\s)>\]]+/g) || []).filter((u) => !/^https:\/\/(app\.)?mapapote\.fr(\/|$)/.test(u) && !/^http:\/\/(127\.0\.0\.1|localhost):/.test(u) && !/^https:\/\/www\.mondialrelay\.fr\/suivi-de-colis\//.test(u)) };
+    });
+    notes.mails = { reglage: smtp, nombre: lignes.length, parDestinataire: lignes.reduce((o, l) => ({ ...o, [l.a]: (o[l.a] || 0) + 1 }), {}), lignes };
+    assert.match(smtp, /^smtp\.postmarkapp\.com:587$/, 'les fonctions publiées envoient par Postmark');
+    for (const l of lignes) {
+      assert.strictEqual(l.hote, 'smtp.postmarkapp.com', `« ${l.sujet} » part par le serveur de service`);
+      assert.strictEqual(l.flux, 'outbound', `« ${l.sujet} » est dans le flux de service`);
+      assert.strictEqual(l.clics, 'None'); assert.strictEqual(l.ouvertures, 'false'); assert.strictEqual(l.desinscription, false);
+      assert.deepStrictEqual(l.liensHorsPapote, [], `« ${l.sujet} » : tous les liens sont sur mapapote.fr`);
+    }
   });
 
   console.log(`# Notes de la visite :\n${JSON.stringify(notes, null, 2).replace(/^/gm, '#   ')}`);

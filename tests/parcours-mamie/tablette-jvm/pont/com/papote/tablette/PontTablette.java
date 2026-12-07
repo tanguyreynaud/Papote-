@@ -84,7 +84,13 @@ public final class PontTablette implements Sync.Listener {
         @Override public synchronized SharedPreferences getSharedPreferences(String nom, int mode) { return reglages.computeIfAbsent(nom, (k) -> new Reglages()); }
         // Ni wifi, ni téléphone : l'appli s'en passe. La batterie, elle, est imitée (android-imite, BatteryManager) :
         // l'appli écrit son niveau et « branchée / débranchée » sur sa fiche, comme sur une vraie tablette.
-        @Override public Object getSystemService(String nom) { return Context.BATTERY_SERVICE.equals(nom) ? new android.os.BatteryManager() : null; }
+        @Override public Object getSystemService(String nom) {
+            if (Context.BATTERY_SERVICE.equals(nom)) return new android.os.BatteryManager();
+            // Carte SIM (commande « sim ») : seulement quand un scénario le demande, le réseau actif est la 4G
+            // (Forfait.surSim) ; sans cela, comme avant, l'appli se passe de ConnectivityManager.
+            if (Context.CONNECTIVITY_SERVICE.equals(nom) && surSim) return reseauSim();
+            return null;
+        }
         @Override public Intent registerReceiver(android.content.BroadcastReceiver r, IntentFilter f) {
             if (r != null || f == null || !f.hasAction(Intent.ACTION_BATTERY_CHANGED)) return null;
             boolean branchee = android.os.BatteryManager.branchee, charge = android.os.BatteryManager.charge;
@@ -100,6 +106,17 @@ public final class PontTablette implements Sync.Listener {
         @Override public String getPackageName() { return "com.papote.tablette"; }
         @Override public android.content.pm.PackageManager getPackageManager() { return null; }
         @Override public android.content.ContentResolver getContentResolver() { return null; }
+    }
+
+    // ---------- La carte SIM imitée (vidéos retenues par le forfait) ----------
+
+    static volatile boolean surSim;
+    private static android.net.ConnectivityManager reseau;
+
+    /** Android dit « le réseau actif est la carte SIM » (android-imite/android/net) : le strict nécessaire pour Forfait.surSim. */
+    private static synchronized android.net.ConnectivityManager reseauSim() {
+        if (reseau == null) reseau = new android.net.ConnectivityManager();
+        return reseau;
     }
 
     // ---------- Le pont ----------
@@ -172,6 +189,9 @@ public final class PontTablette implements Sync.Listener {
             case "charge": { // Charge.decider, la règle de la limite de charge 60/70, telle quelle (pour chargeSurDeuxJours du banc)
                 return Charge.decider(a.getBoolean(0), a.getBoolean(1), a.getInt(2), a.getLong(3), a.getBoolean(4), a.getLong(5), a.getBoolean(6)).name();
             }
+            case "sim": surSim = a.getBoolean(0); return Forfait.surSim(appareil); // la tablette passe par sa carte SIM (ou non)
+            case "videosSim": Forfait.noterVideoSim(appareil, a.getLong(0)); return Forfait.videosSimOctets(appareil); // octets de vidéos reçues par la SIM ce mois-ci
+            case "videosRetenues": return Forfait.videosRetenues(appareil);
             case "acceleration": android.os.Handler.acceleration = a.getDouble(0); return true;
             case "dossier": return appareil.getFilesDir().getAbsolutePath();
             case "reglages": return new JSONObject(((Reglages) prefs).getAll());

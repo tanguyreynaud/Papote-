@@ -244,6 +244,9 @@ async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
     toucher: async (sel) => {
       const l = t.page.locator(sel).first();
       await l.waitFor({ state: 'visible', timeout: 30_000 });
+      // « OK » d'un envoi et « C'est fait » d'un rappel ne répondent qu'après 0,7 s d'affichage (tablette.js, tropTot :
+      // un doigt déjà parti ne ferme pas une photo qu'elle n'a pas vue). Une main n'est pas si rapide : on attend.
+      if (/#overlay-close|#reminder-done/.test(sel)) await t.page.waitForTimeout(800);
       const b = await l.boundingBox();
       const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
       // Un bouton qui bat (« Décrocher ») reste touchable ; un bouton recouvert par un autre écran ne l'est pas.

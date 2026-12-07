@@ -141,6 +141,11 @@ async function enDirect(mamie, delai = 40_000) {
 
 /** Double appui du doigt de Mamie, au milieu d'un bouton (même s'il bouge : « Décrocher » bat comme un cœur). */
 async function doubleAppui(mamie, selecteur) {
+  // « OK » et « C'est fait » ne répondent qu'après 0,7 s d'affichage (tablette.js, tropTot) : comme une main, on attend.
+  if (/#overlay-close|#reminder-done/.test(selecteur)) {
+    await mamie.page.locator(selecteur).first().waitFor({ state: 'visible', timeout: 30_000 });
+    await mamie.page.waitForTimeout(800);
+  }
   const b = await mamie.page.locator(selecteur).first().boundingBox();
   if (!b) throw new Error(`Écran de Mamie : « ${selecteur} » introuvable pour le double appui.\n${await diagnostic(mamie)}`);
   const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
