@@ -7627,7 +7627,8 @@ function forfaitTablette() {
     coupe: reglage.finForfait === 'bloque',
   };
 }
-// Forfait à 95 % (niveau 4) et tablette réellement sur la carte SIM : les vidéos attendent le forfait suivant (Forfait.java).
+// Forfait à 95 % (niveau 4), ou enveloppe des vidéos du mois atteinte (20 % du forfait, 07/12), et tablette réellement sur la
+// carte SIM : les vidéos attendent le forfait suivant (Forfait.java).
 // La tablette écrit depuis quand (sim.videosRetenuesDepuis, 07/12) : une vidéo envoyée avant, déjà sur la tablette, n'est pas
 // retenue. Tablette pas encore à jour (champ absent) : forfait à 95 % sans Wi-Fi. Renvoie le forfait ({ fin, … }) ou null.
 function videosEnAttenteWifi(creeLeMs) {
