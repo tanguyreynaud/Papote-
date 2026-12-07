@@ -902,10 +902,9 @@
           majSaisie();
           suites(entree);
           montrer(bulle);
-          // Téléphone : le clavier ne remonte jamais tout seul sur la réponse ; resté ouvert (question envoyée par la
-          // touche Entrée) et rien d'écrit depuis, il se range pour qu'on lise la réponse en entier (Tanguy, 07/12).
+          // Téléphone : le clavier reste comme la personne l'a laissé (il ne remonte pas tout seul sur la réponse, et ne
+          // se range pas tout seul non plus : rien ne bouge sans elle ; relecture du 07/12).
           if (!entree.contact && !TACTILE) zone.focus();
-          else if (TACTILE && document.activeElement === zone && !zone.value.trim()) zone.blur();
           // Les boutons proposés sous la réponse arrivent en fondu quand elle a fini de s'écrire, pas avant elle.
           for (var suite = bulle.nextElementSibling; suite; suite = suite.nextElementSibling) {
             suite.classList.add('ps-suite');

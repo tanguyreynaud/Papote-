@@ -68,32 +68,31 @@
   garder(window.HTMLTextAreaElement && HTMLTextAreaElement.prototype, 'select');
 }());
 
-// « ← Retour » du site ramène là où l'on était (Tanguy, 07/12 : « quand on fait annuler ça renvoie vraiment pas au bon
-// endroit »). Venu d'une page du site : le Retour du navigateur, qui rend la page d'avant à la hauteur où on l'avait
-// laissée (avant : l'accueil repartait tout en haut, loin de « Commander »). Page ouverte dans un nouvel onglet (CGV
-// depuis la commande) : l'onglet se ferme et l'on retrouve sa commande. Sinon (lien reçu, moteur de recherche) :
-// l'accueil. Pour tout lien marqué data-retour ; son href reste la sortie de secours.
+// « Retour » en haut des pages (data-retour) : il ramène là où l'on était sur le site, au même endroit de la page
+// (Tanguy, 07/12 : chaque Retour et chaque Annuler ramène au bon endroit). Page ouverte depuis un e-mail, un moteur de
+// recherche ou un nouvel onglet : il n'y a pas d'« avant » sur le site, le lien mène simplement à l'accueil (avant,
+// il pouvait renvoyer vers le site d'où l'on venait, ou ne rien faire). data-retour="2" : deux pas en arrière, pour
+// un « Annuler » posé sur la deuxième étape d'une page.
 (function () {
-  // Les « ← Retour » écrits à l'ancienne (javascript:history.back()) des CGV, mentions et confidentialité suivent la
-  // même règle, sans toucher à ces pages (le PDF des CGV est tiré de leur texte).
-  function marquer() {
-    Array.prototype.forEach.call(document.querySelectorAll('a[href^="javascript:history"]'), function (a) {
-      a.setAttribute('data-retour', '');
-      a.setAttribute('href', '/');
-    });
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marquer); else marquer();
+  var papote = function (h) { return h === location.hostname || (/(^|\.)mapapote\.fr$/.test(h) && /(^|\.)mapapote\.fr$/.test(location.hostname)); };
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[data-retour]') : null;
-    if (!a || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    var depuisLeSite = false;
-    try { depuisLeSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (_) { /* rien */ }
-    if (depuisLeSite && history.length > 1) { e.preventDefault(); history.back(); return; }
-    if (history.length <= 1) {
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var pas = Number(a.getAttribute('data-retour')) || 1;
+    var etape = !!(history.state && history.state.papoteEtape); // étape de cette page même (résiliation)
+    var vient = '';
+    try { vient = new URL(document.referrer).hostname; } catch (_) {}
+    if (pas === 1 && etape) { e.preventDefault(); history.back(); return; }
+    // Page du site ouverte dans un nouvel onglet (les CGV depuis la commande) : l'onglet se ferme et l'on retrouve
+    // la page d'où l'on vient, sa commande intacte ; s'il ne peut pas se fermer : l'accueil.
+    if (papote(vient) && history.length <= 1) {
       e.preventDefault();
-      try { window.close(); } catch (_) { /* rien */ }
-      // L'onglet n'a pas pu se fermer (ouvert autrement que par un lien du site) : l'accueil.
+      try { window.close(); } catch (_) {}
       setTimeout(function () { location.assign(a.getAttribute('href') || '/'); }, 250);
+      return;
     }
+    if (!papote(vient) || history.length <= pas) return; // lien ordinaire : l'accueil
+    e.preventDefault();
+    history.go(-pas);
   });
-}());
+})();
