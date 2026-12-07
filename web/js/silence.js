@@ -1,8 +1,8 @@
 // Silence toléré avant de dire « la tablette ne répond plus » : même règle que le serveur (functions/alertes.js,
-// etatAlerte). Le jour, la tablette se signale toutes les 30 min : 1 h 10. Pendant la veille de la famille
+// etatAlerte). Le jour, la tablette se signale toutes les 45 min (07/12, forfait SIM ; 30 avant) : 1 h 40, un tour manqué ne compte pas. Pendant la veille de la famille
 // (families/{fid}.veille, 23 h-5 h par défaut), toutes les 2 h pour ménager la carte SIM (Tanguy, 21/11) : 3 h, et
 // encore 30 min après le réveil, le temps du premier tour du matin. Heure de Paris, comme le serveur.
-export const SILENCE_JOUR_MS = 70 * 60_000;
+export const SILENCE_JOUR_MS = 100 * 60_000;
 export const SILENCE_NUIT_MS = 3 * 3600_000;
 const GRACE_MATIN_MS = 30 * 60_000;
 

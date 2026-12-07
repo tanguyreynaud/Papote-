@@ -7534,7 +7534,7 @@ function ago(ms) {
 
 // Petit indicateur de l'accueil : en ligne (Wi-Fi ou carte SIM), branchée, batterie.
 // Au-delà, « ne répond plus » : la tablette se signale toutes les 30 min le jour, toutes les 2 h pendant la veille
-// (silence.js : 1 h 10 le jour, 3 h la nuit, comme alertes.js).
+// (silence.js : 1 h 40 le jour, 3 h la nuit, comme alertes.js).
 const enLigneMs = () => silenceTolereMs(session?.family?.veille);
 // Fiches des membres (dont l'état de la tablette) : écoute relancée si elle tombe en erreur
 // ou au retour sur l'app, pour ne jamais afficher un état périmé.
