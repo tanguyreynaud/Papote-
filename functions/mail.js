@@ -140,7 +140,8 @@ function apercuDe(blocs, options) {
 // options.interne : e-mail pour Papote (pied « message automatique », lien vers l'admin), sans « Une question ? » ;
 // options.desinscription (lien) + options.pourquoi : e-mail envoyé avec l'accord de la personne (relances, nouvelles) ;
 // options.formel : courrier formel (mise en demeure) : ni « Une question ? » ni pied amical, l'identité de Papote à la place ;
-// options.apercu : texte d'aperçu dans la boîte de réception (sinon le premier paragraphe).
+// options.apercu : texte d'aperçu dans la boîte de réception (sinon le premier paragraphe). Plus de bourrage de
+// caractères invisibles après l'aperçu (07/12) : c'est un signal que les filtres d'Outlook comptent contre nous.
 // Téléphone d'abord (02/12) : les marges étroites sont écrites dans les balises, les marges larges de l'ordinateur
 // viennent du bloc <style>. Une messagerie qui retire ce bloc (Gmail sur iPhone avec une adresse Orange, par exemple)
 // garde ainsi la bonne largeur sur un petit écran ; avant, la colonne des fiches tombait à 84 px et coupait les mots.
@@ -187,7 +188,7 @@ a { color:${C.indigo}; }
 </style>
 </head>
 <body style="margin:0;padding:0;background:${C.fond}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.fond};font-size:1px;line-height:1px">${echapper(apercu)}${'&#847;&zwnj;&nbsp;'.repeat(30)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.fond};font-size:1px;line-height:1px">${echapper(apercu)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.fond}">
 <tr><td align="center" class="enveloppe" style="padding:16px 10px 24px">
 <!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->

@@ -57,6 +57,21 @@ function retourPermis(retour, emulateur = enEmulateur()) {
 // Mêmes réglages que l'appli avant (web/js/compte.js) : retour dans l'appli, qui finit la connexion elle-même.
 const reglagesLien = (retour) => ({ url: retour, handleCodeInApp: true });
 
+// Le lien fabriqué par Firebase pointe sur papote-famille.firebaseapp.com (« __/auth/action ») avec lang=en. Outlook
+// a classé le lien de connexion en indésirables le 07/12 (SCL 5) : un mail « connectez-vous » dont le lien part sur un
+// autre domaine que l'expéditeur, et un domaine firebaseapp.com très utilisé par les hameçonneurs. La même page
+// existe sur app.mapapote.fr (Firebase Hosting du même projet sert « /__/auth/ » sur chaque domaine) : on y passe,
+// en français. Un lien d'une autre forme est rendu tel quel.
+const DOMAINE_FIREBASE = 'papote-famille.firebaseapp.com';
+function lienSurNotreDomaine(lien) {
+  let u;
+  try { u = new URL(lien); } catch (e) { return lien; }
+  if (u.hostname !== DOMAINE_FIREBASE || u.pathname !== '/__/auth/action') return lien;
+  u.hostname = 'app.mapapote.fr';
+  u.searchParams.set('lang', 'fr');
+  return u.href;
+}
+
 // L'adresse voyage dans l'adresse de retour (« adresse= », Tanguy 03/12) : celui qui touche le lien est connecté tout
 // de suite, même sur un autre téléphone ou un autre navigateur, sans « Confirmez votre adresse ». C'est le serveur
 // qui l'écrit (l'adresse vérifiée, celle à qui l'e-mail part), quoi qu'ait mis l'appli. Rien de plus n'est donné :
@@ -160,7 +175,7 @@ function creer({ db, auth, envoyerMail, mail, logger, reserveEntamee = async () 
     }
     let lien;
     try {
-      lien = await auth.generateSignInWithEmailLink(email, reglagesLien(retourAvecAdresse(retour, email)));
+      lien = lienSurNotreDomaine(await auth.generateSignInWithEmailLink(email, reglagesLien(retourAvecAdresse(retour, email))));
     } catch (e) {
       logger.error('Lien de connexion : fabrication impossible', e);
       throw new HttpsError('unavailable', 'Le lien n\'a pas pu être préparé. Réessayez dans un instant.');
@@ -261,5 +276,5 @@ function creerParCode({ db, auth, logger }) {
 
 module.exports = {
   creerParCode, nouveauCode, empreinte, CODE_MS, ESSAIS_CODE, VERIFS_PAR_IP, MESSAGE_CODE_FINI, MESSAGE_CODE_FAUX,
-  creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
+  creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, lienSurNotreDomaine, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
 };
