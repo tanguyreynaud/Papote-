@@ -192,9 +192,18 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   // Le navigateur du banc (Safari d'iPhone ou Chrome d'Android) : l'appareil photo marche sans autorisation, rien n'est proposé.
   await ouvrirFeuille();
   await appareilPhoto();
+  // Comme sur un vrai téléphone : l'appareil photo ouvert, Papote passe derrière, puis revient. (Sur Android, une
+  // annulation dans la seconde sans être passé derrière veut dire « appareil photo pas ouvert » : essai dans envois.)
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await revenuSansPhoto();
   await p.waitForTimeout(400);
   assert.strictEqual(await ligne.isHidden(), true, 'aucune ligne hors Chrome, Firefox et Edge d\'iPhone');
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'un mot alors que l\'appareil photo s\'était ouvert');
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 

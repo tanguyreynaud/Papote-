@@ -260,6 +260,62 @@ for (const [nom, ua] of [['Android', null], ['iPhone', UA_IPHONE]]) {
   });
 }
 
+// Relecture du 07/12 (« Filmer » = appareil photo du téléphone sur Android). Le téléphone n'autorise pas l'appareil photo
+// au navigateur (Paramètres du téléphone) : le navigateur annule tout de suite, sans que Papote passe derrière. Avant,
+// le toucher ne faisait rien. Et quelqu'un qui ouvre l'appareil photo puis revient sans filmer ne voit pas ce mot.
+test('Filmer sur Android, appareil photo pas ouvert par le téléphone : un mot dit où l\'autoriser ; revenu sans vidéo : rien', { skip: banc.nonCouvert('webkit', 'Android seulement : l\'appareil photo du téléphone que le téléphone n\'ouvre pas au navigateur, et Papote rechargé pendant qu\'on filme, sont des cas d\'Android ; sur iPhone, l\'appareil photo resté noir a ses propres essais (autorisations)') }, async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  // Le navigateur annule dans la seconde, Papote toujours devant.
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+  assert.strictEqual(await fc.element().getAttribute('id'), 'in-video-camera');
+  await p.evaluate(() => document.getElementById('in-video-camera').dispatchEvent(new Event('cancel', { bubbles: true })));
+  await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
+  assert.match(await g.texteFenetre(julie), /L'appareil photo ne s'est pas ouvert\. Dans les Paramètres du téléphone, touchez « Applications », puis « Chrome », puis « Autorisations », et autorisez l'appareil photo\. Ensuite, réessayez\./);
+  await g.repondre(julie, 'OK');
+  await g.visible(julie, '#pick-camera').waitFor();
+
+  // L'appareil photo s'est ouvert (Papote est passé derrière), puis on revient sans filmer : aucun mot.
+  await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.getElementById('in-video-camera').dispatchEvent(new Event('cancel', { bubbles: true }));
+  });
+  await p.waitForTimeout(600);
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'un mot alors que l\'appareil photo s\'était ouvert');
+  await g.visible(julie, '#pick-camera').waitFor();
+});
+
+// Vieux téléphone Android : pendant qu'on filme, le téléphone ferme Papote pour faire de la place. Au retour, Papote
+// se recharge : la feuille d'envoi revient (brouillon) et dit où retrouver la vidéo, qui n'est pas revenue.
+test('Filmer sur Android, Papote rechargé par le téléphone pendant qu\'on filme : la feuille revient et renvoie vers la Galerie', { skip: banc.nonCouvert('webkit', 'Android seulement : l\'appareil photo du téléphone que le téléphone n\'ouvre pas au navigateur, et Papote rechargé pendant qu\'on filme, sont des cas d\'Android ; sur iPhone, l\'appareil photo resté noir a ses propres essais (autorisations)') }, async () => {
+  // Le témoin de la feuille d'envoi relève, à raison, l'appli rechargée avec la feuille ouverte.
+  banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+  await p.waitForTimeout(500); // le brouillon de la feuille est écrit
+  await p.reload();
+  await g.visible(julie, '#pick-camera').waitFor({ timeout: 30_000 });
+  assert.strictEqual(await p.locator('#post-status').innerText(), 'La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  // Feuille refermée puis rouverte : le mot ne revient pas.
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.ouvrirTuile(julie, 'videos'); // la feuille s'était rouverte sur l'accueil
+  await p.click('.fab[data-add="video"]');
+  await g.visible(julie, '#pick-camera').waitFor();
+  assert.ok(await p.locator('#post-status').isHidden(), 'le mot est revenu sur une feuille neuve');
+});
+
 test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, suppression', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
