@@ -532,7 +532,7 @@ const SCENES = [
   // Depuis la barre du bas Accueil / Photos / Messages / Profil (27/10) : la cloche est en haut, le support dans le Profil.
   { groupe: 'Profil', titre: 'Notifications', plein: true, donnees: () => connecte(), faire: toucher(cloche) },
   { groupe: 'Profil', titre: 'Notifications : rien d’autre que les arrivées', plein: true, donnees: () => connecte({ vide: true }), faire: toucher(cloche) },
-  { groupe: 'Profil', titre: 'Support', plein: true, donnees: () => connecte(), faire: toucher(...PROFIL, '#view-profile .aide-pastille') },
+  { groupe: 'Profil', titre: 'Support', plein: true, donnees: () => connecte(), faire: toucher(...PROFIL, '#view-profile .aide-pastille, #nav-aide') },
 ];
 
 const SDK = fs.readFileSync(path.join(__dirname, 'faux-firebase.js'), 'utf8');
