@@ -304,3 +304,16 @@ test('code à 6 chiffres : compte de démonstration des examinateurs Apple/Googl
   await assert.rejects(b.entrer({ email: 'julie@exemple.fr', code: '246810' }), (e) => e.code === 'not-found');
   await assert.rejects(b.entrer({ email: 'demo@mapapote.fr', code: '111111' }), (e) => e.code === 'permission-denied');
 });
+
+test('le lien de connexion passe sur app.mapapote.fr, en français (Outlook, 07/12)', () => {
+  const f = 'https://papote-famille.firebaseapp.com/__/auth/action?apiKey=k&mode=signIn&oobCode=c&continueUrl=https%3A%2F%2Fapp.mapapote.fr%2F%3Flien%3D1&lang=en';
+  const u = new URL(connexion.lienSurNotreDomaine(f));
+  assert.strictEqual(u.origin, 'https://app.mapapote.fr');
+  assert.strictEqual(u.pathname, '/__/auth/action');
+  assert.strictEqual(u.searchParams.get('lang'), 'fr');
+  assert.strictEqual(u.searchParams.get('oobCode'), 'c');
+  assert.strictEqual(u.searchParams.get('continueUrl'), 'https://app.mapapote.fr/?lien=1');
+  // Toute autre forme reste telle quelle.
+  assert.strictEqual(connexion.lienSurNotreDomaine('https://exemple.fr/x'), 'https://exemple.fr/x');
+  assert.strictEqual(connexion.lienSurNotreDomaine('pas une adresse'), 'pas une adresse');
+});

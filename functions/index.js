@@ -451,7 +451,7 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   // part quand même, avec le lien simple d'avant.
   let direct = null;
   try {
-    direct = await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true });
+    direct = require('./connexion').lienSurNotreDomaine(await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true }));
   } catch (e) {
     logger.warn('Invitation : lien de connexion directe impossible, lien simple envoyé', e.message);
   }
