@@ -123,7 +123,7 @@ function etatTablette(m, ref, maintenant) {
   return {
     ref: ref || null,
     enLigneLe: enLigne,
-    horsLigne: !enLigne || maintenant - enLigne > 70 * 60e3,
+    horsLigne: !enLigne || maintenant - enLigne > 100 * 60e3,
     batterie: typeof b.level === 'number' ? Math.round(b.level) : null,
     enCharge: b.charging === true,
     reseau,

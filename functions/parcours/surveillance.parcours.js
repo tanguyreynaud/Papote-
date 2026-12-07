@@ -47,7 +47,7 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   s.erreurs.length = 0;
 });
 
-test('tablette muette : la famille d\'abord (1 h 10), Tanguy à 24 h, une seule fois', async () => {
+test('tablette muette : la famille d\'abord (1 h 40), Tanguy à 24 h, une seule fois', async () => {
   const { fid, t } = await famille();
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   await tablette.update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });

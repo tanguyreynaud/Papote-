@@ -1,7 +1,7 @@
 // Alerte sur le téléphone des responsables quand la tablette est débranchée ou ne répond plus.
 //
 //   alertesTablettes  toutes les 5 minutes : une notification par épisode (débranchée depuis
-//                     plus de 10 min, ou silencieuse depuis plus de 1 h 10)
+//                     plus de 10 min, ou silencieuse depuis plus de 1 h 40)
 //   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « {nom} n'a pas été vue depuis N jours » si la
 //                     tablette ne l'a ni vue (lastSeen, caméra) ni touchée (lastActive) depuis N × 24 h ; N réglé par
 //                     la famille de 1 à 5 jours (families/{fid}.alertePasVueJours, 2 par défaut, appli famille, Réglages).
@@ -36,9 +36,9 @@ const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, 
 exports._courriels = (f) => { ecrireAuxProches = f; };
 
 const DEBRANCHEE_MS = 10 * 60_000;
-// La tablette se signale toutes les 30 min sur la carte SIM (android/Sync.java, Tanguy 28/10) : deux tours
-// manqués plus une marge avant d'alerter.
-const SILENCE_MS = 70 * 60_000;
+// La tablette se signale toutes les 45 min le jour (android/Sync.java ; 30 min du 28/10 au 07/12).
+// 1 h 40 (07/12, Tanguy : tour de jour 30 → 45 min pour le forfait SIM ; avant 1 h 10) : un tour manqué ne déclenche rien.
+const SILENCE_MS = 100 * 60_000;
 // Pendant les heures de veille de la famille (families/{fid}.veille, 23 h-5 h par défaut, veille.js), la tablette ne
 // donne signe de vie que toutes les 2 h pour ménager la carte SIM (android/Sync.java ; 1 h avant le 21/11, Tanguy) :
 // un tour manqué plus une marge, on tolère 3 h de silence avant d'alerter.
@@ -78,7 +78,7 @@ function enVeille(veille, maintenant) {
   return false;
 }
 
-// Silence toléré avant « ne répond plus » : 3 h pendant la veille et 30 min après, 1 h 10 sinon (aussi pour fiche-chat.js
+// Silence toléré avant « ne répond plus » : 3 h pendant la veille et 30 min après, 1 h 40 sinon (aussi pour fiche-chat.js
 // et l'appli : web/js/silence.js).
 function silenceTolere(veille, maintenant) {
   return enVeille(veille, maintenant) || enVeille(veille, maintenant - GRACE_MATIN_MS) ? SILENCE_NUIT_MS : SILENCE_MS;

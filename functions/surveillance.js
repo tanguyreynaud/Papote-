@@ -13,7 +13,7 @@
 //    de son sujet, ou problème « du jour » qui va et vient : gardé, voir bilanSurveillance). Ce qui a déjà son
 //    propre e-mail (clé IA, sauvegarde, carte SIM…) n'en reçoit pas un deuxième. Ce qu'il regarde :
 //      - alertesTablettes ne tourne plus (dernier battement de plus de 20 min) ;
-//      - une tablette ne répond plus depuis 24 h (la famille a eu sa notification au bout d'1 h 10) ;
+//      - une tablette ne répond plus depuis 24 h (la famille a eu sa notification au bout d'1 h 40) ;
 //      - une alerte (tablette, pas vue, envois non vus, SOS, appel…) n'a atteint AUCUN téléphone. Pour « ne répond
 //        plus » et « débranchée », la famille reçoit aussi l'e-mail de secours ici (alertesTablettes n'a pas les clés
 //        d'envoi d'e-mails), au plus 1 h après, une fois par épisode, comme pour « pas vue » (Tanguy, 03/12) ;
