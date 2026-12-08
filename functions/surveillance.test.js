@@ -109,7 +109,7 @@ test('constat : une lecture ratée donne « impossible à vérifier », pas une 
   assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'paiements'), { sujet: 'paiements', titre: 'Paiements', etat: 'attention', texte: 'Impossible à vérifier pour l\'instant.' });
 });
 
-test('tablettes : muette 2 h = orange (famille prévenue) ; 24 h = rouge et e-mail ; abonnement suspendu ignoré', async () => {
+test('tablettes : muette 2 h ou 24 h = orange (famille prévenue), jamais un e-mail à Papote ; abonnement suspendu ignoré', async () => {
   const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
   const tablettes = [
     { fid: 'a', uid: 't1', type: 'silence', le: T0 - H, lastOnline: T0 - 2 * H },
@@ -120,9 +120,14 @@ test('tablettes : muette 2 h = orange (famille prévenue) ; 24 h = rouge et e-ma
   const familles = async (fids) => new Map(fids.map((fid) => [fid, { name: `Fam-${fid}`, abonnement: { statut: fid === 'z' ? 'suspendu' : 'actif' } }]));
   const c = await s.constat(db, { maintenant: T0, lectures: lectures(db, { tablettesEnAlerte: async () => tablettes, familles }), estActif });
   const l = c.lignes.find((x) => x.sujet === 'tablettes');
-  assert.strictEqual(l.etat, 'panne');
-  assert.strictEqual(l.texte, '1 tablette muette depuis plus de 24 h, 1 ne répond plus (famille prévenue), 1 débranchée (famille prévenue).');
-  assert.deepStrictEqual(c.problemes.map((p) => p.titre), ['Tablette de la famille Fam-b muette depuis 26 heures']);
+  assert.strictEqual(l.etat, 'attention');
+  assert.strictEqual(l.texte, '1 tablette muette depuis plus de 24 h (famille prévenue), 1 ne répond plus (famille prévenue), 1 débranchée (famille prévenue).');
+  assert.deepStrictEqual(c.problemes.map((p) => [p.titre, p.famille]), [['Tablette de la famille Fam-b muette depuis 26 heures', true]]);
+  // L'affaire de la famille : aucun e-mail à Papote (Tanguy, 08/12).
+  const envoyes = [];
+  await bilanA({ db, estActif, logger: { error() {}, warn() {} }, prevenir: async (t) => envoyes.push(t),
+    lectures: lectures(db, { tablettesEnAlerte: async () => tablettes, familles }) }, T0);
+  assert.deepStrictEqual(envoyes, []);
 });
 
 test('bilan : un e-mail par nouveauté, pas un par heure ; ce qui revient repart', async () => {
@@ -159,7 +164,7 @@ test('bilan : e-mail à Papote raté = réessayé l\'heure suivante, et la page 
   assert.strictEqual(s.sante(db.docs.get(s.DOCUMENT), T0 + H + MIN).ok, true);
 });
 
-test('alerte reçue par aucun téléphone : e-mail à Papote, et e-mail de secours à la famille tant que la tablette est muette', async () => {
+test('alerte reçue par aucun téléphone : e-mail de secours à la famille tant que la tablette est muette, rien à Papote', async () => {
   const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
   const alertes = [
     { id: 'a1', genre: 'silence', fid: 'f1', tablette: 't1', telephones: 0, le: T0 - 20 * MIN },
@@ -179,15 +184,15 @@ test('alerte reçue par aucun téléphone : e-mail à Papote, et e-mail de secou
     messageTablette: (type, nom) => ({ titre: `${type} ${nom}`, texte: '…' }),
   };
   const r = await bilanA(opts, T0);
-  assert.strictEqual(envoyes.length, 1);
-  assert.strictEqual(envoyes[0].titre, 'Papote : 2 choses à regarder', 'impayé : l\'e-mail au client suffit, pas compté ici');
+  assert.deepStrictEqual(envoyes, [], 'l\'affaire de la famille : pas d\'e-mail à Papote');
   assert.deepStrictEqual(secours, [{ fid: 'f1', uids: ['resp-f1'], m: { titre: 'silence Fam-f1', texte: '…' } }], 'f2 rebranchée depuis : pas d\'e-mail');
   assert.strictEqual(r.secours, 1);
   const c = await s.constat(db, { maintenant: T0, lectures: opts.lectures, estActif });
-  assert.strictEqual(c.lignes.find((l) => l.sujet === 'notifications').texte, '2 alertes sur 4 n\'ont atteint aucun téléphone en 24 h.');
+  assert.strictEqual(c.lignes.find((l) => l.sujet === 'notifications').texte, '2 alertes sur 4 n\'ont atteint aucun téléphone en 24 h (e-mail de secours envoyé à la famille).');
+  assert.strictEqual(c.lignes.find((l) => l.sujet === 'notifications').etat, 'attention');
   await bilanA(opts, T0 + H);
   assert.strictEqual(secours.length, 1, 'une seule fois par épisode');
-  assert.strictEqual(envoyes.length, 1);
+  assert.strictEqual(envoyes.length, 0);
 });
 
 test('e-mails : 3 en attente = Brevo en panne (rouge, page santé rouge) ; quota à 240 = e-mail', async () => {

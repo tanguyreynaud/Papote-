@@ -13,8 +13,10 @@
 //    de son sujet, ou problème « du jour » qui va et vient : gardé, voir bilanSurveillance). Ce qui a déjà son
 //    propre e-mail (clé IA, sauvegarde, carte SIM…) n'en reçoit pas un deuxième. Ce qu'il regarde :
 //      - alertesTablettes ne tourne plus (dernier battement de plus de 20 min) ;
-//      - une tablette ne répond plus depuis 24 h (la famille a eu sa notification au bout d'1 h 40) ;
-//      - une alerte (tablette, pas vue, envois non vus, SOS, appel…) n'a atteint AUCUN téléphone. Pour « ne répond
+//      - une tablette ne répond plus depuis 24 h (la famille a eu sa notification au bout d'1 h 40) : dans l'admin
+//        seulement, PAS d'e-mail à Papote depuis le 08/12 (l'affaire de la famille) ;
+//      - une alerte (tablette, pas vue, envois non vus, SOS, appel…) n'a atteint AUCUN téléphone : dans l'admin
+//        seulement, PAS d'e-mail à Papote depuis le 08/12. Pour « ne répond
 //        plus » et « débranchée », la famille reçoit aussi l'e-mail de secours ici (alertesTablettes n'a pas les clés
 //        d'envoi d'e-mails), au plus 1 h après, une fois par épisode, comme pour « pas vue » (Tanguy, 03/12) ;
 //      - un abonnement impayé (premier refus du mois, puis pause) ;
@@ -188,15 +190,18 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     const debranchees = actives.filter((t) => t.type === 'debranchee');
     for (const t of longues) {
       const depuis = t.lastOnline || t.le;
-      problemes.push({ cle: `muette:${t.fid}/${t.uid}:${t.le || ''}`, titre: `Tablette de la famille ${nomFamille(t.fid)} muette depuis ${duree(maintenant - depuis)}`,
+      // famille : l'affaire de la famille, déjà prévenue (prise, box, Wi-Fi). Visible dans l'admin, JAMAIS un e-mail à
+      // Papote (Tanguy, 08/12 : « c'est le problème de la famille, à 1 000 familles je ne veux pas ce genre d'alerte »).
+      problemes.push({ famille: true, cle: `muette:${t.fid}/${t.uid}:${t.le || ''}`, titre: `Tablette de la famille ${nomFamille(t.fid)} muette depuis ${duree(maintenant - depuis)}`,
         detail: `Elle n'a plus donné de nouvelles depuis le ${heureParis(depuis)}. La famille a eu une notification, rien n'a changé : un appel à la famille peut aider (box, prise, Wi-Fi).` });
     }
     const morceaux = [
-      longues.length ? `${pluriel(longues.length, 'tablette')} muette${longues.length > 1 ? 's' : ''} depuis plus de 24 h` : null,
+      longues.length ? `${pluriel(longues.length, 'tablette')} muette${longues.length > 1 ? 's' : ''} depuis plus de 24 h (famille prévenue)` : null,
       muettes.length - longues.length ? `${muettes.length - longues.length} ne répond${muettes.length - longues.length > 1 ? 'ent' : ''} plus (famille prévenue)` : null,
       debranchees.length ? `${pluriel(debranchees.length, 'débranchée')} (famille prévenue)` : null,
     ].filter(Boolean);
-    lignes.push({ sujet: 'tablettes', titre: 'Tablettes', etat: longues.length ? 'panne' : morceaux.length ? 'attention' : 'ok',
+    // Jamais rouge : rien ici n'est à faire par Papote (une carte SIM ou une mise à jour en panne ont leur ligne).
+    lignes.push({ sujet: 'tablettes', titre: 'Tablettes', etat: morceaux.length ? 'attention' : 'ok',
       texte: morceaux.length ? `${morceaux.join(', ')}.` : 'Toutes donnent des nouvelles.' });
   }
 
@@ -208,13 +213,15 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     const vides = alertes.v.filter((a) => a.telephones === 0 && !['impaye', 'pause', 'forfait'].includes(a.genre));
     const recentes = vides.filter((a) => maintenant - (a.le || 0) < JOUR);
     for (const a of vides) {
-      problemes.push({ cle: `sans-telephone:${a.id}`, titre: `Alerte sans aucun téléphone : famille ${nomFamille(a.fid)}`,
+      problemes.push({ famille: true, cle: `sans-telephone:${a.id}`, titre: `Alerte sans aucun téléphone : famille ${nomFamille(a.fid)}`,
         detail: `« ${genres[a.genre] || a.genre} » le ${heureParis(a.le)} : aucun téléphone de la famille n'a reçu la notification. Les responsables reçoivent un e-mail de secours ; vérifier que quelqu'un a bien l'appli avec les notifications autorisées.` });
       if (['silence', 'debranchee'].includes(a.genre) && a.fid && a.tablette) secours.push({ cle: `${a.genre}:${a.fid}/${a.tablette}:${a.id}`, fid: a.fid, uid: a.tablette, type: a.genre });
     }
     const total = alertes.v.filter((a) => maintenant - (a.le || 0) < JOUR).length;
-    lignes.push({ sujet: 'notifications', titre: 'Notifications des familles', etat: recentes.length ? 'panne' : 'ok',
-      texte: recentes.length ? `${pluriel(recentes.length, 'alerte')} sur ${total} n'${recentes.length > 1 ? 'ont' : 'a'} atteint aucun téléphone en 24 h.`
+    // L'affaire de la famille (appli pas installée, notifications coupées) : ses responsables reçoivent l'e-mail de
+    // secours. Orange pour information, jamais rouge, jamais un e-mail à Papote.
+    lignes.push({ sujet: 'notifications', titre: 'Notifications des familles', etat: recentes.length ? 'attention' : 'ok',
+      texte: recentes.length ? `${pluriel(recentes.length, 'alerte')} sur ${total} n'${recentes.length > 1 ? 'ont' : 'a'} atteint aucun téléphone en 24 h (e-mail de secours envoyé à la famille).`
         : total ? `${pluriel(total, 'alerte')} en 24 h, toutes reçues sur au moins un téléphone.` : 'Aucune alerte en 24 h.' });
   }
 
@@ -328,7 +335,7 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
   const nouveaux = [];
   for (const p of c.problemes) {
     signales[p.cle] = avant[p.cle] || maintenant;
-    if (!avant[p.cle] && !p.deja) nouveaux.push(p);
+    if (!avant[p.cle] && !p.deja && !p.famille) nouveaux.push(p);
   }
   // Anti-rafale : ce qui n'est plus vu est oublié, SAUF si son sujet n'a pas pu être lu cette fois-ci, ou si c'est un
   // problème « du jour » (e-mails bloqués, quota) qui va et vient autour du seuil : un seul e-mail par jour.

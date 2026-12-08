@@ -48,7 +48,7 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   s.erreurs.length = 0;
 });
 
-test('tablette muette : la famille d\'abord (1 h 40), Tanguy à 24 h, une seule fois', async () => {
+test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit aucun e-mail, même à 24 h', async () => {
   const { fid, t } = await famille();
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   await tablette.update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });
@@ -61,27 +61,27 @@ test('tablette muette : la famille d\'abord (1 h 40), Tanguy à 24 h, une seule 
   await tablette.update({ lastOnline: new Date(Date.now() - 25 * 3600e3) });
   await s.tache('alertesTablettes');
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Tablette de la famille Mamie Rose muette depuis 25 heures']);
+  assert.deepStrictEqual(mailsA(PAPOTE), [], 'l\'affaire de la famille (Tanguy, 08/12)');
   await s.tache('bilanSurveillance');
-  assert.strictEqual(mailsA(PAPOTE).length, 1, 'pas un e-mail par heure');
+  assert.deepStrictEqual(mailsA(PAPOTE), []);
   const e = await etat();
-  assert.strictEqual(e.tablettes.etat, 'panne');
+  assert.strictEqual(e.tablettes.etat, 'attention');
   assert.match(e.tablettes.texte, /1 tablette muette depuis plus de 24 h/);
 });
 
-test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de secours aux responsables et e-mail à Tanguy', async () => {
+test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de secours aux responsables, rien à Tanguy', async () => {
   const { fid, t, julie } = await famille();
   s.reglages.telephones = false;
   await s.db.doc(`families/${fid}/members/${t.tabletUid}`).update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });
   await s.tache('alertesTablettes');
   await s.calme();
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Alerte sans aucun téléphone : famille Mamie Rose']);
+  assert.deepStrictEqual(mailsA(PAPOTE), [], 'l\'affaire de la famille (Tanguy, 08/12)');
   assert.ok(mailsA(julie.email).some((x) => /ne répond plus/.test(x)), `e-mail de secours à la responsable : ${JSON.stringify(s.boite.map((m) => [m.a, m.sujet]))}`);
   const avant = s.boite.length;
   await s.tache('bilanSurveillance');
   assert.strictEqual(s.boite.length, avant, 'une seule fois');
-  assert.strictEqual((await etat()).notifications.etat, 'panne');
+  assert.strictEqual((await etat()).notifications.etat, 'attention');
 });
 
 test('impayé : un e-mail à Tanguy au premier refus, puis à la pause, rien entre les deux', async () => {
