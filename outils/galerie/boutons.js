@@ -61,9 +61,10 @@ function guetter() {
       if (r.type === 'attributes' && r.oldValue === r.target.getAttribute(r.attributeName)) continue;
       // Un bouton seulement grisé ne compte pas (Tanguy, 08/12 : « Recevoir le lien » pâlissait sans roue ni mot, et le
       // balayage le comptait comme un effet visible). Il faut autre chose avec : roue, texte changé, message, fenêtre…
-      if (r.type === 'attributes' && r.attributeName === 'disabled') continue;
+      // (Grisé puis retiré de l'écran par la feuille de style, comme « Passer en vidéo » : il a disparu, cela se voit.)
+      if (r.type === 'attributes' && r.attributeName === 'disabled' && visible(r.target)) continue;
       const cible = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      const montre = r.type === 'attributes' ? (['hidden', 'class', 'style', 'open', 'aria-busy'].includes(r.attributeName) || visible(cible))
+      const montre = r.type === 'attributes' ? (['hidden', 'class', 'style', 'open', 'disabled', 'aria-busy'].includes(r.attributeName) || visible(cible))
         : (visible(cible) || [...r.removedNodes].some((x) => x.nodeType === 1 || (x.textContent || '').trim()));
       if (montre) w.__changes.push({ t: performance.now(), cible });
     }
@@ -106,6 +107,25 @@ async function essayer(mod, browser, base, scene, taille, nom) {
     if (await loc.evaluate((el) => el.matches('a[href^="tel:"], a[href^="mailto:"]')).catch(() => false)) return '';
     const nouvelOnglet = await loc.evaluate((el) => el.matches('a[href][target="_blank"]')).catch(() => false);
     const onglet = nouvelOnglet ? ctx.waitForEvent('page', { timeout: 5000 }).then(() => { evenement = 'fenêtre'; }, () => {}) : null;
+    // Formulaire : ses champs obligatoires vides sont remplis d'abord, pour que le toucher aille jusqu'au serveur
+    // (08/12 : « Recevoir le lien » touché champ vide s'arrêtait à « Remplissez ce champ », et son attente sans roue
+    // n'était jamais regardée).
+    await page.evaluate(() => { window.__remplitA = performance.now(); });
+    await loc.evaluate((el) => {
+      const form = el.form || el.closest('form');
+      if (!form) return;
+      const VALEURS = { email: 'essai@exemple.fr', tel: '0612345678', number: '1', url: 'https://exemple.fr', date: '2030-01-15', time: '10:00', password: 'motdepasse1' };
+      for (const c of form.querySelectorAll('input[required], textarea[required]')) {
+        if (c.value || c.disabled || c.readOnly || !c.getClientRects().length || ['checkbox', 'radio', 'file', 'hidden'].includes(c.type)) continue;
+        c.value = VALEURS[c.type] || 'Essai';
+        c.dispatchEvent(new Event('input', { bubbles: true }));
+        c.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }).catch(() => {});
+    // Ce que le remplissage a fait bouger (proposition sous l'adresse, compteur) n'est ni un effet du toucher, ni une
+    // chose « qui bougeait déjà toute seule ».
+    await page.waitForTimeout(80);
+    await page.evaluate(() => { const w = window; w.__changes = w.__changes.filter((c) => c.t < w.__remplitA); w.__signal = ''; w.__toucheA = performance.now(); });
     await loc.click({ timeout: 2000, noWaitAfter: true });
     await page.waitForTimeout(700);
     if (!evenement && onglet) await onglet;
