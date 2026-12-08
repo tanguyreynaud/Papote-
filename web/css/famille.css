@@ -2839,14 +2839,21 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .viewer > *, .viewer::after { transition: none; } }
 
-/* Liste des photos et des vidéos : « Vu ✓ » n'a plus l'air d'un bouton (Tanguy, 08/12). Une simple mention, verte
-   quand c'est vu, grise sinon ; la toucher dit toujours quand. */
-.shot-meta .read-badge { padding: 4px 2px; border: 0; border-radius: 6px; background: none; font-size: 15px; font-weight: 600; }
-.shot-meta .read-badge.read { color: var(--ok); background: none; }
-.shot-meta .read-badge.unread { color: var(--muted); background: none; font-weight: 500; }
-
 /* Aide : la version de l'appli et de la tablette, tout en bas, discrète. */
 .aide-version { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
 
 /* Alerte de l'accueil : le point est aligné sur la première ligne du texte, plus au milieu du bloc (Tanguy, 08/12). */
 .activity::before, .activity:has(.activity-piste)::before { top: calc(12px + .75em); margin-top: -5px; }
+
+/* Photo ou vidéo en grand : fond uni bleu nuit, sans l'image floutée derrière ni son voile (Tanguy, 08/12 : « il
+   faudrait enlever le fond, c'est moche »). Les deux dégradés du haut et du bas restent : ils gardent les textes
+   lisibles quand la photo passe dessous. */
+.viewer { background: #16142b; }
+.viewer::before { content: none; }
+
+/* ---------- Accueil : tuiles plus chaleureuses (Tanguy, 08/12 : « les tuiles sont froides », proposition A) ----------
+   La pastille de chaque tuile est pleine, de la couleur de la tuile, avec son icône en blanc et une ombre légère de
+   la même couleur. Les tuiles restent blanches. Thème sombre : les couleurs y sont claires, l'icône passe en foncé. */
+.tile .tile-icon { color: #fff; background: var(--c); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) 30%, transparent); }
+:root[data-theme="dark"] .tile .tile-icon { color: var(--accent-text); box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tile .tile-icon { color: #1c1917; box-shadow: none; } }

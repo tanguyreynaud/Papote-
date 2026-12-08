@@ -1351,10 +1351,8 @@ async function viewerMontrer(post) {
   v.removeAttribute('src');
   v.hidden = true;
   $('viewer-play').hidden = true;
-  // Fond flou : la vignette de la photo ou de la vidéo (déjà chargée), jamais une adresse autre qu'une image.
+  // Plus de fond flou derrière la photo (Tanguy, 08/12 : « c'est moche ») : un fond uni bleu nuit (famille.css).
   const vignette = post.thumb || post.image || '';
-  $('viewer-fond').hidden = !vignette;
-  if (vignette) $('viewer-fond').src = vignette; else $('viewer-fond').removeAttribute('src');
   // La vignette tout de suite (déjà sur le téléphone) : jamais d'écran vide, pour une vidéo non plus.
   $('viewer-img').hidden = !vignette;
   if (vignette) $('viewer-img').src = vignette; else $('viewer-img').removeAttribute('src');
