@@ -243,7 +243,7 @@ async function codeDemande(t, email) {
   await g.ouvrir(t);
   await g.attendreVue(t, 'view-login');
   assert.strictEqual(await t.page.locator('#btn-email').innerText(), 'Recevoir le code');
-  assert.match(await t.page.locator('#form-email').innerText(), /Recevoir un code par e-mail/);
+  assert.match(await t.page.locator('#form-email').innerText(), /Recevoir un code par e.mail/);
   const avant = mailsA(email).length;
   await t.page.fill('#login-email', email);
   await t.page.click('#btn-email');
