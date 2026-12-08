@@ -1029,8 +1029,8 @@ function afficherAccueil() {
     ...(donnees.simAFaire || []).map((texte) => [1, texte, '#stock', 'ko']),
     // Déclarations des familles pas encore traitées (texte du serveur, declaration.js) : ouvre Clients > Déclarations.
     ...(donnees.declarationsAFaire || []).map((texte) => [1, texte, '#clients/declarations', 'ko']),
-    // Même numéro de portable pour deux proches d'une famille (texte du serveur, tel-unique.js) : ouvre la famille.
-    ...(donnees.telDoubles || []).map((d) => [1, d.texte, `#clients/familles/${encodeURIComponent(d.fid)}`, '']),
+    // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : plus dans « À faire » (Tanguy, 08/12 :
+    // l'affaire de la famille, pas la sienne) ; le mot reste sur la page de la famille.
   ].filter(([n]) => n > 0);
   // Lignes masquées 7 jours par l'admin (gestionReglages, masquer) : elles reviennent seules si rien n'est réglé.
   const cleTache = ([, texte, lien]) => `${lien}|${texte}`;
@@ -1104,7 +1104,9 @@ function afficherAccueil() {
   pastille('n-commandes', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette);
   blocEtat($('etat-papote'), donnees.etat);
-  blocAlertes($('alertes-accueil'), donnees.alertes || [], { titre: 'Alertes envoyées aux familles', avecTablette: true });
+  // « Alertes envoyées aux familles » n'est plus sur l'accueil (Tanguy, 08/12 : la vie des familles n'a rien à faire
+  // chez lui, à 1 000 familles) : les siennes restent sur la page de chaque tablette. Une panne des notifications se
+  // voit dans « État de Papote » (seuil proportionnel, functions/surveillance.js).
   afficherAutomatique();
   afficherCourrier();
   afficherArchives();
@@ -2870,8 +2872,8 @@ function blocEtat(zone, etat) {
 }
 
 // Alertes envoyées aux proches (journal du serveur, 90 derniers jours) : un chiffre par sorte d'alerte, qui ouvre
-// la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur l'accueil (toutes) et sur la page
-// de chaque tablette (les siennes).
+// la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur la page de chaque tablette (les
+// siennes) ; plus sur l'accueil depuis le 08/12.
 function blocAlertes(zone, liste, { titre, avecTablette }) {
   zone.hidden = !donnees.genresAlerte;
   if (zone.hidden) return;
