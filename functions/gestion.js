@@ -3369,32 +3369,20 @@ async function argentDepuis(depuis) {
 const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t.depense
   && !['perdue', 'hors-service'].includes(t.etat) && (ms(t.creeLe) || ms(t.preparee) || maintenant) < maintenant - JOURS(5);
 
-// Suspendue depuis 30 jours (Tanguy, 11/11) : l'abonnement s'arrête tout seul (index.js, arretsImpayes, à 9 h).
-// Même texte que l'admin (web/js/gestion.js).
-const suiteSuspendue = (f) => (f.resiliationLe ? ' : abonnement arrêté par Papote, la tablette doit revenir'
-  : ' : arrêt automatique de l\'abonnement à 9 h (sinon « Arrêter l\'abonnement » sur la commande)');
-// familles : [{ id, nom, statut, graceJusqua, suspenduLe, resiliationLe, majLe }] (gestionDonnees, recapitulatif).
+// familles : plus lues depuis le 08/12 (impayés retirés de « À faire »), gardées dans la signature.
 // courriels : e-mails perdus (courriels-perdus.js, enAttente) ; seuls ceux « a-faire » font une ligne.
 // sauvegarde : le relevé interne/sauvegarde (sauvegarde-alerte.js) ; plus de 8 jours sans sauvegarde réussie = une ligne.
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [] }) {
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [] }) {
   const liste = [];
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
   const actives = commandes.filter((c) => c.expedition !== 'annulee');
-  // L'argent d'abord (E1 et C2, Tanguy 2026-10-27 : « rien ne doit m'échapper »).
-  const quand = (t) => (ms(t) ? ` (pause le ${new Date(ms(t)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })})` : '');
-  const impayees = familles.filter((f) => f.statut === 'impaye');
-  if (impayees.length) liste.push(`${impayees.length} famille${impayees.length > 1 ? 's' : ''} en retard de paiement : ${impayees.map((f) => `${f.nom || f.id}${quand(f.graceJusqua)}`).join(', ')}`);
-  const suspendues = familles.filter((f) => f.statut === 'suspendu');
-  for (const f of suspendues) {
-    const depuis = ms(f.suspenduLe) || ms(f.majLe);
-    const jours = depuis ? Math.floor((maintenant - depuis) / JOUR) : null;
-    liste.push(`Famille ${f.nom || f.id} suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}${regles.suspendueDepuisTrop({ statut: 'suspendu', suspenduLe: depuis }, maintenant) ? suiteSuspendue(f) : ''}`);
-  }
+  // L'argent d'abord (E1 et C2, Tanguy 2026-10-27), mais seulement ce que Tanguy doit faire lui-même.
+  // Impayés et pauses : plus de ligne (Tanguy, 08/12 : « minimiser mon travail ») ; relances, pause à 7 jours et arrêt à
+  // 30 jours se font seuls (index.js, arretsImpayes). La tablette à récupérer après l'arrêt a sa ligne plus bas.
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
-  ajouter(actives.filter((c) => c.expedition === 'paiement-en-attente' && ms(c.creeLe) && maintenant - ms(c.creeLe) > JOURS(10)).length, 'paiement(s) SEPA en attente depuis plus de 10 jours');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
   // Famille préparée : la commande a sa famille dès le paiement, c'est l'entrée de la tablette qui compte.
   const horsFamille = (c) => c.expedition === 'envoyee' && !require('./famille-preparee').regles.tabletteDansLaFamille(c);
@@ -3410,9 +3398,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(Math.max(0, aEnvoyer - dispo), 'tablette(s) manquante(s) en stock pour les envoyer');
   ajouter(actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe)
     && maintenant - ms(c.envoyeeLe) > JOURS(20)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
-  for (const c of actives.filter((x) => x.alerteSansProche)) {
-    liste.push(`Tablette de ${c.nom || c.email || c.id} branchée depuis 5 jours, personne dans l'appli : appeler le client`);
-  }
+  // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
+  // me contacteront »). Celui qui a payé reçoit toujours sa relance ; alerteSansProche reste noté sur la commande.
   for (const c of actives.filter((x) => horsFamille(x) && x.alerteConnexion && !(ms(x.envoyeeLe) && maintenant - ms(x.envoyeeLe) > JOURS(20)))) {
     const arrivee = livraison.arriveeTablette(c);
     liste.push(livraison.alerteConnexion(c, arrivee ? arrivee.comment : 'retrait').aFaire);

@@ -84,21 +84,22 @@ test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de seco
   assert.strictEqual((await etat()).notifications.etat, 'ok', 'une famille : pas une panne des notifications');
 });
 
-test('impayé : un e-mail à Tanguy au premier refus, puis à la pause, rien entre les deux', async () => {
+test('impayé : rien pour Tanguy (relances, pause et arrêt se font seuls, 08/12), la ligne reste verte', async () => {
   const { fid } = await famille();
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye' });
   await s.tache('bilanSurveillance');
-  await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Famille Mamie Rose : paiement refusé']);
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'suspendu' });
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Famille Mamie Rose : paiement refusé', 'Famille Mamie Rose : Papote en pause pour impayé']);
-  assert.strictEqual((await etat()).paiements.etat, 'panne');
+  assert.deepStrictEqual(mailsA(PAPOTE), []);
+  const e = await etat();
+  assert.strictEqual(e.paiements.etat, 'ok');
+  assert.match(e.paiements.texte, /1 en pause : relances, pause et arrêt se font tout seuls/);
 });
 
 test('Brevo en panne : la page santé passe au rouge (Google prévient), le bilan réessaie à l\'heure suivante', async () => {
-  const { fid } = await famille();
-  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye' });
+  await famille();
+  // Un vrai sujet pour Tanguy : la sauvegarde du PC a échoué.
+  await s.db.doc(require('../sauvegarde-alerte').DOCUMENT).set({ derniereReussie: new Date(Date.now() - 2 * 864e5), dernierEchec: new Date(Date.now() - 3600e3), erreur: 'G: absent' });
   s.reglages.mailsEnPanne = 5;
   await s.tache('bilanSurveillance');
   s.erreurs.length = 0;
@@ -106,7 +107,7 @@ test('Brevo en panne : la page santé passe au rouge (Google prévient), le bila
   assert.deepStrictEqual(await pageSante().then((r) => [r.code, r.corps]), [503, 'en panne : courriels']);
   s.reglages.mailsEnPanne = 0;
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Famille Mamie Rose : paiement refusé']);
+  assert.deepStrictEqual(mailsA(PAPOTE), ['La sauvegarde de la base a échoué']);
 });
 
 test('surveillance des tablettes arrêtée depuis 1 h : e-mail ; tâches horaires arrêtées : page santé rouge', async () => {
