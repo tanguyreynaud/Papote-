@@ -73,7 +73,7 @@ async function aFaire(t) {
   return (await t.page.locator('#a-faire').innerText()).replace(/\n+/g, ' | ');
 }
 
-test('admin, réveil de la tablette : push, écoute directe, bridé, tablette d\'avant ; « À faire » en rouge si bridé ou plus de 24 h', async () => {
+test('admin, réveil de la tablette : push, écoute directe, bridé, tablette d\'avant ; rouge sur la page de la tablette si bridé ou plus de 24 h, plus rien dans « À faire » (08/12)', async () => {
   const cas = {
     push: { ref: 'T-101', sim: simOk({ push: 'push', pushDirectMin: 0 }) },
     direct: { ref: 'T-102', sim: simOk({ push: 'direct', pushDirectMin: 90 }) },
@@ -90,17 +90,6 @@ test('admin, réveil de la tablette : push, écoute directe, bridé, tablette d\
   }
 
   const t = await ouvrirAdmin('ordinateur', '#accueil');
-  // Les fiches des tablettes arrivent après le reste (refreshSim) : « À faire » se redessine alors.
-  await t.page.locator('#a-faire a', { hasText: 'Tablette T-105' }).waitFor({ timeout: 20_000 });
-  const texte = await aFaire(t);
-  assert.match(texte, /Tablette T-103, notifications \| Bridé, messages relevés toutes les 5 min \(push en panne depuis plus de 24 h\)/);
-  assert.match(texte, /Tablette T-105, notifications \| Écoute directe \(1500 min\) \(push en panne depuis plus de 24 h\)/);
-  assert.doesNotMatch(texte, /T-101|T-102|T-104/, 'push, écoute directe de moins de 24 h et tablette d\'avant : pas d\'alerte');
-  // La ligne est rouge (ko : lien « urgent » de « À faire ») et ouvre la page de la tablette.
-  const ligne = t.page.locator('#a-faire a', { hasText: 'Tablette T-103, notifications' });
-  assert.strictEqual(await ligne.getAttribute('href'), `#tablette/${encodeURIComponent(ids.bride)}`);
-  assert.strictEqual(await ligne.getAttribute('class'), 'urgent');
-
   const ligneDe = async (k) => {
     await t.page.goto(`${banc.origine}/admin.html#tablette/${ids[k]}`);
     const releves = t.page.locator('#dt-releves');
@@ -118,6 +107,9 @@ test('admin, réveil de la tablette : push, écoute directe, bridé, tablette d\
   r = await ligneDe('ancienne');
   assert.strictEqual(await r.locator('.push-mode').count(), 0, 'tablette d\'avant : aucune ligne Notifications');
   assert.doesNotMatch(await r.innerText(), /Notifications/);
+  // Plus rien dans « À faire » (Tanguy, 08/12) : la tablette continue de marcher, sa page le montre.
+  await t.page.goto(`${banc.origine}/admin.html#accueil`);
+  assert.doesNotMatch(await aFaire(t), /notifications|push en panne/i);
 
   // Fiche lue en direct : le push revient, la ligne rouge part.
   r = await ligneDe('bride');

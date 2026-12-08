@@ -17,7 +17,7 @@ import { ouvrirParcours, fermerParcours } from './parcours.js';
 import {
   getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
-import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, alerteReseau, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
+import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -880,8 +880,6 @@ function afficherAccueil() {
   const dispo = tablettesPretes().length;
   const manque = Math.max(0, aEnvoyer - dispo);
   const aVerifier = donnees.stock.filter((t) => t.etat === 'revenue').length;
-  const impayees = stripeMois ? stripeMois.abonnements.filter((a) => a.statut === 'past_due').length : 0;
-  const familleImpayees = donnees.familles.filter((f) => f.statut === 'impaye');
   const problemes = donnees.automatique ? (donnees.automatique.erreurs || []).length : 0;
   const simsAResilier = lignesSim().filter((l) => l.aResilier).length;
   const simsARegarder = donnees.sims.filter((l) => alertesSim(l).length).length;
@@ -914,13 +912,7 @@ function afficherAccueil() {
   const tabletteDe = (c) => donnees.stock.find((t) => t.commande === c.id);
   const nomT = (t) => `Tablette ${t.ref || t.numero || t.modele || ''}`.trim();
   const versTablette = (t) => `#tablette/${encodeURIComponent(t.id)}`;
-  const versFamille = (f) => {
-    const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee');
-    return c ? versCommande(c) : `#clients/familles/${encodeURIComponent(f.id)}`;
-  };
   const versCommande = (c) => `#commande/${encodeURIComponent(c.id)}`;
-  const payeurDe = (f) => { const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee' && x.nom); return c ? `payeur ${c.nom}` : ''; };
-  const detailImpaye = (...morceaux) => { const m = morceaux.filter(Boolean); return m.length ? ` : ${m.join(', ')}` : ''; };
   let taches = [
     // Client qui recommande (même IBAN, e-mail, téléphone ou adresse), avant l'envoi : gros signal s'il a déjà mal payé.
     ...cmd.filter((c) => c.alerteDoublon && ['a-preparer', 'paiement-en-attente'].includes(c.expedition))
@@ -948,26 +940,11 @@ function afficherAccueil() {
       .map((t) => [1, `${nomT(t)} revenue, à vérifier avant de remettre en stock`, versTablette(t), '']),
     ...cmd.filter((c) => c.remboursement && c.remboursement.statut === 'echec')
       .map((c) => [1, `Remboursement échoué : ${c.nom || c.email || 'un client'}, à faire depuis Stripe`, versCommande(c), 'ko']),
-    // Une ligne par famille impayée ou en pause, qui ouvre sa page (Stripe en secours si la famille manque).
-    // Mêmes textes que aFaire (functions/gestion.js) ; chaque ligne ouvre la commande de la famille, sinon la famille.
-    // 30/11 : le payeur est nommé (la Comptabilité le nomme, l'accueil nommait seulement le proche), dans le détail
-    // sous le titre : entre parenthèses dans le titre, la ligne en gras prenait 3 lignes au téléphone.
-    ...(familleImpayees.length ? familleImpayees.map((f) => [1, `Famille ${f.nom || 'sans nom'} en retard de paiement${detailImpaye(payeurDe(f), f.graceJusqua ? `pause le ${jour(f.graceJusqua)}` : '')}`, versFamille(f), 'ko'])
-      : [[impayees, `${pluriel(impayees, 'abonnement')} impayé${impayees > 1 ? 's' : ''}`, '#compta/factures', 'ko']]),
-    ...donnees.familles.filter((f) => f.statut === 'suspendu').map((f) => {
-      const depuis = f.suspenduLe || f.majLe;
-      const jours = depuis ? Math.floor((Date.now() - depuis) / 864e5) : null;
-      // Arrêt automatique à 30 jours (Tanguy, 11/11) : même texte que aFaire (functions/gestion.js, suiteSuspendue).
-      // Détail court (30/11 : l'ancien était coupé par « … ») ; les actions sont dans le bloc « Impayé » de la page.
-      return [1, `Famille ${f.nom || 'sans nom'} suspendue pour impayé${jours != null ? ` depuis ${pluriel(jours, 'jour')}` : ''}${detailImpaye(payeurDe(f), jours >= 30
-        ? (f.resiliationLe ? 'abonnement arrêté par Papote, la tablette doit revenir'
-          : 'l\'abonnement s\'arrête tout seul à 9 h') : '')}`, versFamille(f), 'ko'];
-    }),
+    // Impayés et pauses : plus de ligne (Tanguy, 08/12 : « minimiser mon travail ») ; relances, pause à 7 jours et arrêt
+    // à 30 jours se font seuls. La page de la famille garde son bloc « Impayé ».
     // Colis jamais retiré au relais, revenu à l'expéditeur d'après Sendcloud (A3).
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.retourExpediteur)
       .map((c) => [1, `Colis de ${c.nom || c.email || 'un client'} en retour chez vous (jamais retiré) : « Colis revenu » dans le ⋮ de la commande l'annule et rembourse`, versCommande(c), 'ko']),
-    ...cmd.filter((c) => c.expedition === 'paiement-en-attente' && c.creeLe && Date.now() - c.creeLe > 10 * 864e5)
-      .map((c) => [1, `Paiement SEPA en attente depuis plus de 10 jours : ${c.nom || c.email || 'client'}, regarder dans Stripe`, versCommande(c), 'ko']),
     ...cmd.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec')
       .map((c) => [1, `Dernier mois refusé par la banque : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec')
@@ -979,21 +956,8 @@ function afficherAccueil() {
       .map((t) => [1, `${nomT(t)} remplacée, à récupérer chez le client`, versTablette(t), '']),
     [clientsSansSim, `${clientsSansSim} client${clientsSansSim > 1 ? 's' : ''} sans carte SIM notée sur sa tablette`, '#stock/sim', 'ko'],
     [simsSansTablette, `${simsSansTablette} ligne${simsSansTablette > 1 ? 's SIM actives reliées' : ' SIM active reliée'} à aucune tablette`, '#stock/sim', 'ko'],
-    // Réseau mobile chez le client, d'après les antennes que sa tablette entend (sim.js, reseauMobile). « Vu » dans le ⋮
-    // l'enlève de la liste et du compteur ; elle ne revient que si le réseau empire (sim.js, reseauAVoir).
-    ...donnees.stock.filter((t) => t.etat === 'chez-client' && t.fid).map((t) => {
-      const vue = simVue(t.fid);
-      const alerte = alerteReseau(vue);
-      const uid = vue && (vue.membreId || t.tabletUid);
-      return alerte ? [1, `${nomT(t)}, réseau mobile : ${alerte.charAt(0).toLowerCase()}${alerte.slice(1)}`, versTablette(t), 'ko',
-        uid ? { libelle: 'Vu', faire: () => marquerReseauVu(t.fid, uid, vue.reseau) } : null] : null;
-    }).filter(Boolean),
-    // Réveil par le serveur en panne depuis plus de 24 h, ou secours bridé (sim.js, modePush ; verrou n°4).
-    ...donnees.stock.filter((t) => t.etat === 'chez-client' && t.fid).map((t) => {
-      const vue = simVue(t.fid);
-      const p = modePush(vue && vue.sim);
-      return p && p.alerte ? [1, `${nomT(t)}, notifications : ${p.mode === 'bride' ? 'bridé, messages relevés toutes les 5 min' : p.texte} (push en panne depuis plus de 24 h)`, versTablette(t), 'ko'] : null;
-    }).filter(Boolean),
+    // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
+    // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
     [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
     ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, '#stock/accessoires', a.manque ? 'ko' : '']),
     ...jumelagesAVoir.map((t) => [1, `${nomT(t)} ${alerteJumelage(t)}`, versTablette(t), 'ko']),
@@ -1029,8 +993,8 @@ function afficherAccueil() {
     ...(donnees.simAFaire || []).map((texte) => [1, texte, '#stock', 'ko']),
     // Déclarations des familles pas encore traitées (texte du serveur, declaration.js) : ouvre Clients > Déclarations.
     ...(donnees.declarationsAFaire || []).map((texte) => [1, texte, '#clients/declarations', 'ko']),
-    // Même numéro de portable pour deux proches d'une famille (texte du serveur, tel-unique.js) : ouvre la famille.
-    ...(donnees.telDoubles || []).map((d) => [1, d.texte, `#clients/familles/${encodeURIComponent(d.fid)}`, '']),
+    // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : plus dans « À faire » (Tanguy, 08/12 :
+    // l'affaire de la famille, pas la sienne) ; le mot reste sur la page de la famille.
   ].filter(([n]) => n > 0);
   // Lignes masquées 7 jours par l'admin (gestionReglages, masquer) : elles reviennent seules si rien n'est réglé.
   const cleTache = ([, texte, lien]) => `${lien}|${texte}`;
@@ -1104,7 +1068,9 @@ function afficherAccueil() {
   pastille('n-commandes', aEnvoyer + aRecuperer);
   pastille('n-stock', manque + aVerifier + simsAResilier + simsARegarder + accessoires.length + remplacees + clientsSansSim + simsSansTablette);
   blocEtat($('etat-papote'), donnees.etat);
-  blocAlertes($('alertes-accueil'), donnees.alertes || [], { titre: 'Alertes envoyées aux familles', avecTablette: true });
+  // « Alertes envoyées aux familles » n'est plus sur l'accueil (Tanguy, 08/12 : la vie des familles n'a rien à faire
+  // chez lui, à 1 000 familles) : les siennes restent sur la page de chaque tablette. Une panne des notifications se
+  // voit dans « État de Papote » (seuil proportionnel, functions/surveillance.js).
   afficherAutomatique();
   afficherCourrier();
   afficherArchives();
@@ -2870,8 +2836,8 @@ function blocEtat(zone, etat) {
 }
 
 // Alertes envoyées aux proches (journal du serveur, 90 derniers jours) : un chiffre par sorte d'alerte, qui ouvre
-// la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur l'accueil (toutes) et sur la page
-// de chaque tablette (les siennes).
+// la liste datée (Tanguy, 27/10 : « compter chaque alerte pour analyser »). Sur la page de chaque tablette (les
+// siennes) ; plus sur l'accueil depuis le 08/12.
 function blocAlertes(zone, liste, { titre, avecTablette }) {
   zone.hidden = !donnees.genresAlerte;
   if (zone.hidden) return;
