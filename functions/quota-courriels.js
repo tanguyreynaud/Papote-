@@ -77,6 +77,15 @@ async function permisEnNombreMaintenant(db, voulus) {
   return { permis: Math.min(jour, mois), parMois: mois < jour };
 }
 
+// Réserve des e-mails urgents entamée : celle du jour (200 partis sur 300) ou celle du mois (70 partis sur 100 avec
+// Postmark gratuit). Le lien de connexion passe alors par l'e-mail de Firebase (connexion.js, « repli ») au lieu de
+// prendre un des derniers e-mails. Avant le 08/12, seul le jour était regardé : à 100 e-mails dans le mois, tous les
+// liens de connexion étaient refusés par l'envoyeur (« L'e-mail n'a pas pu partir ») alors que ce repli existait.
+async function reserveEntamee(db) {
+  if (!confortPermis(await partisAujourdhui(db))) return true;
+  return PLAFOND_MOIS > 0 && !confortPermisMois(await partisCeMois(db));
+}
+
 // E-mails de confort (mail.js, CONFORT : « C'est noté », bienvenue, demande pour rejoindre, rappel confirmé, relances
 // de panier) : comme les envois en nombre, jamais dans les 100 derniers du jour (audit sécurité 11/11, L1 et L8).
 function confortPermis(dejaPartis) {
@@ -154,5 +163,5 @@ async function compterMois(db, n, logger = console) {
 
 module.exports = {
   PLAFOND_JOUR, RESERVE_URGENTS, jourParis, permisEnNombre, confortPermis, confortAutorise, partisAujourdhui, compter,
-  PLAFOND_MOIS, RESERVE_MOIS, permisEnNombreCeMois, permisEnNombreMaintenant, cycleParis, confortPermisMois, seuilFranchi, partisCeMois, compterMois, surSeuilDuMois,
+  PLAFOND_MOIS, RESERVE_MOIS, permisEnNombreCeMois, permisEnNombreMaintenant, reserveEntamee, cycleParis, confortPermisMois, seuilFranchi, partisCeMois, compterMois, surSeuilDuMois,
 };

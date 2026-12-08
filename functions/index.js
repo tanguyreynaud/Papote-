@@ -476,8 +476,9 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
   }),
   mail, logger,
-  // Réserve des e-mails urgents entamée (200 partis aujourd'hui) : le lien passe par Firebase, pas par notre quota.
-  reserveEntamee: async () => !require('./quota-courriels').confortPermis(await require('./quota-courriels').partisAujourdhui(db)),
+  // Réserve des e-mails urgents entamée (200 partis aujourd'hui, ou les 30 derniers pour cent du mois quand l'envoyeur
+  // est plafonné par mois) : le lien passe par Firebase, pas par notre quota (quota-courriels.js, reserveEntamee).
+  reserveEntamee: () => require('./quota-courriels').reserveEntamee(db),
 }));
 
 // Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).

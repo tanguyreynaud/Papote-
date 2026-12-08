@@ -1244,10 +1244,12 @@ function budget({ palier, montant, paliers, coupee = true }) {
 }
 
 // E-mails « de confort » (audit sécurité 11/11, L1 et L8, A28) : ils font plaisir mais peuvent attendre ou manquer.
-// Quand il reste moins de 100 envois Brevo dans la journée (quota-courriels.js), ils ne partent plus : les 100 derniers
+// Quand il reste moins de 100 envois dans la journée, ou dans les 30 derniers pour cent du mois (quota-courriels.js), ils ne partent plus : les 100 derniers
 // restent aux e-mails urgents (SOS, commande, paiement, colis, connexion, alertes pour Papote). Tout e-mail qui n'est
 // pas dans cette liste est urgent : un oubli ici laisse passer un e-mail, il n'en bloque jamais un important.
-const CONFORT = ['relancePhoto', 'listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
+// premierePhoto (J+2 après la commande) : une invitation, pas une urgence ; elle ne doit pas prendre un des derniers
+// e-mails du mois à un lien de connexion (relecture du 08/12, le plafond par mois est arrivé le même jour qu'elle).
+const CONFORT = ['relancePhoto', 'premierePhoto', 'listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
 // La marque n'est pas énumérable : elle ne part pas vers nodemailer avec le reste du contenu (...contenu).
 const marquerConfort = (f) => (...args) => Object.defineProperty(f(...args), 'confort', { value: true });
 const estConfort = (contenu) => Boolean(contenu && contenu.confort === true);
