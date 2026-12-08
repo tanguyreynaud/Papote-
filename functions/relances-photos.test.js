@@ -135,3 +135,24 @@ test('tâche : aucun téléphone atteint → la relance part par e-mail, au mêm
   assert.strictEqual(await relancesPhotos({ db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 0);
   assert.strictEqual(mails.length, 1);
 });
+
+test('e-mail « première photo » : deux jours après la commande (J+2), une fois, seulement pour une famille préparée (07/12)', () => {
+  const { premierePhotoDue } = require('./relances-photos');
+  const H = 3600_000;
+  const t0 = Date.UTC(2026, 11, 7, 9);
+  const c = { creeLe: { toMillis: () => t0 }, email: 'a@b.fr', famillePreparee: true, fid: 'F1', expedition: 'a-preparer' };
+  assert.strictEqual(premierePhotoDue(c, t0 + 25 * H), false, 'pas le lendemain');
+  assert.strictEqual(premierePhotoDue(c, t0 + 49 * H), true, 'J+2 au matin');
+  assert.strictEqual(premierePhotoDue({ ...c, expedition: 'envoyee' }, t0 + 49 * H), true, 'colis déjà parti : toujours utile');
+  assert.strictEqual(premierePhotoDue({ ...c, premierePhotoMail: 'inutile' }, t0 + 49 * H), false, 'une seule fois');
+  assert.strictEqual(premierePhotoDue({ ...c, famillePreparee: false }, t0 + 49 * H), false);
+  assert.strictEqual(premierePhotoDue({ ...c, expedition: 'envoyee', tabletteRelieeLe: {} }, t0 + 49 * H), false, 'tablette déjà branchée (main propre) : le texte serait faux');
+  assert.strictEqual(premierePhotoDue({ ...c, offerte: true }, t0 + 49 * H), false);
+  assert.strictEqual(premierePhotoDue({ ...c, expedition: 'annulee' }, t0 + 49 * H), false);
+  assert.strictEqual(premierePhotoDue({ ...c, expedition: 'paiement-en-attente' }, t0 + 49 * H), false, 'pas avant le paiement');
+  assert.strictEqual(premierePhotoDue(c, t0 + 6 * 24 * H), false, 'tâche manquée : trop tard');
+  const m = require('./mail').premierePhoto({ nom: 'Julie', proche: 'Mamie Emma', lien: 'https://app.mapapote.fr/?code=ABCD' });
+  assert.match(m.subject, /Mamie Emma/);
+  assert.match(m.html, /attendra Mamie Emma sur sa tablette/);
+  assert.match(require('./mail').premierePhoto({ nom: 'Julie' }).subject, /première photo/);
+});

@@ -4,7 +4,7 @@
 //
 // Ce que l'IA reçoit : le guide (admin-guide.md, même texte que la page #aide) et, lus en direct et en lecture
 // seule, pour chaque tablette partie chez un client : sa fiche du stock, le nom de la famille, l'état de
-// l'abonnement, son dernier signe de vie et sa batterie, sa carte SIM (statut, data du mois, fin du forfait), et
+// l'abonnement, son dernier signe de vie et sa batterie, sa carte SIM (statut, data utilisée, prochain renouvellement), et
 // une pause hospitalisation en cours. Jamais de téléphone, d'adresse, d'e-mail, de nom de client ni de photo :
 // chaque lecture ne demande que ces champs-là (select / fieldMask) et resumeParc ne recopie qu'eux.
 //
@@ -16,6 +16,7 @@
 // Même clé Anthropic que le chat de support (outils/support/installer-support.bat), jamais dans le dépôt.
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { estPass, prochainRenouvellement } = require('./forfait-sim');
 const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions/v2');
 const fs = require('fs');
@@ -42,7 +43,7 @@ const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#clients/liste', '#clie
 const CONSIGNES = `Tu aides l'administrateur de Papote (tablettes pour seniors prêtées aux familles, avec abonnement et carte SIM) à savoir quoi faire dans son espace admin.
 
 Réponds en français, en vouvoyant, par 2 à 5 étapes numérotées (« 1. », « 2. »…), une phrase ou deux chacune, sans titre, sans gras, sans tableau. Commence directement par la première étape.
-Appuie-toi d'abord sur le guide ci-dessous, puis sur l'état du parc s'il concerne la question (cite la tablette, la famille, le dernier signe de vie, la data du mois ou la fin du forfait quand c'est utile). Si une donnée manque, dis-le simplement. N'invente aucun bouton, écran ni délai qui n'est pas dans le guide.
+Appuie-toi d'abord sur le guide ci-dessous, puis sur l'état du parc s'il concerne la question (cite la tablette, la famille, le dernier signe de vie, la data utilisée ou le prochain renouvellement du forfait quand c'est utile). Si une donnée manque, dis-le simplement. N'invente aucun bouton, écran ni délai qui n'est pas dans le guide.
 Tu ne peux rien faire toi-même et tu ne vois que ce qui est écrit ici : ne dis jamais que tu as fait, vérifié ou envoyé quelque chose. Dis quel écran ouvrir et quel bouton toucher.
 Pour ouvrir un écran, écris un lien au format [Libellé court](#ecran), seulement avec les adresses de la liste « Liens permis » ; aucun autre lien, aucune adresse web.
 Si la question n'a rien à voir avec l'admin Papote, réponds en une phrase que tu n'aides que pour l'admin Papote et renvoie au guide [Que faire si…](#aide).`;
@@ -122,10 +123,14 @@ function resumeParc({ stock = [], familles = new Map(), membres = new Map(), sim
       liens.add(`#sim/${sid}`);
       if (s.statut) sim.push(s.statut === 'active' ? 'active' : s.statut === 'suspendue' ? 'suspendue' : court(s.statut, 20));
       const forfaitMo = Number.isFinite(s.go) ? Math.round(s.go * 1000) : null;
-      const mo = m && Number.isFinite(m.dataMoisMo) && m.dataMoisMo >= 0 ? Math.round(m.dataMoisMo) : null;
-      if (mo != null) sim.push(`data du mois ${mo} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''}`);
-      const fin = enMillis(s.prochaineRecharge);
-      if (fin) sim.push(`forfait ${dansJours(fin, maintenant)}${s.renouvellementAuto ? ' (renouvelé tout seul)' : ''}`);
+      // Un seul compteur, celui de la tablette depuis le dernier renouvellement (sinon depuis le 1er du mois).
+      const cycle = m && Number.isFinite(m.dataCycleMo) && m.dataCycleMo >= 0;
+      const lu = m ? (cycle ? m.dataCycleMo : m.dataMoisMo) : null;
+      const mo = Number.isFinite(lu) && lu >= 0 ? Math.round(lu) : null;
+      if (mo != null) sim.push(`data utilisée ${mo} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''} ${cycle ? 'depuis le dernier renouvellement' : 'ce mois-ci'}`);
+      // Forfait mensuel : il repart tout seul le même jour chaque mois, rien à recharger (Tanguy, 08/12).
+      const fin = prochainRenouvellement({ ...s, prochaineRecharge: enMillis(s.prochaineRecharge), activation: enMillis(s.activation), derniereRecharge: enMillis(s.derniereRecharge) }, maintenant);
+      if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `forfait mensuel renouvelé tout seul le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })}`);
       morceaux.push(sim.join(', '));
     }
     lignes.push(`- ${morceaux.join(' · ')}`);
@@ -176,25 +181,27 @@ async function lireParc(db) {
   const [stock, familles, sims] = await Promise.all([
     db.collection('stock').where('etat', 'in', ETATS_PARTIS).select('ref', 'etat', 'fid', 'tabletUid', 'simId', 'commande').get(),
     db.collection('families').select('name', 'abonnement.statut', 'abonnement.graceJusqua').get(),
-    db.collection('sims').select('statut', 'go', 'prochaineRecharge', 'renouvellementAuto').get(),
+    db.collection('sims').select('statut', 'go', 'prochaineRecharge', 'renouvellementAuto', 'periode', 'jourRenouvellement', 'activation', 'derniereRecharge').get(),
   ]);
   const fiches = stock.docs.map((d) => ({ id: d.id, ref: d.get('ref'), etat: d.get('etat'), fid: d.get('fid'), tabletUid: d.get('tabletUid'), simId: d.get('simId'), commande: d.get('commande') }));
   const jumelees = fiches.filter((t) => idSur(t.fid) && idSur(t.tabletUid));
   const avecCommande = fiches.filter((t) => idSur(t.commande));
   const [docsMembres, docsCommandes] = await Promise.all([
     jumelees.length ? db.getAll(...jumelees.map((t) => db.doc(`families/${t.fid}/members/${t.tabletUid}`)),
-      { fieldMask: ['lastOnline', 'battery.level', 'battery.charging', 'sim.dataMoisMo'] }) : [],
+      { fieldMask: ['lastOnline', 'battery.level', 'battery.charging', 'sim.dataMoisMo', 'sim.dataCycleMo'] }) : [],
     avecCommande.length ? db.getAll(...avecCommande.map((t) => db.doc(`commandes/${t.commande}`)), { fieldMask: ['pause.jusqua'] }) : [],
   ]);
   const membres = new Map(jumelees.map((t, i) => [t.tabletUid, docsMembres[i] && docsMembres[i].exists ? {
     lastOnline: docsMembres[i].get('lastOnline'), batterie: docsMembres[i].get('battery.level'),
     enCharge: docsMembres[i].get('battery.charging') === true, dataMoisMo: docsMembres[i].get('sim.dataMoisMo'),
+    dataCycleMo: docsMembres[i].get('sim.dataCycleMo'),
   } : null]).filter(([, m]) => m));
   const commandes = new Map(avecCommande.map((t, i) => [t.commande, { pauseJusqua: docsCommandes[i] && docsCommandes[i].exists ? docsCommandes[i].get('pause.jusqua') : null }]));
   return {
     stock: fiches,
     familles: new Map(familles.docs.map((d) => [d.id, { nom: d.get('name'), statut: d.get('abonnement.statut'), graceJusqua: d.get('abonnement.graceJusqua') }])),
-    sims: new Map(sims.docs.map((d) => [d.id, { statut: d.get('statut'), go: d.get('go'), prochaineRecharge: d.get('prochaineRecharge'), renouvellementAuto: d.get('renouvellementAuto') === true }])),
+    sims: new Map(sims.docs.map((d) => [d.id, { statut: d.get('statut'), go: d.get('go'), prochaineRecharge: d.get('prochaineRecharge'), renouvellementAuto: d.get('renouvellementAuto') === true,
+      periode: d.get('periode'), jourRenouvellement: d.get('jourRenouvellement'), activation: d.get('activation'), derniereRecharge: d.get('derniereRecharge') }])),
     membres,
     commandes,
   };

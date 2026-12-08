@@ -95,3 +95,23 @@ test('compterMois : compte dans le document du mois et prévient Papote au seuil
     delete require.cache[fichier];
   }
 });
+
+test('envois en nombre : jamais les 30 derniers pour cent du mois quand l\'envoyeur est plafonné par mois', () => {
+  const { permisEnNombreCeMois } = require('./quota-courriels');
+  assert.strictEqual(permisEnNombreCeMois(0, 150, 100), 70);
+  assert.strictEqual(permisEnNombreCeMois(60, 150, 100), 10);
+  assert.strictEqual(permisEnNombreCeMois(60, 5, 100), 5);
+  assert.strictEqual(permisEnNombreCeMois(70, 5, 100), 0);
+  assert.strictEqual(permisEnNombreCeMois(95, 5, 100), 0);
+  // Sans plafond par mois : seul le plafond du jour compte.
+  assert.strictEqual(permisEnNombreCeMois(5000, 150, 0), 150);
+});
+
+test('réserve entamée : par le jour, ou par le mois quand l\'envoyeur est plafonné par mois', async () => {
+  const q = require('./quota-courriels');
+  const base = (jour, mois) => ({ doc: (chemin) => ({ get: async () => ({ exists: true, get: () => (/courriels-mois-/.test(chemin) ? mois : jour) }) }) });
+  assert.strictEqual(await q.reserveEntamee(base(10, 10)), false);
+  assert.strictEqual(await q.reserveEntamee(base(200, 10)), true, 'les 100 derniers du jour');
+  // Le plafond du mois vient de functions/.env (MAIL_PLAFOND_MOIS) : sans lui, seul le jour compte.
+  assert.strictEqual(await q.reserveEntamee(base(10, 5000)), q.PLAFOND_MOIS > 0);
+});

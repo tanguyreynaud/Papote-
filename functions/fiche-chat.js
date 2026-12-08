@@ -28,6 +28,8 @@ const ABONNEMENTS = {
   installation: 'en cours d’installation (pas encore commencé)',
 };
 const ROLES = { proprietaire: 'propriétaire du compte (a créé la famille)', responsable: 'responsable de la famille', membre: 'proche (membre de la famille, pas responsable)' };
+const { prochainRenouvellement } = require('./forfait-sim');
+
 const ALPHABET_CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MESSAGES_FOUILLES = 6; // derniers messages de la personne où chercher le code de commande et l'e-mail
 
@@ -96,7 +98,7 @@ async function lireFamille(db, { fid, famille }) {
   const [membres, stock] = await Promise.all([
     base.collection(`families/${fid}/members`)
       .select('role', 'status', 'lastOnline', 'lastSeen', 'lastActive', 'battery.level', 'battery.charging', 'battery.unpluggedAt',
-        'wifi.ssid', 'sim.reseau', 'sim.signal', 'sim.dataMoisMo', 'appVersion').get(),
+        'wifi.ssid', 'sim.reseau', 'sim.signal', 'sim.dataMoisMo', 'sim.dataCycleMo', 'appVersion').get(),
     base.collection('stock').where('fid', '==', fid).select('ref', 'etat', 'simId', 'commande').get(),
   ]);
   const tous = membres.docs.map((d) => ({ id: d.id, ...lireChamps(d, ['role', 'status', 'lastOnline', 'lastSeen', 'lastActive', 'battery', 'wifi', 'sim', 'appVersion']) }));
@@ -104,7 +106,8 @@ async function lireFamille(db, { fid, famille }) {
   const fiches = stock.docs.map((d) => ({ id: d.id, ref: d.get('ref'), etat: d.get('etat'), simId: idSur(d.get('simId')), commande: idSur(d.get('commande')) }));
   const simId = (fiches.find((t) => t.etat === 'chez-client' && t.simId) || fiches.find((t) => t.simId) || {}).simId;
   const [sim, commande] = await Promise.all([
-    simId ? base.doc(`sims/${simId}`).get().then((s) => (s.exists ? { statut: s.get('statut'), go: s.get('go'), prochaineRecharge: s.get('prochaineRecharge') } : null)) : null,
+    simId ? base.doc(`sims/${simId}`).get().then((s) => (s.exists ? { statut: s.get('statut'), go: s.get('go'), prochaineRecharge: s.get('prochaineRecharge'), periode: s.get('periode'),
+      jourRenouvellement: s.get('jourRenouvellement'), activation: s.get('activation'), derniereRecharge: s.get('derniereRecharge'), renouvellementAuto: s.get('renouvellementAuto') } : null)) : null,
     abonnement.commande ? lireDocCommande(base, abonnement.commande) : null,
   ]);
   return {
@@ -228,11 +231,14 @@ function resumeFamille(d, qui, maintenant) {
   if (sim) {
     const s = [];
     if (sim.statut) s.push(sim.statut === 'active' ? 'active' : sim.statut === 'suspendue' ? 'suspendue' : court(sim.statut, 20));
-    const t = d.tablettes.find((x) => x.sim && Number.isFinite(x.sim.dataMoisMo) && x.sim.dataMoisMo >= 0);
+    // Un seul compteur : celui de la tablette depuis le dernier renouvellement du forfait (sinon depuis le 1er du mois).
+    const lu = (x) => (Number.isFinite(x.sim.dataCycleMo) && x.sim.dataCycleMo >= 0 ? x.sim.dataCycleMo : x.sim.dataMoisMo);
+    const t = d.tablettes.find((x) => x.sim && Number.isFinite(lu(x)) && lu(x) >= 0);
     const forfaitMo = Number.isFinite(sim.go) ? Math.round(sim.go * 1000) : null;
-    if (t) s.push(`internet consommé ce mois-ci : ${Math.round(t.sim.dataMoisMo)} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''}`);
-    const recharge = enMillis(sim.prochaineRecharge);
-    if (recharge && recharge > maintenant) s.push(`forfait renouvelé le ${date(recharge)}`);
+    if (t) s.push(`internet consommé depuis le début du forfait en cours : ${Math.round(lu(t))} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''}`);
+    // Forfait mensuel : il repart tout seul le même jour chaque mois, sans recharge (Tanguy, 08/12).
+    const prochain = prochainRenouvellement({ ...sim, prochaineRecharge: enMillis(sim.prochaineRecharge), activation: enMillis(sim.activation), derniereRecharge: enMillis(sim.derniereRecharge) }, maintenant);
+    if (prochain && prochain > maintenant) s.push(`forfait renouvelé tout seul le ${date(prochain)}`);
     if (s.length) l.push(`Carte SIM de la tablette : ${s.join(', ')}.`);
   }
 

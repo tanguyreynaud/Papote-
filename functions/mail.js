@@ -604,6 +604,18 @@ function relancePhoto({ prenom, nom, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
+// Deux jours après la commande, aucune photo encore envoyée (Tanguy, 07/12 : J+2) : à celui qui a payé, une seule fois.
+// La photo attend sur la tablette et s'affiche dès qu'elle est branchée (famille préparée : envoi possible avant
+// l'arrivée). Sans reproche, comme relancePhoto.
+function premierePhoto({ nom, proche, lien }) {
+  const qui = proche ? echapper(proche) : 'votre proche';
+  return message(proche ? `Une première photo pour ${proche} ?` : 'Préparez une première photo', [
+    bonjour(nom),
+    `<b>Envoyez dès maintenant une première photo : elle attendra ${qui} sur sa tablette.</b> Elle s'affichera en grand dès que la tablette sera branchée.`,
+    'Invitez aussi la famille : bouton « Inviter », en haut de l\'accueil de l\'appli.',
+  ], { texte: 'Envoyer une photo', lien: lien || APPLI });
+}
+
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
 // Objets courts (Tanguy 30/11) : un téléphone en montre environ 40 caractères, l'essentiel doit tenir au début.
 // L'heure du SOS et « 15 ou 112 » tout en haut (Tanguy 20/11). le : moment du SOS (ms) ; par défaut maintenant,
@@ -1037,7 +1049,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
     return alerteAdmin({
       titre: `Tablette ${deOuD(nom || 'Mamie')}${nom || 'Mamie'} : internet sans doute coupé par le forfait`,
       detail: [
-        `Ce n'est sans doute pas une panne : internet revient le ${jourMois(fin)}. Une recharge le rétablit plus tôt.`,
+        `Ce n'est sans doute pas une panne : internet revient le ${jourMois(fin)}, quand le forfait repart tout seul. Des Go en plus pris chez l'opérateur le rétablissent plus tôt.`,
         `La tablette ${deOuD(qui)}${qui} avait utilisé ${pourCent} % de son forfait « internet coupé » et ne donne plus de nouvelles depuis plus de 2 heures. ${utilise}`,
       ],
       commande,
@@ -1047,10 +1059,10 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
     titre: `Forfait SIM à ${seuil} % : tablette ${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`,
     detail: [
       type === 'bloque'
-        ? `Au bout du forfait, la tablette n'aura plus internet jusqu'au ${jourMois(fin)} (sauf en Wi-Fi) : rechargez si besoin.`
+        ? `Au bout du forfait, la tablette n'aura plus internet jusqu'au ${jourMois(fin)} (sauf en Wi-Fi), jour où le forfait repart tout seul. Si besoin, des Go en plus se prennent chez l'opérateur.`
         : `Rien d'obligatoire : dès 80 %, les appels se font sans image (le son seul) ; au bout du forfait, internet sera seulement ralenti jusqu'au ${jourMois(fin)}.`,
       `La tablette ${deOuD(qui)}${qui} a utilisé ${pourCent} % de son forfait internet. ${utilise}${seuil >= 95 ? ' La famille est prévenue par e-mail (en journée).' : ''}`,
-      'Pour recharger ou augmenter le forfait : admin, Stock, cartes SIM.',
+      'Pour changer de forfait : espace client de l\'opérateur, puis les Go sur la page de la carte (admin, Stock, cartes SIM).',
     ],
     commande,
   });
@@ -1232,10 +1244,12 @@ function budget({ palier, montant, paliers, coupee = true }) {
 }
 
 // E-mails « de confort » (audit sécurité 11/11, L1 et L8, A28) : ils font plaisir mais peuvent attendre ou manquer.
-// Quand il reste moins de 100 envois Brevo dans la journée (quota-courriels.js), ils ne partent plus : les 100 derniers
+// Quand il reste moins de 100 envois dans la journée, ou dans les 30 derniers pour cent du mois (quota-courriels.js), ils ne partent plus : les 100 derniers
 // restent aux e-mails urgents (SOS, commande, paiement, colis, connexion, alertes pour Papote). Tout e-mail qui n'est
 // pas dans cette liste est urgent : un oubli ici laisse passer un e-mail, il n'en bloque jamais un important.
-const CONFORT = ['relancePhoto', 'listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
+// premierePhoto (J+2 après la commande) : une invitation, pas une urgence ; elle ne doit pas prendre un des derniers
+// e-mails du mois à un lien de connexion (relecture du 08/12, le plafond par mois est arrivé le même jour qu'elle).
+const CONFORT = ['relancePhoto', 'premierePhoto', 'listeAttenteConfirmee', 'demandeAcceptee', 'demandeRejoindre', 'rappelConfirme', 'relancePanier'];
 // La marque n'est pas énumérable : elle ne part pas vers nodemailer avec le reste du contenu (...contenu).
 const marquerConfort = (f) => (...args) => Object.defineProperty(f(...args), 'confort', { value: true });
 const estConfort = (contenu) => Boolean(contenu && contenu.confort === true);
@@ -1319,7 +1333,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 module.exports = {
   deOuD, reglagesEnvoi,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
+  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement

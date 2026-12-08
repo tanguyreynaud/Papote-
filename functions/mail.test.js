@@ -158,6 +158,8 @@ test('e-mails de confort marqués (sans que la marque parte avec le contenu), le
     mail.demandeRejoindre({ prenom: 'Léa', famille: 'Mamie' }), mail.rappelConfirme({ nom: 'Léa' }), mail.relancePanier({ etape: 2 }),
   ];
   confort.forEach((c) => assert.strictEqual(mail.estConfort(c), true, c.subject));
+  // « Première photo » (J+2) : de confort aussi, elle ne prend pas un des derniers e-mails du mois (relecture du 08/12).
+  assert.strictEqual(mail.estConfort(mail.premierePhoto({ nom: 'Julie', proche: 'Mamie Emma', lien: 'https://app.mapapote.fr/' })), true);
   assert.ok(confort.every((c) => !Object.keys(c).includes('confort')), 'marque non énumérable');
   const urgents = [
     mail.appelSansTelephone({ nom: 'Mamie', sos: true }), mail.commandeConfirmee({ nom: 'Paul' }), mail.paiementEchoue({ nom: 'Paul' }),

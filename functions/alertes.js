@@ -271,6 +271,9 @@ exports.alerteMatin = async () => {
     await matinPour(db, fam, maintenant, enPause)
       .catch((e) => logger.error(`Famille ${fam.id} : tour du matin non fait`, e && e.message));
   }
+  // Forfait de chaque carte SIM recopié sur sa famille (fiches d'avant le 08/12 passées au forfait mensuel).
+  await require('./gestion').remettreForfaitsFamilles()
+    .catch((e) => logger.warn('Forfaits des familles non recopiés', e && e.message));
 };
 
 async function matinPour(db, fam, maintenant, enPause) {

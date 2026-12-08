@@ -34,7 +34,9 @@ main { max-width: 46rem; margin: 0 auto; padding: 24px 20px 7rem; }
 .haut { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .top { display: flex; align-items: center; gap: .6rem; font: 800 1.4rem/1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
 .top img { width: 2rem; height: 2rem; }
-.retour { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+.retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; white-space: nowrap; }
+/* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
+.retour svg { width: 1.15em; height: 1.15em; flex: none; }
 h1 { margin: 0 0 .5rem; font: 800 clamp(1.8rem, 5vw, 2.4rem)/1.1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 h2 { margin: 2rem 0 .5rem; font: 800 1.3rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 p, ul { margin: 0 0 .8rem; }
@@ -50,10 +52,10 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
 <main>
   <div class="haut">
     <a class="top" href="/"><img src="icon.svg?v=271e067f" alt="">Papote</a>
-    <a class="retour" href="javascript:history.length > 1 ? history.back() : location.assign('/')">← Retour</a>
+    <a class="retour" href="/" data-retour><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour</a>
   </div>
   <h1>Politique de confidentialité</h1>
-  <p class="muted">Mise à jour le 12 novembre 2026.</p>
+  <p class="muted">Mise à jour le 8 décembre 2026.</p>
   <p>Papote affiche sur la tablette d'une personne âgée ce que sa famille lui envoie. Pour cela, nous gardons peu de choses, le temps qu'il faut, et nous le disons ici en langage clair. Cette page vaut politique de protection des données au sens du RGPD ; les <a href="mentions.html">mentions légales</a> et les <a href="cgv.html">conditions de vente</a> la complètent.</p>
 
   <h2>Qui est responsable</h2>
@@ -101,7 +103,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <li>Google Gmail (messagerie de Papote, où arrivent les e-mails écrits à contact@mapapote.fr) ;</li>
     <li>OVHcloud (adresse e-mail contact@mapapote.fr, France) ;</li>
     <li>Stripe (paiement ; Stripe est aussi responsable de ses propres contrôles contre la fraude) ;</li>
-    <li>Brevo (envoi des e-mails, France) ;</li>
+    <li>Postmark (envoi des e-mails, sans suivi des ouvertures ni des clics) ;</li>
     <li>Sendcloud et Mondial Relay (livraison et retour) ;</li>
     <li>Cloudflare (acheminement des appels vidéo) ;</li>
     <li>IGN et geo.api.gouv.fr (vérification de la 4G à la commande, ville de la météo) ;</li>
@@ -109,7 +111,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <li>l'opérateur mobile de la carte SIM de la tablette (connexion, appels et SMS de la tablette) ;</li>
     <li>Anthropic (réponses de l'aide par écrit).</li>
   </ul>
-  <p>Certains sont situés aux États-Unis (Google pour la connexion, les notifications, reCAPTCHA et Gmail ; Stripe ; Cloudflare ; Anthropic). Ces transferts sont encadrés par le cadre de protection des données UE–États-Unis ou par les clauses contractuelles types de la Commission européenne.</p>
+  <p>Certains sont situés aux États-Unis (Google pour la connexion, les notifications, reCAPTCHA et Gmail ; Stripe ; Postmark ; Cloudflare ; Anthropic). Ces transferts sont encadrés par le cadre de protection des données UE–États-Unis ou par les clauses contractuelles types de la Commission européenne.</p>
 
   <h2>Ce que nous ne faisons jamais</h2>
   <ul>

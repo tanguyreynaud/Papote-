@@ -1,5 +1,5 @@
-// Forfaits SIM prépayés (Lyca, 30 jours) : recharge notée depuis l'admin, rappel avant la fin, facture reçue
-// rangée sur sa ligne.
+// Forfaits SIM : forfait mensuel (Sosh, le cas normal depuis le 08/12) qui repart tout seul le même jour, et ancien
+// pass prépayé (Lyca, 30 jours) : recharge notée depuis l'admin, rappel avant la fin, facture reçue rangée sur sa ligne.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -228,11 +228,30 @@ test('justificatif sans titre parlant, au nom « Sosh (Orange) » : rattaché à
   assert.strictEqual(achats.length, 1, 'un seul achat');
 });
 
-test('forfait mensuel (Sosh) : nouvelle carte comptée par mois, fin du forfait le même jour le mois suivant', async () => {
-  const { id } = await s.appeler('gestionSim', { action: 'ajouter', champs: { statut: 'active', operateur: 'Sosh', numero: '06 08 99 16 12', prix: 299 } }, TANGUY);
-  assert.strictEqual((await s.lire(`sims/${id}`)).periode, 'mois', 'mensuel par défaut');
+test('forfait mensuel (Sosh) : repart tout seul le même jour, une facture ne déplace rien (Tanguy, 08/12)', async () => {
+  const proche = await s.compte('Lucie', 'lucie@exemple.fr');
+  const t = await a.tablettePreparee();
+  await a.afficherCode(t);
+  const fid = await a.installer(proche, t);
+  const { id } = await s.appeler('gestionSim', { action: 'ajouter', champs: {
+    statut: 'active', operateur: 'Sosh', numero: '06 08 99 16 12', prix: 299, go: 1, jourRenouvellement: 13, tablette: t.fiche,
+  } }, TANGUY);
+  const ligne = () => s.lire(`sims/${id}`);
+  assert.deepStrictEqual([(await ligne()).periode, (await ligne()).jourRenouvellement], ['mois', 13], 'mensuel, le 13');
+  assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 1000, jour: 13, finForfait: 'reduit' });
+  // Facture du mois reçue un autre jour : rangée sur la ligne, la tablette repart toujours le 13, aucun rappel.
   await s.appeler('gestionSim', { action: 'recharger', id }, TANGUY);
-  const jourParis = (t) => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
-  const fin = (await s.lire(`sims/${id}`)).prochaineRecharge;
-  assert.strictEqual(jourParis(fin), jourParis(g.finApresRecharge({ periode: 'mois' }, Date.now())));
+  assert.strictEqual((await ligne()).prochaineRecharge, undefined, 'aucune « fin du forfait » écrite');
+  assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 1000, jour: 13, finForfait: 'reduit' });
+  assert.deepStrictEqual(g.alertesSim(await ligne(), Date.now()), []);
+
+  // Fiche d'avant le 08/12 (T-003) : notée « En jours », renouvelée par l'opérateur, une facture le 06/12, activée le
+  // 13/11. Rien n'est réécrit sur la carte ; la tâche du matin remet la tablette au 13 de chaque mois, et l'essai
+  // de visio en cours reste.
+  await s.db.doc(`sims/${id}`).update({ periode: 'jours', dureeForfait: 30, renouvellementAuto: true, jourRenouvellement: s.FieldValue.delete(),
+    activation: Date.UTC(2026, 10, 13, 10), derniereRecharge: Date.UTC(2026, 11, 6, 10) });
+  await s.db.doc(`families/${fid}`).update({ forfaitSim: { mo: 1000, debut: '2026-12-06', finForfait: 'reduit', visio: { reception: 400, envoi: 100 } } });
+  await s.tache('alerteMatin');
+  assert.deepStrictEqual((await s.lire(`families/${fid}`)).forfaitSim, { mo: 1000, jour: 13, finForfait: 'reduit', visio: { reception: 400, envoi: 100 } });
+  assert.deepStrictEqual([(await ligne()).periode, (await ligne()).dureeForfait], ['jours', 30], 'la fiche elle-même n\'est pas touchée');
 });

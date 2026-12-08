@@ -44,6 +44,15 @@ New-Item -ItemType Directory -Force -Path $Dossier | Out-Null
 if ($Copie -and -not (Test-Path (Join-Path $env:USERPROFILE '.papote\phrase-sauvegarde.txt'))) {
     Write-Host "Phrase secrète introuvable : créer $env:USERPROFILE\.papote\phrase-sauvegarde.txt (une ligne, 5 mots au moins) et l'écrire aussi sur papier." -ForegroundColor Red; exit 1
 }
+# Dossier de la copie chiffrée : créé s'il manque, du moment que son lecteur est là (G: de Google Drive démarré,
+# clé USB branchée). Sinon on le dit tout de suite plutôt qu'au premier essai.
+if ($Copie) {
+    $lecteur = Split-Path -Qualifier $Copie -ErrorAction SilentlyContinue
+    if ($lecteur -and -not (Test-Path $lecteur)) {
+        Write-Host "Lecteur $lecteur introuvable pour la copie chiffrée : démarrer Google Drive (ou brancher la clé USB), puis relancer." -ForegroundColor Red; exit 1
+    }
+    New-Item -ItemType Directory -Force -Path $Copie | Out-Null
+}
 # Copie des scripts dans un dossier qui ne bouge pas (voir l'en-tête), avec son propre firebase-admin.
 $ici = Join-Path $env:USERPROFILE '.papote\sauvegarde-hebdo'
 New-Item -ItemType Directory -Force -Path $ici | Out-Null

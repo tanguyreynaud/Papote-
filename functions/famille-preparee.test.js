@@ -191,3 +191,27 @@ test('remise en main propre : tablette éteinte, perdue ou n° de série non pro
   assert.strictEqual(await essai(docs({ etat: 'perdue' })), 'waiting');
   assert.strictEqual(await essai(docs({}, {})), 'waiting', 'n° de série écrit par un autre compte : jamais cru');
 });
+
+test('« Elle trouvera sa famille » : vérifié avant le carton, comme si le colis était parti (Tanguy 07/12)', () => {
+  const { verdictAvantColis } = regles;
+  const fiche = { etat: 'preparee', commande: 'sub_1', ref: 'T-004' };
+  const commande = { id: 'sub_1', fid: 'F1', expedition: 'a-preparer' };
+  const famille = { installation: { preparee: true } };
+  const base = { code: { id: 'ABC' }, trouvee: 'S4', ficheId: 'S4', fiche, commande, famille };
+  assert.deepStrictEqual(verdictAvantColis(base), { ok: true, etat: 'ok', message: null }, 'colis pas encore parti : simulé parti');
+  assert.strictEqual(verdictAvantColis({ ...base, code: null }).etat, 'silence', 'éteinte : on le dit');
+  assert.strictEqual(verdictAvantColis({ ...base, trouvee: null }).etat, 'pas-prouvee', 'clé non reliée : elle serait « inconnue » chez le client');
+  assert.strictEqual(verdictAvantColis({ ...base, trouvee: 'S9' }).etat, 'autre-tablette', 'une autre tablette allumée devant soi');
+  assert.strictEqual(verdictAvantColis({ ...base, fiche: { ...fiche, commande: 'sub_2' } }).etat, 'sans-commande');
+  assert.strictEqual(verdictAvantColis({ ...base, famille: { installation: { etape: 'fini' } } }).etat, 'pas-preparee');
+  assert.strictEqual(verdictAvantColis({ ...base, commande: { ...commande, fid: null }, famille: null }).etat, 'sans-famille');
+  assert.strictEqual(verdictAvantColis({ ...base, fiche: { ...fiche, fid: 'F2' } }).etat, 'autre-famille');
+  assert.strictEqual(verdictAvantColis({ ...base, fiche: { ...fiche, etat: 'perdue' } }).etat, 'bloquee');
+  // Tablette revenue d'une autre famille, pas remise à zéro : elle n'affiche plus de code. On dit « remettez-la à zéro ».
+  const pasVidee = verdictAvantColis({ ...base, code: null, trouvee: null, fiche: { ...fiche, fid: 'F2' } });
+  assert.strictEqual(pasVidee.etat, 'autre-famille');
+  assert.match(pasVidee.message, /remettez-la à zéro/);
+  for (const v of [verdictAvantColis({ ...base, code: null }), verdictAvantColis({ ...base, trouvee: 'S9' })]) {
+    assert.ok(v.message && !v.ok, 'chaque refus dit quoi faire');
+  }
+});

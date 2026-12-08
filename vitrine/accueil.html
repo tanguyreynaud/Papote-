@@ -127,24 +127,31 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .top nav a { color: var(--muted); font-weight: 700; font-size: 1rem; white-space: nowrap; }
 @media (max-width: 960px) { .top nav { gap: .9rem; } .top nav a { font-size: .92rem; } }
 .top nav a:hover { color: var(--text); }
-.top nav .btn { min-height: 2.6rem; padding: .5rem 1.1rem; font-size: .95rem; color: var(--accent-text); }
-.top nav .btn:hover { color: var(--accent-text); }
+.top nav .btn { min-height: 2.6rem; padding: .5rem 1.1rem; font-size: .95rem; }
+.top nav .btn-primary, .top nav .btn-primary:hover { color: var(--accent-text); }
+/* « Espace client » est un bouton lui aussi (Tanguy, 07/12) : contour bleu, à côté du bouton plein, même taille. */
+.top nav .btn-ghost, .top nav .btn-ghost:hover { color: var(--accent-strong); border-color: var(--accent); background: var(--surface); }
+.top nav .btn-ghost:hover { background: var(--accent-soft); }
+.top nav .btn + .btn { margin-left: -.5rem; }
 /* Téléphone : menu ☰ (Tanguy, 29/10). Le bouton Commander reste visible, les autres liens s'ouvrent en dessous. */
 .menu-bouton { display: none; }
 @media (max-width: 760px) {
-  .top .wrap { position: relative; }
+  .top .wrap { position: relative; gap: .6rem; }
   .top nav { gap: .6rem; }
   .top nav .btn { min-height: 2.5rem; padding: .35rem .9rem; font-size: .92rem; } /* plus petit à côté du logo (Tanguy, 01/12) */
-  .top nav a:not(.btn) { display: none; }
+  .top nav a:not(.btn-primary) { display: none; }
   .menu-bouton { display: inline-grid; place-items: center; order: 2; width: 2.75rem; height: 2.75rem; margin-left: .6rem; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 1.35rem; line-height: 1; cursor: pointer; }
-  .top .brand { order: 0; }
+  .top .brand { order: 0; flex: none; }
   .top nav { order: 1; margin-left: auto; }
-  /* Écran très étroit (zoom ou police du téléphone au maximum) : « Commander » passait sur le nom et poussait ☰ hors de
-     l'écran. Il reste dans le menu ☰ et juste dessous, dans la page (revue mesurée du 03/12). */
-  @media (max-width: 310px) { .top:not(.ouvert, .ferme) nav .btn { display: none; } }
+  /* Pas la place pour le bouton entre « Papote » et ☰ (affichage du téléphone agrandi, « Être prévenu » plus long que
+     « Commander » : il passait sur le nom, Tanguy 07/12) : il ne se serre pas et ne recouvre rien, il s'efface. Il
+     reste dans le menu ☰ et juste dessous, dans la page. Aucune largeur d'écran devinée : la barre est une ligne qui
+     « passe à la ligne » quand le bouton ne tient plus, et cette seconde ligne n'est pas montrée. */
+  .top:not(.ouvert, .ferme) nav { flex: 1 1 0; min-width: 0; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; gap: 1rem 0; height: calc(2.5rem + 12px); padding: 6px 6px 6px 14px; margin-inline: -6px; overflow: hidden; }
+  .top:not(.ouvert, .ferme) nav::before { content: ""; width: 0; height: 2.5rem; }
   .top:is(.ouvert, .ferme) nav { position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: .4rem 16px 1rem; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px rgba(0, 0, 0, .06); }
   .top:is(.ouvert, .ferme) nav a:not(.btn) { display: flex; align-items: center; min-height: 3rem; font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--line); }
-  .top:is(.ouvert, .ferme) nav .btn { margin-top: .8rem; min-height: 3rem; justify-content: center; }
+  .top:is(.ouvert, .ferme) nav .btn { display: flex; margin: .8rem 0 0; min-height: 3rem; justify-content: center; font-size: 1.05rem; }
 }
 /* En-tête */
 .hero { padding-block: clamp(2rem, 5vw, 4rem) clamp(2.5rem, 6vw, 4.5rem); }
@@ -192,12 +199,14 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .payer-note { margin-top: 1.25rem; color: var(--muted); font-size: 1rem; }
 /* Comment ça marche : trois étapes, chacune avec son écran dessiné. */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; counter-reset: step; }
-@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); } }
-.step { display: grid; gap: .6rem; align-content: start; }
+@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 3.5rem; } }
+/* Numéro, titre et phrase centrés au-dessus de leur écran ; sur téléphone, un vrai blanc entre deux étapes pour
+   qu'on voie où l'une finit et où l'autre commence (Tanguy, 07/12). */
+.step { display: grid; gap: .6rem; align-content: start; justify-items: center; text-align: center; }
 .step::before { counter-increment: step; content: counter(step); width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font: 800 1.2rem/1 var(--display); }
 .step p { color: var(--muted); }
 .step { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.step .visuel { margin: .5rem 0 0; background: var(--band); border-radius: 18px; padding: 1.25rem 1rem; display: grid; place-items: center; min-height: 19rem; overflow: hidden; }
+.step .visuel { justify-self: stretch; margin: .5rem 0 0; background: var(--band); border-radius: 18px; padding: 1.25rem 1rem; display: grid; place-items: center; min-height: 19rem; overflow: hidden; }
 /* Vrais écrans de l'appli et de la tablette (captures de outils/galerie avec de vraies photos), dans un cadre. */
 .tel { width: 10.5rem; background: var(--device); border-radius: 1.6rem; padding: .38rem; box-shadow: 0 16px 30px -16px rgba(36, 33, 47, .55); }
 .tel img { display: block; width: 100%; height: auto; border-radius: 1.25rem; }
@@ -242,7 +251,9 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .option-prix { font: 800 1.25rem/1.1 var(--display); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .offre-btn { justify-self: stretch; margin-top: .5rem; }
 .prevenir[hidden] { display: none; }
-#prevenir { scroll-margin-top: 4.5rem; }
+/* Lien du menu ou bouton qui mène à une partie de la page : son surtitre arrive juste sous la barre du haut, avec un
+   peu d'air, au lieu de passer dessous (Tanguy, 07/12). Hauteur de la barre + 1,25rem, moins le blanc du haut de la partie. */
+section[id] { scroll-margin-top: calc(3.75rem + 1px + 1.25rem - clamp(3rem, 7vw, 5rem)); }
 .attente { display: grid; gap: 1rem; max-width: 34rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 20px; padding: clamp(1.25rem, 3vw, 1.75rem); }
 .attente label { display: grid; gap: .35rem; font-weight: 700; }
 /* « Vouliez-vous dire … ? » sous l'e-mail (email-correcteur.js, Tanguy 12/11). */
@@ -251,6 +262,8 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .mel-suggestion button { font: inherit; font-weight: 700; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 999px; padding: .25rem .9rem; min-height: 2.5rem; cursor: pointer; }
 .attente input[type="email"], .attente input[type="tel"] { font: inherit; font-weight: 400; color: var(--text); min-height: 3.25rem; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
 .attente .muted { font-weight: 400; color: var(--muted); }
+/* Exemple dans le champ, sous son libellé, comme sur la page de commande et dans l'appli (07/12) : gris, jamais pris pour une vraie saisie. */
+.attente input::placeholder { color: #767182; opacity: 1; }
 .hero-complet { margin: .2rem 0 1rem; }
 .verif-4g { margin: .9rem 0 0; font-weight: 600; }
 .verif-4g a { color: var(--accent); }
@@ -316,7 +329,8 @@ footer { padding-block: 2.5rem; color: var(--muted); font-size: .95rem; border-t
   .top nav a { transition: color .15s; }
   /* Menu ☰ : il se déroule vers le bas comme un store (opaque tout du long : le texte dessous ne transparaît jamais),
      et se replie de même (script du menu). Refermé, « Commander » revient dans la barre en fondu. */
-  .top.ouvert nav { animation: deroule .24s var(--doux); }
+  /* Même allure à l'aller et au retour (Tanguy, 07/12 : il s'ouvrait d'un coup et se fermait doucement). */
+  .top.ouvert nav { animation: deroule .3s cubic-bezier(.4, 0, .2, 1); }
   .top.deja:not(.ouvert, .ferme) nav .btn { animation: apparait .2s ease-out; }
   /* Questions : la réponse arrive en fondu, le « + » se couche pour devenir « – » ; les questions suivantes en fondu. */
   .faq details[open] > p { animation: apparait .3s ease-out; }
@@ -338,11 +352,11 @@ footer { padding-block: 2.5rem; color: var(--muted); font-size: .95rem; border-t
 }
 /* Bulle du chat (chat-support.js) : sur téléphone, un simple rond pour ne pas recouvrir le texte. */
 /* Sur l'accueil seulement (Tanguy, 01/12) : elle arrive en fondu après un petit défilement, pour ne pas cacher
-   « Commander » dans le premier écran. Une fois venue, elle reste. */
+   « Commander » dans le premier écran. Revenu tout en haut, elle s'efface de même (07/12). Avec ses mots
+   « Une question ? » sur téléphone aussi, comme sur les autres pages : un rond seul ne dit pas à quoi il sert. */
 body .ps-bouton { transition: opacity .35s ease, visibility .35s, background-color .15s, scale .1s; }
 body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { body .ps-bouton { transition: none; } }
-@media (max-width: 760px) { body .ps-bouton span { display: none; } body .ps-bouton { padding: .95rem; } }
 /* Animations douces (Tanguy, 24/11) : tout ce qui se touche s'enfonce un tout petit peu sous le doigt.
    Rien si le téléphone demande moins d'animations. */
 @media (prefers-reduced-motion: no-preference) {
@@ -375,7 +389,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <a href="#tarifs">Tarifs</a>
       <a href="#qui">L'histoire de Papote</a>
       <a href="#questions">Questions</a>
-      <a href="https://app.mapapote.fr">Espace client</a>
+      <a class="btn btn-ghost" href="https://app.mapapote.fr">Espace client</a>
       <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
     </nav>
   </div>
@@ -486,7 +500,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">L'histoire de Papote</p>
-        <h2>Une histoire de famille, pas une plateforme.</h2>
+        <h2>Une histoire de famille.</h2>
       </div>
       <div class="qui-carte">
         <picture><source srcset="tanguy-300.webp?v=1e974ee3 300w, tanguy-400.webp?v=3e473738 400w, tanguy.webp?v=f32d783d 600w" sizes="144px" type="image/webp"><img class="portrait" src="tanguy.jpg?v=5ee12189" alt="Tanguy Reynaud" width="600" height="600"></picture>
@@ -496,7 +510,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <ul class="faits">
             <li class="coche">Chaque tablette est préparée et vérifiée à la main, une par une.</li>
             <li class="coche">Une question&nbsp;? <button type="button" class="ps-lien" data-ouvrir-chat>Le chat répond tout de suite</button>, et notre équipe prend le relais si besoin.</li>
-            <li class="coche">Entreprise déclarée en France, conditions de vente claires, sans caution ni engagement.</li>
+            <li class="coche">Une entreprise française, à Lyon. Sans caution ni engagement.</li>
           </ul>
         </div>
       </div>
@@ -534,7 +548,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <button class="btn btn-primary offre-btn js-commander" type="submit">Commander</button>
         </div>
       </form>
-      <p class="plans-note">Prix par tablette. Sans engagement : résiliation à tout moment depuis l'appli.</p>
+      <p class="plans-note">Prix par tablette. Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
     </div>
   </section>
 
@@ -548,9 +562,9 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <form class="attente" id="attente" novalidate>
         <label>Votre adresse e-mail
-          <input name="email" id="attente-email" type="email" autocomplete="email" required maxlength="120"></label>
+          <input name="email" id="attente-email" type="email" autocomplete="email" required maxlength="120" placeholder="vous@exemple.fr"></label>
         <label><span>Votre portable <span class="muted">(facultatif, pour que nous vous appelions)</span></span>
-          <input name="telephone" id="attente-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></label>
+          <input name="telephone" id="attente-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="06 12 34 56 78"></label>
         <div class="attente-piege" aria-hidden="true"><label>Adresse (laissez vide)
           <input name="adresse2" type="text" tabindex="-1" autocomplete="off"></label></div>
         <label class="attente-accord"><input type="checkbox" name="accord">
@@ -579,7 +593,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </details>
         <details>
           <summary>Faut-il une box internet chez mon proche&nbsp;?</summary>
-          <p>Non. La tablette a sa propre carte SIM 4G, comprise dans le prix : elle se connecte toute seule. Chaque mois, la carte permet par exemple 50 photos, 20 vidéos d'une minute et environ 2 h d'appels vidéo, sans aucun compteur. Près de la limite, l'image des appels baisse, puis seul le son reste ; une vidéo en trop n'est pas perdue, elle s'affiche le mois suivant ou dès qu'un Wi-Fi est là. Si ce volume est épuisé, internet peut s'arrêter jusqu'au mois suivant, sans rien à payer, et le bouton SOS prévient toujours la famille par SMS et appel. Si votre proche a une box, ajoutez son <span class="insecable">Wi-Fi</span> depuis l'appli : tout devient illimité, au même prix. À la commande, nous vérifions sur la carte officielle de l'ARCEP que la 4G est bonne chez votre proche ; si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.</p>
+          <p>Non. La tablette a sa propre carte SIM 4G, comprise dans le prix : elle se connecte toute seule. Chaque mois, la carte permet par exemple 50 photos, 20 vidéos d'une minute et environ 2 h d'appels vidéo, sans aucun compteur. Près de la limite, l'image des appels baisse, puis seul le son reste ; une vidéo en trop n'est pas perdue, elle s'affiche le mois suivant ou dès qu'un Wi-Fi est là. Si ce volume est épuisé, internet peut s'arrêter jusqu'au mois suivant, sans rien à payer, et le bouton SOS prévient toujours la famille par SMS et appel. Si votre proche a une box, ajoutez son <span class="insecable">Wi-Fi</span> depuis l'appli : tout devient illimité, au même prix. À la commande, nous vérifions que la 4G passe bien chez votre proche ; si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.</p>
         </details>
         <details>
           <summary>Je veux l'offrir, comment faire&nbsp;?</summary>
@@ -637,7 +651,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           </details>
           <details>
             <summary>Qui contacter en cas de souci&nbsp;?</summary>
-            <p>Écrivez-nous depuis l'appli (Réglages, « Besoin d'aide ? »), ou <button type="button" class="ps-lien" data-ouvrir-chat>posez votre question au chat de ce site</button> : il répond tout de suite, et l'équipe prend le relais si besoin. La plupart des réglages se changent à distance, sans vous déplacer chez votre proche.</p>
+            <p>Écrivez-nous depuis l'appli (onglet « Aide », en bas de l'écran), ou <button type="button" class="ps-lien" data-ouvrir-chat>posez votre question au chat de ce site</button> : il répond tout de suite, et l'équipe prend le relais si besoin. La plupart des réglages se changent à distance, sans vous déplacer chez votre proche.</p>
           </details>
         </div>
       </div>
@@ -724,6 +738,8 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       .then(montrer);
 
     var form = document.getElementById('attente');
+    // Téléphone : le clavier ne s'ouvre que si la personne touche un champ (Tanguy, 07/12) ; l'erreur s'affiche sous le champ.
+    var TACTILE = !!(window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches);
     var msg = document.getElementById('attente-msg');
     // Le fait sur la première ligne en gras, la suite en dessous en écriture normale (<small>, style commun .alerte, 5/12).
     function faitEnGras(el, texte) { var m = /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte); el.textContent = m ? m[1] : texte; if (m) { var s = document.createElement('small'); s.textContent = m[2]; el.appendChild(s); } }
@@ -741,8 +757,8 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       e.preventDefault();
       var email = form.email.value.trim();
       var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); form.email.focus(); return; }
-      if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); form.telephone.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
+      if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
       var bouton = form.querySelector('button[type="submit"]');
       bouton.disabled = true;
       msg.hidden = true;
@@ -784,7 +800,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       // reste seulement dessiné 0,2 s, le temps de se replier. Sans animation possible ou voulue : il part tout de suite.
       if (!etait || !menu.animate || !matchMedia('(prefers-reduced-motion: no-preference)').matches || getComputedStyle(bouton).display === 'none') return;
       haut.classList.add('ferme');
-      var a = repli = menu.animate([{ clipPath: 'inset(0 0 -2rem 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 180, easing: 'ease-in' });
+      var a = repli = menu.animate([{ clipPath: 'inset(0 0 -2rem 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 240, easing: 'cubic-bezier(.4, 0, .2, 1)' });
       a.onfinish = a.oncancel = function () { if (repli === a) repli = null; haut.classList.remove('ferme'); };
     }
     // Ouvert : une étape dans l'historique, que le bouton Retour retire en fermant le menu.
@@ -829,12 +845,14 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
 <script src="email-correcteur.js" defer></script>
 <script>addEventListener('DOMContentLoaded', function () { if (window.papoteEmail) papoteEmail.brancher(document.getElementById('attente-email')); });</script>
 <script>
-// Bulle du chat : visible après un petit défilement (ou dès qu'un lien de la page ouvre le chat).
+// Bulle du chat : là dès qu'on a un peu défilé, plus là quand on est revenu tout en haut (elle ne cache jamais le
+// bouton du premier écran). Entre 40 et 120 px elle garde son état : elle ne clignote pas au moindre mouvement.
 (function () {
-  function montrer() { document.body.classList.add('a-defile'); removeEventListener('scroll', voir); }
-  function voir() { if (scrollY > 120) montrer(); }
+  function voir() {
+    if (scrollY > 120) document.body.classList.add('a-defile');
+    else if (scrollY < 40) document.body.classList.remove('a-defile');
+  }
   addEventListener('scroll', voir, { passive: true });
-  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-ouvrir-chat]')) montrer(); });
   voir();
 })();
 </script>

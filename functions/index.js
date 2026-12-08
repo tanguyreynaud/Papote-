@@ -476,8 +476,9 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
     smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
   }),
   mail, logger,
-  // Réserve des e-mails urgents entamée (200 partis aujourd'hui) : le lien passe par Firebase, pas par notre quota.
-  reserveEntamee: async () => !require('./quota-courriels').confortPermis(await require('./quota-courriels').partisAujourdhui(db)),
+  // Réserve des e-mails urgents entamée (200 partis aujourd'hui, ou les 30 derniers pour cent du mois quand l'envoyeur
+  // est plafonné par mois) : le lien passe par Firebase, pas par notre quota (quota-courriels.js, reserveEntamee).
+  reserveEntamee: () => require('./quota-courriels').reserveEntamee(db),
 }));
 
 // Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).
@@ -2116,7 +2117,8 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
   });
   // Quota Brevo : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
   // les autres partent quand on relance le lendemain (lancementEnvoyeLe évite les doublons).
-  const permis = quotaCourriels.permisEnNombre(await quotaCourriels.partisAujourdhui(db), aPrevenir.length);
+  // Avec un envoyeur plafonné par mois (MAIL_PLAFOND_MOIS) : jamais non plus les 30 derniers pour cent du mois (08/12).
+  const { permis } = await quotaCourriels.permisEnNombreMaintenant(db, aPrevenir.length);
   let envoyes = 0;
   let erreurs = 0;
   for (const c of aPrevenir.slice(0, permis)) {
@@ -2974,6 +2976,29 @@ async function relancerSansProche(snap, c, maintenant) {
   if (depuis >= 5 * JOUR_MS && !c.alerteSansProche) await snap.ref.update({ alerteSansProche: true });
 }
 
+// Deux jours après la commande (Tanguy, 07/12 : J+2) : si personne n'a encore envoyé de photo dans l'espace famille
+// préparé, un e-mail à celui qui a payé l'invite à en envoyer une, qui attendra sur la tablette. Une seule fois
+// (premierePhotoMail), lancé avec les rappels de 10 h : commandes payées depuis 44 h à 5 jours (premierePhotoDue,
+// relances-photos.js).
+const { premierePhotoDue } = require('./relances-photos');
+
+async function premieresPhotos(maintenant = Date.now()) {
+  const recentes = await db.collection('commandes').where('creeLe', '>=', new Date(maintenant - 5 * JOUR_MS)).get();
+  for (const snap of recentes.docs) {
+    const c = snap.data();
+    if (!premierePhotoDue(c, maintenant)) continue;
+    try {
+      const envois = await db.collection(`families/${c.fid}/posts`).limit(1).get();
+      if (!envois.empty) { await snap.ref.update({ premierePhotoMail: 'inutile' }); continue; }
+      const fam = (await db.doc(`families/${c.fid}`).get()).data() || {};
+      await envoyerMail(c.email, mail.premierePhoto({ nom: c.nom, proche: fam.nomAChoisir ? null : fam.name, lien: await lienFamille(c) }));
+      await snap.ref.update({ premierePhotoMail: FieldValue.serverTimestamp() });
+    } catch (e) {
+      logger.error(`Commande ${snap.id} : e-mail « première photo » non parti`, e.message);
+    }
+  }
+}
+
 async function rappelsJumelage() {
   const maintenant = Date.now();
   const envoyees = await db.collection('commandes').where('expedition', '==', 'envoyee').get();
@@ -3261,12 +3286,13 @@ exports.brevoWebhook = onRequest({ secrets: [BREVO_WEBHOOK_SECRET], maxInstances
 // Scheduler est gratuit jusqu'à 3 tâches). Chacune garde son heure : voir taches.PLANNING.
 exports.tachesHoraires = require('./taches').planifier({
   relancesPaniers, finDeGrace, restitutions, relancesSepa,
-  // Chaque jour à 10 h : rappels de jumelage, et dans le même créneau le ménage quotidien (menage.js : journaux de
+  // Chaque jour à 10 h : rappels de jumelage, e-mails « première photo » (07/12), et dans le même créneau le ménage quotidien (menage.js : journaux de
   // plus de 90 jours, comptes sans famille depuis 3 mois). Pas de nouvelle tâche planifiée (règle de coûts) ; une
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
-    const [rappels, menage] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien()]);
+    const [rappels, menage, photos] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos()]);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
+    if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (rappels.status === 'rejected') throw rappels.reason;
   },
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,
