@@ -295,9 +295,24 @@ function h(tag, attrs = {}, ...enfants) {
   return el;
 }
 
+// Crayon dessiné (Tanguy 08/12 : le caractère « ✎ » tombait plus bas que le texte sur Android, chaque téléphone le
+// dessinant avec sa propre police) : un petit dessin centré dans son bouton, au même endroit partout.
+export function iconeCrayon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '14'); svg.setAttribute('height', '14');
+  svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4');
+  for (const [k, v] of [['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) p.setAttribute(k, v);
+  svg.append(p);
+  return svg;
+}
+
 // Une ligne de fiche avec un petit crayon : ce seul champ passe en saisie, Entrée enregistre, Échap annule.
 // opts : valeur (texte du champ), type, mode (clavier), options [[valeur, libellé]], long (zone de texte),
-// suffixe, aide, vide (texte si rien), convertir (saisie → valeur envoyée), enregistrer(valeur) → promesse.
+// suffixe, aide, vide (texte si rien), court (petit champ de n caractères, ex. un jour du mois), convertir (saisie →
+// valeur envoyée), enregistrer(valeur) → promesse.
 export function ligneModifiable(libelle, affiche, opts) {
   const dd = h('dd', { class: 'modifiable' });
   const dt = h('dt', { class: 'modifiable' }, libelle);
@@ -305,7 +320,7 @@ export function ligneModifiable(libelle, affiche, opts) {
     dd.classList.remove('en-saisie');
     dt.classList.remove('en-saisie');
     dd.replaceChildren(h('span', { class: 'valeur' }, affiche || h('span', { class: 'muted' }, opts.vide || 'à compléter')),
-      h('button', { type: 'button', class: 'crayon no-print', title: `Modifier : ${libelle}`, 'aria-label': `Modifier : ${libelle}`, onclick: saisie }, '✎'));
+      h('button', { type: 'button', class: 'crayon no-print', title: `Modifier : ${libelle}`, 'aria-label': `Modifier : ${libelle}`, onclick: saisie }, iconeCrayon()));
   };
   // Toute la ligne s'ouvre au clic (sauf un lien dedans, qui garde son rôle).
   dd.addEventListener('click', (e) => { if (!dd.classList.contains('en-saisie') && !e.target.closest('a, button')) saisie(); });
@@ -321,7 +336,8 @@ export function ligneModifiable(libelle, affiche, opts) {
     }
     const champ = opts.options
       ? h('select', {}, ...opts.options.map(([v, t]) => h('option', { value: v, selected: v === (opts.valeur || '') }, t)))
-      : opts.long ? h('textarea', { rows: 3 }) : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, placeholder: opts.aide || null });
+      : opts.long ? h('textarea', { rows: 3 }) : h('input', { type: opts.type || 'text', inputmode: opts.mode || null, placeholder: opts.aide || null,
+        class: opts.court ? 'court' : null, maxlength: opts.court ? String(opts.court) : null });
     if (!opts.options) champ.value = opts.valeur == null ? '' : String(opts.valeur);
     champ.setAttribute('aria-label', libelle);
     const ok = h('button', { type: 'button', class: 'rond ok', title: 'Enregistrer (Entrée)', 'aria-label': 'Enregistrer' }, '✓');

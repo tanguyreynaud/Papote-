@@ -7,7 +7,7 @@ import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
-import { demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras } from './dialogue.js';
+import { demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -2380,13 +2380,13 @@ function carteForfait(l, modif, conso) {
     h('h2', {}, 'Forfait'),
     h('dl', { class: 'fiche' },
       ...modif('Renouvelé le', jourN ? `${leN(jourN)} de chaque mois` : null, 'jourRenouvellement', { valeur: jourN ? String(jourN) : '', mode: 'numeric',
-        vide: 'à noter', aide: 'Jour du mois où le forfait repart (ex. 13). Au-delà du 28, la tablette compte depuis le 28.',
+        vide: 'à noter', aide: 'ex. 13', court: 2,
         convertir: (v) => { if (!v.trim()) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 31) throw new Error('Un jour du mois, de 1 à 31.'); return n; } }),
       ...ligneFinForfait(l),
       ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
     h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment ça marche ?'), h('p', {},
       `Le forfait repart tout seul ${jourN ? `le ${leN(jourN)}` : 'le même jour'} de chaque mois : rien à recharger. Les factures de l'opérateur envoyées à factures@mapapote.fr se rangent ici toutes seules.`,
-      ` La tablette compte ce qu'elle utilise depuis ce jour-là${conso && conso.depuis ? ` (le ${jourCourt(conso.depuis)})` : ''} : à 65 % puis 70 % elle réduit l'image des appels, à 80 % elle les passe sans image, à 95 % les vidéos attendent le Wi-Fi.`)),
+      ` La tablette compte ce qu'elle utilise depuis ce jour-là${jourN > 28 ? ' (au plus tard le 28)' : ''}${conso && conso.depuis ? ` (le ${jourCourt(conso.depuis)})` : ''} : à 65 % puis 70 % elle réduit l'image des appels, à 80 % elle les passe sans image, à 95 % les vidéos attendent le Wi-Fi.`)),
     factures.length ? h('div', { class: 'table cartes' }, tableRecharges(factures)) : null);
 }
 
@@ -2501,9 +2501,9 @@ function ligneFinForfait(l) {
       envoi = false;
     });
   }
-  return [h('dt', {}, 'Quand le Go est épuisé'), h('dd', {},
+  return [h('dt', { class: 'ligne-large' }, 'Quand le Go est épuisé'), h('dd', { class: 'ligne-large' },
     h('div', { class: 'fins-forfait', role: 'group', 'aria-label': 'Quand le Go du mois est épuisé' }, ...boutons),
-    h('span', { class: 'muted small' }, actuel === 'bloque'
+    h('p', { class: 'muted small aide-fin-forfait' }, actuel === 'bloque'
       ? 'Internet coupé jusqu\'au renouvellement : la famille est prévenue à 95 %.'
       : 'Débit réduit jusqu\'au renouvellement : la famille est prévenue à 95 %.'))];
 }
@@ -4109,7 +4109,7 @@ function remplirPageDepense(id) {
 // Ligne « Facture » de la page d'un achat : toute la ligne et son crayon ouvrent le choix du fichier.
 function ligneFacture(d, pieces) {
   const ajouter = d.confirmation || !pieces.length ? 'Ajouter la facture' : 'Ajouter un document';
-  const crayon = h('button', { type: 'button', class: 'crayon no-print', id: 'dd-ajouter-facture', title: ajouter, 'aria-label': ajouter }, '✎');
+  const crayon = h('button', { type: 'button', class: 'crayon no-print', id: 'dd-ajouter-facture', title: ajouter, 'aria-label': ajouter }, iconeCrayon());
   const ouvrir = () => {
     if (crayon.classList.contains('charge')) return;
     fichierDepense = d.id;

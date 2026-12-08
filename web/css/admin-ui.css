@@ -17,8 +17,8 @@
 
 /* ---------- Boutons : taille de gestion (36 px), pas de pavés ---------- */
 
-.admin-body .contenu button:not(.action-directe):not(.menu-points-item):not(.piece):not(.link):not(.retour):not(.fermer):not(.onglets button):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien),
-.admin-body .fenetre button:not(.action-directe):not(.fermer):not(.link):not(.piece):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien),
+.admin-body .contenu button:not(.action-directe):not(.menu-points-item):not(.piece):not(.link):not(.retour):not(.fermer):not(.onglets button):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien):not(.crayon),
+.admin-body .fenetre button:not(.action-directe):not(.fermer):not(.link):not(.piece):not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien):not(.crayon),
 .admin-body .dialogue-papote button:not(.liste-papote):not(.liste-papote-choix):not(.cal-nav):not(.cal-jour):not(.cal-lien) {
   min-height: 36px; padding: 7px 14px; border-radius: var(--rayon-petit); font-size: 14px; line-height: 1.25; box-shadow: none;
 }
@@ -760,6 +760,7 @@ details.repli-jours[open] > summary { margin-bottom: 12px; }
 .admin-body .tuiles + .ligne-version { margin: 8px 2px 0; }
 .admin-body .tuiles ~ .push-mode { margin: 4px 2px 0; }
 .admin-body .tuiles .stat > span.warn { color: var(--orange, #b45309); }
+/* Le crayon garde ses 28 px (exclu de la taille de gestion 36 px plus haut, 08/12). */
 /* « Chez qui » et « La tablette » : mêmes hauteurs de ligne, crayon ou pas. */
 /* (5/12) Libellé et valeur partent du haut, leur première ligne au milieu des 32 px de la ligne : centrés sur toute la
    case, le libellé tombait au milieu d'une valeur sur deux lignes (« Installation » en face de deux lignes). Ce qui est
@@ -1136,3 +1137,32 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .pc-case:has(> input:is([type=checkbox], [type=radio])), .admin-body .grille .case { align-items: flex-start; }
 .admin-body .pc-case > input:is([type=checkbox], [type=radio]) { font: inherit; margin-top: calc((1lh - 20px) / 2); }
 .admin-body .grille .case > input:is([type=checkbox], [type=radio]) { font: inherit; width: 13px; height: 13px; margin-top: calc((1lh - 13px) / 2); }
+
+/* Fiche SIM (Tanguy 08/12, « pas aligné ») :
+   - en saisie, le libellé est centré sur la hauteur du champ (pas collé en haut) ; une zone de texte garde le haut ;
+   - un petit champ (un jour du mois) reste petit et se range à droite, comme la valeur qu'il remplace ;
+   - « Quand le Go est épuisé » : libellé, deux boutons puis la phrase, tout à gauche sur la largeur de la carte. */
+.admin-body dl.fiche dt.en-saisie:not(:has(+ dd textarea)) { align-items: center; }
+.admin-body .saisie-champ input.court { flex: 0 0 4.5em; width: 4.5em; text-align: center; }
+.admin-body .saisie-champ:has(> input.court) { justify-content: flex-end; }
+.admin-body dl.fiche.kv dt.ligne-large, .admin-body dl.fiche.kv dd.ligne-large { grid-column: 1 / -1; text-align: left; }
+.admin-body dl.fiche.kv dt.ligne-large { padding-bottom: 6px; }
+.admin-body dl.fiche.kv dd.ligne-large { border-top: 0; padding-top: 0; }
+.admin-body dl.fiche.kv dd.ligne-large .fins-forfait { margin: 0 0 6px; }
+.admin-body .aide-fin-forfait { margin: 0; text-align: left; }
+/* Alignement vertical de chaque ligne modifiable, partout dans l'admin (Tanguy 08/12 : libellé collé en haut à côté
+   d'un champ centré, crayons plus bas que le texte) :
+   - en lecture : libellé, valeur et crayon sur la même ligne (le crayon est un dessin centré dans ses 28 px, posé au
+     milieu de la première ligne de la valeur) ; une valeur sur plusieurs lignes garde son libellé en face de la 1re ;
+   - en saisie : libellé, champ, unité et boutons ✓ ✕ centrés sur la hauteur du champ. */
+.crayon { display: inline-grid; place-items: center; }
+.crayon svg { display: block; }
+.admin-body dl.fiche.kv dd.modifiable.en-saisie { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+.admin-body dl.fiche.kv dt.modifiable.en-saisie:not(:has(+ dd textarea)) { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+@media (min-width: 641px) {
+  .admin-body .fiche dd.modifiable.en-saisie { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+  .admin-body .fiche dt.modifiable.en-saisie:not(:has(+ dd textarea)) { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+}
+.admin-body .saisie-champ > * { align-self: center; }
+/* Le crayon prend la hauteur de ligne de sa valeur (1lh) : son milieu tombe au milieu de la première ligne du texte. */
+.admin-body dl.fiche dd.modifiable > button.crayon { font-size: inherit; line-height: inherit; width: 28px; height: 28px; min-height: 0; padding: 0; margin-block: calc((1lh - 28px) / 2); }
