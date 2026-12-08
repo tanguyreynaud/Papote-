@@ -1215,7 +1215,18 @@ function galleryItem(post, what, onOpen) {
 // ferme, au lieu de montrer un envoi qui n'existe plus et dont « Enregistrer » ou « Supprimer » échoueraient.
 function visionneuseSuivre(posts) {
   const post = viewerPost;
-  if ($('viewer').hidden || !post || posts.some((p) => p.id === post.id)) return;
+  if ($('viewer').hidden || !post) return;
+  // Toujours là : la liste où l'on glisse et « Vu par … » suivent ce qui vient de changer (Mamie vient de la voir).
+  const frais = posts.find((p) => p.id === post.id);
+  if (frais) {
+    if (frais.type === post.type) {
+      viewerListe = viewerEntrees(posts);
+      post.seenAt = frais.seenAt;
+      viewerHabillerSansLegende(post);
+    }
+    return;
+  }
+  if (posts.length && posts[0].type !== post.type) return;
   getDoc(doc(db, 'families', session.fid, 'posts', post.id)).then((d) => {
     if (d.exists() || $('viewer').hidden || viewerPost !== post) return;
     history.back();
@@ -1224,6 +1235,7 @@ function visionneuseSuivre(posts) {
 }
 
 function renderPhotos(posts) {
+  dernieresPhotos = posts;
   visionneuseSuivre(posts);
   const glisser = glisserDebut($('photos'));
   $('photos').replaceChildren(...posts.map((p) => galleryItem(p, 'cette photo', () => openPhoto(p))));
@@ -1235,6 +1247,7 @@ function renderPhotos(posts) {
 }
 
 function renderVideos(posts) {
+  dernieresVideos = posts;
   visionneuseSuivre(posts);
   $('videos').replaceChildren(...posts.map((p) => galleryItem(p, 'cette vidéo', () => openVideo(p))));
   fonduNouveaux($('videos'), posts.map((p) => p.id));
@@ -1244,20 +1257,112 @@ function renderVideos(posts) {
 // ---------- Visionneuse ----------
 
 let viewerPost = null;
+// Les photos (ou les vidéos) de la page d'où l'on vient, dans l'ordre de la liste : on passe de l'une à l'autre en
+// glissant vers la gauche ou la droite, sans refermer (Tanguy, 08/12). Un envoi de plusieurs photos compte pour
+// autant de photos.
+let viewerListe = [];
+let dernieresPhotos = [];
+let dernieresVideos = [];
+const viewerEntrees = (posts) => posts.flatMap((p) => (p.type !== 'video' && p.photos?.length > 1
+  ? p.photos.map((ph, i) => ({ ...p, thumb: i === 0 ? (p.thumb || ph.thumb) : ph.thumb, imageUrl: ph.imageUrl, rangDansEnvoi: i }))
+  : [p]));
+const viewerMeme = (a, b) => a.id === b.id && (a.rangDansEnvoi === undefined || a.imageUrl === b.imageUrl);
+const viewerRang = () => viewerListe.findIndex((e) => viewerPost && viewerMeme(e, viewerPost));
+
+// Qui, quand, la légende, « Vu par … » et la place dans la liste : tout ce qui entoure la photo ou la vidéo.
+function viewerHabiller(post) {
+  const tete = $('viewer-tete-photo');
+  tete.replaceChildren();
+  tete.textContent = '';
+  if (faces[post.authorUid]) tete.append(avatar(faces[post.authorUid]));
+  else tete.textContent = (post.authorName || '?').trim().charAt(0).toUpperCase();
+  $('viewer-qui').textContent = post.authorName || '';
+  $('viewer-quand').textContent = post.createdAt ? timeLabelCourt(toDate(post.createdAt)) : '';
+  $('viewer-caption').textContent = post.text || '';
+  $('viewer-caption').hidden = !post.text;
+  viewerVu(post);
+  const rang = viewerRang();
+  $('viewer-rang').textContent = viewerListe.length > 1 && rang >= 0 ? `${rang + 1} / ${viewerListe.length}` : '';
+  $('viewer-avant').hidden = rang <= 0;
+  $('viewer-apres').hidden = rang < 0 || rang >= viewerListe.length - 1;
+  $('viewer-delete').hidden = !canDelete(post);
+}
+// « Vu par Mamie Jeanne hier à 11 h » (coche verte), « Pas encore vu par Mamie Jeanne », ou la vidéo retenue jusqu'au
+// renouvellement du forfait (« Visible le 13 »).
+// La liste a changé pendant qu'on regarde : la légende n'est pas touchée (« Chargement de la vidéo… » peut y être).
+function viewerHabillerSansLegende(post) {
+  const legende = $('viewer-caption').textContent;
+  const cachee = $('viewer-caption').hidden;
+  viewerHabiller(post);
+  $('viewer-caption').textContent = legende;
+  $('viewer-caption').hidden = cachee;
+}
+function viewerVu(post) {
+  const nom = session?.family?.name || 'la tablette';
+  const creeLe = post.createdAt ? toDate(post.createdAt).getTime() : Date.now();
+  const retenue = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
+  const vu = $('viewer-vu');
+  vu.replaceChildren();
+  vu.classList.toggle('vu', !!post.seenAt);
+  if (post.seenAt) vu.append(icon('check'));
+  vu.append(post.seenAt ? `Vu par ${nom} ${timeLabelCourt(toDate(post.seenAt))}` : retenue ? texteAttenteVideo(retenue, 'badge') : `Pas encore vu par ${nom}`);
+}
 
 function openViewer(post) {
   if (!$('viewer').hidden) return; // déjà ouvert (double toucher) : une seule entrée d'historique
   viewerPost = post;
-  $('viewer-delete').hidden = !canDelete(post);
+  viewerListe = viewerEntrees(post.type === 'video' ? dernieresVideos : dernieresPhotos);
+  if (!viewerListe.some((e) => viewerMeme(e, post))) viewerListe = [post];
   entrer($('viewer'), $('viewer').hidden);
+  $('viewer').classList.remove('nu');
+  $('viewer').hidden = false;
+  couleurBarres();
+  viewerMontrer(post);
+  empiler({ page, viewer: true });
+}
+
+// Pose une photo ou une vidéo dans la visionneuse déjà ouverte (à l'ouverture, puis à chaque glissement).
+async function viewerMontrer(post) {
+  viewerPost = post;
+  const v = $('viewer-video');
+  v.pause();
+  v.removeAttribute('src');
+  v.hidden = true;
+  $('viewer-play').hidden = true;
   // Fond flou : la vignette de la photo ou de la vidéo (déjà chargée), jamais une adresse autre qu'une image.
   const vignette = post.thumb || post.image || '';
   $('viewer-fond').hidden = !vignette;
   if (vignette) $('viewer-fond').src = vignette; else $('viewer-fond').removeAttribute('src');
-  $('viewer').hidden = false;
-  couleurBarres();
-  $('viewer-caption').textContent = post.text || '';
-  empiler({ page, viewer: true });
+  // La vignette tout de suite (déjà sur le téléphone) : jamais d'écran vide, pour une vidéo non plus.
+  $('viewer-img').hidden = !vignette;
+  if (vignette) $('viewer-img').src = vignette; else $('viewer-img').removeAttribute('src');
+  $('viewer').classList.toggle('est-video', post.type === 'video');
+  viewerHabiller(post);
+  if (post.type === 'video') {
+    $('viewer-caption').hidden = false;
+    $('viewer-caption').textContent = 'Chargement de la vidéo…';
+    try {
+      const src = post.videoUrl || await loadMedia(session.fid, post, 'video');
+      if ($('viewer').hidden || viewerPost !== post) return;
+      $('viewer-caption').textContent = post.text || '';
+      $('viewer-caption').hidden = !post.text;
+      v.hidden = false;
+      v.src = src;
+      // L'image de la vidéo remplace la vignette dès qu'elle est là (pas de trou noir entre les deux).
+      v.addEventListener('loadeddata', () => { if (viewerPost === post) $('viewer-img').hidden = true; }, { once: true });
+      v.play().catch(() => {});
+    } catch (err) {
+      console.error(err);
+      if (viewerPost === post) $('viewer-caption').textContent = "La vidéo n'a pas pu être chargée.";
+    }
+    return;
+  }
+  try {
+    const src = post.imageUrl || await loadMedia(session.fid, post, 'image');
+    if (src && !$('viewer').hidden && viewerPost === post) $('viewer-img').src = src;
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 function closeViewer() {
@@ -1268,34 +1373,103 @@ function closeViewer() {
   $('viewer-video').hidden = true;
   $('viewer-img').hidden = true;
   $('viewer-img').removeAttribute('src');
+  $('viewer-voisine').hidden = true;
+  $('viewer-voisine').removeAttribute('src');
 }
 
-async function openPhoto(post) {
-  openViewer(post);
-  $('viewer-img').hidden = false;
-  $('viewer-img').src = post.thumb || post.image;
-  try {
-    const src = post.imageUrl || await loadMedia(session.fid, post, 'image');
-    if (src && !$('viewer').hidden) $('viewer-img').src = src;
-  } catch (err) {
-    console.error(err);
-  }
-}
+function openPhoto(post) { openViewer(post); }
+function openVideo(post) { openViewer(post); }
 
-async function openVideo(post) {
-  openViewer(post);
-  $('viewer-caption').textContent = 'Chargement de la vidéo…';
-  try {
-    const src = post.videoUrl || await loadMedia(session.fid, post, 'video');
-    if ($('viewer').hidden) return;
-    $('viewer-caption').textContent = post.text || '';
-    $('viewer-video').hidden = false;
-    $('viewer-video').src = src;
-    $('viewer-video').play().catch(() => {});
-  } catch (err) {
-    console.error(err);
-    $('viewer-caption').textContent = "La vidéo n'a pas pu être chargée.";
-  }
+// Glisser vers la gauche : la suivante ; vers la droite : la précédente. La photo suit le doigt, celle d'à côté arrive
+// avec elle ; lâchée avant la moitié du chemin (ou au bout de la liste), elle revient à sa place en douceur. Sur un
+// ordinateur : les flèches du clavier, ou les deux flèches sur les côtés.
+{
+  const boite = $('viewer');
+  const voisine = $('viewer-voisine');
+  const ECART = 24; // espace entre deux photos pendant le glissement
+  const mobiles = () => [$('viewer-img'), document.querySelector('#viewer .viewer-image')];
+  const poser = (dx, doux) => {
+    for (const el of mobiles()) { el.style.transition = doux ? 'transform .26s ease-out' : 'none'; el.style.transform = dx ? `translateX(${dx}px)` : ''; }
+  };
+  const poserVoisine = (dx, doux) => { voisine.style.transition = doux ? 'transform .26s ease-out' : 'none'; voisine.style.transform = `translateX(${dx}px)`; };
+  let enCours = false; // un glissement se termine : on n'en commence pas un autre
+  const aller = (sens, depuis = 0) => {
+    const rang = viewerRang();
+    const cible = viewerListe[rang + sens];
+    if (enCours || boite.hidden) return;
+    const largeur = boite.clientWidth + ECART;
+    if (rang < 0 || !cible) { poser(0, true); voisine.hidden = true; return; }
+    enCours = true;
+    const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    voisine.src = cible.thumb || cible.image || '';
+    voisine.hidden = false;
+    poserVoisine(depuis + sens * largeur, false);
+    void voisine.offsetWidth;
+    poser(-sens * largeur, !calme);
+    poserVoisine(0, !calme);
+    setTimeout(() => {
+      viewerMontrer(cible);
+      poser(0, false);
+      voisine.hidden = true;
+      enCours = false;
+    }, calme ? 0 : 270);
+  };
+  let depart = null;
+  let aGlisse = false;
+  // Souris : le navigateur ne doit pas « emporter » l'image à la place de notre glissement.
+  boite.addEventListener('dragstart', (e) => e.preventDefault());
+  boite.addEventListener('pointerdown', (e) => {
+    aGlisse = false;
+    if (enCours || e.target.closest('button, input, .viewer-barre, .viewer-actions') || document.fullscreenElement) return;
+    depart = { x: e.clientX, y: e.clientY, id: e.pointerId, pris: false };
+  });
+  boite.addEventListener('pointermove', (e) => {
+    if (!depart || e.pointerId !== depart.id) return;
+    const dx = e.clientX - depart.x;
+    const dy = e.clientY - depart.y;
+    if (!depart.pris) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+      depart.pris = true;
+      aGlisse = true;
+      try { boite.setPointerCapture(e.pointerId); } catch { /* pas grave */ }
+    }
+    const rang = viewerRang();
+    const sens = dx < 0 ? 1 : -1;
+    const cible = viewerListe[rang + sens];
+    // Au bout de la liste : la photo résiste (elle ne suit qu'au tiers), rien n'arrive derrière.
+    const suivi = cible ? dx : dx / 3;
+    poser(suivi, false);
+    if (cible) {
+      const vignette = cible.thumb || cible.image || '';
+      if (voisine.getAttribute('src') !== vignette) voisine.src = vignette;
+      voisine.hidden = false;
+      poserVoisine(suivi + sens * (boite.clientWidth + ECART), false);
+    } else voisine.hidden = true;
+  });
+  const lacher = (e) => {
+    if (!depart || e.pointerId !== depart.id) return;
+    const dx = e.clientX - depart.x;
+    const pris = depart.pris;
+    depart = null;
+    if (!pris) return;
+    const sens = dx < 0 ? 1 : -1;
+    if (e.type === 'pointerup' && Math.abs(dx) > Math.min(90, boite.clientWidth / 4) && viewerListe[viewerRang() + sens]) { aller(sens, dx); return; }
+    poser(0, true);
+    if (!voisine.hidden) { poserVoisine(sens * (boite.clientWidth + ECART), true); setTimeout(() => { if (!enCours) voisine.hidden = true; }, 270); }
+  };
+  boite.addEventListener('pointerup', lacher);
+  boite.addEventListener('pointercancel', lacher);
+  // Après un glissement, le toucher qui suit ne lance pas la vidéo et ne cache pas les textes.
+  boite.addEventListener('click', (e) => { if (aGlisse) { e.stopPropagation(); e.preventDefault(); aGlisse = false; } }, true);
+  $('viewer-avant').addEventListener('click', () => aller(-1));
+  $('viewer-apres').addEventListener('click', () => aller(1));
+  document.addEventListener('keydown', (e) => {
+    if (boite.hidden || document.querySelector('dialog[open], .dialog-back:not([hidden])')) return;
+    if (e.key === 'ArrowLeft') aller(-1);
+    else if (e.key === 'ArrowRight') aller(1);
+  });
+  // Toucher la photo : les textes et les boutons s'effacent pour la voir seule ; un autre toucher les ramène.
+  $('viewer-img').addEventListener('click', () => { if (viewerPost?.type !== 'video') boite.classList.toggle('nu'); });
 }
 
 $('viewer-close').addEventListener('click', () => history.back());

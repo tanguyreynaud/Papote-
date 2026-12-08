@@ -2798,3 +2798,49 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* « Envoyer » touché sans rien d'écrit, sur téléphone : le champ s'éclaire un instant (pas de clavier tout seul). */
 @keyframes champ-eclaire { 35% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
 .champ-eclaire { animation: champ-eclaire .7s ease-out; }
+
+/* ---------- Photo ou vidéo en grand, habillée (Tanguy, 08/12 : « c'est dommage qu'il n'y ait rien sur la photo ») ----------
+   En haut, sur un dégradé sombre : la photo de celui qui a envoyé, son prénom, la date, et « Fermer ». En bas : la
+   légende, « Vu par Mamie … » (coche verte) ou « Pas encore vu », la place dans la liste, puis les deux boutons.
+   On passe à la suivante en glissant ; la photo d'à côté suit le doigt. */
+.viewer { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.viewer > .viewer-tete { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; box-sizing: border-box; padding: calc(12px + env(safe-area-inset-top)) 12px 28px 16px; background: linear-gradient(to bottom, rgba(22, 20, 43, .78), rgba(22, 20, 43, .45) 60%, rgba(22, 20, 43, 0)); transition: opacity .25s ease; }
+.viewer-tete .viewer-close { position: static; flex: none; min-height: 44px; padding: 0 16px 0 12px; font-size: 16px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .34); }
+.viewer-auteur-tete { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; font: 700 18px var(--display); color: #fff; background: #4f46e5; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+.viewer .viewer-auteur-tete img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 50%; }
+.viewer-auteur { flex: 1 1 0; min-width: 0; margin: 0; display: grid; line-height: 1.25; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.viewer-auteur strong { font: 700 18px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-auteur span { font-size: 15px; color: #e4e2f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer > .viewer-voisine { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; pointer-events: none; }
+.viewer > #viewer-img, .viewer .viewer-image { will-change: transform; }
+.viewer > .viewer-caption { align-self: stretch; text-align: left; padding: 0 20px 6px; font-size: 19px; line-height: 1.35; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+.viewer > .viewer-etat { z-index: 2; align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 0 20px 14px; font-size: 15px; color: #e4e2f5; text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
+.viewer-vu { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.viewer-vu.vu { color: #86efac; font-weight: 600; }
+.viewer-vu svg { flex: none; width: 18px; height: 18px; stroke-width: 3; }
+.viewer-rang { flex: none; font-variant-numeric: tabular-nums; }
+.viewer-rang:empty { display: none; }
+.viewer > .viewer-caption, .viewer > .viewer-etat, .viewer > .viewer-actions, .viewer .viewer-barre, .viewer::after { transition: opacity .25s ease; }
+.viewer > .viewer-actions { max-width: none; padding-left: 16px; padding-right: 16px; }
+.viewer-actions .viewer-btn { min-height: 46px; }
+/* Vidéo : la barre de lecture passe au-dessus de la légende, les textes restent groupés. */
+.viewer .viewer-barre { padding-bottom: 8px; }
+/* Toucher la photo : tout s'efface pour la voir seule ; un autre toucher ramène textes et boutons. */
+.viewer.nu > .viewer-tete, .viewer.nu > .viewer-caption, .viewer.nu > .viewer-etat, .viewer.nu > .viewer-actions, .viewer.nu::after { opacity: 0; pointer-events: none; }
+/* Ordinateur (souris) : deux flèches rondes sur les côtés. Sur un téléphone, on glisse du doigt. */
+.viewer > .viewer-fleche { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .viewer > .viewer-fleche:not([hidden]) { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; padding: 0; border-radius: 50%; color: #fff; background: rgba(22, 20, 43, .6); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .34); }
+  .viewer > .viewer-fleche svg { width: 24px; height: 24px; }
+  .viewer > .viewer-fleche-g { left: 16px; }
+  .viewer > .viewer-fleche-d { right: 16px; }
+  .viewer > .viewer-fleche-d svg { transform: scaleX(-1); }
+  .viewer.nu > .viewer-fleche { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .viewer > *, .viewer::after { transition: none; } }
+
+/* Liste des photos et des vidéos : « Vu ✓ » n'a plus l'air d'un bouton (Tanguy, 08/12). Une simple mention, verte
+   quand c'est vu, grise sinon ; la toucher dit toujours quand. */
+.shot-meta .read-badge { padding: 4px 2px; border: 0; border-radius: 6px; background: none; font-size: 15px; font-weight: 600; }
+.shot-meta .read-badge.read { color: var(--ok); background: none; }
+.shot-meta .read-badge.unread { color: var(--muted); background: none; font-weight: 500; }

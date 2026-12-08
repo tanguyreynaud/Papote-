@@ -1292,8 +1292,19 @@
   <div id="viewer" class="viewer" hidden>
     <!-- Fond : la même image, floutée et assombrie (comme l'appel vidéo), au lieu d'un fond noir. -->
     <img id="viewer-fond" class="viewer-fond" alt="" aria-hidden="true" hidden>
-    <button type="button" class="viewer-close" id="viewer-close"><svg><use href="#i-close"/></svg>Fermer</button>
+    <!-- En haut : qui a envoyé et quand (sa photo, son prénom, la date), et « Fermer » (Tanguy, 08/12 : « c'est dommage
+         qu'il n'y ait rien sur la photo »). -->
+    <div class="viewer-tete">
+      <span id="viewer-tete-photo" class="viewer-auteur-tete" aria-hidden="true"></span>
+      <p class="viewer-auteur"><strong id="viewer-qui"></strong><span id="viewer-quand"></span></p>
+      <button type="button" class="viewer-close" id="viewer-close"><svg><use href="#i-close"/></svg>Fermer</button>
+    </div>
+    <!-- La photo d'à côté, qui suit le doigt quand on glisse vers la gauche ou la droite. -->
+    <img id="viewer-voisine" class="viewer-voisine" alt="" aria-hidden="true" hidden>
     <img id="viewer-img" alt="" hidden>
+    <!-- Ordinateur (souris) : deux flèches sur les côtés ; sur un téléphone, on glisse du doigt. -->
+    <button type="button" id="viewer-avant" class="viewer-fleche viewer-fleche-g" aria-label="Précédente" hidden><svg><use href="#i-back"/></svg></button>
+    <button type="button" id="viewer-apres" class="viewer-fleche viewer-fleche-d" aria-label="Suivante" hidden><svg><use href="#i-back"/></svg></button>
     <!-- Vidéo en grand : nos boutons, aux couleurs de Papote, plutôt que ceux du téléphone (Tanguy, 24/11). -->
     <div class="viewer-boite">
       <div class="viewer-image">
@@ -1307,6 +1318,8 @@
       </div>
     </div>
     <p id="viewer-caption" class="viewer-caption"></p>
+    <!-- Sous la légende : « Vu par Mamie … » ou « Pas encore vu », et la place dans la liste (« 2 / 9 »). -->
+    <p class="viewer-etat"><span id="viewer-vu" class="viewer-vu"></span><span id="viewer-rang" class="viewer-rang"></span></p>
     <div class="viewer-actions">
       <button type="button" id="viewer-save" class="viewer-btn"><svg><use href="#i-download"/></svg>Télécharger</button>
       <button type="button" id="viewer-delete" class="viewer-btn"><svg><use href="#i-trash"/></svg>Supprimer</button>
