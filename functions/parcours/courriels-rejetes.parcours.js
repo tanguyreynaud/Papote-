@@ -86,8 +86,9 @@ test('Brevo : envoi groupé, clé en en-tête, adresse sans commande ; adresse c
   assert.strictEqual(r.json.notes, 3, '« delivered » ignoré');
   await s.calme();
   const lignes = (await donnees()).courrielsAFaire;
-  assert.strictEqual(lignes.length, 2, 'une ligne par adresse');
-  assert.ok(lignes.some((l) => /proche@exemple\.fr : bloqué par le service d'envoi/.test(l) && !/commande de/.test(l)));
+  // L'adresse du proche, sans commande, ne fait plus de ligne (08/12) : seul le client qui paie en fait une.
+  assert.strictEqual(lignes.length, 1, 'une ligne par adresse liée à une commande');
+  assert.ok(!lignes.some((l) => /proche@exemple\.fr/.test(l)));
   assert.ok(lignes.some((l) => /jean@exemple\.fr \(commande de Jean Petit\)/.test(l) && /et 1 autre/.test(l)));
   assert.match((await commande(id)).mailErreur, /non reçu par jean@exemple\.fr/);
 
@@ -96,8 +97,7 @@ test('Brevo : envoi groupé, clé en en-tête, adresse sans commande ; adresse c
   await s.calme();
   assert.ok(!(await commande(id)).mailErreur);
   const restent = (await donnees()).courrielsAFaire;
-  assert.strictEqual(restent.length, 1);
-  assert.match(restent[0], /proche@exemple\.fr/);
+  assert.strictEqual(restent.length, 0);
 });
 
 test('« colis parti » non envoyé (Brevo en panne) : renvoyé une seule fois à la tâche horaire suivante', async () => {

@@ -341,6 +341,10 @@ function lignesDetaillees(courriels = []) {
     if (!groupes.has(cle)) groupes.set(cle, []);
     groupes.get(cle).push(c);
   }
+  // Hors panne, seules les adresses liées à une commande font une ligne (fil « Ne garder que les alertes utiles à
+  // l'admin », 08/12) : le client qui paie (colis, factures, connexion). Une adresse de proche sans commande
+  // (invitation, alerte de famille) ne fait plus de ligne chez Tanguy ; la fiche reste dans courrielsPerdus.
+  for (const [a, liste] of parAdresse) if (!liste.some((c) => c.commande)) parAdresse.delete(a);
   const lignes = [];
   for (const [mot, liste] of pannes) {
     const n = liste.length;
