@@ -50,6 +50,23 @@ Garde-fous de ces scripts (A37, audit du 11/11, RM7) :
 5. **Vérification après publication** : les fichiers en ligne sont relus et doivent être ceux qui viennent d'être
    écrits ; chaque APK annoncé est téléchargé et son empreinte vérifiée. Sinon : « ATTENTION … » en rouge.
 
+## Qui reçoit quoi : le canal de chaque tablette (08/12)
+
+Une tablette est sur le canal **normal** (comme chez les clients, `version.json`) ou sur le canal **test**
+(`version-test.json`). Le 08/12, la version 240 publiée avec `-Test` n'a été reçue par personne : T-003, remise à l'état
+usine puis réinstallée sans `-Canal test`, était repassée sur le canal normal, et rien ne le disait. Depuis :
+
+- `installer-tablette.ps1` écrit toujours le canal sur la tablette et le dit à la fin (sans `-Canal test` : normal) ;
+- après chaque publication, le script dit **combien de tablettes vont recevoir la version, et lesquelles**, en rouge si
+  une version de test ne sera reçue par aucune tablette ;
+- la tablette remonte son canal, son numéro de version et où en est sa mise à jour (fiche de la tablette dans l'admin ;
+  l'ordre « Mettre à jour maintenant » nomme toujours le canal) ;
+- dans l'admin, page de la tablette, Actions, « Canal des versions » change le canal à distance (la tablette cherche
+  aussitôt la version de son nouveau canal) ;
+- le serveur regarde chaque heure : une tablette en ligne qui n'a pas la version de son canal 6 heures après la
+  publication, ou une version de test que personne n'a prise, donne un e-mail à Papote avec la raison donnée par la
+  tablette, et une ligne rouge « Mises à jour des tablettes » dans « État de Papote » (functions/maj-tablettes.js).
+
 ## Surveillance quotidienne (gratuite)
 
 `.github/workflows/canal-maj.yml` (sur la branche `main`) lance `verifier-canal-maj.ps1` chaque matin. Il est rouge,

@@ -298,7 +298,10 @@ Say "Papote est l'application Téléphone (appels de la famille seulement), appl
 # 7. Lancement relié à la famille
 $pinArgs = @()
 if ($Numeros) { $pinArgs += @('--es', 'numeros', ($Numeros -replace '[^0-9+,]', '')) }
-if ($Canal) { $pinArgs += @('--es', 'canal', $(if ($Canal -eq 'test') { 'test' } else { 'stable' })) }
+# Le canal est TOUJOURS écrit sur la tablette, et dit à la fin (08/12 : T-003, réinstallée sans « -Canal test », était
+# passée sur le canal normal sans que rien ne le dise, et n'a pas reçu la version publiée pour les tablettes de test).
+$canalChoisi = if ($Canal -eq 'test') { 'test' } else { 'stable' }
+$pinArgs += @('--es', 'canal', $canalChoisi)
 if ($Ville) { $pinArgs += @('--es', 'ville', "`"$($Ville.Trim())`"") }
 if ($Code) {
     Adb shell am start -n "$Package/.MainActivity" --es code $Code @pinArgs --ez lock true | Out-Null
@@ -456,5 +459,10 @@ if ($problemes.Count) {
 Say ("Redémarrage contrôlé : Papote revient seule, verrouillée, en {0:N0} s." -f ((Get-Date) - $debut).TotalSeconds) 'Green'
 
 Say "`n=== Terminé ! La tablette affiche Papote. ===" 'Cyan'
+if ($canalChoisi -eq 'test') {
+    Say 'Canal des versions : TEST. Elle reçoit les versions publiées avec « publier-mise-a-jour.ps1 -Test ». Ne pas l''envoyer à un client ainsi.' 'Yellow'
+} else {
+    Say 'Canal des versions : normal, comme chez les clients. Elle ne reçoit PAS les versions de test (pour cela : relancer avec -Canal test).'
+}
 Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
 if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }

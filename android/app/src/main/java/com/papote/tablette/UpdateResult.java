@@ -19,6 +19,7 @@ public class UpdateResult extends BroadcastReceiver {
             // Ne devrait pas arriver en propriétaire de l'appareil : on affiche la confirmation plutôt que rester bloqué.
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             Journal.log(context, "Mise à jour : confirmation demandée par Android");
+            Updater.noter(context, "Installation en attente : Android demande une confirmation à l'écran (Papote n'est pas propriétaire de l'appareil ?)");
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try { context.startActivity(confirm); } catch (Exception e) { Log.w("Papote", "Confirmation", e); }
@@ -28,6 +29,7 @@ public class UpdateResult extends BroadcastReceiver {
         if (status == PackageInstaller.STATUS_SUCCESS) return; // Papote est relancée par BootReceiver
         Log.w("Papote", "Mise à jour refusée : " + status + " " + msg);
         Journal.log(context, "Mise à jour refusée (" + status + ") : " + msg);
+        Updater.noter(context, "Installation refusée par Android (" + status + ") : " + msg);
         // Refus qui ne changera pas (signature, fichier invalide) : cet APK n'est plus retéléchargé (forfait SIM).
         android.content.SharedPreferences prefs = context.getSharedPreferences("papote", Context.MODE_PRIVATE);
         String enCours = prefs.getString("majEnCours", null);

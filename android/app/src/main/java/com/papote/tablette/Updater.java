@@ -76,6 +76,21 @@ final class Updater {
 
     private Updater() { }
 
+    /**
+     * Où en est la mise à jour, en une phrase, gardée sur la tablette et remontée au serveur avec « en ligne »
+     * (Sync, champ maj) : c'est ce que lit Tanguy quand une tablette n'a pas pris une version publiée.
+     */
+    static void noter(Context context, String etat) {
+        try {
+            String e = MajGarde.etat(etat);
+            android.content.SharedPreferences prefs = context.getSharedPreferences("papote", Context.MODE_PRIVATE);
+            if (e.equals(prefs.getString("majEtat", null))) return; // l'heure reste celle du premier constat
+            prefs.edit().putString("majEtat", e).putLong("majEtatLe", System.currentTimeMillis()).apply();
+        } catch (Exception ex) {
+            Log.w(TAG, "État de la mise à jour", ex);
+        }
+    }
+
     /** À appeler hors du fil principal, seulement en mode kiosque. false : échec, à réessayer bientôt. */
     static boolean check(Context context) {
         // Ordre « maj » du tableau de bord, tâche de fond, secours : jamais pendant un appel ou un SOS non plus
@@ -110,7 +125,10 @@ final class Updater {
             int latest = feed.getInt("versionCode");
             long current = currentVersion(context);
             String nom = feed.optString("versionName", String.valueOf(latest));
-            if (latest <= current) return "Déjà à jour (version " + nom + (test ? ", canal test" : "") + ").";
+            if (latest <= current) {
+                noter(context, "À jour : version " + latest + " du canal " + MajGarde.canal(test ? "test" : "") + " déjà installée");
+                return MajGarde.dejaAJour(nom, test ? "test" : "");
+            }
             // Appel ou SOS en cours : rien n'est téléchargé ni installé maintenant (l'installation ferme Papote), et
             // le fil de la synchronisation n'attend pas la fin de l'appel.
             if (MainActivity.occupee()) return "Impossible pour l'instant : un appel est en cours sur la tablette. Redemandez dans quelques minutes.";
@@ -129,7 +147,11 @@ final class Updater {
             JSONObject feed = choisir(context, lireVersions(test));
             int latest = feed.getInt("versionCode");
             long current = currentVersion(context);
-            if (latest <= current) { echecs = 0; return true; }
+            if (latest <= current) {
+                echecs = 0;
+                noter(context, "À jour : version " + latest + " du canal " + MajGarde.canal(test ? "test" : "") + " déjà installée");
+                return true;
+            }
             Log.i(TAG, "Mise à jour " + current + " -> " + latest);
             // Notée une fois, pas à chaque nouvel essai d'un téléchargement qui rate.
             if (echecs == 0) Journal.log(context, "Mise à jour " + current + " -> " + latest);
@@ -142,6 +164,7 @@ final class Updater {
             if (refus != null) {
                 Log.w(TAG, "Mise à jour ignorée : " + refus);
                 Journal.log(context, "Mise à jour ignorée : " + refus);
+                noter(context, "Version " + latest + " ignorée : " + refus);
                 echecs = 0;
                 return true;
             }
@@ -151,6 +174,7 @@ final class Updater {
             String jour = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date());
             if (!Reprise.essaiPermis(prefs.getString("majEssaisJour:" + sha, null), jour)) {
                 Log.i(TAG, "Mise à jour : 3 essais aujourd'hui, nouvel essai demain");
+                noter(context, "Version " + latest + " : 3 téléchargements ratés aujourd'hui, nouvel essai demain");
                 return false;
             }
             prefs.edit().putString("majEssaisJour:" + sha, Reprise.noterEssai(prefs.getString("majEssaisJour:" + sha, null), jour)).apply();
@@ -173,12 +197,14 @@ final class Updater {
                 // Pas de nouvel essai dans 10 min pour un fichier trop gros : il serait retéléchargé sans fin.
                 prefs.edit().putString("majRefusee", feed.getString("sha256")).apply();
                 Journal.log(context, "Mise à jour ignorée : " + e.getMessage());
+                noter(context, "Version " + latest + " ignorée : fichier trop gros");
                 echecs = 0;
                 return true;
             }
             if (!sha256(apk).equalsIgnoreCase(sha) && repris) {
                 // Fichier recollé abîmé : redemandé en entier au prochain essai, pas refusé pour de bon.
                 Journal.log(context, "Mise à jour : fichier repris abîmé, redemandé en entier");
+                noter(context, "Version " + latest + " : téléchargement abîmé, redemandé en entier");
                 echecs++;
                 return false;
             }
@@ -186,6 +212,7 @@ final class Updater {
                 prefs.edit().putString("majRefusee", feed.getString("sha256")).apply();
                 Log.w(TAG, "Mise à jour ignorée : empreinte incorrecte");
                 Journal.log(context, "Mise à jour ignorée : empreinte incorrecte");
+                noter(context, "Version " + latest + " ignorée : le fichier téléchargé n'a pas la bonne empreinte");
                 // Pas de nouvel essai : ce serait l'APK entier retéléchargé sans fin (forfait SIM). Une nouvelle
                 // publication (autre empreinte) sera prise à la prochaine vérification ou annonce.
                 echecs = 0;
@@ -199,13 +226,16 @@ final class Updater {
             if (!attendreLibre(occupation, tours, 10_000)) {
                 reportee = true;
                 Journal.log(context, "Mise à jour reportée : un appel ou un SOS est en cours");
+                noter(context, "Version " + latest + " téléchargée, installation reportée : un appel ou un SOS est en cours");
                 return false;
             }
             prefs.edit().putString("majEnCours", feed.getString("sha256")).remove("majEssaisJour:" + sha).apply();
+            noter(context, "Version " + latest + " téléchargée, installation lancée");
             install(context, apk);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "Vérification des mises à jour", e);
+            noter(context, "Vérification ou téléchargement raté (" + (echecs + 1) + " d'affilée) : " + e);
             // Coupure passagère (wifi, DNS, téléchargement coupé) : nouvel essai 10 min après, puis de plus en
             // plus tard (MajGarde.attenteApresEchec). Le journal le signale au 3e échec d'affilée.
             echecs++;

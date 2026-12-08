@@ -26,6 +26,23 @@ const app = admin.initializeApp({ credential: admin.credential.cert(require(keyP
     publieeLe: FieldValue.serverTimestamp(),
   });
   console.log('Nouvelle version annoncée aux tablettes.');
+  // Qui va la recevoir ? Dit tout de suite, en clair (qui-recoit.js). Une lecture ratée n'empêche rien.
+  try {
+    const { quiRecoit } = require('./qui-recoit');
+    const snap = await db.collectionGroup('members').where('role', '==', 'tablette').get();
+    const familles = new Map();
+    const tablettes = await Promise.all(snap.docs.map(async (d) => {
+      const fid = d.ref.parent.parent.id;
+      if (!familles.has(fid)) familles.set(fid, db.doc(`families/${fid}`).get().then((f) => f.get('name') || fid).catch(() => fid));
+      const maj = d.get('maj') || {};
+      return { nom: await familles.get(fid), version: d.get('appVersion') || null, code: maj.code || null, canal: maj.canal || null };
+    }));
+    const r = quiRecoit(tablettes, { stable: arg('stable'), test: arg('test') });
+    console.log('');
+    for (const l of r.lignes) console.log(r.alerte && /^ATTENTION|^Pour l'essayer|^ou la donner/.test(l) ? `!!! ${l}` : l);
+  } catch (e) {
+    console.log(`(Liste des tablettes illisible : ${e.message})`);
+  }
   process.exit(0);
 })().catch((e) => {
   console.error(`Annonce impossible : ${e.message}`);

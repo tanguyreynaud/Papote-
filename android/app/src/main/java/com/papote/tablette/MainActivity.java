@@ -302,6 +302,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             handler.removeCallbacks(this);
             if (!isDeviceOwner()) {
                 Journal.log(MainActivity.this, "Mise à jour : Papote n'est pas propriétaire de l'appareil");
+                Updater.noter(MainActivity.this, "Mise à jour impossible : Papote n'est pas propriétaire de l'appareil (réinstaller par câble)");
                 handler.postDelayed(this, 24 * 3600_000L);
                 return;
             }
@@ -313,6 +314,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             new Thread(() -> {
                 // Forfait SIM presque épuisé (palier 3) : les 3 Mo de l'appli attendent le Wi-Fi ou la recharge.
                 if (Forfait.economie(getApplicationContext(), Forfait.PALIER_SERRE)) {
+                    Updater.noter(getApplicationContext(), "Mise à jour en attente : forfait SIM presque épuisé, elle attend le Wi-Fi ou le nouveau mois");
                     handler.postDelayed(this, 6 * 3600_000L);
                     return;
                 }

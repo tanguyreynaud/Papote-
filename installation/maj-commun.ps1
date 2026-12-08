@@ -129,7 +129,7 @@ function Publish-Feeds($feeds, $avant) {
     if ((Test-Path $outil) -and $cleAdmin -and (Test-Path $cleAdmin)) {
         $old = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
-        try { & node $outil --stable $feeds.stable.versionCode --test $feeds.test.versionCode 2>&1 | ForEach-Object { Write-Host "$_" } }
+        try { & node $outil --stable $feeds.stable.versionCode --test $feeds.test.versionCode 2>&1 | ForEach-Object { if ("$_" -like '!!!*') { Write-Host "$_" -ForegroundColor Red } else { Write-Host "$_" } } }
         finally { $ErrorActionPreference = $old }
     }
 }

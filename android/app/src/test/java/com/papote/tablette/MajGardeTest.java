@@ -118,4 +118,38 @@ public class MajGardeTest {
         // Toujours occupée (long appel, SOS) : on n'installe pas, la vérification reviendra.
         org.junit.Assert.assertFalse(Updater.attendreLibre(() -> true, 5, 0));
     }
+
+    /** 08/12 : T-003 n'était plus sur le canal test et rien ne le disait. Le canal est toujours nommé et remonté. */
+    @Test
+    public void canalToujoursNomme() {
+        assertEquals("test", MajGarde.canal("test"));
+        assertEquals("stable", MajGarde.canal(""));
+        assertEquals("stable", MajGarde.canal(null));
+        assertEquals("stable", MajGarde.canal("stable"));
+        assertEquals("Déjà à jour (version 2.99.132, canal normal).", MajGarde.dejaAJour("2.99.132", ""));
+        assertEquals("Déjà à jour (version 2.99.133, canal test).", MajGarde.dejaAJour("2.99.133", "test"));
+    }
+
+    @Test
+    public void etatRemonteCourtEtSurUneLigne() {
+        assertEquals("", MajGarde.etat(null));
+        assertEquals("Installation refusée par Android (5) : signature", MajGarde.etat("Installation refusée par Android (5) :\n signature  "));
+        StringBuilder longue = new StringBuilder();
+        for (int i = 0; i < 400; i++) longue.append('x');
+        assertEquals(MajGarde.ETAT_MAX, MajGarde.etat(longue.toString()).length());
+    }
+
+    @Test
+    public void champsRemontesAuServeur() throws Exception {
+        org.json.JSONObject f = Sync.majChamps("", 240, "À jour", 1_800_000_000_000L);
+        assertEquals("stable", f.getJSONObject("canal").getString("stringValue"));
+        assertEquals("240", f.getJSONObject("code").getString("integerValue"));
+        assertEquals("À jour", f.getJSONObject("etat").getString("stringValue"));
+        assertTrue(f.getJSONObject("etatLe").getString("timestampValue").startsWith("2027-01-15T"));
+        org.json.JSONObject sansEtat = Sync.majChamps("test", 241, null, 0);
+        assertEquals("test", sansEtat.getJSONObject("canal").getString("stringValue"));
+        assertTrue(!sansEtat.has("etat") && !sansEtat.has("etatLe"));
+        org.json.JSONArray m = Sync.sans(new org.json.JSONArray().put("appVersion").put("maj").put("sim"), "maj");
+        assertEquals("[\"appVersion\",\"sim\"]", m.toString());
+    }
 }

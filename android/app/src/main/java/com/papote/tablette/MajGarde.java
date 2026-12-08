@@ -62,6 +62,29 @@ final class MajGarde {
         return 24 * 3600_000L;
     }
 
+    /**
+     * Le canal de versions de la tablette, tel qu'il est remonté au serveur : « test » ou « stable ».
+     * (08/12 : T-003, réinstallée sans l'option « canal test », n'a pas reçu une version publiée pour les tablettes
+     * de test, et rien ne le disait : ni la tablette, ni le tableau de bord, ni le script de publication.)
+     */
+    static String canal(String reglage) {
+        return "test".equals(reglage) ? "test" : "stable";
+    }
+
+    /** Longueur maximale de la phrase « où en est la mise à jour » remontée au serveur (règles Firestore : 200). */
+    static final int ETAT_MAX = 160;
+
+    /** La phrase remontée au serveur : une ligne, sans retour chariot, raccourcie. Jamais null. */
+    static String etat(String texte) {
+        String t = texte == null ? "" : texte.replaceAll("\\s+", " ").trim();
+        return t.length() > ETAT_MAX ? t.substring(0, ETAT_MAX - 1) + "…" : t;
+    }
+
+    /** « Déjà à jour » de l'ordre du tableau de bord : le canal est TOUJOURS nommé (avant : seulement « test »). */
+    static String dejaAJour(String nom, String reglageCanal) {
+        return "Déjà à jour (version " + nom + ", canal " + ("test".equals(reglageCanal) ? "test" : "normal") + ").";
+    }
+
     /** Installations ratées d'affilée du même APK (place manquante, vérification d'Android) avant d'abandonner. */
     static final int ESSAIS_INSTALLATION = 3;
 

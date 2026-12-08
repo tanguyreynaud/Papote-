@@ -1404,6 +1404,7 @@ final class Sync {
             // les téléphones de la famille au lieu de trois (26/10).
             JSONObject fields = new JSONObject().put("appVersion", new JSONObject().put("stringValue", appVersion()));
             JSONArray mask = new JSONArray().put("appVersion");
+            boolean avecMaj = false;
             if (enLigne) {
                 JSONObject battery = batteryValue();
                 if (battery != null) { fields.put("battery", battery); mask.put("battery"); }
@@ -1412,12 +1413,27 @@ final class Sync {
                 // Fuseau horaire de la tablette : l'admin le voit (la veille et les rappels en dépendent).
                 fields.put("fuseau", Firebase.string(java.util.TimeZone.getDefault().getID()));
                 mask.put("fuseau");
+                // Canal de versions, numéro installé et où en est la mise à jour (08/12) : le serveur prévient Tanguy
+                // quand une tablette n'a pas pris la version publiée pour son canal, avec cette raison.
+                if (!majRefuse(now)) {
+                    JSONObject maj = majValue();
+                    if (maj != null) { fields.put("maj", maj); mask.put("maj"); avecMaj = true; }
+                }
                 // Signes de vie retenus depuis le dernier envoi : dans la même écriture, à leur vraie heure.
                 if (vueEnAttente > 0) { fields.put("lastSeen", horodatage(vueEnAttente)); mask.put("lastSeen"); }
                 if (toucheeEnAttente > 0) { fields.put("lastActive", horodatage(toucheeEnAttente)); mask.put("lastActive"); }
             }
             long vueEnvoyee = vueEnAttente, toucheeEnvoyee = toucheeEnAttente;
-            firebase.commit(new JSONArray().put(memberWrite(fid, fields, mask, field)));
+            try {
+                firebase.commit(new JSONArray().put(memberWrite(fid, fields, mask, field)));
+            } catch (Firebase.ApiException e) {
+                // Règles en ligne qui ne connaissent pas encore « maj » : le même envoi repart sans lui (batterie,
+                // carte SIM et signes de vie compris), et « maj » n'est plus tenté pendant 6 h.
+                if (!avecMaj) throw e;
+                majRefuseLe = now;
+                fields.remove("maj");
+                firebase.commit(new JSONArray().put(memberWrite(fid, fields, sans(mask, "maj"), field)));
+            }
             lastHeartbeat.put(field, now);
             if (enLigne && retenueADire) { retenueADire = false; retenueAnnoncee = true; }
             // Ce qui vient de partir n'est plus en attente (un signe arrivé entre-temps reste pour le prochain envoi).
@@ -1539,6 +1555,44 @@ final class Sync {
         if (fid == null || !prefs.getBoolean(Journal.URGENT, false)) return;
         prefs.edit().putBoolean(Journal.URGENT, false).apply();
         uploadJournal(fid, true);
+    }
+
+    /** Heure du dernier refus du champ « maj » par le serveur (0 : jamais) ; nouvel essai 6 h après. */
+    private long majRefuseLe;
+
+    private boolean majRefuse(long now) {
+        return majRefuseLe > 0 && now - majRefuseLe < 6 * 3600_000L;
+    }
+
+    /** La liste de champs sans celui-ci. */
+    static JSONArray sans(JSONArray mask, String champ) throws JSONException {
+        JSONArray r = new JSONArray();
+        for (int i = 0; i < mask.length(); i++) if (!champ.equals(mask.getString(i))) r.put(mask.getString(i));
+        return r;
+    }
+
+    /** { canal, code, etat, etatLe } : canal de versions, numéro installé, où en est la mise à jour. null si illisible. */
+    private JSONObject majValue() {
+        try {
+            long code = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode();
+            JSONObject f = majChamps(prefs.getString("canal", ""), code, prefs.getString("majEtat", null), prefs.getLong("majEtatLe", 0));
+            return new JSONObject().put("mapValue", new JSONObject().put("fields", f));
+        } catch (Exception e) {
+            Log.w(TAG, "État de la mise à jour", e);
+            return null;
+        }
+    }
+
+    /** Les champs de « maj » au format Firestore (essayé sans tablette : SyncSigneTest). */
+    static JSONObject majChamps(String reglageCanal, long code, String etat, long etatLe) throws JSONException {
+        JSONObject f = new JSONObject()
+                .put("canal", Firebase.string(MajGarde.canal(reglageCanal)))
+                .put("code", new JSONObject().put("integerValue", String.valueOf(code)));
+        if (etat != null && !etat.isEmpty()) {
+            f.put("etat", Firebase.string(MajGarde.etat(etat)));
+            if (etatLe > 0) f.put("etatLe", horodatage(etatLe));
+        }
+        return f;
     }
 
     private JSONObject memberWrite(String fid, JSONObject fields, JSONArray mask, String horodatage) throws JSONException {
@@ -2475,7 +2529,12 @@ final class Sync {
         } else if ("canal".equals(type)) {
             String canal = "test".equals(nz(Firebase.str(f, "canal"))) ? "test" : "";
             prefs.edit().putString("canal", canal).apply();
-            result = canal.isEmpty() ? "Canal des versions : stable." : "Canal des versions : test (nouvelles versions en premier).";
+            result = canal.isEmpty() ? "Canal des versions : normal (comme chez les clients)." : "Canal des versions : test (nouvelles versions en premier).";
+            Journal.log(context, "Ordre canal : " + MajGarde.canal(canal));
+            // La version de ce canal est cherchée tout de suite (sinon : à la prochaine annonce ou le lendemain).
+            String suite = Updater.maintenant(context);
+            result += " " + suite;
+            ok = !suite.startsWith("Impossible");
         } else if ("verrouiller".equals(type) || "deverrouiller".equals(type)) {
             // Tablette perdue ou volée (inspection 5, 3/11) : écran « Cette tablette est verrouillée », plus rien ne répond,
             // les photos et données de la famille restent intactes sur le serveur. Réversible (« deverrouiller »).
@@ -2734,7 +2793,8 @@ final class Sync {
                     (android.os.BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
             sb.append(". Batterie ").append(bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))
                     .append(" %").append(bm.isCharging() ? " (en charge)" : "");
-            sb.append(". Version ").append(appVersion()).append('.');
+            sb.append(". Version ").append(appVersion())
+                    .append(", canal ").append("test".equals(prefs.getString("canal", "")) ? "test" : "normal").append('.');
         } catch (Exception e) {
             sb.append("État indisponible.");
         }
