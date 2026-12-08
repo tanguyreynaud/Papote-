@@ -20,7 +20,6 @@
 //        l'affaire de la famille : ni e-mail, ni orange, ni rouge chez Tanguy (Tanguy, 08/12 : « avec 1 000 familles
 //        je ne veux pas ce genre d'alerte »). Pour « ne répond plus » et « débranchée », la famille reçoit l'e-mail de
 //        secours ici (alertesTablettes n'a pas les clés d'envoi d'e-mails), au plus 1 h après, une fois par épisode ;
-//      - un abonnement impayé (premier refus du mois, puis pause) ;
 //      - une tablette en ligne qui n'a pas pris la version publiée pour son canal en 6 heures, une version de test
 //        prise par aucune tablette, les fichiers de version illisibles (maj-tablettes.js, 08/12) ;
 //      - des e-mails importants qui ne partent plus (Brevo en panne : 3 ou plus en attente d'un nouvel essai), ou le
@@ -258,16 +257,16 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
       texte: `${morceaux.join(', ') || 'Tout part'}.` });
   }
 
-  // 5. Paiements.
+  // 5. Paiements. Un impayé suit son cours tout seul (relances Stripe, notification et e-mail à la famille, pause à
+  // 7 jours, arrêt à 30 jours) : plus d'e-mail ni de rouge chez Tanguy (Tanguy, 08/12 : « minimiser mon travail »).
+  // Compté sur la ligne pour information.
   if (!impayes.ok) illisible('paiements', 'Paiements');
   else {
-    for (const f of impayes.v) {
-      problemes.push({ cle: `impaye:${f.fid}:${f.statut}`, titre: f.statut === 'suspendu' ? `Famille ${f.nom || 'sans nom'} : Papote en pause pour impayé` : `Famille ${f.nom || 'sans nom'} : paiement refusé`,
-        detail: f.statut === 'suspendu' ? 'La tablette est en pause. La famille a été prévenue ; voir la famille dans l\'admin, bloc « Impayé ».'
-          : 'Le prélèvement du mois a été refusé. La famille a eu une notification et un e-mail ; la tablette se met en pause au bout de 7 jours sans règlement.' });
-    }
-    lignes.push({ sujet: 'paiements', titre: 'Paiements', etat: impayes.v.length ? 'panne' : 'ok',
-      texte: impayes.v.length ? `${pluriel(impayes.v.length, 'famille')} en retard de paiement (voir À faire).` : 'Aucun impayé.' });
+    const pause = impayes.v.filter((f) => f.statut === 'suspendu').length;
+    const retard = impayes.v.length - pause;
+    const morceaux = [retard ? `${pluriel(retard, 'famille')} en retard` : null, pause ? `${pause} en pause` : null].filter(Boolean);
+    lignes.push({ sujet: 'paiements', titre: 'Paiements', etat: 'ok',
+      texte: morceaux.length ? `${morceaux.join(', ')} : relances, pause et arrêt se font tout seuls.` : 'Aucun impayé.' });
   }
 
   // 6. Chat et IA (l'e-mail part déjà au moment du refus : cle-ia.js).
