@@ -192,9 +192,18 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   // Le navigateur du banc (Safari d'iPhone ou Chrome d'Android) : l'appareil photo marche sans autorisation, rien n'est proposé.
   await ouvrirFeuille();
   await appareilPhoto();
+  // Comme sur un vrai téléphone : l'appareil photo ouvert, Papote passe derrière, puis revient. (Sur Android, une
+  // annulation dans la seconde sans être passé derrière veut dire « appareil photo pas ouvert » : essai dans envois.)
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await revenuSansPhoto();
   await p.waitForTimeout(400);
   assert.strictEqual(await ligne.isHidden(), true, 'aucune ligne hors Chrome, Firefox et Edge d\'iPhone');
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'un mot alors que l\'appareil photo s\'était ouvert');
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
@@ -609,8 +618,8 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   await g.retourAccueil(julie);
   await g.attendreVue(julie, 'view-home');
 
-  // Appel sans réponse, « Lui laisser un message vidéo ? » > Filmer : la caméra dans Papote (qui demande et explique),
-  // plus jamais l'appareil photo du téléphone ouvert à l'aveugle.
+  // Appel sans réponse, « Lui laisser un message vidéo ? » > Filmer : la même vérification avant l'appareil photo du
+  // téléphone, jamais ouvert à l'aveugle.
   await p.evaluate(() => { window.__ouvertures = {}; });
   await lancerAppel(julie);
   const [appel] = await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid); return l.length && l; }, 'appel écrit');
@@ -625,19 +634,16 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   assert.deepStrictEqual(await ouvertures(), {}, 'l\'appareil photo du téléphone n\'a pas été ouvert');
   await p.waitForTimeout(600);
   await fenetre(julie).locator('button', { hasText: 'Annuler' }).click();
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
 
-  // Caméra prise : sur iPhone, « Filmer » va droit à l'appareil photo du téléphone (Tanguy, 05/12), après la même
-  // vérification : un mot, rien ne s'ouvre, et la caméra dans Papote ne s'ouvre pas non plus.
+  // Caméra prise : « Filmer » va à l'appareil photo du téléphone (Tanguy, 05/12), après la même vérification : un mot,
+  // rien ne s'ouvre.
   await p.evaluate(() => { window.__camera = 'prise'; });
   await p.locator('#sheet-post').waitFor({ state: 'visible' });
   await p.click('#pick-camera');
   await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
-  assert.ok(await p.locator('#filmer').isHidden(), 'caméra dans Papote ouverte sur iPhone');
   assert.match(await g.texteFenetre(julie), /La caméra est déjà prise, peut-être par un appel en cours\. Raccrochez, puis réessayez\./);
   assert.deepStrictEqual(await ouvertures(), {});
   await g.repondre(julie, 'OK');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
 });
 
 // Revue du 04/12, actions en même temps : une fenêtre Papote déjà ouverte (ici « Appareil photo / Galerie » de

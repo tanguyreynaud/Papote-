@@ -31,7 +31,6 @@ import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpC
 import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
-import { filmerPossible, filmerOuvert, ouvrirFilmer, fermerFilmer } from './filmer.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
@@ -52,9 +51,39 @@ function ouvrirSelecteur(id) {
   const input = $(id);
   // Appareil photo du téléphone : l'iPhone ne prête pas la caméra à deux endroits à la fois. Hors appel, ce que la
   // page tient encore ouvert est fermé d'abord, sinon l'appareil photo s'ouvre sur un écran noir (vrai iPhone, 03/12).
-  if (input.hasAttribute('capture') && !currentCall && !callStarting && !filmerOuvert()) libererCameras();
+  if (input.hasAttribute('capture') && !currentCall && !callStarting) libererCameras();
   suivreSelecteur(input);
+  if (input.hasAttribute('capture')) guetterAppareilPasOuvert(input);
   input.click();
+}
+// Android : l'appareil photo du téléphone ne s'ouvre pas quand le téléphone ne l'autorise pas au navigateur (Paramètres
+// du téléphone, pas ceux du site) : le toucher ne faisait alors rien du tout (relecture du 07/12, « Filmer » passé à
+// l'appareil photo du téléphone ; règle du 04/12 : tout toucher a un effet visible). Le signe : le navigateur annule
+// dans la seconde, sans que Papote soit jamais passé derrière une autre appli. Quelqu'un qui ouvre l'appareil photo
+// puis revient fait toujours passer Papote derrière : il ne voit jamais ce mot.
+function guetterAppareilPasOuvert(input) {
+  const a = appareil();
+  if (!a.android) return;
+  const debut = performance.now();
+  let derriere = document.hidden;
+  const cache = () => { if (document.hidden) derriere = true; };
+  const fin = () => {
+    clearTimeout(delai);
+    document.removeEventListener('visibilitychange', cache);
+    input.removeEventListener('cancel', annule);
+    input.removeEventListener('change', fin);
+  };
+  const annule = () => {
+    fin();
+    if (derriere || performance.now() - debut > 1000) return;
+    notePhoto('appareil photo pas ouvert (Android)');
+    const ou = a.nav === 'autre' ? 'l\'application où Papote est ouvert' : `« ${a.nav} »`;
+    notice(`L'appareil photo ne s'est pas ouvert. Dans les Paramètres du téléphone, touchez « Applications », puis ${ou}, puis « Autorisations », et autorisez l'appareil photo. Ensuite, réessayez.`);
+  };
+  const delai = setTimeout(fin, 1500);
+  document.addEventListener('visibilitychange', cache);
+  input.addEventListener('cancel', annule);
+  input.addEventListener('change', fin);
 }
 // Fichiers choisis : le champ n'est vidé (pour pouvoir rechoisir le même fichier) qu'APRÈS leur lecture. Sur iPhone,
 // la photo choisie est une copie provisoire faite par Safari pour ce champ : le vider avant d'avoir fini de la lire
@@ -869,8 +898,6 @@ window.addEventListener('popstate', (e) => {
   try { if (window.papoteChat?.estOuvert?.()) { window.papoteChat.fermer(); annulerRetour(); return; } } catch (err) { /* bulle pas chargée */ }
   // Appel en cours ou qui sonne, guide de départ : « retour » ne fait rien (Raccrocher, Passer…).
   if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) { annulerRetour(); return; }
-  // La caméra (Filmer) se ferme d'abord : on revient à la feuille d'envoi.
-  if (filmerOuvert()) { fermerFilmer(); return; }
   // Une feuille ou la visionneuse ouverte se ferme d'abord.
   if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden) {
     closeSheets();
@@ -2085,6 +2112,9 @@ function openAdd(kind, titre, repris = null) {
   cameraSue = null;
   cameraVerifieeLe = -Infinity;
   if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
+  // Feuille rouverte après que le téléphone a fermé Papote pendant qu'on filmait : la vidéo n'est pas revenue.
+  if (repris && kind === 'video' && !pendingVideo && filmPartiSansRetour()) setStatus('La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  noterFilmParti(false);
   $('sheet-post').hidden = false;
   brouillonReprise = !!repris;
   brouillonRepriseLe = repris ? repris.meta.le : 0;
@@ -2107,9 +2137,8 @@ function syncAddSheet() {
   $('pickers').hidden = chosen;
   if (chosen) $('camera-noire').hidden = true;
   $('video-hint').hidden = addMode !== 'video' || chosen;
-  // iPhone : « Filmer » ouvre l'appareil photo du téléphone, qui ne s'arrête pas seul à 1 minute. On le dit avant
-  // (Tanguy, 07/12) ; ailleurs la caméra de Papote s'arrête d'elle-même, la phrase courte suffit.
-  $('video-hint').textContent = appareil().ios ? '1 minute au maximum, le reste est coupé.' : '1 minute au maximum.';
+  // « Filmer » ouvre l'appareil photo du téléphone, qui ne s'arrête pas seul à 1 minute : on le dit avant (Tanguy, 07/12).
+  $('video-hint').textContent = '1 minute au maximum, le reste est coupé.';
   $('post-extra').hidden = !chosen;
   $('previews').hidden = addMode !== 'photo';
   $('video-review').hidden = addMode !== 'video' || !chosen;
@@ -2128,6 +2157,7 @@ function closeSheets() {
     if ($('form-post').classList.contains('busy')) setBusy('');
     // Refermée par la personne, ou envoi parti : il n'y a plus rien à reprendre.
     oublierBrouillonEnvoi();
+    noterFilmParti(false);
   }
   $('sheet-post').hidden = true;
   $('video-go').hidden = true;
@@ -2188,39 +2218,13 @@ $('video-autre').addEventListener('click', () => {
   ouvrirSelecteur('in-video-gallery');
 });
 
-// « Filmer » : la caméra dans Papote (filmer.js). Sans elle (vieux navigateur, caméra refusée),
-// l'appareil photo du téléphone comme avant. Sur iPhone, toujours l'appareil photo du téléphone, comme pour la photo
-// (Tanguy, 05/12, après l'écran noir de « Filmer » dans l'appli installée d'une cousine) : tous les navigateurs et
-// l'appli de l'écran d'accueil ; la vidéo est ensuite préparée à 1 minute au plus comme une vidéo de la galerie.
+// « Filmer » : l'appareil photo du téléphone, partout, comme pour la photo. Sur iPhone depuis le 05/12 (écran noir
+// dans l'appli installée), sur Android depuis le 07/12 (Tanguy : la caméra dans Papote se figeait en filmant et en
+// retournant la caméra). La vidéo est ensuite préparée à 1 minute au plus, comme une vidéo de la galerie. Avant
+// d'ouvrir, la même vérification que pour la photo (ouvrirAppareilVerifie : appel en cours, caméra non autorisée).
 function filmer() {
   if (currentCall || callStarting) { notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
-  if (!filmerPossible() || appareil().ios) { ouvrirAppareilVerifie(CIBLE_FILM); return; }
-  if (filmerOuvert()) return; // déjà ouverte (double toucher)
-  empiler({ page, sheet: true, filmer: true });
-  ouvrirFilmer({
-    max: MAX_VIDEO_SECONDS,
-    onRefus: (err, contraintes) => autoriserMedia(err, contraintes, 'film', appareilPhotoNoirPossible() ? null : 'Filmer avec l\'appareil photo du téléphone'),
-    onVideo: (v) => {
-      oublierApercuVideo();
-      pendingVideo = v;
-      $('video-preview').src = URL.createObjectURL(v.blob);
-      setStatus('');
-      syncAddSheet();
-    },
-  });
-}
-$('filmer-repli').addEventListener('click', () => {
-  // La caméra de Papote se ferme d'abord (elle tient la caméra), puis l'appareil photo du téléphone, vérifié lui aussi.
-  const direct = !appareilPhotoNoirPossible() || cameraVerifiee();
-  if (direct) ouvrirAppareilDirect(CIBLE_FILM);
-  history.back();
-  if (!direct) setTimeout(() => sansAttendre($('pick-camera'), ouvrirAppareilVerifie(CIBLE_FILM)), 300);
-});
-// Un appel qui arrive ou qui part : la caméra est libérée (ce qui était filmé est gardé).
-for (const id of ['incoming', 'call']) {
-  new MutationObserver(() => {
-    if (!$(id).hidden && filmerOuvert()) fermerFilmer();
-  }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+  ouvrirAppareilVerifie(CIBLE_FILM);
 }
 
 // Vérification AVANT d'ouvrir l'appareil photo (Tanguy, 04/12 : « on devrait lancer d'abord un check et afficher une
@@ -2245,10 +2249,25 @@ const CIBLE_PHOTO = {
   avant: () => { attendreChoix('appareil photo'); dernierChoix = 'camera'; },
   redire: 'C\'est autorisé. Touchez de nouveau « Appareil photo ».',
 };
+// Android, vieux téléphone : pendant qu'on filme, le téléphone peut fermer Papote pour faire de la place. Au retour,
+// Papote se recharge, la feuille d'envoi se rouvre (brouillon), mais la vidéo filmée n'est pas revenue : elle est
+// restée dans la galerie du téléphone. On note qu'on est parti filmer, pour le dire à la réouverture (openAdd).
+const FILM_PARTI_CLE = 'papote-film-parti';
+const FILM_PARTI_MS = 15 * 60 * 1000;
+function noterFilmParti(oui) {
+  try {
+    if (oui) localStorage.setItem(FILM_PARTI_CLE, String(Date.now()));
+    else localStorage.removeItem(FILM_PARTI_CLE);
+  } catch (e) { /* rien */ }
+}
+function filmPartiSansRetour() {
+  try { return Date.now() - Number(localStorage.getItem(FILM_PARTI_CLE) || 0) < FILM_PARTI_MS; } catch (e) { return false; }
+}
+for (const type of ['change', 'cancel']) $('in-video-camera').addEventListener(type, () => noterFilmParti(false));
 const CIBLE_FILM = {
   id: 'in-video-camera', usage: 'film',
   encore: () => addMode === 'video' && !$('sheet-post').hidden,
-  avant: () => unlockVideo(),
+  avant: () => { unlockVideo(); if (appareil().android) noterFilmParti(true); },
   redire: 'C\'est autorisé. Touchez de nouveau « Filmer ».',
 };
 function ouvrirAppareilDirect(cible) {
@@ -4585,8 +4604,7 @@ async function offerVideoMessage(reason) {
   // Le titre dit pour qui et pourquoi : « Envoyer une vidéo » tout court faisait croire à une erreur d'écran juste
   // après l'appel (tests du 21/11 : Léa, Thomas).
   openAdd('video', `Message vidéo pour ${name}`);
-  // Comme le bouton « Filmer » : la caméra dans Papote, qui demande l'autorisation et dit clairement s'il en manque une
-  // (avant le 04/12 : l'appareil photo du téléphone, ouvert sans rien vérifier).
+  // Comme le bouton « Filmer » : l'appareil photo du téléphone, après la même vérification (appel, autorisation).
   if (!$('sheet-post').hidden) filmer();
 }
 
@@ -5436,7 +5454,6 @@ function papoteAller(nom) {
   // conversation venue du site (#chat=…) rappelle chaque seconde : l'écran s'ouvre dès que l'accueil est là.
   if (!$('loading').hidden || VUES_PARCOURS.some((v) => !$(v).hidden)) return false;
   if (document.querySelector('.dialog-back:not(.closing)')) return false;
-  if (filmerOuvert()) fermerFilmer();
   // Deuxième appel avant la fin du retour à l'accueil : pas de second history.go ; le dernier écran l'emporte.
   if (allerEnAttente) {
     closeSheets();

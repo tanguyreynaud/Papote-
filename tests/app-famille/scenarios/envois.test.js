@@ -94,7 +94,7 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   await julie.page.locator('#photos .shot-count').waitFor({ state: 'detached' });
 });
 
-test('Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans la visionneuse', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+test('Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans la visionneuse', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
 
@@ -155,7 +155,7 @@ const capture = async (p, nom) => { if (process.env.PAPOTE_CAPTURES) await p.scr
 // Bug du 29/10 : le plein écran de l'aperçu se refermait aussitôt (l'app fermait tout plein écran hors
 // appel). L'aperçu avant envoi : la vidéo à sa forme, lecture et plein écran sur la vidéo, Refilmer / Galerie, Envoyer.
 for (const [forme, largeur, hauteur] of [['debout', 240, 426], ['couchée', 426, 240]]) {
-  test(`Vidéo ${forme} : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`, { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+  test(`Vidéo ${forme} : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`, { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone') }, async () => {
     const julie = await banc.telephone('Julie');
     const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
     const p = julie.page;
@@ -215,191 +215,105 @@ for (const [forme, largeur, hauteur] of [['debout', 240, 426], ['couchée', 426,
   });
 }
 
-// Filmer dans Papote (29/10) : la caméra dans la page plutôt que l'appareil photo du téléphone.
-// Le navigateur du banc filme avec une fausse caméra (image de test et bip).
-test('Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour d\'Android, envoi sans préparation', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const p = julie.page;
-  const pret = () => p.waitForFunction(() => document.getElementById('filmer').dataset.etat === 'pret', null, { timeout: 15_000 });
+// « Filmer » ouvre l'appareil photo du téléphone, partout : iPhone depuis le 05/12 (écran noir dans l'appli installée),
+// Android depuis le 07/12 (Tanguy : la caméra dans Papote se figeait en filmant et en retournant la caméra). Papote ne
+// demande jamais la caméra elle-même ; la vidéo filmée est préparée à 1 minute comme une vidéo de la galerie.
+const UA_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+for (const [nom, ua] of [['Android', null], ['iPhone', UA_IPHONE]]) {
+  test(`Filmer sur ${nom} : l'appareil photo du téléphone, rien dans Papote, la vidéo filmée part`, { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone') }, async () => {
+    const julie = await banc.telephone('Julie');
+    const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+    const p = julie.page;
+    await p.evaluate((agent) => {
+      if (agent) Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+      window.__cameraDemandee = false;
+      const vrai = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
+      if (vrai) navigator.mediaDevices.getUserMedia = (c) => { window.__cameraDemandee = true; return vrai(c); };
+    }, ua);
+    await g.ouvrirTuile(julie, 'videos');
+    await p.click('.fab[data-add="video"]');
+    assert.strictEqual(await p.locator('#pick-camera').innerText(), 'Filmer');
+    assert.strictEqual(await p.locator('#video-hint').innerText(), '1 minute au maximum, le reste est coupé.');
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+    assert.strictEqual(await fc.element().getAttribute('id'), 'in-video-camera');
+    assert.strictEqual(await p.locator('#filmer').count(), 0, 'caméra dans Papote encore présente');
+    assert.strictEqual(await p.evaluate(() => window.__cameraDemandee), false, 'caméra demandée par Papote');
+    // Annulé dans l'appareil photo : la feuille d'envoi est toujours là, avec ses deux choix.
+    await fc.setFiles([]).catch(() => {});
+    await g.visible(julie, '#pick-camera').waitFor();
 
-  await g.ouvrirTuile(julie, 'videos');
-  await p.click('.fab[data-add="video"]');
-  assert.strictEqual(await p.locator('#pick-camera').innerText(), 'Filmer');
-  await p.click('#pick-camera');
-  await p.locator('#filmer').waitFor({ state: 'visible' });
-  await pret();
-  assert.strictEqual(await p.locator('#filmer-temps').innerText(), '0:00 / 1:00');
-  await capture(p, 'filmer-pret');
-  // L'image de la caméra n'est ni déformée ni arrondie.
-  const cam = await p.evaluate(() => {
-    const el = document.getElementById('filmer-live');
-    const r = el.getBoundingClientRect();
-    return { ratio: r.width / r.height, attendu: el.videoWidth / el.videoHeight, rayon: getComputedStyle(el).borderRadius };
+    // La vidéo filmée revient : préparée, aperçu, Envoyer.
+    const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+    await fc2.setFiles(await g.video({ secondes: 1 }));
+    await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+    // « Refilmer » rouvre l'appareil photo du téléphone.
+    const [fc3] = await Promise.all([p.waitForEvent('filechooser'), p.click('#video-refilmer')]);
+    assert.strictEqual(await fc3.element().getAttribute('id'), 'in-video-camera');
+    await fc3.setFiles([]).catch(() => {});
+    assert.ok(await p.locator('#video-review').isVisible(), 'la vidéo d\'avant a disparu');
+    await p.fill('#post-text', 'Filmé');
+    await p.click('#btn-send');
+    await g.toast(julie, 'Envoyé');
+    const [v] = await g.attendreBase(async () => { const l = await postsDe(fid, 'video'); return l.length ? l : null; }, 'vidéo envoyée');
+    assert.strictEqual(v.text, 'Filmé');
+    assert.strictEqual(await p.evaluate(() => window.__cameraDemandee), false, 'caméra demandée par Papote');
   });
-  assert.ok(Math.abs(cam.ratio - cam.attendu) < 0.05, `caméra déformée : ${cam.ratio} pour ${cam.attendu}`);
-  assert.strictEqual(cam.rayon, '0px');
-  // Annuler et Retourner de même taille.
-  const [ra, rb] = await Promise.all([p.locator('#filmer-annuler').boundingBox(), p.locator('#filmer-tourner').boundingBox()]);
-  assert.ok(Math.abs(ra.width - rb.width) < 1 && Math.abs(ra.height - rb.height) < 1, 'Annuler et Retourner de tailles différentes');
+}
 
-  // Retour d'Android : la caméra se ferme, la feuille d'envoi reste.
-  await p.goBack();
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
-  await g.visible(julie, '#pick-camera').waitFor();
-  assert.ok(await p.locator('#sheet-post').isVisible());
-  assert.strictEqual(await p.evaluate(() => document.getElementById('filmer-live').srcObject), null, 'caméra restée allumée');
-
-  // Filmer 2 s, Arrêter : l'aperçu tout de suite, sans « Préparation de la vidéo… ».
-  await p.click('#pick-camera');
-  await pret();
-  await p.click('#filmer-rec');
-  await p.waitForFunction(() => document.getElementById('filmer').dataset.etat === 'film');
-  assert.strictEqual(await p.locator('#filmer-rec-label').innerText(), 'Arrêter');
-  assert.ok(await p.locator('#filmer-tourner').isDisabled(), 'Retourner pendant le film');
-  await p.waitForTimeout(2300);
-  assert.match(await p.locator('#filmer-temps').innerText(), /^0:0[23] \/ 1:00$/);
-  await capture(p, 'filmer-en-cours');
-  await g.tourner(julie, true);
-  await capture(p, 'filmer-couche');
-  await g.verifierLargeur(julie, 'caméra couchée');
-  await g.tourner(julie, false);
-  await p.click('#filmer-rec');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
-  await g.visible(julie, '#btn-send').waitFor({ timeout: 5000 });
-  await p.waitForFunction(() => document.getElementById('video-preview').readyState >= 1);
-  await capture(p, 'filmer-apercu');
-
-  // Refilmer puis Annuler : la caméra se ferme, la vidéo d'avant est toujours là.
-  await p.click('#video-refilmer');
-  await pret();
-  await p.click('#filmer-annuler');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
-  await g.visible(julie, '#btn-send').waitFor();
-  assert.ok(await p.locator('#video-review').isVisible());
-
-  // Annuler pendant le film : rien n'est gardé, la vidéo d'avant reste.
-  await p.click('#video-refilmer');
-  await pret();
-  await p.click('#filmer-rec');
-  await p.waitForTimeout(1200);
-  await p.click('#filmer-annuler');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
-  await p.waitForTimeout(500);
-  assert.ok(await p.evaluate(() => document.getElementById('video-preview').duration > 1.8 || !Number.isFinite(document.getElementById('video-preview').duration)), 'la vidéo annulée a remplacé la première');
-
-  // Refilmer 1 s : cette vidéo remplace la première, et c'est elle qui part.
-  await p.click('#video-refilmer');
-  await pret();
-  await p.click('#filmer-rec');
-  await p.waitForTimeout(1300);
-  await p.click('#filmer-rec');
-  await g.visible(julie, '#btn-send').waitFor({ timeout: 5000 });
-  await p.fill('#post-text', 'Filmé dans Papote');
-  await p.click('#btn-send');
-  await g.toast(julie, 'Envoyé');
-  const [v] = await g.attendreBase(async () => { const l = await postsDe(fid, 'video'); return l.length ? l : null; }, 'vidéo envoyée');
-  assert.match(v.storagePath, /\.(webm|mp4)$/);
-  assert.ok(v.duration >= 1 && v.duration <= 2, `durée ${v.duration}`);
-  assert.ok(v.thumb.startsWith('data:image/jpeg'));
-  assert.strictEqual(v.text, 'Filmé dans Papote');
-});
-
-// Sur iPhone (Tanguy, 05/12) : « Filmer » ouvre directement l'appareil photo du téléphone, jamais la caméra dans Papote.
-test('Filmer sur iPhone : l\'appareil photo du téléphone directement, pas la caméra dans Papote', async () => {
+// Relecture du 07/12 (« Filmer » = appareil photo du téléphone sur Android). Le téléphone n'autorise pas l'appareil photo
+// au navigateur (Paramètres du téléphone) : le navigateur annule tout de suite, sans que Papote passe derrière. Avant,
+// le toucher ne faisait rien. Et quelqu'un qui ouvre l'appareil photo puis revient sans filmer ne voit pas ce mot.
+test('Filmer sur Android, appareil photo pas ouvert par le téléphone : un mot dit où l\'autoriser ; revenu sans vidéo : rien', { skip: banc.nonCouvert('webkit', 'Android seulement : l\'appareil photo du téléphone que le téléphone n\'ouvre pas au navigateur, et Papote rechargé pendant qu\'on filme, sont des cas d\'Android ; sur iPhone, l\'appareil photo resté noir a ses propres essais (autorisations)') }, async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
-  await p.evaluate(() => {
-    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
-    window.__cameraDemandee = false;
-    const vrai = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
-    if (vrai) navigator.mediaDevices.getUserMedia = (c) => { window.__cameraDemandee = true; return vrai(c); };
-  });
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
-  const choix = p.waitForEvent('filechooser');
-  await p.click('#pick-camera');
-  const fc = await choix;
+  // Le navigateur annule dans la seconde, Papote toujours devant.
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
   assert.strictEqual(await fc.element().getAttribute('id'), 'in-video-camera');
-  assert.ok(await p.locator('#filmer').isHidden(), 'caméra dans Papote ouverte sur iPhone');
-  assert.strictEqual(await p.evaluate(() => window.__cameraDemandee), false, 'caméra demandée par Papote sur iPhone');
+  await p.evaluate(() => document.getElementById('in-video-camera').dispatchEvent(new Event('cancel', { bubbles: true })));
+  await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
+  assert.match(await g.texteFenetre(julie), /L'appareil photo ne s'est pas ouvert\. Dans les Paramètres du téléphone, touchez « Applications », puis « Chrome », puis « Autorisations », et autorisez l'appareil photo\. Ensuite, réessayez\./);
+  await g.repondre(julie, 'OK');
+  await g.visible(julie, '#pick-camera').waitFor();
+
+  // L'appareil photo s'est ouvert (Papote est passé derrière), puis on revient sans filmer : aucun mot.
+  await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.getElementById('in-video-camera').dispatchEvent(new Event('cancel', { bubbles: true }));
+  });
+  await p.waitForTimeout(600);
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'un mot alors que l\'appareil photo s\'était ouvert');
+  await g.visible(julie, '#pick-camera').waitFor();
 });
 
-// Vrai test du 05/12 (iPhone, appli installée) : la caméra s'ouvrait sans image, écran noir avec un bouton Filmer.
-// Une caméra qui n'envoie que du noir : message calme, Réessayer et l'appareil photo du téléphone, jamais « Filmer ».
-test('Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d\'écran noir', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+// Vieux téléphone Android : pendant qu'on filme, le téléphone ferme Papote pour faire de la place. Au retour, Papote
+// se recharge : la feuille d'envoi revient (brouillon) et dit où retrouver la vidéo, qui n'est pas revenue.
+test('Filmer sur Android, Papote rechargé par le téléphone pendant qu\'on filme : la feuille revient et renvoie vers la Galerie', { skip: banc.nonCouvert('webkit', 'Android seulement : l\'appareil photo du téléphone que le téléphone n\'ouvre pas au navigateur, et Papote rechargé pendant qu\'on filme, sont des cas d\'Android ; sur iPhone, l\'appareil photo resté noir a ses propres essais (autorisations)') }, async () => {
+  // Le témoin de la feuille d'envoi relève, à raison, l'appli rechargée avec la feuille ouverte.
+  banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
-  await p.evaluate(() => {
-    const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    window.__cameraVraie = vrai;
-    navigator.mediaDevices.getUserMedia = async () => {
-      const c = document.createElement('canvas');
-      c.width = 320; c.height = 240;
-      const g2 = c.getContext('2d');
-      const noir = () => { g2.fillStyle = '#000'; g2.fillRect(0, 0, 320, 240); };
-      noir(); setInterval(noir, 100);
-      return c.captureStream(10);
-    };
-  });
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
-  await p.click('#pick-camera');
-  await p.locator('#filmer').waitFor({ state: 'visible' });
-  await p.waitForFunction(() => document.getElementById('filmer').dataset.etat === 'erreur', null, { timeout: 15_000 });
-  assert.match(await p.locator('#filmer-erreur-texte').innerText(), /L'image de la caméra n'arrive pas dans Papote/);
-  assert.ok(await p.locator('#filmer-repli').isVisible(), 'pas de bouton vers l\'appareil photo du téléphone');
-  assert.ok(await p.locator('#filmer-rec').isDisabled(), '« Filmer » touchable sur un écran noir');
-  assert.strictEqual(await p.evaluate(() => document.getElementById('filmer-live').srcObject), null, 'caméra noire restée allumée');
-  // La caméra revient : Réessayer redonne l'image et « Filmer ».
-  await p.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__cameraVraie; });
-  await p.click('#filmer-reessayer');
-  await p.waitForFunction(() => document.getElementById('filmer').dataset.etat === 'pret', null, { timeout: 15_000 });
-  assert.ok(await p.locator('#filmer-erreur').isHidden(), 'message resté après Réessayer');
-  await p.click('#filmer-annuler');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
-});
-
-test('Filmer : caméra pas encore autorisée, la fenêtre Papote redemande ; repli sur l\'appareil photo du téléphone', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
-  const julie = await banc.telephone('Julie');
-  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const p = julie.page;
-  // La personne ferme la fenêtre du téléphone sur « Ne pas autoriser » (réponse lente), tant que __non est vrai.
-  await p.evaluate(() => {
-    const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    window.__non = true;
-    navigator.mediaDevices.getUserMedia = async (c) => {
-      if (!window.__non) return vrai(c);
-      await new Promise((r) => { setTimeout(r, 900); });
-      throw new DOMException('refus', 'NotAllowedError');
-    };
-  });
-  const fenetre = p.locator('.dialog-back:not(.closing) .dialog-autoriser');
-  await g.ouvrirTuile(julie, 'videos');
+  await Promise.all([p.waitForEvent('filechooser'), p.click('#pick-camera')]);
+  await p.waitForTimeout(500); // le brouillon de la feuille est écrit
+  await p.reload();
+  await g.visible(julie, '#pick-camera').waitFor({ timeout: 30_000 });
+  assert.strictEqual(await p.locator('#post-status').innerText(), 'La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  // Feuille refermée puis rouverte : le mot ne revient pas.
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await g.ouvrirTuile(julie, 'videos'); // la feuille s'était rouverte sur l'accueil
   await p.click('.fab[data-add="video"]');
-  await p.click('#pick-camera');
-  await fenetre.waitFor();
-  assert.strictEqual(await fenetre.locator('.dialog-title').innerText(), 'Autoriser la caméra et le micro');
-  assert.doesNotMatch(await g.texteFenetre(julie), /refus|bloqu/i, 'rien n\'a été refusé : pas encore autorisé');
-  assert.strictEqual(await p.locator('#filmer-erreur').isHidden(), true);
-  await capture(p, 'filmer-pas-encore-autorise');
-  // Repli : l'appareil photo du téléphone, la caméra de Papote se ferme.
-  const [choix] = await Promise.all([p.waitForEvent('filechooser'), fenetre.locator('button', { hasText: 'Filmer avec l\'appareil photo du téléphone' }).click()]);
-  assert.strictEqual(await choix.element().getAttribute('id'), 'in-video-camera');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
-  await choix.setFiles(await g.video({ secondes: 1 }));
-  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
-
-  // « Refilmer », puis « Autoriser » : cette fois la caméra s'ouvre dans Papote.
-  await p.click('#video-refilmer');
-  await fenetre.waitFor();
-  await p.evaluate(() => { window.__non = false; });
-  await fenetre.locator('button', { hasText: 'Autoriser' }).first().click();
-  await p.locator('#filmer[data-etat="pret"]').waitFor();
-  await p.click('#filmer-annuler');
-  await p.locator('#filmer').waitFor({ state: 'hidden' });
+  await g.visible(julie, '#pick-camera').waitFor();
+  assert.ok(await p.locator('#post-status').isHidden(), 'le mot est revenu sur une feuille neuve');
 });
 
 test('Messages : écrit, message rapide, vu par la tablette, réponse de Mamie, suppression', async () => {

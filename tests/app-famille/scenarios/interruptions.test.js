@@ -95,7 +95,7 @@ test('Appli fermée pendant l\'envoi de 3 photos : un seul envoi, les trois phot
   banc.tolerer(julie, RESEAU);
 });
 
-test('Appli fermée pendant l\'envoi d\'une vidéo : elle part à la réouverture, une seule fois', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+test('Appli fermée pendant l\'envoi d\'une vidéo : elle part à la réouverture, une seule fois', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone') }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await ouvrirFeuille(julie, 'video');

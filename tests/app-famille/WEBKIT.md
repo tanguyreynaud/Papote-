@@ -63,27 +63,33 @@ Chaque saut est écrit dans le code par `banc.nonCouvert('webkit', '<raison>')` 
 est sauté avec cette raison dans le compte rendu (`# SKIP` / `# NON COUVERT`), jamais en silence. L'essai
 `scenarios/webkit-liste.test.js` vérifie que chaque raison est ici, mot pour mot.
 
-### envois (6 essais sur 10)
+### envois (7 essais sur 9)
 
 - `Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans la visionneuse`
 - `Vidéo debout : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
 - `Vidéo couchée : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
-- `Filmer dans Papote : caméra, Filmer / Arrêter, aperçu, Refilmer, retour d'Android, envoi sans préparation`
-- `Filmer : caméra pas encore autorisée, la fenêtre Papote redemande ; repli sur l'appareil photo du téléphone`
-- `Filmer dans Papote : caméra sans image, message calme et appareil photo du téléphone, pas d'écran noir`
+- `Filmer sur Android : l'appareil photo du téléphone, rien dans Papote, la vidéo filmée part`
+- `Filmer sur iPhone : l'appareil photo du téléphone, rien dans Papote, la vidéo filmée part`
 
 Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
-vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone
+vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone
 
-(La préparation d'une vidéo réencode dans le navigateur avec MediaRecorder, et « Filmer » n'est proposé que s'il
-existe : sans lui, l'app suivrait un chemin qu'aucun iPhone ne prend.)
+(La préparation d'une vidéo, filmée avec l'appareil photo du téléphone ou choisie dans la galerie, réencode dans le
+navigateur avec MediaRecorder.)
+
+- `Filmer sur Android, appareil photo pas ouvert par le téléphone : un mot dit où l'autoriser ; revenu sans vidéo : rien`
+- `Filmer sur Android, Papote rechargé par le téléphone pendant qu'on filme : la feuille revient et renvoie vers la Galerie`
+
+Raison : Android seulement : l'appareil photo du téléphone que le téléphone n'ouvre pas au navigateur, et Papote
+rechargé pendant qu'on filme, sont des cas d'Android ; sur iPhone, l'appareil photo resté noir a ses propres essais
+(autorisations)
 
 ### interruptions (1 essai sur 12)
 
 - `Appli fermée pendant l'envoi d'une vidéo : elle part à la réouverture, une seule fois`
 
 Raison : MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d'iPhone l'a depuis iOS 14.3 : la
-vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone
+vidéo préparée dans le téléphone ne peut pas y tourner comme sur un iPhone
 
 (Les mêmes essais avec une photo, trois photos et un message tournent sous WebKit.)
 
