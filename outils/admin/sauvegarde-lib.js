@@ -383,8 +383,15 @@ function optionsHachage(p) {
   }
   return { algorithm: 'SCRYPT', key: Buffer.from(cle, 'base64'), saltSeparator: Buffer.from(separateur, 'base64'), rounds, memoryCost: memoire };
 }
+// Le fichier peut être du JSON, ou le bloc collé tel quel depuis la console (« hash_config { algorithm: SCRYPT,
+// base64_signer_key: …, base64_salt_separator: …, rounds: 8, mem_cost: 14, } ») : plus simple pour Tanguy.
 function lireHachage(fichier) {
-  try { return JSON.parse(require('fs').readFileSync(fichier, 'utf8')); } catch { return null; }
+  let texte;
+  try { texte = require('fs').readFileSync(fichier, 'utf8').replace(/^\uFEFF/, ''); } catch { return null; }
+  try { return JSON.parse(texte); } catch { /* bloc de la console */ }
+  const p = {};
+  for (const m of texte.matchAll(/([A-Za-z0-9_]+)\s*:\s*"?([^",\n\r}]+?)"?\s*(?:,|\r?\n|}|$)/g)) p[m[1]] = m[2].trim();
+  return p.base64_signer_key ? p : null;
 }
 
 // Déchiffre en mémoire le fichier des mots de passe d'une sauvegarde : { hachage, parUid } ou null (pas de fichier).
@@ -605,9 +612,14 @@ async function copierChiffre({ source, racine, phrase, fichiers = null, garder =
   const entete = await verifierDossier(source);
   const nom = pathLib.basename(source);
   await fsp.mkdir(racine, { recursive: true });
-  const enCours = pathLib.join(racine, nom + EN_COURS);
-  await fsp.rm(enCours, { recursive: true, force: true });
+  // Chiffrée et relue d'abord sur le disque du PC (dossier temporaire), puis copiée dans racine : Google Drive (G:)
+  // ne rend pas toujours tout de suite un fichier qu'on vient d'y écrire (08/12 : « Phrase secrète incorrecte »
+  // à la relecture, la phrase étant bonne).
+  const local = await fsp.mkdtemp(pathLib.join(require('node:os').tmpdir(), 'papote-copie-'));
+  const enCours = pathLib.join(local, nom);
   await fsp.mkdir(enCours);
+  const final = pathLib.join(racine, nom);
+  try {
   for (const [cle, fichier] of Object.entries(DONNEES)) {
     const cible = pathLib.join(enCours, `${fichier}.enc`);
     await chiffrerFichier(pathLib.join(source, fichier), cible, phrase);
@@ -617,8 +629,19 @@ async function copierChiffre({ source, racine, phrase, fichiers = null, garder =
   // Les mots de passe sont déjà chiffrés avec la même phrase : copiés tels quels.
   if (entete.motsDePasse && entete.motsDePasse.chiffres) await fsp.copyFile(pathLib.join(source, MOTS_DE_PASSE), pathLib.join(enCours, MOTS_DE_PASSE));
   await fsp.copyFile(pathLib.join(source, ENTETE_FICHIER), pathLib.join(enCours, ENTETE_FICHIER));
-  const final = pathLib.join(racine, nom);
-  await fsp.rename(enCours, final);
+  // Dans racine : sous un nom « en cours », tailles contrôlées, puis renommé (jamais de copie à moitié écrite).
+  const versRacine = pathLib.join(racine, nom + EN_COURS);
+  await fsp.rm(versRacine, { recursive: true, force: true });
+  await fsp.cp(enCours, versRacine, { recursive: true });
+  for (const f of await fsp.readdir(enCours)) {
+    if ((await fsp.stat(pathLib.join(versRacine, f))).size !== (await fsp.stat(pathLib.join(enCours, f))).size) {
+      throw new Error(`copie chiffrée de ${f} incomplète dans ${racine}`);
+    }
+  }
+  await fsp.rename(versRacine, final);
+  } finally {
+    await fsp.rm(local, { recursive: true, force: true });
+  }
 
   let copies = 0;
   if (fichiers) {

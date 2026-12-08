@@ -94,6 +94,15 @@ async function chiffrerFichier(source, cible, phrase) {
 
 // Déchiffre vers cible (ou nulle part si cible est null : simple contrôle). Rend { octets, sha256 } du clair.
 // Mauvaise phrase ou fichier abîmé : erreur, et le fichier cible (incomplet) est effacé.
+function lireExactement(fd, tampon, position) {
+  let lu = 0;
+  while (lu < tampon.length) {
+    const n = fs.readSync(fd, tampon, lu, tampon.length - lu, position + lu);
+    if (!n) throw new Error('Fichier abîmé ou incomplet.');
+    lu += n;
+  }
+}
+
 async function dechiffrerFichier(source, cible, phrase) {
   const taille = fs.statSync(source).size;
   const debut = ENTETE2.length + 28;
@@ -101,9 +110,10 @@ async function dechiffrerFichier(source, cible, phrase) {
   const tete = Buffer.alloc(debut);
   const etiquette = Buffer.alloc(16);
   try {
-    fs.readSync(fd, tete, 0, debut, 0);
+    // Lecture complète : sur un lecteur réseau ou Google Drive (G:), readSync peut rendre moins d'octets que demandé.
+    lireExactement(fd, tete, 0);
     if (taille < debut + 16 || !tete.subarray(0, ENTETE2.length).equals(ENTETE2)) throw new Error('Ce fichier n\'est pas une copie chiffrée de Papote (format 2).');
-    fs.readSync(fd, etiquette, 0, 16, taille - 16);
+    lireExactement(fd, etiquette, taille - 16);
   } finally { fs.closeSync(fd); }
   const d = crypto.createDecipheriv('aes-256-gcm', cle(phrase, tete.subarray(ENTETE2.length, ENTETE2.length + 16)), tete.subarray(ENTETE2.length + 16));
   d.setAAD(ENTETE2);
