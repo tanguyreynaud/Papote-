@@ -3000,6 +3000,12 @@ const nomTablette = (t) => (t.ref ? `la tablette ${t.ref}` : 'cette tablette');
 // Lignes « e-mail perdu » (functions/courriels-perdus.js, lignesAFaire) : mêmes groupes, même ordre que le serveur,
 // avec les fiches de chaque groupe pour « Réglé ».
 function courrielsAFaire() {
+  // Le serveur donne les lignes avec leurs fiches (courrielsLignes, 08/12 : une panne du service d'envoi = une seule
+  // ligne en mots simples). Sans cela (serveur d'avant) : les groupes par adresse, refaits ici.
+  if (Array.isArray(donnees.courrielsLignes)) {
+    const encore = new Set((donnees.courrielsPerdus || []).map((c) => c.id));
+    return donnees.courrielsLignes.filter((l) => l.ids.some((id) => encore.has(id)));
+  }
   const textes = donnees.courrielsAFaire || [];
   const groupes = new Map();
   for (const c of (donnees.courrielsPerdus || []).filter((x) => x && x.statut === 'a-faire')) {
@@ -3014,9 +3020,8 @@ function courrielsAFaire() {
 
 async function courrielsRegles(ids) {
   try {
-    await patienter('Ligne notée comme réglée…', async () => {
-      for (const id of ids) await appeler('gestionCourrielTraite', { id });
-    });
+    // Une panne peut tenir vingt e-mails sur une ligne : tous notés d'un coup, pas l'un après l'autre.
+    await patienter('Ligne notée comme réglée…', () => Promise.all(ids.map((id) => appeler('gestionCourrielTraite', { id }))));
     donnees.courrielsPerdus = (donnees.courrielsPerdus || []).filter((c) => !ids.includes(c.id));
     const restants = courrielsAFaire().length;
     donnees.courrielsAFaire = (donnees.courrielsAFaire || []).slice(0, restants);
