@@ -1,15 +1,25 @@
-// Petite relance des proches (Tanguy, 20/11/2026) : « Une photo pour Mamie Emma ? » sur le téléphone d'un proche qui
-// n'a rien envoyé (photo, vidéo, message) depuis 7 jours. Sans reproche, en fin de journée (18 h, lancée par
-// taches.js), jamais la nuit. Une par semaine ; après 2 relances restées sans envoi, une par mois. Repart de zéro dès
-// que le proche envoie quelque chose.
+// Petits rappels aux proches (Tanguy, 20/11/2026, à tour de rôle depuis le 08/12) : « Une photo pour Mamie Emma ? » sur
+// le téléphone d'un proche. Sans reproche, 18 h en semaine et 11 h le week-end (taches.js), jamais la nuit.
+//
+// À tour de rôle (Tanguy, 08/12) : on part de ce que la personne âgée a reçu, pas de chaque proche.
+//   - elle a reçu quelque chose aujourd'hui ou hier (jours de Paris), de n'importe qui : personne n'est relancé ;
+//   - rien depuis 2 jours : UN SEUL proche de la famille reçoit le rappel ce jour-là, celui dont le dernier envoi (ou
+//     l'arrivée, s'il n'a jamais rien envoyé) est le plus ancien. Le lendemain, si toujours rien, c'est le suivant ;
+//   - un même proche : un rappel par semaine au plus ; après 2 rappels restés sans envoi, un par mois. Son compte
+//     repart de zéro dès qu'il envoie quelque chose.
+// Avant le 08/12, chaque proche était relancé après 7 jours sans envoi de SA part : une famille arrivée le même jour
+// recevait le rappel le même soir (six photos d'un coup, puis plus rien), même si la tablette venait d'en recevoir.
 //
 // Rien quand ce n'est pas le moment :
 //   - abonnement pas actif, ou famille en pause hospitalisation ;
 //   - la tablette ne répond plus, ou « pas vue depuis N jours » (alertes.js) : la famille est déjà prévenue, et une
 //     photo que personne ne regarde ne sert à rien ;
-//   - proche arrivé il y a moins de 7 jours, en attente d'un responsable, ou la tablette elle-même ;
-//   - proche qui a coupé « Petits rappels » (members/{uid}/private/push.rappelsPhotos == false, appli, Réglages).
-// Le compte des relances est sur la fiche du proche : relancePhotos = { le, n } (écrit par le serveur seulement).
+//   - proche arrivé il y a moins de 2 jours, en attente d'un responsable, ou la tablette elle-même ;
+//   - proche qui a coupé « Petits rappels » (members/{uid}/private/push.rappelsPhotos == false, appli, Réglages) :
+//     il est sauté, le rappel du jour va au suivant.
+// Ce sont des messages du service, pas des nouvelles de Papote : aucun rapport avec la case « nouvelles » ni avec le
+// flux d'annonces de l'envoyeur (mail.js : pas de lien de désinscription, donc flux de service).
+// Le compte des rappels est sur la fiche du proche : relancePhotos = { le, n } (écrit par le serveur seulement).
 // Coût : une lecture des familles, de leurs membres et de leurs envois du dernier mois, une fois par jour.
 
 const { logger } = require('firebase-functions/v2');
@@ -20,7 +30,8 @@ const alertes = require('./alertes');
 const sonnerie = require('./sonnerie-perdue');
 
 const JOUR = 24 * 3600_000;
-const SANS_ENVOI = 7 * JOUR;
+const SANS_ENVOI = 2 * JOUR; // le proche lui-même : rien envoyé (ni arrivé) depuis 2 jours
+const JOURS_SANS_RIEN = 2; // la personne âgée : rien reçu aujourd'hui ni hier
 const ENTRE_RELANCES = 7 * JOUR;
 const ENTRE_RELANCES_LONG = 30 * JOUR;
 const RELANCES_AVANT_LONG = 2;
@@ -37,6 +48,7 @@ function enMillis(date) {
 // Décision pour un proche, sans dépendance (relances-photos.test.js).
 //   dernierEnvoi : son dernier envoi connu (ms) ou null ; arrivee : joinedAt (ms) ; etat : relancePhotos { le, n }.
 // Renvoie { relancer, etat } : etat = ce qu'il faut écrire sur la fiche (null : rien à changer).
+// relancer : ce proche PEUT recevoir le rappel aujourd'hui ; c'est le tour (relancesPhotos) qui en choisit un seul.
 function decision({ dernierEnvoi, arrivee, etat, maintenant }) {
   const le = etat ? enMillis(etat.le) : null;
   let n = etat && Number.isInteger(etat.n) ? etat.n : 0;
@@ -49,19 +61,48 @@ function decision({ dernierEnvoi, arrivee, etat, maintenant }) {
   }
   const derniere = remise ? null : le;
   const attente = n >= RELANCES_AVANT_LONG ? ENTRE_RELANCES_LONG : ENTRE_RELANCES;
-  if (derniere != null && maintenant - derniere < attente) {
+  // Une heure de marge : la tâche part à l'heure pile à quelques secondes près, et à 11 h le week-end.
+  if (derniere != null && maintenant - derniere < attente - 3600_000) {
     return { relancer: false, etat: remise ? { le: null, n: 0 } : null };
   }
   return { relancer: true, etat: { le: maintenant, n: n + 1 } };
 }
 
-// Texte : du côté de la personne âgée, sans « vous n'avez pas… », sans accord au féminin (Papi Jean).
-function message(nom) {
+// Numéro du jour à Paris (jours entiers depuis 1970) : « aujourd'hui ou hier » se compte en jours du calendrier.
+function jourParis(ms) {
+  const [a, m, j] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(ms)).split('-').map(Number);
+  return Math.round(Date.UTC(a, m - 1, j) / JOUR);
+}
+function weekendParis(ms) {
+  return ['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date(ms)));
+}
+
+// La personne âgée n'a rien reçu aujourd'hui ni hier (dernierRecu : ms du dernier envoi de la famille, ou null).
+function rienRecu(dernierRecu, maintenant) {
+  return dernierRecu == null || jourParis(maintenant) - jourParis(dernierRecu) >= JOURS_SANS_RIEN;
+}
+
+// L'ordre du tour : le proche dont le dernier envoi (ou l'arrivée) est le plus ancien d'abord ; à égalité, celui qui
+// a été relancé il y a le plus longtemps. Pure, testée. candidats : [{ id, depuis, le }].
+function ordreDuTour(candidats) {
+  return [...candidats].sort((x, y) => (x.depuis - y.depuis) || ((x.le || 0) - (y.le || 0)) || (x.id < y.id ? -1 : 1));
+}
+
+// Textes : du côté de la personne âgée, sans « vous n'avez pas… », sans « cela fait X jours », sans accord au féminin
+// (Papi Jean). Ils tournent pour qu'un proche ne lise pas toujours la même phrase (Tanguy, 08/12) : n = numéro de son
+// rappel (1, 2, 3…) ; le week-end, un rappel sur deux parle du week-end.
+const TEXTES = [
+  (qui) => ({ titre: `Une photo pour ${qui} ?`, texte: `Un petit moment de votre journée, et ${qui} le voit tout de suite sur sa tablette.` }),
+  (qui) => ({ titre: `Un petit bonjour à ${qui} ?`, texte: 'Une photo ou une courte vidéo de vous, et sa journée est plus belle.' }),
+  (qui) => ({ titre: 'Que faites-vous de beau aujourd\'hui ?', texte: `Montrez-le à ${qui} : une photo, et la voilà tout de suite sur sa tablette.` }),
+];
+const TEXTE_WEEKEND = (qui) => ({ titre: `Un moment du week-end pour ${qui} ?`, texte: `Le repas, la balade, les enfants : ${qui} le voit tout de suite sur sa tablette.` });
+function message(nom, n = 1, weekend = false) {
   const qui = nom || 'votre proche';
-  return {
-    titre: `Une photo pour ${qui} ?`,
-    texte: `Un petit moment de votre journée, et ${qui} le voit tout de suite sur sa tablette.`,
-  };
+  const rang = Math.max(1, Number.isInteger(n) ? n : 1);
+  if (weekend && rang % 2 === 1) return TEXTE_WEEKEND(qui);
+  return TEXTES[(rang - 1) % TEXTES.length](qui);
 }
 
 // La tablette répond et la personne a été vue récemment : sinon, pas de relance.
@@ -92,29 +133,43 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
         const quand = enMillis(p.get('createdAt'));
         if (auteur && quand && quand > (dernier.get(auteur) || 0)) dernier.set(auteur, quand);
       }
+      // Ce que la personne âgée a reçu : tout envoi de la famille, sauf ceux de la tablette elle-même.
+      const idsTablettes = new Set(membres.docs.filter((m) => m.get('role') === 'tablette').map((m) => m.id));
+      let dernierRecu = null;
+      for (const p of envois.docs) {
+        const quand = enMillis(p.get('createdAt'));
+        if (quand && !idsTablettes.has(p.get('authorUid')) && quand > (dernierRecu || 0)) dernierRecu = quand;
+      }
+      const aRelancer = rienRecu(dernierRecu, maintenant);
+      const candidats = [];
       for (const m of proches) {
-        const d = decision({
-          dernierEnvoi: dernier.get(m.id) || null,
-          arrivee: enMillis(m.get('joinedAt')),
-          etat: m.get('relancePhotos'),
-          maintenant,
-        });
-        if (d.relancer) {
-          const prefs = await m.ref.collection('private').doc('push').get();
-          if (prefs.exists && prefs.get('rappelsPhotos') === false) continue;
-          const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance: 'photo', fid: fam.id, ...message(famille.name) }, 12 * 3600);
-          // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : la relance part par e-mail, au
-          // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
-          // rien de noté, on réessaiera demain.
-          // Le bouton « Envoyer une photo » du mail ouvre l'envoi d'une photo, comme la notification (lien direct, 07/12).
-          if (!n) {
-            if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) continue;
-            const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: famille.name, lien: `https://app.mapapote.fr/?famille=${encodeURIComponent(fam.id)}&envoyer=photo` }));
-            if (!partis) continue;
-          }
-          envoyees += 1;
+        const arrivee = enMillis(m.get('joinedAt'));
+        const dernierEnvoi = dernier.get(m.id) || null;
+        const d = decision({ dernierEnvoi, arrivee, etat: m.get('relancePhotos'), maintenant });
+        // Un envoi depuis son dernier rappel : son compte repart de zéro, qu'il soit relancé aujourd'hui ou non.
+        if (d.etat && !d.relancer) await m.ref.update({ relancePhotos: null });
+        if (d.relancer && aRelancer) candidats.push({ id: m.id, m, d, depuis: Math.max(dernierEnvoi || 0, arrivee || 0), le: enMillis((m.get('relancePhotos') || {}).le) });
+      }
+      // Un seul rappel par famille et par jour : le premier du tour qu'on arrive vraiment à joindre.
+      for (const { m, d } of ordreDuTour(candidats)) {
+        const prefs = await m.ref.collection('private').doc('push').get();
+        if (prefs.exists && prefs.get('rappelsPhotos') === false) continue;
+        const texte = message(famille.name, d.etat.n, weekendParis(maintenant));
+        const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance: 'photo', fid: fam.id, ...texte }, 12 * 3600);
+        // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : le rappel part par e-mail, au
+        // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
+        // rien de noté pour lui, le rappel du jour va au suivant.
+        // Le bouton « Envoyer une photo » du mail ouvre l'envoi d'une photo, comme la notification (lien direct, 07/12) ;
+        // « Ne plus recevoir ces rappels » ouvre « Mon profil », où est le réglage (lien direct, 08/12).
+        if (!n) {
+          if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) continue;
+          const ici = `https://app.mapapote.fr/?famille=${encodeURIComponent(fam.id)}`;
+          const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: famille.name, ...texte, lien: `${ici}&envoyer=photo`, reglage: `${ici}&reglages=1` }));
+          if (!partis) continue;
         }
-        if (d.etat) await m.ref.update({ relancePhotos: d.etat.le == null ? null : { le: new Date(d.etat.le), n: d.etat.n } });
+        await m.ref.update({ relancePhotos: { le: new Date(d.etat.le), n: d.etat.n } });
+        envoyees += 1;
+        break;
       }
     } catch (e) {
       logger.error(`Famille ${fam.id} : relances photo non faites`, e.message);
@@ -136,4 +191,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, rienRecu, ordreDuTour, jourParis, TEXTES, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };

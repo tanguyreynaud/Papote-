@@ -17,7 +17,8 @@ const HEURE = 3600e3;
 const TOUTES_LES_HEURES = 'toutes les heures';
 
 // Heure de chaque tâche, à Paris (les anciennes « schedule » entre parenthèses).
-//   heure : 0-23 ; lundi : seulement le lundi ; premier : seulement le 1er du mois.
+//   heure : 0-23 ; lundi : seulement le lundi ; premier : seulement le 1er du mois ; semaine : du lundi au vendredi ;
+//   weekend : samedi et dimanche. Une liste : la tâche tourne à chacun de ces moments.
 const PLANNING = {
   relancesPaniers: TOUTES_LES_HEURES, //       (every 60 minutes)
   finDeGrace: TOUTES_LES_HEURES, //            (every 1 hours)
@@ -30,7 +31,8 @@ const PLANNING = {
   rappelsJumelage: { heure: 10 }, //           (every day 10:00)
   alerteMatin: { heure: 10 }, //               (alertes.HORAIRE_PAS_VUE : every day 10:00)
   alerteNonVus: TOUTES_LES_HEURES, //          (nouvelle, 21/11 : 3 envois de suite pas vus ; ne fait rien hors 9 h-20 h)
-  relancesPhotos: { heure: 18 }, //            (nouvelle, 20/11 : « Une photo pour Mamie ? », relances-photos.js)
+  // « Une photo pour Mamie ? » (relances-photos.js, 20/11) ; 18 h en semaine, 11 h le week-end (Tanguy, 08/12).
+  relancesPhotos: [{ heure: 18, semaine: true }, { heure: 11, weekend: true }],
   bilanSurveillance: TOUTES_LES_HEURES, //     (nouvelle, 04/12 : ce qui casse, un e-mail à Papote par nouveauté, surveillance.js)
   courrielsAReessayer: TOUTES_LES_HEURES, //   (nouvelle, 12/11 : e-mail important non parti, un seul nouvel essai)
   alerteForfait: TOUTES_LES_HEURES, //         (nouvelle, 5/11 : forfait SIM à 80 et 95 %, forfait-alerte.js)
@@ -47,15 +49,17 @@ function heureParis(ms) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23', weekday: 'short', day: 'numeric',
   }).formatToParts(new Date(pile)).map((p) => [p.type, p.value]));
-  return { heure: Number(parts.hour), lundi: parts.weekday === 'Mon', jour: Number(parts.day) };
+  const weekend = parts.weekday === 'Sat' || parts.weekday === 'Sun';
+  return { heure: Number(parts.hour), lundi: parts.weekday === 'Mon', weekend, jour: Number(parts.day) };
 }
 
 // Les tâches à lancer à cet instant.
 function aLancer(ms) {
   const h = heureParis(ms);
-  return Object.entries(PLANNING).filter(([, quand]) => quand === TOUTES_LES_HEURES || (
-    quand.heure === h.heure && (!quand.lundi || h.lundi) && (!quand.premier || h.jour === 1)
-  )).map(([nom]) => nom);
+  const due = (quand) => quand.heure === h.heure && (!quand.lundi || h.lundi) && (!quand.premier || h.jour === 1)
+    && (!quand.semaine || !h.weekend) && (!quand.weekend || h.weekend);
+  return Object.entries(PLANNING).filter(([, quand]) => quand === TOUTES_LES_HEURES || [].concat(quand).some(due))
+    .map(([nom]) => nom);
 }
 
 // Lance les tâches dues en même temps ; chacune est isolée : son erreur est journalisée, les autres continuent.
