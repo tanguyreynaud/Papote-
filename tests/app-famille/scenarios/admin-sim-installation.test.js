@@ -195,8 +195,8 @@ test('carte SIM : chaque état en mots simples, « C\'est fait » éteint tant q
   assert.ok(!(await suivantEteint(t)));
   await p.locator('.pc-suivant').click();
   await p.waitForFunction(() => document.querySelector('.pc-corps h3')?.textContent !== 'Installer la carte SIM');
-  // Hors-forfait et blocages déjà notés sur la carte : l'étape suivante est le carton.
-  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'La tablette dans le carton');
+  // Hors-forfait et blocages déjà notés sur la carte : l'étape suivante vérifie la famille (07/12), puis le carton.
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Liée à la bonne famille ?');
   assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).simTest.ok, true);
 });
 

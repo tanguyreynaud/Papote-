@@ -93,7 +93,7 @@ test('admin : ligne SIM d\'avant sans « Hors-forfait bloqué chez l\'opérateur
   await p.goto(`${banc.origine}/admin.html#commande/${id}`);
   await p.getByRole('button', { name: 'Reprendre la préparation' }).first().click();
   await p.locator('dialog.parcours[open]').waitFor();
-  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'La tablette dans le carton');
+  assert.strictEqual(await p.locator('.pc-corps h3').innerText(), 'Liée à la bonne famille ?');
   await p.locator('dialog.parcours .fermer').click();
   await s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true }, a.TANGUY);
   assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'envoyee');
