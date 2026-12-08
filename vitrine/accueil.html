@@ -760,7 +760,10 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
       if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
       var bouton = form.querySelector('button[type="submit"]');
+      // Le bouton dit qu'il travaille (08/12 : il pâlissait seulement, sans un mot).
+      var libelle = bouton.textContent;
       bouton.disabled = true;
+      bouton.textContent = 'Un instant…';
       msg.hidden = true;
       fetch('https://europe-west1-papote-famille.cloudfunctions.net/listeAttente', {
         method: 'POST',
@@ -775,6 +778,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         section.scrollIntoView({ block: 'start' });
       }).catch(function () {
         bouton.disabled = false;
+        bouton.textContent = libelle;
         dire('L\u2019inscription n\u2019a pas abouti. Réessayez dans un instant.');
       });
     });
