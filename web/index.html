@@ -810,10 +810,10 @@
             <p id="wifi-current" class="setting-value"></p>
           </div>
           <details id="remote-card" class="card rg" hidden>
-            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur">Vérifier, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur" id="remote-resume">Vérifier, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
             <p id="remote-intro" hidden></p>
-            <p id="remote-tablet" class="muted small"></p>
+            <p id="remote-tablet" class="muted small" role="status"></p>
             <div class="remote-buttons">
               <button type="button" class="primary" data-cmd="status">Vérifier la tablette</button>
               <button type="button" class="secondary" data-cmd="restart">Redémarrer la tablette</button>
@@ -826,7 +826,7 @@
             </div>
             <div id="remote-result-box" class="remote-panel" hidden>
               <button type="button" class="icon-btn panel-close" data-close="remote-result-box" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
-              <p id="remote-result" class="remote-result"></p>
+              <p id="remote-result" class="remote-result" role="status" aria-live="polite"></p>
             </div>
             </div>
           </details>
@@ -1135,8 +1135,8 @@
   <nav id="nav" class="nav" hidden>
     <button type="button" class="nav-item active" data-tab="home"><svg><use href="#i-home"/></svg><span>Accueil</span></button>
     <button type="button" class="nav-item" data-page="photos"><svg><use href="#i-photo"/></svg><span>Photos</span></button>
-    <button type="button" class="nav-item" id="nav-reglages" data-reglages><svg><use href="#i-gear"/></svg><span>Réglages</span></button>
     <button type="button" class="nav-item" id="nav-aide" data-tab="support"><svg><use href="#i-help"/></svg><span>Aide</span></button>
+    <button type="button" class="nav-item" id="nav-reglages" data-reglages><svg><use href="#i-gear"/></svg><span>Réglages</span></button>
   </nav>
 
   <!-- Wi-Fi de la tablette : les réseaux qu'elle voit, comme sur un téléphone -->

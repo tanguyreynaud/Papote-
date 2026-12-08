@@ -184,7 +184,9 @@ test('témoin : les mêmes gestes passent pour un vrai membre (Léa, proche) et 
   await accepte(getBytes(ref(seau(lea), `families/${FID}/media/a.png`)), 'Léa voit la photo');
   await accepte(uploadString(ref(seau(lea), `families/${FID}/media/lea.png`), PNG, 'data_url', { contentType: 'image/png', customMetadata: { auteur: 'lea' } }), 'Léa dépose une photo');
   const julie = env.authenticatedContext('julie', GOOGLE('julie'));
-  for (const chemin of DOCS.filter((d) => !/secret/.test(d))) await accepte(getDoc(doc(julie.firestore(), chemin)), `Julie lit ${chemin}`);
+  for (const chemin of DOCS.filter((d) => !/secret|logs/.test(d))) await accepte(getDoc(doc(julie.firestore(), chemin)), `Julie lit ${chemin}`);
+  // Le journal de la tablette (lignes techniques) est pour Papote seulement, même pas pour la responsable (Tanguy, 08/12).
+  await refuse(getDoc(doc(julie.firestore(), `families/${FID}/logs/tab`)), 'Julie lit le journal de la tablette');
   for (const [quoi, faire] of ecrituresResponsable(julie.firestore(), 'julie')) await accepte(faire(), `Julie : ${quoi}`);
 });
 

@@ -6001,55 +6001,150 @@ function showRemote(text, cls = '') {
   if (text) requestAnimationFrame(() => $('remote-result-box').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
 }
 
-async function sendCommand(type, extra = {}) {
+// Tanguy, 08/12 : une tablette débranchée laissait « en attente de la tablette… » tourner 90 s, puis promettait que
+// l'ordre « partirait à son retour ». Maintenant, chaque demande attend la tablette 15 s au plus, le bouton touché
+// tourne pendant ce temps, puis un mot calme dit qu'elle ne répond pas, avec « Réessayer ». Tant qu'elle ne répond
+// pas, on ne propose plus ce qui n'a pas de sens sans elle (Redémarrer, changer le Wi-Fi).
+const REPONSE_MS = 15_000;
+// Une tablette lente (carte SIM) peut répondre juste après : sa réponse à « Vérifier » est encore affichée pendant
+// une minute. Un redémarrage resté sans réponse, lui, est retiré tout de suite : il ne partira pas plus tard, à l'improviste.
+const TARDIF_MS = 60_000;
+const SANS_REPONSE = 'Vérifiez sur place qu\'elle est allumée et branchée.';
+
+// La tablette n'a pas répondu à la dernière demande : vrai jusqu'à sa prochaine réponse ou son prochain signe de vie.
+let muetteDepuis = 0;
+function tabletteMuette() {
+  if (!muetteDepuis) return false;
+  const vue = targetTablet()?.lastOnline ? toDate(targetTablet().lastOnline).getTime() : 0;
+  if (vue > muetteDepuis) muetteDepuis = 0;
+  return !!muetteDepuis;
+}
+// Joignable : elle vient de répondre à une demande (10 min), ou son dernier signe de vie est récent et aucune
+// demande n'est restée sans réponse depuis.
+let reponduLe = 0;
+function tabletteJoignable() {
+  if (tabletteMuette()) return false;
+  return tabletteEnLigne() || (!!reponduLe && heureServeur() - reponduLe < 600_000);
+}
+function noterReponse(repond) {
+  muetteDepuis = repond ? 0 : heureServeur();
+  reponduLe = repond ? heureServeur() : 0;
+  renderRemote();
+}
+
+/**
+ * Écrit un ordre pour la tablette et attend sa réponse, 15 s au plus.
+ * Rend { etat: 'pas-partie' | 'muette' | 'repondu' | 'arrete', cmd }. « suite » reçoit chaque réponse de la tablette
+ * (y compris une réponse arrivée après les 15 s, tant que l'ordre est gardé : tardifMs) ; « arret » reçoit de quoi
+ * tout arrêter (ordre retiré s'il n'a pas eu de réponse finale).
+ */
+async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}, tardifMs = 0, arret = () => {} } = {}) {
   const tablet = targetTablet();
-  if (!tablet) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
+  if (!tablet) return { etat: 'sans-tablette' };
   const ref2 = doc(collection(db, 'families', session.fid, 'commands'));
   const batch = writeBatch(db);
   batch.set(ref2, {
     type, target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending', ...extra,
   });
+  const secretRef = secret ? doc(db, 'families', session.fid, 'commands', ref2.id, 'secret', 'wifi') : null;
+  if (secretRef) batch.set(secretRef, secret);
   bumpRev(batch, session.fid);
   try {
     await batch.commit();
   } catch (err) {
     console.error(err);
-    showRemote("La demande n'est pas partie. Vérifiez la connexion.", 'warn');
-    return;
+    return { etat: 'pas-partie' };
   }
-  // Hors ligne : ce n'est pas une erreur, la demande attend la tablette (banc du 19/11 : en rouge, elle inquiétait).
-  showRemote(tabletteEnLigne() ? 'Envoyé, en attente de la tablette…'
-    : "C'est noté : la tablette le fera dès qu'elle retrouvera internet.");
+  return new Promise((resolve) => {
+    let repondu = false;
+    let fini = false;
+    let tard = null;
+    let unsub = () => {};
+    const effacer = () => {
+      deleteDoc(ref2).catch(() => {});
+      if (secretRef) deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
+    };
+    const stop = (retirer) => {
+      if (fini) return;
+      fini = true;
+      clearTimeout(delai);
+      clearTimeout(tard);
+      unsub();
+      if (retirer) effacer();
+      resolve({ etat: 'arrete' });
+    };
+    arret((retirer = true) => stop(retirer));
+    const delai = setTimeout(() => {
+      noterReponse(false);
+      resolve({ etat: 'muette' });
+      if (tardifMs) tard = setTimeout(() => stop(true), tardifMs);
+      else stop(true);
+    }, REPONSE_MS);
+    unsub = onSnapshot(ref2, (snap) => {
+      const cmd = snap.data();
+      if (fini || !cmd || cmd.state === 'pending') return;
+      clearTimeout(delai);
+      clearTimeout(tard);
+      const tardive = !repondu && tabletteMuette();
+      repondu = true;
+      noterReponse(true);
+      resolve({ etat: 'repondu', cmd });
+      suite(cmd, { tardive });
+      // Réponse finale affichée : l'ordre n'a plus besoin d'être gardé.
+      if (cmd.state !== 'running') stop(true);
+    }, (err) => console.warn('Ordre illisible', err));
+  });
+}
+
+// « Vérifier la tablette » devient « Réessayer » tant que la dernière demande est restée sans réponse.
+function boutonVerifier(reessayer) {
+  const b = document.querySelector('#remote-card [data-cmd="status"]');
+  const texte = reessayer ? 'Réessayer' : 'Vérifier la tablette';
+  if (b.textContent !== texte) b.textContent = texte;
+}
+
+let timerRetour = null;
+async function sendCommand(type) {
+  if (!targetTablet()) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
   stopCommand?.();
-  let timer = setTimeout(() => showRemote("La tablette n'a pas encore répondu. Elle le fera dès qu'elle retrouvera internet.", 'warn'), 90_000);
-  stopCommand = onSnapshot(ref2, (snap) => {
-    const cmd = snap.data();
-    if (!cmd || cmd.state === 'pending') return;
+  stopCommand = null;
+  clearTimeout(timerRetour);
+  const dejaAbsente = !tabletteJoignable();
+  showRemote('On attend la réponse de la tablette…');
+  const fin = (cmd) => {
     // La tablette redémarre : elle dira elle-même quand Papote est revenue (jusqu'à 4 min).
     if (cmd.state === 'running') {
       showRemote(cmd.result || 'La tablette redémarre…');
-      clearTimeout(timer);
-      timer = setTimeout(() => showRemote("La tablette n'est pas encore revenue. Si elle reste éteinte, vérifiez son chargeur.", 'warn'), 240_000);
+      clearTimeout(timerRetour);
+      timerRetour = setTimeout(() => showRemote("La tablette n'est pas encore revenue. Si elle reste éteinte, vérifiez son chargeur.", 'warn'), 240_000);
       return;
     }
-    clearTimeout(timer);
-    stopCommand?.();
+    clearTimeout(timerRetour);
     stopCommand = null;
+    boutonVerifier(false);
     showRemote(cmd.result || (cmd.state === 'done' ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.'), cmd.state === 'done' ? 'ok' : 'warn');
-    // Résultat affiché : la commande n'a plus besoin d'être gardée.
-    deleteDoc(ref2).catch(() => {});
-  }, (err) => console.warn('Commande illisible', err));
+  };
+  const r = await ordreTablette(type, {
+    // Un redémarrage sans réponse est retiré tout de suite ; une vérification peut encore recevoir sa réponse.
+    tardifMs: type === 'restart' ? 0 : TARDIF_MS,
+    arret: (stop) => { stopCommand = stop; },
+    suite: fin,
+  });
+  if (r.etat === 'pas-partie') {
+    boutonVerifier(true);
+    showRemote('La demande n\'est pas partie. Vérifiez la connexion de ce téléphone, puis réessayez.', 'warn');
+  } else if (r.etat === 'muette') {
+    boutonVerifier(true);
+    // La ligne du haut dit déjà qu'elle ne répond pas et quoi faire : ici, seulement ce que ce toucher a donné.
+    showRemote(type === 'restart' ? 'Elle n\'a pas redémarré.' : dejaAbsente ? 'Elle ne répond toujours pas.' : '', 'warn');
+  }
 }
 
 document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('click', async () => {
-  // Hors ligne, on le dit avant (tests IA du 21/11 : « une minute » faisait croire que la tablette redémarrait tout de suite).
-  const question = tabletteEnLigne()
-    ? 'Redémarrer la tablette ? Elle sera indisponible une minute.'
-    : "Redémarrer la tablette ? Elle est hors ligne et ne redémarrera qu'une fois reconnectée. Vérifiez d'abord, sur place, qu'elle est branchée.";
-  // Une ancienne réponse (« Demande envoyée… ») ne reste pas affichée derrière la nouvelle question.
+  // Une ancienne réponse ne reste pas affichée derrière la nouvelle question.
   if (btn.dataset.cmd === 'restart') showRemote('');
-  if (btn.dataset.cmd === 'restart' && !await askConfirm(question, tabletteEnLigne() ? 'Redémarrer' : 'Envoyer la demande')) return;
-  // Attendue : le bouton tourne et ne se touche plus tant que l'ordre part (sinon un double clic envoyait 2 ordres).
+  if (btn.dataset.cmd === 'restart' && !await askConfirm('Redémarrer la tablette ? Elle sera indisponible une minute.', 'Redémarrer')) return;
+  // Attendue jusqu'à la réponse de la tablette (15 s au plus) : le bouton tourne et ne se touche plus pendant ce temps.
   await sendCommand(btn.dataset.cmd);
 }));
 
@@ -6081,8 +6176,6 @@ document.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener(
 // Wi-Fi : une fenêtre comme celle d'un téléphone. La tablette cherche les réseaux (commande
 // wifiScan, réponse reseaux [{ ssid, security, signal 0-4 }]) ; on touche un réseau, on tape
 // le mot de passe s'il en faut un, et « Se connecter » envoie la commande wifi.
-let stopScan = null;
-
 function wifiCourant() { return tabletMembers.map((m) => m.wifi?.ssid).find(Boolean) || null; }
 
 function barres(signal) {
@@ -6102,7 +6195,7 @@ $('wifi-modify').addEventListener('click', ouvrirWifi);
 // Le titre ou le réseau actuel touchés : comme « Modifier » ; tablette hors ligne : le mot reste affiché, un rappel en bas.
 document.querySelectorAll('#wifi-card .rg-ico, #wifi-card h2, #wifi-current').forEach((el) => el.addEventListener('click', () => {
   if (!$('wifi-modify').hidden) ouvrirWifi();
-  else toast('Tablette hors ligne : le Wi-Fi se change directement sur la tablette.');
+  else toast(tabletteEnLigne() ? 'La tablette ne répond pas : le Wi-Fi se change directement sur la tablette.' : 'Tablette hors ligne : le Wi-Fi se change directement sur la tablette.');
 }));
 $('wifi-close').addEventListener('click', () => history.back());
 // Le 2e clic d'un double clic sur « Modifier » tombe sur le voile : il ne referme pas la fenêtre à peine ouverte.
@@ -6120,7 +6213,6 @@ const ISSUES_WIFI = {
   'sans-internet': { titre: 'Pas d\'internet sur ce réseau' },
   echec: { titre: 'Connexion impossible' },
 };
-const WIFI_ATTENTE_MS = 90_000; // l'ordre n'est pas pris (tablette hors ligne)
 const WIFI_ESSAI_MS = 180_000; // la tablette essaie (60 s au plus), revient sur l'ancien réseau (30 s), répond
 let stopWifi = null;
 
@@ -6130,20 +6222,7 @@ function arreterSuiviWifi() {
 }
 
 async function connecter(r, password, statut) {
-  const tablet = targetTablet();
-  if (!tablet) throw new Error('Aucune tablette');
-  const cmdRef = doc(collection(db, 'families', session.fid, 'commands'));
-  const secretRef = doc(db, 'families', session.fid, 'commands', cmdRef.id, 'secret', 'wifi');
-  const batch = writeBatch(db);
-  batch.set(cmdRef, {
-    type: 'wifi', target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
-    ssid: r.ssid, security: r.security,
-  });
-  if (r.security !== 'open') {
-    batch.set(secretRef, { password, createdBy: session.uid, expireAt: new Date(Date.now() + 3_600_000) });
-  }
-  bumpRev(batch, session.fid);
-  await batch.commit();
+  if (!targetTablet()) throw new Error('Aucune tablette');
   const dire = (texte, cls = '', titre = '') => {
     statut.hidden = false;
     statut.className = `wifi-statut ${cls}`;
@@ -6153,46 +6232,44 @@ async function connecter(r, password, statut) {
       t.textContent = titre;
       statut.append(t, document.createElement('br'));
     }
+    if (cls === 'attente') {
+      const roue = document.createElement('span');
+      roue.className = 'spinner-inline';
+      statut.append(roue);
+    }
     statut.append(texte);
   };
-  const effacer = () => {
-    deleteDoc(cmdRef).catch(() => {});
-    if (r.security !== 'open') deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
-  };
-  dire('Envoyé, en attente de la tablette…', 'attente');
+  dire('On attend la réponse de la tablette…', 'attente');
   arreterSuiviWifi();
+  let timer = null;
   let pris = false;
-  let timer = setTimeout(() => {
-    // Jamais prise : l'ordre est retiré (la tablette ne changera pas de réseau plus tard, à l'improviste).
-    arreterSuiviWifi();
-    effacer();
-    dire('La tablette n\'a pas reçu la demande. Rien n\'a changé : réessayez quand elle sera en ligne.', '', 'Pas de réponse');
-    statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: false } }));
-  }, WIFI_ATTENTE_MS);
-  const unsub = onSnapshot(cmdRef, (snap) => {
-    const cmd = snap.data();
-    if (!cmd || cmd.state === 'pending') return;
-    if (cmd.state === 'running') {
-      if (pris) return;
-      pris = true;
-      dire(cmd.result || `La tablette essaie « ${r.ssid} »…`, 'attente');
-      clearTimeout(timer);
-      timer = setTimeout(() => dire(`La tablette n'a pas encore répondu. Elle reste sur son ancien Wi-Fi tant que « ${r.ssid} » ne marche pas.`, 'attente'), WIFI_ESSAI_MS);
-      return;
-    }
-    clearTimeout(timer);
-    arreterSuiviWifi();
-    const issue = ISSUES_WIFI[cmd.issue] || (cmd.state === 'done' ? ISSUES_WIFI.connectee : ISSUES_WIFI.echec);
-    dire(cmd.result || '', issue.ok ? 'ok' : 'refus', issue.titre);
-    effacer();
-    statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: !!issue.ok } }));
-  }, (err) => console.warn('Ordre wifi illisible', err));
-  stopWifi = () => {
-    clearTimeout(timer);
-    unsub();
+  const r2 = await ordreTablette('wifi', {
+    extra: { ssid: r.ssid, security: r.security },
+    secret: r.security !== 'open' ? { password, createdBy: session.uid, expireAt: new Date(Date.now() + 3_600_000) } : null,
     // Fenêtre fermée avant que la tablette prenne l'ordre : il est retiré avec le mot de passe.
-    if (!pris) effacer();
-  };
+    arret: (stop) => { stopWifi = () => { clearTimeout(timer); stop(!pris); }; },
+    suite: (cmd) => {
+      if (cmd.state === 'running') {
+        if (pris) return;
+        pris = true;
+        dire(cmd.result || `La tablette essaie « ${r.ssid} »…`, 'attente');
+        timer = setTimeout(() => dire(`La tablette n'a pas encore répondu. Elle reste sur son ancien Wi-Fi tant que « ${r.ssid} » ne marche pas.`, 'attente'), WIFI_ESSAI_MS);
+        return;
+      }
+      clearTimeout(timer);
+      stopWifi = null;
+      const issue = ISSUES_WIFI[cmd.issue] || (cmd.state === 'done' ? ISSUES_WIFI.connectee : ISSUES_WIFI.echec);
+      dire(cmd.result || '', issue.ok ? 'ok' : 'refus', issue.titre);
+      statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: !!issue.ok } }));
+    },
+  });
+  if (r2.etat === 'pas-partie') throw new Error('Ordre wifi pas parti');
+  if (r2.etat === 'muette') {
+    // Jamais prise en 15 s : l'ordre est retiré (la tablette ne changera pas de réseau plus tard, à l'improviste).
+    stopWifi = null;
+    dire(`Rien n'a changé. ${SANS_REPONSE}`, '', 'La tablette ne répond pas');
+    statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: false } }));
+  }
 }
 
 function ligneReseau(r, actuel) {
@@ -6274,41 +6351,20 @@ function ligneReseau(r, actuel) {
   return li;
 }
 
+let stopScan = null;
 async function chercherReseaux() {
-  const tablet = targetTablet();
   const info = $('wifi-scan-info');
+  const encore = $('btn-wifi-scan');
   $('wifi-list').replaceChildren();
-  $('btn-wifi-scan').hidden = true;
-  if (!tablet) { info.textContent = "Aucune tablette n'est reliée à cette famille."; return; }
-  const cmdRef = doc(collection(db, 'families', session.fid, 'commands'));
-  const batch = writeBatch(db);
-  batch.set(cmdRef, { type: 'wifiScan', target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending' });
-  bumpRev(batch, session.fid);
-  try {
-    await batch.commit();
-  } catch (err) {
-    console.error(err);
-    info.textContent = "La demande n'a pas pu être envoyée. Vérifiez la connexion.";
-    $('btn-wifi-scan').hidden = false;
-    return;
-  }
-  info.innerHTML = '<span class="spinner-inline"></span>La tablette cherche les réseaux autour d\'elle…';
+  encore.hidden = true;
+  if (!targetTablet()) { info.textContent = "Aucune tablette n'est reliée à cette famille."; return; }
   stopScan?.();
-  const timer = setTimeout(() => {
-    stopScan?.();
+  stopScan = null;
+  info.innerHTML = '<span class="spinner-inline"></span>La tablette cherche les réseaux autour d\'elle…';
+  const montrer = (cmd) => {
     stopScan = null;
-    info.textContent = "La tablette n'a pas répondu.";
-    $('btn-wifi-scan').hidden = false;
-    deleteDoc(cmdRef).catch(() => {});
-  }, 60_000);
-  stopScan = onSnapshot(cmdRef, (snap) => {
-    const cmd = snap.data();
-    if (!cmd || cmd.state === 'pending') return;
-    clearTimeout(timer);
-    stopScan?.();
-    stopScan = null;
-    deleteDoc(cmdRef).catch(() => {});
-    $('btn-wifi-scan').hidden = false;
+    encore.textContent = 'Chercher à nouveau';
+    encore.hidden = false;
     const vus = new Map();
     for (const r of cmd.reseaux || []) {
       if (r?.ssid && (!vus.has(r.ssid) || (r.signal || 0) > (vus.get(r.ssid).signal || 0))) vus.set(r.ssid, r);
@@ -6321,19 +6377,29 @@ async function chercherReseaux() {
     if (!reseaux.length) { info.textContent = 'Aucun réseau trouvé autour de la tablette.'; return; }
     info.textContent = 'Réseaux autour de la tablette';
     $('wifi-list').replaceChildren(...reseaux.map((r) => ligneReseau(r, r.ssid === actuel)));
-  }, (err) => console.warn('Recherche Wi-Fi illisible', err));
+  };
+  // La recherche elle-même prend quelques secondes sur la tablette : une réponse arrivée juste après les 15 s est encore montrée.
+  const r = await ordreTablette('wifiScan', { tardifMs: TARDIF_MS, arret: (stop) => { stopScan = stop; }, suite: montrer });
+  if (r.etat === 'pas-partie' || r.etat === 'muette') {
+    info.textContent = r.etat === 'muette'
+      ? `La tablette ne répond pas pour le moment. ${SANS_REPONSE}`
+      : 'La demande n\'est pas partie. Vérifiez la connexion de ce téléphone.';
+    encore.textContent = 'Réessayer';
+    encore.hidden = false;
+  }
 }
 $('btn-wifi-scan').addEventListener('click', chercherReseaux);
 
 // Réseau actuel (la tablette le publie sur sa fiche : wifi = { ssid }). Hors ligne, elle ne
 // recevrait pas le changement : il se fait alors directement sur la tablette.
 function renderWifi() {
-  const enLigne = tabletteEnLigne();
-  $('wifi-modify').hidden = !enLigne;
-  $('wifi-current').textContent = enLigne
+  const joignable = tabletteJoignable();
+  $('wifi-modify').hidden = !joignable;
+  $('wifi-current').textContent = joignable
     ? (wifiCourant() || 'Réseau actuel pas encore connu')
     // Même diagnostic que le bandeau de l'accueil (banc du 19/11 : les deux messages se contredisaient).
-    : 'Tablette hors ligne : le Wi-Fi se règle sur la tablette.';
+    : tabletteEnLigne() ? 'La tablette ne répond pas : le Wi-Fi se règle sur la tablette.'
+      : 'Tablette hors ligne : le Wi-Fi se règle sur la tablette.';
 }
 
 
@@ -6357,18 +6423,33 @@ function renderRemote() {
   $('group-tablet').hidden = !admin;
   $('group-connexion').hidden = !tablet;
   const vue = tablet?.lastOnline ? toDate(tablet.lastOnline) : null;
-  $('tablette-etat').className = `rg-etat${tablet && tabletteEnLigne() ? ' en-ligne' : ''}`;
+  const joignable = !!tablet && tabletteJoignable();
+  $('tablette-etat').className = `rg-etat${joignable ? ' en-ligne' : ''}`;
   $('tablette-etat').textContent = !tablet ? 'Pas encore de tablette reliée'
-    : tabletteEnLigne() ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
-      : `Hors ligne${vue ? `, vue ${ago(vue.getTime())}` : ''}`;
+    : joignable ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
+      : tabletteEnLigne() ? 'Ne répond pas pour le moment'
+        : `Hors ligne${vue ? `, vue ${ago(vue.getTime())}` : ''}`;
+  // Tablette pas connectée ou muette : redémarrer n'a pas de sens, seul « Vérifier » (ou « Réessayer ») reste.
+  const redemarrer = document.querySelector('#remote-card [data-cmd="restart"]');
+  redemarrer.hidden = !joignable;
+  redemarrer.parentElement.classList.toggle('seul', !joignable);
+  $('remote-resume').textContent = joignable ? 'Vérifier, redémarrer' : 'Vérifier';
   renderLogsButton();
   if (tablet) {
     const online = tablet.lastOnline ? toDate(tablet.lastOnline) : null;
-    // Hors ligne : dit que les actions attendront son retour (banc du 19/11 : on croyait qu'elles agissaient tout de suite).
-    // Hors ligne, une seule explication : celle qui dit ce qui va se passer (Tanguy, 24/11 : deux textes à la suite).
-    $('remote-tablet').textContent = !tabletteEnLigne()
-      ? `Tablette hors ligne${online ? ` (vue ${ago(online.getTime())})` : ''} : ces actions partiront à son retour.`
-      : online ? `Tablette vue en ligne ${ago(online.getTime())}.` : 'Tablette reliée.';
+    // Pas connectée : dit clairement, une ligne en gras puis quoi faire (Tanguy, 08/12 ; avant : « ces actions
+    // partiront à son retour », et « Redémarrer » semblait marcher sur une tablette débranchée).
+    const p = $('remote-tablet');
+    p.classList.toggle('muted', joignable);
+    p.classList.toggle('small', joignable);
+    p.classList.toggle('remote-absente', !joignable);
+    if (joignable) {
+      p.textContent = online && tabletteEnLigne() ? `Tablette vue en ligne ${ago(online.getTime())}.` : 'La tablette répond.';
+    } else {
+      const titre = document.createElement('strong');
+      titre.textContent = tabletteEnLigne() ? 'La tablette ne répond pas pour le moment.' : 'La tablette n\'est pas connectée.';
+      p.replaceChildren(titre, ` ${!tabletteEnLigne() && online ? `Vue ${ago(online.getTime())}. ` : ''}${SANS_REPONSE}`);
+    }
   }
 }
 

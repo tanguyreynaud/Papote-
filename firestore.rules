@@ -851,11 +851,12 @@ service cloud.firestore {
         }
       }
 
-      // Journal d'erreurs de la tablette, lisible des responsables. « lines » : les 300 dernières lignes. Depuis le 21/11,
+      // Journal d'erreurs de la tablette, lisible de Papote seulement (compte admin). « lines » : les 300 dernières lignes. Depuis le 21/11,
       // la tablette n'envoie que les lignes nouvelles dans « ajouts » (liste de morceaux) ; le serveur les range dans
       // « lines » et vide « ajouts » (functions/journal-tablette.js). Une ancienne tablette écrit encore « lines » en entier.
       match /logs/{uid} {
-        allow read: if isFamilyAdmin(fid) || isAdmin();
+        // Lignes techniques : pour Papote seulement (Tanguy, 08/12 : « un responsable ne doit pas avoir accès à ça »).
+        allow read: if isAdmin();
         allow create, update: if signedIn()
           && request.auth.uid == uid
           && isMember(fid)
