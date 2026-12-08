@@ -122,26 +122,26 @@ async function familleSurSim(finForfait) {
 
 const ADMIN = 'contact@mapapote.fr';
 
-test('fin de forfait « débit réduit » : Papote à 80 et 95 %, la famille une fois à 95 % (appels plus lents jusqu\'au …)', async () => {
+test('fin de forfait « débit réduit » : aucun e-mail à Papote (08/12), la famille une fois à 95 % (appels plus lents jusqu\'au …)', async () => {
   const { paul, conso, fiche, date } = await familleSurSim('reduit');
   await conso(500);
   await s.tache('alerteForfait');
   assert.deepStrictEqual(s.boite, [], 'rien sous 80 %');
   await conso(812);
   await s.tache('alerteForfait');
-  assert.deepStrictEqual(mailsA(ADMIN), ['Forfait SIM à 80 % : tablette de Mamie']);
+  assert.deepStrictEqual(mailsA(ADMIN), [], 'plus d\'e-mail à Papote pour le forfait d\'une famille (Tanguy, 08/12)');
   assert.deepStrictEqual(mailsA(paul.email), [], 'la famille n\'est pas dérangée à 80 %');
   await s.tache('alerteForfait');
-  assert.strictEqual(s.boite.length, 1, 'une seule fois par seuil');
+  assert.strictEqual(s.boite.length, 0, 'toujours rien à 80 %');
   await conso(962);
   await s.tache('alerteForfait');
-  assert.deepStrictEqual(mailsA(ADMIN), ['Forfait SIM à 80 % : tablette de Mamie', 'Forfait SIM à 95 % : tablette de Mamie']);
+  assert.deepStrictEqual(mailsA(ADMIN), []);
   assert.deepStrictEqual(mailsA(paul.email), ['Tablette de Mamie : forfait internet presque épuisé']);
   const texte = s.boite.find((m) => m.a === paul.email).texte;
   assert.ok(texte.includes(`Jusqu'au ${date}, les appels se feront sans image et les vidéos attendront le Wi-Fi.`) && texte.includes('branchez la tablette au Wi-Fi'), texte);
   await conso(990);
   await s.tache('alerteForfait');
-  assert.strictEqual(s.boite.length, 3, 'rien de plus pendant ce forfait');
+  assert.strictEqual(s.boite.length, 1, 'rien de plus pendant ce forfait');
   assert.deepStrictEqual((await s.lire(fiche.path)).alerteForfait.admin, [80, 95]);
   const journal = await s.db.collection('alertes').where('genre', '==', 'forfait').get();
   assert.strictEqual(journal.size, 1, 'alerte à la famille comptée pour l\'admin');
@@ -151,20 +151,14 @@ test('fin de forfait « internet coupé » : la famille sait que c\'est coupé j
   const { paul, conso, fiche, date } = await familleSurSim('bloque');
   await conso(970);
   await s.tache('alerteForfait');
-  assert.deepStrictEqual(mailsA(ADMIN), ['Forfait SIM à 95 % : tablette de Mamie'], '80 et 95 % passés d\'un coup : un seul e-mail');
+  assert.deepStrictEqual(mailsA(ADMIN), [], 'aucun e-mail à Papote');
   const texte = s.boite.find((m) => m.a === paul.email).texte;
   assert.ok(texte.includes(`Jusqu'au ${date}, internet sera coupé sur la tablette`) && texte.includes('branchez la tablette au Wi-Fi'), texte);
-  const admin95 = s.boite.find((m) => m.a === ADMIN).texte;
-  assert.match(admin95, /Au bout du forfait, la tablette n.aura plus internet jusqu/);
 
   // Le forfait s'épuise, l'opérateur coupe : plus de nouvelles de la tablette.
   await fiche.update({ lastOnline: s.Timestamp.fromMillis(Date.now() - 3 * 3600_000) });
   await s.tache('alerteForfait');
-  assert.deepStrictEqual(mailsA(ADMIN).slice(1), ['Tablette de Mamie : internet sans doute coupé par le forfait']);
-  assert.match(s.boite.at(-1).texte, /pas une panne : internet revient le/);
-  assert.doesNotMatch(s.boite.at(-1).texte, /hors ligne/i);
-  await s.tache('alerteForfait');
-  assert.strictEqual(mailsA(ADMIN).length, 2, 'une seule fois');
+  assert.deepStrictEqual(mailsA(ADMIN), [], 'internet coupé par le forfait : pas une panne, pas d\'e-mail à Papote');
   // Les téléphones de la famille : pas « ne répond plus », mais la raison et le geste utile.
   await s.tache('alertesTablettes');
   const n = s.notifications.filter((x) => x.type === 'alerte');

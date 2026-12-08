@@ -233,12 +233,27 @@ function lireReglages(donnees) {
   return r;
 }
 
-// Lignes « À faire » masquées par l'admin (Tanguy, 2026-10-22) : [{ cle, jusqua (ms) }], encore en cours.
-// Une ligne masquée revient seule après la date si le problème n'est pas réglé.
+// Lignes « À faire » masquées par l'admin (Tanguy, 2026-10-22) : [{ cle, jusqua (ms), absente? (ms) }], encore en cours.
+// Depuis le 08/12 (Tanguy : « si je fais vu, ça revient au bout d'une semaine ? ») : une ligne « vue » (jusqua 0) ne
+// revient plus toute seule. Sa clé contient son texte : un texte qui change (un compte, une date, un nom) est une
+// nouvelle ligne, donc elle se montre. Et une ligne partie plus d'un jour (problème réglé) est oubliée : si le même
+// problème revient plus tard, c'est un fait nouveau, il se montre aussi. Les anciens masquages de 7 jours finissent seuls.
 const MASQUER_JOURS = 7;
+const ABSENTE_OUBLIEE_MS = 24 * 3600_000;
 function masqueesActives(liste, maintenant = Date.now()) {
   return (Array.isArray(liste) ? liste : [])
-    .filter((m) => m && typeof m.cle === 'string' && typeof m.jusqua === 'number' && m.jusqua > maintenant);
+    .filter((m) => m && typeof m.cle === 'string' && typeof m.jusqua === 'number' && (m.jusqua === 0 || m.jusqua > maintenant));
+}
+// Ce que l'admin voit de ses lignes vues : absentes (plus dans la liste) et revenues (de nouveau là). Rend la liste à garder.
+function suivreMasquees(liste, { absentes = [], revenues = [] }, maintenant = Date.now()) {
+  const partie = new Set(absentes);
+  const la = new Set(revenues);
+  return masqueesActives(liste, maintenant).map((m) => {
+    if (la.has(m.cle)) { const { absente, ...reste } = m; return reste; }
+    if (!partie.has(m.cle) || m.jusqua !== 0) return m;
+    if (!m.absente) return { ...m, absente: maintenant };
+    return maintenant - m.absente > ABSENTE_OUBLIEE_MS ? null : m;
+  }).filter(Boolean);
 }
 
 // Une ligne SIM payée alors que la tablette n'est plus chez un client depuis 30 jours : forfait à résilier ou
@@ -2760,14 +2775,21 @@ exports.gestionReglages = onCall(async (request) => {
     if (!Number.isFinite(v) || v < 0 || v > 1e9) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
     maj[k] = v;
   }
-  // { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
+  // { masquer: { cle, sansFin: true } } : ligne vue, masquée tant que rien de nouveau ne se passe ; { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
   if (d.masquer && typeof d.masquer === 'object') {
-    const { cle, jours, tout } = d.masquer;
+    const { cle, jours, tout, sansFin, suivi } = d.masquer;
+    // { masquer: { suivi: { absentes, revenues } } } : l'admin dit quelles lignes vues ont quitté la liste ou y sont revenues.
+    if (suivi && typeof suivi === 'object') {
+      const cles = (v) => (Array.isArray(v) ? v.filter((c) => typeof c === 'string' && c.length <= 300).slice(0, 200) : []);
+      const gardees = suivreMasquees((await db().doc('gestion/reglages').get()).get('masquees'), { absentes: cles(suivi.absentes), revenues: cles(suivi.revenues) });
+      await db().doc('gestion/reglages').set({ masquees: gardees }, { merge: true });
+      return { ok: true, masquees: gardees };
+    }
     if (!tout && (typeof cle !== 'string' || !cle || cle.length > 300)) throw new HttpsError('invalid-argument', 'Ligne à masquer invalide.');
     const n = jours == null ? MASQUER_JOURS : Number(jours);
     if (!Number.isFinite(n) || n < 0 || n > 30) throw new HttpsError('invalid-argument', 'Durée invalide.');
     const actuelles = tout ? [] : masqueesActives((await db().doc('gestion/reglages').get()).get('masquees')).filter((m) => m.cle !== cle);
-    if (!tout && n > 0) actuelles.push({ cle, jusqua: Date.now() + n * 864e5 });
+    if (!tout && n > 0) actuelles.push({ cle, jusqua: sansFin === true ? 0 : Date.now() + n * 864e5 });
     await db().doc('gestion/reglages').set({ masquees: actuelles.slice(-200) }, { merge: true });
     return { ok: true, masquees: actuelles };
   }
@@ -4508,7 +4530,7 @@ exports.gestionParcours = onCall(async (request) => {
   throw new HttpsError('invalid-argument', 'Parcours inconnu.');
 });
 
-exports.regles = {
+exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
   registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,

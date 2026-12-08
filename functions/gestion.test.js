@@ -974,3 +974,20 @@ test('mise en vente : seulement une tablette libre du stock (Tanguy, 25/11)', ()
   assert.match(r({ etat: 'en-stock', essai: true }), /essai/);
   assert.match(r({ etat: 'preparee', horsCriteres: { detail: [] } }), /Garder quand même/);
 });
+
+test('ligne « vue » de l\'accueil : ne revient pas au bout de 7 jours, seulement si quelque chose de nouveau se passe', () => {
+  const T = Date.parse('2026-12-08T20:00:00Z');
+  const J = 24 * 3600_000;
+  const vue = { cle: '#stock|T-003 : stock bas', jusqua: 0 };
+  const ancienne = { cle: '#accueil|vieux masquage', jusqua: T + 2 * J };
+  // Un mois plus tard, la ligne vue est toujours masquée ; l'ancien masquage de 7 jours a fini seul.
+  assert.deepStrictEqual(g.masqueesActives([vue, ancienne], T + 30 * J), [vue]);
+  // La ligne quitte la liste (problème réglé) : notée absente, gardée un jour (une liste pas encore chargée ne l'efface pas).
+  let liste = g.suivreMasquees([vue, ancienne], { absentes: [vue.cle, ancienne.cle] }, T);
+  assert.deepStrictEqual(liste, [{ ...vue, absente: T }, ancienne]);
+  // Revenue dans l'heure (la liste finissait de se charger) : toujours masquée, on oublie l'absence.
+  assert.deepStrictEqual(g.suivreMasquees(liste, { revenues: [vue.cle] }, T + 3600_000), [vue, ancienne]);
+  // Toujours absente le lendemain : oubliée. Si le même problème revient plus tard, il se montre de nouveau.
+  liste = g.suivreMasquees(liste, { absentes: [vue.cle] }, T + J + 60_000);
+  assert.deepStrictEqual(liste, [ancienne]);
+});

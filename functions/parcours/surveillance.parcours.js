@@ -126,8 +126,10 @@ test('surveillance des tablettes arrêtée depuis 1 h : e-mail ; tâches horaire
 const recus = () => s.boite.filter((m) => m.a === PAPOTE);
 
 // Une heure qui passe : la tablette donne son signe « en ligne » (avec ce qu'elle remonte), puis le bilan.
-async function heure(tablette, champs) {
-  await tablette.update({ lastOnline: new Date(), ...champs });
+// plusTard : une vraie heure passe avant (le temps en ligne sans prendre la version se compte en heures d'horloge).
+async function heure(tablette, champs, plusTard = false) {
+  if (plusTard) s.avancer(1 / 24);
+  await tablette.update({ lastOnline: new Date(Date.now()), ...champs });
   await s.tache('bilanSurveillance');
 }
 
@@ -171,10 +173,10 @@ test('mise à jour : la tablette d\'un client en ligne ne prend pas la version �
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   s.reglages.majStable = 121;
   const maj = { canal: 'stable', code: 120, etat: 'Installation refusée par Android (5) : signature différente', etatLe: new Date() };
-  for (let i = 0; i < 5; i++) await heure(tablette, { appVersion: '2.99.120', maj });
+  for (let i = 0; i < 5; i++) await heure(tablette, { appVersion: '2.99.120', maj }, i > 0);
   assert.deepStrictEqual(mailsA(PAPOTE), [], '5 heures : elle a peut-être un appel en cours, le forfait presque vide…');
   assert.strictEqual((await etat()).maj.etat, 'attention');
-  await heure(tablette, { appVersion: '2.99.120', maj });
+  await heure(tablette, { appVersion: '2.99.120', maj }, true);
   const mails = recus();
   assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
   assert.match(mails[0].sujet, /Tablette de la famille Mamie Rose pas à jour : version 2\.99\.120 au lieu de 2\.99\.121/);
@@ -194,7 +196,7 @@ test('mise à jour : tablette d\'avant, sans raison remontée → la dernière l
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   await s.db.doc(`families/${fid}/logs/${t.tabletUid}`).set({ lines: '08/12 19:00:00  Démarrage\n08/12 19:02:11  Mise à jour impossible après 3 essais : java.io.IOException: HTTP 404' });
   s.reglages.majStable = 121;
-  for (let i = 0; i < 6; i++) await heure(tablette, { appVersion: '2.99.120' });
+  for (let i = 0; i < 6; i++) await heure(tablette, { appVersion: '2.99.120' }, i > 0);
   const mails = recus();
   assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
   assert.match(mails[0].texte, /Dernière ligne de son journal : « 08\/12 19:02:11 +Mise à jour impossible après 3 essais/);

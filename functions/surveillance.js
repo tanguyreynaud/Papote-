@@ -57,7 +57,7 @@ const QUOTA_ALERTE = Math.round(PLAFOND_JOUR * 0.8);
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj' };
+const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj' };
 const ERREURS_APPLI = 'erreur-appli';
 
 // Règle de Tanguy (08/12) : l'admin ne le prévient que de ce sur quoi LUI doit agir, ou de ce qui révèle une panne de

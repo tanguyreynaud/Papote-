@@ -7,7 +7,7 @@
 //   'bloque'  internet coupé (Sosh 1 Go bloqué) jusqu'au forfait suivant.
 //
 // Une fois par forfait et par seuil (ce qui est parti est noté sur la fiche : alerteForfait) :
-//   80 % et 95 %   e-mail à Papote (même canal que les autres alertes admin : mail.alerteForfait → alerteAdmin) ;
+//   80 % et 95 %   seuil noté sur la fiche, SANS e-mail à Papote depuis le 08/12 (Tanguy : pas son affaire) ;
 //   95 %           e-mail calme aux responsables de la famille (mail.forfaitPresqueEpuise), en journée seulement ;
 //   'bloque' passé 95 % puis silencieuse : e-mail à Papote « internet sans doute coupé par le forfait », pas une panne.
 // La décision est dans decider(), sans dépendance (forfait-alerte.test.js).
@@ -116,7 +116,7 @@ function emailAdmin(etat, { nom, famille, seuil, coupee, commande }) {
 }
 
 // La tâche (taches.js, toutes les heures). envoyerMail(a, contenu) : celle d'index.js (SMTP).
-async function alerteForfait(envoyerMail, { emailPapote, auth, estActif }) {
+async function alerteForfait(envoyerMail, { auth, estActif }) {
   const db = base();
   const maintenant = Date.now();
   const familles = await db.collection('families').select('abonnement', 'name', 'createdBy', 'admins', 'forfaitSim').get();
@@ -131,10 +131,9 @@ async function alerteForfait(envoyerMail, { emailPapote, auth, estActif }) {
       if (!d.note) continue;
       const nom = f.name || 'Mamie';
       try {
-        const commande = (await db.collection('commandes').where('fid', '==', fam.id).limit(1).get()).docs[0];
-        const pourPapote = (x) => envoyerMail(emailPapote, emailAdmin(etat, { nom, famille: fam.id, commande: commande ? commande.id : null, ...x }));
-        if (d.admin) await pourPapote({ seuil: d.admin });
-        if (d.coupee) await pourPapote({ coupee: true });
+        // Seuil 80 ou 95 % : plus d'e-mail à Papote (Tanguy, 08/12 : rien à faire de son côté, la tablette se bride
+        // seule et la famille est prévenue à 95 %). Le seuil reste noté ; la conso se lit sur la fiche de la carte SIM.
+        // « Internet sans doute coupé par le forfait » : même règle, l'e-mail disait lui-même « pas une panne ».
         if (d.famille) {
           const responsables = await require('./responsables').responsablesActifs(db, fam.id, f, { logger });
           const comptes = await Promise.all(responsables.map((uid) => auth.getUser(uid).catch(() => null)));

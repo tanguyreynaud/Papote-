@@ -112,14 +112,14 @@ test('tablette éteinte : pas d\'e-mail, les heures hors ligne ne comptent pas ;
 test('tablette qui prend la version : oubliée ; nouvelle version publiée : le compte repart de zéro', () => {
   const tab = (code) => [nouvelle('fam/mamie', code, 'stable', 'en-ligne')];
   let r = heures(4, tab(239), flux(240, 240));
-  assert.strictEqual(r.doc.suivis['fam/mamie'].passages, 4);
+  assert.strictEqual(m.passages(r.doc.suivis['fam/mamie'], r.t), 4);
   r = heures(1, tab(240), flux(240, 240), r.doc, T0 + 4 * H);
   assert.deepStrictEqual(r.doc.suivis, {});
   assert.strictEqual(r.c.ligne.texte, 'La tablette a la version de son canal (2.99.133).');
   // 4 passages sur la 240, puis la 241 est publiée : pas d'alerte à l'heure suivante.
   r = heures(4, tab(239), flux(240, 240));
   r = heures(3, tab(239), flux(241, 241), r.doc, T0 + 4 * H);
-  assert.strictEqual(r.doc.suivis['fam/mamie'].passages, 3);
+  assert.strictEqual(m.passages(r.doc.suivis['fam/mamie'], r.t), 3);
   assert.deepStrictEqual(r.c.problemes, []);
 });
 
@@ -144,9 +144,20 @@ test('pas encore de relevé, aucune tablette, relevé arrêté', () => {
   assert.match(m.constatMaj(null, T0).ligne.texte, /Pas encore de relevé/);
   const vide = heures(1, [], flux(239, 239));
   assert.strictEqual(vide.c.ligne.texte, 'Aucune tablette en service. Version publiée : 2.99.132.');
-  const arrete = m.constatMaj(vide.doc, T0 + 4 * H);
+  assert.strictEqual(m.constatMaj(vide.doc, T0 + 25 * H).ligne.etat, 'ok', 'réécrit seulement s\'il change : un vieux relevé n\'est pas une panne');
+  assert.strictEqual(m.pareil(vide.doc, { ...vide.doc, releveLe: T0 + H }), true);
+  assert.strictEqual(m.pareil(vide.doc, { ...vide.doc, fluxEchecs: 1 }), false);
+  // Le relevé échoue (noterEchec) : dit tout de suite sur la ligne, e-mail au bout de 3 heures ; un relevé réussi l'efface.
+  const echec = { ...vide.doc, echecDepuis: T0 + H, echecErreur: 'base injoignable' };
+  let arrete = m.constatMaj(echec, T0 + 2 * H);
   assert.strictEqual(arrete.ligne.etat, 'attention');
   assert.match(arrete.ligne.texte, /^Relevé arrêté depuis le 8 décembre/);
+  assert.deepStrictEqual(arrete.problemes, []);
+  arrete = m.constatMaj(echec, T0 + 4 * H);
+  assert.strictEqual(arrete.problemes.length, 1);
+  assert.match(arrete.problemes[0].cle, /^maj-releve:/);
+  assert.match(arrete.problemes[0].detail, /base injoignable/);
+  assert.strictEqual(m.pareil(echec, heures(1, [], flux(239, 239), echec, T0 + 5 * H).doc), false, 'le relevé suivant réécrit, sans l\'échec');
 });
 
 test('journal d\'une tablette d\'avant : dernière ligne qui parle de mise à jour', () => {
@@ -154,4 +165,18 @@ test('journal d\'une tablette d\'avant : dernière ligne qui parle de mise à jo
     '08/12 10:02:00  Mise à jour refusée (5) : signature');
   assert.strictEqual(m.ligneJournal('08/12 10:00:00  Démarrage'), null);
   assert.strictEqual(m.ligneJournal(undefined), null);
+});
+
+test('coût : une tablette en retard qui ne bouge pas ne fait pas réécrire le relevé d\'heure en heure', () => {
+  const tab = [nouvelle('fam/mamie', 239, 'stable', 'en-ligne')];
+  const un = heures(1, tab, flux(240, 240));
+  const cinq = heures(4, tab, flux(240, 240), un.doc, T0 + H);
+  assert.strictEqual(m.pareil(un.doc, cinq.doc), true);
+  // Coupée 2 heures puis revenue : les heures d'avant comptent toujours (5 + 1 = 6 passages en ligne).
+  const coupee = heures(2, [nouvelle('fam/mamie', 239, 'stable', T0)], flux(240, 240), cinq.doc, T0 + 5 * H);
+  assert.strictEqual(m.passages(coupee.doc.suivis['fam/mamie'], coupee.t), 5);
+  assert.deepStrictEqual(coupee.c.problemes, []);
+  const revenue = heures(1, tab, flux(240, 240), coupee.doc, T0 + 7 * H);
+  assert.strictEqual(m.passages(revenue.doc.suivis['fam/mamie'], revenue.t), 6);
+  assert.strictEqual(revenue.c.problemes.length, 1);
 });

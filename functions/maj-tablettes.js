@@ -22,9 +22,9 @@
 //   - la ligne « Mises à jour des tablettes » du tableau « État de Papote » de l'admin.
 //
 // interne/majTablettes : { releveLe, publications: { stable|test: { code, nom, vueLe } }, fluxEchecs, fluxErreur,
-//   compte: { total, aJour, test, inconnu, prisTest }, suivis: { 'fid/uid': { cible, cibleNom, passages, depuis, version,
+//   compte: { total, aJour, test, inconnu, prisTest }, suivis: { 'fid/uid': { cible, cibleNom, cumul, enLigneDepuis, depuis, version,
 //   code, canal, canalConnu, etat, etatLe, journal, famille, enLigne } } } (seulement les tablettes en retard).
-// Coût : 2 petites requêtes web, 1 lecture par tablette et 1 écriture, par heure.
+// Coût : 2 petites requêtes web et 1 lecture par tablette, par heure ; 1 écriture seulement quand le relevé change.
 
 const DOCUMENT = 'interne/majTablettes';
 const FLUX = { stable: 'https://papote-maj.web.app/version.json', test: 'https://papote-maj.web.app/version-test.json' };
@@ -34,7 +34,6 @@ const PASSAGES = 6; // heures en ligne sans prendre la version, avant l'e-mail
 const DELAI_TEST = 6 * HEURE; // version de test que personne n'a prise
 const EN_LIGNE = 30 * MINUTE; // signe « en ligne » toutes les 10 min
 const FLUX_EN_PANNE = 3; // lectures ratées d'affilée (une par heure)
-const RELEVE_ARRETE = 3 * HEURE;
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : null);
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
@@ -120,7 +119,11 @@ function releve({ tablettes, flux, avant = {}, maintenant }) {
     const enLigne = !!t.lastOnline && maintenant - t.lastOnline < EN_LIGNE;
     suivis[t.cle] = {
       cible: cible.code, cibleNom: cible.nom,
-      passages: (meme ? p.passages || 0 : 0) + (enLigne ? 1 : 0),
+      // Temps en ligne sans prendre la version : « cumul » (les périodes finies) + la période en cours, qui a
+      // commencé à « enLigneDepuis ». Rien ne change d'une heure à l'autre tant que la tablette ne bouge pas : le
+      // document n'est donc pas réécrit à chaque passage (coût, parcours/cout.parcours.js).
+      cumul: (meme ? p.cumul || 0 : 0) + (meme && p.enLigneDepuis && !enLigne ? Math.max(0, maintenant - p.enLigneDepuis) : 0),
+      enLigneDepuis: !enLigne ? null : meme && p.enLigneDepuis ? p.enLigneDepuis : maintenant,
       depuis: meme && p.depuis ? p.depuis : maintenant,
       version: vue.version, code: vue.code, canal, canalConnu, enLigne,
       etat: maj && typeof maj.etat === 'string' && maj.etat ? maj.etat.slice(0, 200) : null,
@@ -130,6 +133,18 @@ function releve({ tablettes, flux, avant = {}, maintenant }) {
     };
   }
   return { releveLe: maintenant, publications, fluxEchecs, fluxErreur: illisible ? flux.erreurs.join(' ; ').slice(0, 300) : null, compte, suivis };
+}
+
+// Passages d'une heure où la tablette était en ligne sans avoir pris sa version (le passage en cours compte).
+function passages(s, maintenant) {
+  const enCours = s && s.enLigneDepuis ? Math.max(0, maintenant - s.enLigneDepuis) + HEURE : 0;
+  return Math.floor((((s && s.cumul) || 0) + enCours + 10 * 60 * 1000) / HEURE);
+}
+
+// Deux relevés disent-ils la même chose, à l'heure du relevé près ?
+function pareil(a, b) {
+  const sans = (d) => JSON.stringify({ ...d, releveLe: null });
+  return sans(a) === sans(b);
 }
 
 // Le relevé de l'heure, avec la base. Ne lève pas d'erreur pour un fichier de version illisible (c'est compté).
@@ -148,7 +163,7 @@ async function releverMaj({ db, lireFlux = fluxEnLigne, maintenant = Date.now() 
   // Pour l'e-mail : le nom de la famille, et la dernière ligne du journal d'une tablette qui ne dit pas pourquoi.
   // Lu une seule fois par tablette en retard, au moment où elle atteint le seuil.
   for (const [cle, s] of Object.entries(doc.suivis)) {
-    if (s.passages < PASSAGES || s.famille) continue;
+    if (passages(s, maintenant) < PASSAGES || s.famille) continue;
     const [fid, uid] = cle.split('/');
     const [famille, journal] = await Promise.all([
       db.doc(`families/${fid}`).get().then((f) => f.get('name') || 'sans nom').catch(() => 'sans nom'),
@@ -157,8 +172,17 @@ async function releverMaj({ db, lireFlux = fluxEnLigne, maintenant = Date.now() 
     s.famille = famille;
     s.journal = journal;
   }
-  await ref.set(doc);
+  const avant = snap.exists ? snap.data() : null;
+  // Écrit seulement si le relevé change (coût : rien à écrire d'heure en heure quand tout va bien).
+  if (!avant || !pareil(avant, doc)) await ref.set(doc);
   return doc;
+}
+
+// Le relevé a échoué (index.js) : noté sur le document, pour que le bilan le dise. Le relevé réussi suivant l'efface.
+async function noterEchec({ db, erreur, maintenant = Date.now() }) {
+  const ref = db.doc(DOCUMENT);
+  const avant = (await ref.get()).data() || {};
+  await ref.set({ echecDepuis: ms(avant.echecDepuis) || maintenant, echecErreur: String(erreur || 'raison inconnue').slice(0, 300) }, { merge: true });
 }
 
 // Ce que dit la tablette, pour l'e-mail.
@@ -185,11 +209,16 @@ function constatMaj(doc, maintenant) {
       detail: `Depuis ${d.fluxEchecs} heures, papote-maj.web.app ne donne plus les versions (${d.fluxErreur || 'raison inconnue'}). Tant que cela dure, aucune tablette ne peut se mettre à jour. Lancer installation\\verifier-canal-maj.ps1 sur le PC et donner le résultat à Claude.` });
   }
 
-  const enRetard = suivis.filter(([, s]) => (s.passages || 0) >= PASSAGES);
+  if (ms(d.echecDepuis) && maintenant - ms(d.echecDepuis) >= FLUX_EN_PANNE * HEURE) {
+    problemes.push({ cle: `maj-releve:${aujourdhui}`, titre: 'Le relevé des mises à jour des tablettes est arrêté',
+      detail: `Depuis le ${heureParis(ms(d.echecDepuis))}, le serveur n'arrive plus à vérifier que les tablettes prennent leur version (${d.echecErreur || 'raison inconnue'}). Les mises à jour elles-mêmes ne sont pas touchées, mais une tablette en retard ne serait plus signalée. Donner ce message à Claude.` });
+  }
+
+  const enRetard = suivis.filter(([, s]) => passages(s, maintenant) >= PASSAGES);
   for (const [cle, s] of enRetard) {
     problemes.push({ cle: `maj:${cle}:${s.cible}`,
       titre: `Tablette de la famille ${s.famille || 'sans nom'} pas à jour : version ${s.version || 'inconnue'} au lieu de ${s.cibleNom}`,
-      detail: `Elle est en ligne mais n'a pas pris la version ${s.cibleNom}, publiée pour son canal (${nomCanal(s.canal)}${s.canalConnu ? '' : ', supposé : elle ne remonte pas encore son canal'}), en ${s.passages} heures. ${raison(s)} À faire : admin, page de la tablette, Actions, « Mettre à jour maintenant » ; sa réponse dit ce qui bloque. Si rien ne change, donner cette réponse à Claude.` });
+      detail: `Elle est en ligne mais n'a pas pris la version ${s.cibleNom}, publiée pour son canal (${nomCanal(s.canal)}${s.canalConnu ? '' : ', supposé : elle ne remonte pas encore son canal'}), en ${PASSAGES} heures ou plus. ${raison(s)} À faire : admin, page de la tablette, Actions, « Mettre à jour maintenant » ; sa réponse dit ce qui bloque. Si rien ne change, donner cette réponse à Claude.` });
   }
 
   const test = pub.test;
@@ -203,17 +232,17 @@ function constatMaj(doc, maintenant) {
         : 'Aucune tablette n\'est sur le canal test : personne ne peut la recevoir.'} Pour l'essayer : passer une tablette sur le canal test (admin, page de la tablette, Actions, « Canal des versions »), ou la donner à toutes les tablettes avec installation\\promouvoir-mise-a-jour.ps1.` });
   }
 
-  const attente = suivis.filter(([, s]) => (s.passages || 0) < PASSAGES);
+  const attente = suivis.filter(([, s]) => passages(s, maintenant) < PASSAGES);
   const enLigne = attente.filter(([, s]) => s.enLigne).length;
   const absentes = attente.length - enLigne;
-  const arrete = maintenant - releveLe > RELEVE_ARRETE;
+  const arrete = ms(d.echecDepuis);
   const morceaux = [
     (d.fluxEchecs || 0) >= FLUX_EN_PANNE ? 'les fichiers de version ne répondent plus' : null,
     enRetard.length ? `${pluriel(enRetard.length, 'tablette en ligne n\'a', 'tablettes en ligne n\'ont')} pas pris sa version en ${PASSAGES} heures` : null,
     testOublie ? `la version de test ${test.nom} n'a été prise par aucune tablette` : null,
     enLigne ? `${pluriel(enLigne, 'tablette n\'a', 'tablettes n\'ont')} pas encore la dernière version (e-mail au bout de ${PASSAGES} heures en ligne)` : null,
     absentes ? `${pluriel(absentes, 'tablette éteinte ou sans réseau la prendra', 'tablettes éteintes ou sans réseau la prendront')} à son retour` : null,
-    arrete ? `relevé arrêté depuis le ${heureParis(releveLe)}` : null,
+    arrete ? `relevé arrêté depuis le ${heureParis(arrete)}` : null,
   ].filter(Boolean);
   const etat = problemes.length ? 'panne' : morceaux.length ? 'attention' : 'ok';
   let texte;
@@ -227,5 +256,5 @@ function constatMaj(doc, maintenant) {
 
 module.exports = {
   DOCUMENT, FLUX, PASSAGES, DELAI_TEST, EN_LIGNE, FLUX_EN_PANNE,
-  comparer, lireEntree, fluxEnLigne, aLaVersion, ligneJournal, releve, releverMaj, constatMaj, raison,
+  comparer, lireEntree, fluxEnLigne, aLaVersion, ligneJournal, releve, releverMaj, constatMaj, raison, pareil, passages, noterEchec,
 };
