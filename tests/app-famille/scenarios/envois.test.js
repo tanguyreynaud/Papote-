@@ -48,6 +48,21 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   });
   assert.strictEqual(await julie.page.evaluate(() => document.getElementById('viewer-img').naturalWidth), 2048);
   assert.strictEqual(await julie.page.locator('#viewer-caption').innerText(), 'À la plage');
+  // Autour de la photo (Tanguy, 08/12) : qui l'a envoyée, si elle a été vue, sa place dans la liste.
+  assert.strictEqual(await julie.page.locator('#viewer-qui').innerText(), 'Julie');
+  assert.match(await julie.page.locator('#viewer-vu').innerText(), /^Pas encore vu par /);
+  assert.strictEqual(await julie.page.locator('#viewer-rang').innerText(), '1 / 2');
+  // On passe à la photo d'à côté sans refermer (flèche du clavier, comme en glissant du doigt), puis on revient.
+  await julie.page.keyboard.press('ArrowRight');
+  await julie.page.locator('#viewer-rang', { hasText: '2 / 2' }).waitFor();
+  assert.ok(await julie.page.locator('#viewer-caption').isHidden() || await julie.page.locator('#viewer-caption').innerText() !== 'À la plage', 'la légende suit la photo');
+  await julie.page.keyboard.press('ArrowRight'); // au bout de la liste : rien ne bouge
+  await julie.page.keyboard.press('ArrowLeft');
+  await julie.page.locator('#viewer-rang', { hasText: '1 / 2' }).waitFor();
+  assert.strictEqual(await julie.page.locator('#viewer-caption').innerText(), 'À la plage');
+  // En glissant du doigt vers la gauche : la suivante ; « retour » referme d'un seul coup (une seule entrée d'historique).
+  await julie.page.mouse.move(300, 400); await julie.page.mouse.down(); await julie.page.mouse.move(120, 404, { steps: 8 }); await julie.page.mouse.up();
+  await julie.page.locator('#viewer-rang', { hasText: '2 / 2' }).waitFor();
   await julie.page.click('#viewer-close');
   await julie.page.locator('#viewer').waitFor({ state: 'hidden' });
   await g.attendreVue(julie, 'view-photos');
