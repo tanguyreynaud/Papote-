@@ -78,6 +78,7 @@
     <symbol id="i-agenda" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-copie" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
     <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/></symbol>
     <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20v-3"/><path d="M9 20v-6"/><path d="M14 20v-9"/><path d="M19 20V7"/></symbol>
@@ -219,7 +220,7 @@
           <h2>Confirmez votre adresse</h2>
           <p class="muted">Retapez l'adresse e-mail qui a reçu le lien.</p>
           <label>Adresse e-mail
-            <input id="link-email" type="email" autocomplete="email" required>
+            <input id="link-email" type="email" autocomplete="email" placeholder="prenom@exemple.fr" required>
           </label>
         </div>
         <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Une seule chose
@@ -259,7 +260,7 @@
         </button>
         <input id="moi-in" type="file" accept="image/*" hidden>
         <p class="genre-titre">Votre numéro de portable</p>
-        <input id="moi-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="0612345678" aria-label="Votre numéro de portable">
+        <input id="moi-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
         <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit.</p>
         <!-- Proche sans portable français (Tanguy 12/11, M5) : la tablette l'appelle par internet, sur l'appli. -->
         <label class="toggle-row moi-sans-tel"><span class="toggle-text"><strong>Je n'ai pas de numéro, ou un numéro étranger</strong><span>La tablette ne pourra pas vous appeler.</span></span><input type="checkbox" class="toggle" id="moi-sans-tel"></label>
@@ -381,7 +382,7 @@
         <h2>Comment appelez-vous la personne ?</h2>
         <p class="muted">Le nom que toute la famille utilise, par exemple « Mamie Emma ».</p>
         <label>Son nom
-          <input id="nom-prepare-input" maxlength="40" placeholder="Écrivez son nom ici" required aria-describedby="nom-prepare-error">
+          <input id="nom-prepare-input" maxlength="40" placeholder="Ex. : Mamie Emma" required aria-describedby="nom-prepare-error">
         </label>
         <p id="nom-prepare-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="nom-prepare-btn">Enregistrer</button>
@@ -573,7 +574,7 @@
                 <input id="in-tface-gallery" type="file" accept="image/*" hidden>
               </div>
               <label class="choice-titre" for="family-name">Nom de la tablette</label>
-              <input id="family-name" maxlength="40" required aria-describedby="family-name-error">
+              <input id="family-name" maxlength="40" placeholder="Ex. : Mamie Emma" required aria-describedby="family-name-error">
               <p id="family-name-error" class="error small" hidden></p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
@@ -851,7 +852,7 @@
           <h2>Inviter par e-mail</h2>
           <p class="muted small">La personne entre directement dans la famille.</p>
           <form id="form-invite" class="inline-field">
-            <input id="invite-email" type="email" autocomplete="off" placeholder="adresse@exemple.fr" required>
+            <input id="invite-email" type="email" autocomplete="off" placeholder="prenom@exemple.fr" required>
             <button type="submit" class="primary">Inviter</button>
           </form>
           <p id="invitations-titre" class="invitations-titre" hidden>En attente de leur première connexion</p>
@@ -946,7 +947,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><h2>Mon numéro de portable</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="my-tel-value" class="setting-value"></p>
             <form id="form-my-tel" class="setting-edit" hidden>
-              <input id="my-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="0612345678" aria-label="Mon numéro de portable">
+              <input id="my-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Mon numéro de portable">
               <p id="my-tel-error" class="error" hidden></p>
               <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit.</p>
               <div class="setting-actions">
@@ -1061,7 +1062,8 @@
     </section>
 
     <!-- Support -->
-    <section id="view-support" class="page" hidden>
+    <section id="view-support" class="page tab-page" hidden>
+      <!-- Flèche retour quand l'Aide est ouverte depuis une page (« Besoin d'aide ? ») ; cachée depuis la barre du bas. -->
       <header class="page-head"><button type="button" class="icon-btn back" aria-label="Retour"><svg><use href="#i-back"/></svg></button><h1>Aide</h1></header>
       <div class="page-pad support-pad">
         <button type="button" id="support-assistant" class="primary wide" data-aide>Poser une question à l'assistant</button>
@@ -1100,7 +1102,7 @@
           </details>
           <details>
             <summary>Supprimer une photo, une vidéo ou un message</summary>
-            <p>Touchez la petite corbeille sous la photo, la vidéo ou le message. Il disparaît aussi de la tablette. On ne peut supprimer que ses propres envois ; un responsable peut supprimer tous les envois.</p>
+            <p>Touchez la corbeille rouge à côté de la photo, de la vidéo ou du message, ou restez appuyé dessus puis touchez « Supprimer ». Il disparaît aussi de la tablette. On ne peut supprimer que ses propres envois ; un responsable peut supprimer tous les envois.</p>
           </details>
           <details>
             <summary>Les anciennes photos disparaissent</summary>
@@ -1121,6 +1123,7 @@
     <button type="button" class="nav-item active" data-tab="home"><svg><use href="#i-home"/></svg><span>Accueil</span></button>
     <button type="button" class="nav-item" data-page="photos"><svg><use href="#i-photo"/></svg><span>Photos</span></button>
     <button type="button" class="nav-item" id="nav-reglages" data-reglages><svg><use href="#i-gear"/></svg><span>Réglages</span></button>
+    <button type="button" class="nav-item" id="nav-aide" data-tab="support"><svg><use href="#i-help"/></svg><span>Aide</span></button>
   </nav>
 
   <!-- Wi-Fi de la tablette : les réseaux qu'elle voit, comme sur un téléphone -->
@@ -1207,7 +1210,7 @@
       </div>
       <div id="bday-fields" hidden>
         <label>Prénom
-          <input id="bday-name" maxlength="40" placeholder="Léa" aria-describedby="bday-name-error">
+          <input id="bday-name" maxlength="40" placeholder="Ex. : Léa" aria-describedby="bday-name-error">
         </label>
         <p id="bday-name-error" class="error" hidden></p>
         <div class="bday-date">
@@ -1217,8 +1220,8 @@
           <label>Mois
             <select id="bday-month"></select>
           </label>
-          <label>Année
-            <input id="bday-year" type="number" inputmode="numeric" min="1900" max="2100" placeholder="facultatif">
+          <label>Année (facultatif)
+            <input id="bday-year" type="number" inputmode="numeric" min="1900" max="2100" placeholder="1950">
           </label>
         </div>
         <div class="bday-photo">

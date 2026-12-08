@@ -711,11 +711,11 @@
         <span class="muted small">Elle est lue automatiquement pour remplir la fiche : vérifiez avant d'enregistrer.</span></label>
       <label>Quantité <input type="number" name="quantite" min="1" max="200" value="1" required></label>
       <label>Date d'achat <input type="date" name="date" required></label>
-      <label>Modèle <input name="modele" placeholder="ex. Teclast P30"></label>
-      <label>Fournisseur <input name="fournisseur" placeholder="ex. Cdiscount"></label>
+      <label>Modèle <input name="modele" placeholder="Ex. : Teclast P30"></label>
+      <label>Fournisseur <input name="fournisseur" placeholder="Ex. : Cdiscount"></label>
       <label>Prix unitaire TTC (€) <input name="prix" inputmode="decimal" placeholder="89,90" required></label>
-      <label>dont TVA par tablette (€) <input name="tva" inputmode="decimal" placeholder="facultatif"></label>
-      <label>N° de facture <input name="numero" placeholder="facultatif"></label>
+      <label>dont TVA par tablette (€) (facultatif) <input name="tva" inputmode="decimal"></label>
+      <label>N° de facture (facultatif) <input name="numero"></label>
       <label class="large">Numéros de série, un par ligne (facultatif)
         <textarea name="numeros" rows="3"></textarea></label>
       <button type="button" class="secondary small-btn scanner" data-cible="numeros" hidden>Scanner les codes-barres</button>
@@ -734,10 +734,10 @@
       <label>Date <input type="date" name="date" required></label>
       <label>Catégorie <select name="categorie" required></select></label>
       <label>Fournisseur <input name="fournisseur"></label>
-      <label>Libellé <input name="libelle" required placeholder="ex. Forfaits SIM octobre"></label>
+      <label>Libellé <input name="libelle" required placeholder="Ex. : Forfaits SIM octobre"></label>
       <label>Montant TTC (€) <input name="montant" inputmode="decimal" required placeholder="12,00"></label>
-      <label>dont TVA (€) <input name="tva" inputmode="decimal" placeholder="facultatif"></label>
-      <label>N° de facture <input name="numero" placeholder="facultatif"></label>
+      <label>dont TVA (€) (facultatif) <input name="tva" inputmode="decimal"></label>
+      <label>N° de facture (facultatif) <input name="numero"></label>
       <label class="case large"><input type="checkbox" name="recurrente"> Chaque mois : ajoutée automatiquement au registre à la même date</label>
       <button type="submit" class="primary">Ajouter</button>
       <p class="f-msg small" hidden></p>
@@ -749,7 +749,7 @@
     <div class="fenetre-tete"><h2>Commande offerte</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-offerte" class="grille">
       <p class="large small muted">Pour la famille : une commande sans paiement, avec son code, et un abonnement offert (jamais en pause).</p>
-      <label>Nom <input name="nom" required placeholder="ex. Mamie Emma"></label>
+      <label>Nom <input name="nom" required placeholder="Ex. : Mamie Emma"></label>
       <input type="hidden" name="formule" value="sim">
       <label>E-mail (facultatif) <input type="email" name="email"></label>
       <label>Téléphone (facultatif) <input name="telephone" inputmode="tel"></label>
@@ -766,7 +766,7 @@
     <form id="f-sim" class="grille">
       <label>Statut <select name="statut"></select></label>
       <label>Tablette <select name="tablette"></select></label>
-      <label>Opérateur <input name="operateur" placeholder="ex. YouPrice"></label>
+      <label>Opérateur <input name="operateur" placeholder="Ex. : YouPrice"></label>
       <label>Numéro de ligne <input name="numero" inputmode="tel" placeholder="06 12 34 56 78"></label>
       <label class="large">ICCID (numéro gravé sur la carte) <span class="avec-bouton"><input name="iccid" inputmode="numeric" placeholder="8933…"><button type="button" class="secondary small-btn scanner" data-cible="iccid" hidden>Scanner</button></span></label>
       <label>Identifiant client <input name="client"></label>
@@ -790,10 +790,10 @@
   <!-- Formulaire d'un nouvel accessoire : rangé ici, affiché dans la page #accessoire/nouveau. -->
   <div id="d-accessoire" hidden>
     <form id="f-accessoire" class="grille">
-      <label>Nom <input name="nom" required placeholder="ex. Clé 4G USB"></label>
+      <label>Nom <input name="nom" required placeholder="Ex. : Clé 4G USB"></label>
       <label>Part avec <select name="parEnvoi"></select></label>
       <label>En stock <input name="quantite" inputmode="numeric" required></label>
-      <label>Alerte sous (quantité) <input name="seuil" inputmode="numeric" placeholder="facultatif"></label>
+      <label>Alerte sous (quantité) (facultatif) <input name="seuil" inputmode="numeric"></label>
       <label>Prix unitaire (€) <input name="prixAchat" inputmode="decimal"></label>
       <label class="case large"><input type="checkbox" name="retour"> Revient avec la tablette et repart chez le client suivant (chargeur, housse…). Sinon : consommé à chaque envoi (carton, papier, fiche).</label>
       <label class="large">Note <textarea name="note" rows="2"></textarea></label>

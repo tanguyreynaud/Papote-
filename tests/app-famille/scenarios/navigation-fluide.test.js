@@ -1,0 +1,208 @@
+// Navigation fluide (Tanguy, 07/12, sur un vrai Android) :
+// - la barre du bas ne « se rafraîchit » plus d'un onglet à l'autre (elle était cachée puis remontrée, et son fondu
+//   d'entrée repartait à chaque toucher, sauf sur Accueil) ; l'Aide est dans la barre ;
+// - un réglage ouvert pendant qu'un autre l'était arrive par son TITRE en haut de l'écran (avant : le bas du réglage) ;
+//   le Retour du téléphone le referme (avant : retour à l'accueil) ; « Annuler » ramène là où l'on était ;
+// - aucun champ ne prend la main tout seul (le clavier ne s'ouvre que sous le doigt) ;
+// - appui long sur une photo ou un message : un menu d'actions ; la poubelle est rouge.
+const test = require('node:test');
+const assert = require('node:assert');
+const banc = require('../banc');
+const g = require('../gestes');
+banc.brancher();
+
+const champActif = (t) => t.page.evaluate(() => {
+  const a = document.activeElement;
+  return a && a.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea') ? a.id || a.className : '';
+});
+
+test('Barre du bas : jamais cachée ni refondue d\'un onglet à l\'autre ; Aide dans la barre ; retour = accueil', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie.nav@exemple.fr', prenom: 'Julie' });
+  await julie.page.evaluate(() => { window.papoteChat = { ouvrir() {} }; });
+  // Espion posé sur la barre : chaque fois qu'elle est cachée, et chaque fondu d'entrée qui repart.
+  await julie.page.evaluate(() => {
+    const nav = document.getElementById('nav');
+    window.__nav = { cachee: 0, fondus: 0 };
+    new MutationObserver(() => { if (nav.hidden) window.__nav.cachee++; }).observe(nav, { attributes: true, attributeFilter: ['hidden'] });
+    nav.addEventListener('animationstart', (e) => { if (e.target === nav) window.__nav.fondus++; });
+  });
+  const parcours = ['.nav-item[data-page="photos"]', '#nav-reglages', '#nav-aide', '.nav-item[data-page="photos"]', '#nav-aide', '#nav-reglages', '.nav-item[data-tab="home"]', '#nav-aide'];
+  for (const sel of parcours) {
+    await julie.page.click(sel);
+    await julie.page.waitForTimeout(450);
+    assert.ok(await julie.page.locator('#nav').isVisible(), `barre visible après ${sel}`);
+    assert.ok(await julie.page.locator(`${sel}.active`).count(), `${sel} allumé dans la barre`);
+  }
+  assert.deepStrictEqual(await julie.page.evaluate(() => window.__nav), { cachee: 0, fondus: 0 }, 'la barre ne clignote jamais');
+  // Aide ouverte depuis la barre : pas de flèche (comme Photos et Réglages) ; retour = accueil.
+  await g.attendreVue(julie, 'view-support');
+  assert.strictEqual(await julie.page.locator('#view-support .page-head .back').isVisible(), false, 'pas de flèche depuis la barre');
+  await julie.page.goBack();
+  await g.attendreVue(julie, 'view-home');
+  // « Besoin d'aide ? » de Réglages : l'Aide s'empile, avec sa flèche ; retour = Réglages ; Accueil de la barre = accueil.
+  await julie.page.click('#nav-reglages');
+  await g.attendreVue(julie, 'view-settings');
+  await julie.page.click('#view-settings .aide-pastille');
+  await g.attendreVue(julie, 'view-support');
+  assert.ok(await julie.page.locator('#view-support .page-head .back').isVisible(), 'flèche retour depuis « Besoin d\'aide ? »');
+  assert.ok(await julie.page.locator('#nav').isVisible(), 'la barre reste');
+  await julie.page.goBack();
+  await g.attendreVue(julie, 'view-settings');
+  await julie.page.click('#view-settings .aide-pastille');
+  await g.attendreVue(julie, 'view-support');
+  await julie.page.click('.nav-item[data-tab="home"]');
+  await g.attendreVue(julie, 'view-home');
+  assert.strictEqual(await julie.page.evaluate(() => history.state?.niveau || 0), 0, 'revenu tout en bas de l\'historique');
+});
+
+test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout seul ; Retour et Annuler ramènent où l\'on était', async () => {
+  const julie = await banc.telephone('Julie', { hauteur: 700 });
+  await g.familleInstallee(julie, { email: 'julie.reglage@exemple.fr', prenom: 'Julie' });
+  await julie.page.click('#nav-reglages');
+  await g.attendreVue(julie, 'view-settings');
+  const titreSousEntete = async (carte) => julie.page.evaluate((id) => {
+    const h = document.getElementById(id).getBoundingClientRect().top;
+    const e = document.querySelector('#view-settings .page-head').getBoundingClientRect().bottom;
+    return Math.round(h - e);
+  }, carte);
+  // Le nom de la tablette (tout en haut, champ texte) : ouvert, sans clavier.
+  await julie.page.click('#family-name-card h2');
+  await julie.page.locator('#form-family-name').waitFor();
+  await julie.page.waitForTimeout(500);
+  assert.strictEqual(await champActif(julie), '', 'aucun champ ne prend la main (pas de clavier)');
+  // Volumes ouvert (grand), puis la Nuit, plus bas : la Nuit arrive par son titre, juste sous l'en-tête.
+  await julie.page.click('#volume-card h2');
+  await julie.page.locator('#volume-card .setting-edit').waitFor();
+  await julie.page.waitForTimeout(700);
+  await julie.page.click('#sleep-card h2');
+  await julie.page.locator('#sleep-card .setting-edit').waitFor();
+  await julie.page.waitForTimeout(900);
+  const ecart = await titreSousEntete('sleep-card');
+  assert.ok(ecart >= 0 && ecart <= 24, `titre de « Nuit » juste sous l'en-tête (écart ${ecart} px)`);
+  assert.strictEqual(await julie.page.locator('#volume-card .setting-edit').isVisible(), false, 'un seul réglage ouvert à la fois');
+  // Retour du téléphone : le réglage se referme, on reste sur Réglages.
+  await julie.page.goBack();
+  await julie.page.waitForTimeout(700);
+  await g.attendreVue(julie, 'view-settings');
+  assert.strictEqual(await julie.page.locator('#sleep-card .setting-edit').isVisible(), false, 'Retour referme le réglage');
+  // Annuler : la page revient là où elle était avant « Modifier ».
+  await julie.page.evaluate(() => document.querySelector('#duree-card').scrollIntoView({ block: 'center' }));
+  await julie.page.waitForTimeout(300);
+  const avant = await julie.page.evaluate(() => window.scrollY);
+  await julie.page.click('#duree-card h2');
+  await julie.page.locator('#duree-card .setting-edit').waitFor();
+  await julie.page.waitForTimeout(700);
+  assert.ok(await julie.page.evaluate(() => window.scrollY) > avant + 20, 'le réglage ouvert est monté');
+  await julie.page.click('#duree-card .setting-cancel');
+  await julie.page.waitForTimeout(900);
+  const apres = await julie.page.evaluate(() => window.scrollY);
+  assert.ok(Math.abs(apres - avant) < 6, `Annuler ramène où l'on était (${avant} → ${apres})`);
+  await g.attendreVue(julie, 'view-settings');
+  // « Besoin d'aide ? » (gardé, Tanguy 08/12) pendant une modification : l'Aide s'ouvre ; Retour (flèche ou téléphone)
+  // ramène dans Réglages, réglage refermé, à la place d'avant « Modifier ».
+  for (const retour of ['fleche', 'telephone']) {
+    await julie.page.click('#duree-card h2');
+    await julie.page.locator('#duree-card .setting-edit').waitFor();
+    await julie.page.waitForTimeout(700);
+    await julie.page.click('#view-settings .aide-pastille');
+    await g.attendreVue(julie, 'view-support');
+    if (retour === 'fleche') await julie.page.click('#view-support .page-head .back');
+    else await julie.page.goBack();
+    await g.attendreVue(julie, 'view-settings');
+    await julie.page.waitForTimeout(500);
+    const ici = await julie.page.evaluate(() => window.scrollY);
+    assert.ok(Math.abs(ici - avant) < 6, `Retour (${retour}) depuis l'Aide ramène où l'on était (${avant} → ${ici})`);
+    assert.strictEqual(await julie.page.locator('#duree-card .setting-edit').isVisible(), false, 'réglage refermé');
+  }
+});
+
+test('Clavier : « Ajouter un rappel » et une erreur de saisie n\'ouvrent rien tout seuls', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie.clavier@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'agenda');
+  await julie.page.click('#add-reminder');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(500);
+  assert.strictEqual(await champActif(julie), '', 'le rappel s\'ouvre sans clavier');
+  // Nom de la tablette vidé puis Enregistrer : le message sous le champ, toujours sans clavier.
+  await julie.page.goBack();
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await julie.page.goBack();
+  await g.attendreVue(julie, 'view-home');
+  await julie.page.click('#nav-reglages');
+  await g.attendreVue(julie, 'view-settings');
+  await julie.page.click('#family-name-card h2');
+  await julie.page.locator('#family-name').fill('');
+  await julie.page.evaluate(() => document.activeElement.blur());
+  await julie.page.click('#form-family-name button[type=submit]');
+  await julie.page.locator('#family-name-error').waitFor();
+  assert.strictEqual(await champActif(julie), '', 'l\'erreur ne rouvre pas le clavier');
+});
+
+test('Appui long sur une photo et sur un message : un menu d\'actions ; poubelle rouge', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie.appui@exemple.fr', prenom: 'Julie' });
+  await g.ouvrirTuile(julie, 'photos');
+  await julie.page.click('.fab[data-add="photo"]');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await julie.page.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Appui' }));
+  await g.visible(julie, '#btn-send').waitFor();
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#photos li.shot').first().waitFor({ timeout: 30_000 });
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
+  const rouge = await julie.page.evaluate(() => {
+    const del = document.querySelector('#photos li.shot .icon-btn.del');
+    return getComputedStyle(del).color === getComputedStyle(document.querySelector('.error') || document.body).getPropertyValue('color')
+      || getComputedStyle(del).color.replace(/\s/g, '') === 'rgb(220,38,38)';
+  });
+  assert.ok(rouge, 'la poubelle est rouge');
+  await g.appuiLong(julie, '#photos li.shot .shot-frame', 800);
+  const menu = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Cette photo' });
+  await menu.waitFor();
+  assert.ok(await menu.getByRole('button', { name: 'Supprimer' }).isVisible(), '« Supprimer » proposé');
+  assert.strictEqual(await julie.page.locator('#viewer').isVisible(), false, 'la photo ne s\'ouvre pas en plus');
+  await menu.getByRole('button', { name: 'Voir en grand' }).click();
+  await julie.page.locator('#viewer').waitFor({ state: 'visible' });
+  await julie.page.goBack();
+  await julie.page.locator('#viewer').waitFor({ state: 'hidden' });
+  // Un message, puis un appui long sur sa bulle.
+  await g.retourAccueil(julie);
+  await g.ouvrirTuile(julie, 'messages');
+  // « Envoyer » sans rien d'écrit : pas de clavier tout seul, mais un effet visible (le champ s'éclaire).
+  await julie.page.click('#btn-message');
+  assert.strictEqual(await champActif(julie), '', '« Envoyer » à vide n\'ouvre pas le clavier');
+  assert.ok(await julie.page.evaluate(() => document.getElementById('message-text').classList.contains('champ-eclaire')), '« Envoyer » à vide : le champ s\'éclaire');
+  // Le clavier se range tout seul après un envoi (Tanguy, 07/12). Champ encore vide : il reste (rien n'est parti).
+  await julie.page.locator('#message-text').tap();
+  await julie.page.evaluate(() => document.getElementById('form-message').requestSubmit());
+  await julie.page.waitForTimeout(150);
+  assert.strictEqual(await champActif(julie), 'message-text', 'champ vide : le clavier reste, la personne va écrire');
+  await julie.page.fill('#message-text', 'Bonjour Mamie');
+  // Comme sur iPhone, où toucher « Envoyer » ne retire pas la main au champ.
+  await julie.page.evaluate(() => document.getElementById('form-message').requestSubmit());
+  await julie.page.waitForTimeout(150);
+  assert.strictEqual(await champActif(julie), '', 'message envoyé : le clavier se range tout seul');
+  await julie.page.locator('#messages li.bubble.mine:not(.en-route)').first().waitFor({ timeout: 30_000 });
+  await julie.page.waitForTimeout(1500); // la bulle redessinée à l'arrivée de l'heure du serveur
+  await g.appuiLong(julie, '#messages li.bubble.mine:not(.en-route) .bubble-text', 800);
+  const menuMsg = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Ce message' });
+  await menuMsg.waitFor();
+  assert.ok(await menuMsg.getByRole('button', { name: 'Supprimer' }).isVisible(), '« Supprimer » proposé pour mon message');
+  await julie.page.goBack();
+  await menuMsg.waitFor({ state: 'hidden' });
+  await julie.page.waitForTimeout(900);
+  // Le téléphone annule le toucher puis ouvre lui-même le menu (aucun doigt levé ne suit) : le premier toucher d'après
+  // agit quand même (avant la relecture du 07/12, il était avalé).
+  await julie.page.evaluate(() => {
+    const el = document.querySelector('#messages li.bubble.mine:not(.en-route)');
+    const r = el.getBoundingClientRect();
+    const ou = { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5, pointerType: 'touch', pointerId: 7 };
+    el.dispatchEvent(new PointerEvent('pointerdown', ou));
+    el.dispatchEvent(new PointerEvent('pointercancel', ou));
+    el.dispatchEvent(new PointerEvent('contextmenu', ou));
+  });
+  await menuMsg.waitFor();
+  await menuMsg.getByRole('button', { name: 'Supprimer' }).tap();
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'de la tablette' }).getByRole('button', { name: 'Supprimer' }).waitFor();
+});

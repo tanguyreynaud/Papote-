@@ -2777,3 +2777,24 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .legende-compte { transition: opacity .2s ease-out; }
 .busy .legende-compte { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .legende-compte { transition: none; } }
+
+/* ---------- Navigation fluide (Tanguy, 07/12) ---------- */
+/* La poubelle se voit : rouge, pleine (avant : grise et estompée, « pas assez visible »). */
+.icon-btn.del, .shot-meta .icon-btn.del { color: var(--danger); }
+.shot-meta .icon-btn.del svg { opacity: 1; }
+.bubble-del { color: var(--danger); opacity: 1; }
+.bubble-foot .bubble-del svg { width: 18px; height: 18px; }
+/* Appui long sur une photo, une vidéo ou un message : la carte s'enfonce un peu pendant l'appui, puis le menu
+   s'ouvre ; ni le menu du téléphone ni la sélection du texte ne passent par-dessus. */
+.appui-long { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.appui-long img { -webkit-touch-callout: none; pointer-events: auto; -webkit-user-drag: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .appui-long { transition: transform .4s ease-out .1s; }
+  .appui-long.appui { transform: scale(.97); }
+}
+/* Réglages : le navigateur ne recale pas tout seul la page quand un réglage se replie au-dessus (« ancrage du
+   défilement ») : il s'ajoutait au défilement calculé par l'appli, et le titre du réglage ouvert passait sous l'en-tête. */
+#view-settings, #view-profile { overflow-anchor: none; }
+/* « Envoyer » touché sans rien d'écrit, sur téléphone : le champ s'éclaire un instant (pas de clavier tout seul). */
+@keyframes champ-eclaire { 35% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
+.champ-eclaire { animation: champ-eclaire .7s ease-out; }

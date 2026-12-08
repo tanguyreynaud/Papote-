@@ -601,3 +601,55 @@ export function heureFr(v) {
 
 // « de Jeanne », « d'Anne », « d'Henri » : l'élision devant une voyelle ou un h (Tanguy, 27/11).
 export const deOuD = (nom) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(String(nom || '').trim()) ? 'd\'' : 'de ');
+
+// Appui long sur une photo, une vidéo ou un message (Tanguy, 07/12 : « si on reste appuyé, une action doit être
+// proposée ») : au bout d'une demi-seconde sans bouger, actions() ouvre son menu, le doigt encore posé. Le doigt qui
+// bouge (défilement) annule. L'élément s'enfonce un peu pendant l'appui : on voit qu'il se passe quelque chose. Le menu
+// du téléphone (« Télécharger l'image », loupe de l'iPhone) n'apparaît plus par-dessus ; clic droit sur ordinateur :
+// le même menu.
+// Le doigt levé ensuite produit un clic là où il est : sur le voile du menu qui vient de s'ouvrir, ce clic le
+// refermait aussitôt (vu à l'essai du 07/12). Ce clic-là est avalé, et lui seul : le premier qui suit le doigt levé.
+let avalerClic = null; // { jusqua } : le clic du doigt levé après un appui long n'agit pas
+// Un nouveau doigt posé : le doigt de l'appui long est forcément levé, rien n'est plus à avaler. Sans cela, quand le
+// téléphone annule le toucher avant d'ouvrir le menu (aucun doigt levé ne suit), le premier toucher d'après, sur
+// « Supprimer » par exemple, ne faisait rien (relecture du 07/12).
+document.addEventListener('pointerdown', () => { avalerClic = null; }, true);
+document.addEventListener('pointerup', () => { if (avalerClic && !avalerClic.jusqua) avalerClic.jusqua = performance.now() + 500; }, true);
+document.addEventListener('pointercancel', () => { if (avalerClic && !avalerClic.jusqua) avalerClic.jusqua = performance.now() + 500; }, true);
+document.addEventListener('click', (e) => {
+  if (!avalerClic) return;
+  const encore = !avalerClic.jusqua || performance.now() < avalerClic.jusqua;
+  avalerClic = null;
+  if (encore) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+export function appuiLong(el, actions, { ignorer = 'button.icon-btn, .bubble-del, .read-badge, a, input, video' } = {}) {
+  let minuteur = null;
+  let depart = null;
+  let fait = -Infinity;
+  el.classList.add('appui-long');
+  const arreter = () => { clearTimeout(minuteur); minuteur = null; el.classList.remove('appui'); };
+  const lancer = (doigtPose) => {
+    arreter();
+    fait = performance.now();
+    if (doigtPose) avalerClic = { jusqua: 0 };
+    try { navigator.vibrate?.(12); } catch (e) { /* rien */ }
+    actions();
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || e.target.closest?.(ignorer)) return;
+    arreter();
+    depart = { x: e.clientX, y: e.clientY };
+    el.classList.add('appui');
+    minuteur = setTimeout(() => lancer(true), 500);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (minuteur && depart && Math.hypot(e.clientX - depart.x, e.clientY - depart.y) > 10) arreter();
+  });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { if (minuteur) arreter(); });
+  el.addEventListener('contextmenu', (e) => {
+    if (e.target.closest?.(ignorer)) return;
+    e.preventDefault();
+    // Le téléphone a vu l'appui long avant nous : même menu (le doigt peut être encore posé) ; clic droit : pareil.
+    if (performance.now() - fait > 800) lancer(e.pointerType === 'touch' || !!minuteur);
+  });
+}

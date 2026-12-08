@@ -18,7 +18,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal,
 } from './firebase.js';
-import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 habillerLesListes();
@@ -305,7 +305,8 @@ function entrerAuCalme(el) {
   requestAnimationFrame(image);
 }
 
-function show(view) {
+// barre : la page est ouverte comme un onglet de la barre du bas (Photos, Réglages) : la barre reste affichée.
+function show(view, barre = false) {
   // L'accueil ou un écran de parcours (connexion, rejoindre…) : on redescend sur l'entrée de l'accueil,
   // sinon « retour » rouvrirait la page quittée (ex. le Profil après « Rejoindre une autre famille »).
   if (view === 'view-home' || view === 'view-sans-abo' || VUES_PARCOURS.includes(view)) redescendreSurAccueil();
@@ -315,18 +316,25 @@ function show(view) {
   // et ne clignote pas : seul ce qui est sous les trois choix arrive en fondu (Tanguy, 02/12).
   const memeHaut = change && VUES_REGLAGES.includes(view) && VUES_REGLAGES.some((v) => v !== view && !$(v).hidden);
   const garde = memeHaut ? defilementAGarder() : 0;
+  // Un réglage resté ouvert sur la page quittée est refermé : on le retrouve fermé en revenant (Tanguy, 07/12).
+  if (change) document.querySelectorAll('.setting.editing').forEach((c) => { if (!$(view).contains(c)) closeSetting(c, false); });
   for (const id of VIEWS) $(id).hidden = id !== view;
   if (view === 'view-home' && change) { dessinerCases?.(); entrerAuCalme($(view)); } else entrer($(view), change && !memeHaut);
   // Écran de démarrage revu (changement de famille…) : « On y est presque… » repart de zéro après 4 s.
   clearTimeout(splashNoteTimer);
   if (!window.__papoteBloquee) $('splash-note').textContent = '';
   if (view === 'loading') splashNoteTimer = setTimeout(() => { if (!$('loading').hidden && !window.__papoteBloquee) $('splash-note').textContent = 'On y est presque…'; }, 4000);
-  document.body.classList.remove('depuis-barre', 'chat-libre');
+  document.body.classList.remove('chat-libre');
+  document.body.classList.toggle('depuis-barre', barre);
   document.body.classList.toggle('on-support', view === 'view-support');
-  // La barre du bas n'apparaît que sur Accueil, Profil et Aide (plus Notifications : page à part, 23/11).
-  $('nav').hidden = !$(view).classList.contains('tab-page');
+  // La barre du bas : Accueil, Profil, Aide, et les pages ouvertes comme un onglet (Photos, Réglages). Elle n'est
+  // jamais cachée puis remontrée d'un onglet à l'autre : avant, show() la cachait (Photos n'est pas « tab-page »),
+  // puis openPage la remontrait aussitôt, et son fondu d'entrée (.22 s, 03/12) repartait à chaque toucher. La barre
+  // clignotait sur tous les onglets sauf Accueil (Tanguy, 07/12, sur Android).
+  $('nav').hidden = !barre && !$(view).classList.contains('tab-page');
   const reglages = view === 'view-settings' || view === 'view-profile';
-  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', `view-${b.dataset.tab}` === view || (reglages && b.id === 'nav-reglages')));
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', `view-${b.dataset.tab}` === view
+    || (barre && `view-${b.dataset.page}` === view) || (reglages && b.id === 'nav-reglages')));
   // De retour sur l'accueil : Réglages rouvrira sur son premier choix (toujours le même écran au même bouton).
   if (view === 'view-home') reglagesPanneau = 'tablette';
   if (reglages) majReglagesChoix(view); else indicateurChoix = null; // revenu sur Réglages : le fond est déjà posé
@@ -513,12 +521,7 @@ function openPage(name, push = true, onglet = false) {
   const dejaLa = history.state?.page === name && !history.state.sheet && !history.state.viewer && !$(`view-${name}`).hidden;
   if (push && (dejaLa || (onglet && dejaOnglet))) remplacer({ page: name, onglet });
   else if (push) empiler({ page: name, onglet });
-  show(`view-${name}`);
-  document.body.classList.toggle('depuis-barre', onglet);
-  if (onglet) {
-    $('nav').hidden = false;
-    document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.page === name || (name === 'settings' && b.id === 'nav-reglages')));
-  }
+  show(`view-${name}`, onglet);
 }
 
 function goHome() {
@@ -677,8 +680,9 @@ new MutationObserver((ms) => {
 }).observe(document.body, { subtree: true, childList: true, characterData: true });
 document.querySelectorAll(ALERTES).forEach(faitPuisSuite);
 
-// Notifications n'en est plus un : page à part avec une flèche retour, sans barre du bas (Tanguy, 23/11).
-const VUES_ONGLETS = ['profile'];
+// Notifications n'en est plus un : page à part avec une flèche retour, sans barre du bas (Tanguy, 23/11). L'Aide en
+// est un depuis le 07/12 (dans la barre du bas).
+const VUES_ONGLETS = ['profile', 'support'];
 
 // Une notification touchée ouvre ce dont elle parle (audit des touchers, 17/11 : rien ne se passait) ; un appel :
 // l'accueil, où sont les tuiles d'appel.
@@ -695,18 +699,22 @@ function surUnOnglet() {
 }
 
 // Notifications, Profil, Aide : une entrée d'historique au-dessus de l'accueil, remplacée d'un onglet à l'autre.
-function ouvrirOnglet(nom) {
+// depuisBarre : touché dans la barre du bas (on change d'onglet) ; sinon un bouton de la page (« Besoin d'aide ? »).
+function ouvrirOnglet(nom, depuisBarre = false) {
   // Déjà sur cette page (« Poser une question à l'assistant » depuis l'Aide, double toucher) : rien à empiler, sinon
   // il fallait autant de « retour » que de touchers pour quitter l'Aide (Tanguy, 27/11).
   if (history.state?.vue === nom && !$(`view-${nom}`).hidden) return;
-  const etat = { vue: nom };
-  // Aide et Notifications : pages à part (flèche retour), toujours empilées au-dessus de la page d'où l'on vient.
-  if (nom !== 'support' && nom !== 'notifs' && surUnOnglet()) remplacer(etat);
-  else empiler(etat);
+  const etat = depuisBarre ? { vue: nom, barre: true } : { vue: nom };
+  // Notifications : page à part (flèche retour), toujours empilée au-dessus de la page d'où l'on vient. L'Aide est un
+  // onglet de la barre du bas depuis le 07/12 (Tanguy : « c'est vraiment ça qui peut coûter de l'argent ») : d'un
+  // onglet à l'autre, elle remplace l'entrée, comme Photos ou Réglages ; « retour » ramène à l'accueil.
+  // Ouverte par « Besoin d'aide ? » (Réglages, Mon profil) : empilée, « retour » ramène à la page d'où l'on vient.
+  if (nom !== 'notifs' && (nom !== 'support' || depuisBarre) && surUnOnglet()) remplacer(etat);
+  else { noterDefilement(); empiler(etat); }
   stopPage?.();
   stopPage = null;
   page = null;
-  show(`view-${nom}`);
+  show(`view-${nom}`, depuisBarre);
 }
 
 // Réglages (barre du bas, Tanguy 20/11) : trois choix en haut des deux pages. « La tablette » (réglages de la tablette,
@@ -849,8 +857,9 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
     if (btn.id === 'nav-reglages') { ouvrirReglages(); return; }
     if (btn.dataset.page) { if (!surOnglet) goHome(); openPage(btn.dataset.page, true, true); return; }
     // Accueil depuis un onglet : comme « retour », l'entrée de l'onglet est juste au-dessus de l'accueil.
-    if (btn.dataset.tab === 'home') { if (surOnglet) history.back(); else goHome(); return; }
-    ouvrirOnglet(btn.dataset.tab);
+    // Aide ouverte par « Besoin d'aide ? » au-dessus de Réglages (deux entrées) : on redescend d'un coup sur l'accueil.
+    if (btn.dataset.tab === 'home') { fermerReglagesOuverts(); if (surOnglet && niveau() <= 1) history.back(); else goHome(); return; }
+    ouvrirOnglet(btn.dataset.tab, true);
   });
 });
 
@@ -867,13 +876,31 @@ document.querySelectorAll('.tile[data-page]').forEach((tile) => {
     else openPage(tile.dataset.page, true, tile.dataset.page === 'photos');
   });
 });
+// La flèche de la page et « Accueil » de la barre quittent la page, même avec un réglage ouvert : il est refermé d'abord
+// (sinon le Retour, qui referme un réglage ouvert depuis le 07/12, s'arrêtait là).
+function fermerReglagesOuverts() {
+  document.querySelectorAll('.setting.editing').forEach((c) => closeSetting(c, false));
+}
 document.querySelectorAll('.page .back').forEach((btn) => {
-  btn.addEventListener('click', () => history.back());
+  btn.addEventListener('click', () => { fermerReglagesOuverts(); history.back(); });
 });
 
 // Chaque entrée d'historique connaît sa hauteur au-dessus de l'accueil (niveau).
 const niveau = () => history.state?.niveau || 0;
 function empiler(etat) { history.pushState({ ...etat, niveau: niveau() + 1 }, ''); }
+// Avant d'empiler une page (« Besoin d'aide ? », la cloche) : la page quittée note où elle en était, « retour » y ramène
+// (Tanguy, 08/12 : « tant que le back renvoie bien au bon endroit »). Un réglage ouvert est refermé en partant : on note
+// la place d'avant son « Modifier », celle que retrouve Annuler.
+function noterDefilement() {
+  if (!history.state) return;
+  const ouvert = document.querySelector('section[id^="view-"]:not([hidden]) .setting.editing');
+  const defil = Math.round(ouvert ? (defilementAvantReglage.get(ouvert) ?? window.scrollY) : window.scrollY);
+  history.replaceState({ ...history.state, defil }, '');
+}
+function revenirAuDefilement(etat) {
+  if (!etat?.defil) return;
+  requestAnimationFrame(() => window.scrollTo(0, etat.defil));
+}
 function remplacer(etat) { history.replaceState({ ...etat, niveau: niveau() }, ''); }
 
 // Retours faits par l'app (history.forward, history.go) : leur popstate ne change rien à l'écran.
@@ -904,6 +931,10 @@ window.addEventListener('popstate', (e) => {
     closeViewer();
     return;
   }
+  // Un réglage ouvert (« Modifier ») : « retour » vaut « Annuler », la page reste où elle est (Tanguy, 07/12 : avant,
+  // le Retour du téléphone ramenait à l'accueil en pleine modification).
+  const reglageOuvert = document.querySelector('section[id^="view-"]:not([hidden]) .setting.editing');
+  if (reglageOuvert && session) { closeSetting(reglageOuvert); annulerRetour(); return; }
   // Connexion, installation, rejoindre une famille… : pas de page derrière, l'écran garde sa place.
   const parcours = VUES_PARCOURS.find((v) => !$(v).hidden);
   if (parcours && retourParcours(parcours)) { annulerRetour(); return; }
@@ -914,12 +945,13 @@ window.addEventListener('popstate', (e) => {
     stopPage?.();
     stopPage = null;
     page = null;
-    show(`view-${e.state.vue}`);
+    show(`view-${e.state.vue}`, !!e.state.barre);
     if (e.state.carte) $(e.state.carte).scrollIntoView({ block: 'start' });
+    else revenirAuDefilement(e.state);
     return;
   }
   const next = e.state?.page;
-  if (next && session) openPage(next, false, !!e.state.onglet);
+  if (next && session) { openPage(next, false, !!e.state.onglet); revenirAuDefilement(e.state); }
   else goHome();
 });
 
@@ -1039,7 +1071,7 @@ async function confirmDelete(post, what, ligne = null) {
   try {
     await depart.fini;
     await removePost(post);
-    toast(post.type === 'video' ? 'Vidéo supprimée' : 'Photo supprimée');
+    toast(post.type === 'video' ? 'Vidéo supprimée' : post.type === 'photo' ? 'Photo supprimée' : 'Message supprimé');
   } catch (err) {
     depart.revenir();
     console.error(err);
@@ -1164,6 +1196,14 @@ function galleryItem(post, what, onOpen) {
     del.addEventListener('click', () => confirmDelete(post, what, del.closest('li')));
     meta.append(del);
   }
+  // Appui long sur la carte : « Voir en grand » et, si on a le droit, « Supprimer » (Tanguy, 07/12).
+  appuiLong(li, async () => {
+    const options = [{ label: post.type === 'video' ? 'Regarder la vidéo' : 'Voir en grand', value: 'voir', icone: post.type === 'video' ? 'play' : 'photo' }];
+    if (canDelete(post)) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+    const choix = await chooseAction(post.type === 'video' ? 'Cette vidéo' : 'Cette photo', options);
+    if (choix === 'voir') onOpen();
+    else if (choix === 'supprimer') confirmDelete(post, what, li);
+  });
   // La carte : qui et quand en haut, l'image, puis la légende dessous s'il y en a une.
   li.prepend(meta);
   const legende = info.querySelector('.shot-caption');
@@ -1407,6 +1447,16 @@ function renderMessages(posts) {
       foot.prepend(del);
     }
     li.append(foot);
+    // Appui long sur une bulle : « Copier le message » et, si on a le droit, « Supprimer » (Tanguy, 07/12).
+    appuiLong(li, async () => {
+      const options = [];
+      if (post.text && navigator.clipboard?.writeText) options.push({ label: 'Copier le message', value: 'copier', icone: 'copie' });
+      if (canDelete(post)) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
+      if (!options.length) return;
+      const choix = await chooseAction('Ce message', options);
+      if (choix === 'copier') navigator.clipboard.writeText(post.text).then(() => toast('Message copié'), () => toast("Le message n'a pas pu être copié."));
+      else if (choix === 'supprimer') confirmDelete(post, 'ce message', li);
+    });
     return li;
   });
   // Un message en route que la base renvoie (le mien, même texte) : sa bulle grise s'efface.
@@ -1483,7 +1533,14 @@ $('message-text').addEventListener('input', updateCount);
 $('form-message').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('message-text').value.trim();
-  if (!text) { $('message-text').focus(); return; }
+  if (!text) {
+    // « Envoyer » sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone (pas de clavier tout
+    // seul), le champ s'éclaire un instant, comme dans le chat : le toucher a un effet visible (relecture du 07/12).
+    const zone = $('message-text');
+    zone.focus();
+    if (document.activeElement !== zone) { zone.classList.remove('champ-eclaire'); zone.getBoundingClientRect(); zone.classList.add('champ-eclaire'); }
+    return;
+  }
   // Pas attendu par le bouton (on peut écrire le message suivant pendant que celui-ci part) : son échec est dit quand même.
   sansAttendre($('btn-message'), envoyerMessage(text));
 });
@@ -6323,6 +6380,21 @@ const etatReglage = (card) => JSON.stringify(Array.from(card.querySelectorAll('.
   .map((c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.type === 'file' ? '' : c.value)));
 const etatsOuverture = new WeakMap();
 
+// Où était la page avant « Modifier » : « Annuler », « Enregistrer » ou le Retour du téléphone y ramènent (Tanguy,
+// 07/12 : « quand on fait annuler ça renvoie vraiment pas au bon endroit »).
+const defilementAvantReglage = new WeakMap();
+
+// Position finale d'un élément une fois finis les glissements de hauteur en cours (hauteurDouce, 220 ms) : on avance
+// ces animations jusqu'au bout, on mesure, et on les remet où elles étaient, sans qu'aucune image ne soit dessinée.
+function hautApresGlissements(el) {
+  const anims = Array.from(document.querySelectorAll('.setting')).flatMap((c) => c.getAnimations?.() || []);
+  const temps = anims.map((a) => a.currentTime);
+  anims.forEach((a) => { try { a.currentTime = a.effect?.getTiming?.().duration || 220; } catch (e) { /* rien */ } });
+  const haut = el.getBoundingClientRect().top + window.scrollY;
+  anims.forEach((a, i) => { try { a.currentTime = temps[i]; } catch (e) { /* rien */ } });
+  return haut;
+}
+
 function openSetting(card) {
   // Un autre réglage ouvert avec un changement pas enregistré : on ne le referme plus en silence (tests du 21/11,
   // étape 3 : Sylvie a perdu ses volumes en ouvrant « Nuit »). On y revient et on le dit.
@@ -6334,7 +6406,11 @@ function openSetting(card) {
     enCours.querySelector('.setting-actions')?.scrollIntoView({ block: 'center' });
     return;
   }
-  document.querySelectorAll('.setting.editing').forEach((other) => { if (other !== card) closeSetting(other); });
+  // Un seul réglage ouvert à la fois : l'autre se referme (rien n'y avait changé). Le retour se fera là où l'on était
+  // avant d'ouvrir le premier.
+  const autre = Array.from(document.querySelectorAll('.setting.editing')).find((other) => other !== card);
+  defilementAvantReglage.set(card, autre ? (defilementAvantReglage.get(autre) ?? window.scrollY) : window.scrollY);
+  if (autre) closeSetting(autre, false);
   SETTINGS[card.id]?.fill?.();
   // La carte s'ouvre en glissant (01/12) : ce qui est dessous descend en douceur au lieu de sauter.
   hauteurDouce(card, () => {
@@ -6345,20 +6421,41 @@ function openSetting(card) {
     if (valeur) valeur.hidden = true;
     card.querySelector('.setting-modify').hidden = true;
   });
-  // Sans preventScroll, le premier champ (parfois tout en bas, comme le volume des options) faisait défiler
-  // jusqu'à lui : on arrive sur le titre de la carte, juste sous l'en-tête collant (Tanguy, 27/10).
-  const champ = card.querySelector('.setting-edit input:not([type=checkbox]), .setting-edit select');
-  champ?.focus({ preventScroll: true });
-  // Ancien numéro sélectionné : ce qu'on tape le remplace (banc du 20/11 : Paul et Inès tapaient à la suite ; Tanguy, 20/11).
-  if (champ?.type === 'tel' && champ.value) champ.select();
+  // Aucun champ ne prend la main tout seul : le clavier ne s'ouvre que si la personne touche le champ (Tanguy, 07/12 :
+  // « on ouvre rien directement »). Avant, le premier champ prenait la main et le clavier surgissait.
+  // Ancien numéro : sélectionné quand la personne touche le champ, ce qu'elle tape le remplace (banc du 20/11 : Paul
+  // et Inès tapaient à la suite ; Tanguy, 20/11).
+  const tel = card.querySelector('.setting-edit input[type=tel]');
+  if (tel) tel.dataset.aSelectionner = '1';
+  // Le titre du réglage arrive toujours en haut, juste sous l'en-tête collant (Tanguy, 07/12). Un autre réglage
+  // ouvert plus haut se replie en même temps (220 ms) : on vise la place qu'aura la carte une fois ce repli fini.
+  // Avant, la place était mesurée pendant le repli : la page descendait trop et l'on arrivait sur le bas du réglage.
   const entete = card.closest('section')?.querySelector('.page-head');
-  const haut = card.getBoundingClientRect().top + window.scrollY - (entete ? entete.getBoundingClientRect().height : 0) - 12;
+  const haut = hautApresGlissements(card) - (entete ? entete.getBoundingClientRect().height : 0) - 12;
+  // Dernier réglage de la page : il faut de quoi défiler pour que son titre monte en haut.
+  const pad = card.closest('.page-pad');
+  if (pad) {
+    const manque = Math.ceil(haut + window.innerHeight - document.documentElement.scrollHeight);
+    if (manque > 0) { pad.style.minHeight = `${pad.getBoundingClientRect().height + manque}px`; pad.dataset.placeReglage = '1'; }
+  }
   window.scrollTo({ top: Math.max(0, haut), behavior: 'smooth' });
   etatsOuverture.set(card, etatReglage(card));
 }
 
-function closeSetting(card) {
+// revenir : la page redescend (ou remonte) en douceur là où elle était avant « Modifier ». Faux quand un autre réglage
+// s'ouvre à sa place (c'est lui qui décide où va la page).
+document.addEventListener('focusin', (e) => {
+  const champ = e.target;
+  if (!champ?.dataset?.aSelectionner) return;
+  delete champ.dataset.aSelectionner;
+  // Après le toucher : le téléphone pose le curseur sous le doigt juste après la prise de main.
+  setTimeout(() => { if (document.activeElement === champ && champ.value) champ.select(); }, 60);
+});
+
+function closeSetting(card, revenir = true) {
   etatsOuverture.delete(card);
+  const avant = defilementAvantReglage.get(card);
+  defilementAvantReglage.delete(card);
   hauteurDouce(card, () => {
     card.classList.remove('editing');
     card.querySelector('.setting-edit').hidden = true;
@@ -6366,6 +6463,18 @@ function closeSetting(card) {
     if (valeur) valeur.hidden = false;
     card.querySelector('.setting-modify').hidden = false;
   });
+  if (!revenir) return;
+  const pad = card.closest('.page-pad');
+  if (pad?.dataset.placeReglage) { delete pad.dataset.placeReglage; pad.style.minHeight = ''; }
+  // Sans place gardée (ouvert par un lien, une carte de l'accueil) : la carte refermée reste sous les yeux.
+  let cible = avant;
+  if (cible == null) {
+    const entete = card.closest('section')?.querySelector('.page-head');
+    const hautCarte = hautApresGlissements(card) - (entete ? entete.getBoundingClientRect().height : 0) - 12;
+    if (hautCarte >= window.scrollY) return;
+    cible = hautCarte;
+  }
+  window.scrollTo({ top: Math.max(0, cible), behavior: 'smooth' });
 }
 
 document.querySelectorAll('.setting').forEach((card) => {

@@ -61,7 +61,11 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await enregistrer(paul, 'my-genre-card');
   await g.toast(paul, 'Enregistré');
   await modifier(paul, 'my-tel-card');
-  // L'ancien numéro est sélectionné : ce qu'on tape le remplace (banc du 20/11).
+  // Le clavier ne s'ouvre pas tout seul (Tanguy, 07/12) : Paul touche le champ, l'ancien numéro est alors sélectionné,
+  // ce qu'il tape le remplace (banc du 20/11).
+  assert.notStrictEqual(await paul.page.evaluate(() => document.activeElement?.id), 'my-tel', 'pas de clavier tout seul');
+  await paul.page.locator('#my-tel').tap();
+  await paul.page.waitForTimeout(150);
   assert.ok(await paul.page.locator('#my-tel').evaluate((e) => e.value && e.selectionStart === 0 && e.selectionEnd === e.value.length), 'ancien numéro sélectionné');
   await paul.page.keyboard.type('0711223344');
   await enregistrer(paul, 'my-tel-card');

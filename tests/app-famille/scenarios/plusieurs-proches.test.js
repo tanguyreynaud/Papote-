@@ -276,20 +276,21 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
   assert.match(await paul.page.locator('.guide').innerText(), /Touchez « Envoyer une photo », en haut de l'accueil/);
 });
 
-// Barre du bas Accueil, Photos, Réglages ; « Besoin d'aide ? » en haut de Réglages et sous les erreurs de connexion
-// (Tanguy, 20/11). Sur le banc, l'assistant (mapapote.fr) n'est pas chargé : connecté, la page Aide s'ouvre ; pas
-// encore connecté, l'adresse e-mail.
-test('Aide : « Besoin d\'aide ? » en haut de Réglages et sous une erreur de connexion, barre du bas à 3 boutons', async () => {
+// Barre du bas Accueil, Photos, Réglages, Aide (Tanguy, 07/12) ; « Besoin d'aide ? » gardé en haut de Réglages et de
+// Mon profil (Tanguy, 08/12 : doublon permis, tant que Retour ramène où l'on était) et sous les erreurs de connexion
+// (20/11). Sur le banc, l'assistant (mapapote.fr) n'est pas chargé : connecté, la page Aide s'ouvre ; pas encore
+// connecté, l'adresse e-mail.
+test('Aide : dans la barre du bas (4 boutons), « Besoin d\'aide ? » en haut de Réglages et sous une erreur de connexion', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  assert.deepStrictEqual(await julie.page.locator('#nav .nav-item').allInnerTexts(), ['Accueil', 'Photos', 'Réglages']);
+  assert.deepStrictEqual(await julie.page.locator('#nav .nav-item').allInnerTexts(), ['Accueil', 'Photos', 'Réglages', 'Aide']);
   assert.strictEqual(await julie.page.locator('#btn-gear').count(), 0, 'plus de roue à côté de la cloche');
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
   await julie.page.click('#view-settings [data-aide]');
   await g.attendreVue(julie, 'view-support');
-  // L'Aide est une page à part (23/11) : flèche retour, pas de barre du bas ; la flèche ramène aux Réglages.
-  assert.ok(await julie.page.locator('#nav').isHidden(), 'pas de barre du bas sur l\'Aide');
+  // Depuis « Besoin d'aide ? », l'Aide s'empile : flèche retour, barre du bas gardée ; la flèche ramène aux Réglages.
+  assert.ok(await julie.page.locator('#nav').isVisible(), 'la barre du bas reste sur l\'Aide');
   await julie.page.click('#view-support .page-head .back');
   await g.attendreVue(julie, 'view-settings');
   await g.ouvrirProfil(julie);
