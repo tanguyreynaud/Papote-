@@ -870,6 +870,7 @@ function badgesInstallation(t) {
 let filtreTaches = null; // pastille choisie au-dessus de « À faire » (null : pas encore choisie)
 let tachesToutes = false; // « Voir les autres » touché
 
+let suiviMasqueesEnCours = false; // un seul appel de suivi des lignes vues à la fois
 function afficherAccueil() {
   if (!donnees) return;
   const cmd = donnees.commandes;
@@ -942,6 +943,13 @@ function afficherAccueil() {
       .map((c) => [1, `Remboursement échoué : ${c.nom || c.email || 'un client'}, à faire depuis Stripe`, versCommande(c), 'ko']),
     // Impayés et pauses : plus de ligne (Tanguy, 08/12 : « minimiser mon travail ») ; relances, pause à 7 jours et arrêt
     // à 30 jours se font seuls. La page de la famille garde son bloc « Impayé ».
+    // Seul cas gardé (relecture du 08/12, même texte que aFaire de functions/gestion.js) : l'arrêt automatique à
+    // 30 jours de pause n'a pas marché depuis 2 jours. Sans cette ligne, la famille resterait en pause sans fin.
+    ...donnees.familles.filter((f) => f.statut === 'suspendu' && !f.resiliationLe && (f.suspenduLe || f.majLe) && Date.now() - (f.suspenduLe || f.majLe) >= 32 * 864e5).map((f) => {
+      const c = cmd.find((x) => x.fid === f.id && x.expedition !== 'annulee');
+      return [1, `Famille ${f.nom || 'sans nom'} en pause pour impayé depuis ${Math.floor((Date.now() - (f.suspenduLe || f.majLe)) / 864e5)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`,
+        c ? versCommande(c) : `#clients/familles/${encodeURIComponent(f.id)}`, 'ko'];
+    }),
     // Colis jamais retiré au relais, revenu à l'expéditeur d'après Sendcloud (A3).
     ...cmd.filter((c) => etatCommande(c) === 'en-route' && c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.retourExpediteur)
       .map((c) => [1, `Colis de ${c.nom || c.email || 'un client'} en retour chez vous (jamais retiré) : « Colis revenu » dans le ⋮ de la commande l'annule et rembourse`, versCommande(c), 'ko']),
@@ -996,17 +1004,34 @@ function afficherAccueil() {
     // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : plus dans « À faire » (Tanguy, 08/12 :
     // l'affaire de la famille, pas la sienne) ; le mot reste sur la page de la famille.
   ].filter(([n]) => n > 0);
-  // Lignes masquées 7 jours par l'admin (gestionReglages, masquer) : elles reviennent seules si rien n'est réglé.
+  // Lignes « vues » par l'admin (gestionReglages, masquer). Depuis le 08/12 (Tanguy : « si je fais vu, ça revient au
+  // bout d'une semaine ? ») : une ligne vue ne revient plus toute seule. Sa clé contient son texte : un texte qui
+  // change (un compte, une date, un nom) est une nouvelle ligne et se montre. Une ligne partie plus d'un jour
+  // (problème réglé) est oubliée par le serveur : si le même problème revient plus tard, il se montre aussi.
+  // jusqua 0 = sans fin ; les anciens masquages de 7 jours finissent seuls.
   const cleTache = ([, texte, lien]) => `${lien}|${texte}`;
-  const masquees = new Set(((donnees.reglages && donnees.reglages.masquees) || []).filter((m) => m.jusqua > Date.now()).map((m) => m.cle));
+  const enCours = ((donnees.reglages && donnees.reglages.masquees) || []).filter((m) => m.jusqua === 0 || m.jusqua > Date.now());
+  const masquees = new Set(enCours.map((m) => m.cle));
   const nMasquees = taches.filter((t) => masquees.has(cleTache(t))).length;
+  // Dit au serveur, sans rien montrer, quelles lignes vues ont quitté la liste ou y sont revenues.
+  const presentes = new Set(taches.map(cleTache));
+  const suivi = {
+    absentes: enCours.filter((m) => m.jusqua === 0 && !presentes.has(m.cle) && (!m.absente || Date.now() - m.absente > 864e5)).map((m) => m.cle),
+    revenues: enCours.filter((m) => m.absente && presentes.has(m.cle)).map((m) => m.cle),
+  };
+  // Seulement quand tout est chargé (Stripe compris) : une liste encore incomplète ferait croire à des lignes parties.
+  if (stripe && (suivi.absentes.length || suivi.revenues.length) && !suiviMasqueesEnCours) {
+    suiviMasqueesEnCours = true;
+    appeler('gestionReglages', { masquer: { suivi } }).then((r) => { if (r && r.masquees) donnees.reglages.masquees = r.masquees; })
+      .catch(() => {}).finally(() => { setTimeout(() => { suiviMasqueesEnCours = false; }, 60000); });
+  }
   const masquer = async (cle, jours) => {
     try {
-      const r = await patienter(jours ? 'Ligne masquée pour 7 jours…' : 'Lignes réaffichées…',
-        () => appeler('gestionReglages', { masquer: jours ? { cle, jours } : { tout: true, jours: 0 } }));
+      const r = await patienter(jours ? 'Ligne notée comme vue…' : 'Lignes réaffichées…',
+        () => appeler('gestionReglages', { masquer: jours ? { cle, sansFin: true } : { tout: true, jours: 0 } }));
       donnees.reglages.masquees = r.masquees || [];
       afficherAccueil();
-      annoncer(jours ? 'Masquée 7 jours' : 'Tout est réaffiché');
+      annoncer(jours ? 'Vue : elle ne reviendra que s\'il y a du nouveau' : 'Tout est réaffiché');
     } catch (e) {
       prevenir(messageErreur(e), { lien: lienErreur(e) });
     }
@@ -1041,7 +1066,7 @@ function afficherAccueil() {
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
       h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien))),
-    menuPoints([tache[4], { libelle: 'Masquer 7 jours', court: 'Masquer', discret: true, faire: () => masquer(cleTache(tache), 7) }], 'Actions pour cette ligne'),
+    menuPoints([tache[4], { libelle: 'Vu, ne plus afficher', court: 'Vu', discret: true, faire: () => masquer(cleTache(tache), 7) }], 'Actions pour cette ligne'),
     h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
   };
   const vues = tachesToutes ? montrees : montrees.slice(0, COURT);
@@ -1050,7 +1075,7 @@ function afficherAccueil() {
   $('a-faire').replaceChildren(...(taches.length ? vues.map(ligneTache) : [h('li', { class: 'vide' }, 'Rien à faire pour le moment.')]),
     ...(reste > 0 ? [h('li', { class: 'voir-plus' }, h('button', { type: 'button', class: 'link', onclick: () => { tachesToutes = true; afficherAccueil(); } },
       `Voir ${reste > 1 ? `les ${reste} autres` : 'la dernière'}`))] : []),
-    ...(nMasquees ? [h('li', { class: 'muted small masquees' }, `${pluriel(nMasquees, 'ligne')} masquée${nMasquees > 1 ? 's' : ''} pour 7 jours · `,
+    ...(nMasquees ? [h('li', { class: 'muted small masquees' }, `${pluriel(nMasquees, 'ligne')} vue${nMasquees > 1 ? 's' : ''}, masquée${nMasquees > 1 ? 's' : ''} tant qu'il n'y a rien de nouveau · `,
       h('button', { type: 'button', class: 'link', onclick: () => masquer(null, 0) }, 'Tout réafficher'))] : []));
   fonduApresFantomes($('a-faire'), tachesFantomes);
   fonduNouveaux($('a-faire'), [...$('a-faire').querySelectorAll(':scope > li.ligne-tache')]);
