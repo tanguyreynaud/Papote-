@@ -617,10 +617,11 @@ function ouvrirAssistant(demande) {
 async function noticeAvecAide(message) {
   if (await noticeAide(message) === 'aide') ouvrirAssistant(`J'ai ce message : « ${message} » Que faire ?`);
 }
-// Boutons d'aide (« Poser une question à l'assistant », messages d'échec) : l'assistant. La page Aide elle-même est dans
-// la barre du bas ; le « Besoin d'aide ? » du haut de Réglages est retiré (Tanguy, 07/12).
+// « Besoin d'aide ? » de Réglages et de Mon profil ouvre la page Aide, sans lancer l'assistant (Tanguy, 27/11) : on y
+// lit d'abord les réponses toutes prêtes ; « Poser une question à l'assistant » est là si elles ne suffisent pas.
 document.querySelectorAll('[data-aide]').forEach((b) => b.addEventListener('click', () => {
-  ouvrirAssistant(b.dataset.aide || undefined);
+  if (b.classList.contains('aide-pastille')) ouvrirOnglet('support');
+  else ouvrirAssistant(b.dataset.aide || undefined);
 }));
 
 // Un message d'alerte ou d'erreur ne s'affiche plus en un pavé tout en gras (contrôle mesuré du 24/11 : jusqu'à 5
@@ -680,7 +681,7 @@ function ouvrirOnglet(nom, depuisBarre = false) {
   // onglet à l'autre, elle remplace l'entrée, comme Photos ou Réglages ; « retour » ramène à l'accueil.
   // Ouverte par « Besoin d'aide ? » (Réglages, Mon profil) : empilée, « retour » ramène à la page d'où l'on vient.
   if (nom !== 'notifs' && (nom !== 'support' || depuisBarre) && surUnOnglet()) remplacer(etat);
-  else empiler(etat);
+  else { noterDefilement(); empiler(etat); }
   stopPage?.();
   stopPage = null;
   page = null;
@@ -858,6 +859,19 @@ document.querySelectorAll('.page .back').forEach((btn) => {
 // Chaque entrée d'historique connaît sa hauteur au-dessus de l'accueil (niveau).
 const niveau = () => history.state?.niveau || 0;
 function empiler(etat) { history.pushState({ ...etat, niveau: niveau() + 1 }, ''); }
+// Avant d'empiler une page (« Besoin d'aide ? », la cloche) : la page quittée note où elle en était, « retour » y ramène
+// (Tanguy, 08/12 : « tant que le back renvoie bien au bon endroit »). Un réglage ouvert est refermé en partant : on note
+// la place d'avant son « Modifier », celle que retrouve Annuler.
+function noterDefilement() {
+  if (!history.state) return;
+  const ouvert = document.querySelector('section[id^="view-"]:not([hidden]) .setting.editing');
+  const defil = Math.round(ouvert ? (defilementAvantReglage.get(ouvert) ?? window.scrollY) : window.scrollY);
+  history.replaceState({ ...history.state, defil }, '');
+}
+function revenirAuDefilement(etat) {
+  if (!etat?.defil) return;
+  requestAnimationFrame(() => window.scrollTo(0, etat.defil));
+}
 function remplacer(etat) { history.replaceState({ ...etat, niveau: niveau() }, ''); }
 
 // Retours faits par l'app (history.forward, history.go) : leur popstate ne change rien à l'écran.
@@ -906,10 +920,11 @@ window.addEventListener('popstate', (e) => {
     page = null;
     show(`view-${e.state.vue}`, !!e.state.barre);
     if (e.state.carte) $(e.state.carte).scrollIntoView({ block: 'start' });
+    else revenirAuDefilement(e.state);
     return;
   }
   const next = e.state?.page;
-  if (next && session) openPage(next, false, !!e.state.onglet);
+  if (next && session) { openPage(next, false, !!e.state.onglet); revenirAuDefilement(e.state); }
   else goHome();
 });
 

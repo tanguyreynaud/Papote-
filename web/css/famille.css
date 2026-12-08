@@ -1862,7 +1862,9 @@ a { text-decoration: none; }
    Trois choix en haut (La tablette, La famille, Mon profil). Chaque réglage est une ligne : icône, titre, valeur,
    chevron ; les lignes d'un même sujet sont dans un même cadre. La ligne touchée s'ouvre sur place (mêmes champs,
    mêmes boutons Annuler / Enregistrer qu'avant). Un interrupteur seul sur sa ligne agit tout de suite. */
-/* « Besoin d'aide ? » en haut de Réglages retiré (Tanguy, 07/12) : l'Aide est dans la barre du bas. */
+.page-head .aide-pastille { margin-left: auto; margin-right: 8px; }
+.aide-pastille { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--accent); font-weight: 700; font-size: 16px; white-space: nowrap; }
+.aide-pastille svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Trois choix sur fond blanc, seul le choix en cours est indigo (Tanguy, 20/11 : « tout bleu, je ne suis pas fan »). */
 .reglages-choix, #apparence-card .segmented { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .reglages-choix .seg, #apparence-card .seg { color: var(--text); }

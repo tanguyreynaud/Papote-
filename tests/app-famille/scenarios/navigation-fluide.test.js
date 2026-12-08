@@ -40,11 +40,16 @@ test('Barre du bas : jamais cachée ni refondue d\'un onglet à l\'autre ; Aide 
   assert.strictEqual(await julie.page.locator('#view-support .page-head .back').isVisible(), false, 'pas de flèche depuis la barre');
   await julie.page.goBack();
   await g.attendreVue(julie, 'view-home');
-  // « Besoin d'aide ? » du haut de Réglages retiré (Tanguy, 07/12) ; Réglages → Aide → Accueil de la barre = accueil.
+  // « Besoin d'aide ? » de Réglages : l'Aide s'empile, avec sa flèche ; retour = Réglages ; Accueil de la barre = accueil.
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
-  assert.strictEqual(await julie.page.locator('#view-settings .page-head [data-aide], #view-profile .page-head [data-aide]').count(), 0, 'plus de « Besoin d\'aide ? » en haut');
-  await julie.page.click('#nav-aide');
+  await julie.page.click('#view-settings .aide-pastille');
+  await g.attendreVue(julie, 'view-support');
+  assert.ok(await julie.page.locator('#view-support .page-head .back').isVisible(), 'flèche retour depuis « Besoin d\'aide ? »');
+  assert.ok(await julie.page.locator('#nav').isVisible(), 'la barre reste');
+  await julie.page.goBack();
+  await g.attendreVue(julie, 'view-settings');
+  await julie.page.click('#view-settings .aide-pastille');
   await g.attendreVue(julie, 'view-support');
   await julie.page.click('.nav-item[data-tab="home"]');
   await g.attendreVue(julie, 'view-home');
@@ -94,6 +99,22 @@ test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout
   const apres = await julie.page.evaluate(() => window.scrollY);
   assert.ok(Math.abs(apres - avant) < 6, `Annuler ramène où l'on était (${avant} → ${apres})`);
   await g.attendreVue(julie, 'view-settings');
+  // « Besoin d'aide ? » (gardé, Tanguy 08/12) pendant une modification : l'Aide s'ouvre ; Retour (flèche ou téléphone)
+  // ramène dans Réglages, réglage refermé, à la place d'avant « Modifier ».
+  for (const retour of ['fleche', 'telephone']) {
+    await julie.page.click('#duree-card h2');
+    await julie.page.locator('#duree-card .setting-edit').waitFor();
+    await julie.page.waitForTimeout(700);
+    await julie.page.click('#view-settings .aide-pastille');
+    await g.attendreVue(julie, 'view-support');
+    if (retour === 'fleche') await julie.page.click('#view-support .page-head .back');
+    else await julie.page.goBack();
+    await g.attendreVue(julie, 'view-settings');
+    await julie.page.waitForTimeout(500);
+    const ici = await julie.page.evaluate(() => window.scrollY);
+    assert.ok(Math.abs(ici - avant) < 6, `Retour (${retour}) depuis l'Aide ramène où l'on était (${avant} → ${ici})`);
+    assert.strictEqual(await julie.page.locator('#duree-card .setting-edit').isVisible(), false, 'réglage refermé');
+  }
 });
 
 test('Clavier : « Ajouter un rappel » et une erreur de saisie n\'ouvrent rien tout seuls', async () => {

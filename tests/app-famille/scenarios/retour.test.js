@@ -25,16 +25,21 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
   await g.attendreVue(julie, 'view-notifs');
   await retour(julie, 'view-home');
 
-  // Profil, puis l'Aide de la barre du bas (07/12 : un onglet, comme Réglages) : retour = accueil.
+  // Profil, puis Aide depuis le Profil : l'Aide est une page à part (23/11), retour = Profil, puis accueil.
   await g.ouvrirProfil(julie);
   await g.attendreVue(julie, 'view-profile');
-  await julie.page.click('#nav-aide');
+  await julie.page.click('#view-profile .aide-pastille');
   await g.attendreVue(julie, 'view-support');
   // « Poser une question à l'assistant », deux fois : toujours un seul retour pour quitter l'Aide (Tanguy, 27/11 :
-  // chaque toucher empilait une page Aide de plus).
+  // chaque toucher empilait une page Aide de plus, la flèche semblait ne pas marcher).
   await julie.page.evaluate(() => { window.papoteChat = { ouvrir() {} }; });
   await julie.page.click('#support-assistant');
   await julie.page.click('#support-assistant');
+  await julie.page.click('#view-support .page-head .back');
+  await g.attendreVue(julie, 'view-profile');
+  await julie.page.click('#view-profile .aide-pastille');
+  await g.attendreVue(julie, 'view-support');
+  await retour(julie, 'view-profile');
   await retour(julie, 'view-home');
 
   // Abonnement et paiement : retour au Profil.

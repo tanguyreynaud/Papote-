@@ -20,14 +20,14 @@ const ORIGINES = {
   videos: async (t) => { await t.page.click('.tile.t-video'); await g.attendreVue(t, 'view-videos'); },
   agenda: async (t) => { await t.page.click('.tile.t-agenda'); await g.attendreVue(t, 'view-agenda'); },
   messages: async (t) => { await t.page.click('.tile.t-message'); await g.attendreVue(t, 'view-messages'); },
-  support: async (t) => { await t.page.click('#nav-aide'); await g.attendreVue(t, 'view-support'); },
+  support: async (t) => { await g.ouvrirProfil(t); await t.page.click('#view-profile .aide-pastille'); await g.attendreVue(t, 'view-support'); },
 };
 const CAS = [
   ['home', '#tile-photo'], ['home', '.tile.t-video'], ['home', '.tile.t-message'], ['home', '.tile.t-agenda'], ['home', '#tile-settings'],
   ['home', '#btn-invite'], ['home', '#btn-bell'], ['home', '.nav-item[data-page="photos"]'], ['home', '#nav-reglages'],
-  ['settings', '#view-settings [data-reglages-choix="profil"]'], ['settings', '.nav-item[data-page="photos"]'],
+  ['settings', '#view-settings .aide-pastille'], ['settings', '#view-settings [data-reglages-choix="profil"]'], ['settings', '.nav-item[data-page="photos"]'],
   ['famille', '#btn-invite-famille'],
-  ['profile', '#nav-aide'], ['profile', '#btn-abo-page'], ['profile', '#view-profile [data-reglages-choix="tablette"]'],
+  ['profile', '#view-profile .aide-pastille'], ['profile', '#btn-abo-page'], ['profile', '#view-profile [data-reglages-choix="tablette"]'],
   ['photos', '#view-photos [data-add="photo"]'], ['videos', '#view-videos [data-add="video"]'], ['agenda', '#add-reminder'],
   // L'Aide dans la barre du bas (Tanguy, 07/12) : un onglet comme Photos et Réglages.
   ['home', '#nav-aide'], ['settings', '#nav-aide'], ['photos', '#nav-aide'],

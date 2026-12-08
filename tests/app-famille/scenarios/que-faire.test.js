@@ -39,7 +39,9 @@ test('Assistant pas chargé : « Poser une question à l\'assistant » le dit au
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await julie.page.evaluate(() => { delete window.papoteChat; });
-  await julie.page.click('#nav-aide');
+  await julie.page.click('#nav-reglages');
+  await g.attendreVue(julie, 'view-settings');
+  await julie.page.click('#view-settings [data-aide]');
   await g.attendreVue(julie, 'view-support');
   await julie.page.click('#support-assistant');
   assert.match(await g.texteFenetre(julie), /L'assistant ne répond pas pour l'instant/);
@@ -48,27 +50,24 @@ test('Assistant pas chargé : « Poser une question à l\'assistant » le dit au
   assert.match(await g.texteFenetre(julie), /Écrivez-nous à contact@mapapote\.fr, nous vous répondons vite\./);
 });
 
-// L'Aide (barre du bas, 07/12) ouvre la page Aide sans lancer l'assistant (Tanguy, 27/11) ;
+// « Besoin d'aide ? » dans Réglages et Mon profil ouvre la page Aide sans lancer l'assistant (Tanguy, 27/11) ;
 // l'assistant ne s'ouvre qu'avec « Poser une question à l'assistant », sans demande toute faite.
-test('Aide de la barre du bas depuis Réglages et Mon profil : la page Aide s\'ouvre, l\'assistant seulement si on le demande', async () => {
+test('« Besoin d\'aide ? » dans Réglages et Mon profil : la page Aide s\'ouvre, l\'assistant seulement si on le demande', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await julie.page.evaluate(() => { window.demandes = []; window.papoteChat = { ouvrir: (d) => window.demandes.push(d === undefined ? 'sans demande' : d) }; });
   const demandes = () => julie.page.evaluate(() => window.demandes);
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
-  // « Besoin d'aide ? » du haut de Réglages retiré (Tanguy, 07/12) : l'Aide est dans la barre du bas.
-  assert.strictEqual(await julie.page.locator('#view-settings .page-head [data-aide]').count(), 0);
   await julie.page.click('#sleep-card .setting-modify');
-  await julie.page.click('#nav-aide');
+  await julie.page.click('#view-settings .aide-pastille');
   await g.attendreVue(julie, 'view-support');
   await julie.page.locator('#support-assistant').waitFor({ state: 'visible' });
   assert.deepStrictEqual(await demandes(), []);
-  await julie.page.click('#nav-reglages');
+  await julie.page.click('#view-support .page-head .back');
   await g.attendreVue(julie, 'view-settings');
   await g.ouvrirProfil(julie);
-  assert.strictEqual(await julie.page.locator('#view-profile .page-head [data-aide]').count(), 0);
-  await julie.page.click('#nav-aide');
+  await julie.page.click('#view-profile .aide-pastille');
   await g.attendreVue(julie, 'view-support');
   assert.deepStrictEqual(await demandes(), []);
   await julie.page.click('#support-assistant');

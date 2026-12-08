@@ -103,9 +103,9 @@ async function familleAvecTablette(email, reglage = {}) {
 async function ouvrirChat(t, question) {
   await g.ouvrirProfil(t);
   await g.attendreVue(t, 'view-profile');
-  await t.page.click('#nav-aide');
+  await t.page.click('#view-profile .aide-pastille');
   await g.attendreVue(t, 'view-support');
-  // L'Aide (barre du bas) ouvre la page Aide ; l'assistant s'ouvre avec son bouton (Tanguy, 27/11).
+  // « Besoin d'aide ? » ouvre la page Aide ; l'assistant s'ouvre avec son bouton (Tanguy, 27/11).
   await t.page.click('#support-assistant');
   await t.page.locator('.ps-panneau textarea').waitFor({ state: 'visible' });
   await t.page.locator('.ps-panneau textarea').fill(question);
