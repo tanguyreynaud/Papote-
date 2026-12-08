@@ -3391,11 +3391,11 @@ async function argentDepuis(depuis) {
 const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t.depense
   && !['perdue', 'hors-service'].includes(t.etat) && (ms(t.creeLe) || ms(t.preparee) || maintenant) < maintenant - JOURS(5);
 
-// familles : plus lues depuis le 08/12 (impayés retirés de « À faire »), gardées dans la signature.
+// familles : [{ id, nom, statut, suspenduLe, resiliationLe, majLe }] ; lues pour un seul cas, l'arrêt automatique raté.
 // courriels : e-mails perdus (courriels-perdus.js, enAttente) ; seuls ceux « a-faire » font une ligne.
 // sauvegarde : le relevé interne/sauvegarde (sauvegarde-alerte.js) ; plus de 8 jours sans sauvegarde réussie = une ligne.
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [] }) {
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [] }) {
   const liste = [];
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
@@ -3403,6 +3403,14 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // L'argent d'abord (E1 et C2, Tanguy 2026-10-27), mais seulement ce que Tanguy doit faire lui-même.
   // Impayés et pauses : plus de ligne (Tanguy, 08/12 : « minimiser mon travail ») ; relances, pause à 7 jours et arrêt à
   // 30 jours se font seuls (index.js, arretsImpayes). La tablette à récupérer après l'arrêt a sa ligne plus bas.
+  // Seul cas gardé (relecture du 08/12) : l'arrêt automatique à 30 jours de pause n'a pas marché depuis 2 jours
+  // (arretsImpayes réessaie chaque matin). Sans cette ligne, la famille resterait en pause sans fin et la tablette
+  // ne serait jamais réclamée, sans que Tanguy le sache.
+  for (const f of familles.filter((x) => x.statut === 'suspendu' && !x.resiliationLe)) {
+    const depuis = ms(f.suspenduLe) || ms(f.majLe);
+    if (!depuis || maintenant - depuis < JOURS(regles.SUSPENSION_RETOUR_JOURS + 2)) continue;
+    liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
+  }
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');

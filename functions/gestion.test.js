@@ -625,6 +625,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
       { id: 'f2', nom: 'Papi Jean', statut: 'suspendu', suspenduLe: j(12) },
       { id: 'f3', nom: 'Mamie B', statut: 'suspendu', suspenduLe: j(31) },
       { id: 'f4', nom: 'Papi C', statut: 'suspendu', suspenduLe: j(40), resiliationLe: j(-5) },
+      { id: 'f5', nom: 'Mamie D', statut: 'suspendu', suspenduLe: j(33) },
       { id: 'f4', nom: 'Actif', statut: 'actif' },
     ],
     commandes: [
@@ -640,6 +641,7 @@ test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (imp
     automatique: { erreurs: [] },
   });
   assert.deepStrictEqual(liste, [
+    'Famille Mamie D en pause pour impayé depuis 33 jours : l\'arrêt automatique n\'a pas marché, toucher « Arrêter l\'abonnement » sur sa commande',
     '1 dernier mois refusé par la banque, à relancer depuis Stripe',
     '1 prélèvement du matériel non rendu refusé, à relancer depuis Stripe',
     '1 commande avec un prélèvement contesté à la banque',
