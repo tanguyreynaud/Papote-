@@ -13,12 +13,13 @@
 //    de son sujet, ou problème « du jour » qui va et vient : gardé, voir bilanSurveillance). Ce qui a déjà son
 //    propre e-mail (clé IA, sauvegarde, carte SIM…) n'en reçoit pas un deuxième. Ce qu'il regarde :
 //      - alertesTablettes ne tourne plus (dernier battement de plus de 20 min) ;
-//      - une tablette ne répond plus depuis 24 h (la famille a eu sa notification au bout d'1 h 40) : dans l'admin
-//        seulement, PAS d'e-mail à Papote depuis le 08/12 (l'affaire de la famille) ;
-//      - une alerte (tablette, pas vue, envois non vus, SOS, appel…) n'a atteint AUCUN téléphone : dans l'admin
-//        seulement, PAS d'e-mail à Papote depuis le 08/12. Pour « ne répond
-//        plus » et « débranchée », la famille reçoit aussi l'e-mail de secours ici (alertesTablettes n'a pas les clés
-//        d'envoi d'e-mails), au plus 1 h après, une fois par épisode, comme pour « pas vue » (Tanguy, 03/12) ;
+//      - beaucoup de tablettes muettes EN MÊME TEMPS (seuil proportionnel au parc, SEUILS_SYSTEME) : panne de
+//        Papote (serveur, réseau), pas une famille ;
+//      - beaucoup d'alertes qui n'atteignent AUCUN téléphone, dans plusieurs familles (même seuil) : notifications
+//        de Papote en panne. Une famille seule (tablette muette même 24 h, alerte que personne n'a reçue) reste
+//        l'affaire de la famille : ni e-mail, ni orange, ni rouge chez Tanguy (Tanguy, 08/12 : « avec 1 000 familles
+//        je ne veux pas ce genre d'alerte »). Pour « ne répond plus » et « débranchée », la famille reçoit l'e-mail de
+//        secours ici (alertesTablettes n'a pas les clés d'envoi d'e-mails), au plus 1 h après, une fois par épisode ;
 //      - un abonnement impayé (premier refus du mois, puis pause) ;
 //      - une tablette en ligne qui n'a pas pris la version publiée pour son canal en 6 heures, une version de test
 //        prise par aucune tablette, les fichiers de version illisibles (maj-tablettes.js, 08/12) ;
@@ -49,7 +50,6 @@ const JOUR = 24 * HEURE;
 // plus 30 min de marge (un 1er du mois à 4 h, ses tâches peuvent durer 25 min avant le battement de fin).
 const RETARDS = { alertesTablettes: 20 * MINUTE, tachesHoraires: 2 * HEURE + 30 * MINUTE };
 const NOMS_TACHES = { alertesTablettes: 'la surveillance des tablettes (toutes les 5 min)', tachesHoraires: 'les tâches de chaque heure' };
-const MUETTE_LONGTEMPS = 24 * HEURE;
 const COURRIELS_EN_PANNE = 3; // e-mails importants en attente d'un nouvel essai : Brevo ne répond sans doute plus
 // Plafond du jour de Brevo (quota-courriels.js, 300 par défaut) : alerte à 80 %, soit 240.
 const { PLAFOND_JOUR } = require('./quota-courriels');
@@ -57,18 +57,23 @@ const QUOTA_ALERTE = Math.round(PLAFOND_JOUR * 0.8);
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', muette: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj' };
+const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj' };
 const ERREURS_APPLI = 'erreur-appli';
+
+// Règle de Tanguy (08/12) : l'admin ne le prévient que de ce sur quoi LUI doit agir, ou de ce qui révèle une panne de
+// Papote, pensé pour 1 000 familles. La vie d'une famille (tablette débranchée, muette, alerte que personne n'a
+// reçue…) reste chez la famille. Un problème de SYSTÈME se voit au nombre : il faut au moins `min` cas (dans `min`
+// familles différentes) ET au moins `part` du total. Avec 1 tablette, une tablette muette n'est jamais une panne.
+const SEUILS_SYSTEME = {
+  muettes: { min: 3, part: 0.1 }, // 10 % des tablettes muettes en même temps
+  sansTelephone: { min: 3, part: 0.3 }, // 30 % des alertes des dernières 24 h reçues par personne
+  incidents: { min: 10, part: 0.05 }, // erreurs signalées par les applis en 24 h : 5 pour 100 tablettes
+};
+const auSeuil = (n, total, { min, part }) => n >= Math.max(min, Math.ceil(part * (total || 0)));
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : null);
 const heureParis = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
-function duree(t) {
-  const h = Math.floor(t / HEURE);
-  if (h >= 48) return `${Math.floor(h / 24)} jours`;
-  if (h >= 1) return pluriel(h, 'heure');
-  return pluriel(Math.max(1, Math.round(t / MINUTE)), 'minute');
-}
 
 // Note le passage d'une tâche. Ne lève jamais d'erreur : la surveillance ne doit rien casser.
 async function battre(db, nom, { maintenant = Date.now(), logger = console } = {}) {
@@ -113,6 +118,8 @@ function lecturesPar(db) {
       const snaps = await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['name', 'abonnement', 'createdBy', 'admins'] });
       return new Map(snaps.filter((s) => s.exists).map((s) => [s.id, s.data()]));
     },
+    // Nombre de tablettes du parc (une agrégation, 1 lecture par 1 000) : pour les seuils proportionnels.
+    tablettesTotal: async () => (await db.collectionGroup('members').where('role', '==', 'tablette').count().get()).data().count,
     impayes: async () => (await db.collection('families').where('abonnement.statut', 'in', ['impaye', 'suspendu']).get()).docs
       .map((d) => ({ fid: d.id, nom: d.get('name') || null, statut: d.get('abonnement.statut'), depuis: ms(d.get('abonnement.majLe')) || ms(d.get('abonnement.impayeLe')) })),
     alertes: async (depuis) => (await db.collection('alertes').where('le', '>', Timestamp.fromMillis(depuis)).get()).docs
@@ -143,17 +150,19 @@ async function lire(f, ...a) {
 //   courrielsEnPanne, battements }.
 async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db), estActif = require('./abonnement').estActif } = {}) {
   const depuisAlertes = maintenant - FENETRE_ALERTES;
-  const [surv, enAlerte, impayes, alertes, courriels, quota, cleIa, sauvegarde, incidents, maj] = await Promise.all([
+  const [surv, enAlerte, impayes, alertes, courriels, quota, cleIa, sauvegarde, incidents, maj, parc] = await Promise.all([
     lire(lectures.surveillance), lire(lectures.tablettesEnAlerte), lire(lectures.impayes), lire(lectures.alertes, depuisAlertes),
     lire(lectures.courriels), lire(lectures.quota), lire(lectures.cleIa), lire(lectures.sauvegarde), lire(lectures.incidents, maintenant - JOUR),
     // Lecture absente (essais qui ne donnent que les leurs) : la ligne n'est pas ajoutée.
     lectures.majTablettes ? lire(lectures.majTablettes) : null,
+    lire(lectures.tablettesTotal || (async () => null)),
   ]);
+  // Parc inconnu (lecture ratée) : seuls les minimums jouent.
+  const nbTablettes = parc.ok && Number.isFinite(parc.v) ? parc.v : 0;
   const doc = surv.ok ? surv.v : {};
   const fids = [...new Set([...(enAlerte.ok ? enAlerte.v : []).map((t) => t.fid), ...(alertes.ok ? alertes.v : []).map((a) => a.fid).filter(Boolean)])];
   const familles = (await lire(lectures.familles, fids));
   const fam = familles.ok ? familles.v : new Map();
-  const nomFamille = (fid) => (fam.get(fid) && fam.get(fid).name) || 'sans nom';
   const lignes = [];
   const problemes = [];
   const secours = [];
@@ -181,48 +190,50 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     }
   }
 
-  // 2. Tablettes : « ne répond plus » depuis 24 h = à toi de jouer ; avant, la famille est prévenue.
+  // 2. Tablettes. Une tablette débranchée ou muette, même longtemps, c'est la famille (elle a sa notification, puis
+  // l'e-mail de secours si personne ne l'a reçue) : compté sur la ligne, sans e-mail ni rouge. Rouge et e-mail
+  // seulement si beaucoup se taisent EN MÊME TEMPS (SEUILS_SYSTEME.muettes) : là, c'est Papote qui est en panne.
   if (!enAlerte.ok) illisible('tablettes', 'Tablettes');
   else {
     const actives = enAlerte.v.filter((t) => { const f = fam.get(t.fid); return f && estActif(f.abonnement); });
     const muettes = actives.filter((t) => t.type === 'silence');
-    const longues = muettes.filter((t) => maintenant - (t.lastOnline || t.le || maintenant) > MUETTE_LONGTEMPS);
     const debranchees = actives.filter((t) => t.type === 'debranchee');
-    for (const t of longues) {
-      const depuis = t.lastOnline || t.le;
-      // famille : l'affaire de la famille, déjà prévenue (prise, box, Wi-Fi). Visible dans l'admin, JAMAIS un e-mail à
-      // Papote (Tanguy, 08/12 : « c'est le problème de la famille, à 1 000 familles je ne veux pas ce genre d'alerte »).
-      problemes.push({ famille: true, cle: `muette:${t.fid}/${t.uid}:${t.le || ''}`, titre: `Tablette de la famille ${nomFamille(t.fid)} muette depuis ${duree(maintenant - depuis)}`,
-        detail: `Elle n'a plus donné de nouvelles depuis le ${heureParis(depuis)}. La famille a eu une notification, rien n'a changé : un appel à la famille peut aider (box, prise, Wi-Fi).` });
+    const familles = new Set(muettes.map((t) => t.fid)).size;
+    const panne = auSeuil(muettes.length, nbTablettes, SEUILS_SYSTEME.muettes) && familles >= SEUILS_SYSTEME.muettes.min;
+    if (panne) {
+      problemes.push({ cle: `muettes:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `${muettes.length} tablettes ne répondent plus en même temps`,
+        detail: `${muettes.length} tablettes${nbTablettes ? ` sur ${nbTablettes}` : ''}, dans ${familles} familles, ne donnent plus de nouvelles. Autant à la fois, ce n'est pas une famille : regarder la console Firebase (fonctions, base) et l'état des réseaux mobiles.` });
     }
     const morceaux = [
-      longues.length ? `${pluriel(longues.length, 'tablette')} muette${longues.length > 1 ? 's' : ''} depuis plus de 24 h (famille prévenue)` : null,
-      muettes.length - longues.length ? `${muettes.length - longues.length} ne répond${muettes.length - longues.length > 1 ? 'ent' : ''} plus (famille prévenue)` : null,
-      debranchees.length ? `${pluriel(debranchees.length, 'débranchée')} (famille prévenue)` : null,
+      muettes.length ? `${muettes.length} ne répond${muettes.length > 1 ? 'ent' : ''} plus` : null,
+      debranchees.length ? pluriel(debranchees.length, 'débranchée') : null,
     ].filter(Boolean);
-    // Jamais rouge : rien ici n'est à faire par Papote (une carte SIM ou une mise à jour en panne ont leur ligne).
-    lignes.push({ sujet: 'tablettes', titre: 'Tablettes', etat: morceaux.length ? 'attention' : 'ok',
-      texte: morceaux.length ? `${morceaux.join(', ')}.` : 'Toutes donnent des nouvelles.' });
+    lignes.push({ sujet: 'tablettes', titre: 'Tablettes', etat: panne ? 'panne' : 'ok',
+      texte: panne ? `${morceaux.join(', ')} : trop à la fois, sans doute une panne de Papote.`
+        : morceaux.length ? `${morceaux.join(', ')} (les familles sont prévenues, rien à faire de votre côté).` : 'Toutes donnent des nouvelles.' });
   }
 
-  // 3. Notifications : une alerte qui n'a atteint aucun téléphone.
+  // 3. Notifications. Une alerte qui n'a atteint aucun téléphone : la famille reçoit l'e-mail de secours, Tanguy
+  // rien. Rouge et UN e-mail par jour seulement si c'est massif (SEUILS_SYSTEME.sansTelephone, dans plusieurs
+  // familles) : les notifications de Papote sont en panne.
   if (!alertes.ok) illisible('notifications', 'Notifications des familles');
   else {
-    const genres = require('./journal-alertes').GENRES;
     // Les alertes de paiement partent aussi par e-mail au client : 0 téléphone n'y est pas une panne.
     const vides = alertes.v.filter((a) => a.telephones === 0 && !['impaye', 'pause', 'forfait'].includes(a.genre));
-    const recentes = vides.filter((a) => maintenant - (a.le || 0) < JOUR);
     for (const a of vides) {
-      problemes.push({ famille: true, cle: `sans-telephone:${a.id}`, titre: `Alerte sans aucun téléphone : famille ${nomFamille(a.fid)}`,
-        detail: `« ${genres[a.genre] || a.genre} » le ${heureParis(a.le)} : aucun téléphone de la famille n'a reçu la notification. Les responsables reçoivent un e-mail de secours ; vérifier que quelqu'un a bien l'appli avec les notifications autorisées.` });
       if (['silence', 'debranchee'].includes(a.genre) && a.fid && a.tablette) secours.push({ cle: `${a.genre}:${a.fid}/${a.tablette}:${a.id}`, fid: a.fid, uid: a.tablette, type: a.genre });
     }
-    const total = alertes.v.filter((a) => maintenant - (a.le || 0) < JOUR).length;
-    // L'affaire de la famille (appli pas installée, notifications coupées) : ses responsables reçoivent l'e-mail de
-    // secours. Orange pour information, jamais rouge, jamais un e-mail à Papote.
-    lignes.push({ sujet: 'notifications', titre: 'Notifications des familles', etat: recentes.length ? 'attention' : 'ok',
-      texte: recentes.length ? `${pluriel(recentes.length, 'alerte')} sur ${total} n'${recentes.length > 1 ? 'ont' : 'a'} atteint aucun téléphone en 24 h (e-mail de secours envoyé à la famille).`
-        : total ? `${pluriel(total, 'alerte')} en 24 h, toutes reçues sur au moins un téléphone.` : 'Aucune alerte en 24 h.' });
+    const du24h = alertes.v.filter((a) => maintenant - (a.le || 0) < JOUR && !['impaye', 'pause', 'forfait'].includes(a.genre));
+    const recentes = vides.filter((a) => maintenant - (a.le || 0) < JOUR);
+    const familles = new Set(recentes.map((a) => a.fid).filter(Boolean)).size;
+    const panne = auSeuil(recentes.length, du24h.length, SEUILS_SYSTEME.sansTelephone) && familles >= SEUILS_SYSTEME.sansTelephone.min;
+    if (panne) {
+      problemes.push({ cle: `sans-telephone:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: 'Les notifications des familles n\'arrivent plus',
+        detail: `${recentes.length} alertes sur ${du24h.length} en 24 h, dans ${familles} familles, n'ont atteint aucun téléphone. Autant à la fois, ce n'est pas une famille : regarder Firebase Cloud Messaging et les journaux des fonctions. Les familles reçoivent l'e-mail de secours en attendant.` });
+    }
+    lignes.push({ sujet: 'notifications', titre: 'Notifications des familles', etat: panne ? 'panne' : 'ok',
+      texte: panne ? `${pluriel(recentes.length, 'alerte')} sur ${du24h.length} sans aucun téléphone en 24 h : sans doute une panne des notifications.`
+        : du24h.length ? `${pluriel(du24h.length, 'alerte')} en 24 h. Elles arrivent.` : 'Aucune alerte en 24 h.' });
   }
 
   // 4. E-mails.
@@ -272,7 +283,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   if (incidents.ok) {
     const appli = incidents.v.filter((r) => r === ERREURS_APPLI || r.startsWith('appli-')).length;
     const appels = incidents.v.length - appli;
-    lignes.push({ sujet: 'incidents', titre: 'Erreurs signalées par les applis', etat: appli + appels >= 10 ? 'attention' : 'ok',
+    lignes.push({ sujet: 'incidents', titre: 'Erreurs signalées par les applis', etat: auSeuil(appli + appels, nbTablettes, SEUILS_SYSTEME.incidents) ? 'attention' : 'ok',
       texte: appli + appels ? `${appli ? `${pluriel(appli, 'erreur')} de l'appli` : ''}${appli && appels ? ', ' : ''}${appels ? `${pluriel(appels, 'appel')} raté${appels > 1 ? 's' : ''}` : ''} en 24 h.` : 'Aucune en 24 h.' });
   }
 
@@ -414,6 +425,6 @@ function pageSante(db, { horloge = () => Date.now() } = {}) {
 }
 
 module.exports = {
-  DOCUMENT, RETARDS, MUETTE_LONGTEMPS, COURRIELS_EN_PANNE, QUOTA_ALERTE,
+  DOCUMENT, RETARDS, SEUILS_SYSTEME, auSeuil, COURRIELS_EN_PANNE, QUOTA_ALERTE,
   battre, tachesArretees, sante, constat, etatPourAdmin, courrielPapote, bilanSurveillance, pageSante, lecturesPar,
 };

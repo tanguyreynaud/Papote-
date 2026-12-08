@@ -48,7 +48,7 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   s.erreurs.length = 0;
 });
 
-test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit aucun e-mail, même à 24 h', async () => {
+test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit rien, ni e-mail ni orange, même à 24 h', async () => {
   const { fid, t } = await famille();
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   await tablette.update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });
@@ -56,7 +56,7 @@ test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit au
   await s.tache('bilanSurveillance');
   assert.strictEqual(s.notifications.filter((n) => n.type === 'alerte').length, 1, 'la famille est prévenue');
   assert.deepStrictEqual(mailsA(PAPOTE), [], 'Tanguy : rien encore, la famille s\'en occupe');
-  assert.strictEqual((await etat()).tablettes.etat, 'attention');
+  assert.strictEqual((await etat()).tablettes.etat, 'ok', 'une famille : vert, rien à faire pour Tanguy');
 
   await tablette.update({ lastOnline: new Date(Date.now() - 25 * 3600e3) });
   await s.tache('alertesTablettes');
@@ -65,8 +65,8 @@ test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit au
   await s.tache('bilanSurveillance');
   assert.deepStrictEqual(mailsA(PAPOTE), []);
   const e = await etat();
-  assert.strictEqual(e.tablettes.etat, 'attention');
-  assert.match(e.tablettes.texte, /1 tablette muette depuis plus de 24 h/);
+  assert.strictEqual(e.tablettes.etat, 'ok');
+  assert.match(e.tablettes.texte, /1 ne répond plus \(les familles sont prévenues, rien à faire de votre côté\)/);
 });
 
 test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de secours aux responsables, rien à Tanguy', async () => {
@@ -81,7 +81,7 @@ test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de seco
   const avant = s.boite.length;
   await s.tache('bilanSurveillance');
   assert.strictEqual(s.boite.length, avant, 'une seule fois');
-  assert.strictEqual((await etat()).notifications.etat, 'attention');
+  assert.strictEqual((await etat()).notifications.etat, 'ok', 'une famille : pas une panne des notifications');
 });
 
 test('impayé : un e-mail à Tanguy au premier refus, puis à la pause, rien entre les deux', async () => {
