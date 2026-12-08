@@ -41,7 +41,7 @@ const battre = () => s.db.doc('interne/surveillance').set({ battements: {
   alertesTablettes: s.Timestamp.fromMillis(Date.now() - 2 * 60e3), tachesHoraires: s.Timestamp.fromMillis(Date.now() - 10 * 60e3),
 } }, { merge: true });
 
-test('admin : « État de Papote » dit « Tout tourne normalement », puis met un impayé en premier, en rouge', async () => {
+test('admin : « État de Papote » dit « Tout tourne normalement », puis met une sauvegarde ratée en premier, en rouge (un impayé, non)', async () => {
   await battre();
   const t = await ouvrirAdmin('ordinateur');
   const carte = t.page.locator('#etat-papote');
@@ -53,7 +53,8 @@ test('admin : « État de Papote » dit « Tout tourne normalement », puis met 
   assert.ok(await carte.locator('.etat-ligne.ok').count() >= 6);
   await capture(t, 'etat-detail-pc');
 
-  // Une famille en retard de paiement : la ligne rouge en premier.
+  // Une famille en retard de paiement : plus rien de rouge (Tanguy, 08/12 : ça se règle seul). Une sauvegarde ratée :
+  // la ligne rouge en premier.
   const julie = await s.compte('Julie', 'julie@exemple.fr');
   const tablette = await a.tablettePreparee();
   await a.afficherCode(tablette);
@@ -61,9 +62,13 @@ test('admin : « État de Papote » dit « Tout tourne normalement », puis met 
   await s.db.doc(`families/${fid}`).set({ abonnement: { statut: 'impaye' } }, { merge: true });
   await t.page.reload();
   await carte.waitFor({ state: 'visible' });
+  assert.strictEqual(await carte.locator('.etat-ligne.panne').count(), 0, 'un impayé n\'est pas à regarder');
+  await s.db.doc('interne/sauvegarde').set({ derniereReussie: s.Timestamp.fromMillis(Date.now() - 2 * 864e5), dernierEchec: s.Timestamp.fromMillis(Date.now() - 3600e3), erreur: 'G: absent' }, { merge: true });
+  await t.page.reload();
+  await carte.waitFor({ state: 'visible' });
   const premiere = carte.locator('.etat-ligne').first();
   assert.match(await premiere.getAttribute('class'), /panne/);
-  assert.match(await premiere.innerText(), /Paiements[\s\S]*À regarder : 1 famille en retard de paiement/);
+  assert.match(await premiere.innerText(), /Sauvegarde de la base[\s\S]*Échec le/);
   assert.doesNotMatch(await carte.innerText(), /null|undefined/);
   await capture(t, 'etat-impaye-pc');
 
