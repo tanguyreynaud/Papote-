@@ -29,7 +29,7 @@ test('double appui sur « Recevoir le lien » : un seul e-mail, en français, et
   await julie.page.fill('#login-email', 'julie@exemple.fr');
   await julie.page.locator('#btn-email').dblclick();
   await julie.page.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await julie.page.locator('#email-sent').innerText(), /Lien envoyé à julie@exemple\.fr/);
+  assert.match(await julie.page.locator('#email-sent').innerText(), /Regardez vos e-mails[\s\S]*parti à julie@exemple\.fr/);
   await s.calme();
   assert.strictEqual(appelsLien().length, 1, 'une seule demande');
   // L'adresse voyage dans le lien : plus de « Confirmez votre adresse » sur un autre téléphone (Tanguy, 03/12).
@@ -52,12 +52,13 @@ test('4e demande dans l\'heure pour la même adresse : message clair, rien ne pa
   await g.ouvrir(paul);
   await g.attendreVue(paul, 'view-login');
   for (let i = 1; i <= 3; i++) {
-    await paul.page.fill('#login-email', 'paul@exemple.fr');
-    await paul.page.click('#btn-email');
+    // Le premier part du formulaire ; les suivants de « Renvoyer le lien », sous « Regardez vos e-mails ».
+    if (i === 1) { await paul.page.fill('#login-email', 'paul@exemple.fr'); await paul.page.click('#btn-email'); } else await paul.page.click('#email-renvoyer');
     await attendre(async () => mailsA('paul@exemple.fr').length === i);
-    await attendre(async () => !(await paul.page.locator('#btn-email').isDisabled()));
+    await paul.page.locator('#email-sent').waitFor({ state: 'visible' });
+    await attendre(async () => !(await paul.page.locator('#email-renvoyer').getAttribute('aria-busy')));
   }
-  await paul.page.click('#btn-email');
+  await paul.page.click('#email-renvoyer');
   await paul.page.locator('#login-error').waitFor({ state: 'visible' });
   assert.match(await paul.page.locator('#login-error').innerText(), /Trop de demandes de lien en peu de temps\. Attendez une heure, puis réessayez\./);
   await s.calme();
@@ -73,7 +74,7 @@ test('serveur injoignable : message clair, pas d\'e-mail anglais en secours, le 
   await lea.page.fill('#login-email', 'lea@exemple.fr');
   await lea.page.click('#btn-email');
   await lea.page.locator('#login-error').waitFor({ state: 'visible' });
-  assert.match(await lea.page.locator('#login-error').innerText(), /L'e-mail n'est pas parti\. Vérifiez la connexion internet, puis touchez à nouveau « Recevoir le lien »\./);
+  assert.match(await lea.page.locator('#login-error').innerText(), /L'e-mail n'est pas parti\. Vérifiez la connexion internet, puis réessayez\./);
   assert.ok(await lea.page.locator('#email-sent').isHidden());
   assert.ok(await lea.page.locator('#btn-email').isEnabled(), 'le bouton se réactive pour réessayer');
   assert.strictEqual((await g.codesEmail('lea@exemple.fr')).length, 0, 'aucun lien Firebase (e-mail anglais) en secours');
@@ -199,7 +200,7 @@ test('appli installée sur iPhone, secours sans code : le lien se colle ; un mau
   await iphoneInstalle(lea);
   await g.sansCode(lea);
   const lien = await lienDemande(lea, 'lea.iphone@exemple.fr');
-  assert.doesNotMatch(await lea.page.locator('#email-sent').innerText(), /touchez le lien/, 'on ne dit pas de toucher le lien : il s\'ouvrirait dans Safari');
+  assert.doesNotMatch(await lea.page.locator('#email-sent').innerText(), /touchez/, 'on ne dit pas de toucher le lien : il s\'ouvrirait dans Safari');
   assert.ok(await lea.page.locator('#form-paste-link').isVisible(), 'la zone pour coller le lien est là');
   // Autre chose que le lien (l'adresse du site, copiée par erreur).
   await lea.page.fill('#paste-link', 'https://mapapote.fr/');
@@ -242,7 +243,7 @@ async function codeDemande(t, email) {
   await g.ouvrir(t);
   await g.attendreVue(t, 'view-login');
   assert.strictEqual(await t.page.locator('#btn-email').innerText(), 'Recevoir le code');
-  assert.match(await t.page.locator('#form-email').innerText(), /Recevoir un code par e-mail/);
+  assert.match(await t.page.locator('#form-email').innerText(), /Recevoir un code par e.mail/);
   const avant = mailsA(email).length;
   await t.page.fill('#login-email', email);
   await t.page.click('#btn-email');
@@ -362,4 +363,33 @@ test('trop de demandes de lien, refus technique (429) : une phrase Papote, jamai
   await paul.page.locator('#login-error').waitFor({ state: 'visible' });
   assert.strictEqual(await paul.page.locator('#login-error').innerText(), 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez.');
   banc.tolerer(paul, /FirebaseError|resource-exhausted|429|Rate exceeded/i);
+});
+
+// Tanguy, 08/12 : « quand je clique sur recevoir le lien ça ne charge pas et en plus ça met un vieux texte ». Le bouton
+// se grisait seul, et la roue automatique sautait tout bouton grisé.
+test('serveur lent : la roue tourne sur « Recevoir le lien », puis « Regardez vos e-mails » ; « Changer d\'adresse » ramène au formulaire', async () => {
+  const zoe = await banc.telephone('Zoé');
+  await g.ouvrir(zoe);
+  await g.attendreVue(zoe, 'view-login');
+  const p = zoe.page;
+  // La demande au serveur est retenue 1,5 s : le temps d'un vrai envoi d'e-mail.
+  await zoe.context.route(/lienConnexion/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.fallback(); });
+  await p.fill('#login-email', 'zoe@exemple.fr');
+  await p.click('#btn-email');
+  await p.locator('#btn-email[data-retour][aria-busy=true]').waitFor({ timeout: 1000 });
+  assert.strictEqual(await p.locator('#btn-email').evaluate((b) => getComputedStyle(b, '::after').animationName), 'retour-roue', 'une roue tourne sur le bouton');
+  assert.strictEqual(await p.locator('#btn-email').evaluate((b) => getComputedStyle(b).opacity), '1', 'le bouton ne pâlit pas');
+  await p.locator('#email-sent').waitFor({ state: 'visible' });
+  assert.ok(await p.locator('#login-choix').isHidden(), 'le formulaire laisse la place');
+  assert.match(await p.locator('#email-sent').innerText(), /Regardez vos e-mails\s+Un lien de connexion est parti à zoe@exemple\.fr\. Ouvrez l'e-mail sur ce téléphone et touchez le bouton\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
+  // « Renvoyer le lien » : la roue aussi, puis un mot.
+  await p.click('#email-renvoyer');
+  await p.locator('#email-renvoyer[data-retour]').waitFor({ timeout: 1000 });
+  await g.toast(zoe, 'Lien renvoyé');
+  await s.calme();
+  assert.strictEqual(mailsA('zoe@exemple.fr').length, 2);
+  await p.click('#email-changer');
+  await p.locator('#btn-email').waitFor({ state: 'visible' });
+  assert.ok(await p.locator('#email-sent').isHidden());
+  assert.strictEqual(await p.inputValue('#login-email'), 'zoe@exemple.fr', 'l\'adresse reste, prête à être corrigée');
 });

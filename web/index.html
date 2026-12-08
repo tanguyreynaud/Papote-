@@ -167,15 +167,28 @@
       </div>
       <p id="login-legacy" class="card small" hidden>Pour protéger les photos de la famille, connectez-vous une fois. Vous gardez votre profil et votre famille.</p>
       <div class="card">
+        <div id="login-choix">
         <button type="button" id="btn-google" class="google-btn wide"><svg><use href="#i-google"/></svg>Continuer avec Google</button>
         <div class="or"><span>ou</span></div>
         <form id="form-email">
-          <label><span id="login-email-titre">Recevoir un lien de connexion par e-mail</span>
+          <label><span id="login-email-titre">Recevoir un lien de connexion par e‑mail</span>
             <input id="login-email" type="email" autocomplete="email" placeholder="prenom@exemple.fr" required>
           </label>
           <button type="submit" class="primary wide" id="btn-email">Recevoir le lien</button>
         </form>
-        <p id="email-sent" class="seen small" hidden></p>
+        </div>
+        <!-- Le lien est parti : la carte ne montre plus que cela (Tanguy, 08/12 : la petite ligne verte collée sous le
+             bouton était « un vieux texte pas du tout joli »). -->
+        <div id="email-sent" class="mail-parti" hidden>
+          <span class="mail-parti-icone"><svg><use href="#i-mail"/></svg></span>
+          <h2>Regardez vos e-mails</h2>
+          <p id="email-sent-texte"></p>
+          <p class="muted small">Rien reçu ? Regardez dans les courriers indésirables.</p>
+          <div class="mail-parti-actions">
+            <button type="button" class="link" id="email-renvoyer">Renvoyer le lien</button>
+            <button type="button" class="link" id="email-changer">Changer d'adresse</button>
+          </div>
+        </div>
         <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
         <form id="form-paste-link" hidden>
           <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>

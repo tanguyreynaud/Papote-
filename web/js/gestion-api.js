@@ -59,10 +59,12 @@ export function signalerChangement() {
 export function messageErreur(e) {
   const code = (e && e.code) || '';
   if (code.endsWith('permission-denied')) return 'Ce compte n\'a pas le badge administrateur.';
-  // Fonction absente ou en panne : le message brut (« internal », « not-found »…) ne dit rien d'utile.
-  const brut = !e.message || /^(internal|not[- ]found|unavailable)$/i.test(e.message);
-  if (code.endsWith('internal') || ((code.endsWith('not-found') || code.endsWith('unavailable')) && brut)) {
-    return 'Le serveur de gestion ne répond pas. Les fonctions « gestion » ne sont peut-être pas encore déployées.';
+  // Fonction absente, en panne ou injoignable : le message brut (« internal », « Failed to fetch », « deadline-exceeded »…)
+  // ne dit rien d'utile. Une phrase simple à la place (08/12 : l'ancienne parlait de « fonctions pas encore déployées »).
+  const brut = !e.message || /^(internal|not[- ]found|unavailable|unknown|cancelled|deadline[- ]exceeded)$/i.test(e.message)
+    || /failed to fetch|networkerror|load failed|network request failed|timeout/i.test(e.message);
+  if (code.endsWith('internal') || code.endsWith('deadline-exceeded') || brut) {
+    return 'Le serveur ne répond pas pour l\'instant. Vérifiez la connexion, puis réessayez.';
   }
   return (e && e.message) || String(e);
 }
