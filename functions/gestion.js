@@ -308,12 +308,14 @@ function alertesSim(l, maintenant) {
   return liste;
 }
 
-// Forfait prépayé (Lyca, 30 jours) d'une ligne active : rappel 3 jours avant la fin s'il se recharge à la main ;
-// renouvelé tout seul par l'opérateur, alerte seulement si aucune recharge n'est arrivée 2 jours après la date.
+const { estPass, jourDuForfait, prochainRenouvellement, jourDeParis } = require('./forfait-sim');
+
+// Nos cartes sont des forfaits mensuels (Sosh 1 Go, Tanguy 08/12) : ils repartent tout seuls le même jour chaque
+// mois, sans recharge, donc aucune alerte. Seule une ancienne ligne « pass » (Lyca, abandonné), notée en jours et
+// rechargée à la main, garde son rappel 3 jours avant la fin.
 function alerteRecharge(l, maintenant) {
-  if (l.statut !== 'active' || !l.prochaineRecharge) return null;
+  if (l.statut !== 'active' || !estPass(l) || !l.prochaineRecharge) return null;
   const j = Math.ceil((l.prochaineRecharge - maintenant) / (24 * 3600 * 1000));
-  if (l.renouvellementAuto) return j < -2 ? 'renouvellement pas vu : vérifier chez l\'opérateur' : null;
   if (j < 0) return 'forfait fini : à recharger';
   if (j === 0) return 'à recharger aujourd\'hui';
   return j <= 3 ? `à recharger dans ${j} j` : null;
@@ -339,27 +341,24 @@ function finApresRecharge(l, date) {
   return Math.max(fin, l.prochaineRecharge || 0);
 }
 
-// Garde-fou du forfait sur la tablette (Forfait.java) : families/{fid}.forfaitSim = { mo, debut | jour, finForfait }.
-// mo : Go du forfait noté sur la ligne (1 000 Mo sans réglage) ; debut : jour (à Paris) où le pass en cours a
-// commencé, d'après la fin du forfait notée (cycles de 30 jours ou de sa durée) ; sinon jour du mois d'activation.
+// Garde-fou du forfait sur la tablette (Forfait.java) : families/{fid}.forfaitSim = { mo, jour | debut, finForfait }.
+// mo : Go du forfait noté sur la ligne (1 000 Mo sans réglage) ; jour : jour du mois où le forfait repart (jourDuForfait,
+// 1 à 28 pour la tablette, 1 sans rien de noté). Ancien pass seulement : debut = jour (à Paris) où le pass en cours a
+// commencé (cycles de sa durée, 30 jours par défaut).
 // finForfait : 'reduit' ou 'bloque' (champ de la ligne, 'reduit' sans réglage) : l'alerte de fin de forfait
 // (forfait-alerte.js) et l'app famille adaptent leur message ; la tablette l'ignore.
 function forfaitFamille(l) {
   const mo = Number.isFinite(l.go) ? Math.round(l.go * 1000) : 1000;
   const finForfait = l.finForfait === 'bloque' ? 'bloque' : 'reduit';
-  // Forfait mensuel : la tablette repart le même jour chaque mois (pas de cycles de 30 jours qui glissent).
-  const repere = l.prochaineRecharge || l.derniereRecharge || l.activation;
-  if (l.periode === 'mois' && repere) {
-    return { mo, jour: Math.min(Math.max(new Date(repere + decalageParis(repere)).getUTCDate(), 1), 28), finForfait };
+  if (estPass(l)) {
+    const duree = (l.dureeForfait || DUREE_FORFAIT) * 24 * 3600 * 1000;
+    const depart = l.prochaineRecharge ? l.prochaineRecharge - duree : l.derniereRecharge || null;
+    if (depart) {
+      const d = new Date(depart + decalageParis(depart));
+      return { mo, debut: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`, finForfait };
+    }
   }
-  const duree = (l.dureeForfait || DUREE_FORFAIT) * 24 * 3600 * 1000;
-  const depart = l.prochaineRecharge ? l.prochaineRecharge - duree : l.derniereRecharge || null;
-  if (depart) {
-    const d = new Date(depart + decalageParis(depart));
-    return { mo, debut: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`, finForfait };
-  }
-  const jour = l.activation ? new Date(l.activation + decalageParis(l.activation)).getUTCDate() : 1;
-  return { mo, jour: Math.min(Math.max(jour, 1), 28), finForfait };
+  return { mo, jour: Math.min(Math.max(jourDuForfait(l) || 1, 1), 28), finForfait };
 }
 
 // Ligne SIM d'une facture de forfait : par le numéro de ligne ou l'ICCID imprimé, sinon la seule ligne active
@@ -1559,8 +1558,14 @@ function champsSim(c) {
   if ('go' in c) champs.go = Number.isFinite(c.go) && c.go >= 0 ? c.go : null;
   for (const cle of ['prix', 'prixApres']) if (cle in c) champs[cle] = centimes(c[cle]);
   for (const cle of ['finPromo', 'activation', 'activerAvant', 'prochaineRecharge']) if (cle in c) champs[cle] = dateOuNull(c[cle]);
-  // Forfait prépayé : sa durée en jours (30 par défaut) et s'il est renouvelé tout seul par l'opérateur.
-  if ('periode' in c) champs.periode = c.periode === 'jours' ? 'jours' : 'mois';
+  // Forfait mensuel : jour du mois où il repart (1 à 31). Noté, la ligne est mensuelle.
+  if ('jourRenouvellement' in c) {
+    const n = Number(c.jourRenouvellement);
+    champs.jourRenouvellement = c.jourRenouvellement != null && c.jourRenouvellement !== '' && Number.isInteger(n) && n >= 1 && n <= 31 ? n : null;
+    if (champs.jourRenouvellement) champs.periode = 'mois';
+  }
+  // Ancien pass prépayé (Lyca) : sa durée en jours (30 par défaut) et s'il est renouvelé tout seul par l'opérateur.
+  if ('periode' in c && !champs.periode) champs.periode = c.periode === 'jours' ? 'jours' : 'mois';
   if ('dureeForfait' in c) champs.dureeForfait = Number.isInteger(c.dureeForfait) && c.dureeForfait >= 1 && c.dureeForfait <= 366 ? c.dureeForfait : null;
   if ('renouvellementAuto' in c) champs.renouvellementAuto = c.renouvellementAuto === true;
   // Ce que fait l'opérateur au bout du forfait (Tanguy, 5/11) : 'reduit' (débit réduit, Lyca, Bouygues) ou
@@ -1616,7 +1621,7 @@ async function enregistrerSim(id, c, qui) {
   const champs = champsSim(c);
   if ('depense' in champs) champs.depense = await depenseExistante(champs.depense);
   if (!id && !champs.statut) champs.statut = 'stock';
-  // Nouvelle carte : forfait mensuel sauf durée en jours donnée (les anciennes lignes sans « periode » restent en jours).
+  // Nouvelle carte : forfait mensuel, sauf une durée en jours donnée (ancien pass).
   if (!id && !champs.periode) champs.periode = champs.dureeForfait ? 'jours' : 'mois';
   // Case « Hors-forfait bloqué » : quand et par qui elle a été cochée (ou décochée). Renvoyée telle quelle (double
   // clic, onglet resté ouvert) : la première date et le premier auteur restent.
@@ -1625,6 +1630,8 @@ async function enregistrerSim(id, c, qui) {
     else Object.assign(champs, { horsForfaitBloqueLe: Date.now(), horsForfaitBloquePar: qui || null });
   }
   const ligne = { ...avant, ...champs };
+  // Forfait mensuel sans jour noté : celui de l'activation (date anniversaire), écrit pour qu'une facture ne le déplace plus.
+  if (!ligne.jourRenouvellement && ligne.activation && !estPass(ligne)) ligne.jourRenouvellement = champs.jourRenouvellement = jourDeParis(ligne.activation);
   // Tablette : une seule ligne par tablette ; une ligne résiliée n'est plus sur aucune tablette.
   let tablette = 'tablette' in c ? texte(c.tablette, 100) : avant.tablette || null;
   if (ligne.statut === 'resiliee') tablette = null;
@@ -1656,14 +1663,21 @@ async function enregistrerSim(id, c, qui) {
   return ref.id;
 }
 
-// Recharge payée le jour « date » sur la ligne simId : fin du forfait repoussée. Renvoie la nouvelle fin (ms).
+// Facture ou recharge payée le jour « date » sur la ligne simId. Forfait mensuel : rien ne bouge (il repart tout seul
+// le même jour), la date est seulement retenue. Ancien pass : sa fin est repoussée. Renvoie le prochain renouvellement (ms).
 async function noterRecharge(simId, date) {
   const ref = db().doc(`sims/${simId}`);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
-    const fin = finApresRecharge(snap.data(), date);
-    tx.update(ref, { prochaineRecharge: fin, derniereRecharge: Math.max(date, snap.get('derniereRecharge') || 0), majLe: FieldValue.serverTimestamp() });
+    const l = snap.data();
+    const derniereRecharge = Math.max(date, snap.get('derniereRecharge') || 0);
+    if (!estPass(l)) {
+      tx.update(ref, { derniereRecharge, majLe: FieldValue.serverTimestamp() });
+      return prochainRenouvellement({ ...l, derniereRecharge });
+    }
+    const fin = finApresRecharge(l, date);
+    tx.update(ref, { prochaineRecharge: fin, derniereRecharge, majLe: FieldValue.serverTimestamp() });
     return fin;
   }).then(async (fin) => {
     await ecrireForfaitFamille(simId).catch((e) => logger.warn('Forfait de la famille', e.message));
@@ -1683,10 +1697,24 @@ async function ecrireForfaitFamille(simId) {
   const ref = db().doc(`families/${fiche.fid}`);
   const famille = await ref.get();
   if (!famille.exists) return;
-  const forfait = forfaitFamille(l);
-  if (JSON.stringify(famille.get('forfaitSim') || null) === JSON.stringify(forfait)) return;
+  const avant = famille.get('forfaitSim') || null;
+  // Le réglage d'essai de la visio (outils/admin/visio-sim.bat) reste tel quel.
+  const forfait = { ...forfaitFamille(l), ...(avant && avant.visio ? { visio: avant.visio } : {}) };
+  if (JSON.stringify(avant) === JSON.stringify(forfait)) return;
   await ref.update({ forfaitSim: forfait });
 }
+
+// Chaque matin (alertes.js, alerteMatin) : le forfait de chaque tablette recopié à nouveau sur sa famille. Une fiche
+// d'avant le 08/12 (ancien « pass » en jours) passe ainsi au forfait mensuel sur la tablette sans qu'on y touche ;
+// rien n'est écrit quand rien ne change.
+async function remettreForfaitsFamilles() {
+  const sims = await db().collection('sims').where('statut', 'in', ['active', 'stock']).get();
+  for (const s of sims.docs) {
+    if (!s.get('tablette')) continue;
+    await ecrireForfaitFamille(s.id).catch((e) => logger.warn(`Forfait de la famille (carte ${s.id})`, e.message));
+  }
+}
+exports.remettreForfaitsFamilles = remettreForfaitsFamilles;
 
 // Numéro de la carte SIM d'une tablette, d'après sa fiche de stock ; null sans carte ou sans numéro.
 async function numeroDeLaTablette(fiche) {
@@ -3421,7 +3449,7 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(depenses.filter((d) => d.aVerifier).length, 'facture(s) reçue(s) par e-mail à vérifier');
   ajouter(stock.filter((t) => sansFacture(t, maintenant)).length,
     'tablette(s) reçue(s) sans facture depuis 5 jours : transférez la facture du vendeur à factures@mapapote.fr');
-  ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (recharge, promo, activation, carte bancaire)');
+  ajouter(sims.filter((l) => alertesSim(l, maintenant).length).length, 'carte(s) SIM à regarder (promo, activation, carte bancaire)');
   liste.push(...incoherences({ commandes: actives, stock, sims }));
   for (const a of accessoiresAPrevoir(accessoires, actives.filter((c) => c.expedition === 'a-preparer' && !retour(c)))) {
     liste.push(a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : plus que ${a.quantite || 0} en stock`);
@@ -3926,7 +3954,7 @@ async function releverFactures() {
               if (typeof rangee === 'string') bilan.ignorees.push(`${piece.filename || 'pièce'} : ${rangee}`);
               else {
                 const plus = rangee && rangee.rattachee ? ` (facture ajoutée à la confirmation de commande${rangee.montantDifferent ? ', montant différent : à vérifier' : ''})`
-                  : rangee && rangee.sim ? ` (recharge de la SIM ${rangee.sim})`
+                  : rangee && rangee.sim ? ` (forfait de la SIM ${rangee.sim})`
                   : rangee && rangee.materiel && rangee.materiel.length ? ` (+ ${rangee.materiel.join(', ')})` : '';
                 bilan.rangees.push(`${r.fournisseur || de} : ${r.libelle || sujet}${plus}`);
               }
@@ -4482,7 +4510,7 @@ exports.gestionParcours = onCall(async (request) => {
 
 exports.regles = {
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
-  lireReglages, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
+  lireReglages, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
   registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };

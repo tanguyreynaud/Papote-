@@ -29,8 +29,8 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 
 ## Carte SIM sans données ou forfait épuisé
 
-1. Regardez la carte SIM. Sur sa page : « Fin du forfait » et « Data du mois » disent si le forfait est fini ou plein. Une ligne « suspendue » se réactive chez l'opérateur. Lien : [Ouvrir les cartes SIM](#stock/sim)
-2. Rechargez chez l'opérateur, puis touchez « J'ai rechargé » sur la page de la carte : la dépense et la nouvelle fin du forfait sont notées. Lien : [Ouvrir les cartes SIM](#stock/sim)
+1. Regardez la carte SIM. Sur sa page : « Utilisés depuis le … » dit si le Go du mois est épuisé, « Prochain renouvellement » dit quand il repart tout seul (forfait mensuel, rien à recharger). Une ligne « suspendue » se réactive chez l'opérateur. Lien : [Ouvrir les cartes SIM](#stock/sim)
+2. Go épuisé avant la date ? Attendez le renouvellement, ou prenez des Go en plus dans l'espace client de l'opérateur. Forfait changé : notez les nouveaux Go sur la page de la carte. Lien : [Ouvrir les cartes SIM](#stock/sim)
 3. Vérifiez la tablette. Sur sa page, « État complet maintenant » : la carte SIM et internet doivent revenir. Sinon, « Redémarrer ». Lien : [Ouvrir les tablettes](#stock/tablettes)
 
 ## Tablette cassée
@@ -43,5 +43,5 @@ Chaque lien entre parenthèses est un écran de l'admin (#…) ou un site extér
 
 - Le guide lui-même : [Que faire si…](#aide)
 - Une tablette précise : sa page #tablette/<id> (« En ligne », batterie, carte SIM, boutons « Redémarrer » et « État complet maintenant »).
-- Une carte SIM précise : sa page #sim/<id> (« Fin du forfait », « Data du mois », « J'ai rechargé »).
+- Une carte SIM précise : sa page #sim/<id> (« Utilisés depuis le … », « Prochain renouvellement », jour où le forfait repart chaque mois).
 - Une commande précise : sa page #commande/<id> (menu ⋮ : remplacer, pause hospitalisation, arrêter l'abonnement).

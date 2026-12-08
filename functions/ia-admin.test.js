@@ -59,9 +59,9 @@ function parc() {
     'families/f-jeanne': { name: 'Mamie Jeanne', abonnement: { statut: 'actif', stripeCustomerId: 'cus_secret' }, adresse: '4 rue de la Gare, Lyon' },
     'families/f-jeanne/members/tab-jeanne': {
       role: 'tablette', email: 'tablette@exemple.fr', lastOnline: MAINTENANT - 15 * 60000, battery: { level: 82, charging: true },
-      sim: { iccid: '8933150000000001', operateur: 'Lycamobile', dataMoisMo: 214 }, photoURL: 'https://exemple.invalid/photo.jpg',
+      sim: { iccid: '8933150000000001', operateur: 'Sosh', dataMoisMo: 214, dataCycleMo: 150 }, photoURL: 'https://exemple.invalid/photo.jpg',
     },
-    'sims/S1': { statut: 'active', go: 1, prochaineRecharge: MAINTENANT + 5 * 864e5, numero: '07 45 12 34 56', iccid: '8933150000000001', cb: 'Visa …4242' },
+    'sims/S1': { statut: 'active', go: 1, jourRenouvellement: 13, numero: '07 45 12 34 56', iccid: '8933150000000001', cb: 'Visa …4242' },
     'commandes/CMD-GH78': { nom: 'Julie Martin', email: 'julie@exemple.fr', telephone: '06 12 34 56 78', livraison: { adresse: '4 rue de la Gare' }, pause: { jusqua: MAINTENANT + 10 * 864e5 } },
   };
 }
@@ -108,7 +108,7 @@ test('répond avec le guide et l’état du parc, et n’écrit que le compteur 
   assert.strictEqual(corps.system[1].text, GUIDE);
   assert.deepStrictEqual(corps.system[1].cache_control, { type: 'ephemeral' });
   const etat = corps.system[2].text;
-  for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data du mois 214 Mo sur 1000 Mo', 'forfait finit dans 5 j', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
+  for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data utilisée 150 Mo sur 1000 Mo depuis le dernier renouvellement', 'forfait mensuel renouvelé tout seul le 13 novembre', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
     assert.ok(etat.includes(vu), `l'état du parc devrait dire « ${vu} »`);
   }
   assert.ok(!etat.includes('T-002'), 'une tablette en stock n’est pas envoyée');

@@ -252,19 +252,19 @@ test('cartes SIM : coût et alertes', () => {
     { iccid: '893301234567', cb: '9012', prix: 299, go: 50, cbExp: null });
 });
 
-test('forfaits SIM prépayés : rappel de recharge et facture rangée sur sa ligne', () => {
+test('ancien pass prépayé (Lyca) : rappel de recharge ; facture rangée sur sa ligne', () => {
   const J = 24 * 3600 * 1000;
   const now = Date.UTC(2026, 9, 28, 10);
-  const lyca = { statut: 'active', operateur: 'Lyca Mobile', prix: 499 };
+  const lyca = { statut: 'active', operateur: 'Lyca Mobile', prix: 499, periode: 'jours' };
   assert.deepStrictEqual(g.alertesSim({ ...lyca, prochaineRecharge: now + 10 * J }, now), []);
   assert.deepStrictEqual(g.alertesSim({ ...lyca, prochaineRecharge: now + 2.5 * J }, now), ['à recharger dans 3 j']);
   assert.deepStrictEqual(g.alertesSim({ ...lyca, prochaineRecharge: now + 1000 }, now), ['à recharger dans 1 j']);
   assert.deepStrictEqual(g.alertesSim({ ...lyca, prochaineRecharge: now - 1000 }, now), ['à recharger aujourd\'hui']);
   assert.deepStrictEqual(g.alertesSim({ ...lyca, prochaineRecharge: now - 2 * J }, now), ['forfait fini : à recharger']);
-  // Renouvelé par l'opérateur : rien tant que la recharge peut encore arriver.
-  assert.deepStrictEqual(g.alertesSim({ ...lyca, renouvellementAuto: true, prochaineRecharge: now - J }, now), []);
-  assert.deepStrictEqual(g.alertesSim({ ...lyca, renouvellementAuto: true, prochaineRecharge: now - 3 * J }, now),
-    ['renouvellement pas vu : vérifier chez l\'opérateur']);
+  // Renouvelé par l'opérateur, ou forfait mensuel (le cas normal, Tanguy 08/12) : jamais rien à recharger.
+  assert.deepStrictEqual(g.alertesSim({ ...lyca, renouvellementAuto: true, prochaineRecharge: now - 3 * J }, now), []);
+  assert.deepStrictEqual(g.alertesSim({ ...lyca, periode: 'mois', prochaineRecharge: now - 3 * J }, now), []);
+  assert.deepStrictEqual(g.alertesSim({ statut: 'active', operateur: 'Sosh', prochaineRecharge: now + J }, now), []);
   // Carte en stock ou résiliée : aucun rappel.
   assert.deepStrictEqual(g.alertesSim({ ...lyca, statut: 'stock', prochaineRecharge: now - 2 * J }, now), []);
   assert.deepStrictEqual(g.alertesSim({ ...lyca, statut: 'resiliee', prochaineRecharge: now - 2 * J }, now), []);
@@ -297,11 +297,19 @@ test('forfaits SIM prépayés : rappel de recharge et facture rangée sur sa lig
 });
 
 test('garde-fou du forfait recopié sur la famille', () => {
-  // Pass de 30 jours qui finit le 27/11 à 10 h (Paris) : commencé le 28/10.
-  assert.deepStrictEqual(g.forfaitFamille({ go: 1, prochaineRecharge: Date.UTC(2026, 10, 27, 9) }), { mo: 1000, debut: '2026-10-28', finForfait: 'reduit' });
-  assert.deepStrictEqual(g.forfaitFamille({ go: 2, dureeForfait: 28, prochaineRecharge: Date.UTC(2026, 10, 25, 9) }), { mo: 2000, debut: '2026-10-28', finForfait: 'reduit' });
+  const pass = { periode: 'jours' };
+  // Ancien pass de 30 jours qui finit le 27/11 à 10 h (Paris) : commencé le 28/10.
+  assert.deepStrictEqual(g.forfaitFamille({ ...pass, go: 1, prochaineRecharge: Date.UTC(2026, 10, 27, 9) }), { mo: 1000, debut: '2026-10-28', finForfait: 'reduit' });
+  assert.deepStrictEqual(g.forfaitFamille({ ...pass, go: 2, dureeForfait: 28, prochaineRecharge: Date.UTC(2026, 10, 25, 9) }), { mo: 2000, debut: '2026-10-28', finForfait: 'reduit' });
   // Juste avant minuit à Paris (23 h 30 en hiver = 22 h 30 UTC) : le jour de Paris.
-  assert.deepStrictEqual(g.forfaitFamille({ derniereRecharge: Date.UTC(2026, 9, 30, 23, 30) }), { mo: 1000, debut: '2026-10-31', finForfait: 'reduit' });
+  assert.deepStrictEqual(g.forfaitFamille({ ...pass, derniereRecharge: Date.UTC(2026, 9, 30, 23, 30) }), { mo: 1000, debut: '2026-10-31', finForfait: 'reduit' });
+  // Fiche d'avant le 08/12 sans « periode », ou « En jours » mais renouvelée par l'opérateur (T-003, Sosh) : forfait
+  // mensuel, qui repart le jour d'activation ; le jour noté passe avant tout.
+  assert.deepStrictEqual(g.forfaitFamille({ go: 1, derniereRecharge: Date.UTC(2026, 11, 6, 10) }), { mo: 1000, jour: 6, finForfait: 'reduit' });
+  assert.deepStrictEqual(g.forfaitFamille({ ...pass, renouvellementAuto: true, activation: Date.UTC(2026, 10, 13, 10), derniereRecharge: Date.UTC(2026, 11, 6, 10) }),
+    { mo: 1000, jour: 13, finForfait: 'reduit' });
+  assert.deepStrictEqual(g.forfaitFamille({ ...pass, jourRenouvellement: 13, derniereRecharge: Date.UTC(2026, 11, 6, 10), finForfait: 'bloque' }),
+    { mo: 1000, jour: 13, finForfait: 'bloque' });
   assert.deepStrictEqual(g.forfaitFamille({ go: 0.5, activation: Date.UTC(2026, 9, 30, 12) }), { mo: 500, jour: 28, finForfait: 'reduit' });
   assert.deepStrictEqual(g.forfaitFamille({ activation: Date.UTC(2026, 9, 12, 12) }), { mo: 1000, jour: 12, finForfait: 'reduit' });
   assert.deepStrictEqual(g.forfaitFamille({}), { mo: 1000, jour: 1, finForfait: 'reduit' });
@@ -843,6 +851,30 @@ test('forfait mensuel : même date chaque mois, pas 30 jours (Tanguy, 8/11)', ()
   assert.deepStrictEqual(g.champsSim({ periode: 'mois' }), { periode: 'mois' });
   assert.deepStrictEqual(g.champsSim({ periode: 'jours' }), { periode: 'jours' });
   assert.deepStrictEqual(g.champsSim({ periode: 'n importe' }), { periode: 'mois' });
+  // Jour de renouvellement (Tanguy, 08/12) : 1 à 31 ; noté, la ligne est mensuelle.
+  assert.deepStrictEqual(g.champsSim({ jourRenouvellement: 13, periode: 'jours' }), { jourRenouvellement: 13, periode: 'mois' });
+  assert.deepStrictEqual(g.champsSim({ jourRenouvellement: '13' }), { jourRenouvellement: 13, periode: 'mois' });
+  assert.deepStrictEqual(g.champsSim({ jourRenouvellement: 32 }), { jourRenouvellement: null });
+  assert.deepStrictEqual(g.champsSim({ jourRenouvellement: null }), { jourRenouvellement: null });
+});
+
+test('forfait mensuel : prochain renouvellement, sans recharge (Tanguy, 08/12)', () => {
+  const paris = (a, m, j, h = 10) => Date.UTC(a, m - 1, j, h);
+  const jourParis = (t) => new Date(t).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
+  const mamie = { statut: 'active', operateur: 'Sosh', jourRenouvellement: 13 };
+  assert.strictEqual(jourParis(g.prochainRenouvellement(mamie, paris(2026, 12, 8))), '13/12/2026 00:00:00');
+  // Le 13 même, le forfait vient de repartir : le suivant est le 13 janvier.
+  assert.strictEqual(jourParis(g.prochainRenouvellement(mamie, paris(2026, 12, 13))), '13/01/2027 00:00:00');
+  assert.strictEqual(jourParis(g.prochainRenouvellement(mamie, paris(2026, 12, 12, 22))), '13/12/2026 00:00:00'); // 23 h à Paris
+  // Le 31 : dernier jour des mois plus courts.
+  assert.strictEqual(jourParis(g.prochainRenouvellement({ jourRenouvellement: 31 }, paris(2027, 2, 3))), '28/02/2027 00:00:00');
+  assert.strictEqual(jourParis(g.prochainRenouvellement({ jourRenouvellement: 31 }, paris(2027, 3, 3))), '31/03/2027 00:00:00');
+  // Sans jour noté : celui de l'activation ; rien de connu : null.
+  assert.strictEqual(g.jourDuForfait({ activation: paris(2026, 11, 13) }), 13);
+  assert.strictEqual(g.prochainRenouvellement({}, paris(2026, 12, 8)), null);
+  // Ancien pass : la fin notée.
+  assert.strictEqual(g.prochainRenouvellement({ periode: 'jours', prochaineRecharge: 123 }, paris(2026, 12, 8)), 123);
+  assert.ok(g.estPass({ periode: 'jours' }) && !g.estPass({ periode: 'jours', renouvellementAuto: true }) && !g.estPass({}) && !g.estPass({ periode: 'jours', jourRenouvellement: 5 }));
 });
 
 test('identifiant client par défaut : l\'adresse qui a reçu l\'e-mail du vendeur (Tanguy, 8/11)', () => {
