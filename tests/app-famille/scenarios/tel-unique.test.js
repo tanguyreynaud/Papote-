@@ -112,7 +112,7 @@ async function ouvrirAdmin(nom, hash) {
   return t;
 }
 
-test('Admin : « Numéro en double dans la famille Mamie Rose : 06 •• •• •• 78 (Julie, Paul) » dans « À faire » et sur la page de la famille', async () => {
+test('Admin : « Numéro en double : 06 •• •• •• 78 (Julie, Paul) » sur la page de la famille, plus dans « À faire » (Tanguy, 08/12)', async () => {
   const FID = 'famille-tel-double';
   await s.db.doc(`families/${FID}`).set({ name: 'Mamie Rose', code: 'FAMT2345', createdBy: 'julie', abonnement: { statut: 'offert' } });
   const m = (uid, d) => s.db.doc(`families/${FID}/members/${uid}`).set({ joinedAt: s.Timestamp.now(), status: 'active', ...d });
@@ -124,18 +124,17 @@ test('Admin : « Numéro en double dans la famille Mamie Rose : 06 •• ••
   await s.db.doc('families/autre').set({ name: 'Papi Jean', code: 'FAMU2345', createdBy: 'marc', abonnement: { statut: 'offert' } });
   await s.db.doc('families/autre/members/marc').set({ name: 'Marc', role: 'famille', telephone: '06 12 34 56 78' });
 
+  // Plus dans « À faire » (Tanguy, 08/12 : l'affaire de la famille, pas la sienne).
   const t = await ouvrirAdmin('ordinateur', '#accueil');
-  const ligne = t.page.locator('#a-faire .ligne-tache', { hasText: 'Numéro en double dans la famille Mamie Rose' });
-  await ligne.waitFor();
-  assert.match(await ligne.innerText(), /06 •• •• •• 78 \(Julie, Paul\)/);
-  assert.doesNotMatch(await t.page.locator('#a-faire').innerText(), /Papi Jean|Léa/);
-  assert.doesNotMatch(await t.page.locator('#a-faire').innerText(), /12 34 56/, 'numéro jamais en entier');
-  assert.strictEqual(await ligne.locator('a.urgent').count(), 0, 'pas présenté comme urgent');
+  await t.page.locator('#a-faire').waitFor({ state: 'attached' });
+  await t.page.waitForTimeout(1000);
+  assert.doesNotMatch(await t.page.locator('#a-faire').innerText(), /Numéro en double/);
 
-  // La ligne ouvre la page de la famille, qui le dit en haut.
-  await ligne.locator('a').first().click();
-  await t.page.waitForURL(/#clients\/familles\/famille-tel-double$/);
-  await t.page.locator('#famille-liens .tel-double', { hasText: 'Numéro en double : 06 •• •• •• 78 (Julie, Paul)' }).waitFor();
+  // La page de la famille le dit en haut, numéro jamais en entier, rien pour l'autre famille.
+  await t.page.goto(t.page.url().replace(/#.*$/, '#clients/familles/famille-tel-double'));
+  const mot = t.page.locator('#famille-liens .tel-double', { hasText: 'Numéro en double : 06 •• •• •• 78 (Julie, Paul)' });
+  await mot.waitFor();
+  assert.doesNotMatch(await mot.innerText(), /12 34 56|Léa/, 'numéro jamais en entier');
 
   // Corrigé par Paul : plus rien à la prochaine lecture.
   await s.db.doc(`families/${FID}/members/paul`).update({ telephone: '06 98 76 54 31' });
