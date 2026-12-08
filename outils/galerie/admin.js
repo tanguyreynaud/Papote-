@@ -87,7 +87,9 @@ function gestionDonnees(o = {}) {
       horsCriteres: null, installation: { par: 'qr', le: il(1), criteres: [] }, notes: 'Tablette d’essai installée par QR : jamais pour un client.', creeLe: il(1) },
   ];
   const sims = [
-    { id: 'S1', operateur: 'Lyca', numero: '07 45 12 34 56', iccid: '8933150000000001', statut: 'active', prix: 499, go: 1, periode: 'jours', dureeForfait: 30, activation: il(25), prochaineRecharge: il(-5), tablette: 'T-001', depense: 'D-S1', horsForfaitBloque: true, horsForfaitBloqueLe: il(24), horsForfaitBloquePar: 'tanguy@exemple.fr' },
+    // S1 : la carte de Mamie comme notée avant le 08/12 (Sosh 1 Go mensuel, mais fiche « En jours (pass) », sans Go ni
+    // jour, une facture rangée le 24/10) : la page la montre en forfait mensuel qui repart le 13 (jour d'activation).
+    { id: 'S1', operateur: 'Sosh', numero: '07 45 12 34 56', iccid: '8933150000000001', statut: 'active', prix: 299, periode: 'jours', dureeForfait: 30, renouvellementAuto: true, finForfait: 'bloque', activation: il(13), derniereRecharge: il(2), tablette: 'T-001', depense: 'D-S1', horsForfaitBloque: true, horsForfaitBloqueLe: il(24), horsForfaitBloquePar: 'tanguy@exemple.fr' },
     { id: 'S2', operateur: 'Lyca', numero: '07 45 98 76 54', iccid: '8933150000000002', statut: 'active', prix: 499, go: 1, periode: 'jours', dureeForfait: 30, activation: il(28), prochaineRecharge: il(-2), tablette: 'T-004', depense: 'D-S2', horsForfaitBloque: true, horsForfaitBloqueLe: il(24), horsForfaitBloquePar: 'tanguy@exemple.fr' },
     { id: 'S3', operateur: 'NRJ Mobile', numero: '06 98 76 54 32', iccid: '8933010000000003', statut: 'active', prix: 299, prixApres: 799, finPromo: il(-12), go: 2, renouvellementAuto: true, activation: il(30), tablette: 'T-005' },
     // horsForfaitBloque : case « Hors-forfait bloqué chez l'opérateur » (19/11), cochée sur S1, S2 et S9 seulement,
@@ -104,7 +106,7 @@ function gestionDonnees(o = {}) {
     { id: 'D-A0', date: il(80), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '8 Blackview Tab 60 Pro', montant: 103992, quantite: 8, pieces: [{ nom: 'facture.pdf', chemin: 'x', type: 'application/pdf', le: il(80) }] },
     { id: 'D-A1', date: il(40), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '2 Blackview Tab 60 Pro', montant: 25998, quantite: 2, pieces: [] },
     { id: 'D-A2', date: il(6), categorie: 'tablettes', fournisseur: 'Cdiscount', libelle: '2 Blackview Tab 60 Pro', montant: 25998, quantite: 2, numero: 'CD-778899', confirmation: true, pieces: [] },
-    { id: 'D-S1', date: il(25), categorie: 'sim', fournisseur: 'Lyca', libelle: 'Recharge du forfait Lyca 07 45 12 34 56', montant: 499, sim: 'S1', pieces: [] },
+    { id: 'D-S1', date: il(2), categorie: 'sim', fournisseur: 'Sosh', libelle: 'Facture du forfait Sosh 07 45 12 34 56', montant: 299, sim: 'S1', pieces: [] },
     { id: 'D-S2', date: il(28), categorie: 'sim', fournisseur: 'Lyca', libelle: 'Recharge du forfait Lyca 07 45 98 76 54', montant: 499, sim: 'S2', pieces: [] },
     { id: 'D-S4', date: il(3), categorie: 'sim', fournisseur: 'Lyca', libelle: 'Recharge du forfait Lyca 07 51 23 45 67', montant: 499, sim: 'S4', pieces: [] },
     { id: 'D-E1', date: il(10), categorie: 'envoi', fournisseur: 'Sendcloud', libelle: 'Étiquettes Mondial Relay', montant: 1490, pieces: [] },
@@ -244,7 +246,7 @@ function donnees(o = {}) {
   // aucune antenne, seulement Orange (cas réel de Poissy, 01/11) : alerte à l'accueil et sur la page de la tablette.
   const antenne = (reseau, type, bande, dbm, utilisee = false) => ({ reseau, nom: '', type, bande, dbm, utilisee });
   docs[`families/${FID}/members/tab-jeanne`] = membre('tab-jeanne', 'Tablette', { role: 'tablette', email: '', lastOnline: { __ms: il(0.01) }, lastActive: { __ms: il(0.05) }, appVersion: '2.99.106',
-    battery: { level: 82, charging: true }, sim: { operateur: 'Lycamobile', reseau: 'Bouygues Telecom', signal: 3, dataMoisMo: 214, service: 'ok', simReseau: '20825',
+    battery: { level: 82, charging: true }, sim: { operateur: 'Lycamobile', reseau: 'Bouygues Telecom', signal: 3, dataMoisMo: 117, dataCycleMo: 95, plafondMo: 1000, niveau: 0, cycleDebut: '2026-10-13', service: 'ok', simReseau: '20825',
       antennes: [antenne('20801', '4G', 3, -88), antenne('20820', '4G', 20, -95, true), antenne('20810', '4G', 28, -101)] } });
   docs['families/f-henri/members/t-henri'] = membre('t-henri', 'Tablette', { role: 'tablette', email: '', lastOnline: { __ms: il(0.3) }, lastActive: { __ms: il(0.9) }, appVersion: '2.99.88',
     sim: { operateur: 'Lycamobile', reseau: '', signal: 0, dataMoisMo: 3, service: 'urgences', simReseau: '20825', antennes: [antenne('20801', '4G', 28, -106)] } });
@@ -472,9 +474,9 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Tablette installée par QR, hors critères et SIM à code PIN', page: '#tablette/T-013', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette d’essai installée par QR', page: '#tablette/E-001', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : cartes SIM', page: '#stock/sim', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Carte SIM active, forfait Lyca (recharge dans 5 jours)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé à la fin du forfait', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Nouveau (8/11) : forfait « 1 mois (même date chaque mois) », identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
-  { groupe: 'Stock', titre: 'Carte SIM : à recharger demain, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : forfait Sosh mensuel qui repart le 13 (fiche d’avant le 08/12)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Ancien pass Lyca rechargé à la main : à recharger demain, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM suspendue', page: '#sim/S5', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM en stock, à activer', page: '#sim/S6', tailles: ['pc'], plein: true, donnees: () => donnees() },

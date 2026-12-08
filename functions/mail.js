@@ -1037,7 +1037,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
     return alerteAdmin({
       titre: `Tablette ${deOuD(nom || 'Mamie')}${nom || 'Mamie'} : internet sans doute coupé par le forfait`,
       detail: [
-        `Ce n'est sans doute pas une panne : internet revient le ${jourMois(fin)}. Une recharge le rétablit plus tôt.`,
+        `Ce n'est sans doute pas une panne : internet revient le ${jourMois(fin)}, quand le forfait repart tout seul. Des Go en plus pris chez l'opérateur le rétablissent plus tôt.`,
         `La tablette ${deOuD(qui)}${qui} avait utilisé ${pourCent} % de son forfait « internet coupé » et ne donne plus de nouvelles depuis plus de 2 heures. ${utilise}`,
       ],
       commande,
@@ -1047,10 +1047,10 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
     titre: `Forfait SIM à ${seuil} % : tablette ${deOuD(nom || 'Mamie')}${nom || 'Mamie'}`,
     detail: [
       type === 'bloque'
-        ? `Au bout du forfait, la tablette n'aura plus internet jusqu'au ${jourMois(fin)} (sauf en Wi-Fi) : rechargez si besoin.`
+        ? `Au bout du forfait, la tablette n'aura plus internet jusqu'au ${jourMois(fin)} (sauf en Wi-Fi), jour où le forfait repart tout seul. Si besoin, des Go en plus se prennent chez l'opérateur.`
         : `Rien d'obligatoire : dès 80 %, les appels se font sans image (le son seul) ; au bout du forfait, internet sera seulement ralenti jusqu'au ${jourMois(fin)}.`,
       `La tablette ${deOuD(qui)}${qui} a utilisé ${pourCent} % de son forfait internet. ${utilise}${seuil >= 95 ? ' La famille est prévenue par e-mail (en journée).' : ''}`,
-      'Pour recharger ou augmenter le forfait : admin, Stock, cartes SIM.',
+      'Pour changer de forfait : espace client de l\'opérateur, puis les Go sur la page de la carte (admin, Stock, cartes SIM).',
     ],
     commande,
   });
