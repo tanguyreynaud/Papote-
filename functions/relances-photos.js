@@ -124,4 +124,16 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
   return envoyees;
 }
 
-module.exports = { relancesPhotos, decision, message, tabletteRegardee, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+// E-mail « première photo » deux jours après la commande (index.js, premieresPhotos ; Tanguy 07/12 : J+2) : commande
+// payée depuis 44 h à 5 jours, famille préparée, pas encore écrit. Pure, testée.
+// Pas si la tablette est déjà entrée dans sa famille (remise en main propre, colis rapide : tabletteRelieeLe) : le
+// texte dit « dès que la tablette sera branchée », et tabletteSansProche puis les relances prennent le relais.
+function premierePhotoDue(c, maintenant) {
+  const cree = c && c.creeLe && c.creeLe.toMillis ? c.creeLe.toMillis() : null;
+  if (!c || !cree || c.premierePhotoMail || !c.email || c.offerte || !c.famillePreparee || !c.fid || c.tabletteRelieeLe) return false;
+  if (!['a-preparer', 'envoyee'].includes(c.expedition)) return false;
+  const depuis = maintenant - cree;
+  return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
+}
+
+module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };

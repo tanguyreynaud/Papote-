@@ -93,7 +93,8 @@
       bulle.hidden = true;
       champ.dispatchEvent(new Event('input', { bubbles: true }));
       clearTimeout(minuterie);
-      champ.focus();
+      // Téléphone : le clavier ne se rouvre pas tout seul (Tanguy, 07/12) ; l'adresse corrigée se voit dans le champ.
+      if (!(window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches)) champ.focus();
     });
   }
 

@@ -604,6 +604,18 @@ function relancePhoto({ prenom, nom, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
+// Deux jours après la commande, aucune photo encore envoyée (Tanguy, 07/12 : J+2) : à celui qui a payé, une seule fois.
+// La photo attend sur la tablette et s'affiche dès qu'elle est branchée (famille préparée : envoi possible avant
+// l'arrivée). Sans reproche, comme relancePhoto.
+function premierePhoto({ nom, proche, lien }) {
+  const qui = proche ? echapper(proche) : 'votre proche';
+  return message(proche ? `Une première photo pour ${proche} ?` : 'Préparez une première photo', [
+    bonjour(nom),
+    `<b>Envoyez dès maintenant une première photo : elle attendra ${qui} sur sa tablette.</b> Elle s'affichera en grand dès que la tablette sera branchée.`,
+    'Invitez aussi la famille : bouton « Inviter », en haut de l\'accueil de l\'appli.',
+  ], { texte: 'Envoyer une photo', lien: lien || APPLI });
+}
+
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
 // Objets courts (Tanguy 30/11) : un téléphone en montre environ 40 caractères, l'essentiel doit tenir au début.
 // L'heure du SOS et « 15 ou 112 » tout en haut (Tanguy 20/11). le : moment du SOS (ms) ; par défaut maintenant,
@@ -1319,7 +1331,7 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
 module.exports = {
   deOuD, reglagesEnvoi,
   // commande et livraison
-  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse,
+  colisParti, tabletteRemise, commandeConfirmee, nouvelleCommande, relancePanier, listeAttenteConfirmee, lancement, rappelJumelage, sepaRefuse, premierePhoto,
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement

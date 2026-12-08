@@ -131,6 +131,61 @@ function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, se
   };
 }
 
+// « Elle trouvera sa famille » (Préparer l'envoi, Tanguy 07/12 : « vérifier qu'elle est liée avant la mise en colis,
+// pour être tranquille ») : avant de fermer le carton, on rejoue ce que le serveur fera à son allumage chez le client,
+// comme si le colis était déjà parti. Rien n'est écrit : la tablette reste hors famille jusqu'au dépôt (sinon dite
+// reçue chez Tanguy, abonnement lancé). Pure, testée.
+//   code      dernier code encore affiché par la tablette (codeAuDepart) ou null : éteinte ou sans internet ;
+//   trouvee   id de la fiche stock que le serveur reconnaît derrière ce code (ficheDeLaTablette) ou null ;
+//   ficheId   la tablette choisie pour cette commande ; fiche, commande, famille : leurs données.
+// → { ok, etat, message } ; ok seulement si elle entrerait dans la famille de CETTE commande.
+function verdictAvantColis({ code, trouvee, ficheId, fiche, commande, famille }) {
+  const non = (etat, message) => ({ ok: false, etat, message });
+  if (!fiche) return non('inconnue', 'Tablette introuvable dans le stock.');
+  if (fiche.commande !== (commande && commande.id)) return non('sans-commande', 'Sa fiche du stock n\'est pas reliée à cette commande : refaites l\'étape « Choisir la tablette ».');
+  // D'abord ce que disent les fiches (relecture Fable 07/12) : une tablette revenue d'une autre famille et pas remise à
+  // zéro n'affiche plus de code ; on doit lire « remettez-la à zéro », pas « allumez-la ».
+  const d = decisionJumelage({ fiche, commande: commande ? { ...commande, expedition: 'envoyee' } : null, famille });
+  const raisons = {
+    bloquee: `Elle est notée « ${fiche.etat} » dans le stock : elle n'entrerait dans aucune famille.`,
+    'sans-famille': 'Cette commande n\'a pas d\'espace famille : la tablette ne saurait pas où aller. Appelez le client.',
+    'pas-preparee': 'L\'espace famille de cette commande n\'a pas été préparé à la commande : la tablette ne pourrait pas y entrer seule.',
+    'autre-famille': 'Sa fiche du stock la dit dans une autre famille : remettez-la à zéro avant de l\'envoyer.',
+  };
+  if (d.etat !== 'jumeler' || d.fid !== commande.fid) return non(d.etat, raisons[d.etat] || `Elle ne trouverait pas sa famille (${d.etat}).`);
+  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la (touchez « Commencer » si elle le demande), vérifiez qu\'elle a internet, puis touchez « Vérifier ».');
+  if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).');
+  if (trouvee !== ficheId) return non('autre-tablette', 'La tablette allumée devant vous n\'est pas celle choisie pour cette commande. Prenez la bonne tablette, ou changez-la à l\'étape « Choisir la tablette ».');
+  return { ok: true, etat: 'ok', message: null };
+}
+
+// Accès à la base pour verdictAvantColis (gestionStock, action avantColis). → verdict + nom de la famille si ok.
+async function avantColis(db, { stock, commande, maintenant = Date.now() }, logger) {
+  const ficheSnap = stock ? await db.doc(`stock/${stock}`).get() : null;
+  const fiche = ficheSnap && ficheSnap.exists ? ficheSnap.data() : null;
+  const cSnap = commande ? await db.doc(`commandes/${commande}`).get() : null;
+  const c = cSnap && cSnap.exists ? { id: cSnap.id, ...cSnap.data() } : null;
+  const fSnap = c && c.fid ? await db.doc(`families/${c.fid}`).get() : null;
+  const famille = fSnap && fSnap.exists ? fSnap.data() : null;
+  let code = null;
+  let trouvee = null;
+  if (fiche) {
+    const trouves = new Map();
+    for (const [champ, valeur] of [['tabletUid', fiche.tabletUid], ['serie', fiche.serieAndroid]]) {
+      if (!valeur) continue;
+      (await db.collection('pairings').where(champ, '==', valeur).get()).docs
+        .forEach((d) => trouves.set(d.id, { id: d.id, data: d.data() }));
+    }
+    code = codeAuDepart([...trouves.values()], maintenant);
+    if (code) {
+      const f = await ficheDeLaTablette(db, code.data, logger);
+      trouvee = f ? f.id : null;
+    }
+  }
+  const v = verdictAvantColis({ code, trouvee, ficheId: stock, fiche, commande: c, famille });
+  return v.ok ? { ...v, famille: famille && !famille.nomAChoisir ? famille.name || null : null, client: (c && c.nom) || null } : v;
+}
+
 // La fiche stock de la tablette qui a écrit ce jumelage : par son compte, ou par son n° de série prouvé.
 // Le n° de série est écrit par la tablette elle-même dans pairings/ : n'importe quel compte pourrait y mettre
 // celui d'une tablette livrée et récupérer la famille. On ne le croit que si la clé App Check posée à
@@ -329,6 +384,6 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
 }
 
 module.exports = {
-  brancher, ficheDeLaTablette, serieProuvee,
-  regles: { prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
+  brancher, ficheDeLaTablette, serieProuvee, avantColis,
+  regles: { verdictAvantColis, prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
 };

@@ -1311,6 +1311,8 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
   // relecture du résultat toutes les 3 s (sim-installation.js).
   if (d.action === 'simOrdre') return simTablette().ordonner({ stock: d.stock || d.id, type: d.type }, qui);
   if (d.action === 'simEtat') return simTablette().etat({ stock: d.stock || d.id });
+  // « Elle trouvera sa famille » (Préparer l'envoi, 07/12) : ce que fera le serveur à son allumage chez le client.
+  if (d.action === 'avantColis') return require('./famille-preparee').avantColis(db(), { stock: texte(d.stock, 100), commande: texte(d.commande, 100) }, logger);
   // Numéro d'essai (17/11) : la tablette lui envoie un SMS et l'appelle pendant le test de la carte.
   if (d.action === 'simNumero') return simTablette().noterNumero({ numero: d.numero });
 

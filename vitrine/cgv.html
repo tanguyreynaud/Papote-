@@ -34,7 +34,9 @@ main { max-width: 46rem; margin: 0 auto; padding: 24px 20px 7rem; }
 .haut { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .top { display: flex; align-items: center; gap: .6rem; font: 800 1.4rem/1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; color: var(--text); text-decoration: none; }
 .top img { width: 2rem; height: 2rem; }
-.retour { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+.retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: var(--accent-strong); font-weight: 700; text-decoration: none; white-space: nowrap; }
+/* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
+.retour svg { width: 1.15em; height: 1.15em; flex: none; }
 h1 { margin: 0 0 .5rem; font: 800 clamp(1.8rem, 5vw, 2.4rem)/1.1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 h2 { margin: 2rem 0 .5rem; font: 800 1.3rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; }
 p, ul { margin: 0 0 .8rem; }
@@ -50,7 +52,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
 <main>
   <div class="haut">
     <a class="top" href="/"><img src="icon.svg" alt="">Papote</a>
-    <a class="retour" href="javascript:history.length > 1 ? history.back() : location.assign('/')">← Retour</a>
+    <a class="retour" href="/" data-retour><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour</a>
   </div>
   <h1>Conditions générales de vente</h1>
   <p class="muted">En vigueur au 8 décembre 2026.</p>
@@ -68,7 +70,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     <li>la carte SIM 4G qui connecte la tablette, choisie et payée par Papote ;</li>
     <li>l'aide de l'assistant Papote, dans l'appli famille et sur le site (ou par e-mail), et la réparation gratuite en cas de panne.</li>
   </ul>
-  <p>La tablette est réservée à Papote : elle ne donne pas accès à internet, aux jeux ni à d'autres applications.</p>
+  <p>La tablette est réservée à Papote : elle ne donne pas accès à internet ni à d'autres applications. Seuls quelques jeux simples, fournis par Papote, peuvent être allumés par la famille ; ils fonctionnent sans internet.</p>
   <p>La carte SIM comprend 1 Go par mois. Cela permet par exemple, chaque mois, 50 photos, 20 vidéos d'une minute et environ 2 heures d'appels vidéo. Il n'y a aucun compteur de photos ni de vidéos : c'est un ordre d'idée, car appels, photos et vidéos se partagent le même volume. Les vidéos reçues sur la carte SIM ont leur part, environ 200 Mo par mois (une vingtaine de vidéos d'une minute) : au-delà, les vidéos suivantes ne sont pas perdues, elles s'affichent sur la tablette quand le volume repart, le mois suivant, ou dès que la tablette passe par un Wi-Fi. Les photos et les messages, eux, ne sont pas retenus. Quand le volume approche de sa limite, la tablette baisse d'elle-même la qualité de l'image des appels vidéo, puis ne garde que le son, jusqu'au mois suivant. Si le volume est malgré tout épuisé, internet peut s'arrêter jusqu'au mois suivant ; le bouton « SOS famille » prévient toujours, par SMS et appel téléphonique, les proches qui ont donné leur portable. Rien n'est jamais facturé en plus. Si un Wi-Fi est réglé dans l'appli famille (sauf un Wi-Fi qui demande de se connecter sur une page, comme dans certains hôtels), la tablette l'utilise en priorité, sans aucune de ces limites. Papote peut changer d'opérateur à tout moment : il envoie alors une nouvelle carte SIM, à glisser dans la tablette en suivant la fiche jointe, sans frais.</p>
   <p>Avant le paiement, Papote vérifie à l'adresse de la personne équipée, d'après la carte de couverture publiée par l'ARCEP, que la 4G de sa carte SIM y est bonne ou très bonne. Sinon, la commande n'est pas proposée. Cette carte est une estimation : si, une fois livrée, la tablette capte mal dans la maison, vous pouvez la renvoyer dans les 30 jours, comme prévu à l'article 7.</p>
 
