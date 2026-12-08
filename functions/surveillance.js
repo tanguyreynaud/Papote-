@@ -18,6 +18,8 @@
 //        plus » et « débranchée », la famille reçoit aussi l'e-mail de secours ici (alertesTablettes n'a pas les clés
 //        d'envoi d'e-mails), au plus 1 h après, une fois par épisode, comme pour « pas vue » (Tanguy, 03/12) ;
 //      - un abonnement impayé (premier refus du mois, puis pause) ;
+//      - une tablette en ligne qui n'a pas pris la version publiée pour son canal en 6 heures, une version de test
+//        prise par aucune tablette, les fichiers de version illisibles (maj-tablettes.js, 08/12) ;
 //      - des e-mails importants qui ne partent plus (Brevo en panne : 3 ou plus en attente d'un nouvel essai), ou le
 //        quota du jour presque atteint (240 sur 300).
 //
@@ -53,7 +55,7 @@ const QUOTA_ALERTE = Math.round(PLAFOND_JOUR * 0.8);
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', muette: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde' };
+const SUJET_DE_CLE = { tache: 'taches', muette: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj' };
 const ERREURS_APPLI = 'erreur-appli';
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : null);
@@ -123,6 +125,8 @@ function lecturesPar(db) {
       return { cle: cle.exists ? ms(cle.get('dernierRefusLe')) : null, credit: credit.exists ? ms(credit.get('dernierRefusLe')) : null };
     },
     sauvegarde: async () => { const s = await db.doc(require('./sauvegarde-alerte').DOCUMENT).get(); return s.exists ? s.data() : null; },
+    // Relevé des mises à jour des tablettes (maj-tablettes.js, refait chaque heure juste avant le bilan).
+    majTablettes: async () => { const s = await db.doc(require('./maj-tablettes').DOCUMENT).get(); return s.exists ? s.data() : null; },
     incidents: async (depuis) => (await db.collection('incidentsAppels').where('le', '>', Timestamp.fromMillis(depuis)).limit(500).get()).docs
       .map((d) => String(d.get('raison') || '')),
   };
@@ -137,9 +141,11 @@ async function lire(f, ...a) {
 //   courrielsEnPanne, battements }.
 async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db), estActif = require('./abonnement').estActif } = {}) {
   const depuisAlertes = maintenant - FENETRE_ALERTES;
-  const [surv, enAlerte, impayes, alertes, courriels, quota, cleIa, sauvegarde, incidents] = await Promise.all([
+  const [surv, enAlerte, impayes, alertes, courriels, quota, cleIa, sauvegarde, incidents, maj] = await Promise.all([
     lire(lectures.surveillance), lire(lectures.tablettesEnAlerte), lire(lectures.impayes), lire(lectures.alertes, depuisAlertes),
     lire(lectures.courriels), lire(lectures.quota), lire(lectures.cleIa), lire(lectures.sauvegarde), lire(lectures.incidents, maintenant - JOUR),
+    // Lecture absente (essais qui ne donnent que les leurs) : la ligne n'est pas ajoutée.
+    lectures.majTablettes ? lire(lectures.majTablettes) : null,
   ]);
   const doc = surv.ok ? surv.v : {};
   const fids = [...new Set([...(enAlerte.ok ? enAlerte.v : []).map((t) => t.fid), ...(alertes.ok ? alertes.v : []).map((a) => a.fid).filter(Boolean)])];
@@ -282,6 +288,14 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     lignes.push({ sujet: 'sauvegarde', titre: 'Sauvegarde de la base', etat: ligne || echoue ? 'panne' : 'ok',
       texte: echoue ? `Échec le ${heureParis(echec)}${ligne ? ', et en retard (voir À faire)' : ''}.` : ligne ? 'En retard (voir À faire).'
         : reussie ? `À jour : dernière le ${heureParis(reussie)}.` : 'Pas encore de sauvegarde notée.' });
+  }
+
+  // 9. Mises à jour des tablettes (maj-tablettes.js) : une tablette en ligne qui ne prend pas la version publiée.
+  if (maj && !maj.ok) illisible('maj', 'Mises à jour des tablettes');
+  else if (maj) {
+    const c = require('./maj-tablettes').constatMaj(maj.v, maintenant);
+    problemes.push(...c.problemes);
+    lignes.push(c.ligne);
   }
 
   return { lignes, problemes, secours, courrielsEnPanne, illisibles, battements: doc.battements || {}, doc, familles: fam };

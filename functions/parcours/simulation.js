@@ -232,9 +232,13 @@ global.fetch = async (url, options) => {
   if (String(url).startsWith('https://geo.api.gouv.fr/')) {
     return new Response(JSON.stringify([{ nom: 'Saint-Martin-de-Valamas', centre: { coordinates: [4.37, 44.94] } }]));
   }
-  // Fichier de version des tablettes (installation par QR, installation-qr.js) ; le secours maj.mapapote.fr ne répond pas.
-  if (String(url) === 'https://papote-maj.web.app/version.json') {
-    return new Response(JSON.stringify({ versionCode: 120, versionName: '2.99.120', sha256: 'f'.repeat(64),
+  // Les deux fichiers de version, relus chaque heure par la surveillance des mises à jour (maj-tablettes.js).
+  // reglages.majStable / majTest : numéro publié (nom « 2.99.<numéro> ») ; majEnPanne : les fichiers ne répondent pas.
+  if (String(url) === 'https://papote-maj.web.app/version.json' || String(url) === 'https://papote-maj.web.app/version-test.json') {
+    if (reglages.majEnPanne) return new Response('Erreur', { status: 503 });
+    const stable = reglages.majStable ?? 120;
+    const code = String(url).endsWith('version-test.json') ? (reglages.majTest ?? stable) : stable;
+    return new Response(JSON.stringify({ versionCode: code, versionName: `2.99.${code}`, sha256: 'f'.repeat(64),
       url: `https://raw.githubusercontent.com/tanguyreynaud/Papote-/${'c'.repeat(40)}/installation/Papote.apk` }));
   }
   // Gabarit de la page d'accueil (fonction accueil) : le vrai fichier du site.
@@ -494,6 +498,9 @@ async function remettreAZero() {
   reglages.voixEcrite = false;
   voixFaites.length = 0;
   reglages.pdfEnPanne = 0;
+  reglages.majStable = undefined;
+  reglages.majTest = undefined;
+  reglages.majEnPanne = false;
   fichiersGardes.length = 0;
 }
 
