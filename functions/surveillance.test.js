@@ -341,3 +341,29 @@ test('e-mail de secours : aucun parti (Brevo en panne) = réessayé l\'heure sui
   await bilanA(opts, T0 + 2 * H);
   assert.deepStrictEqual(essais, ['f1', 'f1'], 'raté puis réussi, puis plus rien');
 });
+
+test('appels : une liaison jamais faite sans relais = e-mail une fois par jour, ligne rouge ; avec relais = rien', async () => {
+  const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+  const avec = await s.constat(db, { maintenant: T0, estActif, lectures: lectures(db, { incidents: async () => ['liaison-video', 'lent'] }) });
+  assert.deepStrictEqual(avec.problemes, []);
+  const lect = lectures(db, { incidents: async () => ['liaison-video sans-relais', 'liaison-audio sans-relais', 'lent'] });
+  const c = await s.constat(db, { maintenant: T0, estActif, lectures: lect });
+  assert.strictEqual(c.problemes.length, 1);
+  assert.match(c.problemes[0].cle, /^relais:\d{4}-\d\d-\d\d$/);
+  assert.strictEqual(c.problemes[0].titre, 'Appels vidéo : le relais ne répond pas');
+  const ligne = c.lignes.find((l) => l.sujet === 'incidents');
+  assert.deepStrictEqual([ligne.etat, ligne.texte], ['panne', '3 appels ratés en 24 h. Le relais des appels vidéo ne répond pas.']);
+  // Deux bilans de suite : un seul e-mail.
+  const envoyes = [];
+  const opts = { db, prevenir: async (t) => { envoyes.push(t); }, lectures: lect, estActif, maintenant: T0 };
+  await s.bilanSurveillance(opts);
+  await s.bilanSurveillance({ ...opts, maintenant: T0 + 10 * MIN });
+  assert.deepStrictEqual(envoyes, ['Appels vidéo : le relais ne répond pas']);
+});
+
+test('appels : la lecture marque « sans relais » seulement les liaisons jamais faites', async () => {
+  const docs = [{ raison: 'liaison-video', relais: false }, { raison: 'liaison-audio', relais: true }, { raison: 'erreur-appli', relais: false }, { raison: 'lent' }]
+    .map((d) => ({ get: (k) => d[k] }));
+  const db = { collection: () => ({ where: () => ({ limit: () => ({ get: async () => ({ docs }) }) }) }) };
+  assert.deepStrictEqual(await s.lecturesPar(db).incidents(0), ['liaison-video sans-relais', 'liaison-audio', 'erreur-appli', 'lent']);
+});

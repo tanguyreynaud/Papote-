@@ -56,8 +56,11 @@ const QUOTA_ALERTE = Math.round(PLAFOND_JOUR * 0.8);
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
-const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj' };
+const SUJET_DE_CLE = { tache: 'taches', muettes: 'tablettes', 'sans-telephone': 'notifications', courriels: 'courriels', quota: 'courriels', relais: 'incidents', impaye: 'paiements', 'sauvegarde-echec': 'sauvegarde', maj: 'maj', 'maj-test-personne': 'maj', 'maj-flux': 'maj', 'maj-releve': 'maj' };
 const ERREURS_APPLI = 'erreur-appli';
+// Appel dont la liaison ne s'est jamais faite (appli des proches et tablette : reportCallIncident).
+const LIAISON = ['liaison-video', 'liaison-audio'];
+const SANS_RELAIS = ' sans-relais';
 
 // Règle de Tanguy (08/12) : l'admin ne le prévient que de ce sur quoi LUI doit agir, ou de ce qui révèle une panne de
 // Papote, pensé pour 1 000 familles. La vie d'une famille (tablette débranchée, muette, alerte que personne n'a
@@ -136,7 +139,9 @@ function lecturesPar(db) {
     // Relevé des mises à jour des tablettes (maj-tablettes.js, refait chaque heure juste avant le bilan).
     majTablettes: async () => { const s = await db.doc(require('./maj-tablettes').DOCUMENT).get(); return s.exists ? s.data() : null; },
     incidents: async (depuis) => (await db.collection('incidentsAppels').where('le', '>', Timestamp.fromMillis(depuis)).limit(500).get()).docs
-      .map((d) => String(d.get('raison') || '')),
+      // Une liaison jamais établie SANS relais (incidentAppel, champ relais) est marquée : c'est le relais des appels
+      // qui manque (config/turn ou le service des identifiants), pas le réseau d'un proche.
+      .map((d) => { const r = String(d.get('raison') || ''); return LIAISON.includes(r) && d.get('relais') === false ? `${r}${SANS_RELAIS}` : r; }),
   };
 }
 
@@ -245,7 +250,7 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     if (!quota.ok) illisibles.add('courriels');
     courrielsEnPanne = enEssai >= COURRIELS_EN_PANNE;
     if (courrielsEnPanne) problemes.push({ cle: `courriels:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: 'Les e-mails ne partent plus',
-      detail: `${enEssai} e-mails importants attendent un nouvel essai : Brevo ne répond sans doute plus. Regarder brevo.com (état du compte, quota) ; ils repartiront seuls à l'heure suivante.` });
+      detail: `${enEssai} e-mails importants attendent un nouvel essai : l'envoyeur d'e-mails (Postmark) les refuse ou ne répond plus. Regarder postmarkapp.com : bandeau du compte (approbation, offre) et onglet « Activity » du serveur, qui donne la raison de chaque refus. Ils repartiront seuls à l'heure suivante.` });
     if (n != null && n >= QUOTA_ALERTE) problemes.push({ cle: `quota:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `Quota d'e-mails presque atteint : ${n} sur ${PLAFOND_JOUR} aujourd'hui`,
       detail: `Au-delà de ${PLAFOND_JOUR}, Brevo refuse les e-mails du jour (offre gratuite). Les plus importants passent en premier ; passer à une offre payante si cela se répète.` });
     const morceaux = [
@@ -279,11 +284,17 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   }
 
   // 7. Erreurs de l'appli des proches (boîte noire) : à regarder, jamais un e-mail (trop bavard).
-  if (incidents.ok) {
+  if (!incidents.ok) illisibles.add('incidents');
+  else {
     const appli = incidents.v.filter((r) => r === ERREURS_APPLI || r.startsWith('appli-')).length;
     const appels = incidents.v.length - appli;
-    lignes.push({ sujet: 'incidents', titre: 'Erreurs signalées par les applis', etat: auSeuil(appli + appels, nbTablettes, SEUILS_SYSTEME.incidents) ? 'attention' : 'ok',
-      texte: appli + appels ? `${appli ? `${pluriel(appli, 'erreur')} de l'appli` : ''}${appli && appels ? ', ' : ''}${appels ? `${pluriel(appels, 'appel')} raté${appels > 1 ? 's' : ''}` : ''} en 24 h.` : 'Aucune en 24 h.' });
+    // Relais des appels absent (08/12 : rien ne le signalait ; sur la carte SIM, aucun appel vidéo ne passe sans lui).
+    // Un e-mail, une fois par jour au plus.
+    const sansRelais = incidents.v.filter((r) => r.endsWith(SANS_RELAIS)).length;
+    if (sansRelais) problemes.push({ cle: `relais:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: 'Appels vidéo : le relais ne répond pas',
+      detail: `${pluriel(sansRelais, 'appel')} n'${sansRelais > 1 ? 'ont' : 'a'} pas pu se relier en 24 h, sans relais disponible. Sans relais, les appels vidéo ne passent pas entre deux réseaux (carte SIM de la tablette, 4G). Vérifier dans la console Firebase que config/turn existe, et l'état du service des identifiants chez Cloudflare (Workers, Realtime TURN).` });
+    lignes.push({ sujet: 'incidents', titre: 'Erreurs signalées par les applis', etat: sansRelais ? 'panne' : auSeuil(appli + appels, nbTablettes, SEUILS_SYSTEME.incidents) ? 'attention' : 'ok',
+      texte: appli + appels ? `${appli ? `${pluriel(appli, 'erreur')} de l'appli` : ''}${appli && appels ? ', ' : ''}${appels ? `${pluriel(appels, 'appel')} raté${appels > 1 ? 's' : ''}` : ''} en 24 h.${sansRelais ? ' Le relais des appels vidéo ne répond pas.' : ''}` : 'Aucune en 24 h.' });
   }
 
   // 8. Sauvegarde. Plus de 8 jours sans réussite : l'e-mail part déjà (sauvegarde-alerte.js). Un ÉCHEC noté par le PC
