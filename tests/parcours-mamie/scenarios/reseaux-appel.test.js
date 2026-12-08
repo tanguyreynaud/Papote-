@@ -106,7 +106,14 @@ test('Réseau lent et qui perd des paquets (4G faible) : l\'appel tient, image e
   // 150 ms de plus à chaque passage (300 ms aller-retour par appareil) et 8 % de paquets perdus, des deux côtés.
   for (const t of [julie, mamie]) { t.reseaux.tous['4g'].ralentir(150); t.reseaux.tous['4g'].perdre(0.08); }
   await pause(6_000);
-  const apres = await toujoursEnAppel(julie, mamie, '4G faible depuis 6 s', 30_000);
+  // Le navigateur ne remesure l'aller-retour qu'à ses vérifications de liaison (toutes les 5 s environ) et, avec 8 % de
+  // pertes de chaque côté, l'une d'elles peut se perdre : relevé lu de nouveau (toujours en appel à chaque fois), 20 s
+  // au plus, avant de conclure que le retard manque (CI du lot s, 08/12 : rtt encore à 2 ms au premier relevé).
+  let apres = await toujoursEnAppel(julie, mamie, '4G faible depuis 6 s', 30_000);
+  for (const fin = Date.now() + 20_000; apres.chezJulie.rtt !== null && apres.chezJulie.rtt <= 200 && Date.now() < fin;) {
+    await pause(2_000);
+    apres = await toujoursEnAppel(julie, mamie, '4G faible, retard relu', 30_000);
+  }
   assert.ok(apres.chezJulie.rtt === null || apres.chezJulie.rtt > 200, `le retard est bien là (${JSON.stringify(apres.chezJulie)})`);
   await pause(6_000);
   await toujoursEnAppel(julie, mamie, '4G faible depuis 15 s', 30_000);
