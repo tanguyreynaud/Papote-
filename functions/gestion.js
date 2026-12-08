@@ -943,6 +943,8 @@ exports.gestionDonnees = onCall(async (request) => {
     // lignes « À faire » qu'ils donnent (mêmes textes que le récap). « Réglé » : gestionCourrielTraite({ id }).
     courrielsPerdus: courrielsPerdus.map(aplatir),
     courrielsAFaire: require('./courriels-perdus').lignesAFaire(courrielsPerdus),
+    // Les mêmes lignes avec leurs fiches ({ texte, ids, commande }) : l'admin n'a plus à refaire les groupes (08/12).
+    courrielsLignes: require('./courriels-perdus').lignesDetaillees(courrielsPerdus),
     // État de Papote (surveillance.js) : { le, lignes: [{ sujet, titre, etat: 'ok'|'attention'|'panne', texte }] } ou null.
     etat: await lectureEtat,
     // Plus de 8 jours sans sauvegarde réussie : la ligne « À faire » (même texte que le récap), sinon null.

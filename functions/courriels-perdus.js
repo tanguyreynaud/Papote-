@@ -133,8 +133,9 @@ const jourHeure = (ms) => new Date(ms).toLocaleString('fr-FR', { day: 'numeric',
 function texteCommande(d) {
   const sujet = d.sujet ? `« ${d.sujet} »` : '';
   if (d.origine === 'brevo') return `E-mail ${sujet} non reçu par ${d.a} (${d.raison}), le ${jourHeure(d.leMs)}`.replace(/ {2,}/g, ' ');
-  if (d.statut === 'a-reessayer') return `E-mail ${sujet} non parti le ${jourHeure(d.leMs)} (${d.erreur}) : nouvel essai à l'heure suivante`.replace(/ {2,}/g, ' ');
-  return `E-mail ${sujet} non parti, même au second essai (${d.erreurReessai || d.erreur})`.replace(/ {2,}/g, ' ');
+  // La raison en mots simples (raisonSimple), jamais le message technique du service d'envoi (Tanguy, 08/12).
+  if (d.statut === 'a-reessayer') return `E-mail ${sujet} non parti le ${jourHeure(d.leMs)} : ${raisonSimple(d).mot} ; nouvel essai à l'heure suivante`.replace(/ {2,}/g, ' ');
+  return `E-mail ${sujet} non parti, même au second essai : ${raisonSimple(d).mot}`.replace(/ {2,}/g, ' ');
 }
 
 async function noterSurCommande(commande, t, logger) {
@@ -300,25 +301,74 @@ async function reessayer(db, expedier, logger = console) {
 
 // ---------- « À faire » ----------
 
-// Une ligne par adresse (plusieurs e-mails perdus pour la même adresse ne font qu'une ligne).
-// courriels : documents 'a-faire' ({ id, origine, a, sujet, raison, erreur, erreurReessai, commande, nom }).
-function lignesAFaire(courriels = []) {
+// La raison d'un envoi raté, en mots simples (Tanguy, 08/12 : la ligne montrait « Invalid login: 535 5.7.8 Error:
+// authentication failed », « je comprends rien »). Le message technique reste dans la fiche et dans le journal.
+// panne : true quand c'est le service d'envoi lui-même qui était en cause (tous les e-mails du moment sont touchés).
+function raisonSimple(c) {
+  const brut = String(c.erreurReessai || c.erreur || '');
+  if (/\b535\b|EAUTH|authentication|invalid login|unauthorized|\b401\b/i.test(brut)) return { panne: true, mot: 'le service d\'envoi refusait la connexion de Papote' };
+  if (/ECONN|ETIMEDOUT|ESOCKET|ENOTFOUND|EAI_AGAIN|EDNS|injoignable|unreachable|timeout|timed out|greeting|socket|\b421\b|\b45[0-4]\b|\b5\d\d\b.*(unavailable|try again)/i.test(brut)) return { panne: true, mot: 'le service d\'envoi ne répondait pas' };
+  if (/quota|limit|too many|\b429\b/i.test(brut)) return { panne: true, mot: 'la limite d\'envoi du service était atteinte' };
+  if (brut === 'nouvel essai interrompu') return { panne: false, mot: 'le nouvel essai a été interrompu' };
+  if (c.raison) return { panne: false, mot: c.raison };
+  return { panne: false, mot: 'le service d\'envoi l\'a refusé' };
+}
+
+const jourMois = (ms) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(ms));
+// « le 7 décembre », « du 7 au 8 décembre », « du 30 novembre au 1 décembre ».
+function periode(dates) {
+  const ms = dates.filter((x) => typeof x === 'number' && x > 0);
+  if (!ms.length) return '';
+  const [a, b] = [jourMois(Math.min(...ms)), jourMois(Math.max(...ms))];
+  if (a === b) return ` le ${a}`;
+  const [ja, ma] = a.split(' ');
+  return ma === b.split(' ')[1] ? ` du ${ja} au ${b}` : ` du ${a} au ${b}`;
+}
+
+// Les lignes « À faire », avec les fiches de chacune (pour « Réglé » dans l'admin) : [{ texte, ids, commande }].
+// - Panne du service d'envoi (connexion refusée, service muet, limite) : UNE ligne pour tous les e-mails touchés,
+//   quel que soit le destinataire, avec la période et une phrase simple. Avant : une ligne par adresse, avec le
+//   message technique entre parenthèses.
+// - Le reste : une ligne par adresse (plusieurs e-mails perdus pour la même adresse ne font qu'une ligne).
+// courriels : documents 'a-faire' ({ id, origine, a, sujet, raison, erreur, erreurReessai, commande, nom, le }).
+function lignesDetaillees(courriels = []) {
+  const aFaire = (courriels || []).filter((x) => x && x.statut === 'a-faire');
+  const pannes = new Map(); // mot → e-mails
   const parAdresse = new Map();
-  for (const c of courriels.filter((x) => x && x.statut === 'a-faire')) {
-    if (!parAdresse.has(c.a)) parAdresse.set(c.a, []);
-    parAdresse.get(c.a).push(c);
+  for (const c of aFaire) {
+    const r = c.origine === 'brevo' ? null : raisonSimple(c);
+    const [groupes, cle] = r && r.panne ? [pannes, r.mot] : [parAdresse, c.a];
+    if (!groupes.has(cle)) groupes.set(cle, []);
+    groupes.get(cle).push(c);
   }
-  return [...parAdresse.entries()].map(([a, liste]) => {
+  const lignes = [];
+  for (const [mot, liste] of pannes) {
+    const n = liste.length;
+    const clients = [...new Set(liste.filter((c) => c.commande).map((c) => c.nom || c.a))];
+    const pour = clients.length ? ` ${clients.length > 1 ? 'Clients concernés' : 'Client concerné'} : ${clients.join(', ')}.` : '';
+    lignes.push({
+      texte: `${n} e-mail${n > 1 ? 's' : ''} non parti${n > 1 ? 's' : ''}${periode(liste.map((c) => c.le))} : ${mot}. ${n > 1 ? 'Ils ne repartiront' : 'Il ne repartira'} pas tout seul${n > 1 ? 's' : ''}.${pour} Une fois la panne réparée, touchez ⋮ puis « Réglé »`,
+      ids: liste.map((c) => c.id).filter(Boolean),
+      commande: clients.length === 1 ? liste.find((c) => c.commande).commande : null,
+    });
+  }
+  for (const [a, liste] of parAdresse) {
     const c = liste[liste.length - 1];
-    const qui = c.commande ? ` (commande de ${c.nom || a})` : liste.find((x) => x.commande) ? ` (commande de ${liste.find((x) => x.commande).nom || a})` : '';
+    const avecCommande = liste.find((x) => x.commande);
+    const qui = avecCommande ? ` (commande de ${avecCommande.nom || a})` : '';
     const autres = liste.length > 1 ? ` et ${liste.length - 1} autre${liste.length > 2 ? 's' : ''}` : '';
     const sujet = c.sujet ? `« ${c.sujet} »${autres}` : `${liste.length} e-mail${liste.length > 1 ? 's' : ''}`;
-    if (c.origine === 'brevo') {
-      return `E-mail ${sujet} non reçu par ${a}${qui} : ${c.raison}. Vérifier l'adresse avec le client`;
-    }
-    return `E-mail ${sujet} à ${a}${qui} non parti${c.essais === 2 || c.erreurReessai ? ' après un second essai' : ''} (${c.erreurReessai || c.raison || c.erreur}) : le renvoyer ou prévenir le client`;
-  });
+    lignes.push({
+      texte: c.origine === 'brevo'
+        ? `E-mail ${sujet} non reçu par ${a}${qui} : ${c.raison}. Vérifier l'adresse avec le client`
+        : `E-mail ${sujet} à ${a}${qui} non parti : ${raisonSimple(c).mot}. Le renvoyer à la main ou prévenir le client`,
+      ids: liste.map((x) => x.id).filter(Boolean),
+      commande: avecCommande ? avecCommande.commande : null,
+    });
+  }
+  return lignes;
 }
+const lignesAFaire = (courriels) => lignesDetaillees(courriels).map((l) => l.texte);
 
 // Lecture pour l'admin et le récap : les lignes en attente (statut 'a-faire') et les e-mails en attente d'essai.
 async function enAttente(db) {
@@ -359,5 +409,5 @@ async function adresseCorrigee(db, commande, ancienne, logger = console) {
 module.exports = {
   COLLECTION, EVENEMENTS, DELAI_REESSAI,
   cleValide, evenementsDe, idEvenement, noterRejet, webhookBrevo,
-  contenuGardable, contenuARenvoyer, noterEchecEnvoi, reessayer, lignesAFaire, enAttente, traiter, adresseCorrigee, texteCommande,
+  contenuGardable, contenuARenvoyer, noterEchecEnvoi, reessayer, lignesAFaire, lignesDetaillees, raisonSimple, enAttente, traiter, adresseCorrigee, texteCommande,
 };

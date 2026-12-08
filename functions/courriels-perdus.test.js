@@ -49,9 +49,29 @@ test('« À faire » : une ligne par adresse, seulement les lignes « a-faire »
     { statut: 'traite', origine: 'brevo', a: 'eve@x.fr', sujet: 'X', raison: 'r' },
   ]);
   assert.deepStrictEqual(lignes, [
+    '1 e-mail non parti : le service d\'envoi ne répondait pas. Il ne repartira pas tout seul. Une fois la panne réparée, touchez ⋮ puis « Réglé »',
     'E-mail « Commande » et 1 autre non reçu par jean@x.fr (commande de Jean) : adresse inexistante. Vérifier l\'adresse avec le client',
-    'E-mail « Mise en demeure » à marc@x.fr non parti après un second essai (SMTP 421) : le renvoyer ou prévenir le client',
   ]);
+});
+
+// Tanguy, 08/12 : deux lignes par adresse avec « (Invalid login: 535 5.7.8 Error: authentication failed: ) », « je comprends rien ».
+test('« À faire » : une panne du service d\'envoi fait UNE ligne, en mots simples, avec la période et les clients', () => {
+  const le = (j, h) => Date.UTC(2026, 11, j, h);
+  const panne = { statut: 'a-faire', origine: 'smtp', essais: 2, erreur: 'Invalid login: 535 5.7.8 Error: authentication failed: ', erreurReessai: 'Invalid login: 535 5.7.8 Error: authentication failed: ' };
+  const courriels = [
+    { ...panne, id: 'a', a: 'contact@mapapote.fr', sujet: 'Alerte sans aucun téléphone', le: le(7, 20) },
+    { ...panne, id: 'b', a: 'contact@mapapote.fr', sujet: 'Récap', le: le(8, 6) },
+    { ...panne, id: 'c', a: 'tanguy@x.fr', sujet: 'La tablette de Mamie Emma ne répond plus', commande: 'sub_1', nom: 'Tanguy Reynaud', le: le(8, 12) },
+    { statut: 'a-faire', origine: 'smtp', id: 'd', a: 'lea@x.fr', sujet: 'Facture', raison: 'pièce jointe ou e-mail trop gros pour être gardé : pas de nouvel essai', erreur: 'Message rejected' },
+  ];
+  const lignes = cp.lignesDetaillees(courriels);
+  assert.deepStrictEqual(lignes, [
+    { texte: '3 e-mails non partis du 7 au 8 décembre : le service d\'envoi refusait la connexion de Papote. Ils ne repartiront pas tout seuls. Client concerné : Tanguy Reynaud. Une fois la panne réparée, touchez ⋮ puis « Réglé »', ids: ['a', 'b', 'c'], commande: 'sub_1' },
+    { texte: 'E-mail « Facture » à lea@x.fr non parti : pièce jointe ou e-mail trop gros pour être gardé : pas de nouvel essai. Le renvoyer à la main ou prévenir le client', ids: ['d'], commande: null },
+  ]);
+  assert.deepStrictEqual(cp.lignesAFaire(courriels), lignes.map((l) => l.texte));
+  for (const l of lignes) assert.doesNotMatch(l.texte, /535|Invalid|authentication|SMTP/);
+  assert.match(cp.texteCommande({ ...courriels[2], leMs: le(8, 12) }), /^E-mail « La tablette de Mamie Emma ne répond plus » non parti, même au second essai : le service d'envoi refusait la connexion de Papote$/);
 });
 
 test('mail.envoyer : l\'échec d\'un e-mail important est noté puis l\'erreur remonte ; rien pour le confort ni les envois en nombre', async () => {

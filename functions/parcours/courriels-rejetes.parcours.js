@@ -155,7 +155,7 @@ test('mise en demeure non partie deux fois : un seul nouvel essai, puis ligne «
   assert.match((await commande(id)).mailErreur, /même au second essai/);
   const lignes = (await donnees()).courrielsAFaire;
   assert.strictEqual(lignes.length, 1);
-  assert.match(lignes[0], /à marc@exemple\.fr \(commande de Marc Blanc\) non parti après un second essai/);
+  assert.match(lignes[0], /^1 e-mail non parti le \d+ \S+ : le service d'envoi ne répondait pas\. Il ne repartira pas tout seul\. Client concerné : Marc Blanc\./);
 
   // Pas d'essai en boucle.
   for (let i = 0; i < 3; i++) {

@@ -977,7 +977,12 @@
       ouvrir(true);
     });
     // Lien « poser ma question » des e-mails (mapapote.fr/#aide) : le chat s'ouvre d'emblée.
-    if (/(^|[#&])aide(&|$)/.test(location.hash || '')) ouvrir(true);
+    // Pas pendant le chargement (Tanguy, 08/12 : le site s'ouvrait « de manière brusque », la conversation déjà en plein
+    // écran avant même d'avoir vu la page) : la page s'affiche d'abord, puis le chat monte en douceur.
+    if (/(^|[#&])aide(&|$)/.test(location.hash || '')) {
+      var arriver = function () { setTimeout(function () { if (!panneau.classList.contains('ps-ouvert')) ouvrir(true); }, 600); };
+      if (document.readyState === 'complete') arriver(); else window.addEventListener('load', arriver);
+    }
     // L'appli peut ouvrir le chat avec une demande déjà envoyée (« Besoin d'aide ? », Tanguy, 24/11) : la personne
     // n'a pas à retaper ce qu'elle vient de voir. La même demande n'est pas posée deux fois de suite.
     window.papoteChat = { estOuvert: function () { return panneau.classList.contains('ps-ouvert'); }, fermer: function () { ouvrir(false); },

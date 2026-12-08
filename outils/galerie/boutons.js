@@ -1,7 +1,7 @@
 // Aucun bouton sans effet (Tanguy, 30/10 : « l'utilisateur doit toujours savoir si ça charge, si le bouton a été
 // appuyé »). Pour chaque bouton différent de l'app famille et de l'admin (le premier écran où il apparaît), on
 // rouvre l'écran, on bloque le serveur (il ne répond jamais), on touche le bouton et on regarde l'écran pendant
-// 0,7 s : il doit se passer quelque chose de visible (roue, bouton grisé, fenêtre, message, autre page, choix
+// 0,7 s : il doit se passer quelque chose de visible (roue, texte du bouton changé, fenêtre, message, autre page, choix
 // d'un fichier, nouvel onglet d'un lien externe…). Sinon le bouton est signalé : c'est ce que vit quelqu'un qui touche et ne voit rien venir.
 // Chaque écran est aussi rafraîchi une fois : il doit revenir, sans erreur ni écran vide.
 // Ne vérifie pas le message de fin (réussite ou erreur) une fois que le serveur répond : à regarder dans la galerie.
@@ -59,8 +59,11 @@ function guetter() {
       if (r.type === 'attributes' && r.attributeName === 'data-bouton') continue;
       // Attribut remis à la même valeur (hidden = true sur un élément déjà caché…) : rien ne change à l'écran.
       if (r.type === 'attributes' && r.oldValue === r.target.getAttribute(r.attributeName)) continue;
+      // Un bouton seulement grisé ne compte pas (Tanguy, 08/12 : « Recevoir le lien » pâlissait sans roue ni mot, et le
+      // balayage le comptait comme un effet visible). Il faut autre chose avec : roue, texte changé, message, fenêtre…
+      if (r.type === 'attributes' && r.attributeName === 'disabled') continue;
       const cible = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      const montre = r.type === 'attributes' ? (['hidden', 'class', 'style', 'open', 'disabled', 'aria-busy'].includes(r.attributeName) || visible(cible))
+      const montre = r.type === 'attributes' ? (['hidden', 'class', 'style', 'open', 'aria-busy'].includes(r.attributeName) || visible(cible))
         : (visible(cible) || [...r.removedNodes].some((x) => x.nodeType === 1 || (x.textContent || '').trim()));
       if (montre) w.__changes.push({ t: performance.now(), cible });
     }
