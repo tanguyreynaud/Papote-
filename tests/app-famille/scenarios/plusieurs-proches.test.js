@@ -150,7 +150,7 @@ test('Adresse e-mail sans « .fr » : refusée à la connexion et à l\'invitati
   await paul.page.fill('#login-email', 'paul@exemple');
   await paul.page.click('#btn-email');
   await paul.page.locator('#login-error', { hasText: 'semble incomplète' }).waitFor();
-  assert.ok(await paul.page.locator('#email-sent').isHidden(), 'pas de « Lien envoyé »');
+  assert.ok(await paul.page.locator('#email-sent').isHidden(), 'pas de « Regardez vos e-mails »');
   assert.strictEqual((await g.codesEmail('paul@exemple')).length, 0, 'aucun lien parti');
 
   const julie = await banc.telephone('Julie');

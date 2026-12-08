@@ -2,7 +2,7 @@
 // appuyé »). Chargé avant tout le reste de l'app et de l'admin : tout bouton dont l'action prend du temps (appel au
 // serveur, envoi…) montre une petite roue à la place de son texte et ne se touche plus, jusqu'à la fin de l'action.
 // Une seule règle pour toute l'app, même pour un bouton ajouté plus tard. L'action garde son message de fin
-// (réussite ou erreur) ; un bouton qui gère déjà son attente (désactivé, aria-busy, « Un instant… ») est laissé tel quel.
+// (réussite ou erreur) ; un bouton qui gère déjà son attente (aria-busy, « Un instant… ») est laissé tel quel.
 // Tant que l'action dure, les clics suivants sur le même bouton sont ignorés : un double clic n'appelle rien deux fois.
 // Vérifié par la galerie : node galerie.js --boutons (outils/galerie/boutons.js).
 
@@ -12,6 +12,8 @@ const MAX = 60_000; // une action qui ne finit jamais (caméra ouverte…) ne bl
 const style = document.createElement('style');
 style.textContent = '[data-retour]{position:relative;pointer-events:none;color:transparent !important}'
   + '[data-retour] *{visibility:hidden}'
+  // Grisé par son action : la roue se lit sur le bouton à sa pleine couleur, pas sur un bouton pâle.
+  + '[data-retour]:disabled{opacity:1 !important}'
   + '[data-retour]::after{content:"";position:absolute;inset:0;margin:auto;width:18px;height:18px;box-sizing:border-box;border-radius:50%;'
   + 'border:2.5px solid color-mix(in srgb,var(--retour,#4f46e5) 28%,transparent);border-top-color:var(--retour,#4f46e5);animation:retour-roue .8s linear infinite}'
   + '@keyframes retour-roue{to{transform:rotate(360deg)}}'
@@ -36,7 +38,11 @@ function occuper(b, promesse, evenement) {
   occupes.set(b, evenement);
   let fini = false;
   let pose = false;
-  const gereDeja = () => b.disabled || b.getAttribute('aria-busy') === 'true' || b.classList.contains('charge');
+  // Un bouton que son action grise sans rien montrer d'autre (même texte, pas de roue à elle) reçoit la roue lui
+  // aussi (Tanguy, 08/12 : « Recevoir le lien » restait pâle plusieurs secondes, sans rien qui tourne ; avant, tout
+  // bouton grisé était compté comme « gère déjà son attente »). Seuls un texte changé (« Un instant… »), aria-busy
+  // ou la classe « charge » disent que l'action montre déjà son attente.
+  const gereDeja = () => b.getAttribute('aria-busy') === 'true' || b.classList.contains('charge');
   const texte = b.textContent;
   const poser = () => {
     if (fini || pose || !b.isConnected || b.hidden || !b.getClientRects().length || fenetreOuverte()) return;

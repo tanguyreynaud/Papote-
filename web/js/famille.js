@@ -8602,7 +8602,7 @@ const adresseIncomplete = (email) => /@/.test(email) && !/@[^@\s]+\.[^@\s.]{2,}$
 const ADRESSE_INCOMPLETE = "Cette adresse e-mail semble incomplète : il manque la fin, par exemple « .fr » ou « .com ».";
 
 // Lien de connexion non parti (fonction lienConnexion) : trop de demandes (message du serveur), adresse refusée, ou
-// réseau et serveur indisponibles : le bouton « Recevoir le lien » se réactive pour réessayer.
+// réseau et serveur indisponibles : le bouton touché redevient libre pour réessayer.
 function erreurLien(err) {
   const code = String(err?.code || '').replace(/^functions\//, '');
   // Trop de demandes, d'où que vienne le refus (notre serveur, Google) : toujours une phrase Papote, jamais le message
@@ -8611,36 +8611,56 @@ function erreurLien(err) {
     return /^Trop de demandes de lien[^[\]{}<>]*$/.test(err?.message || '') ? err.message : 'Trop de demandes de lien en peu de temps. Attendez une heure, puis réessayez.';
   }
   if (code === 'invalid-argument') return "L'e-mail n'a pas pu être envoyé. Vérifiez l'adresse.";
-  return "L'e-mail n'est pas parti. Vérifiez la connexion internet, puis touchez à nouveau « Recevoir le lien ».";
+  return "L'e-mail n'est pas parti. Vérifiez la connexion internet, puis réessayez.";
 }
 
-$('form-email').addEventListener('submit', async (e) => {
+// Le lien est parti : la carte ne montre plus que « Regardez vos e-mails », l'adresse, et de quoi renvoyer le lien ou
+// changer d'adresse (Tanguy, 08/12). Appli installée sur iPhone, e-mail sans code (secours) : on ne dit pas de
+// toucher le lien (il s'ouvrirait dans Safari), on le colle dessous.
+function montrerLienParti(email, coller) {
+  const adresse = document.createElement('strong');
+  adresse.textContent = email;
+  $('email-sent-texte').replaceChildren('Un lien de connexion est parti à ', adresse,
+    coller ? '.' : '. Ouvrez l\'e-mail sur ce téléphone et touchez le bouton.');
+  $('login-choix').hidden = true;
+  $('email-sent').hidden = false;
+  $('form-paste-link').hidden = !coller;
+}
+async function demanderLien(email) {
+  showLoginError('');
+  try {
+    await sendEmailLink(email);
+    // Appli installée sur iPhone : elle ne s'ouvre pas par un lien. L'e-mail porte un code à taper, sur sa page à part
+    // (Tanguy, 03/12) ; en secours (e-mail sans code), on colle ici le lien reçu.
+    if (codeAttendu()) { showCode(email); return true; }
+    montrerLienParti(email, isIos() && launchedFromHomeScreen());
+    return true;
+  } catch (err) {
+    console.error(err);
+    showLoginError(erreurLien(err));
+    return false;
+  }
+}
+// Pas de bouton grisé à la main : la roue de retour.js tourne sur le bouton touché tant que l'e-mail part, et
+// compte.js ne fait partir qu'un e-mail au double appui.
+$('form-email').addEventListener('submit', (e) => {
   e.preventDefault();
   showLoginError('');
   const email = $('login-email').value.trim();
   // « paul@exemple » (sans « .fr ») : le navigateur l'accepte, le lien partirait vers une adresse qui n'existe pas et le
   // proche attendrait un e-mail qui ne vient jamais (audit du 19/11).
-  if (adresseIncomplete(email)) { showLoginError(ADRESSE_INCOMPLETE); return; }
-  $('btn-email').disabled = true;
-  try {
-    await sendEmailLink(email);
-    // Appli installée sur iPhone : elle ne s'ouvre pas par un lien. L'e-mail porte un code à taper ici ; en secours
-    // (e-mail sans code), on y colle le lien reçu.
-    const parCode = codeAttendu();
-    const coller = !parCode && isIos() && launchedFromHomeScreen();
-    $('email-sent').textContent = parCode ? '' : coller
-        ? `Lien envoyé à ${email} (pensez aux courriers indésirables).`
-        : `Lien envoyé à ${email}. Ouvrez l'e-mail sur ce téléphone et touchez le lien (pensez aux courriers indésirables).`;
-    $('email-sent').hidden = parCode;
-    $('form-paste-link').hidden = !coller;
-    // Le code se tape sur sa page à part (Tanguy, 03/12).
-    if (parCode) showCode(email);
-  } catch (err) {
-    console.error(err);
-    showLoginError(erreurLien(err));
-  } finally {
-    $('btn-email').disabled = false;
-  }
+  if (adresseIncomplete(email)) { showLoginError(ADRESSE_INCOMPLETE); return undefined; }
+  return demanderLien(email);
+});
+$('email-renvoyer').addEventListener('click', async () => {
+  if (await demanderLien($('login-email').value.trim())) toast('Lien renvoyé');
+});
+$('email-changer').addEventListener('click', () => {
+  oublierCode();
+  showLoginError('');
+  $('email-sent').hidden = true;
+  $('form-paste-link').hidden = true;
+  $('login-choix').hidden = false;
 });
 
 // ---------- Code à 6 chiffres (appli installée sur l'écran d'accueil d'un iPhone) ----------
@@ -8834,13 +8854,14 @@ $('family-switch').addEventListener('click', async () => {
 function showLogin(legacy) {
   $('login-legacy').hidden = !legacy;
   $('email-sent').hidden = true;
+  $('login-choix').hidden = false;
   // iPhone, app installée, rouverte après être allée chercher le lien dans l'e-mail : on peut le coller.
   const attendu = isIos() && launchedFromHomeScreen() ? pendingEmail() : '';
   // Appli rouverte après être allée lire le code dans l'e-mail : la page du code, directement.
   if (attendu && codeAttendu()) { showCode(attendu); return; }
   $('form-paste-link').hidden = !attendu;
   // Appli installée sur iPhone : on y reçoit un code, pas un lien.
-  $('login-email-titre').textContent = codePossible() ? 'Recevoir un code par e-mail' : 'Recevoir un lien de connexion par e-mail';
+  $('login-email-titre').textContent = codePossible() ? 'Recevoir un code par e‑mail' : 'Recevoir un lien de connexion par e‑mail';
   $('btn-email').textContent = codePossible() ? 'Recevoir le code' : 'Recevoir le lien';
   if (attendu) $('login-email').value = attendu;
   else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;

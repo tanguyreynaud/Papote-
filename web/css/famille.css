@@ -1021,6 +1021,16 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .google-btn svg { width: 22px; height: 22px; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin: 16px 0 0; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+/* Lien de connexion parti (08/12) : la carte ne montre plus que cela, centrée, arrivée en fondu. */
+.mail-parti { text-align: center; animation: arrive .28s ease both; }
+.mail-parti-icone { display: grid; place-items: center; width: 56px; height: 56px; margin: 4px auto 12px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mail-parti-icone svg { width: 26px; height: 26px; }
+.mail-parti h2 { margin: 0 0 8px; }
+.mail-parti p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.mail-parti-actions { display: flex; gap: 10px; margin-top: 6px; }
+.mail-parti-actions .link { flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0; }
+#login-choix:not([hidden]) { animation: fade-in .2s ease both; }
+#email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
 .pending-spin { display: inline-block; margin: 8px auto 4px; color: var(--accent); }
 
 /* ---------- Plusieurs familles, demandes ---------- */

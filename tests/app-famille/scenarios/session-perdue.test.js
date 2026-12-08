@@ -161,8 +161,8 @@ test('iPhone, appli installée sur l\'écran d\'accueil, secours sans code : le 
   await p.fill('#login-email', 'paul@exemple.fr');
   await p.click('#btn-email');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await p.locator('#email-sent').innerText(), /Lien envoyé à paul@exemple\.fr/);
-  assert.doesNotMatch(await p.locator('#email-sent').innerText(), /touchez le lien/, 'dans l\'appli installée on ne dit pas de toucher le lien');
+  assert.match(await p.locator('#email-sent').innerText(), /parti à paul@exemple\.fr/);
+  assert.doesNotMatch(await p.locator('#email-sent').innerText(), /touchez/, 'dans l\'appli installée on ne dit pas de toucher le lien');
   await p.locator('#form-paste-link').waitFor({ state: 'visible' });
   await g.verifierLargeur(appli, 'connexion, lien à coller');
   const lien = await lienDuMail('paul@exemple.fr', avant);
