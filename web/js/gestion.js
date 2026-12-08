@@ -2389,7 +2389,7 @@ function carteForfait(l, modif, conso) {
     h('h2', {}, 'Forfait'),
     h('dl', { class: 'fiche' },
       ...modif('Renouvelé le', jourN ? `${leN(jourN)} de chaque mois` : null, 'jourRenouvellement', { valeur: jourN ? String(jourN) : '', mode: 'numeric',
-        vide: 'à noter', aide: 'Jour du mois où le forfait repart (ex. 13)',
+        vide: 'à noter', aide: 'Jour du mois où le forfait repart (ex. 13). Au-delà du 28, la tablette compte depuis le 28.',
         convertir: (v) => { if (!v.trim()) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 31) throw new Error('Un jour du mois, de 1 à 31.'); return n; } }),
       ...ligneFinForfait(l),
       ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
@@ -2510,7 +2510,7 @@ function ligneFinForfait(l) {
       envoi = false;
     });
   }
-  return [h('dt', {}, 'Go épuisé'), h('dd', {},
+  return [h('dt', {}, 'Quand le Go est épuisé'), h('dd', {},
     h('div', { class: 'fins-forfait', role: 'group', 'aria-label': 'Quand le Go du mois est épuisé' }, ...boutons),
     h('span', { class: 'muted small' }, actuel === 'bloque'
       ? 'Internet coupé jusqu\'au renouvellement : la famille est prévenue à 95 %.'
@@ -2605,7 +2605,7 @@ function modifierSim(id) {
         [t.ref, t.numero || (t.ref ? null : 'sans n° de série'), t.modele, donnees.etats[etatTablette(t)]].filter(Boolean).join(' · '))));
   for (const k of ['operateur', 'numero', 'iccid', 'client', 'cb', 'cbExp', 'note']) f.elements[k].value = l[k] || '';
   f.go.value = l.go != null ? l.go : '';
-  f.jourRenouvellement.value = l.jourRenouvellement || '';
+  f.jourRenouvellement.value = (!estPass(l) && jourDuForfait(l)) || '';
   f.prix.value = enEuros(l.prix);
   f.prixApres.value = enEuros(l.prixApres);
   for (const k of ['finPromo', 'activation', 'activerAvant']) f.elements[k].value = dateChamp(l[k]);
@@ -4075,7 +4075,7 @@ function remplirPageDepense(id) {
           h('dl', { class: 'fiche kv' },
             ...ligneFacture(d, pieces),
             ligne('Documents', pieces.length ? h('div', { class: 'pieces-liste' }, pieces) : null),
-        ...(d.categorie === 'sim' && !sims.length ? modif('Carte SIM rechargée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune',
+        ...(d.categorie === 'sim' && !sims.length ? modif('Carte SIM concernée', simDe(d.sim), 'sim', { valeur: d.sim || '', vide: 'aucune',
           options: [['', 'Aucune'], ...donnees.sims.filter((l) => l.statut !== 'resiliee' || l.id === d.sim)
             .map((l) => [l.id, [l.operateur, l.numero || fin4(l.iccid)].filter(Boolean).join(' · ') || 'Carte SIM'])],
           convertir: (v) => v || null }) : []),

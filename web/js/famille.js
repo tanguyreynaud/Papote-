@@ -7708,7 +7708,7 @@ const enGoOuMo = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { 
 function texteForfait(f, name) {
   // Le fait en une ligne (en gras, voir faitPuisSuite), puis ce que ça change (2e épuration, 26/11).
   const debut = `Forfait de la tablette utilisé à ${Math.min(f.pourCent, 100)} %.`;
-  const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'à sa recharge';
+  const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'au renouvellement du forfait';
   // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
   // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
   // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
