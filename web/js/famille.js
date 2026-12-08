@@ -715,6 +715,28 @@ function ouvrirOnglet(nom, depuisBarre = false) {
   stopPage = null;
   page = null;
   show(`view-${nom}`, depuisBarre);
+  if (nom === 'support') majVersionAide();
+}
+
+// Bas de la page Aide : « Version du 8 décembre à 22 h 24 · 3e2e1d8 · Tablette 2.99.133 » (Tanguy, 08/12), pour qu'une
+// famille puisse la donner si elle nous contacte. web/version.json est écrit à chaque publication (outils/web/version.mjs).
+// Lu une fois ; sans réseau ou sans ce fichier, la ligne ne s'affiche pas.
+let versionAppli;
+async function majVersionAide() {
+  if (versionAppli === undefined) {
+    versionAppli = null;
+    try {
+      const r = await fetch('version.json', { cache: 'no-store' });
+      const v = r.ok ? await r.json() : null;
+      const d = v && new Date(v.publieeLe || v.date);
+      if (v?.sha && d && !Number.isNaN(d.getTime())) versionAppli = `Version du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${heureFr(d)} · ${String(v.sha).slice(0, 7)}`;
+    } catch { versionAppli = undefined; /* pas de réseau : on réessaiera à la prochaine ouverture de l'Aide */ }
+  }
+  let tablette = '';
+  try { tablette = targetTablet()?.appVersion || ''; } catch { /* pas encore de famille */ }
+  const texte = [versionAppli, tablette && `Tablette ${tablette}`].filter(Boolean).join(' · ');
+  $('aide-version').textContent = texte;
+  $('aide-version').hidden = !texte;
 }
 
 // Réglages (barre du bas, Tanguy 20/11) : trois choix en haut des deux pages. « La tablette » (réglages de la tablette,
