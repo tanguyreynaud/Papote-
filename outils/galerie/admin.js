@@ -452,6 +452,7 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Stock : tablettes', page: '#stock/tablettes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client (batterie, SIM, famille)', page: '#tablette/T-001', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette chez le client, carte SIM sans réseau ici (antennes)', page: '#tablette/T-006', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Tablette chez le client : modifier le n° de série (libellé centré sur le champ)', page: '#tablette/T-001', tailles: ['pc', 'tel'], note: 'Relecture Fable 08/12 : la fiche tablette gardait le libellé en haut.', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : N° de série"]') },
   { groupe: 'Stock', titre: 'Tablette en stock', page: '#tablette/T-002', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette préparée pour une commande', page: '#tablette/T-003', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Tablette revenue, à vérifier', page: '#tablette/T-008', tailles: ['pc'], plein: true, donnees: () => donnees() },
