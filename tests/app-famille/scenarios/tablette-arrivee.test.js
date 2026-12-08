@@ -170,7 +170,8 @@ test('Copie d\'avant, serveur muet plus de 8 s : « La connexion est lente » ; 
     await julie.page.locator('#sheet-post').waitFor({ state: 'hidden' });
     return texte;
   };
-  if (banc.MOTEUR !== 'webkit') assert.strictEqual(await indication(), '1 minute au maximum.');
+  // Filmer sur Android ouvre aussi l'appareil photo du téléphone (07/12) : la phrase longue partout.
+  if (banc.MOTEUR !== 'webkit') assert.strictEqual(await indication(), '1 minute au maximum, le reste est coupé.');
   await julie.page.evaluate(() => {
     Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
   });
