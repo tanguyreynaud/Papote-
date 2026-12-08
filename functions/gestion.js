@@ -4102,10 +4102,15 @@ exports.gestionCampagne = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds:
   const voulus = new Set((Array.isArray(d.emails) ? d.emails : []).map(emailPropre).filter(Boolean));
   const destinataires = (await lireContacts()).filter((c) => voulus.has(c.email) && c.consentement && !c.desinscrit);
   if (!destinataires.length) throw new HttpsError('failed-precondition', "Personne dans cette liste n'a accepté les e-mails d'information.");
-  // Quota Brevo partagé avec tous les autres e-mails du jour (quota-courriels.js) : 100 gardés pour les urgents.
+  // Quota partagé avec tous les autres e-mails (quota-courriels.js) : par jour (100 gardés pour les urgents) et, avec
+  // un envoyeur plafonné par mois (MAIL_PLAFOND_MOIS), par mois aussi (les 30 derniers pour cent gardés) : relecture du 08/12.
   const quota = require('./quota-courriels');
-  const permis = quota.permisEnNombre(await quota.partisAujourdhui(db()), destinataires.length);
-  if (destinataires.length > permis) throw new HttpsError('failed-precondition', `${destinataires.length} destinataires : ${permis} au plus aujourd'hui avec Brevo (${ENVOIS_MAX} par jour pour tous les e-mails, dont ${quota.RESERVE_URGENTS} gardés pour les e-mails urgents). Réduisez la liste ou envoyez demain.`);
+  const { permis, parMois } = await quota.permisEnNombreMaintenant(db(), destinataires.length);
+  if (destinataires.length > permis) {
+    throw new HttpsError('failed-precondition', parMois
+      ? `${destinataires.length} destinataires : ${permis} au plus ce mois-ci (${quota.PLAFOND_MOIS} e-mails par mois avec l'offre actuelle du service d'envoi, dont ${quota.RESERVE_MOIS} gardés pour les e-mails urgents). Réduisez la liste, ou passez à l'offre supérieure du service d'envoi.`
+      : `${destinataires.length} destinataires : ${permis} au plus aujourd'hui (${ENVOIS_MAX} par jour pour tous les e-mails, dont ${quota.RESERVE_URGENTS} gardés pour les e-mails urgents). Réduisez la liste ou envoyez demain.`);
+  }
   const ref = db().collection('campagnes').doc();
   await ref.set({ objet, message, le: Date.now(), par: request.auth.token.email || request.auth.uid, prevus: destinataires.length, envoyes: 0, ignores: voulus.size - destinataires.length });
   let envoyes = 0;

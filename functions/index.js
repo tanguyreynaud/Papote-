@@ -2116,7 +2116,8 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
   });
   // Quota Brevo : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
   // les autres partent quand on relance le lendemain (lancementEnvoyeLe évite les doublons).
-  const permis = quotaCourriels.permisEnNombre(await quotaCourriels.partisAujourdhui(db), aPrevenir.length);
+  // Avec un envoyeur plafonné par mois (MAIL_PLAFOND_MOIS) : jamais non plus les 30 derniers pour cent du mois (08/12).
+  const { permis } = await quotaCourriels.permisEnNombreMaintenant(db, aPrevenir.length);
   let envoyes = 0;
   let erreurs = 0;
   for (const c of aPrevenir.slice(0, permis)) {

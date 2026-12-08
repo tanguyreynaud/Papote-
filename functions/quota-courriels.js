@@ -60,6 +60,23 @@ function permisEnNombre(dejaPartis, voulus) {
   return Math.max(0, Math.min(voulus, PLAFOND_JOUR - RESERVE_URGENTS - dejaPartis));
 }
 
+// Envois en nombre et plafond du MOIS (relecture du 08/12) : avec 100 e-mails par mois (Postmark gratuit), le seul
+// plafond du jour laissait partir 200 e-mails d'un coup (campagne d'information, ouverture de la liste d'attente) :
+// le mois était vidé, et plus aucun lien de connexion ni aucune alerte ne partait jusqu'au mois suivant. Ils ne
+// prennent donc jamais non plus les 30 derniers pour cent du mois. Sans plafond par mois : rien ne change.
+function permisEnNombreCeMois(dejaPartisMois, voulus, plafond = PLAFOND_MOIS) {
+  if (plafond <= 0) return Math.max(0, voulus);
+  return Math.max(0, Math.min(voulus, plafond - Math.round(plafond * 0.3) - dejaPartisMois));
+}
+// Ce qui peut partir maintenant en nombre : le plus petit des deux restes (jour, mois).
+// → { permis, parMois } ; parMois : c'est le mois qui limite (le message à l'admin le dit).
+async function permisEnNombreMaintenant(db, voulus) {
+  const jour = permisEnNombre(await partisAujourdhui(db), voulus);
+  if (PLAFOND_MOIS <= 0) return { permis: jour, parMois: false };
+  const mois = permisEnNombreCeMois(await partisCeMois(db), voulus);
+  return { permis: Math.min(jour, mois), parMois: mois < jour };
+}
+
 // E-mails de confort (mail.js, CONFORT : « C'est noté », bienvenue, demande pour rejoindre, rappel confirmé, relances
 // de panier) : comme les envois en nombre, jamais dans les 100 derniers du jour (audit sécurité 11/11, L1 et L8).
 function confortPermis(dejaPartis) {
@@ -137,5 +154,5 @@ async function compterMois(db, n, logger = console) {
 
 module.exports = {
   PLAFOND_JOUR, RESERVE_URGENTS, jourParis, permisEnNombre, confortPermis, confortAutorise, partisAujourdhui, compter,
-  PLAFOND_MOIS, cycleParis, confortPermisMois, seuilFranchi, partisCeMois, compterMois, surSeuilDuMois,
+  PLAFOND_MOIS, RESERVE_MOIS, permisEnNombreCeMois, permisEnNombreMaintenant, cycleParis, confortPermisMois, seuilFranchi, partisCeMois, compterMois, surSeuilDuMois,
 };
