@@ -1031,7 +1031,7 @@ function afficherAccueil() {
         () => appeler('gestionReglages', { masquer: jours ? { cle, sansFin: true } : { tout: true, jours: 0 } }));
       donnees.reglages.masquees = r.masquees || [];
       afficherAccueil();
-      annoncer(jours ? 'Vue : elle ne reviendra que s\'il y a du nouveau' : 'Tout est réaffiché');
+      annoncer(jours ? 'Ligne vue' : 'Tout est réaffiché');
     } catch (e) {
       prevenir(messageErreur(e), { lien: lienErreur(e) });
     }
