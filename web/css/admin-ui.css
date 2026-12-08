@@ -1159,6 +1159,9 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .crayon svg { display: block; }
 .admin-body dl.fiche.kv dd.modifiable.en-saisie { align-items: center; padding-top: 5px; padding-bottom: 5px; }
 .admin-body dl.fiche.kv dt.modifiable.en-saisie:not(:has(+ dd textarea)) { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+/* Fiche tablette : sa règle (5/12) porte un identifiant, il faut la même force pour centrer en saisie. */
+.admin-body #dt-infos dl.fiche.kv dd.modifiable.en-saisie,
+.admin-body #dt-infos dl.fiche.kv dt.modifiable.en-saisie:not(:has(+ dd textarea)) { align-items: center; padding-top: 5px; padding-bottom: 5px; }
 @media (min-width: 641px) {
   .admin-body .fiche dd.modifiable.en-saisie { align-items: center; padding-top: 5px; padding-bottom: 5px; }
   .admin-body .fiche dt.modifiable.en-saisie:not(:has(+ dd textarea)) { align-items: center; padding-top: 5px; padding-bottom: 5px; }
@@ -1166,3 +1169,6 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .saisie-champ > * { align-self: center; }
 /* Le crayon prend la hauteur de ligne de sa valeur (1lh) : son milieu tombe au milieu de la première ligne du texte. */
 .admin-body dl.fiche dd.modifiable > button.crayon { font-size: inherit; line-height: inherit; width: 28px; height: 28px; min-height: 0; padding: 0; margin-block: calc((1lh - 28px) / 2); }
+/* Ligne « Facture » avec un bouton (« Ce n'est pas la facture », 36 px) : le crayon se cale sur le milieu de cette
+   rangée, pas sur celui d'une ligne de texte (relecture Fable 08/12 : il était 8 px trop haut). */
+.admin-body .carte-facture dl.fiche.kv > dt.modifiable:first-child + dd:has(.valeur > button) > button.crayon { margin-top: 4px; margin-bottom: 0; }
