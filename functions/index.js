@@ -3304,7 +3304,7 @@ exports.tachesHoraires = require('./taches').planifier({
   alerteNonVus: require('./alertes').alerteNonVus,
   // « Une photo pour Mamie ? » au proche qui n'a rien envoyé depuis 7 jours (relances-photos.js, Tanguy 20/11).
   relancesPhotos: () => require('./relances-photos').relancesPhotos(),
-  // Forfait internet de la tablette à 80 et 95 % : Papote, puis la famille (forfait-alerte.js).
+  // Forfait internet de la tablette : la famille à 95 %, Papote seulement si internet est sans doute coupé (forfait-alerte.js).
   alerteForfait: () => require('./forfait-alerte').alerteForfait(envoyerMail, { emailPapote: EMAIL_PAPOTE, auth: admin.auth(), estActif: require('./abonnement').estActif }),
   // E-mails importants non partis : un seul nouvel essai, puis « À faire » (courriels-perdus.js).
   courrielsAReessayer: () => courrielsPerdus.reessayer(db, (a, contenu) => mail.expedier({
@@ -3317,14 +3317,22 @@ exports.tachesHoraires = require('./taches').planifier({
   // Ce qui casse, vu chaque heure : un e-mail à Papote par nouveauté (tablette muette 24 h, alerte reçue par aucun
   // téléphone, impayé, e-mails bloqués, surveillance arrêtée), et l'e-mail de secours des familles dont l'alerte
   // « ne répond plus » ou « débranchée » n'a atteint aucun téléphone (surveillance.js).
-  bilanSurveillance: () => require('./surveillance').bilanSurveillance({
-    db, logger,
-    // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
-    prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
-    responsables: (fid, famille) => responsablesActifs(db, fid, famille, { logger }),
-    secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, () => mail.alerteProche(message)),
-    messageTablette: (type, nom) => require('./alertes').message(type, nom, false),
-  }),
+  // Juste avant : le relevé des mises à jour des tablettes (maj-tablettes.js), que le bilan lit. S'il échoue, le
+  // bilan part quand même (et dit « relevé arrêté », e-mail au bout de 3 heures).
+  bilanSurveillance: async () => {
+    try { await require('./maj-tablettes').releverMaj({ db }); } catch (e) {
+      logger.error('Relevé des mises à jour des tablettes', e.message);
+      await require('./maj-tablettes').noterEchec({ db, erreur: e.message }).catch(() => {});
+    }
+    return require('./surveillance').bilanSurveillance({
+      db, logger,
+      // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
+      prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
+      responsables: (fid, famille) => responsablesActifs(db, fid, famille, { logger }),
+      secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, () => mail.alerteProche(message)),
+      messageTablette: (type, nom) => require('./alertes').message(type, nom, false),
+    });
+  },
 });
 
 // Page santé (surveillance.js) : « ok » (200) ou « en panne : … » (503), sans aucune donnée de famille. Une

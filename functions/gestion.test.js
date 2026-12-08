@@ -615,7 +615,7 @@ test('transitionPermise : la vie logique d\'une tablette, sans retour en arrièr
   assert.equal(g.transitionPermise('en-stock', 'en-stock'), true);
 });
 
-test('à faire : l\'argent d\'abord (familles impayées ou suspendues, prélèvements refusés, SEPA en attente, contestations, colis revenu)', () => {
+test('à faire : l\'argent d\'abord, seulement ce que Tanguy fait lui-même (impayés, pauses et SEPA en attente se règlent seuls depuis le 08/12)', () => {
   const maintenant = Date.UTC(2026, 9, 27, 12);
   const j = (n) => maintenant - n * 864e5;
   const liste = g.aFaire({
@@ -625,6 +625,7 @@ test('à faire : l\'argent d\'abord (familles impayées ou suspendues, prélève
       { id: 'f2', nom: 'Papi Jean', statut: 'suspendu', suspenduLe: j(12) },
       { id: 'f3', nom: 'Mamie B', statut: 'suspendu', suspenduLe: j(31) },
       { id: 'f4', nom: 'Papi C', statut: 'suspendu', suspenduLe: j(40), resiliationLe: j(-5) },
+      { id: 'f5', nom: 'Mamie D', statut: 'suspendu', suspenduLe: j(33) },
       { id: 'f4', nom: 'Actif', statut: 'actif' },
     ],
     commandes: [
@@ -640,13 +641,9 @@ test('à faire : l\'argent d\'abord (familles impayées ou suspendues, prélève
     automatique: { erreurs: [] },
   });
   assert.deepStrictEqual(liste, [
-    '1 famille en retard de paiement : Mamie Emma (pause le 30 octobre)',
-    'Famille Papi Jean suspendue pour impayé depuis 12 jours',
-    'Famille Mamie B suspendue pour impayé depuis 31 jours : arrêt automatique de l\'abonnement à 9 h (sinon « Arrêter l\'abonnement » sur la commande)',
-    'Famille Papi C suspendue pour impayé depuis 40 jours : abonnement arrêté par Papote, la tablette doit revenir',
+    'Famille Mamie D en pause pour impayé depuis 33 jours : l\'arrêt automatique n\'a pas marché, toucher « Arrêter l\'abonnement » sur sa commande',
     '1 dernier mois refusé par la banque, à relancer depuis Stripe',
     '1 prélèvement du matériel non rendu refusé, à relancer depuis Stripe',
-    '1 paiement SEPA en attente depuis plus de 10 jours',
     '1 commande avec un prélèvement contesté à la banque',
     'Colis de Paul Martin en retour chez vous (jamais retiré) : « Colis revenu » sur la commande l\'annule et rembourse',
     '1 tablette à récupérer',
@@ -973,4 +970,21 @@ test('mise en vente : seulement une tablette libre du stock (Tanguy, 25/11)', ()
   assert.match(r({ etat: 'preparee', fid: 'f' }), /famille/);
   assert.match(r({ etat: 'en-stock', essai: true }), /essai/);
   assert.match(r({ etat: 'preparee', horsCriteres: { detail: [] } }), /Garder quand même/);
+});
+
+test('ligne « vue » de l\'accueil : ne revient pas au bout de 7 jours, seulement si quelque chose de nouveau se passe', () => {
+  const T = Date.parse('2026-12-08T20:00:00Z');
+  const J = 24 * 3600_000;
+  const vue = { cle: '#stock|T-003 : stock bas', jusqua: 0 };
+  const ancienne = { cle: '#accueil|vieux masquage', jusqua: T + 2 * J };
+  // Un mois plus tard, la ligne vue est toujours masquée ; l'ancien masquage de 7 jours a fini seul.
+  assert.deepStrictEqual(g.masqueesActives([vue, ancienne], T + 30 * J), [vue]);
+  // La ligne quitte la liste (problème réglé) : notée absente, gardée un jour (une liste pas encore chargée ne l'efface pas).
+  let liste = g.suivreMasquees([vue, ancienne], { absentes: [vue.cle, ancienne.cle] }, T);
+  assert.deepStrictEqual(liste, [{ ...vue, absente: T }, ancienne]);
+  // Revenue dans l'heure (la liste finissait de se charger) : toujours masquée, on oublie l'absence.
+  assert.deepStrictEqual(g.suivreMasquees(liste, { revenues: [vue.cle] }, T + 3600_000), [vue, ancienne]);
+  // Toujours absente le lendemain : oubliée. Si le même problème revient plus tard, il se montre de nouveau.
+  liste = g.suivreMasquees(liste, { absentes: [vue.cle] }, T + J + 60_000);
+  assert.deepStrictEqual(liste, [ancienne]);
 });

@@ -42,12 +42,13 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   assert.ok(b.alertesTablettes && b.tachesHoraires, JSON.stringify(b));
   assert.deepStrictEqual(await pageSante().then((r) => [r.code, r.corps]), [200, 'ok']);
   const e = await etat();
-  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'incidents', 'sauvegarde']);
+  assert.deepStrictEqual(Object.keys(e), ['taches', 'tablettes', 'notifications', 'courriels', 'paiements', 'ia', 'incidents', 'sauvegarde', 'maj']);
+  assert.strictEqual(e.maj.etat, 'ok', e.maj.texte);
   for (const sujet of ['taches', 'tablettes', 'notifications', 'paiements', 'ia']) assert.strictEqual(e[sujet].etat, 'ok', `${sujet} : ${e[sujet].texte}`);
   s.erreurs.length = 0;
 });
 
-test('tablette muette : la famille d\'abord (1 h 40), Tanguy à 24 h, une seule fois', async () => {
+test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit rien, ni e-mail ni orange, même à 24 h', async () => {
   const { fid, t } = await famille();
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   await tablette.update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });
@@ -55,49 +56,50 @@ test('tablette muette : la famille d\'abord (1 h 40), Tanguy à 24 h, une seule 
   await s.tache('bilanSurveillance');
   assert.strictEqual(s.notifications.filter((n) => n.type === 'alerte').length, 1, 'la famille est prévenue');
   assert.deepStrictEqual(mailsA(PAPOTE), [], 'Tanguy : rien encore, la famille s\'en occupe');
-  assert.strictEqual((await etat()).tablettes.etat, 'attention');
+  assert.strictEqual((await etat()).tablettes.etat, 'ok', 'une famille : vert, rien à faire pour Tanguy');
 
   await tablette.update({ lastOnline: new Date(Date.now() - 25 * 3600e3) });
   await s.tache('alertesTablettes');
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Tablette de la famille Mamie Rose muette depuis 25 heures']);
+  assert.deepStrictEqual(mailsA(PAPOTE), [], 'l\'affaire de la famille (Tanguy, 08/12)');
   await s.tache('bilanSurveillance');
-  assert.strictEqual(mailsA(PAPOTE).length, 1, 'pas un e-mail par heure');
+  assert.deepStrictEqual(mailsA(PAPOTE), []);
   const e = await etat();
-  assert.strictEqual(e.tablettes.etat, 'panne');
-  assert.match(e.tablettes.texte, /1 tablette muette depuis plus de 24 h/);
+  assert.strictEqual(e.tablettes.etat, 'ok');
+  assert.match(e.tablettes.texte, /1 ne répond plus \(les familles sont prévenues, rien à faire de votre côté\)/);
 });
 
-test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de secours aux responsables et e-mail à Tanguy', async () => {
+test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de secours aux responsables, rien à Tanguy', async () => {
   const { fid, t, julie } = await famille();
   s.reglages.telephones = false;
   await s.db.doc(`families/${fid}/members/${t.tabletUid}`).update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });
   await s.tache('alertesTablettes');
   await s.calme();
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Alerte sans aucun téléphone : famille Mamie Rose']);
+  assert.deepStrictEqual(mailsA(PAPOTE), [], 'l\'affaire de la famille (Tanguy, 08/12)');
   assert.ok(mailsA(julie.email).some((x) => /ne répond plus/.test(x)), `e-mail de secours à la responsable : ${JSON.stringify(s.boite.map((m) => [m.a, m.sujet]))}`);
   const avant = s.boite.length;
   await s.tache('bilanSurveillance');
   assert.strictEqual(s.boite.length, avant, 'une seule fois');
-  assert.strictEqual((await etat()).notifications.etat, 'panne');
+  assert.strictEqual((await etat()).notifications.etat, 'ok', 'une famille : pas une panne des notifications');
 });
 
-test('impayé : un e-mail à Tanguy au premier refus, puis à la pause, rien entre les deux', async () => {
+test('impayé : rien pour Tanguy (relances, pause et arrêt se font seuls, 08/12), la ligne reste verte', async () => {
   const { fid } = await famille();
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye' });
   await s.tache('bilanSurveillance');
-  await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Famille Mamie Rose : paiement refusé']);
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'suspendu' });
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Famille Mamie Rose : paiement refusé', 'Famille Mamie Rose : Papote en pause pour impayé']);
-  assert.strictEqual((await etat()).paiements.etat, 'panne');
+  assert.deepStrictEqual(mailsA(PAPOTE), []);
+  const e = await etat();
+  assert.strictEqual(e.paiements.etat, 'ok');
+  assert.match(e.paiements.texte, /1 en pause : relances, pause et arrêt se font tout seuls/);
 });
 
 test('Brevo en panne : la page santé passe au rouge (Google prévient), le bilan réessaie à l\'heure suivante', async () => {
-  const { fid } = await famille();
-  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye' });
+  await famille();
+  // Un vrai sujet pour Tanguy : la sauvegarde du PC a échoué.
+  await s.db.doc(require('../sauvegarde-alerte').DOCUMENT).set({ derniereReussie: new Date(Date.now() - 2 * 864e5), dernierEchec: new Date(Date.now() - 3600e3), erreur: 'G: absent' });
   s.reglages.mailsEnPanne = 5;
   await s.tache('bilanSurveillance');
   s.erreurs.length = 0;
@@ -105,7 +107,7 @@ test('Brevo en panne : la page santé passe au rouge (Google prévient), le bila
   assert.deepStrictEqual(await pageSante().then((r) => [r.code, r.corps]), [503, 'en panne : courriels']);
   s.reglages.mailsEnPanne = 0;
   await s.tache('bilanSurveillance');
-  assert.deepStrictEqual(mailsA(PAPOTE), ['Famille Mamie Rose : paiement refusé']);
+  assert.deepStrictEqual(mailsA(PAPOTE), ['La sauvegarde de la base a échoué']);
 });
 
 test('surveillance des tablettes arrêtée depuis 1 h : e-mail ; tâches horaires arrêtées : page santé rouge', async () => {
@@ -117,4 +119,104 @@ test('surveillance des tablettes arrêtée depuis 1 h : e-mail ; tâches horaire
   await s.tache('bilanSurveillance');
   assert.deepStrictEqual(mailsA(PAPOTE), ['La surveillance des tablettes ne tourne plus']);
   assert.strictEqual((await etat()).taches.etat, 'panne');
+});
+
+// ---------- Mises à jour des tablettes (maj-tablettes.js, 08/12) ----------
+// Le soir du 08/12 : une version publiée pour les tablettes de test que personne ne reçoit, et rien ne le dit.
+
+const recus = () => s.boite.filter((m) => m.a === PAPOTE);
+
+// Une heure qui passe : la tablette donne son signe « en ligne » (avec ce qu'elle remonte), puis le bilan.
+// plusTard : une vraie heure passe avant (le temps en ligne sans prendre la version se compte en heures d'horloge).
+async function heure(tablette, champs, plusTard = false) {
+  if (plusTard) s.avancer(1 / 24);
+  await tablette.update({ lastOnline: new Date(Date.now()), ...champs });
+  await s.tache('bilanSurveillance');
+}
+
+test('mise à jour : version de test que personne ne prend → rien pendant 6 h, puis UN e-mail qui dit quoi faire', async () => {
+  const { fid, t } = await famille();
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  // T-003 : sur le canal normal sans le dire (version d'avant), à jour pour ce canal. La 121 est publiée en test.
+  s.reglages.majStable = 120;
+  s.reglages.majTest = 121;
+  await heure(tablette, { appVersion: '2.99.120' });
+  let e = await etat();
+  assert.strictEqual(e.maj.etat, 'ok', e.maj.texte);
+  assert.match(e.maj.texte, /en test : 2\.99\.121 sur 0/);
+  assert.deepStrictEqual(mailsA(PAPOTE), []);
+  // Six heures plus tard (la première vue de la version de test est vieillie), toujours personne.
+  const releve = s.db.doc('interne/majTablettes');
+  const p = (await releve.get()).get('publications');
+  await releve.update({ publications: { ...p, test: { ...p.test, vueLe: Date.now() - 6 * 3600e3 - 1000 } } });
+  await heure(tablette, { appVersion: '2.99.120' });
+  let mails = recus();
+  assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
+  assert.match(mails[0].sujet, /La version de test 2\.99\.121 n'a été prise par aucune tablette/);
+  assert.match(mails[0].texte, /Aucune tablette n'est sur le canal test/);
+  assert.match(mails[0].texte, /promouvoir-mise-a-jour\.ps1/);
+  e = await etat();
+  assert.strictEqual(e.maj.etat, 'panne');
+  // L'heure d'après : pas un deuxième e-mail.
+  await heure(tablette, { appVersion: '2.99.120' });
+  assert.strictEqual(mailsA(PAPOTE).length, 1);
+  // La version est donnée à toutes les tablettes et la tablette la prend : tout redevient vert.
+  s.reglages.majStable = 121;
+  await heure(tablette, { appVersion: '2.99.121' });
+  e = await etat();
+  assert.strictEqual(e.maj.etat, 'ok', e.maj.texte);
+  assert.strictEqual(mailsA(PAPOTE).length, 1);
+  s.erreurs.length = 0;
+});
+
+test('mise à jour : la tablette d\'un client en ligne ne prend pas la version → e-mail à la 6e heure, avec la raison qu\'elle donne', async () => {
+  const { fid, t } = await famille();
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  s.reglages.majStable = 121;
+  const maj = { canal: 'stable', code: 120, etat: 'Installation refusée par Android (5) : signature différente', etatLe: new Date() };
+  for (let i = 0; i < 5; i++) await heure(tablette, { appVersion: '2.99.120', maj }, i > 0);
+  assert.deepStrictEqual(mailsA(PAPOTE), [], '5 heures : elle a peut-être un appel en cours, le forfait presque vide…');
+  assert.strictEqual((await etat()).maj.etat, 'attention');
+  await heure(tablette, { appVersion: '2.99.120', maj }, true);
+  const mails = recus();
+  assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
+  assert.match(mails[0].sujet, /Tablette de la famille Mamie Rose pas à jour : version 2\.99\.120 au lieu de 2\.99\.121/);
+  assert.match(mails[0].texte, /Installation refusée par Android \(5\) : signature différente/);
+  assert.match(mails[0].texte, /Mettre à jour maintenant/);
+  assert.strictEqual((await etat()).maj.etat, 'panne');
+  await heure(tablette, { appVersion: '2.99.120', maj });
+  assert.strictEqual(mailsA(PAPOTE).length, 1, 'une seule fois par tablette et par version');
+  // Elle finit par la prendre.
+  await heure(tablette, { appVersion: '2.99.121', maj: { canal: 'stable', code: 121, etat: 'À jour', etatLe: new Date() } });
+  assert.strictEqual((await etat()).maj.etat, 'ok');
+  s.erreurs.length = 0;
+});
+
+test('mise à jour : tablette d\'avant, sans raison remontée → la dernière ligne « Mise à jour » de son journal est citée', async () => {
+  const { fid, t } = await famille();
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  await s.db.doc(`families/${fid}/logs/${t.tabletUid}`).set({ lines: '08/12 19:00:00  Démarrage\n08/12 19:02:11  Mise à jour impossible après 3 essais : java.io.IOException: HTTP 404' });
+  s.reglages.majStable = 121;
+  for (let i = 0; i < 6; i++) await heure(tablette, { appVersion: '2.99.120' }, i > 0);
+  const mails = recus();
+  assert.strictEqual(mails.length, 1, JSON.stringify(mails.map((m) => m.sujet)));
+  assert.match(mails[0].texte, /Dernière ligne de son journal : « 08\/12 19:02:11 +Mise à jour impossible après 3 essais/);
+  s.erreurs.length = 0;
+});
+
+test('mise à jour : tablette éteinte → pas d\'e-mail ; fichiers de version en panne 3 heures → un e-mail', async () => {
+  const { fid, t } = await famille();
+  const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
+  s.reglages.majStable = 121;
+  await tablette.update({ appVersion: '2.99.120', lastOnline: new Date(Date.now() - 40 * 60e3) });
+  for (let i = 0; i < 8; i++) await s.tache('bilanSurveillance');
+  assert.deepStrictEqual(recus().filter((m) => /pas à jour/.test(m.sujet)), []);
+  assert.match((await etat()).maj.texte, /éteinte ou sans réseau la prendra à son retour/);
+  s.reglages.majEnPanne = true;
+  await s.tache('bilanSurveillance');
+  await s.tache('bilanSurveillance');
+  assert.deepStrictEqual(recus().filter((m) => /fichiers de version/.test(m.sujet)), []);
+  await s.tache('bilanSurveillance');
+  assert.strictEqual(recus().filter((m) => /Les fichiers de version des tablettes ne répondent plus/.test(m.sujet)).length, 1);
+  s.erreurs.length = 0;
 });

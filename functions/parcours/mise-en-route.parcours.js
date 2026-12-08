@@ -215,7 +215,7 @@ test('M6 : SOS avec un proche dans la famille : pas d\'e-mail « sans proche »'
 
 // M7 (Tanguy 12/11). Tablette branchée chez Mamie, personne dans l'appli : celui qui a payé est relancé une fois à
 // 2 jours, Papote voit une ligne « À faire » à 5 jours, qui disparaît dès qu'un proche arrive.
-test('M7 : tablette branchée, personne dans l\'appli : relance à 2 jours, « À faire » à 5 jours, effacé quand un proche arrive', async () => {
+test('M7 : tablette branchée, personne dans l\'appli : relance à 2 jours, aucune ligne pour Tanguy (08/12), effacé quand un proche arrive', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const t = await a.tablettePreparee();
   const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
@@ -236,7 +236,7 @@ test('M7 : tablette branchée, personne dans l\'appli : relance à 2 jours, « �
   s.avancer(2);
   await s.tache('rappelsJumelage');
   assert.strictEqual((await commande(id)).alerteSansProche, true);
-  assert.ok((await aFaire()).some((l) => /branchée depuis 5 jours, personne dans l'appli/.test(l)), JSON.stringify(await aFaire()));
+  assert.ok(!(await aFaire()).some((l) => /personne dans l'appli/.test(l)), 'plus de ligne pour Tanguy (08/12) : la famille a sa relance');
   await a.entrerParInvitation(paul, fid);
   s.avancer(1);
   await s.tache('rappelsJumelage');

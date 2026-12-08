@@ -233,12 +233,27 @@ function lireReglages(donnees) {
   return r;
 }
 
-// Lignes « À faire » masquées par l'admin (Tanguy, 2026-10-22) : [{ cle, jusqua (ms) }], encore en cours.
-// Une ligne masquée revient seule après la date si le problème n'est pas réglé.
+// Lignes « À faire » masquées par l'admin (Tanguy, 2026-10-22) : [{ cle, jusqua (ms), absente? (ms) }], encore en cours.
+// Depuis le 08/12 (Tanguy : « si je fais vu, ça revient au bout d'une semaine ? ») : une ligne « vue » (jusqua 0) ne
+// revient plus toute seule. Sa clé contient son texte : un texte qui change (un compte, une date, un nom) est une
+// nouvelle ligne, donc elle se montre. Et une ligne partie plus d'un jour (problème réglé) est oubliée : si le même
+// problème revient plus tard, c'est un fait nouveau, il se montre aussi. Les anciens masquages de 7 jours finissent seuls.
 const MASQUER_JOURS = 7;
+const ABSENTE_OUBLIEE_MS = 24 * 3600_000;
 function masqueesActives(liste, maintenant = Date.now()) {
   return (Array.isArray(liste) ? liste : [])
-    .filter((m) => m && typeof m.cle === 'string' && typeof m.jusqua === 'number' && m.jusqua > maintenant);
+    .filter((m) => m && typeof m.cle === 'string' && typeof m.jusqua === 'number' && (m.jusqua === 0 || m.jusqua > maintenant));
+}
+// Ce que l'admin voit de ses lignes vues : absentes (plus dans la liste) et revenues (de nouveau là). Rend la liste à garder.
+function suivreMasquees(liste, { absentes = [], revenues = [] }, maintenant = Date.now()) {
+  const partie = new Set(absentes);
+  const la = new Set(revenues);
+  return masqueesActives(liste, maintenant).map((m) => {
+    if (la.has(m.cle)) { const { absente, ...reste } = m; return reste; }
+    if (!partie.has(m.cle) || m.jusqua !== 0) return m;
+    if (!m.absente) return { ...m, absente: maintenant };
+    return maintenant - m.absente > ABSENTE_OUBLIEE_MS ? null : m;
+  }).filter(Boolean);
 }
 
 // Une ligne SIM payée alors que la tablette n'est plus chez un client depuis 30 jours : forfait à résilier ou
@@ -2762,14 +2777,21 @@ exports.gestionReglages = onCall(async (request) => {
     if (!Number.isFinite(v) || v < 0 || v > 1e9) throw new HttpsError('invalid-argument', `Valeur invalide : ${k}.`);
     maj[k] = v;
   }
-  // { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
+  // { masquer: { cle, sansFin: true } } : ligne vue, masquée tant que rien de nouveau ne se passe ; { masquer: { cle, jours } } : masque une ligne « À faire » (jours 0 : la réaffiche) ; { masquer: { tout: true, jours: 0 } } : tout réafficher.
   if (d.masquer && typeof d.masquer === 'object') {
-    const { cle, jours, tout } = d.masquer;
+    const { cle, jours, tout, sansFin, suivi } = d.masquer;
+    // { masquer: { suivi: { absentes, revenues } } } : l'admin dit quelles lignes vues ont quitté la liste ou y sont revenues.
+    if (suivi && typeof suivi === 'object') {
+      const cles = (v) => (Array.isArray(v) ? v.filter((c) => typeof c === 'string' && c.length <= 300).slice(0, 200) : []);
+      const gardees = suivreMasquees((await db().doc('gestion/reglages').get()).get('masquees'), { absentes: cles(suivi.absentes), revenues: cles(suivi.revenues) });
+      await db().doc('gestion/reglages').set({ masquees: gardees }, { merge: true });
+      return { ok: true, masquees: gardees };
+    }
     if (!tout && (typeof cle !== 'string' || !cle || cle.length > 300)) throw new HttpsError('invalid-argument', 'Ligne à masquer invalide.');
     const n = jours == null ? MASQUER_JOURS : Number(jours);
     if (!Number.isFinite(n) || n < 0 || n > 30) throw new HttpsError('invalid-argument', 'Durée invalide.');
     const actuelles = tout ? [] : masqueesActives((await db().doc('gestion/reglages').get()).get('masquees')).filter((m) => m.cle !== cle);
-    if (!tout && n > 0) actuelles.push({ cle, jusqua: Date.now() + n * 864e5 });
+    if (!tout && n > 0) actuelles.push({ cle, jusqua: sansFin === true ? 0 : Date.now() + n * 864e5 });
     await db().doc('gestion/reglages').set({ masquees: actuelles.slice(-200) }, { merge: true });
     return { ok: true, masquees: actuelles };
   }
@@ -3371,11 +3393,7 @@ async function argentDepuis(depuis) {
 const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t.depense
   && !['perdue', 'hors-service'].includes(t.etat) && (ms(t.creeLe) || ms(t.preparee) || maintenant) < maintenant - JOURS(5);
 
-// Suspendue depuis 30 jours (Tanguy, 11/11) : l'abonnement s'arrête tout seul (index.js, arretsImpayes, à 9 h).
-// Même texte que l'admin (web/js/gestion.js).
-const suiteSuspendue = (f) => (f.resiliationLe ? ' : abonnement arrêté par Papote, la tablette doit revenir'
-  : ' : arrêt automatique de l\'abonnement à 9 h (sinon « Arrêter l\'abonnement » sur la commande)');
-// familles : [{ id, nom, statut, graceJusqua, suspenduLe, resiliationLe, majLe }] (gestionDonnees, recapitulatif).
+// familles : [{ id, nom, statut, suspenduLe, resiliationLe, majLe }] ; lues pour un seul cas, l'arrêt automatique raté.
 // courriels : e-mails perdus (courriels-perdus.js, enAttente) ; seuls ceux « a-faire » font une ligne.
 // sauvegarde : le relevé interne/sauvegarde (sauvegarde-alerte.js) ; plus de 8 jours sans sauvegarde réussie = une ligne.
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
@@ -3384,19 +3402,19 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
   const actives = commandes.filter((c) => c.expedition !== 'annulee');
-  // L'argent d'abord (E1 et C2, Tanguy 2026-10-27 : « rien ne doit m'échapper »).
-  const quand = (t) => (ms(t) ? ` (pause le ${new Date(ms(t)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })})` : '');
-  const impayees = familles.filter((f) => f.statut === 'impaye');
-  if (impayees.length) liste.push(`${impayees.length} famille${impayees.length > 1 ? 's' : ''} en retard de paiement : ${impayees.map((f) => `${f.nom || f.id}${quand(f.graceJusqua)}`).join(', ')}`);
-  const suspendues = familles.filter((f) => f.statut === 'suspendu');
-  for (const f of suspendues) {
+  // L'argent d'abord (E1 et C2, Tanguy 2026-10-27), mais seulement ce que Tanguy doit faire lui-même.
+  // Impayés et pauses : plus de ligne (Tanguy, 08/12 : « minimiser mon travail ») ; relances, pause à 7 jours et arrêt à
+  // 30 jours se font seuls (index.js, arretsImpayes). La tablette à récupérer après l'arrêt a sa ligne plus bas.
+  // Seul cas gardé (relecture du 08/12) : l'arrêt automatique à 30 jours de pause n'a pas marché depuis 2 jours
+  // (arretsImpayes réessaie chaque matin). Sans cette ligne, la famille resterait en pause sans fin et la tablette
+  // ne serait jamais réclamée, sans que Tanguy le sache.
+  for (const f of familles.filter((x) => x.statut === 'suspendu' && !x.resiliationLe)) {
     const depuis = ms(f.suspenduLe) || ms(f.majLe);
-    const jours = depuis ? Math.floor((maintenant - depuis) / JOUR) : null;
-    liste.push(`Famille ${f.nom || f.id} suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}${regles.suspendueDepuisTrop({ statut: 'suspendu', suspenduLe: depuis }, maintenant) ? suiteSuspendue(f) : ''}`);
+    if (!depuis || maintenant - depuis < JOURS(regles.SUSPENSION_RETOUR_JOURS + 2)) continue;
+    liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
   }
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
-  ajouter(actives.filter((c) => c.expedition === 'paiement-en-attente' && ms(c.creeLe) && maintenant - ms(c.creeLe) > JOURS(10)).length, 'paiement(s) SEPA en attente depuis plus de 10 jours');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
   // Famille préparée : la commande a sa famille dès le paiement, c'est l'entrée de la tablette qui compte.
   const horsFamille = (c) => c.expedition === 'envoyee' && !require('./famille-preparee').regles.tabletteDansLaFamille(c);
@@ -3412,9 +3430,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(Math.max(0, aEnvoyer - dispo), 'tablette(s) manquante(s) en stock pour les envoyer');
   ajouter(actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe)
     && maintenant - ms(c.envoyeeLe) > JOURS(20)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
-  for (const c of actives.filter((x) => x.alerteSansProche)) {
-    liste.push(`Tablette de ${c.nom || c.email || c.id} branchée depuis 5 jours, personne dans l'appli : appeler le client`);
-  }
+  // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
+  // me contacteront »). Celui qui a payé reçoit toujours sa relance ; alerteSansProche reste noté sur la commande.
   for (const c of actives.filter((x) => horsFamille(x) && x.alerteConnexion && !(ms(x.envoyeeLe) && maintenant - ms(x.envoyeeLe) > JOURS(20)))) {
     const arrivee = livraison.arriveeTablette(c);
     liste.push(livraison.alerteConnexion(c, arrivee ? arrivee.comment : 'retrait').aFaire);
@@ -4510,7 +4527,7 @@ exports.gestionParcours = onCall(async (request) => {
   throw new HttpsError('invalid-argument', 'Parcours inconnu.');
 });
 
-exports.regles = {
+exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
   lireReglages, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
   registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
