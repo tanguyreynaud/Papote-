@@ -5734,7 +5734,7 @@ $('f-installer').addEventListener('submit', async (e) => {
     console.error(err);
     const code = (err && err.code) || '';
     message(f, code.endsWith('not-found') && /^not[- ]found$/i.test(err.message || '')
-      ? 'L\'installation par QR n\'est pas encore en ligne (fonction jetonInstallation à publier).'
+      ? 'Le QR code n\'a pas pu être préparé. Réessayez dans un instant.'
       : messageErreur(err));
   } finally {
     qrEnCours = false;
