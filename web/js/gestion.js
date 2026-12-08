@@ -7,7 +7,7 @@ import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
-import { demander, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras } from './dialogue.js';
+import { demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -2978,8 +2978,15 @@ const ORDRES = [
   { type: 'journal', titre: 'Lire le journal', sous: () => 'Ses 200 dernières lignes, à l\'instant', attente: 120_000 },
   // Passe « erreurs de manip » (04/12) : ces deux ordres relancent Papote sur la tablette ; un appui par erreur pendant
   // un appel le couperait. Une question d'abord, comme pour « Redémarrer ».
-  { type: 'maj', titre: 'Mettre à jour maintenant', sous: (t, m) => (m && m.appVersion ? `Version ${m.appVersion} installée` : 'Vérifie la version publiée'), attente: 120_000,
+  { type: 'maj', titre: 'Mettre à jour maintenant', sous: (t, m) => (m && m.appVersion ? `Version ${versionEtCanal(m)} installée` : 'Vérifie la version publiée'), attente: 120_000,
     confirmer: (t) => demander(`Mettre à jour ${nomTablette(t)} maintenant ?\n\nSi une version plus récente est publiée, Papote se relance sur la tablette : un appel en cours serait coupé.`, { oui: 'Mettre à jour' }).then((ok) => (ok ? {} : null)) },
+  // Canal des versions (08/12) : la tablette cherche aussitôt la version de son nouveau canal. Une tablette de test
+  // reçoit les versions publiées avec « publier-mise-a-jour.ps1 -Test » ; chez un client, toujours « normal ».
+  { type: 'canal', titre: 'Canal des versions', sous: (t, m) => sousCanal(m), attente: 120_000,
+    confirmer: (t) => choisirDansListe(`Canal des versions de ${nomTablette(t)}`, [
+      { valeur: 'stable', titre: 'Normal', detail: 'Comme chez les clients : les versions données à toutes les tablettes.' },
+      { valeur: 'test', titre: 'Test', detail: 'Reçoit en premier les versions de test. Jamais chez un client.' },
+    ], { actuel: canalDe(membreTablette) }).then((canal) => (canal ? { canal } : null)) },
   { type: 'recharger', titre: 'Recharger l\'écran', sous: () => 'Si l\'écran semble figé, sans redémarrer', attente: 120_000,
     confirmer: (t) => demander(`Recharger l'écran de ${nomTablette(t)} ?\n\nPapote se réaffiche en quelques secondes : un appel en cours serait coupé.`, { oui: 'Recharger' }).then((ok) => (ok ? {} : null)) },
   { type: 'volumes', titre: 'Volumes', sous: (t, m, f) => (f ? `Général ${f.volume ?? 'auto'} · appel ${f.volumeAppel ?? 100} · sonnerie ${f.volumeSonnerie ?? 100}` : 'Général, appel, sonnerie'), choix: true },
@@ -2993,6 +3000,13 @@ const AVEC_SERIE = {
   verrouiller: (t) => `Verrouiller ${nomTablette(t)}, à distance ? Elle affichera « Cette tablette est verrouillée » avec notre adresse, plus rien ne répondra (ni appels, ni SOS). Les photos et données de la famille restent sur le serveur. Réversible avec « Déverrouiller ».`,
   deverrouiller: (t) => `Déverrouiller ${nomTablette(t)} ? Papote revient tel quel.`,
 };
+// Canal de versions remonté par la tablette (fiche de membre, maj.canal) : 'stable', 'test', ou null (version d'avant,
+// qui ne le dit pas encore).
+const canalDe = (m) => (m && m.maj && (m.maj.canal === 'test' || m.maj.canal === 'stable') ? m.maj.canal : null);
+const sousCanal = (m) => (canalDe(m) === 'test' ? 'Test : reçoit les versions de test en premier'
+  : canalDe(m) === 'stable' ? 'Normal, comme chez les clients' : 'Normal ou test');
+// « 2.99.133, canal normal » ; sans canal remonté, la version seule.
+const versionEtCanal = (m) => `${(m && m.appVersion) || 'inconnue'}${canalDe(m) ? `, canal ${canalDe(m) === 'test' ? 'test' : 'normal'}` : ''}`;
 const nomTablette = (t) => (t.ref ? `la tablette ${t.ref}` : 'cette tablette');
 
 // « Vu » sur l'alerte réseau d'une tablette : gardé sur sa fiche de membre (reseauVu, firestore.rules), l'alerte quitte
@@ -3114,8 +3128,10 @@ function blocReleves(zone, t) {
         sim && sim.bloquee ? stat('Carte SIM', texteBloquee(sim).replace('Carte SIM ', ''), null, 'warn') : stat(sim ? (sim.reseau || sim.operateur || 'Carte SIM') : 'Wi-Fi', sim ? [sim.operateur !== sim.reseau ? sim.operateur : null, signal ? `signal ${signal}` : null].filter(Boolean).join(' · ') || 'carte SIM' : 'pas de carte SIM'),
         sim && mo != null
           ? stat(moOuGo(mo), `utilisés sur ${moOuGo(conso.plafondMo)} ${conso.depuis ? `depuis le ${jourCourt(conso.depuis)}` : 'ce mois'}`, `${conso.pc} % du forfait`, conso.pc >= 80 ? 'warn' : null)
-          : stat(m.appVersion || '—', 'version de Papote')),
-      sim && mo != null ? h('p', { class: 'muted small ligne-version' }, `Version de Papote : ${m.appVersion || 'inconnue'}`) : null,
+          : stat(m.appVersion || '—', 'version de Papote', canalDe(m) ? `canal ${canalDe(m) === 'test' ? 'test' : 'normal'}` : null, canalDe(m) === 'test' ? 'warn' : null)),
+      sim && mo != null ? h('p', { class: 'muted small ligne-version' }, `Version de Papote : ${versionEtCanal(m)}`) : null,
+      // Où en est la mise à jour, dit par la tablette (téléchargement raté, installation refusée…).
+      m.maj && m.maj.etat ? h('p', { class: 'muted small ligne-version' }, `Mise à jour : ${m.maj.etat}${ms(m.maj.etatLe) ? ` (${ilYA(ms(m.maj.etatLe))})` : ''}`) : null,
       etatCarte && etatCarte.children.length ? etatCarte : null,
       lignePush(modePush(sim))),
     ].filter(Boolean));

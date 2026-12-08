@@ -92,6 +92,12 @@ service cloud.firestore {
         && (v.a < 10 || v.get('aMin', 0) == 0);
     }
     // Ville de la météo : { nom, lat?, lon? }.
+    function majTabletteOk(v) {
+      return v is map && v.keys().hasAll(['canal', 'code']) && v.keys().hasOnly(['canal', 'code', 'etat', 'etatLe'])
+        && v.canal in ['stable', 'test'] && v.code is int && v.code > 0
+        && (!('etat' in v) || (v.etat is string && v.etat.size() <= 200))
+        && (!('etatLe' in v) || v.etatLe is timestamp);
+    }
     function villeMeteoOk(v) {
       return v is map && v.keys().hasAll(['nom']) && v.keys().hasOnly(['nom', 'lat', 'lon'])
         && v.nom is string && v.nom.size() > 0 && v.nom.size() <= 80
@@ -598,7 +604,10 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['canCall'])
               || resource.data.get('role', '') == 'tablette'
               || request.resource.data.canCall == false)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj'])
+          // Canal de versions, numéro installé et où en est la mise à jour, remontés par la tablette seule (08/12) :
+          // le serveur prévient Papote quand une tablette n'a pas pris la version publiée (functions/maj-tablettes.js).
+          && (!touche('maj') || (resource.data.get('role', '') == 'tablette' && majTabletteOk(request.resource.data.maj)))
           // Dernier passage sur la page Notifications (badge de la barre du bas) : gardé sur ma fiche pour qu'il
           // survive à une déconnexion et suive le compte sur un autre téléphone. Horodatage serveur seulement.
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['notifsVues'])

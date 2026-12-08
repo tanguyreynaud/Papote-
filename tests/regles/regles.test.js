@@ -216,6 +216,23 @@ test('fuseau horaire : la tablette remonte son fuseau dans sa fiche, un proche n
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { fuseau: 'Europe/Paris' }));
 });
 
+test('mise à jour : la tablette remonte son canal, son numéro de version et où elle en est ; personne d\'autre', async () => {
+  await famille();
+  const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
+  await assertSucceeds(updateDoc(fiche, { appVersion: '2.99.134', maj: { canal: 'stable', code: 241 } }));
+  // Avec « en ligne », le fuseau et le reste, dans la même écriture (comme Sync.java).
+  await assertSucceeds(updateDoc(fiche, { appVersion: '2.99.134', fuseau: 'Europe/Paris', lastOnline: serverTimestamp(),
+    maj: { canal: 'test', code: 241, etat: 'Installation refusée par Android (5) : signature', etatLe: Timestamp.now() } }));
+  await assertFails(updateDoc(fiche, { maj: { canal: 'autre', code: 241 } }));
+  await assertFails(updateDoc(fiche, { maj: { canal: 'test', code: '241' } }));
+  await assertFails(updateDoc(fiche, { maj: { canal: 'test' } }));
+  await assertFails(updateDoc(fiche, { maj: { canal: 'test', code: 241, etat: 'x'.repeat(201) } }));
+  await assertFails(updateDoc(fiche, { maj: { canal: 'test', code: 241, autre: 1 } }));
+  // Un proche ne peut l'écrire ni sur la fiche de la tablette, ni sur la sienne.
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { maj: { canal: 'test', code: 1 } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { maj: { canal: 'test', code: 1 } }));
+});
+
 test('compte des appels de la tablette : revient après l\'expiration du jumelage tant que la tablette est membre', async () => {
   await famille();
   // Jumelage expiré depuis longtemps (réinstallations), la tablette principale est toujours membre.
