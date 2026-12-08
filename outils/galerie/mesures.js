@@ -13,6 +13,8 @@
 //               un interrupteur peut aussi être centré sur tout son texte (titre + détail d'une ligne de réglage)
 //   libelle-valeur  libellé et valeur côte à côte (dt / dd, th / td, .ligne-kv…) dont les premières lignes ne sont pas
 //               sur la même ligne de base (à 2 px, 5/12) ; libellé au-dessus de sa valeur (téléphone) : pas mesuré
+//   champ       ligne en saisie : libellé, champ, unité et ✓ ✕ centrés ensemble ; en lecture : crayon en face de la valeur
+//               (à 2 px, 08/12)
 //   rangee-texte    rangée icône + texte + bouton ou lien côte à côte : milieu de l'icône et du bouton en face du milieu
 //               de la première ligne du texte (à 2 px, 5/12)
 // Un écart = une signature (mesure, élément, texte, taille d'écran) : le même défaut sur 40 écrans compte une fois, avec
@@ -429,6 +431,53 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
         r: union(lib, val) });
     }
 
+    // --- Ajout du 08/12 (Tanguy : « aucun champ n'est centré », libellé collé en haut à côté d'un champ centré, crayon
+    // plus bas que le texte) ---
+    // champ : ligne libellé / valeur en saisie (la valeur porte un champ) : milieu de la première ligne du libellé, milieu
+    // du champ et milieu de chaque voisin du champ (unité, ✓, ✕), à 2 px près. Libellé au-dessus du champ : pas mesuré.
+    // Crayon d'une ligne en lecture : milieu de son dessin en face du milieu de la première ligne de la valeur, à 2 px.
+    {
+      const milieu = (r) => r.top + r.height / 2;
+      const px = (e) => Math.round(Math.abs(e) * 10) / 10;
+      const faites = new Set();
+      for (const [lib, val] of paires) {
+        if (faites.has(val) || !vis(lib) || !vis(val)) continue;
+        faites.add(val);
+        const libTxt = txt(lib, 40);
+        const champ = val.querySelector('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select');
+        if (champ && vis(champ)) {
+          const a = premiere(lib);
+          if (!a) continue;
+          const rc = champ.getBoundingClientRect();
+          if (rc.left < a.q.right - 1 || Math.abs(milieu(rc) - milieu(a.q)) > rc.height) continue; // empilé
+          const e = milieu(a.q) - milieu(rc);
+          if (Math.abs(e) > 2) {
+            out.push({ type: 'champ', sig: chemin(val) + '|libelle|' + chiffres(libTxt),
+              detail: `libellé pas au milieu de son champ : « ${libTxt} » (${px(e)} px plus ${e < 0 ? 'haut' : 'bas'})`, r: union(lib, val) });
+          }
+          for (const x of champ.parentElement.children) {
+            if (x === champ || !vis(x)) continue;
+            const ex = milieu(x.getBoundingClientRect()) - milieu(rc);
+            if (Math.abs(ex) > 2) {
+              out.push({ type: 'champ', sig: chemin(x) + '|' + chiffres(libTxt),
+                detail: `« ${txt(x, 10) || x.getAttribute('aria-label') || x.tagName.toLowerCase()} » pas au milieu du champ « ${libTxt} » (${px(ex)} px)`, r: union(lib, val) });
+            }
+          }
+          continue;
+        }
+        const crayon = val.querySelector('.crayon');
+        if (!crayon || !vis(crayon)) continue;
+        const b = premiere(val);
+        if (!b || crayon.contains(b.el)) continue;
+        const dessin = crayon.querySelector('svg') || crayon;
+        const ec = milieu(dessin.getBoundingClientRect()) - milieu(b.q);
+        if (Math.abs(ec) > 2) {
+          out.push({ type: 'champ', sig: chemin(crayon) + '|crayon',
+            detail: `crayon pas en face de la valeur : « ${libTxt} » (${px(ec)} px plus ${ec > 0 ? 'bas' : 'haut'})`, r: union(lib, val) });
+        }
+      }
+    }
+
     // --- Ajout du 5/12 (Tanguy : « ✓ Couverture 4G vérifiée le … Revoir », le rond, la phrase et le bouton pas sur une
     // ligne) --- Rangée icône + texte + bouton ou lien, côte à côte : le milieu de l'icône (rond, image, dessin, ou
     // rond dessiné en ::before posé en absolu) et le milieu de la première ligne du bouton tombent sur le milieu de la
@@ -504,7 +553,7 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
   return out;
 }
 
-const PETITS = ['boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'libelle-valeur', 'rangee-texte', 'outil'];
+const PETITS = ['champ', 'boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'libelle-valeur', 'rangee-texte', 'outil'];
 
 function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
@@ -593,7 +642,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', 'libelle-valeur': 'Libellés pas en face de leur valeur', 'rangee-texte': 'Icône ou bouton pas en face de la première ligne du texte', outil: 'Écran non mesuré' };
+const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', 'libelle-valeur': 'Libellés pas en face de leur valeur', 'rangee-texte': 'Icône ou bouton pas en face de la première ligne du texte', champ: 'Libellé, champ, boutons ou crayon pas sur la même ligne', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();

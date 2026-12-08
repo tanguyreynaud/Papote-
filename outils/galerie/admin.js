@@ -475,6 +475,8 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Tablette d’essai installée par QR', page: '#tablette/E-001', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : cartes SIM', page: '#stock/sim', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM de Mamie : forfait Sosh mensuel qui repart le 13 (fiche d’avant le 08/12)', page: '#sim/S1', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le jour de renouvellement', page: '#sim/S1', tailles: ['pc', 'tel'], note: 'Petit champ à droite, libellé centré sur le champ (Tanguy, 08/12).', donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Renouvelé le"]') },
+  { groupe: 'Stock', titre: 'Carte SIM de Mamie : modifier le prix (champ, unité, ✓ ✕ sur une ligne)', page: '#sim/S1', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('[aria-label="Modifier : Prix par mois"]') },
   { groupe: 'Stock', titre: 'Carte SIM Sosh : internet coupé quand le Go est épuisé', page: '#sim/S9', tailles: ['pc', 'tel'], plein: true, note: 'Forfait mensuel qui repart tout seul (08/12) ; identifiant client = adresse qui a reçu le mail.', donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Ancien pass Lyca rechargé à la main : à recharger demain, carte bancaire qui expire', page: '#sim/S4', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM : promo qui finit dans 12 jours, renouvellement automatique', page: '#sim/S3', tailles: ['pc'], plein: true, donnees: () => donnees() },
