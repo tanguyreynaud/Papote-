@@ -17,7 +17,7 @@ import { ouvrirParcours, fermerParcours } from './parcours.js';
 import {
   getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
-import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, alerteReseau, noterReseauVu, modePush, go as enGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
+import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, alerteReseau, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -2149,11 +2149,31 @@ function alertesSim(l) {
   if (recharge) liste.unshift(recharge);
   return liste;
 }
-// Forfait prépayé (Lyca, 30 jours) : même règle qu'alerteRecharge (functions/gestion.js).
+// Forfait d'une ligne (Tanguy, 08/12) : nos cartes sont des forfaits mensuels (Sosh 1 Go) qui repartent tout seuls le
+// même jour chaque mois, sans recharge. Même règle que functions/forfait-sim.js : un « pass » en jours (Lyca, abandonné)
+// seulement pour une ligne notée « En jours », sans jour de renouvellement et rechargée à la main.
+const estPass = (l) => !!l && l.periode === 'jours' && !l.jourRenouvellement && l.renouvellementAuto !== true;
+function jourDuForfait(l) {
+  const n = l && l.jourRenouvellement;
+  if (Number.isInteger(n) && n >= 1 && n <= 31) return n;
+  const repere = l && (l.activation || l.prochaineRecharge || l.derniereRecharge);
+  return repere ? new Date(repere).getDate() : null;
+}
+// Prochain renouvellement (minuit), le dernier jour du mois quand le jour n'existe pas (le 31 → le 30). Pass : la fin notée.
+function prochainRenouvellement(l, maintenant = Date.now()) {
+  if (estPass(l)) return l.prochaineRecharge || null;
+  const jour = jourDuForfait(l);
+  if (!jour) return null;
+  const auj = new Date(maintenant);
+  const le = (a, m) => new Date(a, m, Math.min(jour, new Date(a, m + 1, 0).getDate())).getTime();
+  const t = le(auj.getFullYear(), auj.getMonth());
+  return t <= new Date(auj.getFullYear(), auj.getMonth(), auj.getDate()).getTime() ? le(auj.getFullYear(), auj.getMonth() + 1) : t;
+}
+const dansJ = (j) => (j > 1 ? `dans ${j} jours` : j === 1 ? 'demain' : j === 0 ? 'aujourd\'hui' : `il y a ${-j} j`);
+// Ancien pass rechargé à la main : rappel 3 jours avant la fin. Forfait mensuel : jamais rien à recharger.
 function alerteRecharge(l) {
-  if (l.statut !== 'active' || !l.prochaineRecharge) return null;
+  if (l.statut !== 'active' || !estPass(l) || !l.prochaineRecharge) return null;
   const j = Math.ceil((l.prochaineRecharge - Date.now()) / JOUR_MS);
-  if (l.renouvellementAuto) return j < -2 ? 'renouvellement pas vu : vérifier chez l\'opérateur' : null;
   if (j < 0) return 'forfait fini : à recharger';
   if (j === 0) return 'à recharger aujourd\'hui';
   return j <= 3 ? `à recharger dans ${j} j` : null;
@@ -2276,17 +2296,20 @@ function remplirPageSim(id) {
   const remplis = facultatives.filter(([v]) => v);
   const vides = facultatives.filter(([v]) => !v);
   const replieOuvert = !!zone.querySelector('details.a-completer[open]'); // reste ouvert après un enregistrement
-  // Ce qui compte d'abord : la data du mois (forfait de 1 Go), la fin du forfait, le réseau, le hors-forfait.
+  // Ce qui compte d'abord : la data utilisée (un seul compteur, celui de la tablette depuis le dernier renouvellement),
+  // le prochain renouvellement, le réseau, le hors-forfait.
   const go = l.go != null ? l.go : 1;
-  const mo = vue && vue.sim.dataMoisMo != null ? vue.sim.dataMoisMo : null;
-  const partData = mo != null && go ? Math.round((mo / (go * 1024)) * 100) : null;
-  const jRecharge = l.prochaineRecharge ? Math.ceil((l.prochaineRecharge - Date.now()) / JOUR_MS) : null;
+  const conso = vue ? consoForfait(vue.sim, go) : null;
+  const pass = estPass(l);
+  const prochain = prochainRenouvellement(l);
+  const jProchain = prochain ? Math.ceil((prochain - Date.now()) / JOUR_MS) : null;
   const nBlocages = BLOCAGES_SIM.filter(([k]) => l.blocages && l.blocages[k] === true).length;
   const tuiles = l.statut === 'resiliee' ? [] : [
-    mo != null ? stat(enGo(mo) || '0 Mo', `utilisés sur ${String(go).replace('.', ',')} Go ce mois`, partData != null ? `${partData} % du forfait` : null, partData >= 88 ? 'neg' : null) : null,
-    stat(l.prochaineRecharge ? jour(l.prochaineRecharge) : 'pas notée', 'fin du forfait',
-      jRecharge == null ? null : jRecharge > 1 ? `dans ${jRecharge} jours` : jRecharge === 1 ? 'demain' : jRecharge === 0 ? 'aujourd\'hui' : `il y a ${-jRecharge} j`,
-      jRecharge != null && jRecharge <= 3 ? 'neg' : null),
+    conso ? stat(moOuGo(conso.mo), `utilisés sur ${moOuGo(conso.plafondMo)} ${conso.depuis ? `depuis le ${jourCourt(conso.depuis)}` : 'ce mois'}`,
+      conso.niveau ? PALIERS[conso.niveau] || `${conso.pc} % du forfait` : `${conso.pc} % du forfait`, conso.pc >= 80 ? 'neg' : null) : null,
+    pass
+      ? stat(l.prochaineRecharge ? jour(l.prochaineRecharge) : 'pas notée', 'fin du pass', jProchain == null ? null : dansJ(jProchain), jProchain != null && jProchain <= 3 ? 'neg' : null)
+      : stat(prochain ? jourCourt(prochain) : 'à noter', 'prochain renouvellement', prochain ? dansJ(jProchain) : 'jour du mois à noter plus bas'),
     vue && vue.sim.reseau ? stat(vue.sim.reseau, 'réseau vu par la tablette', vue.sim.signal >= 0 ? `signal ${vue.sim.signal} / 4` : null, vue.sim.signal === 0 ? 'neg' : null) : null,
     stat(horsForfaitBloque(l) ? 'Bloqué' : 'Pas bloqué', 'hors-forfait', `${nBlocages} autre${nBlocages > 1 ? 's' : ''} blocage${nBlocages > 1 ? 's' : ''} sur ${BLOCAGES_SIM.length}`, horsForfaitBloque(l) ? null : 'neg'),
   ].filter(Boolean);
@@ -2295,7 +2318,7 @@ function remplirPageSim(id) {
     const r = vue ? reseauMobile(vue.sim) : null;
     return r && r.antennes.length ? r.antennes.map((a) => `${a.texte}${a.utilisee ? ' (utilisée)' : ''}`).join(' · ') : null;
   })();
-  const recharges = carteRecharges(l, modif, vue);
+  const recharges = pass ? carteRecharges(l, modif) : carteForfait(l, modif, conso);
   const blocages = carteBlocages(l);
   zone.replaceChildren(...[
     tete,
@@ -2319,7 +2342,8 @@ function remplirPageSim(id) {
             ...modif('Opérateur', l.operateur, 'operateur', { valeur: l.operateur }),
             ...modif('Numéro de ligne', l.numero, 'numero', { valeur: l.numero, mode: 'tel' }),
             ...modif('ICCID', l.iccid ? h('span', { class: 'iccid' }, l.iccid) : null, 'iccid', { valeur: l.iccid, mode: 'numeric' }),
-            ...modif('Forfait', l.go != null ? `${l.go} Go par mois` : null, 'go', { valeur: l.go != null ? String(l.go) : '', mode: 'decimal', suffixe: 'Go',
+            // 1 Go sans réglage, comme la tablette : jamais « à compléter » pour une valeur déjà appliquée.
+            ...modif('Forfait', `${String(go).replace('.', ',')} Go par mois`, 'go', { valeur: String(go).replace('.', ','), mode: 'decimal', suffixe: 'Go',
               convertir: (v) => { if (!v.trim()) return null; const n = Number(v.replace(',', '.')); if (!Number.isFinite(n)) throw new Error('Un nombre de Go.'); return n; } }),
             ...modif('Prix par mois', l.prix != null ? euros(l.prix) : null, 'prix', { valeur: enEuros(l.prix), mode: 'decimal', suffixe: '€', convertir: convertirEuros }),
             ...(l.finPromo || l.prixApres != null ? modif('Prix après la promo', l.prixApres != null ? euros(l.prixApres) : null, 'prixApres', { valeur: enEuros(l.prixApres), mode: 'decimal', suffixe: '€', convertir: convertirEuros }) : []),
@@ -2337,7 +2361,7 @@ function remplirPageSim(id) {
       h('summary', {}, h('h2', {}, 'Ce que dit la tablette'), (vue.vuLe || vue.vue) ? h('span', { class: 'badge' }, `vue le ${(vue.vuLe || vue.vue).toLocaleDateString('fr-FR')}`) : null),
       h('dl', { class: 'fiche kv' },
         ...ligne('Réseau', vue.sim.reseau ? `${vue.sim.reseau}${vue.sim.signal >= 0 ? `, signal ${vue.sim.signal}/4` : ''}` : null),
-        ...ligne('Data du mois', enGo(vue.sim.dataMoisMo)),
+        ...ligne('Data utilisée', conso ? `${moOuGo(conso.mo)}${conso.depuis ? ` depuis le ${jourCourt(conso.depuis)}` : ' ce mois'}` : null),
         ...ligne('Antennes chez le client', antennes),
         ...ligne('Carte vue le', vue.vuLe ? vue.vuLe.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : null),
         ...ligne('Tablette en ligne le', vue.vue ? vue.vue.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : null),
@@ -2352,39 +2376,54 @@ function convertirEuros(v) {
   return c;
 }
 
-// Recharges du forfait d'une ligne : fin du forfait, renouvellement, « J'ai rechargé » et les dépenses payées.
-function carteRecharges(l, modif, vue) {
+// Forfait mensuel d'une ligne (Tanguy, 08/12) : il repart tout seul le même jour chaque mois, sans recharge. On note
+// seulement ce jour-là ; les factures de l'opérateur se rangent dessous toutes seules.
+function carteForfait(l, modif, conso) {
+  const factures = donnees.depenses.filter((d) => d.sim === l.id).sort((a, b) => (b.date || 0) - (a.date || 0));
+  if (l.statut === 'resiliee' && !factures.length) return null;
+  const jourN = jourDuForfait(l);
+  const annee = new Date().getFullYear();
+  const cetteAnnee = factures.filter((d) => new Date(d.date).getFullYear() === annee).reduce((t, d) => t + (d.montant || 0), 0);
+  const leN = (n) => (n === 1 ? '1er' : String(n));
+  return h('div', { class: 'card' },
+    h('h2', {}, 'Forfait'),
+    h('dl', { class: 'fiche' },
+      ...modif('Renouvelé le', jourN ? `${leN(jourN)} de chaque mois` : null, 'jourRenouvellement', { valeur: jourN ? String(jourN) : '', mode: 'numeric',
+        vide: 'à noter', aide: 'Jour du mois où le forfait repart (ex. 13)',
+        convertir: (v) => { if (!v.trim()) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 31) throw new Error('Un jour du mois, de 1 à 31.'); return n; } }),
+      ...ligneFinForfait(l),
+      ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
+    h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment ça marche ?'), h('p', {},
+      `Le forfait repart tout seul ${jourN ? `le ${leN(jourN)}` : 'le même jour'} de chaque mois : rien à recharger. Les factures de l'opérateur envoyées à factures@mapapote.fr se rangent ici toutes seules.`,
+      ` La tablette compte ce qu'elle utilise depuis ce jour-là${conso && conso.depuis ? ` (le ${jourCourt(conso.depuis)})` : ''} : à 65 % puis 70 % elle réduit l'image des appels, à 80 % elle les passe sans image, à 95 % les vidéos attendent le Wi-Fi.`)),
+    factures.length ? h('div', { class: 'table cartes' }, tableRecharges(factures)) : null);
+}
+
+// Ancien pass prépayé (Lyca, abandonné) rechargé à la main : fin du pass, « J'ai rechargé » et les recharges payées.
+// Seulement pour une ligne déjà notée ainsi ; « Automatique, par l'opérateur » la passe en forfait mensuel.
+function carteRecharges(l, modif) {
   const recharges = donnees.depenses.filter((d) => d.sim === l.id).sort((a, b) => (b.date || 0) - (a.date || 0));
   if (l.statut === 'resiliee' && !recharges.length) return null;
   const duree = l.dureeForfait || 30;
-  const mensuel = l.periode === 'mois';
   const j = l.prochaineRecharge ? Math.ceil((l.prochaineRecharge - Date.now()) / JOUR_MS) : null;
-  const fin = l.prochaineRecharge
-    ? `${jour(l.prochaineRecharge)} (${j > 1 ? `dans ${j} jours` : j === 1 ? 'demain' : j === 0 ? 'aujourd\'hui' : `il y a ${-j} j`})` : null;
+  const fin = l.prochaineRecharge ? `${jour(l.prochaineRecharge)} (${dansJ(j)})` : null;
   const annee = new Date().getFullYear();
   const cetteAnnee = recharges.filter((d) => new Date(d.date).getFullYear() === annee).reduce((t, d) => t + (d.montant || 0), 0);
   const bouton = l.statut === 'active'
     ? h('button', { type: 'button', class: 'primary small-btn no-print', onclick: () => noterRecharge(l) }, 'J\'ai rechargé') : null;
   return h('div', { class: 'card' },
-    h('div', { class: 'tete-fiche' }, h('h2', {}, 'Recharges du forfait'), h('div', { class: 'tete-actions' }, bouton)),
+    h('div', { class: 'tete-fiche' }, h('h2', {}, 'Pass rechargé à la main'), h('div', { class: 'tete-actions' }, bouton)),
     h('dl', { class: 'fiche' },
-      ...modif('Fin du forfait', fin, 'prochaineRecharge', { valeur: dateChamp(l.prochaineRecharge), type: 'date', vide: 'pas notée',
+      ...modif('Fin du pass', fin, 'prochaineRecharge', { valeur: dateChamp(l.prochaineRecharge), type: 'date', vide: 'pas notée',
         convertir: (v) => (v ? dateSaisie(v) : null) }),
-      // Mensuel par défaut (Tanguy, 8/11) : même date chaque mois, fin de mois gérée. En jours pour un pass (Lyca 30 jours).
-      // Une ligne notée avant le 8/11 sans période reste en jours, comme le compte le serveur.
-      ...modif('Durée du forfait', mensuel ? '1 mois (même date chaque mois)' : 'En jours (pass)', 'periode', {
-        valeur: mensuel ? 'mois' : 'jours', options: [['mois', '1 mois (même date chaque mois)'], ['jours', 'En jours (pass)']] }),
-      ...(mensuel ? [] : modif('Nombre de jours', `${duree} jours`, 'dureeForfait', { valeur: String(duree), mode: 'numeric', suffixe: 'jours',
-        convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 366) throw new Error('Un nombre de jours, ex. 30.'); return n; } })),
-      ...modif('Renouvellement', l.renouvellementAuto ? 'automatique, par l\'opérateur' : 'à la main', 'renouvellementAuto', {
-        valeur: l.renouvellementAuto ? 'oui' : '', options: [['', 'À la main'], ['oui', 'Automatique, par l\'opérateur']], convertir: (v) => v === 'oui' }),
+      ...modif('Durée du pass', `${duree} jours`, 'dureeForfait', { valeur: String(duree), mode: 'numeric', suffixe: 'jours',
+        convertir: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 366) throw new Error('Un nombre de jours, ex. 30.'); return n; } }),
+      ...modif('Renouvellement', 'à la main', 'renouvellementAuto', {
+        valeur: '', options: [['', 'À la main'], ['oui', 'Automatique, par l\'opérateur (forfait mensuel)']], convertir: (v) => v === 'oui' }),
       ...ligneFinForfait(l),
-      ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : []),
-      ...ligneGardeFou(vue && vue.sim)),
-    h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment ça marche ?'), h('p', {}, l.renouvellementAuto
-      ? 'Les factures de l\'opérateur envoyées à factures@mapapote.fr se rangent ici toutes seules. Sans facture 2 jours après la fin du forfait, une alerte s\'affiche.'
-      : 'Rappel 3 jours avant la fin du forfait. Une facture envoyée à factures@mapapote.fr se range aussi ici toute seule.',
-      ' La tablette reçoit le forfait (Go notés plus haut, 1 Go sinon) et la date de recharge : à 70 % elle réduit l\'image des appels, à 88 % encore plus, à 95 % elle les passe sans image et les vidéos attendent le Wi-Fi.')),
+      ...(cetteAnnee ? [h('dt', {}, `Payé en ${annee}`), h('dd', {}, euros(cetteAnnee))] : [])),
+    h('details', { class: 'aide-repliee' }, h('summary', {}, 'Comment ça marche ?'), h('p', {},
+      'Rappel 3 jours avant la fin du pass. Une facture envoyée à factures@mapapote.fr se range aussi ici toute seule.')),
     recharges.length ? h('div', { class: 'table cartes' }, tableRecharges(recharges)) : h('p', { class: 'muted small' }, 'Aucune recharge notée.'));
 }
 // Blocages demandés à l'opérateur (Tanguy, 11/11 et 19/11) : le hors-forfait, obligatoire, puis les quatre autres.
@@ -2464,32 +2503,23 @@ function ligneFinForfait(l) {
       envoi = true;
       marquer(b.dataset.fin);
       b.classList.add('charge');
-      const fait = b.dataset.fin === 'bloque' ? 'Noté : internet coupé à la fin du forfait' : 'Noté : débit réduit à la fin du forfait';
+      const fait = b.dataset.fin === 'bloque' ? 'Noté : internet coupé quand le Go est épuisé' : 'Noté : débit réduit quand le Go est épuisé';
       const ok = await modifierChampsSim(l.id, { finForfait: b.dataset.fin }, fait);
       b.classList.remove('charge');
       if (!ok) marquer(actuel);
       envoi = false;
     });
   }
-  return [h('dt', {}, 'À la fin du forfait'), h('dd', {},
-    h('div', { class: 'fins-forfait', role: 'group', 'aria-label': 'À la fin du forfait' }, ...boutons),
+  return [h('dt', {}, 'Go épuisé'), h('dd', {},
+    h('div', { class: 'fins-forfait', role: 'group', 'aria-label': 'Quand le Go du mois est épuisé' }, ...boutons),
     h('span', { class: 'muted small' }, actuel === 'bloque'
-      ? 'Internet coupé jusqu\'au forfait suivant : la famille est prévenue à 95 % (« internet sera coupé jusqu\'au … »).'
-      : 'Débit réduit jusqu\'au forfait suivant : la famille est prévenue à 95 % (« les appels vidéo seront plus lents »).'))];
+      ? 'Internet coupé jusqu\'au renouvellement : la famille est prévenue à 95 %.'
+      : 'Débit réduit jusqu\'au renouvellement : la famille est prévenue à 95 %.'))];
 }
 
-// Garde-fou du forfait vu par la tablette (Forfait.java) : Mo passés par la carte depuis le début du pass,
-// sur le forfait recopié dans sa famille (Go de la carte, 1 Go sinon), et ce qu'elle retient.
-const PALIERS = ['normal', 'visio Éco', 'visio très réduite', 'appels sans image', 'appels sans image, ni vidéo, ni météo, ni mise à jour'];
-const moTexte = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Go` : `${Math.round(mo)} Mo`);
-function ligneGardeFou(sim) {
-  if (!sim || !(sim.plafondMo > 0) || !(sim.dataCycleMo >= 0)) return [];
-  const pc = Math.round((sim.dataCycleMo * 100) / sim.plafondMo);
-  return [h('dt', {}, 'Utilisé sur la tablette'), h('dd', {},
-    `${moTexte(sim.dataCycleMo)} sur ${moTexte(sim.plafondMo)} (${pc} %)`,
-    sim.niveau ? h('span', {}, ' ', badge(PALIERS[sim.niveau] || `palier ${sim.niveau}`, sim.niveau >= 3 ? 'ko' : 'info')) : null,
-    sim.cycleDebut ? h('span', { class: 'muted small' }, ` depuis le ${jour(Date.parse(`${sim.cycleDebut}T12:00:00`))}`) : null)];
-}
+// Paliers du garde-fou de la tablette (Forfait.java : 65, 70, 80 et 95 % du forfait), montrés sous la data utilisée.
+const PALIERS = ['normal', 'visio Éco', 'visio très réduite', 'appels sans image', 'appels sans image, vidéos en attente du Wi-Fi'];
+const jourCourt = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
 function tableRecharges(recharges) {
   const table = h('table');
@@ -2575,6 +2605,7 @@ function modifierSim(id) {
         [t.ref, t.numero || (t.ref ? null : 'sans n° de série'), t.modele, donnees.etats[etatTablette(t)]].filter(Boolean).join(' · '))));
   for (const k of ['operateur', 'numero', 'iccid', 'client', 'cb', 'cbExp', 'note']) f.elements[k].value = l[k] || '';
   f.go.value = l.go != null ? l.go : '';
+  f.jourRenouvellement.value = l.jourRenouvellement || '';
   f.prix.value = enEuros(l.prix);
   f.prixApres.value = enEuros(l.prixApres);
   for (const k of ['finPromo', 'activation', 'activerAvant']) f.elements[k].value = dateChamp(l[k]);
@@ -2602,10 +2633,12 @@ $('f-sim').addEventListener('submit', async (e) => {
   if (Number.isNaN(prix) || Number.isNaN(prixApres)) return message(f, 'Prix illisible (ex. 2,99).');
   const go = f.go.value.trim() ? Number(f.go.value.replace(',', '.')) : null;
   if (go != null && !Number.isFinite(go)) return message(f, 'Forfait illisible : un nombre de Go.');
+  const jourN = f.jourRenouvellement.value.trim() ? Number(f.jourRenouvellement.value) : null;
+  if (jourN != null && !(Number.isInteger(jourN) && jourN >= 1 && jourN <= 31)) return message(f, 'Renouvelé le : un jour du mois, de 1 à 31.');
   const date = (v) => (v ? dateSaisie(v) : null);
   const champs = {
     statut: f.statut.value, tablette: f.tablette.value || null, operateur: f.operateur.value, numero: f.numero.value,
-    iccid: f.iccid.value, client: f.client.value, go, prix, prixApres, finPromo: date(f.finPromo.value),
+    iccid: f.iccid.value, client: f.client.value, go, jourRenouvellement: jourN, prix, prixApres, finPromo: date(f.finPromo.value),
     activation: date(f.activation.value), activerAvant: date(f.activerAvant.value), cb: f.cb.value, cbExp: f.cbExp.value,
     note: f.note.value,
   };
@@ -3055,11 +3088,10 @@ function blocReleves(zone, t) {
     const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v || null);
     const enLigne = ms(m.lastOnline);
     const signal = sim && sim.signal >= 0 ? `${sim.signal} / 4` : null;
-    const mo = sim && sim.dataMoisMo >= 0 ? sim.dataMoisMo : null;
-    // Forfait de la ligne notée dans le stock (1 Go sinon) : la data du mois se lit par rapport à lui.
+    // Forfait de la ligne notée dans le stock (1 Go sinon) ; un seul compteur, celui depuis le dernier renouvellement.
     const ligne = donnees.sims.find((x) => x.id === t.simId);
-    const go = ligne && ligne.go != null ? ligne.go : 1;
-    const part = mo != null && go ? Math.round((mo / (go * 1024)) * 100) : null;
+    const conso = consoForfait(sim, ligne && ligne.go != null ? ligne.go : 1);
+    const mo = conso ? conso.mo : null;
     // Une ligne absente (null) ne doit pas s'écrire « null » : replaceChildren écrit tout ce qu'on lui donne.
     // Le souci de réseau en bandeau tout en haut, puis les quatre chiffres ; le détail des antennes est une ligne repliée plus bas.
     const reseau = blocReseau(reseauMobile(sim), { vu: m.reseauVu || null, fid: t.fid, uid: t.tabletUid });
@@ -3076,7 +3108,7 @@ function blocReleves(zone, t) {
         stat(b.level != null ? `${b.level} %` : '—', 'batterie', b.charging ? 'sur le chargeur' : 'débranchée', b.charging === false ? 'warn' : null),
         sim && sim.bloquee ? stat('Carte SIM', texteBloquee(sim).replace('Carte SIM ', ''), null, 'warn') : stat(sim ? (sim.reseau || sim.operateur || 'Carte SIM') : 'Wi-Fi', sim ? [sim.operateur !== sim.reseau ? sim.operateur : null, signal ? `signal ${signal}` : null].filter(Boolean).join(' · ') || 'carte SIM' : 'pas de carte SIM'),
         sim && mo != null
-          ? stat(mo >= 1024 ? `${String(Math.round(mo / 102.4) / 10).replace('.', ',')} Go` : `${mo} Mo`, `utilisés sur ${String(go).replace('.', ',')} Go ce mois`, part != null ? `${part} % du forfait` : null, part >= 88 ? 'warn' : null)
+          ? stat(moOuGo(mo), `utilisés sur ${moOuGo(conso.plafondMo)} ${conso.depuis ? `depuis le ${jourCourt(conso.depuis)}` : 'ce mois'}`, `${conso.pc} % du forfait`, conso.pc >= 80 ? 'warn' : null)
           : stat(m.appVersion || '—', 'version de Papote')),
       sim && mo != null ? h('p', { class: 'muted small ligne-version' }, `Version de Papote : ${m.appVersion || 'inconnue'}`) : null,
       etatCarte && etatCarte.children.length ? etatCarte : null,

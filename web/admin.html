@@ -596,9 +596,9 @@
         <details class="card aide-cas">
           <summary><h2>Carte SIM sans données ou forfait épuisé</h2></summary>
           <ol class="aide-etapes">
-            <li><p><strong>Regardez la carte SIM.</strong> Sur sa page : « Fin du forfait » et « Data du mois » disent si le forfait est fini ou plein. Une ligne « suspendue » se réactive chez l'opérateur.</p>
+            <li><p><strong>Regardez la carte SIM.</strong> Sur sa page : « Utilisés depuis le … » dit si le Go du mois est épuisé, « Prochain renouvellement » dit quand il repart tout seul (forfait mensuel, rien à recharger). Une ligne « suspendue » se réactive chez l'opérateur.</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#stock/sim" target="_blank" rel="noopener">Ouvrir les cartes SIM</a></p></li>
-            <li><p><strong>Rechargez chez l'opérateur</strong>, puis touchez « J'ai rechargé » sur la page de la carte : la dépense et la nouvelle fin du forfait sont notées.</p>
+            <li><p><strong>Go épuisé avant la date ?</strong> Attendez le renouvellement, ou prenez des Go en plus dans l'espace client de l'opérateur. Forfait changé : notez les nouveaux Go sur la page de la carte.</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#stock/sim" target="_blank" rel="noopener">Ouvrir les cartes SIM</a></p></li>
             <li><p><strong>Vérifiez la tablette.</strong> Sur sa page, « État complet maintenant » : la carte SIM et internet doivent revenir. Sinon, « Redémarrer ».</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#stock/tablettes" target="_blank" rel="noopener">Ouvrir les tablettes</a></p></li>
@@ -770,7 +770,8 @@
       <label>Numéro de ligne <input name="numero" inputmode="tel" placeholder="06 12 34 56 78"></label>
       <label class="large">ICCID (numéro gravé sur la carte) <span class="avec-bouton"><input name="iccid" inputmode="numeric" placeholder="8933…"><button type="button" class="secondary small-btn scanner" data-cible="iccid" hidden>Scanner</button></span></label>
       <label>Identifiant client <input name="client"></label>
-      <label>Forfait (Go par mois) <input name="go" inputmode="numeric"></label>
+      <label>Forfait (Go par mois) <input name="go" inputmode="decimal" placeholder="1"></label>
+      <label>Renouvelé le (jour du mois) <input name="jourRenouvellement" inputmode="numeric" maxlength="2" placeholder="ex. 13"></label>
       <label>Prix par mois (€) <input name="prix" inputmode="decimal" placeholder="2,99"></label>
       <label>Prix après la promo (€) <input name="prixApres" inputmode="decimal"></label>
       <label>Fin de la promo <input type="date" name="finPromo"></label>

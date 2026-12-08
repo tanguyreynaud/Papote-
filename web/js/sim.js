@@ -23,6 +23,22 @@ const DATA_MAX_MO = 15 * 1024;
 const toDate = (v) => (v && v.toDate ? v.toDate() : v ? new Date(v) : null);
 export const go = (mo) => (mo == null || mo < 0 ? null : mo >= 1024 ? `${(mo / 1024).toFixed(1)} Go` : `${Math.round(mo)} Mo`);
 
+// Un seul compteur de data partout dans l'admin (Tanguy, 08/12 : « 117 Mo » en haut et « 30 Mo » plus bas) : celui du
+// garde-fou de la tablette (Forfait.java), compté depuis le dernier renouvellement du forfait, sur son plafond
+// (1 000 Mo pour 1 Go, comme la tablette). Vieille tablette sans garde-fou : la data depuis le 1er du mois.
+// Renvoie { mo, plafondMo, pc, depuis (ms ou null), niveau } ou null.
+export function consoForfait(sim, goLigne) {
+  if (!sim) return null;
+  const cycle = sim.dataCycleMo >= 0 && sim.cycleDebut;
+  const mo = cycle ? sim.dataCycleMo : sim.dataMoisMo >= 0 ? sim.dataMoisMo : null;
+  if (mo == null) return null;
+  const plafondMo = sim.plafondMo > 0 ? sim.plafondMo : Math.round((goLigne != null ? goLigne : 1) * 1000);
+  const depuis = cycle ? Date.parse(`${sim.cycleDebut}T12:00:00`) : null;
+  return { mo, plafondMo, pc: plafondMo ? Math.round((mo * 100) / plafondMo) : null, depuis: Number.isFinite(depuis) ? depuis : null, niveau: cycle ? sim.niveau || 0 : 0 };
+}
+// Mo ou Go à la française (1 000 Mo = 1 Go, comme le forfait).
+export const moOuGo = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} Go` : `${Math.round(mo)} Mo`);
+
 let parFamille = new Map();
 
 /** Appelé par le tableau de bord avec les familles et les fiches tablette déjà lues. */
@@ -33,7 +49,8 @@ export function refreshSim(families, tablets) {
     const sim = membre?.sim || null;
     const vue = liste.map((t) => toDate(t.lastOnline)).filter(Boolean).sort((a, b) => b - a)[0] || null;
     const alertes = [];
-    if (sim?.dataMoisMo > DATA_MAX_MO) alertes.push(`Data du mois élevée : ${go(sim.dataMoisMo)}`);
+    const conso = consoForfait(sim);
+    if (conso && conso.mo > DATA_MAX_MO) alertes.push(`Data élevée : ${go(conso.mo)}`);
     if (['suspendu', 'resilie'].includes(f.abonnement?.statut) && sim?.dataMoisMo > 0) {
       alertes.push('Abonnement arrêté mais la ligne consomme encore : la suspendre chez l\'opérateur');
     }
