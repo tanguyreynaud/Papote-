@@ -4,7 +4,7 @@
 //
 // Ce que l'IA reçoit : le guide (admin-guide.md, même texte que la page #aide) et, lus en direct et en lecture
 // seule, pour chaque tablette partie chez un client : sa fiche du stock, le nom de la famille, l'état de
-// l'abonnement, son dernier signe de vie et sa batterie, sa carte SIM (statut, data du mois, fin du forfait), et
+// l'abonnement, son dernier signe de vie et sa batterie, sa carte SIM (statut, data utilisée, prochain renouvellement), et
 // une pause hospitalisation en cours. Jamais de téléphone, d'adresse, d'e-mail, de nom de client ni de photo :
 // chaque lecture ne demande que ces champs-là (select / fieldMask) et resumeParc ne recopie qu'eux.
 //
@@ -43,7 +43,7 @@ const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#clients/liste', '#clie
 const CONSIGNES = `Tu aides l'administrateur de Papote (tablettes pour seniors prêtées aux familles, avec abonnement et carte SIM) à savoir quoi faire dans son espace admin.
 
 Réponds en français, en vouvoyant, par 2 à 5 étapes numérotées (« 1. », « 2. »…), une phrase ou deux chacune, sans titre, sans gras, sans tableau. Commence directement par la première étape.
-Appuie-toi d'abord sur le guide ci-dessous, puis sur l'état du parc s'il concerne la question (cite la tablette, la famille, le dernier signe de vie, la data du mois ou la fin du forfait quand c'est utile). Si une donnée manque, dis-le simplement. N'invente aucun bouton, écran ni délai qui n'est pas dans le guide.
+Appuie-toi d'abord sur le guide ci-dessous, puis sur l'état du parc s'il concerne la question (cite la tablette, la famille, le dernier signe de vie, la data utilisée ou le prochain renouvellement du forfait quand c'est utile). Si une donnée manque, dis-le simplement. N'invente aucun bouton, écran ni délai qui n'est pas dans le guide.
 Tu ne peux rien faire toi-même et tu ne vois que ce qui est écrit ici : ne dis jamais que tu as fait, vérifié ou envoyé quelque chose. Dis quel écran ouvrir et quel bouton toucher.
 Pour ouvrir un écran, écris un lien au format [Libellé court](#ecran), seulement avec les adresses de la liste « Liens permis » ; aucun autre lien, aucune adresse web.
 Si la question n'a rien à voir avec l'admin Papote, réponds en une phrase que tu n'aides que pour l'admin Papote et renvoie au guide [Que faire si…](#aide).`;
