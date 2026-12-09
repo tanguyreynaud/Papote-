@@ -2845,15 +2845,39 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Alerte de l'accueil : le point est aligné sur la première ligne du texte, plus au milieu du bloc (Tanguy, 08/12). */
 .activity::before, .activity:has(.activity-piste)::before { top: calc(12px + .75em); margin-top: -5px; }
 
-/* Photo ou vidéo en grand : fond uni bleu nuit, sans l'image floutée derrière ni son voile (Tanguy, 08/12 : « il
-   faudrait enlever le fond, c'est moche »). Les deux dégradés du haut et du bas restent : ils gardent les textes
-   lisibles quand la photo passe dessous. */
-.viewer { background: #16142b; }
-.viewer::before { content: none; }
-
 /* ---------- Accueil : tuiles plus chaleureuses (Tanguy, 08/12 : « les tuiles sont froides », proposition A) ----------
    La pastille de chaque tuile est pleine, de la couleur de la tuile, avec son icône en blanc et une ombre légère de
    la même couleur. Les tuiles restent blanches. Thème sombre : les couleurs y sont claires, l'icône passe en foncé. */
 .tile .tile-icon { color: #fff; background: var(--c); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) 30%, transparent); }
 :root[data-theme="dark"] .tile .tile-icon { color: var(--accent-text); box-shadow: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tile .tile-icon { color: #1c1917; box-shadow: none; } }
+
+/* ---------- Photo ou vidéo en grand : le fond du thème (Tanguy, 09/12 : « le fond devrait être de la même couleur que
+   le thème ») ----------
+   Plus de fond sombre ni d'image floutée : la page a la couleur de l'appli, claire ou sombre. Du coup rien n'est plus
+   posé SUR la photo : en haut la ligne de l'auteur et « Fermer », au milieu la photo entière dans la place qui reste,
+   en bas la légende, « Vu par … » et les boutons, aux couleurs habituelles de l'appli. */
+.viewer { display: grid; grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; justify-content: stretch; align-items: stretch; background: var(--bg); color: var(--text); }
+.viewer::before, .viewer::after { content: none; }
+.viewer > .viewer-tete { position: relative; grid-row: 1; padding: calc(10px + env(safe-area-inset-top)) 12px 10px 16px; background: none; }
+.viewer > #viewer-img, .viewer > .viewer-voisine, .viewer .viewer-image { position: relative; inset: auto; grid-row: 2; grid-column: 1; width: 100%; height: 100%; min-height: 0; }
+.viewer > #viewer-img[hidden], .viewer > .viewer-voisine[hidden] { display: none; }
+.viewer .viewer-barre { grid-row: 3; padding: 8px 16px 0; }
+.viewer > .viewer-caption { grid-row: 4; padding: 12px 20px 4px; color: var(--text); text-shadow: none; }
+.viewer > .viewer-etat { grid-row: 5; padding: 6px 20px 14px; color: var(--muted); text-shadow: none; }
+.viewer > .viewer-actions { grid-row: 6; }
+.viewer-auteur { color: var(--text); text-shadow: none; }
+.viewer-auteur span { color: var(--muted); }
+.viewer-auteur-tete { color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.viewer-vu.vu { color: var(--ok); }
+.viewer-tete .viewer-close, .viewer .viewer-btn, .viewer .viewer-rond { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.viewer-tete .viewer-close:active { background: var(--line); }
+.viewer #viewer-save { color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.viewer #viewer-delete { color: var(--danger); }
+.viewer-duree { color: var(--muted); text-shadow: none; }
+.viewer-temps::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--accent) var(--part), var(--line) var(--part)); }
+.viewer-temps::-moz-range-track { background: linear-gradient(to right, var(--accent) var(--part), var(--line) var(--part)); }
+.viewer-temps::-webkit-slider-thumb { background: var(--accent); }
+.viewer-temps::-moz-range-thumb { background: var(--accent); }
+.viewer .video-play { position: absolute; background: var(--accent); color: var(--accent-text); }
+@media (hover: hover) and (pointer: fine) { .viewer > .viewer-fleche:not([hidden]) { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); } }

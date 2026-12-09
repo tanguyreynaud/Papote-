@@ -1336,7 +1336,6 @@ function openViewer(post) {
   viewerListe = viewerEntrees(post.type === 'video' ? dernieresVideos : dernieresPhotos);
   if (!viewerListe.some((e) => viewerMeme(e, post))) viewerListe = [post];
   entrer($('viewer'), $('viewer').hidden);
-  $('viewer').classList.remove('nu');
   $('viewer').hidden = false;
   couleurBarres();
   viewerMontrer(post);
@@ -1351,7 +1350,7 @@ async function viewerMontrer(post) {
   v.removeAttribute('src');
   v.hidden = true;
   $('viewer-play').hidden = true;
-  // Plus de fond flou derrière la photo (Tanguy, 08/12 : « c'est moche ») : un fond uni bleu nuit (famille.css).
+  // Plus de fond flou derrière la photo (Tanguy, 08/12 : « c'est moche ») : le fond du thème (famille.css).
   const vignette = post.thumb || post.image || '';
   // La vignette tout de suite (déjà sur le téléphone) : jamais d'écran vide, pour une vidéo non plus.
   $('viewer-img').hidden = !vignette;
@@ -1488,8 +1487,6 @@ function openVideo(post) { openViewer(post); }
     if (e.key === 'ArrowLeft') aller(-1);
     else if (e.key === 'ArrowRight') aller(1);
   });
-  // Toucher la photo : les textes et les boutons s'effacent pour la voir seule ; un autre toucher les ramène.
-  $('viewer-img').addEventListener('click', () => { if (viewerPost?.type !== 'video') boite.classList.toggle('nu'); });
 }
 
 $('viewer-close').addEventListener('click', () => history.back());
@@ -5478,9 +5475,9 @@ function currentTheme() {
 const COULEUR_BARRE = { light: '#fdfaf5', dark: '#121110' };
 function couleurBarres() {
   const force = document.documentElement.dataset.theme;
-  const noir = !document.getElementById('viewer').hidden;
+  // Photo ou vidéo en grand : son fond est celui du thème (Tanguy, 09/12), les barres gardent donc leur couleur.
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.content = noir ? '#16142b' : COULEUR_BARRE[force || (m.media.includes('dark') ? 'dark' : 'light')];
+    m.content = COULEUR_BARRE[force || (m.media.includes('dark') ? 'dark' : 'light')];
   });
 }
 
