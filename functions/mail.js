@@ -492,9 +492,10 @@ function lienConnexion({ lien }) {
   // passe, l'adresse ou le compte : ces précisions inquiètent plus qu'elles n'aident.
   return message('Votre lien pour ouvrir Papote', [
     'Bonjour,',
-    '<b>Touchez le bouton ci-dessous</b> pour ouvrir l\'appli Papote.',
-  ], { texte: 'Ouvrir l\'appli Papote', lien }, {
-    apercu: 'Touchez le bouton pour ouvrir l\'appli Papote.',
+    '<b>Touchez le bouton ci-dessous</b> pour vous connecter à Papote.',
+    // « Me connecter à Papote » et plus « Ouvrir l'appli Papote » (Tanguy, 09/12) : le bouton dit ce qu'il fait.
+  ], { texte: 'Me connecter à Papote', lien }, {
+    apercu: 'Touchez le bouton pour vous connecter à Papote.',
     apres: [
       // Jamais l'adresse brute ici : sans coupure possible, elle élargissait tout l'e-mail sur iPhone (Mail Orange, 02/12).
       { petit: `Ce lien marche une seule fois, pendant 1 heure. Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },

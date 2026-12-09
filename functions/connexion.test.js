@@ -51,9 +51,9 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   const lien = 'https://papote-famille.firebaseapp.com/__/auth/action?mode=signIn&oobCode=ABC&continueUrl=x';
   const m = mail.lienConnexion({ email: 'julie@exemple.fr', lien });
   assert.strictEqual(m.subject, 'Votre lien pour ouvrir Papote');
-  assert.match(m.html, /Ouvrir l'appli Papote&nbsp;→<\/a>/);
+  assert.match(m.html, /Me connecter à Papote&nbsp;→<\/a>/);
   assert.ok(m.html.includes(`href="${mail.echapper(lien)}"`), 'le bouton mène au lien');
-  assert.match(m.text, /Ouvrir l'appli Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
+  assert.match(m.text, /Me connecter à Papote : https:\/\/papote-famille\.firebaseapp\.com\/__\/auth\/action\?mode=signIn&oobCode=ABC/);
   assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure\./);
   assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail\./);
   // Rien qui inquiète (Tanguy, 03/12) : ni mot de passe, ni compte, ni adresse.
