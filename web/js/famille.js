@@ -3658,7 +3658,7 @@ document.addEventListener('visibilitychange', garderEcranAllume);
 // derrière ; ils repartent d'eux-mêmes au retour (sinon : image figée, plus de son, alors que l'appel continue).
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || $('call').hidden) return;
-  for (const id of ['call-remote', 'call-remote-fond', 'call-local', 'call-audio']) {
+  for (const id of ['call-remote', 'call-local', 'call-audio']) {
     const lecteur = $(id);
     if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
   }
@@ -4724,7 +4724,8 @@ $('call-remote').addEventListener('resize', premiereImage);
 
 // Cadrage de l'image du proche : un juste milieu entre l'image entière et le plein écran (Tanguy, 28/10 :
 // « le haut et le bas comptent peu »). On l'agrandit jusqu'à couper au plus 25 % de sa hauteur (ou de
-// sa largeur), coupés surtout en bas pour garder le visage ; la même vidéo floutée remplit ce qui reste.
+// sa largeur), coupés surtout en bas pour garder le visage ; un fond crème uni remplit ce qui reste (09/12, Tanguy :
+// « le faux flou derrière, il faut l'enlever et juste mettre crème » ; avant, la même vidéo agrandie et floutée).
 // Si l'écran et l'image ont presque la même forme, elle remplit tout l'écran (.remplit).
 // Téléphone couché (Tanguy, 07/12 : « ça zoome un peu trop Mamie et on perd beaucoup le bas ») : 10 % au plus,
 // coupés autant en haut qu'en bas. Téléphone debout : inchangé (25 %, coupés sur les côtés).
@@ -4732,11 +4733,6 @@ const COUPE_MAX = 0.25;
 const COUPE_MAX_COUCHE = 0.10;
 const cadrerImage = () => {
   const video = $('call-remote');
-  const fond = $('call-remote-fond');
-  if (fond.srcObject !== video.srcObject) {
-    fond.srcObject = video.srcObject;
-    if (fond.srcObject) fond.play().catch(() => {});
-  }
   const call = $('call');
   const W = call.clientWidth;
   const H = call.clientHeight;
@@ -4765,6 +4761,13 @@ const cadrerImage = () => {
 };
 for (const evenement of ['playing', 'resize', 'emptied']) $('call-remote').addEventListener(evenement, cadrerImage);
 window.addEventListener('resize', cadrerImage);
+// Sa propre image, en petit : elle a la forme de ce qui part vraiment (debout quand le téléphone est tenu debout et que
+// la tablette sait le montrer, couchée sinon).
+const formeMonImage = () => {
+  const v = $('call-local');
+  $('call-local').classList.toggle('debout', v.videoHeight > v.videoWidth);
+};
+for (const evenement of ['loadedmetadata', 'resize', 'emptied']) $('call-local').addEventListener(evenement, formeMonImage);
 
 let allMembers = [];
 
