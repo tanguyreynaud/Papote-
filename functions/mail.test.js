@@ -62,6 +62,11 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
 test('tablette reçue : éléments manquants prélevés, ou prélèvement refusé', () => {
   const ok = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: ['chargeur et câble'], montant: 1000 });
   assert.match(ok.text, /Il manquait dans le colis : chargeur et câble\. Comme prévu, 10 € ont été prélevés/);
+  // Carte SIM : 10 € si elle n'est pas rendue, et elle reste dans la tablette (Tanguy, 09/12).
+  const retourSim = mail.retourTablette({ nom: 'Julie', avant: Date.UTC(2026, 10, 25), retractation: null, montant: 15000 });
+  assert.match(retourSim.text, /carte SIM 10 €/);
+  assert.match(retourSim.text, /sa carte SIM reste dedans/);
+  assert.match(mail.materielNonRendu({ nom: 'Julie', montant: 15000, avant: Date.UTC(2026, 10, 25) }).text, /tablette, carte SIM, chargeur et câble/);
   assert.doesNotMatch(ok.text, /^Vous n'avez plus rien à faire/m);
   const ko = mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: ['chargeur'], montant: 1000, echec: true });
   assert.match(ko.text, /n'a pas abouti : nous vous écrivons très vite à ce sujet/);

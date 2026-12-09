@@ -19,7 +19,7 @@ remboursement des 60 € au retour de la tablette.
 `cas-limites.parcours.js` : colis non retiré (rappels J+5 et J+12, alerte J+20, délai d'annulation), abonnement pris
 depuis l'appli avec la tablette déjà installée, compteur des 30 proches, SEPA refusé ou accepté plus tard, page de
 paiement abandonnée, stock épuisé, fausse signature Stripe, annulation par l'admin ou par le client avant l'envoi,
-résiliation (dernier mois, rappel, 140 € si la tablette ne revient pas), installation reprise ou annulée, commande
+résiliation (dernier mois, rappel, 150 € si la tablette ne revient pas), installation reprise ou annulée, commande
 reliée par son code, commande offerte, SOS.
 
 `logique.parcours.js`, `croises.parcours.js`, `argent.parcours.js`, `temps.parcours.js` : remise en main propre,
@@ -39,7 +39,7 @@ désordre, appels ou tâches en même temps.
 - `retour.parcours.js` : « Je renvoie la tablette » deux fois en même temps (un seul QR code payé) ; Sendcloud en
   panne puis nouvel essai ; reprise par Papote pendant un retour anticipé (QR annulé si le colis n'est pas déposé,
   refusée s'il l'est) ; tablette rendue avant la date d'arrêt ; main propre notée par Papote puis Mondial Relay quand
-  même ; tâche des restitutions relancée ou lancée deux fois (140 € et avis une seule fois, pas de remboursement).
+  même ; tâche des restitutions relancée ou lancée deux fois (150 € et avis une seule fois, pas de remboursement).
 - `sos-reseau.parcours.js` : SOS décroché au 1er ou au 2e essai, « Refuser » sur l'app Android (faux jeton, deux
   fois) ; tablette débranchée puis rebranchée ; notifications en panne puis revenues ; tâche des alertes lancée deux
   fois en même temps ; plus d'alerte après la fin de l'abonnement. Le SMS du SOS part de la tablette elle-même

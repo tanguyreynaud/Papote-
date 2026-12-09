@@ -101,4 +101,8 @@ test('tablette pas rendue 60 jours après un décès : rien prélevé tout seul,
   const ligne = /Tablette pas rendue 60 jours après un décès : appeler Julie Martin/;
   assert.ok(g.aFaire({ ...base, commandes: [{ id: 'a', expedition: 'envoyee', nom: 'Julie Martin', restitution: { statut: 'attendue', deuilAVoirLe: 1 } }] }).some((l) => ligne.test(l)));
   assert.ok(!g.aFaire({ ...base, commandes: [{ id: 'a', expedition: 'envoyee', nom: 'Julie Martin', restitution: { statut: 'rendue', deuilAVoirLe: 1 } }] }).some((l) => ligne.test(l)), 'rendue : plus de ligne');
+  // Le montant à évoquer à l'appel, carte SIM comprise (Tanguy, 09/12) ; aucun pour une commande offerte.
+  const avec = (c) => g.aFaire({ ...base, commandes: [{ id: 'a', expedition: 'envoyee', nom: 'Julie Martin', restitution: { statut: 'attendue', deuilAVoirLe: 1 }, ...c }] }).find((l) => ligne.test(l));
+  assert.match(avec({ formule: 'sim' }), /rien n'a été prélevé ; matériel prêté : 150 €, carte SIM comprise\)/);
+  assert.match(avec({ offerte: true }), /\(rien n'a été prélevé\)$/);
 });

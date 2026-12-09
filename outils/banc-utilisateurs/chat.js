@@ -41,7 +41,7 @@ const VERITES = `- SOS famille (depuis le 27/11) : un appui, 5 secondes pour ann
 - Durée d'affichage d'un envoi sur la tablette : 5 minutes par défaut, réglable de 1 à 5 minutes dans l'appli ; au moins 1 minute après que la personne l'a vu ; « OK » ferme plus tôt.
 - Plusieurs photos d'un coup (jusqu'à 5) : sur la tablette, toucher n'importe où (hors boutons) passe à la suivante, elles défilent aussi toutes seules toutes les 10 secondes, en boucle ; quand tout est vu, il ne reste que « OK ».
 - Rappel pas vu : revient deux fois (15 puis 30 minutes après), puis s'arrête.
-- Plus aucune enceinte fournie. Ce qui n'est pas rendu est facturé : tablette 130 €, chargeur et câble 10 €, 140 € au plus. Pas de caution prélevée d'avance.
+- Plus aucune enceinte fournie. Ce qui n'est pas rendu est facturé : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €, 150 € au plus. Pas de caution prélevée d'avance.
 - 25 € par mois tout compris, sans engagement, 60 € de mise en service une fois, 30 jours pour changer d'avis (60 € remboursés).
 - Dans l'appli, « Besoin d'aide ? » (en haut de Réglages) ouvre la page Aide ; l'assistant répond si on lui pose la question.`;
 

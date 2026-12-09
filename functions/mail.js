@@ -750,7 +750,7 @@ function sepaRefuse({ nom, email, papote, commande }) {
 
 // ---------- Fin de contrat et retour de la tablette ----------
 
-const CARTON = 'Mettez la tablette, son support, son chargeur et son câble dans un carton';
+const CARTON = 'Mettez la tablette (sa carte SIM reste dedans), son support, son chargeur et son câble dans un carton';
 const CARTON_ETAPE = `${CARTON}. Inutile d'effacer la tablette : nous nous en chargeons.`;
 const ETAPES_RETOUR_QR = [
   'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code prépayé s\'affiche.',
@@ -758,12 +758,12 @@ const ETAPES_RETOUR_QR = [
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
 ];
 const APPLI_RETOUR = { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT };
-const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur et câble 10 €.';
+const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €.';
 
 // Abonnement terminé ou commande annulée après l'envoi : la tablette prêtée est attendue.
 // retractation : montant remboursé au retour (centimes), sinon null.
 // deces : arrêt après le décès du proche (resilierAbonnement { motif: 'deces' }) : pas de « Merci de nous avoir fait
-// confiance ! », pas de somme en gras ; la règle des 140 € reste écrite, en petit, avec une porte ouverte.
+// confiance ! », pas de somme en gras ; la règle des 150 € reste écrite, en petit, avec une porte ouverte.
 const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, répondez simplement à cet e-mail : nous trouverons une solution ensemble.';
 function retourTablette({ nom, avant, retractation, montant, deces }) {
   if (deces) {
@@ -955,7 +955,7 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = fals
 function materielNonRendu({ nom, montant, avant }) {
   return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
     bonjour(nom),
-    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, chargeur et câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
+    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, carte SIM, chargeur et câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }

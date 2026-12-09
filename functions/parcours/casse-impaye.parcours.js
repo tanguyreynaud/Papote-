@@ -1,5 +1,5 @@
 // Casse, perte et impayé (Tanguy, 11/11) :
-//   - remplacement de la tablette : panne gratuite, casse 130 €, perte ou vol 140 € ; prélevé avant tout changement,
+//   - remplacement de la tablette : panne gratuite, casse 130 €, perte ou vol 150 € (carte SIM comprise) ; prélevé avant tout changement,
 //     une seule fois (double appui), carte refusée = rien ne bouge ;
 //   - famille suspendue pour impayé depuis 30 jours : abonnement arrêté tout seul, puis retour de la tablette ;
 //     prélèvement du matériel refusé = mise en demeure.
@@ -73,7 +73,7 @@ test('remplacement : panne gratuite, casse 130 € prélevés une seule fois mê
   assert.ok(mailsA(paul.email).some((m) => /130 €/.test(m) && /cassée/.test(m)), 'e-mail du prélèvement');
 });
 
-test('remplacement : carte refusée, rien ne bouge ; perte ou vol 140 €, ancienne tablette perdue et sa carte SIM à résilier', async () => {
+test('remplacement : carte refusée, rien ne bouge ; perte ou vol 150 €, ancienne tablette perdue et sa carte SIM à résilier', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, t } = await familleAbonnee(paul);
   const simAncienne = (await fiche(t)).simId;
@@ -81,7 +81,7 @@ test('remplacement : carte refusée, rien ne bouge ; perte ou vol 140 €, ancie
   // Carte refusée : message clair, aucun changement dans le stock.
   s.stripe.carteExpiree(id);
   const neuve = await remplacante();
-  await assert.rejects(remplacer(id, neuve, 'perte'), /140 € refusé.*rien n'a été remplacé/);
+  await assert.rejects(remplacer(id, neuve, 'perte'), /150 € refusé.*rien n'a été remplacé/);
   assert.strictEqual((await fiche(t)).commande, id);
   assert.strictEqual((await fiche(neuve)).commande, null);
   assert.strictEqual((await commande(id)).remplacement.statut, 'refuse');
@@ -92,10 +92,10 @@ test('remplacement : carte refusée, rien ne bouge ; perte ou vol 140 €, ancie
   await assert.rejects(remplacer(id, await remplacante({ sim: false }), 'perte'), /carte SIM de la tablette perdue/);
   assert.strictEqual(preleve(id).length, 0, 'rien prélevé tant que la remplaçante ne peut pas partir');
 
-  // Carte changée : 140 € prélevés, l'ancienne passe « perdue », sa carte SIM « suspendue ».
+  // Carte changée : 150 € prélevés, l'ancienne passe « perdue », sa carte SIM « suspendue ».
   const r = await remplacer(id, neuve, 'perte');
   assert.deepStrictEqual([r.montant, r.retour], [regles.PENALITE_NON_RESTITUTION, false]);
-  assert.deepStrictEqual(preleve(id).map((p) => p.amount), [14000]);
+  assert.deepStrictEqual(preleve(id).map((p) => p.amount), [15000]);
   assert.strictEqual((await fiche(t)).etat, 'perdue');
   assert.strictEqual((await s.lire(`sims/${simAncienne}`)).statut, 'suspendue');
   assert.strictEqual((await fiche(neuve)).etat, 'envoyee');
@@ -133,7 +133,7 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   assert.strictEqual(ab.arretPar, 'papote');
   const arrets = mailsA(paul.email).filter((m) => /Papote arrête votre abonnement/.test(m));
   assert.strictEqual(arrets.length, 1);
-  assert.match(arrets[0], /Aucun nouveau mois ne sera prélevé[\s\S]*140 €/);
+  assert.match(arrets[0], /Aucun nouveau mois ne sera prélevé[\s\S]*150 €/);
 
   // Fin de l'abonnement, puis 30 jours sans retour, carte refusée : mise en demeure.
   s.avancer((ab.resiliationLe.toMillis() - Date.now()) / s.JOUR + 0.1);
@@ -148,7 +148,7 @@ test('impayé : suspendue depuis 30 jours, l\'abonnement s\'arrête tout seul ; 
   assert.strictEqual((await commande(id)).restitution.statut, 'echec');
   const demeure = mailsA(paul.email).filter((m) => /Mise en demeure/.test(m));
   assert.strictEqual(demeure.length, 1);
-  assert.match(demeure[0], /sous 8 jours[\s\S]*Je renvoie la tablette[\s\S]*140 €, ainsi que les mois d'abonnement restés impayés/);
+  assert.match(demeure[0], /sous 8 jours[\s\S]*Je renvoie la tablette[\s\S]*150 €, ainsi que les mois d'abonnement restés impayés/);
 });
 
 // Audit 8 (N4, 11/11) : Stripe a prélevé mais sa réponse se perd. L'admin ne doit jamais faire prélever deux fois.

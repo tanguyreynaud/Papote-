@@ -160,7 +160,7 @@ test('abonnement arrivé à sa date d\'arrêt : « Garder » refusé à la famil
 });
 
 // Reprise depuis l'appli d'un abonnement fini (Tanguy, 5/11) : les mois d'abonnement impayés se règlent d'abord,
-// les 140 € du matériel jamais (la tablette reste chez le proche, son retour est annulé).
+// les 150 € du matériel jamais (la tablette reste chez le proche, son retour est annulé).
 
 // Famille arrêtée à sa date d'arrêt (résiliée par la famille) : renvoie { id, fid, paul }.
 async function familleResiliee({ carteExpireeAvantArret = false } = {}) {
@@ -176,7 +176,7 @@ async function familleResiliee({ carteExpireeAvantArret = false } = {}) {
   return { id, fid, paul };
 }
 
-test('reprise : famille arrêtée par Papote pour impayé, 140 € refusés : pas de reprise seule, « écrivez-nous »', async () => {
+test('reprise : famille arrêtée par Papote pour impayé, 150 € refusés : pas de reprise seule, « écrivez-nous »', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid } = await familleAbonnee(paul);
   s.stripe.banqueRefusePrelevement(id);
@@ -229,7 +229,7 @@ test('reprise : dernier mois refusé par la banque : « Réglez d\'abord le paie
   assert.strictEqual(params.line_items.length, 1, 'l\'abonnement seul, pas de mise en service');
 });
 
-test('reprise : 140 € du matériel refusés, abonnement réglé : la reprise passe, le retour est annulé, rien n\'est prélevé', async () => {
+test('reprise : 150 € du matériel refusés, abonnement réglé : la reprise passe, le retour est annulé, rien n\'est prélevé', async () => {
   const { id, fid, paul } = await familleResiliee();
   assert.strictEqual((await commande(id)).dernierMois.statut, 'fait');
   s.stripe.carteExpiree(id);
@@ -243,7 +243,7 @@ test('reprise : 140 € du matériel refusés, abonnement réglé : la reprise p
   const session = url.split('/').pop();
   const params = s.stripe.etat.sessions.get(session).params;
   assert.strictEqual(params.metadata.reprise, '1');
-  assert.strictEqual(params.line_items.length, 1, 'ni mise en service, ni 140 € sur la page de paiement');
+  assert.strictEqual(params.line_items.length, 1, 'ni mise en service, ni 150 € sur la page de paiement');
   const { abonnement: id2 } = s.stripe.payerSession(session, { email: paul.email });
   await s.calme();
   assert.strictEqual((await famille(fid)).abonnement.statut, 'actif');

@@ -137,7 +137,7 @@ test('mise en demeure non partie deux fois : un seul nouvel essai, puis ligne «
   const mail = require('../mail');
   s.reglages.mailsEnPanne = 1;
   await assert.rejects(mail.envoyer({ smtp: 'x:465:x', expediteur: 'contact@mapapote.fr', motDePasse: 'x', a: 'marc@exemple.fr',
-    contenu: mail.miseEnDemeure({ nom: 'Marc Blanc', montant: 14000 }) }), /SMTP injoignable/);
+    contenu: mail.miseEnDemeure({ nom: 'Marc Blanc', montant: 15000 }) }), /SMTP injoignable/);
   await s.calme();
   const [note] = await perdus();
   assert.strictEqual(note.statut, 'a-reessayer');

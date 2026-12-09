@@ -1,8 +1,8 @@
 // Décisions d'argent de Tanguy du 12/11 (A5 à A9), avec les gestes humains : double appui, message Stripe rejoué,
 // tâche du matin relancée.
-//   A5 : 140 € prélevés puis reprise de l'abonnement : remboursés ; nouvel arrêt sans retour : de nouveau dus à J+30.
-//   A6 : QR code de retour encore possible après les 140 € ; tablette reçue : remboursés.
-//   A7 : « Laisser plus de temps » : le prélèvement des 140 € recule de 15 jours.
+//   A5 : 150 € prélevés puis reprise de l'abonnement : remboursés ; nouvel arrêt sans retour : de nouveau dus à J+30.
+//   A6 : QR code de retour encore possible après les 150 € ; tablette reçue : remboursés.
+//   A7 : « Laisser plus de temps » : le prélèvement des 150 € recule de 15 jours.
 //   A8 : mois avec plus de 2 semaines de pause hospitalisation : pas prélevé, le dernier mois à l'arrêt compris.
 //   A9 : tablette en panne remplacée seulement une fois l'ancienne reçue ; « Rembourser un mois » (25 €).
 
@@ -48,20 +48,20 @@ async function finDeContrat(paul, existante = null) {
   return { id, fid, t };
 }
 
-// Tablette jamais rendue : J+31, la tâche du matin prélève les 140 €.
+// Tablette jamais rendue : J+31, la tâche du matin prélève les 150 €.
 async function materielPreleve(paul) {
   const r = await finDeContrat(paul);
   s.avancer(31);
   await s.tache('restitutions');
   await s.calme();
   assert.strictEqual((await commande(r.id)).restitution.statut, 'facturee');
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000]);
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
   return r;
 }
 
 // ---------- A5 ----------
 
-test('A5 : 140 € prélevés, la famille reprend : 140 € remboursés une seule fois (message rejoué, tâche relancée) ; nouvel arrêt sans retour : 140 € de nouveau dus à J+30', async () => {
+test('A5 : 150 € prélevés, la famille reprend : 150 € remboursés une seule fois (message rejoué, tâche relancée) ; nouvel arrêt sans retour : 150 € de nouveau dus à J+30', async () => {
   const vus = [];
   const file = s.stripe.etat.evenements;
   const push = file.push.bind(file);
@@ -70,10 +70,10 @@ test('A5 : 140 € prélevés, la famille reprend : 140 € remboursés une seul
   const { id, fid, t } = await materielPreleve(paul);
   assert.strictEqual((await fiche(t)).etat === 'perdue' || (await fiche(t)).etat === 'chez-client', true);
 
-  // Reprise depuis l'appli : la tablette est toujours chez Mamie : ni mise en service, ni 140 € de plus.
+  // Reprise depuis l'appli : la tablette est toujours chez Mamie : ni mise en service, ni 150 € de plus.
   const fin = await s.appeler('finDeContrat', { fid }, paul);
   assert.strictEqual(fin.restitution.statut, 'facturee');
-  assert.strictEqual(fin.restitution.preleve, 14000, 'l\'appli sait que 140 € ont été prélevés');
+  assert.strictEqual(fin.restitution.preleve, 15000, 'l\'appli sait que 150 € ont été prélevés');
   const { url } = await s.appeler('creerPaiement', { fid, formule: 'sim', tablette: 'incluse' }, paul);
   const session = url.split('/').pop();
   const params = s.stripe.etat.sessions.get(session).params;
@@ -86,8 +86,8 @@ test('A5 : 140 € prélevés, la famille reprend : 140 € remboursés une seul
   assert.strictEqual(ancienne.restitution.statut, 'annulee');
   assert.strictEqual(ancienne.restitution.reprisePar, id2);
   assert.strictEqual(ancienne.restitution.rembourse.statut, 'fait');
-  assert.strictEqual(ancienne.restitution.rembourse.montant, 14000);
-  assert.deepStrictEqual(remboursements(), [14000], '140 € remboursés');
+  assert.strictEqual(ancienne.restitution.rembourse.montant, 15000);
+  assert.deepStrictEqual(remboursements(), [15000], '150 € remboursés');
   assert.strictEqual((await fiche(t)).commande, id2, 'la tablette passe sur la nouvelle commande');
   assert.strictEqual((await fiche(t)).etat, 'chez-client');
 
@@ -97,11 +97,11 @@ test('A5 : 140 € prélevés, la famille reprend : 140 € remboursés une seul
   await s.calme();
   await Promise.all([s.tache('restitutions'), s.tache('restitutions')]);
   await s.calme();
-  assert.deepStrictEqual(remboursements(), [14000], 'jamais deux remboursements');
+  assert.deepStrictEqual(remboursements(), [15000], 'jamais deux remboursements');
   ancienne = await commande(id);
   assert.strictEqual(ancienne.restitution.statut, 'annulee');
 
-  // Nouvel arrêt, tablette toujours pas rendue : la nouvelle commande l'attend, 140 € prélevés à J+30, une fois.
+  // Nouvel arrêt, tablette toujours pas rendue : la nouvelle commande l'attend, 150 € prélevés à J+30, une fois.
   s.avancer(31);
   s.stripe.finirEssai(id2);
   await s.calme();
@@ -113,8 +113,8 @@ test('A5 : 140 € prélevés, la famille reprend : 140 € remboursés une seul
   await Promise.all([s.tache('restitutions'), s.tache('restitutions')]);
   await s.calme();
   assert.strictEqual((await commande(id2)).restitution.statut, 'facturee');
-  assert.deepStrictEqual(preleveMateriel().map((p) => [p.amount, p.metadata.commande]), [[14000, id], [14000, id2]]);
-  assert.deepStrictEqual(remboursements(), [14000]);
+  assert.deepStrictEqual(preleveMateriel().map((p) => [p.amount, p.metadata.commande]), [[15000, id], [15000, id2]]);
+  assert.deepStrictEqual(remboursements(), [15000]);
 });
 
 test('A5 : Stripe refuse le remboursement au moment de la reprise : la reprise passe, le remboursement est refait le lendemain, une fois', async () => {
@@ -139,15 +139,15 @@ test('A5 : Stripe refuse le remboursement au moment de la reprise : la reprise p
   await s.calme();
   c = await commande(id);
   assert.strictEqual(c.restitution.rembourse.statut, 'fait');
-  assert.deepStrictEqual(remboursements(), [14000]);
+  assert.deepStrictEqual(remboursements(), [15000]);
   s.avancer(1);
   await s.tache('restitutions');
-  assert.deepStrictEqual(remboursements(), [14000]);
+  assert.deepStrictEqual(remboursements(), [15000]);
 });
 
 // ---------- A6 ----------
 
-test('A6 : 140 € prélevés, la famille demande quand même le QR code (deux appuis) : un seul colis ; tablette reçue : 140 € remboursés une fois', async () => {
+test('A6 : 150 € prélevés, la famille demande quand même le QR code (deux appuis) : un seul colis ; tablette reçue : 150 € remboursés une fois', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid } = await materielPreleve(paul);
   s.boite.length = 0;
@@ -160,7 +160,7 @@ test('A6 : 140 € prélevés, la famille demande quand même le QR code (deux a
   assert.strictEqual(s.sendcloud.colis.size, 1);
   const mails = s.boite.filter((m) => m.a === paul.email);
   assert.strictEqual(mails.length, 1, mails.map((m) => m.sujet).join(' | '));
-  assert.match(mails[0].texte, /remboursons les 140 € prélevés/);
+  assert.match(mails[0].texte, /remboursons les 150 € prélevés/);
   assert.strictEqual((await commande(id)).restitution.statut, 'facturee', 'toujours prélevé tant que rien n\'est revenu');
   // La reprise est refusée une fois le colis déposé (la tablette revient).
   s.sendcloud.colis.get([...s.sendcloud.colis.keys()][0]).statut = 3;
@@ -175,12 +175,12 @@ test('A6 : 140 € prélevés, la famille demande quand même le QR code (deux a
   await s.calme();
   const c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'rendue');
-  assert.deepStrictEqual(remboursements(), [14000]);
+  assert.deepStrictEqual(remboursements(), [15000]);
   await assert.rejects(s.appeler('tabletteRendue', { commande: id, manquants: [] }, a.TANGUY), /déjà noté rendu/);
-  assert.deepStrictEqual(remboursements(), [14000]);
+  assert.deepStrictEqual(remboursements(), [15000]);
 });
 
-test('A6 : l\'admin crée l\'étiquette de retour après les 140 € (refusée avant le 12/11)', async () => {
+test('A6 : l\'admin crée l\'étiquette de retour après les 150 € (refusée avant le 12/11)', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await materielPreleve(paul);
   const r = await s.appeler('gestionEtiquette', { commande: id, sens: 'retour' }, a.TANGUY);
@@ -191,7 +191,7 @@ test('A6 : l\'admin crée l\'étiquette de retour après les 140 € (refusée a
 
 // ---------- A7 ----------
 
-test('A7 : « Laisser plus de temps » : 15 jours de plus, double appui sans effet, rappel renvoyé, 140 € prélevés à la nouvelle date seulement', async () => {
+test('A7 : « Laisser plus de temps » : 15 jours de plus, double appui sans effet, rappel renvoyé, 150 € prélevés à la nouvelle date seulement', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   s.avancer(24);
@@ -225,7 +225,7 @@ test('A7 : « Laisser plus de temps » : 15 jours de plus, double appui sans eff
   await Promise.all([s.tache('restitutions'), s.tache('restitutions')]);
   await s.calme();
   assert.strictEqual((await commande(id)).restitution.statut, 'facturee');
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000]);
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
   // Après le prélèvement : plus de délai possible.
   await assert.rejects(s.appeler('gestionCommande', { commande: id, action: 'plusDeTemps', avant: Date.now() }, a.TANGUY), /Aucune tablette attendue/);
 });
@@ -368,7 +368,7 @@ test('A9 : tablette en panne : retour demandé d\'abord (double appui sans effet
   assert.strictEqual([...s.stripe.etat.paiements.values()].filter((p) => /remplacée/.test(p.description || '')).length, 0, 'panne : rien de prélevé');
 });
 
-test('A9 : tablette en panne jamais renvoyée, puis arrêt : 140 € à J+30 comme d\'habitude, aucune nouvelle tablette partie', async () => {
+test('A9 : tablette en panne jamais renvoyée, puis arrêt : 150 € à J+30 comme d\'habitude, aucune nouvelle tablette partie', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid, t } = await familleAbonnee(paul);
   await remplacer(id, null);
@@ -377,7 +377,7 @@ test('A9 : tablette en panne jamais renvoyée, puis arrêt : 140 € à J+30 com
   await s.tache('restitutions');
   await s.calme();
   assert.strictEqual((await commande(id)).restitution.statut, 'facturee');
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000]);
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
   assert.strictEqual((await s.db.collection('stock').where('commande', '==', id).get()).size, 1, 'seule l\'ancienne tablette');
 });
 

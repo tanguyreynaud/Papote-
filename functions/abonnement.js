@@ -39,30 +39,32 @@ function premierPrelevementDe(abo, maintenant) {
   return null;
 }
 // Tablette incluse : à rendre dans les 30 jours après la fin de l'abonnement, sinon facturée
-// (Tanguy, 2026-10-20, comme les conditions de vente) : tablette 130 €, chargeur et câble 10 €,
-// soit 140 € au plus. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
+// (Tanguy, 2026-10-20, comme les conditions de vente) : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €
+// (Tanguy, 09/12), soit 150 € au plus. Plus d'enceinte (Tanguy, 27/11) ni de routeur 4G ; le socle n'est pas facturé.
 const RESTITUTION_JOURS = 30;
 // Après le décès du proche (resilierAbonnement { motif: 'deces' }) : 60 jours pour rendre la tablette (Tanguy, 5/11).
 const RESTITUTION_DECES_JOURS = 60;
 // Prix de chaque élément prêté, en centimes : un élément manquant au retour est facturé seul.
-const PRIX_MATERIEL = { tablette: 13000, chargeur: 1000 };
-const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur et câble' };
+const PRIX_MATERIEL = { tablette: 13000, chargeur: 1000, sim: 1000 };
+const NOMS_MATERIEL = { tablette: 'tablette', chargeur: 'chargeur et câble', sim: 'carte SIM' };
 // Le même matériel pour toutes les commandes : plus d'enceinte envoyée (Tanguy, 27/11). Une ancienne commande
-// marquée enceinteFournie n'est plus facturée pour elle.
-const materielPrete = () => ['tablette', 'chargeur'];
+// marquée enceinteFournie n'est plus facturée pour elle. La carte SIM (dans la tablette) est prêtée avec toute
+// commande, sauf une ancienne commande « wifi » (Wi-Fi du proche, sans carte).
+const materielPrete = (commande) => (commande && commande.formule === 'wifi'
+  ? ['tablette', 'chargeur'] : ['tablette', 'chargeur', 'sim']);
 // Montant des éléments manquants (seulement ceux prêtés avec cette commande).
 function montantManquants(commande, manquants) {
   const pretes = materielPrete(commande);
   return [...new Set(manquants || [])].filter((m) => pretes.includes(m))
     .reduce((total, m) => total + PRIX_MATERIEL[m], 0);
 }
-// Rien de rendu : tout le matériel prêté (140 €).
+// Rien de rendu : tout le matériel prêté (150 €, carte SIM comprise).
 const penaliteRestitution = (commande) => montantManquants(commande, materielPrete(commande));
 const PENALITE_NON_RESTITUTION = penaliteRestitution({});
 
 // Remplacement de la tablette chez un client (Tanguy, 11/11) : selon la raison, ce qui est prélevé avant l'envoi.
-//   panne : rien (défaut du matériel) ; casse : la tablette (130 €) ; perte ou vol : tout le matériel prêté
-//   (140 €). Commande offerte : jamais rien.
+//   panne : rien (défaut du matériel) ; casse : la tablette (130 €, la carte SIM revient
+//   dedans) ; perte ou vol : tout le matériel prêté (150 €, carte SIM comprise). Commande offerte : jamais rien.
 const RAISONS_REMPLACEMENT = {
   panne: 'panne',
   casse: 'tablette cassée',

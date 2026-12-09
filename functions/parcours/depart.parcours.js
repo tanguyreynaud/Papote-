@@ -184,7 +184,7 @@ async function reponsePerdue(faire) {
   try { await faire(); } finally { s.stripe.api.paymentIntents.create = vrai; }
 }
 
-test('140 € : Stripe débite mais la réponse se perd : retrouvé chez Stripe, noté prélevé, pas de mise en demeure ; remboursé au retour', async () => {
+test('150 € : Stripe débite mais la réponse se perd : retrouvé chez Stripe, noté prélevé, pas de mise en demeure ; remboursé au retour', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   s.boite.length = 0;
@@ -194,7 +194,7 @@ test('140 € : Stripe débite mais la réponse se perd : retrouvé chez Stripe,
   let c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
   assert.strictEqual(c.restitution.paiement, preleveMateriel()[0].id);
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000]);
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
   assert.ok(!mailsA(paul.email).some((m) => /Mise en demeure/.test(m)), 'pas de mise en demeure à un client débité');
   // Les nuits suivantes ne prélèvent rien de plus.
   s.avancer(1);
@@ -206,10 +206,10 @@ test('140 € : Stripe débite mais la réponse se perd : retrouvé chez Stripe,
   await s.calme();
   c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'rendue');
-  assert.deepStrictEqual(s.stripe.etat.remboursements.map((r) => r.amount), [14000]);
+  assert.deepStrictEqual(s.stripe.etat.remboursements.map((r) => r.amount), [15000]);
 });
 
-test('140 € : serveur arrêté juste après avoir noté la tentative : le lendemain, un seul prélèvement, noté', async () => {
+test('150 € : serveur arrêté juste après avoir noté la tentative : le lendemain, un seul prélèvement, noté', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   s.avancer(31);
@@ -220,11 +220,11 @@ test('140 € : serveur arrêté juste après avoir noté la tentative : le lend
   s.avancer(1);
   await Promise.all([s.tache('restitutions'), s.tache('restitutions')]);
   await s.calme();
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000]);
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000]);
   assert.strictEqual((await commande(id)).restitution.statut, 'facturee');
 });
 
-test('140 € : carte refusée : toujours « refusé », mise en demeure et alerte à Papote, rien de prélevé', async () => {
+test('150 € : carte refusée : toujours « refusé », mise en demeure et alerte à Papote, rien de prélevé', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   s.stripe.etat.clients.get((await commande(id)).stripeCustomerId).carteExpiree = true;
