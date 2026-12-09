@@ -3130,6 +3130,17 @@ exports.gestionCourrielTraite = onCall(async (request) => {
   return { ok: true };
 });
 
+// Bandeau « Un e-mail à ce client n'est pas arrivé » d'une commande réglé par Tanguy (bouton « Réglé ») : il s'en va,
+// avec les lignes « À faire » de la même commande (Tanguy, 09/12 : « j'ai rien pour l'enlever »).
+exports.gestionMailErreurRegle = onCall(avecHistorique('gestionMailErreurRegle', async (request) => {
+  verifierAdmin(request);
+  if (reveil(request)) return { ok: true };
+  const { commande } = request.data || {};
+  if (typeof commande !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(commande)) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  await require('./courriels-perdus').commandeReglee(db(), commande);
+  return { ok: true };
+}));
+
 exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionRenvoyerCode', async (request) => {
   verifierAdmin(request);
   const d = request.data || {};

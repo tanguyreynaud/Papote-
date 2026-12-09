@@ -1445,6 +1445,11 @@ function surEnvoiDeConfort(f) { avantConfort = f; }
 // point 2). Une panne de cette note ne change rien pour l'appelant : il reçoit l'erreur de l'envoi, comme avant.
 let apresEchec = null;
 function surEchec(f) { apresEchec = f; }
+// Appelé quand un e-mail important est bien parti (ni de confort, ni en nombre) : index.js efface alors l'ancien
+// « e-mail non parti » de la commande de cette adresse (Tanguy, 09/12 : le bandeau restait sans moyen de l'enlever).
+// Une panne de cet effacement ne change rien pour l'appelant.
+let apresReussite = null;
+function surReussite(f) { apresReussite = f; }
 
 // Renvoie true si l'e-mail est parti, false s'il a été retenu (confort, quota presque vide) : jamais d'erreur pour ça,
 // l'appelant continue comme si l'e-mail était parti. Un échec d'envoi lève l'erreur (l'e-mail important est noté
@@ -1461,6 +1466,9 @@ async function envoyer(options) {
       await Promise.resolve().then(() => apresEchec(options, e)).catch(() => null);
     }
     throw e;
+  }
+  if (apresReussite && !options.enNombre && !estConfort(options.contenu)) {
+    await Promise.resolve().then(() => apresReussite(options)).catch(() => null);
   }
   return true;
 }
@@ -1523,7 +1531,7 @@ module.exports = {
   // support et admin
   rappelConfirme, declarationRecue, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils
-  message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
+  message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
 for (const nom of CONFORT) module.exports[nom] = marquerConfort(module.exports[nom]);
 // Marque non énumérable « marketing » (comme « confort ») : la simulation des parcours refuse tout e-mail sans elle qui

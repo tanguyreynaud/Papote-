@@ -79,6 +79,7 @@ const CIBLES = {
   // Lot u (09/12), notées depuis la passe sécurité du 10/12 : « Reprendre le colis » (colis perdu compris) et
   // « Changer le payeur » (qui paie et qui est responsable principal : à garder en trace).
   gestionReprendreColis: commandeEt,
+  gestionMailErreurRegle: (d) => fiche('commande', 'commandes', d.commande),
   gestionChangerPayeur: (d, r) => [...fiche('famille', 'families', d.fid), ...fiche('commande', 'commandes', r && r.commande)],
   // Fonctions communes avec l'appli des proches : notées seulement quand l'administrateur les appelle.
   tabletteEnvoyee: commandeEt,

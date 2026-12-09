@@ -67,12 +67,12 @@ test('« À faire » : une panne du service d\'envoi fait UNE ligne, en mots sim
   ];
   const lignes = cp.lignesDetaillees(courriels);
   assert.deepStrictEqual(lignes, [
-    { texte: '3 e-mails non partis du 7 au 8 décembre : le service d\'envoi refusait la connexion de Papote. Ils ne repartiront pas tout seuls. Client concerné : Tanguy Reynaud. Une fois la panne réparée, touchez ⋮ puis « Réglé »', ids: ['a', 'b', 'c'], commande: 'sub_1' },
+    { texte: '3 e-mails non partis du 7 au 8 décembre : le service d\'envoi n\'acceptait pas la connexion de Papote. Ils ne repartiront pas tout seuls. Client concerné : Tanguy Reynaud. Une fois la panne réparée, touchez ⋮ puis « Réglé »', ids: ['a', 'b', 'c'], commande: 'sub_1' },
     { texte: 'E-mail « Facture » à lea@x.fr (commande de Léa) non parti : pièce jointe ou e-mail trop gros pour être gardé : pas de nouvel essai. Le renvoyer à la main ou prévenir le client', ids: ['d'], commande: 'sub_2' },
   ]);
   assert.deepStrictEqual(cp.lignesAFaire(courriels), lignes.map((l) => l.texte));
   for (const l of lignes) assert.doesNotMatch(l.texte, /535|Invalid|authentication|SMTP/);
-  assert.match(cp.texteCommande({ ...courriels[2], leMs: le(8, 12) }), /^E-mail « La tablette de Mamie Emma ne répond plus » non parti, même au second essai : le service d'envoi refusait la connexion de Papote$/);
+  assert.match(cp.texteCommande({ ...courriels[2], leMs: le(8, 12) }), /^E-mail « La tablette de Mamie Emma ne répond plus » non parti, même au second essai : le service d'envoi n'acceptait pas la connexion de Papote$/);
 });
 
 test('mail.envoyer : l\'échec d\'un e-mail important est noté puis l\'erreur remonte ; rien pour le confort ni les envois en nombre', async () => {

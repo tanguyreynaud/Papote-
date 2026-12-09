@@ -436,6 +436,14 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande à envoyer, tablette préparée, couverture 4G à vérifier', page: '#commande/CMD-AB12', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande : paiement SEPA en attente, couverture déjà vue', page: '#commande/CMD-SE01', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en route', page: '#commande/CMD-EF56', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  // Tanguy, 09/12 : bandeau « e-mail pas arrivé » ancien (message technique du 08/12) ; texte simple, bon conseil, « Réglé ».
+  { groupe: 'Commandes', titre: 'Commande : e-mail pas arrivé (panne du service d\'envoi), « Réglé »', page: '#commande/CMD-EF56', tailles: ['pc'], donnees: () => {
+    const d = donnees();
+    Object.assign(d.fonctions.gestionDonnees.commandes.find((x) => x.id === 'CMD-EF56'), { mailErreurLe: il(1),
+      mailErreur: 'E-mail « La tablette de Mamie Emma ne répond plus » non parti, même au second essai (Invalid login: 535 5.7.8 Error: authentication failed: )' });
+    d.fonctions.gestionMailErreurRegle = { ok: true };
+    return d;
+  } },
   { groupe: 'Commandes', titre: 'Commande en route depuis 24 jours, pas jumelée', page: '#commande/CMD-RT22', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Commande en route, colis revenu jamais retiré : « Colis revenu (jamais retiré) »', page: '#commande/CMD-RX31', tailles: ['pc'], donnees: () => donnees(), faire: toucher('[aria-label^="Actions pour la commande"]') },
   { groupe: 'Commandes', titre: 'Commande en service', page: '#commande/CMD-GH78', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },

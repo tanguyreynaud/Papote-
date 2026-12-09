@@ -44,8 +44,8 @@ const TAILLE_MAX = 700 * 1024;
 // Événements de Brevo qui disent qu'un e-mail n'arrivera pas (ou que les suivants n'arriveront plus).
 // Les autres (request, delivered, opened, click, deferred…) sont ignorés : Brevo réessaie lui-même un « deferred ».
 const EVENEMENTS = {
-  hard_bounce: 'adresse inexistante ou refusée par la messagerie du client',
-  soft_bounce: 'refusé pour l\'instant (boîte pleine ou messagerie du client indisponible)',
+  hard_bounce: 'adresse inexistante ou non acceptée par la messagerie du client',
+  soft_bounce: 'pas accepté pour l\'instant (boîte pleine ou messagerie du client indisponible)',
   blocked: 'bloqué par le service d\'envoi (adresse déjà en échec, désinscrite ou signalée)',
   invalid_email: 'adresse e-mail mal écrite',
   spam: 'signalé comme indésirable par le destinataire',
@@ -306,12 +306,12 @@ async function reessayer(db, expedier, logger = console) {
 // panne : true quand c'est le service d'envoi lui-même qui était en cause (tous les e-mails du moment sont touchés).
 function raisonSimple(c) {
   const brut = String(c.erreurReessai || c.erreur || '');
-  if (/\b535\b|EAUTH|authentication|invalid login|unauthorized|\b401\b/i.test(brut)) return { panne: true, mot: 'le service d\'envoi refusait la connexion de Papote' };
+  if (/\b535\b|EAUTH|authentication|invalid login|unauthorized|\b401\b/i.test(brut)) return { panne: true, mot: 'le service d\'envoi n\'acceptait pas la connexion de Papote' };
   if (/ECONN|ETIMEDOUT|ESOCKET|ENOTFOUND|EAI_AGAIN|EDNS|injoignable|unreachable|timeout|timed out|greeting|socket|\b421\b|\b45[0-4]\b|\b5\d\d\b.*(unavailable|try again)/i.test(brut)) return { panne: true, mot: 'le service d\'envoi ne répondait pas' };
   if (/quota|limit|too many|\b429\b/i.test(brut)) return { panne: true, mot: 'la limite d\'envoi du service était atteinte' };
   if (brut === 'nouvel essai interrompu') return { panne: false, mot: 'le nouvel essai a été interrompu' };
   if (c.raison) return { panne: false, mot: c.raison };
-  return { panne: false, mot: 'le service d\'envoi l\'a refusé' };
+  return { panne: false, mot: 'le service d\'envoi ne l\'a pas accepté' };
 }
 
 const jourMois = (ms) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(ms));
@@ -388,12 +388,60 @@ async function enAttente(db) {
 }
 
 // Ligne réglée par Tanguy (gestionCourrielTraite) : elle quitte « À faire ».
+// Le bandeau de sa commande s'en va avec elle (Tanguy, 09/12 : « j'ai rien pour l'enlever »).
 async function traiter(db, id) {
   const ref = db.doc(`${COLLECTION}/${id}`);
   const s = await ref.get();
   if (!s.exists) return false;
   await ref.update({ statut: 'traite', traiteLe: Timestamp.fromMillis(Date.now()), contenu: FieldValue.delete() });
+  const commande = s.get('commande');
+  if (commande) await effacerBandeau(db, commande).catch(() => null);
   return true;
+}
+
+// « E-mail non parti » (panne du service d'envoi, jamais un rejet de l'adresse par la messagerie du client).
+const nonParti = (t) => /\bnon parti\b/.test(String(t || ''));
+
+async function effacerBandeau(db, commande, seulementNonParti = false) {
+  const ref = db.doc(`commandes/${commande}`);
+  const c = await ref.get();
+  if (!c.exists || !c.get('mailErreur')) return false;
+  if (seulementNonParti && !nonParti(c.get('mailErreur'))) return false;
+  await ref.update({ mailErreur: FieldValue.delete(), mailErreurLe: FieldValue.delete() });
+  return true;
+}
+
+// Bandeau « Un e-mail à ce client n'est pas arrivé » réglé par Tanguy (bouton « Réglé » de la commande) : il s'en
+// va, avec les lignes « À faire » de cette commande.
+async function commandeReglee(db, commande) {
+  const snap = await db.collection(COLLECTION).where('commande', '==', commande).get();
+  for (const d of snap.docs.filter((x) => ['a-faire', 'a-reessayer'].includes(x.get('statut')))) {
+    await d.ref.update({ statut: 'traite', traiteLe: Timestamp.fromMillis(Date.now()), traitePar: 'bandeau de la commande', contenu: FieldValue.delete() });
+  }
+  return effacerBandeau(db, commande);
+}
+
+// Un e-mail important vient de partir vers cette adresse : le service d'envoi marche de nouveau pour elle. Un ancien
+// « non parti » sur sa commande s'efface tout seul, et ses lignes « non parti » quittent « À faire ». Un rejet de la
+// messagerie du client (adresse fausse, boîte pleine) reste : un e-mail accepté au départ peut encore être rejeté.
+async function envoiReussi(db, a, logger = console) {
+  const adresse = minuscules(a);
+  if (!adresse) return 0;
+  let n = 0;
+  const cmds = await db.collection('commandes').where('email', '==', adresse).get();
+  for (const c of cmds.docs) {
+    if (c.get('mailErreur') && nonParti(c.get('mailErreur'))) {
+      await c.ref.update({ mailErreur: FieldValue.delete(), mailErreurLe: FieldValue.delete() });
+      n++;
+    }
+  }
+  const perdus = await db.collection(COLLECTION).where('a', '==', adresse).get();
+  for (const d of perdus.docs.filter((x) => x.get('statut') === 'a-faire' && x.get('origine') !== 'brevo')) {
+    await d.ref.update({ statut: 'traite', traiteLe: Timestamp.fromMillis(Date.now()), traitePar: 'e-mail suivant parti', contenu: FieldValue.delete() });
+    n++;
+  }
+  if (n) logger.log(`E-mail parti vers ${adresse} : ${n} ancien(s) « non parti » effacé(s)`);
+  return n;
 }
 
 // Adresse de la commande corrigée (commandeModifiee) : les lignes de l'ancienne adresse pour cette commande sont
@@ -413,5 +461,5 @@ async function adresseCorrigee(db, commande, ancienne, logger = console) {
 module.exports = {
   COLLECTION, EVENEMENTS, DELAI_REESSAI,
   cleValide, evenementsDe, idEvenement, noterRejet, webhookBrevo,
-  contenuGardable, contenuARenvoyer, noterEchecEnvoi, reessayer, lignesAFaire, lignesDetaillees, raisonSimple, enAttente, traiter, adresseCorrigee, texteCommande,
+  contenuGardable, contenuARenvoyer, noterEchecEnvoi, reessayer, lignesAFaire, lignesDetaillees, raisonSimple, enAttente, traiter, adresseCorrigee, texteCommande, commandeReglee, envoiReussi,
 };

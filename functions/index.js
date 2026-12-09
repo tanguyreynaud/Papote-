@@ -87,6 +87,7 @@ mail.surEnvoiDeConfort((a, contenu) => quotaCourriels.confortAutorise(db, { a, s
 // puis ligne « À faire » ; rejets signalés après coup par Brevo : brevoWebhook (audit des e-mails 11/11, point 2).
 const courrielsPerdus = require('./courriels-perdus');
 mail.surEchec((options, e) => courrielsPerdus.noterEchecEnvoi(db, options, e, logger));
+mail.surReussite((options) => courrielsPerdus.envoiReussi(db, options.a, logger));
 
 const STRIPE_SECRET = defineSecret('STRIPE_SECRET');
 const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
@@ -3473,6 +3474,7 @@ exports.gestionRenvoyerCode = gestion.gestionRenvoyerCode;
 exports.gestionJumelage = gestion.gestionJumelage;
 exports.gestionCourrielTraite = gestion.gestionCourrielTraite;
 exports.gestionHistorique = gestion.gestionHistorique;
+exports.gestionMailErreurRegle = gestion.gestionMailErreurRegle;
 
 // Installation d'une nouvelle tablette depuis le téléphone du premier proche (installation.js).
 const installation = require('./installation').brancher({

@@ -179,3 +179,39 @@ test('e-mail de confort non parti (« C\'est noté » de la liste d\'attente) : 
   await s.tache('courrielsAReessayer');
   assert.deepStrictEqual(mailsA('curieux@exemple.fr'), []);
 });
+
+// Tanguy, 09/12 (capture de la fiche client) : « Un e-mail à ce client n'est pas arrivé » restait sur la commande
+// sans moyen de l'enlever, avec « Invalid login: 535… » et « Vérifier l'adresse » alors que l'adresse était bonne.
+test('bandeau « e-mail pas arrivé » : effacé dès qu\'un e-mail suivant part, ou par « Réglé » ; un rejet de l\'adresse reste', async () => {
+  const mail = require('../mail');
+  const envoi = (a, contenu) => mail.envoyer({ smtp: 'x:465:x', expediteur: 'contact@mapapote.fr', motDePasse: 'x', a, contenu });
+  const { abonnement: id } = await a.commanderEtPayer({ email: 'anne@exemple.fr', nom: 'Anne Roux' });
+  // Panne du service d'envoi, deux fois : ligne « À faire » et bandeau sur la commande.
+  s.reglages.mailsEnPanne = 1;
+  await assert.rejects(envoi('anne@exemple.fr', mail.miseEnDemeure({ nom: 'Anne Roux', montant: 15000 })), /SMTP injoignable/);
+  s.avancer(HEURE);
+  s.reglages.mailsEnPanne = 1;
+  await s.tache('courrielsAReessayer');
+  await s.calme();
+  erreursAttendues(/non parti au second essai/);
+  assert.match((await commande(id)).mailErreur, /même au second essai/);
+  assert.strictEqual((await donnees()).courrielsAFaire.length, 1);
+
+  // Le service remarche : l'e-mail important suivant à la même adresse part, le bandeau et la ligne s'en vont seuls.
+  await envoi('anne@exemple.fr', mail.colisParti({ nom: 'Anne', suivi: '1', lien: 'https://s' }));
+  await s.calme();
+  assert.ok(!(await commande(id)).mailErreur, 'bandeau effacé');
+  assert.deepStrictEqual((await donnees()).courrielsAFaire, []);
+
+  // Rejet de la messagerie du client (adresse fausse) : un envoi accepté ensuite ne l'efface pas (il peut être rejeté
+  // lui aussi) ; « Réglé » sur la commande l'efface, avec sa ligne. Réservé à l'admin.
+  assert.strictEqual((await brevo({ event: 'hard_bounce', email: 'anne@exemple.fr', subject: 'Votre facture', 'message-id': '<9@b>' })).statut, 200);
+  await s.calme();
+  await envoi('anne@exemple.fr', mail.colisParti({ nom: 'Anne', suivi: '2', lien: 'https://s' }));
+  await s.calme();
+  assert.match((await commande(id)).mailErreur, /non reçu par anne@exemple\.fr/);
+  await assert.rejects(s.appeler('gestionMailErreurRegle', { commande: id }, { uid: 'x', email: 'x@exemple.fr' }), /administrateur/);
+  await s.appeler('gestionMailErreurRegle', { commande: id }, a.TANGUY);
+  assert.ok(!(await commande(id)).mailErreur, 'bandeau réglé');
+  assert.deepStrictEqual((await donnees()).courrielsAFaire, []);
+});
