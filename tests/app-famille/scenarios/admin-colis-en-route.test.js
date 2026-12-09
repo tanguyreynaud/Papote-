@@ -133,3 +133,50 @@ test('admin : « Le client a reçu le colis » demande d\'abord, et « Annuler �
   assert.strictEqual(recus(), 1);
   assert.ok((await s.lire(`commandes/${id}`)).preparation.recuLe, 'réception notée');
 });
+
+// « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » touché trop tôt, le colis est encore chez lui. La commande
+// revient dans « À préparer », la tablette rallumée chez lui n'entre pas dans la famille.
+test('admin : « Reprendre le colis » demande d\'abord, puis la commande revient dans « À préparer »', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const tablette = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email, nom: 'Paul Martin' });
+  await a.preparerEtEnvoyer(id, tablette);
+  const t = await ouvrirAdmin('ordinateur', { hash: `#commande/${id}` });
+  const p = t.page;
+  const capture = async (nom) => { if (process.env.PAPOTE_CAPTURE) await p.waitForTimeout(600); if (process.env.PAPOTE_CAPTURE) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/${nom}.png` }); };
+  await p.locator('#dc-corps', { hasText: 'Paul Martin' }).waitFor();
+  const fenetre = p.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const reprises = () => banc.appels.filter((x) => x.nom === 'gestionReprendreColis').length;
+  const ouvrirMenu = async () => {
+    await p.locator('[title^="Actions pour la commande"]').first().click();
+    return p.locator('.menu-points-liste:not([hidden])');
+  };
+
+  let menu = await ouvrirMenu();
+  assert.match(await menu.innerText(), /Reprendre le colis/);
+  assert.match(await menu.innerText(), /Colis revenu \(jamais retiré\)/);
+  await capture('reprendre-1-menu');
+  await menu.getByText('Reprendre le colis').click();
+  await fenetre.waitFor();
+  assert.match(await fenetre.innerText(), /est encore chez vous/);
+  assert.match(await fenetre.innerText(), /elle n'entrera pas dans la famille/);
+  await capture('reprendre-2-question');
+  await fenetre.getByRole('button', { name: 'Ne rien changer' }).click();
+  assert.strictEqual(reprises(), 0, 'rien n\'est changé après « Ne rien changer »');
+  assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'envoyee');
+
+  menu = await ouvrirMenu();
+  await menu.getByText('Reprendre le colis').click();
+  await fenetre.getByRole('button', { name: 'Reprendre le colis' }).click();
+  await p.waitForFunction(() => /À préparer|à préparer/i.test(document.querySelector('#dc-corps').innerText), null, { timeout: 15_000 });
+  await s.calme();
+  assert.strictEqual(reprises(), 1);
+  assert.strictEqual((await s.lire(`commandes/${id}`)).expedition, 'a-preparer');
+  assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'preparee');
+  assert.doesNotMatch(await p.locator('#dc-corps').innerText(), /En route/);
+  await capture('reprendre-3-apres');
+
+  // Tanguy rallume la tablette chez lui : elle n'entre pas dans la famille.
+  await a.afficherCode(tablette);
+  assert.ok(!(await s.lire(`commandes/${id}`)).tabletteRelieeLe);
+});

@@ -1470,6 +1470,10 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     ['a-preparer', 'paiement-en-attente'].includes(c.expedition)
       ? { libelle: 'Annuler la commande', danger: true, faire: () => lancer(() => annulerCommande(c)) } : null,
     annulable ? { libelle: 'Annuler la commande (30 jours)', danger: true, faire: () => lancer(() => annulerApresEnvoi(c)) } : null,
+    // « Colis déposé » touché trop tôt, colis encore chez Tanguy (09/12) : possible tant que la tablette n'est pas
+    // entrée dans sa famille et que le suivi ne dit pas le colis arrivé (même règle que le serveur, refusReprise).
+    c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && !(c.preparation && c.preparation.recuLe && c.remise !== 'main-propre')
+      ? { libelle: 'Reprendre le colis', faire: () => lancer(() => reprendreColis(c)) } : null,
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis revenu (jamais retiré)', danger: true, faire: () => lancer(() => colisRevenu(c)) } : null,
     enCours && !annulable
@@ -1583,6 +1587,17 @@ async function annulerCommande(c) {
   return [`Commande annulée.`, r.stripeIntrouvable ? 'Stripe ne connaissait pas son abonnement (commande de test ?) : rien à rembourser, pas d\'e-mail au client.' : null,
     r.rembourse ? `${euros(r.rembourse)} remboursés.` : null,
     r.mailEnvoye ? 'Le client a reçu un e-mail.' : null].filter(Boolean).join(' ');
+}
+
+// « Colis déposé » (ou « Tablette remise ») touché trop tôt : le colis est encore chez Tanguy. La commande revient
+// dans « À préparer » ; la tablette peut être rallumée sans entrer dans la famille (gestionReprendreColis).
+async function reprendreColis(c) {
+  const enMain = c.remise === 'main-propre';
+  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande ${codeCommande(c.code)} revient dans « À préparer ». Vous pouvez rallumer la tablette : elle n'entrera pas dans la famille.\n\nQuand ${enMain ? 'elle est vraiment remise, touchez de nouveau « Tablette remise »' : 'le colis part vraiment, touchez de nouveau « Colis déposé »'}.`,
+    { oui: 'Reprendre le colis', non: 'Ne rien changer' })) throw 'non';
+  const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
+  return ['Colis repris : la commande est de nouveau dans « À préparer ».',
+    r.mailDejaParti ? 'Le client a déjà reçu l\'e-mail de départ : il n\'en recevra pas un deuxième.' : null].filter(Boolean).join(' ');
 }
 
 // Colis jamais retiré au relais et revenu chez Papote (A3) : la commande est annulée et remboursée, la tablette revient.
