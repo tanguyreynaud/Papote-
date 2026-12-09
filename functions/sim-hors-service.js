@@ -150,7 +150,7 @@ async function contexte(db, fid, uid) {
   ]);
   const fiche = fiches.docs[0];
   return {
-    nom: (fam.exists && fam.get('name')) || 'Mamie',
+    nom: fam.exists ? require('./nom-famille').nomOuProche(fam) : 'votre proche',
     ref: fiche ? fiche.get('ref') || fiche.get('numero') || null : null,
     commande: commandes.docs[0] ? commandes.docs[0].id : null,
   };

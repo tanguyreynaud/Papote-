@@ -442,7 +442,7 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   });
   const code = String(fam.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const lien = `${APPLI_FAMILLE}?code=${code.length === 8 ? regles.afficherCode(code) : code}`
-    + (fam.name ? `&pour=${encodeURIComponent(fam.name)}` : '')
+    + (require('./nom-famille').nomDonne(fam) ? `&pour=${encodeURIComponent(fam.name)}` : '')
     // Prénom de celui qui invite : la page de connexion dit « Julie vous invite dans la famille de Mamie » (03/12).
     + (membre.exists && membre.get('name') ? `&de=${encodeURIComponent(String(membre.get('name')).slice(0, 30))}` : '')
     // L'adresse invitée voyage dans le lien : l'appli la remplit toute seule à la connexion (Tanguy, 29/11).
@@ -458,7 +458,7 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     logger.warn('Invitation : lien de connexion directe impossible, lien simple envoyé', e.message);
   }
   await envoyerMail(email, mail.invitation({
-    prenom: (membre.exists && membre.get('name')) || null, tablette: fam.name, lien: direct || lien, email, direct: Boolean(direct),
+    prenom: (membre.exists && membre.get('name')) || null, tablette: require('./nom-famille').nomDonne(fam), lien: direct || lien, email, direct: Boolean(direct),
   }));
   return { ok: true };
 });
@@ -642,7 +642,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
   try {
     const [fam, commande] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`commandes/${commandeId}`).get()]);
     if (!fam.exists) return;
-    const nom = fam.get('name') || 'Mamie';
+    const nom = require('./nom-famille').nomOuProche(fam);
     const responsables = await responsablesActifs(db, fid, fam.data(), { logger });
     const pauseLe = graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3;
     const notification = avis === 'impaye'
@@ -651,7 +651,7 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const envois = [push.envoyer(db, fid, responsables, { type: 'alerte', ...notification, fid, abonnement: '1' }, 24 * 3600)];
     const email = commande.exists && commande.get('email');
     if (email) {
-      const infos = { nom: commande.get('nom'), famille: fam.get('name'), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
+      const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
       envois.push(envoyerMail(email, avis === 'impaye' ? mail.paiementEchoue(infos) : mail.papoteEnPause(infos)));
     }
     (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
@@ -741,6 +741,10 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
     res.redirect(303, `${SITE_VITRINE.value()}/commande.html?refus=4g`);
     return;
   }
+  // « Comment l'appelez-vous ? » (Tanguy, 09/12) : la famille porte ce nom dès le paiement, plus de « Votre proche ».
+  // Absent (lien d'avant) : on ne refuse pas le paiement, l'appli le demandera.
+  const nomDuProche = require('./nom-famille').nomALaCommande(req.query.pnom);
+  if (nomDuProche) proche.nom = nomDuProche;
   // Sans point relais, retour à la page de choix du point relais.
   const relais = livraison.relaisDepuisRequete(req.query);
   if (!relais) {
@@ -955,22 +959,22 @@ exports.resilierSansCompte = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.a
   try {
     const abo = await stripe().subscriptions.retrieve(commande.id);
     if (abo.status === 'canceled') {
-      res.json({ etat: 'termine', famille: fam.name || null });
+      res.json({ etat: 'termine', famille: require('./nom-famille').nomDonne(fam) });
       return;
     }
     if (abo.cancel_at) {
-      res.json({ etat: 'deja', le: abo.cancel_at * 1000, famille: fam.name || null });
+      res.json({ etat: 'deja', le: abo.cancel_at * 1000, famille: require('./nom-famille').nomDonne(fam) });
       return;
     }
     if (d.confirmer !== true) {
       const maintenant = Date.now();
       const le = regles.premierPrelevementDe(abo, maintenant) || regles.dateResiliation(finDePeriodeMs(abo), maintenant);
-      res.json({ etat: 'a-confirmer', le, famille: fam.name || null });
+      res.json({ etat: 'a-confirmer', le, famille: require('./nom-famille').nomDonne(fam) });
       return;
     }
     const { le } = await arreterAbonnement({ fid, fam, id: commande.id, parPapote: false });
     logger.info(`Commande ${commande.id} : résiliée depuis le site, sans compte.`);
-    res.json({ etat: 'resilie', le, famille: fam.name || null });
+    res.json({ etat: 'resilie', le, famille: require('./nom-famille').nomDonne(fam) });
   } catch (e) {
     logger.error(`Commande ${commande.id} : résiliation depuis le site impossible`, e.message);
     res.status(500).json({ erreur: 'La résiliation n\'a pas pu être enregistrée. Réessayez, ou écrivez à contact@mapapote.fr : nous l\'arrêtons pour vous.' });
@@ -1060,7 +1064,7 @@ async function mailArret(commandeId, fam, faire, auteur = null) {
     return;
   }
   const nom = (c.exists && c.get('nom')) || null;
-  const commun = { famille: fam.name || null, tablettePretee: fam.abonnement && fam.abonnement.tablette !== 'achetee' };
+  const commun = { famille: require('./nom-famille').nomDonne(fam), tablettePretee: fam.abonnement && fam.abonnement.tablette !== 'achetee' };
   for (const d of regles.destinatairesArret(c.exists && c.get('email'), auteur)) {
     try {
       await envoyerMail(d.email, faire(d.copie
@@ -2361,7 +2365,7 @@ async function relancesSepa() {
       const commande = await db.doc(`commandes/${id}`).get();
       const email = commande.exists && commande.get('email');
       if (email) {
-        await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: snap.get('name'), relance: quoi === 'relance', lien: APPLI_FAMILLE }));
+        await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', lien: APPLI_FAMILLE }));
       }
       // Noté même sans adresse : l'encart de l'accueil reste là.
       await snap.ref.update({ [quoi === 'relance' ? 'paiement.sepaRelanceLe' : 'paiement.sepaMailLe']: Timestamp.fromMillis(Date.now()) });
@@ -2686,7 +2690,7 @@ async function prevenirDemande(fid, uid, membre) {
     push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte }, 86400, { natifsSeulement: true }),
   ];
   const comptes = await Promise.all(responsables.map((r) => admin.auth().getUser(r).catch(() => null)));
-  const contenu = mail.demandeRejoindre({ prenom: membre.name, email: membre.email, famille: fam.get('name'), lien: `${APPLI_FAMILLE}?famille=${encodeURIComponent(fid)}&voir=membres` });
+  const contenu = mail.demandeRejoindre({ prenom: membre.name, email: membre.email, famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?famille=${encodeURIComponent(fid)}&voir=membres` });
   comptes.filter((c) => c && c.email).forEach((c) => envois.push(envoyerMail(c.email, contenu)));
   (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
     .forEach((r) => logger.error(`Demande ${fid}/${uid} : prévenir les responsables`, r.reason));
@@ -2722,7 +2726,7 @@ exports.membreAccepte = onDocumentUpdated(
         logger.warn(`Famille ${event.params.fid} : plus de ${BIENVENUES_PAR_JOUR} « Bienvenue » aujourd'hui, pas d'e-mail pour ${event.params.uid}`);
         return;
       }
-      await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: fam.get('name'), lien: APPLI_FAMILLE }));
+      await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: require('./nom-famille').nomDonne(fam), lien: APPLI_FAMILLE }));
     } catch (e) {
       logger.error(`Demande ${event.params.fid}/${event.params.uid} : e-mail « acceptée » non parti`, e.message);
     }

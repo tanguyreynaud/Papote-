@@ -202,7 +202,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
    « Votre commande », « Payer 60 € » en bas). La page ne montre que la vérification ; « Commander la tablette »
    n'apparaît qu'après un oui et rouvre la commande entière, la ville gardée. */
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
-body.verif-4g #reprise, body.verif-4g #etape-proche h2 { display: none; }
+body.verif-4g #reprise, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
 body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
 /* Pourquoi la rue est demandée : une ligne en gras qui nomme la 4G, puis quoi faire en texte noir. */
@@ -276,6 +276,12 @@ body .ps-bouton { bottom: 6.5rem; }
     <div class="points" id="suggestions" hidden></div>
     <p class="muted" id="verification" hidden>Vérification…</p>
     <p class="verdict" id="verdict" hidden></p>
+    <!-- Le nom du proche, demandé ici (Tanguy, 09/12) : la famille, les e-mails et la tablette (« Bonjour Emma »)
+         le portent dès le paiement. Il se change ensuite dans l'appli. -->
+    <label class="champ" id="proche-nom-champ">Comment l'appelez-vous ?
+      <input id="proche-nom" autocomplete="off" maxlength="40" placeholder="Ex. : Mamie Emma">
+      <small>Le nom que toute la famille utilisera. Vous pourrez le changer.</small>
+    </label>
     <a class="btn" id="continuer" href="commande.html">Commander la tablette</a>
   </section>
 
@@ -571,6 +577,7 @@ body .ps-bouton { bottom: 6.5rem; }
   var payer = document.getElementById('payer');
   var manque = document.getElementById('manque');
   var destinataire = document.getElementById('destinataire');
+  var champNomProche = document.getElementById('proche-nom');
   var champEmail = document.getElementById('email');
   var accord = document.getElementById('accord');
   var ok = [1, 2, 3].map(function (i) { return document.getElementById('ok' + i); });
@@ -586,18 +593,21 @@ body .ps-bouton { bottom: 6.5rem; }
     var mel = champEmail.value.trim();
     var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel);
     var nomOk = nom.split(' ').length >= 2;
-    ok[0].hidden = !procheOk();
+    var nomProche = champNomProche.value.trim().replace(/\s+/g, ' ');
+    var nomProcheOk = /[A-Za-zÀ-ÿ]/.test(nomProche);
+    ok[0].hidden = !(procheOk() && nomProcheOk);
     ok[1].hidden = !relais;
     ok[2].hidden = !(nomOk && melOk);
     if (nomOk && melOk) compter('coordonnees');
-    if (!procheOk() || !relais || !nomOk || !melOk) {
+    if (!procheOk() || !nomProcheOk || !relais || !nomOk || !melOk) {
       payer.removeAttribute('href');
       payer.setAttribute('aria-disabled', 'true');
       manque.textContent = !procheOk() ? (proche && !proche.eligible ? 'La 4G ne passe pas assez bien chez votre proche (étape 1).' : (villeProche ? 'Il reste à indiquer l\'adresse de votre proche (étape 1).' : 'Il reste à indiquer la ville de votre proche (étape 1).'))
+        : !nomProcheOk ? 'Il reste à indiquer comment vous appelez votre proche (étape 1).'
         : !relais ? 'Il reste à choisir un point relais (étape 2).'
         : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
-      manque.hidden = !(nom || mel || relais || proche);
-      cible = !procheOk() ? champAdresse : !relais ? document.getElementById('etape-relais') : !nomOk ? destinataire : champEmail;
+      manque.hidden = !(nom || mel || relais || proche || nomProche);
+      cible = !procheOk() ? champAdresse : !nomProcheOk ? champNomProche : !relais ? document.getElementById('etape-relais') : !nomOk ? destinataire : champEmail;
       return;
     }
     manque.hidden = true;
@@ -605,7 +615,7 @@ body .ps-bouton { bottom: 6.5rem; }
     var params = new URLSearchParams({
       rdest: nom, email: mel, accord: accord.checked ? '1' : '0',
       formule: 'sim', tablette: 'incluse',
-      padr: proche.adresse, plat: String(proche.lat), plon: String(proche.lon),
+      padr: proche.adresse, plat: String(proche.lat), plon: String(proche.lon), pnom: nomProche,
       relais: String(relais.id), rnom: relais.name, radr: relais.adresse,
       rcp: relais.postal_code, rville: relais.city, rpays: (relais.country || 'FR').toUpperCase()
     });
@@ -962,7 +972,7 @@ body .ps-bouton { bottom: 6.5rem; }
     try {
       localStorage.setItem(CLE, JSON.stringify({
         t: Date.now(), p: paiementOuvertLe || undefined, proche: proche, ville: villeProche, cp: cp.value, pays: pays.value,
-        relais: relais, nom: destinataire.value, email: champEmail.value, accord: accord.checked
+        relais: relais, nom: destinataire.value, email: champEmail.value, accord: accord.checked, nomProche: champNomProche.value
       }));
     } catch (_) {}
   }
@@ -982,6 +992,7 @@ body .ps-bouton { bottom: 6.5rem; }
     if (d.proche && d.proche.adresse) { proche = d.proche; champAdresse.value = proche.adresse; montrerVerdict(); }
     if (d.cp) cp.value = d.cp;
     destinataire.value = d.nom || '';
+    champNomProche.value = d.nomProche || '';
     champEmail.value = d.email || '';
     accord.checked = !!d.accord;
     if (d.relais && d.relais.id) {
@@ -1023,6 +1034,7 @@ body .ps-bouton { bottom: 6.5rem; }
 
   destinataire.addEventListener('input', function () { lienPaiement(); retenir(); });
   champEmail.addEventListener('input', function () { lienPaiement(); retenir(); });
+  champNomProche.addEventListener('input', function () { lienPaiement(); retenir(); });
   accord.addEventListener('change', function () { lienPaiement(); retenir(); });
   compter('commande');
   lienPaiement();

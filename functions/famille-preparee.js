@@ -248,8 +248,11 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
       for (let i = 0; i < 5 && (await tx.get(db.doc(`invites/${invite}`))).exists; i++) invite = installation.codeAuHasard();
       const famille = db.collection('families').doc();
       const email = c.email ? String(c.email).toLowerCase() : null;
+      // Nom du proche donné à la commande (site, 09/12) : la famille le porte tout de suite. Sinon le nom d'attente,
+      // et l'appli demande « Comment appelez-vous la personne ? ».
+      const nomDonne = require('./nom-famille').nomALaCommande(c.proche && c.proche.nom);
       tx.set(famille, {
-        name: NOM_D_ATTENTE, nomAChoisir: true, code: invite, createdBy: null, createdAt: FieldValue.serverTimestamp(),
+        name: nomDonne || NOM_D_ATTENTE, ...(nomDonne ? {} : { nomAChoisir: true }), code: invite, createdBy: null, createdAt: FieldValue.serverTimestamp(),
         proprietaireEmail: email, options: installation.OPTIONS_PAR_DEFAUT, volumeSonnerie: 100,
         luminosite: installation.LUMINOSITE_PAR_DEFAUT, rev: 1,
         // Remplacé tout de suite par l'abonnement de la commande (appliquer, juste après).
@@ -261,7 +264,7 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
       // Celui qui a payé entre directement (appli : « Mes invitations »), sans attendre qu'on l'accepte.
       if (email) {
         tx.set(famille.collection('invitations').doc(email), {
-          email, fid: famille.id, familyName: NOM_D_ATTENTE, invitedBy: 'Papote', preparee: true,
+          email, fid: famille.id, familyName: nomDonne || NOM_D_ATTENTE, invitedBy: 'Papote', preparee: true,
           // Prénom proposé dans « Vos informations » (il reste modifiable) : celui du paiement (Tanguy, 09/12).
           ...(prenomDuNom(c.nom) ? { prenom: prenomDuNom(c.nom) } : {}),
           createdAt: FieldValue.serverTimestamp(),

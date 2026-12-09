@@ -348,7 +348,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
     // Famille préparée (05/11) : l'espace famille existe dès le paiement, la tablette y entrera seule.
     famille
       // Le bouton connecte directement (Tanguy, 09/12) : plus de « ouvrez l'appli avec cette adresse » puis un 2e e-mail.
-      ? '<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant donner le nom de votre proche, préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
+      ? '<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
       : '<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. À son arrivée, la tablette se branche et retrouve votre famille toute seule.',
     // Pour plus tard (autre téléphone, lien déjà utilisé) : avec quoi se connecter, en une ligne.
     famille ? { petit: 'Plus tard, pour revenir dans l\'appli Papote : connectez-vous avec cette adresse e-mail.' } : null,
