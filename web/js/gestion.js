@@ -1289,7 +1289,7 @@ async function remplirCommande(id) {
     t && partie ? formulaireRemplacement(c, t) : null);
   const etape = prochaineEtape(c, t);
   // Retour du matériel : coché ici seulement (la liste « à récupérer » ne fait qu'ouvrir la commande).
-  // Tablette arrivée après le prélèvement des 140 € : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
+  // Tablette arrivée après le prélèvement des 150 € : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
   const recueApres = !!(c.restitution && c.restitution.statut === 'facturee');
   const aRecuperer = etatCommande(c) === 'retour' || recueApres;
   const zoneReception = aRecuperer ? zoneMaterielRecu(c, t) : null;
@@ -1382,7 +1382,7 @@ async function remplirCommande(id) {
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
           ligne('Pause', c.pause && c.pause.jusqua > Date.now() ? `hospitalisation jusqu'au ${jour(c.pause.jusqua)} (mois offert au-delà de 2 semaines)` : null),
           ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}`).join(', ') : null),
-          ligne('140 € remboursés', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (Stripe a refusé, nouvel essai chaque matin)') : null),
+          ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (Stripe a refusé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Prélèvement refusé', c.restitution && c.restitution.statut === 'echec' ? `matériel non rendu${c.restitutionErreur ? ` : ${c.restitutionErreur}` : ''}` : null),
           ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
@@ -1709,10 +1709,15 @@ function etiquettesDe(c) {
 
 // Matériel revenu : ce qui manque est prélevé au client (tabletteRendue, index.js), la tablette passe
 // « Revenue » (à vérifier) ou « Perdue » si elle manque.
-const PRIX_MATERIEL = { tablette: 130, chargeur: 10 };
+// Carte SIM : 10 € si elle ne revient pas (Tanguy, 09/12), sauf ancienne commande « wifi » (sans carte, comme le serveur).
+const PRIX_MATERIEL = { tablette: 130, chargeur: 10, sim: 10 };
 function zoneMaterielRecu(c, t) {
-  const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur et son câble']]
+  const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur et son câble'], ['sim', 'la carte SIM']]
+    .filter(([k]) => k !== 'sim' || c.formule !== 'wifi')
     .map(([k, v]) => h('label', { class: 'case' }, h('input', { type: 'checkbox', value: k }), ` ${v} (${PRIX_MATERIEL[k]} €)`));
+  // Tablette manquante : sa carte SIM est dedans, cochée avec elle (décochable si la carte est revenue seule).
+  const caseDe = (k) => cases.map((l) => l.querySelector('input')).find((i) => i.value === k);
+  if (caseDe('sim')) caseDe('tablette').addEventListener('change', (e) => { caseDe('sim').checked = e.target.checked; });
   const msg = h('p', { class: 'small error', hidden: true });
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
@@ -1730,13 +1735,14 @@ function zoneMaterielRecu(c, t) {
   valider.addEventListener('click', async () => {
     const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value);
     const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
+    const noms = manquants.map((m) => ({ sim: 'carte SIM', chargeur: 'chargeur et câble' })[m] || m).join(', ');
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
       ? `\n\nLa tablette ${t.ref || ''} passera « Perdue » : elle sort de sa famille et ne reçoit plus rien.`.replace('  ', ' ') : '';
     if (!await demander((total
-      ? `Prélever ${total} € à ${c.email || 'ce client'} pour le matériel manquant (${manquants.join(', ')}) ?`
-      : manquants.length ? `Noter comme manquant : ${manquants.join(', ')} ?` : 'Tout le matériel est bien revenu ?') + perte,
+      ? `Prélever ${total} € à ${c.email || 'ce client'} pour le matériel manquant (${noms}) ?`
+      : manquants.length ? `Noter comme manquant : ${noms} ?` : 'Tout le matériel est bien revenu ?') + perte,
     { oui: 'Enregistrer', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
@@ -1841,7 +1847,7 @@ function formulaireRemplacement(c, t) {
     h('option', { value: 'accessoire' }, 'un accessoire'));
   const nouveau = h('select', { 'aria-label': 'Remplacé par', hidden: true });
   // Raison du remplacement de la tablette (Tanguy, 11/11) : même barème que functions/abonnement.js (montantRemplacement).
-  const prixPerte = 140;
+  const prixPerte = 150; // tablette, chargeur et câble, carte SIM (Tanguy, 09/12)
   const RAISONS = { panne: 0, casse: 130, perte: prixPerte };
   const gratuit = (r) => c.offerte || !RAISONS[r];
   const raison = h('select', { 'aria-label': 'Raison du remplacement', hidden: true },
