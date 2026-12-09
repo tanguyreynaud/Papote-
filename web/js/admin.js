@@ -1000,7 +1000,7 @@ async function showPending(f, li) {
 }
 
 // Membres d'une famille : l'administrateur peut, en secours, nommer ou retirer un responsable,
-// changer le propriétaire et retirer un proche (jamais le propriétaire).
+// changer le payeur (le responsable principal) et retirer un proche (jamais le payeur).
 async function toggleMembers(f, li) {
   const out = li.querySelector('.members-out');
   if (!out.hidden) { out.hidden = true; return; }
@@ -1031,7 +1031,7 @@ async function toggleMembers(f, li) {
     const isResp = isOwner || admins.has(d.id);
     const row = el('div', 'membre-ligne');
     const nom = el('span', 'membre-nom', m.name);
-    nom.append(el('small', null, [isOwner ? 'Propriétaire' : isResp ? 'Responsable' : 'Proche', m.email].filter(Boolean).join(' · ')));
+    nom.append(el('small', null, [isOwner ? 'Responsable principal' : isResp ? 'Responsable' : 'Proche', m.email].filter(Boolean).join(' · ')));
     row.append(nom);
     if (isOwner) return row;
     row.append(menuPoints([
@@ -1043,8 +1043,17 @@ async function toggleMembers(f, li) {
           return updateDoc(famRef, { admins: [...next] });
         });
       } },
-      { libelle: 'Faire propriétaire', faire: async () => {
-        if (await demander(`Faire de ${m.name} le propriétaire de la famille de ${f.name} ?`)) await act(() => updateDoc(famRef, { createdBy: d.id }));
+      // « Changer le payeur » (Tanguy, 09/12) remplace « Faire propriétaire » : celui qui paie est le responsable
+      // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
+      // Stripe ; l'ancien payeur reste simple responsable, et peut ensuite être retiré.
+      { libelle: 'Changer le payeur', faire: async () => {
+        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name}.\n\nLes factures et les e-mails de paiement partiront à ${m.email || 'son adresse'}. ${m.name} pourra mettre sa carte dans l'appli, « Abonnement et paiement ». L'ancien payeur reste responsable.\n\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
+        if (nomFactures === null) return;
+        let r = null;
+        await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });
+        // La commande a changé de nom et d'adresse : le cadre « Commande, client et tablette » se relit.
+        if (r) signalerChangement();
+        if (r && r.stripe === 'echec') prevenir(`${m.name} est bien le nouveau payeur, mais Stripe n'a pas pris sa nouvelle adresse. Corrigez l'adresse e-mail sur la fiche du client dans Stripe.`);
       } },
       { libelle: 'Retirer de la famille', danger: true, faire: async () => {
         if (!await demander(`Retirer ${m.name} de la famille de ${f.name} ?`, { oui: 'Retirer', danger: true })) return;
