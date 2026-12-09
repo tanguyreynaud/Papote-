@@ -389,3 +389,17 @@ test('boutons qui parlent d\'un écran précis : le lien donné ouvre cet écran
   assert.match(fs.readFileSync(require.resolve('./index.js'), 'utf8'), /mail\.demandeRejoindre\(\{[^\n]*&voir=membres/);
   assert.match(fs.readFileSync(require.resolve('./purge.js'), 'utf8'), /&voir=photos/);
 });
+
+// Couverture chez le proche dans l'e-mail « Nouvelle commande » (Tanguy, 09/12) : Orange et Bouygues, carte à mettre.
+test('nouvelleCommande : niveau d\'Orange et de Bouygues chez le proche et carte SIM à mettre', () => {
+  const base = { nom: 'Julie', email: 'j@x.fr', code: 'AB', commande: 'sub_1' };
+  const html = (proche) => mail.nouvelleCommande({ ...base, proche }).text;
+  const p = { adresse: '1 place de l\'Église, Saint-Martin-de-Valamas', couverture4g: 'TBC' };
+  const bouygues = html({ ...p, reseaux: { orange: 'BC', bouygues: 'TBC' }, sim: { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true } });
+  assert.match(bouygues, /4G : Orange bonne, Bouygues très bonne\nCarte SIM à mettre : Bouygues\n/);
+  assert.doesNotMatch(bouygues, /à regarder/);
+  const douteux = html({ ...p, couverture4g: 'commune:96', reseaux: { orange: 'BC', bouygues: null }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: false } });
+  assert.match(douteux, /4G au centre de la commune : Orange bonne, Bouygues aucune\nCommune : bonne ou très bonne sur 96 % de la commune/);
+  assert.match(douteux, /Carte SIM à mettre : Sosh \(à regarder sur la carte de l'ARCEP avant l'envoi\)/);
+  assert.match(html(p), /4G Bouygues très bonne \(carte ARCEP\)/, 'commande d\'avant : l\'ancienne ligne');
+});

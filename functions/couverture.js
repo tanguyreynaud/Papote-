@@ -1,8 +1,12 @@
 // Couverture 4G chez la personne équipée (Tanguy, 2026-10-29) : la commande n'est possible que si la carte SIM
-// fournie (réseau Bouygues Telecom) capte bien à son adresse. C'est Papote qui vérifie, pas la famille.
+// fournie capte bien à son adresse. C'est Papote qui vérifie, pas la famille.
 //
-// Source : carte de couverture théorique 4G Bouygues de l'ARCEP (« Mon réseau mobile », licence ouverte),
-// réduite en carreaux de 100 m par outils/couverture/construire.py (couverture/bouygues-4g.*), mise à jour
+// Deux réseaux (Tanguy, 09/12) : les cartes sont des Sosh (réseau Orange) par défaut, et Tanguy met une carte
+// Bouygues pour la famille où Orange capte moins bien. La commande est donc possible si l'un des deux capte bien, et
+// la commande garde le niveau de chacun et la carte conseillée (reseauxA, simConseillee).
+//
+// Source : cartes de couverture théorique 4G Bouygues et Orange de l'ARCEP (« Mon réseau mobile », licence ouverte),
+// réduites en carreaux de 100 m par outils/couverture/construire.py (couverture/<bouygues|orange>-4g.*), mises à jour
 // chaque trimestre. Niveaux de l'ARCEP :
 //   TBC très bonne couverture : internet marche dehors et, dans la plupart des cas, dans la maison ;
 //   BC  bonne couverture      : dehors dans la plupart des cas, parfois dans la maison ;
@@ -15,6 +19,9 @@ const zlib = require('zlib');
 
 const NIVEAUX = [null, 'CL', 'BC', 'TBC'];
 const ELIGIBLES = ['TBC', 'BC'];
+// Réseaux lus, du réseau par défaut (cartes Sosh) au réseau de secours ; carte SIM à mettre pour chacun.
+const RESEAUX = ['orange', 'bouygues'];
+const CARTE_SIM = { orange: 'Sosh', bouygues: 'Bouygues' };
 const DOSSIER = path.join(__dirname, 'couverture');
 
 // Lambert-93 (RGF93, EPSG:2154) depuis la latitude et la longitude en degrés (WGS84, écart négligeable ici).
@@ -29,26 +36,52 @@ function lambert93(lat, lon) {
   return { x: L93.xs + R * Math.sin(g), y: L93.ys - R * Math.cos(g) };
 }
 
-// Grille chargée une fois par instance (≈ 30 Mo en mémoire, 5 Mo sur le disque).
-let grille = null;
-function charger() {
-  if (!grille) {
-    const meta = JSON.parse(fs.readFileSync(path.join(DOSSIER, 'bouygues-4g.json'), 'utf8'));
-    grille = { meta, octets: zlib.gunzipSync(fs.readFileSync(path.join(DOSSIER, 'bouygues-4g.bin.gz'))) };
+// Grilles chargées une fois par instance (≈ 30 Mo en mémoire chacune, 5 Mo sur le disque). Les deux ont la même
+// origine, le même pas et la même taille (construire.py) : un carreau a le même numéro dans les deux.
+const grilles = {};
+function charger(reseau = 'bouygues') {
+  if (!grilles[reseau]) {
+    const meta = JSON.parse(fs.readFileSync(path.join(DOSSIER, `${reseau}-4g.json`), 'utf8'));
+    grilles[reseau] = { meta, octets: zlib.gunzipSync(fs.readFileSync(path.join(DOSSIER, `${reseau}-4g.bin.gz`))) };
   }
-  return grille;
+  return grilles[reseau];
 }
+const niveauDuCarreau = (reseau, i) => { const o = charger(reseau).octets; return NIVEAUX[(o[i >> 2] >> (6 - 2 * (i & 3))) & 3]; };
+const rang = (niveau) => NIVEAUX.indexOf(niveau);
+// Le meilleur des niveaux donnés (null si aucun).
+const meilleur = (niveaux) => niveaux.reduce((m, n) => (rang(n) > rang(m) ? n : m), null);
+// Le carreau est-il bien couvert par au moins un des deux réseaux ?
+const carreauBon = (i) => RESEAUX.some((r) => ELIGIBLES.includes(niveauDuCarreau(r, i)));
 
-// Niveau du carreau qui contient ce point : 'TBC', 'BC', 'CL', ou null (pas de couverture, ou hors de la carte).
-function niveauA(lat, lon) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  const { meta, octets } = charger();
+// Numéro du carreau qui contient ce point, ou -1 hors de la carte.
+function carreau(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return -1;
+  const { meta } = charger();
   const { x, y } = lambert93(lat, lon);
   const col = Math.floor((x - meta.x0) / meta.pas);
   const lig = Math.floor((meta.y1 - y) / meta.pas);
-  if (col < 0 || lig < 0 || col >= meta.largeur || lig >= meta.hauteur) return null;
-  const i = lig * meta.largeur + col;
-  return NIVEAUX[(octets[i >> 2] >> (6 - 2 * (i & 3))) & 3];
+  if (col < 0 || lig < 0 || col >= meta.largeur || lig >= meta.hauteur) return -1;
+  return lig * meta.largeur + col;
+}
+
+// Niveau du carreau qui contient ce point sur ce réseau : 'TBC', 'BC', 'CL', ou null (pas de couverture, ou hors de
+// la carte).
+function niveauA(lat, lon, reseau = 'bouygues') {
+  const i = carreau(lat, lon);
+  return i < 0 ? null : niveauDuCarreau(reseau, i);
+}
+
+// { orange, bouygues } : le niveau de chaque réseau à ce point.
+function reseauxA(lat, lon) {
+  return Object.fromEntries(RESEAUX.map((r) => [r, niveauA(lat, lon, r)]));
+}
+
+// Carte SIM à mettre dans la tablette (Tanguy, 09/12) : Sosh si Orange est très bon ; sinon Bouygues s'il est très
+// bon ; sinon le meilleur des deux (Sosh à égalité). { reseau, carte, tresBonne } ; tresBonne faux = à regarder.
+function simConseillee(reseaux) {
+  const r = reseaux || {};
+  const choix = RESEAUX.find((x) => r[x] === 'TBC') || RESEAUX.reduce((m, x) => (rang(r[x]) > rang(r[m]) ? x : m), RESEAUX[0]);
+  return { reseau: choix, carte: CARTE_SIM[choix], tresBonne: r[choix] === 'TBC' };
 }
 
 // Coordonnées reçues du site (texte) : nombres dans la France métropolitaine, sinon null.
@@ -59,15 +92,16 @@ function coordonnees(lat, lon) {
   return { lat: la, lon: lo };
 }
 
-// { niveau, eligible, trimestre } pour l'adresse choisie sur la page de commande.
+// { niveau, eligible, trimestre } pour l'adresse choisie sur la page de commande : niveau = le meilleur des deux
+// réseaux (Tanguy met la carte du réseau qui capte).
 function verifier(lat, lon) {
   const c = coordonnees(lat, lon);
-  const niveau = c ? niveauA(c.lat, c.lon) : null;
+  const niveau = c ? meilleur(Object.values(reseauxA(c.lat, c.lon))) : null;
   return { niveau, eligible: ELIGIBLES.includes(niveau), trimestre: c ? charger().meta.trimestre : null };
 }
 
 // Commune seule, quand l'acheteur ne connaît pas l'adresse exacte (Tanguy, 2026-10-29) : acceptée si au moins
-// 95 % de sa surface a une 4G bonne ou très bonne, sans autre vérification ensuite. En dessous, la page demande la rue.
+// 95 % de sa surface a une 4G bonne ou très bonne (sur l'un des deux réseaux, carreau par carreau), sans autre vérification ensuite. En dessous, la page demande la rue.
 const SEUIL_COMMUNE = 0.95;
 const CONTOURS = 'https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature'
   + '&typeNames=ADMINEXPRESS-COG-CARTO.LATEST:commune&outputFormat=application/json&srsName=EPSG:2154&cql_filter=';
@@ -85,9 +119,10 @@ function dansAnneaux(x, y, anneaux) {
   return dedans;
 }
 
-// Part des carreaux de 100 m de la commune (géométrie GeoJSON en Lambert-93) dont la 4G est bonne ou très bonne.
+// Part des carreaux de 100 m de la commune (géométrie GeoJSON en Lambert-93) dont la 4G est bonne ou très bonne sur
+// au moins un des deux réseaux.
 function partCouverte(geometrie) {
-  const { meta, octets } = charger();
+  const { meta } = charger();
   const polygones = geometrie.type === 'Polygon' ? [geometrie.coordinates] : geometrie.coordinates;
   let total = 0;
   let bons = 0;
@@ -103,8 +138,7 @@ function partCouverte(geometrie) {
       for (let col = c0; col <= c1; col++) {
         if (!dansAnneaux(meta.x0 + (col + 0.5) * meta.pas, y, anneaux)) continue;
         total++;
-        const i = lig * meta.largeur + col;
-        if (ELIGIBLES.includes(NIVEAUX[(octets[i >> 2] >> (6 - 2 * (i & 3))) & 3])) bons++;
+        if (carreauBon(lig * meta.largeur + col)) bons++;
       }
     }
   }
@@ -147,39 +181,16 @@ async function procheDepuisRequete(q, options) {
   return { adresse, lat: c.lat, lon: c.lon, niveau, eligible };
 }
 
-// « Couverture à vérifier » dans l'admin (proposé le 10/11, validé par Tanguy le 12/11, point 22) : la carte de l'ARCEP
-// est fiable à ~1 % près, sauf près des bords de zone et dans les petites communes. Dans ces cas, Tanguy regarde la
-// carte « Mon réseau mobile » de l'ARCEP à l'adresse avant d'envoyer la tablette, puis coche « Vu ».
-//   commune-seule  : commande acceptée sur la ville seule (≥ 95 % couverte), sans la rue ;
-//   petite-commune : moins de 2 000 habitants (population INSEE de l'IGN) ;
-//   bord-de-zone   : un carreau de 100 m à moins de 200 m n'a pas de 4G bonne ou très bonne.
-const SEUIL_HABITANTS = 2000;
-const RAYON_BORD_M = 200;
+// « Couverture à vérifier » dans l'admin (validé par Tanguy le 12/11, point 22 ; resserré le 09/12 pour lui éviter le
+// travail inutile) : Tanguy regarde la carte « Mon réseau mobile » de l'ARCEP avant d'envoyer la tablette, puis coche
+// « Vu », seulement quand :
+//   commune-seule  : la commande a été acceptée sur la ville seule (≥ 95 % couverte), sans la rue ;
+//   pas-tres-bonne : à l'adresse, ni Orange ni Bouygues n'est en très bonne couverture (la seule qui promet internet
+//                    dans la plupart des maisons, murs en pierre compris).
+// Avant le 09/12 : aussi toute commune de moins de 2 000 habitants et toute adresse à moins de 200 m d'un carreau mal
+// couvert (« petite-commune », « bord-de-zone », encore lus par l'admin pour les commandes d'avant). Dans les villages,
+// c'était presque chaque commande ; le niveau de chaque réseau, calculé ici, fait maintenant ce travail.
 const CARTE_ARCEP = 'https://monreseaumobile.arcep.fr/';
-
-// Vrai si un carreau dont le centre est à moins de rayon mètres du point n'est pas bien couvert (ou hors carte).
-function presDUnBord(lat, lon, rayon = RAYON_BORD_M) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-  const { meta, octets } = charger();
-  const { x, y } = lambert93(lat, lon);
-  const pas = meta.pas;
-  const n = Math.ceil(rayon / pas);
-  const col0 = Math.floor((x - meta.x0) / pas);
-  const lig0 = Math.floor((meta.y1 - y) / pas);
-  for (let dl = -n; dl <= n; dl++) {
-    for (let dc = -n; dc <= n; dc++) {
-      const col = col0 + dc;
-      const lig = lig0 + dl;
-      const cx = meta.x0 + (col + 0.5) * pas;
-      const cy = meta.y1 - (lig + 0.5) * pas;
-      if (Math.hypot(cx - x, cy - y) > rayon + pas / 2) continue;
-      if (col < 0 || lig < 0 || col >= meta.largeur || lig >= meta.hauteur) return true;
-      const i = lig * meta.largeur + col;
-      if (!ELIGIBLES.includes(NIVEAUX[(octets[i >> 2] >> (6 - 2 * (i & 3))) & 3])) return true;
-    }
-  }
-  return false;
-}
 
 // Commune qui contient le point : { insee, nom, population }, ou null. Lève une erreur si le service ne répond pas.
 const COMMUNE_DU_POINT = 'https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature'
@@ -193,24 +204,42 @@ async function communeDuPoint(lat, lon, { chercher = fetch } = {}) {
   return p ? { insee: p.code_insee || null, nom: p.nom_officiel || null, population: Number.isFinite(p.population) ? p.population : null } : null;
 }
 
-// Raisons de regarder la couverture à la main, pour le proche d'une commande ({ adresse, lat, lon, couverture4g }).
-function raisonsAVerifier(proche, commune) {
-  if (!proche) return [];
+// Ce que la commande garde de la couverture à l'adresse du proche ({ adresse, lat, lon, couverture4g }) :
+// { reseaux: { orange, bouygues }, sim: { reseau, carte, tresBonne }, trimestre }, ou null sans coordonnées.
+function couvertureDuProche(proche) {
+  if (!proche || !coordonnees(proche.lat, proche.lon)) return null;
+  const reseaux = reseauxA(proche.lat, proche.lon);
+  return { reseaux, sim: simConseillee(reseaux), trimestre: charger().meta.trimestre };
+}
+
+// Le proche d'une commande, avec le niveau de chaque réseau à son adresse et la carte SIM conseillée (affichés dans
+// l'admin et l'e-mail « Nouvelle commande »). Grilles illisibles : le proche tel quel, la commande passe quand même.
+function avecReseaux(proche) {
+  if (!proche) return proche;
+  try {
+    const c = couvertureDuProche(proche);
+    return c ? { ...proche, reseaux: c.reseaux, sim: c.sim } : proche;
+  } catch (e) {
+    return proche;
+  }
+}
+
+// Raisons de regarder la couverture à la main, pour le proche d'une commande.
+function raisonsAVerifier(proche) {
+  const c = couvertureDuProche(proche);
+  if (!c) return [];
   const raisons = [];
   if (String(proche.couverture4g || '').startsWith('commune:')) raisons.push('commune-seule');
-  if (commune && Number.isFinite(commune.population) && commune.population < SEUIL_HABITANTS) raisons.push('petite-commune');
-  if (presDUnBord(proche.lat, proche.lon)) raisons.push('bord-de-zone');
+  if (!c.sim.tresBonne) raisons.push('pas-tres-bonne');
   return raisons;
 }
 
-// Fiche « à vérifier » posée sur la commande, ou null si rien n'est à vérifier. Si la population est introuvable
-// (service de l'IGN en panne), on le dit plutôt que de taire une petite commune : « population inconnue ».
+// Fiche « à vérifier » posée sur la commande, ou null si rien n'est à vérifier. Le nom de la commune n'est là que
+// pour l'affichage : si l'IGN ne répond pas, la fiche part sans lui.
 async function aVerifier(proche, options) {
-  if (!proche || !coordonnees(proche.lat, proche.lon)) return null;
-  const commune = await communeDuPoint(proche.lat, proche.lon, options).catch(() => undefined);
-  const raisons = raisonsAVerifier(proche, commune);
-  if (commune === undefined) raisons.push('population-inconnue');
+  const raisons = raisonsAVerifier(proche);
   if (!raisons.length) return null;
+  const commune = await communeDuPoint(proche.lat, proche.lon, options).catch(() => null);
   return {
     raisons,
     commune: (commune && commune.nom) || null,
@@ -229,4 +258,4 @@ function procheDepuisMeta(m) {
 }
 
 module.exports = { lambert93, niveauA, coordonnees, verifier, partCouverte, verifierCommune, SEUIL_COMMUNE, procheDepuisRequete, procheVersMeta, procheDepuisMeta, ELIGIBLES,
-  presDUnBord, communeDuPoint, raisonsAVerifier, aVerifier, SEUIL_HABITANTS, RAYON_BORD_M, CARTE_ARCEP };
+  RESEAUX, CARTE_SIM, reseauxA, simConseillee, couvertureDuProche, avecReseaux, communeDuPoint, raisonsAVerifier, aVerifier, CARTE_ARCEP };

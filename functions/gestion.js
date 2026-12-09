@@ -909,7 +909,9 @@ exports.gestionDonnees = onCall(async (request) => {
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
         // Adresse du proche (vérification 4G) et badge « Couverture à vérifier » (Tanguy, 12/11).
-        proche: c.proche ? { adresse: c.proche.adresse || null, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null } : null,
+        // reseaux { orange, bouygues } et sim { reseau, carte, tresBonne } : commandes depuis le 09/12 (couverture.js).
+        proche: c.proche ? { adresse: c.proche.adresse || null, lat: c.proche.lat ?? null, lon: c.proche.lon ?? null, couverture4g: c.proche.couverture4g || null,
+          reseaux: c.proche.reseaux || null, sim: c.proche.sim || null } : null,
         couvertureAVerifier: c.couvertureAVerifier || null,
         couvertureVueLe: c.couvertureVueLe || null,
         titulaire: (c.empreinte && c.empreinte.titulaire) || null,

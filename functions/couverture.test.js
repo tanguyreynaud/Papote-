@@ -9,7 +9,7 @@ test('Lambert-93 : mêmes coordonnées que la bibliothèque de référence (pypr
   assert.ok(Math.abs(p.x - 355796.0596) < 0.01 && Math.abs(p.y - 6688775.9024) < 0.01);
 });
 
-test('couverture 4G Bouygues : niveaux relevés sur la carte de l\'ARCEP (2026_T2)', () => {
+test('couverture 4G Bouygues : niveaux relevés sur la carte de l\'ARCEP (2026_T2, Bouygues par défaut)', () => {
   assert.strictEqual(c.niveauA(45.764, 4.835), 'TBC', 'Lyon, centre');
   assert.strictEqual(c.niveauA(48.85, 2.35), 'TBC', 'Paris');
   assert.strictEqual(c.niveauA(45.4882, 3.5141), 'CL', 'Livradois (Puy-de-Dôme) : limitée');
@@ -17,10 +17,46 @@ test('couverture 4G Bouygues : niveaux relevés sur la carte de l\'ARCEP (2026_T
   assert.strictEqual(c.niveauA(46.5, -3), null, 'en mer');
 });
 
+// Points de l'Ardèche relevés sur les deux cartes (Orange / Bouygues), 2026_T2.
+const ARDECHE = {
+  rien: [44.85, 4.224], // ni l'un ni l'autre
+  bouyguesSeul: [44.85, 4.206], // Orange rien, Bouygues bon
+  orangeMieux: [44.868, 4.26], // Orange très bon, Bouygues limité
+  bonsTousDeux: [44.85, 4.233], // bon et bon, aucun très bon
+  saintMartin: [44.9354, 4.3693], // bourg de Saint-Martin-de-Valamas : Orange bon, Bouygues très bon
+};
+
+test('couverture 4G Orange (cartes Sosh) : niveaux relevés sur la carte de l\'ARCEP (2026_T2)', () => {
+  assert.strictEqual(c.niveauA(45.764, 4.835, 'orange'), 'TBC', 'Lyon, centre');
+  assert.deepStrictEqual(c.reseauxA(...ARDECHE.rien), { orange: null, bouygues: null });
+  assert.deepStrictEqual(c.reseauxA(...ARDECHE.bouyguesSeul), { orange: null, bouygues: 'BC' });
+  assert.deepStrictEqual(c.reseauxA(...ARDECHE.orangeMieux), { orange: 'TBC', bouygues: 'CL' });
+  assert.deepStrictEqual(c.reseauxA(...ARDECHE.saintMartin), { orange: 'BC', bouygues: 'TBC' });
+});
+
+test('carte SIM conseillée : Sosh si Orange est très bon, sinon Bouygues s\'il l\'est, sinon le meilleur (Sosh à égalité)', () => {
+  assert.deepStrictEqual(c.simConseillee({ orange: 'TBC', bouygues: 'TBC' }), { reseau: 'orange', carte: 'Sosh', tresBonne: true });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'TBC' }), { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'BC', bouygues: 'BC' }), { reseau: 'orange', carte: 'Sosh', tresBonne: false });
+  assert.deepStrictEqual(c.simConseillee({ orange: null, bouygues: 'BC' }), { reseau: 'bouygues', carte: 'Bouygues', tresBonne: false });
+  assert.deepStrictEqual(c.simConseillee({ orange: 'CL', bouygues: null }), { reseau: 'orange', carte: 'Sosh', tresBonne: false });
+  assert.deepStrictEqual(c.simConseillee(null), { reseau: 'orange', carte: 'Sosh', tresBonne: false });
+});
+
+test('le proche de la commande garde le niveau des deux réseaux et la carte à mettre', () => {
+  const p = { adresse: 'Saint-Martin-de-Valamas', lat: ARDECHE.saintMartin[0], lon: ARDECHE.saintMartin[1], couverture4g: 'TBC' };
+  assert.deepStrictEqual(c.avecReseaux(p), { ...p, reseaux: { orange: 'BC', bouygues: 'TBC' }, sim: { reseau: 'bouygues', carte: 'Bouygues', tresBonne: true } });
+  assert.strictEqual(c.avecReseaux(null), null);
+  const sans = { adresse: 'x', lat: NaN, lon: 2 };
+  assert.deepStrictEqual(c.avecReseaux(sans), sans, 'sans coordonnées : tel quel');
+});
+
 test('éligible seulement en très bonne ou bonne couverture, en France métropolitaine', () => {
   assert.deepStrictEqual(c.verifier('45.764', '4.835'), { niveau: 'TBC', eligible: true, trimestre: '2026_T2' });
   assert.strictEqual(c.verifier(45.4882, 3.5141).eligible, false, 'limitée : la tablette reste dans la maison');
-  assert.strictEqual(c.verifier(48.0501, 5.694).eligible, false);
+  assert.deepStrictEqual(c.verifier(...ARDECHE.rien), { niveau: null, eligible: false, trimestre: '2026_T2' }, 'ni Orange ni Bouygues');
+  assert.deepStrictEqual(c.verifier(...ARDECHE.bouyguesSeul), { niveau: 'BC', eligible: true, trimestre: '2026_T2' }, 'Bouygues seul suffit (carte Bouygues)');
+  assert.strictEqual(c.verifier(...ARDECHE.orangeMieux).niveau, 'TBC', 'Orange seul très bon : le meilleur des deux');
   assert.deepStrictEqual(c.verifier('50.85', '4.35'), { niveau: null, eligible: false, trimestre: '2026_T2' }, 'Bruxelles : hors carte');
   assert.deepStrictEqual(c.verifier('abc', ''), { niveau: null, eligible: false, trimestre: null });
   assert.strictEqual(c.coordonnees(-21.1, 55.5), null, 'La Réunion : hors France métropolitaine');
@@ -34,7 +70,8 @@ function carre(lat, lon, d) {
 
 test('commune seule : part de sa surface bien couverte', () => {
   assert.strictEqual(c.partCouverte(carre(45.764, 4.835, 1000)), 1, 'Lyon, centre');
-  assert.strictEqual(c.partCouverte(carre(48.0501, 5.694, 300)), 0, 'Haute-Marne, zone blanche');
+  assert.strictEqual(c.partCouverte(carre(...ARDECHE.rien, 200)), 0, 'Ardèche, ni Orange ni Bouygues');
+  assert.strictEqual(c.partCouverte(carre(...ARDECHE.bouyguesSeul, 50)), 1, 'un carreau couvert par Bouygues seul compte');
   const trouee = carre(45.764, 4.835, 1000);
   trouee.coordinates.push(carre(45.764, 4.835, 500).coordinates[0]);
   assert.strictEqual(c.partCouverte({ type: 'MultiPolygon', coordinates: [trouee.coordinates] }), 1, 'trou et multipolygone');
@@ -49,35 +86,31 @@ test('commune seule : acceptée à partir de 95 % bien couverts, sinon la rue es
   assert.strictEqual(await c.verifierCommune('abc', { chercher: contour(null) }), null, 'code INSEE invalide');
   const p = await c.procheDepuisRequete({ padr: 'Lyon', plat: '45.76', plon: '4.83', pinsee: '69123' });
   assert.deepStrictEqual(p, { adresse: 'Lyon', lat: 45.76, lon: 4.83, niveau: 'commune:100', eligible: true }, 'résultat gardé en mémoire');
-  const bof = { padr: 'Quelque part', plat: '48.05', plon: '5.69', pinsee: '52001' };
+  const bof = { padr: 'Quelque part', plat: String(ARDECHE.rien[0]), plon: String(ARDECHE.rien[1]), pinsee: '07037' };
   const panne = async () => ({ ok: false, status: 500 });
   // Contours en panne au moment de payer : le point de la ville est vérifié à la place (audit du 11/11).
-  const { niveau, eligible } = c.verifier(48.05, 5.69);
-  assert.deepStrictEqual(await c.procheDepuisRequete(bof, { chercher: panne }), { adresse: 'Quelque part', lat: 48.05, lon: 5.69, niveau, eligible }, 'contours en panne : point de la ville');
+  const { niveau, eligible } = c.verifier(...ARDECHE.rien);
+  assert.deepStrictEqual(await c.procheDepuisRequete(bof, { chercher: panne }), { adresse: 'Quelque part', lat: ARDECHE.rien[0], lon: ARDECHE.rien[1], niveau, eligible }, 'contours en panne : point de la ville');
   const lent = async (url, o) => { assert.ok(o && o.signal, 'délai maximum posé sur la demande de contour'); throw new Error('délai dépassé'); };
   assert.strictEqual((await c.procheDepuisRequete(bof, { chercher: lent })).niveau, niveau);
-  const blanc = async () => ({ ok: true, json: async () => ({ features: [{ geometry: carre(48.0501, 5.694, 300) }] }) });
+  const blanc = async () => ({ ok: true, json: async () => ({ features: [{ geometry: carre(...ARDECHE.rien, 200) }] }) });
   assert.strictEqual((await c.procheDepuisRequete(bof, { chercher: blanc })).eligible, false);
 });
 
-// Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11).
+// Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11, resserré le 09/12).
 const repondre = (properties) => async () => ({ ok: true, json: async () => ({ features: properties ? [{ properties }] : [] }) });
+const en = (point, couverture4g) => ({ adresse: 'x', lat: point[0], lon: point[1], couverture4g });
 
-test('presDUnBord : faux au cœur d\'une zone bien couverte, vrai à moins de 200 m d\'un carreau sans bonne 4G', () => {
-  assert.strictEqual(c.presDUnBord(45.7578, 4.832), false, 'Lyon, place Bellecour');
-  assert.strictEqual(c.niveauA(44.901, 4.39), 'TBC');
-  assert.strictEqual(c.presDUnBord(44.901, 4.39), true, 'Ardèche, bien couvert mais près d\'un trou');
-  assert.strictEqual(c.presDUnBord(NaN, 4), false);
-});
-
-test('raisonsAVerifier : commune seule, petite commune (< 2 000 habitants), bord de zone', () => {
+test('raisonsAVerifier : commune seule, ou aucun réseau en très bonne couverture ; plus pour un petit village seul', () => {
   const lyon = { lat: 45.7578, lon: 4.832 };
-  assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'TBC' }, { population: 519127 }), []);
-  assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'commune:97' }, { population: 519127 }), ['commune-seule']);
-  assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'TBC' }, { population: 1999 }), ['petite-commune']);
-  assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'TBC' }, { population: 2000 }), [], '2 000 tout juste : non');
-  assert.deepStrictEqual(c.raisonsAVerifier({ lat: 44.901, lon: 4.39, couverture4g: 'BC' }, { population: 125 }), ['petite-commune', 'bord-de-zone']);
-  assert.deepStrictEqual(c.raisonsAVerifier(null, null), []);
+  assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'TBC' }), []);
+  assert.deepStrictEqual(c.raisonsAVerifier({ ...lyon, couverture4g: 'commune:97' }), ['commune-seule']);
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.saintMartin, 'TBC')), [], 'Bouygues très bon : carte Bouygues, rien à regarder');
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.orangeMieux, 'TBC')), [], 'Orange très bon : carte Sosh, rien à regarder');
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.bonsTousDeux, 'BC')), ['pas-tres-bonne']);
+  assert.deepStrictEqual(c.raisonsAVerifier(en(ARDECHE.bouyguesSeul, 'commune:96')), ['commune-seule', 'pas-tres-bonne']);
+  assert.deepStrictEqual(c.raisonsAVerifier(null), []);
+  assert.deepStrictEqual(c.raisonsAVerifier({ lat: NaN, lon: 2 }), []);
 });
 
 test('communeDuPoint : lit la population de l\'IGN ; la requête demande le point en latitude puis longitude', async () => {
@@ -89,13 +122,15 @@ test('communeDuPoint : lit la population de l\'IGN ; la requête demande le poin
   await assert.rejects(c.communeDuPoint(44.93, 4.39, { chercher: async () => ({ ok: false, status: 503 }) }));
 });
 
-test('aVerifier : fiche pour l\'admin, rien si tout va bien, « population inconnue » si l\'IGN ne répond pas', async () => {
+test('aVerifier : fiche pour l\'admin, rien si tout va bien, sans le nom de la commune si l\'IGN ne répond pas', async () => {
   const lyon = { adresse: 'Lyon', lat: 45.7578, lon: 4.832, couverture4g: 'TBC' };
-  assert.strictEqual(await c.aVerifier(lyon, { chercher: repondre({ nom_officiel: 'Lyon', population: 519127 }) }), null);
-  assert.deepStrictEqual(await c.aVerifier({ ...lyon, couverture4g: 'commune:96' }, { chercher: repondre({ nom_officiel: 'Jaunac', population: 125 }) }),
-    { raisons: ['commune-seule', 'petite-commune'], commune: 'Jaunac', population: 125, carte: 'https://monreseaumobile.arcep.fr/' });
-  const panne = await c.aVerifier(lyon, { chercher: async () => { throw new Error('délai'); } });
-  assert.deepStrictEqual(panne.raisons, ['population-inconnue']);
+  let demande = false;
+  assert.strictEqual(await c.aVerifier(lyon, { chercher: async () => { demande = true; return repondre({ nom_officiel: 'Lyon' })(); } }), null);
+  assert.strictEqual(demande, false, 'rien à vérifier : l\'IGN n\'est même pas appelé');
+  assert.deepStrictEqual(await c.aVerifier({ ...lyon, couverture4g: 'commune:96' }, { chercher: repondre({ nom_officiel: 'Lyon', population: 519127 }) }),
+    { raisons: ['commune-seule'], commune: 'Lyon', population: 519127, carte: 'https://monreseaumobile.arcep.fr/' });
+  const panne = await c.aVerifier(en(ARDECHE.bonsTousDeux, 'BC'), { chercher: async () => { throw new Error('délai'); } });
+  assert.deepStrictEqual(panne, { raisons: ['pas-tres-bonne'], commune: null, population: null, carte: 'https://monreseaumobile.arcep.fr/' });
   assert.strictEqual(await c.aVerifier(null), null);
   assert.strictEqual(await c.aVerifier({ adresse: 'x', lat: NaN, lon: 2 }), null);
 });
