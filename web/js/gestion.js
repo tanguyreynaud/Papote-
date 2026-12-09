@@ -5901,8 +5901,7 @@ function afficherReponseAide(zone, r, { question = '', suite = 0, nouvelle = nul
   } else {
     for (const l of lignes) zone.append(...ligneAide(l));
   }
-  const pied = h('p', { class: 'aide-ia-pied' }, suite ? 'Réponse de l’assistant (il se souvient de vos questions d’avant), à vérifier sur l’écran. Rien n’a été changé.' : 'Réponse de l’assistant, à vérifier sur l’écran. Rien n’a été changé.');
-  zone.append(pied);
+  zone.append(h('p', { class: 'aide-ia-pied' }, 'Réponse de l’assistant, à vérifier sur l’écran. Rien n’a été changé.'));
   if (suite && nouvelle) zone.append(h('p', { class: 'aide-liens' }, h('button', { type: 'button', class: 'secondary small-btn', onclick: nouvelle }, 'Nouvelle conversation')));
 }
 
