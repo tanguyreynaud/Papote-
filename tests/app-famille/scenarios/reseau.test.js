@@ -12,7 +12,7 @@ banc.brancher();
 const RESEAU = /ERR_INTERNET_DISCONNECTED|ERR_CONNECTION|ERR_FAILED|net::|Storage indisponible|liaison|Failed to fetch|storage\/retry-limit|storage\/unknown/;
 
 async function lancerAppel(t) {
-  await t.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
+  await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   await t.page.click('#tile-call');
   await g.repondre(t, 'Appeler');
   await t.page.locator('#call').waitFor({ state: 'visible' });
@@ -37,7 +37,7 @@ test('La tablette perd le réseau en plein appel vidéo : le téléphone ferme l
   console.log(`appel fermé ${duree} s après la coupure`);
   assert.ok(duree <= 45, `l'appel devrait se fermer en moins de 45 s (ici ${duree} s)`);
   // Et on peut rappeler tout de suite.
-  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor({ timeout: 10_000 });
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor({ timeout: 10_000 });
   banc.tolerer(julie, RESEAU);
   banc.tolerer(mamie, RESEAU);
 });

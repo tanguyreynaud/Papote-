@@ -3854,12 +3854,24 @@ function direOccupee() {
   const nom = session?.family?.name || 'Votre proche';
   toast(`${nom} est déjà en appel. Réessayez dans un moment.`, 4000);
 }
+function direAppelImpossible() {
+  const nom = session?.family?.name || '';
+  if (!tabletMembers.length) toast(`Vous pourrez appeler ${nom || 'en vidéo'} dès que la tablette sera branchée.`, 4000);
+  else toast(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel vidéo pour le moment.`, 4000);
+}
 function renderCallTile() {
   const busy = tabletteOccupee();
   const tile = $('tile-call');
-  tile.disabled = !tabletCanCall;
-  tile.classList.toggle('tile-occupee', busy && tabletCanCall);
-  tile.querySelector('.tile-note').hidden = !(busy && tabletCanCall);
+  // Appel impossible pour le moment (passe « états de transition », 09/12) : la tuile était seulement grisée, sans
+  // un mot, et la toucher ne faisait rien. Elle reste un bouton qu'on touche (comme « Appeler » sans numéro) : grisée
+  // avec sa raison écrite dessous, et le toucher la redit. Le plus courant : la tablette n'est pas encore arrivée.
+  const off = !tabletCanCall;
+  tile.disabled = false;
+  tile.classList.toggle('tile-off', off);
+  tile.classList.toggle('tile-occupee', busy && !off);
+  const noteAppel = tile.querySelector('.tile-note');
+  noteAppel.textContent = off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
+  noteAppel.hidden = !(off || busy);
   // « Appeler » (la carte SIM de la tablette) : même état, sauf pour un proche sans numéro (sa tuile dit déjà quoi faire).
   const tel = $('tile-phone');
   const occupeTel = busy && !tel.classList.contains('tile-off');
@@ -4288,6 +4300,8 @@ $('tile-call').addEventListener('click', async () => {
   // confirmation plantait et le bouton restait mort jusqu'au rechargement.
   if (!session) return;
   if (paused()) return;
+  // Grisée : le toucher dit pourquoi (tablette pas encore arrivée, ou qui ne sait pas recevoir d'appel).
+  if ($('tile-call').classList.contains('tile-off')) { direAppelImpossible(); return; }
   // Déjà en train d'attendre le serveur (2e toucher pendant l'attente) : une seule demande, une seule fenêtre.
   if ($('tile-call').classList.contains('tile-attente')) return;
   if (appelEnAttente()) {
@@ -4303,10 +4317,7 @@ $('tile-call').addEventListener('click', async () => {
     if (!session || session.fid !== ouverte.fid || $('view-home').hidden || currentCall || callStarting || !$('incoming').hidden) return;
     // Le serveur n'a toujours pas répondu (8 s) : c'est la connexion, pas la tablette (Tanguy, 07/12).
     if (appelEnAttente()) { notice('La connexion est lente. Réessayez dans un instant.'); return; }
-    if (tuile.disabled) {
-      notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
-      return;
-    }
+    if (tuile.classList.contains('tile-off')) { direAppelImpossible(); return; }
   }
   if (tabletteOccupee()) { appelConfirme = false; direOccupee(); return; }
   callStarting = true;
@@ -6332,7 +6343,8 @@ function renderWifi() {
   const enLigne = tabletteEnLigne();
   $('wifi-modify').hidden = !enLigne;
   $('wifi-current').textContent = enLigne
-    ? (wifiCourant() || 'Réseau actuel pas encore connu')
+    // Tablette sur sa carte SIM (le cas de toutes les familles au départ) : pas « pas encore connu », elle n'en a pas.
+    ? (wifiCourant() || (targetTablet()?.sim ? 'Aucun : la tablette passe par sa carte SIM' : 'Réseau actuel pas encore connu'))
     // Même diagnostic que le bandeau de l'accueil (banc du 19/11 : les deux messages se contredisaient).
     : 'Tablette hors ligne : le Wi-Fi se règle sur la tablette.';
 }
@@ -7381,6 +7393,32 @@ function renderPreparee() {
   // Seulement d'après les fiches du serveur (vrai essai du 05/12 : la carte s'affichait à l'ouverture de l'appli
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
   $('tablette-en-route').hidden = nomADonner || !tabletteEnRoute();
+  if (!$('tablette-en-route').hidden) renderColis(fam);
+}
+
+// Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
+// functions/colis-famille.js). Avant le 09/12 la carte disait toujours « La tablette est en route », même pas encore
+// partie ou déjà retirée au point relais. Famille d'avant (pas de champ) : la phrase d'avant.
+const TEXTES_COLIS = {
+  paiement: () => 'Votre commande est enregistrée. La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.',
+  preparation: (nom) => `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`,
+  'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
+  arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
+};
+function renderColis(fam) {
+  const colis = fam.colis || {};
+  const texte = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  const carte = $('tablette-en-route');
+  const suivi = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
+  const cle = `${texte}|${suivi || ''}`;
+  if (carte.dataset.cle === cle) return;
+  carte.dataset.cle = cle;
+  carte.replaceChildren(texte);
+  if (suivi) {
+    // Lien proposé pendant qu'on fait autre chose : nouvel onglet (règle du 05/12).
+    const a = Object.assign(document.createElement('a'), { href: suivi, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
+    carte.append(a);
+  }
 }
 
 $('nom-prepare').addEventListener('submit', async (e) => {

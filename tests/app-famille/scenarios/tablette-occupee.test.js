@@ -28,7 +28,7 @@ async function famillePrete(email) {
   // La tablette a sa carte SIM : la tuile « Appeler » est là.
   await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '06 98 76 54 32' });
   await julie.page.locator('#tile-phone').waitFor({ state: 'visible' });
-  await julie.page.locator('#tile-call:not([disabled])').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off)').waitFor();
   return { julie, fid, tab };
 }
 

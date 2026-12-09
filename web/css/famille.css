@@ -2813,3 +2813,6 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* « Envoyer » touché sans rien d'écrit, sur téléphone : le champ s'éclaire un instant (pas de clavier tout seul). */
 @keyframes champ-eclaire { 35% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
 .champ-eclaire { animation: champ-eclaire .7s ease-out; }
+
+/* Carte « où en est le colis » de l'accueil : le lien de suivi, sur sa ligne (passe du 09/12). */
+#tablette-en-route .colis-suivi { display: block; width: fit-content; margin-top: 8px; padding: 4px 0; font-weight: 700; color: var(--accent, #4f46e5); }
