@@ -29,7 +29,13 @@ function fausseBase(docs = {}) {
   const instantane = (chemin, d) => ({ id: chemin.split('/').pop(), exists: d !== undefined, get: (p) => champ(d, p), data: () => d });
   const ref = (chemin) => ({ chemin, get: async () => instantane(chemin, lire(chemin)) });
   const requete = (nom, filtre = () => true, champs = null) => ({
-    where: (k, op, v) => requete(nom, (d) => filtre(d) && (op === 'in' ? v.includes(champ(d, k)) : champ(d, k) === v), champs),
+    where: (k, op, v) => requete(nom, (d) => filtre(d) && ({
+      in: () => v.includes(champ(d, k)),
+      '>': () => (champ(d, k) instanceof Date ? champ(d, k) : new Date(champ(d, k))) > v,
+      '!=': () => champ(d, k) !== v,
+    }[op] || (() => champ(d, k) === v))(), champs),
+    orderBy: () => requete(nom, filtre, champs),
+    limit: () => requete(nom, filtre, champs),
     select: (...c) => requete(nom, filtre, c),
     get: async () => ({
       docs: Object.entries(docs).filter(([c, d]) => c.startsWith(`${nom}/`) && c.split('/').length === 2 && filtre(d))
@@ -111,7 +117,9 @@ test('répond avec le guide et l’état du parc, et n’écrit que le compteur 
   for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data utilisée 150 Mo sur 1000 Mo depuis le dernier renouvellement', 'forfait mensuel renouvelé tout seul le 13 novembre', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
     assert.ok(etat.includes(vu), `l'état du parc devrait dire « ${vu} »`);
   }
-  assert.ok(!etat.includes('T-002'), 'une tablette en stock n’est pas envoyée');
+  // Le stock aussi est dans l'état (« combien de tablettes en stock ? »), après celles chez les clients.
+  assert.ok(etat.indexOf('Tablette T-002') > etat.indexOf('Tablette T-001'));
+  for (const section of ['## En bref', '## Tablettes', '## Commandes en cours', '## Cartes SIM']) assert.ok(etat.includes(section), section);
 });
 
 test('aucune donnée personnelle dans ce qui part chez Anthropic', async () => {
@@ -244,4 +252,79 @@ test('requête : réglage de réflexion accepté par Claude Sonnet 5.5 (« disab
   const corps = require('./ia-admin')._test.requete('Combien de tablettes en stock ?', { texte: '', liens: [] }, Date.now());
   assert.deepStrictEqual(corps.thinking, { type: 'between_tools' });
   assert.ok(['low', 'medium', 'high'].includes(corps.output_config.effort));
+});
+
+// Un vrai matin d'admin : une tablette muette, un colis en route, une commande à préparer, une carte SIM qui se
+// renouvelle bientôt, une alerte envoyée hier, et des données personnelles partout.
+function matin() {
+  const H = 3600e3;
+  return {
+    ...parc(),
+    'stock/T-006': { ref: 'T-006', etat: 'chez-client', fid: 'f-henri', tabletUid: 'tab-henri', simId: 'S4', commande: 'CMD-IM90', numero: 'BV60P-0006' },
+    'families/f-henri': { name: 'Papi Henri', abonnement: { statut: 'actif' } },
+    'families/f-henri/members/tab-henri': { lastOnline: MAINTENANT - 5 * H, battery: { level: 15, charging: false }, sim: { dataCycleMo: 870 } },
+    'sims/S4': { statut: 'active', go: 1, operateur: 'Sosh', numero: '07 51 23 45 67', periode: 'mois', jourRenouvellement: 28, renouvellementAuto: true },
+    'sims/S6': { statut: 'stock', operateur: 'Sosh', iccid: '8933010000000006', activerAvant: MAINTENANT + 20 * 864e5 },
+    'commandes/CMD-IM90': { code: 'PAPO-IM90', nom: 'Nicolas Faure', email: 'nicolas@exemple.fr', fid: 'f-henri', expedition: 'envoyee', envoyeeLe: MAINTENANT - 40 * 864e5, tabletteRelieeLe: MAINTENANT - 38 * 864e5, famillePreparee: true },
+    'commandes/CMD-EF56': { code: 'PAPO-EF56', nom: 'Sophie Bernard', email: 'sophie@exemple.fr', telephone: '06 98 76 54 32', fid: 'f-suzanne', famillePreparee: true,
+      expedition: 'envoyee', envoyeeLe: MAINTENANT - 3 * 864e5, suivi: '12345678', livraison: { adresse: '12 rue des Lilas', ville: 'Privas', cp: '07000' },
+      etiquettes: { aller: { colis: 1, etape: 'Colis disponible au point relais' } }, creeLe: MAINTENANT - 5 * 864e5 },
+    'families/f-suzanne': { name: 'Mamie Suzanne', abonnement: { statut: 'actif' } },
+    'stock/T-004': { ref: 'T-004', etat: 'envoyee', commande: 'CMD-EF56', fid: 'f-suzanne' },
+    'commandes/CMD-AB12': { code: 'PAPO-AB12', nom: 'Claire Dupont', email: 'claire@exemple.fr', expedition: 'a-preparer', creeLe: MAINTENANT - 864e5, livraison: { ville: 'Aubenas' } },
+    'alertes/a1': { genre: 'silence', le: new Date(MAINTENANT - 20 * H), fid: 'f-henri', tablette: 'tab-henri', telephones: 2 },
+    'alertes/vieille': { genre: 'sos', le: new Date(MAINTENANT - 30 * 864e5), fid: 'f-henri' },
+  };
+}
+
+test('état complet : chiffres en bref, tablette muette, colis, SIM, alertes, À faire', async () => {
+  const f = fauxClient();
+  const base = fausseBase(matin());
+  await creer({ db: () => base, client: f.client, maintenant: () => MAINTENANT })({ ...ADMIN, data: { question: 'Quelle tablette ne répond plus ?' } });
+  const etat = f.appels[0].system[2].text;
+  const bref = etat.slice(etat.indexOf('## En bref'), etat.indexOf('## ', etat.indexOf('## En bref') + 3));
+  for (const vu of ['plus de 100 min sans signe de vie) : T-006 (Papi Henri)', 'en stock, pas activée : 1', 'active : 2', 'à préparer : 1', 'colis en route (tablette pas encore dans sa famille) : 1', 'S4 le', 'actif : 3']) {
+    assert.ok(bref.includes(vu), `En bref devrait dire « ${vu} » :\n${bref}`);
+  }
+  assert.ok(/Tablette T-006[^\n]*NE RÉPOND PLUS[^\n]*batterie 15 % sur batterie/.test(etat));
+  assert.ok(!/Tablette T-001[^\n]*NE RÉPOND PLUS/.test(etat), 'T-001 a répondu il y a 15 min');
+  assert.ok(/Commande PAPO-EF56[^\n]*client Sophie B\.[^\n]*famille « Mamie Suzanne »[^\n]*point relais à Privas[^\n]*suivi Mondial Relay 12345678[^\n]*« Colis disponible au point relais »[^\n]*pas encore entrée dans la famille/.test(etat), etat);
+  assert.ok(/Commande PAPO-AB12[^\n]*Claire D\.[^\n]*à préparer/.test(etat));
+  assert.ok(/Carte SIM S6[^\n]*à activer avant le/.test(etat));
+  assert.ok(/tablette qui ne répond plus · famille « Papi Henri » · tablette T-006 · 2 téléphones prévenus/.test(etat));
+  assert.ok(!etat.includes('SOS ·'), 'une alerte de plus de 7 jours n’est pas citée');
+  assert.ok(/## À faire[^#]*1 tablette à envoyer/.test(etat), 'la liste À faire du récap est reprise');
+  const envoye = JSON.stringify(f.appels[0]);
+  for (const prive of ['Sophie Bernard', 'Claire Dupont', 'Nicolas Faure', 'sophie@exemple.fr', '06 98 76 54 32', '12 rue des Lilas', '07 51 23 45 67', 'BV60P-0006', '8933010000000006']) {
+    assert.ok(!envoye.includes(prive), `« ${prive} » ne doit pas partir chez Anthropic`);
+  }
+});
+
+test('conversation : les 4 derniers échanges suivent la question, nettoyés', async () => {
+  const f = fauxClient();
+  const iaAdmin = creer({ db: () => fausseBase(parc()), client: f.client, maintenant: () => MAINTENANT });
+  const historique = [
+    { q: 'vieux 1', r: 'a' }, { q: 'vieux 2', r: 'b' },
+    { q: 'Quelle tablette ne répond plus ?', r: 'T-006 chez Papi Henri.\n[Fiche](#tablette/T-006)' },
+    { q: 'Son proche c’est jean@x.fr ?', r: 'Je ne vois pas les e-mails.' },
+    { q: 'ok', r: '' }, { q: 'Merci', r: 'De rien.' }, 'n’importe quoi', { q: 42, r: {} },
+  ];
+  await iaAdmin({ ...ADMIN, data: { question: 'Et sa batterie ?', historique } });
+  const m = f.appels[0].messages;
+  // Les échanges vides ou illisibles sont ignorés, puis les 4 derniers gardés (« vieux 1 » tombe).
+  assert.deepStrictEqual(m.map((x) => x.content), ['vieux 2', 'b', 'Quelle tablette ne répond plus ?', 'T-006 chez Papi Henri.\n[Fiche](#tablette/T-006)',
+    'Son proche c’est [e-mail masqué] ?', 'Je ne vois pas les e-mails.', 'Merci', 'De rien.', 'Et sa batterie ?']);
+  assert.deepStrictEqual(m.map((x) => x.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user']);
+  // Sans historique : la question seule, comme avant.
+  await iaAdmin({ ...ADMIN, data: { question: 'Et sa batterie ?', historique: 'x' } });
+  assert.strictEqual(f.appels[1].messages.length, 1);
+});
+
+test('nom du client : prénom et initiale seulement', () => {
+  const { clientCourt } = require('./ia-admin')._test;
+  assert.strictEqual(clientCourt('Julie Martin'), 'Julie M.');
+  assert.strictEqual(clientCourt('  Jean-Pierre  de la Tour '), 'Jean-Pierre D.');
+  assert.strictEqual(clientCourt('Cher'), 'Cher');
+  assert.strictEqual(clientCourt('julie@exemple.fr'), null);
+  assert.strictEqual(clientCourt(null), null);
 });
