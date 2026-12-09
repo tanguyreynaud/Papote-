@@ -3,7 +3,7 @@
 //   alertesTablettes  toutes les 5 minutes : une notification par épisode (débranchée depuis
 //                     plus de 1 h, ou silencieuse depuis plus de 1 h 40), seulement de 8 h à 20 h (heures.js) :
 //                     le soir et la nuit l'épisode n'est pas pris, il part à 8 h s'il dure encore
-//   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « {nom} n'a pas été vue depuis N jours » si la
+//   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « Pas de nouvelles de {nom} depuis N jours » si la
 //                     tablette ne l'a ni vue (lastSeen, caméra) ni touchée (lastActive) depuis N × 24 h ; N réglé par
 //                     la famille de 1 à 5 jours (families/{fid}.alertePasVueJours, 2 par défaut, appli famille, Réglages).
 //                     Le contrôle n'a lieu qu'une fois par jour : l'alerte arrive entre N et N + 1 jours après le
@@ -272,11 +272,11 @@ function joursTexte(jours) {
   return jours === 1 ? '1 jour' : `${jours} jours`;
 }
 
-// Texte de l'alerte pour un délai donné (en jours, déjà sûr).
+// Texte de l'alerte pour un délai donné (en jours, déjà sûr). Sans accord : le proche peut être un Papi (09/12).
 function messagePasVue(nom, jours) {
   return {
-    titre: `${nom} n'a pas été vue depuis ${joursTexte(jours)}`,
-    texte: `La tablette ne l'a ni vue ni sentie depuis plus de ${jours * 24} heures. Un petit appel pour prendre des nouvelles ?`,
+    titre: `Pas de nouvelles de ${nom} depuis ${joursTexte(jours)}`,
+    texte: `La tablette n'a vu ni senti personne depuis plus de ${jours * 24} heures. Un petit appel pour prendre des nouvelles ?`,
   };
 }
 
@@ -466,7 +466,7 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
 function messageNonVus(nom, nombre) {
   return {
     titre: `${nom} n'a pas vu vos ${nombre} derniers envois`,
-    texte: 'Ni photo, ni message, ni rappel vu, et la tablette ne l\'a pas vue depuis. Un petit coup de fil pour prendre des nouvelles ?',
+    texte: 'Ni photo, ni message, ni rappel vu, et la tablette n\'a vu personne depuis. Un petit coup de fil pour prendre des nouvelles ?',
   };
 }
 

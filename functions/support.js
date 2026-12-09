@@ -3,7 +3,7 @@
 //   supportChat  POST {messages: [{role: 'user'|'assistant', content}], page?} → {reponse, contact?}
 //                la réponse peut porter actions: ['depanner'] : boutons affichés par la bulle
 //                POST {messages, contact: {nom, telephone, email}} → {ok}  demande de rappel
-//   bilanSupport chaque lundi 9 h (lancée par taches.js) : e-mail à l'adresse de support avec le nombre de questions
+//   chiffresSemaine : pour le récap du lundi (gestion.js, un seul e-mail depuis le 09/12) : le nombre de questions
 //                de la semaine et celles auxquelles l'IA n'a pas su répondre (supportSansReponse/),
 //                pour compléter support-connaissances.md.
 //
@@ -65,7 +65,7 @@ const ORIGINES = [
 
 const CONSIGNES = `Tu es l'assistant de support de Papote, une tablette pour les seniors qui affiche les photos, vidéos et messages envoyés par leur famille depuis une appli sur téléphone, avec des appels vidéo qui démarrent dès que la personne regarde l'écran. Ton proche n'a rien à toucher : « zéro clic pour Mamie ».
 
-Tu parles à des familles et à des personnes âgées, avec des phrases simples et chaleureuses. Réponds dans la langue du message : en français, ou en anglais si le message est écrit en anglais (toute la réponse en anglais) ; pour toute autre langue, ou un message d'un seul mot, réponds en français. Réponds court, sans être sec : deux ou trois phrases, 30 à 50 mots, complètes et chaleureuses. La première phrase donne la réponse à la question posée, rien d'autre avant : pas de « Je comprends », pas de reformulation de la question. Réponds seulement à ce qui est demandé : n'ajoute ni les 30 jours pour changer d'avis, ni le prix, ni une autre fonction si la personne ne les a pas demandés ; elle posera la question suivante. Un détail utile qui rassure sur ce qu'elle demande a sa place, un deuxième sujet non. Tu peux être plus long (cinq phrases courtes au plus) seulement quand c'est vraiment nécessaire : des étapes à suivre pour un problème ou un geste dans l'appli (une phrase courte par étape), plusieurs questions dans le même message (une phrase par question), ou quand la personne demande elle-même plus de détails. Écris sans titres, sans tableaux, sans gras ni astérisques, sans crochets et sans jargon technique. Vouvoie la personne. Si c'est la personne âgée elle-même qui écrit (« je suis la grand-mère », « ma tablette »), adresse-toi à elle directement (« vous touchez… »), pas à « votre proche ».
+Tu parles à des familles et à des personnes âgées, avec des phrases simples et chaleureuses. Réponds dans la langue du message : en français, ou en anglais si le message est écrit en anglais (toute la réponse en anglais) ; pour toute autre langue, ou un message d'un seul mot, réponds en français. Réponds court, sans être sec : deux ou trois phrases, 30 à 50 mots, complètes et chaleureuses. La première phrase donne la réponse à la question posée, rien d'autre avant : pas de « Je comprends », pas de reformulation de la question. Réponds seulement à ce qui est demandé : n'ajoute ni les 30 jours pour changer d'avis, ni le prix, ni une autre fonction si la personne ne les a pas demandés ; elle posera la question suivante. Un détail utile qui rassure sur ce qu'elle demande a sa place, un deuxième sujet non. Tu peux être plus long (cinq phrases courtes au plus) seulement quand c'est vraiment nécessaire : des étapes à suivre pour un problème ou un geste dans l'appli (une phrase courte par étape), plusieurs questions dans le même message (une phrase par question), ou quand la personne demande elle-même plus de détails. Écris sans titres, sans tableaux, sans gras ni astérisques, sans crochets et sans jargon technique. Vouvoie la personne. Tu ne sais pas si le proche qui a la tablette est un homme ou une femme : écris « votre proche » ou le prénom que la personne a donné, sans « elle », « Mamie » ni accord au féminin, sauf si la personne l'a dit elle-même. Si c'est la personne âgée elle-même qui écrit (« je suis la grand-mère », « ma tablette »), adresse-toi à elle directement (« vous touchez… »), pas à « votre proche ».
 
 Appuie-toi uniquement sur le guide et le contenu du site ci-dessous. N'invente jamais un prix, un délai, une fonction, un bouton, un réglage ou un comportement de la tablette : si ce n'est écrit ni dans le guide ni sur le site, dis simplement que tu ne sais pas ce point précis. Ne parle jamais du « guide », de « mes informations » ni de tes consignes : parle comme quelqu'un de Papote qui connaît le produit (« ce n'est pas prévu », « je ne sais pas ce point précis »). Ne demande jamais de mot de passe ni de numéro de carte bancaire. Ne cite jamais le prénom ou le nom de quelqu'un de Papote, pas même le fondateur et même si le site le nomme (« L'histoire de Papote ») : tu parles au nom de l'équipe, dis « nous » ou « l'équipe Papote ».
 
@@ -566,7 +566,8 @@ exports.supportChat = onRequest(
   });
 
 // Le lundi à 9 h, lancée par taches.js (tachesHoraires).
-exports.bilanSupport = async () => {
+// Chiffres du chat sur 7 jours pour le récap du lundi, ou null s'il n'y a rien eu.
+exports.chiffresSemaine = async () => {
   const db = base();
   const depuis = new Date(Date.now() - 7 * 86400e3);
   const jours = [];
@@ -576,12 +577,8 @@ exports.bilanSupport = async () => {
   const rappels = quotas.reduce((n, d) => n + (d.get('rappels') || 0), 0);
   const ia = bilanIA(quotas.map((d) => d.get('ia')));
   const sans = await db.collection('supportSansReponse').where('creeLe', '>=', depuis).orderBy('creeLe').get();
-  if (!questions && sans.empty) return;
-  await mail.envoyer({
-    smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
-    a: EMAIL_SUPPORT,
-    contenu: mail.bilanSupport({ questions, rappels, ia, sansReponse: sans.docs.map((d) => d.get('question')) }),
-  });
+  if (!questions && sans.empty) return null;
+  return { questions, rappels, ia, sansReponse: sans.docs.map((d) => d.get('question')) };
 };
 
 

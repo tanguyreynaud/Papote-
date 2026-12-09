@@ -3384,7 +3384,6 @@ exports.tachesHoraires = require('./taches').planifier({
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,
   gestionRecap: gestion.gestionRecap, gestionCloture: gestion.gestionCloture,
   gestionCopieVentes: gestion.gestionCopieVentes,
-  bilanSupport: support.bilanSupport,
   // « Pas vue depuis N jours » (5 par défaut), chaque matin à 10 h, et « 3 envois pas vus » chaque heure (alertes.js).
   alerteMatin: require('./alertes').alerteMatin,
   alerteNonVus: require('./alertes').alerteNonVus,

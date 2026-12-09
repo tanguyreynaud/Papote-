@@ -422,3 +422,13 @@ test('rappel de jumelage : le point relais seulement pour un colis en point rela
   assert.doesNotMatch(texte('main-propre'), /point relais|devrait être arrivée/);
   assert.match(texte('main-propre'), /pas encore branchée\. Trois gestes/);
 });
+
+test('bilan du chat d\'aide : une rubrique du récap du lundi, plus un e-mail à part (09/12)', () => {
+  const [titre, items] = mail.bilanSupport({ questions: 14, rappels: 1, sansReponse: ['Et en EHPAD ?'], ia: { dollars: 2, reponses: 10, partCache: 0.5 } });
+  assert.strictEqual(titre, 'Chat d\'aide');
+  assert.strictEqual(items[0], '14 questions, 1 demande de rappel');
+  assert.match(items[1], /0,20 \$ par réponse, 50 % relu/);
+  assert.strictEqual(items.at(-1), '« Et en EHPAD ? »');
+  assert.deepStrictEqual(mail.bilanSupport({ questions: 1, rappels: 0, sansReponse: [] })[1], ['1 question, 0 demande de rappel', 'Le chat a su répondre à tout.']);
+  assert.match(mail.recapSemaine({ aFaire: 0, lignes: [mail.bilanSupport({ questions: 1, rappels: 0, sansReponse: [] })] }).html, /Chat d(&#39;|')aide/);
+});

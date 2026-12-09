@@ -519,7 +519,7 @@ test('pas vue depuis 5 jours (sans réglage, 21/11) : une alerte aux responsable
   await enLigne();
   await s.tache('alerteMatin');
   assert.strictEqual(alertes().length, 1, 'plus de 5 jours : alerte');
-  assert.match(alertes()[0].titre, /pas été vue depuis 5 jours/, 'sans réglage : 5 jours');
+  assert.match(alertes()[0].titre, /Pas de nouvelles de .* depuis 5 jours/, 'sans réglage : 5 jours');
   assert.deepStrictEqual(alertes()[0].uids, [julie.uid], 'aux responsables seulement, pas à Marc');
   s.avancer(1);
   await enLigne();
@@ -553,7 +553,7 @@ test('délai « pas vue » réglé par la famille (1 à 5 jours) : 1 jour prévi
   s.notifications.length = 0;
   await s.tache('alerteMatin');
   assert.strictEqual(alertes().length, 1, '1 jour : 30 h sans la voir suffit');
-  assert.match(alertes()[0].titre, /pas été vue depuis 1 jour$/);
+  assert.match(alertes()[0].titre, /Pas de nouvelles de .* depuis 1 jour$/);
   assert.match(alertes()[0].texte, /plus de 24 heures/);
 
   // Nouvel épisode avec 4 jours : 3 jours sans la voir, rien ; le lendemain, l'alerte dit 4 jours.
@@ -567,7 +567,7 @@ test('délai « pas vue » réglé par la famille (1 à 5 jours) : 1 jour prévi
   await tablette.update({ lastOnline: new Date(Date.now()) });
   await s.tache('alerteMatin');
   assert.strictEqual(alertes().length, 2);
-  assert.match(alertes()[1].titre, /pas été vue depuis 4 jours$/);
+  assert.match(alertes()[1].titre, /Pas de nouvelles de .* depuis 4 jours$/);
 });
 
 test('tâches regroupées (tachesHoraires) : l\'alerte « pas vue » part à 10 h (Paris), pas à 3 h, sans erreur des autres tâches', async () => {
@@ -700,7 +700,7 @@ test('alerte « pas vue » : rien pendant une pause hospitalisation, rien quand 
   await pasVueDepuis6Jours();
   await s.tache('alerteMatin');
   assert.strictEqual(alertes().length, 1);
-  assert.match(alertes()[0].titre, /pas été vue depuis 5 jours$/);
+  assert.match(alertes()[0].titre, /Pas de nouvelles de .* depuis 5 jours$/);
 
   // Abonnement suspendu (impayé après le délai) : la tablette est en pause, la famille le sait déjà.
   await pasVueDepuis6Jours();

@@ -155,7 +155,7 @@ function pourIphone(data) {
     return { titre: `${nom} vous appelle`, texte: 'Touchez pour répondre', lien: `/?appel=${cid}${famille ? `&${famille}` : ''}`, groupe: `appel-${cid}`, urgent: true };
   }
   if (d.type === 'manque') {
-    return { titre: `Appel manqué de ${nom}`, texte: 'Touchez pour la rappeler', lien: '/?rappeler=1', groupe: `appel-${cid}`, urgent: false };
+    return { titre: `Appel manqué de ${nom}`, texte: 'Touchez pour rappeler', lien: '/?rappeler=1', groupe: `appel-${cid}`, urgent: false };
   }
   if (d.type === 'alerte' && d.urgence === 'sos') {
     const quand = /^\d{1,15}$/.test(String(d.quand || '')) ? String(d.quand) : String(Date.now());

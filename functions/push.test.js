@@ -230,7 +230,7 @@ test('push : app iPhone : jeton périmé oublié, et le proche compte comme sans
 
 test('push : textes iPhone identiques à ceux du navigateur (web/sw.js), liens sûrs', () => {
   const { pourIphone, apnsPour } = push;
-  assert.deepStrictEqual(pourIphone({ type: 'manque', cid: 'c2', nom: 'Papi' }), { titre: 'Appel manqué de Papi', texte: 'Touchez pour la rappeler', lien: '/?rappeler=1', groupe: 'appel-c2', urgent: false });
+  assert.deepStrictEqual(pourIphone({ type: 'manque', cid: 'c2', nom: 'Papi' }), { titre: 'Appel manqué de Papi', texte: 'Touchez pour rappeler', lien: '/?rappeler=1', groupe: 'appel-c2', urgent: false });
   const sos = pourIphone({ type: 'alerte', urgence: 'sos', fid: 'F1', quand: '123', nom: 'Mamie' });
   assert.strictEqual(sos.lien, '/?famille=F1&rappeler=1&sos=1&quand=123');
   assert.strictEqual(sos.urgent, true);

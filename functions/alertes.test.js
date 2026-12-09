@@ -181,11 +181,11 @@ test('délai « pas vue » de 1, 3 ou 5 jours : la tablette compte le bon nombre
 test('texte de l\'alerte « pas vue » : le nombre de jours choisi, « 1 jour » au singulier', () => {
   const { messagePasVue } = require('./alertes');
   assert.deepStrictEqual(messagePasVue('Mamie Jeanne', 1), {
-    titre: "Mamie Jeanne n'a pas été vue depuis 1 jour",
-    texte: "La tablette ne l'a ni vue ni sentie depuis plus de 24 heures. Un petit appel pour prendre des nouvelles ?",
+    titre: "Pas de nouvelles de Mamie Jeanne depuis 1 jour",
+    texte: "La tablette n'a vu ni senti personne depuis plus de 24 heures. Un petit appel pour prendre des nouvelles ?",
   });
-  assert.strictEqual(messagePasVue('Mamie', 2).titre, "Mamie n'a pas été vue depuis 2 jours");
-  assert.strictEqual(messagePasVue('Mamie', 3).titre, "Mamie n'a pas été vue depuis 3 jours");
+  assert.strictEqual(messagePasVue('Mamie', 2).titre, "Pas de nouvelles de Mamie depuis 2 jours");
+  assert.strictEqual(messagePasVue('Mamie', 3).titre, "Pas de nouvelles de Mamie depuis 3 jours");
   assert.match(messagePasVue('Mamie', 5).texte, /plus de 120 heures/);
 });
 

@@ -1082,7 +1082,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
       type === 'bloque'
         ? `Au bout du forfait, la tablette n'aura plus internet jusqu'au ${jourMois(fin)} (sauf en Wi-Fi), jour où le forfait repart tout seul. Si besoin, des Go en plus se prennent chez l'opérateur.`
         : `Rien d'obligatoire : dès 80 %, les appels se font sans image (le son seul) ; au bout du forfait, internet sera seulement ralenti jusqu'au ${jourMois(fin)}.`,
-      `La tablette ${deOuD(qui)}${qui} a utilisé ${pourCent} % de son forfait internet. ${utilise}${seuil >= 95 ? ' La famille est prévenue par e-mail (en journée).' : ''}`,
+      `La tablette ${deOuD(qui)}${qui} a utilisé ${pourCent} % de son forfait internet. ${utilise}${seuil >= 95 ? ' La famille est prévenue (en journée).' : ''}`,
       'Pour changer de forfait : espace client de l\'opérateur, puis les Go sur la page de la carte (admin, Stock, cartes SIM).',
     ],
     commande,
@@ -1188,15 +1188,16 @@ function demandeRappel({ nom, telephone, email, messages }) {
 
 // Pour Papote, chaque semaine : les questions posées au chat, et celles restées sans réponse.
 // ia (facultatif, support.js bilanIA) : coût de l'IA sur la semaine et part de l'entrée relue dans le cache.
+// Rubrique « Chat d'aide » du récap du lundi ([titre, items], pour recapSemaine). Avant le 09/12 : un e-mail à part à 9 h.
 function bilanSupport({ questions, rappels, sansReponse, ia = null }) {
   const euros = (d) => d.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return message(`Support Papote : ${questions} questions cette semaine, ${sansReponse.length} sans réponse`, [
-    { fiche: [['Questions au chat', String(questions)], ['Demandes de rappel', String(rappels)], ['Sans réponse', String(sansReponse.length)],
-      ...(ia ? [['Coût de l\'IA', `${euros(ia.dollars)} $ (${euros(ia.dollars / ia.reponses)} $ par réponse)`],
-        ['Relu dans le cache', `${Math.round(ia.partCache * 100)} %`]] : [])] },
-    sansReponse.length ? { section: { titre: 'Questions sans réponse', items: sansReponse.map(echapper) } } : '<b>Le chat a su répondre à tout.</b>',
-    sansReponse.length ? 'Pour que le chat sache y répondre, donnez les réponses à Claude.' : null,
-  ], null, { interne: true });
+  const s = (n) => (n > 1 ? 's' : '');
+  return ['Chat d\'aide', [
+    `${questions} question${s(questions)}, ${rappels} demande${s(rappels)} de rappel`,
+    ia ? `Coût de l'IA : ${euros(ia.dollars)} $ (${euros(ia.dollars / ia.reponses)} $ par réponse, ${Math.round(ia.partCache * 100)} % relu dans le cache)` : null,
+    sansReponse.length ? `${sansReponse.length} question${s(sansReponse.length)} sans réponse (donnez les réponses à Claude pour que le chat sache y répondre) :` : 'Le chat a su répondre à tout.',
+    ...sansReponse.map((q) => `« ${q} »`),
+  ].filter(Boolean)];
 }
 
 // ---------- E-mails de l'admin ----------
@@ -1209,7 +1210,7 @@ function information({ objet, message: texte, nom, lienDesinscription }) {
   return message(String(objet).trim(), paragraphes, null, { desinscription: lienDesinscription, apercu: sansBalises(paragraphes[0] || '') });
 }
 
-// Récap du lundi pour Tanguy : lignes = [[titre, items], …] (Cette semaine, À faire, Franchise de TVA).
+// Récap du lundi pour Tanguy : lignes = [[titre, items], …] (Cette semaine, À faire, Franchise de TVA, Chat d'aide).
 function recapSemaine({ lignes, aFaire }) {
   return message(aFaire ? `Papote : ${aFaire} chose${aFaire > 1 ? 's' : ''} à faire cette semaine` : 'Papote : tout est à jour',
     lignes.map(([titre, items]) => ({ section: { titre, items: items.map(echapper) } })),

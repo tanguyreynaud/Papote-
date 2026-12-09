@@ -3506,6 +3506,8 @@ async function recapitulatif() {
     db().doc(require('./sim-hors-service').DOCUMENT).get(),
     require('./declaration').lireAFaire(db()),
   ]);
+  // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
+  const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
   const statut = new Map(familles.docs.map((f) => [f.id, f.get('abonnement.statut') || null]));
   const commandes = commandesSnap.docs.map((d) => {
     const c = d.data();
@@ -3538,6 +3540,7 @@ async function recapitulatif() {
     ].filter(Boolean)],
     ['À faire', liste.length ? liste : ['Rien, tout est à jour.']],
     ['Franchise de TVA', [`${eurosTexte(ca)} encaissés depuis le 1er janvier, soit ${part} % du seuil de ${eurosTexte(reglages.seuilTva)}.`]],
+    ...(chat ? [mail.bilanSupport(chat)] : []),
   ];
   await mail.envoyer({
     smtp: MAIL_SMTP.value(),
