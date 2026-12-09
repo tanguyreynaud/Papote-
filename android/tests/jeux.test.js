@@ -1,6 +1,6 @@
 // Jeux de la tablette (07/12) : Les paires, Mots mêlés, allumés par la famille (options.jeux). Solitaire retiré le 09/12.
 // Vérifié : rien ne change sans le réglage, « Appeler » reste sur l'accueil, chaque jeu se joue jusqu'au bout sans
-// erreur, un envoi passe devant puis la partie reprend, le retour à l'accueil attend 10 minutes, la nuit ferme le jeu.
+// erreur, un envoi passe devant puis la partie reprend, le retour à l'accueil attend 5 minutes, la nuit ferme le jeu.
 // Lancement : node --test android/tests/jeux.test.js
 const test = require('node:test');
 const assert = require('node:assert');
@@ -61,7 +61,7 @@ test('jeux allumés : « Jeux » à côté d\'« Appeler », qui reste ; un seul
     await b.toucher('.jeux-btn');
     await b.avancer(400);
     assert.strictEqual((await etat(b)).ecran, 'mots');
-    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-bas .jx-btn').length), 2, 'Accueil et Autre partie');
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-bas .jx-btn:not([hidden])').length), 1, 'Accueil seul (« Autre partie » attend la fin)');
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -80,6 +80,7 @@ test('Les paires : avec les photos de la tablette, jusqu\'à « Bravo » ; une c
     const carte = (i) => b.page.evaluate((k) => document.querySelectorAll('.jx-carte')[k].click(), i);
     const classe = (i) => b.page.evaluate((k) => document.querySelectorAll('.jx-carte')[k].className, i);
     // Deux cartes différentes : visibles, puis retournées toutes seules.
+    assert.ok(!(await b.visible('.jx-autre')), 'pas d\'« Autre partie » pendant la partie');
     const autre = cles.findIndex((c) => c !== cles[0]);
     await carte(0); await carte(autre);
     assert.match(await classe(0), /vue/); assert.match(await classe(autre), /vue/);
@@ -95,11 +96,11 @@ test('Les paires : avec les photos de la tablette, jusqu\'à « Bravo » ; une c
     }
     assert.match(await b.texte('.jx-aide'), /Bravo/);
     assert.ok((await etat(b)).fini);
+    assert.ok(await b.visible('.jx-autre'), '« Autre partie » arrive à la fin');
     assert.match(await b.page.evaluate(() => document.querySelector('.jx-autre').className), /plein/, '« Autre partie » mis en avant');
-    // Partie finie : « Autre partie » repart sans poser de question.
     await b.toucher('.jx-autre');
-    assert.ok(!(await b.visible('.jx-question')));
     assert.ok(!(await etat(b)).fini);
+    assert.ok(!(await b.visible('.jx-autre')), 'nouvelle partie : le bouton repart');
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -112,8 +113,16 @@ test('consignes courtes : une seule ligne en haut, sur chaque écran des jeux', 
     for (const quoi of [null, 'paires', 'mots']) {
       if (quoi) { await b.toucher('[data-jeu=' + quoi + ']'); await b.avancer(400); }
       const { texte, lignes } = await b.page.evaluate(() => { const e = document.querySelector('.jx-aide'); return { texte: e.textContent, lignes: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) }; });
-      assert.ok(texte.length <= 30, `« ${texte} » : quelques mots`);
+      assert.ok(texte.length <= 36, `« ${texte} » : quelques mots`);
       assert.strictEqual(lignes, 1, `« ${texte} » tient sur une ligne`);
+      if (quoi === 'mots') {
+        // La consigne suit le doigt : première lettre, puis dernière.
+        assert.strictEqual(texte, 'Touchez la première lettre d’un mot');
+        await b.page.evaluate(() => document.querySelectorAll('.jx-case')[0].click());
+        assert.strictEqual(await b.texte('.jx-aide'), 'Puis touchez sa dernière lettre');
+        await b.page.evaluate(() => document.querySelectorAll('.jx-case')[0].click());
+        assert.strictEqual(await b.texte('.jx-aide'), 'Touchez la première lettre d’un mot');
+      }
       if (quoi) await b.toucher('.jx-bas .jx-btn:nth-child(2)'); // Changer de jeu
     }
     assert.deepStrictEqual(await erreurs(b), []);
@@ -127,7 +136,7 @@ test('Les paires sans photo dans la tablette : des dessins à la place', async (
     await b.toucher('.jeux-btn');
     await b.toucher('[data-jeu=paires]');
     assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('.jx-carte .jx-face svg').length), 12);
-    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez les paires');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux dessins pareils');
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -180,7 +189,7 @@ test('Mots mêlés : 20 grilles de suite, chaque mot de la liste est dans la gri
   } finally { await b.fermer(); }
 });
 
-test('pendant un jeu : un envoi passe devant puis la partie reprend, accueil après 10 min, la partie est gardée', async () => {
+test('pendant un jeu : un envoi passe devant puis la partie reprend, accueil après 5 min, la partie est gardée', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
   try {
     const posts = vues(8);
@@ -200,12 +209,12 @@ test('pendant un jeu : un envoi passe devant puis la partie reprend, accueil apr
     await b.avancer(1000);
     assert.ok(await b.visible('#view-jeux'), 'le jeu est toujours là');
     assert.strictEqual(await photo(), avant, 'la partie n\'a pas bougé');
-    // 9 minutes sans toucher : toujours dans le jeu ; un peu plus de 10 : l'accueil.
+    // 4 minutes sans toucher : toujours dans le jeu ; un peu plus de 5 : l'accueil (Tanguy, 09/12).
     await b.page.evaluate(() => document.dispatchEvent(new MouseEvent('mousedown')));
-    await b.avancer(9 * 60000);
-    assert.ok(await b.visible('#view-jeux'), 'encore dans le jeu après 9 min');
+    await b.avancer(4 * 60000);
+    assert.ok(await b.visible('#view-jeux'), 'encore dans le jeu après 4 min');
     await b.avancer(70000);
-    assert.ok(await b.visible('#view-home'), 'accueil après 10 min');
+    assert.ok(await b.visible('#view-home'), 'accueil après 5 min');
     await b.toucher('.jeux-btn');
     assert.strictEqual((await etat(b)).ecran, 'mots', '« Jeux » rouvre la partie en cours');
     assert.strictEqual(await photo(), avant);

@@ -9,8 +9,11 @@
 .jx-aide { -webkit-flex: 1; flex: 1; margin: 0 0 0 5vmin; text-align: right; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.4vmin; font-weight: 700; line-height: 1.25; color: #57534e; }
 .jx-corps { position: relative; -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; margin: 2.5vmin 0; }
 .jx-bas { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; }
-.jx-bas .jx-btn { -webkit-flex: 1; flex: 1; }
+/* Barre du bas discrète (Tanguy, 09/12) : petits boutons de même taille, « Autre partie » ajouté à la fin d'une partie. */
+.jx-bas .jx-btn { width: 42vmin; min-height: 9.5vmin; padding: 0 3vmin; font-size: 4.6vmin; }
+.jx-bas .jx-btn .icon { width: 5vmin; height: 5vmin; margin-right: 1.8vmin; }
 .jx-bas .jx-btn + .jx-btn { margin-left: 3vmin; }
+.jx-bas .jx-btn[hidden] { display: none; }
 
 .jx-btn {
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
@@ -88,22 +91,12 @@
 .jx-mot-a-trouver.trouve { color: #15803d; }
 .jx-mot-a-trouver.trouve:after { content: ' ✓'; }
 
-/* ---------- « Commencer une autre partie ? » ---------- */
-
-.jx-question { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; background: rgba(34, 32, 29, .45); }
-.jx-question[hidden] { display: none; }
-.jx-carton { width: 110vmin; max-width: 90%; padding: 6vmin; background: #fff; border-radius: 5vmin; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, .25); }
-.jx-carton-texte { margin: 0 0 5vmin; text-align: center; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.4vmin; font-weight: 800; color: #22201d; }
-.jx-choix { display: -webkit-flex; display: flex; }
-.jx-choix .jx-btn { -webkit-flex: 1; flex: 1; }
-.jx-choix .jx-btn + .jx-btn { margin-left: 3vmin; }
-
 /* ---------- Le soir : rien n'éblouit ---------- */
 
 body.night .view.jeux { background: #1a1828; }
-body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case, body.night .jx-carton-texte { color: #e6e3f0; }
+body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case { color: #e6e3f0; }
 body.night .jx-aide, body.night .jx-mot, body.night .jx-theme { color: #aaa4c2; }
-body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille, body.night .jx-carton { background: #252238; color: #c7c2f0; border-color: #3a3556; }
+body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille { background: #252238; color: #c7c2f0; border-color: #3a3556; }
 body.night .jx-mot-a-trouver.trouve { color: #4ade80; }
 body.night .jx-case.trouve { color: #1a1828; }
 body.night .jx-carte .jx-face, body.night .jx-mini-cartes i { opacity: .82; }

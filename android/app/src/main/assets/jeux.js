@@ -16,7 +16,7 @@
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
   var ecran = 'menu';    // 'menu' ou l'identifiant d'un jeu
   var parties = {};      // partie en cours de chaque jeu, gardée tant que la page vit
-  var titreEl, aideEl, corps, bas, question;
+  var titreEl, aideEl, corps, bas;
   var aideTimer = null;
 
   var JEUX = [
@@ -70,9 +70,7 @@
     haut.appendChild(titreEl); haut.appendChild(aideEl);
     corps = el('div', 'jx-corps');
     bas = el('div', 'jx-bas');
-    question = el('div', 'jx-question');
-    question.setAttribute('hidden', '');
-    vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas); vue.appendChild(question);
+    vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas);
   }
 
   // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas) ; les autres arrivent en fondu.
@@ -87,32 +85,16 @@
     if (!jeu) return;
     var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
     if (listePermis().length > 1) ajoute(bouton('Changer de jeu', '', function () { montrer('menu'); }));
-    ajoute(bouton('Autre partie', 'jx-autre', function () {
-      var p = parties[jeu.id];
-      // Partie commencée et pas finie : on demande avant de l'effacer (un toucher de trop ne perd rien).
-      if (p && p.commence && !p.fini) demander('Commencer une autre partie ?', 'Non, continuer', 'Oui', function () { nouvelle(jeu.id); });
-      else nouvelle(jeu.id);
-    }));
+    // « Autre partie » n'apparaît qu'à la fin d'une partie (Tanguy, 09/12 : barre du bas trop chargée) :
+    // pendant le jeu, rien ne peut effacer la partie par erreur, donc plus de question à poser.
+    var autre = bouton('Autre partie', 'jx-autre plein', function () { nouvelle(jeu.id); });
+    autre.setAttribute('hidden', '');
+    bas.appendChild(autre);
   }
-
-  function demander(texte, non, oui, fn) {
-    question.innerHTML = '';
-    var carton = el('div', 'jx-carton');
-    carton.appendChild(el('p', 'jx-carton-texte', texte));
-    var choix = el('div', 'jx-choix');
-    choix.appendChild(bouton(non, '', fermerQuestion));
-    choix.appendChild(bouton(oui, 'plein', function () { fermerQuestion(); fn(); }));
-    carton.appendChild(choix);
-    question.appendChild(carton);
-    question.removeAttribute('hidden');
-    signe(question, 'jx-entre');
-  }
-  function fermerQuestion() { question.setAttribute('hidden', ''); }
 
   function jeuCourant() { return ecran === 'menu' ? null : MOTEURS[ecran]; }
 
   function montrer(quoi) {
-    fermerQuestion();
     clearTimeout(aideTimer);
     if (quoi !== 'menu' && !permis[quoi]) quoi = 'menu';
     var liste = listePermis();
@@ -138,15 +120,17 @@
     if (ecran === id) montrer(id);
   }
 
-  // Partie finie : « Autre partie » passe en bleu plein, c'est la suite naturelle.
+  // Partie finie : « Autre partie » arrive en douceur, en bleu plein : c'est la suite naturelle.
   function marquerFin(p) {
     var b = bas.querySelector('.jx-autre');
-    if (b) b.classList[p && p.fini ? 'add' : 'remove']('plein');
+    if (!b) return;
+    if (p && p.fini) { if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); } }
+    else b.setAttribute('hidden', '');
   }
 
   function menu(liste) {
     titreEl.textContent = 'Jeux';
-    aide('Touchez un jeu');
+    aide('Choisissez un jeu');
     boutonsDuBas(null);
     var rang = el('div', 'jx-tuiles');
     var photos = hote.photos ? hote.photos() : [];
@@ -192,8 +176,8 @@
   var Paires = {
     aide: function () {
       var p = parties.paires;
-      if (p && p.fini) return 'Bravo !';
-      return 'Trouvez les paires';
+      if (p && p.fini) return 'Bravo, tout est trouvé !';
+      return p && p.dessins ? 'Trouvez deux dessins pareils' : 'Trouvez deux photos pareilles';
     },
     perime: function () { return false; },
     creer: function () {
@@ -306,8 +290,9 @@
   var Mots = {
     aide: function () {
       var p = parties.mots;
-      if (p && p.fini) return 'Bravo !';
-      return 'Touchez le début puis la fin';
+      if (p && p.fini) return 'Bravo, tout est trouvé !';
+      // La consigne suit le doigt : d'abord la première lettre, puis la dernière.
+      return p && p.debut >= 0 ? 'Puis touchez sa dernière lettre' : 'Touchez la première lettre d’un mot';
     },
     perime: function () { return false; },
     creer: function () {
@@ -388,6 +373,7 @@
       if (p.debut >= 0) p.cases[p.debut].classList.remove('debut');
       p.debut = i;
       if (i >= 0) { p.cases[i].classList.add('debut'); signe(p.cases[i]); }
+      if (ecran === 'mots' && parties.mots === p) aide(Mots.aide());
     },
     // Les cases de a à b quand elles sont sur une même ligne (droite, debout ou en biais), sinon null.
     ligne: function (a, b) {
