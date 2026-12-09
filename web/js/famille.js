@@ -771,7 +771,7 @@ async function majVersionAide() {
       const r = await fetch('version.json', { cache: 'no-store' });
       const v = r.ok ? await r.json() : null;
       const d = v && new Date(v.publieeLe || v.date);
-      if (v?.sha && d && !Number.isNaN(d.getTime())) versionAppli = `Version du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${heureFr(d)} · ${String(v.sha).slice(0, 7)}`;
+      if (v?.sha && d && !Number.isNaN(d.getTime())) versionAppli = `Version du ${avec1er(d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))} à ${heureFr(d)} · ${String(v.sha).slice(0, 7)}`;
     } catch { versionAppli = undefined; /* pas de réseau : on réessaiera à la prochaine ouverture de l'Aide */ }
   }
   let tablette = '';
@@ -1127,7 +1127,7 @@ function timeLabel(date) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) return `hier à ${hm}`;
-  return `${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${hm}`;
+  return `${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ')} à ${hm}`;
 }
 
 // L'auteur supprime ses envois ; un responsable de la famille peut tout supprimer.
@@ -3780,7 +3780,7 @@ function pourquoiPasSupprimer() {
   const paie = !!myEmail() && String(f.proprietaireEmail || '').trim().toLowerCase() === myEmail();
   if (paie && enCours) {
     return fin
-      ? `Votre abonnement${nom} est résilié et s'arrête le ${toDate(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. Vous pourrez supprimer votre compte à partir de ce jour-là.`
+      ? `Votre abonnement${nom} est résilié et s'arrête le ${avec1er(toDate(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))}. Vous pourrez supprimer votre compte à partir de ce jour-là.`
       : `Vous payez l'abonnement${nom}. Résiliez-le d'abord dans « Abonnement », puis supprimez votre compte.`;
   }
   if (!estResponsable(session.uid)) return '';
@@ -5043,7 +5043,7 @@ function quandSos(ms) {
   const ecart = Math.round((jour(new Date()) - jour(d)) / 86_400_000);
   if (ecart === 0) return `Aujourd'hui à ${hm}`;
   if (ecart === 1) return `Hier à ${hm}`;
-  return `Le ${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${hm}`;
+  return `Le ${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ')} à ${hm}`;
 }
 // Écran d'appel de l'app Android (?appeler=video) : l'appel déjà confirmé dans Chrome part dès que la tablette
 // est connue (la tuile reste grisée tant que sa fiche n'est pas arrivée).
@@ -5762,7 +5762,7 @@ applyTheme(currentTheme());
 
 const ABO_OK_KEY = 'papote.retourPaiement';
 // « 1er novembre », pas « 1 novembre » (relecture du 26/11).
-const avec1er = (date) => date.replace(/^1 /, '1er ');
+const avec1er = (date) => date.replace(/(^| )1 /, '$11er '); // aussi « mardi 1er décembre »
 const dateLongue = (ts) => (ts ? avec1er(toDate(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) : '');
 
 // Décès déclaré (families/{fid}.fin, functions/colis-famille.js) : on n'écrit plus « envoyer des photos à Mamie »
@@ -8387,7 +8387,7 @@ function ago(ms) {
   const h = Math.floor(min / 60);
   if (h < 24) return `il y a ${h} h`;
   const d = new Date(ms);
-  return `le ${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${heureFr(d)}`;
+  return `le ${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ')} à ${heureFr(d)}`;
 }
 
 // Petit indicateur de l'accueil : en ligne (Wi-Fi ou carte SIM), branchée, batterie.
@@ -8476,7 +8476,12 @@ function forfaitTablette() {
   const reglage = session?.family?.forfaitSim || {};
   const jourMois = (d) => avec1er(d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }));
   const debut = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)) : null;
-  const finMs = debut ? (reglage.debut ? Date.UTC(+m[1], +m[2] - 1, +m[3] + 30, 12) : Date.UTC(+m[1], +m[2], +m[3], 12)) : null;
+  // Mois suivant, au jour du début du cycle (ou jourReel, 29-31, qu'un mois court a ramené au dernier jour), borné au
+  // dernier du mois : un forfait du 31 repart le 28 février (avant : « 31 février » = 3 mars), comme
+  // functions/forfait-alerte.js finDuCycle (09/12).
+  const jourForfait = reglage.jourReel || (m ? +m[3] : 1);
+  const finMs = debut ? (reglage.debut ? Date.UTC(+m[1], +m[2] - 1, +m[3] + 30, 12)
+    : Date.UTC(+m[1], +m[2], Math.min(jourForfait, new Date(Date.UTC(+m[1], +m[2] + 1, 0)).getUTCDate()), 12)) : null;
   return {
     pourCent, conso: sim.dataCycleMo, plafond: sim.plafondMo, niveau: sim.niveau || 0,
     depuis: debut ? jourMois(debut) : null,

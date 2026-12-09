@@ -57,7 +57,7 @@ function describe(r) {
     return `Le ${days.join(', ')} à ${heureFr(r.time)}`;
   }
   const date = r.date ? new Date(`${r.date}T00:00`) : null;
-  const label = date ? date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+  const label = date ? date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ') : ''; // « 1er » (09/12)
   return `Le ${label} à ${heureFr(r.time)}`;
 }
 
@@ -214,12 +214,19 @@ function renderReminders() {
   syncEmpty();
 }
 
+// Jour de l'anniversaire une année donnée : un 29 février se fête le 28 février les années sans 29 (passe « dates »,
+// 09/12 ; avant, l'appli comptait jusqu'au 1er mars et la tablette ne le montrait jamais). Même règle : tablette.js.
+function dateAnniv(b, annee) {
+  const sans29 = b.month === 2 && b.day === 29 && new Date(annee, 1, 29).getMonth() !== 1;
+  return new Date(annee, b.month - 1, sans29 ? 28 : b.day);
+}
+
 // Nombre de jours avant le prochain anniversaire (0 = aujourd'hui).
 function daysUntil(b) {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let next = new Date(now.getFullYear(), b.month - 1, b.day);
-  if (next < today) next = new Date(now.getFullYear() + 1, b.month - 1, b.day);
+  let next = dateAnniv(b, now.getFullYear());
+  if (next < today) next = dateAnniv(b, now.getFullYear() + 1);
   return { days: Math.round((next - today) / 86_400_000), nextYear: next.getFullYear() };
 }
 

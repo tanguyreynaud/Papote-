@@ -1089,7 +1089,7 @@ function afficherAccueil() {
   fonduApresFantomes($('a-faire'), tachesFantomes);
   fonduNouveaux($('a-faire'), [...$('a-faire').querySelectorAll(':scope > li.ligne-tache')]);
   // Sous le titre : la date du jour et ce qui presse.
-  const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
   const envoisTexte = nEnvois > 1 ? `${nEnvois} envois` : '1 envoi';
   const resume = nUrgent > nEnvois ? `${pluriel(nUrgent, 'chose')} urgente${nUrgent > 1 ? 's' : ''}${nEnvois ? `, dont ${envoisTexte}` : ''}`
@@ -3254,7 +3254,7 @@ async function marquerReseauVu(fid, uid, r, bouton = null) {
 function blocReseau(r, { vu = null, fid = null, uid = null } = {}) {
   if (!r) return null;
   const aVoir = reseauAVoir(r, vu);
-  const quand = vu && vu.le ? new Date(vu.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : null;
+  const quand = vu && vu.le ? new Date(vu.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ') : null;
   let bouton = null;
   if (aVoir && fid && uid) {
     bouton = h('button', { type: 'button', class: 'secondary small-btn no-print', title: 'L\'alerte quitte l\'accueil et ne revient que si le réseau empire',
