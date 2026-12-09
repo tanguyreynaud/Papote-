@@ -1740,6 +1740,13 @@ async function paiementTermine(session) {
   // Commande du site : sa famille est préparée tout de suite (plus de recherche par l'e-mail du client, A14-1).
   const fid = meta.fid || (existante.exists && existante.get('fid')) || await famillePreparee.creer(ref, meta);
   if (fid) await appliquer(fid, session.subscription);
+  // Abonnement pris ou repris depuis l'appli par un responsable (creerPaiement, metadata.fid) : celui qui paie devient
+  // le responsable principal, l'ancien reste simple responsable (Tanguy, 09/12 ; payeur.js). Une commande du site n'a
+  // pas de metadata.fid : celui qui a payé est déjà le principal de sa famille préparée.
+  if (meta.fid) {
+    await require('./payeur').devenirPrincipal(db, meta.fid, email, { logger })
+      .catch((e) => logger.error(`Famille ${meta.fid} : responsable principal non mis à jour après le paiement`, e.message));
+  }
   if (fid && meta.dejaInstallee === '1') await relierTabletteInstallee(fid, session.subscription, { reprise: meta.reprise === '1' });
   await confirmerCommande(ref, email, code);
 }
@@ -3201,6 +3208,7 @@ exports.desinscription = gestion.desinscription;
 exports.gestionSupprimerFamille = gestion.gestionSupprimerFamille;
 exports.gestionFamilleOfferte = gestion.gestionFamilleOfferte;
 exports.gestionCodeRemplacement = gestion.gestionCodeRemplacement;
+exports.gestionChangerPayeur = gestion.gestionChangerPayeur;
 exports.gestionCommandeOfferte = gestion.gestionCommandeOfferte;
 exports.gestionAnnulerCommande = gestion.gestionAnnulerCommande;
 exports.gestionParcours = gestion.gestionParcours;

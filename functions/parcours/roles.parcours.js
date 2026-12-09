@@ -28,7 +28,7 @@ async function familleAbonnee(acheteur) {
 
 test('un autre responsable reprend l\'abonnement après l\'arrêt : la commande, le client Stripe et les e-mails sont à son nom, pas à celui de l\'ancien payeur', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
-  const lea = await s.compte('Léa', 'lea@exemple.fr');
+  const lea = await s.compte('Lea', 'lea@exemple.fr');
   const { id, fid } = await familleAbonnee(paul);
   await a.rejoindre(lea, fid);
   await s.db.doc(`families/${fid}`).update({ admins: [lea.uid] });
@@ -52,6 +52,10 @@ test('un autre responsable reprend l\'abonnement après l\'arrêt : la commande,
   assert.strictEqual(fam.abonnement.statut, 'actif');
   assert.notStrictEqual(fam.abonnement.stripeCustomerId, clientDePaul, 'la famille suit le client de Léa');
   assert.strictEqual((await commande(id2)).email, lea.email, 'la commande est à l\'adresse de Léa');
+  // Celle qui paie devient la responsable principale ; Paul reste simple responsable (Tanguy, 09/12).
+  assert.strictEqual(fam.createdBy, lea.uid);
+  assert.deepStrictEqual(fam.admins, [paul.uid]);
+  assert.strictEqual(fam.proprietaireEmail, lea.email);
 
   // Paul, lui, reprend son propre abonnement : il garde son client Stripe (mêmes factures, même historique).
   const { le: le2 } = await s.appeler('resilierAbonnement', { fid }, lea);
@@ -60,7 +64,54 @@ test('un autre responsable reprend l\'abonnement après l\'arrêt : la commande,
   await s.calme();
   await s.db.doc(`families/${fid}`).update({ 'abonnement.stripeCustomerId': clientDePaul });
   const { url: url3 } = await s.appeler('creerPaiement', { fid, formule: 'sim', tablette: 'incluse' }, paul);
-  assert.strictEqual(s.stripe.etat.sessions.get(url3.split('/').pop()).params.customer, clientDePaul);
+  const session3 = s.stripe.etat.sessions.get(url3.split('/').pop());
+  assert.strictEqual(session3.params.customer, clientDePaul);
+  s.stripe.payerSession(session3.id, { email: paul.email });
+  await s.calme();
+  const apres = await famille(fid);
+  assert.strictEqual(apres.createdBy, paul.uid, 'Paul paie de nouveau : il redevient le principal');
+  assert.deepStrictEqual(apres.admins, [lea.uid]);
+});
+
+test('« Changer le payeur » dans l\'admin : le proche choisi devient responsable principal, la commande et Stripe passent à son adresse', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const lea = await s.compte('Lea', 'lea@exemple.fr');
+  const marc = await s.compte('Marc', 'marc@exemple.fr');
+  const { id, fid } = await familleAbonnee(paul);
+  await a.rejoindre(lea, fid);
+  await a.rejoindre(marc, fid, { attente: true });
+  await s.calme();
+  const client = (await famille(fid)).abonnement.stripeCustomerId;
+
+  // Réservé à Papote ; jamais pour une demande pas encore acceptée.
+  await assert.rejects(s.appeler('gestionChangerPayeur', { fid, uid: lea.uid }, paul), /administrateur/);
+  await assert.rejects(s.appeler('gestionChangerPayeur', { fid, uid: marc.uid }, a.TANGUY), /Acceptez d'abord/);
+  assert.strictEqual((await famille(fid)).createdBy, paul.uid, 'rien n\'a changé');
+
+  const r = await s.appeler('gestionChangerPayeur', { fid, uid: lea.uid, nom: 'Léa Durand' }, a.TANGUY);
+  assert.deepStrictEqual(r, { ok: true, email: lea.email, commande: id, stripe: 'fait' });
+  const fam = await famille(fid);
+  assert.strictEqual(fam.createdBy, lea.uid);
+  assert.deepStrictEqual(fam.admins, [paul.uid], 'l\'ancien payeur reste simple responsable');
+  assert.strictEqual(fam.proprietaireEmail, lea.email);
+  const c = await commande(id);
+  assert.strictEqual(c.email, lea.email);
+  assert.strictEqual(c.nom, 'Léa Durand');
+  assert.strictEqual(c.payeurs.length, 1, 'trace du changement');
+  assert.strictEqual(c.payeurs[0].avant.email, paul.email);
+  const stripe = s.stripe.etat.clients.get(client);
+  assert.strictEqual(stripe.email, lea.email, 'factures et reçus à la nouvelle adresse');
+  assert.strictEqual(stripe.name, 'Léa Durand');
+  assert.strictEqual((await famille(fid)).abonnement.statut, 'actif', 'l\'abonnement ne bouge pas');
+
+  // L'ancien payeur (décédé, parti) peut maintenant être retiré ; Léa, elle, gère l'abonnement.
+  await s.db.doc(`families/${fid}/members/${paul.uid}`).delete();
+  await s.calme();
+  assert.deepStrictEqual((await famille(fid)).admins, []);
+  assert.ok((await s.appeler('resilierAbonnement', { fid }, lea)).le);
+  // Rejoué (double appui) : même résultat, pas de deuxième trace inutile côté famille.
+  await s.appeler('gestionChangerPayeur', { fid, uid: lea.uid }, a.TANGUY);
+  assert.strictEqual((await famille(fid)).createdBy, lea.uid);
 });
 
 test('demande refusée, puis redemandée avec le code famille : les responsables sont prévenus de nouveau', async () => {
