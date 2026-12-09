@@ -48,7 +48,16 @@ test('battements : les deux tâches notent leur passage, la page santé dit « o
   s.erreurs.length = 0;
 });
 
+// La nuit, une tablette silencieuse 2 heures est normale (elle ne se réveille que toutes les 2 heures, alertes.js) :
+// ces deux scénarios se jouent donc à midi, heure de Paris, quelle que soit l'heure où la CI tourne (rouges après
+// minuit le 08/12).
+function aMidi() {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date(Date.now())));
+  s.avancer(((12 - h + 24) % 24) / 24);
+}
+
 test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit rien, ni e-mail ni orange, même à 24 h', async () => {
+  aMidi();
   const { fid, t } = await famille();
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   await tablette.update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });
@@ -70,6 +79,7 @@ test('tablette muette : la famille est prévenue (1 h 40) ; Tanguy ne reçoit ri
 });
 
 test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de secours aux responsables, rien à Tanguy', async () => {
+  aMidi();
   const { fid, t, julie } = await famille();
   s.reglages.telephones = false;
   await s.db.doc(`families/${fid}/members/${t.tabletUid}`).update({ lastOnline: new Date(Date.now() - 2 * 3600e3) });

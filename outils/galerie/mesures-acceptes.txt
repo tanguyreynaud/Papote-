@@ -30,6 +30,7 @@ admin | doublon | * | Activation d'une carte SIM Sosh (forfait N Go à N,N €/m
 admin | doublon | * | Ajouter un commentaire | un bouton par bloc de l'écran de validation
 admin | long | tel | #automatique|Dernier passage le N octobre N à N: | compte rendu du dernier passage automatique (une liste de ce qui a été fait), pas une explication
 admin | gras | tel | div > strong|Activation d'une carte SIM Sosh (forfait | libellé d'un achat (une donnée saisie) : il passe sur 3 lignes dans la liste des dépenses sur téléphone
+admin | gras | tel | div > strong|Facture du forfait Sosh N N N N N | libellé d'une dépense (facture mensuelle de la carte SIM, numéro de ligne compris) : comme un vrai libellé, il passe sur 3 lignes dans la liste des dépenses sur téléphone (selon la police), entier sur sa fiche
 
 # Appli famille, revue du 30/11/2026 (téléphone 390 px). Les textes d'abonnement et d'annulation : Tanguy, 29/11
 # (« fenêtres claires ») : gardés tels quels, en noir, pas raccourcis.
