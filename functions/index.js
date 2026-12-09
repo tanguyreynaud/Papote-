@@ -2820,6 +2820,9 @@ exports.commandeModifiee = onDocumentUpdated(
   async (event) => {
     const avant = event.data.before.data();
     const apres = event.data.after.data();
+    // D'abord l'étape du colis recopiée sur la famille (appli des proches : « en préparation », « en route »…).
+    await require('./colis-famille').recopier(db, avant, apres, FieldValue.delete())
+      .catch((e) => logger.warn(`Commande ${event.params.id} : étape du colis non recopiée sur la famille`, e.message));
     await mailEnvoi(event, avant, apres);
     await tabletteAuDepart(event, avant, apres);
     await adresseCorrigee(event, avant, apres);
@@ -3034,7 +3037,7 @@ async function premieresPhotos(maintenant = Date.now()) {
   const recentes = await db.collection('commandes').where('creeLe', '>=', new Date(maintenant - 5 * JOUR_MS)).get();
   for (const snap of recentes.docs) {
     const c = snap.data();
-    if (!premierePhotoDue(c, maintenant)) continue;
+    if (!premierePhotoDue(c, maintenant) || regles.finDemandee(c)) continue;
     try {
       const envois = await db.collection(`families/${c.fid}/posts`).limit(1).get();
       if (!envois.empty) { await snap.ref.update({ premierePhotoMail: 'inutile' }); continue; }
@@ -3052,6 +3055,8 @@ async function rappelsJumelage() {
   const envoyees = await db.collection('commandes').where('expedition', '==', 'envoyee').get();
   for (const snap of envoyees.docs) {
     const c = snap.data();
+    // Arrêt demandé, tablette à rendre, deuil : plus de « votre tablette vous attend » ni d'« invitez la famille ».
+    if (regles.finDemandee(c)) continue;
     // Famille préparée : en attente tant que la tablette n'y est pas entrée (tabletteRelieeLe, famille-preparee.js).
     if (require('./famille-preparee').regles.tabletteDansLaFamille(c)) {
       await relancerSansProche(snap, c, maintenant).catch((e) => logger.error(`Commande ${snap.id} : relance « personne dans l'appli »`, e.message));
