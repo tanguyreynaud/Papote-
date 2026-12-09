@@ -345,6 +345,10 @@ export function ligneModifiable(libelle, affiche, opts) {
     const valider = async () => {
       let v;
       try { v = opts.convertir ? opts.convertir(champ.value) : champ.value; } catch (e) { prevenir(e.message); return; }
+      // Le texte du champ, sélectionné à l'ouverture pour être retapé, ne reste pas surligné pendant l'envoi
+      // (balayage --appui : appui long sur ✓ → « texte sélectionné »).
+      try { champ.setSelectionRange(champ.value.length, champ.value.length); } catch { /* select, number : rien à faire */ }
+      window.getSelection?.()?.removeAllRanges();
       ok.disabled = true;
       boutonCharge(ok, true);
       // Envoi en cours : la page peut se redessiner (saisieEnCours ne la bloque plus).
