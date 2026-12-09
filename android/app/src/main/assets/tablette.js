@@ -839,6 +839,17 @@
       }
     } else if (android() && android().playVoice) {
       android().playVoice(p.audio);
+      // Lecteur d'Android qui ne répond jamais (fichier illisible, lecteur bloqué) : « Écoute… » ne reste pas coincé
+      // sans bouton OK. Après la durée du vocal et 30 s de marge (1 min 30 sans durée), la lecture est dite finie
+      // (journée de Mamie rejouée, 10/12 : 10 minutes bloquée sur « Écoute… », aucun toucher n'y faisait rien).
+      var lecture = playing;
+      clearTimeout(lectureGarde);
+      lectureGarde = setTimeout(function () {
+        if (playing !== lecture) return;
+        noteGardeFou('vocal sans fin de lecture d\'Android', false);
+        stopAudio();
+        if (lecture.onEnd) lecture.onEnd();
+      }, ((p.duration > 0 ? p.duration : 60) + 30) * 1000);
     } else {
       $('player').setAttribute('src', p.audio);
       $('player').play();
@@ -846,7 +857,9 @@
     markSeen(p);
   }
 
+  var lectureGarde = null;
   function stopAudio() {
+    clearTimeout(lectureGarde);
     if (!playing) return;
     if (playing.post.video) {
       if (android() && android().stopVideo) android().stopVideo();
@@ -858,6 +871,7 @@
 
   // Fin de lecture (appelé par Android quand le vocal est terminé).
   function voiceEnded() {
+    clearTimeout(lectureGarde);
     document.body.classList.remove('video-playing');
     var p = playing;
     playing = null;

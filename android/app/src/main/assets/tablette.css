@@ -2263,3 +2263,11 @@ html .overlay.papier:not(.wide) #overlay-actions {
   width: calc(100vw - min((100vh - 6vmin) * max(var(--photo-ratio, .75), .75) + 3vmin, 60vw) - 6vmin);
 }
 html .overlay.papier.mode-video.tres-haut .ln-media img { top: 0; height: 100%; }
+
+/* ---------- Journée de Mamie rejouée (10/12) ----------
+   Diaporama : la carte de la légende (72 % de la barre) ne tenait pas à côté du bouton « Accueil » : elle sortait de
+   l'écran à droite, le prénom et la légende coupés (« Julie, aujourd'hui » → « Julie, aujourd'hu »). Elle rétrécit
+   maintenant pour laisser sa place au bouton, et le texte passe à la ligne au lieu de dépasser. */
+html .photos .photo-caption { -webkit-flex: 0 1 auto; flex: 0 1 auto; min-width: 0; }
+html .photos .photo-who { min-width: 0; }
+html .photos .photo-who .sign-text { min-width: 0; white-space: normal; }
