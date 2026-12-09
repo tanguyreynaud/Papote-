@@ -114,7 +114,7 @@ function decider(avant, apres, maintenant = Date.now()) {
   return rien; // mode avion, état illisible : on attend le prochain rapport
 }
 
-const heure = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
+const heure = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
 const duree = (d) => {
   const min = Math.max(0, Math.round(d / 60000));
   const h = Math.floor(min / 60);

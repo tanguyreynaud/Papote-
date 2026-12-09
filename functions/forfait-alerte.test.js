@@ -158,3 +158,14 @@ test('notification à la famille à 95 % : même message que l\'e-mail, en deux 
   assert.match(b.texte, /^Jusqu'au 1er décembre, internet sera coupé sur la tablette, sauf en Wi-Fi\./);
   for (const m of [r, b]) assert.doesNotMatch(`${m.titre} ${m.texte}`, /urgent|attention|!|alerte/i);
 });
+
+test('Forfait qui repart le 29, le 30 ou le 31 : fin du cycle au bon jour, même en février (passe dates, 09/12)', () => {
+  const { finDuCycle } = require('./forfait-alerte');
+  assert.strictEqual(finDuCycle('2027-01-31', { jour: 28, jourReel: 31 }), '2027-02-28');
+  assert.strictEqual(finDuCycle('2027-02-28', { jour: 28, jourReel: 31 }), '2027-03-31');
+  assert.strictEqual(finDuCycle('2028-01-30', { jour: 28, jourReel: 30 }), '2028-02-29');
+  assert.strictEqual(finDuCycle('2027-12-13', { jour: 13 }), '2028-01-13');
+  assert.strictEqual(finDuCycle('2027-12-09', { jour: 1 }), '2028-01-09'); // le début noté par la tablette fait foi
+  assert.strictEqual(finDuCycle('2027-01-31', {}), '2027-02-28'); // ancien réglage absent : le jour du début, borné
+  assert.strictEqual(finDuCycle('2027-01-13', { debut: '2027-01-13' }), '2027-02-12'); // ancien pass de 30 jours
+});

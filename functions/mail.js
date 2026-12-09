@@ -1248,7 +1248,7 @@ function alerteForfait({ nom, famille, pourCent, conso, plafond, debut, fin, typ
 // motif : 'service' (« hors service ») | 'antennes' (aucune antenne du réseau qui porte la carte, hote = MCC-MNC) ;
 // depuis : début de la panne (ms) ; duree : texte (« 2 h 10 ») ; revenu : le mot de fin.
 function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, service, depuis, duree, revenu, commande }) {
-  const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
+  const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
   const tablette = `tablette ${ref ? `${ref} ` : ''}de ${nom || 'Mamie'}`;
   const qui = `La ${tablette}${famille ? ` (famille ${famille})` : ''}${operateur ? `, carte ${operateur}` : ''}`;
   const cas = motif === 'antennes' ? `sans antenne de son réseau${hote ? ` (${hote})` : ''}` : 'hors service';
@@ -1280,7 +1280,7 @@ function alerteSimHorsService({ nom, famille, ref, operateur, motif, hote, servi
 // Carte SIM d'une tablette bloquée par un code (sim.bloquee, tablette 2bfc17b ; sim-hors-service.js) : Tanguy seul,
 // dès le premier rapport, puis un mot quand elle est débloquée. code : 'pin' | 'puk' | 'verrouillee'.
 function alerteSimBloquee({ nom, famille, ref, code, depuis, duree, debloquee, commande }) {
-  const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
+  const quand = new Date(depuis).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
   const tablette = `tablette ${ref ? `${ref} ` : ''}de ${nom || 'Mamie'}`;
   const qui = `La ${tablette}${famille ? ` (famille ${famille})` : ''}`;
   const quoi = { pin: 'code PIN demandé', puk: 'code PUK demandé', verrouillee: 'verrouillée par l\'opérateur' }[code] || 'bloquée';

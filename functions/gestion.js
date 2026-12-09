@@ -359,8 +359,8 @@ function finApresRecharge(l, date) {
 
 // Garde-fou du forfait sur la tablette (Forfait.java) : families/{fid}.forfaitSim = { mo, jour | debut, finForfait }.
 // mo : Go du forfait noté sur la ligne (1 000 Mo sans réglage) ; jour : jour du mois où le forfait repart (jourDuForfait,
-// 1 à 28 pour la tablette, 1 sans rien de noté). Ancien pass seulement : debut = jour (à Paris) où le pass en cours a
-// commencé (cycles de sa durée, 30 jours par défaut).
+// 1 à 28 pour les anciennes tablettes, 1 sans rien de noté), jourReel : 29 à 31 (09/12). Ancien pass seulement :
+// debut = jour (à Paris) où le pass en cours a commencé (cycles de sa durée, 30 jours par défaut).
 // finForfait : 'reduit' ou 'bloque' (champ de la ligne, 'reduit' sans réglage) : l'alerte de fin de forfait
 // (forfait-alerte.js) et l'app famille adaptent leur message ; la tablette l'ignore.
 function forfaitFamille(l) {
@@ -374,7 +374,10 @@ function forfaitFamille(l) {
       return { mo, debut: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`, finForfait };
     }
   }
-  return { mo, jour: Math.min(Math.max(jourDuForfait(l) || 1, 1), 28), finForfait };
+  const jour = Math.min(Math.max(jourDuForfait(l) || 1, 1), 31);
+  // jour : 1 à 28 pour les tablettes d'avant 2.99.134 (au-delà, elles comptaient depuis le 1er) ; jourReel : le vrai jour
+  // (29, 30, 31 : le dernier du mois quand il n'existe pas), lu par les tablettes à jour, l'appli et l'alerte forfait.
+  return { mo, jour: Math.min(jour, 28), ...(jour > 28 ? { jourReel: jour } : {}), finForfait };
 }
 
 // Ligne SIM d'une facture de forfait : par le numéro de ligne ou l'ICCID imprimé, sinon la seule ligne active

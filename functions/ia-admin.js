@@ -100,7 +100,7 @@ function date(ms, avecHeure = false) {
   if (!ms) return '?';
   return new Date(ms).toLocaleString('fr-FR', {
     timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', ...(avecHeure ? { hour: '2-digit', minute: '2-digit' } : {}),
-  });
+  }).replace(/(^| )1 /, '$11er '); // « mar. 1er déc. »
 }
 
 // Identifiant sûr dans une adresse #… (ids Firestore, T-001, sub_…).
@@ -192,7 +192,7 @@ function ligneTablette(t, { familles, membres, sims, commandes }, maintenant, li
     const mo = Number.isFinite(lu) && lu >= 0 ? Math.round(lu) : null;
     if (mo != null) sim.push(`data utilisée ${mo} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''} ${cycle ? 'depuis le dernier renouvellement' : 'ce mois-ci'}`);
     const fin = finForfait(s, maintenant);
-    if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `forfait mensuel renouvelé tout seul le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })}`);
+    if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `forfait mensuel renouvelé tout seul le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ')}`);
     morceaux.push(sim.join(', '));
   }
   return `- ${morceaux.join(' · ')}`;
@@ -495,7 +495,7 @@ async function lireEtat(db, maintenant, { gestion = () => require('./gestion').r
 }
 
 function quand(maintenant) {
-  return new Date(maintenant).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(maintenant).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/(^| )1 /, '$11er ');
 }
 
 // Requête envoyée à Anthropic : consignes et guide fixes (mis en cache), puis l'état de Papote, les échanges

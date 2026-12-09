@@ -43,14 +43,25 @@ function heureParis(ms) {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)));
 }
 
+// Jour du mois où repart un forfait du 29, 30 ou 31 (families/{fid}.forfaitSim.jourReel, gestion.js forfaitFamille,
+// 09/12) : un mois court l'a ramené au dernier jour, le mois suivant le retrouve. null : le jour du début du cycle.
+function jourDuMois(forfaitSim) {
+  const n = forfaitSim && forfaitSim.jourReel;
+  return Number.isInteger(n) && n >= 29 && n <= 31 ? n : null;
+}
+
 // Jour « AAAA-MM-JJ » où le forfait repart, d'après le début du cycle lu par la tablette : 30 jours après pour un
 // pass (forfaitSim.debut), le même jour le mois suivant sinon (forfaitSim.jour, comme Forfait.debutCycle).
 function finDuCycle(cycleDebut, forfaitSim) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cycleDebut || '');
   if (!m) return null;
   const [a, mo, j] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
-  const d = forfaitSim && forfaitSim.debut ? new Date(Date.UTC(a, mo, j + CYCLE_JOURS)) : new Date(Date.UTC(a, mo + 1, j));
-  return d.toISOString().slice(0, 10);
+  if (forfaitSim && forfaitSim.debut) return new Date(Date.UTC(a, mo, j + CYCLE_JOURS)).toISOString().slice(0, 10);
+  // Mois suivant, au jour du forfait (le dernier du mois s'il n'existe pas : un forfait du 31 repart le 28 février puis
+  // le 31 mars). Avant le 09/12 : 31 janvier + 1 mois = « 31 février » = 3 mars.
+  const jour = jourDuMois(forfaitSim) || j;
+  const dernier = new Date(Date.UTC(a, mo + 2, 0)).getUTCDate();
+  return new Date(Date.UTC(a, mo + 1, Math.min(jour, dernier))).toISOString().slice(0, 10);
 }
 
 // Midi (UTC) du jour « AAAA-MM-JJ » : une date sans heure, affichée telle quelle à Paris.

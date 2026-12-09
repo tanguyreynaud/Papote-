@@ -127,7 +127,7 @@ async function commandeDe(db, email) {
   return { id: docs[0].id, nom: docs[0].get('nom') || null, ref: docs[0].ref };
 }
 
-const jourHeure = (ms) => new Date(ms).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+const jourHeure = (ms) => new Date(ms).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ');
 
 // Texte noté sur la commande (mailErreur), lu par l'admin.
 function texteCommande(d) {
@@ -314,7 +314,7 @@ function raisonSimple(c) {
   return { panne: false, mot: 'le service d\'envoi ne l\'a pas accepté' };
 }
 
-const jourMois = (ms) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(ms));
+const jourMois = (ms) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(ms)).replace(/(^| )1 /, '$11er ');
 // « le 7 décembre », « du 7 au 8 décembre », « du 30 novembre au 1 décembre ».
 function periode(dates) {
   const ms = dates.filter((x) => typeof x === 'number' && x > 0);
