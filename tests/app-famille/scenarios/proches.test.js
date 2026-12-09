@@ -68,7 +68,8 @@ test('Code famille : demande en attente, acceptée par la responsable, l\'app s\
   await g.toast(julie, 'Marc a rejoint la famille');
   await g.attendreVue(marc, 'view-home');
   await g.fermerAccueil(marc);
-  assert.strictEqual(await marc.page.locator('#tile-settings').isVisible(), true);
+  assert.strictEqual(await marc.page.locator('#nav-reglages').isVisible(), true);
+  assert.strictEqual(await marc.page.locator('#tile-invite').isVisible(), true);
 });
 
 test('Code famille : demande refusée, le proche revient à l\'écran pour rejoindre', async () => {

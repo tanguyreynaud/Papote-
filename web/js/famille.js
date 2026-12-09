@@ -7499,9 +7499,6 @@ function applyFamily() {
   renderAbonnement();
   renderRemote();
   const admin = amFamilyAdmin();
-  // Réglages : pour tout le monde ; seuls les responsables y voient la famille à gérer,
-  // et les responsables les réglages de la tablette.
-  $('tile-settings').hidden = false;
   renderTabletOwnerNote();
   // Un responsable ne quitte pas sa famille (il pourrait ne plus jamais revenir).
   $('btn-leave').hidden = admin;

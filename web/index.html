@@ -466,8 +466,10 @@
         <button type="button" class="tile t-agenda" data-page="agenda">
           <svg class="tile-icon"><use href="#i-agenda"/></svg><span>Rappels</span>
         </button>
-        <button type="button" class="tile t-settings" id="tile-settings" data-page="settings">
-          <svg class="tile-icon"><use href="#i-settings"/></svg><span>Réglages</span>
+        <!-- « Inviter » à la place de « Réglages » (Tanguy, 09/12) : Réglages est déjà dans la barre du bas, et inviter
+             un proche doit se trouver tout de suite, même s'il est aussi en haut de l'accueil. -->
+        <button type="button" class="tile t-invite" id="tile-invite" data-page="invite">
+          <svg class="tile-icon"><use href="#i-user-plus"/></svg><span>Inviter</span>
         </button>
       </div>
     </section>

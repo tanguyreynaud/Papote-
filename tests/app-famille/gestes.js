@@ -479,7 +479,8 @@ async function ouvrirTuile(t, pageNom) {
   // avant de passer par la barre du bas (sinon l'essai cherchait Messages dans la barre, où il n'est plus).
   await tuile.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
   if (await tuile.isVisible()) await tuile.click();
-  else await t.page.click(`.nav-item[data-page="${pageNom}"]`);
+  // Réglages n'a plus de tuile (remplacée par « Inviter », Tanguy 09/12) : son bouton de la barre du bas.
+  else await t.page.click(pageNom === 'settings' ? '#nav-reglages' : `.nav-item[data-page="${pageNom}"]`);
   await attendreVue(t, `view-${pageNom}`);
 }
 

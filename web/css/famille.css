@@ -2881,3 +2881,9 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .viewer-temps::-moz-range-thumb { background: var(--accent); }
 .viewer .video-play { position: absolute; background: var(--accent); color: var(--accent-text); }
 @media (hover: hover) and (pointer: fine) { .viewer > .viewer-fleche:not([hidden]) { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); } }
+
+/* Tuile « Inviter » de l'accueil (Tanguy, 09/12), à la place de « Réglages » : un orange chaud, clair en thème sombre. */
+:root { --c-invite: #c2410c; }
+:root[data-theme="dark"] { --c-invite: #fb923c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-invite: #fb923c; } }
+.t-invite { --c: var(--c-invite); }
