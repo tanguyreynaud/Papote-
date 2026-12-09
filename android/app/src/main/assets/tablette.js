@@ -2005,7 +2005,7 @@
     window.location.reload();
   }
 
-  // Débranchée depuis une minute : un bandeau sur l'accueil demande de rebrancher le chargeur.
+  // Débranchée : un bandeau sur l'accueil le dit tout de suite, puis demande de rebrancher le chargeur après 5 minutes.
   // (La famille est prévenue en même temps, par la fiche de la tablette.)
   var unpluggedSince = 0;
   var powerBanner = null;
@@ -2019,7 +2019,7 @@
     var now = Date.now();
     if (charging) unpluggedSince = 0;
     else if (!unpluggedSince) unpluggedSince = now;
-    var showIt = unpluggedSince && now - unpluggedSince > 60000;
+    var showIt = !!unpluggedSince; // tout de suite (Tanguy 09/12 : attendre une minute ne sert à rien)
     // Toujours débranchée après 5 minutes : la même pastille, un peu plus grande et plus parlante,
     // calme (Tanguy, 2/11 : « un peu plus gros »). La famille n'est prévenue qu'après 1 heure.
     var longtemps = unpluggedSince && now - unpluggedSince > 5 * 60000;

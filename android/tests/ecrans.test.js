@@ -603,12 +603,12 @@ test('démarrage sans internet : l\'écran du wifi s\'ouvre, puis se ferme seul 
   } finally { await b.fermer(); }
 });
 
-test('tablette débranchée depuis une minute : bandeau « rebranchez son chargeur »', async () => {
+test('tablette débranchée : bandeau « Tablette débranchée » tout de suite, sans minute d\'attente (09/12)', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { secteur: false });
   try {
     await b.android('onPosts', lot([]));
-    await b.avancer(80000);
-    assert.ok(await b.visible('.power-banner'));
+    await b.avancer(6000);
+    assert.ok(await b.visible('.power-banner'), 'dès le premier coup d\'œil au chargeur');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
