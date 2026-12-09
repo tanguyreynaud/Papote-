@@ -2887,3 +2887,21 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 :root[data-theme="dark"] { --c-invite: #fb923c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-invite: #fb923c; } }
 .t-invite { --c: var(--c-invite); }
+
+/* Accueil, téléphone étroit (340 px de large au plus) : les cases prennent aussi la place qui reste (Tanguy, 09/12 :
+   « pourquoi sur petit écran les tuiles sont si petites alors qu'elles ont de la place »). Jusqu'ici la colonne souple
+   du 04/12 s'arrêtait à 341 px de large : en dessous, les cases gardaient leur plus petite taille, avec un grand vide
+   sous elles. Même mécanique ici, avec le dessin des écrans étroits (icône au-dessus du mot) : petites cases quand la
+   place manque, puis icône de 40 px (.cases-moyennes) et de 44 px (.cases-hautes, 98 px par case) quand il y en a.
+   Gros caractères (.serre) ou navigateur sans ResizeObserver : rien ne change. */
+@media (max-height: 960px) and (max-width: 340px) {
+  #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { display: flex; flex-direction: column; min-height: 100dvh; }
+  #view-home:has(> .tiles.souple:not(.serre)) > * { flex: none; }
+  #view-home:has(> .tiles.souple:not(.serre)) > .home-head { margin-top: 8px; }
+  #view-home:has(> .tiles.souple:not(.serre)) > .home-head .brand { margin-top: 0; }
+  #view-home > .tiles.souple:not(.serre) { flex: 1 1 0; min-height: 250px; max-height: 420px; grid-auto-rows: minmax(0, 1fr); }
+  #view-home > .tiles.souple:not(.serre) > .tile { min-height: 0; justify-content: space-between; }
+  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+}
