@@ -233,6 +233,16 @@ test('mise à jour : la tablette remonte son canal, son numéro de version et o�
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { maj: { canal: 'test', code: 1 } }));
 });
 
+test('« la tablette a pris le réglage » : la tablette l\'écrit sur sa fiche à l\'heure du serveur ; personne d\'autre', async () => {
+  await famille();
+  const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
+  await assertSucceeds(updateDoc(fiche, { reglagesVus: serverTimestamp() }));
+  await assertFails(updateDoc(fiche, { reglagesVus: Timestamp.fromMillis(Date.now() + 3600_000) }));
+  await assertFails(updateDoc(fiche, { reglagesVus: 'oui' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { reglagesVus: serverTimestamp() }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { reglagesVus: serverTimestamp() }));
+});
+
 test('compte des appels de la tablette : revient après l\'expiration du jumelage tant que la tablette est membre', async () => {
   await famille();
   // Jumelage expiré depuis longtemps (réinstallations), la tablette principale est toujours membre.

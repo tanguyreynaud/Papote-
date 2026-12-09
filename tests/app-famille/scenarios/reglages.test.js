@@ -87,6 +87,10 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Météo : l'interrupteur seul, sans changer de ville.
   await modifier(julie, 'meteo-card');
   assert.strictEqual(await julie.page.isChecked('#opt-meteo'), true);
+  // Un seul champ « Ville ou code postal », qui montre la ville en place (posée à la commande) : Tanguy, 09/12.
+  assert.strictEqual(await julie.page.locator('#meteo-ville-titre').innerText(), 'Ville ou code postal');
+  assert.strictEqual(await julie.page.inputValue('#meteo-ville'), 'Saint-Martin-de-Valamas');
+  assert.strictEqual(await julie.page.locator('#meteo-villes').isVisible(), false);
   await julie.page.locator('#opt-meteo').setChecked(false);
   await enregistrer(julie, 'meteo-card');
   await g.toast(julie, 'Météo enlevée de l\'accueil');
@@ -169,20 +173,52 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.deepStrictEqual(await julie.page.locator('#sons-arrivee strong').allInnerTexts(), ['Ding-dong', 'Cloche', 'Sonnette']);
   assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true);
   assert.strictEqual(await julie.page.isChecked('#sons-arrivee input[value=dingdong]'), true);
-  // « Écouter » : le son essayé est coché et joué sur la tablette, au volume de sa barre ; double appui = une demande.
-  await g.doubleAppui(julie, '#sons-appel .son-ligne:nth-child(2) .son-essai');
-  await g.toast(julie, 'Écoutez la tablette : elle sonne.');
-  total += tablettes;
-  await g.attendreBase(async () => (await essaisSon()).length >= total, 'essai de la sonnerie choisie');
-  await julie.page.waitForTimeout(800);
-  const essaiAppel = (await essaisSon()).filter((d) => d.son === 'autrefois');
-  assert.strictEqual(essaiAppel.length, tablettes, 'une seule demande');
-  assert.ok(essaiAppel.every((d) => d.quoi === 'sonnerie' && d.volume === 70));
-  assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=autrefois]'), true, 'le son écouté est coché');
-  await julie.page.locator('#sons-arrivee .son-ligne:nth-child(2) .son-essai').click();
-  total += tablettes;
-  await g.attendreBase(async () => (await essaisSon()).filter((d) => d.son === 'cloche').length === tablettes, 'essai du son d\'arrivée');
-  assert.ok((await essaisSon()).filter((d) => d.son === 'cloche').every((d) => d.quoi === 'arrivee' && d.volume === 50));
+  // « Écouter » joue le son SUR LE TÉLÉPHONE (Tanguy, 09/12) : rien n'est demandé à la tablette, la coche ne bouge
+  // pas, un seul son à la fois, « Arrêter » ou fermer la carte coupe le son. La sonnerie d'origine de la tablette
+  // n'a pas de bouton (elle s'écoute dans Volumes).
+  await julie.page.locator('#form-sons', { hasText: '« Écouter » joue le son sur votre téléphone, pas sur la tablette.' }).waitFor();
+  assert.strictEqual(await julie.page.locator('#sons-appel .son-ligne:nth-child(1) .son-essai').count(), 0, 'pas d\'« Écouter » pour la sonnerie de la tablette');
+  assert.strictEqual(await julie.page.locator('#form-sons .son-essai').count(), 5);
+  await julie.page.evaluate(() => {
+    window.__sons = [];
+    const jouer = HTMLMediaElement.prototype.play;
+    const pause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.play = function play() { window.__sons.push(`joue ${new URL(this.src).pathname}`); return jouer.call(this); };
+    HTMLMediaElement.prototype.pause = function coupe() { if (this.src) window.__sons.push(`coupe ${new URL(this.src).pathname}`); return pause.call(this); };
+  });
+  const sons = () => julie.page.evaluate(() => window.__sons);
+  const autrefois = '#sons-appel .son-ligne:nth-child(2) .son-essai';
+  const horloge = '#sons-appel .son-ligne:nth-child(3) .son-essai';
+  const cloche = '#sons-arrivee .son-ligne:nth-child(2) .son-essai';
+  await julie.page.locator(autrefois).click();
+  await julie.page.locator(`${autrefois}.en-cours`, { hasText: 'Arrêter' }).waitFor();
+  assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3']);
+  assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true, 'écouter n\'est pas choisir');
+  // Un autre son : le premier se tait.
+  await julie.page.locator(horloge).click();
+  await julie.page.locator(`${horloge}.en-cours`, { hasText: 'Arrêter' }).waitFor();
+  await julie.page.locator(`${autrefois}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
+  assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3', 'coupe /sons/sonnerie_autrefois.mp3', 'joue /sons/sonnerie_horloge.mp3']);
+  // Le même bouton : « Arrêter ».
+  await julie.page.locator(horloge).click();
+  await julie.page.locator(`${horloge}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
+  assert.strictEqual((await sons()).at(-1), 'coupe /sons/sonnerie_horloge.mp3');
+  // Un son d'envoi se tait de lui-même à la fin (2 s).
+  await julie.page.locator(cloche).click();
+  await julie.page.locator(`${cloche}.en-cours`).waitFor();
+  await julie.page.locator(`${cloche}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor({ timeout: 8000 });
+  // Fermer la carte pendant un son : il se tait.
+  await julie.page.locator(autrefois).click();
+  await julie.page.locator(`${autrefois}.en-cours`).waitFor();
+  await julie.page.locator('#sons-card .setting-cancel').click();
+  await g.attendreBase(async () => (await sons()).at(-1) === 'coupe /sons/sonnerie_autrefois.mp3', 'le son se tait quand la carte se ferme');
+  // Rien n'est parti vers la tablette : seuls les essais de volume la font sonner.
+  await julie.page.waitForTimeout(500);
+  assert.strictEqual((await essaisSon()).length, total, 'aucune demande à la tablette');
+  assert.ok((await essaisSon()).every((d) => !('son' in d) && d.quoi !== 'arrivee'));
+  await modifier(julie, 'sons-card');
+  await julie.page.locator('#sons-appel .son-ligne:nth-child(2) label').click();
+  await julie.page.locator('#sons-arrivee .son-ligne:nth-child(2) label').click();
   await enregistrer(julie, 'sons-card');
   await g.toast(julie, 'Sonneries enregistrées');
   const famSons = await g.lire(`families/${fid}`);
@@ -211,12 +247,33 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Météo : code postal puis commune, et la météo remise sur l'accueil du même coup.
   await modifier(julie, 'meteo-card');
   await julie.page.locator('#opt-meteo').setChecked(true);
-  await julie.page.fill('#meteo-cp', '07310');
-  await julie.page.locator('#meteo-commune-wrap').waitFor({ state: 'visible' });
+  const villes = () => julie.page.locator('#meteo-villes .ville-choix').evaluateAll((bs) => bs.map((b) => [...b.children].map((e) => e.textContent).join(' | ')));
+  // Un code postal : toutes ses communes, par ordre alphabétique, le nom puis « code postal · département ».
+  await julie.page.fill('#meteo-ville', '69650');
+  await julie.page.locator('#meteo-villes .ville-choix').nth(1).waitFor();
+  assert.deepStrictEqual(await villes(), ['Quincieux | 69650 · Rhône', 'Saint-Germain-au-Mont-d\'Or | 69650 · Rhône']);
+  // Un nom tapé sans toucher la liste : rien n'est deviné.
+  await enregistrer(julie, 'meteo-card');
+  await julie.page.locator('#meteo-error', { hasText: 'Touchez la ville dans la liste.' }).waitFor();
+  // Un début de nom, sans accent ni majuscule : les villes qui commencent ainsi.
+  await julie.page.fill('#meteo-ville', 'saint-re');
+  await julie.page.locator('#meteo-villes .ville-choix', { hasText: 'Saint-Remy-en-Bouzemont' }).waitFor();
+  assert.deepStrictEqual(await villes(), ['Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson | 51290 · Marne']);
+  assert.strictEqual(await julie.page.locator('#meteo-error').isVisible(), false);
+  // Rien trouvé : un mot calme, pas de liste vide.
+  await julie.page.fill('#meteo-ville', 'zzzz');
+  await julie.page.locator('#meteo-error', { hasText: 'Aucune ville trouvée. Vérifiez l\'orthographe, ou tapez son code postal.' }).waitFor();
+  assert.strictEqual(await julie.page.locator('#meteo-villes').isVisible(), false);
+  // On touche la ville : son nom va dans le champ, la liste se range, le code postal reste dit dessous.
+  await julie.page.fill('#meteo-ville', 'saint-re');
+  await julie.page.locator('#meteo-villes .ville-choix').first().click();
+  assert.strictEqual(await julie.page.inputValue('#meteo-ville'), 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson');
+  assert.strictEqual(await julie.page.locator('#meteo-villes').isVisible(), false);
+  assert.strictEqual(await julie.page.locator('#meteo-choisie').innerText(), 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson · 51290 · Marne');
   await enregistrer(julie, 'meteo-card');
   await g.toast(julie, 'Ville envoyée à la tablette');
   const apresMeteo = await g.lire(`families/${fid}`);
-  assert.strictEqual(apresMeteo.meteoVille.nom, 'Saint-Martin-de-Valamas');
+  assert.strictEqual(apresMeteo.meteoVille.nom, 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson');
   assert.strictEqual(apresMeteo.options.meteo, true);
   assert.strictEqual(apresMeteo.options.dureeAffichage, 2, 'les autres options gardées');
 
@@ -428,6 +485,33 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   await g.toast(julie, 'Luminosité envoyée à la tablette : 85 %');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).luminosite === 85, 'luminosite 85');
   await julie.page.locator('#luminosite-value', { hasText: '85 % le jour' }).waitFor();
+
+  // Tablette qui sait répondre (Tanguy, 09/12) : une roue « La tablette applique le réglage… » jusqu'à sa réponse
+  // (reglagesVus sur sa fiche), puis « C'est fait ». Plus de « envoyée » qui laisse deviner la suite.
+  const tabs = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette');
+  const repond = () => Promise.all(tabs.map((m) => s.db.doc(`families/${fid}/members/${m.id}`).update({ reglagesVus: s.FieldValue.serverTimestamp() })));
+  await repond();
+  await julie.page.waitForTimeout(600);
+  await julie.page.click('#luminosite-card .setting-modify');
+  await julie.page.locator('#luminosite-card', { hasText: 'La tablette change en quelques secondes.' }).waitFor();
+  await julie.page.locator('#luminosite-soir', { hasText: 'De 21 h à 5 h, l\'écran reste doux (55 % au plus)' }).waitFor();
+  await julie.page.locator('#luminosite').fill('60');
+  await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
+  await julie.page.locator('#toast.attente:not([hidden])', { hasText: 'La tablette applique le réglage…' }).waitFor();
+  await julie.page.waitForTimeout(3200); // la roue reste tant que la tablette n'a pas répondu (un toast partait en 2,5 s)
+  assert.strictEqual(await julie.page.locator('#toast.attente').isVisible(), true);
+  await repond();
+  await g.toast(julie, 'C\'est fait : la tablette a pris le réglage.');
+  assert.strictEqual(await julie.page.locator('#toast.attente').count(), 0, 'plus de roue');
+  // Tablette muette (éteinte, sans réseau) : un mot calme au bout de 30 s, le réglage est gardé.
+  await julie.page.clock.install();
+  await julie.page.click('#luminosite-card .setting-modify');
+  await julie.page.locator('#luminosite').fill('90');
+  await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
+  await julie.page.locator('#toast.attente:not([hidden])').waitFor();
+  await julie.page.clock.runFor(30_500);
+  await g.toast(julie, 'La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.');
+  assert.strictEqual((await g.lire(`families/${fid}`)).luminosite, 90);
 
   await g.retourAccueil(julie); // Réglages : plus de flèche, la barre du bas (23/11)
   await g.attendreVue(julie, 'view-home');

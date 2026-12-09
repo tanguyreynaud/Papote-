@@ -647,8 +647,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><h2>Sonneries</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="sons-value" class="setting-value"></p>
             <form id="form-sons" class="setting-edit" hidden>
-              <p class="muted small ecouter-plus-tard" hidden>Vous pourrez écouter dès que la tablette sera branchée.</p>
-              
+              <p class="muted small">« Écouter » joue le son sur votre téléphone, pas sur la tablette.</p>
               <fieldset class="son-groupe">
                 <legend>Quand on l'appelle</legend>
                 <div id="sons-appel" class="son-choix"></div>
@@ -671,7 +670,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-soleil"/></svg></span><h2>Luminosité</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="luminosite-value" class="setting-value"></p>
             <form id="form-luminosite" class="setting-edit" hidden>
-              <p class="muted small">Le soir, la tablette baisse d'elle-même pour ne pas éblouir.</p>
+              <p id="luminosite-soir" class="muted small"></p>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Le jour</strong>
@@ -732,14 +731,12 @@
             <p id="meteo-current" class="setting-value"></p>
             <form id="form-meteo" class="setting-edit" hidden>
               <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Afficher la météo</strong></span><input type="checkbox" class="toggle" id="opt-meteo"></label></div>
-              <label id="meteo-ville-titre">Code postal de la ville
-                <input id="meteo-cp" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code" placeholder="32000">
+              <label id="meteo-ville-titre">Ville ou code postal
+                <input id="meteo-ville" type="text" autocomplete="off" autocapitalize="words" enterkeyhint="search" maxlength="60" placeholder="Nom de la ville, ou code postal">
               </label>
+              <p id="meteo-choisie" class="muted small ville-choisie" hidden></p>
               <p id="meteo-error" class="error small" hidden></p>
-              <div id="meteo-commune-wrap" class="communes" hidden>
-                <p class="communes-titre">Commune</p>
-                <div id="meteo-commune" class="choice communes-liste" role="radiogroup" aria-label="Commune"></div>
-              </div>
+              <div id="meteo-villes" class="villes" role="group" aria-label="Villes trouvées" hidden></div>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>

@@ -36,15 +36,16 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   const membres = await g.liste(`families/${fid}/members`);
   assert.strictEqual(membres.find((m) => m.email === email).id, famille.createdBy, 'celui qui a payé est responsable');
   if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-1.png` });
-  // La tablette n'est pas encore arrivée : « Écouter » ne peut rien faire sonner, il est grisé et l'appli dit pourquoi.
+  // La tablette n'est pas encore arrivée : les « Écouter » des volumes ne peuvent rien faire sonner, ils sont grisés et
+  // l'appli dit pourquoi. Ceux des sonneries jouent le son sur le téléphone (09/12) : ils restent actifs.
   await g.fermerAccueil(nadia).catch(() => {});
   if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-2.png` });
   const etat = await nadia.page.evaluate(() => ({
-    boutons: [...document.querySelectorAll('.setup-essai')].map((b) => b.disabled),
+    boutons: [...document.querySelectorAll('.volume-essai')].map((b) => b.disabled),
     lignes: [...document.querySelectorAll('.ecouter-plus-tard')].map((p) => [p.hidden, p.textContent]),
   }));
-  assert.ok(etat.boutons.length >= 5 && etat.boutons.every(Boolean), 'tous les « Écouter » grisés');
-  assert.deepStrictEqual(etat.lignes, [[false, 'Vous pourrez écouter dès que la tablette sera branchée.'], [false, 'Vous pourrez écouter dès que la tablette sera branchée.']]);
+  assert.ok(etat.boutons.length === 3 && etat.boutons.every(Boolean), 'les trois « Écouter » des volumes grisés');
+  assert.deepStrictEqual(etat.lignes, [[false, 'Vous pourrez écouter dès que la tablette sera branchée.']]);
   // Le même bouton touché une deuxième fois (page Merci gardée ouverte), sur un autre téléphone : il ne connecte plus.
   const autre = await banc.telephone('Autre');
   await autre.page.goto(ici(merci.json.famille));

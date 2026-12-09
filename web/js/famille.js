@@ -21,6 +21,7 @@ import {
 import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
+import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import {
@@ -365,6 +366,7 @@ function icon(name) {
 }
 
 function toast(text, duree = 2500) {
+  $('toast').classList.remove('attente');
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toast.timer);
@@ -4849,6 +4851,7 @@ function renderMembers(all) {
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette');
   majEcouter();
+  tabletteAPris();
   renderPreparee();
   renderTabletFace();
   renderMeteo();
@@ -6601,8 +6604,45 @@ document.querySelectorAll('.setting').forEach((card) => {
   });
 });
 
-const saveFamily = (data, message) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
-  .then(() => toast(message));
+// Réglage de la tablette (Tanguy, 09/12 : « ça affiche envoyé, mais rien ne dit de patienter ni quand c'est fait ») :
+// une fois le réglage enregistré, une roue « La tablette applique le réglage… » reste jusqu'à ce que la tablette
+// réponde (sa fiche : reglagesVus, écrit dès qu'elle a pris un réglage), puis « C'est fait ». Sans réponse en 30 s
+// (tablette sans réseau, éteinte) : un message calme, le réglage est gardé et pris plus tard. Une tablette d'avant
+// ne répond jamais (pas de reglagesVus sur sa fiche) : le message d'avant, sans roue.
+const REGLAGES_TABLETTE = ['luminosite', 'volume', 'volumeSonnerie', 'volumeAppel', 'sonAppel', 'sonArrivee', 'textSize', 'veille', 'options', 'meteoVille', 'reglagesAppel'];
+const ATTENTE_TABLETTE_MS = 30_000;
+let attenteTablette = null; // { avant, timer }
+const reglagesVus = () => Math.max(0, ...tabletMembers.map((m) => (m.reglagesVus ? toDate(m.reglagesVus).getTime() : 0)));
+function attendreTablette(avant) {
+  clearTimeout(attenteTablette?.timer);
+  attenteTablette = {
+    avant,
+    timer: setTimeout(() => {
+      attenteTablette = null;
+      toast('La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.', 7000);
+    }, ATTENTE_TABLETTE_MS),
+  };
+  clearTimeout(toast.timer);
+  $('toast').textContent = 'La tablette applique le réglage…';
+  $('toast').classList.add('attente');
+  $('toast').hidden = false;
+  tabletteAPris(); // déjà répondu pendant l'enregistrement
+}
+// À chaque lecture des fiches de la famille : la tablette a-t-elle répondu depuis le réglage ?
+function tabletteAPris() {
+  if (!attenteTablette || reglagesVus() <= attenteTablette.avant) return;
+  clearTimeout(attenteTablette.timer);
+  attenteTablette = null;
+  toast('C\'est fait : la tablette a pris le réglage.', 3500);
+}
+const saveFamily = (data, message) => {
+  const avant = reglagesVus();
+  // Seulement si un réglage change vraiment : la tablette ne répond pas à un réglage identique.
+  const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
+    && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
+  return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
+    .then(() => (pourLaTablette ? attendreTablette(avant) : toast(message)));
+};
 
 // Nom de la tablette (nom de la personne) : un prénom, jamais un numéro de téléphone (Tanguy, 17/11). Refusé s'il n'a
 // aucune lettre, s'il a 4 chiffres ou plus (un numéro, même écrit « 06 12 … » ou « +33 6… »), plus de chiffres que de
@@ -7150,7 +7190,8 @@ const ESSAI_MS = 3000; // le temps du son : un deuxième appui ne renvoie rien
 // grisés, avec une ligne qui dit pourquoi, au lieu d'un message après coup (Tanguy, 09/12).
 function majEcouter() {
   const sans = !tabletMembers.length;
-  document.querySelectorAll('.setup-essai').forEach((b) => { b.disabled = sans; });
+  // Les sonneries s'écoutent sur le téléphone (09/12) : seuls les essais de volume attendent la tablette.
+  document.querySelectorAll('.volume-essai').forEach((b) => { b.disabled = sans; });
   document.querySelectorAll('.ecouter-plus-tard').forEach((p) => { p.hidden = !sans; });
 }
 async function ecouterVolume(quoi) {
@@ -7197,18 +7238,23 @@ SETTINGS['volume-card'] = {
 
 // Sonneries (Tanguy, 23/11) : families/{fid}.sonAppel (appel qui arrive) et sonArrivee (photo, message ou rappel
 // qui arrive), choisis par un responsable parmi trois sons embarqués dans la tablette. Rien à régler sur la
-// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote). « Écouter » joue le
-// son essayé sur la tablette, au volume de la barre qui va avec (Sonnerie, ou Vidéos et messages lus).
+// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote).
+// « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
+// (carte Volumes) font sonner la tablette. Avant, chaque « Écouter » partait vers la tablette, qui ne connaissait
+// pas ces sons : elle jouait sa sonnerie d'origine pour les trois sons d'appel et disait une phrase pour les trois
+// sons d'envoi, chez Mamie. Un seul son à la fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer
+// la carte, quitter l'écran ou l'appli coupe le son. La sonnerie d'origine de la tablette n'existe pas dans
+// l'appli : pas de bouton, elle s'écoute par « Écouter » de la barre Sonnerie, dans Volumes.
 const SONS = {
   appel: [
-    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine' },
-    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant' },
-    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche' },
+    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine. S\'écoute dans Volumes' },
+    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
+    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
   ],
   arrivee: [
-    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine' },
-    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves' },
-    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte' },
+    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine', fichier: 'sons/arrivee_dingdong.mp3' },
+    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves', fichier: 'sons/arrivee_cloche.mp3' },
+    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte', fichier: 'sons/arrivee_sonnette.mp3' },
   ],
 };
 const sonChoisi = (quoi) => {
@@ -7219,21 +7265,40 @@ const nomSon = (quoi, id) => SONS[quoi].find((x) => x.id === id)?.nom || SONS[qu
 function renderSons() {
   $('sons-value').textContent = `Appel : ${nomSon('appel', sonChoisi('appel'))} · Envois : ${nomSon('arrivee', sonChoisi('arrivee'))}`;
 }
-async function ecouterSon(quoi, son) {
-  if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
-  const volume = quoi === 'appel' ? sonnerieActuelle() : volumeActuel();
-  const data = {
-    type: 'son', quoi: quoi === 'appel' ? 'sonnerie' : 'arrivee', son, volume,
-    createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
-  };
-  toast('Écoutez la tablette : elle sonne.');
-  try {
-    await Promise.all(tabletMembers.map((t) => setDoc(doc(collection(db, 'families', session.fid, 'commands')), { ...data, target: t.id })));
-  } catch (err) {
-    console.error(err);
-    toast('La tablette n\'a pas pu être prévenue. Vérifiez la connexion internet.');
-  }
+let ecoute = null; // { audio, bouton, veille } : le son qui joue sur ce téléphone
+function arreterEcoute() {
+  if (!ecoute) return;
+  const { audio, bouton, veille } = ecoute;
+  ecoute = null;
+  clearInterval(veille);
+  try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch { /* déjà arrêté */ }
+  bouton.classList.remove('en-cours');
+  bouton.removeAttribute('aria-pressed');
+  bouton.querySelector('span').textContent = 'Écouter';
 }
+function ecouterSon(bouton, fichier) {
+  const memeBouton = ecoute?.bouton === bouton;
+  arreterEcoute(); // un seul son à la fois
+  if (memeBouton) return; // « Arrêter »
+  const audio = new Audio(fichier);
+  const veille = setInterval(() => { if (!bouton.offsetParent) arreterEcoute(); }, 250); // carte fermée, écran quitté
+  ecoute = { audio, bouton, veille };
+  bouton.classList.add('en-cours');
+  bouton.setAttribute('aria-pressed', 'true');
+  bouton.querySelector('span').textContent = 'Arrêter';
+  const fini = () => { if (ecoute?.audio === audio) arreterEcoute(); };
+  audio.addEventListener('ended', fini);
+  const rate = () => {
+    if (ecoute?.audio !== audio) return;
+    arreterEcoute();
+    toast('Le son n\'a pas pu être joué. Vérifiez la connexion internet, puis touchez « Écouter » à nouveau.', 5000);
+  };
+  audio.addEventListener('error', rate);
+  audio.play().catch((err) => { if (err?.name !== 'AbortError') rate(); });
+}
+// Appli mise de côté ou téléphone verrouillé : le son se tait.
+document.addEventListener('visibilitychange', () => { if (document.hidden) arreterEcoute(); });
+window.addEventListener('pagehide', arreterEcoute);
 for (const quoi of ['appel', 'arrivee']) {
   $(`sons-${quoi}`).replaceChildren(...SONS[quoi].map((x) => {
     const ligne = document.createElement('div');
@@ -7253,21 +7318,14 @@ for (const quoi of ['appel', 'arrivee']) {
     aide.textContent = x.aide;
     texte.append(nom, aide);
     label.append(radio, texte);
+    // Écouter le son n'est pas le choisir (Tanguy, 09/12 : « choisir ou écouter ») : la coche ne bouge pas.
+    if (!x.fichier) { ligne.append(label); return ligne; }
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'setup-essai son-essai';
-    b.setAttribute('aria-label', `Écouter : ${x.nom}`);
+    b.setAttribute('aria-label', `Écouter sur ce téléphone : ${x.nom}`);
     b.innerHTML = '<svg><use href="#i-play"/></svg><span>Écouter</span>';
-    // Comme les Volumes : un appui = une demande, « Écoute… » le temps du son.
-    b.addEventListener('click', () => {
-      if (b.classList.contains('en-cours')) return;
-      b.classList.add('en-cours');
-      b.setAttribute('aria-busy', 'true');
-      b.querySelector('span').textContent = 'Écoute…';
-      setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); b.querySelector('span').textContent = 'Écouter'; }, ESSAI_MS);
-      radio.checked = true;
-      return ecouterSon(quoi, x.id);
-    });
+    b.addEventListener('click', () => ecouterSon(b, x.fichier));
     ligne.append(label, b);
     return ligne;
   }));
@@ -7303,6 +7361,13 @@ function renderLuminosite() {
 }
 // Pas de phrase « pas encore enregistré » sous le curseur (Tanguy, 24/11 : le bouton Enregistrer est juste dessous) ;
 // quitter sans enregistrer reste signalé par le petit message commun à tous les réglages.
+// Comme la tablette (tablette.js, isEvening) : deux heures avant le coucher jusqu'au réveil, ou 21 h – 7 h sans nuit.
+function soirTablette() {
+  const v = veilleActuelle();
+  if (v.active === false) return 'De 21 h à 7 h';
+  const debut = (v.de * 60 + (v.deMin || 0) + 22 * 60) % (24 * 60);
+  return `De ${heureVeille(Math.floor(debut / 60), debut % 60)} à ${heureVeille(v.a, v.aMin)}`;
+}
 const majLuminositeVal = () => {
   $('luminosite-val').textContent = `${Number($('luminosite').value)} %`;
 };
@@ -7311,6 +7376,9 @@ SETTINGS['luminosite-card'] = {
   fill() {
     $('luminosite').value = String(luminositeReglee() ?? LUMINOSITE_DEFAUT);
     majLuminositeVal();
+    // L'heure du soir suit le réglage « Nuit » (Tanguy, 09/12 : « je sais pas à quelle heure c'est réglé ») : la
+    // tablette adoucit l'écran deux heures avant le coucher, jusqu'au réveil ; nuit coupée : de 21 h à 7 h.
+    $('luminosite-soir').textContent = `La tablette change en quelques secondes. ${soirTablette()}, l'écran reste doux (55 % au plus) pour ne pas éblouir : votre réglage s'y voit 30 secondes, puis l'écran rebaisse.`;
   },
   async save() {
     const v = Number($('luminosite').value);
@@ -7321,9 +7389,13 @@ SETTINGS['luminosite-card'] = {
   },
 };
 
-// Ville de la météo : families/{fid}.meteoVille = { nom, lat, lon }, choisie par code postal ;
-// la tablette publie la sienne sur sa fiche membre, celle de la famille l'emporte.
-let communes = [];
+// Ville de la météo : families/{fid}.meteoVille = { nom, lat, lon }. Posée à la commande (ville de l'adresse de
+// livraison), changée ici par un responsable ; la tablette publie la sienne sur sa fiche, celle de la famille l'emporte.
+// Un seul champ, « Ville ou code postal » (Tanguy, 09/12), qui montre la ville en place : on tape un nom ou un code
+// postal (toutes ses communes), et on touche la ville dans la liste (villes.js, comme sur la page de commande).
+const villeMeteo = () => session.family?.meteoVille || tabletMembers.map((m) => m.meteoVille).find(Boolean) || null;
+let villeChoisie = null; // la ville touchée dans la liste, pas encore enregistrée
+let rechercheVille = 0;
 
 function renderMeteo() {
   const famille = session.family.meteoVille;
@@ -7333,67 +7405,90 @@ function renderMeteo() {
   $('meteo-current').textContent = optionsActuelles().meteo === false ? `Enlevée de l'accueil · ${ville}` : ville;
 }
 
-async function chercherCommunes() {
-  const cp = $('meteo-cp').value.trim();
-  communes = [];
-  $('meteo-commune-wrap').hidden = true;
-  $('meteo-error').hidden = true;
-  if (!/^\d{5}$/.test(cp)) return;
-  try {
-    const r = await fetch(`https://geo.api.gouv.fr/communes?codePostal=${cp}&fields=nom,centre,departement&format=json`);
-    communes = (await r.json()).filter((c) => c.centre?.coordinates);
-  } catch (err) {
-    console.warn('Recherche de commune impossible', err);
-    showError($('meteo-error'), 'La recherche a échoué. Vérifiez la connexion.');
-    return;
-  }
-  if ($('meteo-cp').value.trim() !== cp) return;
-  if (!communes.length) { showError($('meteo-error'), 'Aucune commune pour ce code postal.'); return; }
-  // Une ligne par commune, qui passe à la ligne au besoin (une liste déroulante coupait net les noms longs,
-  // « Saint-Germain-au-Mont-d'Or » : Tanguy, 17/11). Une seule commune : déjà choisie.
-  $('meteo-commune').replaceChildren(...communes.map((c, i) => {
-    const label = document.createElement('label');
-    label.className = 'choix-rond';
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'meteo-commune';
-    radio.value = String(i);
-    radio.checked = communes.length === 1;
-    const texte = document.createElement('span');
-    texte.textContent = [c.nom, cp, c.departement?.nom].filter(Boolean).join(' · ');
-    label.append(radio, texte);
-    return label;
+function montrerVilles(villes) {
+  const liste = $('meteo-villes');
+  liste.replaceChildren(...villes.map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ville-choix';
+    const nom = document.createElement('strong');
+    nom.textContent = v.nom;
+    const detail = document.createElement('span');
+    detail.textContent = detailVille(v);
+    b.append(nom, detail);
+    b.addEventListener('click', () => {
+      rechercheVille += 1;
+      villeChoisie = v;
+      $('meteo-ville').value = v.nom;
+      $('meteo-ville').blur(); // le clavier se range, « Enregistrer » revient sous les yeux
+      $('meteo-error').hidden = true;
+      liste.hidden = true;
+      // Le nom entier dessous : un nom long est coupé dans le champ.
+      $('meteo-choisie').textContent = [v.nom, detailVille(v)].filter(Boolean).join(' · ');
+      $('meteo-choisie').hidden = false;
+    });
+    return b;
   }));
-  $('meteo-commune-wrap').hidden = false;
+  liste.hidden = !villes.length;
 }
 
-$('meteo-cp').addEventListener('input', () => {
-  $('meteo-cp').value = $('meteo-cp').value.replace(/\D/g, '').slice(0, 5);
-  chercherCommunes();
+$('meteo-ville').addEventListener('input', () => {
+  villeChoisie = null;
+  $('meteo-choisie').hidden = true;
+  $('meteo-error').hidden = true;
+  const texte = $('meteo-ville').value;
+  const ici = ++rechercheVille;
+  if (!sorteDeRecherche(texte)) { $('meteo-villes').hidden = true; return; }
+  setTimeout(async () => {
+    if (ici !== rechercheVille) return;
+    let villes;
+    try {
+      villes = await chercherVilles(texte);
+    } catch (err) {
+      console.warn('Recherche de ville impossible', err);
+      if (ici === rechercheVille) { $('meteo-villes').hidden = true; showError($('meteo-error'), 'La recherche n\'a pas abouti. Vérifiez la connexion internet, puis retapez la ville.'); }
+      return;
+    }
+    // Une réponse en retard ne remplace jamais la liste d'une recherche plus récente.
+    if (ici !== rechercheVille) return;
+    montrerVilles(villes || []);
+    if (villes && !villes.length) showError($('meteo-error'), 'Aucune ville trouvée. Vérifiez l\'orthographe, ou tapez son code postal.');
+  }, 250);
 });
+// Le champ montre la ville en place : au toucher, elle est sélectionnée, ce qu'on tape la remplace.
+$('meteo-ville').addEventListener('focus', () => { if (!villeChoisie && $('meteo-ville').value === (villeMeteo()?.nom || '')) $('meteo-ville').select(); });
 SETTINGS['meteo-card'] = {
   fill() {
     $('opt-meteo').checked = optionsActuelles().meteo !== false;
-    $('meteo-cp').value = '';
-    communes = [];
-    $('meteo-commune-wrap').hidden = true;
+    rechercheVille += 1;
+    villeChoisie = null;
+    $('meteo-ville').value = villeMeteo()?.nom || '';
+    $('meteo-villes').hidden = true;
+    $('meteo-choisie').hidden = true;
     $('meteo-error').hidden = true;
   },
   async save() {
-    const choisie = document.querySelector('#meteo-commune input:checked');
-    const c = choisie ? communes[Number(choisie.value)] : null;
+    const enPlace = villeMeteo()?.nom || '';
+    const texte = $('meteo-ville').value.trim();
     const meteo = $('opt-meteo').checked;
     const bascule = meteo !== (optionsActuelles().meteo !== false);
-    // Seulement l'interrupteur touché (aucun code postal tapé) : il part seul, la ville ne change pas.
-    if (!c && bascule && !$('meteo-cp').value.trim()) {
-      await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
+    // Un nom tapé sans toucher la liste : on ne devine pas la ville (deux communes peuvent porter le même nom).
+    if (!villeChoisie && texte && texte !== enPlace) {
+      showError($('meteo-error'), $('meteo-villes').hidden ? 'Tapez le nom de la ville ou son code postal, puis touchez-la dans la liste.' : 'Touchez la ville dans la liste.');
+      return false;
+    }
+    const c = villeChoisie;
+    const nouvelle = !!c && (c.nom.slice(0, 80) !== session.family.meteoVille?.nom);
+    // Seulement l'interrupteur touché (la ville en place n'a pas changé) : il part seul.
+    if (!nouvelle) {
+      if (bascule) await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
+      else toast(enPlace ? `Météo : ${enPlace}` : 'Ville pas encore choisie');
       return true;
     }
-    if (!c) { showError($('meteo-error'), communes.length ? 'Touchez la commune de la tablette dans la liste.' : 'Tapez le code postal puis choisissez la commune.'); return false; }
-    const [lon, lat] = c.centre.coordinates;
-    const data = { meteoVille: { nom: c.nom.slice(0, 80), lat, lon } };
-    if (bascule) data.options = { ...sansVocal(optionsActuelles()), meteo };
-    await saveFamily(data, 'Ville envoyée à la tablette');
+    // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options
+    // dans la même (vu le 09/12 : « Le réglage n'a pas pu être enregistré » en remettant la météo avec une autre ville).
+    if (bascule) await updateDoc(doc(db, 'families', session.fid), { options: { ...sansVocal(optionsActuelles()), meteo }, rev: increment(1) });
+    await saveFamily({ meteoVille: { nom: c.nom.slice(0, 80), lat: c.lat, lon: c.lon } }, 'Ville envoyée à la tablette');
     return true;
   },
 };
