@@ -407,7 +407,7 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     await tanguy.page.locator('#jeux-card .setting-edit').waitFor({ state: 'visible' });
     notes.jeux.formulaire = (await tanguy.page.locator('#form-jeux').innerText()).replace(/\s+/g, ' ').trim();
     await photoEcran('jeux-reglage');
-    for (const id of ['paires', 'mots', 'solitaire']) await tanguy.page.locator(`#opt-jeu-${id}`).setChecked(true);
+    for (const id of ['paires', 'mots']) await tanguy.page.locator(`#opt-jeu-${id}`).setChecked(true);
     await tanguy.page.click('#jeux-card .setting-edit button[type=submit]');
     const debut = Date.now();
     await g.toast(tanguy, 'Jeux envoyés à la tablette');
@@ -477,8 +477,8 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     // Où « OK » s'affiche pour un envoi (colonne de gauche, en bas) et ce qu'il y a à cet endroit dans chaque jeu.
     const OK_HABITUEL = [302, 680];
     notes.photoEnJouant = { sousLeDoigt: {} };
-    for (const id of ['paires', 'mots', 'solitaire']) {
-      await mamie.page.evaluate((x) => { const b = Array.from(document.querySelectorAll('#view-jeux .jx-bas .jx-btn')).find((e) => /Changer de jeu/.test(e.textContent)); if (b) b.click(); const t = document.querySelectorAll('#view-jeux .jx-tuile')[['paires', 'mots', 'solitaire'].indexOf(x)]; if (t) t.click(); }, id);
+    for (const id of ['paires', 'mots']) {
+      await mamie.page.evaluate((x) => { const b = Array.from(document.querySelectorAll('#view-jeux .jx-bas .jx-btn')).find((e) => /Changer de jeu/.test(e.textContent)); if (b) b.click(); const t = document.querySelectorAll('#view-jeux .jx-tuile')[['paires', 'mots'].indexOf(x)]; if (t) t.click(); }, id);
       await mamie.page.waitForTimeout(500);
       notes.photoEnJouant.sousLeDoigt[id] = await dessous(mamie, ...OK_HABITUEL);
     }

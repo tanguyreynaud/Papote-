@@ -71,15 +71,16 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#duree-value', { hasText: '2 minutes' }).waitFor();
   // Radio retirée le 07/12 (Tanguy) : plus de carte dans les réglages.
   assert.strictEqual(await julie.page.locator('#radio-card').count(), 0, 'plus de réglage Radio');
-  // Jeux (07/12) : éteints au départ ; la famille en choisit deux, la tablette les reçoit dans options.jeux.
+  // Jeux (07/12) : éteints au départ ; la famille choisit les deux, la tablette les reçoit dans options.jeux.
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.locator('#jeux-value', { hasText: 'Désactivés' }).waitFor();
   await modifier(julie, 'jeux-card');
   await julie.page.locator('#opt-jeu-paires').setChecked(true);
-  await julie.page.locator('#opt-jeu-solitaire').setChecked(true);
+  await julie.page.locator('#opt-jeu-mots').setChecked(true);
+  assert.strictEqual(await julie.page.locator('#opt-jeu-solitaire').count(), 0, 'plus de Solitaire (retiré le 09/12)');
   await enregistrer(julie, 'jeux-card');
   await g.toast(julie, 'Jeux envoyés à la tablette');
-  await julie.page.locator('#jeux-value', { hasText: 'Les paires, Solitaire' }).waitFor();
+  await julie.page.locator('#jeux-value', { hasText: 'Les paires, Mots mêlés' }).waitFor();
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
@@ -112,7 +113,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual(options.meteo, false);
   assert.strictEqual(options.rappelsAccueil, false);
   assert.strictEqual(options.radio, undefined, 'plus de radio dans les options');
-  assert.deepStrictEqual(options.jeux, { paires: true, mots: false, solitaire: true });
+  assert.deepStrictEqual(options.jeux, { paires: true, mots: true });
 
   // Volumes : sonnerie, vidéos et messages lus, appels. Glisser une barre ne fait rien sonner : la tablette ne
   // joue un son que sur « Écouter », une seule demande même au double appui (Tanguy, 19/11). Pas de

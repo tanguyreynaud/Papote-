@@ -99,7 +99,8 @@ const APP_URL = /--|localhost/.test(location.hostname) ? location.origin : 'http
 // Réglages « Modifier / Enregistrer » : { fill, save } par carte (voir plus bas).
 const SETTINGS = {};
 // Jeux de la tablette, dans l'ordre de leur menu (réglage « Jeux »).
-const JEUX = [['paires', 'Les paires'], ['mots', 'Mots mêlés'], ['solitaire', 'Solitaire']];
+// Le solitaire a été retiré le 09/12 (Tanguy) : un ancien options.jeux.solitaire n'est plus montré ni lu.
+const JEUX = [['paires', 'Les paires'], ['mots', 'Mots mêlés']];
 const MAX_IMAGE_CHARS = 900_000; // un document Firestore est limité à 1 Mo
 
 let session = null; // { fid, family, member, uid }
@@ -1771,7 +1772,7 @@ function showIntroTablette() {
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>Lit les messages et les rappels</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient la famille par SMS, puis appelle les proches. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires, mots mêlés, solitaire. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires et mots mêlés. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
@@ -1840,7 +1841,7 @@ function showIntroTablette() {
       ...sansVocal(session.family.options),
       lecture: $i('#intro-lecture').checked,
       sos: $i('#intro-sos').checked,
-      jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked, solitaire: $i('#intro-jeux').checked },
+      jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked },
     };
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
@@ -6847,7 +6848,7 @@ SETTINGS['alerte-pas-vue-card'] = {
   },
 };
 
-// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots, solitaire } }.
+// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots } }.
 // La radio a été retirée le 07/12 (Tanguy) : un ancien réglage options.radio est effacé au prochain enregistrement.
 // dureeAffichage (Tanguy, 19/11) : minutes pendant lesquelles un envoi ou un rappel pas encore vu reste à l'écran,
 // caméra allumée ; 1 à 5, 3 sans réglage (mêmes bornes dans firestore.rules, Sync.java et tablette.js).
