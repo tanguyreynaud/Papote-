@@ -3,6 +3,8 @@
 //
 // À tour de rôle (Tanguy, 08/12) : on part de ce que la personne âgée a reçu, pas de chaque proche.
 //   - elle a reçu quelque chose aujourd'hui ou hier (jours de Paris), de n'importe qui : personne n'est relancé ;
+//     photo, vidéo ou message écrit, et aussi un appel décroché d'au moins une minute (09/12) ; pas un rappel
+//     (médicament, rendez-vous), pas un appel manqué ;
 //   - rien depuis 2 jours : UN SEUL proche de la famille reçoit le rappel ce jour-là, celui dont le dernier envoi (ou
 //     l'arrivée, s'il n'a jamais rien envoyé) est le plus ancien. Le lendemain, si toujours rien, c'est le suivant ;
 //   - un même proche : un rappel par semaine au plus ; après 2 rappels restés sans envoi, un par mois. Son compte
@@ -37,6 +39,8 @@ const JOURS_SANS_RIEN = 2; // la personne âgée : rien reçu aujourd'hui ni hie
 const ENTRE_RELANCES = 7 * JOUR;
 const ENTRE_RELANCES_LONG = 30 * JOUR;
 const RELANCES_AVANT_LONG = 2;
+const FENETRE_APPELS = 3 * JOUR; // les appels relus : seuls ceux d'aujourd'hui et d'hier suspendent le rappel
+const APPEL_MINIMUM = 60_000; // du lancement à la fin, sonnerie comprise
 const FENETRE_ENVOIS = 31 * JOUR; // les envois relus pour trouver le dernier de chaque proche
 
 function enMillis(date) {
@@ -76,6 +80,15 @@ function jourParis(ms) {
     .format(new Date(ms)).split('-').map(Number);
   return Math.round(Date.UTC(a, m - 1, j) / JOUR);
 }
+// Un appel qui a vraiment eu lieu : décroché (la réponse est sur la fiche de l'appel) et au moins une minute entre
+// son lancement et sa fin (sonnerie comprise). Renvoie le moment de sa fin (ms), ou null. Pure, testée.
+function vraiAppel(appel) {
+  const debut = enMillis(appel && appel.createdAt);
+  const fin = enMillis(appel && appel.endedAt);
+  if (!appel || !appel.answer || !debut || !fin || fin - debut < APPEL_MINIMUM) return null;
+  return fin;
+}
+
 // La personne âgée n'a rien reçu aujourd'hui ni hier (dernierRecu : ms du dernier envoi de la famille, ou null).
 function rienRecu(dernierRecu, maintenant) {
   return dernierRecu == null || jourParis(maintenant) - jourParis(dernierRecu) >= JOURS_SANS_RIEN;
@@ -134,7 +147,15 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
         const quand = enMillis(p.get('createdAt'));
         if (quand && !idsTablettes.has(p.get('authorUid')) && quand > (dernierRecu || 0)) dernierRecu = quand;
       }
-      const aRelancer = rienRecu(dernierRecu, maintenant);
+      // Un appel décroché, avec une vraie conversation, compte aussi (09/12) : il suspend le rappel comme un envoi.
+      // Un appel manqué, refusé ou raccroché tout de suite ne compte pas. Le texte, lui, ne parle que des envois.
+      let dernierContact = dernierRecu;
+      const appels = await fam.ref.collection('calls').where('createdAt', '>=', new Date(maintenant - FENETRE_APPELS)).get();
+      for (const a of appels.docs) {
+        const fin = vraiAppel(a.data());
+        if (fin && fin > (dernierContact || 0)) dernierContact = fin;
+      }
+      const aRelancer = rienRecu(dernierContact, maintenant);
       const candidats = [];
       for (const m of proches) {
         const arrivee = enMillis(m.get('joinedAt'));
@@ -185,4 +206,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, rienRecu, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };

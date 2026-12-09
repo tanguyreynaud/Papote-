@@ -2,7 +2,7 @@
 // sur une petite base en mémoire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { decision, message, relancesPhotos, rienRecu, ordreDuTour, SANS_ENVOI } = require('./relances-photos');
+const { decision, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI } = require('./relances-photos');
 
 const JOUR = 24 * 3600_000;
 const T = Date.parse('2026-11-20T17:00:00Z');
@@ -152,6 +152,20 @@ test('tâche : Mamie a reçu quelque chose aujourd\'hui ou hier, de n\'importe q
   assert.strictEqual((await lancer(famille({ docs: post('p3', 'julie', 30 * 3600_000) }))).n, 0, 'hier midi');
   // Ce que la tablette envoie elle-même ne compte pas comme « reçu ».
   assert.strictEqual((await lancer(famille({ docs: post('p3', 'tab', 3 * 3600_000) }))).n, 1);
+});
+
+test('tâche : un appel décroché d\'au moins une minute, aujourd\'hui ou hier, suspend le rappel ; manqué, refusé ou trop court : non', async () => {
+  const appel = (o) => ({ 'families/f1/calls/c1': { callerUid: 'julie', state: 'ended', createdAt: new Date(T - 20 * 3600_000), endedAt: new Date(T - 20 * 3600_000 + 5 * 60_000), answer: { type: 'answer' }, ...o } });
+  assert.strictEqual((await lancer(famille({ docs: appel() }))).n, 0, 'cinq minutes hier soir');
+  assert.strictEqual((await lancer(famille({ docs: appel({ answer: null, state: 'missed' }) }))).n, 1, 'manqué');
+  assert.strictEqual((await lancer(famille({ docs: appel({ answer: null, state: 'declined' }) }))).n, 1, 'refusé');
+  assert.strictEqual((await lancer(famille({ docs: appel({ endedAt: new Date(T - 20 * 3600_000 + 20_000) }) }))).n, 1, 'raccroché après 20 s');
+  assert.strictEqual((await lancer(famille({ docs: appel({ endedAt: null, state: 'accepted' }) }))).n, 1, 'jamais fini : on ne sait pas');
+  // Un appel d'avant-hier ne suspend plus rien ; et le texte ne compte que les envois (2 jours), pas l'appel.
+  const { n, envois } = await lancer(famille({ docs: appel({ createdAt: new Date(T - 50 * 3600_000), endedAt: new Date(T - 50 * 3600_000 + 5 * 60_000) }) }));
+  assert.strictEqual(n, 1);
+  assert.strictEqual(envois[0].data.titre, 'Mamie Emma n\'a rien reçu depuis 2 jours');
+  assert.strictEqual(vraiAppel(null), null);
 });
 
 test('tâche : six proches arrivés le même jour → un par jour, jamais deux le même jour', async () => {
