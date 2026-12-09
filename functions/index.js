@@ -319,8 +319,20 @@ async function relierTabletteInstallee(fid, commande, { reprise = false } = {}) 
       if (preleve) await rembourserMaterielRepris(d.ref);
     }
   }
+  // Famille offerte qui passe payante en gardant sa tablette (l'admin a noté « pas récupérée » en arrêtant l'offert,
+  // gestionFamilleOfferte) : la tablette n'est plus à récupérer, elle sert le nouvel abonnement. Sans cela, l'admin
+  // gardait « matériel à récupérer » sur la commande offerte, et la commande payée n'avait aucune tablette.
+  const offertes = (await db.collection('commandes').where('fid', '==', fid)
+    .where('restitution.statut', '==', 'a-recuperer').get()).docs.filter((d) => d.get('offerte') && d.id !== commande);
+  for (const d of offertes) {
+    await d.ref.update({
+      'restitution.statut': 'annulee', 'restitution.motif': 'abonnement payant', 'restitution.reprisePar': commande,
+      'restitution.majLe': FieldValue.serverTimestamp(),
+    });
+  }
+  const gardees = offertes.map((d) => d.id);
   const fiches = await db.collection('stock').where('fid', '==', fid).get();
-  await Promise.all(fiches.docs.filter((d) => reprise || !d.get('commande'))
+  await Promise.all(fiches.docs.filter((d) => reprise || !d.get('commande') || gardees.includes(d.get('commande')))
     .map((d) => d.ref.update({
       commande, etat: 'chez-client',
       ...(d.get('alerteJumelage') === 'jumelée sans commande' ? { alerteJumelage: null } : {}),
@@ -796,6 +808,21 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
 
 // ---------- Appli famille ----------
 
+// Le client Stripe `id` si son adresse est celle du compte qui paie, sinon null (un nouveau client sera créé à son
+// adresse). Client effacé ou sans adresse : null aussi. Stripe illisible : on ne devine pas, le paiement attend.
+async function clientStripeDe(id, email) {
+  if (!id) return null;
+  let c;
+  try {
+    c = await stripe().customers.retrieve(id);
+  } catch (e) {
+    if (e && (e.statusCode === 404 || e.code === 'resource_missing')) return null;
+    logger.warn(`Client Stripe ${id} illisible avant un paiement`, e && e.message);
+    throw new HttpsError('unavailable', 'Le paiement ne peut pas s\'ouvrir pour le moment : réessayez dans quelques minutes.');
+  }
+  return regles.memeClient(c, email) ? id : null;
+}
+
 exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const { fid } = request.data || {};
@@ -807,7 +834,11 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   if (fam.abonnement && ['actif', 'impaye', 'offert'].includes(fam.abonnement.statut)) {
     throw new HttpsError('failed-precondition', 'Cette famille a déjà un abonnement.');
   }
-  const client = fam.abonnement && fam.abonnement.stripeCustomerId;
+  // Le client Stripe de l'ancien abonnement n'est repris que si c'est la même personne (même adresse). Un autre
+  // responsable qui reprend l'abonnement à son nom (celui qui payait est parti, décédé, ou ne veut plus payer) a son
+  // propre client : avant le 09/12, sa commande, ses factures et les e-mails de paiement partaient au nom et à
+  // l'adresse de l'ancien payeur. Les dettes de l'ancien abonnement restent vérifiées sur la famille (repriseRefusee).
+  const client = await clientStripeDe(fam.abonnement && fam.abonnement.stripeCustomerId, email);
   // Famille suspendue pour impayé : pas de deuxième abonnement (60 € de plus, dette oubliée) ; le paiement en
   // retard se règle dans le portail Stripe (C3, Tanguy 2026-10-27).
   if (fam.abonnement && fam.abonnement.statut === 'suspendu' && fam.abonnement.stripeSubscriptionId) {
@@ -3303,6 +3334,13 @@ exports.compterProches = onDocumentWritten(
       db, fid: event.params.fid, uid: event.params.uid, avant, apres, logger,
       prevenir: (contenu) => envoyerMail(EMAIL_PAPOTE, contenu).catch((e) => logger.error(`Alerte SIM non envoyée : ${contenu.subject}`, e.message)),
     }).catch((e) => logger.error(`Famille ${event.params.fid}, tablette ${event.params.uid} : suivi de la carte SIM`, e.message));
+    // Fiche d'un proche supprimée (demande refusée, proche retiré ou parti) : la marque « responsables déjà prévenus de
+    // sa demande » part avec elle (prevenirDemande). Sinon, s'il redemandait à entrer avec le code famille, plus
+    // personne n'était prévenu : ni notification ni e-mail, sa demande attendait qu'un responsable ouvre l'appli.
+    if (avant && avant.role === 'famille' && !apres) {
+      await db.doc(`limites/demande-${event.params.fid}-${event.params.uid}`).delete()
+        .catch((e) => logger.warn(`Famille ${event.params.fid} : marque de demande de ${event.params.uid} non effacée`, e.message));
+    }
     if (estProche(event.data && event.data.before) === estProche(event.data && event.data.after)) return;
     const famille = db.doc(`families/${event.params.fid}`);
     const membres = await famille.collection('members').where('role', '==', 'famille').get();

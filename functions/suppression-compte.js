@@ -151,9 +151,13 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
     // La famille garde un propriétaire : s'il l'a créée, un autre responsable encore là la reprend.
     if (f.existe && f.responsable) {
       const suite = f.createur && f.autresResponsables.length ? f.autresResponsables[0] : null;
+      // Il l'a créée et personne d'autre n'y est responsable (il y était seul, sinon « refus ») : la famille n'a plus
+      // de propriétaire, plutôt que l'identifiant d'un compte effacé. Si celui qui a payé revient plus tard avec la
+      // même adresse, il la retrouve (famille-preparee.js, proprietaire) ; avec un compte fantôme, sa demande
+      // attendait un responsable qui n'existe plus, sans que personne ne soit prévenu.
       await f.ref.update(suite
         ? { createdBy: suite, admins: FieldValue.arrayRemove(uid, suite) }
-        : { admins: FieldValue.arrayRemove(uid) })
+        : { ...(f.createur ? { createdBy: null } : {}), admins: FieldValue.arrayRemove(uid) })
         .catch((e) => logger.warn(`Famille ${f.fid} : responsables non mis à jour au départ de ${uid}`, e && e.message));
     }
     await db.recursiveDelete(d.ref);
