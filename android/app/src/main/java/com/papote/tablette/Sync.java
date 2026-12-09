@@ -2513,8 +2513,15 @@ final class Sync {
             }
             result = "Aucun réseau wifi trouvé autour de la tablette.";
         } else if ("restart".equals(type)) {
-            result = "La tablette redémarre…";
-            reboot = true;
+            // Une demande restée en attente (tablette éteinte ou hors ligne) ne redémarre plus la tablette des jours
+            // plus tard, au rallumage (Tanguy, 09/12 : demande du 06/12 exécutée en rallumant la T-003).
+            if (redemarrageTropVieux(Firebase.timestamp(f, "createdAt"), heureSigne())) {
+                ok = false;
+                result = "Demande de redémarrage trop ancienne : la tablette ne redémarre pas. Redemandez-le si besoin.";
+            } else {
+                result = "La tablette redémarre…";
+                reboot = true;
+            }
         } else if ("status".equals(type)) {
             result = statusText();
             uploadJournal(prefs.getString("fid", null), true);
@@ -2750,6 +2757,18 @@ final class Sync {
 
     private void oublierOrdreRedemarrage() {
         prefs.edit().remove("ordreRedemarrage").remove("ordreRedemarrageLe").remove("ordreRedemarrageTexte").apply();
+    }
+
+    /** Âge au-delà duquel une demande de redémarrage n'est plus exécutée (l'admin attend la réponse 4 min). */
+    static final long REDEMARRAGE_AGE_MAX_MS = 10 * 60_000L;
+
+    /**
+     * Demande de redémarrage trop vieille pour être exécutée : faite il y a plus de 10 minutes, d'après l'heure du
+     * serveur (ou celle de la tablette si elle est sûre). Date de la demande ou heure inconnue : exécutée comme avant.
+     */
+    static boolean redemarrageTropVieux(long demandeMs, long maintenantMs) {
+        if (demandeMs <= 0 || maintenantMs <= 0) return false;
+        return maintenantMs - demandeMs > REDEMARRAGE_AGE_MAX_MS;
     }
 
     /** L'ordre de redémarrage attend encore sa réponse : pas plus de 6 h après la demande (horloge reculée : non plus). */
