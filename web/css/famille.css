@@ -2853,3 +2853,6 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Apparence : « Clair », « Sombre », « Auto », trois choix de la même largeur sur une seule ligne (Tanguy, 09/12). */
 #apparence-card .segmented { flex-wrap: nowrap; }
 #apparence-card .seg { flex: 1 1 0; }
+/* Mon profil d'un proche qui ne paie pas : « Géré par les responsables de la famille. » sans vide en dessous. */
+.rg-abo-corps > p:last-child,
+.rg-abo-corps > p:has(~ [hidden]):not(:has(~ :not([hidden]))) { margin-bottom: 0; }
