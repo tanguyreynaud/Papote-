@@ -294,10 +294,23 @@ function debrancherCapteur() {
   if (capteurUsagers > 0 && !--capteurUsagers) { window.removeEventListener('devicemotion', surCapteur); quartCapteur = 0; }
 }
 
-// La tablette est couchée : on lui envoie toujours une image à l'horizontale (16/9),
-// même si le téléphone est tenu debout. On garde alors le haut du buste, là où est le visage.
+// Ce que la tablette reçoit du téléphone. Essai réel du 09/12 (Tanguy : image très pixelisée, « le faux flou derrière,
+// il faut l'enlever et juste mettre crème ») : un téléphone tenu debout envoyait une image couchée de 960x540 où le
+// proche n'occupait qu'un tiers de la largeur (304 points, 200 sur la carte SIM), le reste étant la même image floutée ;
+// la tablette l'agrandissait plus de deux fois. Maintenant :
+//  - téléphone debout, tablette à jour (elle le dit par answer.debout, voir tabletteDebout) : l'image part DEBOUT,
+//    entière (540x960), sans aucun fond ; tous les points et tout le débit vont au proche, et c'est la tablette qui
+//    la pose sur son fond crème ;
+//  - téléphone debout, tablette d'avant (elle remplirait son écran en coupant la tête et le buste) : image couchée
+//    comme avant, le proche entier au milieu, mais les côtés en crème uni (rien à encoder) au lieu du flou ;
+//  - téléphone couché : image entière ramenée au 16/9, rien ne change.
+const CREME = '#f6efe4'; // le fond des écrans d'appel de la tablette
+const COUCHEE = [960, 540]; // suffit pour l'écran de la tablette (1280x800) et ménage les données
+const DEBOUT_LARGEUR = 540;
+const DEBOUT_HAUTEUR_MAX = 960;
 function landscapeStream(cameraDepart) {
   let camera = cameraDepart;
+  let debout = false; // la tablette sait montrer une image debout
   const capteur = brancherCapteur();
   const video = document.createElement('video');
   video.muted = true;
@@ -311,9 +324,7 @@ function landscapeStream(cameraDepart) {
   video.srcObject = camera;
   video.play().catch(() => {});
   const canvas = document.createElement('canvas');
-  // 960x540 suffit pour l'écran de la tablette (1280x800) et réduit la consommation de données.
-  canvas.width = 960;
-  canvas.height = 540;
+  [canvas.width, canvas.height] = COUCHEE;
   const ctx = canvas.getContext('2d');
   let running = true;
   let images = 0; // images dessinées : 0 au bout de quelques secondes = la caméra n'arrive pas jusqu'ici
@@ -330,25 +341,13 @@ function landscapeStream(cameraDepart) {
     clearTimeout(secours);
     secours = setTimeout(go, 50);
   };
-  // Téléphone tenu debout (Tanguy, 07/12 : « ça zoome vraiment trop, Mamie nous voit mal ») : avant, on ne gardait
-  // qu'une bande à l'horizontale à 40 % du haut, soit un tiers de l'image ; un téléphone tenu un peu bas n'envoyait
-  // que le plafond. L'image est maintenant envoyée entière, au milieu, avec la même image floutée de chaque côté
-  // (comme l'image de Mamie sur le téléphone) : le visage est toujours là, quelle que soit la façon de tenir le téléphone.
-  const flou = document.createElement('canvas');
-  flou.width = 24; // dessinée en tout petit puis agrandie : un flou qui ne coûte rien et marche sur tous les navigateurs
-  flou.height = 14;
-  const flouCtx = flou.getContext('2d');
-  const voile = () => {
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(flou, 0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Changer la taille d'un canevas l'efface : seulement quand elle change vraiment (le téléphone a tourné).
+  const taille = (largeur, hauteur) => {
+    if (canvas.width !== largeur || canvas.height !== hauteur) { canvas.width = largeur; canvas.height = hauteur; }
   };
-  const fondFlou = (vw, vh) => {
-    const fh = Math.min(vh, (vw * 9) / 16);
-    const fw = (fh * 16) / 9;
-    flouCtx.drawImage(video, (vw - fw) / 2, (vh - fh) / 2, fw, fh, 0, 0, flou.width, flou.height);
-    voile();
+  const fondCreme = () => {
+    ctx.fillStyle = CREME;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
   const cameraDeDos = () => {
     try {
@@ -364,25 +363,31 @@ function landscapeStream(cameraDepart) {
       const quart = vh > vw && capteur ? quartCapteur * (cameraDeDos() ? -1 : 1) : 0;
       if (quart) {
         // Téléphone tenu couché avec la rotation automatique coupée : l'image arrive debout, la personne couchée
-        // dedans. On la redresse d'un quart de tour : Mamie voit son proche à l'endroit et en grand.
-        const tournee = (c, largeur, hauteur, echelle) => {
-          c.save();
-          c.translate(largeur / 2, hauteur / 2);
-          c.rotate((quart * Math.PI) / 2);
-          c.drawImage(video, (-vw * echelle) / 2, (-vh * echelle) / 2, vw * echelle, vh * echelle);
-          c.restore();
-        };
-        // Une caméra en 4/3 (vieux téléphones) ne remplit pas le 16/9 une fois redressée : même fond flouté que
-        // debout, sinon les bords gardaient la dernière image d'avant le quart de tour (relecture du 07/12).
-        tournee(flouCtx, flou.width, flou.height, Math.max(flou.width / vh, flou.height / vw));
-        voile();
-        tournee(ctx, canvas.width, canvas.height, Math.min(canvas.width / vh, canvas.height / vw));
+        // dedans. On la redresse d'un quart de tour : Mamie voit son proche à l'endroit et en grand. Une caméra en
+        // 4/3 (vieux téléphones) ne remplit pas le 16/9 une fois redressée : crème sur les bords.
+        taille(COUCHEE[0], COUCHEE[1]);
+        fondCreme();
+        const echelle = Math.min(canvas.width / vh, canvas.height / vw);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((quart * Math.PI) / 2);
+        ctx.drawImage(video, (-vw * echelle) / 2, (-vh * echelle) / 2, vw * echelle, vh * echelle);
+        ctx.restore();
+      } else if (vh > vw && debout) {
+        // Debout, pour une tablette qui sait le montrer : l'image entière, à sa forme (au plus 9/16, le surplus
+        // d'une caméra encore plus haute est coupé moitié en haut, moitié en bas). Hauteur paire : les encodeurs y tiennent.
+        const hauteur = Math.min(DEBOUT_HAUTEUR_MAX, Math.round((DEBOUT_LARGEUR * vh) / vw / 2) * 2);
+        taille(DEBOUT_LARGEUR, hauteur);
+        const sh = Math.min(vh, (vw * hauteur) / DEBOUT_LARGEUR);
+        ctx.drawImage(video, 0, (vh - sh) / 2, vw, sh, 0, 0, canvas.width, canvas.height);
       } else if (vh > vw) {
-        fondFlou(vw, vh);
+        taille(COUCHEE[0], COUCHEE[1]);
+        fondCreme();
         const largeur = (vw * canvas.height) / vh;
         ctx.drawImage(video, 0, 0, vw, vh, (canvas.width - largeur) / 2, 0, largeur, canvas.height);
       } else {
         // Téléphone couché (ou caméra déjà à l'horizontale) : image entière ramenée au 16/9, rien ne change.
+        taille(COUCHEE[0], COUCHEE[1]);
         let sw = vw;
         let sh = (vw * 9) / 16;
         if (sh > vh) { sh = vh; sw = (vh * 16) / 9; }
@@ -400,6 +405,8 @@ function landscapeStream(cameraDepart) {
   return {
     stream: out,
     images: () => images,
+    // La tablette a dit qu'elle sait montrer une image debout (answer.debout) : on peut la lui envoyer telle quelle.
+    tabletteDebout: (oui) => { debout = !!oui; },
     // La caméra (et le micro) en service : coupés par le téléphone (iPhone mis en arrière-plan), on les rallume au retour.
     camera: () => camera,
     nouvelleCamera: (neuve) => {
@@ -421,6 +428,8 @@ function landscapeStream(cameraDepart) {
     },
   };
 }
+// La tablette à jour écrit answer.debout (dans sa réponse, ou juste après la nôtre quand c'est Mamie qui appelle).
+const tabletteSaitDebout = (data) => !!(data && data.answer && data.answer.debout === true);
 
 // VP8 en premier pour la vidéo. L'iPhone propose sinon le H264, que la tablette (Blackview, puce UNISOC) décode
 // par sa puce vidéo : image noire ou très en retard, et le son attendu pour rester calé sur l'image (essai du
@@ -905,6 +914,7 @@ export async function startCall(fid, caller, ui) {
     const data = snap.data();
     if (!data) return;
     noterReseau(pc, data, ui);
+    if (tabletteSaitDebout(data)) sent.tabletteDebout(true);
     if (data.answer && !answered) {
       answered = true;
       clearTimeout(ringTimer);
@@ -1027,6 +1037,7 @@ export async function answerIncoming(fid, callId, me, ui) {
     e.track.onunmute = () => { if (cam && ui.onVideo) ui.onVideo(e.track); };
   };
   let cam = null; // caméra allumée pendant l'appel (« Passer en vidéo »)
+  let debout = false; // la tablette sait montrer une image debout (answer.debout)
   let remoteVideo = null;
   let accepted = false;
   const pending = [];
@@ -1136,6 +1147,7 @@ export async function answerIncoming(fid, callId, me, ui) {
   }, () => {}));
   stops.push(onSnapshot(ref, (snap) => {
     noterReseau(pc, snap.data(), ui);
+    if (tabletteSaitDebout(snap.data())) { debout = true; if (cam) cam.tabletteDebout(true); }
     const state = snap.data() && snap.data().state;
     if (['ended', 'missed', 'declined'].includes(state)) finish('ended', null);
   }, () => {}));
@@ -1165,6 +1177,7 @@ export async function answerIncoming(fid, callId, me, ui) {
       const camera = cameraOuverte || await navigator.mediaDevices.getUserMedia(MEDIA_CAMERA);
       if (finished) { arreter(camera); throw new Error('Vidéo indisponible'); }
       cam = landscapeStream(camera);
+      cam.tabletteDebout(debout);
       await videoTx.sender.replaceTrack(cam.stream.getVideoTracks()[0]);
       limiterVideo(pc);
       // Même filet que pour un appel lancé par le proche : si aucune image ne part au bout de 4 s (dessin redressé
