@@ -9,6 +9,8 @@
 //   deux-lignes bouton dont le mot passe sur deux lignes
 //   doublon     la même phrase affichée deux fois sur le même écran
 //   coupe       bouton trop étroit pour son mot (27/11 : l'appli est aussi mesurée en 360 et 320 px)
+//   sous-entete premier bloc (carte, bulle, bouton) à moins de 12 px sous le haut de page de l'appli (09/12)
+//   touche-bord bouton dont le mot est à moins de 5 px de son bord, à gauche ou à droite (09/12)
 //   case        case à cocher ou rond dont le milieu n'est pas en face de la première ligne de sa phrase (à 2 px, 5/12) ;
 //               un interrupteur peut aussi être centré sur tout son texte (titre + détail d'une ligne de réglage)
 //   libelle-valeur  libellé et valeur côte à côte (dt / dd, th / td, .ligne-kv…) dont les premières lignes ne sont pas
@@ -47,11 +49,13 @@ const REGLAGES = {
     // sur une autre ligne que « Inviter » (30/11).
     pasBouton: '.link, .icon-btn, .rg-ligne, .nav-item, .setting-modify, .tile, .picker, .tablet-chip, .nudge, .panel-close, .viewer-close, .video-play, .viewer-rond, .aide-pastille',
     texteLibre: '.faq details[open], .logs, #view-support .faq, .bubble, .notif, .dialog-legal, [contenteditable], .legal',
+    // Haut de page de l'appli : le titre « Papote » (seul ou avec « Retour ») et le bandeau d'une page.
+    entete: '.page-head, .join-top, .brand',
   },
 };
 
 // Dans la page : rend [{ type, sig, detail, r: { x, y, w, h } }].
-function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, largeursLibres }) {
+function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, largeursLibres, entete }) {
   // Gras : 3 lignes ou plus. À 2 lignes, ce sont surtout des titres de ligne qui passent à la ligne sur téléphone
   // (regardés un par un le 24/11) ; à 3, c'est un pavé.
   const GRAS_MIN = 3;
@@ -550,10 +554,51 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
     if (e.classList.contains('liste-native') || !vis(e)) continue; // déjà habillé par listes.js : invisible, un bouton Papote à sa place
     out.push({ type: 'natif', sig: chemin(e), detail: `élément standard du téléphone : ${e.tagName === 'SELECT' ? 'liste' : e.type} ${nom(e)}`, r: rect(e) });
   }
+  // 13. Sous le haut de page (réglage « entete », 09/12) : le premier bloc (carte, bulle, bouton, champ) garde au moins
+  // 12 px sous le titre. La mesure « colles » ne voyait rien au-dessus de 4 px : la carte de « Rejoindre une famille »
+  // était à 0 px sous « Papote » et « Retour », celle des rappels à 4 px, sans que rien ne le dise (Tanguy, 09/12).
+  const ENTETE_MIN = 12;
+  for (const h of entete ? document.querySelectorAll(entete) : []) {
+    if (!vis(h) || /absolute|fixed/.test(getComputedStyle(h).position) || (h.parentElement && h.parentElement.closest(entete))) continue;
+    const a = h.getBoundingClientRect();
+    if (a.top > 200) continue; // un titre plus bas dans la page n'est pas un haut de page
+    const dessus = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
+    if (dessus && !h.contains(dessus) && !dessus.contains(h)) continue; // une fenêtre est ouverte par-dessus la page
+    // Le premier bloc visible après l'en-tête, en descendant dans les conteneurs sans fond ni bord.
+    let s = h.nextElementSibling;
+    for (let tours = 0; s && tours < 40; tours++) {
+      if (!vis(s) || /absolute|fixed|sticky/.test(getComputedStyle(s).position)) { s = s.nextElementSibling; continue; }
+      if (estBloc(s) || !s.firstElementChild || s.matches('p, h1, h2, h3, h4, label')) break;
+      s = s.firstElementChild;
+    }
+    if (!s || !estBloc(s)) continue;
+    const b = s.getBoundingClientRect();
+    const ecart = Math.round((b.top - a.bottom) * 10) / 10;
+    if (ecart < -1 || ecart >= ENTETE_MIN) continue;
+    out.push({ type: 'sous-entete', sig: chemin(h) + '>' + chemin(s), detail: `« ${txt(s, 34)} » à ${ecart} px sous le haut de page « ${txt(h, 24)} » (au moins ${ENTETE_MIN} px)`, r: union(h, s) });
+  }
+
+  // 14. Bouton dont le mot touche le bord (09/12) : moins de 5 px entre le texte et le bord du bouton, à gauche ou à
+  // droite. « coupe » ne voit que le mot qui dépasse ; « Partager le lien » et « Répondre » tenaient au pixel près.
+  for (const b of boutons) {
+    const q = b.getBoundingClientRect();
+    if (q.width < 30) continue;
+    let g = 1e9; let d = -1e9;
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.textContent.trim() || !vis(n.parentElement)) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      for (const c of r.getClientRects()) if (c.width > 1 && c.height > 1) { g = Math.min(g, c.left); d = Math.max(d, c.right); }
+    }
+    if (d < g) continue;
+    const marge = Math.round(Math.min(g - q.left, q.right - d) * 10) / 10;
+    if (marge >= 5) continue;
+    out.push({ type: 'touche-bord', sig: chemin(b) + '|' + chiffres(txt(b, 40)), detail: `le mot touche le bord du bouton (${marge} px) : « ${txt(b)} »`, r: rect(b) });
+  }
   return out;
 }
 
-const PETITS = ['champ', 'boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'libelle-valeur', 'rangee-texte', 'outil'];
+const PETITS = ['champ', 'boutons', 'largeurs', 'rangee', 'alignement', 'deux-lignes', 'coupe', 'decentre', 'bouton-seul', 'case', 'libelle-valeur', 'rangee-texte', 'outil', 'sous-entete', 'touche-bord'];
 
 function taillesDe(partie, mod) {
   if (partie === 'admin') return [mod.TAILLES.tel, mod.TAILLES.pc];
@@ -593,7 +638,7 @@ async function balayer({ browser, base, partie, progression }) {
         // Fondus menés à leur fin : un bloc à moitié apparu ne se mesure pas.
         await page.evaluate(() => document.getAnimations().forEach((a) => { const t = a.effect && a.effect.getTiming(); if (t && t.iterations !== Infinity) { try { a.finish(); } catch (_) {} } })).catch(() => {});
         // Les textes de loi (CGV, mentions, confidentialité) sont longs par nature.
-        const trouves = await page.evaluate(mesurer, { pasBouton: reg.pasBouton || '', texteLibre: reg.texteLibre || '', longLibre: reg.longLibre || '', rangees: reg.rangees || '', largeursLibres: !!reg.largeursLibres, textesLongs: scene.groupe === 'Textes' });
+        const trouves = await page.evaluate(mesurer, { entete: reg.entete || '', pasBouton: reg.pasBouton || '', texteLibre: reg.texteLibre || '', longLibre: reg.longLibre || '', rangees: reg.rangees || '', largeursLibres: !!reg.largeursLibres, textesLongs: scene.groupe === 'Textes' });
         for (const d of trouves) {
           if (taille.court && !PETITS.includes(d.type)) continue;
           const cle = `${d.type}§${court}§${d.sig}`;
@@ -642,7 +687,7 @@ function acceptes() {
     .map((l) => l.split(' | ').map((x) => x.trim())).map(([partie, type, taille, sig]) => ({ partie, type, taille, sig }));
 }
 
-const TITRES = { boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', 'libelle-valeur': 'Libellés pas en face de leur valeur', 'rangee-texte': 'Icône ou bouton pas en face de la première ligne du texte', champ: 'Libellé, champ, boutons ou crayon pas sur la même ligne', outil: 'Écran non mesuré' };
+const TITRES = { 'sous-entete': 'Bloc trop près du haut de page (moins de 12 px)', 'touche-bord': 'Mot qui touche le bord de son bouton', boutons: 'Boutons d’un même groupe de hauteurs différentes', largeurs: 'Boutons côte à côte de largeurs différentes', rangee: 'Rangées de boutons et de pastilles pas alignées', alignement: 'Alignements', colles: 'Blocs collés sans espace', gras: 'Gras sur 3 lignes ou plus', long: 'Explications de 4 lignes ou plus', 'deux-lignes': 'Boutons sur deux lignes', coupe: 'Boutons trop étroits pour leur mot', doublon: 'Même phrase deux fois', decentre: 'Éléments décentrés', 'bouton-seul': 'Bouton seul d’un côté', natif: 'Éléments standard du téléphone', case: 'Cases mal alignées avec leur texte', 'libelle-valeur': 'Libellés pas en face de leur valeur', 'rangee-texte': 'Icône ou bouton pas en face de la première ligne du texte', champ: 'Libellé, champ, boutons ou crayon pas sur la même ligne', outil: 'Écran non mesuré' };
 
 function rapport(parties, dossier) {
   const ok = acceptes();

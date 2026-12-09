@@ -63,3 +63,31 @@ test('libellé et valeur, rangée icône + texte + bouton : le décalage est vu,
     await browser.close();
   }
 });
+
+// Les deux mesures du 09/12 : « Rejoindre une famille » avait sa carte collée sous « Papote » et « Retour » (0 px), et
+// « Partager le lien » touchait le bord de son bouton, sans qu'aucune mesure ne le dise.
+test('sous le haut de page et mot au bord du bouton : le défaut est vu, la page corrigée passe', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 780 } });
+    const style = `<style>body { margin: 0; padding: 20px; font: 16px/1.4 sans-serif; } .join-top { display: flex; justify-content: space-between; }
+      .card { background: #fff; border: 1px solid #ccc; border-radius: 16px; padding: 18px; } h1 { margin: 0; }
+      button { border: 1px solid #333; background: #eee; border-radius: 12px; height: 44px; font: inherit; }</style>`;
+    const voir = async (html) => {
+      await page.setContent(style + html);
+      return page.evaluate(mesurer, { entete: '.page-head, .join-top, .brand', pasBouton: '.retour', texteLibre: '', longLibre: '', rangees: '', largeursLibres: true, textesLongs: false });
+    };
+    const haut = '<div class="join-top"><h1 class="brand">Papote</h1><button class="retour">Retour</button></div>';
+    const colle = (await voir(haut + '<div class="card"><h2>Rejoindre une famille</h2></div>')).filter((d) => d.type === 'sous-entete');
+    assert.strictEqual(colle.length, 1, 'la carte collée sous « Papote » doit être vue');
+    assert.match(colle[0].detail, /Rejoindre une famille/);
+    const aere = (await voir(haut + '<div class="card" style="margin-top:14px"><h2>Rejoindre une famille</h2></div>')).filter((d) => d.type === 'sous-entete');
+    assert.deepStrictEqual(aere, [], '14 px sous le haut de page : passe');
+    const bord = (await voir('<button style="width:112px;padding:0;white-space:nowrap">Partager le lien</button>')).filter((d) => d.type === 'touche-bord');
+    assert.strictEqual(bord.length, 1, 'le mot qui touche le bord du bouton doit être vu');
+    const large = (await voir('<button style="padding:0 16px">Partager le lien</button>')).filter((d) => d.type === 'touche-bord');
+    assert.deepStrictEqual(large, [], 'un bouton avec de la marge passe');
+  } finally {
+    await browser.close();
+  }
+});
