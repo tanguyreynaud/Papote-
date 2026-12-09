@@ -85,7 +85,7 @@ test('Code famille : demande refusée, le proche revient à l\'écran pour rejoi
   const carte = julie.page.locator('#pending-banner .join-card', { hasText: 'Kevin' });
   await carte.locator('.join-no').click();
   await g.repondre(julie, 'Refuser');
-  await g.toast(julie, 'Demande refusée');
+  await g.toast(julie, 'Demande non acceptée');
   await g.attendreVue(inconnu, 'view-join');
   assert.strictEqual((await g.liste(`families/${fid}/members`)).some((m) => m.name === 'Kevin'), false);
 });

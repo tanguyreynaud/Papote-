@@ -5020,7 +5020,7 @@ function requestCard(m) {
         tx.delete(ref);
         return 'refuse';
       });
-      toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande refusée');
+      toast(etat === 'entre' ? `La demande ${deOuD(m.name)}${m.name} a déjà été acceptée par un autre responsable.` : 'Demande non acceptée');
     } catch (err) { console.error(err); notice("Le refus n'a pas pu être enregistré."); }
   });
   const ok = document.createElement('button');
@@ -5036,7 +5036,7 @@ function requestCard(m) {
       // Demande refusée entre-temps par un autre responsable : rien à accepter.
       const parti = err?.code === 'not-found'
         || !(await getDoc(doc(db, 'families', session.fid, 'members', m.id)).then((d) => d.exists()).catch(() => true));
-      if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été refusée par un autre responsable.`); return; }
+      if (parti) { toast(`La demande ${deOuD(m.name)}${m.name} a déjà été déclinée par un autre responsable.`); return; }
       console.error(err); notice("L'acceptation a échoué."); ok.disabled = false;
     }
   });

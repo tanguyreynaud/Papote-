@@ -224,7 +224,7 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   await julie.page.evaluate(() => { window.__carteZoe = [...document.querySelectorAll('#pending-banner .join-card')].find((c) => c.textContent.includes('Zoe')); });
   await paul.page.locator('#pending-banner .join-card', { hasText: 'Zoe' }).locator('.join-no').click();
   await g.repondre(paul, 'Refuser');
-  await g.toast(paul, 'Demande refusée');
+  await g.toast(paul, 'Demande non acceptée');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'zoe@exemple.fr'), 'demande de Zoé retirée');
   // La carte a disparu chez Julie, ou elle a eu le temps de toucher « Accepter » : jamais « L'acceptation a échoué ».
   await julie.page.evaluate(() => { const c = window.__carteZoe; if (c) c.querySelector('.join-ok').click(); });
