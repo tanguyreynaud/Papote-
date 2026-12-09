@@ -134,6 +134,17 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
 // Notification iPhone pour ces données (mêmes textes et mêmes liens que web/sw.js), ou null pour un message que
 // l'iPhone n'a pas à montrer. lien : chemin de app.mapapote.fr que l'app iPhone ouvre quand on touche la
 // notification. urgent : SOS et appels, qui passent devant le mode Concentration (interruption « time-sensitive »).
+// Place d'une alerte sur le téléphone : deux alertes du même groupe se remplacent (« débranchée » puis « ne répond
+// plus » : une seule ligne), deux groupes différents restent côte à côte. Avant le 09/12, toutes les alertes
+// partageaient la place « alerte-tablette » : « Le paiement a échoué » ou « n'a pas vu vos 3 derniers envois »
+// disparaissait du téléphone dès qu'arrivait « La tablette est débranchée » (passe « qui reçoit quoi »).
+// L'appli web lit le même champ (web/sw.js) ; une appli pas encore à jour garde l'ancienne place unique.
+const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+function groupeAlerte(d) {
+  if (!d || d.type !== 'alerte') return '';
+  return GROUPES.includes(d.groupe) ? d.groupe : 'alerte-tablette';
+}
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 function pourIphone(data) {
   const d = data || {};
@@ -164,7 +175,7 @@ function pourIphone(data) {
   else if (d.abonnement) lien = '/?abonnement=1';
   return {
     titre: d.titre || 'Papote', texte: d.texte || '', lien,
-    groupe: photo ? 'relance-photo' : d.type === 'alerte' ? 'alerte-tablette' : '',
+    groupe: photo ? 'relance-photo' : groupeAlerte(d),
     urgent: false,
   };
 }

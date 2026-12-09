@@ -259,7 +259,16 @@ test('quelqu\'un demande à rejoindre la famille : un ancien responsable parti n
   assert.ok(demandes.length >= 1, 'les responsables sont prévenus');
   demandes.forEach((n) => assert.deepStrictEqual(n.uids, [julie.uid]));
   assert.deepStrictEqual(mailsA(paul.email), [], 'aucun e-mail à Paul, qui est parti');
-  assert.ok(mailsA(julie.email).length >= 1, 'Julie reçoit la demande par e-mail');
+  assert.deepStrictEqual(mailsA(julie.email), [], 'la notification est arrivée sur le téléphone de Julie : pas d\'e-mail en plus (09/12)');
+  // Aucun téléphone ne reçoit les notifications : la demande part par e-mail, à Julie seulement.
+  s.reglages.telephones = false;
+  try {
+    const marc = await s.compte('Marc', 'marc.demande@exemple.fr');
+    await a.rejoindre(marc, fid, { attente: true });
+    await s.calme();
+  } finally { s.reglages.telephones = true; }
+  assert.deepStrictEqual(mailsA(paul.email), [], 'toujours aucun e-mail à Paul');
+  assert.strictEqual(mailsA(julie.email).filter((sujet) => /Marc veut rejoindre/.test(sujet)).length, 1, 'sans téléphone joint, Julie reçoit la demande par e-mail');
 });
 
 // ---------- Passe du 02/12 (2e tour) : conditions des appels qu'aucun scénario ne tenait ----------

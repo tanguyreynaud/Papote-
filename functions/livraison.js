@@ -71,6 +71,13 @@ function lienSuivi(suivi, cp) {
   return `https://www.mondialrelay.fr/suivi-de-colis/?${p}`;
 }
 
+// Où la commande est livrée, pour les e-mails : « main-propre » (remise par Papote), « relais » (point relais choisi à
+// la commande) ou « adresse » (colis livré chez soi). Pure, testée.
+function ouLivree(c) {
+  if (c && c.remise === 'main-propre') return 'main-propre';
+  return c && c.livraison && c.livraison.transporteur ? 'relais' : 'adresse';
+}
+
 // Numéro du rappel à envoyer maintenant (1, 2...), ou null. envoyeeMs : départ du colis.
 function rappelDu(envoyeeMs, dejaEnvoyes, maintenant) {
   if (envoyeeMs == null) return null;
@@ -130,5 +137,5 @@ module.exports = {
   RAPPELS_JOURS, ALERTE_JOURS, ALERTE_CONNEXION_JOURS, ACHEMINEMENT_ESTIME_JOURS, PAYS_RELAIS,
   arriveeTablette, alerteConnexion, delaiConnexion,
   relaisDepuisRequete, relaisVersMeta, relaisDepuisMeta,
-  normaliserSuivi, lienSuivi, rappelDu, alerteDue, alerteConnexionDue,
+  normaliserSuivi, lienSuivi, ouLivree, rappelDu, alerteDue, alerteConnexionDue,
 };

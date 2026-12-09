@@ -442,12 +442,16 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   ], bouton, { interne: true });
 }
 
-function rappelJumelage({ nom, numero, code, preparee, lien }) {
+// ou : « relais » (par défaut), « adresse » (colis livré chez soi) ou « main-propre » (remise par Papote) : on ne parle
+// du point relais qu'à celui qui y retire son colis (passe « qui reçoit quoi », 09/12 : la tablette remise en main
+// propre « devait être arrivée au point relais »).
+function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais' }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
+  const arrivee = ou === 'main-propre' ? '' : ou === 'adresse' ? ' Elle devrait être arrivée.' : ' Elle devrait être arrivée au point relais.';
   return message(titre, [
     bonjour(nom),
     numero === 1
-      ? '<b>Votre tablette n\'est pas encore branchée.</b> Elle devrait être arrivée au point relais. Trois gestes :'
+      ? `<b>Votre tablette n'est pas encore branchée.</b>${arrivee} Trois gestes :`
       : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
     gestes(code, preparee),
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });

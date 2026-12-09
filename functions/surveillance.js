@@ -114,7 +114,9 @@ function lecturesPar(db) {
     // Même requête que alertesTablettes (index role + alerteType déjà en ligne).
     tablettesEnAlerte: async () => (await db.collectionGroup('members').where('role', '==', 'tablette')
       .where('alerteType', 'in', ['silence', 'debranchee']).get()).docs
-      .map((d) => ({ fid: d.ref.parent.parent.id, uid: d.id, nom: d.get('name') || d.get('prenom') || null, type: d.get('alerteType'), le: ms(d.get('alerteLe')), lastOnline: ms(d.get('lastOnline')) })),
+      .map((d) => ({ fid: d.ref.parent.parent.id, uid: d.id, nom: d.get('name') || d.get('prenom') || null, type: d.get('alerteType'), le: ms(d.get('alerteLe')), lastOnline: ms(d.get('lastOnline')),
+        // Sur sa carte SIM, sans Wi-Fi réglé : l'e-mail de secours ne parle pas de Wi-Fi, comme la notification (alertes.js).
+        parSim: !!d.get('sim') && !d.get('wifi.ssid') })),
     familles: async (fids) => {
       if (!fids.length) return new Map();
       const snaps = await db.getAll(...fids.map((fid) => db.doc(`families/${fid}`)), { fieldMask: ['name', 'abonnement', 'createdBy', 'admins'] });
@@ -385,10 +387,10 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
   for (const [cle, le] of Object.entries(dejaSecourus)) if (maintenant - le < 3 * JOUR) courrielsFamille[cle] = le;
   let secoursPartis = 0;
   if (secourir && c.secours.length) {
-    const enCours = new Set();
+    const enCours = new Map();
     try {
       const actuelles = await (lectures || lecturesPar(db)).tablettesEnAlerte();
-      for (const t of actuelles) enCours.add(`${t.type}:${t.fid}/${t.uid}`);
+      for (const t of actuelles) enCours.set(`${t.type}:${t.fid}/${t.uid}`, t);
     } catch (e) { logger.warn('Surveillance : tablettes illisibles', e.message); }
     for (const s of c.secours) {
       if (courrielsFamille[s.cle] || !enCours.has(`${s.type}:${s.fid}/${s.uid}`)) continue;
@@ -396,7 +398,7 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
       if (!famille) continue;
       try {
         const uids = await responsables(s.fid, famille);
-        const n = await secourir(s.fid, uids, messageTablette(s.type, famille.name || 'Mamie'));
+        const n = await secourir(s.fid, uids, messageTablette(s.type, famille.name || 'Mamie', enCours.get(`${s.type}:${s.fid}/${s.uid}`)));
         // ecrire() n'échoue jamais : il rend le nombre d'e-mails partis. 0 (Brevo en panne, ou personne avec un
         // e-mail) : pas noté, l'heure suivante réessaie tant que l'alerte dure (avant : noté comme parti, jamais refait).
         if (n > 0) courrielsFamille[s.cle] = maintenant;

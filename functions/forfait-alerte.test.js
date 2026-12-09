@@ -148,3 +148,13 @@ test('forfait : les seuils déjà prévenus restent rangés dans l\'ordre', () =
   assert.deepStrictEqual(d.note.admin, [80, 95]);
   assert.strictEqual(f.decider(f.etatForfait(tablette(960), REDUIT, JOUR), { cycle: '2026-11-05', famille: true }, JOUR).admin, 95, 'liste absente : rien ne casse');
 });
+
+test('notification à la famille à 95 % : même message que l\'e-mail, en deux lignes, sans mot inquiétant', () => {
+  const r = f.notificationFamille({ nom: 'Mamie', type: 'reduit', fin: '2026-12-05' });
+  assert.strictEqual(r.titre, 'Tablette de Mamie : forfait internet presque épuisé');
+  assert.match(r.texte, /^Jusqu'au 5 décembre, appels sans image et vidéos en attente du Wi-Fi\. Photos et messages continuent d'arriver\./);
+  const b = f.notificationFamille({ nom: '', type: 'bloque', fin: '2026-12-01' });
+  assert.strictEqual(b.titre, 'Tablette de votre proche : forfait internet presque épuisé');
+  assert.match(b.texte, /^Jusqu'au 1er décembre, internet sera coupé sur la tablette, sauf en Wi-Fi\./);
+  for (const m of [r, b]) assert.doesNotMatch(`${m.titre} ${m.texte}`, /urgent|attention|!|alerte/i);
+});

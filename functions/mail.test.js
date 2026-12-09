@@ -412,3 +412,13 @@ test('alertes aux familles : e-mail de service, rien d\'une lettre d\'informatio
   assert.match(alertes[0].text, /^La tablette de Mamie Emma ne répond plus\n\nBonjour Julie,/);
   assert.match(mail.alerteProche({ titre: 'T', texte: 'Un mot.' }).text, /\nBonjour,\n/);
 });
+
+test('rappel de jumelage : le point relais seulement pour un colis en point relais', () => {
+  const texte = (ou) => mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-1234', ou }).text;
+  assert.match(texte('relais'), /arrivée au point relais/);
+  assert.match(texte(undefined), /arrivée au point relais/);
+  assert.match(texte('adresse'), /Elle devrait être arrivée\. Trois gestes/);
+  assert.doesNotMatch(texte('adresse'), /point relais/);
+  assert.doesNotMatch(texte('main-propre'), /point relais|devrait être arrivée/);
+  assert.match(texte('main-propre'), /pas encore branchée\. Trois gestes/);
+});
