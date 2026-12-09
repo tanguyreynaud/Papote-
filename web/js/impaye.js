@@ -2,7 +2,7 @@
 // de paiement ou suspendu. Une ligne en gras, puis en noir ce qui se passe, et les actions possibles en petits boutons
 // de même taille. Avant, l'alerte de l'accueil ouvrait une page où rien ne parlait de l'impayé (tests du 30/11).
 // Mêmes règles que le serveur : 7 jours où tout marche encore (graceJusqua), puis pause, arrêt tout seul à 30 jours.
-const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
 const ARRET_JOURS = 30;
 
 function el(tag, attrs = {}, ...enfants) {

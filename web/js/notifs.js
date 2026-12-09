@@ -210,7 +210,7 @@ function when(date) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (date.toDateString() === yesterday.toDateString()) return `hier, ${hm}`;
-  return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}, ${hm}`;
+  return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ')}, ${hm}`;
 }
 
 function render() {

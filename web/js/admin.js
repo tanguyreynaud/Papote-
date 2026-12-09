@@ -884,7 +884,7 @@ async function loadReturns() {
       li.querySelector('span.small:not(.muted):not(.remb):not(.etiq)').textContent = (r.statut === 'echec'
         ? `Prélèvement échoué${r.erreur ? ` (${r.erreur})` : ''} : à relancer depuis Stripe.`
         : r.statut === 'a-recuperer' ? 'Matériel offert à récupérer.'
-          : `À rendre avant le ${avant ? avant.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '?'}.`)
+          : `À rendre avant le ${avant ? avant.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ') : '?'}.`)
         + (r.motif === 'retractation' ? ' Rétractation.' : '');
       const e = c.etiquettes && c.etiquettes.retour;
       li.querySelector('.etiq').textContent = r.statut === 'a-recuperer' ? ''
@@ -1063,7 +1063,7 @@ async function toggleMembers(f, li) {
 // Une seule tablette, pendant 7 jours (audit 8, R2 ; Tanguy 12/11) : une deuxième tablette avec le même code est
 // refusée. Installée avec installer-tablette.ps1 -Code, elle arrive déjà dans la famille, sans écran de bienvenue.
 const codeLisible = (c) => `${c.slice(0, 4)}-${c.slice(4)}`;
-const dateHeure = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const dateHeure = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/(^| )1 /, '$11er ');
 async function prepareReplacement(f, li) {
   const out = li.querySelector('.replace-out');
   let etat;
