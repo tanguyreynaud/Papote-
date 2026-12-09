@@ -2953,7 +2953,7 @@
     var prenom = (qui && qui.name) || 'Un proche';
     var texte = genre === 'repondu' ? 'Papote : ' + prenom + ' a répondu au SOS ' + deOuD(nom) + nom + '.'
       : genre === 'pris' ? 'Papote : ' + prenom + ' s’occupe du SOS ' + deOuD(nom) + nom + '.'
-        : 'Papote : ' + nom + ' a arrêté son SOS depuis sa tablette. Appelez-la quand même.';
+        : 'Papote : ' + nom + ' a arrêté son SOS depuis sa tablette. Appelez quand même.';
     var tels = [];
     for (var i = 0; i < (s.liste || []).length; i++) {
       var p = s.liste[i];
@@ -3296,7 +3296,7 @@
     } else {
       sosSmsParti = false;
       try {
-        sosSmsParti = android().sendSms(tels.join(','), 'SOS Papote : ' + (familyName || 'votre proche') + ' a appuyé sur le bouton SOS de sa tablette. Appelez-la vite.') === true;
+        sosSmsParti = android().sendSms(tels.join(','), 'SOS Papote : ' + (familyName || 'votre proche') + ' a appuyé sur le bouton SOS de sa tablette. Appelez vite.') === true;
       } catch (e) { sosSmsParti = false; }
       if (sosSmsParti) { try { localStorage.setItem(SOS_SMS_CLE, String(Date.now())); } catch (e) { } }
     }
