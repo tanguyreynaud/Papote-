@@ -223,7 +223,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   };
   // Groupes montrés dans la liste des étapes (style du 20/11) : les noms se lisent en entier, rangés par moment.
   const GROUPES = { mode: 'Tablette et carte SIM', tablette: 'Tablette et carte SIM', sim: 'Tablette et carte SIM', 'sim-installer': 'Tablette et carte SIM',
-    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', carton: 'Le colis', fermer: 'Le colis',
+    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
     feutre: 'Le colis', etiquette: 'L\'envoi', depot: 'L\'envoi', remise: 'L\'envoi' };
   return [    {
       cle: 'mode',
@@ -602,6 +602,18 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         'Le chargeur et son câble sont dans le carton',
         ...pour('tous').map((a) => `${a} : dans le carton`),
       ],
+    },
+    {
+      // En kiosque, le bouton marche/arrêt n'a pas de menu : la tablette voyageait allumée et arrivait vide
+      // (Tanguy, 06/12). C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une
+      // seule fois : le kiosque revient seul au rallumage. Avant « Fermer le colis » : le carton est encore ouvert.
+      cle: 'eteindre',
+      saute: enMain,
+      titre: 'Éteindre la tablette',
+      texte: 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez « Éteindre pour le colis » et suivez ce qu\'elle dit. Sous 50 % de batterie, elle demande d\'être branchée d\'abord. Pas de bouton « Éteindre pour le colis » ? La tablette n\'a pas encore la version qui l\'apporte : mettez-la à jour d\'abord.',
+      // « Écran noir » ne suffisait pas (relecture du 07/12) : un écran en veille est noir aussi, et une tablette
+      // restée allumée entre dans la famille dès « Colis déposé », dans le carton (abonnement lancé trop tôt).
+      cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
     },
     {
       cle: 'fermer',
