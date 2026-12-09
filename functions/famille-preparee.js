@@ -14,8 +14,8 @@
 //                    T-003 le 05/12). Pas pour un colis : la tablette voyage, éteinte dans le carton ; allumée chez
 //                    Tanguy pendant la préparation, elle reste hors famille (sinon dite reçue au dépôt du colis,
 //                    début de l'abonnement compris). Chez Mamie, son allumage écrit un code aussitôt.
-//   proprietaire     le premier proche qui entre dans une famille préparée sans responsable (celui qui a payé,
-//                    par son invitation, ou avec le code famille de l'e-mail) en devient le responsable.
+//   proprietaire     celui qui a payé (adresse de la commande, estLePayeur) entre dans sa famille préparée sans
+//                    responsable : il le devient (avant le 09/12 : le premier proche entré, quel qu'il soit).
 //   nommer           « Comment appelez-vous la personne ? » dans l'appli, la première fois.
 //
 // families/{fid}.installation = { etape: 'fini', preparee: true, commande } ; nomAChoisir: true tant que
@@ -46,6 +46,17 @@ function prepareePour(commande, meta = {}) {
 function tabletteDansLaFamille(commande) {
   if (!commande) return false;
   return commande.famillePreparee ? !!commande.tabletteRelieeLe : !!commande.fid;
+}
+
+// Seul celui qui a payé devient responsable tout seul (Tanguy, 09/12). Avant, c'était le premier entré : payeur jamais
+// venu dans l'appli, la première personne à scanner le QR code de la tablette chez le proche (une aide à domicile)
+// devenait responsable et pouvait gérer l'abonnement. On le reconnaît à l'adresse de sa fiche, qui est forcément
+// l'adresse vérifiée de son compte (firestore.rules). Les autres attendent son accord, comme dans toute famille.
+// Commande sans adresse (famille.proprietaireEmail vide) : comme avant, le premier entré. Pure, testée.
+function estLePayeur(famille, membre) {
+  const payeur = String((famille && famille.proprietaireEmail) || '').trim().toLowerCase();
+  if (!payeur) return true;
+  return String((membre && membre.email) || '').trim().toLowerCase() === payeur;
 }
 
 // Que faire du code qu'une tablette vient d'afficher (pure, testée).
@@ -339,6 +350,7 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
       const [fam, membre] = await Promise.all([tx.get(famRef), tx.get(membreRef)]);
       if (!fam.exists || !membre.exists || fam.get('createdBy')) return false;
       if (!(fam.get('installation') || {}).preparee || membre.get('role') !== 'famille') return false;
+      if (!estLePayeur(fam.data(), membre.data())) return false;
       tx.update(famRef, { createdBy: uid, rev: FieldValue.increment(1) });
       if (fam.get('code')) tx.set(db.doc(`invites/${fam.get('code')}`), { createdBy: uid }, { merge: true });
       if (membre.get('status') === 'pending') tx.update(membreRef, { status: 'active' });
@@ -385,5 +397,5 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
 
 module.exports = {
   brancher, ficheDeLaTablette, serieProuvee, avantColis,
-  regles: { verdictAvantColis, prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
+  regles: { estLePayeur, verdictAvantColis, prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
 };

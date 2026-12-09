@@ -202,6 +202,16 @@ async function entrerDansFamillePreparee(proche, t, { nom = 'Mamie Emma' } = {})
     else {
       await rejoindre(proche, fid, { attente: true });
       await s.calme();
+      // Depuis le 09/12, seul celui qui a payé devient responsable tout seul (famille-preparee.js, estLePayeur) : un
+      // autre proche attend son accord. Raccourci des scénarios qui installent la famille avec un autre proche : comme
+      // si celui qui a payé l'avait accepté puis lui avait laissé la famille. Le vrai parcours est rejoué dans
+      // parcours-client (« le premier venu par le QR de la tablette attend celui qui a payé »).
+      const fiche = await s.lire(`families/${fid}/members/${proche.uid}`);
+      if (fiche.status === 'pending' && !(await s.lire(`families/${fid}`)).createdBy) {
+        await s.db.doc(`families/${fid}/members/${proche.uid}`).update({ status: 'active' });
+        await s.db.doc(`families/${fid}`).update({ createdBy: proche.uid, rev: s.FieldValue.increment(1) });
+        await s.calme();
+      }
     }
   }
   if ((await s.lire(`families/${fid}`)).nomAChoisir) await s.appeler('nommerFamillePreparee', { fid, nom }, proche);

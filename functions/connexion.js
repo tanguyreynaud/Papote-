@@ -262,6 +262,8 @@ function creerParCode({ db, auth, logger }) {
           await auth.updateUser(compte.uid, { emailVerified: true, password: crypto.randomBytes(32).toString('base64url') });
           await auth.revokeRefreshTokens(compte.uid);
         }
+        // Compte ouvert par le billet de la page « Merci » (creerParBillet) : le code prouve enfin la boîte e-mail.
+        if (await boiteProuveePour(auth, compte)) await attendre(ATTENTE_REVOCATION_MS);
       } catch (e) {
         if (e.code !== 'auth/user-not-found') throw e;
         compte = await auth.createUser({ email, emailVerified: true });
@@ -274,7 +276,124 @@ function creerParCode({ db, auth, logger }) {
   };
 }
 
+// ---------- Billet de la page « Merci » (Tanguy, 09/12 : « il vient de payer, pas besoin de vérifier le mail ») ----------
+// Celui qui vient de payer est connecté tout seul en touchant « Ouvrir l'appli Papote » sur la page « Merci ».
+// La page reçoit un billet avec le récapitulatif (codeCommande, qui exige l'identifiant du paiement Stripe, connu du
+// seul navigateur qui a payé) ; l'appli l'échange ici contre une connexion. Garde-fous :
+//   - billet à usage unique, 30 minutes, donné seulement dans l'heure qui suit le paiement, une seule connexion par
+//     commande (commande.billetServiLe) ; un seul billet vivant par commande (le dernier donné) ;
+//   - JAMAIS pour une adresse qui a déjà un compte : une faute de frappe (ou l'adresse d'un autre, mise exprès)
+//     ouvrirait les familles de quelqu'un d'autre. L'appli montre alors la connexion, l'adresse déjà remplie ;
+//   - le paiement ne prouve pas la boîte e-mail. Le compte créé porte donc la marque « billet » (custom claim) : tant
+//     qu'elle est là, il n'accepte aucune invitation d'une autre famille (firestore.rules, invitationValable). Dès que
+//     la boîte est vraiment prouvée (lien d'un e-mail, Google, code à 6 chiffres : creerBoiteProuvee, creerParCode), la
+//     marque tombe et toutes les connexions d'avant sont fermées : quelqu'un qui aurait commandé avec l'adresse d'un
+//     autre pour l'attendre dans son compte est mis dehors à ce moment-là.
+const BILLET_MS = 30 * 60 * 1000;
+const BILLET_APRES_PAIEMENT_MS = 60 * 60 * 1000;
+// revokeRefreshTokens date à la seconde : la connexion rendue juste après doit être datée de la seconde suivante.
+const ATTENTE_REVOCATION_MS = 1100;
+const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const empreinteBillet = (secret) => crypto.createHash('sha256').update(`billet-merci:${secret}`).digest('hex');
+const refBillet = (db, commandeId) => db.doc(`limites/billet-${hacher(`billet:${commandeId}`)}`);
+
+// Le billet peut-il être donné (pur, testé) ? commande : sa fiche ; payeLe : date du paiement Stripe (ms).
+function billetPermis({ commande, payeLe, maintenant = Date.now() }) {
+  if (!commande || !commande.famillePreparee || !commande.fid || commande.billetServiLe) return false;
+  if (!adresseValide(commande.email) || commande.expedition === 'annulee') return false;
+  return typeof payeLe === 'number' && payeLe <= maintenant + 5 * 60 * 1000 && maintenant - payeLe < BILLET_APRES_PAIEMENT_MS;
+}
+
+// Donne un billet pour cette commande (codeCommande) : le texte du billet, ou null (pas permis, compte déjà là).
+async function donnerBillet({ db, auth, logger }, { commandeId, commande, payeLe, maintenant = Date.now() }) {
+  try {
+    if (!billetPermis({ commande, payeLe, maintenant })) return null;
+    const email = adresseValide(commande.email);
+    try { await auth.getUserByEmail(email); return null; } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
+    const secret = crypto.randomBytes(32).toString('base64url');
+    const ref = refBillet(db, commandeId);
+    await ref.set({ h: empreinteBillet(secret), commande: commandeId, email, expireLe: Timestamp.fromMillis(maintenant + BILLET_MS) });
+    return `${ref.id.slice('billet-'.length)}.${secret}`;
+  } catch (e) {
+    logger.warn('Billet de la page Merci : non donné', e.message);
+    return null;
+  }
+}
+
+// connexionParBillet  onCall { billet } -> { jeton } ou { ok: false } (billet fini, compte déjà là : l'appli montre la
+// connexion habituelle, l'adresse déjà remplie par le lien). Jamais d'erreur à lire pour le client.
+function creerParBillet({ db, auth, logger }) {
+  return async (request) => {
+    const m = /^([a-f0-9]{32})\.([A-Za-z0-9_-]{40,50})$/.exec(String((request.data || {}).billet || ''));
+    if (!m) return { ok: false };
+    const maintenant = Date.now();
+    const refIp = db.doc(`limites/code-ip-${hacher(`code:${adresseAppelant(request.rawRequest) || '?'}`)}`);
+    const ref = db.doc(`limites/billet-${m[1]}`);
+    const billet = await db.runTransaction(async (tx) => {
+      const [ip, snap] = await tx.getAll(refIp, ref);
+      // Toutes les lectures avant la première écriture (règle des transactions).
+      const refCommande = snap.exists && snap.get('commande') ? db.doc(`commandes/${snap.get('commande')}`) : null;
+      const commande = refCommande ? (await tx.getAll(refCommande))[0] : null;
+      const suite = compterEnvoi(ip.exists ? ip.get('essais') : null, VERIFS_PAR_IP, maintenant);
+      if (!suite) return null;
+      tx.set(refIp, { essais: suite, expireLe: Timestamp.fromMillis(maintenant + HEURE_MS) });
+      if (!snap.exists) return null;
+      const attendu = Buffer.from(String(snap.get('h') || ''), 'hex');
+      const recu = Buffer.from(empreinteBillet(m[2]), 'hex');
+      if (attendu.length !== recu.length || !crypto.timingSafeEqual(attendu, recu)) return null;
+      tx.delete(ref); // une seule fois, bon ou trop vieux
+      const expire = snap.get('expireLe');
+      if (!expire || expire.toMillis() <= maintenant) return null;
+      if (!commande || !commande.exists || commande.get('billetServiLe') || adresseValide(commande.get('email')) !== snap.get('email')) return null;
+      tx.update(refCommande, { billetServiLe: Timestamp.fromMillis(maintenant) });
+      return { email: snap.get('email') };
+    });
+    if (!billet) return { ok: false };
+    try {
+      // Compte apparu entre-temps (lien demandé à côté) : pas de connexion par billet.
+      try { await auth.getUserByEmail(billet.email); return { ok: false }; } catch (e) { if (e.code !== 'auth/user-not-found') throw e; }
+      const compte = await auth.createUser({ email: billet.email, emailVerified: true });
+      await auth.setCustomUserClaims(compte.uid, { billet: true });
+      return { jeton: await auth.createCustomToken(compte.uid) };
+    } catch (e) {
+      logger.error('Billet de la page Merci : connexion impossible', e);
+      return { ok: false };
+    }
+  };
+}
+
+// La boîte e-mail de ce compte vient d'être prouvée : la marque « billet » tombe (les autres marques restent) et les
+// connexions d'avant sont fermées. → true si le compte portait la marque.
+async function boiteProuveePour(auth, compte) {
+  const marques = (compte && compte.customClaims) || {};
+  if (marques.billet !== true) return false;
+  const reste = { ...marques };
+  delete reste.billet;
+  await auth.setCustomUserClaims(compte.uid, Object.keys(reste).length ? reste : null);
+  await auth.revokeRefreshTokens(compte.uid);
+  return true;
+}
+
+// boiteProuvee  onCall {} -> { jeton } ou { ok: false }. L'appli l'appelle quand un compte marqué « billet » vient
+// d'entrer par un lien d'e-mail ou par Google (preuve de la boîte). Elle reçoit une connexion neuve, les autres tombent.
+function creerBoiteProuvee({ auth, logger }) {
+  return async (request) => {
+    const t = request.auth && request.auth.token;
+    const par = t && t.firebase && t.firebase.sign_in_provider;
+    if (!t || !t.email || !t.email_verified || !par || par === 'custom' || par === 'anonymous') return { ok: false };
+    try {
+      if (!(await boiteProuveePour(auth, await auth.getUser(request.auth.uid)))) return { ok: false };
+      await attendre(ATTENTE_REVOCATION_MS);
+      return { jeton: await auth.createCustomToken(request.auth.uid) };
+    } catch (e) {
+      logger.error('Boîte prouvée : connexion neuve impossible', e);
+      throw new HttpsError('unavailable', 'La connexion n\'a pas pu se faire. Réessayez dans un instant.');
+    }
+  };
+}
+
 module.exports = {
+  billetPermis, donnerBillet, creerParBillet, creerBoiteProuvee, boiteProuveePour, empreinteBillet, BILLET_MS, BILLET_APRES_PAIEMENT_MS,
   creerParCode, nouveauCode, empreinte, CODE_MS, ESSAIS_CODE, VERIFS_PAR_IP, MESSAGE_CODE_FINI, MESSAGE_CODE_FAUX,
   creer, sousPlafondDuJour, adresseValide, retourPermis, reglagesLien, lienSurNotreDomaine, retourAvecAdresse, compterEnvoi, envoiPermis, adresseAppelant, LIMITES_CONNEXION, MESSAGE_LIMITE, DOMAINES,
 };

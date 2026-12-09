@@ -487,8 +487,14 @@ exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').cr
     getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
     updateUser: (uid, c) => admin.auth().updateUser(uid, c), createCustomToken: (uid) => admin.auth().createCustomToken(uid),
     revokeRefreshTokens: (uid) => admin.auth().revokeRefreshTokens(uid),
+    setCustomUserClaims: (uid, c) => admin.auth().setCustomUserClaims(uid, c),
   },
 }));
+
+// Page « Merci » du site : celui qui vient de payer entre dans l'appli sans se connecter (connexion.js, billet).
+exports.connexionParBillet = onCall({ maxInstances: 2 }, (request) => require('./connexion').creerParBillet({ db, logger, auth: admin.auth() })(request));
+// Compte ouvert par ce billet dont la boîte e-mail vient d'être prouvée (lien d'un e-mail, Google) : connexion neuve.
+exports.boiteProuvee = onCall({ maxInstances: 2 }, (request) => require('./connexion').creerBoiteProuvee({ logger, auth: admin.auth() })(request));
 
 // « Supprimer mon compte » dans l'appli (exigé par Apple et Google Play, décision de Tanguy du 05/12) : le proche quitte
 // toutes ses familles, son compte est effacé, ses envois restent dans l'album. Refusé s'il paie un abonnement en cours :
@@ -1455,10 +1461,29 @@ function adresseDonnee(a) {
 // Code de commande d'un abonnement : créé une seule fois, à la première demande.
 // Famille préparée à la commande : lien qui ouvre l'appli avec le code famille (e-mail de commande, bouton de la
 // page « Merci »). Il fait entrer celui qui a payé même s'il se connecte avec une autre adresse (audit A40, 12/11).
+// L'adresse de la commande voyage dans le lien : la page de connexion l'a déjà remplie (Tanguy, 09/12).
 async function lienFamille(commande) {
   if (!commande || !commande.famillePreparee || !commande.fid) return null;
   const fam = (await db.doc(`families/${commande.fid}`).get()).data();
-  return fam && fam.code ? `${APPLI_FAMILLE}?code=${regles.afficherCode(fam.code)}` : null;
+  if (!fam || !fam.code) return null;
+  const email = emailValide(commande.email);
+  return `${APPLI_FAMILLE}?code=${regles.afficherCode(fam.code)}${email ? `&email=${encodeURIComponent(email)}` : ''}`;
+}
+
+// Bouton des e-mails envoyés à celui qui a payé (Tanguy, 09/12 : ses invités étaient connectés d'un toucher, pas lui) :
+// il connecte directement, comme le bouton de l'invitation (inviterParEmail). Lien de connexion à usage unique et de
+// courte durée, fabriqué à l'envoi de chaque e-mail ; trop vieux ou déjà utilisé, l'appli montre la connexion,
+// l'adresse déjà remplie. Fabrication impossible : le lien simple, comme avant. null sans famille préparée.
+async function lienDirectPayeur(commande) {
+  const lien = await lienFamille(commande);
+  const email = commande && emailValide(commande.email);
+  if (!lien || !email) return lien;
+  try {
+    return require('./connexion').lienSurNotreDomaine(await admin.auth().generateSignInWithEmailLink(email, { url: `${lien}&lien=1`, handleCodeInApp: true }));
+  } catch (e) {
+    logger.warn('Lien direct du payeur impossible, lien simple envoyé', e.message);
+    return lien;
+  }
 }
 
 async function codeDe(abonnementId) {
@@ -1490,6 +1515,14 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
     // Récapitulatif à imprimer sur merci.html (seul celui qui a payé connaît l'identifiant du paiement).
     const meta = s.metadata || {};
     const details = s.customer_details || {};
+    const commande = (await db.doc(`commandes/${s.subscription}`).get()).data();
+    let famille = await lienFamille(commande).catch(() => null);
+    // Celui qui vient de payer entre sans se connecter (connexion.js, billet de la page « Merci »).
+    if (famille) {
+      const billet = await require('./connexion').donnerBillet({ db, auth: admin.auth(), logger },
+        { commandeId: s.subscription, commande, payeLe: s.created * 1000 });
+      if (billet) famille += `&billet=${encodeURIComponent(billet)}`;
+    }
     res.json({
       code: regles.afficherCode(await codeDe(s.subscription)),
       date: s.created,
@@ -1499,7 +1532,7 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
       payeCentimes: s.amount_total,
       relais: livraison.relaisDepuisMeta(meta),
       // null tant que le paiement n'a pas encore créé la famille : la page redemande quelques secondes plus tard.
-      famille: await lienFamille((await db.doc(`commandes/${s.subscription}`).get()).data()).catch(() => null),
+      famille,
     });
   } catch (e) {
     logger.warn('codeCommande', e.message);
@@ -1919,7 +1952,7 @@ async function confirmerCommande(ref, email, code) {
   const infos = { nom: premier.nom, code, relais: premier.livraison, proche: premier.proche || null, formule: premier.formule, delai: premier.delai,
     dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true };
   // Famille préparée : le lien de l'e-mail ouvre l'appli avec le code famille (l'invitation à son e-mail suffit d'habitude).
-  const lien = await lienFamille(premier);
+  const lien = await lienDirectPayeur(premier);
   if (lien) infos.famille = lien;
   const envois = [envoyerMail(EMAIL_PAPOTE, mail.nouvelleCommande({ ...infos, email, telephone: premier.telephone, commande: ref.id }))];
   if (email) envois.push(envoyerMail(email, mail.commandeConfirmee(infos)));
@@ -2629,7 +2662,22 @@ async function prevenirDemande(fid, uid, membre) {
   const fam = await db.doc(`families/${fid}`).get();
   if (!fam.exists) return;
   const responsables = await responsablesActifs(db, fid, fam.data(), { sauf: uid, logger });
-  if (!responsables.length) return;
+  if (!responsables.length) {
+    // Famille préparée où celui qui a payé n'est pas encore entré (famille-preparee.js, estLePayeur) : lui seul peut
+    // accepter. Il est prévenu à l'adresse de sa commande, par un bouton qui le connecte directement.
+    const f = fam.data();
+    const payeur = emailValide(f.proprietaireEmail);
+    if (!payeur || f.createdBy || !(f.installation && f.installation.preparee && f.installation.commande)) return;
+    try {
+      const commande = (await db.doc(`commandes/${f.installation.commande}`).get()).data();
+      await envoyerMail(payeur, mail.demandeRejoindre({
+        prenom: membre.name, email: membre.email, famille: f.nomAChoisir ? null : f.name, lien: await lienDirectPayeur(commande),
+      }));
+    } catch (e) {
+      logger.error(`Demande ${fid}/${uid} : prévenir celui qui a payé`, e.message);
+    }
+    return;
+  }
   const prenom = membre.name || 'Quelqu\'un';
   const titre = `${prenom} veut rejoindre la famille`;
   const texte = 'Touchez pour accepter ou refuser';
@@ -2835,7 +2883,7 @@ async function mailEnvoi(event, avant, apres) {
   if (apres.remise === 'main-propre') {
     if (avant.remise === 'main-propre' || apres.mailEnvoiLe) return;
     try {
-      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, preparee: apres.famillePreparee === true }));
+      await envoyerMail(apres.email, mail.tabletteRemise({ nom: apres.nom, code: apres.code ? regles.afficherCode(apres.code) : null, preparee: apres.famillePreparee === true, lien: await lienDirectPayeur(apres).catch(() => null) }));
       await event.data.after.ref.update({ mailEnvoiLe: FieldValue.serverTimestamp(), mailErreur: FieldValue.delete() });
     } catch (e) {
       logger.error(`Commande ${event.params.id} : e-mail de remise non parti`, e.message);
@@ -2991,7 +3039,7 @@ async function premieresPhotos(maintenant = Date.now()) {
       const envois = await db.collection(`families/${c.fid}/posts`).limit(1).get();
       if (!envois.empty) { await snap.ref.update({ premierePhotoMail: 'inutile' }); continue; }
       const fam = (await db.doc(`families/${c.fid}`).get()).data() || {};
-      await envoyerMail(c.email, mail.premierePhoto({ nom: c.nom, proche: fam.nomAChoisir ? null : fam.name, lien: await lienFamille(c) }));
+      await envoyerMail(c.email, mail.premierePhoto({ nom: c.nom, proche: fam.nomAChoisir ? null : fam.name, lien: await lienDirectPayeur(c) }));
       await snap.ref.update({ premierePhotoMail: FieldValue.serverTimestamp() });
     } catch (e) {
       logger.error(`Commande ${snap.id} : e-mail « première photo » non parti`, e.message);
@@ -3033,6 +3081,7 @@ async function rappelsJumelage() {
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
         nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
+        lien: await lienDirectPayeur(c).catch(() => null),
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
     } catch (e) {

@@ -215,3 +215,12 @@ test('« Elle trouvera sa famille » : vérifié avant le carton, comme si le co
     assert.ok(v.message && !v.ok, 'chaque refus dit quoi faire');
   }
 });
+
+test('responsable tout seul : seulement celui qui a payé (adresse de la commande), ou le premier si la commande n\'a pas d\'adresse', () => {
+  const { estLePayeur } = require('./famille-preparee').regles;
+  assert.strictEqual(estLePayeur({ proprietaireEmail: 'julie@exemple.fr' }, { email: 'Julie@Exemple.fr' }), true);
+  assert.strictEqual(estLePayeur({ proprietaireEmail: 'julie@exemple.fr' }, { email: 'aide@exemple.fr' }), false, 'venu par le QR de la tablette');
+  assert.strictEqual(estLePayeur({ proprietaireEmail: 'julie@exemple.fr' }, {}), false);
+  assert.strictEqual(estLePayeur({ proprietaireEmail: null }, { email: 'aide@exemple.fr' }), true);
+  assert.strictEqual(estLePayeur({}, {}), true);
+});

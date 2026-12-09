@@ -317,3 +317,90 @@ test('le lien de connexion passe sur app.mapapote.fr, en français (Outlook, 07/
   assert.strictEqual(connexion.lienSurNotreDomaine('https://exemple.fr/x'), 'https://exemple.fr/x');
   assert.strictEqual(connexion.lienSurNotreDomaine('pas une adresse'), 'pas une adresse');
 });
+
+// ---------- Billet de la page « Merci » (09/12) ----------
+
+function bancBillet({ comptes = {} } = {}) {
+  const db = fausseBase();
+  const docs = db.docs;
+  const base = { ...db, doc: (chemin) => ({ chemin, id: chemin.split('/').pop(), set: async (d) => { docs.set(chemin, d); } }) };
+  const faits = [];
+  const absent = () => Object.assign(new Error('absent'), { code: 'auth/user-not-found' });
+  const auth = {
+    getUserByEmail: async (e) => { if (!comptes[e]) throw absent(); return comptes[e]; },
+    getUser: async (uid) => Object.values(comptes).find((c) => c.uid === uid),
+    createUser: async (c) => { comptes[c.email] = { uid: `u-${c.email}`, ...c }; return comptes[c.email]; },
+    setCustomUserClaims: async (uid, c) => { faits.push(['marques', uid, c]); Object.values(comptes).find((x) => x.uid === uid).customClaims = c; },
+    revokeRefreshTokens: async (uid) => { faits.push(['fermer', uid]); },
+    createCustomToken: async (uid) => `jeton-${uid}`,
+  };
+  const logger = { warn: () => {}, error: () => {} };
+  const commande = { famillePreparee: true, fid: 'F1', email: 'julie@exemple.fr' };
+  docs.set('commandes/sub_1', commande);
+  const donner = (plus = {}) => connexion.donnerBillet({ db: base, auth, logger }, { commandeId: 'sub_1', commande: docs.get('commandes/sub_1'), payeLe: Date.now() - 60000, ...plus });
+  const entrer = (billet, ip = '203.0.113.9') => connexion.creerParBillet({ db: base, auth, logger })({ data: { billet }, rawRequest: { headers: { 'x-forwarded-for': ip } } });
+  return { docs, auth, faits, comptes, donner, entrer };
+}
+
+test('billet : donné dans l\'heure du paiement, pour une famille préparée, jamais deux fois', () => {
+  const c = { famillePreparee: true, fid: 'F1', email: 'julie@exemple.fr' };
+  const t = Date.now();
+  assert.strictEqual(connexion.billetPermis({ commande: c, payeLe: t - 60000, maintenant: t }), true);
+  assert.strictEqual(connexion.billetPermis({ commande: c, payeLe: t - connexion.BILLET_APRES_PAIEMENT_MS, maintenant: t }), false, 'plus d\'une heure après');
+  assert.strictEqual(connexion.billetPermis({ commande: { ...c, billetServiLe: 1 }, payeLe: t, maintenant: t }), false, 'déjà servi');
+  assert.strictEqual(connexion.billetPermis({ commande: { ...c, famillePreparee: false }, payeLe: t, maintenant: t }), false);
+  assert.strictEqual(connexion.billetPermis({ commande: { ...c, email: null }, payeLe: t, maintenant: t }), false);
+  assert.strictEqual(connexion.billetPermis({ commande: { ...c, expedition: 'annulee' }, payeLe: t, maintenant: t }), false);
+  assert.strictEqual(connexion.billetPermis({ commande: null, payeLe: t, maintenant: t }), false);
+});
+
+test('billet : celui qui vient de payer est connecté, une seule fois, et le compte porte la marque « billet »', async () => {
+  const b = bancBillet();
+  const billet = await b.donner();
+  assert.match(billet, /^[a-f0-9]{32}\.[A-Za-z0-9_-]{40,50}$/);
+  assert.ok(![...b.docs.values()].some((d) => JSON.stringify(d).includes(billet.split('.')[1])), 'seule l\'empreinte est gardée');
+  const r = await b.entrer(billet);
+  assert.strictEqual(r.jeton, 'jeton-u-julie@exemple.fr');
+  assert.strictEqual(b.comptes['julie@exemple.fr'].emailVerified, true);
+  assert.deepStrictEqual(b.comptes['julie@exemple.fr'].customClaims, { billet: true });
+  assert.ok(b.docs.get('commandes/sub_1').billetServiLe, 'la commande note que le billet a servi');
+  assert.deepStrictEqual(await b.entrer(billet), { ok: false }, 'une seule fois');
+  assert.strictEqual(await b.donner(), null, 'plus de billet pour cette commande');
+});
+
+test('billet : jamais pour une adresse qui a déjà un compte', async () => {
+  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', emailVerified: true } } });
+  assert.strictEqual(await b.donner(), null);
+  // Compte apparu entre le billet et son usage : pas de connexion non plus.
+  const c = bancBillet();
+  const billet = await c.donner();
+  c.comptes['julie@exemple.fr'] = { uid: 'u1', email: 'julie@exemple.fr', emailVerified: true };
+  assert.deepStrictEqual(await c.entrer(billet), { ok: false });
+  assert.strictEqual(c.faits.length, 0);
+});
+
+test('billet : faux, mal formé, trop vieux ou remplacé par un plus récent, rien', async () => {
+  const b = bancBillet();
+  const premier = await b.donner();
+  const second = await b.donner();
+  assert.deepStrictEqual(await b.entrer(premier), { ok: false }, 'un seul billet vivant par commande');
+  assert.deepStrictEqual(await b.entrer(`${second.split('.')[0]}.${'A'.repeat(43)}`), { ok: false });
+  assert.deepStrictEqual(await b.entrer('n\'importe quoi'), { ok: false });
+  assert.deepStrictEqual(await b.entrer(undefined), { ok: false });
+  const cle = [...b.docs.keys()].find((k) => k.startsWith('limites/billet-'));
+  b.docs.set(cle, { ...b.docs.get(cle), expireLe: { toMillis: () => Date.now() - 1 } });
+  assert.deepStrictEqual(await b.entrer(second), { ok: false }, 'trop vieux');
+  assert.ok(!b.comptes['julie@exemple.fr'], 'aucun compte créé');
+});
+
+test('boîte prouvée : la marque « billet » tombe, les autres restent, les connexions d\'avant sont fermées', async () => {
+  const b = bancBillet({ comptes: { 'julie@exemple.fr': { uid: 'u1', email: 'julie@exemple.fr', customClaims: { billet: true, admin: true } } } });
+  const f = connexion.creerBoiteProuvee({ auth: b.auth, logger: { error: () => {} } });
+  const jeton = (par) => ({ auth: { uid: 'u1', token: { email: 'julie@exemple.fr', email_verified: true, firebase: { sign_in_provider: par } } } });
+  assert.deepStrictEqual(await f(jeton('custom')), { ok: false }, 'la connexion par billet ne prouve rien');
+  assert.deepStrictEqual(await f({}), { ok: false });
+  assert.strictEqual(b.faits.length, 0);
+  assert.deepStrictEqual(await f(jeton('password')), { jeton: 'jeton-u1' });
+  assert.deepStrictEqual(b.faits, [['marques', 'u1', { admin: true }], ['fermer', 'u1']]);
+  assert.deepStrictEqual(await f(jeton('password')), { ok: false }, 'déjà fait');
+});

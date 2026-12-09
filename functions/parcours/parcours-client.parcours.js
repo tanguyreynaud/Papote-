@@ -84,8 +84,18 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.strictEqual(merci.json.code.replace('-', ''), c.code);
   // A40 (12/11) : le bouton « Ouvrir l'appli » de merci.html porte le code de la famille préparée, comme l'e-mail.
   const codeFamille = (await s.lire(`families/${fid}`)).code;
-  assert.strictEqual(merci.json.famille.replace('-', ''), `https://app.mapapote.fr/?code=${codeFamille}`);
-  assert.match(JSON.stringify(confirmation), new RegExp(merci.json.famille.replace(/[.?]/g, '\\$&')), 'même lien que l\'e-mail');
+  // 09/12 : l'adresse de la commande voyage dans le lien (connexion déjà remplie), et la page « Merci » reçoit en plus
+  // un billet qui connecte tout seul celui qui vient de payer (connexion.js).
+  const lienMerci = new URL(merci.json.famille);
+  assert.strictEqual(`${lienMerci.origin}${lienMerci.pathname}`, 'https://app.mapapote.fr/');
+  assert.strictEqual(lienMerci.searchParams.get('code').replace('-', ''), codeFamille);
+  assert.strictEqual(lienMerci.searchParams.get('email'), paul.email);
+  // Paul a déjà un compte Papote : jamais de billet pour une adresse connue (connexion-payeur.parcours.js).
+  assert.strictEqual(lienMerci.searchParams.get('billet'), null);
+  // Le bouton de l'e-mail connecte directement : un lien de connexion qui revient sur le lien de la famille.
+  assert.match(confirmation.texte, /Touchez le bouton ci-dessous pour y entrer/);
+  assert.match(confirmation.texte, /mode=signIn/, 'lien de connexion directe');
+  assert.ok(decodeURIComponent(confirmation.texte).includes(`code=${lienMerci.searchParams.get('code')}&email=${encodeURIComponent(paul.email)}&lien=1`), 'qui revient sur sa famille');
 
   // 3. Avant l'arrivée de la tablette, Paul ouvre l'appli : il entre par son invitation, devient responsable,
   //    donne le nom et envoie une première photo.

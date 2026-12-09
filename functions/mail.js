@@ -272,13 +272,14 @@ function colisParti({ nom, suivi, lien, relais, code, preparee }) {
 }
 
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
-function tabletteRemise({ nom, code, preparee }) {
+// lien : bouton qui connecte directement celui qui a payé (index.js, lienDirectPayeur) ; sans lui, l'appli seule.
+function tabletteRemise({ nom, code, preparee, lien }) {
   return message('Votre tablette Papote est chez vous', [
     bonjour(nom),
     '<b>Votre tablette vous a été remise en main propre : elle est prête.</b> Trois gestes :',
     gestes(code, preparee),
     // Plus de « 30 jours pour changer d'avis » (Tanguy, 2026-10-29) : même règle que l'e-mail de commande, les CGV couvrent le droit.
-  ], { texte: 'Ouvrir l\'appli Papote', lien: lienAppli(code) });
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 
 // Offre unique depuis le 29/10/2026 (Tanguy) : un seul prix, carte SIM toujours fournie.
@@ -346,8 +347,11 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
     // Famille préparée (05/11) : l'espace famille existe dès le paiement, la tablette y entrera seule.
     famille
-      ? '<b>Votre espace famille est déjà prêt.</b> Ouvrez l\'appli Papote avec cette adresse e-mail : vous pouvez dès maintenant donner le nom de votre proche, préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
+      // Le bouton connecte directement (Tanguy, 09/12) : plus de « ouvrez l'appli avec cette adresse » puis un 2e e-mail.
+      ? '<b>Votre espace famille est déjà prêt.</b> Touchez le bouton ci-dessous pour y entrer : vous pouvez dès maintenant donner le nom de votre proche, préparer les premières photos et inviter la famille. À son arrivée, la tablette se branche et retrouve votre famille toute seule.'
       : '<b>En attendant, ouvrez l\'appli Papote sur votre téléphone</b> : c\'est par elle que la famille envoie les photos et appelle. À son arrivée, la tablette se branche et retrouve votre famille toute seule.',
+    // Pour plus tard (autre téléphone, lien déjà utilisé) : avec quoi se connecter, en une ligne.
+    famille ? { petit: 'Plus tard, pour revenir dans l\'appli Papote : connectez-vous avec cette adresse e-mail.' } : null,
     CGV_JOINTES,
   ], famille ? { texte: 'Ouvrir mon espace famille', lien: famille } : { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
 }
@@ -432,7 +436,7 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   ], bouton, { interne: true });
 }
 
-function rappelJumelage({ nom, numero, code, preparee }) {
+function rappelJumelage({ nom, numero, code, preparee, lien }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
   return message(titre, [
     bonjour(nom),
@@ -440,7 +444,7 @@ function rappelJumelage({ nom, numero, code, preparee }) {
       ? '<b>Votre tablette n\'est pas encore branchée.</b> Elle devrait être arrivée au point relais. Trois gestes :'
       : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
     gestes(code, preparee),
-  ], { texte: 'Ouvrir l\'appli Papote', lien: lienAppli(code) });
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
 }
 
 // ---------- Famille ----------
