@@ -106,7 +106,7 @@ const AVEC_TEL = PROCHES.map((p, i) => ({ ...p, tel: ['0612345678', '0687654321'
 const BEAUCOUP_TEL = BEAUCOUP.map((p, i) => ({ ...p, tel: `06${String(12000000 + i * 1111).padStart(8, '0')}`, responsable: i === 0 }));
 const BDAY_LEO = [{ id: 'b1', name: 'Léo', day: 26, month: 10, year: 2019 }];
 // Jeux (07/12) : allumés par la famille (options.jeux). La radio a été retirée le même jour.
-const JEUX = { jeux: { paires: true, mots: true, solitaire: true } };
+const JEUX = { jeux: { paires: true, mots: true } };
 const jeu = async (t, id, extra) => {
   await accueil(t, photosVues(), { ...extra, options: JEUX }); await t.cliquer('.jeux-btn'); await t.attendre(400);
   if (id) { await t.cliquer('[data-jeu=' + id + ']'); await t.attendre(500); }
@@ -301,12 +301,14 @@ const SCENES = [
   { groupe: 'Jeux', titre: 'Mots mêlés : première lettre touchée', faire: async (t) => {
     await jeu(t, 'mots'); const cases = await t.page.$$('.jx-case'); await cases[20].click(); await t.attendre(400);
   } },
-  { groupe: 'Jeux', titre: 'Solitaire : trois cartes tirées', faire: async (t) => {
-    await jeu(t, 'solitaire');
-    for (let k = 0; k < 3; k++) { await t.page.click('[data-place=talon]', { force: true }); await t.attendre(350); }
-  } },
-  { groupe: 'Jeux', titre: 'Solitaire : « Commencer une autre partie ? »', faire: async (t) => {
-    await jeu(t, 'solitaire'); await t.page.click('[data-place=talon]', { force: true }); await t.cliquer('.jx-autre'); await t.attendre(500);
+  { groupe: 'Jeux', titre: 'Les paires : partie finie, « Autre partie » apparaît', faire: async (t) => {
+    await jeu(t, 'paires');
+    await t.page.evaluate(() => {
+      const f = Array.from(document.querySelectorAll('.jx-carte .jx-face')).map((x) => x.style.backgroundImage + x.innerHTML);
+      const c = document.querySelectorAll('.jx-carte'); const vu = new Set();
+      f.forEach((k, i) => { if (vu.has(k)) return; vu.add(k); c[i].click(); c[f.indexOf(k, i + 1)].click(); });
+    });
+    await t.attendre(600);
   } },
   { groupe: 'Jeux', titre: 'Un seul jeu allumé : le bouton ouvre le jeu directement', faire: async (t) => {
     await accueil(t, photosVues(), { options: { jeux: { mots: true } } }); await t.cliquer('.jeux-btn'); await t.attendre(500);
@@ -318,7 +320,7 @@ const SCENES = [
     await accueil(t, photosVues(), { meteo: METEO_NUIT, options: JEUX });
   } },
   { groupe: 'Soir et nuit', titre: 'Jeux : le choix du jeu, le soir (20h30)', heure: '20:30', faire: async (t) => { await jeu(t, null, { meteo: METEO_NUIT }); } },
-  { groupe: 'Soir et nuit', titre: 'Jeux : solitaire le soir (20h30)', heure: '20:30', faire: async (t) => { await jeu(t, 'solitaire', { meteo: METEO_NUIT }); } },
+  { groupe: 'Soir et nuit', titre: 'Jeux : mots mêlés le soir (20h30)', heure: '20:30', faire: async (t) => { await jeu(t, 'mots', { meteo: METEO_NUIT }); } },
   { groupe: 'Soir et nuit', titre: 'Nouvelle photo le soir', heure: '20:30', faire: async (t) => {
     await accueil(t, [post({ image: IMAGES.paysage(3), text: 'Bonne nuit Mamie !', seen: false, at: heure('20:28') }), ...photosVues()], { meteo: METEO_NUIT });
     await t.attendre(800);
