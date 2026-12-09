@@ -260,7 +260,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         choixSim.append(option('', libres.length ? 'Carte SIM…' : 'Aucune carte SIM libre', !e.sim),
           ...libres.map((l) => option(l.id, simTexte(l), l.id === e.sim)));
         const alerte = creer('p', { className: 'small error' });
-        // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues là où Orange capte moins bien chez le proche
+        // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues ou RED là où Orange capte moins bien chez le proche
         // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
         const conseil = internet && c.proche && c.proche.sim ? c.proche.sim.carte : null;
         const conseilP = creer('p', { className: 'small' });
@@ -276,7 +276,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           conseilP.replaceChildren();
           if (conseil && reseau && reseau !== conseil) {
             conseilP.append(creer('strong', {}, `Carte ${reseau} : chez ce proche, mettez une carte ${conseil}.`), creer('br'),
-              `D'après la carte de l'ARCEP, ${conseil === 'Bouygues' ? 'Bouygues' : 'Orange'} capte mieux à son adresse.`);
+              `D'après la carte de l'ARCEP, ${{ Bouygues: 'Bouygues', RED: 'SFR' }[conseil] || 'Orange'} capte mieux à son adresse.`);
           } else if (conseil) {
             conseilP.textContent = `Carte SIM à mettre chez ce proche : ${conseil}.`;
           }
@@ -761,12 +761,13 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
 document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton));
 
-// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), ou
-// null pour un autre opérateur ou une fiche sans opérateur.
+// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
+// (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
 function reseauDeCarte(operateur) {
   const o = String(operateur || '').toLowerCase();
   if (/bouygues|b\s*&\s*you|b and you/.test(o)) return 'Bouygues';
   if (/sosh|orange/.test(o)) return 'Sosh';
+  if (/\bred\b|sfr/.test(o)) return 'RED';
   return null;
 }
 

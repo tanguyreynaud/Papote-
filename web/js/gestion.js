@@ -1533,12 +1533,13 @@ let annonceCommande = null; // Résultat de la dernière action, affiché en hau
 // d'elle-même. « petite-commune », « bord-de-zone » et « population-inconnue » : commandes d'avant le 09/12.
 const RAISONS_COUVERTURE = {
   'commune-seule': () => 'commande acceptée sur la ville seule, sans la rue',
-  'pas-tres-bonne': () => 'ni Orange ni Bouygues n\'a une très bonne couverture à l\'adresse (internet pas sûr dans la maison)',
+  'pas-tres-bonne': () => 'ni Orange, ni Bouygues, ni SFR n\'a une très bonne couverture à l\'adresse (internet pas sûr dans la maison)',
   'petite-commune': (v) => `petite commune${v.commune ? ` (${v.commune}${Number.isFinite(v.population) ? `, ${v.population.toLocaleString('fr-FR')} habitants` : ''})` : ''}`,
   'bord-de-zone': () => 'adresse à moins de 200 m d\'une zone sans bonne 4G Bouygues',
   'population-inconnue': () => 'nombre d\'habitants inconnu (service de l\'IGN indisponible au paiement)',
 };
-// 4G chez le proche et carte SIM à mettre (Tanguy, 09/12 : Sosh par défaut, Bouygues là où Orange capte moins bien),
+// 4G chez le proche et carte SIM à mettre (Tanguy, 09/12 : Sosh par défaut, Bouygues ou RED là où Orange capte moins
+// bien),
 // calculés au paiement sur les cartes de l'ARCEP. null pour les commandes d'avant.
 const NIVEAUX_4G = { TBC: 'très bonne', BC: 'bonne', CL: 'limitée' };
 function carteSimConseillee(c) {
@@ -1551,7 +1552,8 @@ function reseauxTexte(c) {
   if (!r || !carte) return null;
   const mot = (n) => NIVEAUX_4G[n] || 'aucune';
   const commune = /^commune:/.test(c.proche.couverture4g || '') ? ' (au centre de la commune)' : '';
-  return `Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${commune} : carte SIM ${carte}`;
+  const sfr = 'sfr' in r ? `, SFR ${mot(r.sfr)}` : '';
+  return `Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${sfr}${commune} : carte SIM ${carte}`;
 }
 
 function blocCouverture(c) {
@@ -1592,7 +1594,7 @@ function blocCouverture(c) {
       h('a', { class: 'secondary small-btn', href: v.carte || 'https://monreseaumobile.arcep.fr/', target: '_blank', rel: 'noopener' }, 'Carte de l\'ARCEP'),
       copier,
       h('a', { class: 'secondary small-btn', href: 'https://www.cartoradio.fr/', target: '_blank', rel: 'noopener' }, 'Antennes')),
-    h('p', { class: 'small' }, 'Sur la carte : 4G, Orange puis Bouygues Telecom, en collant l\'adresse.'),
+    h('p', { class: 'small' }, 'Sur la carte : 4G, Orange, Bouygues Telecom puis SFR, en collant l\'adresse.'),
     h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, 'La couverture est bonne')));
 }
 
