@@ -62,7 +62,7 @@ test('fichiers de l\'écran : aucune adresse d\'un site extérieur hors la liste
 });
 
 test('la page démarre sans internet : appels et détection de visage chargés, rien d\'autre que des données ne sort', async () => {
-  const etat = { firebase: true, vraiSdk: true, code: 'ABCD-1234', reseau: { wifi: '', internet: false, mobile: false, sim: true, via: 'aucun' } };
+  const etat = { firebase: true, vraiSdk: true, visage: true, code: 'ABCD-1234', reseau: { wifi: '', internet: false, mobile: false, sim: true, via: 'aucun' } };
   const erreurs = [];
   const b = await ouvrir('2026-12-09T10:00:00', etat);
   try {
