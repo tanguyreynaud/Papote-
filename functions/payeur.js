@@ -10,6 +10,10 @@
 //                      le principal ; la commande, la famille et le client Stripe passent à son adresse (et à son nom
 //                      s'il est donné). L'abonnement et le moyen de paiement ne bougent pas : le nouveau payeur met sa
 //                      carte dans « Abonnement et paiement ».
+//   « Payer à la place de… » dans l'appli (Tanguy, 09/12 : « Oui, le nouveau payeur le fait ») : payerALaPlace ouvre la
+//                      page Stripe où le responsable met sa carte ; quand elle est enregistrée (payeurEnregistre,
+//                      index.js), `changer` fait de lui le payeur, sa carte remplace l'ancienne, l'ancien payeur
+//                      reçoit un e-mail.
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue } = require('firebase-admin/firestore');
 
@@ -94,7 +98,7 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger
         payeurs: FieldValue.arrayUnion({ le: Date.now(), par: qui, avant, apres: { email, nom: nom || avant.nom } }),
       });
     }
-    return { email, client: abo.stripeCustomerId || null, commande: avant ? commandeId : null };
+    return { email, client: abo.stripeCustomerId || null, commande: avant ? commandeId : null, avant, ancien: ancien !== uid ? ancien : null };
   });
   // Stripe après la base : factures et reçus à la nouvelle adresse. S'il refuse, la base est déjà juste et
   // l'admin le dit : l'adresse se corrige alors sur la fiche du client dans Stripe.
@@ -109,7 +113,7 @@ async function changer({ db, stripe, fid, uid, nom = null, qui = 'admin', logger
     }
   }
   logger.info(`Famille ${fid} : payeur changé par ${qui}, ${uid} est responsable principal (Stripe : ${etat}).`);
-  return { ok: true, email: resultat.email, commande: resultat.commande, stripe: etat };
+  return { ok: true, email: resultat.email, commande: resultat.commande, stripe: etat, avant: resultat.avant, ancien: resultat.ancien };
 }
 
 module.exports = { adminsApres, refusPayeur, devenirPrincipal, changer };

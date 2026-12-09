@@ -4264,9 +4264,10 @@ exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 
   const bon = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
   if (!bon(fid) || !bon(uid)) throw new HttpsError('invalid-argument', 'Famille ou proche manquant.');
   const nom = texte((request.data || {}).nom, 100) || null;
-  return require('./payeur').changer({
+  const r = await require('./payeur').changer({
     db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, logger,
   });
+  return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe };
 });
 
 // Tablette de remplacement (famille, ⋮ « Préparer une tablette de remplacement ») : code d'installation à usage

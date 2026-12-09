@@ -6,6 +6,7 @@
 //   creerPaiement      appel depuis l'appli famille : paiement pour une famille existante
 //   portailClient      appel depuis l'appli famille : compte bancaire, factures
 //   passerAuSepa       appel depuis l'appli famille : mandat SEPA à la place de la carte (encart doré de l'accueil)
+//   payerALaPlace      appel depuis l'appli famille : un autre responsable met sa carte et devient le payeur (payeur.js)
 //   facturesFamille    appel depuis l'appli famille : liste des factures, avec leur PDF
 //   renvoyerTablette   appel depuis l'appli famille : QR code de retour de la tablette, créé à la demande
 //   resilierAbonnement appel depuis l'appli famille : résilie à la fin du mois en cours, prélevé à l'arrêt
@@ -904,6 +905,32 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
   return { url: session.url };
 });
 
+// « Payer à la place de… » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas met son
+// moyen de paiement sur la page Stripe, sans rien payer. Rien ne change tant que la page n'est pas validée : c'est le
+// webhook (payeurEnregistre) qui fait de lui le payeur, pour que personne ne reçoive des factures à son nom
+// prélevées sur la carte d'un autre.
+exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async (request) => {
+  const { uid } = compteVerifie(request);
+  const { fid } = request.data || {};
+  const fam = await familleDuResponsable(fid, uid);
+  const abo = fam.abonnement || {};
+  if (fam.createdBy === uid) throw new HttpsError('failed-precondition', 'C\'est déjà vous qui payez l\'abonnement.');
+  if (!abo.stripeCustomerId || !abo.stripeSubscriptionId || !['actif', 'impaye', 'suspendu'].includes(abo.statut)) {
+    throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement en cours.");
+  }
+  const session = await stripe().checkout.sessions.create({
+    mode: 'setup',
+    currency: 'eur',
+    payment_method_types: ['card', 'sepa_debit'],
+    customer: abo.stripeCustomerId,
+    locale: 'fr',
+    metadata: { payeur: '1', fid, uid, abonnement: abo.stripeSubscriptionId },
+    success_url: `${APPLI_FAMILLE}?payeur=ok`,
+    cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
+  });
+  return { url: session.url };
+});
+
 // Factures de la famille (page « Abonnement et paiement » de l'appli), les plus récentes d'abord.
 exports.facturesFamille = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
   const fam = await familleGeree((request.data || {}).fid, request);
@@ -1633,7 +1660,8 @@ exports.stripeWebhook = onRequest(
 
     try {
       if (event.type === 'checkout.session.completed' && event.data.object.mode === 'setup') {
-        await sepaEnregistre(event.data.object);
+        if ((event.data.object.metadata || {}).payeur === '1') await payeurEnregistre(event.data.object);
+        else await sepaEnregistre(event.data.object);
       } else if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
         await paiementTermine(event.data.object);
       } else if (event.type === 'checkout.session.async_payment_failed') {
@@ -1877,6 +1905,62 @@ async function noterMoyenPaiement(facture) {
       'paiement.majLe': FieldValue.serverTimestamp(),
     });
   });
+}
+
+// Moyen de paiement enregistré par « Payer à la place de… » (payerALaPlace). Dans l'ordre : ce responsable devient le
+// payeur (famille, commande, fiche du client chez Stripe : payeur.changer), son moyen de paiement devient celui de
+// l'abonnement, ceux de l'ancien payeur sont retirés de la fiche, puis un e-mail part à chacun des deux.
+// Rejoué par Stripe (même événement deux fois) : rien ne change la 2e fois, et les e-mails ne repartent pas.
+async function payeurEnregistre(session) {
+  const meta = session.metadata || {};
+  if (!meta.abonnement || !meta.fid || !meta.uid || !session.setup_intent) return;
+  const intention = await stripe().setupIntents.retrieve(typeof session.setup_intent === 'string' ? session.setup_intent : session.setup_intent.id);
+  const pm = typeof intention.payment_method === 'string' ? intention.payment_method : intention.payment_method && intention.payment_method.id;
+  if (intention.status !== 'succeeded' || !pm) {
+    logger.warn(`Nouveau payeur, moyen de paiement ${intention.id} : ${intention.status}, rien changé.`);
+    return;
+  }
+  const ref = db.doc(`families/${meta.fid}`);
+  const fam = await ref.get();
+  const abo = await stripe().subscriptions.retrieve(meta.abonnement);
+  if (!fam.exists || abo.customer !== session.customer || fam.get('abonnement.stripeSubscriptionId') !== abo.id) {
+    logger.error(`Nouveau payeur : l'abonnement ${meta.abonnement} n'est plus celui de la famille ${meta.fid}, rien changé.`);
+    return;
+  }
+  // Entre la page Stripe et sa validation, il a pu perdre son rôle ou quitter la famille : rien ne change alors.
+  if (fam.get('createdBy') !== meta.uid && !(fam.get('admins') || []).includes(meta.uid)) {
+    logger.warn(`Nouveau payeur : ${meta.uid} n'est plus responsable de la famille ${meta.fid}, rien changé.`);
+    return;
+  }
+  // Le nom des factures : celui donné avec le moyen de paiement, sinon le prénom de l'appli.
+  const moyen = await stripe().paymentMethods.retrieve(pm).catch(() => null);
+  const membre = await ref.collection('members').doc(meta.uid).get();
+  const nom = String((moyen && moyen.billing_details && moyen.billing_details.name)
+    || (session.customer_details && session.customer_details.name) || (membre.exists && membre.get('name')) || '').trim().slice(0, 80) || null;
+  const deja = fam.get('createdBy') === meta.uid;
+  const r = deja ? { ancien: null } : await require('./payeur').changer({ db, stripe: stripe(), fid: meta.fid, uid: meta.uid, nom, qui: `appli:${meta.uid}`, logger });
+  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+  await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
+  // Les anciens moyens de paiement quittent la fiche : la carte de l'ancien payeur ne peut plus être prélevée, ni
+  // choisie par le nouveau sur la page Stripe. Un échec ici ne défait rien (le sien est déjà celui de l'abonnement).
+  try {
+    for (const type of ['card', 'sepa_debit']) {
+      const { data } = await stripe().paymentMethods.list({ customer: session.customer, type, limit: 20 });
+      for (const ancien of data) if (ancien.id !== pm) await stripe().paymentMethods.detach(ancien.id);
+    }
+  } catch (e) {
+    logger.error(`Famille ${meta.fid} : ancien moyen de paiement pas retiré du client ${session.customer}`, e && e.message);
+  }
+  await ref.update({ 'paiement.moyen': regles.moyenDe(moyen && moyen.type), 'paiement.majLe': FieldValue.serverTimestamp() });
+  if (!r.ancien) return; // déjà fait (événement rejoué) : pas de 2e e-mail
+  const famille = require('./nom-famille').nomDonne(fam.data());
+  const prenom = (membre.exists && membre.get('name')) || null;
+  const envois = [envoyerMail(r.email, mail.payeurConfirme({ nom: prenom, famille }))];
+  if (r.avant && r.avant.email && r.avant.email.toLowerCase() !== r.email) {
+    envois.push(envoyerMail(r.avant.email, mail.payeurRemplace({ nom: r.avant.nom, famille, par: prenom })));
+  }
+  (await Promise.allSettled(envois)).filter((x) => x.status === 'rejected')
+    .forEach((x) => logger.error(`Famille ${meta.fid} : e-mail « nouveau payeur » non parti`, x.reason && x.reason.message));
 }
 
 // Mandat SEPA signé depuis l'appli (passerAuSepa) : ce compte devient le moyen de paiement du client et de

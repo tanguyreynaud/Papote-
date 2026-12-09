@@ -192,3 +192,53 @@ test('seul dans sa famille, celui qui a payé supprime son compte après l\'arr�
   assert.strictEqual((await famille(fid)).createdBy, paul2.uid);
   assert.strictEqual((await s.lire(`families/${fid}/members/${paul2.uid}`)).status, 'active');
 });
+
+test('« Payer à la place de… » dans l\'appli : rien ne change avant la carte ; ensuite Léa est responsable principale, sa carte est prélevée, les factures sont à son nom, Paul reste responsable et reçoit un e-mail', async () => {
+  const paul = await s.compte('Paul', 'paul.place@exemple.fr');
+  const lea = await s.compte('Lea', 'lea.place@exemple.fr');
+  const zoe = await s.compte('Zoe', 'zoe.place@exemple.fr');
+  const { id, fid } = await familleAbonnee(paul);
+  await a.rejoindre(lea, fid);
+  await a.rejoindre(zoe, fid);
+  await s.db.doc(`families/${fid}`).update({ admins: [lea.uid] });
+  const client = (await famille(fid)).abonnement.stripeCustomerId;
+  const carteDePaul = s.stripe.etat.clients.get(client).moyen.id;
+
+  // Ni un simple proche, ni celui qui paie déjà.
+  await assert.rejects(s.appeler('payerALaPlace', { fid }, zoe));
+  await assert.rejects(s.appeler('payerALaPlace', { fid }, paul), /déjà vous/);
+
+  // Léa ouvre la page Stripe, puis la referme sans rien mettre : rien n'a changé.
+  const { url } = await s.appeler('payerALaPlace', { fid }, lea);
+  await s.calme();
+  assert.strictEqual((await famille(fid)).createdBy, paul.uid);
+  assert.strictEqual((await s.lire(`commandes/${id}`)).email, 'paul.place@exemple.fr');
+
+  // Elle met sa carte.
+  s.boite.length = 0;
+  s.stripe.mettreSaCarte(url.split('/').pop(), { nom: 'Léa Durand' });
+  await s.calme();
+  const fam = await famille(fid);
+  assert.strictEqual(fam.createdBy, lea.uid);
+  assert.deepStrictEqual(fam.admins, [paul.uid]);
+  assert.strictEqual(fam.proprietaireEmail, 'lea.place@exemple.fr');
+  assert.strictEqual(fam.paiement.moyen, 'carte');
+  const c = await s.lire(`commandes/${id}`);
+  assert.strictEqual(c.email, 'lea.place@exemple.fr');
+  assert.strictEqual(c.nom, 'Léa Durand');
+  const fiche = s.stripe.etat.clients.get(client);
+  assert.strictEqual(fiche.email, 'lea.place@exemple.fr');
+  assert.strictEqual(fiche.name, 'Léa Durand');
+  assert.notStrictEqual(fiche.moyen.id, carteDePaul, 'la carte prélevée est celle de Léa');
+  const restants = (await s.stripe.api.paymentMethods.list({ customer: client })).data.map((m) => m.id);
+  assert.deepStrictEqual(restants, [fiche.moyen.id], 'la carte de Paul a quitté la fiche');
+
+  // Un e-mail à chacun, une seule fois.
+  const pour = (adresse) => s.boite.filter((m) => m.a === adresse).map((m) => m.sujet);
+  assert.deepStrictEqual(pour('paul.place@exemple.fr'), ['Vous ne payez plus l\'abonnement Papote']);
+  assert.deepStrictEqual(pour('lea.place@exemple.fr'), ['Vous payez maintenant l\'abonnement Papote']);
+
+  // Paul, redevenu simple responsable, peut reprendre le paiement de la même façon ; Léa ne peut plus (c'est elle).
+  await assert.rejects(s.appeler('payerALaPlace', { fid }, lea), /déjà vous/);
+  assert.ok((await s.appeler('payerALaPlace', { fid }, paul)).url);
+});
