@@ -24,7 +24,7 @@ const etat = (t) => s.appeler('gestionStock', { action: 'simEtat', stock: t.fich
 
 test('carte SIM : sans code affiché, refus clair ; ordre dans le code le plus récent ; résultat recopié ; colis déposé ensuite', async () => {
   const { t, id, iccid } = await tabletteAvecCarte();
-  await assert.rejects(ordre(t), /n'affiche pas encore son code/);
+  await assert.rejects(ordre(t), /n'est pas encore prête : allumez-la avec internet/);
   // Pas de colis, ni de remise, ni d'étiquette avant le test.
   await assert.rejects(s.appeler('tabletteEnvoyee', { commande: id, suivi: '12345678', tablette: t.ref }, a.TANGUY), /Testez d'abord la carte SIM/);
   await assert.rejects(s.appeler('tabletteEnvoyee', { commande: id, mainPropre: true }, a.TANGUY), /Testez d'abord la carte SIM/);
