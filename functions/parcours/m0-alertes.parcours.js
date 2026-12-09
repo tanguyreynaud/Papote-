@@ -59,7 +59,7 @@ test('(a) tablette remise en main propre par Papote, pas connectée 48 h après 
   assert.ok((await aFaire()).includes('Tablette de Paul Martin pas encore connectée, remise en main propre : appeler le client'), JSON.stringify(await aFaire()));
 });
 
-test('(a) colis parti avec un n° de suivi tapé à la main (sans Sendcloud) : alerte 3 jours + 48 h après l\'envoi, une fois', async () => {
+test('(a) colis parti avec un n° de suivi tapé à la main (sans Sendcloud) : alerte 3 jours ouvrés + 48 h après l\'envoi, une fois', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const t = await a.tablettePreparee();
   const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
@@ -68,14 +68,18 @@ test('(a) colis parti avec un n° de suivi tapé à la main (sans Sendcloud) : a
   assert.ok(!(c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.colis), 'pas d\'étiquette Sendcloud');
   assert.ok(!(c.preparation && c.preparation.recuLe), 'retrait jamais noté');
   s.boite.length = 0;
-  s.avancer(4.9);
+  // Arrivée comptée 3 jours OUVRÉS après l'envoi (Tanguy, 09/12 : sans week-ends ni jours fériés), puis 48 h.
+  const envoi = c.envoyeeLe.toMillis ? c.envoyeeLe.toMillis() : c.envoyeeLe;
+  const alerteLe = require('../jours-ouvres').apresJoursOuvres(envoi, 3) + 2 * s.JOUR;
+  s.avancer((alerteLe - Date.now()) / s.JOUR - 0.1);
   await s.tache('rappelsJumelage');
-  assert.deepStrictEqual(alertesConnexion(), [], 'pas avant envoi + 3 jours + 48 h');
+  assert.deepStrictEqual(alertesConnexion(), [], 'pas avant envoi + 3 jours ouvrés + 48 h');
   s.avancer(0.2);
   await s.tache('rappelsJumelage');
   s.avancer(1);
   await s.tache('rappelsJumelage');
-  assert.deepStrictEqual(alertesConnexion(), ['Tablette non connectée, colis parti sans suivi il y a 5 jours : Paul Martin']);
+  assert.strictEqual(alertesConnexion().length, 1);
+  assert.match(alertesConnexion()[0], /^Tablette non connectée, colis parti sans suivi le \d+(er)? \S+ : Paul Martin$/);
   assert.ok((await aFaire()).some((l) => /Paul Martin pas encore connectée, colis parti sans suivi : appeler le client/.test(l)));
 });
 

@@ -53,8 +53,12 @@ test('arrivée de la tablette : colis retiré, remise en main propre, colis sans
   assert.deepStrictEqual(l.arriveeTablette({ remise: 'main-propre', preparation: { recuLe: { toMillis: () => T0 } } }), { le: T0, comment: 'main-propre' });
   // Étiquette Sendcloud, colis pas encore retiré : pas chez la personne.
   assert.strictEqual(l.arriveeTablette({ envoyeeLe: T0, etiquettes: { aller: { colis: 42 } } }), null);
-  // N° de suivi tapé à la main : personne ne note le retrait, arrivée comptée à l'envoi + 3 jours.
-  assert.deepStrictEqual(l.arriveeTablette({ envoyeeLe: { toMillis: () => T0 } }), { le: T0 + 3 * JOUR, comment: 'estimee' });
+  // N° de suivi tapé à la main : personne ne note le retrait, arrivée comptée à l'envoi + 3 jours ouvrés (09/12).
+  const lundi = Date.parse('2026-12-07T14:00:00+01:00');
+  assert.deepStrictEqual(l.arriveeTablette({ envoyeeLe: { toMillis: () => lundi } }), { le: lundi + 3 * JOUR, comment: 'estimee' });
+  // Parti le mercredi 23 décembre : Noël et le week-end ne comptent pas, arrivée comptée le mardi 29.
+  const noel = Date.parse('2026-12-23T14:00:00+01:00');
+  assert.deepStrictEqual(l.arriveeTablette({ envoyeeLe: noel }), { le: noel + 6 * JOUR, comment: 'estimee' });
   assert.strictEqual(l.arriveeTablette({ expedition: 'a-preparer' }), null);
   assert.strictEqual(l.arriveeTablette(null), null);
 });
@@ -72,7 +76,8 @@ test('alerte « pas encore connectée » : délai réglé à un seul endroit (48
   const main = l.alerteConnexion(c, 'main-propre');
   assert.strictEqual(main.titre, 'Tablette non connectée, remise en main propre il y a 48 h : Paul Martin');
   assert.match(main.detail[1], /^Remise en main propre il y a 48 h : la tablette n'est toujours pas entrée/);
-  const estimee = l.alerteConnexion({ email: 'p@x.fr' }, 'estimee');
-  assert.strictEqual(estimee.titre, 'Tablette non connectée, colis parti sans suivi il y a 5 jours : p@x.fr');
+  const estimee = l.alerteConnexion({ email: 'p@x.fr', envoyeeLe: Date.parse('2026-12-01T10:00:00+01:00') }, 'estimee');
+  assert.strictEqual(estimee.titre, 'Tablette non connectée, colis parti sans suivi le 1er décembre : p@x.fr');
+  assert.match(estimee.detail[1], /^Colis parti le 1er décembre sans suivi Sendcloud \(compté arrivé 3 jours ouvrés après l'envoi\)/);
   assert.match(estimee.aFaire, /colis parti sans suivi : appeler le client/);
 });
