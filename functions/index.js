@@ -1727,8 +1727,9 @@ async function paiementTermine(session) {
       tablette: meta.tablette || null,
       livraison: livraison.relaisDepuisMeta(meta)
         || (adresse ? { nom: adresse.name || null, adresse: adresse.address || null } : null),
-      // Adresse du proche, où la couverture 4G a été vérifiée avant le paiement.
-      proche: couverture.procheDepuisMeta(meta),
+      // Adresse du proche, où la couverture 4G a été vérifiée avant le paiement, avec le niveau d'Orange, de
+      // Bouygues et de SFR et la carte SIM à mettre (Sosh, Bouygues ou RED, Tanguy 09/12).
+      proche: couverture.avecReseaux(couverture.procheDepuisMeta(meta)),
       // Tablette à préparer et envoyer par Tanguy (« envoyee » une fois partie).
       expedition: paye ? 'a-preparer' : 'paiement-en-attente',
       // Abonnement pris dans l'appli avec la tablette déjà chez le proche : rien à envoyer, reçue aujourd'hui.
@@ -1781,8 +1782,8 @@ async function paiementTermine(session) {
   await confirmerCommande(ref, email, code);
 }
 
-// Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11) : petite commune, commande sans la rue ou adresse près
-// d'une zone sans 4G. Calculé une fois par commande ; Tanguy coche « Vu » dans l'admin (gestionCommande, couvertureVue).
+// Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11, resserré le 09/12) : commande sans la rue, ou aucun
+// réseau (Orange, Bouygues, SFR) en très bonne couverture à l'adresse. Calculé une fois par commande ; Tanguy coche « Vu » dans l'admin (gestionCommande, couvertureVue).
 async function noterCouvertureAVerifier(ref) {
   const snap = await ref.get();
   if (!snap.exists || snap.get('couvertureAVerifier') !== undefined) return;

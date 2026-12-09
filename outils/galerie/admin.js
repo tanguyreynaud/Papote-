@@ -31,10 +31,12 @@ const cmd = (id, o) => ({
 // Toutes les situations à la fois : chaque ligne « À faire » et chaque état de commande, de tablette et de carte SIM.
 function gestionDonnees(o = {}) {
   const commandes = [
-    // Badge « Couverture à vérifier » (12/11) : petite commune près d'une zone sans 4G, pas encore vu.
+    // Badge « Couverture à vérifier » (12/11, resserré le 09/12) : ni Orange ni Bouygues en très bonne couverture, pas
+    // encore vu ; 4G des deux réseaux et carte SIM à mettre (Sosh à égalité).
     cmd('CMD-AB12', { nom: 'Claire Dupont', email: 'claire@exemple.fr', creeLe: il(1), extra: {
-      proche: { adresse: 'Le Village 07160 Jaunac', lat: 44.93, lon: 4.39, couverture4g: 'TBC' },
-      couvertureAVerifier: { raisons: ['petite-commune', 'bord-de-zone'], commune: 'Jaunac', population: 125, carte: 'https://monreseaumobile.arcep.fr/' } } }),
+      proche: { adresse: 'Le Village 07160 Jaunac', lat: 44.93, lon: 4.39, couverture4g: 'BC',
+        reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'BC' }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: false } },
+      couvertureAVerifier: { raisons: ['pas-tres-bonne'], commune: 'Jaunac', population: 125, carte: 'https://monreseaumobile.arcep.fr/' } } }),
     cmd('CMD-CD34', { nom: 'Marc Petit', email: 'marc@exemple.fr', creeLe: il(0.1), extra: { alerteDoublon: { mauvaisPayeur: false, raisons: ['même adresse'], commandes: [{ id: 'CMD-RB10', code: 'PAPO-RB10', nom: 'Chantal Blanc' }] } } }),
     cmd('CMD-SE01', { nom: 'Hélène Roux', email: 'helene@exemple.fr', expedition: 'paiement-en-attente', creeLe: il(12), extra: {
       proche: { adresse: 'Brousse', lat: 45.7578, lon: 4.832, couverture4g: 'commune:96' }, couvertureVueLe: il(0.5),

@@ -429,11 +429,24 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
         ? ['Point relais', `${relaisEnTexte(relais)} (n° ${echapper(relais.id)})`]
         : ['Livraison', relaisEnTexte(relais) || 'adresse non trouvée, voir Stripe'],
       relais && relais.transporteur ? ['Retrait par', echapper(relais.destinataire || nom || '?')] : null,
-      proche ? ['Chez le proche', `${echapper(proche.adresse)}<br>4G Bouygues ${couverture} (carte ARCEP)`] : null,
+      proche ? ['Chez le proche', `${echapper(proche.adresse)}<br>${reseauxEnTexte(proche, couverture)}`] : null,
       ['Stock', { stock: 'tablette en stock', precommande: 'plus de tablette en stock, à préparer vite (expédition promise sous 3 à 5 jours ouvrés)', long: 'plus de 10 commandes au-delà du stock, à préparer vite (expédition promise sous 3 à 5 jours ouvrés)' }[delai] || 'tablette en stock'],
     ] },
     '<b>Tablette à préparer</b>, puis à marquer « envoyée » dans l\'admin.',
   ], bouton, { interne: true });
+}
+
+// Couverture à l'adresse du proche dans l'e-mail « Nouvelle commande » : le niveau d'Orange, de Bouygues et de SFR et la
+// carte SIM à mettre (Sosh, Bouygues ou RED ; Tanguy, 09/12). Commandes d'avant (sans proche.reseaux) : l'ancienne ligne Bouygues.
+function reseauxEnTexte(proche, couverture) {
+  const r = proche.reseaux;
+  if (!r || !proche.sim) return `4G Bouygues ${couverture} (carte ARCEP)`;
+  const mot = (n) => ({ TBC: 'très bonne', BC: 'bonne', CL: 'limitée' }[n] || 'aucune');
+  const commune = /^commune:/.test(proche.couverture4g || '');
+  return `4G${commune ? ' au centre de la commune' : ''} : Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${'sfr' in r ? `, SFR ${mot(r.sfr)}` : ''}`
+    + (commune ? `<br>Commune : ${couverture}` : '')
+    + `<br><b>Carte SIM à mettre : ${['Bouygues', 'RED'].includes(proche.sim.carte) ? proche.sim.carte : 'Sosh'}</b>`
+    + (proche.sim.tresBonne ? '' : ' (à regarder sur la carte de l\'ARCEP avant l\'envoi)');
 }
 
 // recue : colis déjà retiré au point relais, ou tablette remise en main propre (2e passe du 09/12) : on ne dit plus
