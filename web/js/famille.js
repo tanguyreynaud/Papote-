@@ -24,7 +24,7 @@ import { habillerLesListes, fermerListeOuverte } from './listes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import {
-  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
+  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
@@ -4819,6 +4819,8 @@ function renderTelephonesAppels(members) {
 
 function renderMembers(all) {
   allMembers = all;
+  // « Qui paie » (page « Abonnement et paiement ») nomme le payeur : la liste vient d'arriver ou de changer.
+  if (session?.family) renderPayeur(amFamilyAdmin(), session.family.abonnement);
   // Ma fiche telle que la base la donne (numéro ajouté par l'admin ou depuis un autre téléphone, photo, prénom) :
   // Profil, tuile « Appeler » et carte « Enregistrez le numéro » suivent sans actualiser.
   const moi = all.find((m) => m.id === session.uid);
@@ -5419,10 +5421,39 @@ for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
     if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
   });
 }
+// « Qui paie » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas voit qui paie, et
+// peut payer à sa place. Il met sa carte sur la page Stripe ; c'est seulement là que tout bascule (serveur).
+function nomDuPayeur() {
+  const p = allMembers.find((m) => m.id === session.family?.createdBy);
+  return p?.name || '';
+}
+function renderPayeur(admin, abo) {
+  const voir = admin && !!abo?.stripeCustomerId && !!abo.stripeSubscriptionId && ['actif', 'impaye', 'suspendu'].includes(abo.statut)
+    && session.family.createdBy !== session.uid;
+  $('payeur-carte').hidden = !voir;
+  if (!voir) return;
+  const nom = nomDuPayeur();
+  $('payeur-texte').textContent = nom ? `${nom} paie l'abonnement. Les factures sont à son nom.` : 'Un autre responsable paie l\'abonnement.';
+  const b = $('btn-payer-a-la-place');
+  if (!b.disabled) b.textContent = nom ? `Payer à la place ${deOuD(nom)}${nom}` : 'Payer à la place';
+}
+$('btn-payer-a-la-place').addEventListener('click', async () => {
+  const b = $('btn-payer-a-la-place');
+  if (b.disabled) return;
+  const nom = nomDuPayeur();
+  const texte = b.textContent;
+  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe. Ensuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal. ${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
+  b.disabled = true;
+  b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
+  await withAboError(() => payerALaPlace(session.fid));
+  if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
+});
 // Retour arrière depuis Stripe (page gardée en cache) : les boutons redeviennent normaux.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
   for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) { $(id).disabled = false; $(id).textContent = texte; }
+  $('btn-payer-a-la-place').disabled = false;
+  renderPayeur(amFamilyAdmin(), session?.family?.abonnement);
 });
 $('btn-abo-page').addEventListener('click', () => {
   if (!$('view-abonnement').hidden) return; // double toucher : déjà ouverte
@@ -5990,6 +6021,7 @@ function renderAbonnement() {
     // Le même bouton en tête de « Abonnement et paiement » : en retard, on y arrive pour payer.
     $('btn-portail-retard').hidden = $('btn-portail').hidden;
     $('btn-abo-page').hidden = !admin || !abo.stripeCustomerId || statut === 'offert';
+    renderPayeur(admin, abo);
     // En pause pour impayé aussi (Tanguy, 07/12 : « oui pour le bouton résilier ») : comme la page Résilier du site.
     resilierPossible = admin && (enCours || statut === 'suspendu') && !abo.resiliationLe && !!abo.stripeSubscriptionId;
     $('btn-resilier').hidden = !resilierPossible || !!finInfo?.retractation;
@@ -8593,6 +8625,7 @@ function voirDesQuePossible(nom, essais = 12) {
 }
 let adresseInvitee = ''; // lien de l'e-mail d'invitation (?code=…&email=…) : préremplit la connexion
 let sepaOkPending = false; // retour de la page du mandat SEPA (?sepa=ok)
+let payeurOkPending = false; // retour de la page Stripe de « Payer à la place de… » (?payeur=ok)
 
 function rememberInviteCode(code, pour, de) {
   try {
@@ -9199,7 +9232,7 @@ async function enterApp() {
   // l'autre sur un nouveau téléphone) ; il attend la prochaine ouverture de l'appli.
   let retourPaiement = false;
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
-  const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
+  const parLien = sharedPending || sepaOkPending || payeurOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || !!voirPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
@@ -9211,6 +9244,11 @@ async function enterApp() {
     ecrireSepa(SEPA_ENVOYE_KEY, session.fid, Date.now());
     renderSepa();
     notice('C\'est noté : les prochains mois seront prélevés sur votre compte. Merci !');
+  }
+  if (payeurOkPending) {
+    payeurOkPending = false;
+    try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
+    notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
   }
   chargerJetonNatif();
   if (appelerPending) { appelerPending = false; appelerDesQuePossible(); }
@@ -9291,6 +9329,7 @@ async function start() {
   voirPending = voirDe(params);
   // Retour de la page du mandat SEPA : merci, et l'encart reste caché le temps que le serveur note le compte.
   sepaOkPending = params.get('sepa') === 'ok';
+  payeurOkPending = params.get('payeur') === 'ok';
   if (params.get('appel')) answerOnArrival(params.get('appel'));
   // Notification d'une autre famille (« veut rejoindre », « a rejoint ») : l'appli s'ouvre sur cette famille.
   if (params.get('famille')) saveFamilyId(params.get('famille'));

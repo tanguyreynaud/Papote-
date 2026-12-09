@@ -55,6 +55,12 @@ export async function passerAuSepa(fid) {
   location.href = url;
 }
 
+// « Payer à la place de… » : page Stripe où un responsable met son moyen de paiement (functions payerALaPlace).
+export async function payerALaPlace(fid) {
+  const { url } = await call('payerALaPlace', { fid });
+  location.href = url;
+}
+
 export async function payer(fid, formule, tablette) {
   const { url } = await call('creerPaiement', { fid, formule, tablette });
   location.href = url;

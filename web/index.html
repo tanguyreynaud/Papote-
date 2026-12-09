@@ -907,6 +907,12 @@
           <p class="muted small">Sur la page sécurisée de Stripe.</p>
           <button type="button" id="btn-portail-page" class="secondary wide">Changer de moyen de paiement</button>
         </div>
+        <!-- Un responsable qui ne paie pas (Tanguy, 09/12) : il met sa carte et devient le payeur, sans passer par Papote. -->
+        <div class="card" id="payeur-carte" hidden>
+          <h2>Qui paie</h2>
+          <p id="payeur-texte" class="muted small"></p>
+          <button type="button" id="btn-payer-a-la-place" class="secondary wide">Payer à la place</button>
+        </div>
         <div class="card">
           <h2>Factures</h2>
           <p id="factures-chargement" class="muted small"><span class="spinner-inline"></span>Chargement…</p>
