@@ -2808,3 +2808,38 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* « Envoyer » touché sans rien d'écrit, sur téléphone : le champ s'éclaire un instant (pas de clavier tout seul). */
 @keyframes champ-eclaire { 35% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); } }
 .champ-eclaire { animation: champ-eclaire .7s ease-out; }
+
+/* ---------- Passe visuelle sur téléphone (09/12) : espaces vus sur 320, 360, 390 et 412 px ---------- */
+/* Sous le haut de page, la première carte garde le même écart partout (14 px, comme sur Photos).
+   Avant : 8 px sous « Papote », 4 px sur Rappels sans titre de liste, 8 px sur Messages. */
+.brand + .card, .brand + form { margin-top: 14px; }
+.list-title[hidden] + .list:not(:empty) { padding-top: 14px; }
+.page-head ~ .chat { padding-top: 14px; }
+/* Aide : même hauteur de titre que Réglages et Photos (elle était 8 px plus bas). */
+#view-support .page-head { padding-top: calc(8px + env(safe-area-inset-top)); }
+/* Une carte ne garde pas la marge du bas de son dernier texte : même vide en haut et en bas. */
+.card > :is(p, ul):last-child,
+.card > :is(p, ul):has(~ [hidden]):not(:has(~ :not([hidden]))) { margin-bottom: 0; }
+/* Anniversaire : « Année (facultatif) » passe sur deux lignes à 360 px, les trois champs restent sur une même ligne. */
+.bday-date { align-items: end; }
+/* Bouton collé en bas d'une fenêtre : plus rien ne dépasse en dessous quand la fenêtre défile. */
+@media (orientation: portrait), (min-height: 481px) {
+  .sheet-valider { box-shadow: 0 -10px 14px 2px var(--surface), 0 30px 0 0 var(--surface); }
+}
+/* Téléphones étroits : les textes ne touchent plus le bord de leur bouton. */
+@media (max-width: 379px) {
+  .round-btn { padding: 0 10px; gap: 6px; font-size: 18px; }
+  .round-btn svg { width: 24px; height: 24px; }
+  .invite-code { grid-template-columns: 124px minmax(0, 1fr); gap: 12px; }
+  .invite-code .qr { width: 124px; }
+  .invite-code .primary { padding: 8px 6px; font-size: 15px; }
+  .avatar-qui { width: 60px; height: 60px; }
+  .rg-qui .setting-head { gap: 10px; }
+}
+/* 320 px : le code et « Partager le lien » sortaient de la carte, ils passent sous le QR code. */
+@media (min-width: 301px) and (max-width: 339px) {
+  .invite-code { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .invite-code-cote { width: 100%; }
+}
+/* Pas de mot seul à la ligne (« En ligne il y a 2 / min »). */
+.rg-etat, .rg-valeur { text-wrap: pretty; }
