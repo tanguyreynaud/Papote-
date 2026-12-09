@@ -2,15 +2,15 @@
 // Chargé seulement si le navigateur de la tablette sait faire de la vidéo (Android 5 et plus, à jour).
 // La tablette a ici sa propre identité Firebase (SDK web, en temps réel) ; le reste de l'écran
 // passe par l'app Android (Sync.java).
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { initializeAppCheck, CustomProvider } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js';
+import { initializeApp } from './vendor/firebase/firebase-app.js';
+import { initializeAppCheck, CustomProvider } from './vendor/firebase/firebase-app-check.js';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+} from './vendor/firebase/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where,
   onSnapshot, serverTimestamp, runTransaction,
-} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+} from './vendor/firebase/firebase-firestore.js';
 
 const app = initializeApp({
   apiKey: 'AIzaSyAvoivJR8p-u2VxUWzlyHzTgP20-5ZG_-E',
@@ -179,7 +179,7 @@ let incidentFn = null;
 function reportCallIncident(raison, detail = '', cid = null) {
   (async () => {
     if (!incidentFn) {
-      const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js');
+      const { getFunctions, httpsCallable } = await import('./vendor/firebase/firebase-functions.js');
       incidentFn = httpsCallable(getFunctions(app, 'europe-west1'), 'incidentAppel');
     }
     await incidentFn({

@@ -4411,8 +4411,8 @@
       var calls = document.createElement('script');
       calls.type = 'module';
       calls.src = 'appels.js';
-      // Sans internet au démarrage (box plus lente que la tablette après une coupure de courant),
-      // les appels ne se chargent pas (Firebase vient d'internet) : la page se recharge au retour d'internet.
+      // Tout le code des appels est dans la tablette (Firebase compris, vendor/firebase, depuis le 09/12) : il se
+      // charge sans internet. Filet gardé : si le chargement échoue quand même, la page se recharge au retour d'internet.
       calls.onerror = function () { appelsKo = true; console.warn('Appels : chargement impossible'); };
       document.body.appendChild(calls);
     }

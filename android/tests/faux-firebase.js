@@ -1,5 +1,5 @@
 // Faux Firebase (app, App Check, Auth, Firestore, Functions) pour le banc d'essai : servi à la place
-// des fichiers de www.gstatic.com/firebasejs/… importés par appels.js. Une base en mémoire, partagée
+// des fichiers de assets/vendor/firebase/ importés par appels.js. Une base en mémoire, partagée
 // par tous les modules de la page (window.__fs), avec les écoutes en direct (onSnapshot).
 // Le banc lit et écrit la même base : window.__fs.ecrire(chemin, données), window.__fs.lire(chemin).
 const fs = window.__fs || (window.__fs = (() => {

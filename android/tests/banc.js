@@ -16,21 +16,6 @@ const TYPES = {
   '.png': 'image/png', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.wasm': 'application/wasm',
 };
 
-// Fichier du vrai SDK Firebase demandé par la page (/firebasejs/12.19.0/firebase-app-check.js), lu dans le
-// paquet npm « firebase » de la même version : npm install --no-save firebase@<version> (voir LISEZMOI.md).
-function vraiFirebase(chemin) {
-  const [, version, fichier] = /\/firebasejs\/([^/]+)\/([^/]+)$/.exec(chemin);
-  let dossier;
-  try {
-    dossier = path.dirname(require.resolve('firebase/package.json'));
-  } catch (e) {
-    throw new Error(`Paquet « firebase » absent : npm install --no-save firebase@${version}`);
-  }
-  const installee = require('firebase/package.json').version;
-  if (installee !== version) throw new Error(`Paquet « firebase » ${installee}, la page charge ${version} : npm install --no-save firebase@${version}`);
-  return fs.readFileSync(path.join(dossier, fichier));
-}
-
 // Imitation de l'app Android, posée avant le chargement de la page.
 function imitation(etat) {
   window.__etat = etat;
@@ -148,15 +133,14 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     // Firebase imité (etat.firebase) : appels.js tourne sur une base en mémoire (faux-firebase.js).
-    // etat.appCheck : le VRAI firebase-app et firebase-app-check (paquet npm « firebase », même version que la
-    // page), pour rejouer son renouvellement de jeton tel qu'il tourne sur la tablette ; le reste reste imité.
-    if (etat.appCheck && url.hostname === 'www.gstatic.com' && /\/firebase-app(-check)?\.js$/.test(url.pathname)) {
-      return route.fulfill({ body: vraiFirebase(url.pathname), contentType: 'text/javascript' });
-    }
-    if (etat.firebase && url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+    // etat.appCheck : le VRAI firebase-app et firebase-app-check, ceux rangés dans la tablette (assets/vendor/firebase),
+    // pour rejouer son renouvellement de jeton tel qu'il tourne sur la tablette ; le reste reste imité.
+    const sdk = url.origin === ORIGIN && url.pathname.startsWith('/vendor/firebase/');
+    const vrai = etat.appCheck && /\/firebase-app(-check)?\.js$/.test(url.pathname);
+    if (etat.firebase && sdk && !vrai && !etat.vraiSdk) { // etat.vraiSdk : tout le vrai SDK rangé dans la tablette (externe.test.js)
       return route.fulfill({ body: FAUX_FIREBASE, contentType: 'text/javascript' });
     }
-    if (url.origin !== ORIGIN) return route.abort(); // internet (Firebase, CDN) : jamais pendant les essais
+    if (url.origin !== ORIGIN) { (etat.sorties || (etat.sorties = [])).push(url.href); return route.abort(); } // internet : jamais pendant les essais, et noté
     // Essais des écrans seuls : appels.js remplacé par un module vide (la caméra est imitée plus haut),
     // sauf pour imiter des appels qui ne se chargent pas (etat.appelsKo).
     if (url.pathname === '/appels.js' && !etat.firebase && !etat.appelsKo) return route.fulfill({ body: '', contentType: 'text/javascript' });
