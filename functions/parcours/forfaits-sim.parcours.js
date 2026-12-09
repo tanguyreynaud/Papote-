@@ -133,15 +133,21 @@ test('fin de forfait « débit réduit » : aucun e-mail à Papote (08/12), la f
   assert.deepStrictEqual(mailsA(paul.email), [], 'la famille n\'est pas dérangée à 80 %');
   await s.tache('alerteForfait');
   assert.strictEqual(s.boite.length, 0, 'toujours rien à 80 %');
+  s.notifications.length = 0;
   await conso(962);
   await s.tache('alerteForfait');
   assert.deepStrictEqual(mailsA(ADMIN), []);
-  assert.deepStrictEqual(mailsA(paul.email), ['Tablette de Mamie : forfait internet presque épuisé']);
-  const texte = s.boite.find((m) => m.a === paul.email).texte;
-  assert.ok(texte.includes(`Jusqu'au ${date}, les appels se feront sans image et les vidéos attendront le Wi-Fi.`) && texte.includes('branchez la tablette au Wi-Fi'), texte);
+  // La notification d'abord (09/12) : elle arrive sur le téléphone de Paul, donc pas d'e-mail en plus.
+  const notifs = () => s.notifications.filter((x) => x.groupe === 'alerte-forfait');
+  assert.strictEqual(notifs().length, 1);
+  assert.strictEqual(notifs()[0].titre, 'Tablette de Mamie : forfait internet presque épuisé');
+  assert.ok(notifs()[0].uids.includes(paul.uid));
+  assert.ok(notifs()[0].texte.startsWith(`Jusqu'au ${date}, appels sans image et vidéos en attente du Wi-Fi.`), notifs()[0].texte);
+  assert.deepStrictEqual(mailsA(paul.email), [], 'notification reçue : pas d\'e-mail');
   await conso(990);
   await s.tache('alerteForfait');
-  assert.strictEqual(s.boite.length, 1, 'rien de plus pendant ce forfait');
+  assert.strictEqual(notifs().length, 1, 'rien de plus pendant ce forfait');
+  assert.strictEqual(s.boite.length, 0, 'et toujours aucun e-mail');
   assert.deepStrictEqual((await s.lire(fiche.path)).alerteForfait.admin, [80, 95]);
   const journal = await s.db.collection('alertes').where('genre', '==', 'forfait').get();
   assert.strictEqual(journal.size, 1, 'alerte à la famille comptée pour l\'admin');
@@ -150,8 +156,12 @@ test('fin de forfait « débit réduit » : aucun e-mail à Papote (08/12), la f
 test('fin de forfait « internet coupé » : la famille sait que c\'est coupé jusqu\'au …, puis la tablette muette n\'est pas une panne', async () => {
   const { paul, conso, fiche, date } = await familleSurSim('bloque');
   await conso(970);
-  await s.tache('alerteForfait');
+  // Aucun téléphone ne reçoit la notification : c'est l'e-mail qui part (09/12 : seulement dans ce cas).
+  s.reglages.telephones = false;
+  try { await s.tache('alerteForfait'); } finally { s.reglages.telephones = true; }
+  s.notifications.length = 0;
   assert.deepStrictEqual(mailsA(ADMIN), [], 'aucun e-mail à Papote');
+  assert.deepStrictEqual(mailsA(paul.email), ['Tablette de Mamie : forfait internet presque épuisé']);
   const texte = s.boite.find((m) => m.a === paul.email).texte;
   assert.ok(texte.includes(`Jusqu'au ${date}, internet sera coupé sur la tablette`) && texte.includes('branchez la tablette au Wi-Fi'), texte);
 
