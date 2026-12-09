@@ -6534,7 +6534,9 @@ function tabletteAPris() {
 }
 const saveFamily = (data, message) => {
   const avant = reglagesVus();
-  const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k));
+  // Seulement si un réglage change vraiment : la tablette ne répond pas à un réglage identique.
+  const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
+    && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
   return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
     .then(() => (pourLaTablette ? attendreTablette(avant) : toast(message)));
 };
@@ -7248,6 +7250,13 @@ function renderLuminosite() {
 }
 // Pas de phrase « pas encore enregistré » sous le curseur (Tanguy, 24/11 : le bouton Enregistrer est juste dessous) ;
 // quitter sans enregistrer reste signalé par le petit message commun à tous les réglages.
+// Comme la tablette (tablette.js, isEvening) : deux heures avant le coucher jusqu'au réveil, ou 21 h – 7 h sans nuit.
+function soirTablette() {
+  const v = veilleActuelle();
+  if (v.active === false) return 'De 21 h à 7 h';
+  const debut = (v.de * 60 + (v.deMin || 0) + 22 * 60) % (24 * 60);
+  return `De ${heureVeille(Math.floor(debut / 60), debut % 60)} à ${heureVeille(v.a, v.aMin)}`;
+}
 const majLuminositeVal = () => {
   $('luminosite-val').textContent = `${Number($('luminosite').value)} %`;
 };
@@ -7256,6 +7265,9 @@ SETTINGS['luminosite-card'] = {
   fill() {
     $('luminosite').value = String(luminositeReglee() ?? LUMINOSITE_DEFAUT);
     majLuminositeVal();
+    // L'heure du soir suit le réglage « Nuit » (Tanguy, 09/12 : « je sais pas à quelle heure c'est réglé ») : la
+    // tablette adoucit l'écran deux heures avant le coucher, jusqu'au réveil ; nuit coupée : de 21 h à 7 h.
+    $('luminosite-soir').textContent = `La tablette change en quelques secondes. ${soirTablette()}, l'écran reste doux (55 % au plus) pour ne pas éblouir : votre réglage s'y voit 30 secondes, puis l'écran rebaisse.`;
   },
   async save() {
     const v = Number($('luminosite').value);
@@ -7284,15 +7296,19 @@ async function chercherCommunes() {
   $('meteo-commune-wrap').hidden = true;
   $('meteo-error').hidden = true;
   if (!/^\d{5}$/.test(cp)) return;
+  let trouvees = [];
   try {
     const r = await fetch(`https://geo.api.gouv.fr/communes?codePostal=${cp}&fields=nom,centre,departement&format=json`);
-    communes = (await r.json()).filter((c) => c.centre?.coordinates);
+    trouvees = (await r.json()).filter((c) => c.centre?.coordinates);
   } catch (err) {
     console.warn('Recherche de commune impossible', err);
-    showError($('meteo-error'), 'La recherche a échoué. Vérifiez la connexion.');
+    if ($('meteo-cp').value.trim() === cp) showError($('meteo-error'), 'La recherche a échoué. Vérifiez la connexion.');
     return;
   }
+  // Le code postal a changé pendant la recherche : cette réponse ne compte plus (elle remplaçait la liste de la
+  // recherche suivante, et la commune cochée n'était plus la bonne).
   if ($('meteo-cp').value.trim() !== cp) return;
+  communes = trouvees;
   if (!communes.length) { showError($('meteo-error'), 'Aucune commune pour ce code postal.'); return; }
   // Une ligne par commune, qui passe à la ligne au besoin (une liste déroulante coupait net les noms longs,
   // « Saint-Germain-au-Mont-d'Or » : Tanguy, 17/11). Une seule commune : déjà choisie.
@@ -7312,6 +7328,34 @@ async function chercherCommunes() {
   $('meteo-commune-wrap').hidden = false;
 }
 
+// Ville que la tablette utilise : celle de la famille (posée à la commande, d'après l'adresse de livraison, ou
+// choisie ici), sinon celle que la tablette dit avoir.
+const villeMeteo = () => session.family?.meteoVille || tabletMembers.map((m) => m.meteoVille).find(Boolean) || null;
+// À l'ouverture du réglage, le code postal de cette ville est déjà dans le champ et sa commune cochée (Tanguy,
+// 09/12 : champ vide alors que la tablette affichait la météo). La fiche ne garde que le nom et la position : le
+// code postal est retrouvé par la position. Recherche impossible, ou champ déjà touché : le champ reste comme il est.
+async function villeDeLaMeteo() {
+  const ville = villeMeteo();
+  if (typeof ville?.lat !== 'number' || typeof ville?.lon !== 'number') return;
+  let cp = '';
+  try {
+    const r = await fetch(`https://geo.api.gouv.fr/communes?lat=${ville.lat}&lon=${ville.lon}&fields=nom,codesPostaux&format=json`);
+    cp = (await r.json())[0]?.codesPostaux?.[0] || '';
+  } catch (err) {
+    console.warn('Code postal de la ville introuvable', err);
+  }
+  const carte = $('meteo-card');
+  if (!/^\d{5}$/.test(cp) || !carte.classList.contains('editing') || $('meteo-cp').value) return;
+  $('meteo-cp').value = cp;
+  await chercherCommunes();
+  if ($('meteo-cp').value !== cp) return;
+  const i = communes.findIndex((c) => c.nom.slice(0, 80) === ville.nom);
+  const radios = document.querySelectorAll('#meteo-commune input');
+  if (i >= 0 && radios[i]) radios[i].checked = true;
+  // Ce remplissage n'est pas un changement de la personne : rien « pas encore enregistré » en ouvrant un autre réglage.
+  if (etatsOuverture.has(carte)) etatsOuverture.set(carte, etatReglage(carte));
+}
+
 $('meteo-cp').addEventListener('input', () => {
   $('meteo-cp').value = $('meteo-cp').value.replace(/\D/g, '').slice(0, 5);
   chercherCommunes();
@@ -7323,21 +7367,27 @@ SETTINGS['meteo-card'] = {
     communes = [];
     $('meteo-commune-wrap').hidden = true;
     $('meteo-error').hidden = true;
+    villeDeLaMeteo();
   },
   async save() {
     const choisie = document.querySelector('#meteo-commune input:checked');
     const c = choisie ? communes[Number(choisie.value)] : null;
     const meteo = $('opt-meteo').checked;
     const bascule = meteo !== (optionsActuelles().meteo !== false);
-    // Seulement l'interrupteur touché (aucun code postal tapé) : il part seul, la ville ne change pas.
-    if (!c && bascule && !$('meteo-cp').value.trim()) {
+    // La ville déjà en place (champ rempli à l'ouverture, rien changé) compte comme « pas de nouvelle ville ».
+    const memeVille = !!c && c.nom.slice(0, 80) === villeMeteo()?.nom && !!session.family.meteoVille;
+    // Seulement l'interrupteur touché (aucun code postal tapé, ou la ville déjà en place) : il part seul, la ville ne change pas.
+    if (bascule && (memeVille || (!c && !$('meteo-cp').value.trim()))) {
       await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
       return true;
     }
+    if (memeVille) { toast(`Météo : ${c.nom}`); return true; }
     if (!c) { showError($('meteo-error'), communes.length ? 'Touchez la commune de la tablette dans la liste.' : 'Tapez le code postal puis choisissez la commune.'); return false; }
     const [lon, lat] = c.centre.coordinates;
     const data = { meteoVille: { nom: c.nom.slice(0, 80), lat, lon } };
-    if (bascule) data.options = { ...sansVocal(optionsActuelles()), meteo };
+    // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options
+    // dans la même (vu le 09/12 : « Le réglage n'a pas pu être enregistré » en remettant la météo avec une autre ville).
+    if (bascule) await updateDoc(doc(db, 'families', session.fid), { options: { ...sansVocal(optionsActuelles()), meteo }, rev: increment(1) });
     await saveFamily(data, 'Ville envoyée à la tablette');
     return true;
   },

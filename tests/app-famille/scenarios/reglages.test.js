@@ -86,6 +86,10 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Météo : l'interrupteur seul, sans changer de ville.
   await modifier(julie, 'meteo-card');
   assert.strictEqual(await julie.page.isChecked('#opt-meteo'), true);
+  // La ville que la tablette utilise (posée à la commande) est déjà dans le champ, sa commune cochée (Tanguy, 09/12).
+  await julie.page.waitForFunction(() => document.querySelector('#meteo-cp').value === '07310');
+  await julie.page.locator('#meteo-commune label', { hasText: 'Saint-Martin-de-Valamas' }).waitFor();
+  assert.strictEqual(await julie.page.isChecked('#meteo-commune input'), true);
   await julie.page.locator('#opt-meteo').setChecked(false);
   await enregistrer(julie, 'meteo-card');
   await g.toast(julie, 'Météo enlevée de l\'accueil');
@@ -242,12 +246,14 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Météo : code postal puis commune, et la météo remise sur l'accueil du même coup.
   await modifier(julie, 'meteo-card');
   await julie.page.locator('#opt-meteo').setChecked(true);
-  await julie.page.fill('#meteo-cp', '07310');
+  await julie.page.waitForFunction(() => document.querySelector('#meteo-cp').value === '07310'); // la ville en place
+  await julie.page.fill('#meteo-cp', '51290'); // une autre ville : elle part vers la tablette
+  await julie.page.locator('#meteo-commune label', { hasText: 'Saint-Remy-en-Bouzemont' }).waitFor();
   await julie.page.locator('#meteo-commune-wrap').waitFor({ state: 'visible' });
   await enregistrer(julie, 'meteo-card');
   await g.toast(julie, 'Ville envoyée à la tablette');
   const apresMeteo = await g.lire(`families/${fid}`);
-  assert.strictEqual(apresMeteo.meteoVille.nom, 'Saint-Martin-de-Valamas');
+  assert.strictEqual(apresMeteo.meteoVille.nom, 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson');
   assert.strictEqual(apresMeteo.options.meteo, true);
   assert.strictEqual(apresMeteo.options.dureeAffichage, 2, 'les autres options gardées');
 
@@ -468,6 +474,7 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   await julie.page.waitForTimeout(600);
   await julie.page.click('#luminosite-card .setting-modify');
   await julie.page.locator('#luminosite-card', { hasText: 'La tablette change en quelques secondes.' }).waitFor();
+  await julie.page.locator('#luminosite-soir', { hasText: 'De 21 h à 5 h, l\'écran reste doux (55 % au plus)' }).waitFor();
   await julie.page.locator('#luminosite').fill('60');
   await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
   await julie.page.locator('#toast.attente:not([hidden])', { hasText: 'La tablette applique le réglage…' }).waitFor();
