@@ -506,12 +506,18 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Délai de l'alerte « pas vue » : cinq choix de la même taille, trois par ligne sur un petit écran. */
 .choice-titre { margin: 14px 0 0; font-weight: 600; }
 /* Comme le type de rappel : le rond collé au texte serrait le bouton (Tanguy, 27/11). Case pleine = choisie. */
-/* Communes de la météo : une par ligne, le nom entier, à la ligne s'il est long (jamais coupé). */
-.communes-titre { margin: 14px 0 0; font-weight: 600; }
-.communes-liste { flex-direction: column; flex-wrap: nowrap; margin-top: 8px; }
-.communes-liste label { display: flex; align-items: flex-start; border-radius: 14px; min-height: 48px; padding: 12px 14px; }
-.communes-liste input { flex: none; margin-top: 3px; }
-.communes-liste span { min-width: 0; overflow-wrap: anywhere; }
+/* Villes trouvées (Météo) : la même liste que sur la page de commande. Une ville par ligne, le nom en gras, le code
+   postal et le département en gris dessous ; un nom long passe à la ligne, jamais coupé. Les lignes se touchent
+   dans un seul cadre : plus de pavés séparés (Tanguy, 09/12). */
+.villes { display: flex; flex-direction: column; margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.villes[hidden] { display: none; }
+.ville-choix { display: grid; gap: 2px; width: 100%; min-height: 56px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; justify-items: start; justify-content: stretch; align-content: center; }
+.ville-choix + .ville-choix { border-top: 1px solid var(--line); }
+.ville-choix strong { font-weight: 700; overflow-wrap: anywhere; text-align: left; }
+.ville-choix span { color: var(--muted); font-size: 15px; }
+.ville-choix:active { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.ville-choix:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -3px; }
+.ville-choisie { margin: 6px 2px 0; }
 
 /* ---------- Feuilles (ajout photo, vidéo, rappel) ---------- */
 
@@ -2642,12 +2648,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
    au milieu, comme « Garder la tablette » : collé à gauche, il passait pour une case à remplir. */
 .secondary.wide:not(:has(svg)) { justify-content: center; text-align: center; }
 /* Choix de la commune (météo) : plus de rond du téléphone collé au nom, un rond Papote et le nom à côté, même sur deux lignes. */
-.communes-liste label.choix-rond { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; cursor: pointer; }
-.communes-liste label.choix-rond span { flex: 1 1 0; }
 /* Le rond en face de la PREMIÈRE ligne du nom (5/12) : au milieu des deux lignes, il semblait choisir les deux. */
-.communes-liste label.choix-rond input[type=radio] { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; align-self: flex-start; width: 22px; height: 22px; min-height: 0; margin: 0; margin-top: calc((1lh - 22px) / 2); padding: 0; border: 2px solid var(--muted); border-radius: 50%; background: var(--surface); font: inherit; }
-.communes-liste label.choix-rond input[type=radio]:checked { border: 7px solid var(--accent); }
-.communes-liste label.choix-rond input[type=radio]:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 #btn-portail-retard { margin-top: 14px; }
 .sans-abo-choix .secondary.wide, #sans-abo-aide.secondary { background: var(--surface); min-height: 54px; font-size: 16px; font-weight: 700; }
 

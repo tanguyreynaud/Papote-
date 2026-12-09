@@ -339,14 +339,22 @@ async function routerInternet(context) {
     }
     if (url.startsWith('https://geo.api.gouv.fr/')) {
       // Communes aux noms longs (passage à la ligne, jamais coupés) pour 69650 et 51290 ; sinon Saint-Martin.
-      const cp = new URL(url).searchParams.get('codePostal');
-      const communes = {
+      // Recherche par nom (« Ville ou code postal », 09/12) : les communes connues dont le nom commence ainsi.
+      const params = new URL(url).searchParams;
+      const cp = params.get('codePostal');
+      const connues = {
         69650: [
-          { nom: 'Saint-Germain-au-Mont-d\'Or', code: '69207', departement: { nom: 'Rhône' }, centre: { coordinates: [4.80, 45.88] } },
-          { nom: 'Quincieux', code: '69163', departement: { nom: 'Rhône' }, centre: { coordinates: [4.78, 45.91] } },
+          { nom: 'Saint-Germain-au-Mont-d\'Or', code: '69207', codesPostaux: ['69650'], departement: { nom: 'Rhône' }, centre: { coordinates: [4.80, 45.88] } },
+          { nom: 'Quincieux', code: '69163', codesPostaux: ['69650'], departement: { nom: 'Rhône' }, centre: { coordinates: [4.78, 45.91] } },
         ],
-        51290: [{ nom: 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson', code: '51513', departement: { nom: 'Marne' }, centre: { coordinates: [4.65, 48.63] } }],
-      }[cp] || [{ nom: 'Saint-Martin-de-Valamas', code: '07292', codesPostaux: ['07310'], centre: { coordinates: [4.37, 44.94] } }];
+        51290: [{ nom: 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson', code: '51513', codesPostaux: ['51290'], departement: { nom: 'Marne' }, centre: { coordinates: [4.65, 48.63] } }],
+        '07310': [{ nom: 'Saint-Martin-de-Valamas', code: '07292', codesPostaux: ['07310'], departement: { nom: 'Ardèche' }, centre: { coordinates: [4.37, 44.94] } }],
+      };
+      const sansAccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const nom = params.get('nom');
+      const communes = nom != null
+        ? Object.values(connues).flat().filter((c) => sansAccent(c.nom).startsWith(sansAccent(nom)))
+        : cp === '00000' ? [] : connues[cp] || connues['07310'];
       return route.fulfill({
         status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' },
         body: JSON.stringify(communes),

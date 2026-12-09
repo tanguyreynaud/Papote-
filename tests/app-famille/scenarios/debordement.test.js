@@ -81,19 +81,19 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
 
   // Météo : le nom entier, à la ligne, dans la liste comme une fois choisi.
   await julie.page.click('#meteo-card .setting-modify');
-  await julie.page.fill('#meteo-cp', '69650');
-  const choix = julie.page.locator('#meteo-commune label', { hasText: 'Saint-Germain-au-Mont-d\'Or' });
+  await julie.page.fill('#meteo-ville', '69650');
+  const choix = julie.page.locator('#meteo-villes .ville-choix', { hasText: 'Saint-Germain-au-Mont-d\'Or' });
   await choix.waitFor();
-  assert.strictEqual(await choix.locator('input').isChecked(), false, 'deux communes : aucune choisie d\'office');
   await debordements(julie, 'Météo, deux communes');
   await julie.page.click('#meteo-card .setting-edit button[type=submit]');
-  await julie.page.locator('#meteo-error', { hasText: 'Touchez la commune' }).waitFor();
-  await julie.page.fill('#meteo-cp', '51290');
-  const longue = julie.page.locator('#meteo-commune label', { hasText: COMMUNE_LONGUE });
+  await julie.page.locator('#meteo-error', { hasText: 'Touchez la ville dans la liste.' }).waitFor();
+  await julie.page.fill('#meteo-ville', '51290');
+  const longue = julie.page.locator('#meteo-villes .ville-choix', { hasText: COMMUNE_LONGUE });
   await longue.waitFor();
-  assert.ok(await longue.locator('input').isChecked(), 'une seule commune : déjà choisie');
-  assert.match(await longue.innerText(), new RegExp(`${COMMUNE_LONGUE} · 51290 · Marne`.replace(/\s+/g, '\\s+')));
-  const lignes = await longue.locator('span').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20)));
+  assert.strictEqual(await longue.locator('span').innerText(), '51290 · Marne');
+  const lignes = await longue.locator('strong').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight || 20)));
+  await debordements(julie, 'Météo, liste, commune longue');
+  await longue.click();
   await debordements(julie, 'Météo, commune longue');
   await julie.page.click('#meteo-card .setting-edit button[type=submit]');
   await g.toast(julie, 'Ville envoyée à la tablette');

@@ -21,6 +21,7 @@ import {
 import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
+import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import {
@@ -7278,9 +7279,13 @@ SETTINGS['luminosite-card'] = {
   },
 };
 
-// Ville de la météo : families/{fid}.meteoVille = { nom, lat, lon }, choisie par code postal ;
-// la tablette publie la sienne sur sa fiche membre, celle de la famille l'emporte.
-let communes = [];
+// Ville de la météo : families/{fid}.meteoVille = { nom, lat, lon }. Posée à la commande (ville de l'adresse de
+// livraison), changée ici par un responsable ; la tablette publie la sienne sur sa fiche, celle de la famille l'emporte.
+// Un seul champ, « Ville ou code postal » (Tanguy, 09/12), qui montre la ville en place : on tape un nom ou un code
+// postal (toutes ses communes), et on touche la ville dans la liste (villes.js, comme sur la page de commande).
+const villeMeteo = () => session.family?.meteoVille || tabletMembers.map((m) => m.meteoVille).find(Boolean) || null;
+let villeChoisie = null; // la ville touchée dans la liste, pas encore enregistrée
+let rechercheVille = 0;
 
 function renderMeteo() {
   const famille = session.family.meteoVille;
@@ -7290,105 +7295,90 @@ function renderMeteo() {
   $('meteo-current').textContent = optionsActuelles().meteo === false ? `Enlevée de l'accueil · ${ville}` : ville;
 }
 
-async function chercherCommunes() {
-  const cp = $('meteo-cp').value.trim();
-  communes = [];
-  $('meteo-commune-wrap').hidden = true;
-  $('meteo-error').hidden = true;
-  if (!/^\d{5}$/.test(cp)) return;
-  let trouvees = [];
-  try {
-    const r = await fetch(`https://geo.api.gouv.fr/communes?codePostal=${cp}&fields=nom,centre,departement&format=json`);
-    trouvees = (await r.json()).filter((c) => c.centre?.coordinates);
-  } catch (err) {
-    console.warn('Recherche de commune impossible', err);
-    if ($('meteo-cp').value.trim() === cp) showError($('meteo-error'), 'La recherche a échoué. Vérifiez la connexion.');
-    return;
-  }
-  // Le code postal a changé pendant la recherche : cette réponse ne compte plus (elle remplaçait la liste de la
-  // recherche suivante, et la commune cochée n'était plus la bonne).
-  if ($('meteo-cp').value.trim() !== cp) return;
-  communes = trouvees;
-  if (!communes.length) { showError($('meteo-error'), 'Aucune commune pour ce code postal.'); return; }
-  // Une ligne par commune, qui passe à la ligne au besoin (une liste déroulante coupait net les noms longs,
-  // « Saint-Germain-au-Mont-d'Or » : Tanguy, 17/11). Une seule commune : déjà choisie.
-  $('meteo-commune').replaceChildren(...communes.map((c, i) => {
-    const label = document.createElement('label');
-    label.className = 'choix-rond';
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'meteo-commune';
-    radio.value = String(i);
-    radio.checked = communes.length === 1;
-    const texte = document.createElement('span');
-    texte.textContent = [c.nom, cp, c.departement?.nom].filter(Boolean).join(' · ');
-    label.append(radio, texte);
-    return label;
+function montrerVilles(villes) {
+  const liste = $('meteo-villes');
+  liste.replaceChildren(...villes.map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ville-choix';
+    const nom = document.createElement('strong');
+    nom.textContent = v.nom;
+    const detail = document.createElement('span');
+    detail.textContent = detailVille(v);
+    b.append(nom, detail);
+    b.addEventListener('click', () => {
+      rechercheVille += 1;
+      villeChoisie = v;
+      $('meteo-ville').value = v.nom;
+      $('meteo-ville').blur(); // le clavier se range, « Enregistrer » revient sous les yeux
+      $('meteo-error').hidden = true;
+      liste.hidden = true;
+      // Le nom entier dessous : un nom long est coupé dans le champ.
+      $('meteo-choisie').textContent = [v.nom, detailVille(v)].filter(Boolean).join(' · ');
+      $('meteo-choisie').hidden = false;
+    });
+    return b;
   }));
-  $('meteo-commune-wrap').hidden = false;
+  liste.hidden = !villes.length;
 }
 
-// Ville que la tablette utilise : celle de la famille (posée à la commande, d'après l'adresse de livraison, ou
-// choisie ici), sinon celle que la tablette dit avoir.
-const villeMeteo = () => session.family?.meteoVille || tabletMembers.map((m) => m.meteoVille).find(Boolean) || null;
-// À l'ouverture du réglage, le code postal de cette ville est déjà dans le champ et sa commune cochée (Tanguy,
-// 09/12 : champ vide alors que la tablette affichait la météo). La fiche ne garde que le nom et la position : le
-// code postal est retrouvé par la position. Recherche impossible, ou champ déjà touché : le champ reste comme il est.
-async function villeDeLaMeteo() {
-  const ville = villeMeteo();
-  if (typeof ville?.lat !== 'number' || typeof ville?.lon !== 'number') return;
-  let cp = '';
-  try {
-    const r = await fetch(`https://geo.api.gouv.fr/communes?lat=${ville.lat}&lon=${ville.lon}&fields=nom,codesPostaux&format=json`);
-    cp = (await r.json())[0]?.codesPostaux?.[0] || '';
-  } catch (err) {
-    console.warn('Code postal de la ville introuvable', err);
-  }
-  const carte = $('meteo-card');
-  if (!/^\d{5}$/.test(cp) || !carte.classList.contains('editing') || $('meteo-cp').value) return;
-  $('meteo-cp').value = cp;
-  await chercherCommunes();
-  if ($('meteo-cp').value !== cp) return;
-  const i = communes.findIndex((c) => c.nom.slice(0, 80) === ville.nom);
-  const radios = document.querySelectorAll('#meteo-commune input');
-  if (i >= 0 && radios[i]) radios[i].checked = true;
-  // Ce remplissage n'est pas un changement de la personne : rien « pas encore enregistré » en ouvrant un autre réglage.
-  if (etatsOuverture.has(carte)) etatsOuverture.set(carte, etatReglage(carte));
-}
-
-$('meteo-cp').addEventListener('input', () => {
-  $('meteo-cp').value = $('meteo-cp').value.replace(/\D/g, '').slice(0, 5);
-  chercherCommunes();
+$('meteo-ville').addEventListener('input', () => {
+  villeChoisie = null;
+  $('meteo-choisie').hidden = true;
+  $('meteo-error').hidden = true;
+  const texte = $('meteo-ville').value;
+  const ici = ++rechercheVille;
+  if (!sorteDeRecherche(texte)) { $('meteo-villes').hidden = true; return; }
+  setTimeout(async () => {
+    if (ici !== rechercheVille) return;
+    let villes;
+    try {
+      villes = await chercherVilles(texte);
+    } catch (err) {
+      console.warn('Recherche de ville impossible', err);
+      if (ici === rechercheVille) { $('meteo-villes').hidden = true; showError($('meteo-error'), 'La recherche n\'a pas abouti. Vérifiez la connexion internet, puis retapez la ville.'); }
+      return;
+    }
+    // Une réponse en retard ne remplace jamais la liste d'une recherche plus récente.
+    if (ici !== rechercheVille) return;
+    montrerVilles(villes || []);
+    if (villes && !villes.length) showError($('meteo-error'), 'Aucune ville trouvée. Vérifiez l\'orthographe, ou tapez son code postal.');
+  }, 250);
 });
+// Le champ montre la ville en place : au toucher, elle est sélectionnée, ce qu'on tape la remplace.
+$('meteo-ville').addEventListener('focus', () => { if (!villeChoisie && $('meteo-ville').value === (villeMeteo()?.nom || '')) $('meteo-ville').select(); });
 SETTINGS['meteo-card'] = {
   fill() {
     $('opt-meteo').checked = optionsActuelles().meteo !== false;
-    $('meteo-cp').value = '';
-    communes = [];
-    $('meteo-commune-wrap').hidden = true;
+    rechercheVille += 1;
+    villeChoisie = null;
+    $('meteo-ville').value = villeMeteo()?.nom || '';
+    $('meteo-villes').hidden = true;
+    $('meteo-choisie').hidden = true;
     $('meteo-error').hidden = true;
-    villeDeLaMeteo();
   },
   async save() {
-    const choisie = document.querySelector('#meteo-commune input:checked');
-    const c = choisie ? communes[Number(choisie.value)] : null;
+    const enPlace = villeMeteo()?.nom || '';
+    const texte = $('meteo-ville').value.trim();
     const meteo = $('opt-meteo').checked;
     const bascule = meteo !== (optionsActuelles().meteo !== false);
-    // La ville déjà en place (champ rempli à l'ouverture, rien changé) compte comme « pas de nouvelle ville ».
-    const memeVille = !!c && c.nom.slice(0, 80) === villeMeteo()?.nom && !!session.family.meteoVille;
-    // Seulement l'interrupteur touché (aucun code postal tapé, ou la ville déjà en place) : il part seul, la ville ne change pas.
-    if (bascule && (memeVille || (!c && !$('meteo-cp').value.trim()))) {
-      await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
+    // Un nom tapé sans toucher la liste : on ne devine pas la ville (deux communes peuvent porter le même nom).
+    if (!villeChoisie && texte && texte !== enPlace) {
+      showError($('meteo-error'), $('meteo-villes').hidden ? 'Tapez le nom de la ville ou son code postal, puis touchez-la dans la liste.' : 'Touchez la ville dans la liste.');
+      return false;
+    }
+    const c = villeChoisie;
+    const nouvelle = !!c && (c.nom.slice(0, 80) !== session.family.meteoVille?.nom);
+    // Seulement l'interrupteur touché (la ville en place n'a pas changé) : il part seul.
+    if (!nouvelle) {
+      if (bascule) await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
+      else toast(enPlace ? `Météo : ${enPlace}` : 'Ville pas encore choisie');
       return true;
     }
-    if (memeVille) { toast(`Météo : ${c.nom}`); return true; }
-    if (!c) { showError($('meteo-error'), communes.length ? 'Touchez la commune de la tablette dans la liste.' : 'Tapez le code postal puis choisissez la commune.'); return false; }
-    const [lon, lat] = c.centre.coordinates;
-    const data = { meteoVille: { nom: c.nom.slice(0, 80), lat, lon } };
     // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options
     // dans la même (vu le 09/12 : « Le réglage n'a pas pu être enregistré » en remettant la météo avec une autre ville).
     if (bascule) await updateDoc(doc(db, 'families', session.fid), { options: { ...sansVocal(optionsActuelles()), meteo }, rev: increment(1) });
-    await saveFamily(data, 'Ville envoyée à la tablette');
+    await saveFamily({ meteoVille: { nom: c.nom.slice(0, 80), lat: c.lat, lon: c.lon } }, 'Ville envoyée à la tablette');
     return true;
   },
 };

@@ -86,10 +86,10 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Météo : l'interrupteur seul, sans changer de ville.
   await modifier(julie, 'meteo-card');
   assert.strictEqual(await julie.page.isChecked('#opt-meteo'), true);
-  // La ville que la tablette utilise (posée à la commande) est déjà dans le champ, sa commune cochée (Tanguy, 09/12).
-  await julie.page.waitForFunction(() => document.querySelector('#meteo-cp').value === '07310');
-  await julie.page.locator('#meteo-commune label', { hasText: 'Saint-Martin-de-Valamas' }).waitFor();
-  assert.strictEqual(await julie.page.isChecked('#meteo-commune input'), true);
+  // Un seul champ « Ville ou code postal », qui montre la ville en place (posée à la commande) : Tanguy, 09/12.
+  assert.strictEqual(await julie.page.locator('#meteo-ville-titre').innerText(), 'Ville ou code postal');
+  assert.strictEqual(await julie.page.inputValue('#meteo-ville'), 'Saint-Martin-de-Valamas');
+  assert.strictEqual(await julie.page.locator('#meteo-villes').isVisible(), false);
   await julie.page.locator('#opt-meteo').setChecked(false);
   await enregistrer(julie, 'meteo-card');
   await g.toast(julie, 'Météo enlevée de l\'accueil');
@@ -246,10 +246,29 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Météo : code postal puis commune, et la météo remise sur l'accueil du même coup.
   await modifier(julie, 'meteo-card');
   await julie.page.locator('#opt-meteo').setChecked(true);
-  await julie.page.waitForFunction(() => document.querySelector('#meteo-cp').value === '07310'); // la ville en place
-  await julie.page.fill('#meteo-cp', '51290'); // une autre ville : elle part vers la tablette
-  await julie.page.locator('#meteo-commune label', { hasText: 'Saint-Remy-en-Bouzemont' }).waitFor();
-  await julie.page.locator('#meteo-commune-wrap').waitFor({ state: 'visible' });
+  const villes = () => julie.page.locator('#meteo-villes .ville-choix').evaluateAll((bs) => bs.map((b) => [...b.children].map((e) => e.textContent).join(' | ')));
+  // Un code postal : toutes ses communes, par ordre alphabétique, le nom puis « code postal · département ».
+  await julie.page.fill('#meteo-ville', '69650');
+  await julie.page.locator('#meteo-villes .ville-choix').nth(1).waitFor();
+  assert.deepStrictEqual(await villes(), ['Quincieux | 69650 · Rhône', 'Saint-Germain-au-Mont-d\'Or | 69650 · Rhône']);
+  // Un nom tapé sans toucher la liste : rien n'est deviné.
+  await enregistrer(julie, 'meteo-card');
+  await julie.page.locator('#meteo-error', { hasText: 'Touchez la ville dans la liste.' }).waitFor();
+  // Un début de nom, sans accent ni majuscule : les villes qui commencent ainsi.
+  await julie.page.fill('#meteo-ville', 'saint-re');
+  await julie.page.locator('#meteo-villes .ville-choix', { hasText: 'Saint-Remy-en-Bouzemont' }).waitFor();
+  assert.deepStrictEqual(await villes(), ['Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson | 51290 · Marne']);
+  assert.strictEqual(await julie.page.locator('#meteo-error').isVisible(), false);
+  // Rien trouvé : un mot calme, pas de liste vide.
+  await julie.page.fill('#meteo-ville', 'zzzz');
+  await julie.page.locator('#meteo-error', { hasText: 'Aucune ville trouvée. Vérifiez l\'orthographe, ou tapez son code postal.' }).waitFor();
+  assert.strictEqual(await julie.page.locator('#meteo-villes').isVisible(), false);
+  // On touche la ville : son nom va dans le champ, la liste se range, le code postal reste dit dessous.
+  await julie.page.fill('#meteo-ville', 'saint-re');
+  await julie.page.locator('#meteo-villes .ville-choix').first().click();
+  assert.strictEqual(await julie.page.inputValue('#meteo-ville'), 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson');
+  assert.strictEqual(await julie.page.locator('#meteo-villes').isVisible(), false);
+  assert.strictEqual(await julie.page.locator('#meteo-choisie').innerText(), 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson · 51290 · Marne');
   await enregistrer(julie, 'meteo-card');
   await g.toast(julie, 'Ville envoyée à la tablette');
   const apresMeteo = await g.lire(`families/${fid}`);
