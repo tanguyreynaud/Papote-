@@ -32,6 +32,15 @@ test('étiquette retour : seulement s\'il y a du matériel à récupérer (Tangu
   refuse(s.refusEtiquette({ expedition: 'envoyee', restitution: { statut: 'rendue' } }, 'retour'), /Rien à récupérer/);
 });
 
+test('reprendre le colis : seulement un colis noté déposé, pas encore arrivé, tablette hors de sa famille', () => {
+  permis(s.refusReprise({ expedition: 'envoyee' }));
+  permis(s.refusReprise({ expedition: 'envoyee', remise: 'main-propre', preparation: { recuLe: 1, recuPar: 'remise en main propre' } }));
+  refuse(s.refusReprise({ expedition: 'a-preparer' }), /rien à reprendre/);
+  refuse(s.refusReprise({ expedition: 'annulee' }), /annulée/);
+  refuse(s.refusReprise({ expedition: 'envoyee' }, { dansLaFamille: true }), /déjà entrée dans sa famille/);
+  refuse(s.refusReprise({ expedition: 'envoyee', preparation: { recuLe: 1, recuPar: 'suivi Mondial Relay' } }), /noté arrivé/);
+});
+
 test('colis envoyé : commande à envoyer, ou numéro corrigé ; en main propre, seulement à envoyer', () => {
   permis(s.refusEnvoi({ expedition: 'a-preparer' }));
   permis(s.refusEnvoi({ expedition: 'envoyee' }));

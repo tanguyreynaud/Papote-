@@ -3146,6 +3146,64 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
   return { ok: true, rembourse, mailEnvoye, stripeIntrouvable };
 });
 
+// « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » (ou « Tablette remise ») touché trop tôt ou par erreur,
+// le colis est encore chez lui. La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas
+// dans la famille (famille-preparee.js : « pas-envoyee »), les rappels « branchez la tablette » et l'alerte « pas
+// connectée » repartent de zéro, le premier prélèvement est de nouveau repoussé tant qu'elle n'est pas repartie
+// (premiersPrelevementsRepousses) puis recalé au vrai dépôt (debutApresReception). La tablette revient « Préparée »,
+// ses accessoires rentrent au stock. L'étiquette et le numéro de suivi sont gardés : c'est le même colis.
+// Le client a déjà reçu « votre colis est parti » : pas de 2e e-mail au vrai dépôt avec le même numéro
+// (colisRepris.mailSuivi, lu par mailEnvoi dans index.js). Refusé dès que la tablette est entrée dans sa famille.
+exports.gestionReprendreColis = onCall(async (request) => {
+  verifierAdmin(request);
+  const id = texte((request.data || {}).commande, 100);
+  if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  const qui = request.auth.token.email || request.auth.uid;
+  const ref = db().doc(`commandes/${id}`);
+  const maintenant = Date.now();
+  const c = await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
+    const c = snap.data();
+    const refus = statuts.refusReprise(c, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(c) });
+    if (refus) throw new HttpsError('failed-precondition', refus);
+    const enMain = c.remise === 'main-propre';
+    tx.update(ref, {
+      expedition: 'a-preparer', envoyeeLe: FieldValue.delete(), remise: FieldValue.delete(),
+      rappels: FieldValue.delete(), dernierRappelLe: FieldValue.delete(),
+      alerteConnexion: FieldValue.delete(), alerteJumelage: FieldValue.delete(),
+      // Le parcours d'envoi se rouvre à sa dernière étape (« Déposer au relais » ou « Remettre la tablette »).
+      'preparation.faits.depot': FieldValue.delete(), 'preparation.faits.remise': FieldValue.delete(), 'preparation.fini': null,
+      ...(enMain ? { 'preparation.recuLe': FieldValue.delete(), 'preparation.recuPar': FieldValue.delete() } : {}),
+      colisRepris: {
+        le: maintenant, par: qui, fois: ((c.colisRepris && c.colisRepris.fois) || 0) + 1,
+        mailSuivi: c.mailEnvoiLe ? c.suivi || (enMain ? 'main-propre' : null) : null,
+      },
+    });
+    return c;
+  });
+  // La tablette partie avec ce colis revient « Préparée », toujours réservée à la commande ; ce qui était sorti
+  // du stock avec elle y rentre (il ressortira au vrai dépôt).
+  const tablettes = await db().collection('stock').where('commande', '==', id).get();
+  let tablette = null;
+  for (const t of tablettes.docs.filter((x) => x.get('etat') === 'envoyee')) {
+    const sortis = t.get('accessoires') || [];
+    if (sortis.length) {
+      const accessoires = await db().collection('accessoires').get();
+      for (const nom of sortis) {
+        const a = accessoires.docs.find((x) => x.get('nom') === nom);
+        if (a) await a.ref.update({ quantite: FieldValue.increment(1), majLe: FieldValue.serverTimestamp() });
+      }
+    }
+    await t.ref.update({
+      etat: 'preparee', accessoires: [], majLe: FieldValue.serverTimestamp(),
+      historique: FieldValue.arrayUnion({ le: maintenant, etat: 'preparee', par: qui, commande: id, motif: 'colis repris avant le départ' }),
+    });
+    tablette = t.get('ref') || t.get('numero') || t.id;
+  }
+  return { ok: true, tablette, mailDejaParti: !!c.mailEnvoiLe };
+});
+
 // ---------- Identité des tablettes : préparation et jumelage ----------
 
 // Fonctions de index.js (abonnements) dont le jumelage a besoin, branchées au chargement.

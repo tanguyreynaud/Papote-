@@ -51,6 +51,20 @@ function refusEtiquetteEnDouble(c, sens, maintenant) {
     : 'Une étiquette de retour existe déjà pour cette commande (lien sur la commande) : annulez-la d\'abord pour en refaire une.';
 }
 
+// « Reprendre le colis » (09/12) : « Colis déposé » touché trop tôt ou par erreur, le colis est encore chez Tanguy.
+// La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas dans la famille.
+// Refus (texte affiché) ou ''. dansLaFamille : famille-preparee.js tabletteDansLaFamille.
+function refusReprise(c, { dansLaFamille = false } = {}) {
+  if (c.expedition === 'annulee') return 'Cette commande est annulée.';
+  if (c.expedition !== 'envoyee') return "Le colis n'est pas noté déposé : rien à reprendre.";
+  if (dansLaFamille) return 'La tablette est déjà entrée dans sa famille : elle est chez le client. Le colis ne peut plus être repris.';
+  const p = c.preparation || {};
+  if (p.recuLe != null && p.recuPar !== 'remise en main propre') {
+    return 'Le colis est noté arrivé chez le client : il ne peut plus être repris. S\'il revient chez vous, touchez « Colis revenu ».';
+  }
+  return '';
+}
+
 // « Colis envoyé » avec un n° de suivi : commande à envoyer, ou déjà envoyée (numéro corrigé).
 // Remise en main propre : seulement une commande à envoyer.
 function refusEnvoi(c, { mainPropre = false } = {}) {
@@ -173,7 +187,7 @@ function refusSuppressionSim(ligne, tablette) {
   return '';
 }
 
-module.exports = {
+module.exports = { refusReprise,
   refusEnvoiSansSim, refusSimSansNumero, refusAutreTablette, BLOCAGES_SIM, blocagesManquants,
   CASE_HORS_FORFAIT, horsForfaitBloque, phraseHorsForfait,
   refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,

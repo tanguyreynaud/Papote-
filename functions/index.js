@@ -2883,6 +2883,9 @@ async function debutApresReception(event, avant, apres) {
 
 async function mailEnvoi(event, avant, apres) {
   if (apres.expedition !== 'envoyee' || !apres.email) return;
+  // Colis repris puis redéposé avec le même numéro (gestionReprendreColis) : le client a déjà son e-mail.
+  const dejaDit = apres.colisRepris && apres.colisRepris.mailSuivi;
+  if (dejaDit && dejaDit === (apres.remise === 'main-propre' ? 'main-propre' : apres.suivi)) return;
   // Remise en main propre (A1) : « votre tablette est chez vous », une fois, sans lien de suivi.
   if (apres.remise === 'main-propre') {
     if (avant.remise === 'main-propre' || apres.mailEnvoiLe) return;
@@ -3167,6 +3170,7 @@ exports.gestionFamilleOfferte = gestion.gestionFamilleOfferte;
 exports.gestionCodeRemplacement = gestion.gestionCodeRemplacement;
 exports.gestionCommandeOfferte = gestion.gestionCommandeOfferte;
 exports.gestionAnnulerCommande = gestion.gestionAnnulerCommande;
+exports.gestionReprendreColis = gestion.gestionReprendreColis;
 exports.gestionParcours = gestion.gestionParcours;
 exports.gestionRenvoyerCode = gestion.gestionRenvoyerCode;
 exports.gestionJumelage = gestion.gestionJumelage;

@@ -69,3 +69,81 @@ test('colis jamais retiré, revenu chez Tanguy : le récap le dit et « Colis re
   assert.doesNotMatch(m.texte, /ne partira pas/);
   assert.deepStrictEqual(m.entetes, {}, 'e-mail de service : pas de désinscription');
 });
+
+// « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » touché trop tôt, le colis est encore chez lui.
+test('colis repris : la tablette rallumée chez Tanguy n\'entre pas dans la famille, puis le vrai dépôt la fait entrer', async () => {
+  const zoe = await s.compte('Zoé', 'zoe@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: zoe.email, nom: 'Zoé Martin' });
+  await a.preparerEtEnvoyer(id, t);
+  const partis = s.boite.filter((x) => x.a === zoe.email && /suivi|parti|route/i.test(`${x.sujet} ${x.texte}`)).length;
+  assert.ok(partis >= 1, 'e-mail « colis parti » reçu');
+  const stockAvant = (await s.db.collection('accessoires').get()).docs.map((d) => [d.id, d.get('quantite')]);
+  s.avancer(6);
+  await s.tache('rappelsJumelage');
+  assert.ok((await commande(id)).rappels >= 1, 'un rappel « branchez la tablette » est parti');
+
+  const r = await s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY);
+  assert.strictEqual(r.mailDejaParti, true);
+  await s.calme();
+  let c = await commande(id);
+  assert.strictEqual(c.expedition, 'a-preparer');
+  assert.ok(!c.envoyeeLe && !c.rappels && !c.alerteConnexion, 'départ, rappels et alerte effacés');
+  assert.strictEqual(c.suivi, '12345678', 'même colis : numéro de suivi gardé');
+  const fiche = await s.lire(`stock/${t.fiche}`);
+  assert.strictEqual(fiche.etat, 'preparee');
+  assert.strictEqual(fiche.commande, id, 'toujours réservée à la commande');
+  assert.deepStrictEqual(fiche.accessoires, []);
+  for (const [aid, q] of stockAvant) {
+    const maintenant = (await s.lire(`accessoires/${aid}`)).quantite;
+    assert.ok(maintenant >= q, 'accessoires rentrés au stock');
+  }
+  // La commande revient dans « À préparer », plus dans les colis en route.
+  assert.strictEqual((await ligne(id)).expedition, 'a-preparer');
+
+  // Tanguy rallume la tablette chez lui : elle affiche son code mais n'entre pas dans la famille.
+  await a.afficherCode(t);
+  assert.notStrictEqual((await s.lire(`pairings/${t.code}`)).status, 'confirmed');
+  assert.ok(!(await commande(id)).tabletteRelieeLe, 'pas entrée dans la famille');
+
+  // Deux fois de suite : rien à reprendre.
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY), /rien à reprendre/);
+
+  // Vrai dépôt, même numéro : pas de 2e e-mail « colis parti », et la tablette entre chez le client.
+  const avant = s.boite.filter((x) => x.a === zoe.email).length;
+  await s.appeler('tabletteEnvoyee', { commande: id, suivi: '12345678', tablette: t.ref }, a.TANGUY);
+  await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { etat: 'envoyee', commande: id } }, a.TANGUY);
+  await s.calme();
+  assert.strictEqual(s.boite.filter((x) => x.a === zoe.email).length, avant, 'pas de 2e e-mail pour le même colis');
+  c = await commande(id);
+  assert.strictEqual(c.expedition, 'envoyee');
+  assert.ok(c.envoyeeLe, 'nouvelle date de départ');
+  await a.afficherCode(t);
+  await a.entrerDansLaFamille(t);
+  assert.ok((await commande(id)).tabletteRelieeLe, 'entrée dans la famille après le vrai dépôt');
+
+  // Une fois dans la famille : plus de reprise possible.
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY), /déjà entrée dans sa famille/);
+});
+
+test('colis repris puis redéposé avec un autre numéro : le client reçoit le nouveau lien de suivi', async () => {
+  const noe = await s.compte('Noé', 'noe@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: noe.email });
+  await a.preparerEtEnvoyer(id, t);
+  await s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY);
+  await s.calme();
+  const avant = s.boite.filter((x) => x.a === noe.email).length;
+  await s.appeler('tabletteEnvoyee', { commande: id, suivi: '87654321', tablette: t.ref }, a.TANGUY);
+  await s.calme();
+  assert.strictEqual(s.boite.filter((x) => x.a === noe.email).length, avant + 1, 'nouvel e-mail avec le nouveau numéro');
+});
+
+test('colis noté arrivé par le suivi : plus de reprise', async () => {
+  const ana = await s.compte('Ana', 'ana@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: ana.email });
+  await a.preparerEtEnvoyer(id, t);
+  await s.db.doc(`commandes/${id}`).update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': 'suivi Mondial Relay' });
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY), /noté arrivé chez le client/);
+});

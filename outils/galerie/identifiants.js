@@ -13,7 +13,7 @@ const { lister, SEL } = require('./boutons');
 // Fonctions qui agissent sur une commande ou un abonnement, et ce qu'elles doivent porter.
 const ACTIONS_COMMANDE = {
   retracter: ['commande', 'fid'], resilierAbonnement: ['commande', 'fid'], annulerResiliation: ['commande', 'fid'],
-  pauseHospitalisation: ['commande'], tabletteRendue: ['commande'], gestionAnnulerCommande: ['commande'],
+  pauseHospitalisation: ['commande'], tabletteRendue: ['commande'], gestionAnnulerCommande: ['commande'], gestionReprendreColis: ['commande'],
   gestionEtiquette: ['commande'], gestionAnnulerEtiquette: ['commande'], gestionRenvoyerCode: ['commande'],
   gestionCommande: ['commande'], gestionStock: ['commande'], gestionParcours: ['commande'],
 };
