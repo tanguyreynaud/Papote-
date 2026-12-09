@@ -1550,9 +1550,11 @@ function blocMailErreur(c) {
     .replace(/refusait la connexion de Papote/g, 'n\'acceptait pas la connexion de Papote').replace(/le service d'envoi l'a refusé/g, 'le service d\'envoi ne l\'a pas accepté');
   const panne = /\bnon parti\b/.test(texte);
   const quand = c.mailErreurLe ? ` (le ${jour(c.mailErreurLe)})` : '';
-  const conseil = panne
-    ? 'Le souci venait de notre service d\'envoi, pas de l\'adresse du client. Ce bandeau s\'en va seul au prochain e-mail qui part vers lui.'
-    : 'Vérifier l\'adresse avec le client.';
+  const sujet = (/« [^»]+ »/.exec(texte) || ['Un e-mail'])[0];
+  // Panne de notre service d'envoi : court (le détail est dans « À faire ») ; 6 lignes au téléphone avant.
+  const phrase = panne
+    ? `${sujet} n'est pas parti${quand} : souci de notre service d'envoi, pas de l'adresse du client. Ce bandeau s'en va seul au prochain e-mail envoyé.`
+    : `${sujet} non reçu${quand}${texte.includes(' : ') ? ` : ${texte.slice(texte.lastIndexOf(' : ') + 3)}` : ''}. Vérifier l'adresse avec le client.`;
   const regler = async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;
@@ -1573,7 +1575,7 @@ function blocMailErreur(c) {
   };
   return h('div', { class: 'alerte-doublon alerte-mail', role: 'alert' },
     h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
-    h('p', {}, `${texte}${quand}. ${conseil}`),
+    h('p', {}, phrase),
     h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
 }
 
