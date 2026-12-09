@@ -228,6 +228,24 @@ body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
   .barre-in > div { flex: 1 1 100%; }
   .barre-in .btn { flex: 1 1 auto; margin-left: 0; }
 }
+/* Téléphone (09/12, vu à 360 px) : la barre faisait 4 à 5 lignes (« 60 € / aujourd'hui / puis 25 € par mois /
+   tout compris, sans / engagement »). Deux lignes : le prix du jour, puis le mois ; « sans engagement » reste dans
+   le récapitulatif juste au-dessus. Le rappel « Il reste à… » passe sous la barre en plus petit. */
+.barre-in b { white-space: nowrap; }
+.barre-in small .court { display: none; }
+@media (max-width: 480px) {
+  .barre { padding-top: .55rem; padding-bottom: calc(.55rem + env(safe-area-inset-bottom)); }
+  .barre-in { gap: .6rem; }
+  .barre-in b { font-size: 1rem; }
+  .barre-in small .long { display: none; }
+  .barre-in small .court { display: inline; white-space: nowrap; }
+  .barre-in .btn { padding-inline: 1.1rem; }
+  .barre .manque { font-size: .85rem; line-height: 1.3; margin-top: .3rem; }
+}
+/* Téléphone, clavier ouvert : la barre s'efface en glissant vers le bas pour laisser la place au champ et à ses
+   propositions (à 360 x 780, clavier ouvert, elle prenait le tiers de ce qui restait). Elle revient à la fermeture. */
+.barre { transition: transform .2s ease, visibility .2s; }
+body.clavier-ouvert .barre { transform: translateY(110%); visibility: hidden; }
 /* Clavier ouvert : le champ tapé s'arrête au-dessus de la barre « Payer », qui reste au-dessus du clavier. */
 html { scroll-padding-bottom: 8.5rem; }
 .btn { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .75rem 1.4rem; border-radius: 999px; background: var(--accent); color: var(--accent-text); font: 700 1.05rem/1.2 inherit; text-decoration: none; border: 0; cursor: pointer; white-space: nowrap; flex: none; }
@@ -261,13 +279,13 @@ body .ps-bouton { bottom: 6.5rem; }
   </div>
   <div>
     <h1 id="titre-page">Votre commande</h1>
-    <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
+    <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
   </div>
   <p class="alerte calme" id="reprise" hidden>Votre commande vous attend.<small>Tout est déjà rempli, il ne reste que le paiement.</small></p>
   <p class="alerte" id="avis" role="alert" hidden></p>
 
   <section class="etape" id="etape-proche">
-    <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
+    <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
     <label class="champ"><span id="adresse-titre">Sa ville</span>
       <input id="adresse" autocomplete="off" maxlength="200" placeholder="Nom de la ville, ou code postal" aria-describedby="adresse-aide">
       <small id="adresse-aide" hidden></small>
@@ -278,7 +296,7 @@ body .ps-bouton { bottom: 6.5rem; }
     <p class="verdict" id="verdict" hidden></p>
     <!-- Le nom du proche, demandé ici (Tanguy, 09/12) : la famille, les e-mails et la tablette (« Bonjour Emma »)
          le portent dès le paiement. Il se change ensuite dans l'appli. -->
-    <label class="champ" id="proche-nom-champ">Comment l'appelez-vous ?
+    <label class="champ" id="proche-nom-champ">Comment l'appelez-vous ?
       <input id="proche-nom" autocomplete="off" maxlength="40" placeholder="Ex. : Mamie Emma">
       <small>Le nom que toute la famille utilisera. Vous pourrez le changer.</small>
     </label>
@@ -286,7 +304,7 @@ body .ps-bouton { bottom: 6.5rem; }
   </section>
 
   <section class="etape" id="etape-relais">
-    <h2><span class="n">2</span>Où retirer le colis ?<span class="ok" id="ok2" hidden>✓</span></h2>
+    <h2><span class="n">2</span>Où retirer le colis ?<span class="ok" id="ok2" hidden>✓</span></h2>
     <form class="cherche" id="cherche">
       <input id="cp" inputmode="numeric" autocomplete="postal-code" required maxlength="10" placeholder="Code postal" aria-label="Code postal">
       <button type="button" id="autour">📍 Autour de moi</button>
@@ -311,7 +329,7 @@ body .ps-bouton { bottom: 6.5rem; }
   </section>
 
   <section class="etape" id="etape-qui">
-    <h2><span class="n">3</span>Qui retire le colis ?<span class="ok" id="ok3" hidden>✓</span></h2>
+    <h2><span class="n">3</span>Qui retire le colis ?<span class="ok" id="ok3" hidden>✓</span></h2>
     <label class="champ" id="qui">Prénom et nom
       <input id="destinataire" autocomplete="name" maxlength="80" placeholder="Prénom et nom">
       <small>Comme sur la pièce d'identité présentée au point relais.</small>
@@ -322,15 +340,15 @@ body .ps-bouton { bottom: 6.5rem; }
     </label>
     <label class="accord" id="qui-accord">
       <input type="checkbox" id="accord">
-      <span>Recevoir les nouvelles de Papote par e-mail</span>
+      <span>Recevoir les nouvelles de Papote par e‑mail</span>
     </label>
   </section>
 
   <section class="etape resume">
-    <p><span>Mise en service</span><b>60 €</b></p>
-    <p><span>Puis chaque mois, tout compris</span><b id="mensuel">25 €</b></p>
+    <p><span>Mise en service</span><b>60 €</b></p>
+    <p><span>Puis chaque mois, tout compris, sans engagement</span><b id="mensuel">25 €</b></p>
     <p><span>Tablette, carte SIM 4G, livraison, appli famille</span><b>inclus</b></p>
-    <p class="total"><span>À payer maintenant</span><b>60 €</b></p>
+    <p class="total"><span>À payer maintenant</span><b>60 €</b></p>
   </section>
 </main>
 
@@ -346,7 +364,7 @@ body .ps-bouton { bottom: 6.5rem; }
 
 <div class="barre">
   <div class="barre-in">
-    <div><b>60 € aujourd'hui</b><small id="barre-mensuel">puis 25 € par mois tout compris, sans engagement</small></div>
+    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 25&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 25&nbsp;€ par mois</span></small></div>
     <a class="btn" id="payer" href="#" aria-disabled="true">Payer 60 €</a>
   </div>
   <p class="manque" id="manque" hidden></p>
@@ -1086,6 +1104,21 @@ body .ps-bouton { bottom: 6.5rem; }
       mq.addEventListener ? mq.addEventListener('change', placer) : mq.addListener(placer);
       // La barre grandit (message « il manque… », bulle du chat) : la marge de défilement suit sa hauteur,
       // sinon le champ touché, clavier ouvert, finit caché sous elle.
+      // Clavier ouvert (champ touché ET écran rétréci d'un quart au moins) : classe clavier-ouvert, la barre s'efface.
+      // Champ touché sans clavier (ordinateur, clavier Bluetooth) : la barre reste.
+      var hMax = 0;
+      function clavierOuvert() {
+        var h = window.visualViewport ? visualViewport.height : innerHeight;
+        hMax = Math.max(hMax, h, innerHeight);
+        var a = document.activeElement;
+        var champ = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|range|file|button|submit|hidden)$/.test(a.type)));
+        document.body.classList.toggle('clavier-ouvert', !!champ && h < hMax * 0.75);
+      }
+      if (window.visualViewport) visualViewport.addEventListener('resize', clavierOuvert);
+      addEventListener('resize', clavierOuvert);
+      document.addEventListener('focusin', function () { setTimeout(clavierOuvert, 50); });
+      document.addEventListener('focusout', function () { setTimeout(clavierOuvert, 50); });
+      clavierOuvert();
       var bas = document.querySelector('.barre');
       if (bas && window.ResizeObserver) new ResizeObserver(function () {
         var px = bas.offsetHeight + 16 + 'px';

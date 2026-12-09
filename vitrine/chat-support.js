@@ -81,6 +81,9 @@
     '.ps-bouton{display:flex;align-items:center;gap:.5rem;border:0;border-radius:999px;background:var(--ps-indigo);color:#fff;font-family:inherit;font-weight:700;font-size:1.05rem;line-height:1;padding:.9rem 1.2rem;box-shadow:0 6px 20px rgba(36,33,47,.25);cursor:pointer}' +
     '.ps-bouton:hover{background:var(--ps-indigo-fonce)}' +
     // Téléphone, clavier ouvert : la bulle ne recouvre pas le champ en train d'être rempli.
+    // Bulle posée sur un bouton ou un champ de la page (« Me prévenir », 09/12) : elle s'efface en fondu le temps
+    // qu'on défile au-delà, pour que le doigt touche toujours ce qu'il voit.
+    '.ps-bouton.ps-gene{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility .2s}' +
     '@media (hover:none) and (pointer:coarse){body:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=submit]),textarea):focus) .ps-bouton{display:none}}' +
     '.ps-bouton:focus-visible,.ps-panneau button:focus-visible,.ps-panneau textarea:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
     '.ps-panneau{width:min(380px,calc(100vw - 32px));height:min(560px,calc(100vh - ' + (bas + 40) + 'px));display:none;flex-direction:column;background:var(--ps-fond);color:var(--ps-texte);border:1px solid var(--ps-ligne);border-radius:18px;box-shadow:0 12px 40px rgba(36,33,47,.28);overflow:hidden}' +
@@ -164,7 +167,8 @@
     '.ps-aller{align-self:flex-start;display:inline-block;border:0;background:var(--ps-indigo);color:#fff;border-radius:999px;padding:.6rem 1rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
     '.ps-panneau a.ps-aller:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
-    '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}' +
+    // Lien « Écrivez-nous dans le chat » : comme les autres liens du site, en gras et en couleur, sans soulignement (Tanguy, 22/10).
+    '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;font-weight:700;color:#3730a3;text-decoration:none;cursor:pointer}' +
     '@media (max-width:600px){.ps-panneau{width:100vw;height:100vh;height:100dvh;left:0;right:0;bottom:0;border-radius:0;max-height:none}}' +
     // Peu de hauteur (clavier du téléphone ouvert, petit écran) : la conversation garde la place. En-tête et champ
     // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12).
@@ -274,6 +278,35 @@
     if (m) n.appendChild(el('small', '', m[2]));
   }
 
+  // La bulle flotte en bas à droite : quand elle se pose sur un bouton, un lien-bouton ou un champ de la page, elle
+  // s'efface (classe ps-gene) jusqu'à ce que la page ait défilé au-delà. Sur la page de commande, elle est rangée
+  // dans la barre « Payer » (position static) : rien à surveiller.
+  function surveillerGene(bouton) {
+    var SEL = 'button, a.btn, a[class*="btn"], input:not([type=hidden]), select, textarea, [role=button], summary';
+    var prevu = false;
+    function chevauche(a, b) { return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }
+    function juger() {
+      prevu = false;
+      if (getComputedStyle(bouton).position !== 'fixed') { bouton.classList.remove('ps-gene'); return; }
+      var r = bouton.getBoundingClientRect(); // l'opacité ne change pas la place : pas besoin de retirer la classe
+      if (!r.width) return;
+      var zone = { left: r.left - 4, right: r.right + 4, top: r.top - 4, bottom: r.bottom + 4 };
+      var gene = [].some.call(document.querySelectorAll(SEL), function (x) {
+        if (x === bouton || bouton.contains(x) || x.closest('.ps-panneau, .ps-bouton')) return false;
+        var b = x.getBoundingClientRect();
+        if (!b.width || !b.height || b.bottom < zone.top || b.top > zone.bottom) return false;
+        var st = getComputedStyle(x);
+        return st.visibility !== 'hidden' && Number(st.opacity) > 0.05 && chevauche(zone, b);
+      });
+      bouton.classList.toggle('ps-gene', gene);
+    }
+    function plusTard() { if (!prevu) { prevu = true; requestAnimationFrame(juger); } }
+    addEventListener('scroll', plusTard, { passive: true });
+    addEventListener('resize', plusTard);
+    if (window.MutationObserver) new MutationObserver(function (l) { if (l.some(function (m) { return m.target !== bouton && !bouton.contains(m.target) && !(m.target.closest && m.target.closest('.ps-panneau')); })) plusTard(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'open'] });
+    plusTard();
+  }
+
   function demarrer() {
     var style = el('style');
     style.textContent = css;
@@ -341,6 +374,7 @@
     }
     document.body.appendChild(bouton);
     document.body.appendChild(panneau);
+    surveillerGene(bouton);
 
     var TACTILE = !!(window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches);
     function calme() { return !window.matchMedia || !matchMedia('(prefers-reduced-motion: no-preference)').matches; }

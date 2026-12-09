@@ -28,10 +28,13 @@
 <style>
 :root { --bg: #fdfaf5; --text: #1b1a2e; --muted: #5d5b74; --accent: #4f46e5; --accent-text: #ffffff; --line: #e9e1d4; --erreur: #b91c1c; color-scheme: light; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 20px 7rem; background: var(--bg); color: var(--text); font: 400 1.125rem/1.6 "Atkinson Hyperlegible", "Atkinson repli", "Atkinson repli A", "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: start center; padding: 24px 20px 7rem; background: var(--bg); color: var(--text); font: 400 1.125rem/1.6 "Atkinson Hyperlegible", "Atkinson repli", "Atkinson repli A", "Segoe UI", system-ui, sans-serif; }
 main { width: 100%; max-width: 32rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; overflow-wrap: anywhere; }
 .haut { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.haut a { color: var(--muted); font-weight: 700; display: inline-flex; align-items: center; gap: .5rem; }
+/* Haut de page en place dès l'ouverture, comme les autres pages du site (09/12 : la page centrée en hauteur
+   « sautait » quand le message suivant remplaçait le formulaire). Logo comme sur les conditions de vente. */
+.haut a:not(.retour) { color: var(--text); display: inline-flex; align-items: center; gap: .6rem; font: 800 1.4rem/1 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; text-decoration: none; }
+.haut a:not(.retour) img { width: 2rem; height: 2rem; }
 .haut .retour { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 2px solid var(--accent); border-radius: 999px; color: #3730a3; font-weight: 700; text-decoration: none; white-space: nowrap; }
 /* Flèche dessinée (07/12) : celle de la police tombait plus bas que le mot. */
 .retour svg { width: 1.15em; height: 1.15em; flex: none; }
@@ -79,11 +82,11 @@ main a:not([class]) { font-weight: 700; }
   <h1>Résilier mon abonnement</h1>
 
   <form id="identifier" novalidate>
-    <p>Pas besoin de vous connecter. Le numéro de commande figure sur l'e-mail de confirmation et sur vos factures.</p>
+    <p>Pas besoin de vous connecter. Le numéro de commande figure sur l'e‑mail de confirmation et sur vos factures.</p>
     <label>Adresse e-mail de la commande
       <input id="email" type="email" autocomplete="email" inputmode="email" required placeholder="vous@exemple.fr">
     </label>
-    <label>Numéro de commande <span>8 lettres et chiffres, par exemple ABCD-EFGH</span>
+    <label>Numéro de commande <span>8 lettres et chiffres, par exemple ABCD‑EFGH</span>
       <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required placeholder="ABCD-EFGH">
     </label>
     <p class="alerte" id="erreur" role="alert" hidden></p>
@@ -94,7 +97,7 @@ main a:not([class]) { font-weight: 700; }
     <div class="carte">
       <p>Abonnement <b id="pour"></b></p>
       <p>Il s'arrêtera le <b id="date"></b>. Jusque-là, tout continue de marcher, et aucun mois n'est prélevé après cette date.</p>
-      <p>Le retour de la tablette prêtée est offert : la marche à suivre arrive par e-mail.</p>
+      <p>Le retour de la tablette prêtée est offert : la marche à suivre arrive par e-mail.</p>
     </div>
     <p class="alerte" id="erreur2" role="alert" hidden></p>
     <div class="boutons">
@@ -108,10 +111,10 @@ main a:not([class]) { font-weight: 700; }
       <p id="fait-titre">Votre résiliation est enregistrée.</p>
       <p id="fait-texte"></p>
     </div>
-    <p>Vous changez d'avis ? Dans l'appli : Réglages, « Mon profil », « Garder mon abonnement », ou <button type="button" class="ps-lien" data-ouvrir-chat>écrivez-nous</button>.</p>
+    <p>Vous changez d'avis ? Dans l'appli : Réglages, « Mon profil », « Garder mon abonnement », ou <button type="button" class="ps-lien" data-ouvrir-chat>écrivez-nous</button>.</p>
   </section>
 
-  <p>Une question ? <button type="button" class="ps-lien" data-ouvrir-chat>Écrivez-nous dans le chat</button>. Les conditions sont dans les <a href="cgv.html" target="_blank" rel="noopener">conditions de vente</a>.</p>
+  <p>Une question ? <button type="button" class="ps-lien" data-ouvrir-chat>Écrivez-nous dans le chat</button>. Les conditions sont dans les <a href="cgv.html" target="_blank" rel="noopener">conditions de vente</a>.</p>
 </main>
 <script>
   // Résiliation sans compte (audit A13, Tanguy 12/11) : resilierSansCompte vérifie l'adresse et le numéro, montre la

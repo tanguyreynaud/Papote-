@@ -622,3 +622,96 @@ test('Menu ☰ : Échap le ferme ; un lien du menu le ferme et mène à sa secti
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
 });
+
+// ---------- Passe « vrai proche au téléphone » du 09/12 : un essai par type de défaut vu à l'œil ----------
+
+test('360 px : la barre « Payer » tient sur deux lignes de prix (elle en faisait 4 à 5)', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  const m = await page.evaluate(() => {
+    const d = document.querySelector('.barre-in > div');
+    const lh = parseFloat(getComputedStyle(d.querySelector('small')).lineHeight) || 17;
+    return { h: d.getBoundingClientRect().height, lh, barre: document.querySelector('.barre').getBoundingClientRect().height };
+  });
+  assert.ok(m.h <= 2 * m.lh + 26, `texte de la barre trop haut : ${Math.round(m.h)} px`);
+  assert.ok(m.barre <= 80, `barre trop haute : ${Math.round(m.barre)} px sur 740`);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Téléphone, clavier ouvert sur un champ : la barre « Payer » s\'efface, puis revient', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  const cachee = () => page.evaluate(() => getComputedStyle(document.querySelector('.barre')).visibility === 'hidden');
+  await page.locator('#adresse').tap();
+  await page.waitForTimeout(300);
+  assert.strictEqual(await cachee(), false, 'champ touché sans clavier (rien de rétréci) : la barre reste');
+  // Clavier du téléphone simulé comme dans clavier.js : l'écran perd 330 px.
+  await page.setViewportSize({ width: TEL.width, height: TEL.height - 330 });
+  await page.waitForTimeout(400);
+  assert.strictEqual(await cachee(), true, 'barre encore là pendant la saisie');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.setViewportSize({ width: TEL.width, height: TEL.height });
+  await page.waitForTimeout(400);
+  assert.strictEqual(await cachee(), false, 'barre pas revenue');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Accueil sans stock : la bulle « Une question ? » ne se pose jamais sur « Me prévenir »', async () => {
+  const { ctx, page, erreurs } = await ouvrir('accueil.html', { stock: () => false });
+  await page.locator('.hero .js-commander').click();
+  await page.locator('#attente-email').waitFor({ state: 'visible' });
+  // Défile jusqu'à ce que « Me prévenir » passe à la hauteur de la bulle.
+  const recouvert = await page.evaluate(async () => {
+    const btn = document.querySelector('#attente button[type="submit"]');
+    const bulle = document.querySelector('.ps-bouton');
+    const pire = [];
+    for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
+      scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 60));
+      const a = btn.getBoundingClientRect(); const b = bulle.getBoundingClientRect();
+      const st = getComputedStyle(bulle);
+      const vue = st.visibility !== 'hidden' && Number(st.opacity) > 0.05 && b.width > 0;
+      if (vue && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) pire.push(y);
+    }
+    return pire;
+  });
+  assert.deepStrictEqual(recouvert, [], `bulle sur « Me prévenir » en défilant à ${recouvert.join(', ')} px`);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+for (const [fichier, route, bouton, apres] of [
+  ['resilier.html?code=ABCD-EFGH', '**/resilierSansCompte**', '#verifier', '#fait:not([hidden])'],
+  ['desinscription.html?c=0123456789abcdef0123456789abcdef&j=0123456789abcdef0123456789abcdef', '**/desinscription', '#valider', '#fait:not([hidden])'],
+]) {
+  test(`${fichier.split('?')[0]} : le titre ne bouge pas quand la page passe à l'étape suivante (elle « sautait »)`, async () => {
+    const { ctx, page, erreurs } = await ouvrir(fichier);
+    await page.route(route, (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+      body: JSON.stringify(route.includes('resilier') ? { etat: 'resilie', le: Date.UTC(2026, 11, 26), famille: 'Mamie Jeanne' } : { ok: true }) }));
+    const haut = () => page.evaluate(() => Math.round(document.querySelector('h1').getBoundingClientRect().top + scrollY));
+    const avant = await haut();
+    assert.ok(avant < 140, `titre trop bas à l'ouverture : ${avant} px`);
+    if (fichier.startsWith('resilier')) await page.fill('#email', 'marie@exemple.fr');
+    await page.click(bouton);
+    await page.waitForSelector(apres);
+    assert.strictEqual(await haut(), avant, 'le titre a sauté');
+    assert.ok(await page.locator('.haut .retour').isVisible(), 'bouton Retour en haut de page');
+    assert.deepStrictEqual(erreurs, []);
+    await ctx.close();
+  });
+}
+
+test('Espaces insécables : pas de « ? », « : », « € » ou « jours » renvoyé seul à la ligne sur les pages de commande', () => {
+  const fs = require('fs');
+  const fautes = [];
+  for (const f of ['accueil.html', 'commande.html', 'merci.html', 'resilier.html', 'desinscription.html']) {
+    const s = fs.readFileSync(path.join(RACINE, 'vitrine', f), 'utf8')
+      .replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ' ');
+    for (const bout of s.split(/<[^>]*>/)) {
+      const m = bout.match(/[\w)…’'»] [?!:;»](?=\s|$|[.,])|« \w|\d [€%]|\d (?:jours?|mois)\b/);
+      // « Payer 60 € » : bouton sur une seule ligne (white-space: nowrap), et son texte est réécrit par la page.
+      if (m && bout.trim() !== 'Payer 60 €') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
+    }
+  }
+  assert.deepStrictEqual(fautes, [], 'espace normale à remplacer par une insécable (\\u00a0)');
+});
