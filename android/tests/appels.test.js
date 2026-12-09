@@ -167,6 +167,64 @@ test('image du proche arrêtée et proche jamais revenu : au bout de 3 min la ta
   } finally { await b.fermer(); }
 });
 
+// Appel figé (09/12) : la liaison se dit bonne mais plus rien n'arrive du proche, ni son ni image.
+// flux : son et image arrivent (octets et images suivent l'horloge) ; sinon tout est figé.
+const flux = (b, oui) => b.page.evaluate((v) => {
+  window.__flux = v;
+  window.__fige = window.__fige || { o: 0, i: 10 };
+  RTCPeerConnection.prototype.getStats = async () => {
+    if (window.__flux) window.__fige = { o: Date.now(), i: Math.floor(Date.now() / 100) };
+    return new Map([
+      ['a', { type: 'inbound-rtp', kind: 'audio', bytesReceived: window.__fige.o }],
+      ['v', { type: 'inbound-rtp', kind: 'video', bytesReceived: window.__fige.o, framesDecoded: window.__fige.i }],
+    ]);
+  };
+}, oui);
+
+test('appel qui marche 20 min sans que personne ne touche l\'écran : jamais coupé', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await flux(b, true);
+    await b.avancer(20 * 60000);
+    assert.ok(await b.visible('#call-view'), 'toujours en appel');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted');
+  } finally { await b.fermer(); }
+});
+
+test('appel figé, liaison dite bonne mais plus rien ne arrive (ni son ni image) : la tablette raccroche au bout de 2 min', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await flux(b, true);
+    await b.avancer(60000);
+    await flux(b, false);
+    await b.avancer(100000);
+    assert.ok(await b.visible('#call-view'), '1 min 40 : pas encore');
+    await b.avancer(35000);
+    await b.patienter(1500);
+    assert.ok(!(await b.visible('#call-view')), 'appel fermé');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'ended');
+    assert.ok(await b.visible('#view-home'));
+  } finally { await b.fermer(); }
+});
+
+test('image arrêtée mais le son arrive encore : pas raccroché à 2 min (c\'est la règle des 3 min sans image qui joue)', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await b.page.evaluate(() => {
+      RTCPeerConnection.prototype.getStats = async () => new Map([
+        ['a', { type: 'inbound-rtp', kind: 'audio', bytesReceived: Date.now() }],
+        ['v', { type: 'inbound-rtp', kind: 'video', bytesReceived: 5, framesDecoded: 10 }],
+      ]);
+    });
+    await b.avancer(150000);
+    assert.ok(await b.visible('#call-view'), '2 min 30 : toujours en appel');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted');
+  } finally { await b.fermer(); }
+});
+
 test('appel sans image depuis le début : jamais « Momentanément indisponible »', async () => {
   const b = await tablette();
   try {

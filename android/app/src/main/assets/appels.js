@@ -1158,6 +1158,41 @@ function suivreImage(pc, { surArret, surRetour, surAbandon }) {
   return { arreter() { fini = true; clearInterval(t); }, arretee: () => arretee };
 }
 
+// ---------- Appel figé alors que la liaison se dit bonne (09/12) ----------
+// Dernier filet d'un appel par internet (Tanguy : « et si un appel freeze ? »). La liaison perdue est déjà reprise
+// 30 s puis raccrochée (suivreLiaison), l'image arrêtée 3 min aussi (suivreImage). Ici : la liaison se dit toujours
+// bonne mais plus RIEN n'arrive du proche, ni son ni image (pas un seul octet), pendant 2 minutes, ou bien la page
+// n'arrive même plus à le mesurer : la tablette raccroche. Un proche qui se tait ou coupe sa caméra envoie encore
+// des données : il n'est pas concerné. Sans mesure d'octets (vieux moteur), on ne juge pas.
+const MUET_MAX_MS = 120_000;
+function suivreVie(pc, surMort) {
+  let vu = null;
+  let depuis = performance.now();
+  let fini = false;
+  let enCours = false;
+  let mesurable = false;
+  const lire = async () => {
+    if (enCours) return;
+    enCours = true;
+    try {
+      let n = null;
+      (await pc.getStats()).forEach((r) => {
+        if (r.type === 'inbound-rtp' && typeof r.bytesReceived === 'number') n = (n || 0) + r.bytesReceived;
+      });
+      if (n === null) { if (!mesurable) depuis = performance.now(); }
+      else { mesurable = true; if (n !== vu) { vu = n; depuis = performance.now(); } }
+    } catch (e) { /* compté comme « rien reçu » */ } finally { enCours = false; }
+  };
+  const t = setInterval(() => {
+    if (fini) return;
+    // Liaison pas encore faite ou en reprise : c'est l'affaire de suivreLiaison.
+    if (!['connected', 'completed'].includes(pc.iceConnectionState)) { depuis = performance.now(); return; }
+    if (performance.now() - depuis >= MUET_MAX_MS) { fini = true; clearInterval(t); surMort(); return; }
+    lire();
+  }, 5000);
+  return () => { fini = true; clearInterval(t); };
+}
+
 // ---------- Appel ----------
 
 // Tant que la vidéo de la famille n'est pas là, l'écran d'attente reste affiché.
@@ -1255,6 +1290,10 @@ async function connectAnswer(id, data, callRef, stream) {
     },
   });
   active.stops.push(() => image.arreter());
+  active.stops.push(suivreVie(pc, () => {
+    reportCallIncident('appel-fige', `rien reçu ${Math.round(MUET_MAX_MS / 1000)} s ice=${pc.iceConnectionState}`, id);
+    if (active && active.id === id) hangup('Appel terminé');
+  }));
   // Forfait à 80 % franchi pendant l'appel : l'image s'en va des deux côtés, l'appel continue avec le son.
   active.stops.push(suivreRegime(pc, callRef, () => {
     if (!active || active.id !== id) return;
@@ -1518,6 +1557,11 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     };
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
     pc.oniceconnectionstatechange = () => { if (['connected', 'completed'].includes(pc.iceConnectionState)) siRelie(); };
+    call.stops.push(suivreVie(pc, () => {
+      if (done) return;
+      reportCallIncident('appel-fige', `rien reçu ${Math.round(MUET_MAX_MS / 1000)} s ice=${pc.iceConnectionState}`, ref.id);
+      finish('ended', 'ended');
+    }));
     call.liaison = suivreLiaison(pc, {
       offrant: true,
       envoyer: (message) => { addDoc(collection(ref, 'callerCandidates'), message).catch(() => {}); },
