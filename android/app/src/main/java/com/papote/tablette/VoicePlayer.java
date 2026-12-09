@@ -31,9 +31,11 @@ final class VoicePlayer {
     void play(String url) {
         stop();
         String name = Uri.parse(url).getLastPathSegment();
-        if (name == null || name.contains("/") || name.contains("..")) return;
+        // Fichier absent (effacé, adresse illisible) : la page est prévenue comme pour une fin de lecture, sinon elle
+        // restait sur « Écoute… » sans bouton OK (journée de Mamie rejouée, 10/12), comme startVideo le fait déjà.
+        if (name == null || name.contains("/") || name.contains("..")) { listener.onVoiceEnded(); return; }
         File file = new File(new File(context.getFilesDir(), "photos"), name);
-        if (!file.exists()) return;
+        if (!file.exists()) { listener.onVoiceEnded(); return; }
         try {
             player = new MediaPlayer();
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
