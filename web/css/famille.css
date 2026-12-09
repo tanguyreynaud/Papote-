@@ -2817,6 +2817,11 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Carte « où en est le colis » de l'accueil : le lien de suivi, sur sa ligne (passe du 09/12). */
 #tablette-en-route .colis-suivi { display: block; width: fit-content; margin-top: 8px; padding: 4px 0; font-weight: 700; color: var(--accent, #4f46e5); }
 
-/* Abonnement arrêté : ni « Inviter » (bouton du haut, tuile) ni « Envoyer une photo » sur l'accueil (Tanguy, 09/12). */
-#view-home.abo-arrete #photo-nudge,
-#view-home.abo-arrete [data-page="invite"] { display: none !important; }
+/* Abonnement arrêté : ce qui part vers la tablette reste à sa place, grisé ; le toucher dit pourquoi (ARRETE_GRIS dans
+   famille.js, Tanguy, 09/12). */
+body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder,
+  .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn) {
+  opacity: .5; filter: grayscale(1); box-shadow: none;
+}
+/* Le champ ne prend pas le doigt (aucun clavier pour rien) : c'est son cadre qui reçoit le toucher et dit pourquoi. */
+body.abo-arrete #message-text { pointer-events: none; }

@@ -3881,6 +3881,7 @@ function renderCallTile() {
     note.textContent = 'Déjà en appel';
     note.hidden = !occupeTel;
   }
+  noterTuilesArretees();
 }
 
 // ---------- Mamie appelle (audio) ----------
@@ -5347,6 +5348,26 @@ function paused() {
   return true;
 }
 
+// Abonnement arrêté (Tanguy, 09/12) : tout ce qui part vers la tablette reste à sa place, grisé (même liste dans
+// famille.css), et le toucher dit pourquoi au lieu d'ouvrir un écran qui ne servirait à rien. Ce qui reste utile ne
+// change pas : regarder, télécharger, supprimer, son profil, l'abonnement, l'aide.
+const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
+const aboArrete = () => document.body.classList.contains('abo-arrete');
+document.addEventListener('click', (e) => {
+  if (!aboArrete() || !e.target.closest?.(ARRETE_GRIS)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  paused();
+}, true);
+function noterTuilesArretees() {
+  if (!aboArrete()) return;
+  for (const id of ['tile-phone', 'tile-call']) {
+    const note = $(id).querySelector('.tile-note');
+    note.textContent = 'Abonnement arrêté';
+    note.hidden = false;
+  }
+}
+
 // Message écrit pour le client par le serveur (« La tablette est déjà en retour… », « Nous n'avons pas d'adresse… ») :
 // il dit quoi faire, mieux qu'un « n'a pas pu aboutir » (Tanguy, 30/10). Les erreurs techniques restent génériques.
 function messageServeur(err) {
@@ -5954,7 +5975,8 @@ function renderAbonnement() {
   }
   // Abonnement arrêté (Tanguy, 09/12 : « oui, les retirer ») : plus d'« Inviter » ni d'« Envoyer une photo » sur
   // l'accueil, ils ne peuvent plus servir. Restent le message d'arrêt, les photos à télécharger et les réglages.
-  $('view-home').classList.toggle('abo-arrete', statut === 'resilie');
+  document.body.classList.toggle('abo-arrete', statut === 'resilie');
+  renderTuileTelephone();
   // Bandeaux : retard de paiement (responsables), pause (tout le monde).
   let text = '';
   if (statut === 'impaye' && admin) {
