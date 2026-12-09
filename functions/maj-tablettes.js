@@ -37,7 +37,7 @@ const FLUX_EN_PANNE = 3; // lectures ratées d'affilée (une par heure)
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : null);
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
-const heureParis = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ');
+const heureParis = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', ' h ').replace(/(^| )1 /, '$11er ');
 const nomCanal = (c) => (c === 'test' ? 'test' : 'normal');
 
 // « 2.99.132 » contre « 2.99.133 » : négatif, 0 ou positif. Une version absente compte comme la plus ancienne.

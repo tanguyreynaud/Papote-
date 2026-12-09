@@ -21,7 +21,7 @@ const DELAI = 8 * JOUR;
 const DOCUMENT = 'interne/sauvegarde';
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : typeof v === 'number' ? v : null);
-const date = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+const date = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ');
 
 // État du relevé (données du document, ou null) : { enRetard, depuis (ms), jours, reussie (bool), cle }.
 function etat(s, maintenant) {

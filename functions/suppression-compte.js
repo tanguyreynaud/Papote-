@@ -36,7 +36,7 @@ function enMillis(t) {
   if (t instanceof Date) return t.getTime();
   return typeof t === 'number' ? t : null;
 }
-const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ');
 
 // Commande que ce compte paie encore : abonnement vivant chez Stripe, ou payée et pas encore partie.
 function commandePayee(c) {

@@ -148,3 +148,14 @@ test('forfait : les seuils déjà prévenus restent rangés dans l\'ordre', () =
   assert.deepStrictEqual(d.note.admin, [80, 95]);
   assert.strictEqual(f.decider(f.etatForfait(tablette(960), REDUIT, JOUR), { cycle: '2026-11-05', famille: true }, JOUR).admin, 95, 'liste absente : rien ne casse');
 });
+
+test('Forfait qui repart le 29, le 30 ou le 31 : fin du cycle au bon jour, même en février (passe dates, 09/12)', () => {
+  const { finDuCycle } = require('./forfait-alerte');
+  assert.strictEqual(finDuCycle('2027-01-31', { jour: 28, jourReel: 31 }), '2027-02-28');
+  assert.strictEqual(finDuCycle('2027-02-28', { jour: 28, jourReel: 31 }), '2027-03-31');
+  assert.strictEqual(finDuCycle('2028-01-30', { jour: 28, jourReel: 30 }), '2028-02-29');
+  assert.strictEqual(finDuCycle('2027-12-13', { jour: 13 }), '2028-01-13');
+  assert.strictEqual(finDuCycle('2027-12-09', { jour: 1 }), '2028-01-09'); // le début noté par la tablette fait foi
+  assert.strictEqual(finDuCycle('2027-01-31', {}), '2027-02-28'); // ancien réglage absent : le jour du début, borné
+  assert.strictEqual(finDuCycle('2027-01-13', { debut: '2027-01-13' }), '2027-02-12'); // ancien pass de 30 jours
+});

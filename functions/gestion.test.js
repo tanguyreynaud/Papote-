@@ -310,7 +310,7 @@ test('garde-fou du forfait recopié sur la famille', () => {
     { mo: 1000, jour: 13, finForfait: 'reduit' });
   assert.deepStrictEqual(g.forfaitFamille({ ...pass, jourRenouvellement: 13, derniereRecharge: Date.UTC(2026, 11, 6, 10), finForfait: 'bloque' }),
     { mo: 1000, jour: 13, finForfait: 'bloque' });
-  assert.deepStrictEqual(g.forfaitFamille({ go: 0.5, activation: Date.UTC(2026, 9, 30, 12) }), { mo: 500, jour: 28, finForfait: 'reduit' });
+  assert.deepStrictEqual(g.forfaitFamille({ go: 0.5, activation: Date.UTC(2026, 9, 30, 12) }), { mo: 500, jour: 28, jourReel: 30, finForfait: 'reduit' });
   assert.deepStrictEqual(g.forfaitFamille({ activation: Date.UTC(2026, 9, 12, 12) }), { mo: 1000, jour: 12, finForfait: 'reduit' });
   assert.deepStrictEqual(g.forfaitFamille({}), { mo: 1000, jour: 1, finForfait: 'reduit' });
   // Forfait « internet coupé » au bout (Sosh 1 Go bloqué) : recopié pour l'alerte et l'app famille.
@@ -844,7 +844,7 @@ test('forfait mensuel : même date chaque mois, pas 30 jours (Tanguy, 8/11)', ()
   assert.strictEqual(jourParis(g.finApresRecharge({}, paris(2027, 1, 31))), '02/03/2027');
   // La tablette repart le même jour chaque mois (au plus le 28).
   assert.deepStrictEqual(g.forfaitFamille({ periode: 'mois', go: 1, prochaineRecharge: paris(2026, 12, 5) }), { mo: 1000, jour: 5, finForfait: 'reduit' });
-  assert.deepStrictEqual(g.forfaitFamille({ periode: 'mois', prochaineRecharge: paris(2026, 12, 31) }), { mo: 1000, jour: 28, finForfait: 'reduit' });
+  assert.deepStrictEqual(g.forfaitFamille({ periode: 'mois', prochaineRecharge: paris(2026, 12, 31) }), { mo: 1000, jour: 28, jourReel: 31, finForfait: 'reduit' });
   assert.deepStrictEqual(g.champsSim({ periode: 'mois' }), { periode: 'mois' });
   assert.deepStrictEqual(g.champsSim({ periode: 'jours' }), { periode: 'jours' });
   assert.deepStrictEqual(g.champsSim({ periode: 'n importe' }), { periode: 'mois' });

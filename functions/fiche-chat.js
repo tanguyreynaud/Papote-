@@ -49,7 +49,7 @@ function ilYA(ms, maintenant) {
   return `il y a ${Math.round(min / 1440)} jours`;
 }
 
-const date = (ms) => new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });
+const date = (ms) => new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).replace(/(^| )1 /, '$11er ');
 // Texte court sans retour à la ligne ni crochet : un nom de famille ne peut pas glisser une consigne ou une balise.
 const court = (v, max = 40) => String(v == null ? '' : v).replace(/[\r\n[\]<>{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const idSur = (v) => (typeof v === 'string' && /^[\w.-]{1,128}$/.test(v) ? v : null);
@@ -262,7 +262,7 @@ function resumeFamille(d, qui, maintenant) {
 
 // Consigne qui accompagne la fiche : lue après le bloc du guide mis en cache.
 function blocFiche(texte, maintenant) {
-  return `# Fiche du compte de la personne (lue à l’instant, ${new Date(maintenant).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}, heure de Paris)
+  return `# Fiche du compte de la personne (lue à l’instant, ${new Date(maintenant).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/(^| )1 /, '$11er ')}, heure de Paris)
 
 Ces informations viennent directement du compte de la personne qui écrit : tu peux t’en servir pour répondre (« votre tablette est hors ligne depuis hier soir »), même si tes consignes disent que tu ne peux rien consulter. Tu ne peux toujours rien modifier ni déclencher : pour agir, donne le bouton de l’appli à toucher. N’affirme rien qui n’est pas écrit ici. Ne recopie pas toute la fiche : cite seulement ce qui aide à répondre.
 

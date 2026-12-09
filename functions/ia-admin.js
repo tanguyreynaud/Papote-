@@ -130,7 +130,7 @@ function resumeParc({ stock = [], familles = new Map(), membres = new Map(), sim
       if (mo != null) sim.push(`data utilisée ${mo} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''} ${cycle ? 'depuis le dernier renouvellement' : 'ce mois-ci'}`);
       // Forfait mensuel : il repart tout seul le même jour chaque mois, rien à recharger (Tanguy, 08/12).
       const fin = prochainRenouvellement({ ...s, prochaineRecharge: enMillis(s.prochaineRecharge), activation: enMillis(s.activation), derniereRecharge: enMillis(s.derniereRecharge) }, maintenant);
-      if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `forfait mensuel renouvelé tout seul le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })}`);
+      if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `forfait mensuel renouvelé tout seul le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ')}`);
       morceaux.push(sim.join(', '));
     }
     lignes.push(`- ${morceaux.join(' · ')}`);
@@ -208,7 +208,7 @@ async function lireParc(db) {
 }
 
 function quand(maintenant) {
-  return new Date(maintenant).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return new Date(maintenant).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/(^| )1 /, '$11er ');
 }
 
 // Requête envoyée à Anthropic : consignes et guide fixes (mis en cache), puis l'état du parc et la question.

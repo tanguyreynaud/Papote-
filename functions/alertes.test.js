@@ -373,3 +373,24 @@ test('non vus : tablette muette depuis 6 h : rien n\'est compté (elle n\'a rien
   const muette = tabHier({ lastOnline: new Date(nov('23T10:00')) });
   assert.deepStrictEqual(nonVus({ tablettes: [muette], envois: surDeuxJours, maintenant: a16h }), { due: false, depuis: null, nombre: 0 });
 });
+
+// Passe « dates et heures » (09/12) : les nuits du changement d'heure. La tablette se signale toutes les 45 min le jour et
+// toutes les 2 h pendant la veille, à l'heure de Paris de sa propre horloge (Veille.isNight, Sync.intervalleSignal), le
+// serveur vérifie toutes les 5 min : aucune fausse alerte « ne répond plus », même quand 2 h n'existe pas ou passe deux
+// fois, pour une veille par défaut (23 h-5 h) comme pour la plus courte et la plus longue permises.
+test('nuits du changement d\'heure : une tablette qui se signale normalement n\'est jamais dite muette', () => {
+  const { enVeille } = require('./alertes');
+  const veilles = [undefined, { active: true, de: 23, deMin: 30, a: 5, aMin: 0 }, { active: true, de: 19, deMin: 0, a: 10, aMin: 0 }];
+  for (const debut of ['2027-03-27T12:00:00Z', '2027-10-30T12:00:00Z', '2026-12-31T12:00:00Z']) {
+    for (const veille of veilles) {
+      let signal = Date.parse(debut);
+      for (let t = signal; t < Date.parse(debut) + 30 * 3600e3; t += 5 * MIN) {
+        // Écart du signal relu à chaque tour selon l'heure du moment, et réveil à la fin de la veille (msAvantLeJour).
+        const tour = enVeille(veille, t) ? 120 * MIN : 45 * MIN;
+        if (t - signal >= tour) signal = t; // la tablette se signale (au tour de 5 min suivant)
+        assert.strictEqual(etatAlerte({ lastOnline: new Date(signal) }, t, veille), null,
+          `${new Date(t).toISOString()} (veille ${JSON.stringify(veille || 'par défaut')}), dernier signe ${new Date(signal).toISOString()}`);
+      }
+    }
+  }
+});
