@@ -5976,7 +5976,9 @@ function renderAbonnement() {
   // « Régler » seulement s'il y a quelque chose à régler (pas après un arrêt : reprendre se fait dans Profil).
   $('abo-banner-btn').hidden = !admin || ['aucun', 'installation', 'resilie'].includes(statut);
   // Après un arrêt (souvent un décès), pas de « Déjà commandé ? » sous le bandeau : la reprise reste dans Profil.
-  $('abo-banner-paid').hidden = !sansAbo || statut === 'resilie';
+  // En pause avec son abonnement (un paiement à régler) : un seul geste, « Régler » ; pas de « Déjà commandé ? » en
+  // plus, il n'y a aucune commande à relier (passe du 09/12).
+  $('abo-banner-paid').hidden = !sansAbo || statut === 'resilie' || (statut === 'suspendu' && !!abo?.stripeSubscriptionId);
   renderSepa();
   // Retour de la page de paiement : on confirme dès que le serveur a activé l'abonnement.
   let waiting = false;
@@ -7913,7 +7915,9 @@ function renderContact() {
   const tel = numeroTablette();
   // Proche sans numéro : la tablette ne l'appellera jamais, la carte n'a pas de sens pour lui.
   const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
+  // Abonnement arrêté : la tablette n'appelle plus, « Enregistrez son numéro » ne sert plus à rien (passe du 09/12).
   const voir = !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
+    && session.family?.abonnement?.statut !== 'resilie'
     && telPropre(session.member.telephone) && (lireContact()[session.fid] !== tel || suite));
   // La ligne s'efface avec sa carte (la place des cartes glisse depuis sa hauteur), jamais avant : les tuiles
   // auraient sauté. Revenue pour un nouveau numéro, la carte repart sans elle.
