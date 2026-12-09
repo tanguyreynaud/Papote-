@@ -54,7 +54,8 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
 
 test('e-mail « Commande confirmée » : son bouton connecte directement, sans page de connexion ni deuxième e-mail', async () => {
   const email = 'paul.payeur@exemple.fr';
-  await acteurs.commanderEtPayer({ email, nom: 'Paul Payeur' });
+  // Nom du proche donné sur le site (« Comment l'appelez-vous ? », 09/12) : l'appli ne le redemande pas.
+  await acteurs.commanderEtPayer({ email, nom: 'Paul Payeur', proche: 'Mamie Emma' });
   await s.calme();
   const codes = await g.codesEmail(email);
   assert.ok(codes.length >= 1, 'le bouton de l\'e-mail est un lien de connexion');
@@ -67,6 +68,9 @@ test('e-mail « Commande confirmée » : son bouton connecte directement, sans p
   const fid = await paul.page.evaluate(() => localStorage.getItem('papote.fid'));
   const famille = await g.lire(`families/${fid}`);
   assert.ok(famille.installation.preparee, 'la famille de sa commande');
+  assert.strictEqual(famille.name, 'Mamie Emma');
+  assert.strictEqual(await paul.page.locator('#nom-prepare').isVisible(), false, 'pas de « Comment appelez-vous la personne ? »');
+  assert.match(await paul.page.locator('#family-title').innerText(), /Pour Mamie Emma/);
   assert.strictEqual(s.boite.filter((m) => m.a === email && /lien pour ouvrir/i.test(m.sujet)).length, 0, 'aucun e-mail de connexion');
   assert.ok(s.boite.filter((m) => m.a === email).length >= avant);
 });
