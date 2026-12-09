@@ -469,3 +469,12 @@ test('hospitalisation : périodes dans le désordre et qui se chevauchent, compt
   assert.strictEqual(a.dureeHospitalisation(p, T0, T0 + 30 * JOUR), 7 * JOUR);
   assert.strictEqual(a.dureeHospitalisation(p, T0 + 4 * JOUR, T0 + 11 * JOUR), 2 * JOUR, 'coupées aux bornes du mois');
 });
+
+test('memeClient : le client Stripe d\'un ancien abonnement n\'est repris que pour la même adresse', () => {
+  const { memeClient } = require('./abonnement');
+  assert.strictEqual(memeClient({ id: 'cus_1', email: 'Paul@Exemple.fr ' }, ' paul@exemple.fr'), true);
+  assert.strictEqual(memeClient({ id: 'cus_1', email: 'paul@exemple.fr' }, 'lea@exemple.fr'), false, 'un autre responsable : son propre client');
+  assert.strictEqual(memeClient({ id: 'cus_1', deleted: true }, 'paul@exemple.fr'), false, 'client effacé chez Stripe');
+  assert.strictEqual(memeClient({ id: 'cus_1', email: null }, ''), false, 'sans adresse : jamais repris');
+  assert.strictEqual(memeClient(null, 'paul@exemple.fr'), false);
+});

@@ -846,6 +846,27 @@ function resiliationAnnulee({ nom, famille, par = null, copie = false, payeur = 
   ], APPLI_RETOUR);
 }
 
+// « Payer à la place de… » dans l'appli (Tanguy, 09/12) : un autre responsable a mis son moyen de paiement.
+// À l'ancien payeur : il n'est plus prélevé, il reste responsable.
+function payeurRemplace({ nom, famille, par }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message('Vous ne payez plus l\'abonnement Papote', [
+    bonjour(nom),
+    `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.`,
+    'Rien d\'autre ne change : vous restez responsable de la famille, et la tablette continue comme avant.',
+    'Ce n\'était pas prévu ? Parlez-en en famille, ou écrivez-nous depuis l\'appli, rubrique Aide.',
+  ], APPLI_RETOUR);
+}
+// Au nouveau payeur : c'est noté.
+function payeurConfirme({ nom, famille }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message('Vous payez maintenant l\'abonnement Papote', [
+    bonjour(nom),
+    `<b>C'est noté : l'abonnement Papote${de} est maintenant prélevé sur votre moyen de paiement.</b> Même montant, même date.`,
+    'Les factures sont à votre nom, et les e-mails de paiement arrivent à cette adresse. Vous êtes le responsable principal de la famille.',
+  ], APPLI_RETOUR);
+}
+
 // fin : abonnement terminé ou commande annulée (le seul e-mail de retour, avec le mode d'emploi) ;
 // sinon remplacement d'un élément du kit. qr : lien vers le QR code à montrer au point relais (sans impression).
 // preleve : matériel non rendu déjà prélevé (A6) : remboursé dès que la tablette revient.
@@ -1343,7 +1364,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, rappelRestitution, tabletteRecue, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

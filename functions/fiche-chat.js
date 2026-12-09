@@ -131,14 +131,14 @@ function lireChamps(snap, champs) {
 }
 
 const CHAMPS_COMMANDE = ['code', 'expedition', 'envoyeeLe', 'suivi', 'livraison.cp', 'remise', 'preparation.recuLe',
-  'restitution.statut', 'restitution.avant', 'pause.jusqua', 'creeLe'];
+  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause.jusqua', 'creeLe'];
 
 async function lireDocCommande(base, id) {
   const [s] = await base.getAll(base.doc(`commandes/${id}`), { fieldMask: CHAMPS_COMMANDE });
   if (!s || !s.exists) return null;
   return {
     code: s.get('code'), expedition: s.get('expedition'), envoyeeLe: s.get('envoyeeLe'), suivi: s.get('suivi'), cp: s.get('livraison.cp'),
-    remise: s.get('remise'), recuLe: s.get('preparation.recuLe'), restitution: s.get('restitution.statut') ? { statut: s.get('restitution.statut'), avant: s.get('restitution.avant') } : null,
+    remise: s.get('remise'), recuLe: s.get('preparation.recuLe'), restitution: s.get('restitution.statut') ? { statut: s.get('restitution.statut'), avant: s.get('restitution.avant'), qr: !!s.get('restitution.etiquetteLe') } : null,
     pauseJusqua: s.get('pause.jusqua'), creeLe: s.get('creeLe'),
   };
 }
@@ -169,8 +169,15 @@ function lignesCommande(c, maintenant) {
   if (pause && pause > maintenant) l.push(`Pause hospitalisation en cours jusqu’au ${date(pause)}.`);
   if (c.restitution) {
     const avant = enMillis(c.restitution.avant);
-    const etats = { attendue: 'tablette à renvoyer', 'en-route': 'tablette renvoyée, colis de retour en route', recue: 'tablette renvoyée et bien reçue par Papote', facturee: 'tablette jamais rendue, matériel facturé', echec: 'tablette jamais rendue, prélèvement du matériel refusé' };
-    l.push(`Retour de la tablette : ${etats[c.restitution.statut] || court(c.restitution.statut, 20)}${avant && c.restitution.statut === 'attendue' ? `, au plus tard le ${date(avant)}` : ''} (appli : Profil, « Abonnement », « Je renvoie la tablette »).`);
+    // Les vrais états écrits par le serveur (index.js, gestion.js) : « en-route » et « recue » n'ont jamais existé, et
+    // « rendue », « a-recuperer » ou « annulee » arrivaient tels quels dans la fiche (passe du 09/12).
+    const etats = { attendue: 'tablette à renvoyer', 'a-recuperer': 'tablette à rendre à Papote', rendue: 'tablette renvoyée et bien reçue par Papote', facturee: 'tablette jamais rendue, matériel facturé', echec: 'tablette jamais rendue, prélèvement du matériel refusé' };
+    const etat = etats[c.restitution.statut];
+    // Abonnement repris (« annulee ») ou état inconnu : rien à dire sur un retour.
+    if (etat) {
+      const qr = c.restitution.statut === 'attendue' && c.restitution.qr ? ', QR code de retour déjà créé (il est aussi dans l’e-mail reçu)' : '';
+      l.push(`Retour de la tablette : ${etat}${avant && c.restitution.statut === 'attendue' ? `, au plus tard le ${date(avant)}` : ''}${qr}${c.restitution.statut === 'attendue' ? ' (appli : Profil, « Abonnement », « Je renvoie la tablette »)' : ''}.`);
+    }
   }
   return l;
 }

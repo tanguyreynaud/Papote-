@@ -483,6 +483,14 @@ function peutGererAbonnement(famille, uid, membre) {
   return responsable && (membre.status || 'active') !== 'pending';
 }
 
+// Le client Stripe d'un ancien abonnement est-il celui qui paie maintenant ? Même adresse e-mail (sans majuscules ni
+// espaces), client pas effacé. Sinon, un nouveau client est créé pour lui (creerPaiement). Pure, testée.
+function memeClient(clientStripe, email) {
+  const a = String((clientStripe && !clientStripe.deleted && clientStripe.email) || '').trim().toLowerCase();
+  const b = String(email || '').trim().toLowerCase();
+  return !!a && a === b;
+}
+
 // Qui reçoit l'e-mail d'arrêt ou de reprise : toujours l'adresse de la commande (celui qui paie) ; et, si le geste
 // vient d'un responsable dans l'appli avec une autre adresse, ce responsable aussi (copie : true), pour qu'il ait
 // la preuve de sa demande. auteur : { email, prenom } ou null (admin, site sans compte, arrêt automatique).
@@ -496,8 +504,19 @@ function destinatairesArret(emailCommande, auteur) {
   return liste;
 }
 
+// Commande dont le client a demandé l'arrêt (résiliation, annulation, tablette à rendre, deuil) : plus aucun rappel
+// d'installation ni d'invitation à envoyer des photos (passe « états de transition », 09/12). Abonnement repris : non.
+function finDemandee(c) {
+  if (!c) return false;
+  const retour = c.restitution && c.restitution.statut;
+  if (c.retractation || c.motif === 'deces' || c.resiliationLe) return true;
+  return !!retour && retour !== 'annulee';
+}
+
 module.exports = {
+  finDemandee,
   peutGererAbonnement,
+  memeClient,
   destinatairesArret,
   enMillis,
   PLUS_DE_TEMPS_JOURS,

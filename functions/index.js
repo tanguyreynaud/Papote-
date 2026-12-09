@@ -6,6 +6,7 @@
 //   creerPaiement      appel depuis l'appli famille : paiement pour une famille existante
 //   portailClient      appel depuis l'appli famille : compte bancaire, factures
 //   passerAuSepa       appel depuis l'appli famille : mandat SEPA à la place de la carte (encart doré de l'accueil)
+//   payerALaPlace      appel depuis l'appli famille : un autre responsable met sa carte et devient le payeur (payeur.js)
 //   facturesFamille    appel depuis l'appli famille : liste des factures, avec leur PDF
 //   renvoyerTablette   appel depuis l'appli famille : QR code de retour de la tablette, créé à la demande
 //   resilierAbonnement appel depuis l'appli famille : résilie à la fin du mois en cours, prélevé à l'arrêt
@@ -319,8 +320,20 @@ async function relierTabletteInstallee(fid, commande, { reprise = false } = {}) 
       if (preleve) await rembourserMaterielRepris(d.ref);
     }
   }
+  // Famille offerte qui passe payante en gardant sa tablette (l'admin a noté « pas récupérée » en arrêtant l'offert,
+  // gestionFamilleOfferte) : la tablette n'est plus à récupérer, elle sert le nouvel abonnement. Sans cela, l'admin
+  // gardait « matériel à récupérer » sur la commande offerte, et la commande payée n'avait aucune tablette.
+  const offertes = (await db.collection('commandes').where('fid', '==', fid)
+    .where('restitution.statut', '==', 'a-recuperer').get()).docs.filter((d) => d.get('offerte') && d.id !== commande);
+  for (const d of offertes) {
+    await d.ref.update({
+      'restitution.statut': 'annulee', 'restitution.motif': 'abonnement payant', 'restitution.reprisePar': commande,
+      'restitution.majLe': FieldValue.serverTimestamp(),
+    });
+  }
+  const gardees = offertes.map((d) => d.id);
   const fiches = await db.collection('stock').where('fid', '==', fid).get();
-  await Promise.all(fiches.docs.filter((d) => reprise || !d.get('commande'))
+  await Promise.all(fiches.docs.filter((d) => reprise || !d.get('commande') || gardees.includes(d.get('commande')))
     .map((d) => d.ref.update({
       commande, etat: 'chez-client',
       ...(d.get('alerteJumelage') === 'jumelée sans commande' ? { alerteJumelage: null } : {}),
@@ -796,6 +809,21 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
 
 // ---------- Appli famille ----------
 
+// Le client Stripe `id` si son adresse est celle du compte qui paie, sinon null (un nouveau client sera créé à son
+// adresse). Client effacé ou sans adresse : null aussi. Stripe illisible : on ne devine pas, le paiement attend.
+async function clientStripeDe(id, email) {
+  if (!id) return null;
+  let c;
+  try {
+    c = await stripe().customers.retrieve(id);
+  } catch (e) {
+    if (e && (e.statusCode === 404 || e.code === 'resource_missing')) return null;
+    logger.warn(`Client Stripe ${id} illisible avant un paiement`, e && e.message);
+    throw new HttpsError('unavailable', 'Le paiement ne peut pas s\'ouvrir pour le moment : réessayez dans quelques minutes.');
+  }
+  return regles.memeClient(c, email) ? id : null;
+}
+
 exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const { fid } = request.data || {};
@@ -807,7 +835,11 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   if (fam.abonnement && ['actif', 'impaye', 'offert'].includes(fam.abonnement.statut)) {
     throw new HttpsError('failed-precondition', 'Cette famille a déjà un abonnement.');
   }
-  const client = fam.abonnement && fam.abonnement.stripeCustomerId;
+  // Le client Stripe de l'ancien abonnement n'est repris que si c'est la même personne (même adresse). Un autre
+  // responsable qui reprend l'abonnement à son nom (celui qui payait est parti, décédé, ou ne veut plus payer) a son
+  // propre client : avant le 09/12, sa commande, ses factures et les e-mails de paiement partaient au nom et à
+  // l'adresse de l'ancien payeur. Les dettes de l'ancien abonnement restent vérifiées sur la famille (repriseRefusee).
+  const client = await clientStripeDe(fam.abonnement && fam.abonnement.stripeCustomerId, email);
   // Famille suspendue pour impayé : pas de deuxième abonnement (60 € de plus, dette oubliée) ; le paiement en
   // retard se règle dans le portail Stripe (C3, Tanguy 2026-10-27).
   if (fam.abonnement && fam.abonnement.statut === 'suspendu' && fam.abonnement.stripeSubscriptionId) {
@@ -869,6 +901,32 @@ exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, asy
     metadata: { sepa: '1', fid, abonnement: abo.stripeSubscriptionId },
     success_url: `${APPLI_FAMILLE}?sepa=ok`,
     cancel_url: APPLI_FAMILLE,
+  });
+  return { url: session.url };
+});
+
+// « Payer à la place de… » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas met son
+// moyen de paiement sur la page Stripe, sans rien payer. Rien ne change tant que la page n'est pas validée : c'est le
+// webhook (payeurEnregistre) qui fait de lui le payeur, pour que personne ne reçoive des factures à son nom
+// prélevées sur la carte d'un autre.
+exports.payerALaPlace = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async (request) => {
+  const { uid } = compteVerifie(request);
+  const { fid } = request.data || {};
+  const fam = await familleDuResponsable(fid, uid);
+  const abo = fam.abonnement || {};
+  if (fam.createdBy === uid) throw new HttpsError('failed-precondition', 'C\'est déjà vous qui payez l\'abonnement.');
+  if (!abo.stripeCustomerId || !abo.stripeSubscriptionId || !['actif', 'impaye', 'suspendu'].includes(abo.statut)) {
+    throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement en cours.");
+  }
+  const session = await stripe().checkout.sessions.create({
+    mode: 'setup',
+    currency: 'eur',
+    payment_method_types: ['card', 'sepa_debit'],
+    customer: abo.stripeCustomerId,
+    locale: 'fr',
+    metadata: { payeur: '1', fid, uid, abonnement: abo.stripeSubscriptionId },
+    success_url: `${APPLI_FAMILLE}?payeur=ok`,
+    cancel_url: `${APPLI_FAMILLE}?abonnement=1`,
   });
   return { url: session.url };
 });
@@ -1602,7 +1660,8 @@ exports.stripeWebhook = onRequest(
 
     try {
       if (event.type === 'checkout.session.completed' && event.data.object.mode === 'setup') {
-        await sepaEnregistre(event.data.object);
+        if ((event.data.object.metadata || {}).payeur === '1') await payeurEnregistre(event.data.object);
+        else await sepaEnregistre(event.data.object);
       } else if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
         await paiementTermine(event.data.object);
       } else if (event.type === 'checkout.session.async_payment_failed') {
@@ -1709,6 +1768,13 @@ async function paiementTermine(session) {
   // Commande du site : sa famille est préparée tout de suite (plus de recherche par l'e-mail du client, A14-1).
   const fid = meta.fid || (existante.exists && existante.get('fid')) || await famillePreparee.creer(ref, meta);
   if (fid) await appliquer(fid, session.subscription);
+  // Abonnement pris ou repris depuis l'appli par un responsable (creerPaiement, metadata.fid) : celui qui paie devient
+  // le responsable principal, l'ancien reste simple responsable (Tanguy, 09/12 ; payeur.js). Une commande du site n'a
+  // pas de metadata.fid : celui qui a payé est déjà le principal de sa famille préparée.
+  if (meta.fid) {
+    await require('./payeur').devenirPrincipal(db, meta.fid, email, { logger })
+      .catch((e) => logger.error(`Famille ${meta.fid} : responsable principal non mis à jour après le paiement`, e.message));
+  }
   if (fid && meta.dejaInstallee === '1') await relierTabletteInstallee(fid, session.subscription, { reprise: meta.reprise === '1' });
   await confirmerCommande(ref, email, code);
 }
@@ -1839,6 +1905,62 @@ async function noterMoyenPaiement(facture) {
       'paiement.majLe': FieldValue.serverTimestamp(),
     });
   });
+}
+
+// Moyen de paiement enregistré par « Payer à la place de… » (payerALaPlace). Dans l'ordre : ce responsable devient le
+// payeur (famille, commande, fiche du client chez Stripe : payeur.changer), son moyen de paiement devient celui de
+// l'abonnement, ceux de l'ancien payeur sont retirés de la fiche, puis un e-mail part à chacun des deux.
+// Rejoué par Stripe (même événement deux fois) : rien ne change la 2e fois, et les e-mails ne repartent pas.
+async function payeurEnregistre(session) {
+  const meta = session.metadata || {};
+  if (!meta.abonnement || !meta.fid || !meta.uid || !session.setup_intent) return;
+  const intention = await stripe().setupIntents.retrieve(typeof session.setup_intent === 'string' ? session.setup_intent : session.setup_intent.id);
+  const pm = typeof intention.payment_method === 'string' ? intention.payment_method : intention.payment_method && intention.payment_method.id;
+  if (intention.status !== 'succeeded' || !pm) {
+    logger.warn(`Nouveau payeur, moyen de paiement ${intention.id} : ${intention.status}, rien changé.`);
+    return;
+  }
+  const ref = db.doc(`families/${meta.fid}`);
+  const fam = await ref.get();
+  const abo = await stripe().subscriptions.retrieve(meta.abonnement);
+  if (!fam.exists || abo.customer !== session.customer || fam.get('abonnement.stripeSubscriptionId') !== abo.id) {
+    logger.error(`Nouveau payeur : l'abonnement ${meta.abonnement} n'est plus celui de la famille ${meta.fid}, rien changé.`);
+    return;
+  }
+  // Entre la page Stripe et sa validation, il a pu perdre son rôle ou quitter la famille : rien ne change alors.
+  if (fam.get('createdBy') !== meta.uid && !(fam.get('admins') || []).includes(meta.uid)) {
+    logger.warn(`Nouveau payeur : ${meta.uid} n'est plus responsable de la famille ${meta.fid}, rien changé.`);
+    return;
+  }
+  // Le nom des factures : celui donné avec le moyen de paiement, sinon le prénom de l'appli.
+  const moyen = await stripe().paymentMethods.retrieve(pm).catch(() => null);
+  const membre = await ref.collection('members').doc(meta.uid).get();
+  const nom = String((moyen && moyen.billing_details && moyen.billing_details.name)
+    || (session.customer_details && session.customer_details.name) || (membre.exists && membre.get('name')) || '').trim().slice(0, 80) || null;
+  const deja = fam.get('createdBy') === meta.uid;
+  const r = deja ? { ancien: null } : await require('./payeur').changer({ db, stripe: stripe(), fid: meta.fid, uid: meta.uid, nom, qui: `appli:${meta.uid}`, logger });
+  await stripe().customers.update(session.customer, { invoice_settings: { default_payment_method: pm } });
+  await stripe().subscriptions.update(abo.id, { default_payment_method: pm });
+  // Les anciens moyens de paiement quittent la fiche : la carte de l'ancien payeur ne peut plus être prélevée, ni
+  // choisie par le nouveau sur la page Stripe. Un échec ici ne défait rien (le sien est déjà celui de l'abonnement).
+  try {
+    for (const type of ['card', 'sepa_debit']) {
+      const { data } = await stripe().paymentMethods.list({ customer: session.customer, type, limit: 20 });
+      for (const ancien of data) if (ancien.id !== pm) await stripe().paymentMethods.detach(ancien.id);
+    }
+  } catch (e) {
+    logger.error(`Famille ${meta.fid} : ancien moyen de paiement pas retiré du client ${session.customer}`, e && e.message);
+  }
+  await ref.update({ 'paiement.moyen': regles.moyenDe(moyen && moyen.type), 'paiement.majLe': FieldValue.serverTimestamp() });
+  if (!r.ancien) return; // déjà fait (événement rejoué) : pas de 2e e-mail
+  const famille = require('./nom-famille').nomDonne(fam.data());
+  const prenom = (membre.exists && membre.get('name')) || null;
+  const envois = [envoyerMail(r.email, mail.payeurConfirme({ nom: prenom, famille }))];
+  if (r.avant && r.avant.email && r.avant.email.toLowerCase() !== r.email) {
+    envois.push(envoyerMail(r.avant.email, mail.payeurRemplace({ nom: r.avant.nom, famille, par: prenom })));
+  }
+  (await Promise.allSettled(envois)).filter((x) => x.status === 'rejected')
+    .forEach((x) => logger.error(`Famille ${meta.fid} : e-mail « nouveau payeur » non parti`, x.reason && x.reason.message));
 }
 
 // Mandat SEPA signé depuis l'appli (passerAuSepa) : ce compte devient le moyen de paiement du client et de
@@ -2824,6 +2946,9 @@ exports.commandeModifiee = onDocumentUpdated(
   async (event) => {
     const avant = event.data.before.data();
     const apres = event.data.after.data();
+    // D'abord l'étape du colis recopiée sur la famille (appli des proches : « en préparation », « en route »…).
+    await require('./colis-famille').recopier(db, avant, apres, FieldValue.delete())
+      .catch((e) => logger.warn(`Commande ${event.params.id} : étape du colis non recopiée sur la famille`, e.message));
     await mailEnvoi(event, avant, apres);
     await tabletteAuDepart(event, avant, apres);
     await adresseCorrigee(event, avant, apres);
@@ -3041,7 +3166,7 @@ async function premieresPhotos(maintenant = Date.now()) {
   const recentes = await db.collection('commandes').where('creeLe', '>=', new Date(maintenant - 5 * JOUR_MS)).get();
   for (const snap of recentes.docs) {
     const c = snap.data();
-    if (!premierePhotoDue(c, maintenant)) continue;
+    if (!premierePhotoDue(c, maintenant) || regles.finDemandee(c)) continue;
     try {
       const envois = await db.collection(`families/${c.fid}/posts`).limit(1).get();
       if (!envois.empty) { await snap.ref.update({ premierePhotoMail: 'inutile' }); continue; }
@@ -3059,6 +3184,8 @@ async function rappelsJumelage() {
   const envoyees = await db.collection('commandes').where('expedition', '==', 'envoyee').get();
   for (const snap of envoyees.docs) {
     const c = snap.data();
+    // Arrêt demandé, tablette à rendre, deuil : plus de « votre tablette vous attend » ni d'« invitez la famille ».
+    if (regles.finDemandee(c)) continue;
     // Famille préparée : en attente tant que la tablette n'y est pas entrée (tabletteRelieeLe, famille-preparee.js).
     if (require('./famille-preparee').regles.tabletteDansLaFamille(c)) {
       await relancerSansProche(snap, c, maintenant).catch((e) => logger.error(`Commande ${snap.id} : relance « personne dans l'appli »`, e.message));
@@ -3168,6 +3295,7 @@ exports.desinscription = gestion.desinscription;
 exports.gestionSupprimerFamille = gestion.gestionSupprimerFamille;
 exports.gestionFamilleOfferte = gestion.gestionFamilleOfferte;
 exports.gestionCodeRemplacement = gestion.gestionCodeRemplacement;
+exports.gestionChangerPayeur = gestion.gestionChangerPayeur;
 exports.gestionCommandeOfferte = gestion.gestionCommandeOfferte;
 exports.gestionAnnulerCommande = gestion.gestionAnnulerCommande;
 exports.gestionReprendreColis = gestion.gestionReprendreColis;
@@ -3302,6 +3430,13 @@ exports.compterProches = onDocumentWritten(
       db, fid: event.params.fid, uid: event.params.uid, avant, apres, logger,
       prevenir: (contenu) => envoyerMail(EMAIL_PAPOTE, contenu).catch((e) => logger.error(`Alerte SIM non envoyée : ${contenu.subject}`, e.message)),
     }).catch((e) => logger.error(`Famille ${event.params.fid}, tablette ${event.params.uid} : suivi de la carte SIM`, e.message));
+    // Fiche d'un proche supprimée (demande refusée, proche retiré ou parti) : la marque « responsables déjà prévenus de
+    // sa demande » part avec elle (prevenirDemande). Sinon, s'il redemandait à entrer avec le code famille, plus
+    // personne n'était prévenu : ni notification ni e-mail, sa demande attendait qu'un responsable ouvre l'appli.
+    if (avant && avant.role === 'famille' && !apres) {
+      await db.doc(`limites/demande-${event.params.fid}-${event.params.uid}`).delete()
+        .catch((e) => logger.warn(`Famille ${event.params.fid} : marque de demande de ${event.params.uid} non effacée`, e.message));
+    }
     if (estProche(event.data && event.data.before) === estProche(event.data && event.data.after)) return;
     const famille = db.doc(`families/${event.params.fid}`);
     const membres = await famille.collection('members').where('role', '==', 'famille').get();

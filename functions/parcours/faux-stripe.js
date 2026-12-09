@@ -284,6 +284,26 @@ function creerFauxStripe(horloge) {
         return copie(m.intention);
       },
     },
+    // Moyens de paiement de la fiche d'un client : le sien (client.moyen) et ceux enregistrés par une page « setup ».
+    paymentMethods: {
+      retrieve: async (x) => {
+        const m = etat.mandats.get(x) || [...etat.clients.values()].map((c) => c.moyen && { moyen: c.moyen }).find((v) => v && v.moyen.id === x);
+        if (!m) throw introuvable('payment_method', x);
+        return copie(m.moyen);
+      },
+      list: async ({ customer, type } = {}) => {
+        const c = lire('clients', 'customer', customer);
+        const tous = [c.moyen, ...[...etat.mandats.values()].filter((v) => v.intention.customer === customer).map((v) => v.moyen)]
+          .filter((m, i, l) => m && !(c.detaches || []).includes(m.id) && l.findIndex((x) => x && x.id === m.id) === i);
+        return liste(tous.filter((m) => !type || m.type === type).map(copie));
+      },
+      detach: async (x) => {
+        for (const c of etat.clients.values()) {
+          c.detaches = [...(c.detaches || []), x];
+        }
+        return { id: x, customer: null };
+      },
+    },
     billingPortal: {
       configurations: { list: async () => ({ data: [{ id: 'bpc_test', metadata: { papote: '1' } }] }) },
       sessions: { create: async () => ({ url: 'https://billing.stripe.test/session' }) },
@@ -353,6 +373,18 @@ function creerFauxStripe(horloge) {
     const s = lire('sessions', 'checkout.session', sessionId);
     if (s.status !== 'open' || s.mode !== 'setup') throw new Error(`Session ${sessionId} : pas une page de mandat ouverte`);
     const moyen = { id: id('pm'), type: 'sepa_debit', billing_details: { name: nom }, sepa_debit: { fingerprint: `empreinte-${iban}`, last4: iban.slice(-4) } };
+    const intention = { id: id('seti'), object: 'setup_intent', status: 'succeeded', customer: s.customer, payment_method: moyen.id };
+    etat.mandats.set(moyen.id, { moyen, intention });
+    Object.assign(s, { status: 'complete', setup_intent: intention.id });
+    evenement('checkout.session.completed', s);
+    return copie(s);
+  }
+
+  // Un responsable met sa carte sur la page Stripe de « Payer à la place de… » (session « setup » de payerALaPlace).
+  function mettreSaCarte(sessionId, { nom = 'Léa Durand', numero = '4242' } = {}) {
+    const s = lire('sessions', 'checkout.session', sessionId);
+    if (s.status !== 'open' || s.mode !== 'setup') throw new Error(`Session ${sessionId} : pas une page de moyen de paiement ouverte`);
+    const moyen = { id: id('pm'), type: 'card', billing_details: { name: nom }, card: { fingerprint: `carte-${numero}`, last4: numero } };
     const intention = { id: id('seti'), object: 'setup_intent', status: 'succeeded', customer: s.customer, payment_method: moyen.id };
     etat.mandats.set(moyen.id, { moyen, intention });
     Object.assign(s, { status: 'complete', setup_intent: intention.id });
@@ -495,7 +527,7 @@ function creerFauxStripe(horloge) {
       && (etat.factures.get(etat.paiements.get(r.payment_intent).invoice) || {}).subscription === abonnement)
     .reduce((t, r) => t + r.amount, 0);
 
-  return { api, etat, payerSession, signerMandatSepa, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
+  return { api, etat, payerSession, signerMandatSepa, mettreSaCarte, banqueAccepte, banqueRefuse, prelevementMensuel, carteExpiree, banqueRefusePrelevement, banqueAccepteEnRetard, expirerSession, finirEssai, arreterALaDate, payerFacture, rembourse, vider };
 }
 
 module.exports = { creerFauxStripe };

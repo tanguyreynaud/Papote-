@@ -129,6 +129,14 @@ const preparee = (o = {}) => {
   }
   return d;
 };
+// Famille préparée, nom donné, celui qui a payé seul dedans, rien envoyé, tablette pas encore là : colis = l'étape.
+const enAttente = (colis) => {
+  const d = connecte({ famille: { installation: { etape: 'fini', preparee: true }, faceTablette: null, colis }, vide: true, sansTablette: true,
+    local: { [`papote.introTablette.${FID}`]: '1' } });
+  delete d.docs[`families/${FID}/members/u-thomas`];
+  delete d.docs[`families/${FID}/members/u-anne`];
+  return d;
+};
 const appelEntrant = (o = {}) => connecte({ ...o, docs: { [`families/${FID}/calls/c1`]: { callerUid: 'u-tablette', callerName: 'Mamie Jeanne', state: 'ringing', createdAt: ms('10:30'), endedAt: null } } });
 // Photos « de la galerie du téléphone » pour l'écran d'envoi (fabriquées au début de la capture).
 const EXEMPLE = (i) => path.join(__dirname, 'sortie', `exemple-${i}.png`);
@@ -236,6 +244,12 @@ const SCENES = [
   { groupe: 'Famille préparée à la commande', titre: 'Nom donné : la tablette est en route', plein: true, donnees: () => preparee({ nomDonne: true }), faire: async (p) => {
     await p.fill('#nom-prepare-input', 'Mamie Jeanne'); await p.click('#nom-prepare-btn'); await pause(p, 1200);
   } },
+  // Où en est le colis (families/{fid}.colis, functions/colis-famille.js, passe « états de transition » du 09/12).
+  { groupe: 'Famille préparée à la commande', titre: 'Tablette en préparation, pas encore partie', plein: true, note: 'Nouveau (09/12) : avant, « La tablette est en route » dès le paiement.', donnees: () => enAttente({ etape: 'preparation' }) },
+  { groupe: 'Famille préparée à la commande', titre: 'Paiement SEPA pas encore confirmé par la banque', plein: true, donnees: () => enAttente({ etape: 'paiement' }) },
+  { groupe: 'Famille préparée à la commande', titre: 'Tablette en route : « Suivre le colis »', plein: true, donnees: () => enAttente({ etape: 'en-route', suivi: 'https://www.mondialrelay.fr/suivi-de-colis/?numeroExpedition=12345678&codePostal=07160' }) },
+  { groupe: 'Famille préparée à la commande', titre: 'Colis retiré, tablette pas encore branchée', plein: true, donnees: () => enAttente({ etape: 'arrivee' }) },
+  { groupe: 'Famille préparée à la commande', titre: '« Appel vidéo » touché avant l’arrivée de la tablette', note: 'Grisée avec sa raison ; la toucher la redit (avant : grisée sans un mot, sans effet).', donnees: () => enAttente({ etape: 'preparation' }), faire: toucher('#tile-call') },
   { groupe: 'Connexion', titre: 'En attente d’acceptation', plein: true, donnees: () => sansFamille({
     [`families/${FID}`]: { name: 'Mamie Jeanne', createdBy: 'u-thomas' },
     [`families/${FID}/members/${MOI.uid}`]: membre(MOI.uid, 'Julie', { email: MOI.email, status: 'pending' }),

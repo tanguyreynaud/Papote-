@@ -4311,6 +4311,23 @@ exports.gestionFamilleOfferte = onCall(async (request) => {
   return { ok: true };
 });
 
+// « Changer le payeur » (fiche de la famille, ⋮ d'un proche ; Tanguy, 09/12) : à la demande de la famille, quand
+// celui qui payait ne peut plus ou ne veut plus (décès, adresse fausse à la commande, un autre enfant reprend). Le
+// proche choisi devient responsable principal ; la commande, la famille et le client Stripe passent à son adresse
+// (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif.
+exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async (request) => {
+  verifierAdmin(request);
+  if (reveil(request)) return { ok: true };
+  const { fid, uid } = request.data || {};
+  const bon = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+  if (!bon(fid) || !bon(uid)) throw new HttpsError('invalid-argument', 'Famille ou proche manquant.');
+  const nom = texte((request.data || {}).nom, 100) || null;
+  const r = await require('./payeur').changer({
+    db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, logger,
+  });
+  return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe };
+});
+
 // Tablette de remplacement (famille, ⋮ « Préparer une tablette de remplacement ») : code d'installation à usage
 // unique, valable 7 jours (audit 8, R2 ; Tanguy 12/11). { fid, action: 'lire' | 'nouveau' }
 // -> { code, etat: 'valable' | 'utilise' | 'expire' | 'absent', creeLe, expire, utiliseLe, deja? }
