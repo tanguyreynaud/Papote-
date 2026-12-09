@@ -396,7 +396,7 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
       if (!famille) continue;
       try {
         const uids = await responsables(s.fid, famille);
-        const n = await secourir(s.fid, uids, messageTablette(s.type, famille.name || 'Mamie'));
+        const n = await secourir(s.fid, uids, messageTablette(s.type, require('./nom-famille').nomOuProche(famille)));
         // ecrire() n'échoue jamais : il rend le nombre d'e-mails partis. 0 (Brevo en panne, ou personne avec un
         // e-mail) : pas noté, l'heure suivante réessaie tant que l'alerte dure (avant : noté comme parti, jamais refait).
         if (n > 0) courrielsFamille[s.cle] = maintenant;

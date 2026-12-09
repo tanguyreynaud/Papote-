@@ -73,9 +73,10 @@ async function ouvrir(fichier, { taille = TEL, commander = 'stripe', stock = () 
   return { ctx, page, erreurs, appels };
 }
 
-async function remplir(page, { nom = 'Marie Dupont', email = 'marie@exemple.fr' } = {}) {
+async function remplir(page, { nom = 'Marie Dupont', email = 'marie@exemple.fr', proche = 'Mamie Emma' } = {}) {
   await page.fill('#adresse', 'lyon');
   await page.locator('#suggestions .point').first().click();
+  await page.fill('#proche-nom', proche);
   await page.locator('#points .point:not(.fantome)').first().click();
   await page.fill('#destinataire', nom);
   await page.fill('#email', email);
@@ -171,6 +172,7 @@ test('Commande remplie, onglet fermé puis page rouverte : adresse, point relais
   assert.strictEqual(await page.locator('#choisi-nom').innerText(), relais, 'point relais');
   assert.strictEqual(await page.inputValue('#destinataire'), 'Marie Dupont');
   assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
+  assert.strictEqual(await page.inputValue('#proche-nom'), 'Mamie Emma', 'nom du proche gardé');
   assert.ok(await page.isChecked('#accord'), 'case d\'accord');
   assert.ok(await visible(page, '#reprise'), '« il ne reste que le paiement »');
   // Arrêtée à mi-chemin (adresse seule) : gardée aussi.
@@ -219,7 +221,7 @@ test('Rien de bancaire ni de secret dans ce que le navigateur garde de la comman
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
   const cles = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('papote-commande'))).sort());
-  assert.deepStrictEqual(cles, ['accord', 'cp', 'email', 'nom', 'pays', 'proche', 'relais', 't', 'ville'].sort());
+  assert.deepStrictEqual(cles, ['accord', 'cp', 'email', 'nom', 'nomProche', 'pays', 'proche', 'relais', 't', 'ville'].sort());
   await ctx.close();
 });
 
@@ -281,7 +283,7 @@ test('Connexion qui ne répond plus pendant la vérification de la 4G (passe ré
 test('E-mail ou nom incomplet : « Payer » reste éteint et dit ce qui manque', async () => {
   const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
   await remplir(page);
-  for (const [champ, valeur, attendu] of [['#email', 'marie@exemple', /e-mail/], ['#email', 'marie exemple.fr', /e-mail/], ['#destinataire', 'Marie', /prénom et votre nom/]]) {
+  for (const [champ, valeur, attendu] of [['#email', 'marie@exemple', /e-mail/], ['#email', 'marie exemple.fr', /e-mail/], ['#destinataire', 'Marie', /prénom et votre nom/], ['#proche-nom', '', /comment vous appelez votre proche/], ['#proche-nom', '123', /comment vous appelez votre proche/]]) {
     const avant = await page.inputValue(champ);
     await page.fill(champ, valeur);
     assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true', `${valeur} accepté`);

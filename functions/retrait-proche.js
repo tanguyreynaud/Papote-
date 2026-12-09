@@ -26,7 +26,7 @@ async function surSuppression({ db, fid, uid, fiche, auteur, typeAuteur, envoyer
     logger.info(`Famille ${fid} : fiche ${uid} supprimée par un autre compte, pas d'e-mail`, { typeAuteur: typeAuteur || null });
     return false;
   }
-  await envoyer(fiche.email, mail.retireDeLaFamille({ prenom: fiche.name, famille: famille.name }));
+  await envoyer(fiche.email, mail.retireDeLaFamille({ prenom: fiche.name, famille: require('./nom-famille').nomDonne(famille) }));
   return true;
 }
 

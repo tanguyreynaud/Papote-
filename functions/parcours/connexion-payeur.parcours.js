@@ -91,3 +91,26 @@ test('le premier venu par le QR de la tablette attend celui qui a payé : il ne 
   assert.strictEqual(fam.createdBy, paul.uid);
   assert.strictEqual((await s.lire(`families/${fid}/members/${aide.uid}`)).status, 'pending', 'Chantal attend toujours son accord');
 });
+
+test('nom du proche donné à la commande : la famille le porte dès le paiement, jamais « Votre proche » dans ce que lit la famille', async () => {
+  const email = 'claire@exemple.fr';
+  const { abonnement } = await a.commanderEtPayer({ email, nom: 'Claire Petit', proche: '  Mamie   Emma ' });
+  const c = await commande(abonnement);
+  const fam = await s.lire(`families/${c.fid}`);
+  assert.strictEqual(fam.name, 'Mamie Emma');
+  assert.strictEqual(fam.nomAChoisir, undefined, 'plus de nom à donner dans l\'appli');
+  const inv = await s.lire(`families/${c.fid}/invitations/${email}`);
+  assert.strictEqual(inv.familyName, 'Mamie Emma');
+  assert.strictEqual(inv.prenom, 'Claire');
+  // Commande sans nom (lien d'avant) : nom d'attente, et les phrases disent « votre proche » en minuscules.
+  const { abonnement: sans } = await a.commanderEtPayer({ email: 'sans.nom@exemple.fr' });
+  const fam2 = await s.lire(`families/${(await commande(sans)).fid}`);
+  assert.strictEqual(fam2.nomAChoisir, true);
+  const { nomOuProche, nomDonne, enTete, nomALaCommande } = require('../nom-famille');
+  assert.strictEqual(nomOuProche(fam2), 'votre proche');
+  assert.strictEqual(nomDonne(fam2), null);
+  assert.strictEqual(nomOuProche(fam), 'Mamie Emma');
+  assert.strictEqual(enTete(nomOuProche(fam2)), 'Votre proche');
+  assert.strictEqual(nomALaCommande('<b>123</b>'), '');
+  assert.strictEqual(nomALaCommande('x'.repeat(41)), '');
+});

@@ -129,7 +129,7 @@ async function alerteForfait(envoyerMail, { auth, estActif }) {
       const etat = etatForfait(tablette, f.forfaitSim, maintenant);
       const d = decider(etat, tablette.alerteForfait, maintenant);
       if (!d.note) continue;
-      const nom = f.name || 'Mamie';
+      const nom = require('./nom-famille').nomOuProche(f);
       try {
         // Seuil 80 ou 95 % : plus d'e-mail à Papote (Tanguy, 08/12 : rien à faire de son côté, la tablette se bride
         // seule et la famille est prévenue à 95 %). Le seuil reste noté ; la conso se lit sur la fiche de la carte SIM.

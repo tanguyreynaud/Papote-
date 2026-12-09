@@ -221,11 +221,11 @@ async function aVerifier(proche, options) {
 
 // L'adresse voyage dans les métadonnées Stripe (clés « proche_* »), comme le point relais.
 function procheVersMeta(p) {
-  return { proche_adresse: p.adresse, proche_lat: String(p.lat), proche_lon: String(p.lon), proche_4g: p.niveau || '' };
+  return { proche_adresse: p.adresse, proche_lat: String(p.lat), proche_lon: String(p.lon), proche_4g: p.niveau || '', ...(p.nom ? { proche_nom: p.nom } : {}) };
 }
 function procheDepuisMeta(m) {
   if (!m || !m.proche_adresse) return null;
-  return { adresse: m.proche_adresse, lat: Number(m.proche_lat), lon: Number(m.proche_lon), couverture4g: m.proche_4g || null };
+  return { adresse: m.proche_adresse, lat: Number(m.proche_lat), lon: Number(m.proche_lon), couverture4g: m.proche_4g || null, ...(m.proche_nom ? { nom: m.proche_nom } : {}) };
 }
 
 module.exports = { lambert93, niveauA, coordonnees, verifier, partCouverte, verifierCommune, SEUIL_COMMUNE, procheDepuisRequete, procheVersMeta, procheDepuisMeta, ELIGIBLES,

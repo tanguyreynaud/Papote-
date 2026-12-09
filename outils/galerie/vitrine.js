@@ -94,6 +94,7 @@ async function commandeRemplie(p) {
   await p.locator('#points .point').first().waitFor({ timeout: 5000 });
   await pause(p, 300);
   await p.locator('#points .point').first().click();
+  await p.fill('#proche-nom', 'Mamie Emma');
   await p.fill('#destinataire', 'Tanguy Reynaud');
   await p.fill('#email', 'tanguy@exemple.fr');
   await p.dispatchEvent('#email', 'input');

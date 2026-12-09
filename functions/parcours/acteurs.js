@@ -99,9 +99,10 @@ async function preparerEtEnvoyer(commande, tablette, suivi = '12345678') {
 // ---------- Le client sur le site vitrine ----------
 
 // commande.html → « Payer » : la fonction commander ouvre la page Stripe. Renvoie l'id de la session.
-async function commanderSurLeSite({ formule = 'sim', email, accord = true, essai = true } = {}) {
+// proche : le nom donné à « Comment l'appelez-vous ? » sur le site (09/12) ; sans lui, comme une commande d'avant.
+async function commanderSurLeSite({ formule = 'sim', email, accord = true, essai = true, proche = null } = {}) {
   const r = await s.requete('commander', {
-    query: { formule, tablette: 'incluse', ...RELAIS, ...(email ? { email } : {}), ...(accord ? { accord: '1' } : {}), ...(essai ? { essai: '' } : {}) },
+    query: { formule, tablette: 'incluse', ...RELAIS, ...(email ? { email } : {}), ...(accord ? { accord: '1' } : {}), ...(essai ? { essai: '' } : {}), ...(proche ? { pnom: proche } : {}) },
   });
   if (r.statut !== 303 || !/checkout\.stripe\.test\/cs_/.test(r.redirection || '')) {
     throw new Error(`commander n'a pas ouvert le paiement : ${r.statut} ${r.redirection || r.texte}`);
@@ -110,8 +111,8 @@ async function commanderSurLeSite({ formule = 'sim', email, accord = true, essai
 }
 
 // Commande + paiement : renvoie { session, abonnement } (abonnement = id de la commande).
-async function commanderEtPayer({ email, nom = 'Paul Martin', formule = 'sim', sepaEnAttente = false, carte = false } = {}) {
-  const session = await commanderSurLeSite({ formule, email });
+async function commanderEtPayer({ email, nom = 'Paul Martin', formule = 'sim', sepaEnAttente = false, carte = false, proche = null } = {}) {
+  const session = await commanderSurLeSite({ formule, email, proche });
   const { abonnement } = s.stripe.payerSession(session, { email, nom, sepaEnAttente, carte });
   await s.calme();
   return { session, abonnement };
