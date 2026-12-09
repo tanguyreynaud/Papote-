@@ -91,3 +91,14 @@ test('rappel « pas encore branchée » : pas de « point relais » quand le col
   assert.match(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true }).html, /arrivée au point relais/);
   assert.doesNotMatch(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true, recue: true }).html, /point relais/);
 });
+
+test('tablette pas rendue 60 jours après un décès : rien prélevé tout seul, une ligne « À faire » (Tanguy, 09/12)', () => {
+  const source = require('node:fs').readFileSync(require.resolve('./index.js'), 'utf8');
+  const debut = source.indexOf("if (snap.get('motif') === 'deces') {\n      if (!r.deuilAVoirLe)");
+  assert.ok(debut > 0 && debut < source.indexOf("tx.update(snap.ref, { 'restitution.prelevementTenteLe'"), 'le deuil est regardé avant toute tentative de prélèvement');
+  const base = { maintenant: Date.UTC(2027, 1, 1), stock: [], depenses: [], automatique: { erreurs: [] } };
+  const g = require('./gestion').regles;
+  const ligne = /Tablette pas rendue 60 jours après un décès : appeler Julie Martin/;
+  assert.ok(g.aFaire({ ...base, commandes: [{ id: 'a', expedition: 'envoyee', nom: 'Julie Martin', restitution: { statut: 'attendue', deuilAVoirLe: 1 } }] }).some((l) => ligne.test(l)));
+  assert.ok(!g.aFaire({ ...base, commandes: [{ id: 'a', expedition: 'envoyee', nom: 'Julie Martin', restitution: { statut: 'rendue', deuilAVoirLe: 1 } }] }).some((l) => ligne.test(l)), 'rendue : plus de ligne');
+});

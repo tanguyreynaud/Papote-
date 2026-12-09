@@ -2441,6 +2441,16 @@ async function restitutions() {
         continue;
       }
     }
+    // Après un décès (Tanguy, 09/12 : « me prévenir d'abord », ligne « À faire » en rouge) : rien n'est prélevé tout
+    // seul et aucune mise en demeure ne part. La commande est marquée (restitution.deuilAVoirLe) : l'admin dit
+    // d'appeler la famille, Tanguy décide. Tablette rendue, abonnement repris : la marque part avec le retour.
+    if (snap.get('motif') === 'deces') {
+      if (!r.deuilAVoirLe) {
+        await snap.ref.update({ 'restitution.deuilAVoirLe': FieldValue.serverTimestamp() });
+        logger.warn(`Commande ${snap.id} : tablette pas rendue 60 jours après un décès, rien prélevé, Papote prévenu dans « À faire ».`);
+      }
+      continue;
+    }
     // Une seule tentative de prélèvement par retour (Stripe oublie une clé d'idempotence au bout de 24 h) : la
     // tentative est notée avant l'appel. Tentative restée sans résultat (arrêt en plein milieu, réponse de Stripe
     // perdue ; audit du départ, 11/11) : reprise à partir d'une heure après, en regardant d'abord chez Stripe si le

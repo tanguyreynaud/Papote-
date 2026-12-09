@@ -894,7 +894,7 @@ exports.gestionDonnees = onCall(async (request) => {
         resiliationLe: estCourante(famille, d.id) ? famille.abonnement.resiliationLe || null : c.resiliationLe || null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
-        restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null,
+        restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
@@ -3422,6 +3422,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
+  for (const c of actives.filter((x) => x.restitution && x.restitution.statut === 'attendue' && x.restitution.deuilAVoirLe)) {
+    liste.push(`Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'} (rien n'a été prélevé)`);
+  }
   // Famille préparée : la commande a sa famille dès le paiement, c'est l'entrée de la tablette qui compte.
   const horsFamille = (c) => c.expedition === 'envoyee' && !require('./famille-preparee').regles.tabletteDansLaFamille(c);
   const revenus = actives.filter((c) => horsFamille(c) && c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.retourExpediteur);
