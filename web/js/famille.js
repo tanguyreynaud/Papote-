@@ -16,7 +16,7 @@ import {
   loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
-  choisirBase, bucketUrl, auth, viderCacheLocal,
+  choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
@@ -311,7 +311,8 @@ function entrerAuCalme(el) {
 function show(view, barre = false) {
   // L'accueil ou un écran de parcours (connexion, rejoindre…) : on redescend sur l'entrée de l'accueil,
   // sinon « retour » rouvrirait la page quittée (ex. le Profil après « Rejoindre une autre famille »).
-  if (view === 'view-home' || view === 'view-sans-abo' || VUES_PARCOURS.includes(view)) redescendreSurAccueil();
+  // Sauf « Rejoindre une autre famille » ouvert depuis sa famille : l'écran d'origine garde son entrée, Retour y ramène.
+  if (view === 'view-home' || view === 'view-sans-abo' || (VUES_PARCOURS.includes(view) && !(view === 'view-join' && rejoindreDepuis))) redescendreSurAccueil();
   // Rien ne surgit (24/11) : la page qui s'ouvre arrive en fondu très court (pas l'écran de démarrage, ni la même page).
   const change = $(view).hidden && view !== 'loading';
   // Entre Réglages et « Mon profil » (même haut : titre, « Besoin d'aide ? », les trois choix), le haut ne bouge pas
@@ -3458,33 +3459,70 @@ $('btn-share').addEventListener('click', async () => {
 // Aussi sous « Se déconnecter » sur les pages d'avant la famille (Vos informations, Rejoindre, Demande envoyée) : un
 // compte sans famille doit pouvoir se supprimer (Apple 5.1.1(v), relecture du 05/12).
 let suppressionEnCours = false;
+// Ce que le téléphone sait déjà (la famille ouverte) et qui empêche de supprimer le compte : mêmes règles et mêmes
+// phrases que le serveur (functions/suppression-compte.js, refus). Le bouton est alors grisé dès le départ et le
+// toucher dit pourquoi, tout de suite (Tanguy, 09/12 : avant, le bouton avait l'air normal, puis Papote repassait
+// par son écran de chargement avant d'afficher le refus). Le serveur reste le juge pour le reste (autres familles,
+// commande en cours).
+function pourquoiPasSupprimer() {
+  const f = session?.family;
+  const abo = f?.abonnement;
+  if (!f || !abo) return '';
+  const nom = f.nomAChoisir || !f.name ? '' : ` ${deOuD(f.name)}${f.name}`;
+  const enCours = ['actif', 'impaye', 'suspendu'].includes(abo.statut);
+  const fin = abo.resiliationLe && abo.statut !== 'suspendu' ? abo.resiliationLe : null;
+  const paie = !!myEmail() && String(f.proprietaireEmail || '').trim().toLowerCase() === myEmail();
+  if (paie && enCours) {
+    return fin
+      ? `Votre abonnement${nom} est résilié et s'arrête le ${toDate(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. Vous pourrez supprimer votre compte à partir de ce jour-là.`
+      : `Vous payez l'abonnement${nom}. Résiliez-le d'abord dans « Abonnement », puis supprimez votre compte.`;
+  }
+  if (!estResponsable(session.uid)) return '';
+  if (enCours && !fin) {
+    return `Vous êtes responsable de la famille${nom}, et son abonnement est en cours. Résiliez-le d'abord dans « Abonnement », ou demandez à un autre responsable de vous retirer ce rôle. Ensuite, supprimez votre compte.`;
+  }
+  const proches = allMembers.filter((m) => m.role !== 'tablette' && m.id !== session.uid && (!m.status || m.status === 'active'));
+  if (proches.length && !proches.some((m) => estResponsable(m.id))) {
+    return `Vous êtes le seul responsable de la famille${nom}. Dans Réglages, « La famille », touchez un proche puis « Rendre responsable ». Ensuite, supprimez votre compte.`;
+  }
+  return '';
+}
+// Grisé, mais toujours un bouton qu'on touche : le toucher explique (règle du 09/12, « on grise avec une explication »).
+function majSupprimerCompte() {
+  const grise = !!pourquoiPasSupprimer();
+  document.querySelectorAll('#btn-supprimer-compte, [data-action=supprimer-compte]').forEach((b) => b.classList.toggle('grise-explique', grise));
+}
 async function supprimerMonCompte() {
   if (suppressionEnCours) return;
   suppressionEnCours = true;
   try {
+    const raison = pourquoiPasSupprimer();
+    if (raison) { await notice(raison); return; }
     if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles. Vos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
+    // La page reste où elle est pendant que le serveur répond : la roue tourne sur le bouton touché (retour.js).
+    // Refus ou échec : la fenêtre s'ouvre directement par-dessus, rien n'est rechargé (avant : écran de chargement,
+    // tout le démarrage de l'appli rejoué, retour à l'accueil, puis seulement la fenêtre).
     // Échec (connexion coupée, serveur muet) : message calme et « Réessayer », sans refaire tout le chemin.
     while (!r) {
-      show('loading');
       try {
         r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: 30000 })({})).data || {};
       } catch (e) {
-        await enterApp();
         if (!await askConfirm('Votre compte n\'a pas pu être supprimé. Vérifiez la connexion.', 'Réessayer', 'Fermer')) return;
       }
     }
-    if (r.refus) { await enterApp(); notice(r.refus); return; }
+    if (r.refus) { await notice(r.refus); return; }
     stopSession();
     clearTimeout(toast.timer);
     $('toast').hidden = true;
-    await forgetThisPhone(fids, uid, 1500);
+    show('loading');
+    await forgetThisPhone(fids, uid, 800);
     try { await logOut(); } catch (e) { /* compte déjà effacé : la session locale part quand même */ }
     myFamilies = [];
     oublierCompte();
-    await viderCacheLocal();
+    menageEnCours = viderCacheLocal().then(() => true, () => true);
     showLogin(false);
     toast('Votre compte est supprimé.');
   } finally {
@@ -4827,6 +4865,7 @@ function renderMembers(all) {
   allMembers = all;
   // « Qui paie » (page « Abonnement et paiement ») nomme le payeur : la liste vient d'arriver ou de changer.
   if (session?.family) renderPayeur(amFamilyAdmin(), session.family.abonnement);
+  majSupprimerCompte();
   // Ma fiche telle que la base la donne (numéro ajouté par l'admin ou depuis un autre téléphone, photo, prénom) :
   // Profil, tuile « Appeler » et carte « Enregistrez le numéro » suivent sans actualiser.
   const moi = all.find((m) => m.id === session.uid);
@@ -7613,6 +7652,7 @@ function applyFamily() {
   renderTabletOwnerNote();
   // Un responsable ne quitte pas sa famille (il pourrait ne plus jamais revenir).
   $('btn-leave').hidden = admin;
+  majSupprimerCompte();
   $('my-name-value').textContent = session.member.name;
   renderGenre();
   $('sleep-card').hidden = !amFamilyAdmin();
@@ -8949,9 +8989,10 @@ function erreurLien(err) {
 // toucher le lien (il s'ouvrirait dans Safari), on le colle dessous.
 function montrerLienParti(email, coller) {
   const adresse = document.createElement('strong');
+  adresse.className = 'mail-parti-adresse';
   adresse.textContent = email;
-  $('email-sent-texte').replaceChildren('Un lien de connexion est parti à ', adresse,
-    coller ? '.' : '. Ouvrez l\'e-mail sur ce téléphone et touchez le bouton.');
+  $('email-sent-texte').replaceChildren('Le lien de connexion est parti à ', adresse,
+    ...(coller ? [] : ['Ouvrez l\'e-mail sur ce téléphone, puis touchez son bouton.']));
   $('login-choix').hidden = true;
   $('email-sent').hidden = false;
   $('form-paste-link').hidden = !coller;
@@ -9139,6 +9180,8 @@ $('form-link-email').addEventListener('submit', async (e) => {
 // déconnexion (retour.js bloque déjà le même bouton ; ce verrou couvre aussi les « Se déconnecter » des autres
 // écrans pendant l'attente).
 let deconnexionEnCours = false;
+// Ménage de la copie locale lancé par une déconnexion, pas encore fini (la base est fermée le temps qu'il dure).
+let menageEnCours = null;
 document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventListener('click', async () => {
   if (deconnexionEnCours) return;
   deconnexionEnCours = true;
@@ -9151,25 +9194,47 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     clearTimeout(toast.timer);
     $('toast').hidden = true;
     show('loading');
-    await forgetThisPhone(fids, uid);
+    // Une seconde au plus (Tanguy, 09/12 : « On y est presque… » s'affichait, la déconnexion attendait jusqu'à 3 s le
+    // retrait des sonneries, puis l'effacement de la copie locale de la base, plusieurs secondes sur un téléphone).
+    // Le retrait des sonneries a 0,8 s (le serveur rattrape, functions/jeton-unique.js) ; la page de connexion
+    // s'affiche dès que le compte est sorti, et le ménage de la copie locale se finit derrière elle : la prochaine
+    // entrée dans l'appli l'attend (enterApp).
+    await forgetThisPhone(fids, uid, 800);
     await logOut();
     myFamilies = [];
     // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
     oublierCompte();
-    await viderCacheLocal();
+    menageEnCours = viderCacheLocal().then(() => true, () => true);
     showLogin(false);
   } finally {
     deconnexionEnCours = false;
   }
 }));
 
+// L'écran d'où part « Rejoindre une autre famille » (et où ramène son Retour) : la page, sa barre du bas, sa place.
+let rejoindreDepuis = null;
 document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.addEventListener('click', () => {
+  const vue = VIEWS.find((v) => v !== 'loading' && !$(v).hidden);
+  rejoindreDepuis = session && vue && !VUES_PARCOURS.includes(vue)
+    ? { session, vue, barre: document.body.classList.contains('depuis-barre'), defil: window.scrollY } : null;
   showJoin(myFamilies.length > 0);
 }));
 
 // « Retour » et « Plus tard » : le lien d'invitation est oublié (sinon il serait reproposé aussitôt).
-$('btn-join-back').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
-$('join-later').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
+// Venu de sa famille (« Rejoindre une autre famille » de Mon profil, de Réglages…) : on revient à l'écran d'où l'on
+// vient, à la même place, sans rien recharger. Avant (Tanguy, 09/12 : « il actualise l'app et renvoie sur accueil »),
+// Retour relançait tout le démarrage de l'appli : écran de chargement, relecture des familles, puis l'accueil.
+function revenirDeRejoindre() {
+  forgetInviteCode();
+  const d = rejoindreDepuis;
+  rejoindreDepuis = null;
+  if (!d || !session || d.session !== session) return enterApp();
+  show(d.vue, d.barre);
+  requestAnimationFrame(() => window.scrollTo(0, d.defil));
+  return undefined;
+}
+$('btn-join-back').addEventListener('click', revenirDeRejoindre);
+$('join-later').addEventListener('click', revenirDeRejoindre);
 $('btn-skip-invites').addEventListener('click', () => { skipInvites = true; return enterApp(); });
 
 // Plusieurs familles : le nom en haut de l'accueil ouvre la liste, dans la page.
@@ -9314,6 +9379,14 @@ function showPending(fid) {
 async function enterApp() {
   stopSession();
   show('loading');
+  // Déconnexion juste avant : la copie locale de la base finit de s'effacer avant toute lecture (8 s au plus ; un
+  // ménage qui ne finit pas : Papote se recharge propre, comme après un retrait de la famille).
+  if (menageEnCours) {
+    const menage = menageEnCours;
+    const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);
+    if (menageEnCours === menage) menageEnCours = null;
+    if (!fini) { location.reload(); return; }
+  }
   authUser = await currentUser();
   if (!isRealAccount(authUser)) { showLogin(!!savedFamilyId()); return; }
   // Compte ouvert par le billet de la page « Merci », entré cette fois par un lien d'e-mail ou par Google : sa boîte
@@ -9601,7 +9674,31 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-start();
+// Connecté ailleurs que dans cet onglet (Tanguy, 09/12 : « on est obligé d'actualiser »). Le bouton de l'e-mail ouvre
+// Papote dans un NOUVEL onglet, et c'est lui qui est connecté ; l'onglet où le lien a été demandé restait sur
+// « Regardez vos e-mails » jusqu'à ce qu'on l'actualise. Le téléphone prévient chaque onglet du changement de compte :
+// un onglet resté sur la connexion entre alors tout seul dans l'appli. Une connexion faite ici même (Google, code,
+// lien collé) entre déjà par son propre bouton : on laisse 0,4 s, et on ne fait rien si elle a déjà quitté la page.
+const VUES_CONNEXION = ['view-login', 'view-code', 'view-link-email'];
+const surLaConnexion = () => VUES_CONNEXION.some((v) => !$(v).hidden);
+let entreeSeule = null;
+function entrerSiConnecteAilleurs(user) {
+  if (!isRealAccount(user) || !surLaConnexion() || entreeSeule) return;
+  entreeSeule = setTimeout(() => {
+    entreeSeule = null;
+    if (!surLaConnexion() || !isRealAccount(auth.currentUser) || deconnexionEnCours) return;
+    // Le lien resté dans l'adresse de cet onglet a servi ailleurs : il n'y a plus rien à en faire.
+    if (isEmailLink()) history.replaceState(null, '', location.pathname);
+    enterApp();
+  }, 400);
+}
+
+start().finally(() => {
+  suivreConnexion(entrerSiConnecteAilleurs);
+  // Onglet laissé derrière pendant qu'on lisait l'e-mail : au retour dessus, on regarde aussi (un onglet caché est
+  // parfois prévenu en retard par le téléphone).
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) entrerSiConnecteAilleurs(auth.currentUser); });
+});
 
 // ---------- Barres de défilement visibles ----------
 // Le téléphone cache sa barre : on en dessine une (rail clair, curseur indigo) sur les listes

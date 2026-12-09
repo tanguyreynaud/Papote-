@@ -29,7 +29,7 @@ test('double appui sur « Recevoir le lien » : un seul e-mail, en français, et
   await julie.page.fill('#login-email', 'julie@exemple.fr');
   await julie.page.locator('#btn-email').dblclick();
   await julie.page.locator('#email-sent').waitFor({ state: 'visible' });
-  assert.match(await julie.page.locator('#email-sent').innerText(), /Regardez vos e-mails[\s\S]*parti à julie@exemple\.fr/);
+  assert.match(await julie.page.locator('#email-sent').innerText(), /Regardez vos e-mails[\s\S]*parti à\s+julie@exemple\.fr/);
   await s.calme();
   assert.strictEqual(appelsLien().length, 1, 'une seule demande');
   // L'adresse voyage dans le lien : plus de « Confirmez votre adresse » sur un autre téléphone (Tanguy, 03/12).
@@ -381,7 +381,7 @@ test('serveur lent : la roue tourne sur « Recevoir le lien », puis « Regardez
   assert.strictEqual(await p.locator('#btn-email').evaluate((b) => getComputedStyle(b).opacity), '1', 'le bouton ne pâlit pas');
   await p.locator('#email-sent').waitFor({ state: 'visible' });
   assert.ok(await p.locator('#login-choix').isHidden(), 'le formulaire laisse la place');
-  assert.match(await p.locator('#email-sent').innerText(), /Regardez vos e-mails\s+Un lien de connexion est parti à zoe@exemple\.fr\. Ouvrez l'e-mail sur ce téléphone et touchez le bouton\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
+  assert.match(await p.locator('#email-sent').innerText(), /Regardez vos e-mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\s+Ouvrez l'e-mail sur ce téléphone, puis touchez son bouton\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
   // « Renvoyer le lien » : la roue aussi, puis un mot.
   await p.click('#email-renvoyer');
   await p.locator('#email-renvoyer[data-retour]').waitFor({ timeout: 1000 });
