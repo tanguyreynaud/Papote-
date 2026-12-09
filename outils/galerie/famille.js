@@ -435,10 +435,10 @@ const SCENES = [
   { groupe: 'Réglages', titre: 'Modifier : photo de la tablette', donnees: () => connecte(), faire: toucher(page('settings'), modifier('family-name-card'), '#tablet-face-card') },
   { groupe: 'Réglages', titre: 'Modifier : ville de la météo', donnees: () => connecte(), faire: toucher(page('settings'), modifier('meteo-card')) },
   { groupe: 'Réglages', titre: 'Ville de la météo : communes du code postal', donnees: () => connecte(), faire: async (p) => {
-    await toucher(page('settings'), modifier('meteo-card'))(p); await p.locator('#meteo-cp').pressSequentially('07160'); await pause(p, 800);
+    await toucher(page('settings'), modifier('meteo-card'))(p); await p.locator('#meteo-ville').fill(''); await p.locator('#meteo-ville').pressSequentially('07160'); await pause(p, 800);
   } },
   { groupe: 'Réglages', titre: 'Ville de la météo : aucune commune', donnees: () => connecte(), faire: async (p) => {
-    await toucher(page('settings'), modifier('meteo-card'))(p); await p.locator('#meteo-cp').pressSequentially('99999'); await pause(p, 800);
+    await toucher(page('settings'), modifier('meteo-card'))(p); await p.locator('#meteo-ville').fill(''); await p.locator('#meteo-ville').pressSequentially('99999'); await pause(p, 800);
   } },
   { groupe: 'Réglages', titre: 'Modifier : durée d’un envoi à l’écran', plein: true, donnees: () => connecte(), faire: toucher(page('settings'), modifier('duree-card')) },
   { groupe: 'Réglages', titre: 'Modifier : jeux de la tablette', plein: true, donnees: () => connecte(), faire: async (p) => {
