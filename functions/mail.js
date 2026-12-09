@@ -595,14 +595,13 @@ function alerteProche({ titre, texte, lien }) {
 }
 
 // « Une photo pour Mamie ? » (relances-photos.js) quand la notification n'a atteint aucun téléphone.
-// titre, texte : ceux de la notification du jour (ils tournent, 08/12) ; reglage : lien direct vers « Mon profil »,
+// titre, texte : ceux de la notification du jour (« X n'a rien reçu depuis N jours », 09/12) ; reglage : lien direct vers « Mon profil »,
 // où se coupe « Petits rappels ». Message du service à un proche de la famille : PAS de options.desinscription (ce
 // n'est pas une nouvelle de Papote, il part dans le flux de service, sans rapport avec la case « nouvelles »).
 function relancePhoto({ prenom, nom, lien, titre, texte, reglage }) {
-  const qui = nom || 'votre proche';
-  return message(titre || `Une photo pour ${qui} ?`, [
+  return message(titre || `${nom || 'Votre proche'} n'a rien reçu depuis longtemps`, [
     bonjour(prenom),
-    `<b>${echapper(texte || `Un petit moment de votre journée, et ${qui} le voit tout de suite sur sa tablette.`)}</b>`,
+    `<b>${echapper(texte || 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.')}</b>`,
     { petit: reglage
       ? `<a href="${echapper(reglage)}" style="color:${C.doux}">Ne plus recevoir ces rappels</a> : coupez « Petits rappels » dans « Mon profil ».`
       : 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Petits rappels ».' },

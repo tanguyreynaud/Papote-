@@ -17,6 +17,8 @@
 //   - proche arrivé il y a moins de 2 jours, en attente d'un responsable, ou la tablette elle-même ;
 //   - proche qui a coupé « Petits rappels » (members/{uid}/private/push.rappelsPhotos == false, appli, Réglages) :
 //     il est sauté, le rappel du jour va au suivant.
+// Le texte dit le fait et quoi faire (09/12) : « Mamie Emma n'a rien reçu depuis 2 jours », « Envoyez-lui une photo de
+// votre journée ».
 // Ce sont des messages du service, pas des nouvelles de Papote : aucun rapport avec la case « nouvelles » ni avec le
 // flux d'annonces de l'envoyeur (mail.js : pas de lien de désinscription, donc flux de service).
 // Le compte des rappels est sur la fiche du proche : relancePhotos = { le, n } (écrit par le serveur seulement).
@@ -74,10 +76,6 @@ function jourParis(ms) {
     .format(new Date(ms)).split('-').map(Number);
   return Math.round(Date.UTC(a, m - 1, j) / JOUR);
 }
-function weekendParis(ms) {
-  return ['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date(ms)));
-}
-
 // La personne âgée n'a rien reçu aujourd'hui ni hier (dernierRecu : ms du dernier envoi de la famille, ou null).
 function rienRecu(dernierRecu, maintenant) {
   return dernierRecu == null || jourParis(maintenant) - jourParis(dernierRecu) >= JOURS_SANS_RIEN;
@@ -89,20 +87,16 @@ function ordreDuTour(candidats) {
   return [...candidats].sort((x, y) => (x.depuis - y.depuis) || ((x.le || 0) - (y.le || 0)) || (x.id < y.id ? -1 : 1));
 }
 
-// Textes : du côté de la personne âgée, sans « vous n'avez pas… », sans « cela fait X jours », sans accord au féminin
-// (Papi Jean). Ils tournent pour qu'un proche ne lise pas toujours la même phrase (Tanguy, 08/12) : n = numéro de son
-// rappel (1, 2, 3…) ; le week-end, un rappel sur deux parle du week-end.
-const TEXTES = [
-  (qui) => ({ titre: `Une photo pour ${qui} ?`, texte: `Un petit moment de votre journée, et ${qui} le voit tout de suite sur sa tablette.` }),
-  (qui) => ({ titre: `Un petit bonjour à ${qui} ?`, texte: 'Une photo ou une courte vidéo de vous, et sa journée est plus belle.' }),
-  (qui) => ({ titre: 'Que faites-vous de beau aujourd\'hui ?', texte: `Montrez-le à ${qui} : une photo, et la voilà tout de suite sur sa tablette.` }),
-];
-const TEXTE_WEEKEND = (qui) => ({ titre: `Un moment du week-end pour ${qui} ?`, texte: `Le repas, la balade, les enfants : ${qui} le voit tout de suite sur sa tablette.` });
-function message(nom, n = 1, weekend = false) {
-  const qui = nom || 'votre proche';
-  const rang = Math.max(1, Number.isInteger(n) ? n : 1);
-  if (weekend && rang % 2 === 1) return TEXTE_WEEKEND(qui);
-  return TEXTES[(rang - 1) % TEXTES.length](qui);
+// Texte (Tanguy, 09/12 : « ça veut rien dire » → clair et concret) : on dit ce qui se passe, puis quoi faire.
+// « Mamie Emma n'a rien reçu depuis 2 jours » : le fait, sans « vous n'avez pas… » (personne n'est visé, c'est toute
+// la famille) ni accord au féminin (Papi Jean : « Envoyez-lui », « elle » = la photo).
+//   jours : jours entiers (de Paris) depuis le dernier envoi reçu ; null : rien reçu depuis plus d'un mois, ou jamais.
+function message(nom, jours = null) {
+  const depuis = !Number.isInteger(jours) || jours > 30 ? 'depuis longtemps' : `depuis ${Math.max(2, jours)} jours`;
+  return {
+    titre: `${nom || 'Votre proche'} n'a rien reçu ${depuis}`,
+    texte: 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.',
+  };
 }
 
 // La tablette répond et la personne a été vue récemment : sinon, pas de relance.
@@ -154,7 +148,7 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
       for (const { m, d } of ordreDuTour(candidats)) {
         const prefs = await m.ref.collection('private').doc('push').get();
         if (prefs.exists && prefs.get('rappelsPhotos') === false) continue;
-        const texte = message(famille.name, d.etat.n, weekendParis(maintenant));
+        const texte = message(famille.name, dernierRecu == null ? null : jourParis(maintenant) - jourParis(dernierRecu));
         const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance: 'photo', fid: fam.id, ...texte }, 12 * 3600);
         // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : le rappel part par e-mail, au
         // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
@@ -191,4 +185,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, rienRecu, ordreDuTour, jourParis, TEXTES, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, rienRecu, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
