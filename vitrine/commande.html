@@ -204,7 +204,8 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
 body.verif-4g #reprise, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
-body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
+/* « ~ » et pas « + » : le champ du nom du proche (09/12) est entre le verdict et le bouton. */
+body.verif-4g #verdict.oui:not([hidden]) ~ #continuer { display: inline-flex; }
 /* Pourquoi la rue est demandée : une ligne en gras qui nomme la 4G, puis quoi faire en texte noir. */
 #adresse-aide { color: var(--text); }
 #adresse-aide b { display: block; }
