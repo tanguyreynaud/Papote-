@@ -81,25 +81,69 @@ final class Installation {
                 Log.w(TAG, "Droit " + p, ex);
             }
         }
-        // Heure automatique (connexions sécurisées) et écran allumé tant que la tablette est branchée.
+        // Écran allumé tant que la tablette est branchée, puis heure automatique (connexions sécurisées). Chacun à
+        // part : depuis Android 11, AUTO_TIME passe par setAutoTimeEnabled (setGlobalSetting l'ignore ou refuse), et un
+        // refus ne doit pas faire sauter l'autre réglage.
         try {
-            dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME, "1");
             dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "7");
         } catch (Exception ex) {
-            Log.w(TAG, "Réglages de l'installation", ex);
+            Log.w(TAG, "Écran allumé sur secteur", ex);
         }
-        // Applis inutiles (et enregistreurs) cachées : elles ne se lancent plus et ne consomment rien.
-        int cachees = 0;
-        for (String p : INUTILES) {
-            try {
-                if (dpm.setApplicationHidden(admin, p, true)) cachees++;
-            } catch (Exception ignored) { }
+        try {
+            if (Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeEnabled(admin, true);
+            else dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME, "1");
+        } catch (Exception ex) {
+            Log.w(TAG, "Heure automatique", ex);
         }
+        // Papote est l'écran d'accueil dès la fin de l'installation d'Android : sinon, au premier retour à l'accueil,
+        // Android peut montrer le bureau de la tablette ou demander « quel écran d'accueil ? » (le choix imposé
+        // n'était posé qu'au premier lancement de Papote, MainActivity.setupDeviceOwner).
+        try {
+            android.content.IntentFilter home = new android.content.IntentFilter(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            home.addCategory(Intent.CATEGORY_DEFAULT);
+            dpm.addPersistentPreferredActivity(admin, home, new ComponentName(c.getPackageName(), MainActivity.class.getName()));
+        } catch (Exception ex) {
+            Log.w(TAG, "Écran d'accueil", ex);
+        }
+        // Applis inutiles (et enregistreurs) cachées : elles ne se lancent plus et ne consomment rien. Pendant
+        // l'installation d'Android, on ne touche pas à celles dont elle se sert encore (restauration, choix du moteur
+        // de recherche, partenaires) : elles sont cachées au premier lancement de Papote (applisApresInstallation).
+        int cachees = cacher(dpm, admin, true);
+        prefs(c).edit().putBoolean("applisACacher", true).apply();
         Telephone.preparer(c);
         JSONObject crit = criteres(c);
         prefs(c).edit().putString("installCriteres", crit.toString()).apply();
         Journal.log(c, "Installation par QR : réglages faits, " + cachees + " applis cachées, critères "
                 + (crit.optBoolean("ok") ? "ok" : "NON : " + crit.optString("manque")));
+    }
+
+    // Applis dont l'installation d'Android (écrans de bienvenue) peut encore avoir besoin pendant ADMIN_POLICY_COMPLIANCE.
+    private static final java.util.Set<String> PENDANT_INSTALLATION = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.google.android.apps.restore", "com.google.android.partnersetup",
+            "com.google.android.apps.setupwizard.searchselector"));
+
+    /** Cache les applis inutiles ; pendantInstallation : sauf celles de l'installation d'Android. Renvoie le nombre caché. */
+    private static int cacher(DevicePolicyManager dpm, ComponentName admin, boolean pendantInstallation) {
+        int cachees = 0;
+        for (String p : INUTILES) {
+            if (pendantInstallation && PENDANT_INSTALLATION.contains(p)) continue;
+            try {
+                if (dpm.setApplicationHidden(admin, p, true)) cachees++;
+            } catch (Exception ignored) { }
+        }
+        return cachees;
+    }
+
+    /**
+     * Premier lancement de Papote après une installation par QR (MainActivity.setupDeviceOwner) : l'installation
+     * d'Android est finie, les applis gardées pour elle sont cachées à leur tour. Une seule fois.
+     */
+    static void applisApresInstallation(Context c, DevicePolicyManager dpm, ComponentName admin) {
+        if (!prefs(c).getBoolean("applisACacher", false)) return;
+        int n = cacher(dpm, admin, false);
+        prefs(c).edit().remove("applisACacher").apply();
+        Journal.log(c, "Installation par QR : applis de l'installation d'Android cachées (" + n + ")");
     }
 
     /** Critères des tablettes vendues (installer-tablette.ps1) : 10", Android 13+, caméra, SIM sans code PIN. */
