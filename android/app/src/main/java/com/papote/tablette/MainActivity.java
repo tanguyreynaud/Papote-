@@ -524,7 +524,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
                 if (lp.screenBrightness >= 0 && lp.screenBrightness < 0.05f) return; // veille de nuit en cours
                 int reglage = Luminosite.reglage(MainActivity.this);
-                lp.screenBrightness = on ? Luminosite.soir(reglage) : Luminosite.jour(reglage);
+                lp.screenBrightness = Luminosite.voulue(reglage, on, apercuLuminosite);
                 getWindow().setAttributes(lp);
             });
         }
@@ -1031,6 +1031,37 @@ public class MainActivity extends Activity implements Sync.Listener {
     @Override public void onVolume(int volume) {
         handler.post(() -> { if (!essaiSon) setVolumes(); }); // pendant un essai du son, il garde son niveau
     }
+    // Luminosité changée dans l'appli (Tanguy, 09/12 : « ça met combien de temps ? ») : appliquée dès que la
+    // tablette la lit (quelques secondes après « Enregistrer »), plus au tour de la minute. Le soir l'écran est
+    // tenu à 55 % au plus : un réglage plus fort ne se voyait pas du tout avant le lendemain. Le nouveau réglage
+    // de jour est donc montré 30 s, puis l'écran reprend sa douceur du soir. Jamais pendant l'écran noir de la nuit.
+    private boolean apercuLuminosite;
+    private final Runnable finApercuLuminosite = () -> { apercuLuminosite = false; appliquerLuminosite(); };
+
+    @Override public void onLuminosite() {
+        handler.post(() -> {
+            handler.removeCallbacks(finApercuLuminosite);
+            apercuLuminosite = dimmed;
+            if (dimmed) handler.postDelayed(finApercuLuminosite, Luminosite.APERCU_MS);
+            appliquerLuminosite();
+        });
+    }
+
+    /** Luminosité voulue maintenant (jour, soir, aperçu d'un nouveau réglage) ; la veille de nuit garde l'écran noir. */
+    private void appliquerLuminosite() {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (lp.screenBrightness >= 0 && lp.screenBrightness < 0.05f) return; // veille de nuit en cours
+            float voulue = Luminosite.voulue(Luminosite.reglage(this), dimmed, apercuLuminosite);
+            if (Math.abs(lp.screenBrightness - voulue) > 0.005f) {
+                lp.screenBrightness = voulue;
+                getWindow().setAttributes(lp);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Luminosité", e);
+        }
+    }
+
     @Override public void onFamilyLost() { callPage("onFamilyLost", new JSONObject()); }
 
     /** Ordre « recharger » (tableau de bord) : la page repart de zéro, sans redémarrer la tablette. */
@@ -1129,10 +1160,21 @@ public class MainActivity extends Activity implements Sync.Listener {
             } catch (Exception e) {
                 Log.w(TAG, "Réveil de l'écran", e);
             }
-            // Carillon « ding-dong » de Papote (res/raw/arrivee.wav), au volume des médias réglé par la
-            // famille : le petit son de notification de la tablette s'entendait à peine (Tanguy, 26/10).
+            jouerArrivee(volume);
+        }
+    }
+
+    /**
+     * Carillon de Papote au volume des médias réglé par la famille : le petit son de notification de la tablette
+     * s'entendait à peine (Tanguy, 26/10). Le son choisi par la famille dans l'appli (sonArrivee, Sons) ; ding-dong
+     * (res/raw/arrivee.wav) par défaut. Les sons s'écoutent sur le téléphone du proche, jamais ici (Tanguy, 09/12).
+     */
+    @SuppressWarnings("deprecation")
+    private void jouerArrivee(float volume) {
+        {
             try {
-                android.media.MediaPlayer mp = android.media.MediaPlayer.create(this, R.raw.arrivee,
+                String choisi = prefs.getString("sonArrivee", null);
+                android.media.MediaPlayer mp = android.media.MediaPlayer.create(this, Sons.fichierArrivee(choisi),
                         new android.media.AudioAttributes.Builder()
                                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), 0);
@@ -1872,7 +1914,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
                 // Luminosité réglée par la famille : appliquée ici aussi, un changement prend donc une minute au plus.
                 int reglage = Luminosite.reglage(MainActivity.this);
-                float voulue = dimmed ? Luminosite.soir(reglage) : Luminosite.jour(reglage);
+                float voulue = Luminosite.voulue(reglage, dimmed, apercuLuminosite);
                 if (Math.abs(lp.screenBrightness - voulue) > 0.005f) {
                     lp.screenBrightness = voulue;
                     getWindow().setAttributes(lp);

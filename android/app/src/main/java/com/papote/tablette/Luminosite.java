@@ -33,6 +33,14 @@ final class Luminosite {
         return j > 0 && j < SOIR ? j : SOIR;
     }
 
+    /** Le soir, un réglage qui vient de changer se montre ce temps-là au niveau du jour (Tanguy, 09/12). */
+    static final long APERCU_MS = 30_000;
+
+    /** Luminosité de la fenêtre maintenant : celle du jour, celle du soir, ou le jour pendant l'aperçu d'un nouveau réglage. */
+    static float voulue(int reglage, boolean soir, boolean apercu) {
+        return soir && !apercu ? soir(reglage) : jour(reglage);
+    }
+
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences("papote", Context.MODE_PRIVATE);
     }

@@ -454,6 +454,21 @@ test('test du son demandé par le téléphone du proche : la tablette joue, puis
     assert.strictEqual((await b.lire('families/F1/commands/s1')).state, 'done');
   } finally { await b.fermer(); }
 });
+test('écouter une sonnerie qu\'on choisit (appli d\'avant) : la tablette ne joue rien, seuls les essais de volume sonnent (Tanguy, 09/12)', async () => {
+  const b = await tablette();
+  try {
+    const ordre = { type: 'son', volume: 60, target: MOI, state: 'pending', createdAt: { __serverTimestamp: true } };
+    await b.ecrire('families/F1/commands/c1', { ...ordre, quoi: 'sonnerie', son: 'horloge' });
+    await b.ecrire('families/F1/commands/c2', { ...ordre, quoi: 'arrivee', son: 'cloche' });
+    await b.ecrire('families/F1/commands/c3', { ...ordre, quoi: 'arrivee' });
+    await b.avancer(500);
+    assert.deepStrictEqual(await b.appels('testSon'), [], 'aucun son sur la tablette');
+    for (const id of ['c1', 'c2', 'c3']) assert.strictEqual((await b.lire(`families/F1/commands/${id}`)).state, 'done');
+    await b.ecrire('families/F1/commands/v1', { ...ordre, quoi: 'sonnerie', volume: 40 });
+    await b.avancer(500);
+    assert.deepStrictEqual((await b.appels('testSon')).map((x) => x.args.slice(0, 2)), [['sonnerie', 40]], 'l\'essai du volume sonne toujours');
+  } finally { await b.fermer(); }
+});
 
 // Garde-fou du forfait SIM (Forfait.java, pont simBudget) : la tablette est sur la carte SIM.
 const SUR_SIM = { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' };
