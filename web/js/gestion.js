@@ -1552,9 +1552,10 @@ function blocMailErreur(c) {
   const quand = c.mailErreurLe ? ` (le ${jour(c.mailErreurLe)})` : '';
   const sujet = (/« [^»]+ »/.exec(texte) || ['Un e-mail'])[0];
   // Panne de notre service d'envoi : court (le détail est dans « À faire ») ; 6 lignes au téléphone avant.
-  const phrase = panne
-    ? `${sujet} n'est pas parti${quand} : souci de notre service d'envoi, pas de l'adresse du client. Ce bandeau s'en va seul au prochain e-mail envoyé.`
-    : `${sujet} non reçu${quand}${texte.includes(' : ') ? ` : ${texte.slice(texte.lastIndexOf(' : ') + 3)}` : ''}. Vérifier l'adresse avec le client.`;
+  const raison = texte.includes(' : ') ? texte.slice(texte.lastIndexOf(' : ') + 3) : '';
+  const phrases = panne
+    ? [`${sujet}${c.mailErreurLe ? `, le ${jour(c.mailErreurLe)}` : ''} : panne de notre service d'envoi, pas un souci d'adresse.`, 'Le bandeau s\'en va seul au prochain e-mail envoyé.']
+    : [`${sujet} non reçu${quand}${raison ? ` : ${raison}` : ''}.`, 'Vérifier l\'adresse avec le client.'];
   const regler = async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;
@@ -1575,7 +1576,7 @@ function blocMailErreur(c) {
   };
   return h('div', { class: 'alerte-doublon alerte-mail', role: 'alert' },
     h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
-    h('p', {}, phrase),
+    ...phrases.map((t) => h('p', {}, t)),
     h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
 }
 
