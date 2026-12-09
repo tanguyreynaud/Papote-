@@ -20,7 +20,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   assert.deepStrictEqual(stock.json, { disponible: true, precommande: false, attenteLongue: false });
 
   // 2. Paul commande sur le site et paie (carte en premier, SEPA en second, pas de TVA : 26/10).
-  // Proche dans un hameau de Saint-Martin-de-Valamas : bonne 4G Orange et Bouygues, aucune très bonne (carte 2026_T2).
+  // Proche dans un hameau de Saint-Martin-de-Valamas : bonne 4G Orange, Bouygues et SFR, aucune très bonne (carte 2026_T2).
   const session = await a.commanderSurLeSite({ email: paul.email, proche: { padr: 'Hameau du Bouchet 07310 Saint-Martin-de-Valamas', plat: '44.92', plon: '4.35' } });
   const params = s.stripe.etat.sessions.get(session).params;
   assert.deepStrictEqual(params.payment_method_types, ['card', 'link', 'sepa_debit']);
@@ -52,7 +52,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   // Badge « Couverture à vérifier » (12/11, resserré le 09/12) : ni Orange ni Bouygues en très bonne couverture ; la
   // carte conseillée reste Sosh (égalité).
   assert.deepStrictEqual(c.couvertureAVerifier.raisons, ['pas-tres-bonne']);
-  assert.deepStrictEqual(c.proche.reseaux, { orange: 'BC', bouygues: 'BC' });
+  assert.deepStrictEqual(c.proche.reseaux, { orange: 'BC', bouygues: 'BC', sfr: 'BC' });
   assert.deepStrictEqual(c.proche.sim, { reseau: 'orange', carte: 'Sosh', tresBonne: false });
   assert.strictEqual(c.couvertureAVerifier.commune, 'Saint-Martin-de-Valamas');
   assert.strictEqual(c.couvertureAVerifier.carte, 'https://monreseaumobile.arcep.fr/');

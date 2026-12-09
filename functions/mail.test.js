@@ -403,3 +403,9 @@ test('nouvelleCommande : niveau d\'Orange et de Bouygues chez le proche et carte
   assert.match(douteux, /Carte SIM à mettre : Sosh \(à regarder sur la carte de l'ARCEP avant l'envoi\)/);
   assert.match(html(p), /4G Bouygues très bonne \(carte ARCEP\)/, 'commande d\'avant : l\'ancienne ligne');
 });
+
+test('nouvelleCommande : SFR et carte RED', () => {
+  const t = mail.nouvelleCommande({ nom: 'J', email: 'j@x.fr', code: 'AB', commande: 'sub_1',
+    proche: { adresse: 'Accons', couverture4g: 'TBC', reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'TBC' }, sim: { reseau: 'sfr', carte: 'RED', tresBonne: true } } }).text;
+  assert.match(t, /4G : Orange bonne, Bouygues bonne, SFR très bonne\nCarte SIM à mettre : RED\n/);
+});

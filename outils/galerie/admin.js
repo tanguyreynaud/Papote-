@@ -35,7 +35,7 @@ function gestionDonnees(o = {}) {
     // encore vu ; 4G des deux réseaux et carte SIM à mettre (Sosh à égalité).
     cmd('CMD-AB12', { nom: 'Claire Dupont', email: 'claire@exemple.fr', creeLe: il(1), extra: {
       proche: { adresse: 'Le Village 07160 Jaunac', lat: 44.93, lon: 4.39, couverture4g: 'BC',
-        reseaux: { orange: 'BC', bouygues: 'BC' }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: false } },
+        reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'BC' }, sim: { reseau: 'orange', carte: 'Sosh', tresBonne: false } },
       couvertureAVerifier: { raisons: ['pas-tres-bonne'], commune: 'Jaunac', population: 125, carte: 'https://monreseaumobile.arcep.fr/' } } }),
     cmd('CMD-CD34', { nom: 'Marc Petit', email: 'marc@exemple.fr', creeLe: il(0.1), extra: { alerteDoublon: { mauvaisPayeur: false, raisons: ['même adresse'], commandes: [{ id: 'CMD-RB10', code: 'PAPO-RB10', nom: 'Chantal Blanc' }] } } }),
     cmd('CMD-SE01', { nom: 'Hélène Roux', email: 'helene@exemple.fr', expedition: 'paiement-en-attente', creeLe: il(12), extra: {

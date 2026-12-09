@@ -24,7 +24,7 @@ const VILLES = { type: 'FeatureCollection', features: [
   { geometry: { type: 'Point', coordinates: [3.0955, 45.6997] }, properties: { label: 'Brousse', name: 'Brousse', postcode: '63490', citycode: '63056', context: '63, Puy-de-Dôme, Auvergne-Rhône-Alpes', type: 'municipality' } },
 ] };
 const RUES = { type: 'FeatureCollection', features: [
-  { geometry: { type: 'Point', coordinates: [3.5141, 45.4882] }, properties: { label: 'Le Bourg 63490 Brousse', name: 'Le Bourg', postcode: '63490', city: 'Brousse', type: 'street' } },
+  { geometry: { type: 'Point', coordinates: [3.414, 45.4] }, properties: { label: 'Le Bourg 63490 Brousse', name: 'Le Bourg', postcode: '63490', city: 'Brousse', type: 'street' } },
   { geometry: { type: 'Point', coordinates: [4.8320, 45.7578] }, properties: { label: 'Fougère 63490 Brousse', name: 'Fougère', postcode: '63490', city: 'Brousse', type: 'street' } },
 ] };
 

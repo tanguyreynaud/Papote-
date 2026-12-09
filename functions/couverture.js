@@ -2,10 +2,11 @@
 // fournie capte bien à son adresse. C'est Papote qui vérifie, pas la famille.
 //
 // Deux réseaux (Tanguy, 09/12) : les cartes sont des Sosh (réseau Orange) par défaut, et Tanguy met une carte
-// Bouygues pour la famille où Orange capte moins bien. La commande est donc possible si l'un des deux capte bien, et
+// Bouygues ou RED (réseau SFR) pour la famille où Orange capte moins bien (Accons, par exemple). La commande est donc
+// possible si l'un des trois capte bien, et
 // la commande garde le niveau de chacun et la carte conseillée (reseauxA, simConseillee).
 //
-// Source : cartes de couverture théorique 4G Bouygues et Orange de l'ARCEP (« Mon réseau mobile », licence ouverte),
+// Source : cartes de couverture théorique 4G Bouygues, Orange et SFR de l'ARCEP (« Mon réseau mobile », licence ouverte),
 // réduites en carreaux de 100 m par outils/couverture/construire.py (couverture/<bouygues|orange>-4g.*), mises à jour
 // chaque trimestre. Niveaux de l'ARCEP :
 //   TBC très bonne couverture : internet marche dehors et, dans la plupart des cas, dans la maison ;
@@ -20,8 +21,8 @@ const zlib = require('zlib');
 const NIVEAUX = [null, 'CL', 'BC', 'TBC'];
 const ELIGIBLES = ['TBC', 'BC'];
 // Réseaux lus, du réseau par défaut (cartes Sosh) au réseau de secours ; carte SIM à mettre pour chacun.
-const RESEAUX = ['orange', 'bouygues'];
-const CARTE_SIM = { orange: 'Sosh', bouygues: 'Bouygues' };
+const RESEAUX = ['orange', 'bouygues', 'sfr'];
+const CARTE_SIM = { orange: 'Sosh', bouygues: 'Bouygues', sfr: 'RED' };
 const DOSSIER = path.join(__dirname, 'couverture');
 
 // Lambert-93 (RGF93, EPSG:2154) depuis la latitude et la longitude en degrés (WGS84, écart négligeable ici).
@@ -36,8 +37,8 @@ function lambert93(lat, lon) {
   return { x: L93.xs + R * Math.sin(g), y: L93.ys - R * Math.cos(g) };
 }
 
-// Grilles chargées une fois par instance (≈ 30 Mo en mémoire chacune, 5 Mo sur le disque). Les deux ont la même
-// origine, le même pas et la même taille (construire.py) : un carreau a le même numéro dans les deux.
+// Grilles chargées une fois par instance (≈ 30 Mo en mémoire chacune, 5 Mo sur le disque). Toutes ont la même
+// origine, le même pas et la même taille (construire.py) : un carreau a le même numéro dans chacune.
 const grilles = {};
 function charger(reseau = 'bouygues') {
   if (!grilles[reseau]) {
@@ -50,7 +51,7 @@ const niveauDuCarreau = (reseau, i) => { const o = charger(reseau).octets; retur
 const rang = (niveau) => NIVEAUX.indexOf(niveau);
 // Le meilleur des niveaux donnés (null si aucun).
 const meilleur = (niveaux) => niveaux.reduce((m, n) => (rang(n) > rang(m) ? n : m), null);
-// Le carreau est-il bien couvert par au moins un des deux réseaux ?
+// Le carreau est-il bien couvert par au moins un des réseaux ?
 const carreauBon = (i) => RESEAUX.some((r) => ELIGIBLES.includes(niveauDuCarreau(r, i)));
 
 // Numéro du carreau qui contient ce point, ou -1 hors de la carte.
@@ -71,13 +72,13 @@ function niveauA(lat, lon, reseau = 'bouygues') {
   return i < 0 ? null : niveauDuCarreau(reseau, i);
 }
 
-// { orange, bouygues } : le niveau de chaque réseau à ce point.
+// { orange, bouygues, sfr } : le niveau de chaque réseau à ce point.
 function reseauxA(lat, lon) {
   return Object.fromEntries(RESEAUX.map((r) => [r, niveauA(lat, lon, r)]));
 }
 
 // Carte SIM à mettre dans la tablette (Tanguy, 09/12) : Sosh si Orange est très bon ; sinon Bouygues s'il est très
-// bon ; sinon le meilleur des deux (Sosh à égalité). { reseau, carte, tresBonne } ; tresBonne faux = à regarder.
+// bon ; sinon RED (SFR) s'il l'est ; sinon le meilleur des trois (dans ce même ordre à égalité). { reseau, carte, tresBonne } ; tresBonne faux = à regarder.
 function simConseillee(reseaux) {
   const r = reseaux || {};
   const choix = RESEAUX.find((x) => r[x] === 'TBC') || RESEAUX.reduce((m, x) => (rang(r[x]) > rang(r[m]) ? x : m), RESEAUX[0]);
@@ -92,7 +93,7 @@ function coordonnees(lat, lon) {
   return { lat: la, lon: lo };
 }
 
-// { niveau, eligible, trimestre } pour l'adresse choisie sur la page de commande : niveau = le meilleur des deux
+// { niveau, eligible, trimestre } pour l'adresse choisie sur la page de commande : niveau = le meilleur des
 // réseaux (Tanguy met la carte du réseau qui capte).
 function verifier(lat, lon) {
   const c = coordonnees(lat, lon);
@@ -101,7 +102,7 @@ function verifier(lat, lon) {
 }
 
 // Commune seule, quand l'acheteur ne connaît pas l'adresse exacte (Tanguy, 2026-10-29) : acceptée si au moins
-// 95 % de sa surface a une 4G bonne ou très bonne (sur l'un des deux réseaux, carreau par carreau), sans autre vérification ensuite. En dessous, la page demande la rue.
+// 95 % de sa surface a une 4G bonne ou très bonne (sur l'un des réseaux, carreau par carreau), sans autre vérification ensuite. En dessous, la page demande la rue.
 const SEUIL_COMMUNE = 0.95;
 const CONTOURS = 'https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature'
   + '&typeNames=ADMINEXPRESS-COG-CARTO.LATEST:commune&outputFormat=application/json&srsName=EPSG:2154&cql_filter=';
@@ -120,7 +121,7 @@ function dansAnneaux(x, y, anneaux) {
 }
 
 // Part des carreaux de 100 m de la commune (géométrie GeoJSON en Lambert-93) dont la 4G est bonne ou très bonne sur
-// au moins un des deux réseaux.
+// au moins un des réseaux (Orange, Bouygues, SFR).
 function partCouverte(geometrie) {
   const { meta } = charger();
   const polygones = geometrie.type === 'Polygon' ? [geometrie.coordinates] : geometrie.coordinates;
@@ -185,7 +186,7 @@ async function procheDepuisRequete(q, options) {
 // travail inutile) : Tanguy regarde la carte « Mon réseau mobile » de l'ARCEP avant d'envoyer la tablette, puis coche
 // « Vu », seulement quand :
 //   commune-seule  : la commande a été acceptée sur la ville seule (≥ 95 % couverte), sans la rue ;
-//   pas-tres-bonne : à l'adresse, ni Orange ni Bouygues n'est en très bonne couverture (la seule qui promet internet
+//   pas-tres-bonne : à l'adresse, ni Orange, ni Bouygues, ni SFR n'est en très bonne couverture (la seule qui promet internet
 //                    dans la plupart des maisons, murs en pierre compris).
 // Avant le 09/12 : aussi toute commune de moins de 2 000 habitants et toute adresse à moins de 200 m d'un carreau mal
 // couvert (« petite-commune », « bord-de-zone », encore lus par l'admin pour les commandes d'avant). Dans les villages,
@@ -205,7 +206,7 @@ async function communeDuPoint(lat, lon, { chercher = fetch } = {}) {
 }
 
 // Ce que la commande garde de la couverture à l'adresse du proche ({ adresse, lat, lon, couverture4g }) :
-// { reseaux: { orange, bouygues }, sim: { reseau, carte, tresBonne }, trimestre }, ou null sans coordonnées.
+// { reseaux: { orange, bouygues, sfr }, sim: { reseau, carte, tresBonne }, trimestre }, ou null sans coordonnées.
 function couvertureDuProche(proche) {
   if (!proche || !coordonnees(proche.lat, proche.lon)) return null;
   const reseaux = reseauxA(proche.lat, proche.lon);
