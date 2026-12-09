@@ -389,3 +389,26 @@ test('boutons qui parlent d\'un écran précis : le lien donné ouvre cet écran
   assert.match(fs.readFileSync(require.resolve('./index.js'), 'utf8'), /mail\.demandeRejoindre\(\{[^\n]*&voir=membres/);
   assert.match(fs.readFileSync(require.resolve('./purge.js'), 'utf8'), /&voir=photos/);
 });
+
+// Gmail rangeait « La tablette ne répond plus » dans Promotions (Tanguy, 09/12) : une alerte de service ne doit rien
+// avoir d'une lettre d'information (ni désinscription, ni « Vous recevez cet e-mail… », ni slogan, ni lien du site en pied).
+test('alertes aux familles : e-mail de service, rien d\'une lettre d\'information', () => {
+  const alertes = [
+    mail.alerteProche({ titre: 'La tablette de Mamie Emma ne répond plus', texte: 'Est-elle branchée et connectée au Wi-Fi ?', prenom: 'Julie' }),
+    mail.appelSansTelephone({ nom: 'Mamie Emma', sos: true, lien: 'https://app.mapapote.fr/' }),
+    mail.telephoneNeSonnePlus({ prenom: 'Julie', nom: 'Mamie Emma', email: 'julie@exemple.fr' }),
+    mail.sosSansProche({ nom: 'Mamie Emma', lien: 'https://app.mapapote.fr/' }),
+    mail.forfaitPresqueEpuise({ nom: 'Mamie Emma', type: 'reduit', fin: Date.UTC(2026, 11, 13) }),
+  ];
+  for (const c of alertes) {
+    assert.strictEqual(c.headers, undefined, c.subject);
+    assert.doesNotMatch(`${c.html}\n${c.text}`, /Vous recevez cet e-mail|la tablette qui relie les familles|désinscri/i, c.subject);
+    assert.match(c.html, /Message de service de Papote/, c.subject);
+    assert.ok(!/href="https:\/\/mapapote\.fr"/.test(c.html), c.subject);
+    const r = mail.reglagesEnvoi('smtp.postmarkapp.com:587', 'jeton', 'contact@mapapote.fr', c);
+    assert.strictEqual(r.hote, 'smtp.postmarkapp.com');
+    assert.strictEqual(r.contenu.headers['X-PM-Message-Stream'], 'outbound');
+  }
+  assert.match(alertes[0].text, /^La tablette de Mamie Emma ne répond plus\n\nBonjour Julie,/);
+  assert.match(mail.alerteProche({ titre: 'T', texte: 'Un mot.' }).text, /\nBonjour,\n/);
+});

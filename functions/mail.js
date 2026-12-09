@@ -147,6 +147,11 @@ function apercuDe(blocs, options) {
 // garde ainsi la bonne largeur sur un petit écran ; avant, la colonne des fiches tombait à 84 px et coupait les mots.
 // Pour Outlook bureau seulement ([if mso]) : 96 dpi (sinon tout grossit sur les écrans à 120 dpi) et Arial
 // partout (sans police installée, Word peut passer en Times New Roman au lieu de suivre la liste de repli).
+// options.alerte : alerte ou message de service à une famille (tablette qui ne répond plus, SOS, téléphone qui ne sonne
+// plus, forfait). Gmail rangeait « La tablette ne répond plus » dans Promotions (Tanguy, 09/12) alors que l'e-mail part
+// bien dans le flux de service de Postmark, sans désinscription ni suivi : restait le texte, qui ressemblait à une
+// lettre d'information (« Vous recevez cet e-mail parce que… », slogan et lien du site en pied). Une alerte n'a donc ni
+// slogan ni lien vers le site en pied, et dit « Bonjour Prénom » quand on connaît le prénom.
 // options.apres : blocs placés sous le bouton (lien de secours, « si vous n'avez rien demandé »).
 function page(titre, blocs, bouton, options = {}) {
   const corps = blocs.map(blocHtml).join('\n');
@@ -164,6 +169,7 @@ function page(titre, blocs, bouton, options = {}) {
   const pied = options.interne
     ? `Message automatique de Papote pour l'administrateur · <a href="${ADMIN}" style="color:${C.doux}">Espace admin</a>`
     : options.formel ? insecables(echapper(IDENTITE))
+    : options.alerte ? 'Message de service de Papote pour votre famille.'
     : `Papote · <a href="${SITE}" style="color:${C.doux};text-decoration:none">mapapote.fr</a> · la tablette qui relie les familles`;
   const apercu = apercuDe(blocs, options);
   return `<!doctype html>
@@ -560,7 +566,7 @@ function appelSansTelephone({ nom, sos, lien }) {
       'Sur iPhone, ajoutez d\'abord l\'appli à l\'écran d\'accueil : dans Papote, touchez la carte « Installer Papote », en haut de l\'accueil (ou Réglages, « Mon profil », « Installer l\'appli »), et suivez les étapes. Sinon, les notifications n\'arrivent pas.',
       'Ajoutez votre numéro de portable (« Mon profil », « Mon numéro de portable ») : la tablette vous appellera comme un téléphone.',
     ] },
-  ], { texte: 'Ouvrir l\'appli Papote', lien });
+  ], { texte: 'Ouvrir l\'appli Papote', lien }, { alerte: true });
 }
 
 // Le dernier téléphone d'un proche ne reçoit plus les notifications (sonnerie-perdue.js ; Tanguy, 03/12) : téléphone
@@ -579,19 +585,21 @@ function telephoneNeSonnePlus({ prenom, nom, email, rappel, lien }) {
     ] },
     // Pas de chemin de menu (règle du 03/12) : il dépend du navigateur ; la carte de l'appli montre les étapes du vrai.
     { petit: 'Sur iPhone, ajoutez l\'appli à l\'écran d\'accueil (dans Papote, carte « Installer Papote ») : elle y reste connectée.' },
-  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI }, { alerte: true });
 }
 
 // Alertes de la tablette aux responsables, par e-mail quand la notification n'a atteint aucun téléphone (Tanguy,
 // 03/12 : des téléphones débranchés ne doivent pas faire rater « pas vue depuis N jours » ni « n'a pas vu vos envois »).
 // titre et texte : ceux de la notification (alertes.js), pour dire la même chose partout.
-function alerteProche({ titre, texte, lien }) {
+// prenom : celui du proche (fiche de la famille), pour un e-mail adressé à quelqu'un et non à une liste.
+function alerteProche({ titre, texte, lien, prenom }) {
   return message(titre, [
-    'Bonjour,',
+    bonjour(prenom),
     // Le titre est déjà au-dessus : la première phrase en gras, puis la suite (pas de doublon).
     echapper(texte).replace(/^(.*?[.?!])(\s|$)/, '<b>$1</b>$2'),
-    { petit: 'Vous recevez cet e-mail parce que vous êtes responsable de la famille sur Papote.' },
-  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+    // Dit pourquoi un e-mail et pas une notification, sans la tournure des lettres d'information (09/12).
+    { petit: 'Papote vous écrit par e-mail parce qu\'aucun téléphone de la famille n\'a reçu la notification.' },
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI }, { alerte: true });
 }
 
 // « Une photo pour Mamie ? » (relances-photos.js) quand la notification n'a atteint aucun téléphone.
@@ -629,7 +637,7 @@ function sosSansProche({ nom, lien, le = Date.now() }) {
     'Bonjour,',
     { encadre: `<b>${qui} a appuyé sur le bouton SOS</b> de sa tablette, ${jour} à <b>${heure}</b>. Appelez votre proche dès que possible.<br><b>S'il y a un danger, appelez tout de suite le 15 (Samu) ou le 112.</b>` },
     'Personne de la famille n\'est encore entré dans l\'appli Papote : la tablette n\'a pu appeler personne. Pour qu\'elle puisse vous appeler la prochaine fois, ouvrez l\'appli et entrez avec l\'adresse e-mail de la commande.',
-  ], { texte: 'Ouvrir l\'appli Papote', lien });
+  ], { texte: 'Ouvrir l\'appli Papote', lien }, { alerte: true });
 }
 
 // Tablette entrée dans sa famille, toujours personne dans l'appli 2 jours plus tard (M7, Tanguy 12/11) : à celui qui a payé.
@@ -660,7 +668,7 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
       ? `<b>Jusqu'au ${date}, internet sera coupé sur la tablette</b>, sauf si elle est branchée au Wi-Fi.`
       : `<b>Jusqu'au ${date}, les appels se feront sans image et les vidéos attendront le Wi-Fi.</b> Photos et messages continuent d'arriver.`,
     `Rien n'est cassé : le forfait repart tout seul le ${date}. Si vous pouvez, branchez la tablette au Wi-Fi.`,
-  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
+  ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI }, { alerte: true });
 }
 
 // ---------- Abonnement ----------
