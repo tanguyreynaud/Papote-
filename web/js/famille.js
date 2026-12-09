@@ -7350,11 +7350,11 @@ document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('cl
     toast('La tablette est hors ligne : elle ne peut pas sonner pour le moment. Réessayez quand elle sera en ligne.', 5000);
     return;
   }
+  // Pas d'aria-busy : c'est un son qui joue là-bas, pas un chargement ; Annuler et Enregistrer restent utilisables.
   b.classList.add('en-cours');
-  b.setAttribute('aria-busy', 'true');
   const libelle = b.querySelector('span');
   libelle.textContent = 'Écoute…';
-  setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
+  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
   return ecouterVolume(b.dataset.essai);
 }));
 SETTINGS['volume-card'] = {
