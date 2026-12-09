@@ -3967,10 +3967,20 @@ for (const id of ['incoming', 'call']) {
   }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 }
 
+/** Le champ où l'on écrivait est lâché : le clavier du téléphone se range. */
+function lacherChamp() {
+  const a = document.activeElement;
+  if (a && a !== document.body && a.matches && a.matches('input, textarea, select, [contenteditable]')) a.blur();
+}
+
 function showIncoming(call) {
   if (currentCall || callStarting) call = null; // déjà en communication
   if (call && incoming && incoming.id === call.id) return;
   if (call) fenetresSousAppel();
+  // On écrivait (clavier ouvert) : le champ est lâché, le clavier se range et l'écran « vous appelle » a toute la
+  // hauteur. Sinon il s'affichait dans la moitié d'écran au-dessus du clavier, en disposition « téléphone couché »
+  // (09/12). Le texte tapé reste dans son champ.
+  if (call && !(incoming && incoming.id === call.id)) lacherChamp();
   incoming = call;
   // « Répondre » déjà touché sur la notification ou l'app Android : on décroche directement.
   if (call && answerPending === call.id) {
@@ -4014,6 +4024,7 @@ async function answerFromTablet(microOuvert = null) {
   $('call').classList.add('audio');
   $('call-name').textContent = caller;
   setCallFace($('call-face'), caller);
+  lacherChamp(); // clavier rangé : l'écran d'appel a toute la hauteur (09/12)
   $('call').hidden = false;
   setCallStatus('Connexion…');
   reponseAbandonnee = false;
@@ -4148,6 +4159,7 @@ function answerOnArrival(cid) {
   $('call-name').textContent = nom;
   if (nom) setCallFace($('call-face'), nom);
   else $('call-face').replaceChildren();
+  lacherChamp(); // clavier rangé : l'écran d'appel a toute la hauteur (09/12)
   $('call').hidden = false;
   setCallStatus('Connexion…');
   verifierAppelAttendu(cid);
@@ -4332,6 +4344,7 @@ $('tile-call').addEventListener('click', async () => {
     $('call').classList.add('sonne');
     setCallFace($('call-face'), session.family.name);
     $('call-name').textContent = session.family.name;
+    lacherChamp(); // clavier rangé : l'écran d'appel a toute la hauteur (09/12)
     $('call').hidden = false;
     setCallStatus('Préparation de la caméra…');
   };

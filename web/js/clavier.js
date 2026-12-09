@@ -5,10 +5,18 @@
 // Clavier ouvert = un champ à remplir a la main ET la page a rétréci (interactive-widget=resizes-content).
 // Le seul :focus ne suffit pas : refermé par le bouton retour d'Android, le clavier part mais le champ garde
 // la main, et la barre du bas restait cachée (Tanguy, 11/11). Classe .clavier-ouvert sur <html> (famille.css).
+//
+// Le sens du téléphone (debout, couché) ne se lit PAS sur « plus large que haut » à chaque fois : un grand clavier
+// (suggestions, barre des mots de passe) laisse une page plus large que haute sur un téléphone tenu debout
+// (412 × 377 chez Tanguy, 09/12). L'appli croyait alors le téléphone couché, sans clavier, et remettait la barre
+// du bas. Le clavier ne change que la hauteur : le sens n'est relu que lorsque la LARGEUR change (téléphone tourné).
 const hauteurSansClavier = {};
+let largeurVue = innerWidth;
+let sensVu = innerWidth > innerHeight ? 'paysage' : 'portrait';
 const CHAMP_A_CLAVIER = 'input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit]), textarea, [contenteditable=""], [contenteditable="true"]';
 function majClavier() {
-  const sens = innerWidth > innerHeight ? 'paysage' : 'portrait';
+  if (innerWidth !== largeurVue) { largeurVue = innerWidth; sensVu = innerWidth > innerHeight ? 'paysage' : 'portrait'; }
+  const sens = sensVu;
   hauteurSansClavier[sens] = Math.max(hauteurSansClavier[sens] || 0, innerHeight);
   const champ = document.activeElement && document.activeElement.matches && document.activeElement.matches(CHAMP_A_CLAVIER);
   document.documentElement.classList.toggle('clavier-ouvert', !!champ && innerHeight < hauteurSansClavier[sens] - 120);
@@ -71,8 +79,18 @@ const rangerClavier = (champ) => {
   if (!tactile() || !champ?.matches?.(CHAMP_A_CLAVIER) || !String(champ.value ?? champ.textContent ?? '').trim()) return;
   setTimeout(() => { if (document.activeElement === champ) champ.blur(); }, 0);
 };
+// Le PREMIER toucher sur « Envoyer » envoie (Tanguy, 09/12, chat d'aide sur Chrome d'Android : « j'ai dû cliquer 2
+// fois », le premier toucher n'avait fait que ranger le clavier). En touchant un bouton, le navigateur lui donne la
+// main : le champ la perd, le clavier commence à partir et la page se remet en place sous le doigt, avant que le
+// toucher soit compté. Clavier ouvert, le champ GARDE donc la main pendant le toucher d'un bouton d'envoi ou de
+// validation : rien ne bouge, le toucher fait son action, et c'est seulement ensuite que le clavier se range
+// (règle juste au-dessus). Vaut pour tout ce qui est dans la page, la fenêtre de l'assistant comprise.
+const BOUTON_ENVOI = 'button.primary, button[type=submit], input[type=submit]';
+document.addEventListener('mousedown', (e) => {
+  if (tactile() && clavierDejaOuvert() && e.target?.closest?.(BOUTON_ENVOI)) e.preventDefault();
+}, true);
 document.addEventListener('submit', () => rangerClavier(document.activeElement), true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('input')) rangerClavier(e.target); }, true);
 document.addEventListener('click', (e) => {
-  if (e.target?.closest?.('button.primary, button[type=submit], input[type=submit]')) rangerClavier(document.activeElement);
+  if (e.target?.closest?.(BOUTON_ENVOI)) rangerClavier(document.activeElement);
 }, true);
