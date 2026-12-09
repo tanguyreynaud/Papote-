@@ -2856,3 +2856,6 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Mon profil d'un proche qui ne paie pas : « Géré par les responsables de la famille. » sans vide en dessous. */
 .rg-abo-corps > p:last-child,
 .rg-abo-corps > p:has(~ [hidden]):not(:has(~ :not([hidden]))) { margin-bottom: 0; }
+/* Aide : 170 px de vide en bas, gardés pour un bouton flottant du chat qui n'existe plus (« Poser une question à
+   l'assistant » est en haut de la page). Même bas de page que Réglages. */
+.support-pad { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
