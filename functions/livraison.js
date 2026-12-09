@@ -117,7 +117,7 @@ function alerteConnexion(c, comment) {
     : comment === 'main-propre' ? `Remise en main propre il y a ${delaiConnexion()}` : `Colis retiré il y a ${delaiConnexion()}`;
   return {
     titre: `Tablette non connectée, ${quoi} il y a ${comment === 'estimee' ? `${ALERTE_CONNEXION_JOURS + ACHEMINEMENT_ESTIME_JOURS} jours` : delaiConnexion()} : ${qui}`,
-    detail: ['Appelez le client pour l\'aider.', `${depuis} : la tablette n'est toujours pas entrée dans sa famille. Le plus souvent, elle n'a pas de connexion chez la personne (pas de box, Wi-Fi à choisir, 4G faible).`, 'Son écran dit à la personne que Papote est prévenu et s\'en occupe.'],
+    detail: ['Appelez le client pour l\'aider.', `${depuis} : la tablette n'est toujours pas entrée dans sa famille. Le plus souvent, elle n'a pas de connexion chez la personne (pas de box, Wi-Fi à choisir, 4G faible).`, 'Son écran lui dit de la poser près d\'une fenêtre et d\'écrire depuis l\'appli si rien ne change.'],
     aFaire: `Tablette de ${qui} pas encore connectée, ${quoi} : appeler le client`,
   };
 }

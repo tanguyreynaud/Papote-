@@ -164,7 +164,7 @@ function verdictAvantColis({ code, trouvee, ficheId, fiche, commande, famille })
     'autre-famille': 'Sa fiche du stock la dit dans une autre famille : remettez-la à zéro avant de l\'envoyer.',
   };
   if (d.etat !== 'jumeler' || d.fid !== commande.fid) return non(d.etat, raisons[d.etat] || `Elle ne trouverait pas sa famille (${d.etat}).`);
-  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la (touchez « Commencer » si elle le demande), vérifiez qu\'elle a internet, puis touchez « Vérifier ».');
+  if (!code) return non('silence', 'La tablette ne répond pas. Allumez-la, vérifiez qu\'elle a internet, puis touchez « Vérifier ».');
   if (!trouvee) return non('pas-prouvee', 'La tablette répond, mais le serveur ne la reconnaît pas : sa clé d\'installation n\'est pas reliée à sa fiche. Refaites sa clé (outils\\admin\\cle-tablette.bat) ou réinstallez-la par QR (Stock › Installer).');
   if (trouvee !== ficheId) return non('autre-tablette', 'La tablette allumée devant vous n\'est pas celle choisie pour cette commande. Prenez la bonne tablette, ou changez-la à l\'étape « Choisir la tablette ».');
   return { ok: true, etat: 'ok', message: null };

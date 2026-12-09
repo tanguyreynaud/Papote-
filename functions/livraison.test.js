@@ -67,7 +67,7 @@ test('alerte « pas encore connectée » : délai réglé à un seul endroit (48
   const c = { nom: 'Paul Martin', id: 'sub_1' };
   const retrait = l.alerteConnexion(c, 'retrait');
   assert.strictEqual(retrait.titre, 'Tablette non connectée, colis retiré il y a 48 h : Paul Martin');
-  assert.match(retrait.detail.join(' '), /^Appelez le client.*Colis retiré il y a 48 h : .*Papote est prévenu et s'en occupe/);
+  assert.match(retrait.detail.join(' '), /^Appelez le client.*Colis retiré il y a 48 h : .*près d'une fenêtre/);
   assert.strictEqual(retrait.aFaire, 'Tablette de Paul Martin pas encore connectée, colis retiré : appeler le client');
   const main = l.alerteConnexion(c, 'main-propre');
   assert.strictEqual(main.titre, 'Tablette non connectée, remise en main propre il y a 48 h : Paul Martin');

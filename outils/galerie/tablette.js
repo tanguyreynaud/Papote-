@@ -164,8 +164,7 @@ const SCENES = [
   // Démarrage et première installation
   { groupe: 'Démarrage et installation', titre: 'Logo du démarrage', note: 'Avant les premières nouvelles de l’app Android.',
     faire: async (t) => { await t.attendre(300); } },
-  { groupe: 'Démarrage et installation', titre: 'Bienvenue (étape 1)', faire: async (t) => { await t.statut({ state: 'welcome', step: 'start' }); await t.attendre(1600); } },
-  { groupe: 'Démarrage et installation', titre: 'Choisir le wifi (étape 2)', faire: async (t) => {
+  { groupe: 'Démarrage et installation', titre: 'Choisir le wifi (sans carte SIM)', faire: async (t) => {
     await t.faux({ wifi: { wifi: '', internet: false } });
     await t.statut({ state: 'welcome', step: 'wifi' }); await t.attendre(1600);
   } },
@@ -203,15 +202,15 @@ const SCENES = [
     await t.page.locator('input').first().fill('motdepasse'); await t.page.getByText('Se connecter').click();
     await t.faux({ wifi: { wifi: 'Livebox-6A2F', internet: true } }); await t.page.clock.runFor(1600); await t.attendre(300);
   } },
-  { groupe: 'Démarrage et installation', titre: 'Wifi connecté', faire: async (t) => {
+  { groupe: 'Démarrage et installation', titre: 'Internet déjà là : on prépare la tablette', faire: async (t) => {
     await t.statut({ state: 'welcome', step: 'wifi' }); await t.attendre(1600);
   } },
   // Seul Papote relie une tablette (Tanguy, 12/11) : plus de QR code ni de code à taper avant la famille.
-  { groupe: 'Démarrage et installation', titre: 'Je cherche internet (carte SIM, sans box)', faire: async (t) => {
+  { groupe: 'Démarrage et installation', titre: 'Je cherche le réseau (carte SIM, sans box)', faire: async (t) => {
     await t.faux({ wifi: { wifi: '', internet: false, sim: true } });
     await t.statut({ state: 'welcome', step: 'wifi' }); await t.attendre(1600);
   } },
-  { groupe: 'Démarrage et installation', titre: 'Pas d’internet trouvé : choisir le wifi', note: 'Au bout de 90 s de recherche.', faire: async (t) => {
+  { groupe: 'Démarrage et installation', titre: 'Je cherche encore le réseau : près d’une fenêtre', note: 'Au bout de 90 s de recherche (09/12).', faire: async (t) => {
     await t.faux({ wifi: { wifi: '', internet: false, sim: true } });
     await t.statut({ state: 'welcome', step: 'wifi' }); await t.attendre(1600);
     await t.avancer(91000);
@@ -219,7 +218,7 @@ const SCENES = [
   { groupe: 'Démarrage et installation', titre: 'On prépare votre tablette (elle retrouve sa famille)', faire: async (t) => {
     await t.statut({ state: 'welcome', step: 'pair', code: 'K7PM2Q' }); await t.attendre(1600);
   } },
-  { groupe: 'Démarrage et installation', titre: 'On prépare votre tablette : elle attend internet', faire: async (t) => {
+  { groupe: 'Démarrage et installation', titre: 'Je cherche le réseau (elle attend internet pour retrouver sa famille)', faire: async (t) => {
     await t.statut({ state: 'welcome', step: 'pair', sansInternet: true }); await t.attendre(1600);
   } },
   { groupe: 'Démarrage et installation', titre: 'Tablette pas encore reliée', faire: async (t) => {
