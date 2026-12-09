@@ -157,7 +157,8 @@ test('refus de commander : chaque renvoi vers la page de commande dit son motif'
   const { relais, ...sansRelais } = a.RELAIS;
   const r1 = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...sansRelais } });
   assert.match(r1.redirection, /commande\.html\?formule=sim&tablette=incluse&refus=relais$/);
-  const r2 = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, plat: '48.0501', plon: '5.694' } });
+  const r2 = await s.requete('commander', { query: { formule: 'sim', tablette: 'incluse', ...a.RELAIS, plat: '48.0030', plon: '5.6810' } });
+  // Point sans 4G sur aucun des trois réseaux (09/12 : Orange et SFR comptent aussi ; 48.0501, 5.694 a l'Orange).
   assert.match(r2.redirection, /commande\.html\?refus=4g$/);
   // Stripe en panne à l'ouverture du paiement : retour sur la page de commande, la tablette est rendue.
   const creer = s.stripe.api.checkout.sessions.create;
