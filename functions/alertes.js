@@ -97,21 +97,53 @@ function etatAlerte(tablette, maintenant, veille) {
 
 // coupee : jour où internet revient, quand le forfait « internet coupé » est sans doute épuisé (forfait-alerte.js) :
 // pas de « ne répond plus » inquiétant, la vraie raison et le geste utile.
-function message(type, nom, coupee) {
+// parSim : la tablette passe par sa carte SIM (pas de Wi-Fi réglé) : on ne parle pas de Wi-Fi.
+function message(type, nom, coupee, parSim) {
   if (type === 'silence' && coupee) {
     const fin = require('./forfait-alerte').jourTexte(coupee);
     return { titre: `La tablette ${deOuD(nom)}${nom} n'a sans doute plus internet`, texte: `Son forfait du mois est épuisé, internet revient le ${fin}. Elle reviendra toute seule ce jour-là.` };
   }
   return type === 'silence'
-    ? { titre: `La tablette ${deOuD(nom)}${nom} ne répond plus`, texte: 'Est-elle branchée et connectée au Wi-Fi ?' }
+    ? { titre: `La tablette ${deOuD(nom)}${nom} ne répond plus`, texte: parSim ? 'Est-elle bien branchée sur son chargeur ?' : 'Est-elle branchée et connectée au Wi-Fi ?' }
     : { titre: `La tablette ${deOuD(nom)}${nom} est débranchée`, texte: 'Pensez à rebrancher son chargeur.' };
 }
 
 // Familles en pause hospitalisation (commandes/{id}.pause, pauseHospitalisation) : aucune alerte de tablette
 // pendant la pause (C4, Tanguy 2026-10-27) : la tablette est souvent éteinte à la maison.
+// Deux autres moments où plus rien ne doit partir alors que l'abonnement est encore « actif » jusqu'à la fin du mois
+// (passe « états de transition », 09/12) :
+//   - arrêt après un décès (commandes/{id}.motif « deces ») : jamais « n'a pas été vue depuis 5 jours, un petit
+//     appel ? », « Une photo pour… ? » ni « pensez à rebrancher son chargeur » à une famille en deuil ;
+//   - « Je renvoie la tablette » avant la date d'arrêt (restitution « attendue ») : la tablette est dans un carton,
+//     pas en panne.
+// Abonnement repris (reprise, restitution « annulee ») : tout repart.
 async function famillesEnPause(db, maintenant) {
-  const pauses = await db.collection('commandes').where('pause.jusqua', '>', new Date(maintenant)).get();
-  return new Set(pauses.docs.map((d) => d.get('fid')).filter(Boolean));
+  const commandes = db.collection('commandes');
+  const [pauses, deuils, retours] = await Promise.all([
+    commandes.where('pause.jusqua', '>', new Date(maintenant)).get(),
+    commandes.where('motif', '==', 'deces').get(),
+    commandes.where('restitution.statut', '==', 'attendue').get(),
+  ]);
+  const fids = new Set(pauses.docs.map((d) => d.get('fid')).filter(Boolean));
+  for (const d of [...deuils.docs, ...retours.docs]) if (finEnCours(d.data())) fids.add(d.get('fid'));
+  return fids;
+}
+
+// Commande dont la famille ne doit plus recevoir d'alerte de tablette ni de relance. Sans dépendance (alertes.test.js).
+function finEnCours(c) {
+  if (!c || !c.fid || c.reprise) return false;
+  const retour = c.restitution && c.restitution.statut;
+  if (retour === 'annulee') return false;
+  return c.motif === 'deces' || retour === 'attendue';
+}
+
+// Tablettes en panne que la famille nous renvoie (stock « en-retour », encore dans la famille tant que Papote ne l'a
+// pas reçue) : elles voyagent, pas de « ne répond plus ». → comptes (affichage et appels) de ces tablettes.
+async function tablettesEnRetour(db) {
+  const fiches = await db.collection('stock').where('etat', '==', 'en-retour').get();
+  const uids = new Set();
+  for (const d of fiches.docs) for (const uid of [d.get('tabletUid'), d.get('callsUid')]) if (uid) uids.add(uid);
+  return uids;
 }
 
 // Tablettes à regarder à ce tour : seulement celles qui peuvent avoir une alerte à donner ou à retirer, par trois
@@ -143,9 +175,10 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
   const maintenant = Date.now();
   // Battement : le bilan de chaque heure et la page santé voient si cette surveillance s'arrête (surveillance.js).
   await require('./surveillance').battre(db, 'alertesTablettes', { maintenant, logger });
-  const [enPause, parFamille] = await Promise.all([
+  const [enPause, parFamille, enRetour] = await Promise.all([
     famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); }),
     tablettesARegarder(db, maintenant),
+    tablettesEnRetour(db).catch((e) => { logger.warn('Tablettes en retour illisibles', e.message); return new Set(); }),
   ]);
   if (!parFamille.size) return;
   // Seulement les familles concernées, et seulement les champs utiles.
@@ -158,6 +191,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
     // Abonnement suspendu : la tablette est en pause, pas d'alerte. Hospitalisation : pas d'alerte non plus.
     if (!estActif(famille.abonnement) || enPause.has(fam.id)) return;
     for (const t of parFamille.get(fam.id)) {
+      if (enRetour.has(t.id)) continue; // en panne, dans le carton du retour
       const tablette = t.data();
       const type = etatAlerte(tablette, maintenant, famille.veille);
       try {
@@ -174,7 +208,8 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
         });
         if (!pris) continue;
         const responsables = await responsablesActifs(db, fam.id, famille, { logger });
-        const { titre, texte } = message(type, require('./nom-famille').nomOuProche(famille), type === 'silence' && require('./forfait-alerte').coupeeParForfait(tablette, famille.forfaitSim, maintenant));
+        const { titre, texte } = message(type, require('./nom-famille').nomOuProche(famille), type === 'silence' && require('./forfait-alerte').coupeeParForfait(tablette, famille.forfaitSim, maintenant),
+          !!tablette.sim && !(tablette.wifi && tablette.wifi.ssid));
         let n;
         try {
           n = await envoyer(db, fam.id, responsables, { type: 'alerte', titre, texte }, 6 * 3600);
@@ -473,6 +508,7 @@ exports.alerteNonVus = async () => {
 exports.etatAlerte = etatAlerte;
 exports.silenceTolere = silenceTolere;
 exports.famillesEnPause = famillesEnPause;
+exports.finEnCours = finEnCours;
 exports.message = message;
 exports.enVeille = enVeille;
 exports.pasVueDepuisLongtemps = pasVueDepuisLongtemps;

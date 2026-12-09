@@ -496,7 +496,17 @@ function destinatairesArret(emailCommande, auteur) {
   return liste;
 }
 
+// Commande dont le client a demandé l'arrêt (résiliation, annulation, tablette à rendre, deuil) : plus aucun rappel
+// d'installation ni d'invitation à envoyer des photos (passe « états de transition », 09/12). Abonnement repris : non.
+function finDemandee(c) {
+  if (!c) return false;
+  const retour = c.restitution && c.restitution.statut;
+  if (c.retractation || c.motif === 'deces' || c.resiliationLe) return true;
+  return !!retour && retour !== 'annulee';
+}
+
 module.exports = {
+  finDemandee,
   peutGererAbonnement,
   destinatairesArret,
   enMillis,
