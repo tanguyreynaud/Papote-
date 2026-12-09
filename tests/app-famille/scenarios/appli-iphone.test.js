@@ -70,9 +70,11 @@ test('Supprimer mon compte : refusé à qui paie un abonnement en cours ; sinon 
   // 1. Elle paie l'abonnement : rien n'est effacé, la page dit quoi faire.
   await banc.s.db.doc(`families/${fid}`).set({ proprietaireEmail: 'julie.supp@exemple.fr', abonnement: { statut: 'actif' } }, { merge: true });
   await g.ouvrirProfil(julie);
+  // Le téléphone le sait déjà : bouton grisé, et le toucher le dit tout de suite, sans question ni chargement (09/12,
+  // scenarios/sans-rechargement.test.js).
+  await julie.page.waitForFunction(() => document.getElementById('btn-supprimer-compte').classList.contains('grise-explique'), null, { timeout: 10_000 });
   await julie.page.click('#btn-supprimer-compte');
-  await g.repondre(julie, 'Supprimer');
-  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Résiliez-le d\'abord' }).waitFor({ timeout: 20_000 });
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Résiliez-le d\'abord' }).waitFor({ timeout: 5_000 });
   await g.repondre(julie, 'OK').catch(() => {});
   assert.ok((await banc.s.db.doc(`families/${fid}/members/${uid}`).get()).exists, 'fiche gardée');
 

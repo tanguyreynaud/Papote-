@@ -84,11 +84,13 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
   await g.attendreVue(julie, 'view-invite');
   await retour(julie, 'view-home');
 
-  // « Rejoindre une autre famille » depuis le Profil : retour = son bouton Retour, l'accueil ;
-  // ensuite, retour depuis une page ramène à l'accueil, pas au Profil quitté.
+  // « Rejoindre une autre famille » depuis le Profil : retour = son bouton Retour, qui ramène au Profil d'où l'on
+  // vient (Tanguy, 09/12 : avant, l'appli repassait par son chargement et renvoyait à l'accueil ; mesuré dans
+  // sans-rechargement.test.js) ; le retour suivant ramène à l'accueil, puis une page ouverte y ramène aussi.
   await g.ouvrirProfil(julie);
   await julie.page.click('#view-profile [data-action="other-family"]');
   await g.attendreVue(julie, 'view-join');
+  await retour(julie, 'view-profile');
   await retour(julie, 'view-home');
   await g.ouvrirTuile(julie, 'settings');
   await retour(julie, 'view-home');

@@ -40,7 +40,7 @@ const MORCEAUX = [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
     'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',
-    'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js',
+    'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',

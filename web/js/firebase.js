@@ -136,6 +136,12 @@ export function currentUser() {
   });
 }
 
+/** Prévenu à chaque changement de compte sur ce téléphone, y compris quand la connexion se fait dans un AUTRE onglet
+ *  (le lien de l'e-mail s'ouvre dans un nouvel onglet : celui où il a été demandé doit suivre, 09/12). */
+export function suivreConnexion(suite) {
+  return onAuthStateChanged(auth, suite);
+}
+
 export async function ensureSignedIn() {
   const user = await currentUser();
   if (user) return user;

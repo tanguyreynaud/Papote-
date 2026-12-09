@@ -1021,14 +1021,19 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .google-btn svg { width: 22px; height: 22px; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin: 16px 0 0; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-/* Lien de connexion parti (08/12) : la carte ne montre plus que cela, centrée, arrivée en fondu. */
-.mail-parti { text-align: center; animation: arrive .28s ease both; }
-.mail-parti-icone { display: grid; place-items: center; width: 56px; height: 56px; margin: 4px auto 12px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.mail-parti-icone svg { width: 26px; height: 26px; }
-.mail-parti h2 { margin: 0 0 8px; }
+/* Lien de connexion parti (08/12, refaite le 09/12) : le dessin et le titre sur une ligne, l'adresse dans son cadre,
+   une phrase, puis deux petits boutons de même taille côte à côte, avec une touche de bleu. */
+.mail-parti { animation: arrive .28s ease both; }
+.mail-parti-tete { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.mail-parti-icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mail-parti-icone svg { width: 22px; height: 22px; }
+.mail-parti h2 { margin: 0; }
 .mail-parti p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.mail-parti-actions { display: flex; gap: 10px; margin-top: 6px; }
-.mail-parti-actions .link { flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0; }
+.mail-parti-adresse { display: block; margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-weight: 700; }
+.mail-parti-actions { display: flex; gap: 10px; margin-top: 14px; }
+.mail-parti-actions .secondary { flex: 1 1 0; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
+/* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
+.grise-explique { opacity: .45; }
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }
 #email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
 .pending-spin { display: inline-block; margin: 8px auto 4px; color: var(--accent); }
