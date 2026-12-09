@@ -2,20 +2,20 @@
 // sur une petite base en mémoire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { decision, message, relancesPhotos, SANS_ENVOI } = require('./relances-photos');
+const { decision, message, relancesPhotos, rienRecu, ordreDuTour, TEXTES, SANS_ENVOI } = require('./relances-photos');
 
 const JOUR = 24 * 3600_000;
 const T = Date.parse('2026-11-20T17:00:00Z');
 
-test('7 jours sans rien envoyer : relance ; 6 jours : rien', () => {
-  assert.strictEqual(SANS_ENVOI, 7 * JOUR);
-  assert.deepStrictEqual(decision({ dernierEnvoi: T - 7 * JOUR, arrivee: T - 60 * JOUR, etat: null, maintenant: T }), { relancer: true, etat: { le: T, n: 1 } });
-  assert.deepStrictEqual(decision({ dernierEnvoi: T - 6 * JOUR, arrivee: T - 60 * JOUR, etat: null, maintenant: T }), { relancer: false, etat: null });
+test('le proche : 2 jours sans rien envoyer pour pouvoir être relancé ; hier : non', () => {
+  assert.strictEqual(SANS_ENVOI, 2 * JOUR);
+  assert.deepStrictEqual(decision({ dernierEnvoi: T - 2 * JOUR, arrivee: T - 60 * JOUR, etat: null, maintenant: T }), { relancer: true, etat: { le: T, n: 1 } });
+  assert.deepStrictEqual(decision({ dernierEnvoi: T - JOUR, arrivee: T - 60 * JOUR, etat: null, maintenant: T }), { relancer: false, etat: null });
 });
 
-test('arrivé il y a moins de 7 jours, sans envoi : rien ; jamais rien envoyé depuis 7 jours : relance', () => {
-  assert.strictEqual(decision({ dernierEnvoi: null, arrivee: T - 3 * JOUR, etat: null, maintenant: T }).relancer, false);
-  assert.strictEqual(decision({ dernierEnvoi: null, arrivee: T - 8 * JOUR, etat: null, maintenant: T }).relancer, true);
+test('arrivé hier, sans envoi : rien ; jamais rien envoyé depuis 3 jours : peut être relancé', () => {
+  assert.strictEqual(decision({ dernierEnvoi: null, arrivee: T - JOUR, etat: null, maintenant: T }).relancer, false);
+  assert.strictEqual(decision({ dernierEnvoi: null, arrivee: T - 3 * JOUR, etat: null, maintenant: T }).relancer, true);
   assert.strictEqual(decision({ dernierEnvoi: null, arrivee: null, etat: null, maintenant: T }).relancer, false);
 });
 
@@ -30,18 +30,45 @@ test('une par semaine, puis une par mois après 2 relances sans envoi', () => {
 });
 
 test('un envoi après la relance remet le compte à zéro', () => {
-  assert.deepStrictEqual(decision({ dernierEnvoi: T - 2 * JOUR, arrivee: T - 90 * JOUR, etat: { le: T - 10 * JOUR, n: 3 }, maintenant: T }),
+  assert.deepStrictEqual(decision({ dernierEnvoi: T - JOUR, arrivee: T - 90 * JOUR, etat: { le: T - 10 * JOUR, n: 3 }, maintenant: T }),
     { relancer: false, etat: { le: null, n: 0 } });
-  // Envoi après la relance, puis de nouveau 7 jours sans rien : relance de la semaine, compte repart à 1.
+  // Envoi après la relance, puis de nouveau rien : rappel possible, le compte repart à 1.
   assert.deepStrictEqual(decision({ dernierEnvoi: T - 8 * JOUR, arrivee: T - 90 * JOUR, etat: { le: T - 20 * JOUR, n: 2 }, maintenant: T }),
     { relancer: true, etat: { le: T, n: 1 } });
 });
 
-test('texte sans reproche ni accord au féminin', () => {
+test('« rien reçu aujourd\'hui ni hier » se compte en jours de Paris', () => {
+  const soir = Date.parse('2026-12-11T17:00:00Z'); // vendredi 18 h
+  assert.strictEqual(rienRecu(null, soir), true, 'jamais rien reçu');
+  assert.strictEqual(rienRecu(Date.parse('2026-12-11T07:00:00Z'), soir), false, 'ce matin');
+  assert.strictEqual(rienRecu(Date.parse('2026-12-09T23:30:00Z'), soir), false, 'jeudi 0 h 30 à Paris : c\'est hier');
+  assert.strictEqual(rienRecu(Date.parse('2026-12-09T22:30:00Z'), soir), true, 'mercredi 23 h 30 : avant-hier');
+  // Samedi 11 h : un envoi du jeudi soir date de 39 h seulement, mais ni d'aujourd'hui ni d'hier.
+  assert.strictEqual(rienRecu(Date.parse('2026-12-10T19:00:00Z'), Date.parse('2026-12-12T10:00:00Z')), true);
+});
+
+test('le tour : le plus ancien envoi d\'abord ; à égalité, relancé il y a le plus longtemps', () => {
+  const ids = (l) => ordreDuTour(l).map((x) => x.id);
+  assert.deepStrictEqual(ids([{ id: 'a', depuis: 5 }, { id: 'b', depuis: 2 }, { id: 'c', depuis: 9 }]), ['b', 'a', 'c']);
+  assert.deepStrictEqual(ids([{ id: 'a', depuis: 5, le: 30 }, { id: 'b', depuis: 5, le: 10 }, { id: 'c', depuis: 5 }]), ['c', 'b', 'a']);
+  assert.deepStrictEqual(ids([{ id: 'b', depuis: 5 }, { id: 'a', depuis: 5 }]), ['a', 'b']);
+});
+
+test('textes : ils tournent, sans reproche, sans compte de jours ni accord au féminin', () => {
   const m = message('Papi Jean');
   assert.strictEqual(m.titre, 'Une photo pour Papi Jean ?');
-  assert.ok(!/pas envoyé|contente|n'avez/.test(`${m.titre} ${m.texte}`));
+  assert.deepStrictEqual([1, 2, 3, 4].map((n) => message('Papi Jean', n).titre),
+    ['Une photo pour Papi Jean ?', 'Un petit bonjour à Papi Jean ?', 'Que faites-vous de beau aujourd\'hui ?', 'Une photo pour Papi Jean ?']);
+  // Le week-end : un rappel sur deux parle du week-end.
+  assert.strictEqual(message('Papi Jean', 1, true).titre, 'Un moment du week-end pour Papi Jean ?');
+  assert.strictEqual(message('Papi Jean', 2, true).titre, 'Un petit bonjour à Papi Jean ?');
+  for (const n of [1, 2, 3]) for (const we of [false, true]) {
+    const t = message('Papi Jean', n, we);
+    assert.ok(!/pas envoyé|contente|n'avez|depuis|jours|\belle\b|rien reçu/i.test(`${t.titre} ${t.texte}`), `${t.titre} ${t.texte}`);
+    assert.ok(t.titre.length <= 40, `titre court : ${t.titre}`);
+  }
   assert.strictEqual(message(null).titre, 'Une photo pour votre proche ?');
+  assert.strictEqual(TEXTES.length, 3);
 });
 
 // ---------- La tâche entière, sur une base en mémoire ----------
@@ -82,30 +109,80 @@ function famille(o = {}) {
 }
 const sansPause = { collection: () => ({ where: () => ({ get: async () => ({ docs: [] }) }) }) };
 
-async function lancer(docs) {
+// Les jours suivants, la tablette répond toujours et la personne a été vue il y a une heure.
+function vivante(db, quand) {
+  const vue = new Date(quand - 3600_000);
+  db.d.set('families/f1/members/tab', { ...db.d.get('families/f1/members/tab'), lastOnline: new Date(quand - 60_000), lastSeen: vue, lastActive: vue });
+}
+
+async function lancer(docs, maintenant = T) {
   const db = base(docs);
   const coll = db.collection;
   db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));
   const envois = [];
   const pousser = async (_db, fid, uids, data) => { envois.push({ fid, uids, data }); return 1; };
-  const n = await relancesPhotos({ db, maintenant: T, pousser });
-  return { n, envois, db };
+  const n = await relancesPhotos({ db, maintenant, pousser });
+  const suite = async (quand) => { vivante(db, quand); return relancesPhotos({ db, maintenant: quand, pousser }); };
+  return { n, envois, db, suite };
 }
+const post = (id, auteur, il_y_a) => ({ [`families/f1/posts/${id}`]: { type: 'photo', authorUid: auteur, createdAt: new Date(T - il_y_a) } });
 
-test('tâche : seul Paul (9 jours sans rien) est relancé ; Julie (2 jours), Ana (en attente) et la tablette non', async () => {
-  const { n, envois, db } = await lancer(famille());
+test('tâche : rien reçu depuis 2 jours → un seul proche, celui dont l\'envoi est le plus ancien (Paul) ; pas Julie, ni Ana (en attente), ni la tablette', async () => {
+  const { n, envois, db, suite } = await lancer(famille());
   assert.strictEqual(n, 1);
   assert.deepStrictEqual(envois.map((e) => e.uids), [['paul']]);
   assert.deepStrictEqual(envois[0].data, { type: 'alerte', relance: 'photo', fid: 'f1', titre: 'Une photo pour Mamie Emma ?', texte: 'Un petit moment de votre journée, et Mamie Emma le voit tout de suite sur sa tablette.' });
   assert.ok(Object.values(envois[0].data).every((v) => typeof v === 'string'), 'données FCM en chaînes');
   assert.strictEqual(db.d.get('families/f1/members/paul').relancePhotos.n, 1);
-  // Le lendemain : rien de plus.
-  const encore = await relancesPhotos({ db, maintenant: T + JOUR, pousser: async () => { throw new Error('relancé deux fois'); } });
-  assert.strictEqual(encore, 0);
+  assert.strictEqual(db.d.get('families/f1/members/julie').relancePhotos, undefined);
+  // Le lendemain (samedi), toujours rien : c'est le tour de Julie, avec le texte du week-end.
+  assert.strictEqual(await suite(T + JOUR), 1);
+  assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['paul', 'julie']);
+  assert.strictEqual(envois[1].data.titre, 'Un moment du week-end pour Mamie Emma ?');
+  // Le surlendemain : tout le monde a eu son rappel cette semaine, plus personne.
+  assert.strictEqual(await suite(T + 2 * JOUR), 0);
+  // Une semaine après, toujours rien : Paul de nouveau, avec le texte suivant.
+  assert.strictEqual(await suite(T + 7 * JOUR), 1);
+  assert.strictEqual(envois[2].uids.join(), 'paul');
+  assert.strictEqual(envois[2].data.titre, 'Un petit bonjour à Mamie Emma ?');
 });
 
-test('tâche : rien si « Petits rappels » coupé, si la personne n\'a pas été vue, si l\'abonnement est arrêté, ou sans téléphone atteint', async () => {
-  assert.strictEqual((await lancer(famille({ docs: { 'families/f1/members/paul/private/push': { tokens: ['t'], rappelsPhotos: false } } }))).n, 0);
+test('tâche : Mamie a reçu quelque chose aujourd\'hui ou hier, de n\'importe qui → personne n\'est relancé, même Paul (9 jours)', async () => {
+  assert.strictEqual((await lancer(famille({ docs: post('p3', 'julie', 3 * 3600_000) }))).n, 0, 'ce matin');
+  assert.strictEqual((await lancer(famille({ docs: post('p3', 'julie', 30 * 3600_000) }))).n, 0, 'hier midi');
+  // Ce que la tablette envoie elle-même ne compte pas comme « reçu ».
+  assert.strictEqual((await lancer(famille({ docs: post('p3', 'tab', 3 * 3600_000) }))).n, 1);
+});
+
+test('tâche : six proches arrivés le même jour → un par jour, jamais deux le même jour', async () => {
+  const docs = famille();
+  delete docs['families/f1/posts/p1']; delete docs['families/f1/posts/p2'];
+  for (const id of ['a', 'b', 'c', 'd']) docs[`families/f1/members/${id}`] = { role: 'famille', name: id, joinedAt: new Date(T - 90 * JOUR) };
+  const { n, envois, suite } = await lancer(docs);
+  assert.strictEqual(n, 1);
+  for (let j = 1; j <= 6; j += 1) assert.ok((await suite(T + j * JOUR)) <= 1);
+  assert.deepStrictEqual(envois.slice(0, 6).map((e) => e.uids.join()).sort(), ['a', 'b', 'c', 'd', 'julie', 'paul']);
+  assert.strictEqual(envois.length, 6, 'le 7e jour : personne (une semaine pile pour le premier → rappel le jour d\'après)');
+});
+
+test('tâche : « Petits rappels » coupé chez Paul → il est sauté, le rappel du jour va à Julie', async () => {
+  const { n, envois, db } = await lancer(famille({ docs: { 'families/f1/members/paul/private/push': { tokens: ['t'], rappelsPhotos: false } } }));
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['julie']);
+  assert.strictEqual(db.d.get('families/f1/members/paul').relancePhotos, undefined);
+});
+
+test('tâche : un envoi depuis le dernier rappel remet le compte du proche à zéro, même un jour sans rappel', async () => {
+  const docs = famille({ docs: post('p3', 'paul', 3 * 3600_000) });
+  docs['families/f1/members/paul'].relancePhotos = { le: new Date(T - 3 * JOUR), n: 2 };
+  const { n, db } = await lancer(docs);
+  assert.strictEqual(n, 0);
+  assert.strictEqual(db.d.get('families/f1/members/paul').relancePhotos, null);
+});
+
+test('tâche : rien si tout le monde a coupé « Petits rappels », si la personne n\'a pas été vue, si l\'abonnement est arrêté, ou sans téléphone atteint', async () => {
+  const coupe = { tokens: ['t'], rappelsPhotos: false };
+  assert.strictEqual((await lancer(famille({ docs: { 'families/f1/members/paul/private/push': coupe, 'families/f1/members/julie/private/push': coupe } }))).n, 0);
   assert.strictEqual((await lancer(famille({ pasVue: true }))).n, 0);
   assert.strictEqual((await lancer(famille({ famille: { abonnement: { statut: 'resilie' } } }))).n, 0);
   const db = base(famille());
@@ -129,11 +206,17 @@ test('tâche : aucun téléphone atteint → la relance part par e-mail, au mêm
   assert.deepStrictEqual(mails.map((m) => [m.fid, m.uids.join()]), [['f1', 'paul']]);
   assert.match(mails[0].sujet, /^Une photo pour /);
   assert.match(mails[0].html, /Petits rappels/);
+  // « Ne plus recevoir ces rappels » ouvre « Mon profil », où est le réglage (lien direct, 08/12).
+  assert.match(mails[0].html, /<a href="https:\/\/app\.mapapote\.fr\/\?famille=f1&amp;reglages=1"[^>]*>Ne plus recevoir ces rappels<\/a>/);
   // Le bouton « Envoyer une photo » mène droit à l'envoi d'une photo, dans la bonne famille (lien direct, 07/12).
   assert.match(mails[0].html, /href="https:\/\/app\.mapapote\.fr\/\?famille=f1&amp;envoyer=photo"/);
   assert.ok(db.d.get('families/f1/members/paul').relancePhotos, 'relance notée : pas d\'autre e-mail avant une semaine');
-  assert.strictEqual(await relancesPhotos({ db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 0);
-  assert.strictEqual(mails.length, 1);
+  // Le lendemain : le suivant du tour (Julie), pas Paul une deuxième fois.
+  vivante(db, T + 86400e3);
+  assert.strictEqual(await relancesPhotos({ db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 1);
+  assert.deepStrictEqual(mails.map((m) => m.uids.join()), ['paul', 'julie']);
+  vivante(db, T + 2 * 86400e3);
+  assert.strictEqual(await relancesPhotos({ db, maintenant: T + 2 * 86400e3, pousser: async () => 0, ecrire }), 0);
 });
 
 test('e-mail « première photo » : deux jours après la commande (J+2), une fois, seulement pour une famille préparée (07/12)', () => {
