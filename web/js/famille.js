@@ -8239,8 +8239,9 @@ function connaitMoi(memberships) {
   }
   return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
 }
-function showMoi() {
-  $('moi-prenom').value = (savedPrenom() || defaultName()).replace(HORS_PRENOM, '').trim();
+// propose : prénom de celui qui a payé, tiré du nom donné au paiement (invitation préparée, 09/12) ; il reste modifiable.
+function showMoi(propose = '') {
+  $('moi-prenom').value = (savedPrenom() || defaultName() || propose).replace(HORS_PRENOM, '').trim().slice(0, 40);
   marquerGenre($('form-moi'), savedGenre());
   montrerVisage(visageGarde());
   const a = savedAnniv();
@@ -9015,7 +9016,7 @@ async function enterApp() {
     const memberships = completee ? await myMemberships() : lues;
     await retrouverAnniv(memberships);
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
-    if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(); return; }
+    if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
     // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.

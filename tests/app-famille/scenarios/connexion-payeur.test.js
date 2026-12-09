@@ -26,6 +26,7 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   await g.attendreVue(nadia, 'view-moi', 30_000);
   assert.strictEqual(await nadia.page.locator('#view-login').isVisible(), false, 'aucune page de connexion');
   assert.strictEqual(s.boite.filter((m) => m.a === email && /lien pour ouvrir/i.test(m.sujet)).length, 0, 'aucun e-mail de connexion demandé');
+  assert.strictEqual(await nadia.page.inputValue('#moi-prenom'), 'Nadia', 'prénom du paiement déjà rempli');
   await g.remplirMoi(nadia, { prenom: 'Nadia' });
   await g.attendreVue(nadia, 'view-home', 30_000);
   assert.doesNotMatch(nadia.page.url(), /billet|code=/, 'le billet ne reste pas dans l\'adresse');
@@ -34,8 +35,10 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
   assert.ok(famille.installation.preparee, 'la famille de sa commande');
   const membres = await g.liste(`families/${fid}/members`);
   assert.strictEqual(membres.find((m) => m.email === email).id, famille.createdBy, 'celui qui a payé est responsable');
+  if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-1.png` });
   // La tablette n'est pas encore arrivée : « Écouter » ne peut rien faire sonner, il est grisé et l'appli dit pourquoi.
   await g.fermerAccueil(nadia).catch(() => {});
+  if (process.env.PAPOTE_CAPTURE) await nadia.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/accueil-payeur-2.png` });
   const etat = await nadia.page.evaluate(() => ({
     boutons: [...document.querySelectorAll('.setup-essai')].map((b) => b.disabled),
     lignes: [...document.querySelectorAll('.ecouter-plus-tard')].map((p) => [p.hidden, p.textContent]),
