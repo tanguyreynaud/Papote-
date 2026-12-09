@@ -1172,3 +1172,18 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 /* Ligne « Facture » avec un bouton (« Ce n'est pas la facture », 36 px) : le crayon se cale sur le milieu de cette
    rangée, pas sur celui d'une ligne de texte (relecture Fable 08/12 : il était 8 px trop haut). */
 .admin-body .carte-facture dl.fiche.kv > dt.modifiable:first-child + dd:has(.valeur > button) > button.crayon { margin-top: 4px; margin-bottom: 0; }
+
+/* Passe « vrai utilisateur » au téléphone (09/12, 360 px de large) :
+   - parcours : « ‹ Précédente » sur une ligne, les deux boutons à la même hauteur, même avec « Plus tard » ;
+   - carte de connexion : une marge de chaque côté au lieu de toucher les bords de l'écran ;
+   - avertissement du QR d'installation : une ligne en gras puis le texte en noir, sans majuscules criardes. */
+@media (max-width: 760px) {
+  .admin-body .parcours .pc-pied { gap: 8px; align-items: stretch; }
+  .admin-body .parcours .pc-pied > button:not(.pc-plus-tard) { white-space: nowrap; padding: 0 10px; min-height: 42px; }
+  .admin-body .parcours .pc-pied .pc-plus-tard { min-height: 42px; padding: 0 4px; }
+}
+.admin-body .signin { box-sizing: border-box; width: calc(100% - 32px); max-width: 420px; }
+.admin-body .avertissement-qr { background: #fdf3e7; color: var(--text); border: 1px solid #f0d9b5; font-weight: 400; font-size: 15px; }
+.admin-body .avertissement-qr strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 2px; }
+.admin-body .grille label.depot .choix-fichier { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-top: 8px; }
+.admin-body .grille label.depot .choix-fichier .choix-fichier-nom { display: inline; margin: 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }

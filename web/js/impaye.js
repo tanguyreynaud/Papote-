@@ -2,7 +2,8 @@
 // de paiement ou suspendu. Une ligne en gras, puis en noir ce qui se passe, et les actions possibles en petits boutons
 // de même taille. Avant, l'alerte de l'accueil ouvrait une page où rien ne parlait de l'impayé (tests du 30/11).
 // Mêmes règles que le serveur : 7 jours où tout marche encore (graceJusqua), puis pause, arrêt tout seul à 30 jours.
-const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+// « 1er novembre » (pas « 1 novembre »), jour et mois jamais coupés en fin de ligne.
+const jour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ').replace(' ', '\u00a0');
 const ARRET_JOURS = 30;
 
 function el(tag, attrs = {}, ...enfants) {
@@ -30,12 +31,12 @@ export function blocImpaye(o) {
   const titre = suspendu ? `Suspendue pour impayé${jours != null ? ` depuis ${jours} jour${jours > 1 ? 's' : ''}` : ''}` : 'Mensualité impayée';
   let suite;
   if (!suspendu) {
-    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote se repose un moment ».`
-      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote se repose un moment ».';
+    suite = o.graceJusqua ? `Tout marche encore jusqu'au ${jour(o.graceJusqua)}. Ensuite, la tablette affiche « Papote se repose un moment ».`
+      : 'Tout marche encore quelques jours. Ensuite, la tablette affiche « Papote se repose un moment ».';
   } else if (o.resiliationLe) suite = 'Abonnement arrêté par Papote : la tablette doit revenir.';
-  else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote se repose un moment ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
+  else if (jours != null && jours >= ARRET_JOURS) suite = 'La tablette affiche « Papote se repose un moment ». L\'abonnement s\'arrête tout seul au prochain passage de 9 h.';
   else {
-    suite = `La tablette affiche « Papote se repose un moment ».${o.suspenduLe ? ` Sans paiement, l'abonnement s'arrête tout seul le ${jour(o.suspenduLe + ARRET_JOURS * 864e5)}.` : ''}`;
+    suite = `La tablette affiche « Papote se repose un moment ».${o.suspenduLe ? ` Sans paiement, l'abonnement s'arrête tout seul le ${jour(o.suspenduLe + ARRET_JOURS * 864e5)}.` : ''}`;
   }
   const montant = el('p', { class: 'impaye-montant', hidden: '' });
   const boutons = [
@@ -49,7 +50,7 @@ export function blocImpaye(o) {
     el('strong', {}, titre),
     montant,
     el('p', {}, suite),
-    o.resiliationLe ? null : el('p', {}, `${o.payeur || 'Le client'} règle dans l'appli : Réglages, « Mon profil », Abonnement, « Régler le paiement ». Tout repart aussitôt.`),
+    o.resiliationLe ? null : el('p', {}, `${o.payeur || 'Le client'} règle dans l'appli : Réglages, « Mon profil », Abonnement, « Régler le paiement ». Tout repart aussitôt.`),
     boutons.length ? el('div', { class: 'boutons-impaye' }, ...boutons) : null);
   bloc.montant = (texte) => { montant.textContent = texte || ''; montant.hidden = !texte; };
   return bloc;

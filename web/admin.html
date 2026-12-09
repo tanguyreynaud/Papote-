@@ -559,13 +559,13 @@
         </details>
 
         <details class="card aide-cas">
-          <summary><h2>Paiement refusé (prélèvement SEPA ou carte)</h2></summary>
+          <summary><h2>Paiement non autorisé (prélèvement SEPA ou carte)</h2></summary>
           <ol class="aide-etapes">
             <li><p><strong>Repérez la famille.</strong> L'accueil l'affiche dans « À faire » : « en retard de paiement », avec la date de mise en pause. Pendant 7 jours, tout marche encore ; ensuite la tablette affiche « Papote est en pause ».</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#accueil" target="_blank" rel="noopener">Ouvrir l'accueil</a></p></li>
             <li><p><strong>Appelez la famille.</strong> Elle règle dans l'appli famille : Réglages, « Mon profil », partie « Abonnement », « Régler le paiement » (ou change de carte ou de compte dans « Factures et résiliation », « Changer de moyen de paiement »). Tout repart dès que le paiement passe. Son numéro est dans la liste des clients.</p>
               <p class="aide-liens"><a class="secondary small-btn" href="#clients/liste" target="_blank" rel="noopener">Ouvrir les contacts</a></p></li>
-            <li><p><strong>Toujours rien ?</strong> Regardez le paiement dans Stripe (refus, contestation). Après 30 jours de pause, l'accueil vous propose de demander le retour de la tablette (« Arrêter l'abonnement » sur la commande).</p>
+            <li><p><strong>Toujours rien ?</strong> Regardez le paiement dans Stripe (non autorisé, contestation). Après 30 jours de pause, l'accueil vous propose de demander le retour de la tablette (« Arrêter l'abonnement » sur la commande).</p>
               <p class="aide-liens"><a class="secondary small-btn" href="https://dashboard.stripe.com" target="_blank" rel="noopener">Ouvrir Stripe ↗</a><a class="secondary small-btn" href="#compta/factures" target="_blank" rel="noopener">Voir les recettes</a></p></li>
           </ol>
         </details>
@@ -810,7 +810,7 @@
   <dialog id="d-installer" class="fenetre">
     <div class="fenetre-tete"><h2>Installer une tablette</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
     <form id="f-installer" class="grille" autocomplete="off">
-      <p class="large avertissement-qr" role="note">Sans wifi, l'installation passe par la 4G : la carte SIM doit déjà être SANS code PIN.</p>
+      <p class="large avertissement-qr" role="note"><strong>Sans wifi : carte SIM sans code PIN</strong> L'installation passe alors par la 4G.</p>
       <label>Nom du wifi (facultatif) <input name="wifi" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
       <label>Mot de passe du wifi <input name="motDePasse" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"></label>
       <p class="large small muted">Le wifi est seulement mis dans le QR code : il n'est jamais enregistré.</p>

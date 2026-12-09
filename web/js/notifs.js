@@ -183,7 +183,7 @@ function events() {
       const from = who(c.callerUid, c.callerName);
       const verb = from === 'Vous' ? 'avez' : 'a';
       if (c.state === 'missed') add(date, 'call', `${grand} n'a pas répondu à ${moi ? 'votre appel' : `l'appel ${deOuD(from)}${from}`}`, moi, true);
-      else if (c.state === 'declined') add(date, 'call', `${grand} a refusé ${moi ? 'votre appel' : `l'appel ${deOuD(from)}${from}`}`, moi, true);
+      else if (c.state === 'declined') add(date, 'call', `${grand} n'a pas pu répondre à ${moi ? 'votre appel' : `l'appel ${deOuD(from)}${from}`}`, moi, true);
       else if (c.state !== 'ringing') add(date, 'call', `${from} ${verb} appelé ${grand}`, moi, false, PAGE.call, true);
     }
   }

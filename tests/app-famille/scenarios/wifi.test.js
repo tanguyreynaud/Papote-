@@ -71,7 +71,7 @@ test('Wifi depuis l\'appli : mot de passe à part et effacé, vrai résultat (re
     state: 'failed', issue: 'mot-de-passe',
     result: 'Mot de passe refusé par « Freebox-Jardin ». La tablette est restée sur « Livebox-Emma ».',
   });
-  await statut.locator('strong', { hasText: 'Mot de passe refusé' }).waitFor();
+  await statut.locator('strong', { hasText: 'Mot de passe incorrect' }).waitFor();
   assert.match(await statut.innerText(), /restée sur « Livebox-Emma »/);
   assert.ok(!(await statut.evaluate((e) => e.classList.contains('ok'))));
   // Couleur calme : pas de rouge pour un mot de passe refusé.

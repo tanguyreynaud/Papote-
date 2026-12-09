@@ -611,7 +611,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       contenu(zone, e, maj) {
         const ul = creer('ul', { className: 'pc-liste' });
         const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...pour('tous'),
-          ...(internet ? [`La carte SIM ${simTexte(simDe(e))}, dans la tablette`] : [])];
+          ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         // Numéro lu sur la tablette mise dans le carton (A14-4) : vérifié au « Colis déposé », car la tablette
         // entre seule dans la famille de SA commande (deux colis préparés ensemble ne doivent pas s'échanger).
@@ -722,7 +722,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       contenu(zone, e) {
         const ul = creer('ul', { className: 'pc-liste' });
         const contenu = [`La tablette ${nom(e)}`, 'Le chargeur et son câble', ...pour('tous'),
-          ...(internet ? [`La carte SIM ${simTexte(simDe(e))}, dans la tablette`] : [])];
+          ...(internet ? [`La carte SIM${simTexte(simDe(e)) ? ` ${simTexte(simDe(e))}` : ""}, dans la tablette`] : [])];
         ul.append(...contenu.map((x) => creer('li', {}, x)));
         zone.append(ul);
       },

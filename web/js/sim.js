@@ -134,7 +134,9 @@ export function reseauMobile(sim) {
   // Une antenne d'opérateur inconnu peut être celle du même opérateur : elle ne sert pas de comparaison.
   const autre = antennes.filter((a) => a.dbm != null && a.operateur !== INCONNU && (!utilisee || a.operateur !== utilisee.operateur))
     .sort((a, b) => b.dbm - a.dbm)[0];
-  const mieux = autre ? ` (${autre.operateur} capte ici à ${autre.dbm} dBm)` : '';
+  // Sans « dBm » dans l'alerte (passe « vrai utilisateur », 09/12) : les mesures restent dans « Réseau mobile chez le client ».
+  const mieux = autre ? ` (${autre.operateur} capte ici)` : '';
+  const mieuxFaible = autre ? ` : ${autre.operateur} capte mieux ici` : '';
   let alerte = null;
   let niveau = 0;
   if (sim.bloquee) { alerte = texteBloquee(sim); niveau = 3; }
@@ -143,7 +145,7 @@ export function reseauMobile(sim) {
   else if (sim.service === 'eteint') { alerte = 'Réseau mobile coupé sur la tablette (mode avion ?)'; niveau = 3; }
   else if (utilisee && ['2G', '3G'].includes(utilisee.type)) { alerte = `Seulement en ${utilisee.type} chez le client : appels vidéo difficiles${mieux}`; niveau = 2; }
   else if (utilisee && utilisee.dbm != null && utilisee.dbm < FAIBLE_DBM) {
-    alerte = `Réseau faible chez le client (${utilisee.operateur}, ${utilisee.dbm} dBm)${autre && autre.dbm >= utilisee.dbm + 10 ? mieux : ''}`;
+    alerte = `Réseau faible chez le client (${utilisee.operateur})${autre && autre.dbm >= utilisee.dbm + 10 ? mieuxFaible : ''}`;
     niveau = 1;
   }
   const service = sim.bloquee ? `bloquée (${BLOQUEE[sim.bloquee] || 'à vérifier'})` : SERVICES[sim.service] || null;

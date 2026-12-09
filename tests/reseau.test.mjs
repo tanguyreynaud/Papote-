@@ -102,7 +102,7 @@ test('reseauMobile : code opérateur d\'abord, puis fréquence, puis nom, puis �
   assert.equal(r.antennes[1].texte, 'Orange 4G bande 20, -108 dBm');
   assert.equal(r.niveau, 1);
   assert.equal(r.dbm, -112);
-  assert.equal(r.alerte, 'Réseau faible chez le client (Bouygues, -112 dBm)');
+  assert.equal(r.alerte, 'Réseau faible chez le client (Bouygues)');
 });
 
 test('reseauMobile : une antenne d\'opérateur inconnu ne sert pas de « X capte mieux ici »', () => {
@@ -110,12 +110,12 @@ test('reseauMobile : une antenne d\'opérateur inconnu ne sert pas de « X capte
     { reseau: '20820', type: '4G', bande: 3, dbm: -115, utilisee: true },
     { reseau: '', type: '4G', bande: 20, dbm: -95 },
   ] });
-  assert.equal(r.alerte, 'Réseau faible chez le client (Bouygues, -115 dBm)');
+  assert.equal(r.alerte, 'Réseau faible chez le client (Bouygues)');
   const r2 = reseauMobile({ service: 'ok', antennes: [
     { reseau: '20820', type: '4G', bande: 3, dbm: -115, utilisee: true },
     { reseau: '', type: '4G', bande: 20, dbm: -95, earfcn: 6400 },
   ] });
-  assert.equal(r2.alerte, 'Réseau faible chez le client (Bouygues, -115 dBm) (Orange capte ici à -95 dBm)');
+  assert.equal(r2.alerte, 'Réseau faible chez le client (Bouygues) : Orange capte mieux ici');
 });
 
 test('reseauMobile : niveaux de gravité', () => {

@@ -6115,7 +6115,7 @@ $('sheet-wifi').addEventListener('click', (e) => { if (e.target === $('sheet-wif
 const ISSUES_WIFI = {
   connectee: { titre: 'Connectée', ok: true },
   deja: { titre: 'Connectée', ok: true },
-  'mot-de-passe': { titre: 'Mot de passe refusé' },
+  'mot-de-passe': { titre: 'Mot de passe incorrect' },
   introuvable: { titre: 'Réseau introuvable' },
   'sans-internet': { titre: 'Pas d\'internet sur ce réseau' },
   echec: { titre: 'Connexion impossible' },
@@ -6183,7 +6183,8 @@ async function connecter(r, password, statut) {
     clearTimeout(timer);
     arreterSuiviWifi();
     const issue = ISSUES_WIFI[cmd.issue] || (cmd.state === 'done' ? ISSUES_WIFI.connectee : ISSUES_WIFI.echec);
-    dire(cmd.result || '', issue.ok ? 'ok' : 'refus', issue.titre);
+    // La tablette écrit « Mot de passe refusé par … » : jamais « refusé » à l'écran (règle de Tanguy).
+    dire(String(cmd.result || '').replace(/^Mot de passe refusé/, 'Mot de passe incorrect'), issue.ok ? 'ok' : 'refus', issue.titre);
     effacer();
     statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: !!issue.ok } }));
   }, (err) => console.warn('Ordre wifi illisible', err));
