@@ -606,6 +606,19 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* « La tablette applique le réglage… » : une petite roue devant le texte, jusqu'à la réponse de la tablette. */
+.toast.attente { display: flex; align-items: center; gap: 10px; }
+.toast.attente[hidden] { display: none; }
+.toast.attente::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, var(--bg) 35%, transparent);
+  border-top-color: var(--bg);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
 .toast {
   position: fixed;
   left: 50%;

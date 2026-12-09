@@ -364,6 +364,7 @@ function icon(name) {
 }
 
 function toast(text, duree = 2500) {
+  $('toast').classList.remove('attente');
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toast.timer);
@@ -4824,6 +4825,7 @@ function renderMembers(all) {
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette');
+  tabletteAPris();
   renderPreparee();
   renderTabletFace();
   renderMeteo();
@@ -6499,8 +6501,43 @@ document.querySelectorAll('.setting').forEach((card) => {
   });
 });
 
-const saveFamily = (data, message) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
-  .then(() => toast(message));
+// Réglage de la tablette (Tanguy, 09/12 : « ça affiche envoyé, mais rien ne dit de patienter ni quand c'est fait ») :
+// une fois le réglage enregistré, une roue « La tablette applique le réglage… » reste jusqu'à ce que la tablette
+// réponde (sa fiche : reglagesVus, écrit dès qu'elle a pris un réglage), puis « C'est fait ». Sans réponse en 30 s
+// (tablette sans réseau, éteinte) : un message calme, le réglage est gardé et pris plus tard. Une tablette d'avant
+// ne répond jamais (pas de reglagesVus sur sa fiche) : le message d'avant, sans roue.
+const REGLAGES_TABLETTE = ['luminosite', 'volume', 'volumeSonnerie', 'volumeAppel', 'sonAppel', 'sonArrivee', 'textSize', 'veille', 'options', 'meteoVille', 'reglagesAppel'];
+const ATTENTE_TABLETTE_MS = 30_000;
+let attenteTablette = null; // { avant, timer }
+const reglagesVus = () => Math.max(0, ...tabletMembers.map((m) => (m.reglagesVus ? toDate(m.reglagesVus).getTime() : 0)));
+function attendreTablette(avant) {
+  clearTimeout(attenteTablette?.timer);
+  attenteTablette = {
+    avant,
+    timer: setTimeout(() => {
+      attenteTablette = null;
+      toast('La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.', 7000);
+    }, ATTENTE_TABLETTE_MS),
+  };
+  clearTimeout(toast.timer);
+  $('toast').textContent = 'La tablette applique le réglage…';
+  $('toast').classList.add('attente');
+  $('toast').hidden = false;
+  tabletteAPris(); // déjà répondu pendant l'enregistrement
+}
+// À chaque lecture des fiches de la famille : la tablette a-t-elle répondu depuis le réglage ?
+function tabletteAPris() {
+  if (!attenteTablette || reglagesVus() <= attenteTablette.avant) return;
+  clearTimeout(attenteTablette.timer);
+  attenteTablette = null;
+  toast('C\'est fait : la tablette a pris le réglage.', 3500);
+}
+const saveFamily = (data, message) => {
+  const avant = reglagesVus();
+  const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k));
+  return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
+    .then(() => (pourLaTablette ? attendreTablette(avant) : toast(message)));
+};
 
 // Nom de la tablette (nom de la personne) : un prénom, jamais un numéro de téléphone (Tanguy, 17/11). Refusé s'il n'a
 // aucune lettre, s'il a 4 chiffres ou plus (un numéro, même écrit « 06 12 … » ou « +33 6… »), plus de chiffres que de
@@ -7088,18 +7125,23 @@ SETTINGS['volume-card'] = {
 
 // Sonneries (Tanguy, 23/11) : families/{fid}.sonAppel (appel qui arrive) et sonArrivee (photo, message ou rappel
 // qui arrive), choisis par un responsable parmi trois sons embarqués dans la tablette. Rien à régler sur la
-// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote). « Écouter » joue le
-// son essayé sur la tablette, au volume de la barre qui va avec (Sonnerie, ou Vidéos et messages lus).
+// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote).
+// « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
+// (carte Volumes) font sonner la tablette. Avant, chaque « Écouter » partait vers la tablette, qui ne connaissait
+// pas ces sons : elle jouait sa sonnerie d'origine pour les trois sons d'appel et disait une phrase pour les trois
+// sons d'envoi, chez Mamie. Un seul son à la fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer
+// la carte, quitter l'écran ou l'appli coupe le son. La sonnerie d'origine de la tablette n'existe pas dans
+// l'appli : pas de bouton, elle s'écoute par « Écouter » de la barre Sonnerie, dans Volumes.
 const SONS = {
   appel: [
-    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine' },
-    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant' },
-    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche' },
+    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine. S\'écoute dans Volumes' },
+    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
+    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
   ],
   arrivee: [
-    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine' },
-    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves' },
-    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte' },
+    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine', fichier: 'sons/arrivee_dingdong.mp3' },
+    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves', fichier: 'sons/arrivee_cloche.mp3' },
+    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte', fichier: 'sons/arrivee_sonnette.mp3' },
   ],
 };
 const sonChoisi = (quoi) => {
@@ -7110,21 +7152,40 @@ const nomSon = (quoi, id) => SONS[quoi].find((x) => x.id === id)?.nom || SONS[qu
 function renderSons() {
   $('sons-value').textContent = `Appel : ${nomSon('appel', sonChoisi('appel'))} · Envois : ${nomSon('arrivee', sonChoisi('arrivee'))}`;
 }
-async function ecouterSon(quoi, son) {
-  if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
-  const volume = quoi === 'appel' ? sonnerieActuelle() : volumeActuel();
-  const data = {
-    type: 'son', quoi: quoi === 'appel' ? 'sonnerie' : 'arrivee', son, volume,
-    createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
-  };
-  toast('Écoutez la tablette : elle sonne.');
-  try {
-    await Promise.all(tabletMembers.map((t) => setDoc(doc(collection(db, 'families', session.fid, 'commands')), { ...data, target: t.id })));
-  } catch (err) {
-    console.error(err);
-    toast('La tablette n\'a pas pu être prévenue. Vérifiez la connexion internet.');
-  }
+let ecoute = null; // { audio, bouton, veille } : le son qui joue sur ce téléphone
+function arreterEcoute() {
+  if (!ecoute) return;
+  const { audio, bouton, veille } = ecoute;
+  ecoute = null;
+  clearInterval(veille);
+  try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch { /* déjà arrêté */ }
+  bouton.classList.remove('en-cours');
+  bouton.removeAttribute('aria-pressed');
+  bouton.querySelector('span').textContent = 'Écouter';
 }
+function ecouterSon(bouton, fichier) {
+  const memeBouton = ecoute?.bouton === bouton;
+  arreterEcoute(); // un seul son à la fois
+  if (memeBouton) return; // « Arrêter »
+  const audio = new Audio(fichier);
+  const veille = setInterval(() => { if (!bouton.offsetParent) arreterEcoute(); }, 250); // carte fermée, écran quitté
+  ecoute = { audio, bouton, veille };
+  bouton.classList.add('en-cours');
+  bouton.setAttribute('aria-pressed', 'true');
+  bouton.querySelector('span').textContent = 'Arrêter';
+  const fini = () => { if (ecoute?.audio === audio) arreterEcoute(); };
+  audio.addEventListener('ended', fini);
+  const rate = () => {
+    if (ecoute?.audio !== audio) return;
+    arreterEcoute();
+    toast('Le son n\'a pas pu être joué. Vérifiez la connexion internet, puis touchez « Écouter » à nouveau.', 5000);
+  };
+  audio.addEventListener('error', rate);
+  audio.play().catch((err) => { if (err?.name !== 'AbortError') rate(); });
+}
+// Appli mise de côté ou téléphone verrouillé : le son se tait.
+document.addEventListener('visibilitychange', () => { if (document.hidden) arreterEcoute(); });
+window.addEventListener('pagehide', arreterEcoute);
 for (const quoi of ['appel', 'arrivee']) {
   $(`sons-${quoi}`).replaceChildren(...SONS[quoi].map((x) => {
     const ligne = document.createElement('div');
@@ -7144,21 +7205,14 @@ for (const quoi of ['appel', 'arrivee']) {
     aide.textContent = x.aide;
     texte.append(nom, aide);
     label.append(radio, texte);
+    // Écouter le son n'est pas le choisir (Tanguy, 09/12 : « choisir ou écouter ») : la coche ne bouge pas.
+    if (!x.fichier) { ligne.append(label); return ligne; }
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'setup-essai son-essai';
-    b.setAttribute('aria-label', `Écouter : ${x.nom}`);
+    b.setAttribute('aria-label', `Écouter sur ce téléphone : ${x.nom}`);
     b.innerHTML = '<svg><use href="#i-play"/></svg><span>Écouter</span>';
-    // Comme les Volumes : un appui = une demande, « Écoute… » le temps du son.
-    b.addEventListener('click', () => {
-      if (b.classList.contains('en-cours')) return;
-      b.classList.add('en-cours');
-      b.setAttribute('aria-busy', 'true');
-      b.querySelector('span').textContent = 'Écoute…';
-      setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); b.querySelector('span').textContent = 'Écouter'; }, ESSAI_MS);
-      radio.checked = true;
-      return ecouterSon(quoi, x.id);
-    });
+    b.addEventListener('click', () => ecouterSon(b, x.fichier));
     ligne.append(label, b);
     return ligne;
   }));

@@ -604,7 +604,10 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['canCall'])
               || resource.data.get('role', '') == 'tablette'
               || request.resource.data.canCall == false)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj', 'reglagesVus'])
+          // « La tablette a pris le réglage » (09/12) : écrit par la tablette seule, à l'heure du serveur ; l'appli des
+          // proches l'attend pour dire « C'est fait » après un réglage.
+          && (!touche('reglagesVus') || (resource.data.get('role', '') == 'tablette' && request.resource.data.reglagesVus == request.time))
           // Canal de versions, numéro installé et où en est la mise à jour, remontés par la tablette seule (08/12) :
           // le serveur prévient Papote quand une tablette n'a pas pris la version publiée (functions/maj-tablettes.js).
           && (!touche('maj') || (resource.data.get('role', '') == 'tablette' && majTabletteOk(request.resource.data.maj)))
