@@ -165,3 +165,82 @@ test('vocal lu normalement : la garde ne coupe rien après la fin, et ne se déc
     assert.ok(!(await b.appels('gardeFou')).some((a) => /vocal/.test(a.args[0])), 'aucune garde déclenchée');
   } finally { await b.fermer(); }
 });
+
+test('toucher le bandeau « Anniversaire de … » de l\'accueil rouvre la carte, avec « Appeler »', async () => {
+  const b = await ouvrir('2026-12-14T09:01:00', { telephone: true, push: true });
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot([envoi({ seen: true })], OPTIONS));
+    await b.android('onFamily', PROCHES);
+    await b.avancer(40000);
+    assert.ok(await b.visible('#bday-alert'), 'carte du matin');
+    await b.toucher('#bday-ok');
+    await b.avancer(1500);
+    assert.ok(!(await b.visible('#bday-alert')), 'fermée');
+    assert.ok(await b.visible('#bday-banner'), 'bandeau sur l\'accueil');
+    await b.avancer(60000);
+    assert.ok(!(await b.visible('#bday-alert')), 'ne revient pas toute seule');
+    await b.toucher('#bday-banner');
+    await b.avancer(500);
+    assert.ok(await b.visible('#bday-alert'), 'rouverte au toucher du bandeau');
+    assert.ok(await b.visible('#bday-call'), '« Appeler » proposé');
+    assert.match(await b.texte('#bday-text'), /Marie-Christine/);
+    await b.toucher('#bday-ok');
+    await b.avancer(1500);
+    assert.ok(!(await b.visible('#bday-alert')), 'OK la referme');
+  } finally { await b.fermer(); }
+});
+
+// Photos de couleurs différentes (SVG servis par le banc), pour le jeu des paires.
+const COULEURS = ['#e11d48', '#2563eb', '#16a34a', '#f59e0b', '#7c3aed', '#0891b2', '#78350f'];
+async function photosDistinctes(b) {
+  await b.page.route('**/photos/coul-*', (route) => {
+    const n = +/coul-(\d+)/.exec(route.request().url())[1];
+    const c = COULEURS[n % COULEURS.length];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#fff"/><rect x="${(n * 57) % 300}" y="${(n * 31) % 200}" width="100" height="100" fill="${c}"/></svg>`;
+    route.fulfill({ body: svg, contentType: 'image/svg+xml' });
+  });
+}
+
+test('jeu des paires : la même photo envoyée plusieurs fois n\'y est qu\'une fois (pas deux cartes identiques sans paire)', async () => {
+  const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true });
+  try {
+    await photosDistinctes(b);
+    // 6 photos différentes + 3 fois la même photo renvoyée (adresses différentes, même image).
+    const posts = [0, 1, 2, 3, 4, 5].map((i) => envoi({ seen: true, image: `${ORIGIN}/photos/coul-${i}.svg` }))
+      .concat([1, 2, 3].map((k) => envoi({ seen: true, image: `${ORIGIN}/photos/coul-${k}.svg?renvoi=${k}` })));
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot(posts, OPTIONS));
+    await b.android('onFamily', PROCHES);
+    await b.patienter(8000); // empreintes calculées en fond (vraies images : vrai temps)
+    const liste = await b.page.evaluate(() => {
+      document.querySelector('.jeux-btn').click();
+      return null;
+    });
+    await b.avancer(500);
+    await b.toucher('[data-jeu=paires]');
+    await b.avancer(500);
+    const faces = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-carte .jx-face')].map((f) => f.style.backgroundImage));
+    assert.strictEqual(faces.length, 12);
+    const comptes = {};
+    faces.forEach((f) => { const n = /coul-(\d+)/.exec(f)[1]; comptes[n] = (comptes[n] || 0) + 1; });
+    assert.deepStrictEqual(Object.values(comptes).sort(), [2, 2, 2, 2, 2, 2], `chaque image exactement en paire (${JSON.stringify(comptes)})`);
+    assert.strictEqual(liste, null);
+  } finally { await b.fermer(); }
+});
+
+test('jeu des paires : la même image 9 fois (une seule vraie photo) → les dessins à la place', async () => {
+  const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true });
+  try {
+    const posts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => envoi({ seen: true, image: `${ORIGIN}/photos/meme-${i}.jpg` }));
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot(posts, OPTIONS));
+    await b.android('onFamily', PROCHES);
+    await b.patienter(8000);
+    await b.toucher('.jeux-btn');
+    await b.avancer(500);
+    await b.toucher('[data-jeu=paires]');
+    await b.avancer(500);
+    assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux dessins pareils');
+  } finally { await b.fermer(); }
+});

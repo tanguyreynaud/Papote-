@@ -1531,6 +1531,7 @@
       }
     }
     queueUnseen();
+    setTimeout(empreintePhotos, 3000); // jeux des paires : photos en double reconnues (après l'affichage)
   }
 
   // ---------- Rappels : en grand un peu avant, puis à l'heure ----------
@@ -1922,7 +1923,14 @@
     var today = todaysBirthdays();
     for (var i = 0; i < today.length; i++) {
       if (alreadyShown(today[i])) continue;
-      var b = today[i];
+      montrerAnniversaire(today[i]);
+      return;
+    }
+  }
+
+  // Le grand écran d'anniversaire de b (au matin, ou rouvert en touchant le bandeau de l'accueil).
+  function montrerAnniversaire(b) {
+    {
       $('bday-text').textContent = "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
       $('bday-text').className = 'ln-text ' + ($('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
@@ -1943,8 +1951,20 @@
       // Prénom très long : le texte rapetisse pour que la carte ne passe pas sur les boutons.
       $('bday-text').style.fontSize = '';
       setTimeout(function () { ajusterTexte($('bday-text'), true); }, 0);
-      return;
     }
+  }
+
+  // Toucher le bandeau « Anniversaire de Léo » de l'accueil rouvre la carte, avec « Appeler Léo » (journée de Mamie
+  // rejouée, 10/12 : le toucher ne faisait rien, contre la règle « tout toucher a un effet visible »). Plusieurs
+  // anniversaires le même jour : chaque toucher montre le suivant.
+  var bdayRouvert = -1;
+  function rouvrirAnniversaire(e) {
+    if (e) e.stopPropagation();
+    var today = heureSure() ? todaysBirthdays() : [];
+    if (!today.length || isShown('bday-alert') || asleep) return;
+    if (isShown('overlay') || isShown('reminder-alert') || inCall()) return;
+    bdayRouvert = (bdayRouvert + 1) % today.length;
+    montrerAnniversaire(today[bdayRouvert]);
   }
 
   // Uid du proche dont c'est l'anniversaire, s'il fait partie de la famille et peut être appelé.
@@ -3699,6 +3719,42 @@
   // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
   var jeuxBtn = null;
   var jeuxPret = false;
+
+  // Empreinte d'une photo (8x8 gris, chaque case plus claire ou plus sombre que la moyenne) : deux envois de la même
+  // photo, même recompressée, ont la même. Calculée une photo à la fois, seulement si les jeux sont allumés.
+  var empreintes = {};
+  var empreinteEnCours = false;
+  function empreintePhotos() {
+    if (empreinteEnCours || !options.jeux) return;
+    var u = null;
+    for (var i = 0; i < photos.length && i < 40 && !u; i++) {
+      var x = photos[i] && photos[i].image;
+      if (x && empreintes[x] === undefined) u = x;
+    }
+    if (!u) return;
+    empreinteEnCours = true;
+    var img = new Image();
+    var fin = function (e) {
+      empreintes[u] = e || '';
+      empreinteEnCours = false;
+      setTimeout(empreintePhotos, 200);
+    };
+    img.onload = function () {
+      try {
+        var c = document.createElement('canvas');
+        c.width = 8; c.height = 8;
+        var g = c.getContext('2d');
+        g.drawImage(img, 0, 0, 8, 8);
+        var d = g.getImageData(0, 0, 8, 8).data, gris = [], somme = 0;
+        for (var k = 0; k < 64; k++) { var v = d[k * 4] * 0.3 + d[k * 4 + 1] * 0.59 + d[k * 4 + 2] * 0.11; gris.push(v); somme += v; }
+        var moy = somme / 64, bits = '';
+        for (k = 0; k < 64; k++) bits += gris[k] > moy ? '1' : '0';
+        fin(img.naturalWidth > img.naturalHeight ? 'l' + bits : 'h' + bits);
+      } catch (e) { fin(''); }
+    };
+    img.onerror = function () { fin(''); };
+    img.src = u;
+  }
   function setupJeux() {
     var J = window.PapoteJeux;
     if (!J) return;
@@ -3707,11 +3763,18 @@
       J.init($('view-jeux'), {
         accueil: function () { showView('view-home'); },
         // Les photos déjà dans la tablette, sans doublon, les plus récentes d'abord.
+        // Une même photo envoyée deux fois (ou deux photos presque pareilles) n'y est qu'une fois : sinon deux cartes
+        // identiques ne faisaient pas une paire (journée de Mamie rejouée, 10/12). L'empreinte de chaque photo est
+        // calculée en fond (empreintePhotos) ; pas encore connue, la photo compte par son adresse.
         photos: function () {
           var out = [], vus = {};
           for (var i = 0; i < photos.length; i++) {
             var u = photos[i] && photos[i].image;
-            if (u && !vus[u]) { vus[u] = true; out.push(u); }
+            if (!u) continue;
+            var cle = empreintes[u] ? 'e:' + empreintes[u] : 'u:' + u;
+            if (vus[cle] || vus['u:' + u]) continue;
+            vus[cle] = true; vus['u:' + u] = true;
+            out.push(u);
           }
           return out;
         }
@@ -3738,6 +3801,7 @@
     if (isShown('view-jeux')) voir = voir || !jeuxBtn.hasAttribute('hidden');
     show(jeuxBtn, voir);
     majRangeeAccueil();
+    empreintePhotos();
   }
 
   // « Appeler » ne rétrécit que si « Jeux » est à côté (Tanguy, 30/11, pour la radio d'alors).
@@ -3978,6 +4042,7 @@
     banner.setAttribute('hidden', '');
     banner.innerHTML = '<span class="bday-cake"></span><span id="bday-banner-text"></span>';
     $('weather').parentNode.appendChild(banner);
+    on(banner, 'click', rouvrirAnniversaire);
 
     var alert = document.createElement('div');
     alert.id = 'bday-alert';
