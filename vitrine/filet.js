@@ -76,10 +76,19 @@
     if (!tactile() || !champ(c) || !String(c.value == null ? c.textContent || '' : c.value).trim()) return;
     setTimeout(function () { if (document.activeElement === c) c.blur(); }, 0);
   }
+  // Le PREMIER toucher sur « Envoyer » envoie (Tanguy, 09/12, chat d'aide sur Chrome d'Android : « j'ai dû cliquer 2
+  // fois », le premier toucher n'avait fait que ranger le clavier). En touchant un bouton, le navigateur lui donne la
+  // main : le champ la perd, le clavier commence à partir et la page se remet en place sous le doigt, avant que le
+  // toucher soit compté. Clavier ouvert, le champ GARDE donc la main pendant le toucher d'un bouton d'envoi ou de
+  // validation : rien ne bouge, le toucher fait son action, et c'est seulement ensuite que le clavier se range.
+  var ENVOI = 'button.primary, button[type=submit], input[type=submit], .ps-saisie button';
+  document.addEventListener('mousedown', function (e) {
+    if (tactile() && champ(document.activeElement) && e.target && e.target.closest && e.target.closest(ENVOI)) e.preventDefault();
+  }, true);
   document.addEventListener('submit', function () { ranger(document.activeElement); }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.matches && e.target.matches('input')) ranger(e.target); }, true);
   document.addEventListener('click', function (e) {
-    if (e.target && e.target.closest && e.target.closest('button.primary, button[type=submit], input[type=submit], .ps-saisie button')) ranger(document.activeElement);
+    if (e.target && e.target.closest && e.target.closest(ENVOI)) ranger(document.activeElement);
   }, true);
 }());
 

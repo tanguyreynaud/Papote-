@@ -725,6 +725,7 @@
     // sur iPhone où le clavier passe par-dessus la page sans la raccourcir (07/12).
     var vue = window.visualViewport || null;
     var avantFige = null;
+    var hautVu = 0; // dernière hauteur visible connue, fenêtre ouverte
     function figer(oui) {
       var h = document.documentElement;
       if (oui && avantFige === null && matchMedia('(max-width:600px)').matches) { avantFige = h.style.overflow; h.style.overflow = 'hidden'; }
@@ -737,6 +738,15 @@
       // Resserré : très peu de hauteur, ou clavier du téléphone ouvert (un champ de la fenêtre a la main).
       var saisit = TACTILE && panneau.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
       panneau.classList.toggle('ps-serre', ouvert && (haut < 430 || (saisit && haut < 580)));
+      // Le clavier vient de s'ouvrir (la hauteur visible a nettement baissé, un champ de la fenêtre a la main) : la
+      // conversation redescend tout en bas, le dernier message reste juste au-dessus du champ (Tanguy, 09/12 :
+      // « quand j'ouvre le clavier ça descend pas le chat », la fin de la conversation restait derrière le clavier).
+      var baisse = ouvert && saisit && hautVu && haut < hautVu - 80;
+      hautVu = ouvert ? haut : 0;
+      if (baisse) setTimeout(function () { fil.scrollTop = fil.scrollHeight; }, 0);
+      // Un long message en cours : la fenêtre vient de changer de taille (clavier ouvert ou refermé par « Retour »),
+      // le texte se remet à la ligne autrement ; on reste là où l'on écrit, pas au milieu du message (Tanguy, 09/12).
+      if (ouvert) setTimeout(finZone, 0);
       if (plein && vue) {
         panneau.style.height = Math.round(vue.height) + 'px';
         panneau.style.top = Math.round(vue.offsetTop) + 'px';
@@ -975,6 +985,14 @@
       zone.style.height = 'auto';
       if (zone.value) zone.style.height = Math.min(zone.scrollHeight + 2, 132) + 'px';
       zone.style.overflowY = zone.scrollHeight > 132 ? 'auto' : 'hidden';
+      finZone();
+    }
+    // Message plus long que la zone : la fin du texte reste à l'écran tant que l'on écrit à la fin (le curseur y est,
+    // ou la zone n'a pas la main). Curseur remonté dans le texte pour corriger un mot : on ne touche à rien.
+    function finZone() {
+      if (zone.scrollHeight <= zone.clientHeight + 1) return;
+      var aLaFin = document.activeElement !== zone || zone.selectionStart == null || zone.selectionStart >= zone.value.length - 1;
+      if (aLaFin) zone.scrollTop = zone.scrollHeight;
     }
     zone.addEventListener('input', function () { brouillon(); majSaisie(); hauteurZone(); });
     // La conversation a changé dans un autre onglet : celui-ci la suit, sauf pendant une attente ou un formulaire.
