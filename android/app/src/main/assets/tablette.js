@@ -2009,16 +2009,19 @@
   // (La famille est prévenue en même temps, par la fiche de la tablette.)
   var unpluggedSince = 0;
   var powerBanner = null;
-  function checkPower() {
+  // etat (true / false) : donné par Android à l'instant où le chargeur est branché ou retiré (Papote.onPower), pour
+  // que le bandeau parte tout de suite au rebranchement au lieu d'attendre le tour suivant (jusqu'à 15 s, Tanguy 09/12).
+  function checkPower(etat) {
     if (!android() || !android().isCharging) return;
     var charging = true;
-    try { charging = android().isCharging(); } catch (e) { return; }
+    if (etat === true || etat === false) charging = etat;
+    else try { charging = android().isCharging(); } catch (e) { return; }
     var now = Date.now();
     if (charging) unpluggedSince = 0;
     else if (!unpluggedSince) unpluggedSince = now;
     var showIt = unpluggedSince && now - unpluggedSince > 60000;
     // Toujours débranchée après 5 minutes : la même pastille, un peu plus grande et plus parlante,
-    // calme (Tanguy, 2/11 : « un peu plus gros »). La famille n'est prévenue qu'après 10 minutes.
+    // calme (Tanguy, 2/11 : « un peu plus gros »). La famille n'est prévenue qu'après 1 heure.
     var longtemps = unpluggedSince && now - unpluggedSince > 5 * 60000;
     if (!powerBanner) {
       if (!showIt) return;
@@ -4187,6 +4190,8 @@
     essaiAppel: essaiAppel,
     appelAbouti: appelAbouti,
     goHome: function () { showView('view-home'); },
+    // Chargeur branché ou retiré (événement Android, aucune vérification en boucle).
+    onPower: function (p) { checkPower(!!(p && p.plugged)); },
     // Volume bas tenu 10 s (MainActivity) : « Redémarrer la tablette ? » Oui / Non.
     demanderRedemarrage: demanderRedemarrage,
     fermerRedemarrage: function () { if (redemarrerEl && !redemarrerLance) cacherRedemarrer(); },

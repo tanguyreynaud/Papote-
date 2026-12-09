@@ -1484,6 +1484,8 @@ public class MainActivity extends Activity implements Sync.Listener {
             boolean plugged = Intent.ACTION_POWER_CONNECTED.equals(intent.getAction());
             Journal.log(MainActivity.this, plugged ? "Chargeur branché" : "Chargeur débranché");
             if (sync != null) sync.powerChanged(plugged);
+            // Le bandeau « Tablette débranchée » de l'accueil suit tout de suite (avant : au tour suivant, jusqu'à 15 s).
+            try { callPage("onPower", new JSONObject().put("plugged", plugged)); } catch (Exception e) { /* le tour de 15 s s'en charge */ }
         }
     };
 
