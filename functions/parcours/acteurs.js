@@ -99,9 +99,10 @@ async function preparerEtEnvoyer(commande, tablette, suivi = '12345678') {
 // ---------- Le client sur le site vitrine ----------
 
 // commande.html → « Payer » : la fonction commander ouvre la page Stripe. Renvoie l'id de la session.
-async function commanderSurLeSite({ formule = 'sim', email, accord = true, essai = true } = {}) {
+// proche : { padr, plat, plon } pour une autre adresse du proche que celle de RELAIS.
+async function commanderSurLeSite({ formule = 'sim', email, accord = true, essai = true, proche } = {}) {
   const r = await s.requete('commander', {
-    query: { formule, tablette: 'incluse', ...RELAIS, ...(email ? { email } : {}), ...(accord ? { accord: '1' } : {}), ...(essai ? { essai: '' } : {}) },
+    query: { formule, tablette: 'incluse', ...RELAIS, ...(proche || {}), ...(email ? { email } : {}), ...(accord ? { accord: '1' } : {}), ...(essai ? { essai: '' } : {}) },
   });
   if (r.statut !== 303 || !/checkout\.stripe\.test\/cs_/.test(r.redirection || '')) {
     throw new Error(`commander n'a pas ouvert le paiement : ${r.statut} ${r.redirection || r.texte}`);
