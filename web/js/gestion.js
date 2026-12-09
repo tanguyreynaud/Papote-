@@ -5846,13 +5846,15 @@ document.addEventListener('click', (e) => {
   history.back();
 }, true);
 
-// ---------- « Que faire si… » : question libre à l'aide (fonction iaAdmin, functions/ia-admin.js) ----------
-// L'aide lit le guide et l'état des tablettes et répond par des étapes ; elle ne fait rien elle-même. Les liens de sa
-// réponse ne s'ouvrent que s'ils mènent à un écran de l'admin (le serveur filtre déjà, la page revérifie).
-// Sans elle (hors ligne, panne, plus de questions aujourd'hui) : une phrase calme, les 6 cas du guide restent là.
-const AIDE_IA_CALME = 'L’aide ne répond pas pour le moment. Les 6 cas ci-dessous donnent les étapes.';
-const AIDE_IA_HORS_LIGNE = 'Pas d’internet pour le moment : l’aide ne peut pas répondre. Les 6 cas ci-dessous marchent sans elle.';
+// ---------- « Que faire si… » : l'assistant (fonction iaAdmin, functions/ia-admin.js) ----------
+// Il lit l'état réel de Papote et le guide et répond court (ou par étapes pour un « que faire ») ; il ne fait rien
+// lui-même. Il garde le fil : les 4 derniers échanges partent avec la question (« et sa batterie ? »).
+// Les liens de sa réponse ne s'ouvrent que s'ils mènent à un écran de l'admin (le serveur filtre déjà, la page revérifie).
+// Sans lui (hors ligne, panne, plus de questions aujourd'hui) : une phrase calme, les 6 cas du guide restent là.
+const AIDE_IA_CALME = 'L’assistant ne répond pas pour le moment. Les 6 cas ci-dessous donnent les étapes.';
+const AIDE_IA_HORS_LIGNE = 'Pas d’internet pour le moment : l’assistant ne peut pas répondre. Les 6 cas ci-dessous marchent sans lui.';
 const AIDE_IA_EXTERIEURS = ['https://dashboard.stripe.com', 'https://status.firebase.google.com'];
+const AIDE_IA_ECHANGES = 4;
 const lienAidePermis = (href) => AIDE_IA_EXTERIEURS.includes(href)
   || /^#(aide|accueil|commandes|clients\/liste|clients\/familles|stock\/tablettes|stock\/sim|compta\/factures)$/.test(href)
   || /^#(tablette|commande|sim)\/[\w.-]{1,80}$/.test(href);
@@ -5881,8 +5883,11 @@ function ligneAide(texte) {
   return [p, rangee];
 }
 
-function afficherReponseAide(zone, r) {
+// question : rappelée au-dessus de la réponse (on sait à quoi elle répond) ; suite : nombre d'échanges avant celui-ci
+// dans la conversation (« Nouvelle conversation » n'apparaît qu'à partir du 2e).
+function afficherReponseAide(zone, r, { question = '', suite = 0, nouvelle = null } = {}) {
   zone.replaceChildren();
+  if (question) zone.append(h('p', { class: 'aide-ia-vous' }, `Vous : ${question}`));
   if (!r || !r.ok) {
     zone.append(h('p', { class: 'aide-ia-calme' }, (r && r.reponse) || AIDE_IA_CALME));
     return;
@@ -5896,7 +5901,9 @@ function afficherReponseAide(zone, r) {
   } else {
     for (const l of lignes) zone.append(...ligneAide(l));
   }
-  zone.append(h('p', { class: 'aide-ia-pied' }, 'Réponse de l’aide, à vérifier sur l’écran. Rien n’a été changé.'));
+  const pied = h('p', { class: 'aide-ia-pied' }, suite ? 'Réponse de l’assistant (il se souvient de vos questions d’avant), à vérifier sur l’écran. Rien n’a été changé.' : 'Réponse de l’assistant, à vérifier sur l’écran. Rien n’a été changé.');
+  zone.append(pied);
+  if (suite && nouvelle) zone.append(h('p', { class: 'aide-liens' }, h('button', { type: 'button', class: 'secondary small-btn', onclick: nouvelle }, 'Nouvelle conversation')));
 }
 
 {
@@ -5905,12 +5912,12 @@ function afficherReponseAide(zone, r) {
   const bouton = $('aide-ia-demander');
   const zone = $('aide-ia-reponse');
   let enCours = false; // deux touches rapides : une seule question part
-  formulaire.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  let historique = []; // [{ q, r }] : les échanges réussis de la conversation en cours
+  const nouvelle = () => { historique = []; zone.replaceChildren(); };
+  async function demander(question) {
     if (enCours) return;
-    const question = champ.value.trim();
     if (question.length < 3) {
-      zone.replaceChildren(h('p', { class: 'aide-ia-calme' }, 'Écrivez d’abord votre question, par exemple : « carte SIM sans données ».'));
+      zone.replaceChildren(h('p', { class: 'aide-ia-calme' }, 'Écrivez d’abord votre question, par exemple : « carte SIM sans données ».'));
       champ.focus();
       return;
     }
@@ -5922,18 +5929,35 @@ function afficherReponseAide(zone, r) {
     bouton.disabled = true;
     bouton.textContent = '…';
     bouton.setAttribute('aria-label', 'Demande en cours');
-    zone.replaceChildren(h('p', { class: 'aide-ia-calme' }, 'L’aide lit le guide et l’état des tablettes…'));
+    zone.replaceChildren(h('p', { class: 'aide-ia-vous' }, `Vous : ${question}`), h('p', { class: 'aide-ia-calme' }, 'L’assistant lit l’état de Papote…'));
     try {
-      afficherReponseAide(zone, await appeler('iaAdmin', { question }));
+      const r = await appeler('iaAdmin', { question, historique: historique.slice(-AIDE_IA_ECHANGES) });
+      afficherReponseAide(zone, r, { question, suite: historique.length, nouvelle });
+      if (r && r.ok) {
+        historique = [...historique, { q: question, r: r.reponse }].slice(-AIDE_IA_ECHANGES);
+        // La question est partie : le champ est prêt pour la suivante (« et sa batterie ? »).
+        if (champ.value.trim() === question) champ.value = '';
+      }
     } catch (err) {
       const code = (err && err.code) || '';
-      afficherReponseAide(zone, { ok: false, reponse: code.endsWith('permission-denied') ? messageErreur(err) : AIDE_IA_CALME });
+      afficherReponseAide(zone, { ok: false, reponse: code.endsWith('permission-denied') ? messageErreur(err) : AIDE_IA_CALME }, { question });
     } finally {
       enCours = false;
       bouton.disabled = false;
       bouton.textContent = 'Demander';
       bouton.removeAttribute('aria-label');
     }
+  }
+  formulaire.addEventListener('submit', (e) => {
+    e.preventDefault();
+    demander(champ.value.trim());
+  });
+  // Questions toutes prêtes : nouvelle conversation, posée tout de suite, sans ouvrir le clavier.
+  $('aide-ia-idees').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-question]');
+    if (!b || enCours) return;
+    historique = [];
+    demander(b.dataset.question);
   });
 }
 
