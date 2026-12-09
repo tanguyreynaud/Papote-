@@ -70,9 +70,14 @@ public class RepondeurTest {
     }
 
     @Test
-    public void codeComposeReponseInconnueOnLeRenvoieChaqueJour() {
+    public void codeComposeJamaisRenvoyePourLaMemeCarte() {
+        // Code composé : jamais renvoyé pour cette carte (chaque envoi ouvre la fenêtre « Transfert d'appel »
+        // du système par-dessus Papote, vue sur T-003 le 09/12). Avant : renvoyé chaque jour.
         assertFalse(Repondeur.aFaire(Repondeur.ENVOYE, "", "8933", T - JOUR + 60_000, T));
-        assertTrue(Repondeur.aFaire(Repondeur.ENVOYE, "", "8933", T - JOUR, T));
+        assertFalse(Repondeur.aFaire(Repondeur.ENVOYE, "", "8933", T - JOUR, T));
+        assertFalse(Repondeur.aFaire(Repondeur.ENVOYE, "8933", "8933", T - 100 * JOUR, T));
+        assertFalse("carte illisible", Repondeur.aFaire(Repondeur.ENVOYE, "8933", "", T - 100 * JOUR, T));
+        assertTrue("autre carte", Repondeur.aFaire(Repondeur.ENVOYE, "8933", "8944", T - 1000, T));
     }
 
     @Test

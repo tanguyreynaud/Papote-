@@ -36,12 +36,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     (TelecomManager.placeCall, tel:##002#, Papote est l'application Téléphone). Android le reconnaît comme code
  *     de service, sans appel ni communication, et ne passe par l'IMS que si Ut est actif (GsmCdmaPhone.dial) :
  *     sinon par le réseau classique, comme depuis le clavier de n'importe quel téléphone. La réponse n'est alors pas
- *     rendue à l'appli (Android l'affiche dans une fenêtre du système, MMIDialogActivity, que le mode kiosque
- *     ne laisse pas s'ouvrir) : l'état noté est « envoye » (code remis au réseau, réponse inconnue) et la
- *     tablette le renvoie chaque jour, ce qui ne coûte rien et ne change rien s'il est déjà coupé.
+ *     rendue à l'appli : Android l'affiche dans une fenêtre du système (« Transfert d'appel : effacement
+ *     réussi », bouton OK), et le mode kiosque ne l'empêche PAS (vu sur T-003 le 09/12, à l'allumage, restée
+ *     par-dessus Papote). Mamie ne doit jamais la voir, donc :
+ *       - le code n'est composé QUE pendant « Installer la carte SIM » (ordre de l'admin, tablette chez Tanguy,
+ *         qui touche OK), jamais tout seul chez Mamie ;
+ *       - l'état « envoye » vaut « fait » pour cette carte : il n'est plus jamais renvoyé (avant : chaque jour,
+ *         donc la fenêtre chaque jour).
  *  - pendant « Installer la carte SIM » (SimTest, ordre de l'admin) : résultat dans pairings/{code}.simTest.repondeur ;
- *  - ensuite, sur toute tablette dont la carte n'a pas encore un « ok » (tablettes déjà chez les clients, nouvelle
- *    carte, refus passager du réseau) : nouvel essai au plus une fois par jour, jamais pendant un appel.
+ *  - ensuite, sur une tablette dont la carte n'a ni « ok » ni « envoye » : la voie sans fenêtre seule
+ *    (sendUssdRequest), au plus une fois par jour, jamais pendant un appel.
  * Ce n'est pas le répondeur des proches : le SOS, qui appelle leurs portables, n'est pas touché.
  */
 final class Repondeur {
@@ -113,6 +117,12 @@ final class Repondeur {
             // Déjà coupé : seulement si une autre carte est dans la tablette (tout de suite).
             return carte != null && !carte.isEmpty() && !carte.equals(carteCoupee);
         }
+        if (ENVOYE.equals(etat)) {
+            // Code déjà composé pour cette carte : jamais renvoyé (chaque envoi ouvre une fenêtre du système).
+            // Carte inconnue (état gardé d'une version d'avant) : c'est celle d'aujourd'hui.
+            return carte != null && !carte.isEmpty() && carteCoupee != null && !carteCoupee.isEmpty()
+                    && !carte.equals(carteCoupee);
+        }
         return dernierEssai <= 0 || dernierEssai > maintenant || maintenant - dernierEssai >= REESSAI_MS;
     }
 
@@ -124,13 +134,21 @@ final class Repondeur {
      * résultat pour les essais suivants et le note au journal.
      */
     static Resultat couper(Context c) {
+        return couper(c, true);
+    }
+
+    /**
+     * composeur : le code peut être composé si la voie sans fenêtre est refusée. Vrai seulement pendant
+     * « Installer la carte SIM » (la fenêtre du système s'ouvre alors chez Tanguy, pas chez Mamie).
+     */
+    static Resultat couper(Context c, boolean composeur) {
         Resultat r = new Resultat();
         if (!enCours.compareAndSet(false, true)) {
             r.raison = "occupe";
             return r;
         }
         try {
-            r = essayer(c);
+            r = essayer(c, composeur);
             garder(c, r);
             Journal.log(c, r.ok ? "Répondeur de la carte SIM coupé (" + CODE + ", " + r.essais + " essai(s))"
                     : ENVOYE.equals(r.raison) ? "Répondeur de la carte SIM : " + CODE + " remis au réseau, réponse inconnue (" + r.essais + " essai(s))"
@@ -142,7 +160,7 @@ final class Repondeur {
     }
 
     @SuppressLint("MissingPermission")
-    private static Resultat essayer(Context c) {
+    private static Resultat essayer(Context c, boolean composeur) {
         Resultat r = new Resultat();
         if (c.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             r.raison = "sans-permission";
@@ -189,7 +207,7 @@ final class Repondeur {
             r.raison = raison(code[0]);
             if (definitif(r.raison)) break;
         }
-        if (parLeComposeur(r.raison) && !AppelGsm.enCours()) composer(c, r);
+        if (composeur && parLeComposeur(r.raison) && !AppelGsm.enCours()) composer(c, r);
         return r;
     }
 
@@ -218,7 +236,7 @@ final class Repondeur {
         SharedPreferences.Editor e = p.edit()
                 .putString(PREF_ETAT, r.ok ? "ok" : r.raison == null ? "erreur" : r.raison)
                 .putLong(PREF_ESSAI, System.currentTimeMillis());
-        if (r.ok) e.putString(PREF_CARTE, carte(c));
+        if (r.ok || ENVOYE.equals(r.raison)) e.putString(PREF_CARTE, carte(c));
         e.apply();
     }
 
@@ -244,11 +262,18 @@ final class Repondeur {
         } catch (Exception e) {
             return;
         }
-        if (!aFaire(p.getString(PREF_ETAT, ""), p.getString(PREF_CARTE, ""), carte(c),
+        String etat = p.getString(PREF_ETAT, "");
+        String carte = carte(c);
+        // « envoye » gardé d'une version d'avant, sans carte notée : c'est la carte d'aujourd'hui.
+        if (ENVOYE.equals(etat) && p.getString(PREF_CARTE, "").isEmpty() && !carte.isEmpty()) {
+            p.edit().putString(PREF_CARTE, carte).apply();
+        }
+        if (!aFaire(etat, p.getString(PREF_CARTE, ""), carte,
                 p.getLong(PREF_ESSAI, 0), System.currentTimeMillis())) return;
         // Noté avant le fil : pas deux départs si la vérification suivante arrive avant la fin.
         p.edit().putLong(PREF_ESSAI, System.currentTimeMillis()).apply();
-        Thread t = new Thread(() -> couper(c), "papote-repondeur");
+        // Tout seul : jamais le code composé (sa fenêtre du système resterait devant Mamie).
+        Thread t = new Thread(() -> couper(c, false), "papote-repondeur");
         t.setDaemon(true);
         t.start();
     }
