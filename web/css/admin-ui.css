@@ -1187,3 +1187,5 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .avertissement-qr strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 2px; }
 .admin-body .grille label.depot .choix-fichier { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-top: 8px; }
 .admin-body .grille label.depot .choix-fichier .choix-fichier-nom { display: inline; margin: 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+/* Bandeau « e-mail pas arrivé » : « Réglé » sous le texte, à gauche (09/12). */
+.admin-body .alerte-mail .actions-alerte { margin-top: 8px; display: flex; }

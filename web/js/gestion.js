@@ -1326,9 +1326,7 @@ async function remplirCommande(id) {
     c.couvertureAVerifier && c.expedition !== 'annulee' ? blocCouverture(c) : null,
     impaye,
     // E-mail au client rejeté par Brevo ou non parti (A3) : corriger l'adresse ci-dessous efface ce bandeau.
-    c.mailErreur ? h('div', { class: 'alerte-doublon', role: 'alert' },
-      h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
-      h('p', {}, `${c.mailErreur}${c.mailErreurLe ? ` (le ${jour(c.mailErreurLe)})` : ''}. Vérifier l'adresse avec le client.`)) : null,
+    c.mailErreur ? blocMailErreur(c) : null,
     doublon ? h('div', { class: `alerte-doublon${doublon.mauvaisPayeur ? ' grave' : ''}`, role: 'alert' },
       h('strong', {}, doublon.mauvaisPayeur ? '⚠ Client déjà mauvais payeur : ne pas envoyer avant vérification' : 'Ce client a déjà commandé'),
       doublon.mauvaisPayeur ? h('p', {}, `Sur une commande précédente : ${doublon.raisons.join(', ')}.`) : null,
@@ -1528,6 +1526,57 @@ const RAISONS_COUVERTURE = {
   'bord-de-zone': () => 'adresse à moins de 200 m d\'une zone sans bonne 4G Bouygues',
   'population-inconnue': () => 'nombre d\'habitants inconnu (service de l\'IGN indisponible au paiement)',
 };
+// Raison d'un e-mail non parti, en mots simples : les mêmes que le serveur (courriels-perdus.js, raisonSimple). Les
+// commandes notées avant le 08/12 gardent le message technique entre parenthèses (« Invalid login: 535… ») : il est
+// traduit ici (Tanguy, 09/12 : « ça me met ça mais j'ai rien pour l'enlever »).
+function raisonMailSimple(brut) {
+  if (/\b535\b|EAUTH|authentication|invalid login|unauthorized|\b401\b/i.test(brut)) return 'le service d\'envoi n\'acceptait pas la connexion de Papote';
+  if (/ECONN|ETIMEDOUT|ESOCKET|ENOTFOUND|EAI_AGAIN|injoignable|unreachable|timeout|timed out|socket|\b421\b/i.test(brut)) return 'le service d\'envoi ne répondait pas';
+  if (/quota|limit|too many|\b429\b/i.test(brut)) return 'la limite d\'envoi du service était atteinte';
+  return null;
+}
+
+// Bandeau « Un e-mail à ce client n'est pas arrivé » : un texte simple, le bon conseil, et « Réglé » pour l'enlever.
+// « non parti » = panne de notre service d'envoi (l'adresse n'y est pour rien) ; sinon la messagerie du client l'a
+// rejeté (adresse fausse, boîte pleine) : vérifier l'adresse. Le bandeau s'en va aussi seul dès qu'un e-mail suivant
+// part vers ce client (serveur, envoiReussi), ou quand l'adresse est corrigée.
+function blocMailErreur(c) {
+  let texte = String(c.mailErreur).trim();
+  texte = texte.replace(/,? le \d{1,2} \S+ (?:à )?\d{1,2}:\d{2}$/, '');
+  const tech = /\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/.exec(texte);
+  if (tech) texte = `${texte.slice(0, tech.index)} : ${raisonMailSimple(tech[1]) || tech[1].replace(/[\s:;,.]+$/, '')}`;
+  // Textes notés avant le 10/12 : jamais « refusé » à l'écran (règle de Tanguy).
+  texte = texte.replace(/refusée par la messagerie/g, 'non acceptée par la messagerie').replace(/refusé pour l'instant/g, 'pas accepté pour l\'instant')
+    .replace(/refusait la connexion de Papote/g, 'n\'acceptait pas la connexion de Papote').replace(/le service d'envoi l'a refusé/g, 'le service d\'envoi ne l\'a pas accepté');
+  const panne = /\bnon parti\b/.test(texte);
+  const quand = c.mailErreurLe ? ` (le ${jour(c.mailErreurLe)})` : '';
+  const conseil = panne
+    ? 'Le souci venait de notre service d\'envoi, pas de l\'adresse du client. Ce bandeau s\'en va seul au prochain e-mail qui part vers lui.'
+    : 'Vérifier l\'adresse avec le client.';
+  const regler = async (e) => {
+    const b = e.currentTarget;
+    if (b.disabled) return;
+    b.disabled = true;
+    boutonCharge(b, true);
+    try {
+      await appeler('gestionMailErreurRegle', { commande: c.id });
+      commandeAffichee = null;
+      donnees = await lireDonnees(true);
+      afficherTout();
+      signalerChangement();
+      annoncer('Réglé');
+    } catch (err) {
+      b.disabled = false;
+      boutonCharge(b, false);
+      prevenir(`Le bandeau n'a pas pu être retiré (${messageErreur(err)}).`);
+    }
+  };
+  return h('div', { class: 'alerte-doublon alerte-mail', role: 'alert' },
+    h('strong', {}, 'Un e-mail à ce client n\'est pas arrivé'),
+    h('p', {}, `${texte}${quand}. ${conseil}`),
+    h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
+}
+
 function blocCouverture(c) {
   const v = c.couvertureAVerifier;
   const raisons = (v.raisons || []).map((r) => (RAISONS_COUVERTURE[r] ? RAISONS_COUVERTURE[r](v) : r));
