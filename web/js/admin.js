@@ -1189,8 +1189,13 @@ async function supprimerFamille(f, li, btn, commandes = []) {
   }
 }
 
+// Sans tablette : où en est le colis (families/{fid}.colis, écrit par le serveur), plutôt que « Pas de tablette » pour
+// une famille dont la tablette est en préparation ou en route. Abonnement arrêté : la tablette est à rendre, dans son
+// carton ou éteinte ; elle n'est pas « hors ligne » (rien à faire de plus que le retour, déjà dans À faire).
+const COLIS_FAMILLE = { paiement: 'Paiement en attente', preparation: 'Tablette à préparer', 'en-route': 'Colis en route', arrivee: 'Colis arrivé, pas allumée', annulee: 'Commande annulée' };
 function state(f) {
-  if (!f.hasTablet) return { cls: 'none', label: 'Pas de tablette' };
+  if (!f.hasTablet) return { cls: 'none', label: COLIS_FAMILLE[f.colis?.etape] || 'Pas de tablette' };
+  if (f.abonnement?.statut === 'resilie') return { cls: 'none', label: 'Tablette à rendre' };
   if (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille)) return { cls: 'off', label: `Hors ligne, vue ${ago(f.online)}` };
   return { cls: 'on', label: 'En ligne' };
 }
@@ -1260,7 +1265,7 @@ function carteFamille(f) {
   // Ce qu'on regarde d'abord : la tablette sert-elle, la famille envoie-t-elle.
   const tuile = (valeur, texte) => { const t = el('div', 'stat'); t.append(el('span', null, String(valeur)), el('p', null, texte)); return t; };
   const tuiles = el('div', 'tuiles');
-  tuiles.append(tuile(ago(f.active), 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
+  tuiles.append(tuile(f.hasTablet ? ago(f.active) : '–', 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
     tuile(f.people ?? '–', 'proches'), tuile(f.posts ?? '–', 'photos et messages'));
   // Impayé (30/11) : dit sous le nom, avec qui appeler. « Arrêter l'abonnement » se fait sur la commande.
   const placeImpaye = el('div');
@@ -1389,7 +1394,7 @@ function render() {
     onglet('off', compte('off'), 'hors ligne', 'warn'),
     onglet('on', compte('on'), 'en ligne', 'ok'),
     ...(vueFamilles === 'idle' || families.some(pasTouchee) ? [onglet('idle', families.filter(pasTouchee).length, 'sans signe de vie 24 h')] : []),
-    onglet('none', compte('none'), 'sans tablette'),
+    onglet('none', compte('none'), 'sans tablette en service'),
     onglet('toutes', families.length, 'toutes les familles'),
   );
   const ABOS = { offert: 'Offert', actif: 'Actif', impaye: 'Impayé', suspendu: 'Suspendu', resilie: 'Résilié', aucun: 'Aucun' };

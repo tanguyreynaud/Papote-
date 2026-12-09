@@ -74,3 +74,38 @@ test('e-mail « Commande confirmée » : son bouton connecte directement, sans p
   assert.strictEqual(s.boite.filter((m) => m.a === email && /lien pour ouvrir/i.test(m.sujet)).length, 0, 'aucun e-mail de connexion');
   assert.ok(s.boite.filter((m) => m.a === email).length >= avant);
 });
+
+// 2e passe « états de transition » (09/12) : la carte de l'accueil suit le colis, et une commande annulée avant
+// l'envoi ne laisse pas « La tablette est en route. À son arrivée, branchez-la » sous « L'abonnement est arrêté ».
+test('commande annulée avant l\'envoi : plus de « tablette en route », le bandeau dit que la commande est annulée', async () => {
+  const email = 'anne.annule@exemple.fr';
+  await acteurs.commanderEtPayer({ email, nom: 'Anne Annule', proche: 'Papi Jean' });
+  await s.calme();
+  const anne = await banc.telephone('Anne');
+  await anne.page.goto(g.adresseDuLienMail((await g.codesEmail(email))[0]));
+  await g.attendreVue(anne, 'view-moi', 30_000);
+  await g.remplirMoi(anne, { prenom: 'Anne' });
+  await g.attendreVue(anne, 'view-home', 30_000);
+  await g.fermerAccueil(anne).catch(() => {});
+  await anne.page.locator('#tablette-en-route', { hasText: 'Nous préparons la tablette de Papi Jean' }).waitFor();
+  if (process.env.PAPOTE_CAPTURE) { await anne.page.waitForTimeout(1200); await anne.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/annulee-1-avant.png` }); }
+  await g.ouvrirProfil(anne);
+  await g.attendreVue(anne, 'view-profile');
+  await anne.page.click('#btn-abo-page');
+  await g.attendreVue(anne, 'view-abonnement');
+  await anne.page.locator('#btn-retracter').waitFor({ state: 'visible' });
+  await anne.page.click('#btn-retracter');
+  await g.repondre(anne, 'Annuler ma commande');
+  assert.match(await g.texteFenetre(anne), /Commande annulée/);
+  await g.repondre(anne, 'OK');
+  await s.calme();
+  const fid = await anne.page.evaluate(() => localStorage.getItem('papote.fid'));
+  assert.deepStrictEqual((await g.lire(`families/${fid}`)).colis, { etape: 'annulee' });
+  await anne.page.goBack();
+  await g.attendreVue(anne, 'view-profile');
+  await g.retourAccueil(anne);
+  await anne.page.locator('#abo-banner-text', { hasText: 'Votre commande est annulée : aucune tablette ne partira' }).waitFor();
+  assert.strictEqual(await anne.page.locator('#tablette-en-route').isVisible(), false, 'plus de « tablette en route »');
+  assert.doesNotMatch(await anne.page.locator('#view-home').innerText(), /en route|branchez-la|ne reçoit plus/);
+  if (process.env.PAPOTE_CAPTURE) { await anne.page.waitForTimeout(1200); await anne.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/annulee-2-apres.png` }); }
+});

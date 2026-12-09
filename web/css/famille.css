@@ -2170,7 +2170,9 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .photo-cta br, .photo-cta .small { display: none; }
   .photo-cta-icon { width: 40px; height: 40px; }
   .photo-cta-icon svg { width: 22px; height: 22px; }
-  .tile-note { margin-top: 0; font-size: 15px; }
+  /* Case en ligne : « Appel vidéo » sur 2 lignes + sa note sortait de la case, sous « Envoyer une photo » (2e passe du 09/12). */
+  .tile-note { margin-top: 0; font-size: 13px; line-height: 1.15; }
+  .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
 }
 /* Petit téléphone ET texte agrandi (zoom 130 %, ~300 px de large) : pas la place pour l'icône à côté du mot
    (« Messages » sortait de l'écran) : l'icône repasse au-dessus, en petit. */
@@ -2209,7 +2211,9 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   /* Par défaut (moins de 250 px pour les trois rangées) : le dessin « petit téléphone ». */
   #view-home > .tiles.souple:not(.serre) > .tile { min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 8px 12px; border-radius: 18px; font-size: 17px; }
   #view-home > .tiles.souple:not(.serre) .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; flex: none; }
-  #view-home > .tiles.souple:not(.serre) .tile-note { margin-top: 0; font-size: 15px; }
+  #view-home > .tiles.souple:not(.serre) .tile-note { margin-top: 0; font-size: 13px; line-height: 1.15; }
+  #view-home > .tiles.souple:not(.serre) > .tile:has(.tile-note:not([hidden])) > span { line-height: 1.1; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes > .tile:has(.tile-note:not([hidden])) > span { line-height: inherit; }
   /* De 250 à 310 px : toujours en ligne, icône de 44 px. */
   #view-home > .tiles.souple:not(.serre).cases-moyennes > .tile { gap: 8px; padding: 8px 10px; }
   #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }

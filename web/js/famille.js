@@ -603,8 +603,12 @@ function accueilLibre() {
 function appelEnAttente() {
   return membresDuCache && !!session?.family?.installation?.preparee && !tabletMembers.some((m) => m.canCall);
 }
+// Pas après un arrêt (2e passe du 09/12) : commande annulée avant l'envoi, ou tablette rendue et sortie de la famille,
+// la carte disait encore « La tablette est en route. À son arrivée, branchez-la » sous « L'abonnement est arrêté ».
 function tabletteEnRoute() {
-  return !!session?.family?.installation?.preparee && !membresDuCache && !tabletMembers.length;
+  const fam = session?.family;
+  if (fam?.abonnement?.statut === 'resilie' || fam?.colis?.etape === 'annulee') return false;
+  return !!fam?.installation?.preparee && !membresDuCache && !tabletMembers.length;
 }
 
 function renderSansAbo() {
@@ -3870,8 +3874,10 @@ function renderCallTile() {
   tile.classList.toggle('tile-off', off);
   tile.classList.toggle('tile-occupee', busy && !off);
   const noteAppel = tile.querySelector('.tile-note');
+  // Abonnement arrêté ou commande annulée : aucune tablette n'arrivera, pas de « À son arrivée » (le bandeau le dit).
+  const arrete = session?.family?.abonnement?.statut === 'resilie' || session?.family?.colis?.etape === 'annulee';
   noteAppel.textContent = off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
-  noteAppel.hidden = !(off || busy);
+  noteAppel.hidden = !(off || busy) || (off && arrete && !tabletMembers.length);
   // « Appeler » (la carte SIM de la tablette) : même état, sauf pour un proche sans numéro (sa tuile dit déjà quoi faire).
   const tel = $('tile-phone');
   const occupeTel = busy && !tel.classList.contains('tile-off');
@@ -5327,6 +5333,11 @@ const dateLongue = (ts) => (ts ? avec1er(toDate(ts).toLocaleDateString('fr-FR', 
 // Abonnement arrêté : la famille l'a voulu, jamais « doit être réglé » (lu par une famille en deuil).
 const TEXTE_ARRETE = "L'abonnement Papote est arrêté : la tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
 
+// Commande annulée avant que la tablette arrive (families/{fid}.colis « annulee », functions/colis-famille.js) :
+// aucune tablette n'a jamais rien reçu, on ne parle ni d'elle ni de photos à télécharger.
+const TEXTE_ANNULEE = 'Votre commande est annulée : aucune tablette ne partira, et plus rien ne sera prélevé.';
+const texteArrete = () => (session?.family?.colis?.etape === 'annulee' ? TEXTE_ANNULEE : TEXTE_ARRETE);
+
 // Abonnement en pause : envois, agenda et appels bloqués, avec une explication.
 // Qui peut régler l'abonnement : les prénoms des responsables, jamais « un responsable » anonyme (tests IA, 21/11).
 function nomsResponsables() {
@@ -5341,7 +5352,7 @@ function quiRegle() {
 function paused() {
   if (abonnementOk(session?.family)) return false;
   // Abonnement arrêté (résiliation voulue, décès, EHPAD) : rien n'est à régler (audit « mauvais jours », 5/11).
-  if (session?.family?.abonnement?.statut === 'resilie') { notice(TEXTE_ARRETE); return true; }
+  if (session?.family?.abonnement?.statut === 'resilie') { notice(texteArrete()); return true; }
   notice(amFamilyAdmin()
     ? "Papote est en pause : l'abonnement de la famille doit être réglé. Touchez Réglages en bas de l'écran, puis « Mon profil », puis Abonnement."
     : `Papote est en pause. Rien n'a été envoyé. ${quiRegle()} Tout repartira tout seul ensuite.`);
@@ -5768,6 +5779,19 @@ let resilierPossible = false; // calculé par renderAbonnement
 const euros = (centimes) => `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0 })} €`;
 const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
 
+// Pause des prélèvements pendant une hospitalisation (posée par Papote, e-mail « Vos prélèvements sont en pause ») :
+// la page disait encore « Prochain prélèvement le … » à celui qui arrivait par le bouton de cet e-mail (2e passe
+// du 09/12). Même phrase que l'e-mail, à la place de la date. Appelée quand finInfo arrive et à chaque rendu.
+function direPause(abo) {
+  if (!finInfo?.pause || abo?.statut !== 'actif' || abo.resiliationLe) return;
+  const pause = `Prélèvements en pause jusqu'au ${jourMois(finInfo.pause)}, la tablette fonctionne normalement`;
+  for (const id of ['abo-details', 'abo-page-details']) {
+    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Prélèvements en pause/.test(t));
+    $(id).textContent = parts.concat(pause).join(' · ');
+  }
+  $('abo-page-resume').hidden = false;
+}
+
 // Demandé au serveur une fois par état d'abonnement (pas à chaque mise à jour de la famille).
 async function renderFinDeContrat(abo) {
   const cle = `${session.fid}|${JSON.stringify(abo || null)}`;
@@ -5780,6 +5804,7 @@ async function renderFinDeContrat(abo) {
     if (cle !== finCle) return;
   }
   if (finInfo?.restitution) $('btn-garder').hidden = true;
+  direPause(abo);
   // Tant que la commande peut être annulée (et remboursée), c'est le seul bouton proposé :
   // il arrête aussi l'abonnement. Ensuite, il ne reste que « Résilier l'abonnement ».
   const r = finInfo?.retractation;
@@ -5956,6 +5981,7 @@ function renderAbonnement() {
     $('abo-page-etat').className = `abo-page-etat ${$('abo-status').className}`;
     $('abo-page-details').textContent = details.join(' · ');
     $('abo-page-resume').hidden = !details.length;
+    direPause(abo);
     const enCours = ['actif', 'impaye'].includes(statut);
     // En pause avec son abonnement Stripe : un seul geste, régler le paiement (plus de choix de formule).
     const aRegler = statut === 'impaye' || (statut === 'suspendu' && !!abo.stripeSubscriptionId);
@@ -5982,7 +6008,7 @@ function renderAbonnement() {
   if (statut === 'impaye' && admin) {
     text = `Le dernier paiement a échoué. La tablette se mettra en pause ${abo.graceJusqua ? `le ${dateLongue(abo.graceJusqua)}` : 'très bientôt'}.`;
   } else if (statut === 'resilie') {
-    text = TEXTE_ARRETE;
+    text = texteArrete();
   } else if (!abonnementOk(session.family)) {
     text = admin
       ? "Papote est en pause. Réglez l'abonnement : tout revient tout seul."
@@ -7436,14 +7462,15 @@ function renderColis(fam) {
   const colis = fam.colis || {};
   const texte = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
   const carte = $('tablette-en-route');
-  const suivi = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
-  const cle = `${texte}|${suivi || ''}`;
+  // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
+  const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
+  const cle = `${texte}|${lien || ''}`;
   if (carte.dataset.cle === cle) return;
   carte.dataset.cle = cle;
   carte.replaceChildren(texte);
-  if (suivi) {
+  if (lien) {
     // Lien proposé pendant qu'on fait autre chose : nouvel onglet (règle du 05/12).
-    const a = Object.assign(document.createElement('a'), { href: suivi, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
+    const a = Object.assign(document.createElement('a'), { href: lien, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
     carte.append(a);
   }
 }
