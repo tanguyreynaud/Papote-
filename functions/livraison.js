@@ -10,8 +10,10 @@ const ALERTE_JOURS = 20;
 // régler ce délai (2 = 48 h ; 1 = 24 h) : les textes des alertes le reprennent.
 const ALERTE_CONNEXION_JOURS = 2;
 // Colis parti sans étiquette Sendcloud (n° de suivi tapé à la main) : personne ne note son retrait, il est compté
-// arrivé à l'envoi + 3 jours (même estimation que les 30 jours pour changer d'avis, abonnement.js).
+// arrivé à l'envoi + 3 jours OUVRÉS (Tanguy, 09/12 : sans week-ends ni jours fériés, sinon l'alerte « appelez le
+// client » partait avant le colis à Noël). Les 30 jours pour changer d'avis (abonnement.js) gardent 3 jours.
 const ACHEMINEMENT_ESTIME_JOURS = 3;
+const { apresJoursOuvres } = require('./jours-ouvres');
 // France seulement depuis l'offre unique (29/10/2026) : la carte SIM française n'est pas faite pour rester à l'étranger.
 const PAYS_RELAIS = ['FR'];
 
@@ -95,7 +97,7 @@ function alerteConnexionDue(recuMs, maintenant) {
 // Arrivée de la tablette chez la personne (pure, testée) : { le (ms), comment } ou null si on ne la connaît pas.
 //   main-propre  remise par Papote (tabletteEnvoyee, mainPropre) : preparation.recuLe est le jour de la remise
 //   retrait      colis retiré au relais (suivi Sendcloud « Delivered ») ou date notée dans l'admin
-//   estimee      colis sans étiquette Sendcloud, retrait jamais noté : envoi + ACHEMINEMENT_ESTIME_JOURS
+//   estimee      colis sans étiquette Sendcloud, retrait jamais noté : envoi + ACHEMINEMENT_ESTIME_JOURS jours ouvrés
 // Colis avec étiquette Sendcloud pas encore retiré : null (pas chez la personne ; « retour expéditeur » à part).
 function arriveeTablette(c) {
   if (!c) return null;
@@ -104,7 +106,7 @@ function arriveeTablette(c) {
   if (Number.isFinite(recu)) return { le: recu, comment: c.remise === 'main-propre' ? 'main-propre' : 'retrait' };
   const envoi = ms(c.envoyeeLe);
   if (c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.colis) return null;
-  return Number.isFinite(envoi) ? { le: envoi + ACHEMINEMENT_ESTIME_JOURS * JOUR, comment: 'estimee' } : null;
+  return Number.isFinite(envoi) ? { le: apresJoursOuvres(envoi, ACHEMINEMENT_ESTIME_JOURS), comment: 'estimee' } : null;
 }
 
 // « 48 h », « 24 h » : le délai de l'alerte, écrit comme Tanguy le dit.
@@ -119,11 +121,16 @@ const COMMENT_ARRIVEE = {
 function alerteConnexion(c, comment) {
   const qui = c.nom || c.email || c.id || '';
   const quoi = COMMENT_ARRIVEE[comment] || COMMENT_ARRIVEE.retrait;
+  // Colis sans suivi : la date d'envoi (« il y a 5 jours » n'est plus vrai quand un week-end ou un jour férié s'y ajoute).
+  const envoi = c.envoyeeLe && typeof c.envoyeeLe.toMillis === 'function' ? c.envoyeeLe.toMillis() : c.envoyeeLe;
+  const parti = Number.isFinite(envoi)
+    ? `le ${new Date(envoi).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ')}`
+    : `il y a ${ALERTE_CONNEXION_JOURS + ACHEMINEMENT_ESTIME_JOURS} jours ouvrés`;
   const depuis = comment === 'estimee'
-    ? `Colis parti il y a ${ALERTE_CONNEXION_JOURS + ACHEMINEMENT_ESTIME_JOURS} jours sans suivi Sendcloud (compté arrivé ${ACHEMINEMENT_ESTIME_JOURS} jours après l'envoi)`
+    ? `Colis parti ${parti} sans suivi Sendcloud (compté arrivé ${ACHEMINEMENT_ESTIME_JOURS} jours ouvrés après l'envoi)`
     : comment === 'main-propre' ? `Remise en main propre il y a ${delaiConnexion()}` : `Colis retiré il y a ${delaiConnexion()}`;
   return {
-    titre: `Tablette non connectée, ${quoi} il y a ${comment === 'estimee' ? `${ALERTE_CONNEXION_JOURS + ACHEMINEMENT_ESTIME_JOURS} jours` : delaiConnexion()} : ${qui}`,
+    titre: comment === 'estimee' ? `Tablette non connectée, colis parti sans suivi ${parti} : ${qui}` : `Tablette non connectée, ${quoi} il y a ${delaiConnexion()} : ${qui}`,
     detail: ['Appelez le client pour l\'aider.', `${depuis} : la tablette n'est toujours pas entrée dans sa famille. Le plus souvent, elle n'a pas de connexion chez la personne (pas de box, Wi-Fi à choisir, 4G faible).`, 'Son écran lui dit de la poser près d\'une fenêtre et d\'écrire depuis l\'appli si rien ne change.'],
     aFaire: `Tablette de ${qui} pas encore connectée, ${quoi} : appeler le client`,
   };
