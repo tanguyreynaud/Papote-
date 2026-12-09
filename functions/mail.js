@@ -11,6 +11,7 @@
 //   { section: { titre, items } }        titre + liste à puces (e-mails internes : récap, livres)
 //   { petit: '…' }                       ligne discrète
 //   { html: '…' }                        HTML tel quel (texte brut : balises retirées)
+//   { html: '…', texte: '…' }           HTML tel quel, avec son propre texte brut (un lien y garde son adresse)
 // outils/galerie (emails.js) affiche chaque e-mail de ce fichier dans la galerie des écrans.
 
 const APPLI = 'https://app.mapapote.fr';
@@ -121,6 +122,7 @@ ${b.etapes.map((e, i) => `<tr><td valign="top" width="32" style="width:32px;padd
 // Le même bloc en texte brut (clients sans HTML, aperçu dans la boîte de réception).
 function blocTexte(b) {
   if (b == null || b === '') return null;
+  if (b.texte) return b.texte; // bloc HTML qui donne lui-même son texte brut (un lien garde son adresse)
   if (typeof b === 'string') return sansBalises(b);
   if (b.html || b.petit || b.encadre) return sansBalises(b.html || b.petit || b.encadre);
   if (b.fiche) return b.fiche.filter((l) => l && l[1] != null && l[1] !== '').map(([k, v]) => `${k} : ${sansBalises(v)}`).join('\n');
@@ -261,14 +263,23 @@ const gestes = () => GESTES;
 
 // ---------- Commande et livraison ----------
 
+// Sans point relais (relais null : livraison à l'adresse), jamais « au point relais » (relecture des e-mails, 10/12).
+// Le bouton suit le colis : l'appli, citée dans les gestes, a son lien juste en dessous (règle « lien direct », 05/12).
 function colisParti({ nom, suivi, lien, relais, code, preparee }) {
   return message('Votre tablette Papote est en route', [
     bonjour(nom),
-    '<b>Votre tablette vient de partir.</b> Mondial Relay vous prévient dès qu\'elle est au point relais.',
+    relais
+      ? '<b>Votre tablette vient de partir.</b> Mondial Relay vous prévient dès qu\'elle est au point relais.'
+      : '<b>Votre tablette vient de partir.</b> Elle est livrée à l\'adresse indiquée à la commande.',
     { fiche: [['Numéro de suivi', echapper(suivi)], ['Point relais', relais ? relaisEnTexte(relais) : null]] },
     'À son arrivée, trois gestes :',
     gestes(code, preparee),
-  ], { texte: 'Suivre mon colis', lien });
+  ], { texte: 'Suivre mon colis', lien }, {
+    apres: [{
+      html: `<p style="margin:0 0 16px">Vous pouvez déjà inviter vos proches&nbsp;: <a href="${APPLI}" style="color:${C.indigo}">ouvrir l'appli Papote</a>.</p>`,
+      texte: `Vous pouvez déjà inviter vos proches : ${APPLI}`,
+    }],
+  });
 }
 
 // Tablette remise en main propre par Tanguy (A1) : pas de colis à suivre, elle est déjà chez le client.
@@ -288,7 +299,7 @@ const FICHE_OFFRE = [
   ['À la commande', '60 € de mise en service'],
   ['Ensuite', `${OFFRE}, sans engagement`],
   ['Livraison', 'offerte, en point relais'],
-  ['Changer d\'avis', '30 jours après la réception : rien à payer, les 60 € remboursés'],
+  ['Changer d\'avis', 'jusqu\'à 30 jours après la réception, rien à payer et les 60 € remboursés'],
 ];
 
 // Un seul délai annoncé, quel que soit le stock (Tanguy, 29/10/2026 : « expédié sous 3 à 5 jours ouvrés ») :
@@ -735,7 +746,8 @@ function reprisePrelevements({ nom, famille }) {
 }
 
 // Passer de la carte au prélèvement SEPA (Tanguy, 10/11) : 15 jours après le premier prélèvement mensuel par carte,
-// puis une seule relance 30 jours plus tard (relance: true). Le geste se fait dans l'appli : encart doré de l'accueil.
+// puis une seule relance 30 jours plus tard (relance: true). Le geste se fait dans l'appli : la carte « Plus jamais de
+// souci de carte » des cartes « à faire » en haut de l'accueil (plus dorée depuis le 03/12, relecture des e-mails 10/12).
 function passerAuSepa({ nom, famille, relance, lien }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message(relance ? 'Un petit rappel : le prélèvement pour Papote' : 'Plus jamais de souci de carte pour Papote', [
@@ -745,7 +757,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
       : `L'abonnement Papote${de} est réglé par carte. Une carte expire un jour, et il faut alors penser à la changer.`,
     { encadre: '<b>Avec le prélèvement sur votre compte (SEPA), plus rien à mettre à jour.</b> Même montant, même date, toujours sans engagement.' },
     { etapes: [
-      'Ouvrez l\'appli Papote : l\'encart doré est sur l\'accueil.',
+      'Ouvrez l\'appli Papote : la carte « Plus jamais de souci de carte » est en haut de l\'accueil (faites glisser les cartes s\'il y en a plusieurs).',
       'Touchez « Passer au prélèvement » et entrez votre IBAN (il est sur votre RIB).',
     ] },
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });

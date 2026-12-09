@@ -414,3 +414,35 @@ test('nouvelleCommande : SFR et carte RED', () => {
     proche: { adresse: 'Accons', couverture4g: 'TBC', reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'TBC' }, sim: { reseau: 'sfr', carte: 'RED', tresBonne: true } } }).text;
   assert.match(t, /4G : Orange bonne, Bouygues bonne, SFR très bonne\nCarte SIM à mettre : RED\n/);
 });
+
+// Relecture de tous les e-mails comme un vrai proche (10/12) : un essai par type de défaut trouvé.
+test('texte juste par rapport à l\'appli : SEPA, la carte « Plus jamais de souci de carte » (plus d\'encart doré)', () => {
+  for (const relance of [false, true]) {
+    const t = mail.passerAuSepa({ nom: 'Julie', famille: 'Mamie Jeanne', relance }).text;
+    assert.doesNotMatch(t, /doré/);
+    assert.match(t, /la carte « Plus jamais de souci de carte » est en haut de l'accueil/);
+  }
+});
+
+test('lisible : jamais deux « : » dans une même ligne de fiche (offre du panier et du lancement)', () => {
+  const des = 'https://mapapote.fr/desinscription?c=1';
+  for (const m of [mail.relancePanier({ etape: 1, nom: 'Julie', lien: 'https://x', desinscription: des }), mail.lancement({ prenom: 'Julie', desinscription: des })]) {
+    const ligne = m.text.split('\n').find((l) => l.startsWith('Changer d\'avis'));
+    assert.strictEqual(ligne, 'Changer d\'avis : jusqu\'à 30 jours après la réception, rien à payer et les 60 € remboursés');
+  }
+});
+
+test('colis livré à l\'adresse : jamais « au point relais »', () => {
+  const adresse = mail.colisParti({ nom: 'Julie', suivi: '1', lien: 'https://x', relais: null });
+  assert.doesNotMatch(adresse.text, /point relais/i);
+  assert.match(adresse.text, /livrée à l'adresse indiquée à la commande/);
+  const relais = mail.colisParti({ nom: 'Julie', suivi: '1', lien: 'https://x', relais: { transporteur: 'mondial-relay', nom: 'Tabac', adresse: '4 rue', cp: '69003', ville: 'Lyon' } });
+  assert.match(relais.text, /Mondial Relay vous prévient dès qu'elle est au point relais/);
+});
+
+test('lien direct : l\'appli citée dans « colis en route » a son lien, en HTML et en texte brut', () => {
+  const m = mail.colisParti({ nom: 'Julie', suivi: '1', lien: 'https://suivi', relais: null });
+  assert.match(m.html, /<a href="https:\/\/app\.mapapote\.fr"[^>]*>ouvrir l'appli Papote<\/a>/);
+  assert.match(m.text, /Vous pouvez déjà inviter vos proches : https:\/\/app\.mapapote\.fr/);
+  assert.match(m.html, /href="https:\/\/suivi"/, 'le bouton suit toujours le colis');
+});
