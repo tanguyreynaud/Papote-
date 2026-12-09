@@ -116,6 +116,8 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'appel', cid, nom }  la tablette appelle : notification qui sonne, « Répondre »
 //   { type: 'manque', cid, nom } personne n'a répondu : la sonnerie devient « Appel manqué »
 //   { type: 'alerte', urgence: 'sos', fid, quand } SOS sans réponse : ouvre « Rappeler » (?rappeler=1&sos=1)
+// Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
+const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = (event.data && event.data.json()) || {}; } catch (e) { /* message illisible */ }
@@ -169,7 +171,9 @@ self.addEventListener('push', (event) => {
     shown = self.registration.showNotification(data.titre || 'Papote', {
       body: data.texte || '',
       // Relance « Une photo pour Mamie ? » (relances-photos.js) : sa propre place, elle ne remplace pas une alerte.
-      tag: data.relance === 'photo' ? 'relance-photo' : data.type === 'alerte' ? 'alerte-tablette' : undefined,
+      // Chaque sujet d'alerte a sa place (data.groupe, functions/push.js, 09/12) : « Le paiement a échoué » ou « n'a pas
+      // vu vos 3 derniers envois » ne disparaît plus quand arrive « La tablette est débranchée ».
+      tag: data.relance === 'photo' ? 'relance-photo' : data.type === 'alerte' ? (GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette') : undefined,
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       // fid : l'appli s'ouvre sur la bonne famille ; abonnement : sur son abonnement (paiement en retard, pause).
