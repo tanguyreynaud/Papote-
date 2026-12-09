@@ -1,0 +1,8 @@
+Détection de visage rangée dans la tablette (09/12/2026) : plus rien n'est téléchargé d'internet.
+
+- vision_bundle.js, vision_wasm_internal.js, vision_wasm_internal.wasm : paquet npm @mediapipe/tasks-vision 1.1.0
+  (vision_bundle.mjs renommé en .js, et le dossier wasm/ ; variante SIMD seule). Licence Apache 2.0, Google.
+- blaze_face_short_range.tflite : modèle « BlazeFace short range » (float16, version 1) de MediaPipe, Apache 2.0.
+
+Pour changer de version : npm pack @mediapipe/tasks-vision@<version>, recopier ces trois fichiers, essayer sur une
+vraie tablette (décroché en regardant l'écran, lecture d'un envoi au visage).

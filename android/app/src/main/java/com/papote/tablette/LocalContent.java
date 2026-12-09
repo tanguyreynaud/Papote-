@@ -35,7 +35,8 @@ final class LocalContent {
                 return new WebResourceResponse(mime(f.getName()), null, new FileInputStream(f));
             }
             String asset = path.startsWith("/") ? path.substring(1) : path;
-            return new WebResourceResponse(mime(asset), "utf-8", context.getAssets().open(asset));
+            // Pas de « charset » sur le binaire de la détection de visage : le navigateur exige « application/wasm » tout court.
+            return new WebResourceResponse(mime(asset), asset.endsWith(".wasm") ? null : "utf-8", context.getAssets().open(asset));
         } catch (IOException e) {
             // Fichier absent (photo effacée, envoi supprimé) : réponse « introuvable » tout de suite,
             // sinon la tablette cherche cette adresse sur internet et la page attend pour rien.
@@ -61,6 +62,8 @@ final class LocalContent {
         if (name.endsWith(".mp4")) return "video/mp4";
         if (name.endsWith(".webm")) return "video/webm";
         if (name.endsWith(".ogg")) return "audio/ogg";
+        // Détection de visage rangée dans la tablette (assets/visage/) : le navigateur ne la démarre vite que sous ce type.
+        if (name.endsWith(".wasm")) return "application/wasm";
         return "application/octet-stream";
     }
 }

@@ -123,9 +123,9 @@ test('image du proche arrêtée, liaison bonne : « Momentanément indisponible 
     assert.ok(!(await b.visible('#call-out-hangup')), 'pas de bouton tant que l\'image arrive');
     for (let i = 11; i < 14; i += 1) { await images(b, i); await b.avancer(1000); }
     assert.ok(!(await b.visible('#call-wait')), 'image qui avance : rien à l\'écran');
-    await b.avancer(3000);
-    assert.ok(!(await b.visible('#call-wait')), '3 s sans image : encore rien (une image en retard arrive)');
-    await b.avancer(3000);
+    await b.avancer(6000);
+    assert.ok(!(await b.visible('#call-wait')), '6 s sans image : encore rien (09/12 : à 4 s, le message passait 2 s dans un appel normal au réseau moyen)');
+    await b.avancer(4000);
     assert.ok(await b.visible('#call-wait'), 'écran d\'attente par-dessus l\'image figée');
     assert.strictEqual(await b.texte('#call-wait-name'), 'Julie');
     assert.strictEqual(await b.texte('#call-status'), 'Momentanément indisponible');

@@ -817,9 +817,14 @@
       if (a && a.playVideoAt && ratio) {
         if (ratio < 1) {
           // En hauteur : elle joue dans son cadre, le mot reste à côté.
+          // Vidéo très haute (9/16) : son cadre est élargi (tablette.css, .tres-haut) et elle le remplit, le haut et le
+          // bas coupés. Le lecteur d'Android ne sait pas couper : on lui donne une place plus haute que le cadre, qui
+          // dépasse de l'écran en haut et en bas (le cadre prend alors toute la hauteur de l'écran), comme une vidéo
+          // en largeur dépasse sur les côtés.
           var r = $('overlay-img').getBoundingClientRect();
+          var haut = Math.max(r.height, r.width / ratio);
           playing.cadre = true; // la page reste visible
-          a.playVideoAt(p.video, r.left, r.top, r.width, r.height, false);
+          a.playVideoAt(p.video, r.left, r.top + (r.height - haut) / 2, r.width, haut, false);
         } else {
           // En largeur : toute la hauteur de l'écran, centrée (les côtés qui dépassent sont coupés).
           var hh = window.innerHeight, ww = hh * ratio;
@@ -1299,6 +1304,8 @@
         // Même place que pour une photo : en hauteur selon ses proportions, en largeur plus large et zoomée.
         $('overlay').style.setProperty('--photo-ratio', String(v.videoWidth / v.videoHeight));
         if (v.videoWidth > v.videoHeight * 1.1) $('overlay').className = 'overlay ln mode-video papier wide';
+        // Très haute (9/16, « très très fin », Tanguy 09/12) : cadre élargi, image zoomée (voir playVoice).
+        else if (v.videoWidth < v.videoHeight * 0.74 && $('overlay').className.indexOf(' tres-haut') < 0) $('overlay').className += ' tres-haut';
         $('overlay-text').style.fontSize = '';
         setTimeout(function () { ajusterTexte($('overlay-text')); }, 0);
         setPicture($('overlay-img'), url);

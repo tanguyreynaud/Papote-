@@ -13,7 +13,7 @@ const FAUX_FIREBASE = fs.readFileSync(path.join(__dirname, 'faux-firebase.js'));
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg',
+  '.png': 'image/png', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.wasm': 'application/wasm',
 };
 
 // Fichier du vrai SDK Firebase demandé par la page (/firebasejs/12.19.0/firebase-app-check.js), lu dans le
@@ -160,6 +160,10 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
     // Essais des écrans seuls : appels.js remplacé par un module vide (la caméra est imitée plus haut),
     // sauf pour imiter des appels qui ne se chargent pas (etat.appelsKo).
     if (url.pathname === '/appels.js' && !etat.firebase && !etat.appelsKo) return route.fulfill({ body: '', contentType: 'text/javascript' });
+    // Détection de visage rangée dans la tablette (assets/visage/, 09/12) : pas chargée pendant les essais, comme
+    // quand elle venait d'internet (jamais joint ici). La vraie détection « voit » un visage dans la caméra imitée de
+    // Chromium (mire verte) et décrocherait toute seule en pleine sonnerie. etat.visage = true pour l'essayer.
+    if (url.pathname.startsWith('/visage/') && !etat.visage) return route.fulfill({ status: 404, body: '' });
     if (url.pathname.startsWith('/photos/')) return route.fulfill({ body: PHOTO, contentType: 'image/png' });
     const file = path.join(ASSETS, decodeURIComponent(url.pathname));
     if (!file.startsWith(ASSETS) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });

@@ -313,6 +313,9 @@ button {
    l'appel de Mamie passe en vidéo, l'image reste cachée dessous alors que la caméra tourne. */
 .call-view { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; background: #000; }
 #call-remote { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+/* Proche qui tient son téléphone debout : son image entière, sur toute la hauteur, fond crème uni de chaque côté
+   (Tanguy, 09/12 : plus de faux flou). appels.js pose .debout d'après la forme de l'image reçue. */
+#call-remote.debout { object-fit: contain; background: #f6efe4; }
 #call-local {
   position: absolute;
   top: 3vmin; right: 3vmin;
@@ -1817,7 +1820,16 @@ html .call-out .call-hangup, html .call-ring .call-btn.answer {
 html .call-out .call-hangup { background: #dc2626; box-shadow: 0 1vmin 2.5vmin rgba(220, 38, 38, .3); }
 /* Combiné sur « Décrocher » (19/11). */
 html .call-out .call-hangup .icon, html .call-ring .call-btn.answer .icon { width: 1.1em; height: 1.1em; margin-right: 2.5vmin; vertical-align: -0.15em; }
-html .call-ring .call-btn.answer { background: #166534; box-shadow: 0 1vmin 2.5vmin rgba(22, 101, 52, .35); }
+html .call-ring .call-btn.answer {
+  background: #166534; box-shadow: 0 0 0 0 rgba(22, 101, 52, .5), 0 1vmin 2.5vmin rgba(22, 101, 52, .35);
+  /* Le même halo qui s'élargit que sur « Rappeler » et les boutons des messages (Tanguy, 09/12 : « pas d'animation sur
+     le bouton Décrocher » ; il n'avait qu'un battement de 6 %, presque invisible). */
+  animation: decrocher-halo 1.8s ease-out infinite;
+}
+@keyframes decrocher-halo {
+  0% { box-shadow: 0 0 0 0 rgba(22, 101, 52, .5), 0 1vmin 2.5vmin rgba(22, 101, 52, .35); }
+  100% { box-shadow: 0 0 0 6vmin rgba(22, 101, 52, 0), 0 1vmin 2.5vmin rgba(22, 101, 52, .35); }
+}
 /* L'image à droite : grande, coins carrés, comme une photo reçue */
 html .call-out:not(.picker) .call-face {
   grid-column: 2; grid-row: 1 / -1; align-self: stretch; width: calc(100vh - 6vmin); max-width: 48vw; height: auto;
@@ -2221,3 +2233,33 @@ html #bday-banner-text { min-width: 0; }
 /* Toucher arrivé à l'instant où un envoi ou un rappel s'affiche (tablette.js, tropTot) : le bouton bouge, rien d'autre. */
 @keyframes trop-tot { 50% { transform: scale(.94); } }
 .trop-tot { animation: trop-tot .3s ease-in-out; }
+
+/* ---------- Diaporama : fond crème uni (Tanguy, 09/12) ----------
+   Plus de « faux flou » : derrière une photo ou une vidéo qui ne remplit pas l'écran (prise debout), le même crème
+   uni que les écrans d'appel et que l'affichage d'un envoi, au lieu de la photo agrandie, floutée et assombrie. */
+html .view.photos { background: #f6efe4; }
+html .photos .photo-bg { display: none; }
+html .photos .slide { background: #f6efe4; }
+/* Le dégradé noir du bas (qui rendait lisible la légende blanche) ferait une tache sombre sur le crème : la légende
+   passe sur une carte crème, texte indigo, comme les autres cartes de la tablette. */
+html .photos .photo-bar { background: none; }
+html .photos .photo-caption {
+  -webkit-flex: none; flex: none; margin-left: auto; max-width: 72%; box-sizing: border-box;
+  padding: 2vmin 3.5vmin; border-radius: 3vmin; background: rgba(253, 250, 245, .94); color: #312e81;
+  text-shadow: none; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .18);
+}
+html .photos .photo-caption:empty { display: none; }
+
+/* ---------- Photo ou vidéo très haute (9/16) : plus large, zoomée (Tanguy, 09/12 : « très très fin ») ----------
+   Une photo ou une vidéo prise debout par un téléphone récent (9/16) ne faisait qu'un tiers de la largeur de l'écran.
+   Sa place ne descend plus sous les trois quarts de la hauteur : elle y est agrandie, le haut et le bas qui dépassent
+   sont coupés (un quart au plus pour du 9/16). Du 3/4 ou plus large ne change pas.
+   Vidéo (.tres-haut, posé par tablette.js) : son cadre prend toute la hauteur de l'écran, sans marge en haut ni en
+   bas, parce que le lecteur d'Android qui la joue à cet endroit ne peut être coupé que par le bord de l'écran. */
+html .overlay.papier:not(.wide) .ln-media {
+  width: calc((100vh - 6vmin) * max(var(--photo-ratio, .75), .75) + 3vmin);
+}
+html .overlay.papier:not(.wide) #overlay-actions {
+  width: calc(100vw - min((100vh - 6vmin) * max(var(--photo-ratio, .75), .75) + 3vmin, 60vw) - 6vmin);
+}
+html .overlay.papier.mode-video.tres-haut .ln-media img { top: 0; height: 100%; }

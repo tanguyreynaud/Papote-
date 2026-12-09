@@ -726,8 +726,13 @@ function hideRing(keepStream) {
 // L'image est analysée sur la tablette, rien n'est envoyé. Si la détection
 // ne se charge pas, le bouton « Décrocher » reste là.
 
-const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.0';
-const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+// La détection (MediaPipe tasks-vision 1.1.0, modèle blaze_face_short_range) est rangée DANS la tablette
+// (assets/visage/, 13 Mo) depuis le 09/12. Avant, elle se téléchargeait d'internet (13 Mo) à chaque fois que le
+// navigateur de la tablette avait vidé sa réserve : tant que ce n'était pas fini, personne n'était vu (essai réel de
+// Tanguy du 09/12 : « pas de détection de visage »), et le téléchargement continuait pendant l'appel tout juste
+// décroché, sur la même connexion que la vidéo (les 25 premières secondes très pixelisées, puis l'image figée le temps
+// de la mise en route). Plus rien ne vient d'internet : ni attente, ni données de la carte SIM.
+const VISAGE = 'visage';
 const FACE_HOLD_MS = 1200;   // visage vu sans interruption pendant ce temps
 const FACE_MIN_WIDTH = 0.12; // visage assez grand : quelqu'un devant la tablette, pas au fond de la pièce
 
@@ -737,10 +742,12 @@ let faceWatch = null; // { stream, timer, since }
 function faceDetector() {
   if (!detectorPromise) {
     detectorPromise = (async () => {
-      const { FilesetResolver, FaceDetector } = await import(`${VISION}/vision_bundle.mjs`);
-      const files = await FilesetResolver.forVisionTasks(`${VISION}/wasm`);
-      return FaceDetector.createFromOptions(files, {
-        baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'CPU' },
+      const base = new URL(`${VISAGE}/`, location.href).href;
+      const { FaceDetector } = await import(`${base}vision_bundle.js`);
+      return FaceDetector.createFromOptions({
+        wasmLoaderPath: `${base}vision_wasm_internal.js`, wasmBinaryPath: `${base}vision_wasm_internal.wasm`,
+      }, {
+        baseOptions: { modelAssetPath: `${base}blaze_face_short_range.tflite`, delegate: 'CPU' },
         runningMode: 'VIDEO',
         minDetectionConfidence: 0.6,
       });
@@ -948,8 +955,8 @@ async function startPresence() {
 
     const detector = await faceDetector();
     if (!detector) {
-      // Détecteur de visage pas chargé (site extérieur injoignable, mémoire) : la caméra ne reste pas
-      // allumée pour rien, et on ne retente pas avant 30 min (chaque essai retélécharge sur la carte SIM).
+      // Détecteur de visage pas démarré (mémoire, tablette trop ancienne) : la caméra ne reste pas
+      // allumée pour rien, et on ne retente pas avant 30 min.
       presenceEchec = Date.now();
       if (presence.stream === stream) stopPresence();
       return;
@@ -1126,11 +1133,13 @@ function suivreRegime(pc, callRef, surAudio) {
 // ---------- Image du proche arrêtée alors que la liaison tient ----------
 // Le proche reçoit un appel téléphonique, verrouille son téléphone ou passe sur une autre appli : son téléphone coupe
 // sa caméra, mais la liaison reste bonne (pas de « Reconnexion… »). Avant : Mamie gardait une image figée, sans un
-// mot, aussi longtemps que le proche ne revenait pas (Tanguy, 04/12). Maintenant : au bout de 4 s sans image
+// mot, aussi longtemps que le proche ne revenait pas (Tanguy, 04/12). Maintenant : au bout de 8 s sans image
 // nouvelle, sa photo et « Julie est momentanément indisponible » ; l'image revient toute seule avec lui ; un bouton
 // « Raccrocher » est là pendant l'attente, et au bout de 3 min sans image la tablette raccroche.
 // Un appel sans image dès le départ (forfait presque épuisé) n'est pas concerné : il n'y a jamais eu d'image.
-const IMAGE_ARRET_MS = 4_000;
+// 8 s depuis le 09/12 (4 avant) : au début d'un appel sur un réseau moyen, l'image peut rester figée quelques
+// secondes sans que le proche ait rien fait ; le message s'affichait 2 s en plein appel normal (essai de Tanguy).
+const IMAGE_ARRET_MS = 8_000;
 const IMAGE_ABANDON_MS = 180_000;
 function suivreImage(pc, { surArret, surRetour, surAbandon }) {
   let vues = -1;
@@ -1347,7 +1356,9 @@ async function connectAnswer(id, data, callRef, stream) {
   // de limitReceive, 300 kbit/s ; l'app famille a son propre réglage « sim », à aligner).
   // « regime » (eco | audio) : le forfait de la tablette est presque épuisé, l'app famille l'explique.
   const r = regime();
-  const answer = { type: reply.type, sdp: limitReceive(reply.sdp), reseau: r === 'wifi' ? 'wifi' : 'sim' };
+  // « debout » : cette tablette sait montrer une image debout sur fond crème (09/12) ; l'appli du proche envoie
+  // alors l'image d'un téléphone tenu debout telle quelle, au lieu de la coucher avec des bandes sur les côtés.
+  const answer = { type: reply.type, sdp: limitReceive(reply.sdp), reseau: r === 'wifi' ? 'wifi' : 'sim', debout: true };
   if (r !== 'wifi' && r !== 'sim') answer.regime = r; // eco | mini | audio (un ancien téléphone traite « mini » comme « eco »)
   // Seulement si l'appel sonne encore : la famille peut raccrocher pendant que Mamie décroche (A49, 16/11). Écrire
   // « accepted » sans regarder écrasait son « ended » : l'appel restait ouvert et l'écran d'appel de Mamie aussi.
@@ -1614,6 +1625,8 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
         }
         call.liaison.rajouter();
         call.liaison.reponseRecue();
+        // Cette tablette sait montrer une image debout (voir connectAnswer) : dit au téléphone qui vient de répondre.
+        updateDoc(ref, { 'answer.debout': true }).catch(() => {});
         // Forfait à 80 % franchi pendant un appel passé en vidéo : retour à l'appel sans image (écran d'appel de Mamie).
         call.stops.push(suivreRegime(pc, ref, () => {
           if (done) return;
@@ -1702,6 +1715,13 @@ $('ring-answer').addEventListener('click', answer);
 // Appel lancé par Mamie : finish ; appel d'un proche en attente (« momentanément indisponible », « Reconnexion… ») : hangup.
 $('call-out-hangup').addEventListener('click', () => { if (active && active.finish) active.finish('ended', 'ended'); else if (active) hangup('Appel terminé'); });
 $('call-remote').addEventListener('playing', () => { if (active) $('call-wait').hidden = true; });
+// Image du proche debout (téléphone tenu debout) : montrée entière sur le fond crème, au lieu de remplir l'écran en
+// coupant la tête et le buste. Couchée : elle remplit l'écran, comme avant.
+const formeImage = () => {
+  const v = $('call-remote');
+  v.classList.toggle('debout', v.videoHeight > v.videoWidth);
+};
+['loadedmetadata', 'resize', 'emptied'].forEach((e) => $('call-remote').addEventListener(e, formeImage));
 
 // Écoute en direct du marqueur de changement : la tablette se met à jour aussitôt,
 // et l'app Android peut espacer ses vérifications (moins de lectures, donc moins de coûts).
