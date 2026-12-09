@@ -73,6 +73,9 @@ function imitation(etat) {
     simBudget: () => JSON.stringify(window.__etat.forfait || { plafondMo: 1000, consoMo: 0, niveau: 0, sim: false, cycleDebut: '2026-10-01' }),
     logError: note('logError'), logAppel: note('logAppel'), sosSignaler: note('sosSignaler'), wifiDone: note('wifiDone'),
     welcomeBack: note('welcomeBack'), welcomeSeen: note('welcomeSeen'),
+    // « Bonjour » à l'entrée dans la famille (etat.bonjour) ; bonjourDit l'oublie, comme Android.
+    bonjourADire: () => !!window.__etat.bonjour,
+    bonjourDit: () => { window.__appels.push({ nom: 'bonjourDit', args: [] }); window.__etat.bonjour = false; },
     testSon: note('testSon'), getPairing: () => null, ring: note('ring'), inCall: note('inCall'),
     // Appels par la carte SIM (etat.telephone : la tablette sait téléphoner) ; phoneCall renvoie false avec etat.telephoneKo,
     // phoneHangup avec etat.raccrocherKo (plus d'appel côté Android) ; phoneState lit etat.appelGsm.

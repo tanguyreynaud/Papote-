@@ -321,3 +321,41 @@
 @media (prefers-reduced-motion: no-preference) {
   .welcome-card.welcome-entre, .welcome-modal { animation: welcome-fondu .25s ease-out; }
 }
+
+/* « Je cherche encore le réseau… » (09/12) : la phrase d'aide, plus petite, et le Wi-Fi en simple lien. */
+.welcome-aide { margin: 3vmin 0 0; font-size: 3.2vmin; }
+.welcome-lien {
+  display: block; margin: 3.5vmin auto 0; padding: 1.5vmin 3vmin; background: none; border: 0;
+  font: inherit; font-size: 3.4vmin; font-weight: 700; color: #4f46e5; text-decoration: underline;
+}
+.welcome-lien:active { opacity: .6; }
+
+/* « Bonjour Emma » (09/12, piste A) : fond clair, prénom en bleu, visages de la famille. Rien à toucher. */
+.bonjour {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 6vmin; text-align: center;
+  background: radial-gradient(110vmin 75vmin at 50% 38%, #ecebff 0, #fcf9f4 70%);
+  color: #24212f;
+}
+.bonjour-marque { position: absolute; top: 4.5vmin; left: 5.5vmin; display: flex; align-items: center; gap: 1.8vmin; }
+.bonjour-titre {
+  margin: 0; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', Roboto, sans-serif; font-weight: 800;
+  font-size: 16vmin; line-height: 1; letter-spacing: -.3vmin; max-width: 100%; overflow-wrap: anywhere;
+}
+.bonjour-titre b { color: #4f46e5; font-weight: 800; }
+.bonjour-sub { margin: 3.2vmin 0 0; font-size: 5vmin; color: #4a4658; }
+.bonjour-famille { display: flex; justify-content: center; margin-top: 6.5vmin; }
+.bonjour-visage {
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  width: 13vmin; height: 13vmin; margin-left: -2.2vmin; border-radius: 50%;
+  border: .8vmin solid #fff; box-shadow: 0 1vmin 3vmin rgba(36, 33, 47, .14);
+  background: #4f46e5; color: #fff;
+  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', Roboto, sans-serif; font-weight: 800; font-size: 5.5vmin;
+}
+.bonjour-visage:first-child { margin-left: 0; }
+.bonjour-visage img { width: 100%; height: 100%; object-fit: cover; }
+.bonjour-noms { margin: 2.2vmin 0 0; font-size: 3.8vmin; color: #4a4658; }
+@media (prefers-reduced-motion: no-preference) {
+  .bonjour.welcome-entre { animation: welcome-fondu .6s ease-out; }
+}

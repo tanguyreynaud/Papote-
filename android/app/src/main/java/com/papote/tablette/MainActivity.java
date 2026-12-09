@@ -810,7 +810,18 @@ public class MainActivity extends Activity implements Sync.Listener {
             sync.welcomeBack(toStart);
         }
 
-        /** « Commencer » sur le premier écran de la tablette neuve. */
+        /** « Bonjour Emma » à montrer : la tablette vient d'entrer dans sa famille (une fois). */
+        @JavascriptInterface
+        public boolean bonjourADire() {
+            return sync.bonjourADire();
+        }
+
+        @JavascriptInterface
+        public void bonjourDit() {
+            sync.bonjourDit();
+        }
+
+        /** Ancien bouton « Commencer » (retiré le 09/12). */
         @JavascriptInterface
         public void welcomeSeen() {
             sync.welcomeSeen();

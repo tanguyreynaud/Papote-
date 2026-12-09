@@ -25,6 +25,17 @@ import java.util.List;
 final class SimInfo {
     private SimInfo() { }
 
+    /** Niveau du réseau mobile, 0 (aucun) à 4 ; -1 s'il est illisible ou sans carte SIM prête. */
+    static int niveau(Context context) {
+        try {
+            TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm == null || tm.getSimState() != TelephonyManager.SIM_STATE_READY) return -1;
+            return tm.getSignalStrength() == null ? -1 : tm.getSignalStrength().getLevel();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     @SuppressWarnings({"MissingPermission", "deprecation"})
     static JSONObject read(Context context) {
         try {

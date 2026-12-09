@@ -373,15 +373,20 @@ test('attente de la famille : « On prépare votre tablette… », rien à scann
       assert.ok(!(await b.visible('.welcome .welcome-listen')), 'pas de haut-parleur « Réécouter »');
       await b.page.evaluate(() => window.PapoteBienvenue.hide());
     }
-    // Pas encore d'internet pour écrire le code : on le dit doucement, avec le wifi à portée de main.
+    // Pas encore d'internet pour écrire le code : le même écran que la recherche du réseau (09/12), sans bouton.
+    await b.etat({ reseau: { wifi: '', internet: false, mobile: false, sim: true, signal: 1 } });
     await b.android('onStatus', { state: 'welcome', step: 'pair', sansInternet: true });
     await b.avancer(500);
     const t = await b.texte('.welcome');
-    assert.match(t, /On prépare votre tablette…/);
-    assert.match(t, /attend internet/);
-    assert.doesNotMatch(t, /scann|code|Impossible/i);
-    await b.page.getByText('Choisir un Wi-Fi').click();
-    assert.deepStrictEqual((await b.appels('welcomeBack')).map((a) => a.args[0]), [false]);
+    assert.match(t, /Je cherche le réseau…/);
+    assert.doesNotMatch(t, /scann|code|Impossible|Retour|Étape/i);
+    assert.strictEqual(await b.page.locator('.welcome button').count(), 0, 'rien à toucher');
+    // Le réseau arrive : Android est réveillé, et l'attente de la famille reprend toute seule.
+    await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile', signal: 3 } });
+    await b.avancer(3500);
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'Android réveillé');
+    assert.match(await b.texte('.welcome'), /On prépare votre tablette…/);
+    assert.deepStrictEqual(await b.appels('welcomeBack'), [], 'plus de « Retour »');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -455,25 +460,61 @@ test('installation : pas reliée au bout de 2 min, l\'écran le dit sans rien de
   } finally { await b.fermer(); }
 });
 
-// Audit mise en route M0 (12/11) : la 4G arrive souvent 30 s à 2 min après « Commencer ».
-test('installation sans internet : « Je cherche internet… » (avec « Choisir un Wi-Fi »), puis l\'erreur et le wifi, puis la suite toute seule', async () => {
-  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true } });
+// Audit mise en route M0 (12/11) : la 4G arrive souvent 30 s à 2 min après l'allumage. Premier allumage chez le
+// client (Tanguy, 09/12) : rien à toucher, le réseau mobile d'abord, la fenêtre pour seul conseil.
+test('premier allumage sans réseau : « Je cherche le réseau… », à 90 s le niveau du réseau et la fenêtre, puis la suite toute seule', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true, signal: 0 } });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'wifi' });
     await b.avancer(500);
-    assert.match(await b.texte('.welcome-title'), /cherche internet/);
+    assert.match(await b.texte('.welcome-title'), /^Je cherche le réseau…$/);
     assert.ok(await b.visible('.welcome .welcome-spin'), 'on voit qu\'elle cherche');
-    assert.ok(await b.page.getByText('Choisir un Wi-Fi').isVisible(), 'le wifi d\'une box peut être donné dès la recherche');
+    assert.strictEqual(await b.page.locator('.welcome button').count(), 0, 'rien à toucher pendant la recherche');
+    assert.doesNotMatch(await b.texte('.welcome'), /Étape|Retour|Wi-Fi|Commencer/);
     await b.avancer(92000);
-    assert.match(await b.texte('.welcome-notice'), /pas trouvé internet/);
-    assert.match(await b.texte('.welcome'), /Choisir un réseau/);
-    assert.match(await b.texte('.welcome'), /Papote est prévenu/);
+    assert.match(await b.texte('.welcome-title'), /^Je cherche encore le réseau…$/);
+    assert.match(await b.texte('.welcome-notice'), /^Réseau mobile : aucun$/);
+    assert.match(await b.texte('.welcome'), /Posez la tablette près d’une fenêtre\. Elle continue de chercher toute seule\./);
+    assert.match(await b.texte('.welcome'), /Si rien ne change, écrivez-nous depuis l’appli Papote, rubrique Aide\./);
+    assert.doesNotMatch(await b.texte('.welcome'), /Papote est prévenu|Étape|Retour/);
+    assert.ok(await b.visible('.welcome .welcome-spin'), 'elle cherche toujours');
+    assert.ok(await b.page.getByText('Vous avez une box ? Utiliser le Wi-Fi').isVisible(), 'le Wi-Fi, en simple lien');
     assert.deepStrictEqual(await b.appels('wifiDone'), [], 'toujours pas d\'internet : on attend');
-    await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
+    // Près de la fenêtre : le niveau affiché suit, sans rien toucher.
+    await b.etat({ reseau: { wifi: '', internet: false, mobile: false, sim: true, signal: 1 } });
     await b.avancer(3500);
-    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'la 4G est là : étape suivante sans rien toucher');
+    assert.match(await b.texte('.welcome-notice'), /^Réseau mobile : faible$/);
+    await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile', signal: 2 } });
+    await b.avancer(3500);
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'la 4G est là : suite sans rien toucher');
     assert.ok((await b.appels('logError')).some((a) => /pas d.internet après 90 s/.test(a.args[0])), 'noté dans le journal pour Papote');
-    await sansErreur(b, [/^Installation : pas d’internet après 90 s de recherche$/]);
+    await sansErreur(b, [/^Démarrage : pas d’internet après 90 s de recherche/]);
+  } finally { await b.fermer(); }
+});
+
+test('premier allumage, des heures sans réseau : la tablette cherche toujours, l\'écran ne bouge pas, et passe dès que le réseau vient', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true, signal: 0 } });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(3 * 3600000);
+    assert.match(await b.texte('.welcome-title'), /^Je cherche encore le réseau…$/);
+    assert.strictEqual((await b.appels('logError')).length, 1, 'noté une seule fois');
+    await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile', signal: 2 } });
+    await b.avancer(3500);
+    assert.strictEqual((await b.appels('wifiDone')).length, 1);
+    await sansErreur(b, [/^Démarrage : pas d’internet après 90 s de recherche/]);
+  } finally { await b.fermer(); }
+});
+
+test('premier allumage, réseau mobile bon mais internet n\'arrive pas : on ne parle pas de fenêtre, on dit d\'écrire', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true, signal: 4 } });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'wifi' });
+    await b.avancer(92000);
+    assert.match(await b.texte('.welcome-notice'), /^Réseau mobile : bon$/);
+    assert.match(await b.texte('.welcome'), /Le réseau est bon mais internet n’arrive pas\. Écrivez-nous depuis l’appli Papote, rubrique Aide\./);
+    assert.doesNotMatch(await b.texte('.welcome'), /fenêtre/);
+    await sansErreur(b, [/^Démarrage : pas d’internet après 90 s de recherche/]);
   } finally { await b.fermer(); }
 });
 
@@ -927,71 +968,142 @@ test('message avec emojis 👍❤️🎉👨‍👩‍👧 : affiché en entier,
 });
 
 // M0 (audit premier jour 05/11, mise en route 12/11) : sans box, la carte SIM trouve internet 30 s à 2 min
-// après « Commencer ». Décision de Tanguy (12/11) : d'abord « Je cherche internet… », puis, si rien ne vient,
-// l'erreur dite clairement et le wifi à donner.
-test('installation sans box : « Je cherche internet… », puis la carte SIM arrive et l\'écran passe tout seul', async () => {
-  // Démarrage à froid : la 4G n'est pas encore là quand on touche « Commencer ».
+// après l'allumage.
+test('premier allumage sans box : « Je cherche le réseau… », puis la carte SIM arrive et l\'écran passe tout seul', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true } });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'wifi' });
     await b.avancer(500);
     assert.ok(await b.visible('.welcome'), 'écran affiché');
-    assert.match(await b.texte('.welcome-title'), /Je cherche internet…/);
-    assert.doesNotMatch(await b.texte('.welcome'), /Choisissez le wifi|pas trouvé/, 'pas encore d\'erreur');
+    assert.match(await b.texte('.welcome-title'), /Je cherche le réseau…/);
     assert.deepStrictEqual(await b.appels('wifiDone'), [], 'pas encore d\'internet : on attend');
     await b.avancer(40000);
-    assert.match(await b.texte('.welcome-title'), /Je cherche internet…/, 'toujours en recherche après 40 s');
+    assert.match(await b.texte('.welcome-title'), /^Je cherche le réseau…$/, 'toujours en recherche après 40 s');
     await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
     await b.avancer(3500);
-    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'la 4G est là : étape suivante sans rien toucher');
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'la 4G est là : suite sans rien toucher');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
 
-test('installation sans internet : au bout de 90 s, l\'erreur claire et le wifi à donner ; la 4G arrivée plus tard passe quand même', async () => {
+test('premier allumage sans réseau, liste des Wi-Fi ouverte : la 4G qui arrive ne la ferme pas sous les doigts', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true } });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'wifi' });
-    await b.avancer(500);
-    assert.match(await b.texte('.welcome-title'), /Je cherche internet…/);
     await b.avancer(91000);
-    assert.match(await b.texte('.welcome-notice'), /La tablette n’a pas trouvé internet/);
     assert.strictEqual(await b.page.locator('.welcome .welcome-error').count(), 0, 'pas de texte d\'erreur en rouge');
     assert.strictEqual(await b.page.evaluate(() => getComputedStyle(document.querySelector('.welcome-notice')).color), 'rgb(79, 70, 229)', 'indigo, pas rouge');
-    assert.match(await b.texte('.welcome'), /Choisissez le Wi-Fi de votre box/);
-    assert.ok(await b.page.getByText('Choisir un réseau').isVisible(), 'le wifi peut être donné');
-    // Le proche ouvre la liste des réseaux : la 4G qui arrive ne la ferme pas sous ses doigts.
-    await b.page.getByText('Choisir un réseau').click();
+    await b.page.getByText('Vous avez une box ? Utiliser le Wi-Fi').click();
+    assert.ok(await b.visible('.welcome-modal'), 'liste des réseaux ouverte');
     await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
     await b.avancer(6500);
     assert.deepStrictEqual(await b.appels('wifiDone'), [], 'liste ouverte : on ne passe pas');
     await b.page.getByText('Fermer').click();
     await b.avancer(3500);
-    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'liste fermée, 4G là : étape suivante');
-    await sansErreur(b, [/^Installation : pas d’internet après 90 s de recherche$/]);
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'liste fermée, 4G là : suite');
+    await sansErreur(b, [/^Démarrage : pas d’internet après 90 s de recherche/]);
   } finally { await b.fermer(); }
 });
 
-test('installation avec une box qui répond pendant la recherche : « Connectée à … » et Continuer', async () => {
+test('premier allumage avec une box déjà connue qui répond : la suite toute seule, sans « Continuer »', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true } });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'wifi' });
     await b.avancer(500);
     await b.etat({ reseau: { wifi: 'Livebox', internet: true, mobile: false, sim: true, via: 'wifi' } });
     await b.avancer(3500);
-    assert.match(await b.texte('.welcome'), /Connectée à « Livebox »/);
-    assert.ok(await b.page.getByText('Continuer').isVisible());
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'internet par la box : suite sans rien toucher');
+    assert.strictEqual(await b.page.getByText('Continuer').count(), 0);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
 
-test('installation sans carte SIM ni internet : le choix du wifi tout de suite', async () => {
+test('sans carte SIM ni internet (chez Papote, avant de poser la carte) : le choix du Wi-Fi tout de suite', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: false } });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'wifi' });
     await b.avancer(500);
     assert.match(await b.texte('.welcome-title'), /Connexion à internet/);
     assert.match(await b.texte('.welcome'), /Choisissez le Wi-Fi de votre box/);
+    assert.ok(await b.page.getByText('Choisir un réseau').isVisible());
+    assert.doesNotMatch(await b.texte('.welcome'), /Étape|Retour|Réseau mobile/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Ancien écran « Bienvenue / Commencer » (retiré le 09/12) : même si Android l'envoyait encore, pas de bouton.
+test('plus d\'écran « Bienvenue / Commencer » : l\'étape « start » montre la recherche du réseau', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: '', internet: false, mobile: false, sim: true } });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'start' });
+    await b.avancer(500);
+    assert.match(await b.texte('.welcome-title'), /Je cherche le réseau…/);
+    assert.strictEqual(await b.page.getByText('Commencer').count(), 0);
+    assert.deepStrictEqual(await b.appels('welcomeSeen'), []);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// « Bonjour Emma » (Tanguy, 09/12, piste A) : une fois, quand la tablette entre dans sa famille. Rien à toucher :
+// 6 s puis l'accueil ; Android ne l'oublie qu'une fois l'écran vu jusqu'au bout.
+test('entrée dans la famille : « Bonjour Emma » avec le proche, dit à voix haute, 6 s, puis l\'accueil ; une seule fois', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'prepare', etape: '' });
+    await b.avancer(500);
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(300);
+    assert.match(await b.texte('.welcome'), /On prépare votre tablette…/, 'l\'attente reste jusqu\'au prénom');
+    await b.android('onPosts', { ...lot([]), familyName: 'Emma' });
+    await b.android('onFamily', { people: [{ uid: 'julie', name: 'Julie', tel: '0600000000', responsable: true }], faces: {} });
+    await b.avancer(300);
+    assert.match(await b.texte('.bonjour-titre'), /^Bonjour Emma$/);
+    assert.strictEqual(await b.page.evaluate(() => getComputedStyle(document.querySelector('.bonjour-titre b')).color), 'rgb(79, 70, 229)', 'prénom en bleu');
+    assert.match(await b.texte('.bonjour'), /Votre famille vous souhaite la bienvenue\./);
+    assert.match(await b.texte('.bonjour-noms'), /^Julie pense à vous\.$/);
+    assert.strictEqual(await b.page.locator('.bonjour-visage').count(), 1);
+    assert.strictEqual(await b.page.locator('.welcome button').count(), 0, 'aucun bouton');
+    assert.ok((await b.appels('speakGuide')).some((a) => /Bonjour Emma\. Votre famille vous souhaite la bienvenue\./.test(a.args[0])), 'dit à voix haute');
+    assert.deepStrictEqual(await b.appels('bonjourDit'), [], 'pas encore oublié');
+    await b.avancer(5000);
+    assert.ok(await b.visible('.bonjour'), 'encore là à 5 s');
+    await b.avancer(1500);
+    assert.ok(!(await b.visible('.welcome')), 'l\'accueil');
+    assert.strictEqual((await b.appels('bonjourDit')).length, 1);
+    // Un autre tour de synchronisation : pas de deuxième « Bonjour ».
+    await b.android('onStatus', { state: 'offline' });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(6000);
+    assert.ok(!(await b.visible('.welcome')));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('« Bonjour » sans prénom ni proche connus au bout de 5 s : « Bienvenue sur Papote », pas de rond vide ; un toucher va à l\'accueil', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(5200);
+    assert.match(await b.texte('.bonjour-titre'), /^Bienvenue sur Papote$/);
+    assert.strictEqual(await b.page.locator('.bonjour-visage').count(), 0);
+    await b.avancer(1200);
+    await b.page.locator('.bonjour').click();
+    await b.avancer(100);
+    assert.ok(!(await b.visible('.welcome')), 'toucher : l\'accueil tout de suite');
+    assert.strictEqual((await b.appels('bonjourDit')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('« Bonjour » à plusieurs : les prénoms de la famille', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
+  try {
+    await b.android('onPosts', { ...lot([]), familyName: 'Emma' });
+    await b.android('onFamily', { people: [{ uid: 'a', name: 'Julie' }, { uid: 'b', name: 'Marc' }, { uid: 'c', name: 'Léa' }], faces: {} });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(300);
+    assert.match(await b.texte('.bonjour-noms'), /^Julie, Marc et Léa sont là\.$/);
+    assert.strictEqual(await b.page.locator('.bonjour-visage').count(), 3);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

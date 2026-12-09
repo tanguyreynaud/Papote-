@@ -1407,6 +1407,13 @@
     if (window.PapoteBienvenue) {
       // Pas encore de famille (ou remise sur Bienvenue) : pas d'écran « en pause » d'une famille d'avant.
       if (status.state === 'welcome') { setPaused(''); window.PapoteBienvenue.show(status); return; }
+      // La tablette vient d'entrer dans sa famille : « Bonjour Emma », une fois, puis l'accueil (09/12).
+      if (status.state === 'ok' && !bonjourEtat && android() && android().bonjourADire && android().bonjourADire()) {
+        bonjourEtat = 1;
+        setTimeout(function () { bonjourMontre(true); }, 5000);
+        bonjourMontre(false);
+      }
+      if (bonjourEtat === 1 || bonjourEtat === 2) return;
       // Fin de l'installation : l'écran de bienvenue reste jusqu'aux premiers envois (6 s au plus),
       // au lieu d'un accueil vide pendant 2 s (relecture du 28/10).
       if (status.state === 'ok' && !hasData && !bienvenueAttend) {
@@ -1421,6 +1428,26 @@
     } else {
       if (isShown('view-setup')) showView('view-home');
     }
+  }
+
+  // « Bonjour » : 0 rien, 1 on attend le prénom et les proches (5 s au plus, l'écran d'attente reste), 2 affiché,
+  // 3 fini. Android ne l'oublie (bonjourDit) qu'une fois l'écran vu jusqu'au bout : éteinte en plein « Bonjour »,
+  // la tablette le redit au rallumage.
+  var bonjourEtat = 0;
+  function bonjourMontre(force) {
+    if (bonjourEtat !== 1 || !window.PapoteBienvenue) return;
+    if (!force && !(familyName && prochesLus)) return;
+    bonjourEtat = 2;
+    hideBoot();
+    var proches = [];
+    for (var i = 0; i < people.length; i++) {
+      if (people[i] && people[i].name) proches.push({ name: people[i].name, photo: faces[people[i].uid] || null });
+    }
+    window.PapoteBienvenue.bonjour({ nom: familyName, proches: proches }, function () {
+      bonjourEtat = 3;
+      try { android().bonjourDit(); } catch (e) { }
+      window.PapoteBienvenue.hide();
+    });
   }
 
   var bienvenueAttend = false;
@@ -1439,6 +1466,7 @@
     posts = payload.posts || [];
     familyCode = payload.familyCode || '';
     familyName = payload.familyName || familyName;
+    bonjourMontre(false);
     setTextSize(payload.textSize);
     if (('perdue' in payload) && !!payload.perdue !== perdue) setPerdue(payload.perdue);
     setPaused(payload.subscription);
@@ -1927,9 +1955,9 @@
     if (sans && !carteSansReseau) {
       carteSansReseau = document.createElement('div');
       carteSansReseau.className = 'sans-reseau';
-      carteSansReseau.innerHTML = '<img class="sans-reseau-art" src="bienvenue/wifi.svg" alt="">' +
-        '<p class="sans-reseau-titre">Pas de réseau pour le moment</p>' +
-        '<p class="sans-reseau-texte">La tablette se remet en route toute seule dès qu’il revient.</p>';
+      // Mêmes mots que l'écran du premier allumage (bienvenue.js, 09/12) : un seul conseil, la fenêtre.
+      carteSansReseau.innerHTML = '<p class="sans-reseau-titre">Je cherche le réseau…</p>' +
+        '<p class="sans-reseau-texte">Posez la tablette près d’une fenêtre. Elle continue de chercher toute seule.</p>';
       var gauche = document.querySelector('#view-home .home-left');
       if (gauche) gauche.appendChild(carteSansReseau);
     }
@@ -3972,6 +4000,7 @@
     setPeople(payload.people);
     sosPrisEnCharge(payload.sosPris);
     prochesLus = true;
+    bonjourMontre(false);
     showSosButton(); // SOS caché tant que la famille n'a aucun proche, montré dès le premier
     // Les photos de profil arrivent parfois après l'envoi affiché : on le met à jour.
     if (overlayPost) fillHead(overlayPost);

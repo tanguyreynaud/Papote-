@@ -241,8 +241,9 @@ test('SOS sans rien du tout, page des appels pas chargée : pas d\'écran figé 
 
 const INSTALLATIONS = {
   '4G seule': { reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' }, attendu: 'suite' },
-  'Wi-Fi seul déjà connecté (pas de carte SIM)': { reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' }, attendu: 'connectee' },
-  '4G + Wi-Fi déjà connecté': { reseau: { wifi: 'Box', internet: true, mobile: true, sim: true, via: 'wifi' }, attendu: 'connectee' },
+  // Plus de « Continuer » (09/12) : internet là, par la carte SIM ou par un Wi-Fi déjà connu, la suite toute seule.
+  'Wi-Fi seul déjà connecté (pas de carte SIM)': { reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' }, attendu: 'suite' },
+  '4G + Wi-Fi déjà connecté': { reseau: { wifi: 'Box', internet: true, mobile: true, sim: true, via: 'wifi' }, attendu: 'suite' },
   'pas de carte SIM, pas encore de Wi-Fi': { reseau: { wifi: '', internet: false, mobile: false, sim: false, via: 'aucun' }, attendu: 'choisir' },
   'pas de carte SIM, box connue encore sans internet': { reseau: { wifi: 'Box', internet: false, mobile: false, sim: false, via: 'aucun' }, attendu: 'choisir' },
   'carte SIM sans internet pour l\'instant': { reseau: { wifi: '', internet: false, mobile: false, sim: true, via: 'aucun' }, attendu: 'cherche' },
@@ -256,19 +257,16 @@ for (const [nom, cas] of Object.entries(INSTALLATIONS)) {
       await b.avancer(2500); // l'écran de démarrage a fini de s'effacer : les boutons se touchent
       const faits = async () => (await b.appels('wifiDone')).length;
       if (cas.attendu === 'suite') {
-        assert.strictEqual(await faits(), 1, 'internet par la carte SIM : rien à toucher, étape suivante');
-      } else if (cas.attendu === 'connectee') {
-        assert.match(await b.texte('.welcome-ok'), /Connectée à « Box »/);
-        assert.strictEqual(await faits(), 0, 'on attend « Continuer »');
-        await b.page.getByText('Continuer', { exact: true }).click();
-        assert.strictEqual(await faits(), 1);
+        assert.strictEqual(await faits(), 1, 'internet là : rien à toucher, la suite');
+        assert.strictEqual(await b.page.getByText('Continuer', { exact: true }).count(), 0, 'plus de « Continuer »');
       } else if (cas.attendu === 'choisir') {
         assert.match(await b.texte('.welcome'), /Choisissez le Wi-Fi de votre box/);
         assert.ok(await b.page.getByText('Choisir un réseau').isVisible());
-        assert.ok(!(await b.visible('.welcome .welcome-spin')), 'sans carte SIM, pas de « Je cherche internet… »');
+        assert.ok(!(await b.visible('.welcome .welcome-spin')), 'sans carte SIM, pas de recherche du réseau mobile');
         assert.strictEqual(await faits(), 0);
       } else {
-        assert.match(await b.texte('.welcome-title'), /cherche internet/);
+        assert.match(await b.texte('.welcome-title'), /^Je cherche le réseau…$/);
+        assert.strictEqual(await b.page.locator('.welcome button').count(), 0, 'rien à toucher');
         assert.strictEqual(await faits(), 0);
       }
       assert.deepStrictEqual(await b.appels('erreurJS'), [], 'erreurs JavaScript');
@@ -276,7 +274,7 @@ for (const [nom, cas] of Object.entries(INSTALLATIONS)) {
   });
 }
 
-test('installation sans carte SIM : la box connue donne internet pendant qu\'on lit l\'écran, il le dit et propose « Continuer »', async () => {
+test('installation sans carte SIM : la box connue donne internet pendant qu\'on lit l\'écran, la suite toute seule', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { reseau: { wifi: 'Box', internet: false, mobile: false, sim: false, via: 'aucun' } });
   try {
     await b.android('onStatus', { state: 'welcome', step: 'wifi' });
@@ -284,10 +282,7 @@ test('installation sans carte SIM : la box connue donne internet pendant qu\'on 
     assert.match(await b.texte('.welcome'), /Choisissez le Wi-Fi de votre box/);
     await b.etat({ reseau: { wifi: 'Box', internet: true, mobile: false, sim: false, via: 'wifi' } });
     await b.avancer(3500);
-    assert.match(await b.texte('.welcome-ok'), /Connectée à « Box »/, 'l\'écran suit : la tablette est connectée');
-    assert.strictEqual((await b.appels('wifiDone')).length, 0, 'jamais d\'étape passée sans « Continuer » sur un wifi');
-    await b.page.getByText('Continuer', { exact: true }).click();
-    assert.strictEqual((await b.appels('wifiDone')).length, 1);
+    assert.strictEqual((await b.appels('wifiDone')).length, 1, 'internet par la box connue : rien à toucher (09/12)');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -318,13 +313,13 @@ test('installation, attente de la famille : internet tombe puis revient, l\'écr
     await b.android('onStatus', { state: 'welcome', step: 'pair', sansInternet: true });
     await b.avancer(1000);
     assert.ok(await b.visible('.welcome'), 'l\'écran d\'attente reste');
-    assert.match(await b.texte('.welcome-sub'), /attend internet/);
-    assert.ok(await b.page.getByText('Choisir un Wi-Fi').isVisible(), 'le wifi reste à portée de main');
+    assert.match(await b.texte('.welcome-title'), /^Je cherche le réseau…$/, 'le même écran que la recherche du réseau (09/12)');
+    assert.strictEqual(await b.page.locator('.welcome button').count(), 0, 'rien à toucher');
     await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
     await b.android('onStatus', { state: 'welcome', step: 'pair', code: 'K7J7Q45B' });
     await b.avancer(1000);
     assert.match(await b.texte('.welcome-sub'), /retrouve sa famille/);
-    assert.ok(!(await b.page.getByText('Choisir un Wi-Fi').count()), 'plus de bouton wifi : internet est revenu');
+    assert.match(await b.texte('.welcome-title'), /On prépare votre tablette…/);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

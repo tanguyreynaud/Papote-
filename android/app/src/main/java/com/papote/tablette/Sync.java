@@ -1837,7 +1837,8 @@ final class Sync {
             posts.clear();
             dropCache();
             subscription = "";
-            prefs.edit().remove("installEnCours").remove("installPar").remove("installDepuis").remove("bienvenueVue").apply();
+            prefs.edit().remove("installEnCours").remove("installPar").remove("installDepuis").remove("bienvenueVue")
+                    .remove("bonjourADire").apply();
             lastPostsJson = null;
             lastStatusJson = null;
             lastRev = Long.MIN_VALUE;
@@ -3484,8 +3485,7 @@ final class Sync {
      *   autre      (reserved, claimed : plus jamais écrits par le serveur) même écran d'attente
      */
     private void pairingStep() throws IOException, JSONException {
-        boolean ancienne = prefs.getString("tabletName", null) != null; // installation commencée avant le 21/10
-        if (!ancienne && !prefs.getBoolean("bienvenueVue", false)) { welcome(new JSONObject().put("step", "start")); return; }
+        // Plus d'écran « Bienvenue / Commencer » (Tanguy, 09/12) : chez le client, rien à toucher jusqu'à l'accueil.
         if (!prefs.getBoolean("wifiDone", false)) { welcome(new JSONObject().put("step", "wifi")); return; }
         String name = prefs.getString("tabletName", "Tablette");
         firebase.token();
@@ -3519,7 +3519,9 @@ final class Sync {
                 long reservedAt = Firebase.timestamp(f, "reservedAt");
                 prefs.edit().putBoolean("installEnCours", true)
                         .putString("installPar", nz(Firebase.str(f, "claimedName")))
-                        .putLong("installDepuis", reservedAt > 0 ? reservedAt : System.currentTimeMillis()).apply();
+                        .putLong("installDepuis", reservedAt > 0 ? reservedAt : System.currentTimeMillis())
+                        // « Bonjour Emma » : dit une fois, à l'arrivée sur l'accueil (bienvenue.js).
+                        .putBoolean("bonjourADire", true).apply();
                 Journal.log(context, "Tablette reliée à « " + famille + " »");
                 welcome(installScreen());
                 poke();
@@ -3551,7 +3553,17 @@ final class Sync {
         });
     }
 
-    /** « Commencer » sur l'écran Bienvenue. */
+    /** La tablette vient d'entrer dans sa famille et n'a pas encore dit « Bonjour ». */
+    boolean bonjourADire() {
+        return prefs.getBoolean("bonjourADire", false) && prefs.getString("fid", null) != null;
+    }
+
+    /** « Bonjour » vu jusqu'au bout : plus jamais redit (jusqu'à une prochaine entrée dans une famille). */
+    void bonjourDit() {
+        prefs.edit().remove("bonjourADire").apply();
+    }
+
+    /** Ancien bouton « Commencer » (retiré le 09/12), gardé pour une page d'avant la mise à jour. */
     void welcomeSeen() {
         handler.post(() -> {
             prefs.edit().putBoolean("bienvenueVue", true).apply();

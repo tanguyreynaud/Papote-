@@ -262,7 +262,9 @@ final class Wifi {
                 else via = "autre";
             }
             j.put("internet", internet).put("mobile", mobile).put("sim", hasSim()).put("via", via)
-                    .put("simBloquee", simBloquee(context));
+                    .put("simBloquee", simBloquee(context))
+                    // Niveau du réseau mobile (0 à 4, -1 inconnu), pour « Je cherche le réseau… » (09/12).
+                    .put("signal", SimInfo.niveau(context));
             if (ssid.isEmpty()) relancerConnexion();
         } catch (Exception e) {
             Log.w(TAG, "État du réseau", e);
