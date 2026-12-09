@@ -1443,7 +1443,10 @@
     for (var i = 0; i < people.length; i++) {
       if (people[i] && people[i].name) proches.push({ name: people[i].name, photo: faces[people[i].uid] || null });
     }
-    window.PapoteBienvenue.bonjour({ nom: familyName, proches: proches }, function () {
+    // Nom du proche pas encore donné dans l'appli : la famille porte son nom d'attente (« Votre proche », serveur :
+    // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
+    var nom = familyName === 'Votre proche' ? '' : familyName;
+    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches }, function () {
       bonjourEtat = 3;
       try { android().bonjourDit(); } catch (e) { }
       window.PapoteBienvenue.hide();

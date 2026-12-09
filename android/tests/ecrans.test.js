@@ -1095,6 +1095,20 @@ test('« Bonjour » sans prénom ni proche connus au bout de 5 s : « Bienvenue 
   } finally { await b.fermer(); }
 });
 
+test('« Bonjour » alors que le nom du proche n\'est pas encore donné dans l\'appli : « Bienvenue sur Papote », jamais « Bonjour Votre proche »', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
+  try {
+    await b.android('onPosts', { ...lot([]), familyName: 'Votre proche' });
+    await b.android('onFamily', { people: [{ uid: 'julie', name: 'Julie' }], faces: {} });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(300);
+    assert.match(await b.texte('.bonjour-titre'), /^Bienvenue sur Papote$/);
+    assert.match(await b.texte('.bonjour-noms'), /^Julie pense à vous\.$/);
+    assert.ok((await b.appels('speakGuide')).every((a) => !/Votre proche/.test(a.args[0])));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 test('« Bonjour » à plusieurs : les prénoms de la famille', async () => {
   const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
   try {
