@@ -1,6 +1,6 @@
 /*
- * Jeux de la tablette (07/12) : Les paires, Mots mêlés, Solitaire.
- * Allumés par la famille (families/{fid}.options.jeux = { paires, mots, solitaire }), éteints sans réglage.
+ * Jeux de la tablette (07/12) : Les paires, Mots mêlés (Solitaire retiré le 09/12, Tanguy).
+ * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }), éteints sans réglage.
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
  * Règles de Tanguy : ni chrono, ni score, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
@@ -16,13 +16,12 @@
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
   var ecran = 'menu';    // 'menu' ou l'identifiant d'un jeu
   var parties = {};      // partie en cours de chaque jeu, gardée tant que la page vit
-  var titreEl, aideEl, corps, bas, question;
+  var titreEl, aideEl, corps, bas;
   var aideTimer = null;
 
   var JEUX = [
     { id: 'paires', nom: 'Les paires', mot: 'Avec les photos de la famille' },
-    { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' },
-    { id: 'solitaire', nom: 'Solitaire', mot: 'Le jeu de cartes' }
+    { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' }
   ];
 
   var MAISON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>';
@@ -71,9 +70,7 @@
     haut.appendChild(titreEl); haut.appendChild(aideEl);
     corps = el('div', 'jx-corps');
     bas = el('div', 'jx-bas');
-    question = el('div', 'jx-question');
-    question.setAttribute('hidden', '');
-    vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas); vue.appendChild(question);
+    vue.appendChild(haut); vue.appendChild(corps); vue.appendChild(bas);
   }
 
   // « Accueil » reste le même bouton d'un écran à l'autre (il ne clignote pas) ; les autres arrivent en fondu.
@@ -88,32 +85,16 @@
     if (!jeu) return;
     var ajoute = function (b) { b.className += ' jx-entre'; bas.appendChild(b); };
     if (listePermis().length > 1) ajoute(bouton('Changer de jeu', '', function () { montrer('menu'); }));
-    ajoute(bouton('Autre partie', 'jx-autre', function () {
-      var p = parties[jeu.id];
-      // Partie commencée et pas finie : on demande avant de l'effacer (un toucher de trop ne perd rien).
-      if (p && p.commence && !p.fini) demander('Commencer une autre partie ?', 'Non, continuer', 'Oui', function () { nouvelle(jeu.id); });
-      else nouvelle(jeu.id);
-    }));
+    // « Autre partie » n'apparaît qu'à la fin d'une partie (Tanguy, 09/12 : barre du bas trop chargée) :
+    // pendant le jeu, rien ne peut effacer la partie par erreur, donc plus de question à poser.
+    var autre = bouton('Autre partie', 'jx-autre plein', function () { nouvelle(jeu.id); });
+    autre.setAttribute('hidden', '');
+    bas.appendChild(autre);
   }
-
-  function demander(texte, non, oui, fn) {
-    question.innerHTML = '';
-    var carton = el('div', 'jx-carton');
-    carton.appendChild(el('p', 'jx-carton-texte', texte));
-    var choix = el('div', 'jx-choix');
-    choix.appendChild(bouton(non, '', fermerQuestion));
-    choix.appendChild(bouton(oui, 'plein', function () { fermerQuestion(); fn(); }));
-    carton.appendChild(choix);
-    question.appendChild(carton);
-    question.removeAttribute('hidden');
-    signe(question, 'jx-entre');
-  }
-  function fermerQuestion() { question.setAttribute('hidden', ''); }
 
   function jeuCourant() { return ecran === 'menu' ? null : MOTEURS[ecran]; }
 
   function montrer(quoi) {
-    fermerQuestion();
     clearTimeout(aideTimer);
     if (quoi !== 'menu' && !permis[quoi]) quoi = 'menu';
     var liste = listePermis();
@@ -139,15 +120,17 @@
     if (ecran === id) montrer(id);
   }
 
-  // Partie finie : « Autre partie » passe en bleu plein, c'est la suite naturelle.
+  // Partie finie : « Autre partie » arrive en douceur, en bleu plein : c'est la suite naturelle.
   function marquerFin(p) {
     var b = bas.querySelector('.jx-autre');
-    if (b) b.classList[p && p.fini ? 'add' : 'remove']('plein');
+    if (!b) return;
+    if (p && p.fini) { if (b.hasAttribute('hidden')) { b.removeAttribute('hidden'); signe(b, 'jx-entre'); } }
+    else b.setAttribute('hidden', '');
   }
 
   function menu(liste) {
     titreEl.textContent = 'Jeux';
-    aide('Touchez un jeu pour commencer');
+    aide('Choisissez un jeu');
     boutonsDuBas(null);
     var rang = el('div', 'jx-tuiles');
     var photos = hote.photos ? hote.photos() : [];
@@ -175,7 +158,7 @@
       for (var i = 0; i < 25; i++) h += '<i' + (i >= 5 && i <= 9 ? ' class="t' + (i === 5 ? ' t1' : i === 9 ? ' t2' : '') + '"' : '') + '>' + l.charAt(i) + '</i>';
       return h + '</span>';
     }
-    return '<span class="jx-mini-sol"><i>7' + enseigne(0) + '</i><i class="rouge">6' + enseigne(1) + '</i><i>5' + enseigne(3) + '</i></span>';
+    return '';
   }
 
   // ---------- Les paires ----------
@@ -193,8 +176,8 @@
   var Paires = {
     aide: function () {
       var p = parties.paires;
-      if (p && p.fini) return 'Bravo ! Toutes les paires sont trouvées.';
-      return p && p.dessins ? 'Touchez deux cartes pour retrouver le même dessin' : 'Touchez deux cartes pour retrouver la même photo';
+      if (p && p.fini) return 'Bravo, tout est trouvé !';
+      return p && p.dessins ? 'Trouvez deux dessins pareils' : 'Trouvez deux photos pareilles';
     },
     perime: function () { return false; },
     creer: function () {
@@ -249,8 +232,8 @@
         for (var k = 0; k < p.cartes.length; k++) if (p.cartes[k].etat !== 'trouvee') reste++;
         if (!reste) { p.fini = true; aide(Paires.aide()); marquerFin(p); }
       } else {
-        // Le temps de bien regarder les deux photos, puis elles se retournent.
-        p.timer = setTimeout(function () { Paires.refermer(p); }, 2500);
+        // Une seconde pour regarder les deux photos, puis elles se retournent (Tanguy 09/12 : 2,5 s, trop long).
+        p.timer = setTimeout(function () { Paires.refermer(p); }, 1000);
       }
     }
   };
@@ -307,8 +290,9 @@
   var Mots = {
     aide: function () {
       var p = parties.mots;
-      if (p && p.fini) return 'Bravo ! Tous les mots sont trouvés.';
-      return 'Touchez la première lettre d’un mot, puis sa dernière lettre';
+      if (p && p.fini) return 'Bravo, tout est trouvé !';
+      // La consigne suit le doigt : d'abord la première lettre, puis la dernière.
+      return p && p.debut >= 0 ? 'Puis touchez sa dernière lettre' : 'Touchez la première lettre d’un mot';
     },
     perime: function () { return false; },
     creer: function () {
@@ -389,6 +373,7 @@
       if (p.debut >= 0) p.cases[p.debut].classList.remove('debut');
       p.debut = i;
       if (i >= 0) { p.cases[i].classList.add('debut'); signe(p.cases[i]); }
+      if (ecran === 'mots' && parties.mots === p) aide(Mots.aide());
     },
     // Les cases de a à b quand elles sont sur une même ligne (droite, debout ou en biais), sinon null.
     ligne: function (a, b) {
@@ -427,183 +412,7 @@
     }
   };
 
-  // ---------- Solitaire ----------
-
-  var ENSEIGNES = [
-    'M12 2C9 6.5 3.5 9.5 3.5 14a4.2 4.2 0 0 0 7.3 2.8C10.6 18.8 10 20.5 8.5 22h7c-1.5-1.5-2.1-3.2-2.3-5.2A4.2 4.2 0 0 0 20.5 14C20.5 9.5 15 6.5 12 2z',
-    'M12 21s-7.5-4.6-9.6-9C.9 8.8 2.6 5 6.3 4.6 8.6 4.4 10.4 5.6 12 7.6c1.6-2 3.4-3.2 5.7-3 3.7.4 5.4 4.2 3.9 7.4C19.5 16.4 12 21 12 21z',
-    'M12 2l8 10-8 10-8-10z',
-    'M12 2.5a4 4 0 0 1 3.6 5.8A4 4 0 1 1 13 15.3c.2 2.6.9 4.7 2.5 6.7h-7c1.6-2 2.3-4.1 2.5-6.7A4 4 0 1 1 8.4 8.3 4 4 0 0 1 12 2.5z'
-  ];
-  var VALEURS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'V', 'D', 'R'];
-  // Noms lus par un lecteur d'écran (chaque bouton du jeu a un nom).
-  var NOMS_ENS = ['pique', 'cœur', 'carreau', 'trèfle'];
-  var NOMS_VAL = ['', 'As', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Valet', 'Dame', 'Roi'];
-  function nomPlace(n) {
-    if (n === 'talon') return 'Tirer une carte';
-    if (n === 'vues') return 'Cartes tirées';
-    return n.charAt(0) === 'f' ? 'Famille de ' + NOMS_ENS[+n.charAt(1)] : 'Colonne ' + (+n.charAt(1) + 1);
-  }
-  function enseigne(c) { return '<svg class="jx-ens" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + ENSEIGNES[c] + '"/></svg>'; }
-  function rouge(c) { return c === 1 || c === 2; }
-
-  var Sol = {
-    aide: function () {
-      var p = parties.solitaire;
-      if (p && p.fini) return 'Bravo ! C’est gagné.';
-      return 'Touchez une carte : elle se range toute seule';
-    },
-    perime: function () { return false; },
-    creer: function () {
-      var jeu = [];
-      for (var c = 0; c < 4; c++) for (var v = 1; v <= 13; v++) jeu.push({ c: c, v: v, ouv: false });
-      melanger(jeu);
-      var tab = [];
-      for (var i = 0; i < 7; i++) {
-        var col = [];
-        for (var k = 0; k <= i; k++) { var carte = jeu.pop(); carte.ouv = k === i; col.push(carte); }
-        tab.push(col);
-      }
-      return { talon: jeu, vues: [], fond: [[], [], [], []], tab: tab, commence: false, fini: false, els: {}, auto: null };
-    },
-    dessiner: function (p) {
-      var tapis = el('div', 'jx-tapis');
-      p.tapis = tapis; p.els = {}; p.cases = {};
-      corps.appendChild(tapis);
-      // Emplacements : talon, cartes retournées, quatre familles, sept colonnes.
-      var noms = ['talon', 'vues', 'f0', 'f1', 'f2', 'f3', 't0', 't1', 't2', 't3', 't4', 't5', 't6'];
-      for (var i = 0; i < noms.length; i++) {
-        var e = el('button', 'jx-place jx-place-' + noms[i].charAt(0), noms[i].charAt(0) === 'f' ? enseigne(+noms[i].charAt(1)) : '');
-        if (noms[i].charAt(0) === 'f' && rouge(+noms[i].charAt(1))) e.className += ' rouge';
-        e.setAttribute('data-place', noms[i]);
-        e.setAttribute('aria-label', nomPlace(noms[i]));
-        p.cases[noms[i]] = e;
-        tapis.appendChild(e);
-      }
-      on(p.cases.talon, 'click', function () { Sol.piocher(p); });
-      var vides = ['vues', 'f0', 'f1', 'f2', 'f3', 't0', 't1', 't2', 't3', 't4', 't5', 't6'];
-      for (i = 0; i < vides.length; i++) (function (e) { on(e, 'click', function () { signe(e); }); })(p.cases[vides[i]]);
-      var toutes = p.talon.concat(p.vues);
-      for (i = 0; i < 4; i++) toutes = toutes.concat(p.fond[i]);
-      for (i = 0; i < 7; i++) toutes = toutes.concat(p.tab[i]);
-      for (i = 0; i < toutes.length; i++) (function (carte) {
-        var b = el('button', 'jx-jeu-carte' + (rouge(carte.c) ? ' rouge' : ''),
-          '<span class="jx-coin">' + VALEURS[carte.v] + enseigne(carte.c) + '</span><span class="jx-centre">' + enseigne(carte.c) + '</span>');
-        b.setAttribute('data-carte', VALEURS[carte.v] + '-' + carte.c);
-        on(b, 'click', function () { Sol.toucher(p, carte); });
-        p.els[carte.c + '-' + carte.v] = b;
-        tapis.appendChild(b);
-      })(toutes[i]);
-      Sol.placer(p, true);
-      if (p.autoEnCours) Sol.finirSeul(p);
-    },
-    // Chaque carte est posée à sa place ; les cartes qui bougent glissent (rien de brusque).
-    placer: function (p, sansGlisser) {
-      var W = p.tapis.clientWidth, H = p.tapis.clientHeight;
-      if (!W || !H) return;
-      var pas = W / 7, w = Math.floor(pas * 0.86), h = Math.min(Math.floor(w * 1.36), Math.floor(H * 0.3));
-      var marge = (pas - w) / 2, hautTab = h + Math.floor(H * 0.04), z = 1;
-      p.tapis.classList[sansGlisser ? 'add' : 'remove']('jx-sans-glisser');
-      function poser(e, x, y) {
-        e.style.width = w + 'px'; e.style.height = h + 'px';
-        e.style.left = Math.round(x) + 'px'; e.style.top = Math.round(y) + 'px';
-      }
-      function carte(c, x, y, cliquable) {
-        var e = p.els[c.c + '-' + c.v];
-        poser(e, x, y);
-        e.style.zIndex = String(z++);
-        e.style.fontSize = Math.round(h * 0.27) + 'px';
-        var cls = 'jx-jeu-carte' + (rouge(c.c) ? ' rouge' : '') + (c.ouv ? '' : ' dos');
-        if (e.className.replace(/ jx-signe| jx-non/g, '') !== cls) e.className = cls;
-        var nom = c.ouv ? NOMS_VAL[c.v] + ' de ' + NOMS_ENS[c.c] : 'Carte cachée';
-        if (e.getAttribute('aria-label') !== nom) e.setAttribute('aria-label', nom);
-        e.style.pointerEvents = cliquable ? 'auto' : 'none';
-      }
-      var x = function (col) { return col * pas + marge; };
-      poser(p.cases.talon, x(0), 0); poser(p.cases.vues, x(1), 0);
-      p.cases.talon.className = 'jx-place jx-place-t' + (p.talon.length ? ' plein' : p.vues.length ? ' retour' : ' vide');
-      var i, k;
-      for (i = 0; i < p.talon.length; i++) { p.talon[i].ouv = false; carte(p.talon[i], x(0), 0, false); }
-      for (i = 0; i < p.vues.length; i++) { p.vues[i].ouv = true; carte(p.vues[i], x(1), 0, i === p.vues.length - 1); }
-      for (i = 0; i < 4; i++) {
-        poser(p.cases['f' + i], x(3 + i), 0);
-        for (k = 0; k < p.fond[i].length; k++) carte(p.fond[i][k], x(3 + i), 0, k === p.fond[i].length - 1);
-      }
-      for (i = 0; i < 7; i++) {
-        poser(p.cases['t' + i], x(i), hautTab);
-        var col = p.tab[i], fermees = 0;
-        for (k = 0; k < col.length; k++) if (!col[k].ouv) fermees++;
-        var ouvertes = col.length - fermees;
-        var dFerme = h * 0.13, dOuvert = h * 0.3;
-        // Longue colonne : les cartes se serrent pour tenir dans l'écran.
-        var place = H - hautTab - h;
-        var besoin = fermees * dFerme + Math.max(0, ouvertes - 1) * dOuvert;
-        if (besoin > place && ouvertes > 1) dOuvert = Math.max(h * 0.16, (place - fermees * dFerme) / (ouvertes - 1));
-        var y = hautTab;
-        for (k = 0; k < col.length; k++) { carte(col[k], x(i), y, true); y += col[k].ouv ? dOuvert : dFerme; }
-      }
-    },
-    piocher: function (p) {
-      if (p.fini) { signe(p.cases.talon); return; }
-      if (p.talon.length) { var c = p.talon.pop(); c.ouv = true; p.vues.push(c); p.commence = true; }
-      else if (p.vues.length) { while (p.vues.length) { var d = p.vues.pop(); d.ouv = false; p.talon.push(d); } }
-      else { signe(p.cases.talon); return; }
-      Sol.placer(p);
-    },
-    vaSurFamille: function (p, c) { return p.fond[c.c].length === c.v - 1; },
-    vaSurColonne: function (col, c) {
-      if (!col.length) return c.v === 13;
-      var d = col[col.length - 1];
-      return d.ouv && rouge(d.c) !== rouge(c.c) && d.v === c.v + 1;
-    },
-    refus: function (p, c) {
-      signe(p.els[c.c + '-' + c.v], 'jx-non');
-      aide('Cette carte ne peut pas bouger pour le moment', true);
-    },
-    toucher: function (p, c) {
-      if (p.fini || p.autoEnCours) { signe(p.els[c.c + '-' + c.v]); return; }
-      var i, k, source = null, rang = -1;
-      if (p.vues.length && p.vues[p.vues.length - 1] === c) source = p.vues;
-      for (i = 0; i < 7 && !source; i++) { k = p.tab[i].indexOf(c); if (k >= 0) { source = p.tab[i]; rang = k; } }
-      if (!source) { signe(p.els[c.c + '-' + c.v]); return; } // carte déjà rangée dans sa famille
-      if (!c.ouv) { Sol.refus(p, c); return; }
-      var paquet = source === p.vues ? [c] : source.slice(rang);
-      var cible = null;
-      if (paquet.length === 1 && Sol.vaSurFamille(p, c)) cible = p.fond[c.c];
-      // D'abord une colonne qui a déjà des cartes, ensuite une colonne vide (pour un roi qui n'est pas déjà en bas).
-      for (i = 0; i < 7 && !cible; i++) if (p.tab[i] !== source && p.tab[i].length && Sol.vaSurColonne(p.tab[i], c)) cible = p.tab[i];
-      for (i = 0; i < 7 && !cible; i++) if (p.tab[i] !== source && !p.tab[i].length && c.v === 13 && (source === p.vues || rang > 0)) cible = p.tab[i];
-      if (!cible) { Sol.refus(p, c); return; }
-      source.splice(source.length - paquet.length, paquet.length);
-      for (k = 0; k < paquet.length; k++) cible.push(paquet[k]);
-      if (source !== p.vues && source.length) source[source.length - 1].ouv = true;
-      p.commence = true;
-      Sol.placer(p);
-      Sol.suite(p);
-    },
-    suite: function (p) {
-      var rangees = 0, i, k, cachees = 0;
-      for (i = 0; i < 4; i++) rangees += p.fond[i].length;
-      if (rangees === 52) { p.fini = true; p.autoEnCours = false; aide(Sol.aide()); marquerFin(p); return; }
-      // Plus rien de caché et plus de talon : la partie est gagnée, les cartes finissent de se ranger seules.
-      for (i = 0; i < 7; i++) for (k = 0; k < p.tab[i].length; k++) if (!p.tab[i][k].ouv) cachees++;
-      if (!cachees && !p.talon.length && !p.vues.length && !p.autoEnCours) Sol.finirSeul(p);
-    },
-    finirSeul: function (p) {
-      p.autoEnCours = true;
-      clearInterval(p.auto);
-      p.auto = setInterval(function () {
-        if (parties.solitaire !== p || p.fini) { clearInterval(p.auto); return; }
-        for (var i = 0; i < 7; i++) {
-          var col = p.tab[i], c = col[col.length - 1];
-          if (c && Sol.vaSurFamille(p, c)) { col.pop(); p.fond[c.c].push(c); if (ecran === 'solitaire') Sol.placer(p); Sol.suite(p); return; }
-        }
-        clearInterval(p.auto); p.autoEnCours = false;
-      }, 260);
-    }
-  };
-
-  var MOTEURS = { paires: Paires, mots: Mots, solitaire: Sol };
+  var MOTEURS = { paires: Paires, mots: Mots };
 
   // ---------- Ce que tablette.js appelle ----------
 
