@@ -124,6 +124,16 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const essaisSon = async () => (await g.liste(`families/${fid}/commands`)).filter((d) => d.type === 'son');
   await modifier(julie, 'volume-card');
   assert.strictEqual(await julie.page.inputValue('#volume-appel'), '100', 'appels au plus fort par défaut');
+  await julie.page.locator('#form-volume', { hasText: '« Écouter » fait sonner ou parler la tablette, pas votre téléphone' }).waitFor();
+  // Tablette hors ligne : « Écouter » le dit, sans « Écoute… » ni demande envoyée (09/12). Puis elle revient en ligne.
+  await julie.page.locator('#volume-card .volume-essai[data-essai="sonnerie"]').click();
+  await g.toast(julie, 'La tablette est hors ligne : elle ne peut pas sonner pour le moment.');
+  assert.strictEqual(await julie.page.locator('#volume-card .volume-essai.en-cours').count(), 0);
+  assert.strictEqual((await essaisSon()).length, 0, 'aucune demande partie');
+  for (const m of (await g.liste(`families/${fid}/members`)).filter((x) => x.role === 'tablette')) {
+    await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.FieldValue.serverTimestamp() });
+  }
+  await julie.page.locator('#view-settings', { hasText: 'En ligne' }).first().waitFor();
   await julie.page.locator('#volume-sonnerie').fill('70');
   await julie.page.locator('#volume').fill('50');
   await julie.page.locator('#volume-appel').fill('80');
@@ -160,6 +170,11 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#volume-card .volume-essai[data-essai="appel"]:not(.en-cours)', { hasText: 'Écouter' }).waitFor();
   await enregistrer(julie, 'volume-card');
   await g.toast(julie, 'Volumes enregistrés');
+  // La tablette repart hors ligne pour la suite (dépannage : « ne redémarrera qu'une fois reconnectée »).
+  for (const m of (await g.liste(`families/${fid}/members`)).filter((x) => x.role === 'tablette')) {
+    await s.db.doc(`families/${fid}/members/${m.id}`).update({ lastOnline: s.FieldValue.delete() });
+  }
+  await julie.page.locator('#view-settings', { hasText: 'Hors ligne' }).first().waitFor();
   const fam = await g.lire(`families/${fid}`);
   assert.deepStrictEqual([fam.volume, fam.volumeSonnerie, fam.volumeAppel], [50, 70, 80]);
   await julie.page.locator('#volume-text', { hasText: 'Sonnerie 70 · Vidéos 50 · Appels 80' }).waitFor();
@@ -481,19 +496,18 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   await julie.page.locator('#luminosite').fill('85');
   assert.strictEqual(await julie.page.locator('#luminosite-val').innerText(), '85 %');
   await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
-  await g.toast(julie, 'Luminosité envoyée à la tablette : 85 %');
+  await g.toast(julie, 'Luminosité envoyée à la tablette : 85 %. La tablette est hors ligne : elle prendra ce réglage à son retour.');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).luminosite === 85, 'luminosite 85');
   await julie.page.locator('#luminosite-value', { hasText: '85 % le jour' }).waitFor();
 
   // Tablette qui sait répondre (Tanguy, 09/12) : une roue « La tablette applique le réglage… » jusqu'à sa réponse
   // (reglagesVus sur sa fiche), puis « C'est fait ». Plus de « envoyée » qui laisse deviner la suite.
   const tabs = (await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'tablette');
-  const repond = () => Promise.all(tabs.map((m) => s.db.doc(`families/${fid}/members/${m.id}`).update({ reglagesVus: s.FieldValue.serverTimestamp() })));
+  const repond = () => Promise.all(tabs.map((m) => s.db.doc(`families/${fid}/members/${m.id}`).update({ reglagesVus: s.FieldValue.serverTimestamp(), lastOnline: s.FieldValue.serverTimestamp() })));
   await repond();
   await julie.page.waitForTimeout(600);
   await julie.page.click('#luminosite-card .setting-modify');
-  await julie.page.locator('#luminosite-card', { hasText: 'La tablette change en quelques secondes.' }).waitFor();
-  await julie.page.locator('#luminosite-soir', { hasText: 'De 21 h à 5 h, l\'écran reste doux (55 % au plus)' }).waitFor();
+    await julie.page.locator('#luminosite-soir', { hasText: 'Ce réglage sert le jour. De 21 h à 5 h, la tablette baisse toute seule son écran pour ne pas éblouir.' }).waitFor();
   await julie.page.locator('#luminosite').fill('60');
   await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
   await julie.page.locator('#toast.attente:not([hidden])', { hasText: 'La tablette applique le réglage…' }).waitFor();

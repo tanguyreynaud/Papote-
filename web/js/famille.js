@@ -6538,8 +6538,16 @@ const saveFamily = (data, message) => {
   // Seulement si un réglage change vraiment : la tablette ne répond pas à un réglage identique.
   const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
     && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
-  return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
-    .then(() => (pourLaTablette ? attendreTablette(avant) : toast(message)));
+  // Tablette hors ligne : pas de roue (elle ne répondra pas tout de suite) ni de « envoyé » qui laisse croire que
+  // c'est fait. Le réglage est gardé, et on dit qu'elle le prendra à son retour.
+  const change = Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
+    && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
+  const horsLigne = change && tabletMembers.length > 0 && !membresDuCache && !tabletteEnLigne();
+  return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) }).then(() => {
+    if (horsLigne) toast(`${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
+    else if (pourLaTablette) attendreTablette(avant);
+    else toast(message);
+  });
 };
 
 // Nom de la tablette (nom de la personne) : un prénom, jamais un numéro de téléphone (Tanguy, 17/11). Refusé s'il n'a
@@ -7106,6 +7114,12 @@ $('volume-appel').addEventListener('input', syncVolumes);
 // et les appuis suivants pendant ce temps ne renvoient rien.
 document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('click', () => {
   if (b.classList.contains('en-cours')) return;
+  // Tablette hors ligne (fil « parcours d'un proche », 09/12) : rien ne peut sonner là-bas. On le dit avant, sans
+  // « Écoute… » ni demande envoyée (elle aurait sonné toute seule, plus tard, au retour du réseau).
+  if (tabletMembers.length && !membresDuCache && !tabletteEnLigne()) {
+    toast('La tablette est hors ligne : elle ne peut pas sonner pour le moment. Réessayez quand elle sera en ligne.', 5000);
+    return;
+  }
   b.classList.add('en-cours');
   b.setAttribute('aria-busy', 'true');
   const libelle = b.querySelector('span');
@@ -7268,7 +7282,7 @@ SETTINGS['luminosite-card'] = {
     majLuminositeVal();
     // L'heure du soir suit le réglage « Nuit » (Tanguy, 09/12 : « je sais pas à quelle heure c'est réglé ») : la
     // tablette adoucit l'écran deux heures avant le coucher, jusqu'au réveil ; nuit coupée : de 21 h à 7 h.
-    $('luminosite-soir').textContent = `La tablette change en quelques secondes. ${soirTablette()}, l'écran reste doux (55 % au plus) pour ne pas éblouir : votre réglage s'y voit 30 secondes, puis l'écran rebaisse.`;
+    $('luminosite-soir').textContent = `Ce réglage sert le jour. ${soirTablette()}, la tablette baisse toute seule son écran pour ne pas éblouir.`;
   },
   async save() {
     const v = Number($('luminosite').value);

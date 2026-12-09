@@ -602,13 +602,13 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="volume-text" class="setting-value"></p>
             <form id="form-volume" class="setting-edit" hidden>
-              
+              <p class="muted small">« Écouter » fait sonner ou parler la tablette, pas votre téléphone : vous entendez le vrai niveau chez votre proche.</p>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Sonnerie</strong>
                   <span id="volume-sonnerie-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Les appels qui arrivent</p>
+                <p class="muted small volume-aide">Quand la tablette sonne pour un appel</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
                   <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Écouter la sonnerie"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
@@ -630,7 +630,7 @@
                   <strong>Appels</strong>
                   <span id="volume-appel-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">La voix du proche pendant les appels</p>
+                <p class="muted small volume-aide">Votre voix, une fois l'appel décroché</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
                   <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Écouter la voix d'un appel"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
