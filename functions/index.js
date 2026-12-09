@@ -3383,7 +3383,7 @@ exports.tachesHoraires = require('./taches').planifier({
       // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
       prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
       responsables: (fid, famille) => responsablesActifs(db, fid, famille, { logger }),
-      secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, () => mail.alerteProche(message)),
+      secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, (f) => mail.alerteProche({ ...message, prenom: f && f.get('name') })),
       messageTablette: (type, nom) => require('./alertes').message(type, nom, false),
     });
   },

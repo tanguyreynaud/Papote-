@@ -32,7 +32,7 @@ const { veilleSure } = require('./veille');
 // « Pas vue » et « envois non vus » partent par e-mail aux responsables quand la notification n'a atteint aucun
 // téléphone (remplaçable dans les essais).
 let ecrireAuxProches = (...a) => require('./sonnerie-perdue').ecrire(...a);
-const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, uids, () => require('./mail').alerteProche({ titre, texte }));
+const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, uids, (f) => require('./mail').alerteProche({ titre, texte, prenom: f && f.get('name') }));
 exports._courriels = (f) => { ecrireAuxProches = f; };
 
 const DEBRANCHEE_MS = 10 * 60_000;
