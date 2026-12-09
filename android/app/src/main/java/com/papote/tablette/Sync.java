@@ -3011,7 +3011,7 @@ final class Sync {
     /**
      * Options de la tablette réglées par la famille (families/{fid}.options) :
      * lecture (bouton « Écouter »),
-     * sos (bouton « SOS famille »), jeux { paires, mots, solitaire }. Absentes : tout est désactivé.
+     * sos (bouton « SOS famille »), jeux { paires, mots }. Absentes : tout est désactivé.
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
      */
@@ -3032,13 +3032,14 @@ final class Sync {
                 // Durée d'affichage d'un envoi ou d'un rappel pas encore vu, caméra allumée : 1 à 5 minutes, 3 sans réglage.
                 out.put("dureeAffichage", dureeAffichage(f.optJSONObject("dureeAffichage")));
                 // La radio a été retirée le 07/12 (Tanguy) : options.radio, s'il reste en base, n'est plus lu.
-                // Jeux (07/12) : options.jeux = { paires, mots, solitaire }, chacun allumé par la famille. Absents : aucun jeu.
+                // Jeux (07/12) : options.jeux = { paires, mots }, chacun allumé par la famille. Absents : aucun jeu.
+                // Le solitaire a été retiré le 09/12 (Tanguy) : options.jeux.solitaire, s'il reste en base, n'est plus lu.
                 JSONObject j = f.optJSONObject("jeux");
                 JSONObject jf = j == null || j.optJSONObject("mapValue") == null ? null
                         : j.optJSONObject("mapValue").optJSONObject("fields");
                 if (jf != null) {
                     JSONObject jeux = new JSONObject();
-                    for (String nom : new String[] {"paires", "mots", "solitaire"}) {
+                    for (String nom : new String[] {"paires", "mots"}) {
                         if (bool(jf, nom)) jeux.put(nom, true);
                     }
                     if (jeux.length() > 0) out.put("jeux", jeux);

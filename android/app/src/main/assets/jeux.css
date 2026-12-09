@@ -9,8 +9,11 @@
 .jx-aide { -webkit-flex: 1; flex: 1; margin: 0 0 0 5vmin; text-align: right; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.4vmin; font-weight: 700; line-height: 1.25; color: #57534e; }
 .jx-corps { position: relative; -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; margin: 2.5vmin 0; }
 .jx-bas { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; }
-.jx-bas .jx-btn { -webkit-flex: 1; flex: 1; }
+/* Barre du bas discrète (Tanguy, 09/12) : petits boutons de même taille, « Autre partie » ajouté à la fin d'une partie. */
+.jx-bas .jx-btn { width: 42vmin; min-height: 9.5vmin; padding: 0 3vmin; font-size: 4.6vmin; }
+.jx-bas .jx-btn .icon { width: 5vmin; height: 5vmin; margin-right: 1.8vmin; }
 .jx-bas .jx-btn + .jx-btn { margin-left: 3vmin; }
+.jx-bas .jx-btn[hidden] { display: none; }
 
 .jx-btn {
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
@@ -47,7 +50,7 @@
 .jx-dessin { height: 27vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .jx-nom { margin-top: 2.5vmin; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.2vmin; font-weight: 800; color: #22201d; }
 .jx-mot { margin-top: 1vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.2vmin; font-weight: 700; line-height: 1.25; color: #57534e; text-align: center; }
-.jx-mini-cartes, .jx-mini-sol { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
+.jx-mini-cartes { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; }
 .jx-mini-cartes i { display: block; width: 11.5vmin; height: 15.5vmin; margin: 0 .8vmin; border-radius: 2vmin; border: .5vmin solid #fff; background: #fff center / cover no-repeat; box-shadow: 0 .6vmin 2vmin rgba(0, 0, 0, .14); }
 .jx-mini-cartes i.jx-mini-dos { background: #4f46e5; }
 .jx-mini-cartes i.jx-motif svg { display: block; width: 70%; height: 70%; margin: 15%; }
@@ -56,12 +59,6 @@
 .jx-mini-grille i.t { background: #e8e6fd; color: #3730a3; }
 .jx-mini-grille i.t1 { border-radius: 3vmin 0 0 3vmin; }
 .jx-mini-grille i.t2 { border-radius: 0 3vmin 3vmin 0; }
-.jx-mini-sol i { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 11vmin; height: 15.5vmin; margin: 0 .8vmin; border-radius: 1.8vmin; background: #fff; border: .4vmin solid #d6d3d1; box-shadow: 0 .6vmin 2vmin rgba(0, 0, 0, .1); font-style: normal; font-family: 'Bricolage Grotesque', sans-serif; font-size: 5.6vmin; font-weight: 800; color: #22201d; }
-.jx-mini-sol i.rouge { color: #be123c; }
-.jx-mini-sol i:nth-child(2) { margin-top: 2.5vmin; }
-.jx-mini-sol i:nth-child(3) { margin-top: 5vmin; }
-.jx-mini-sol .jx-ens { width: .8em; height: .8em; margin-left: .08em; }
-.jx-ens { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; }
 
 /* ---------- Les paires ---------- */
 
@@ -94,55 +91,19 @@
 .jx-mot-a-trouver.trouve { color: #15803d; }
 .jx-mot-a-trouver.trouve:after { content: ' ✓'; }
 
-/* ---------- Solitaire ---------- */
-
-.jx-solitaire .jx-corps { margin: 1.5vmin 0 2.5vmin; }
-.jx-tapis { position: relative; -webkit-flex: 1; flex: 1; }
-.jx-place, .jx-jeu-carte { position: absolute; border-radius: 1.8vmin; }
-.jx-place { border: .5vmin dashed #d9d3c7; color: #d9d3c7; }
-.jx-place.rouge { color: #f1c9d2; }
-.jx-place .jx-ens { width: 46%; height: 46%; margin: 27% auto 0; display: block; }
-.jx-place-t.plein { border: 0; }
-.jx-place-t.retour { border-style: solid; border-color: #c7c2f0; background: #f3f2fe; }
-.jx-place-t.retour:after { content: '↻'; position: absolute; left: 0; right: 0; top: 50%; margin-top: -.6em; line-height: 1.2; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 9vmin; font-weight: 700; color: #3730a3; }
-.jx-jeu-carte {
-  background: #fff; border: .35vmin solid #cfc9bd; box-shadow: 0 .4vmin 1.2vmin rgba(0, 0, 0, .12); color: #22201d; overflow: hidden;
-  font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-weight: 800; text-align: left;
-  -webkit-transition: left .28s ease, top .28s ease; transition: left .28s ease, top .28s ease;
-}
-.jx-sans-glisser .jx-jeu-carte { -webkit-transition: none; transition: none; }
-.jx-jeu-carte.rouge { color: #be123c; }
-.jx-jeu-carte .jx-coin { position: absolute; left: 7%; top: 1%; line-height: 1.1; white-space: nowrap; }
-.jx-jeu-carte .jx-coin .jx-ens { width: .78em; height: .78em; margin-left: .06em; }
-.jx-jeu-carte .jx-centre { position: absolute; left: 0; right: 0; bottom: 9%; text-align: center; font-size: 1.7em; line-height: 1; }
-.jx-jeu-carte.dos { background: #4f46e5; border-color: #fff; color: transparent; box-shadow: none; }
-.jx-jeu-carte.dos .jx-coin, .jx-jeu-carte.dos .jx-centre { visibility: hidden; }
-
-/* ---------- « Commencer une autre partie ? » ---------- */
-
-.jx-question { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; background: rgba(34, 32, 29, .45); }
-.jx-question[hidden] { display: none; }
-.jx-carton { width: 110vmin; max-width: 90%; padding: 6vmin; background: #fff; border-radius: 5vmin; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, .25); }
-.jx-carton-texte { margin: 0 0 5vmin; text-align: center; font-family: 'Bricolage Grotesque', 'Atkinson Hyperlegible', sans-serif; font-size: 6.4vmin; font-weight: 800; color: #22201d; }
-.jx-choix { display: -webkit-flex; display: flex; }
-.jx-choix .jx-btn { -webkit-flex: 1; flex: 1; }
-.jx-choix .jx-btn + .jx-btn { margin-left: 3vmin; }
-
 /* ---------- Le soir : rien n'éblouit ---------- */
 
 body.night .view.jeux { background: #1a1828; }
-body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case, body.night .jx-carton-texte { color: #e6e3f0; }
+body.night .jx-titre, body.night .jx-nom, body.night .jx-mot-a-trouver, body.night .jx-case { color: #e6e3f0; }
 body.night .jx-aide, body.night .jx-mot, body.night .jx-theme { color: #aaa4c2; }
-body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille, body.night .jx-carton { background: #252238; color: #c7c2f0; border-color: #3a3556; }
+body.night .jx-btn:not(.plein), body.night .jx-tuile, body.night .jx-grille { background: #252238; color: #c7c2f0; border-color: #3a3556; }
 body.night .jx-mot-a-trouver.trouve { color: #4ade80; }
 body.night .jx-case.trouve { color: #1a1828; }
-body.night .jx-carte .jx-face, body.night .jx-jeu-carte:not(.dos), body.night .jx-mini-cartes i, body.night .jx-mini-sol i { opacity: .82; }
+body.night .jx-carte .jx-face, body.night .jx-mini-cartes i { opacity: .82; }
 body.night .jx-carte.vue .jx-face, body.night .jx-carte.trouvee .jx-face { opacity: .82; }
-body.night .jx-carte .jx-dos, body.night .jx-jeu-carte.dos, body.night .jx-mini-cartes i.jx-mini-dos { background: #3730a3; }
+body.night .jx-carte .jx-dos, body.night .jx-mini-cartes i.jx-mini-dos { background: #3730a3; }
 body.night .jx-mini-grille i { color: #e6e3f0; }
 body.night .jx-mini-grille i.t { background: #3a3556; color: #c7c2f0; }
-body.night .jx-place { border-color: #3a3556; color: #3a3556; }
-body.night .jx-place-t.retour { background: #252238; border-color: #3a3556; }
 
 /* ---------- Bouton « Jeux » de l'accueil : à côté d'« Appeler » ---------- */
 

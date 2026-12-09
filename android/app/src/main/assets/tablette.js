@@ -16,7 +16,7 @@
   var IDLE_MS = 90000;   // retour à l'accueil après 1 min 30 sans toucher l'écran
   var FRAME_MS = 12000;  // changement de photo sur l'accueil
   var SLIDE_MS = 10000;  // défilement tout seul du diaporama
-  var JEUX_MS = 10 * 60000; // retour à l'accueil après 10 min sans toucher l'écran dans un jeu
+  var JEUX_MS = 5 * 60000; // retour à l'accueil après 5 min sans toucher l'écran dans un jeu (Tanguy, 09/12 : 10 min, trop long)
   var CALM_MS = 4000;    // les flèches et « Accueil » s'effacent après 4 s sans toucher l'écran
 
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -111,7 +111,7 @@
         if (enCours && Date.now() - depuis < 15 * 60000) { idleTimer = setTimeout(retour, 15000); return; }
         showView('view-home');
       };
-      // Jeux : 10 minutes (on réfléchit devant une grille) ; la partie est gardée, « Jeux » la rouvre où elle en était.
+      // Jeux : 5 minutes (on réfléchit devant une grille) ; la partie est gardée, « Jeux » la rouvre où elle en était.
       idleTimer = setTimeout(retour, isShown('view-photos') ? 5 * 60000 : isShown('view-jeux') ? JEUX_MS : IDLE_MS);
     }
   }
@@ -3635,7 +3635,7 @@
     return row;
   }
 
-  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots, solitaire }), éteints sans réglage.
+  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots }), éteints sans réglage.
   // Tout est dans la page (jeux.js) : rien n'est téléchargé, le forfait SIM n'est pas touché.
   // Appels, envois, rappels et SOS s'affichent par-dessus comme sur l'accueil ; la nuit, la veille ramène à
   // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
