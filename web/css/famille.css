@@ -1324,6 +1324,9 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .join-top .small-btn { flex: none; min-height: 44px; padding: 0 18px; }
 .site-link { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 16px; border-radius: 14px; font-weight: 600; }
 .remote-buttons .primary { min-height: 50px; }
+/* Tablette pas connectée : une ligne en gras, puis quoi faire en texte normal (Tanguy, 08/12). */
+.remote-absente { margin: 10px 0 0; font-size: 15px; line-height: 1.45; color: var(--text); }
+.remote-absente strong { display: block; font-weight: 700; }
 
 .wifi-choice.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 #form-wifi .wifi-list { margin-top: 4px; }

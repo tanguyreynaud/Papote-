@@ -602,6 +602,9 @@ test('tableau de bord : fiche de la tablette, journal et volumes', async () => {
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/logs/tab`), { lines: 'ok', version: '2.99.99' }));
   await assertSucceeds(getDoc(doc(admin(), `families/${FID}/logs/tab`)));
   await assertFails(getDoc(doc(proche('paul'), `families/${FID}/logs/tab`)));
+  // Le journal est pour Papote seulement : même le responsable de la famille ne le lit pas (Tanguy, 08/12).
+  await assertFails(getDoc(doc(proche('julie'), `families/${FID}/logs/tab`)));
+  await assertFails(getDocs(collection(proche('julie'), `families/${FID}/logs`)));
   await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { volume: 70, volumeAppel: 100, volumeSonnerie: 90, rev: 1 }));
   await assertFails(updateDoc(doc(admin(), `families/${FID}`), { volume: 5 }));
   await assertFails(updateDoc(doc(admin(), `families/${FID}`), { volume: 80, name: 'X' }));

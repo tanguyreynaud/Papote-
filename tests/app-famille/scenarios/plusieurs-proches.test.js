@@ -283,7 +283,7 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
 test('Aide : dans la barre du bas (4 boutons), « Besoin d\'aide ? » en haut de Réglages et sous une erreur de connexion', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  assert.deepStrictEqual(await julie.page.locator('#nav .nav-item').allInnerTexts(), ['Accueil', 'Photos', 'Réglages', 'Aide']);
+  assert.deepStrictEqual(await julie.page.locator('#nav .nav-item').allInnerTexts(), ['Accueil', 'Photos', 'Aide', 'Réglages']);
   assert.strictEqual(await julie.page.locator('#btn-gear').count(), 0, 'plus de roue à côté de la cloche');
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');

@@ -292,22 +292,24 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Dépannage : « Vérifier la tablette », la tablette répond.
   await julie.page.locator('#remote-card').waitFor({ state: 'visible' });
   await julie.page.click('#remote-card summary');
+  // Aucun signe de vie de la tablette (aucune vraie tablette ici) : « Redémarrer » n'est pas proposé (Tanguy, 08/12).
+  assert.ok(await julie.page.locator('#remote-card [data-cmd="restart"]').isHidden());
   await julie.page.click('#remote-card [data-cmd="status"]');
-  await julie.page.locator('#remote-result', { hasText: /en attente de la tablette|la tablette le fera dès qu'elle retrouvera internet/ }).waitFor();
+  await julie.page.locator('#remote-result', { hasText: 'On attend la réponse de la tablette' }).waitFor();
   const [cmd] = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/commands`); return l.filter((c) => c.type === 'status').length && l.filter((c) => c.type === 'status'); }, 'commande écrite');
   assert.strictEqual(cmd.state, 'pending');
   assert.ok([tab.tabletUid, tab.callsUid].includes(cmd.target));
   await s.db.doc(`families/${fid}/commands/${cmd.id}`).update({ state: 'done', result: 'Batterie 87 %, Wi-Fi Maison', doneAt: s.FieldValue.serverTimestamp() });
   await julie.page.locator('#remote-result.ok', { hasText: 'Batterie 87 %' }).waitFor();
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/commands`)).some((c) => c.id === cmd.id), 'commande effacée');
-  // Redémarrer : confirmé avant.
+  // Redémarrer : proposé maintenant que la tablette a répondu (avant, sans signe de vie, il ne l'était pas), confirmé avant.
+  await julie.page.locator('#remote-card [data-cmd="restart"]').waitFor({ state: 'visible' });
   await julie.page.click('#remote-card [data-cmd="restart"]');
   await g.repondre(julie, 'Annuler');
   assert.strictEqual((await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), false);
   await julie.page.click('#remote-card [data-cmd="restart"]');
-  // Tablette hors ligne (aucune vraie tablette ici) : la fenêtre le dit avant d'envoyer (tests IA du 21/11).
-  assert.match(await g.texteFenetre(julie), /Elle est hors ligne et ne redémarrera qu'une fois reconnectée/);
-  await g.repondre(julie, 'Envoyer la demande');
+  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette \? Elle sera indisponible une minute\./);
+  await g.repondre(julie, 'Redémarrer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), 'redémarrage demandé');
 });
 
