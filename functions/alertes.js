@@ -1,7 +1,8 @@
 // Alerte sur le téléphone des responsables quand la tablette est débranchée ou ne répond plus.
 //
 //   alertesTablettes  toutes les 5 minutes : une notification par épisode (débranchée depuis
-//                     plus de 10 min, ou silencieuse depuis plus de 1 h 40)
+//                     plus de 1 h, ou silencieuse depuis plus de 1 h 40), seulement de 8 h à 20 h (heures.js) :
+//                     le soir et la nuit l'épisode n'est pas pris, il part à 8 h s'il dure encore
 //   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « {nom} n'a pas été vue depuis N jours » si la
 //                     tablette ne l'a ni vue (lastSeen, caméra) ni touchée (lastActive) depuis N × 24 h ; N réglé par
 //                     la famille de 1 à 5 jours (families/{fid}.alertePasVueJours, 2 par défaut, appli famille, Réglages).
@@ -35,7 +36,8 @@ let ecrireAuxProches = (...a) => require('./sonnerie-perdue').ecrire(...a);
 const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, uids, (f) => require('./mail').alerteProche({ titre, texte, prenom: f && f.get('name') }));
 exports._courriels = (f) => { ecrireAuxProches = f; };
 
-const DEBRANCHEE_MS = 10 * 60_000;
+// 1 h (Tanguy, 09/12 ; avant 10 min) : elle peut juste déplacer la tablette. Jamais plus tôt, même batterie basse.
+const DEBRANCHEE_MS = 60 * 60_000;
 // La tablette se signale toutes les 45 min le jour (android/Sync.java ; 30 min du 28/10 au 07/12).
 // 1 h 40 (07/12, Tanguy : tour de jour 30 → 45 min pour le forfait SIM ; avant 1 h 10) : un tour manqué ne déclenche rien.
 const SILENCE_MS = 100 * 60_000;
@@ -200,6 +202,8 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
           continue;
         }
         if (tablette.alerteType === type) continue; // déjà prévenu pour cet épisode
+        // Le soir et la nuit, l'épisode n'est pas pris : il partira à 8 h s'il dure encore (heures.js).
+        if (!require('./heures').deJour(maintenant)) continue;
         // Deux tours en même temps (tour en retard, nouvel essai) : un seul prend l'épisode et prévient.
         const pris = await db.runTransaction(async (tx) => {
           if ((await tx.get(t.ref)).get('alerteType') === type) return false;

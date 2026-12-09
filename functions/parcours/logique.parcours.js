@@ -417,6 +417,37 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
   assert.deepStrictEqual(mailsA(paul.email), [], 'appel à Julie seulement');
 });
 
+test('prélèvement refusé le soir ou la nuit : l\'e-mail part, la notification attend 8 h, et ne part pas si c\'est réglé entre-temps', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const julie = await s.compte('Julie', 'julie@exemple.fr');
+  const { id, fid } = await familleAbonnee(paul, julie);
+  await premierMoisPasse(id);
+  s.boite.length = 0;
+  s.notifications.length = 0;
+  s.avancer(30);
+  require('../heures')._forcer(false);
+  s.stripe.banqueRefusePrelevement(id);
+  await s.calme();
+  assert.strictEqual((await famille(fid)).abonnement.statut, 'impaye');
+  assert.strictEqual(alertes().length, 0, 'la nuit : aucun téléphone ne sonne');
+  assert.deepStrictEqual(mailsA(paul.email), ['Le paiement de Papote n\'a pas abouti'], 'l\'e-mail part tout de suite');
+  await s.tache('finDeGrace');
+  assert.strictEqual(alertes().length, 0, 'toujours la nuit : rien');
+  require('../heures')._forcer(true);
+  await s.tache('finDeGrace');
+  assert.strictEqual(alertes().length, 1, '8 h : la notification part');
+  assert.match(alertes()[0].titre, /paiement de Papote a échoué/);
+  await s.tache('finDeGrace');
+  assert.strictEqual(alertes().length, 1, 'une seule fois');
+
+  // Retenu la nuit puis réglé avant le matin : rien ne part.
+  await s.db.doc(`avisAuMatin/${fid}`).set({ avis: 'impaye', commandeId: id, graceJusqua: null });
+  await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'actif' });
+  await s.tache('finDeGrace');
+  assert.strictEqual(alertes().length, 1, 'réglé entre-temps : pas de notification');
+  assert.strictEqual((await s.db.doc(`avisAuMatin/${fid}`).get()).exists, false);
+});
+
 test('pause hospitalisation : aucune alerte de tablette pendant la pause', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid, t } = await familleAbonnee(paul);

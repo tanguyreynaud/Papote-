@@ -648,7 +648,10 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const notification = avis === 'impaye'
       ? { titre: 'Le paiement de Papote a échoué', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(pauseLe)}. Touchez pour régler.` }
       : { titre: 'Papote est en pause', texte: `L'abonnement ${mail.deOuD(nom)}${nom} n'a pas été réglé. Touchez pour régler : tout reviendra.` };
-    const envois = [push.envoyer(db, fid, responsables, { type: 'alerte', groupe: 'alerte-paiement', ...notification, fid, abonnement: '1' }, 24 * 3600)];
+    // Le soir et la nuit (heures.js), la notification attend 8 h (avisPaiementDuMatin) ; l'e-mail part tout de suite.
+    const envois = [require('./heures').deJour()
+      ? push.envoyer(db, fid, responsables, { type: 'alerte', groupe: 'alerte-paiement', ...notification, fid, abonnement: '1' }, 24 * 3600)
+      : db.doc(`avisAuMatin/${fid}`).set({ avis, commandeId: commandeId || null, graceJusqua: graceJusqua || null, le: FieldValue.serverTimestamp() })];
     const email = commande.exists && commande.get('email');
     if (email) {
       const infos = { nom: commande.get('nom'), famille: fam.get('name'), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
@@ -2314,8 +2317,32 @@ exports.gestionStatistiques = onCall({ maxInstances: 2 }, async (request) => {
 // ---------- Tâches automatiques ----------
 // Lancées par tachesHoraires (taches.js), chacune à son heure : voir taches.PLANNING.
 
+// Avis de paiement retenus le soir ou la nuit (prevenirPaiement) : la notification part à partir de 8 h, seulement
+// si la famille est toujours dans cet état (réglé entre-temps : rien ne part).
+async function avisPaiementDuMatin() {
+  if (!require('./heures').deJour()) return;
+  const retenus = await db.collection('avisAuMatin').get();
+  for (const d of retenus.docs) {
+    try {
+      await d.ref.delete();
+      const fam = await db.doc(`families/${d.id}`).get();
+      const { avis, graceJusqua } = d.data();
+      if (!fam.exists || fam.get('abonnement.statut') !== (avis === 'impaye' ? 'impaye' : 'suspendu')) continue;
+      const nom = fam.get('name') || 'Mamie';
+      const responsables = await responsablesActifs(db, d.id, fam.data(), { logger });
+      const notification = avis === 'impaye'
+        ? { titre: 'Le paiement de Papote a échoué', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3)}. Touchez pour régler.` }
+        : { titre: 'Papote est en pause', texte: `L'abonnement ${mail.deOuD(nom)}${nom} n'a pas été réglé. Touchez pour régler : tout reviendra.` };
+      await push.envoyer(db, d.id, responsables, { type: 'alerte', groupe: 'alerte-paiement', ...notification, fid: d.id, abonnement: '1' }, 24 * 3600);
+    } catch (e) {
+      logger.error(`Famille ${d.id} : avis de paiement du matin`, e.message);
+    }
+  }
+}
+
 async function finDeGrace() {
   const maintenant = Date.now();
+  await avisPaiementDuMatin();
   const impayes = await db.collection('families').where('abonnement.statut', '==', 'impaye').get();
   for (const snap of impayes.docs) {
     if (!regles.graceDepassee(snap.get('abonnement'), maintenant)) continue;

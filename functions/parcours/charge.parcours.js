@@ -168,7 +168,7 @@ test(`charge : ${N || '(sauté)'} familles, une journée complète (lundi 1er)`,
       if (f.silencieuse) continue;
       w.update(s.db.doc(`families/${f.fid}/members/${f.tablette}`), {
         lastOnline: ts(Date.now() - 5 * 60e3), lastActive: ts(Date.now() - 2 * HEURE),
-        battery: f.debranchee ? { level: 60, charging: false, unpluggedAt: ts(Date.now() - 30 * 60e3) } : { level: 90, charging: true, unpluggedAt: null },
+        battery: f.debranchee ? { level: 60, charging: false, unpluggedAt: ts(Date.now() - 90 * 60e3) } : { level: 90, charging: true, unpluggedAt: null },
       });
     }
     await w.close();

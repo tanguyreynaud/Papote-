@@ -14,8 +14,10 @@ test('débranchée depuis peu : pas encore d’alerte', () => {
   assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(5) } }, maintenant), null);
 });
 
-test('débranchée depuis plus de 10 minutes', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(11) } }, maintenant), 'debranchee');
+test('débranchée depuis plus d’une heure (09/12 ; avant 10 minutes), jamais plus tôt même batterie basse', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(55) } }, maintenant), null, 'elle a pu juste déplacer la tablette');
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, level: 12, unpluggedAt: il(20) } }, maintenant), null, 'batterie basse : pas plus tôt');
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(61) } }, maintenant), 'debranchee');
 });
 
 test('silencieuse depuis plus de 1 h 40, même débranchée : le silence passe avant', () => {
