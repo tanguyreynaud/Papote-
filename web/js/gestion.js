@@ -5632,7 +5632,7 @@ function etapesReceptionTablette() {
       cle: 'verification',
       titre: 'Vérifier la tablette',
       texte: 'Bientôt ici : une vérification guidée de toutes les fonctions (appel vidéo, photos, son). Pour l\'instant :',
-      cases: ['La tablette affiche l\'écran « Bienvenue » de Papote'],
+      cases: ['La tablette affiche l\'écran de Papote « On prépare votre tablette… » (sans carte SIM : le choix du Wi-Fi)'],
     },
     {
       cle: 'rangement',
