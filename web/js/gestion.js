@@ -1371,6 +1371,7 @@ async function remplirCommande(id) {
             ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
             ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
           ligne('Chez le proche', c.proche && c.proche.adresse),
+          ligne('4G chez le proche', reseauxTexte(c)),
           ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
           ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
           ligne('Étiquettes', etiquettesDe(c))),
@@ -1526,15 +1527,33 @@ function menuCommande(c, zoneRemplacement, etiquette) {
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
 let annonceCommande = null; // Résultat de la dernière action, affiché en haut de la page commande rechargée.
 
-// « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11) : petite commune, commande acceptée sur la
-// ville seule, ou adresse près d'une zone sans bonne 4G Bouygues. Tanguy regarde la carte de l'ARCEP « Mon réseau
-// mobile » à l'adresse du proche (copiée d'un appui), puis coche « Vu ». La carte ne se centre pas d'elle-même.
+// « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11, resserré le 09/12) : commande acceptée sur
+// la ville seule, ou ni Orange ni Bouygues en très bonne couverture à l'adresse. Tanguy regarde la carte de l'ARCEP
+// « Mon réseau mobile » à l'adresse du proche (copiée d'un appui), puis coche « Vu ». La carte ne se centre pas
+// d'elle-même. « petite-commune », « bord-de-zone » et « population-inconnue » : commandes d'avant le 09/12.
 const RAISONS_COUVERTURE = {
   'commune-seule': () => 'commande acceptée sur la ville seule, sans la rue',
+  'pas-tres-bonne': () => 'ni Orange ni Bouygues n\'a une très bonne couverture à l\'adresse (internet pas sûr dans la maison)',
   'petite-commune': (v) => `petite commune${v.commune ? ` (${v.commune}${Number.isFinite(v.population) ? `, ${v.population.toLocaleString('fr-FR')} habitants` : ''})` : ''}`,
   'bord-de-zone': () => 'adresse à moins de 200 m d\'une zone sans bonne 4G Bouygues',
   'population-inconnue': () => 'nombre d\'habitants inconnu (service de l\'IGN indisponible au paiement)',
 };
+// 4G chez le proche et carte SIM à mettre (Tanguy, 09/12 : Sosh par défaut, Bouygues là où Orange capte moins bien),
+// calculés au paiement sur les cartes de l'ARCEP. null pour les commandes d'avant.
+const NIVEAUX_4G = { TBC: 'très bonne', BC: 'bonne', CL: 'limitée' };
+function carteSimConseillee(c) {
+  const s = c.proche && c.proche.sim;
+  return s && s.carte ? s.carte : null;
+}
+function reseauxTexte(c) {
+  const r = c.proche && c.proche.reseaux;
+  const carte = carteSimConseillee(c);
+  if (!r || !carte) return null;
+  const mot = (n) => NIVEAUX_4G[n] || 'aucune';
+  const commune = /^commune:/.test(c.proche.couverture4g || '') ? ' (au centre de la commune)' : '';
+  return `Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${commune} : carte SIM ${carte}`;
+}
+
 function blocCouverture(c) {
   const v = c.couvertureAVerifier;
   const raisons = (v.raisons || []).map((r) => (RAISONS_COUVERTURE[r] ? RAISONS_COUVERTURE[r](v) : r));
@@ -1573,7 +1592,7 @@ function blocCouverture(c) {
       h('a', { class: 'secondary small-btn', href: v.carte || 'https://monreseaumobile.arcep.fr/', target: '_blank', rel: 'noopener' }, 'Carte de l\'ARCEP'),
       copier,
       h('a', { class: 'secondary small-btn', href: 'https://www.cartoradio.fr/', target: '_blank', rel: 'noopener' }, 'Antennes')),
-    h('p', { class: 'small' }, 'Sur la carte : Bouygues Telecom, 4G, puis collez l\'adresse.'),
+    h('p', { class: 'small' }, 'Sur la carte : 4G, Orange puis Bouygues Telecom, en collant l\'adresse.'),
     h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, 'La couverture est bonne')));
 }
 
@@ -1962,7 +1981,8 @@ function prochaineEtape(c, t) {
       c.preparation && Object.keys(c.preparation.faits || {}).length ? 'Reprendre la préparation' : 'Préparer l\'envoi');
       // La 4G se vérifie sur la commande, avant le colis (30/11) : le Parcours le dit tant que ce n'est pas vu.
       const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'vérifier d\'abord la couverture 4G (encadré en haut de la page), puis ' : '';
-      return [couverture + (t ? 'préparer le colis : tablette, carte SIM, accessoires, étiquette Mondial Relay.'
+      const sim = carteSimConseillee(c) ? `carte SIM ${carteSimConseillee(c)}` : 'carte SIM';
+      return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
         : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
     }
     case 'en-route': return [c.famillePreparee ? 'attendre que la tablette entre dans sa famille (allumée chez le client, ou QR code scanné par un proche).'
