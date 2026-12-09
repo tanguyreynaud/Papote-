@@ -563,6 +563,53 @@ test('anniversaire : en grand une fois, puis le bandeau de l\'accueil', async ()
   } finally { await b.fermer(); }
 });
 
+// Passe « dates et heures » (09/12) : un 29 février se fête le 28 février les années sans 29 (avant : jamais montré).
+test('anniversaire du 29 février : le 28 février les années sans 29, le 29 les années bissextiles', async () => {
+  const lea = { faces: {}, people: [], birthdays: [{ id: 'b29', name: 'Léa', day: 29, month: 2, year: 1940 }] };
+  for (const [jour, attendu] of [['2027-02-28T10:00:00', true], ['2027-03-01T10:00:00', false], ['2028-02-28T10:00:00', false], ['2028-02-29T10:00:00', true]]) {
+    const b = await ouvrir(jour);
+    try {
+      await b.android('onPosts', lot([]));
+      await b.android('onFamily', lea);
+      await b.avancer(500);
+      assert.strictEqual(await b.visible('#bday-alert'), attendu, `${jour} : anniversaire ${attendu ? 'montré' : 'pas montré'}`);
+      await sansErreur(b);
+    } finally { await b.fermer(); }
+  }
+});
+
+// Nuit du passage à l'heure d'été (28/03/2027, 2 h → 3 h) : un rappel de 2 h 30, heure qui n'existe pas, sonne à 3 h.
+test('rappel posé dans l\'heure qui saute (heure d\'été) : il vient à 3 h', async () => {
+  const b = await ouvrir('2027-03-28T01:55:00');
+  try {
+    await b.android('onPosts', lot([]));
+    await b.android('onReminders', { reminders: [{ id: 'r230', title: 'Cachet de la nuit', kind: 'medicament', time: '02:30', repeat: 'daily', date: '', days: [], lastAck: '', avanceMin: 0, finLe: '', enPauseJusquau: '', voice: '' }] });
+    for (let i = 0; i < 12 && !(await b.visible('#reminder-alert')); i++) await b.avancer(60000);
+    assert.ok(await b.visible('#reminder-alert'), 'rappel affiché après le saut d\'heure');
+    assert.strictEqual(await b.page.evaluate(() => new Date().getHours()), 3, 'il est 3 h passées');
+    assert.match(await b.texte('#reminder-when'), /C'est l'heure/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Nuit du passage à l'heure d'hiver (31/10/2027, 3 h → 2 h) : 2 h 30 arrive deux fois ; le rappel fait ne revient pas.
+test('rappel de 2 h 30 la nuit de l\'heure d\'hiver : fait la première fois, il ne revient pas quand 2 h 30 repasse', async () => {
+  const b = await ouvrir('2027-10-31T01:25:00'); // 2 h 25, heure d'été
+  try {
+    await b.android('onPosts', lot([]));
+    await b.android('onReminders', { reminders: [{ id: 'r230', title: 'Cachet de la nuit', kind: 'medicament', time: '02:30', repeat: 'daily', date: '', days: [], lastAck: '', avanceMin: 0, finLe: '', enPauseJusquau: '', voice: '' }] });
+    for (let i = 0; i < 8 && !(await b.visible('#reminder-alert')); i++) await b.avancer(60000);
+    assert.ok(await b.visible('#reminder-alert'), 'rappel affiché à 2 h 30 (heure d\'été)');
+    await b.avancer(1000);
+    await b.toucher('#reminder-done');
+    await b.avancer(1000);
+    assert.strictEqual((await b.appels('ackReminder')).length, 1);
+    for (let i = 0; i < 70; i++) { await b.avancer(60000); assert.ok(!(await b.visible('#reminder-alert')), `pas revenu (${i + 1} min plus tard)`); }
+    assert.strictEqual(await b.page.evaluate(() => new Date().getHours()), 2, 'on est bien dans le 2e passage de 2 h');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 test('plus d\'internet depuis une minute : la carte « Pas d\'internet » remplace la photo', async () => {
   const b = await ouvrir();
   try {

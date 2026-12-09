@@ -52,7 +52,7 @@ final class Forfait {
         int jourAvant = p.getInt("forfaitJour", 1);
         String debutAvant = p.getString("forfaitDebut", "");
         if (debut == null) debut = "";
-        if (jour < 1 || jour > 28) jour = 1;
+        if (jour < 1 || jour > 31) jour = 1; // 29 à 31 : le dernier du mois quand il n'existe pas (09/12)
         if (moAvant == mo && jourAvant == jour && debutAvant.equals(debut)) return;
         p.edit().putLong("forfaitMo", mo).putInt("forfaitJour", jour).putString("forfaitDebut", debut).apply();
         Journal.log(c, "Forfait SIM réglé : " + (mo <= 0 ? "sans limite" : mo + " Mo")
@@ -94,9 +94,15 @@ final class Forfait {
             if (d > now) return d - CYCLE_MS; // date dans le futur (horloge, faute de frappe) : cycle précédent
             return d + ((now - d) / CYCLE_MS) * CYCLE_MS;
         }
-        if (jour < 1 || jour > 28) jour = 1;
-        c.set(Calendar.DAY_OF_MONTH, jour);
-        if (c.getTimeInMillis() > now) c.add(Calendar.MONTH, -1);
+        // Forfait du 29, 30 ou 31 (09/12) : le dernier jour du mois quand ce jour n'existe pas (31 → 28 février, puis
+        // 31 mars), comme l'opérateur. Avant : tout jour après le 28 était compté depuis le 1er.
+        if (jour < 1 || jour > 31) jour = 1;
+        c.set(Calendar.DAY_OF_MONTH, Math.min(jour, c.getActualMaximum(Calendar.DAY_OF_MONTH)));
+        if (c.getTimeInMillis() > now) {
+            c.set(Calendar.DAY_OF_MONTH, 1);
+            c.add(Calendar.MONTH, -1);
+            c.set(Calendar.DAY_OF_MONTH, Math.min(jour, c.getActualMaximum(Calendar.DAY_OF_MONTH)));
+        }
         return c.getTimeInMillis();
     }
 

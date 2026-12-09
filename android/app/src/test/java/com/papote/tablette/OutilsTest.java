@@ -101,6 +101,26 @@ public class OutilsTest {
         assertTrue(Forfait.debutCycle(1, "2026-11-05", now) < now);
     }
 
+    /** Passe « dates et heures » (09/12) : forfait du 29, 30 ou 31, février, année bissextile, nouvel an. */
+    @Test
+    public void forfaitDebutDuCycleFinDeMois() {
+        assertEquals(paris(2027, 0, 31, 0), Forfait.debutCycle(31, "", paris(2027, 1, 10, 13)));  // 10 févr. : 31 janv.
+        assertEquals(paris(2027, 1, 28, 0), Forfait.debutCycle(31, "", paris(2027, 2, 1, 9)));    // 1er mars : 28 févr.
+        assertEquals(paris(2027, 2, 31, 0), Forfait.debutCycle(31, "", paris(2027, 2, 31, 10)));  // 31 mars : 31 mars
+        assertEquals(paris(2027, 3, 30, 0), Forfait.debutCycle(31, "", paris(2027, 4, 15, 10)));  // 15 mai : 30 avril
+        assertEquals(paris(2028, 1, 29, 0), Forfait.debutCycle(30, "", paris(2028, 2, 5, 10)));   // 2028 bissextile
+        assertEquals(paris(2026, 11, 13, 0), Forfait.debutCycle(13, "", paris(2027, 0, 5, 10)));  // Sosh, nouvel an
+        assertEquals(paris(2027, 0, 13, 0), Forfait.debutCycle(13, "", paris(2027, 0, 13, 0)));   // minuit pile du 13
+        assertEquals(paris(2027, 2, 13, 0), Forfait.debutCycle(13, "", paris(2027, 2, 28, 3)));   // après l'heure d'été
+    }
+
+    private static long paris(int an, int mois, int jour, int heure) {
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Paris"));
+        c.clear();
+        c.set(an, mois, jour, heure, 0, 0);
+        return c.getTimeInMillis();
+    }
+
     @Test
     public void texteApresRedemarrage() {
         assertEquals("La tablette a redémarré : Papote est revenue en 38 s, verrouillée sur Papote.",
