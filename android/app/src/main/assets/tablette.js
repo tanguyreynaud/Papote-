@@ -4067,6 +4067,94 @@
   }
   setInterval(rechargementDuDimanche, 60000);
 
+  // ---------- Filet d'accueil (09/12) : aucune fenêtre ne reste pour toujours ----------
+  // Chaque fenêtre a déjà sa propre fin (durée d'affichage d'un envoi ou d'un rappel, garde-fou des
+  // appels, retour des vues). Ce filet ne compte sur aucune d'elles : si une fenêtre (envoi, rappel,
+  // anniversaire, « Redémarrer ? ») ou une lecture (vidéo, vocal) reste 7 minutes sans que rien ne
+  // change et sans qu'on touche l'écran, tout est refermé et l'accueil revient. Une vidéo ou un vocal en
+  // cours a plus de temps (sa durée plus 2 minutes ; durée inconnue : 15 minutes), jamais sans fin. Encore là 5 secondes
+  // après : la page repart à neuf (une fois par heure au plus). Les appels gardent leur garde-fou
+  // (3 minutes, jamais pendant une conversation). Une vue restée ouverte 20 minutes sans toucher
+  // (son retour automatique perdu) revient aussi à l'accueil.
+  var FILET_MS = 7 * 60000, FILET_LECTURE_MS = 15 * 60000, FILET_VUE_MS = 20 * 60000;
+  var filet = { cle: '', depuis: 0, toucher: Date.now() };
+  function filetToucher() { filet.toucher = Date.now(); }
+  document.addEventListener('pointerdown', filetToucher, true);
+  document.addEventListener('touchstart', filetToucher, true);
+
+  function cleFenetres() {
+    var parts = [];
+    var ids = ['overlay', 'reminder-alert', 'bday-alert', 'redemarrer'];
+    for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) parts.push(ids[i]);
+    if (!parts.length && !playing) return '';
+    parts.push(overlayPost ? 'envoi:' + overlayPost.id : '');
+    parts.push(alerting ? 'rappel:' + alerting.r.id + ':' + alerting.key + (alerting.early ? ':avant' : '') : '');
+    parts.push(playing ? 'lecture:' + playing.post.id : '');
+    parts.push(isShown('bday-alert') ? String($('bday-alert').getAttribute('data-id')) : '');
+    parts.push(speech);
+    return parts.join('|');
+  }
+
+  function filetFermer() {
+    try { stopAudio(); } catch (e) { }
+    try { stopSpeaking(); } catch (e) { }
+    try {
+      if (overlayPost || isShown('overlay')) {
+        var p = overlayPost;
+        if (p && !p.seen) { noterFerme(p.id); passes[p.id] = true; } // comme un envoi fermé sans être vu
+        unwatchSeen('overlay');
+        overlayPost = null;
+        show($('overlay'), false);
+      }
+    } catch (e) { }
+    try {
+      if (alerting || isShown('reminder-alert')) {
+        if (alerting && alerting.early) { announced[alerting.r.id + '|' + alerting.key] = true; saveMarks(); }
+        closeReminder();
+      }
+    } catch (e) { }
+    try { if (isShown('bday-alert')) closeBirthday(); } catch (e) { }
+    try { if (redemarrerEl && !redemarrerEl.hasAttribute('hidden')) fermerRedemarrage('sans réponse'); } catch (e) { }
+    try { showView('view-home'); } catch (e) { }
+  }
+
+  function filetAccueil() {
+    var now = Date.now();
+    if (inCall() || conversationEnCours()) { filet.cle = ''; filet.toucher = now; return; }
+    var cle = cleFenetres();
+    if (!cle) {
+      filet.cle = '';
+      // Une vue (diaporama, jeux…) dont le retour automatique s'est perdu.
+      if (!isShown('view-home') && !isShown('view-setup') && now - filet.toucher >= FILET_VUE_MS) {
+        filet.toucher = now;
+        noteGardeFou('GARDE-FOU : écran resté ouvert 20 min sans toucher, retour à l’accueil', false);
+        try { showView('view-home'); } catch (e) { }
+      }
+      return;
+    }
+    if (cle !== filet.cle || filet.toucher > filet.depuis) { filet.cle = cle; filet.depuis = now; return; }
+    // Une vidéo ou un vocal en cours n'est pas coupé : sa durée connue plus 2 minutes, 15 minutes sinon.
+    var limite = FILET_MS;
+    if (playing) {
+      var duree = Number(playing.post && playing.post.duration) || 0;
+      limite = Math.min(30 * 60000, Math.max(FILET_MS, duree > 0 ? duree * 1000 + 2 * 60000 : FILET_LECTURE_MS));
+    }
+    if (now - filet.depuis < limite) return;
+    filet.cle = '';
+    noteGardeFou('GARDE-FOU : fenêtre restée ' + Math.round(limite / 60000) + ' min sans changement (' + cle.slice(0, 120) + '), retour à l’accueil', true);
+    filetFermer();
+    setTimeout(function () {
+      if (inCall() || cleFenetres() !== cle) return;
+      var dernier = 0;
+      try { dernier = +localStorage.getItem('papote.filetRecharge') || 0; } catch (e) { }
+      if (Date.now() - dernier < 3600000 && Date.now() >= dernier) return;
+      try { localStorage.setItem('papote.filetRecharge', String(Date.now())); } catch (e) { }
+      noteGardeFou('GARDE-FOU : fenêtre impossible à refermer, page rechargée', true);
+      location.reload();
+    }, 5000);
+  }
+  setInterval(filetAccueil, 15000);
+
   window.Papote = {
     onStatus: onStatus,
     onPosts: onPosts,

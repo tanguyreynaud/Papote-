@@ -86,4 +86,42 @@ public class GardienTest {
         assertFalse(Gardien.pageMorte(T, false, 0, T - 60 * MIN, 0));
         assertFalse(Gardien.pageMorte(T, true, T - 60 * MIN, 0, 0));
     }
+
+    // ---------- Page neuve qui ne donne jamais son premier pouls (09/12) ----------
+
+    private static Gardien.Geste sansPouls(long chargeeA, long rechargeA, int dejaRecharge, boolean gsm, int relances) {
+        return Gardien.decider(T, false, T - 5_000, true, T - 60 * MIN, 0, rechargeA, dejaRecharge, gsm, chargeeA, relances);
+    }
+
+    @Test
+    public void pageQuiNeDemarrePasRechargeePuisRelancee() {
+        // Chargement inconnu (ancien comportement) ou tout récent : rien.
+        assertEquals(Gardien.Geste.RIEN, sansPouls(0, 0, 0, false, 0));
+        assertEquals(Gardien.Geste.RIEN, sansPouls(T - 2 * MIN, 0, 0, false, 0));
+        assertEquals(Gardien.Geste.RECHARGER, sansPouls(T - 4 * MIN, 0, 0, false, 0));
+        // Juste rechargée : 3 min de plus.
+        assertEquals(Gardien.Geste.RIEN, sansPouls(T - MIN, T - MIN, 1, false, 0));
+        assertEquals(Gardien.Geste.RECHARGER, sansPouls(T - 4 * MIN, T - 4 * MIN, 1, false, 0));
+        assertEquals(Gardien.Geste.RELANCER, sansPouls(T - 4 * MIN, T - 4 * MIN, 2, false, 0));
+        assertEquals(Gardien.Geste.RELANCER, sansPouls(T - 4 * MIN, T - 4 * MIN, 2, false, 2));
+    }
+
+    @Test
+    public void pageQuiNeDemarrePasJamaisSansFinNiPendantUnAppel() {
+        assertEquals(Gardien.Geste.RIEN, sansPouls(T - 4 * MIN, T - 4 * MIN, 2, false, Gardien.SANS_POULS_MAX));
+        assertEquals(Gardien.Geste.RIEN, sansPouls(T - 4 * MIN, T - 4 * MIN, 2, true, 0));
+        // Pas à l'écran (écran éteint, maintenance) : rien.
+        assertEquals(Gardien.Geste.RIEN, Gardien.decider(T, false, T, false, 0, 0, 0, 0, false, T - 30 * MIN, 0));
+        assertEquals(Gardien.Geste.RIEN, Gardien.decider(T, true, T, true, 1, 0, 0, 0, false, T - 30 * MIN, 0));
+    }
+
+    @Test
+    public void pageJamaisDemarreeLaFamilleNeRecoitPlusEnLigne() {
+        assertFalse(Gardien.pageMorte(T, true, T - 60 * MIN, 0, 0, 0));
+        assertFalse(Gardien.pageMorte(T, true, T - 60 * MIN, 0, 0, T - 4 * MIN));
+        assertTrue(Gardien.pageMorte(T, true, T - 60 * MIN, 0, 0, T - 6 * MIN));
+        assertFalse(Gardien.pageMorte(T, false, 0, 0, 0, T - 6 * MIN));
+        // Revenue à l'écran il y a 1 min : on lui laisse le temps.
+        assertFalse(Gardien.pageMorte(T, true, T - MIN, 0, 0, T - 6 * MIN));
+    }
 }

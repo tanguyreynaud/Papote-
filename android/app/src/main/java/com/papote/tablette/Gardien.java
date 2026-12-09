@@ -18,7 +18,10 @@ import android.util.Log;
  *  - que le fil principal de l'appli avance : bloqué 45 s, Papote est relancée (alarme puis arrêt
  *    du processus ; Papote, propriétaire de la tablette et écran d'accueil, a le droit de se rouvrir) ;
  *  - que la page répond (pouls envoyé par tablette.js toutes les 20 s) : muette 3 min alors qu'elle
- *    est à l'écran, elle est rechargée ; muette encore après 2 rechargements, Papote est relancée.
+ *    est à l'écran, elle est rechargée ; muette encore après 2 rechargements, Papote est relancée ;
+ *  - qu'une page neuve donne bien son premier pouls (09/12) : rien 3 min après son chargement (page
+ *    blanche, erreur au démarrage), même traitement. Sans effet 3 relances de suite : on s'arrête
+ *    là, et la famille ne reçoit plus « en ligne » (alerte « ne répond plus »).
  * Relancée 3 fois en 30 min : la tablette redémarre (au plus une fois toutes les 6 h).
  * Rien pendant la maintenance (kiosque en pause) ni écran éteint (la page peut alors dormir).
  * Chaque geste est noté « GARDE-FOU » dans le journal, envoyé tout de suite à la famille.
@@ -33,6 +36,8 @@ final class Gardien {
     static final long REDEMARRAGE_ECART_MS = 6 * 3600_000;
     /** Au-delà, la famille ne reçoit plus « en ligne » : l'alerte « ne répond plus » peut partir. */
     static final long PAGE_MORTE_MS = 5 * 60_000;
+    /** Relances de suite pour une page qui ne donne jamais son premier pouls : au-delà, on arrête. */
+    static final int SANS_POULS_MAX = 3;
 
     enum Geste { RIEN, RECHARGER, RELANCER }
 
@@ -51,6 +56,8 @@ final class Gardien {
     private static volatile long premierPlanDepuis; // 0 : pas à l'écran
     private static volatile long dernierRechargement;
     private static volatile int rechargements;
+    private static volatile long pageDepuis;        // chargement de la page en cours (0 : inconnu)
+    private static volatile int relancesSansPouls = -1; // -1 : pas encore relu (gardé d'une relance à l'autre)
 
     private Gardien() { }
 
@@ -62,11 +69,30 @@ final class Gardien {
      */
     static Geste decider(long maintenant, boolean maintenance, long tic, boolean aLEcran, long ecranDepuis,
                          long pouls, long rechargeA, int dejaRecharge, boolean appelGsm) {
+        return decider(maintenant, maintenance, tic, aLEcran, ecranDepuis, pouls, rechargeA, dejaRecharge,
+                appelGsm, 0, 0);
+    }
+
+    /**
+     * chargeeA : chargement de la page en cours (0 : inconnu, la page n'est alors jugée qu'après un
+     * premier pouls) ; sansPouls : relances déjà faites de suite pour une page restée sans pouls.
+     */
+    static Geste decider(long maintenant, boolean maintenance, long tic, boolean aLEcran, long ecranDepuis,
+                         long pouls, long rechargeA, int dejaRecharge, boolean appelGsm,
+                         long chargeeA, int sansPouls) {
         if (maintenance) return Geste.RIEN;
         if (maintenant - tic > FIL_MAX_MS) return Geste.RELANCER;
-        // La page n'est jugée qu'à l'écran, et après un premier pouls (une vieille page sans pouls
-        // n'est jamais rechargée en boucle).
-        if (!aLEcran || pouls == 0) return Geste.RIEN;
+        // La page n'est jugée qu'à l'écran.
+        if (!aLEcran) return Geste.RIEN;
+        if (pouls == 0) {
+            // Page neuve qui ne donne jamais son premier pouls (blanche, erreur au démarrage) : même
+            // traitement, mais pas sans fin (3 relances de suite au plus, puis l'alerte à la famille).
+            if (chargeeA == 0) return Geste.RIEN;
+            long d = Math.max(chargeeA, Math.max(ecranDepuis, rechargeA));
+            if (maintenant - d <= POULS_MAX_MS) return Geste.RIEN;
+            if (dejaRecharge < RECHARGEMENTS_MAX) return Geste.RECHARGER;
+            return appelGsm || sansPouls >= SANS_POULS_MAX ? Geste.RIEN : Geste.RELANCER;
+        }
         long depuis = Math.max(pouls, Math.max(ecranDepuis, rechargeA));
         if (maintenant - depuis <= POULS_MAX_MS) return Geste.RIEN;
         if (dejaRecharge < RECHARGEMENTS_MAX) return Geste.RECHARGER;
@@ -95,7 +121,14 @@ final class Gardien {
     }
 
     static boolean pageMorte(long maintenant, boolean aLEcran, long ecranDepuis, long pouls, long rechargeA) {
-        if (!aLEcran || pouls == 0) return false;
+        return pageMorte(maintenant, aLEcran, ecranDepuis, pouls, rechargeA, 0);
+    }
+
+    static boolean pageMorte(long maintenant, boolean aLEcran, long ecranDepuis, long pouls, long rechargeA,
+                             long chargeeA) {
+        if (!aLEcran) return false;
+        // Jamais de premier pouls depuis son chargement : morte aussi, passé le même délai.
+        if (pouls == 0) return chargeeA != 0 && maintenant - Math.max(chargeeA, ecranDepuis) > PAGE_MORTE_MS;
         return maintenant - Math.max(pouls, Math.max(ecranDepuis, rechargeA)) > PAGE_MORTE_MS;
     }
 
@@ -115,12 +148,13 @@ final class Gardien {
     /** Une page neuve se charge : on attend son premier pouls avant de la juger. */
     static void nouvellePage() {
         dernierPouls = 0;
+        pageDepuis = SystemClock.uptimeMillis();
     }
 
     /** Faut-il envoyer « en ligne » à la famille ? Pas si la page à l'écran ne répond plus. */
     static boolean pageVivante() {
         return !pageMorte(SystemClock.uptimeMillis(), premierPlanDepuis != 0, premierPlanDepuis,
-                dernierPouls, dernierRechargement);
+                dernierPouls, dernierRechargement, pageDepuis);
     }
 
     static void demarrer(Context context, Page p) {
@@ -158,19 +192,36 @@ final class Gardien {
         // Limite de charge à 80 % qui ne reprend pas toute seule : Papote relance la charge (voir Charge).
         Charge.tic(app);
         long maintenant = SystemClock.uptimeMillis();
+        // Relances de suite d'une page restée sans pouls : gardées d'une relance à l'autre, remises à
+        // zéro dès qu'une page répond.
+        SharedPreferences prefs = app.getSharedPreferences("papote", Context.MODE_PRIVATE);
+        if (relancesSansPouls < 0) relancesSansPouls = prefs.getInt("gardienSansPouls", 0);
+        long poulsVu = dernierPouls;
+        if (poulsVu != 0 && relancesSansPouls > 0) {
+            relancesSansPouls = 0;
+            prefs.edit().putInt("gardienSansPouls", 0).apply();
+        }
         Geste g = decider(maintenant, p == null || p.maintenance(), dernierTic, premierPlanDepuis != 0,
-                premierPlanDepuis, dernierPouls, dernierRechargement, rechargements, AppelGsm.enCours());
+                premierPlanDepuis, poulsVu, dernierRechargement, rechargements, AppelGsm.enCours(),
+                pageDepuis, relancesSansPouls);
         if (g == Geste.RECHARGER) {
             rechargements++;
             dernierRechargement = maintenant;
-            Journal.urgent(app, "GARDE-FOU : la page ne répond plus depuis 3 min, rechargée (" + rechargements + "/" + RECHARGEMENTS_MAX + ")");
+            Journal.urgent(app, "GARDE-FOU : " + (poulsVu == 0 ? "la page n'a pas démarré en 3 min" : "la page ne répond plus depuis 3 min")
+                    + ", rechargée (" + rechargements + "/" + RECHARGEMENTS_MAX + ")");
             principal.post(() -> {
                 Page q = page;
                 if (q != null) q.recharger();
             });
         } else if (g == Geste.RELANCER) {
-            relancer(app, maintenant - dernierTic > FIL_MAX_MS
+            boolean filBloque = maintenant - dernierTic > FIL_MAX_MS;
+            if (!filBloque && poulsVu == 0) {
+                relancesSansPouls++;
+                prefs.edit().putInt("gardienSansPouls", relancesSansPouls).commit();
+            }
+            relancer(app, filBloque
                     ? "l'appli est bloquée depuis " + ((maintenant - dernierTic) / 1000) + " s"
+                    : poulsVu == 0 ? "la page ne démarre toujours pas (" + relancesSansPouls + "/" + SANS_POULS_MAX + ")"
                     : "la page ne répond toujours pas");
         }
     }

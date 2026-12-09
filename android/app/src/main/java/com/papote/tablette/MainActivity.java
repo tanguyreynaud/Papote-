@@ -428,6 +428,15 @@ public class MainActivity extends Activity implements Sync.Listener {
         @JavascriptInterface
         public void ready() {
             sync.resend();
+            // Page neuve (rechargée en pleine vidéo, par le chien de garde ou un ordre) : elle ne sait plus
+            // rien de la vidéo, qui restait par-dessus une page masquée. On range tout.
+            handler.post(() -> {
+                if (videoView == null || videoView.getVisibility() != View.VISIBLE) return;
+                renfortVideo.arreter();
+                videoView.stopPlayback();
+                videoView.setVisibility(View.GONE);
+                if (web != null) web.setVisibility(View.VISIBLE);
+            });
         }
 
         @JavascriptInterface
