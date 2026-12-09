@@ -3628,7 +3628,7 @@
     return row;
   }
 
-  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots, solitaire }), éteints sans réglage.
+  // « Jeux » (07/12) : allumés par la famille (options.jeux = { paires, mots }), éteints sans réglage.
   // Tout est dans la page (jeux.js) : rien n'est téléchargé, le forfait SIM n'est pas touché.
   // Appels, envois, rappels et SOS s'affichent par-dessus comme sur l'accueil ; la nuit, la veille ramène à
   // l'accueil ; la partie en cours est gardée et « Jeux » la rouvre.
