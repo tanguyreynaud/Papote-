@@ -53,6 +53,18 @@ function tabletteDansLaFamille(commande) {
 // devenait responsable et pouvait gérer l'abonnement. On le reconnaît à l'adresse de sa fiche, qui est forcément
 // l'adresse vérifiée de son compte (firestore.rules). Les autres attendent son accord, comme dans toute famille.
 // Commande sans adresse (famille.proprietaireEmail vide) : comme avant, le premier entré. Pure, testée.
+// Prénom tiré du nom donné au paiement (« Julie Martin » → « Julie »), pour le proposer dans « Vos informations »
+// de l'appli. Pure, testée. Civilité sautée ; « MARTIN Julie » → « Julie » (le mot qui n'est pas tout en capitales) ;
+// rien de sûr (un seul mot en capitales, une société, des chiffres) : '' et l'appli ne propose rien.
+function prenomDuNom(nom) {
+  const mots = String(nom || '').trim().split(/\s+/).filter((m) => !/^(m|mr|mme|mlle|monsieur|madame|dr)\.?$/i.test(m));
+  if (!mots.length || mots.length > 4 || mots.some((m) => !/^[\p{L}\p{M}'’-]{2,30}$/u.test(m))) return '';
+  const capitales = (m) => m === m.toUpperCase();
+  const choisi = capitales(mots[0]) ? mots.find((m) => !capitales(m)) : mots[0];
+  if (!choisi) return mots.length === 1 ? '' : mots[0].charAt(0) + mots[0].slice(1).toLowerCase();
+  return choisi.charAt(0).toUpperCase() + choisi.slice(1);
+}
+
 function estLePayeur(famille, membre) {
   const payeur = String((famille && famille.proprietaireEmail) || '').trim().toLowerCase();
   if (!payeur) return true;
@@ -250,6 +262,8 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
       if (email) {
         tx.set(famille.collection('invitations').doc(email), {
           email, fid: famille.id, familyName: NOM_D_ATTENTE, invitedBy: 'Papote', preparee: true,
+          // Prénom proposé dans « Vos informations » (il reste modifiable) : celui du paiement (Tanguy, 09/12).
+          ...(prenomDuNom(c.nom) ? { prenom: prenomDuNom(c.nom) } : {}),
           createdAt: FieldValue.serverTimestamp(),
         });
       }
@@ -397,5 +411,5 @@ function brancher({ db, logger, villeAvecCoordonnees = installation.villeAvecCoo
 
 module.exports = {
   brancher, ficheDeLaTablette, serieProuvee, avantColis,
-  regles: { estLePayeur, verdictAvantColis, prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
+  regles: { estLePayeur, prenomDuNom, verdictAvantColis, prepareePour, tabletteDansLaFamille, decisionJumelage, alerteSansFamille, codeAuDepart, CODE_FRAIS_MS, ETATS_BLOQUES, NOM_D_ATTENTE },
 };

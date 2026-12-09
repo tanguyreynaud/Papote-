@@ -224,3 +224,15 @@ test('responsable tout seul : seulement celui qui a payé (adresse de la command
   assert.strictEqual(estLePayeur({ proprietaireEmail: null }, { email: 'aide@exemple.fr' }), true);
   assert.strictEqual(estLePayeur({}, {}), true);
 });
+
+test('prénom proposé dans « Vos informations » : tiré du nom donné au paiement, rien si ce n\'est pas sûr', () => {
+  const { prenomDuNom } = require('./famille-preparee').regles;
+  assert.strictEqual(prenomDuNom('Julie Martin'), 'Julie');
+  assert.strictEqual(prenomDuNom('  jean-pierre  dupont '), 'Jean-pierre');
+  assert.strictEqual(prenomDuNom('MARTIN Julie'), 'Julie');
+  assert.strictEqual(prenomDuNom('Mme Julie Martin'), 'Julie');
+  assert.strictEqual(prenomDuNom('JULIE MARTIN'), 'Julie');
+  assert.strictEqual(prenomDuNom('MARTIN'), '', 'un seul mot en capitales : sans doute le nom de famille');
+  assert.strictEqual(prenomDuNom('SARL Dupont & Fils 2'), '');
+  assert.strictEqual(prenomDuNom(null), '');
+});
