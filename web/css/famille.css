@@ -2905,3 +2905,17 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
   #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
   #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
 }
+
+/* Accueil avec une alerte ou une carte « à faire » (Tanguy, 09/12 : « ça ressemble un peu à rien que ça s'emboîte
+   autant »). Sous 380 px de large, les cases ne s'écrasent plus en lignes (« Appel vidéo » passait sur deux lignes,
+   la dernière rangée était coupée) : elles gardent leur dessin de toujours, icône au-dessus du mot, et la page
+   défile. À partir de 380 px tout tient déjà sur l'écran, rien ne change. */
+@media (max-height: 960px) and (max-width: 379px) {
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) > .tiles.souple:not(.serre) { min-height: 312px; }
+}
+/* Petit téléphone (310 à 349 px) : « Enregistrer » et « C'est déjà fait » côte à côte, la carte est moins haute et
+   la première rangée de cases reste à l'écran. En dessous de 310 px (très gros texte) ils restent l'un sous l'autre. */
+@media (min-width: 310px) and (max-width: 349px) {
+  :root .badges-liste .contact-actions { gap: 8px; }
+  :root .badges-liste .contact-actions button { flex: 1 1 0; font-size: 13px; padding: 6px 4px; }
+}
