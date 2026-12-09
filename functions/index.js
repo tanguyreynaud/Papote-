@@ -1396,6 +1396,8 @@ exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
     // Arrêt prévu : la famille peut renvoyer la tablette sans attendre la date d'arrêt (Tanguy, 30/10).
     retourAnticipe: !r && retourAnticipePossible(c, (await db.doc(`families/${c.fid}`).get()).get('abonnement')),
     remboursement: c.remboursement ? { statut: c.remboursement.statut, montant: c.remboursement.montant || 0 } : null,
+    // Pause hospitalisation en cours : l'appli le dit à la place de « Prochain prélèvement le … » (2e passe, 09/12).
+    pause: c.pause && ms(c.pause.jusqua) > Date.now() ? ms(c.pause.jusqua) : null,
     // Sans adresse utilisable, l'appli la demande avant de créer le QR code.
     adresse: Boolean(sendcloud.adresseRetour(c)),
   };
@@ -2958,7 +2960,7 @@ async function suiviRetour(event, rAvant, r, c) {
       await envoyerMail(c.email, mail.etiquetteRetour({
         nom: c.nom, lien: r.qr || r.etiquette, qr: !!r.qr, avant: r.avant ? r.avant.toMillis() : null,
         fin: finDeContrat, retractation, montant: regles.penaliteRestitution(c),
-        preleve: r.statut === 'facturee' ? regles.penaliteRestitution(c) : null,
+        preleve: r.statut === 'facturee' ? regles.penaliteRestitution(c) : null, deces: finDeContrat && c.motif === 'deces',
       }));
     } catch (e) {
       logger.error(`Commande ${id} : étiquette de retour non envoyée`, e.message);
@@ -2973,7 +2975,7 @@ async function suiviRetour(event, rAvant, r, c) {
       ['Relancer le prélèvement depuis Stripe.', `La tablette est revenue sans ${manquants.join(', ')}, et le prélèvement de ${mail.euros(r.montant || 0)} a été refusé (${r.erreur || 'raison inconnue'}).`])
       .catch((e) => logger.error(`Commande ${id} : Papote non prévenu`, e.message));
     try {
-      await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, echec: true }));
+      await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, echec: true, deces: c.motif === 'deces' }));
     } catch (e) {
       logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
     }
@@ -2998,6 +3000,7 @@ async function suiviRetour(event, rAvant, r, c) {
     try {
       await envoyerMail(c.email, mail.tabletteRecue({
         nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0,
+        deces: c.motif === 'deces',
       }));
     } catch (e) {
       logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
@@ -3090,7 +3093,7 @@ async function rappelsJumelage() {
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
         nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
-        lien: await lienDirectPayeur(c).catch(() => null),
+        lien: await lienDirectPayeur(c).catch(() => null), recue: !!arrivee && arrivee.comment !== 'estimee',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
     } catch (e) {

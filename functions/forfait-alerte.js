@@ -120,9 +120,13 @@ async function alerteForfait(envoyerMail, { auth, estActif }) {
   const db = base();
   const maintenant = Date.now();
   const familles = await db.collection('families').select('abonnement', 'name', 'createdBy', 'admins', 'forfaitSim').get();
+  // Pause hospitalisation, deuil, tablette dans le carton du retour (alertes.famillesEnPause) : pas de « le forfait de
+  // la tablette est presque épuisé » non plus (2e passe « états de transition », 09/12). Rien n'est noté : si
+  // l'abonnement reprend pendant ce forfait, l'e-mail part alors.
+  const enPause = await require('./alertes').famillesEnPause(db, maintenant).catch((e) => { logger.warn('Pauses illisibles', e.message); return new Set(); });
   for (const fam of familles.docs) {
     const f = fam.data();
-    if (!estActif(f.abonnement)) continue;
+    if (!estActif(f.abonnement) || enPause.has(fam.id)) continue;
     const tablettes = await fam.ref.collection('members').where('role', '==', 'tablette').get();
     for (const t of tablettes.docs) {
       const tablette = t.data();

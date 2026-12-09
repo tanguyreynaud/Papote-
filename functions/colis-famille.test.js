@@ -17,7 +17,8 @@ test('étape du colis : chaque moment de la commande', () => {
   assert.deepStrictEqual(etapeColis({ ...base, expedition: 'envoyee', suivi: '1', preparation: { recuLe: 5 } }), { etape: 'arrivee' });
   assert.deepStrictEqual(etapeColis({ ...base, expedition: 'envoyee', remise: 'main-propre' }), { etape: 'arrivee' });
   assert.strictEqual(etapeColis({ ...base, expedition: 'envoyee', tabletteRelieeLe: 9 }), null, 'tablette dans la famille');
-  assert.strictEqual(etapeColis({ ...base, expedition: 'annulee' }), null);
+  assert.deepStrictEqual(etapeColis({ ...base, expedition: 'annulee' }), { etape: 'annulee' }, 'annulée avant l’arrivée : aucune tablette ne viendra');
+  assert.strictEqual(etapeColis({ ...base, expedition: 'annulee', tabletteRelieeLe: 9 }), null, 'annulée après l’arrivée : le retour s’en occupe');
 });
 
 function fausseBase(existe = true) {

@@ -1442,6 +1442,12 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
         // Remise en stock : la tablette n'appartient plus à la commande (l'historique la garde).
         // (Sauf à la réception d'une tablette commandée : elle reste réservée à sa commande.)
         if (champs.etat === 'en-stock' && !('commande' in champs) && snap.get('etat') !== 'commandee') maj.commande = null;
+        // Remise en stock après un retour : la fiche oublie pour quelle commande elle avait été remplacée et son alerte
+        // de jumelage (2e passe « états de transition », 09/12). Sinon, repartie chez une autre famille puis notée
+        // « En retour », elle comptait dans « tablette(s) remplacée(s) à récupérer chez le client ».
+        if (champs.etat === 'en-stock' && ['revenue', 'a-reparer'].includes(snap.get('etat'))) {
+          Object.assign(maj, { remplaceePour: FieldValue.delete(), alerteJumelage: null });
+        }
         const commande = maj.commande !== undefined ? maj.commande : snap.get('commande') || null;
         // Départ du colis : les accessoires qui partent avec cette formule sortent du stock.
         if (champs.etat === 'envoyee' && commande) {

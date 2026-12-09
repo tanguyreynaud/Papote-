@@ -131,7 +131,7 @@ function lireChamps(snap, champs) {
 }
 
 const CHAMPS_COMMANDE = ['code', 'expedition', 'envoyeeLe', 'suivi', 'livraison.cp', 'remise', 'preparation.recuLe',
-  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause.jusqua', 'creeLe'];
+  'restitution.statut', 'restitution.avant', 'restitution.etiquetteLe', 'pause.jusqua', 'creeLe', 'motif', 'remplacement.statut'];
 
 async function lireDocCommande(base, id) {
   const [s] = await base.getAll(base.doc(`commandes/${id}`), { fieldMask: CHAMPS_COMMANDE });
@@ -140,6 +140,7 @@ async function lireDocCommande(base, id) {
     code: s.get('code'), expedition: s.get('expedition'), envoyeeLe: s.get('envoyeeLe'), suivi: s.get('suivi'), cp: s.get('livraison.cp'),
     remise: s.get('remise'), recuLe: s.get('preparation.recuLe'), restitution: s.get('restitution.statut') ? { statut: s.get('restitution.statut'), avant: s.get('restitution.avant'), qr: !!s.get('restitution.etiquetteLe') } : null,
     pauseJusqua: s.get('pause.jusqua'), creeLe: s.get('creeLe'),
+    deces: s.get('motif') === 'deces', remplacement: s.get('remplacement.statut') || null,
   };
 }
 
@@ -165,6 +166,11 @@ function lignesCommande(c, maintenant) {
     const suivi = typeof c.suivi === 'string' && /^[A-Z0-9]{6,30}$/.test(c.suivi) ? c.suivi : null;
     l.push(`Commande : colis envoyé${envoyee ? ` le ${date(envoyee)}` : ''} en point relais Mondial Relay, pas encore noté comme retiré.${suivi ? ` Lien de suivi du colis : ${lienSuivi(suivi, typeof c.cp === 'string' ? c.cp.slice(0, 10) : '')}` : ''}`);
   }
+  // 2e passe « états de transition » (09/12) : le chat ne savait rien d'un deuil ni d'un remplacement en cours, et
+  // pouvait proposer d'envoyer une photo ou de dépanner une tablette déjà déclarée en panne.
+  if (c.deces) l.push('Arrêt demandé après le décès du proche : réponds avec beaucoup de délicatesse, sans jamais proposer d’envoyer des photos, d’appeler la tablette ni de reprendre l’abonnement. Rien ne presse pour le retour de la tablette.');
+  if (c.remplacement === 'attente-retour') l.push('Tablette déclarée en panne : Papote attend son retour (étiquette prépayée reçue par e-mail) et envoie la nouvelle dès son arrivée. Inutile de la dépanner.');
+  else if (c.remplacement === 'fait' && c.sansTablette) l.push('Tablette de remplacement en route : à son arrivée, il suffit de la brancher, elle retrouve la famille toute seule.');
   const pause = enMillis(c.pauseJusqua);
   if (pause && pause > maintenant) l.push(`Pause hospitalisation en cours jusqu’au ${date(pause)}.`);
   if (c.restitution) {
@@ -249,7 +255,7 @@ function resumeFamille(d, qui, maintenant) {
     if (s.length) l.push(`Carte SIM de la tablette : ${s.join(', ')}.`);
   }
 
-  l.push(...lignesCommande(d.commande, maintenant));
+  l.push(...lignesCommande(d.commande && { ...d.commande, sansTablette: !tablette }, maintenant));
 
   l.push(`Famille : ${d.proches} ${d.proches > 1 ? 'proches' : 'proche'} dans l’appli${responsable && d.enAttente ? `, ${d.enAttente} ${d.enAttente > 1 ? 'demandes' : 'demande'} pour rejoindre en attente (appli : Réglages, « Membres »)` : ''}.`);
   const v = d.veille;

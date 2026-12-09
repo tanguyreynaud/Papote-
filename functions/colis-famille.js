@@ -9,7 +9,10 @@
 //   preparation   payée, tablette pas encore partie
 //   en-route      colis déposé (suivi : lien de suivi Mondial Relay, s'il y a un numéro)
 //   arrivee       colis retiré au point relais, ou tablette remise en main propre
-//   null          rien à dire : tablette déjà dans la famille, commande annulée, famille pas préparée à la commande
+//   annulee       commande annulée avant que la tablette entre dans la famille (annulation avant l'envoi, prélèvement
+//                 SEPA refusé par la banque) : aucune tablette ne viendra. 2e passe du 09/12 : l'appli gardait
+//                 « La tablette est en route. À son arrivée, branchez-la » sous « L'abonnement est arrêté ».
+//   null          rien à dire : tablette déjà dans la famille, famille pas préparée à la commande
 'use strict';
 
 const livraison = require('./livraison');
@@ -17,6 +20,7 @@ const livraison = require('./livraison');
 // Sans dépendance (colis-famille.test.js). c : la commande.
 function etapeColis(c) {
   if (!c || !c.fid || !c.famillePreparee || c.tabletteRelieeLe) return null;
+  if (c.expedition === 'annulee') return { etape: 'annulee' };
   if (c.expedition === 'paiement-en-attente') return { etape: 'paiement' };
   if (c.expedition === 'a-preparer') return { etape: 'preparation' };
   if (c.expedition !== 'envoyee') return null;

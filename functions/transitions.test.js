@@ -48,3 +48,46 @@ test('« ne répond plus » : pas de Wi-Fi dans le texte pour une tablette sur c
   assert.match(alertes.message('silence', 'Mamie Emma', null, true).texte, /chargeur/);
   assert.match(alertes.message('silence', 'Mamie Emma', null, false).texte, /Wi-Fi/);
 });
+
+// ---------- 2e passe (09/12) ----------
+
+test('retour après un décès : l’étiquette et « tablette reçue » restent sobres', () => {
+  const mail = require('./mail');
+  const texte = (m) => `${m.subject} ${m.html}`;
+  const normale = texte(mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.test/e.pdf', avant: Date.UTC(2027, 1, 1), fin: true, retractation: null, montant: 14000 }));
+  const deuil = texte(mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.test/e.pdf', avant: Date.UTC(2027, 1, 1), fin: true, retractation: null, montant: 14000, deces: true }));
+  assert.match(normale, /merci de votre confiance/);
+  assert.doesNotMatch(deuil, /merci de votre confiance|Date limite/);
+  assert.match(deuil, /Rien ne presse/);
+  const qr = texte(mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x.test/qr', qr: true, avant: Date.UTC(2027, 1, 1), fin: true, retractation: null, montant: 14000, deces: true }));
+  assert.doesNotMatch(qr, /Date limite/);
+  assert.match(qr, /Rien ne presse/);
+  const recue = texte(mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: [], montant: 0, deces: true }));
+  assert.doesNotMatch(recue, /Merci !/);
+  assert.match(recue, /Nous pensons bien à vous/);
+  assert.match(texte(mail.tabletteRecue({ nom: 'Julie', rembourse: 0, manquants: [], montant: 0 })), /Merci !/);
+});
+
+test('chat d’aide : deuil et remplacement en cours sont dits à l’assistant', () => {
+  const { lignesCommande } = require('./fiche-chat')._test;
+  const deuil = lignesCommande({ expedition: 'envoyee', recuLe: 1, deces: true, restitution: { statut: 'attendue', avant: Date.UTC(2027, 1, 1) } }, Date.UTC(2026, 11, 9)).join('\n');
+  assert.match(deuil, /décès du proche/);
+  assert.match(deuil, /sans jamais proposer d’envoyer des photos/);
+  assert.match(lignesCommande({ expedition: 'envoyee', recuLe: 1, remplacement: 'attente-retour' }, 0).join('\n'), /déclarée en panne/);
+  assert.match(lignesCommande({ expedition: 'envoyee', recuLe: 1, remplacement: 'fait', sansTablette: true }, 0).join('\n'), /remplacement en route/);
+  assert.doesNotMatch(lignesCommande({ expedition: 'envoyee', recuLe: 1, remplacement: 'fait' }, 0).join('\n'), /remplacement/);
+});
+
+test('forfait presque épuisé : rien à une famille en pause, en deuil ou qui renvoie la tablette', async () => {
+  const forfait = require('./forfait-alerte');
+  const source = require('node:fs').readFileSync(require.resolve('./forfait-alerte'), 'utf8');
+  assert.match(source, /famillesEnPause\(db, maintenant\)/);
+  assert.match(source, /!estActif\(f\.abonnement\) \|\| enPause\.has\(fam\.id\)/);
+  assert.strictEqual(typeof forfait.alerteForfait, 'function');
+});
+
+test('rappel « pas encore branchée » : pas de « point relais » quand le colis est déjà retiré ou remis en main propre', () => {
+  const mail = require('./mail');
+  assert.match(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true }).html, /arrivée au point relais/);
+  assert.doesNotMatch(mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-EFGH', preparee: true, recue: true }).html, /point relais/);
+});
