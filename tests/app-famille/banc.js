@@ -491,6 +491,7 @@ async function viderStorage() {
 
 // ---------- Réglages des scénarios ----------
 
+const liensDAvant = new Set();
 function brancher() {
   test.before(async () => {
     await s.demarrer();
@@ -510,6 +511,14 @@ function brancher() {
   });
   test.beforeEach(async () => {
     if (storageFige) throw new Error(storageFige);
+    // L'émulateur Auth garde les liens de connexion des scénarios d'avant (le vidage des comptes ne les efface
+    // pas). Depuis le 09/12, chaque e-mail au payeur fabrique un lien : un scénario ne compte que les siens.
+    liensDAvant.clear();
+    try {
+      const au = hote('FIREBASE_AUTH_EMULATOR_HOST');
+      const r = await fetch(`http://${au.h}:${au.p}/emulator/v1/projects/${PROJET}/oobCodes`);
+      for (const c of (await r.json()).oobCodes || []) liensDAvant.add(c.oobCode);
+    } catch (e) { /* émulateur pas encore prêt : rien d'avant */ }
     await s.remettreAZero();
     await viderStorage();
     await preparerBase();
@@ -636,7 +645,7 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
+  s, acteurs, admin, liensDAvant, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,

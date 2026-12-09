@@ -1206,8 +1206,34 @@ test('R1 : aucune appli ne crée de famille, même un compte Google vérifié ; 
   entree.set(doc(paul, 'families/preparee/members/paul'), fiche('paul', { code: 'PREP2345', status: 'active' }));
   entree.delete(doc(paul, 'families/preparee/invitations/paul@exemple.fr'));
   await assertSucceeds(entree.commit());
-  // … ou un proche à qui il a passé le code famille : en attente (le serveur l'accepte, famille-preparee.js).
+  // … ou un proche à qui il a passé le code famille : en attente de l'accord de celui qui a payé (09/12).
   await assertSucceeds(setDoc(doc(proche('lea'), 'families/preparee/members/lea'), fiche('lea', { code: 'PREP2345', status: 'pending' })));
+});
+
+test('compte ouvert par le billet de la page « Merci » : la famille de sa commande seulement, tant que la boîte n\'est pas prouvée', async () => {
+  await deuxFamilles();
+  const billet = (marque) => env.authenticatedContext('nadia', {
+    email: 'nadia@exemple.fr', email_verified: true, firebase: { sign_in_provider: 'custom' }, ...(marque ? { billet: true } : {}),
+  }).firestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'families/sienne'), { name: 'Votre proche', nomAChoisir: true, code: 'SIEN2345', createdBy: null, installation: { preparee: true, etape: 'fini' }, abonnement: { statut: 'actif' } });
+    await setDoc(doc(db, 'invites/SIEN2345'), { fid: 'sienne', createdBy: null });
+    await setDoc(doc(db, 'families/sienne/invitations/nadia@exemple.fr'), { email: 'nadia@exemple.fr', fid: 'sienne', familyName: 'Votre proche', invitedBy: 'Papote', preparee: true });
+    await setDoc(doc(db, `families/${FID}/invitations/nadia@exemple.fr`), { email: 'nadia@exemple.fr', fid: FID, familyName: 'Mamie Emma', invitedBy: 'Julie', createdAt: serverTimestamp() });
+  });
+  const entrer = (db, fid, code) => {
+    const lot = writeBatch(db);
+    lot.set(doc(db, `families/${fid}/members/nadia`), fiche('nadia', { code, status: 'active' }));
+    lot.delete(doc(db, `families/${fid}/invitations/nadia@exemple.fr`));
+    return lot.commit();
+  };
+  // Le paiement ne prouve pas la boîte e-mail : l'invitation d'une AUTRE famille à cette adresse ne fait pas entrer.
+  await assertFails(entrer(billet(true), FID, ''));
+  // La famille de sa commande : oui, tout de suite.
+  await assertSucceeds(entrer(billet(true), 'sienne', ''));
+  // Boîte prouvée (marque retirée par le serveur) : l'autre invitation marche.
+  await assertSucceeds(entrer(billet(false), FID, ''));
 });
 
 // Jeton d'émulateur non signé (accepté par l'émulateur Firestore seulement), pour l'API REST.

@@ -1533,6 +1533,11 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 /* « Écouter » touché : plein indigo le temps du son (un deuxième appui ne renvoie rien). */
 .setup-essai.en-cours { background: var(--accent); color: var(--accent-text); }
 .setup-essai.en-cours svg { fill: var(--accent-text); }
+/* Pas encore de tablette dans la famille (commande en route) : « Écouter » ne peut rien faire sonner, il est
+   grisé et une ligne dit pourquoi (09/12). */
+.setup-essai:disabled { background: var(--surface); color: var(--muted); border-color: var(--line); opacity: .6; }
+.setup-essai:disabled svg { fill: var(--muted); }
+.ecouter-plus-tard { margin: 0 0 10px; }
 .volume-aide { margin: -4px 0 2px; }
 
 /* Aucun lien souligné, dans l'appli comme dans l'admin (demande de Tanguy, 22/10). */

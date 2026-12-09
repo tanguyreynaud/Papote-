@@ -33,7 +33,7 @@ import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotificat
 import { prepareVideo, unlockVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
-  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
+  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
@@ -4824,6 +4824,7 @@ function renderMembers(all) {
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette');
+  majEcouter();
   renderPreparee();
   renderTabletFace();
   renderMeteo();
@@ -7044,6 +7045,13 @@ const ESSAIS = {
   appel: { barre: 'volume-appel', mot: 'Écoutez la tablette : elle parle comme pendant un appel.' },
 };
 const ESSAI_MS = 3000; // le temps du son : un deuxième appui ne renvoie rien
+// Pas encore de tablette dans la famille (elle est en route) : rien ne peut sonner. Les boutons « Écouter » sont
+// grisés, avec une ligne qui dit pourquoi, au lieu d'un message après coup (Tanguy, 09/12).
+function majEcouter() {
+  const sans = !tabletMembers.length;
+  document.querySelectorAll('.setup-essai').forEach((b) => { b.disabled = sans; });
+  document.querySelectorAll('.ecouter-plus-tard').forEach((p) => { p.hidden = !sans; });
+}
 async function ecouterVolume(quoi) {
   if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
   const volume = Number($(ESSAIS[quoi].barre).value);
@@ -8986,6 +8994,9 @@ async function enterApp() {
   show('loading');
   authUser = await currentUser();
   if (!isRealAccount(authUser)) { showLogin(!!savedFamilyId()); return; }
+  // Compte ouvert par le billet de la page « Merci », entré cette fois par un lien d'e-mail ou par Google : sa boîte
+  // est prouvée, le serveur ferme les connexions d'avant (compte.js). Sans la marque : aucun appel, rien ne change.
+  await prouverBoite();
   identiteDuCompte(authUser.uid);
   // Bascule en Europe : la bonne base et le bon bucket avant toute lecture.
   await choisirBase();
@@ -9246,6 +9257,12 @@ async function start() {
       showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
       return;
     }
+  } else if (params.get('billet') && params.get('code')) {
+    // Bouton « Ouvrir l'appli Papote » de la page « Merci » du site : celui qui vient de payer entre sans se connecter
+    // (Tanguy, 09/12). Déjà connecté sur ce téléphone : rien de plus, il garde son compte. Billet sans effet (adresse
+    // déjà connue de Papote, trop vieux) : la connexion habituelle, l'adresse de la commande déjà remplie.
+    history.replaceState(null, '', location.pathname);
+    if (!isRealAccount(await currentUser().catch(() => null)) && await completeBillet(params.get('billet'))) parInvitationDirecte = true;
   } else if (params.toString()) {
     history.replaceState(null, '', location.pathname);
   }

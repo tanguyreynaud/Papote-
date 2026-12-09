@@ -138,9 +138,13 @@ service cloud.firestore {
 
     // Invitation par e-mail encore valable : moins de 30 jours (Tanguy, 20/11). Celle de la famille préparée à la
     // commande (preparee, écrite par le serveur seulement) n'expire pas : celui qui a payé doit toujours pouvoir entrer.
+    // Compte ouvert par le billet de la page « Merci » (marque « billet », functions/connexion.js) : le paiement ne
+    // prouve pas la boîte e-mail. Tant que la marque est là, il n'entre que dans la famille de sa commande (preparee) ;
+    // les autres invitations attendent qu'il soit entré une fois par un lien d'e-mail, Google ou le code (09/12).
     function invitationValable(inv) {
       return inv.get('preparee', false) == true
-        || inv.createdAt > request.time - duration.value(30, 'd');
+        || (request.auth.token.get('billet', false) != true
+          && inv.createdAt > request.time - duration.value(30, 'd'));
     }
 
     // Mes invitations : celles adressées à mon adresse e-mail vérifiée. La liste (requête de l'app
