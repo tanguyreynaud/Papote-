@@ -271,6 +271,10 @@ const TOLERE = [
   // Vu 2 fois dans mes-informations (morceau 2, Chromium, 20/11), jamais en local (3 tours sur 3 verts). Les vrais
   // refus de l'app (règles) arrivent en 403 / permission-denied, pas ici.
   /status of 400 \(Bad Request\) \(http:\/\/127\.0\.0\.1:\d+\/google\.firestore\.v1\.Firestore\/(Write|Listen)\/channel\?[^)]*SID=/,
+  // Détecteur de visage de la tablette (MediaPipe, embarqué dans l'APK depuis le 09/12) : il écrit sa ligne
+  // d'information « INFO: Created TensorFlow Lite XNNPACK delegate for CPU. » sur la sortie d'erreur. Ce n'est pas
+  // une erreur. Seulement cette ligne, venue de son fichier.
+  /^INFO: Created TensorFlow Lite XNNPACK delegate for CPU\. \(https:\/\/appassets\.androidplatform\.net\/visage\//,
   // Les mêmes, avec les mots de Safari (WebKit) : réseau coupé exprès, requête coupée par le banc.
   ...(WEBKIT ? [
     /Failed to load resource: (The Internet connection appears to be offline|The network connection was lost|Could not connect to the server|A server with the specified hostname could not be found|cancelled)\.?/i,
@@ -656,5 +660,7 @@ module.exports = {
   s, acteurs, admin, liensDAvant, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
+  // Couches du SDK Firebase branchées sur les émulateurs (la tablette les sert pour ses fichiers embarqués).
+  get fichiersSdk() { return fichiersSdk; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,
 };

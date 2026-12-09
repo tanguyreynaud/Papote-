@@ -55,11 +55,23 @@ async function chezMamie(mamie, selecteur, delai = 40_000) {
 
 /** Sur la tablette neuve : « Commencer », puis elle entre seule dans la famille de sa commande. Renvoie l'id de la famille. */
 async function brancherChezMamie(mamie) {
-  await mamie.page.locator('button', { hasText: 'Commencer' }).first().click();
-  // Étape « Connexion à internet » (sautée d'elle-même avec une carte SIM) : « Continuer ».
-  const continuer = mamie.page.locator('button', { hasText: 'Continuer' }).first();
-  await continuer.waitFor({ timeout: 15_000 });
-  await continuer.click();
+  // Depuis le 09/12 (Tanguy) : rien à toucher chez le client, la tablette qui a internet passe seule à « On prépare
+  // votre tablette… » puis entre dans sa famille. Une tablette d'avant (bouton « Commencer », puis « Continuer » à
+  // l'étape internet) est encore jouée tant que sa branche n'a pas la nouvelle version.
+  const commencer = mamie.page.locator('button', { hasText: 'Commencer' }).first();
+  const ancienne = await commencer.waitFor({ state: 'visible', timeout: 8_000 }).then(() => true, () => false);
+  if (ancienne) {
+    await commencer.click();
+    const continuer = mamie.page.locator('button', { hasText: 'Continuer' }).first();
+    await continuer.waitFor({ timeout: 15_000 });
+    await continuer.click();
+  } else {
+    // Comme en vrai : allumée chez Papote pour la préparer (son code d'alors n'entre jamais dans une famille),
+    // éteinte pour le colis, rallumée chez Mamie des jours plus tard (ce code-là a expiré) : nouveau code, et le
+    // serveur la reconnaît. Rien n'est touché sur la tablette.
+    await mamie.pont('regler', 'pairingExpires', 1);
+    await mamie.rallumer();
+  }
   try {
     const fid = await g.attendreBase(async () => (await mamie.pont('reglages')).fid, 'la tablette entre dans sa famille', 40_000);
     // Les essais tournent à toute heure : la famille coupe la veille (sinon, lancés après 21 h, l'écran dort et

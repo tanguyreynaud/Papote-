@@ -124,9 +124,9 @@ test('refus du serveur avec son écran : le message donne le lien direct, dans u
 test('carte SIM : chaque état en mots simples, « C\'est fait » éteint tant que pas OK, double appui = un seul ordre, résultat trop vieux', async () => {
   const { t, tablette, id } = await aLEtapeSim();
   const p = t.page;
-  // La tablette n'affiche pas encore son code : le bouton le dit, sans alarmer.
+  // La tablette n'est pas encore prête (pas encore de code sur le serveur) : le bouton le dit, sans alarmer.
   await p.getByRole('button', { name: 'Tester la carte' }).click();
-  await p.waitForFunction(() => /n'affiche pas encore son code/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
+  await p.waitForFunction(() => /n'est pas encore prête/.test(document.querySelector('.pc-sim-info')?.textContent || ''));
   assert.ok(await suivantEteint(t));
 
   // Elle l'affiche (écran Bienvenue). Double appui : un seul ordre, et l'effet se voit tout de suite.

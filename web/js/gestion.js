@@ -2002,7 +2002,7 @@ function prochaineEtape(c, t) {
       return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
         : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
     }
-    case 'en-route': return [c.famillePreparee ? 'attendre que la tablette entre dans sa famille (allumée chez le client, ou QR code scanné par un proche).'
+    case 'en-route': return [c.famillePreparee ? 'attendre que la tablette entre dans sa famille : elle y entre seule, allumée chez le client.'
       : 'attendre que la famille relie la tablette avec son code de commande.', c.code ? boutonRenvoyerCode(c) : null];
     case 'active':
       if (c.resiliationLe) return [`l'abonnement s'arrête le ${jour(c.resiliationLe)}. Le client recevra alors l'étiquette pour rendre la tablette.`];
@@ -5758,6 +5758,9 @@ $('f-installer').addEventListener('submit', async (e) => {
         contenu['android.app.extra.PROVISIONING_WIFI_PASSWORD'] = motDePasse;
         contenu['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE'] = 'WPA';
       } else contenu['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE'] = 'NONE';
+    } else {
+      // Sans wifi : Android n'utilise la 4G pour télécharger Papote que si le QR le permet (sinon il réclame un wifi).
+      contenu['android.app.extra.PROVISIONING_USE_MOBILE_DATA'] = true;
     }
     // Octets UTF-8 (nom de wifi accentué) : la tablette lit le QR en UTF-8.
     const avant = window.qrcode.stringToBytes;
