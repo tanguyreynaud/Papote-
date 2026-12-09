@@ -36,4 +36,15 @@ public class LuminositeTest {
         assertEquals(0.55f, Luminosite.soir(55), 0.001f);
         assertEquals(0.40f, Luminosite.soir(40), 0.001f);
     }
+
+    @Test
+    public void nouveauReglageMontreTrenteSecondesMemeLeSoir() {
+        // Le jour : le réglage, aperçu ou pas.
+        assertEquals(0.85f, Luminosite.voulue(85, false, false), 0.001f);
+        assertEquals(0.85f, Luminosite.voulue(85, false, true), 0.001f);
+        // Le soir : 55 % au plus, sauf pendant l'aperçu d'un réglage qui vient de changer.
+        assertEquals(0.55f, Luminosite.voulue(85, true, false), 0.001f);
+        assertEquals(0.85f, Luminosite.voulue(85, true, true), 0.001f);
+        assertEquals(30_000, Luminosite.APERCU_MS);
+    }
 }

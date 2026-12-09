@@ -1789,6 +1789,10 @@ async function start() {
 // volume, parle?, target: ce compte, state: 'pending' } seulement quand on touche « Écouter » : la tablette
 // joue tout de suite (Android, testSon, qui coupe l'essai d'avant : un seul son à la fois), puis écrit
 // state 'done'. Une commande de plus de 2 minutes est seulement marquée faite. Changer un volume ne joue rien.
+// Seuls les essais de VOLUME sonnent ici (Tanguy, 09/12) : une sonnerie qu'on choisit s'écoute sur le téléphone
+// du proche. Une appli d'avant demandait encore d'écouter un son choisi (champ son, ou quoi 'arrivee') : la
+// tablette ne joue rien (elle sonnait à la place du téléphone, ou disait une phrase), l'ordre est seulement marqué fait.
+const essaiDeVolume = (d) => d.type === 'son' && typeof d.son !== 'string' && d.quoi !== 'arrivee';
 let stopCommands = null;
 const ordresVus = new Set();
 // Plusieurs essais lus d'un coup (tablette réveillée, réseau revenu) : seul le dernier demandé joue,
@@ -1797,7 +1801,7 @@ const quand = (d) => (d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis
 function traiterOrdres(docs) {
     const nouveaux = docs.filter((d0) => !ordresVus.has(d0.id));
     nouveaux.forEach((d0) => ordresVus.add(d0.id));
-    const essais = nouveaux.map((d0) => d0.data()).filter((d) => d.type === 'son' && heureServeur() - quand(d) < 120_000);
+    const essais = nouveaux.map((d0) => d0.data()).filter((d) => essaiDeVolume(d) && heureServeur() - quand(d) < 120_000);
     const dernier = essais.reduce((a, d) => (!a || quand(d) >= quand(a) ? d : a), null);
     if (dernier && !ringing && !active && android() && android().testSon) {
       const d = dernier;

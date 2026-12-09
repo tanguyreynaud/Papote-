@@ -41,6 +41,8 @@ final class Sync {
         void onFamily(JSONObject payload);
         /** Volume réglé depuis l'app famille (0-100), -1 si aucun réglage. */
         default void onVolume(int volume) { }
+        /** Luminosité de jour changée depuis l'app famille : à appliquer tout de suite. */
+        default void onLuminosite() { }
         /** La tablette n'est plus dans sa famille : la page oublie la famille des appels. */
         default void onFamilyLost() { }
         /** La base Firestore a changé (migration) : la page doit se recharger pour la suivre. */
@@ -712,7 +714,7 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
@@ -737,10 +739,12 @@ final class Sync {
                 if (Luminosite.save(context, Luminosite.borner(Firebase.integer(ff, "luminosite")))) {
                     Journal.log(context, "Luminosité de jour : " + (Luminosite.reglage(context) == 0
                             ? "celle de la tablette" : Luminosite.reglage(context) + " %"));
+                    listener.onLuminosite();
                 }
                 readVolume(ff);
                 readOptions(ff);
                 readInstallation(ff);
+                reglagesRecus(fid, ff);
                 createdBy = Firebase.str(ff, "createdBy");
                 // Responsables nommés dans l'app (families/{fid}.admins) : appelés en premier par le SOS.
                 admins.clear();
@@ -1594,6 +1598,37 @@ final class Sync {
         }
         return f;
     }
+
+    /** Réglages de la famille que l'appli des proches change et que la tablette applique à la lecture. */
+    static final String[] REGLAGES = {"luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "textSize", "veille", "options", "meteoVille", "reglagesAppel"};
+
+    /** Les réglages tels que lus, en un texte : il change dès qu'un réglage change. */
+    static String signatureReglages(JSONObject ff) {
+        StringBuilder s = new StringBuilder();
+        for (String k : REGLAGES) s.append(k).append('=').append(ff == null ? null : ff.opt(k)).append(';');
+        return s.toString();
+    }
+
+    /**
+     * « La tablette a pris le réglage » (Tanguy, 09/12 : le proche modifie et ne sait pas si c'est arrivé) : quand un
+     * réglage de la famille a changé, la tablette l'écrit sur sa fiche (reglagesVus, heure du serveur) et l'appli
+     * le dit au proche. Seulement au changement d'un réglage (pas à chaque envoi), et une fois à la première lecture
+     * après la mise à jour : c'est à ce champ que l'appli reconnaît une tablette qui sait répondre.
+     * Règles en ligne qui ne connaissent pas encore le champ : refusé, noté une fois, sans rien bloquer.
+     */
+    private void reglagesRecus(String fid, JSONObject ff) {
+        String signature = signatureReglages(ff);
+        String avant = prefs.getString("reglagesSignature", null);
+        if (signature.equals(avant)) return;
+        prefs.edit().putString("reglagesSignature", signature).apply();
+        try {
+            firebase.commit(new JSONArray().put(memberWrite(fid, new JSONObject(), new JSONArray(), "reglagesVus")));
+        } catch (Exception e) {
+            if (!reglagesVusRefuse) Journal.log(context, "Réglage pris, mais pas dit à l'appli des proches : " + e.getMessage());
+            reglagesVusRefuse = true;
+        }
+    }
+    private boolean reglagesVusRefuse;
 
     private JSONObject memberWrite(String fid, JSONObject fields, JSONArray mask, String horodatage) throws JSONException {
         JSONObject write = new JSONObject()
@@ -3083,6 +3118,11 @@ final class Sync {
         // Voix du proche pendant les appels (visio et téléphone), absent = au plus fort.
         int appel = ff.has("volumeAppel") ? (int) Math.max(10, Math.min(100, Firebase.integer(ff, "volumeAppel"))) : 100;
         if (appel != prefs.getInt("volumeAppel", 100)) prefs.edit().putInt("volumeAppel", appel).apply();
+        // Sonneries choisies dans l'app famille (Tanguy, 23/11) : lues au prochain appel ou envoi. Absent = le son d'avant.
+        String sonAppel = Sons.appel(Firebase.str(ff, "sonAppel"));
+        if (!sonAppel.equals(prefs.getString("sonAppel", Sons.APPEL[0]))) prefs.edit().putString("sonAppel", sonAppel).apply();
+        String sonArrivee = Sons.arrivee(Firebase.str(ff, "sonArrivee"));
+        if (!sonArrivee.equals(prefs.getString("sonArrivee", Sons.ARRIVEE[0]))) prefs.edit().putString("sonArrivee", sonArrivee).apply();
         // Réappliqué à chaque lecture, même inchangé : un volume baissé autrement (adb, Android) restait
         // bas alors que l'app affichait 100 % (Tanguy, 29/10).
         listener.onVolume(volume);

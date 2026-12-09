@@ -30,7 +30,11 @@ final class CallAudio {
         this.context = context.getApplicationContext();
     }
 
-    @SuppressWarnings("deprecation")
+    /**
+     * La sonnerie choisie par la famille dans l'appli (préférence sonAppel, Sons) ; « tablette » ou rien : la
+     * sonnerie d'origine de la tablette, comme avant. L'essai du volume « Sonnerie » passe par ici aussi : Mamie
+     * entend la vraie sonnerie, au vrai niveau. Choisir un son s'écoute sur le téléphone du proche (Tanguy, 09/12).
+     */
     void ring(boolean on) {
         // Déjà en train de sonner : on ne relance pas (le réveil par notification et la relecture des
         // appels peuvent demander la sonnerie deux fois : elle repartait du début, « buguée au départ »).
@@ -48,17 +52,31 @@ final class CallAudio {
         } catch (Exception e) {
             Log.w(TAG, "Réveil de l'écran", e);
         }
+        String choisi = context.getSharedPreferences("papote", Context.MODE_PRIVATE).getString("sonAppel", null);
+        int fichier = Sons.fichierAppel(choisi);
+        if (fichier != 0 && jouer(Uri.parse("android.resource://" + context.getPackageName() + "/" + fichier))) return;
+        // Sonnerie de la tablette (choisie, ou secours si le son de Papote ne se lance pas).
+        if (!jouer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))) stopRinging();
+    }
+
+    /** La sonnerie en boucle, sur le flux de la sonnerie (volume « Sonnerie » de la famille). */
+    @SuppressWarnings("deprecation")
+    private boolean jouer(Uri uri) {
         try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
             ringer = new MediaPlayer();
             ringer.setDataSource(context, uri);
             ringer.setAudioStreamType(AudioManager.STREAM_RING);
             ringer.setLooping(true);
             ringer.prepare();
             ringer.start();
+            return true;
         } catch (Exception e) {
             Log.w(TAG, "Sonnerie", e);
-            stopRinging();
+            if (ringer != null) {
+                try { ringer.release(); } catch (Exception ignored) { }
+                ringer = null;
+            }
+            return false;
         }
     }
 
