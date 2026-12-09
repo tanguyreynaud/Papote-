@@ -2813,8 +2813,14 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Sous le haut de page, la première carte garde le même écart partout (14 px, comme sur Photos).
    Avant : 8 px sous « Papote », 4 px sur Rappels sans titre de liste, 8 px sur Messages. */
 .brand + .card, .brand + form { margin-top: 14px; }
+/* Même écart quand « Retour » est à côté de « Papote » (« Rejoindre une famille » : la carte était collée, 0 px).
+   Même règle que le fil « clavier » du même soir : la garder une seule fois à la fusion. */
+.join-top { margin-bottom: 14px; }
+.brand + #invitations { margin-top: 14px; }
 .list-title[hidden] + .list:not(:empty) { padding-top: 14px; }
 .page-head ~ .chat { padding-top: 14px; }
+/* « 1 envoi en attente de réseau… » : plus collé sous le titre ni aux bords de l'écran. */
+.page-head + .outbox { margin: 14px 16px 0; }
 /* Aide : même hauteur de titre que Réglages et Photos (elle était 8 px plus bas). */
 #view-support .page-head { padding-top: calc(8px + env(safe-area-inset-top)); }
 /* Une carte ne garde pas la marge du bas de son dernier texte : même vide en haut et en bas. */
@@ -2823,7 +2829,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 /* Anniversaire : « Année (facultatif) » passe sur deux lignes à 360 px, les trois champs restent sur une même ligne. */
 .bday-date { align-items: end; }
 /* Bouton collé en bas d'une fenêtre : plus rien ne dépasse en dessous quand la fenêtre défile. */
-@media (orientation: portrait), (min-height: 481px) {
+@media (min-height: 481px) {
   .sheet-valider { box-shadow: 0 -10px 14px 2px var(--surface), 0 30px 0 0 var(--surface); }
 }
 /* Téléphones étroits : les textes ne touchent plus le bord de leur bouton. */
@@ -2840,6 +2846,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 @media (min-width: 301px) and (max-width: 339px) {
   .invite-code { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .invite-code-cote { width: 100%; }
+  .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case { padding-left: 2px; padding-right: 2px; font-size: 14px; }
 }
 /* Pas de mot seul à la ligne (« En ligne il y a 2 / min »). */
 .rg-etat, .rg-valeur { text-wrap: pretty; }
