@@ -24,7 +24,7 @@ const ANCIEN = {
   gestionCopieVentes: 'every day 06:00', // nouvelle (10/11) : copie des PDF des factures de vente
   alerteSauvegarde: 'every day 09:00', // nouvelle (12/11) : sauvegarde du dimanche de plus de 8 jours
   bilanSurveillance: 'every 60 minutes', // nouvelle (04/12) : ce qui casse, un e-mail à Papote par nouveauté
-  relancesPhotos: 'every day 18:00', // nouvelle (20/11) : « Une photo pour Mamie ? »
+  relancesPhotos: 'semaine 18:00, week-end 11:00', // « Une photo pour Mamie ? » (20/11 ; 11 h le week-end, 08/12)
   gestionRecap: 'every monday 08:00',
   bilanSupport: 'every monday 09:00',
   purgeMensuelle: '1 of month 04:00',
@@ -45,6 +45,9 @@ function tournaitAvant(schedule, ms) {
   const p = paris(ms);
   let m;
   if (/^every (60 minutes|1 hours)$/.test(schedule)) return p.minute === 0;
+  if ((m = /^semaine (\d\d):00, week-end (\d\d):00$/.exec(schedule))) {
+    return p.minute === 0 && p.heure === +(['saturday', 'sunday'].includes(p.semaine) ? m[2] : m[1]);
+  }
   if ((m = /^every day (\d\d):(\d\d)$/.exec(schedule))) return p.heure === +m[1] && p.minute === +m[2];
   if ((m = /^every (\w+day) (\d\d):(\d\d)$/.exec(schedule))) return p.semaine === m[1] && p.heure === +m[2] && p.minute === +m[3];
   if ((m = /^1 of month (\d\d):(\d\d)$/.exec(schedule))) return p.jour === 1 && p.heure === +m[1] && p.minute === +m[2];
@@ -70,6 +73,20 @@ test('chaque heure pile de 2026 et 2027 (changements d\'heure compris) : les mê
   for (const nom of ['gestionAutomatique', 'restitutions', 'rappelsJumelage', 'alerteMatin', 'relancesSepa', 'gestionCopieVentes', 'alerteSauvegarde']) assert.strictEqual(compte[nom], 730, nom);
   for (const nom of ['gestionRecap', 'bilanSupport']) assert.strictEqual(compte[nom], 104, nom);
   for (const nom of ['purgeMensuelle', 'gestionCloture']) assert.strictEqual(compte[nom], 24, nom);
+});
+
+test('« Une photo pour Mamie ? » : 18 h du lundi au vendredi, 11 h le samedi et le dimanche, une fois par jour', () => {
+  const a = (iso) => aLancer(Date.parse(iso)).includes('relancesPhotos');
+  assert.ok(a('2026-12-11T17:00:00Z'), 'vendredi 18 h');
+  assert.ok(!a('2026-12-11T10:00:00Z'), 'vendredi 11 h');
+  assert.ok(a('2026-12-12T10:00:00Z'), 'samedi 11 h');
+  assert.ok(!a('2026-12-12T17:00:00Z'), 'samedi 18 h');
+  assert.ok(a('2026-12-13T10:00:00Z'), 'dimanche 11 h');
+  assert.ok(a('2026-12-14T17:00:00Z'), 'lundi 18 h');
+  assert.ok(a('2026-07-04T09:00:00Z'), 'samedi 11 h, heure d\'été');
+  let n = 0;
+  for (let t = Date.parse('2026-12-07T00:00:00Z'); t < Date.parse('2026-12-14T00:00:00Z'); t += 3600e3) if (aLancer(t).includes('relancesPhotos')) n += 1;
+  assert.strictEqual(n, 7);
 });
 
 test('table de dates à Paris, dont les changements d\'heure', () => {
@@ -109,8 +126,8 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
 
 test('un départ quelques secondes en retard (ou en avance) compte pour l\'heure pile', () => {
   const quatreHeures = Date.parse('2026-11-01T03:00:00Z');
-  assert.deepStrictEqual(heureParis(quatreHeures + 45e3), { heure: 4, lundi: false, jour: 1 });
-  assert.deepStrictEqual(heureParis(quatreHeures - 10e3), { heure: 4, lundi: false, jour: 1 });
+  assert.deepStrictEqual(heureParis(quatreHeures + 45e3), { heure: 4, lundi: false, weekend: true, jour: 1 });
+  assert.deepStrictEqual(heureParis(quatreHeures - 10e3), { heure: 4, lundi: false, weekend: true, jour: 1 });
   assert.ok(aLancer(quatreHeures + 5 * 60e3).includes('purgeMensuelle'));
 });
 
