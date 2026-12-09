@@ -436,12 +436,14 @@ function nouvelleCommande({ nom, email, telephone, code, relais, proche, formule
   ], bouton, { interne: true });
 }
 
-function rappelJumelage({ nom, numero, code, preparee, lien }) {
+// recue : colis déjà retiré au point relais, ou tablette remise en main propre (2e passe du 09/12) : on ne dit plus
+// « elle devrait être arrivée au point relais » à quelqu'un qui l'a chez lui.
+function rappelJumelage({ nom, numero, code, preparee, lien, recue = false }) {
   const titre = numero === 1 ? 'Votre tablette Papote vous attend' : 'Besoin d\'un coup de main avec Papote ?';
   return message(titre, [
     bonjour(nom),
     numero === 1
-      ? '<b>Votre tablette n\'est pas encore branchée.</b> Elle devrait être arrivée au point relais. Trois gestes :'
+      ? `<b>Votre tablette n'est pas encore branchée.</b> ${recue ? '' : 'Elle devrait être arrivée au point relais. '}Trois gestes :`
       : '<b>Votre tablette n\'est toujours pas branchée.</b> Si quelque chose bloque, notre assistant vous aide tout de suite (lien en bas de cet e-mail). Pour rappel :',
     gestes(code, preparee),
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || lienAppli(code) });
@@ -748,7 +750,7 @@ function sepaRefuse({ nom, email, papote, commande }) {
 
 // ---------- Fin de contrat et retour de la tablette ----------
 
-const CARTON = 'Mettez la tablette, son support, son chargeur et son câble dans un carton';
+const CARTON = 'Mettez la tablette (sa carte SIM reste dedans), son support, son chargeur et son câble dans un carton';
 const CARTON_ETAPE = `${CARTON}. Inutile d'effacer la tablette : nous nous en chargeons.`;
 const ETAPES_RETOUR_QR = [
   'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code prépayé s\'affiche.',
@@ -756,12 +758,12 @@ const ETAPES_RETOUR_QR = [
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
 ];
 const APPLI_RETOUR = { texte: 'Ouvrir l\'appli Papote', lien: LIEN_ABONNEMENT };
-const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur et câble 10 €.';
+const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €.';
 
 // Abonnement terminé ou commande annulée après l'envoi : la tablette prêtée est attendue.
 // retractation : montant remboursé au retour (centimes), sinon null.
 // deces : arrêt après le décès du proche (resilierAbonnement { motif: 'deces' }) : pas de « Merci de nous avoir fait
-// confiance ! », pas de somme en gras ; la règle des 140 € reste écrite, en petit, avec une porte ouverte.
+// confiance ! », pas de somme en gras ; la règle des 150 € reste écrite, en petit, avec une porte ouverte.
 const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, répondez simplement à cet e-mail : nous trouverons une solution ensemble.';
 function retourTablette({ nom, avant, retractation, montant, deces }) {
   if (deces) {
@@ -871,7 +873,9 @@ function payeurConfirme({ nom, famille }) {
 // sinon remplacement d'un élément du kit. qr : lien vers le QR code à montrer au point relais (sans impression).
 // preleve : matériel non rendu déjà prélevé (A6) : remboursé dès que la tablette revient.
 // panne : tablette en panne à renvoyer d'abord, la nouvelle part à sa réception (A9).
-function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false }) {
+// deces : arrêt après un décès (2e passe « états de transition », 09/12) : comme retourTablette, pas de « merci de
+// votre confiance » ni de « Date limite » sèche.
+function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false }) {
   const rembourse = fin && preleve
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
@@ -884,14 +888,16 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
         CARTON_ETAPE,
         'Déposez le colis dans un point relais Mondial Relay en montrant ce QR code sur votre téléphone.',
       ] },
-      avant && !preleve ? { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
+      avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}`
+        : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
     ], { texte: 'Afficher le QR code', lien });
   }
   return message(fin ? 'Comment nous rendre la tablette Papote' : 'Votre étiquette de retour Papote', [
     bonjour(nom),
     fin ? (retractation != null
       ? '<b>Votre commande est annulée.</b> Il reste à nous renvoyer la tablette.'
-      : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
+      : deces ? 'L\'abonnement Papote est arrêté. Quand vous le pourrez, la tablette prêtée est à nous renvoyer.'
+        : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
     `${fin ? 'L\'étiquette est prépayée : rien à payer.' : `<b>Voici l'étiquette prépayée pour nous renvoyer ${panne ? 'la tablette' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-la avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
     { etapes: fin ? [
       CARTON_ETAPE,
@@ -905,8 +911,8 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       'Déposez le colis dans un point relais Mondial Relay.',
       'Gardez la tablette : elle continue de fonctionner.',
     ] },
-    fin && avant && !preleve ? { encadre: `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : '')}` } : (rembourse || null),
-    fin && !rembourse && montant ? MANQUANTS : null,
+    fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : '')}` } : (rembourse || null),
+    fin && !rembourse && montant ? (deces ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : MANQUANTS) : null,
   ], { texte: 'Imprimer l\'étiquette', lien });
 }
 
@@ -949,11 +955,12 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 
 // rembourse : montant remboursé (centimes), 0 ou null s'il n'y a rien à rembourser.
 // manquants : noms des éléments absents du colis, montant : ce qu'ils ont coûté (centimes), echec : prélèvement refusé.
-function tabletteRecue({ nom, rembourse, manquants, montant, echec }) {
+// deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
+function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = false }) {
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   return message('Nous avons bien reçu la tablette', [
     bonjour(nom),
-    '<b>La tablette est bien revenue chez nous. Merci !</b>',
+    deces ? '<b>La tablette est bien revenue chez nous.</b> Merci d\'avoir pris ce temps.' : '<b>La tablette est bien revenue chez nous. Merci !</b>',
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${echec
         ? ` Le prélèvement de ${euros(montant)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
@@ -961,6 +968,7 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec }) {
       : null,
     rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.`
       : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
+    deces ? 'Nous pensons bien à vous et à votre famille.' : null,
   ]);
 }
 
@@ -968,7 +976,7 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec }) {
 function materielNonRendu({ nom, montant, avant }) {
   return message(`Tablette non rendue : ${euros(montant)} prélevés`, [
     bonjour(nom),
-    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, chargeur et câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
+    { encadre: `<b>${euros(montant)} ont été prélevés sur votre compte</b> pour le matériel prêté (tablette, carte SIM, chargeur et câble) : nous n'avons pas reçu la tablette avant le ${dateEnClair(avant)}.` },
     'Le colis est en route, ou vous pensez qu\'il y a une erreur ? Répondez à cet e-mail : nous regardons tout de suite.',
   ]);
 }

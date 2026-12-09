@@ -192,7 +192,7 @@ test('résiliée, colis de retour déjà déposé : la famille ne peut pas payer
   assert.deepStrictEqual((await commande(id)).restitution, avant.restitution, 'le retour continue');
 });
 
-test('tablette rendue avant la date d\'arrêt (retour anticipé) : à l\'arrêt, rien de nouveau à rendre, ni rappel ni 140 € ; « Garder » refusé', async () => {
+test('tablette rendue avant la date d\'arrêt (retour anticipé) : à l\'arrêt, rien de nouveau à rendre, ni rappel ni 150 € ; « Garder » refusé', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id, fid, le } = await retourAnticipe(paul);
   // Le colis arrive chez Papote : « Matériel reçu », rien ne manque.
@@ -254,12 +254,12 @@ test('main propre notée par Papote, puis la famille passe quand même par Mondi
   assert.strictEqual(s.sendcloud.colis.size, 1);
 });
 
-test('tâche des restitutions relancée le même jour : un seul rappel, 140 € prélevés une fois, un seul avis ; « Matériel reçu » ensuite : rendue, 140 € remboursés d\'office', async () => {
+test('tâche des restitutions relancée le même jour : un seul rappel, 150 € prélevés une fois, un seul avis ; « Matériel reçu » ensuite : rendue, 150 € remboursés d\'office', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   s.boite.length = 0;
   const RAPPEL = 'Pensez à nous rendre la tablette Papote';
-  const AVIS = 'Tablette non rendue : 140 € prélevés';
+  const AVIS = 'Tablette non rendue : 150 € prélevés';
 
   // 7 jours avant la limite : le rappel part une fois, même si la tâche repart (nouvel essai du serveur).
   s.avancer(24);
@@ -276,16 +276,16 @@ test('tâche des restitutions relancée le même jour : un seul rappel, 140 € 
   await s.calme();
   const c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000], '140 € une seule fois');
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000], '150 € une seule fois');
   assert.deepStrictEqual(mailsA(paul.email), [RAPPEL, AVIS]);
 
-  // La tablette arrive enfin chez Papote : « Matériel reçu » la note rendue et rembourse les 140 € d'office.
+  // La tablette arrive enfin chez Papote : « Matériel reçu » la note rendue et rembourse les 150 € d'office.
   assert.deepStrictEqual(await s.appeler('tabletteRendue', { commande: id, manquants: [] }, a.TANGUY), { ok: true, montant: 0, erreur: null });
   await s.calme();
   const rendue = (await commande(id)).restitution;
   assert.strictEqual(rendue.statut, 'rendue');
-  assert.strictEqual(rendue.rembourse.montant, 14000);
-  assert.deepStrictEqual(s.stripe.etat.remboursements.map((r) => [r.payment_intent, r.amount]), [[c.restitution.paiement, 14000]]);
+  assert.strictEqual(rendue.rembourse.montant, 15000);
+  assert.deepStrictEqual(s.stripe.etat.remboursements.map((r) => [r.payment_intent, r.amount]), [[c.restitution.paiement, 15000]]);
   // Double appui : refusé (déjà rendue), rien remboursé deux fois.
   await assert.rejects(s.appeler('tabletteRendue', { commande: id, manquants: [] }, a.TANGUY), /déjà noté rendu/);
   assert.strictEqual(s.stripe.etat.remboursements.length, 1);
@@ -306,7 +306,7 @@ test('colis de retour déposé avant la limite, encore en route à la limite : r
   let c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'attendue', 'toujours attendue');
   assert.ok(c.restitution.enRouteLe, 'noté en route');
-  assert.deepStrictEqual(preleveMateriel(), [], 'pas de 140 € pour une tablette en route');
+  assert.deepStrictEqual(preleveMateriel(), [], 'pas de 150 € pour une tablette en route');
   assert.ok(!mailsA(paul.email).some((m) => /prélevé/.test(m)), 'pas d\'avis de prélèvement');
   // Suivi Sendcloud en panne la nuit suivante : rien prélevé non plus, on réessaie le lendemain.
   s.sendcloud.panne = true;
@@ -323,7 +323,7 @@ test('colis de retour déposé avant la limite, encore en route à la limite : r
   assert.strictEqual(s.stripe.etat.remboursements.length, 0);
 });
 
-test('tâche des restitutions lancée deux fois en même temps à la limite : la banque ne prélève les 140 € qu\'une fois', async () => {
+test('tâche des restitutions lancée deux fois en même temps à la limite : la banque ne prélève les 150 € qu\'une fois', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await finDeContrat(paul);
   s.boite.length = 0;
@@ -332,7 +332,7 @@ test('tâche des restitutions lancée deux fois en même temps à la limite : la
   await s.calme();
   const c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
-  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [14000], 'même clé d\'idempotence chez Stripe : un seul prélèvement');
+  assert.deepStrictEqual(preleveMateriel().map((p) => p.amount), [15000], 'même clé d\'idempotence chez Stripe : un seul prélèvement');
   assert.strictEqual(c.restitution.paiement, preleveMateriel()[0].id);
-  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : 140 € prélevés'], 'un seul avis au client');
+  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /non rendue/.test(m)), ['Tablette non rendue : 150 € prélevés'], 'un seul avis au client');
 });

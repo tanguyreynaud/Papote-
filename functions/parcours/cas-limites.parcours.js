@@ -284,7 +284,7 @@ test('client qui recommande pour une autre grand-mère : la commande suit la nou
   assert.strictEqual((await s.lire(`families/${f2}`)).abonnement.statut, 'actif', 'pas de pause 48 h plus tard');
 });
 
-test('résiliation après le premier mois : dernier mois prélevé, rappel de retour, 140 € si la tablette ne revient pas', async () => {
+test('résiliation après le premier mois : dernier mois prélevé, rappel de retour, 150 € si la tablette ne revient pas', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const julie = await s.compte('Julie', 'julie@exemple.fr');
   const t = await a.tablettePreparee();
@@ -323,7 +323,7 @@ test('résiliation après le premier mois : dernier mois prélevé, rappel de re
   c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'facturee');
   const pi = s.stripe.etat.paiements.get(c.restitution.paiement);
-  assert.strictEqual(pi.amount, 14000, 'tablette 130 € + chargeur 10 € (pas d\'enceinte dans le colis)');
+  assert.strictEqual(pi.amount, 15000, 'tablette 130 € + chargeur 10 € (pas d\'enceinte dans le colis)');
 });
 
 test('installation abandonnée en route : un autre proche la reprend 30 minutes après', async () => {

@@ -894,7 +894,7 @@ exports.gestionDonnees = onCall(async (request) => {
         resiliationLe: estCourante(famille, d.id) ? famille.abonnement.resiliationLe || null : c.resiliationLe || null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
-        restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null,
+        restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
@@ -1184,7 +1184,7 @@ async function preleverRemplacement({ commande, kit, raison, montant, cmd, qui }
 
 // Tablette en panne (Tanguy, 12/11, A9) : la nouvelle ne part qu'une fois l'ancienne REÇUE chez Papote.
 //   1er temps (sans ancienneRecue) : la panne est notée (remplacement « attente-retour »), l'ancienne passe « en retour »
-//     mais reste la tablette prêtée de la commande : jamais reçue, elle compte dans les 140 € à l'arrêt, comme avant.
+//     mais reste la tablette prêtée de la commande : jamais reçue, elle compte dans les 150 € à l'arrêt, comme avant.
 //     L'étiquette de retour se fait ensuite (gestionEtiquette). Rejoué (double clic) : rien de plus.
 //   2e temps ({ ancienneRecue: true, nouveau }) : l'ancienne est notée « revenue » (à vérifier) et quitte la commande,
 //     la nouvelle part avec la carte SIM de l'ancienne. Rejoué juste après : la même réponse, rien ne bouge deux fois.
@@ -1260,7 +1260,7 @@ async function remplacer(d, qui) {
       throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
     }
     if (neuve.get('fid')) throw new HttpsError('failed-precondition', 'Cette tablette est dans une famille : pas à vendre. Choisissez-en une autre.');
-    // Raison (Tanguy, 11/11) : panne (gratuit), casse (130 €) ou perte/vol (140 €).
+    // Raison (Tanguy, 11/11) : panne (gratuit), casse (130 €) ou perte/vol (150 €).
     const raison = d.raison;
     const cmd = (await db().doc(`commandes/${commande}`).get()).data() || {};
     const montant = regles.montantRemplacement(raison, cmd);
@@ -1442,6 +1442,12 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
         // Remise en stock : la tablette n'appartient plus à la commande (l'historique la garde).
         // (Sauf à la réception d'une tablette commandée : elle reste réservée à sa commande.)
         if (champs.etat === 'en-stock' && !('commande' in champs) && snap.get('etat') !== 'commandee') maj.commande = null;
+        // Remise en stock après un retour : la fiche oublie pour quelle commande elle avait été remplacée et son alerte
+        // de jumelage (2e passe « états de transition », 09/12). Sinon, repartie chez une autre famille puis notée
+        // « En retour », elle comptait dans « tablette(s) remplacée(s) à récupérer chez le client ».
+        if (champs.etat === 'en-stock' && ['revenue', 'a-reparer'].includes(snap.get('etat'))) {
+          Object.assign(maj, { remplaceePour: FieldValue.delete(), alerteJumelage: null });
+        }
         const commande = maj.commande !== undefined ? maj.commande : snap.get('commande') || null;
         // Départ du colis : les accessoires qui partent avec cette formule sortent du stock.
         if (champs.etat === 'envoyee' && commande) {
@@ -3474,6 +3480,12 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
+  for (const c of actives.filter((x) => x.restitution && x.restitution.statut === 'attendue' && x.restitution.deuilAVoirLe)) {
+    // Montant du matériel prêté (Tanguy, 09/12 : la carte SIM compte, 10 €), pour l'appel ; jamais pour une offerte.
+    const du = c.offerte ? '' : ` ; matériel prêté : ${regles.penaliteRestitution(c) / 100} €${regles.materielPrete(c).includes('sim') ? ', carte SIM comprise' : ''}`;
+    liste.push(`Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'} (rien n'a été prélevé${du})`);
+  }
   // Famille préparée : la commande a sa famille dès le paiement, c'est l'entrée de la tablette qui compte.
   const horsFamille = (c) => c.expedition === 'envoyee' && !require('./famille-preparee').regles.tabletteDansLaFamille(c);
   const revenus = actives.filter((c) => horsFamille(c) && c.etiquettes && c.etiquettes.aller && c.etiquettes.aller.retourExpediteur);

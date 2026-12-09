@@ -249,7 +249,7 @@ test('abonnement résilié, tablette encore là : reprise sans les 60 €, retou
   assert.strictEqual(fiche.fid, fid);
   assert.ok(!regles.retractationPossible(nouvelle, Date.now()), 'rien à annuler : pas de mise en service payée');
 
-  // 30 jours plus tard : la tâche des restitutions ne prélève pas les 140 € de l'ancienne commande.
+  // 30 jours plus tard : la tâche des restitutions ne prélève pas les 150 € de l'ancienne commande.
   s.avancer(31);
   await s.tache('restitutions');
   const apres = (await commande(id)).restitution;
