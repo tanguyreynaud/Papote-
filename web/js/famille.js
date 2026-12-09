@@ -5952,6 +5952,9 @@ function renderAbonnement() {
     $('btn-garder').hidden = !admin || !enCours || !abo.resiliationLe || abo.arretPar === 'papote' || !!finInfo?.restitution;
     $('abo-choices').hidden = !admin || aRegler || reprisePossible() || !['aucun', 'resilie', 'suspendu', 'installation'].includes(statut);
   }
+  // Abonnement arrêté (Tanguy, 09/12 : « oui, les retirer ») : plus d'« Inviter » ni d'« Envoyer une photo » sur
+  // l'accueil, ils ne peuvent plus servir. Restent le message d'arrêt, les photos à télécharger et les réglages.
+  $('view-home').classList.toggle('abo-arrete', statut === 'resilie');
   // Bandeaux : retard de paiement (responsables), pause (tout le monde).
   let text = '';
   if (statut === 'impaye' && admin) {

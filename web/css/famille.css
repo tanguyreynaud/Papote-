@@ -2816,3 +2816,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 
 /* Carte « où en est le colis » de l'accueil : le lien de suivi, sur sa ligne (passe du 09/12). */
 #tablette-en-route .colis-suivi { display: block; width: fit-content; margin-top: 8px; padding: 4px 0; font-weight: 700; color: var(--accent, #4f46e5); }
+
+/* Abonnement arrêté : ni « Inviter » (bouton du haut, tuile) ni « Envoyer une photo » sur l'accueil (Tanguy, 09/12). */
+#view-home.abo-arrete #photo-nudge,
+#view-home.abo-arrete [data-page="invite"] { display: none !important; }
