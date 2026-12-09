@@ -269,7 +269,7 @@ body .ps-bouton { bottom: 6.5rem; }
   <section class="etape" id="etape-proche">
     <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
     <label class="champ"><span id="adresse-titre">Sa ville</span>
-      <input id="adresse" autocomplete="off" maxlength="200" placeholder="Ville de votre proche" aria-describedby="adresse-aide">
+      <input id="adresse" autocomplete="off" maxlength="200" placeholder="Nom de la ville, ou code postal" aria-describedby="adresse-aide">
       <small id="adresse-aide" hidden></small>
     </label>
     <button class="lien" type="button" id="autre-ville" hidden>Changer de ville</button>
@@ -401,7 +401,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function demanderRue(v) {
     villeProche = v;
     titreAdresse.textContent = v ? 'Son adresse, à ' + v.nom : 'Sa ville';
-    champAdresse.placeholder = v ? 'Numéro et rue' : 'Ville de votre proche';
+    champAdresse.placeholder = v ? 'Numéro et rue' : 'Nom de la ville, ou code postal';
     autreVille.hidden = !v;
     // Sous « Sa ville », plus de phrase (Tanguy, 24/11). Elle ne revient que pour expliquer pourquoi la rue est demandée.
     // 30/11 : « cela dépend des rues » ne disait pas de quoi on parlait ; le mot 4G en gras, puis quoi faire.
@@ -428,6 +428,33 @@ body .ps-bouton { bottom: 6.5rem; }
     var q = champAdresse.value.trim();
     var ici = ++tapeLe;
     if (q.length < 3) { suggestions.hidden = true; return; }
+    // Ville OU code postal dans le même champ (Tanguy, 09/12), comme dans l'appli (web/js/villes.js) : cinq chiffres
+    // = TOUTES les communes de ce code postal, par ordre alphabétique (annuaire des communes de l'État). La recherche
+    // d'adresses n'en donnait que cinq, pas toujours celles du code postal. Mises sous la même forme que ses réponses.
+    if (!villeProche && /^\d{5}$/.test(q)) {
+      setTimeout(function () {
+        if (ici !== tapeLe) return;
+        fetch('https://geo.api.gouv.fr/communes?codePostal=' + q + '&fields=nom,code,centre,departement&format=json', { signal: limite(12000) })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (communes) {
+            if (ici !== tapeLe) return;
+            proposer(communes.filter(function (c) { return c && c.nom && c.code && c.centre && c.centre.coordinates; })
+              .sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); })
+              .map(function (c) {
+                var dep = c.departement || {};
+                return { geometry: { coordinates: c.centre.coordinates },
+                  properties: { type: 'municipality', name: c.nom, label: c.nom, city: c.nom, postcode: q, citycode: c.code,
+                    context: [dep.code, dep.nom].filter(Boolean).join(', ') } };
+              }), true);
+          })
+          .catch(function () {
+            if (ici !== tapeLe) return;
+            suggestions.hidden = true;
+            dire(false, 'Les villes ne s\'affichent pas.', 'Réessayez dans un instant.');
+          });
+      }, 250);
+      return;
+    }
     setTimeout(function () {
       if (ici !== tapeLe) return;
       fetch(GEOCODAGE + '/search?index=address&autocomplete=1&limit=5&q=' + encodeURIComponent(q)
@@ -441,7 +468,8 @@ body .ps-bouton { bottom: 6.5rem; }
         });
     }, 250);
   });
-  function proposer(adresses) {
+  // parCodePostal : la liste vient d'un code postal (toutes ses communes), pas d'un nom.
+  function proposer(adresses, parCodePostal) {
     suggestions.textContent = '';
     adresses.forEach(function (f) {
       var p = f.properties || {};
@@ -465,12 +493,13 @@ body .ps-bouton { bottom: 6.5rem; }
       var rien = document.createElement('p');
       rien.className = 'muted rien-trouve';
       rien.textContent = villeProche ? 'Aucune adresse trouvée à ' + villeProche.nom + '. Essayez la rue seule ou le lieu-dit.'
-        : 'Aucune ville trouvée. Essayez avec son code postal.';
+        : parCodePostal ? 'Aucune ville avec ce code postal. Vérifiez-le, ou tapez le nom de la ville.'
+          : 'Aucune ville trouvée. Essayez avec son code postal.';
       suggestions.append(rien);
     }
     // Une faute au milieu du nom (« saint ahreve ») : le service propose d'autres villes, jamais la bonne (essai du 30/11).
     // Le code postal, lui, la trouve toujours : on le dit sous la liste des villes.
-    else if (!villeProche) {
+    else if (!villeProche && !parCodePostal) {
       var astuce = document.createElement('p');
       astuce.className = 'muted rien-trouve';
       astuce.textContent = 'Pas dans la liste ? Tapez son code postal.';
