@@ -357,7 +357,7 @@ function brancher({ db, logger }) {
     ]);
     const choisi = pairingPourOrdre(pairings.docs.map((d) => ({ ...d.data(), code: d.id })), { serie: t.serieAndroid, comptes, maintenant });
     if (!choisi) {
-      throw new HttpsError('failed-precondition', `${nom} n'affiche pas encore son code : allumez-la, branchez le wifi et attendez l'écran Bienvenue, puis touchez à nouveau.`);
+      throw new HttpsError('failed-precondition', `${nom} n'est pas encore prête : allumez-la avec internet (wifi ou carte SIM) et attendez l'écran « On prépare votre tablette… », puis touchez à nouveau.`);
     }
     const id = randomBytes(9).toString('base64url');
     const appel = appelPourOrdre(await lireNumero(), t.ref);
