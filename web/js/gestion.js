@@ -1631,11 +1631,12 @@ async function reprendreColis(c) {
 // commande revient dans « À préparer », le parcours d'envoi repart du choix de la tablette (nouvelle étiquette). Le
 // client reçoit le nouveau numéro de suivi au dépôt, comme pour un premier envoi. Rien n'est remboursé ni prélevé.
 async function colisPerdu(c) {
-  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu par Mondial Relay ?\n\nLa tablette partie passe « Perdue » (elle n'entrera jamais dans une famille) et sa carte SIM « suspendue ». La commande ${codeCommande(c.code)} revient dans « À préparer » : refaites « Préparer l'envoi » avec une autre tablette et une autre carte SIM. Le client recevra le nouveau numéro de suivi par e-mail. Rien ne lui est facturé.`,
+  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu par Mondial Relay ?\n\nLa tablette partie passe « Perdue » (elle n'entrera jamais dans une famille) et sa carte SIM « suspendue ». La commande ${codeCommande(c.code)} revient dans « À préparer » : refaites « Préparer l'envoi » avec une autre tablette et une autre carte SIM. Le client est prévenu tout de suite par un e-mail court, puis recevra le nouveau numéro de suivi au départ. Rien ne lui est facturé.`,
     { oui: 'Envoyer une autre tablette', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Colis perdu…', () => appeler('gestionReprendreColis', { commande: c.id, perdu: true }));
   return [`${r.tablette ? `${r.tablette} notée perdue. ` : ''}La commande est de nouveau dans « À préparer ».`,
-    'Pensez à déclarer la perte à Mondial Relay depuis Sendcloud, et à faire suspendre la ligne chez l\'opérateur.'].join(' ');
+    r.mailPerte ? 'Le client a reçu un e-mail.' : null,
+    'Pensez à déclarer la perte à Mondial Relay depuis Sendcloud, et à faire suspendre la ligne chez l\'opérateur.'].filter(Boolean).join(' ');
 }
 
 // Colis jamais retiré au relais et revenu chez Papote (A3) : la commande est annulée et remboursée, la tablette revient.
