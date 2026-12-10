@@ -3915,8 +3915,18 @@ function direOccupee() {
   const nom = session?.family?.name || 'Votre proche';
   toast(`${nom} est déjà en appel. Réessayez dans un moment.`, 4000);
 }
+// La tablette n'a plus donné signe de vie depuis trop longtemps (même règle que la pastille de l'accueil) : l'appel
+// vidéo sonnerait dans le vide en disant « Ça sonne… » (parcours rejoué le 09/12 ; Tanguy, 10/12 : la tuile se grise).
+// Une tablette qui ne s'est encore jamais signalée, ou la copie d'avant la réponse du serveur, ne comptent pas.
+function tabletteHorsLigne() {
+  return tabletMembers.length > 0 && !membresDuCache && !!targetTablet()?.lastOnline && !tabletteEnLigne();
+}
 function direAppelImpossible() {
   const nom = session?.family?.name || '';
+  if (tabletCanCall && tabletteHorsLigne()) {
+    toast(`La tablette ${deOuD(nom)}${nom} est hors ligne. Vous pourrez l'appeler en vidéo dès son retour.`, 5000);
+    return;
+  }
   if (!tabletMembers.length) toast(`Vous pourrez appeler ${nom || 'en vidéo'} dès que la tablette sera branchée.`, 4000);
   else toast(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel vidéo pour le moment.`, 4000);
 }
@@ -3926,14 +3936,16 @@ function renderCallTile() {
   // Appel impossible pour le moment (passe « états de transition », 09/12) : la tuile était seulement grisée, sans
   // un mot, et la toucher ne faisait rien. Elle reste un bouton qu'on touche (comme « Appeler » sans numéro) : grisée
   // avec sa raison écrite dessous, et le toucher la redit. Le plus courant : la tablette n'est pas encore arrivée.
-  const off = !tabletCanCall;
+  const horsLigne = tabletCanCall && tabletteHorsLigne();
+  const off = !tabletCanCall || horsLigne;
   tile.disabled = false;
   tile.classList.toggle('tile-off', off);
   tile.classList.toggle('tile-occupee', busy && !off);
   const noteAppel = tile.querySelector('.tile-note');
   // Abonnement arrêté ou commande annulée : aucune tablette n'arrivera, pas de « À son arrivée » (le bandeau le dit).
   const arrete = session?.family?.abonnement?.statut === 'resilie' || session?.family?.colis?.etape === 'annulee';
-  noteAppel.textContent = off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
+  noteAppel.textContent = horsLigne ? 'Tablette hors ligne'
+    : off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
   noteAppel.hidden = !(off || busy) || (off && arrete && !tabletMembers.length);
   // « Appeler » (la carte SIM de la tablette) : même état, sauf pour un proche sans numéro (sa tuile dit déjà quoi faire).
   const tel = $('tile-phone');
@@ -8290,6 +8302,7 @@ function nonVusEnCours(dernierSigne) {
 
 function renderActivity() {
   renderTabletChip();
+  renderCallTile(); // « Tablette hors ligne » suit la pastille, minute par minute
   renderTuileTelephone();
   renderContact();
   renderWifi();
@@ -9040,6 +9053,30 @@ async function demanderLien(email) {
 }
 // Pas de bouton grisé à la main : la roue de retour.js tourne sur le bouton touché tant que l'e-mail part, et
 // compte.js ne fait partir qu'un e-mail au double appui.
+// Clavier ouvert sur la page de connexion : « Recevoir le lien » restait caché dessous (parcours rejoué le 09/12, 360 x 780 ;
+// Tanguy, 10/12). Tant que le champ a le doigt, le bouton est remonté juste au-dessus du clavier : sur Android la page
+// rétrécit (resize), sur iPhone le clavier passe par-dessus (visualViewport). Rien ne bouge si le bouton est déjà visible.
+{
+  const champ = $('login-email');
+  const bouton = $('btn-email');
+  const vue = $('view-login');
+  const montrer = () => {
+    if (document.activeElement !== champ || bouton.hidden) return;
+    const vv = window.visualViewport;
+    const bas = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const manque = Math.ceil(bouton.getBoundingClientRect().bottom + 12 - bas);
+    if (manque <= 0) return;
+    // De quoi défiler même si la page est courte (iPhone : le clavier ne raccourcit pas la page).
+    const reste = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+    if (reste < manque) vue.style.paddingBottom = `${(parseFloat(vue.style.paddingBottom) || 0) + manque - reste}px`;
+    window.scrollBy({ top: manque, behavior: 'auto' });
+  };
+  const bientot = () => { requestAnimationFrame(montrer); setTimeout(montrer, 350); };
+  champ.addEventListener('focus', bientot);
+  champ.addEventListener('blur', () => { vue.style.paddingBottom = ''; });
+  window.addEventListener('resize', bientot);
+  window.visualViewport?.addEventListener('resize', bientot);
+}
 $('form-email').addEventListener('submit', (e) => {
   e.preventDefault();
   showLoginError('');

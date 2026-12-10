@@ -19,6 +19,12 @@ test('Tablette muette : « Que faire ? » donne 3 étapes, puis mène à « Dép
   await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: ilYa4h, lastActive: ilYa4h });
   await julie.page.locator('#activity.warn', { hasText: 'ne répond plus' }).waitFor();
   assert.match(await julie.page.locator('#activity').innerText(), /^La tablette de Mamie Emma ne répond plus\.\s+Depuis 4 h\. Peut-être éteinte : demandez à Mamie Emma de la brancher\.\s+Que faire \?$/);
+  // Tablette hors ligne : « Appel vidéo » se grise avec sa raison, et le toucher la redit au lieu de sonner dans le
+  // vide en affichant « Ça sonne… » (Tanguy, 10/12).
+  await julie.page.locator('#tile-call.tile-off .tile-note', { hasText: 'Tablette hors ligne' }).waitFor();
+  await julie.page.locator('#tile-call').click();
+  await g.toast(julie, 'La tablette de Mamie Emma est hors ligne. Vous pourrez l\'appeler en vidéo dès son retour.');
+  assert.strictEqual(await julie.page.locator('#call').isHidden(), true);
   if (process.env.CAPTURE) await julie.page.screenshot({ path: process.env.CAPTURE });
   await julie.page.locator('#activity button', { hasText: 'Que faire ?' }).click();
   const fenetre = await g.texteFenetre(julie);

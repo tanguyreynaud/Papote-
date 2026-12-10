@@ -47,6 +47,22 @@ test('double appui sur « Recevoir le lien » : un seul e-mail, en français, et
   await g.attendreVue(julie, 'view-moi');
 });
 
+test('clavier ouvert sur la connexion : « Recevoir le lien » reste visible au-dessus du clavier', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.ouvrir(julie);
+  await g.attendreVue(julie, 'view-login');
+  await julie.page.locator('#login-email').tap();
+  await g.clavier(julie, true);
+  await julie.page.keyboard.type('julie@exemple.fr');
+  await julie.page.waitForFunction(() => {
+    const r = document.querySelector('#btn-email').getBoundingClientRect();
+    const c = document.querySelector('#login-email').getBoundingClientRect();
+    return r.bottom <= window.innerHeight && c.top >= 0;
+  }, null, { timeout: 3_000 }).catch(() => assert.fail('« Recevoir le lien » ou le champ est hors de l\'écran, clavier ouvert'));
+  if (process.env.CAPTURE) await julie.page.screenshot({ path: process.env.CAPTURE });
+  await g.clavier(julie, false);
+});
+
 test('4e demande dans l\'heure pour la même adresse : message clair, rien ne part', async () => {
   const paul = await banc.telephone('Paul');
   await g.ouvrir(paul);
