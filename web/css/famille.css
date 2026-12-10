@@ -2937,8 +2937,7 @@ body.abo-arrete #message-text { pointer-events: none; }
 /* Sous le haut de page, la première carte garde le même écart partout (14 px, comme sur Photos).
    Avant : 8 px sous « Papote », 4 px sur Rappels sans titre de liste, 8 px sur Messages. */
 .brand + .card, .brand + form { margin-top: 14px; }
-/* Même écart quand « Retour » est à côté de « Papote » (« Rejoindre une famille » : la carte était collée, 0 px).
-   Même règle que le fil « clavier » du même soir : la garder une seule fois à la fusion. */
+/* (« .join-top { margin-bottom: 14px } » : déjà posé plus haut par le fil « clavier », gardé une seule fois.) */
 .brand + #invitations { margin-top: 14px; }
 .list-title[hidden] + .list:not(:empty) { padding-top: 14px; }
 .page-head ~ .chat { padding-top: 14px; }
