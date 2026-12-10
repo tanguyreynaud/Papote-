@@ -5172,7 +5172,11 @@ function afficherRentabilite() {
     total: lignes.length > 1 ? ['Total', String(lignes.reduce((s, l) => s + l.n, 0)), '', '', '', '', '', '',
       signe(lignes.reduce((s, l) => s + l.amorti * l.n, 0))] : null,
   });
-  $('rentabilite-resume').textContent = `${euros(lignes.reduce((x, l) => x + l.amorti * l.n, 0))} par mois`;
+  // Le titre dit « d'un abonné » : ce qu'il rapporte, lui (2e passe téléphone, 10/12 : le total de tous les abonnés
+  // était affiché, 31,70 € pour deux abonnés à 15,85 €). Le total reste dans la dernière colonne.
+  const nAbonnes = lignes.reduce((x, l) => x + l.n, 0);
+  const parAbonne = nAbonnes ? Math.round(lignes.reduce((x, l) => x + l.amorti * l.n, 0) / nAbonnes) : (lignes[0] ? lignes[0].amorti : 0);
+  $('rentabilite-resume').textContent = `${euros(parAbonne)} par mois`;
   const accessoires = (donnees.accessoires || []).filter((a) => a.parEnvoi);
   const ligne = (nom, prix, note) => h('li', null, `${nom} : ${euros(prix)}`, note ? h('span', { class: 'muted' }, ` (${note})`) : null);
   $('rentabilite-colis').replaceChildren(
@@ -5226,7 +5230,7 @@ function afficherReglagesCalculs() {
     ...reglage('Carte SIM sans prix noté', 'forfaitSim', `${euros(r.forfaitSim)} par mois`, enEuros(r.forfaitSim), { suffixe: '€ par mois', nombre: { centimes: true } }),
     ...(() => {
       const prix = (donnees.sims || []).filter((l) => l.statut === 'active').map(coutLigne).filter((p) => p != null);
-      return prix.length ? [h('dt', {}, 'Vos cartes SIM actives'), h('dd', {}, `${euros(Math.round(prix.reduce((a, b) => a + b, 0) / prix.length))} par mois en moyenne`)] : [];
+      return prix.length ? [h('dt', {}, 'Vos cartes SIM actives'), h('dd', {}, `${euros(Math.round(prix.reduce((a, b) => a + b, 0) / prix.length))} par mois (moyenne)`)] : [];
     })(),
     ...reglage('Durée de vie d\'une tablette', 'vieTablette', `${r.vieTablette} mois`, r.vieTablette, { mode: 'numeric', suffixe: 'mois', nombre: { entier: true, min: 1 } }),
     ...reglage('Mise en service', 'miseEnService', euros(r.miseEnService), enEuros(r.miseEnService), { suffixe: '€', nombre: { centimes: true } }),
