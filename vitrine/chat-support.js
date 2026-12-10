@@ -82,8 +82,9 @@
     '.ps-bouton:hover{background:var(--ps-indigo-fonce)}' +
     // Téléphone, clavier ouvert : la bulle ne recouvre pas le champ en train d'être rempli.
     // Bulle posée sur un bouton ou un champ de la page (« Me prévenir », 09/12) : elle s'efface en fondu le temps
-    // qu'on défile au-delà, pour que le doigt touche toujours ce qu'il voit.
-    '.ps-bouton.ps-gene{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility .2s}' +
+    // qu'on défile au-delà, pour que le doigt touche toujours ce qu'il voit. Elle part tout de suite (le doigt peut déjà
+    // arriver) et revient en fondu (CI du 10/12 : encore à moitié visible sur « Me prévenir » pendant son fondu de départ).
+    '.ps-bouton.ps-gene{opacity:0;visibility:hidden;pointer-events:none;transition:none}' +
     '@media (hover:none) and (pointer:coarse){body:has(:is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=submit]),textarea):focus) .ps-bouton{display:none}}' +
     '.ps-bouton:focus-visible,.ps-panneau button:focus-visible,.ps-panneau textarea:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
     '.ps-panneau{width:min(380px,calc(100vw - 32px));height:min(560px,calc(100vh - ' + (bas + 40) + 'px));display:none;flex-direction:column;background:var(--ps-fond);color:var(--ps-texte);border:1px solid var(--ps-ligne);border-radius:18px;box-shadow:0 12px 40px rgba(36,33,47,.28);overflow:hidden}' +
@@ -116,7 +117,7 @@
     '@keyframes ps-eclaire{0%,100%{border-color:var(--ps-ligne);box-shadow:none}35%{border-color:var(--ps-indigo);box-shadow:0 0 0 3px var(--ps-doux)}}' +
     '.ps-saisie textarea.ps-vide{animation:ps-eclaire .7s ease-out}' +
     '@keyframes ps-fondu{from{opacity:0}to{opacity:1}}' +
-    '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg,.ps-rappel{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
+    '@media (prefers-reduced-motion:no-preference){.ps-panneau.ps-ouvert{animation:ps-monte .22s cubic-bezier(.2,.7,.2,1)}.ps-msg,.ps-rappel{animation:ps-monte .25s ease-out}.ps-bouton{animation:ps-fondu .2s ease-out;transition:background-color .15s,scale .1s,opacity .2s,visibility .2s}.ps-bouton:active,.ps-panneau button:not(:disabled):active,.ps-panneau .ps-aller:active{scale:.96}}' +
     '@media (prefers-reduced-motion:no-preference) and (max-width:600px){.ps-panneau.ps-ouvert{animation:ps-glisse .28s cubic-bezier(.2,.7,.2,1)}}' +
     // Rien n'arrive brut (Tanguy, 1/12) : pendant l'attente, « Papote est en train d'écrire… » à côté des trois points ;
     // une réponse (et le bonjour du début) s'écrit mot après mot, chaque mot en fondu. Le texte entier est dans la page
