@@ -1499,6 +1499,9 @@ function menuCommande(c, zoneRemplacement, etiquette) {
       ? { libelle: 'Reprendre le colis', faire: () => lancer(() => reprendreColis(c)) } : null,
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis revenu (jamais retiré)', danger: true, faire: () => lancer(() => colisRevenu(c)) } : null,
+    // Colis perdu par Mondial Relay (passe chaîne commande, 10/12) : une autre tablette part, rien n'est facturé.
+    c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
+      ? { libelle: 'Colis perdu : envoyer une autre tablette', faire: () => lancer(() => colisPerdu(c)) } : null,
     enCours && !annulable
       ? { libelle: 'Arrêter l\'abonnement', danger: true, faire: () => lancer(() => arreterAbonnement(c)) } : null,
     // Retour demandé par le client avant la date d'arrêt : Papote peut encore reprendre (annulerResiliation l'annule).
@@ -1698,6 +1701,18 @@ async function reprendreColis(c) {
   const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
   return ['Colis repris : la commande est de nouveau dans « À préparer ».',
     r.mailDejaParti ? 'Le client a déjà reçu l\'e-mail de départ : il n\'en recevra pas un deuxième.' : null].filter(Boolean).join(' ');
+}
+
+// Colis perdu par le transporteur (10/12) : la tablette partie passe « Perdue » et sa carte SIM « suspendue » ; la
+// commande revient dans « À préparer », le parcours d'envoi repart du choix de la tablette (nouvelle étiquette). Le
+// client reçoit le nouveau numéro de suivi au dépôt, comme pour un premier envoi. Rien n'est remboursé ni prélevé.
+async function colisPerdu(c) {
+  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu par Mondial Relay ?\n\nLa tablette partie passe « Perdue » (elle n'entrera jamais dans une famille) et sa carte SIM « suspendue ». La commande ${codeCommande(c.code)} revient dans « À préparer » : refaites « Préparer l'envoi » avec une autre tablette et une autre carte SIM. Le client est prévenu tout de suite par un e-mail court, puis recevra le nouveau numéro de suivi au départ. Rien ne lui est facturé.`,
+    { oui: 'Envoyer une autre tablette', non: 'Ne rien changer' })) throw 'non';
+  const r = await patienter('Colis perdu…', () => appeler('gestionReprendreColis', { commande: c.id, perdu: true }));
+  return [`${r.tablette ? `${r.tablette} notée perdue. ` : ''}La commande est de nouveau dans « À préparer ».`,
+    r.mailPerte ? 'Le client a reçu un e-mail.' : null,
+    'Pensez à déclarer la perte à Mondial Relay depuis Sendcloud, et à faire suspendre la ligne chez l\'opérateur.'].filter(Boolean).join(' ');
 }
 
 // Colis jamais retiré au relais et revenu chez Papote (A3) : la commande est annulée et remboursée, la tablette revient.
@@ -1939,7 +1954,9 @@ function simDuKit(t) {
 function formulaireRemplacement(c, t) {
   const choix = h('select', { 'aria-label': 'Élément à remplacer' },
     h('option', { value: '' }, 'Remplacer…'),
-    h('option', { value: 'tablette' }, 'la tablette'),
+    // Abonnement fini (tablette attendue en retour, rendue ou prélevée) : plus de tablette de remplacement
+    // (functions/statuts.js, refusRemplacement ; 2e passe du 10/12).
+    c.restitution && c.restitution.statut ? null : h('option', { value: 'tablette' }, 'la tablette'),
     h('option', { value: 'sim' }, 'la carte SIM'),
     h('option', { value: 'accessoire' }, 'un accessoire'));
   const nouveau = h('select', { 'aria-label': 'Remplacé par', hidden: true });
