@@ -35,10 +35,10 @@
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #121110; --text: #f5f5f4; --muted: #a8a29e; --accent: #818cf8; } }
     :root[data-theme="dark"] { --bg: #121110; --text: #f5f5f4; --muted: #a8a29e; --accent: #818cf8; }
     html, body { margin: 0; background: var(--bg); color: var(--text); }
-    .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); }
+    .splash { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); }
     .splash-mark { width: 96px; height: 96px; }
     .splash-name { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; font-family: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif; }
-    .splash-note { margin: 0; color: var(--muted); font-size: 17px; min-height: 1.4em; }
+    .splash-note { margin: 0; padding: 0 24px; max-width: 26em; text-align: center; color: var(--muted); font-size: 17px; min-height: 1.4em; }
   </style>
   <link rel="stylesheet" href="css/famille.css">
   <!-- Modules de l'app demandés tous d'un coup : sans cette liste, le navigateur ne découvre chaque fichier
@@ -49,6 +49,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js">
   <link rel="modulepreload" href="js/firebase.js">
   <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/vieux-navigateur.js">
   <link rel="modulepreload" href="js/guide.js">
   <link rel="modulepreload" href="js/abonnement.js">
   <link rel="modulepreload" href="js/appel.js">
@@ -155,6 +156,21 @@
             window.__papoteBloquee = true;
           }, 3000);
         } catch (e) { /* pas d'IndexedDB : l'appli démarre comme elle peut */ }
+      })();
+    </script>
+    <!-- Téléphone trop ancien (iPhone 6 et 5s restés en iOS 12, Android 4 à 6 avec un vieux Chrome) : l'appli est écrite
+         pour Safari 14 et Chrome 85 au moins. Avant, la page restait sur « On y est presque… » sans fin. Le premier
+         script ne s'exécute que si le navigateur comprend l'écriture de l'appli (??= et 1_000) ; le second, écrit à
+         l'ancienne, le dit calmement sinon. -->
+    <script>window.__papoteSyntaxe = (() => { let a = null; a ??= 1_000; return a?.toFixed?.(0) ?? ''; })() === '1000';</script>
+    <script>
+      (function () {
+        if (window.__papoteSyntaxe === true && 'noModule' in document.createElement('script')) return;
+        window.__papoteBloquee = true;
+        window.__papoteTropAncien = true;
+        var n = document.getElementById('splash-note');
+        if (n) n.textContent = 'Ce téléphone est trop ancien pour Papote. Mettez-le à jour si c\'est possible, ou ouvrez Papote sur un autre téléphone, une tablette ou un ordinateur.';
+        var d = document.querySelector('#loading .splash-dots'); if (d) d.hidden = true;
       })();
     </script>
 
@@ -1316,7 +1332,7 @@
     <button type="button" class="viewer-close" id="viewer-close"><svg><use href="#i-close"/></svg>Fermer</button>
     <img id="viewer-img" alt="" hidden>
     <!-- Vidéo en grand : nos boutons, aux couleurs de Papote, plutôt que ceux du téléphone (Tanguy, 24/11). -->
-    <div class="viewer-boite">
+    <div class="viewer-boite" hidden>
       <div class="viewer-image">
         <video id="viewer-video" playsinline hidden></video>
         <button type="button" id="viewer-play" class="video-play" aria-label="Lire la vidéo" hidden><svg><use href="#i-play"/></svg></button>
@@ -1453,6 +1469,7 @@
       // Toujours sur l'écran de chargement après 8 s : souvent un réseau qui ne répond pas.
       setTimeout(async () => {
         if (document.getElementById('loading').hidden) { try { sessionStorage.removeItem('papote.reessais'); } catch (e) { /* rien */ } return; }
+        if (window.__papoteTropAncien) return; // « trop ancien » est déjà dit : pas d'écran « pas de connexion » par-dessus
         if (!(await connecte())) ouvrir();
       }, 8000);
     })();

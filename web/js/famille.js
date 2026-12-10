@@ -1,5 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
+import './vieux-navigateur.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
 import {
@@ -1290,6 +1291,8 @@ function closeViewer() {
   $('viewer-video').pause();
   $('viewer-video').removeAttribute('src');
   $('viewer-video').hidden = true;
+  // La barre de lecture part avec la vidéo (sans :has(), un vieux Chrome la laissait sur chaque photo, 10/12).
+  document.querySelector('.viewer-boite').hidden = true;
   $('viewer-img').hidden = true;
   $('viewer-img').removeAttribute('src');
 }
@@ -1314,6 +1317,7 @@ async function openVideo(post) {
     if ($('viewer').hidden) return;
     $('viewer-caption').textContent = post.text || '';
     $('viewer-video').hidden = false;
+    document.querySelector('.viewer-boite').hidden = false;
     $('viewer-video').src = src;
     $('viewer-video').play().catch(() => {});
   } catch (err) {
@@ -2032,7 +2036,12 @@ function resize(img, maxSide, quality) {
   canvas.width = Math.round(img.naturalWidth * scale);
   canvas.height = Math.round(img.naturalHeight * scale);
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', quality);
+  const url = canvas.toDataURL('image/jpeg', quality);
+  // Vieux iPhone (2 Go) : Safari ne rend la mémoire d'une image dessinée que bien plus tard. Cinq photos de 12 Mpx
+  // préparées d'affilée pouvaient le faire recharger la page en pleine préparation. La toile vidée la rend tout de suite.
+  canvas.width = 0;
+  canvas.height = 0;
+  return url;
 }
 
 // Avec Storage, pas de limite de 1 Mo : photo plus nette (2048 px). Sinon, on reste sous 1 Mo.
@@ -2051,7 +2060,9 @@ function fullSize(img, forBase = false) {
 async function compressPhoto(file) {
   const img = await loadImage(file);
   // small : aperçu léger quand la photo fait partie d'un envoi de plusieurs photos.
-  return { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
+  const versions = { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
+  img.removeAttribute('src'); // l'image de 12 Mpx décodée est rendue tout de suite (même raison que resize)
+  return versions;
 }
 
 // Témoin de « Envoyer une photo » (essai iPhone du 2/12 : bouton sans effet à la première connexion, cause non
@@ -2159,6 +2170,7 @@ async function expliquerCameraNoire() {
   await fenetreAutoriser(v, async () => {
     attendreChoix('appareil photo');
     dernierChoix = 'camera';
+    noterFilmParti(true, 'photo');
     ouvrirSelecteur('in-photo-camera');
     return {};
   });
@@ -2193,8 +2205,13 @@ function openAdd(kind, titre, repris = null) {
   cameraSue = null;
   cameraVerifieeLe = -Infinity;
   if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
-  // Feuille rouverte après que le téléphone a fermé Papote pendant qu'on filmait : la vidéo n'est pas revenue.
-  if (repris && kind === 'video' && !pendingVideo && filmPartiSansRetour()) setStatus('La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  // Feuille rouverte après que le téléphone a fermé Papote pendant qu'on filmait ou prenait la photo : rien n'est revenu.
+  if (repris && kind === 'video' && !pendingVideo && filmPartiSansRetour('video')) {
+    // Sur iPhone, ce qui est filmé depuis une page n'est pas rangé dans Photos : inutile de l'y chercher.
+    setStatus(appareil().ios ? 'La vidéo filmée n\'est pas arrivée. Touchez « Filmer » pour recommencer.'
+      : 'La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  }
+  if (repris && kind === 'photo' && !pendingPhotos.length && filmPartiSansRetour('photo')) setStatus('La photo n\'est pas arrivée. Touchez « Appareil photo » pour la reprendre.');
   noterFilmParti(false);
   $('sheet-post').hidden = false;
   brouillonReprise = !!repris;
@@ -2295,16 +2312,24 @@ $('video-plein').addEventListener('click', () => {
 // reste tant qu'aucune autre ne la remplace (caméra annulée, rien choisi dans la galerie).
 $('video-refilmer').addEventListener('click', () => filmer());
 $('video-autre').addEventListener('click', () => {
+  if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   unlockVideo();
   ouvrirSelecteur('in-video-gallery');
 });
 
+// Vieux téléphones, 3e passe (10/12) : iPhone resté en iOS 14.0 à 14.4 (Safari sans MediaRecorder, arrivé avec iOS
+// 14.5) ou navigateur sans enregistreur : la vidéo ne peut pas être préparée. Avant, on filmait 30 s pour rien, puis
+// « Cette vidéo n'a pas pu être préparée. », sans issue. On le dit avant d'ouvrir l'appareil photo ou la galerie.
+const videoImpossible = () => typeof window.MediaRecorder !== 'function'
+  || typeof HTMLCanvasElement.prototype.captureStream !== 'function';
+const VIDEO_IMPOSSIBLE = 'Ce téléphone est trop ancien pour envoyer des vidéos. Mettez-le à jour si c\'est possible. Les photos, elles, partent bien.';
 // « Filmer » : l'appareil photo du téléphone, partout, comme pour la photo. Sur iPhone depuis le 05/12 (écran noir
 // dans l'appli installée), sur Android depuis le 07/12 (Tanguy : la caméra dans Papote se figeait en filmant et en
 // retournant la caméra). La vidéo est ensuite préparée à 1 minute au plus, comme une vidéo de la galerie. Avant
 // d'ouvrir, la même vérification que pour la photo (ouvrirAppareilVerifie : appel en cours, caméra non autorisée).
 function filmer() {
   if (currentCall || callStarting) { notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
+  if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   ouvrirAppareilVerifie(CIBLE_FILM);
 }
 
@@ -2327,28 +2352,35 @@ const cameraVerifiee = () => performance.now() - cameraVerifieeLe < 120_000;
 const CIBLE_PHOTO = {
   id: 'in-photo-camera', usage: 'photo',
   encore: () => addMode === 'photo' && !$('sheet-post').hidden,
-  avant: () => { attendreChoix('appareil photo'); dernierChoix = 'camera'; },
+  avant: () => { attendreChoix('appareil photo'); dernierChoix = 'camera'; noterFilmParti(true, 'photo'); },
   redire: 'C\'est autorisé. Touchez de nouveau « Appareil photo ».',
 };
-// Android, vieux téléphone : pendant qu'on filme, le téléphone peut fermer Papote pour faire de la place. Au retour,
-// Papote se recharge, la feuille d'envoi se rouvre (brouillon), mais la vidéo filmée n'est pas revenue : elle est
-// restée dans la galerie du téléphone. On note qu'on est parti filmer, pour le dire à la réouverture (openAdd).
+// Vieux téléphone (Android, ou iPhone de 2 Go) : pendant qu'on filme ou qu'on prend la photo, le téléphone peut fermer
+// Papote pour faire de la place. Au retour, Papote se recharge, la feuille d'envoi se rouvre (brouillon), mais la photo
+// ou la vidéo n'est pas revenue. On note qu'on est parti à l'appareil photo, pour le dire à la réouverture (openAdd).
+// Valeur : « photo:heure » ou « video:heure » (une ancienne valeur sans type compte pour la vidéo).
 const FILM_PARTI_CLE = 'papote-film-parti';
 const FILM_PARTI_MS = 15 * 60 * 1000;
-function noterFilmParti(oui) {
+function noterFilmParti(oui, quoi = 'video') {
   try {
-    if (oui) localStorage.setItem(FILM_PARTI_CLE, String(Date.now()));
+    if (oui) localStorage.setItem(FILM_PARTI_CLE, `${quoi}:${Date.now()}`);
     else localStorage.removeItem(FILM_PARTI_CLE);
   } catch (e) { /* rien */ }
 }
-function filmPartiSansRetour() {
-  try { return Date.now() - Number(localStorage.getItem(FILM_PARTI_CLE) || 0) < FILM_PARTI_MS; } catch (e) { return false; }
+function filmPartiSansRetour(quoi) {
+  try {
+    const v = String(localStorage.getItem(FILM_PARTI_CLE) || '');
+    const [type, quand] = v.includes(':') ? v.split(':') : ['video', v];
+    return type === quoi && Date.now() - Number(quand || 0) < FILM_PARTI_MS;
+  } catch (e) { return false; }
 }
-for (const type of ['change', 'cancel']) $('in-video-camera').addEventListener(type, () => noterFilmParti(false));
+for (const id of ['in-video-camera', 'in-photo-camera']) {
+  for (const type of ['change', 'cancel']) $(id).addEventListener(type, () => noterFilmParti(false));
+}
 const CIBLE_FILM = {
   id: 'in-video-camera', usage: 'film',
   encore: () => addMode === 'video' && !$('sheet-post').hidden,
-  avant: () => { unlockVideo(); if (appareil().android) noterFilmParti(true); },
+  avant: () => { unlockVideo(); noterFilmParti(true, 'video'); },
   redire: 'C\'est autorisé. Touchez de nouveau « Filmer ».',
 };
 function ouvrirAppareilDirect(cible) {
@@ -2409,6 +2441,7 @@ $('pick-camera').addEventListener('click', () => {
 });
 $('pick-gallery').addEventListener('click', () => {
   dernierChoix = 'galerie';
+  if (addMode === 'video' && videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   if (addMode === 'video') unlockVideo();
   else attendreChoix('galerie');
   ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
@@ -2536,6 +2569,7 @@ function onVideoChosen(e) {
 
 async function addVideoFile(file) {
   if (!file) return;
+  if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
   pendingVideo = null;
   oublierApercuVideo();
@@ -3364,7 +3398,9 @@ async function renderPhoneCard() {
     // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
     $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
   } else if (!await pushSupported()) {
-    $('phone-push-text').textContent = isIos()
+    $('phone-push-text').textContent = iphoneSansNotifs()
+      ? `Votre iPhone est trop ancien pour sonner quand ${nom} appelle. Mettez-le à jour si c'est possible (Réglages, Général, Mise à jour logicielle).`
+      : isIos()
       ? `Pour que votre iPhone sonne quand ${nom} appelle, installez Papote sur l'écran d'accueil.`
       : `Pour que votre téléphone sonne quand ${nom} appelle, ouvrez Papote dans Chrome.`;
     push.disabled = true;
@@ -4007,15 +4043,18 @@ function startRingTone() {
   const beep = () => {
     try { navigator.vibrate?.([600, 300, 600]); } catch (e) { /* pas de vibreur */ }
     if (!ctx) return;
-    [0, 0.45].forEach((at) => {
+    try { [0, 0.45].forEach((at) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.frequency.value = 880;
       gain.gain.value = 0.25;
-      osc.connect(gain).connect(ctx.destination);
+      // Deux branchements séparés : connect() ne rend pas toujours le nœud suivant (Web Audio préfixé des vieux
+      // Safari, webkitAudioContext) ; « connect(gain).connect(…) » y lèverait une erreur : sonnerie muette.
+      osc.connect(gain);
+      gain.connect(ctx.destination);
       osc.start(ctx.currentTime + at);
       osc.stop(ctx.currentTime + at + 0.3);
-    });
+    }); } catch (e) { /* son impossible : l'écran « vous appelle » et le vibreur restent */ }
   };
   beep();
   ringTone = { ctx, timer: setInterval(beep, 2000) };
@@ -5670,8 +5709,11 @@ const ECRANS_ALLER = {
 };
 let allerEnAttente = null; // écran à empiler quand le retour à l'accueil sera fini
 
+// Object.hasOwn n'existe pas avant Chrome 93 (Samsung Internet 16) : un lien « ?voir=… » d'un e-mail bloquait
+// l'ouverture de l'appli sur l'écran Papote.
+const aEcran = (nom) => Object.prototype.hasOwnProperty.call(ECRANS_ALLER, nom);
 function papoteAller(nom) {
-  if (typeof nom !== 'string' || !Object.hasOwn(ECRANS_ALLER, nom)) return false;
+  if (typeof nom !== 'string' || !aEcran(nom)) return false;
   const ecran = ECRANS_ALLER[nom];
   if (!session?.family || sansAbonnement() || !$('view-sans-abo').hidden) return false;
   if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) return false;
@@ -7834,6 +7876,19 @@ let installPrompt = null;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+// Vieux téléphones, 3e passe (10/12) : un iPhone d'avant iOS 16.4 (iPhone 6s, 7 et SE restés en iOS 15, iPhone 8 ou X
+// pas mis à jour) ne reçoit aucune notification d'une appli web, même installée sur l'écran d'accueil. Avant, Réglages
+// disait « installez Papote sur l'écran d'accueil »… à quelqu'un qui l'avait déjà installée, et l'encart promettait
+// « Pour que votre téléphone sonne ». L'appli iPhone (App Store) a ses propres notifications : pas concernée.
+function versionIos(ua = navigator.userAgent) {
+  const m = /iP(?:hone|ad|od).*? OS (\d+)_(\d+)/.exec(ua) || /Version\/(\d+)\.(\d+)/.exec(ua);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+function iphoneSansNotifs() {
+  if (!isIos() || inIosApp()) return false;
+  const v = versionIos();
+  return !!v && (v[0] < 16 || (v[0] === 16 && v[1] < 4));
+}
 // Lancée depuis l'icône de l'écran d'accueil (Android, iPhone) ?
 function launchedFromHomeScreen() {
   return ['standalone', 'fullscreen', 'minimal-ui'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches)
@@ -7874,8 +7929,9 @@ async function renderInstallCard() {
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
   try { localStorage.removeItem('papote.installed'); } catch (e) { /* rien */ }
   // Sur iPhone, une appli web ne reçoit de notification qu'une fois sur l'écran d'accueil : c'est la raison qui compte.
-  if (isIos()) $('install-raison').textContent = 'Pour que votre téléphone sonne';
-  if (isIos()) $('phone-install').querySelector('.rg-valeur').textContent = 'Pour que votre iPhone sonne quand on vous appelle';
+  // Sauf sur un iPhone d'avant iOS 16.4 : là, même installée, Papote ne peut pas le faire sonner (on ne le promet pas).
+  if (isIos() && !iphoneSansNotifs()) $('install-raison').textContent = 'Pour que votre téléphone sonne';
+  if (isIos() && !iphoneSansNotifs()) $('phone-install').querySelector('.rg-valeur').textContent = 'Pour que votre iPhone sonne quand on vous appelle';
   // Chrome Android sait dire si l'app est déjà installée, même ouverte dans le navigateur : on attend sa réponse
   // (une seconde au plus) pour ne pas montrer l'encart puis le retirer.
   try {
@@ -8893,7 +8949,7 @@ let abonnementPending = false; // notification d'abonnement (paiement en retard,
 // Bouton d'un e-mail qui parle d'un écran précis (?voir=membres : « X veut rejoindre la famille » ; ?voir=photos :
 // « Vos photos seront effacées ») : l'appli s'ouvre sur cet écran, pas sur l'accueil (lien direct, Tanguy 07/12).
 let voirPending = null;
-const voirDe = (params) => { const nom = params.get('voir'); return nom && Object.hasOwn(ECRANS_ALLER, nom) ? nom : null; };
+const voirDe = (params) => { const nom = params.get('voir'); return nom && aEcran(nom) ? nom : null; };
 // L'accueil finit de s'installer (fondu, fenêtre qui se ferme) : papoteAller rend false tant que ce n'est pas possible,
 // on réessaie quelques secondes puis on laisse l'accueil. Un appel, un autre écran ouvert entre-temps : on s'arrête.
 function voirDesQuePossible(nom, essais = 12) {
@@ -9099,7 +9155,8 @@ $('login-code').addEventListener('input', () => {
   const c = $('login-code').value.replace(/\D/g, '').slice(0, 6);
   $('login-code').value = c.length > 3 ? `${c.slice(0, 3)} ${c.slice(3)}` : c;
   showError($('code-error'), '');
-  if (c.length === 6) $('form-code').requestSubmit();
+  // requestSubmit n'existe pas avant Safari 16 (iPhone 6s, 7 : iOS 15 au plus) : le 6e chiffre ne faisait rien.
+  if (c.length === 6) { const f = $('form-code'); if (f.requestSubmit) f.requestSubmit(); else $('btn-code').click(); }
 });
 let codeEnCours = false;
 $('form-code').addEventListener('submit', async (e) => {

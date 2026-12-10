@@ -60,6 +60,9 @@ const MORCEAUX = [
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
+    'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
+    'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
+    'vieux-telephones-3.test.js', // 10/12, iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
   ],
 ];
 
