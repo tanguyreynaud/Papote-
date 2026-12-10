@@ -241,3 +241,12 @@ test('push : textes iPhone identiques à ceux du navigateur (web/sw.js), liens s
   assert.strictEqual(pourIphone({ type: 'fin', cid: 'c1' }), null);
   assert.strictEqual(apnsPour({ type: 'fin' }, 60).headers['apns-push-type'], 'background');
 });
+
+test('push : secours par e-mail déjà prévu (« pas vue », paiement) : pas de « votre téléphone ne sonne plus » dans la même minute (4e relecture, 10/12)', async () => {
+  for (const [secours, attendu] of [[true, true], [false, false]]) {
+    const db = base({ julie: { ios: ['i-julie'] } });
+    const options = [];
+    await envoyer(db, 'F1', ['julie'], { type: 'alerte', titre: 'Pas vue', texte: 'x' }, 60, { secours, messagerie: messagerie(() => perime), debranche: async (_db, _fid, _s, o) => { options.push(o); } });
+    assert.deepStrictEqual(options, [{ sansMail: attendu }]);
+  }
+});

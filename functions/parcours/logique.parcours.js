@@ -76,7 +76,7 @@ test('prélèvement refusé : responsables prévenus, pause 7 jours plus tard, p
   assert.strictEqual(fam.abonnement.statut, 'impaye');
   assert.strictEqual(alertes().length, 1, 'une notification « paiement échoué »');
   const [avis] = alertes();
-  assert.match(avis.titre, /paiement de Papote a échoué/);
+  assert.match(avis.titre, /paiement de Papote n'a pas abouti/);
   assert.deepStrictEqual(avis.uids, [julie.uid], 'aux responsables de la famille');
   assert.strictEqual(avis.fid, fid, 'l\'appli ouvre la bonne famille');
   assert.deepStrictEqual(mailsA(paul.email), ['Le paiement de Papote n\'a pas abouti'], 'e-mail à l\'adresse de la commande');

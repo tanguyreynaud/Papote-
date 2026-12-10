@@ -2958,7 +2958,8 @@ async function creerEtiquette(commande, sens, qui, { sansImpression = false } = 
     await mail.envoyer({
       smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
       a: c.email, contenu: mail.etiquetteRetour({ nom: c.nom, lien: url, avant: null,
-        panne: (c.remplacement || {}).statut === 'attente-retour' }),
+        panne: (c.remplacement || {}).statut === 'attente-retour',
+        cassee: (c.remplacement || {}).raison === 'casse' && !!(c.remplacement || {}).nouvelle }),
     });
   }
   return { ok: true, url, qr, envoyee: !!c.email };
@@ -3842,7 +3843,7 @@ async function cloturer(maintenant, refaire) {
       expediteur: MAIL_EXPEDITEUR.value(),
       motDePasse: MAIL_MOT_DE_PASSE.value(),
       a: EMAIL_PAPOTE,
-      contenu: { ...mail.livresComptables({ resume, titres }), attachments: pieces },
+      contenu: Object.assign(mail.livresComptables({ resume, titres }), { attachments: pieces }),
     });
   } catch (e) {
     envoye = false;

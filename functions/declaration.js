@@ -158,8 +158,8 @@ function resumeTablette(t, maintenant) {
 function mailEquipe(d, maintenant) {
   const e = mail.echapper;
   const a = d.auteur;
-  return {
-    ...mail.message(`Déclaration : ${MOTIFS[d.motif].libelle} · ${d.famille || 'famille'}`, [
+  // Object.assign et pas { ... } : garde la marque « interne » (expéditeur « Papote admin », 4e relecture 10/12).
+  return Object.assign(mail.message(`Déclaration : ${MOTIFS[d.motif].libelle} · ${d.famille || 'famille'}`, [
       { fiche: [
         ['Motif', e(MOTIFS[d.motif].libelle)],
         ['Famille', e(d.famille || d.fid)],
@@ -176,8 +176,7 @@ function mailEquipe(d, maintenant) {
       ...d.conversation.map((m) => `<b>${m.role === 'user' ? 'Client' : 'Assistant'} :</b> ${e(m.content).replace(/\n/g, '<br>')}`),
       'À traiter dans l\'admin : Clients, onglet Déclarations.',
     ], a.email ? { texte: 'Répondre par e-mail', lien: `mailto:${a.email}` } : null, { interne: true }),
-    ...(a.email ? { replyTo: a.email } : {}),
-  };
+    a.email ? { replyTo: a.email } : {});
 }
 
 function mailAuteur(d) {

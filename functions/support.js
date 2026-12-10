@@ -461,7 +461,7 @@ async function demandeDeRappel(ip, messages, contact) {
   try {
     await mail.envoyer({
       ...smtp, a: EMAIL_SUPPORT,
-      contenu: { ...mail.demandeRappel({ nom, telephone: coord.telephone, email: coord.email, messages }), ...(coord.email ? { replyTo: coord.email } : {}) },
+      contenu: Object.assign(mail.demandeRappel({ nom, telephone: coord.telephone, email: coord.email, messages }), coord.email ? { replyTo: coord.email } : {}),
     });
   } catch (e) {
     // La demande reste dans supportDemandes/ : rien n'est perdu.

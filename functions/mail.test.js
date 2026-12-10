@@ -512,3 +512,17 @@ test('deuil : jamais « Vous n\'avez rien d\'autre à faire » (la tablette est 
     assert.match(t, /Pour l'abonnement, aucune démarche ni justificatif : il s'arrête le 20 décembre 2026\./);
   }
 });
+
+test('4e relecture (10/12) : retour annulé dit ; expéditeur « Papote admin »', () => {
+  assert.match(mail.resiliationAnnulee({ nom: 'Julie', retourAnnule: true }).text, /retour de la tablette est annulé/);
+  assert.doesNotMatch(mail.resiliationAnnulee({ nom: 'Julie' }).text, /retour de la tablette/);
+  assert.strictEqual(mail.alerteAdmin({ titre: 'x', detail: ['y'] }).interne, true);
+  assert.strictEqual(mail.resiliationAnnulee({ nom: 'Julie' }).interne, undefined);
+  assert.ok(!Object.keys(mail.alerteAdmin({ titre: 'x', detail: ['y'] })).includes('interne'), 'jamais passé tel quel à nodemailer');
+});
+
+test('4e relecture (10/12) : étiquette d\'une tablette cassée déjà remplacée : l\'ancienne tablette revient, pas « Gardez la tablette »', () => {
+  const t = mail.etiquetteRetour({ nom: 'Julie', lien: 'https://x', cassee: true }).text;
+  assert.match(t, /l'ancienne tablette, celle qui est cassée/);
+  assert.doesNotMatch(t, /Gardez la tablette|élément à remplacer/);
+});

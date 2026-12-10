@@ -465,6 +465,16 @@ function prelevementsEnPause(pause, maintenant) {
   const jusqua = pause && enMillis(pause.jusqua);
   return jusqua != null && jusqua > maintenant;
 }
+// « Plus jamais de souci de carte » attend aussi 7 jours après la fin d'une hospitalisation (hospitalisationJusqua) :
+// pas le jour même de « Vos prélèvements reprennent… Rien à faire de votre côté », ni au retour de l'hôpital
+// (4e relecture des e-mails, 10/12). commande : la fiche commandes/{id}.
+const SEPA_APRES_PAUSE_JOURS = 7;
+function sepaAttendPause(commande, maintenant) {
+  if (!commande) return false;
+  if (prelevementsEnPause(commande.pause, maintenant)) return true;
+  const fin = enMillis(commande.hospitalisationJusqua);
+  return fin != null && maintenant < fin + SEPA_APRES_PAUSE_JOURS * JOUR;
+}
 // E-mail à envoyer aujourd'hui : 'mail' (le premier), 'relance' (30 jours après, une seule fois) ou null.
 function mailSepaDu(famille, maintenant) {
   if (!sepaPropose(famille, maintenant)) return null;
@@ -523,6 +533,7 @@ function finDemandee(c) {
 
 module.exports = {
   prelevementsEnPause,
+  sepaAttendPause,
   finDemandee,
   peutGererAbonnement,
   memeClient,

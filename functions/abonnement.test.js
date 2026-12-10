@@ -491,3 +491,11 @@ test('SEPA : pas d\'e-mail « Plus jamais de souci de carte » pendant une pause
   assert.strictEqual(a.prelevementsEnPause(null, T0), false);
   assert.strictEqual(a.prelevementsEnPause({}, T0), false);
 });
+
+test('SEPA : « Plus jamais de souci de carte » attend 7 jours après la fin d\'une hospitalisation (4e relecture, 10/12)', () => {
+  assert.strictEqual(a.sepaAttendPause({ pause: { jusqua: T0 + JOUR } }, T0), true, 'pause en cours');
+  assert.strictEqual(a.sepaAttendPause({ hospitalisationJusqua: T0 - JOUR }, T0), true, 'reprise hier : pas le même jour que « Vos prélèvements reprennent »');
+  assert.strictEqual(a.sepaAttendPause({ hospitalisationJusqua: T0 - 8 * JOUR }, T0), false, 'reprise il y a 8 jours');
+  assert.strictEqual(a.sepaAttendPause({}, T0), false, 'jamais de pause');
+  assert.strictEqual(a.sepaAttendPause(null, T0), false);
+});

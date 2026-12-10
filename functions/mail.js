@@ -232,6 +232,8 @@ function message(titre, blocs, bouton, options = {}) {
   const b = blocs.filter((x) => x != null && x !== '');
   const m = { subject: titre, html: page(titre, b, bouton, options), text: texteBrut(titre, b, bouton, options) };
   if (options.desinscription) m.headers = { 'List-Unsubscribe': `<${options.desinscription}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
+  // E-mail pour Papote : marque non énumérable (comme « confort »), lue par expedier() pour l'expéditeur « Papote admin ».
+  if (options.interne) Object.defineProperty(m, 'interne', { value: true });
   return m;
 }
 
@@ -878,15 +880,18 @@ function copieAuPayeur(payeur) {
 }
 
 // Résiliation annulée (« Garder mon abonnement ») : rien ne change. par / copie / payeur : comme resiliationEnregistree.
-function resiliationAnnulee({ nom, famille, par = null, copie = false, payeur = null }) {
+// retourAnnule : « Je renvoie la tablette » avait déjà été touché (4e relecture, 10/12) : le retour et son QR code sont
+// annulés aussi, il faut le dire, sinon « sans rien à faire » laisse croire que le colis est encore à déposer.
+function resiliationAnnulee({ nom, famille, par = null, copie = false, payeur = null, retourAnnule = false }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   return message('Votre abonnement Papote continue', [
     bonjour(nom),
     par
       ? `<b>${echapper(par)}</b>, responsable de la famille, a annulé dans l'appli la résiliation de l'abonnement Papote${de}. <b>Tout continue comme avant, sans rien à faire.</b>`
       : `<b>La résiliation de l'abonnement Papote${de} est annulée.</b> Tout continue comme avant, sans rien à faire.`,
+    retourAnnule ? 'Le retour de la tablette est annulé lui aussi : gardez-la, et ne déposez pas de colis. Le QR code de retour, si vous l\'aviez reçu, ne sert plus.' : null,
     copie ? copieAuPayeur(payeur) : null,
-  ], APPLI_RETOUR);
+  ].filter(Boolean), APPLI_RETOUR);
 }
 
 // « Payer à la place de… » dans l'appli (Tanguy, 09/12) : un autre responsable a mis son moyen de paiement.
@@ -917,7 +922,9 @@ function payeurConfirme({ nom, famille }) {
 // panne : tablette en panne à renvoyer d'abord, la nouvelle part à sa réception (A9).
 // deces : arrêt après un décès (2e passe « états de transition », 09/12) : comme retourTablette, pas de « merci de
 // votre confiance » ni de « Date limite » sèche.
-function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false }) {
+// cassee : tablette cassée déjà remplacée (remplacement.raison « casse ») : c'est l'ancienne tablette qui revient, pas
+// « l'élément à remplacer » avec « Gardez la tablette : elle continue de fonctionner » (4e relecture, 10/12).
+function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, preleve = null, panne = false, deces = false, cassee = false }) {
   const rembourse = fin && preleve
     ? `Dès que la tablette nous parvient, nous vous remboursons les <b>${euros(preleve)}</b> prélevés pour le matériel non rendu.`
     : fin && retractation != null && retractation > 0
@@ -940,7 +947,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       ? '<b>Votre commande est annulée.</b> Il reste à nous renvoyer la tablette.'
       : deces ? 'L\'abonnement Papote est arrêté. Quand vous le pourrez, la tablette prêtée est à nous renvoyer.'
         : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
-    `${fin ? 'L\'étiquette est prépayée : rien à payer.' : `<b>Voici l'étiquette prépayée pour nous renvoyer ${panne ? 'la tablette' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-la avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
+    `${fin ? 'L\'étiquette est prépayée : rien à payer.' : `<b>Voici l'étiquette prépayée pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-la avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
     { etapes: fin ? [
       CARTON_ETAPE,
       'Collez l\'étiquette dessus et déposez le colis dans un point relais Mondial Relay.',
@@ -948,6 +955,9 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
       CARTON_ETAPE,
       'Collez l\'étiquette dessus et déposez le colis dans un point relais Mondial Relay.',
       'Dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle.',
+    ] : cassee ? [
+      'Mettez la tablette cassée dans un carton et collez l\'étiquette dessus.',
+      'Déposez le colis dans un point relais Mondial Relay.',
     ] : [
       'Mettez l\'élément à remplacer dans un carton et collez l\'étiquette dessus.',
       'Déposez le colis dans un point relais Mondial Relay.',
@@ -1403,7 +1413,10 @@ async function expedier({ smtp, motDePasse, expediteur, a, contenu, enNombre = f
       auth: { user: r.utilisateur, pass: motDePasse },
     }));
   }
-  await transports.get(cle).sendMail({ from: `Papote <${expediteur}>`, replyTo: expediteur, to: a, ...r.contenu });
+  // « Papote admin » pour les e-mails à Papote (4e relecture, 10/12) : Tanguy est aussi proche dans une famille, et
+  // ses alertes d'admin ne se confondent plus, dans la liste de sa boîte, avec les e-mails que reçoivent les familles.
+  const nomExpediteur = contenu && contenu.interne === true ? 'Papote admin' : 'Papote';
+  await transports.get(cle).sendMail({ from: `${nomExpediteur} <${expediteur}>`, replyTo: expediteur, to: a, ...r.contenu });
   if (apresEnvoi && !enNombre) await Promise.resolve().then(() => apresEnvoi(1)).catch(() => null);
 }
 

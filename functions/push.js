@@ -81,7 +81,10 @@ async function multidiffusion(messagerie, message) {
 // Chaque proche est prévenu soit par l'app Android (s'il l'a), soit par ses navigateurs.
 // `messagerie` : admin.messaging() (remplaçable dans les essais).
 // `debranche` : prévient par e-mail le proche dont le dernier téléphone ne répond plus (sonnerie-perdue.js).
-async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = false, websSeulement = false, messagerie = () => admin.messaging(), debranche = (...a) => require('./sonnerie-perdue').prevenir(...a) } = {}) {
+// `secours` : l'appelant écrit déjà un e-mail à la famille si aucun téléphone n'est atteint (« pas vue », « n'a pas vu
+// vos envois », paiement) : pas de « votre téléphone ne sonne plus » dans la même minute (4e relecture des e-mails,
+// 10/12) ; la perte est notée, cet e-mail-là viendra au prochain envoi.
+async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = false, websSeulement = false, secours = false, messagerie = () => admin.messaging(), debranche = (...a) => require('./sonnerie-perdue').prevenir(...a) } = {}) {
   // Un identifiant mal formé (vide, pas un texte, avec « / ») ne doit pas faire échouer l'envoi aux autres.
   uids = [...new Set((uids || []).filter((u) => typeof u === 'string' && u && !u.includes('/')))];
   const refs = uids.map((uid) => db.doc(`families/${fid}/members/${uid}/private/push`));
@@ -126,7 +129,7 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
       else if (tous.every((t) => perimes.has(t))) sans.push({ uid: uids[i], perdu: true });
     });
     // Appel qui n'a fait sonner personne : toute la famille reçoit déjà « aucun téléphone n'a sonné » (appels.js).
-    if (sans.length) await debranche(db, fid, sans, { sansMail: n === 0 && texte.type === 'appel' });
+    if (sans.length) await debranche(db, fid, sans, { sansMail: n === 0 && (texte.type === 'appel' || secours) });
   } catch (e) { /* jamais d'échec de sonnerie pour un e-mail */ }
   return n;
 }

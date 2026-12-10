@@ -659,9 +659,9 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const responsables = await responsablesActifs(db, fid, fam.data(), { logger });
     const pauseLe = graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3;
     const notification = avis === 'impaye'
-      ? { titre: 'Le paiement de Papote a échoué', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(pauseLe)}. Touchez pour régler.` }
+      ? { titre: 'Le paiement de Papote n\'a pas abouti', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(pauseLe)}. Touchez pour régler.` }
       : { titre: 'Papote est en pause', texte: `L'abonnement ${mail.deOuD(nom)}${nom} n'a pas été réglé. Touchez pour régler : tout reviendra.` };
-    const envois = [push.envoyer(db, fid, responsables, { type: 'alerte', ...notification, fid, abonnement: '1' }, 24 * 3600)];
+    const envois = [push.envoyer(db, fid, responsables, { type: 'alerte', ...notification, fid, abonnement: '1' }, 24 * 3600, { secours: true })];
     const email = commande.exists && commande.get('email');
     if (email) {
       const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
@@ -1171,7 +1171,7 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
   // Le retour disparaît (rien à rendre, plus de 150 € à prélever) ; un arrêt plus tard en recréera un.
   if (r) await ref.update({ restitution: FieldValue.delete(), retourAnnule: { le: Date.now(), par: 'papote', avant: r.avant || null } });
   await appliquer(fid, id);
-  if (await premiereDemande(id, 'reprise')) await mailArret(id, fam, (infos) => mail.resiliationAnnulee(infos), await auteurDuGeste(fid, request));
+  if (await premiereDemande(id, 'reprise')) await mailArret(id, fam, (infos) => mail.resiliationAnnulee({ ...infos, retourAnnule: !!(r && r.statut !== 'annulee') }), await auteurDuGeste(fid, request));
   return { ok: true };
 });
 
@@ -2488,9 +2488,9 @@ async function relancesSepa() {
         continue;
       }
       const commande = await db.doc(`commandes/${id}`).get();
-      // Prélèvements en pause (hospitalisation) : pas de « Plus jamais de souci de carte » à ce moment-là (3e relecture
-      // des e-mails, 10/12). Rien n'est noté : l'e-mail part au premier passage après la fin de la pause.
-      if (commande.exists && regles.prelevementsEnPause(commande.get('pause'), maintenant)) continue;
+      // Prélèvements en pause (hospitalisation), ou pause finie depuis moins de 7 jours : pas de « Plus jamais de souci
+      // de carte » à ce moment-là (3e et 4e relectures des e-mails, 10/12). Rien n'est noté : l'e-mail part plus tard.
+      if (commande.exists && regles.sepaAttendPause(commande.data(), maintenant)) continue;
       const email = commande.exists && commande.get('email');
       if (email) {
         await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', lien: APPLI_FAMILLE }));
