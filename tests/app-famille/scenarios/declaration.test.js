@@ -145,7 +145,7 @@ test('écran fissuré : questions, photos réduites, bulle refermée puis rouver
 
   await toucher(julie, 'Écran fissuré ou cassé');
   await toucher(julie, 'Envoyer la demande');
-  assert.match(await erreur(julie), /Répondez à « Que s’est-il passé/);
+  assert.match(await erreur(julie), /Touchez une réponse/);
   await toucher(julie, 'Une chute');
   await toucher(julie, 'Oui, mais l’écran répond mal');
   assert.strictEqual(await carte(julie).getByRole('button', { name: 'Une chute', exact: true }).getAttribute('aria-pressed'), 'true');
@@ -232,7 +232,7 @@ test('réponse perdue après l\'enregistrement : « Réessayer » ne crée ni 2e
   await toucher(julie, 'Pas encore');
   assert.match(await carte(julie).locator('.ps-d-conseil:visible').innerText(), /n’importe quel chargeur et câble USB-C/);
   // Finalement c'est une panne : on change de motif, les réponses repartent de zéro.
-  await toucher(julie, 'Ce n’est pas ça ? Changer');
+  await toucher(julie, 'Changer de sujet');
   await toucher(julie, 'Panne, malgré les essais');
   await toucher(julie, 'Écran noir');
   await toucher(julie, 'Redémarrer depuis l’appli');
@@ -313,6 +313,8 @@ test('admin : la déclaration arrive complète (tablette, réponses, photos qui 
     'Le carton est abîmé, Il manque quelque chose', 'le câble']) {
     assert.ok(texte.includes(attendu), `la fiche dit « ${attendu} »`);
   }
+  assert.ok(!/\bnull\b/.test(await adm.page.locator('#declarations').innerText()), 'pas de « null » écrit sous la liste');
+  assert.strictEqual(await fiche.getByRole('button', { name: 'Marquer traitée' }).getAttribute('class'), 'primary', '« Marquer traitée » a l\'air d\'un bouton');
   // La photo s'affiche et s'ouvre en grand.
   await fiche.locator('.decl-photo img').waitFor({ state: 'visible' });
   await fiche.locator('.decl-photo').click();

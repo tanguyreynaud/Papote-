@@ -96,7 +96,8 @@ function vignette(chemin, i) {
 function carte(d) {
   const a = d.auteur || {};
   const traitee = d.statut === 'traitee';
-  const bouton = h('button', { type: 'button', class: traitee ? 'secondary' : '' }, traitee ? 'Remettre à traiter' : 'Marquer traitée');
+  // Boutons de l'admin (10/12) : « primary » / « secondary » ; sans classe, « Marquer traitée » n'avait pas l'air d'un bouton.
+  const bouton = h('button', { type: 'button', class: traitee ? 'secondary' : 'primary' }, traitee ? 'Remettre à traiter' : 'Marquer traitée');
   bouton.addEventListener('click', async () => {
     if (bouton.getAttribute('aria-busy') != null) return; // double clic : un seul appel
     boutonCharge(bouton, true);
@@ -131,7 +132,7 @@ function carte(d) {
     (d.conversation || []).length ? h('details', { class: 'small' }, h('summary', {}, `Conversation avec l'assistant (${d.conversation.length} messages)`),
       ...d.conversation.map((m) => h('p', {}, h('b', {}, m.role === 'user' ? 'Client : ' : 'Assistant : '), m.content))) : null,
     h('div', { class: 'actions no-print' }, bouton,
-      a.email ? h('a', { class: 'button secondary', href: `mailto:${a.email}?subject=${encodeURIComponent(`Votre demande : ${d.libelle || ''}`)}` }, 'Répondre par e-mail') : null));
+      a.email ? h('button', { type: 'button', class: 'secondary', onclick: () => { location.href = `mailto:${a.email}?subject=${encodeURIComponent(`Votre demande : ${d.libelle || ''}`)}`; } }, 'Répondre par e-mail') : null));
 }
 
 function dessiner() {
@@ -143,10 +144,11 @@ function dessiner() {
   }
   const aTraiter = liste.filter((d) => d.statut !== 'traitee');
   const traitees = liste.filter((d) => d.statut === 'traitee');
-  z.replaceChildren(
+  // filter(Boolean) : replaceChildren écrit « null » en toutes lettres sous la liste quand rien n'est encore traité (10/12).
+  z.replaceChildren(...[
     aTraiter.length ? h('div', {}, ...aTraiter.map(carte)) : h('p', { class: 'muted' }, 'Tout est traité.'),
     traitees.length ? h('details', { class: 'decl-anciennes' }, h('summary', {}, `Déjà traitées (${traitees.length})`), ...traitees.map(carte)) : null,
-  );
+  ].filter(Boolean));
 }
 
 // Lu à l'ouverture de l'onglet (clic, adresse #clients/declarations, ou onglet retenu de la dernière fois), relu à
