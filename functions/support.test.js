@@ -316,7 +316,8 @@ test('cache : le contenu envoyé à l\'IA ne change pas (mêmes blocs, même ord
   const r = req({ compte: '# Suivi de commande X' });
   const { CONSIGNES, consigneActions, consigneMain } = require('./support')._test;
   assert.deepStrictEqual(r.system.map((x) => x.text), [CONSIGNES, r.system[1].text, '# État du stock\n\nDisponible', '# Suivi de commande X', 'iPhone, Safari',
-    'La personne écrit depuis le site : elle découvre peut-être Papote.', consigneActions('site'), consigneMain('site', false, '')]);
+    r.system[5].text, consigneActions('site'), consigneMain('site', false, '')]);
+  assert.ok(r.system[5].text.startsWith('La personne écrit depuis le site : elle découvre peut-être Papote.'));
   assert.strictEqual(r.model, 'claude-sonnet-5-5');
   assert.deepStrictEqual(r.output_config, { effort: 'low' });
   assert.deepStrictEqual(r.messages, conv(0));
@@ -362,4 +363,14 @@ test('50 vraies questions (10/12) : forfait lu au chiffre près, nouvelle box sa
   assert.match(guide, /Nouvelle box chez le proche : rien d'urgent, la tablette reste en ligne grâce à sa carte SIM/);
   // Appel vidéo sans réponse : d'abord « personne devant l'écran » et le petit message vidéo, pas la pastille d'emblée.
   assert.match(guide, /Appel vidéo qui a sonné sans réponse[^\n]*petit message vidéo/);
+});
+
+test('site : le chat renvoie un client vers l\'onglet Aide de l\'appli, où il voit sa famille et sa tablette (Tanguy, 10/12)', () => {
+  const site = req({}).system.map((x) => x.text).join('\n');
+  assert.match(site, /depuis l\u2019appli Papote \(onglet « Aide »/);
+  assert.match(site, /Ne dis jamais que, depuis l\u2019appli, tu n\u2019aurais pas accès/);
+  const appli = req({ page: 'appli' }).system.map((x) => x.text).join('\n');
+  assert.doesNotMatch(appli, /Ici, tu ne vois rien de son compte/);
+  const { CONSIGNES } = require('./support')._test;
+  assert.match(CONSIGNES, /qui t'écrit est un homme ou une femme : aucun accord/);
 });
