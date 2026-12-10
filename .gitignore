@@ -50,3 +50,5 @@ functions/.runtimeconfig.json
 *-adminsdk-*.json
 cle*.json
 .dev.vars
+# Liens node_modules posés pour les essais dans un dossier de travail : jamais dans le dépôt.
+node_modules
