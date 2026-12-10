@@ -659,9 +659,12 @@ async function promouvoirPayeur(fid, email) {
     // Le créateur est déjà protégé par les règles : pas besoin de le noter.
     const payeur = actifs.find((uid) => uid !== fam.get('createdBy')) || null;
     if (payeur && fam.get('payeurUid') !== payeur) champs.payeurUid = payeur;
+    // Le payeur d'avant (reprise par un autre, ou par le créateur lui-même) ne paie plus : plus protégé (passe sécurité
+    // lot v, 10/12). Sans cela, le nouveau payeur ne pouvait plus le retirer de la famille.
+    if (!payeur && fam.get('payeurUid')) champs.payeurUid = FieldValue.delete();
     const nouveaux = actifs.filter((uid) => uid !== fam.get('createdBy') && !admins.includes(uid));
     if (nouveaux.length && admins.length + nouveaux.length <= 10) champs.admins = [...admins, ...nouveaux];
-    if (champs.payeurUid && !(champs.admins || admins).includes(champs.payeurUid)) delete champs.payeurUid;
+    if (typeof champs.payeurUid === 'string' && !(champs.admins || admins).includes(champs.payeurUid)) delete champs.payeurUid;
     if (Object.keys(champs).length) tx.update(ref, champs);
   });
 }
@@ -2904,8 +2907,14 @@ exports.nouveauMembre = onDocumentCreated(
       // Plus de notification « X a rejoint la famille » aux responsables (Tanguy, 10/12 : « rien à faire de votre côté »,
       // c'était du bruit) ; l'arrivée reste dans la cloche de l'appli.
       // Celui qui a payé la commande de cette famille arrive après l'installation : responsable (B1).
-      const payee = await db.collection('commandes').where('fid', '==', fid).where('email', '==', membre.email.toLowerCase()).limit(1).get();
-      if (!payee.empty) await promouvoirPayeur(fid, membre.email);
+      // Seulement la commande EN COURS de la famille (passe sécurité lot v, 10/12) : avec une vieille commande (abonnement
+      // arrêté puis repris par un autre), l'ancien payeur retiré qui revenait redevenait responsable et « celui qui paie »,
+      // que personne ne pouvait plus retirer, alors qu'il ne payait plus rien.
+      const enCours = [fam.get('abonnement.stripeSubscriptionId'), fam.get('installation.commande')].filter(Boolean);
+      const payee = await db.collection('commandes').where('fid', '==', fid).where('email', '==', membre.email.toLowerCase()).limit(10).get();
+      const courante = payee.docs.some((c) => enCours.includes(c.id)
+        || (c.get('offerte') && fam.get('abonnement.statut') === 'offert'));
+      if (courante) await promouvoirPayeur(fid, membre.email);
       return;
     }
     // Secours seulement : la commande se relie normalement par la tablette (n° de série du jumelage,
