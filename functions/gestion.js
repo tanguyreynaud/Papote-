@@ -3162,10 +3162,19 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // ses accessoires rentrent au stock. L'étiquette et le numéro de suivi sont gardés : c'est le même colis.
 // Le client a déjà reçu « votre colis est parti » : pas de 2e e-mail au vrai dépôt avec le même numéro
 // (colisRepris.mailSuivi, lu par mailEnvoi dans index.js). Refusé dès que la tablette est entrée dans sa famille.
+//
+// « Colis perdu » (perdu: true, passe chaîne commande du 10/12) : Mondial Relay a perdu le colis, une AUTRE tablette doit
+// partir. Avant, le seul chemin était « Reprendre le colis » : le parcours se rouvrait sur « Déposer au relais » avec la
+// tablette perdue et l'étiquette déjà servie, et « Colis déposé » répondait « Reliez d'abord la tablette… » sans dire
+// quoi faire ; « Remplacer un élément » (perte) prélevait 150 € au client pour une faute du transporteur. Ici : la
+// tablette partie passe « Perdue » (elle n'entrera jamais dans une famille), sa carte SIM « suspendue », toutes deux
+// détachées de la commande ; le parcours d'envoi repart de « Choisir la tablette », sans étiquette ni suivi (une nouvelle
+// étiquette est payée, et le nouveau numéro part par e-mail au client : colisRepris.mailSuivi garde l'ancien).
 exports.gestionReprendreColis = onCall(async (request) => {
   verifierAdmin(request);
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  const perdu = (request.data || {}).perdu === true;
   const qui = request.auth.token.email || request.auth.uid;
   const ref = db().doc(`commandes/${id}`);
   const maintenant = Date.now();
@@ -3173,10 +3182,17 @@ exports.gestionReprendreColis = onCall(async (request) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError('not-found', 'Commande introuvable.');
     const c = snap.data();
-    const refus = statuts.refusReprise(c, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(c) });
+    const refus = statuts.refusReprise(c, { dansLaFamille: require('./famille-preparee').regles.tabletteDansLaFamille(c), perdu });
     if (refus) throw new HttpsError('failed-precondition', refus);
     const enMain = c.remise === 'main-propre';
-    tx.update(ref, {
+    // Colis perdu : tout est à refaire avec une autre tablette, sauf le choix « envoi ou main propre ».
+    const mode = c.preparation && c.preparation.faits && c.preparation.faits.mode;
+    const refaire = perdu ? {
+      preparation: { etape: mode ? 1 : 0, faits: mode ? { mode } : {}, fini: null, tablette: '', sim: '', suivi: '', tabletteLue: '', majLe: maintenant, par: qui },
+      suivi: FieldValue.delete(), 'etiquettes.aller': FieldValue.delete(),
+      colisPerdu: FieldValue.arrayUnion({ le: maintenant, par: qui, suivi: c.suivi || null }),
+    } : {};
+    const maj = {
       expedition: 'a-preparer', envoyeeLe: FieldValue.delete(), remise: FieldValue.delete(),
       rappels: FieldValue.delete(), dernierRappelLe: FieldValue.delete(),
       alerteConnexion: FieldValue.delete(), alerteJumelage: FieldValue.delete(),
@@ -3187,13 +3203,29 @@ exports.gestionReprendreColis = onCall(async (request) => {
         le: maintenant, par: qui, fois: ((c.colisRepris && c.colisRepris.fois) || 0) + 1,
         mailSuivi: c.mailEnvoiLe ? c.suivi || (enMain ? 'main-propre' : null) : null,
       },
-    });
+      ...refaire,
+    };
+    // Colis perdu : la préparation est remplacée d'un bloc (pas de chemins « preparation.x » dans la même écriture).
+    if (perdu) for (const k of Object.keys(maj)) if (k.startsWith('preparation.')) delete maj[k];
+    tx.update(ref, maj);
     return c;
   });
   // La tablette partie avec ce colis revient « Préparée », toujours réservée à la commande ; ce qui était sorti
   // du stock avec elle y rentre (il ressortira au vrai dépôt).
   const tablettes = await db().collection('stock').where('commande', '==', id).get();
   let tablette = null;
+  if (perdu) {
+    let perdues = null;
+    for (const t of tablettes.docs.filter((x) => ['envoyee', 'perdue'].includes(x.get('etat')))) {
+      await t.ref.update({
+        etat: 'perdue', commande: null, majLe: FieldValue.serverTimestamp(),
+        historique: FieldValue.arrayUnion({ le: maintenant, etat: 'perdue', par: qui, commande: id, motif: 'colis perdu par le transporteur' }),
+      });
+      if (t.get('simId')) await enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, qui);
+      perdues = t.get('ref') || t.get('numero') || t.id;
+    }
+    return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe };
+  }
   for (const t of tablettes.docs.filter((x) => x.get('etat') === 'envoyee')) {
     const sortis = t.get('accessoires') || [];
     if (sortis.length) {

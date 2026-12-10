@@ -54,9 +54,11 @@ function refusEtiquetteEnDouble(c, sens, maintenant) {
 // « Reprendre le colis » (09/12) : « Colis déposé » touché trop tôt ou par erreur, le colis est encore chez Tanguy.
 // La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas dans la famille.
 // Refus (texte affiché) ou ''. dansLaFamille : famille-preparee.js tabletteDansLaFamille.
-function refusReprise(c, { dansLaFamille = false } = {}) {
+// perdu : « Colis perdu » (le transporteur a perdu le colis, une autre tablette part) : pas pour une remise en main propre.
+function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
   if (c.expedition === 'annulee') return 'Cette commande est annulée.';
   if (c.expedition !== 'envoyee') return "Le colis n'est pas noté déposé : rien à reprendre.";
+  if (perdu && c.remise === 'main-propre') return 'La tablette a été remise en main propre : il n\'y a pas de colis perdu.';
   if (dansLaFamille) return 'La tablette est déjà entrée dans sa famille : elle est chez le client. Le colis ne peut plus être repris.';
   const p = c.preparation || {};
   if (p.recuLe != null && p.recuPar !== 'remise en main propre') {
