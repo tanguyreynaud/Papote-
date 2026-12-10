@@ -2932,3 +2932,53 @@ body.abo-arrete :is(#tile-phone, #tile-call) .tile-icon { opacity: .5; }
 body.abo-arrete :is(#tile-phone, #tile-call) :is(span, small) { color: #6b6670; }
 /* Le champ ne prend pas le doigt (aucun clavier pour rien) : c'est son cadre qui reçoit le toucher et dit pourquoi. */
 body.abo-arrete #message-text { pointer-events: none; }
+
+/* ---------- Passe visuelle sur téléphone (09/12) : espaces vus sur 320, 360, 390 et 412 px ---------- */
+/* Sous le haut de page, la première carte garde le même écart partout (14 px, comme sur Photos).
+   Avant : 8 px sous « Papote », 4 px sur Rappels sans titre de liste, 8 px sur Messages. */
+.brand + .card, .brand + form { margin-top: 14px; }
+/* Même écart quand « Retour » est à côté de « Papote » (« Rejoindre une famille » : la carte était collée, 0 px).
+   Même règle que le fil « clavier » du même soir : la garder une seule fois à la fusion. */
+.brand + #invitations { margin-top: 14px; }
+.list-title[hidden] + .list:not(:empty) { padding-top: 14px; }
+.page-head ~ .chat { padding-top: 14px; }
+/* « 1 envoi en attente de réseau… » : plus collé sous le titre ni aux bords de l'écran. */
+.page-head + .outbox { margin: 14px 16px 0; }
+/* Aide : même hauteur de titre que Réglages et Photos (elle était 8 px plus bas). */
+#view-support .page-head { padding-top: calc(8px + env(safe-area-inset-top)); }
+/* Une carte ne garde pas la marge du bas de son dernier texte : même vide en haut et en bas. */
+.card > :is(p, ul):last-child,
+.card > :is(p, ul):has(~ [hidden]):not(:has(~ :not([hidden]))) { margin-bottom: 0; }
+/* Anniversaire : « Année (facultatif) » passe sur deux lignes à 360 px, les trois champs restent sur une même ligne. */
+.bday-date { align-items: end; }
+/* Bouton collé en bas d'une fenêtre : plus rien ne dépasse en dessous quand la fenêtre défile. */
+@media (min-height: 481px) {
+  .sheet-valider { box-shadow: 0 -10px 14px 2px var(--surface), 0 30px 0 0 var(--surface); }
+}
+/* Téléphones étroits : les textes ne touchent plus le bord de leur bouton. */
+@media (max-width: 379px) {
+  .round-btn { padding: 0 10px; gap: 6px; font-size: 18px; }
+  .round-btn svg { width: 24px; height: 24px; }
+  .invite-code { grid-template-columns: 124px minmax(0, 1fr); gap: 12px; }
+  .invite-code .qr { width: 124px; }
+  .invite-code .primary { padding: 8px 6px; font-size: 15px; }
+  .avatar-qui { width: 60px; height: 60px; }
+  .rg-qui .setting-head { gap: 10px; }
+}
+/* 320 px : le code et « Partager le lien » sortaient de la carte, ils passent sous le QR code. */
+@media (min-width: 301px) and (max-width: 339px) {
+  .invite-code { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .invite-code-cote { width: 100%; }
+  .dialog-menu.dialog-photo .dialog-buttons.stack .photo-case { padding-left: 2px; padding-right: 2px; font-size: 14px; }
+}
+/* Pas de mot seul à la ligne (« En ligne il y a 2 / min »). */
+.rg-etat, .rg-valeur { text-wrap: pretty; }
+/* Apparence : « Clair », « Sombre », « Auto », trois choix de la même largeur sur une seule ligne (Tanguy, 09/12). */
+#apparence-card .segmented { flex-wrap: nowrap; }
+#apparence-card .seg { flex: 1 1 0; }
+/* Mon profil d'un proche qui ne paie pas : « Géré par les responsables de la famille. » sans vide en dessous. */
+.rg-abo-corps > p:last-child,
+.rg-abo-corps > p:has(~ [hidden]):not(:has(~ :not([hidden]))) { margin-bottom: 0; }
+/* Aide : 170 px de vide en bas, gardés pour un bouton flottant du chat qui n'existe plus (« Poser une question à
+   l'assistant » est en haut de la page). Même bas de page que Réglages. */
+.support-pad { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }

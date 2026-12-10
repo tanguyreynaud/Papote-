@@ -5510,7 +5510,7 @@ function applyTheme(theme) {
   else delete document.documentElement.dataset.theme;
   couleurBarres();
   document.querySelectorAll('[data-theme-choice]').forEach((b) => b.classList.toggle('active', b.dataset.themeChoice === theme));
-  $('apparence-value').textContent = theme === 'light' ? 'Clair' : theme === 'dark' ? 'Sombre' : 'Automatique';
+  $('apparence-value').textContent = theme === 'light' ? 'Clair' : theme === 'dark' ? 'Sombre' : 'Auto';
 }
 
 document.querySelectorAll('[data-theme-choice]').forEach((btn) => btn.addEventListener('click', () => {
