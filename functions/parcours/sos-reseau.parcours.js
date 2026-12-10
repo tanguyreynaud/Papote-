@@ -341,6 +341,20 @@ test('appel ordinaire décroché puis raccroché : pas d\'« appel manqué »', 
   assert.strictEqual(s.notifications.filter((n) => n.type === 'fin' && n.cid === cid).length, 1, 'les autres téléphones s\'arrêtent, une fois');
 });
 
+// Passe notifications (10/12) : chez les autres, « X vous appelle » du navigateur est remplacée (web/sw.js) ; pas chez
+// celui qui a répondu.
+test('appel décroché par Julie : « fin » aussi pour les navigateurs des autres, pas pour elle', async () => {
+  const { fid, t, julie, paul } = await famille();
+  const cid = await a.appelerDepuisLaTablette(t);
+  await s.db.doc(`families/${fid}/calls/${cid}`).update({ answer: { type: 'answer', sdp: 'v=0', uid: julie.uid, name: 'Julie' }, state: 'accepted' });
+  await s.calme();
+  const fins = s.notifications.filter((n) => n.type === 'fin' && n.cid === cid);
+  assert.strictEqual(fins.length, 2, 'app Android de tous, puis navigateurs des autres');
+  const navigateurs = fins.find((n) => n.nom);
+  assert.ok(navigateurs && !navigateurs.uids.includes(julie.uid) && navigateurs.uids.includes(paul.uid));
+  assert.strictEqual(navigateurs.fid, fid);
+});
+
 test('SOS décroché au 2e essai puis coupé (réseau) : pas d\'alerte « personne n\'a répondu »', async () => {
   const { fid, t } = await famille();
   const c1 = await a.appelerDepuisLaTablette(t, { sos: 1 });

@@ -25,7 +25,7 @@
     <string name="vous_appelle_seul">vous appelle</string>
     <string name="appel_video">Appel Papote</string>
     <string name="appel_manque">Appel manqué de %1$s</string>
-    <string name="appel_manque_texte">Touchez pour la rappeler</string>
+    <string name="appel_manque_texte">Touchez pour rappeler</string>
     <string name="notifs_titre">Pour que votre téléphone sonne</string>
     <string name="notifs_pourquoi">Quand la tablette vous appelle, Papote fait sonner votre téléphone comme un vrai appel. Pour cela, Android va vous demander d\'autoriser les notifications de Papote : touchez « Autoriser ».</string>
     <string name="notifs_continuer">Continuer</string>

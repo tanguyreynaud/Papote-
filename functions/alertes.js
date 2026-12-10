@@ -216,7 +216,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
           !!tablette.sim && !(tablette.wifi && tablette.wifi.ssid));
         let n;
         try {
-          n = await envoyer(db, fam.id, responsables, { type: 'alerte', titre, texte }, 6 * 3600);
+          n = await envoyer(db, fam.id, responsables, { type: 'alerte', fid: fam.id, titre, texte }, 6 * 3600);
         } catch (e) {
           // Rien n'est parti : l'épisode est rendu, le tour suivant réessaie.
           await t.ref.update({ alerteType: tablette.alerteType || null, alerteLe: tablette.alerteLe || null });
@@ -338,7 +338,7 @@ async function matinPour(db, fam, maintenant, enPause) {
     const responsables = await responsablesActifs(db, fam.id, famille, { logger });
     const nom = require('./nom-famille').nomOuProche(famille);
     try {
-      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-nouvelles', ...messagePasVue(nom, jours) }, 6 * 3600);
+      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-nouvelles', fid: fam.id, ...messagePasVue(nom, jours) }, 6 * 3600, { secoursParMail: true });
       // Aucun téléphone atteint : l'alerte part par e-mail (Tanguy, 03/12), une fois par épisode comme la notification.
       if (n === 0) await courriel(db, fam.id, responsables, messagePasVue(nom, jours));
       await fam.ref.update({ alertePasVue: { le: new Date(maintenant), depuis: new Date(depuis) }, alerteMatinLe: FieldValue.delete() });
@@ -498,7 +498,7 @@ exports.alerteNonVus = async () => {
       // Une seule alerte par épisode (même dernier signe de vie).
       if (famille.alerteNonVus && enMillis(famille.alerteNonVus.depuis) === r.depuis) continue;
       const responsables = await responsablesActifs(db, fam.id, famille, { logger });
-      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-nouvelles', ...messageNonVus(require('./nom-famille').nomOuProche(famille), r.nombre) }, 6 * 3600);
+      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-nouvelles', fid: fam.id, ...messageNonVus(require('./nom-famille').nomOuProche(famille), r.nombre) }, 6 * 3600, { secoursParMail: true });
       if (n === 0) await courriel(db, fam.id, responsables, messageNonVus(require('./nom-famille').nomOuProche(famille), r.nombre));
       await fam.ref.update({ alerteNonVus: { le: new Date(maintenant), depuis: new Date(r.depuis), nombre: r.nombre } });
       await journal.noter(db, { genre: 'non-vus', fid: fam.id, tablette: tablettes.length === 1 ? tablettes[0].uid : null, telephones: n });

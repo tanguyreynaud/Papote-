@@ -157,7 +157,7 @@ async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('.
           // La notification d'abord, comme toutes les alertes ; l'e-mail seulement si elle n'a atteint aucun téléphone
           // (règle de Tanguy, 03/12 ; passe « qui reçoit quoi », 09/12 : avant, cet e-mail partait à tous les
           // responsables sans aucune notification). Notifications en panne : compté comme aucun téléphone.
-          const telephones = await pousser(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-forfait', fid: fam.id, ...notificationFamille({ nom, type: etat.type, fin: etat.fin }) }, 24 * 3600)
+          const telephones = await pousser(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-forfait', fid: fam.id, ...notificationFamille({ nom, type: etat.type, fin: etat.fin }) }, 24 * 3600, { secoursParMail: true })
             .catch((e) => { logger.warn(`Famille ${fam.id} : notification forfait non partie`, e && e.message); return 0; });
           let courriels = 0;
           if (!telephones) {

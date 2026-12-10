@@ -2457,7 +2457,8 @@ async function avisPaiementDuMatin() {
       const fam = await db.doc(`families/${d.id}`).get();
       const { avis, graceJusqua } = d.data();
       if (!fam.exists || fam.get('abonnement.statut') !== (avis === 'impaye' ? 'impaye' : 'suspendu')) continue;
-      const nom = fam.get('name') || 'Mamie';
+      // Comme prevenirPaiement : jamais le nom d'attente « Votre proche » tel quel, ni « Mamie » pour un Papi.
+      const nom = require('./nom-famille').nomOuProche(fam);
       const responsables = await responsablesActifs(db, d.id, fam.data(), { logger });
       const notification = avis === 'impaye'
         ? { titre: 'Le paiement de Papote a échoué', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3)}. Touchez pour régler.` }
@@ -2849,8 +2850,8 @@ async function prevenirDemande(fid, uid, membre) {
   const titre = `${prenom} veut rejoindre la famille`;
   const texte = 'Touchez pour accepter ou refuser';
   const pousses = await Promise.allSettled([
-    push.envoyer(db, fid, responsables, { type: 'demande', titre, texte, fid }, 86400, { websSeulement: true }),
-    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte }, 86400, { natifsSeulement: true }),
+    push.envoyer(db, fid, responsables, { type: 'demande', titre, texte, fid }, 86400, { websSeulement: true, secoursParMail: true }),
+    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte, fid, voir: 'membres' }, 86400, { natifsSeulement: true, secoursParMail: true }),
   ]);
   pousses.filter((r) => r.status === 'rejected').forEach((r) => logger.error(`Demande ${fid}/${uid} : prévenir les responsables`, r.reason));
   // L'e-mail seulement si la notification n'a atteint aucun téléphone, comme pour les alertes (règle de Tanguy,
@@ -2922,7 +2923,7 @@ async function prevenirArrivee(fid, uid, membre, fam) {
   const texte = 'Invitation acceptée : rien à faire de votre côté.';
   const envois = [
     push.envoyer(db, fid, responsables, { type: 'arrivee', titre, texte, fid }, 86400, { websSeulement: true }),
-    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte }, 86400, { natifsSeulement: true }),
+    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte, fid }, 86400, { natifsSeulement: true }),
   ];
   (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
     .forEach((r) => logger.error(`Arrivée ${fid}/${uid} : prévenir les responsables`, r.reason));

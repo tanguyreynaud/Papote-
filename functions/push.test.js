@@ -253,3 +253,29 @@ test('alertes : chaque sujet a sa place sur le téléphone, un groupe inconnu re
   assert.strictEqual(push.pourIphone({ type: 'demande', titre: 'T', groupe: 'alerte-paiement' }).groupe, '');
   assert.strictEqual(push.apnsPour({ type: 'alerte', titre: 'T', groupe: 'alerte-paiement' }, 60).headers['apns-collapse-id'], 'alerte-paiement');
 });
+
+// Passe notifications (10/12).
+test('push : « fin » aux navigateurs seulement (ni app Android, ni app iPhone), sans e-mail « ne sonne plus »', async () => {
+  const db = base({ julie: { natifs: ['n-julie'], tokens: ['w-julie'] }, marc: { tokens: ['w-marc'], ios: ['i-marc'] }, lea: {} });
+  const m = messagerie();
+  const perdus = [];
+  const n = await envoyer(db, 'F1', ['julie', 'marc', 'lea'], { type: 'fin', cid: 'c1' }, 60, { navigateursSeulement: true, messagerie: m, debranche: async (...a) => perdus.push(a) });
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(m.envois.flatMap((e) => e.tokens), ['w-marc']);
+  assert.strictEqual(perdus.length, 0);
+});
+
+test('push : aucun téléphone atteint et l\'appelant écrit lui-même : pas de 2e e-mail « ne sonne plus » en même temps', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  const vus = [];
+  const debranche = async (db_, fid, sans, o) => vus.push(o.sansMail);
+  await envoyer(db, 'F1', ['julie'], { type: 'alerte', titre: 'T' }, 60, { messagerie: messagerie(() => perime), debranche, secoursParMail: true });
+  await envoyer(base({ julie: { tokens: ['w-julie'] } }), 'F1', ['julie'], { type: 'alerte', titre: 'T' }, 60, { messagerie: messagerie(() => perime), debranche });
+  assert.deepStrictEqual(vus, [true, false]);
+});
+
+test('push : iPhone, appel manqué et demande ouvrent la bonne famille et le bon écran', () => {
+  assert.strictEqual(push.pourIphone({ type: 'manque', cid: 'c2', fid: 'F1', nom: 'Papi' }).lien, '/?famille=F1&rappeler=1');
+  assert.strictEqual(push.pourIphone({ type: 'demande', fid: 'F1', titre: 'Léa veut rejoindre la famille' }).lien, '/?famille=F1&voir=membres');
+  assert.strictEqual(push.pourIphone({ type: 'alerte', fid: 'F1', titre: 'La tablette ne répond plus' }).lien, '/?famille=F1');
+});

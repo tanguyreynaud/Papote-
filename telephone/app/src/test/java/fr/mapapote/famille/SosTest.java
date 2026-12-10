@@ -174,4 +174,31 @@ public class SosTest {
         assertEquals("Mamie", Appels.sansSos("Mamie"));
         assertNull(Appels.sansSos(null));
     }
+
+    // Passe notifications (10/12) : chaque sujet a sa place et ouvre la bonne famille, le bon écran.
+    @Test
+    public void alertesOrdinairesUnePlaceParSujet() {
+        Sonnerie.recevoir(ctx, msg("type", "alerte", "groupe", "alerte-paiement", "fid", "f1", "abonnement", "1",
+                "titre", "Le paiement de Papote a échoué", "texte", "Touchez pour régler."));
+        Sonnerie.recevoir(ctx, msg("type", "alerte", "fid", "f1", "titre", "La tablette est débranchée", "texte", "Rebranchez-la."));
+        Sonnerie.recevoir(ctx, msg("type", "alerte", "fid", "f1", "titre", "La tablette ne répond plus", "texte", "Branchée ?"));
+        assertEquals("paiement gardé, débranchée remplacée par « ne répond plus »", 2, surCanal(Appels.CANAL_INFOS).size());
+        assertNotNull(shadowOf(nm).getNotification("alerte-paiement", 3));
+        assertEquals("La tablette ne répond plus", titre(shadowOf(nm).getNotification("alerte", 3)));
+    }
+
+    @Test
+    public void adressesOuvertesParLesAlertes() {
+        assertEquals("https://app.mapapote.fr/", Appels.urlAlerte(null, null, null, null));
+        assertEquals("https://app.mapapote.fr/?famille=f1", Appels.urlAlerte("f1", null, null, null));
+        assertEquals("https://app.mapapote.fr/?famille=f1&envoyer=photo", Appels.urlAlerte("f1", "photo", null, null));
+        assertEquals("https://app.mapapote.fr/?famille=f1&abonnement=1", Appels.urlAlerte("f1", null, "1", null));
+        assertEquals("https://app.mapapote.fr/?famille=f1&voir=membres", Appels.urlAlerte("f1", null, null, "membres"));
+        assertEquals("fid mal formé ignoré", "https://app.mapapote.fr/", Appels.urlAlerte("../x", null, null, "membres"));
+        assertEquals("https://app.mapapote.fr/?famille=f1&rappeler=1", Appels.urlRappeler("f1"));
+        assertEquals("https://app.mapapote.fr/?rappeler=1", Appels.urlRappeler(null));
+        assertEquals("relance-photo", Appels.tagAlerte("alerte-nouvelles", "photo"));
+        assertEquals("alerte-forfait", Appels.tagAlerte("alerte-forfait", null));
+        assertEquals("alerte", Appels.tagAlerte("autre", null));
+    }
 }
