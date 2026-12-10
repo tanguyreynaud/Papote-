@@ -70,7 +70,7 @@ const avanceTexte = (m) => (m === 0 ? 'à l\'heure seulement' : m >= 60 ? `${m /
 function details(r) {
   const avance = Number.isInteger(r.avanceMin) ? r.avanceMin : 15;
   return [
-    `Prévenue ${avanceTexte(avance)}`,
+    `La tablette prévient ${avanceTexte(avance)}`,
     r.repeat !== 'once' && r.finLe ? (r.finLe < todayKey() ? `terminé le ${dateCourte(r.finLe)}` : `jusqu'au ${dateCourte(r.finLe)}`) : null,
   ].filter(Boolean).join(' · ');
 }

@@ -4205,8 +4205,18 @@ function direOccupee() {
   const nom = session?.family?.name || 'Votre proche';
   toast(`${nom} est déjà en appel. Réessayez dans un moment.`, 4000);
 }
+// La tablette n'a plus donné signe de vie depuis trop longtemps (même règle que la pastille de l'accueil) : l'appel
+// vidéo sonnerait dans le vide en disant « Ça sonne… » (parcours rejoué le 09/12 ; Tanguy, 10/12 : la tuile se grise).
+// Une tablette qui ne s'est encore jamais signalée, ou la copie d'avant la réponse du serveur, ne comptent pas.
+function tabletteHorsLigne() {
+  return tabletMembers.length > 0 && !membresDuCache && !!targetTablet()?.lastOnline && !tabletteEnLigne();
+}
 function direAppelImpossible() {
   const nom = session?.family?.name || '';
+  if (tabletCanCall && tabletteHorsLigne()) {
+    toast(`La tablette ${deOuD(nom)}${nom} est hors ligne. Vous pourrez l'appeler en vidéo dès son retour.`, 5000);
+    return;
+  }
   if (!tabletMembers.length) toast(`Vous pourrez appeler ${nom || 'en vidéo'} dès que la tablette sera branchée.`, 4000);
   else toast(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel vidéo pour le moment.`, 4000);
 }
@@ -4216,14 +4226,16 @@ function renderCallTile() {
   // Appel impossible pour le moment (passe « états de transition », 09/12) : la tuile était seulement grisée, sans
   // un mot, et la toucher ne faisait rien. Elle reste un bouton qu'on touche (comme « Appeler » sans numéro) : grisée
   // avec sa raison écrite dessous, et le toucher la redit. Le plus courant : la tablette n'est pas encore arrivée.
-  const off = !tabletCanCall;
+  const horsLigne = tabletCanCall && tabletteHorsLigne();
+  const off = !tabletCanCall || horsLigne;
   tile.disabled = false;
   tile.classList.toggle('tile-off', off);
   tile.classList.toggle('tile-occupee', busy && !off);
   const noteAppel = tile.querySelector('.tile-note');
   // Abonnement arrêté ou commande annulée : aucune tablette n'arrivera, pas de « À son arrivée » (le bandeau le dit).
   const arrete = session?.family?.abonnement?.statut === 'resilie' || session?.family?.colis?.etape === 'annulee';
-  noteAppel.textContent = off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
+  noteAppel.textContent = horsLigne ? 'Tablette hors ligne'
+    : off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
   noteAppel.hidden = !(off || busy) || (off && arrete && !tabletMembers.length);
   // « Appeler » (la carte SIM de la tablette) : même état, sauf pour un proche sans numéro (sa tuile dit déjà quoi faire).
   const tel = $('tile-phone');
@@ -8693,6 +8705,7 @@ function nonVusEnCours(dernierSigne) {
 
 function renderActivity() {
   renderTabletChip();
+  renderCallTile(); // « Tablette hors ligne » suit la pastille, minute par minute
   renderTuileTelephone();
   renderContact();
   renderWifi();
@@ -8875,6 +8888,14 @@ function erreurMoi(texte, sous) {
   const cible = typeof sous === 'string' ? document.querySelector(sous) : sous;
   if (cible) cible.after($('moi-error'));
   showError($('moi-error'), texte);
+  // Le champ en cause reste à l'écran avec son message : « Continuer » est tout en bas de la page, et le message seul
+  // remontait juste sous le bord haut, son champ caché au-dessus (parcours rejoué le 09/12, 360 x 780). Après le
+  // défilement de showError (image suivante), on remonte jusqu'au titre du champ s'il est sorti par le haut.
+  if (!cible) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const titre = cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
+    if (titre.getBoundingClientRect().top < 8) window.scrollBy({ top: titre.getBoundingClientRect().top - 16, behavior: 'auto' });
+  }));
 }
 const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
 const TEL_ETRANGER = 'Pas de portable français ? Cochez « Je n\'ai pas de numéro, ou un numéro étranger ».';
@@ -8905,7 +8926,9 @@ function savedPrenom() { try { return localStorage.getItem(PRENOM_KEY) || ''; } 
 // Je suis une femme / un homme : demandé avec le prénom (installation, rejoindre une famille),
 // gardé sur ce téléphone puis écrit dans members/{uid}.genre dès que la famille est ouverte.
 const GENRE_KEY = 'papote.genre';
-const GENRE_MANQUANT = 'Indiquez si vous êtes une femme ou un homme : la tablette choisit la voix qui lira vos messages.';
+// Deux phrases : la première (le fait) reste en gras, la suite passe en texte normal (faitPuisSuite). En une seule phrase,
+// le message faisait trois lignes rouges en gras sur un téléphone de 360 px (parcours rejoué le 09/12).
+const GENRE_MANQUANT = 'Touchez « Une femme » ou « Un homme ». La tablette choisit ainsi la voix qui lira vos messages.';
 const VISAGE_KEY = 'papote.visage';
 function savedVisage() { try { return localStorage.getItem(VISAGE_KEY) || ''; } catch (e) { return ''; } }
 // Photo retirée dans Profil : notée ainsi, pour ne pas la remettre sur ma fiche à l'ouverture suivante (elle revenait).
@@ -9079,7 +9102,7 @@ $('form-moi').addEventListener('submit', (e) => {
     return;
   }
   if (!genreDe($('form-moi'))) { erreurMoi(GENRE_MANQUANT, '#form-moi .genre-choix'); return; }
-  if (!visageGarde()) { erreurMoi('Ajoutez une photo de vous : votre proche vous reconnaîtra sur la tablette.', '#moi-visage'); return; }
+  if (!visageGarde()) { erreurMoi('Ajoutez une photo de vous. Votre proche vous reconnaîtra sur la tablette.', '#moi-visage'); return; }
   const sansTel = $('moi-sans-tel').checked;
   if (!sansTel && !$('moi-tel').value.trim()) { erreurMoi(`${TEL_MANQUANT} ${TEL_ETRANGER}`, '#moi-tel'); return; }
   if (!sansTel && !telPropre($('moi-tel').value)) { erreurMoi(`${TEL_INVALIDE} ${TEL_ETRANGER}`, '#moi-tel'); return; }
@@ -9119,7 +9142,7 @@ function moiComplet() {
 // Prénom : seulement des lettres (accents compris), espace, tiret et apostrophe.
 const HORS_PRENOM = /[^\p{L}\p{M} '’-]/gu;
 // Prénom vide ou sans lettre (« Vos informations », Profil) : ce mot sous le champ, parti dès qu'une lettre est tapée.
-const PRENOM_MANQUANT = 'Indiquez votre prénom : la famille le verra.';
+const PRENOM_MANQUANT = 'Indiquez votre prénom. La famille le verra.';
 for (const [champ, erreur] of [['moi-prenom', 'moi-prenom-error'], ['my-name', 'my-name-error']]) {
   $(champ).addEventListener('input', () => { if (/\p{L}/u.test($(champ).value)) $(erreur).hidden = true; });
 }
@@ -9463,6 +9486,30 @@ async function demanderLien(email) {
 }
 // Pas de bouton grisé à la main : la roue de retour.js tourne sur le bouton touché tant que l'e-mail part, et
 // compte.js ne fait partir qu'un e-mail au double appui.
+// Clavier ouvert sur la page de connexion : « Recevoir le lien » restait caché dessous (parcours rejoué le 09/12, 360 x 780 ;
+// Tanguy, 10/12). Tant que le champ a le doigt, le bouton est remonté juste au-dessus du clavier : sur Android la page
+// rétrécit (resize), sur iPhone le clavier passe par-dessus (visualViewport). Rien ne bouge si le bouton est déjà visible.
+{
+  const champ = $('login-email');
+  const bouton = $('btn-email');
+  const vue = $('view-login');
+  const montrer = () => {
+    if (document.activeElement !== champ || bouton.hidden) return;
+    const vv = window.visualViewport;
+    const bas = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const manque = Math.ceil(bouton.getBoundingClientRect().bottom + 12 - bas);
+    if (manque <= 0) return;
+    // De quoi défiler même si la page est courte (iPhone : le clavier ne raccourcit pas la page).
+    const reste = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+    if (reste < manque) vue.style.paddingBottom = `${(parseFloat(vue.style.paddingBottom) || 0) + manque - reste}px`;
+    window.scrollBy({ top: manque, behavior: 'auto' });
+  };
+  const bientot = () => { requestAnimationFrame(montrer); setTimeout(montrer, 350); };
+  champ.addEventListener('focus', bientot);
+  champ.addEventListener('blur', () => { vue.style.paddingBottom = ''; });
+  window.addEventListener('resize', bientot);
+  window.visualViewport?.addEventListener('resize', bientot);
+}
 $('form-email').addEventListener('submit', (e) => {
   e.preventDefault();
   showLoginError('');
