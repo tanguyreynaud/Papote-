@@ -517,10 +517,16 @@ function demandeRejoindre({ prenom, email, famille, lien }) {
 }
 
 // Demande acceptée par un responsable : la personne peut entrer (membreAccepte).
-function demandeAcceptee({ prenom, famille, lien }) {
+// moment (3e passe « états de transition », 10/12) : 'arrete' (abonnement arrêté, décès, tablette à rendre : plus rien ne
+// part vers la tablette), 'attente' (tablette pas encore arrivée), sinon la tablette est là.
+function demandeAcceptee({ prenom, famille, lien, moment = null }) {
+  const suite = {
+    arrete: '<b>Votre demande est acceptée.</b> Vous retrouvez dans l\'appli les photos, les vidéos et les messages de la famille.',
+    attente: '<b>Votre demande est acceptée.</b> Vous pouvez déjà envoyer une photo ou un message : la tablette les affichera dès son arrivée. Les appels en vidéo seront possibles une fois la tablette branchée.',
+  }[moment] || '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».';
   return message(`Bienvenue dans la famille ${deOuD(famille || 'votre proche')}${famille || 'votre proche'}`, [
     bonjour(prenom),
-    '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».',
+    suite,
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 

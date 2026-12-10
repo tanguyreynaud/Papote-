@@ -428,6 +428,11 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     throw new HttpsError('permission-denied', 'Réservé aux responsables de la famille.');
   }
   if (!fam.code) throw new HttpsError('failed-precondition', 'Cette famille n\'a pas de code.');
+  // Abonnement arrêté (3e passe « états de transition », 10/12) : l'appli grise déjà « Inviter » ; un vieil onglet ne
+  // doit pas envoyer une invitation « pour envoyer des photos et l'appeler en vidéo » qui ne mène plus à rien.
+  if (fam.abonnement && fam.abonnement.statut === 'resilie') {
+    throw new HttpsError('failed-precondition', 'L\'abonnement Papote est arrêté : il n\'est plus possible d\'inviter un proche.');
+  }
   const jour = new Date(Date.now()).toISOString().slice(0, 10);
   // Deux plafonds : par famille, et par compte (créer des familles à la chaîne ne permet pas d'envoyer
   // des e-mails Papote sans limite).
@@ -2359,12 +2364,16 @@ async function relancesSepa() {
     if (!quoi) continue;
     const id = snap.get('abonnement.stripeSubscriptionId');
     try {
+      const commande = await db.doc(`commandes/${id}`).get();
+      // Prélèvements en pause (hospitalisation) : pas d'e-mail « passez au prélèvement » à ce moment-là ; il part
+      // après la pause (3e passe « états de transition », 10/12).
+      const pause = commande.exists && commande.get('pause.jusqua');
+      if (pause && pause.toMillis() > maintenant) continue;
       const moyen = await moyenStripe(id);
       if (moyen !== 'carte') {
         await snap.ref.update({ 'paiement.moyen': moyen, 'paiement.majLe': FieldValue.serverTimestamp() });
         continue;
       }
-      const commande = await db.doc(`commandes/${id}`).get();
       const email = commande.exists && commande.get('email');
       if (email) {
         await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', lien: APPLI_FAMILLE }));
@@ -2708,6 +2717,17 @@ async function prevenirDemande(fid, uid, membre) {
     .forEach((r) => logger.error(`Demande ${fid}/${uid} : prévenir les responsables`, r.reason));
 }
 
+// Où en est la famille pour un e-mail à un nouveau proche (3e passe « états de transition », 10/12) : 'arrete' (abonnement
+// arrêté, décès ou tablette à rendre : families/{fid}.fin, colis-famille.js), 'attente' (tablette pas encore arrivée :
+// families/{fid}.colis), sinon null.
+function momentFamille(f) {
+  if (!f) return null;
+  const etat = f.fin && f.fin.etat;
+  if ((f.abonnement && f.abonnement.statut === 'resilie') || etat === 'deces' || etat === 'retour') return 'arrete';
+  if (f.colis && f.colis.etape) return 'attente';
+  return null;
+}
+
 // « Bienvenue dans la famille de … » : 10 par jour et par famille (audit sécurité 11/11, L8, A28). Deux comptes complices
 // qui entrent, sortent et rentrent ne vident plus le quota Brevo ; au-delà, la personne entre quand même, sans e-mail.
 const BIENVENUES_PAR_JOUR = 10;
@@ -2738,7 +2758,7 @@ exports.membreAccepte = onDocumentUpdated(
         logger.warn(`Famille ${event.params.fid} : plus de ${BIENVENUES_PAR_JOUR} « Bienvenue » aujourd'hui, pas d'e-mail pour ${event.params.uid}`);
         return;
       }
-      await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: require('./nom-famille').nomDonne(fam), lien: APPLI_FAMILLE }));
+      await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: require('./nom-famille').nomDonne(fam), lien: APPLI_FAMILLE, moment: momentFamille(fam.data()) }));
     } catch (e) {
       logger.error(`Demande ${event.params.fid}/${event.params.uid} : e-mail « acceptée » non parti`, e.message);
     }

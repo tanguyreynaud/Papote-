@@ -389,3 +389,11 @@ test('boutons qui parlent d\'un écran précis : le lien donné ouvre cet écran
   assert.match(fs.readFileSync(require.resolve('./index.js'), 'utf8'), /mail\.demandeRejoindre\(\{[^\n]*&voir=membres/);
   assert.match(fs.readFileSync(require.resolve('./purge.js'), 'utf8'), /&voir=photos/);
 });
+
+test('« Bienvenue dans la famille » selon le moment (3e passe, 10/12)', () => {
+  const m = require('./mail');
+  const texte = (moment) => m.sansBalises(m.demandeAcceptee({ prenom: 'Léa', famille: 'Mamie Emma', moment }).html);
+  assert.match(texte(null), /appeler en vidéo/);
+  assert.doesNotMatch(texte('arrete'), /envoyer|appeler/i, 'abonnement arrêté ou deuil : rien ne part vers la tablette');
+  assert.match(texte('attente'), /dès son arrivée/);
+});

@@ -29,18 +29,43 @@ function etapeColis(c) {
   return suivi ? { etape: 'en-route', suivi } : { etape: 'en-route' };
 }
 
+// 3e passe « états de transition » (10/12) : ce que la famille doit savoir pendant la fin ou le remplacement, pour que
+// l'accueil de l'appli ne dise plus en rouge « La tablette ne répond plus… demandez à Mamie de la brancher » quand la
+// tablette est rangée dans son carton de retour, après un décès, ou déclarée en panne. Recopié sur families/{fid}.fin :
+//   deces    décès déclaré (commande motif « deces »), abonnement pas repris
+//   retour   tablette à nous renvoyer (restitution « attendue »)
+//   panne    tablette déclarée en panne, Papote attend son retour pour envoyer la nouvelle (remplacement
+//            « attente-retour »)
+//   null     rien de tout cela (abonnement repris, retour annulé, remplacement fait)
+// Mêmes règles que alertes.finEnCours (les alertes de tablette sont coupées dans ces cas-là).
+function etatFin(c) {
+  if (!c || !c.fid || c.reprise) return null;
+  const retour = c.restitution && c.restitution.statut;
+  if (retour === 'annulee') return null;
+  if (c.motif === 'deces') return { etat: 'deces' };
+  if (retour === 'attendue') return { etat: 'retour' };
+  if (c.remplacement && c.remplacement.statut === 'attente-retour') return { etat: 'panne' };
+  return null;
+}
+
 const pareil = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
 // Commande modifiée : la famille reçoit la nouvelle étape, seulement si elle a changé (une écriture au plus).
 // champAbsent : FieldValue.delete().
 async function recopier(db, avant, apres, champAbsent) {
-  const etape = etapeColis(apres);
-  if (pareil(etapeColis(avant), etape) && (avant && avant.fid) === (apres && apres.fid)) return false;
   if (!apres || !apres.fid) return false;
+  const memeFamille = (avant && avant.fid) === apres.fid;
+  const champs = {};
+  const etape = etapeColis(apres);
+  if (!pareil(etapeColis(avant), etape) || !memeFamille) champs.colis = etape || champAbsent;
+  const fin = etatFin(apres);
+  // Famille d'avant (pas de champ) : on n'écrit « rien » que si quelque chose était dit avant.
+  if (!pareil(etatFin(avant), fin) || (!memeFamille && fin)) champs.fin = fin || champAbsent;
+  if (!Object.keys(champs).length) return false;
   const famille = db.doc(`families/${apres.fid}`);
   if (!(await famille.get()).exists) return false;
-  await famille.update({ colis: etape || champAbsent });
+  await famille.update(champs);
   return true;
 }
 
-module.exports = { etapeColis, recopier };
+module.exports = { etapeColis, etatFin, recopier };
