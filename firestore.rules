@@ -296,6 +296,15 @@ service cloud.firestore {
         && (request.auth.uid == resource.data.tabletUid || request.time > resource.data.expiresAt);
     }
 
+    // Historique des changements faits dans l'admin (functions/historique-admin.js) : écrit par le serveur seulement,
+    // lu par l'admin à travers gestionHistorique. Aucune page ne peut l'écrire, l'effacer ni le réécrire.
+    match /historiqueAdmin/{cle} {
+      allow read, write: if false;
+      match /lignes/{ligne} {
+        allow read, write: if false;
+      }
+    }
+
     // Commandes reçues de Stripe (écrites par le serveur) : visibles de l'administrateur seulement.
     match /commandes/{id} {
       allow read: if isAdmin();
