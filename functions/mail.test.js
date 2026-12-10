@@ -503,3 +503,12 @@ test('demande acceptée sans nom de proche choisi : « Bienvenue dans la famille
   assert.strictEqual(mail.demandeAcceptee({ prenom: 'Anne' }).subject, 'Bienvenue dans la famille sur Papote');
   assert.strictEqual(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Anne-Marie' }).subject, 'Bienvenue dans la famille d\'Anne-Marie');
 });
+
+test('deuil : jamais « Vous n\'avez rien d\'autre à faire » (la tablette est encore à renvoyer, Tanguy 10/12)', () => {
+  const T = Date.parse('2026-12-20T10:00:00+01:00');
+  for (const tablettePretee of [true, false]) {
+    const t = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: T, tablettePretee, deces: true }).text;
+    assert.doesNotMatch(t, /rien d'autre à faire/);
+    assert.match(t, /Pour l'abonnement, aucune démarche ni justificatif : il s'arrête le 20 décembre 2026\./);
+  }
+});
