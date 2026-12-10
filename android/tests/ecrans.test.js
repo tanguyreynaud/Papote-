@@ -555,6 +555,7 @@ test('anniversaire : en grand une fois, puis le bandeau de l\'accueil', async ()
     assert.ok(await b.visible('#bday-alert'));
     assert.match(await b.texte('#bday-text'), /anniversaire de Léa/);
     assert.match(await b.texte('#bday-age'), /10 ans/);
+    await b.avancer(1000); // « OK » touché tout de suite ne compte pas (doigt déjà parti, 3e passe journée de Mamie)
     await b.toucher('#bday-ok');
     await b.avancer(31000);
     assert.ok(!(await b.visible('#bday-alert')), 'pas deux fois');
