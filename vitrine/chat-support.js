@@ -171,8 +171,9 @@
     '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;font-weight:700;color:#3730a3;text-decoration:none;cursor:pointer}' +
     '@media (max-width:600px){.ps-panneau{width:100vw;height:100vh;height:100dvh;left:0;right:0;bottom:0;border-radius:0;max-height:none}}' +
     // Peu de hauteur (clavier du téléphone ouvert, petit écran) : la conversation garde la place. En-tête et champ
-    // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12).
-    '.ps-panneau.ps-serre .ps-note{display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}.ps-panneau.ps-serre .ps-tete strong{font-size:1rem}' +
+    // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12). Le titre garde sa taille : il ne
+    // rétrécit plus d'un coup quand le clavier s'ouvre (7e passe clavier, 10/12).
+    '.ps-panneau.ps-serre .ps-note{display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}' +
     '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
   // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
@@ -290,7 +291,9 @@
       if (getComputedStyle(bouton).position !== 'fixed') { bouton.classList.remove('ps-gene'); return; }
       var r = bouton.getBoundingClientRect(); // l'opacité ne change pas la place : pas besoin de retirer la classe
       if (!r.width) return;
-      var zone = { left: r.left - 4, right: r.right + 4, top: r.top - 4, bottom: r.bottom + 4 };
+      // Un peu d'avance au-dessus et au-dessous (48 px) : la bulle a fini de s'effacer quand le bouton arrive sous
+      // elle, même en défilant vite (CI du 10/12 : encore visible, en train de s'effacer, sur « Me prévenir »).
+      var zone = { left: r.left - 4, right: r.right + 4, top: r.top - 48, bottom: r.bottom + 48 };
       var gene = [].some.call(document.querySelectorAll(SEL), function (x) {
         if (x === bouton || bouton.contains(x) || x.closest('.ps-panneau, .ps-bouton')) return false;
         var b = x.getBoundingClientRect();
