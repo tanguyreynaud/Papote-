@@ -106,3 +106,26 @@ test('tablette pas rendue 60 jours après un décès : rien prélevé tout seul,
   assert.match(avec({ formule: 'sim' }), /rien n'a été prélevé ; matériel prêté : 150 €, carte SIM comprise\)/);
   assert.match(avec({ offerte: true }), /\(rien n'a été prélevé\)$/);
 });
+
+// ---------- 5e passe (10/12) ----------
+
+test('prélèvement refusé après un décès : e-mail sobre, jamais « la tablette se mettra en pause »', () => {
+  const mail = require('./mail');
+  const deuil = mail.paiementEchoue({ nom: 'Julie', famille: 'Mamie Emma', pauseLe: Date.now(), deces: true });
+  assert.doesNotMatch(`${deuil.subject} ${deuil.html}`, /pause/);
+  assert.match(deuil.html, /Rien ne presse/);
+  assert.match(mail.paiementEchoue({ nom: 'Julie', pauseLe: Date.now() }).html, /se mettra en pause/);
+});
+
+test('chat : pause hospitalisation et tablette à renvoyer, ne pas proposer de la dépanner', () => {
+  const { lignesCommande } = fiche._test;
+  const l = lignesCommande({ expedition: 'envoyee', recuLe: 1e12, pauseJusqua: 3e12, restitution: { statut: 'attendue' } }, 2e12).join('\n');
+  assert.match(l, /Pause hospitalisation en cours.*ne propose pas de la dépanner/);
+  assert.match(l, /Retour de la tablette : tablette à renvoyer.*ne propose pas de la dépanner/);
+});
+
+test('e-mail « Gardez votre tablette » après une panne annulée', () => {
+  const m = require('./mail').panneAnnulee({ nom: 'Paul' });
+  assert.strictEqual(m.subject, 'Gardez votre tablette Papote');
+  assert.match(m.html, /inutile de nous la renvoyer/);
+});

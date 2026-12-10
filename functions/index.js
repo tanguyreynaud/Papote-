@@ -442,6 +442,11 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
     throw new HttpsError('permission-denied', 'Réservé aux responsables de la famille.');
   }
   if (!fam.code) throw new HttpsError('failed-precondition', 'Cette famille n\'a pas de code.');
+  // Abonnement arrêté (3e passe « états de transition », 10/12) : l'appli grise déjà « Inviter » ; un vieil onglet ne
+  // doit pas envoyer une invitation « pour envoyer des photos et l'appeler en vidéo » qui ne mène plus à rien.
+  if (fam.abonnement && fam.abonnement.statut === 'resilie') {
+    throw new HttpsError('failed-precondition', 'L\'abonnement Papote est arrêté : il n\'est plus possible d\'inviter un proche.');
+  }
   const jour = new Date(Date.now()).toISOString().slice(0, 10);
   // Deux plafonds : par famille, et par compte (créer des familles à la chaîne ne permet pas d'envoyer
   // des e-mails Papote sans limite).
@@ -473,6 +478,7 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   }
   await envoyerMail(email, mail.invitation({
     prenom: (membre.exists && membre.get('name')) || null, tablette: require('./nom-famille').nomDonne(fam), lien: direct || lien, email, direct: Boolean(direct),
+    deces: Boolean(fam.fin && fam.fin.etat === 'deces'),
   }));
   return { ok: true };
 });
@@ -634,6 +640,10 @@ async function autreAbonnementVivant(fid, sauf) {
 
 // Celui qui a payé la commande devient responsable de la famille s'il en est un simple proche (B1, Tanguy
 // 2026-10-27) : il voit l'abonnement et peut résilier. Le propriétaire reste celui qui a installé.
+// Celui qui paie est aussi noté sur la famille (payeurUid, 6e passe « états de transition », 10/12) : un autre
+// responsable pouvait lui retirer son rôle ou le retirer de la famille. Il payait encore, recevait « Réglez le
+// paiement dans l'appli, Réglages, Mon profil… » et ne pouvait plus ni payer ni résilier depuis l'appli (« ancien
+// payeur »). Tant que l'abonnement court, firestore.rules et l'appli le gardent responsable, comme le créateur.
 async function promouvoirPayeur(fid, email) {
   if (!email) return;
   const membres = await db.collection(`families/${fid}/members`).where('email', '==', String(email).toLowerCase()).get();
@@ -642,11 +652,16 @@ async function promouvoirPayeur(fid, email) {
     const fam = await tx.get(ref);
     if (!fam.exists) return;
     const admins = fam.get('admins') || [];
-    const nouveaux = membres.docs
-      .filter((m) => m.get('role') === 'famille' && (m.get('status') || 'active') === 'active')
-      .map((m) => m.id).filter((uid) => uid !== fam.get('createdBy') && !admins.includes(uid));
-    if (!nouveaux.length || admins.length + nouveaux.length > 10) return;
-    tx.update(ref, { admins: [...admins, ...nouveaux] });
+    const actifs = membres.docs
+      .filter((m) => m.get('role') === 'famille' && (m.get('status') || 'active') === 'active').map((m) => m.id);
+    const champs = {};
+    // Le créateur est déjà protégé par les règles : pas besoin de le noter.
+    const payeur = actifs.find((uid) => uid !== fam.get('createdBy')) || null;
+    if (payeur && fam.get('payeurUid') !== payeur) champs.payeurUid = payeur;
+    const nouveaux = actifs.filter((uid) => uid !== fam.get('createdBy') && !admins.includes(uid));
+    if (nouveaux.length && admins.length + nouveaux.length <= 10) champs.admins = [...admins, ...nouveaux];
+    if (champs.payeurUid && !(champs.admins || admins).includes(champs.payeurUid)) delete champs.payeurUid;
+    if (Object.keys(champs).length) tx.update(ref, champs);
   });
 }
 
@@ -657,6 +672,17 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const [fam, commande] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`commandes/${commandeId}`).get()]);
     if (!fam.exists) return;
     const nom = require('./nom-famille').nomOuProche(fam);
+    // Décès déclaré (5e passe « états de transition », 10/12) : le mois en cours se prélève encore jusqu'à la date
+    // d'arrêt, et un refus de la banque envoyait « La tablette de Mamie se mettra en pause le … » sur les téléphones,
+    // puis « Papote est en pause … tout reviendra ». Maintenant : pas de notification, un seul e-mail sobre au refus,
+    // rien à la mise en pause (la tablette ne sert plus) ; l'impayé reste visible dans Stripe et dans l'admin.
+    const deces = (commande.exists && commande.get('motif') === 'deces') || (fam.get('fin') && fam.get('fin').etat === 'deces');
+    if (deces) {
+      const email = avis === 'impaye' && commande.exists && commande.get('email');
+      if (email) await envoyerMail(email, mail.paiementEchoue({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?abonnement=1`, deces: true }));
+      await require('./journal-alertes').noter(db, { genre: avis === 'impaye' ? 'impaye' : 'pause', fid });
+      return;
+    }
     const responsables = await responsablesActifs(db, fid, fam.data(), { logger });
     const pauseLe = graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3;
     const notification = avis === 'impaye'
@@ -1185,7 +1211,15 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
       'restitution.etiquette': FieldValue.delete(), 'restitution.qr': FieldValue.delete(), 'restitution.etiquetteLe': FieldValue.delete(),
     });
   }
-  await stripe().subscriptions.update(id, { cancel_at: '', metadata: { ...abo.metadata, arretPar: '' } });
+  // Arrêt demandé après un décès puis gardé (« Garder l'abonnement », décès déclaré par erreur ; 4e passe, 10/12) : le
+  // motif « deces » restait sur la commande et chez Stripe. La famille restait « en deuil » pour toujours : plus
+  // aucune alerte de tablette (alertes.finEnCours), accueil de l'appli muet (families/{fid}.fin), chat qui parle du
+  // deuil, et un arrêt plus tard aurait encore donné 60 jours et des e-mails de condoléances. Le motif part avec
+  // l'arrêt ; la trace reste (decesAnnule). Le désabonnement des e-mails d'information (noterDeces) reste : jamais
+  // réabonné sans le demander.
+  const deces = commande.motif === 'deces' || abo.metadata.motif === 'deces';
+  await stripe().subscriptions.update(id, { cancel_at: '', metadata: { ...abo.metadata, arretPar: '', ...(deces ? { motif: '' } : {}) } });
+  if (deces) await ref.update({ motif: FieldValue.delete(), motifLe: FieldValue.delete(), decesAnnule: { le: Date.now(), motifLe: commande.motifLe || null } });
   // Le retour disparaît (rien à rendre, plus de 150 € à prélever) ; un arrêt plus tard en recréera un.
   if (r) await ref.update({ restitution: FieldValue.delete(), retourAnnule: { le: Date.now(), par: 'papote', avant: r.avant || null } });
   await appliquer(fid, id);
@@ -2531,15 +2565,16 @@ async function relancesSepa() {
     if (!quoi) continue;
     const id = snap.get('abonnement.stripeSubscriptionId');
     try {
+      const commande = await db.doc(`commandes/${id}`).get();
+      // Prélèvements en pause (hospitalisation), ou pause finie depuis moins de 7 jours : pas de « Plus jamais de souci
+      // de carte » à ce moment-là (3e passe « états de transition » et relectures des e-mails, 10/12). Rien n'est noté :
+      // l'e-mail part plus tard.
+      if (commande.exists && regles.sepaAttendPause(commande.data(), maintenant)) continue;
       const moyen = await moyenStripe(id);
       if (moyen !== 'carte') {
         await snap.ref.update({ 'paiement.moyen': moyen, 'paiement.majLe': FieldValue.serverTimestamp() });
         continue;
       }
-      const commande = await db.doc(`commandes/${id}`).get();
-      // Prélèvements en pause (hospitalisation), ou pause finie depuis moins de 7 jours : pas de « Plus jamais de souci
-      // de carte » à ce moment-là (3e et 4e relectures des e-mails, 10/12). Rien n'est noté : l'e-mail part plus tard.
-      if (commande.exists && regles.sepaAttendPause(commande.data(), maintenant)) continue;
       const email = commande.exists && commande.get('email');
       if (email) {
         await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', lien: APPLI_FAMILLE }));
@@ -2766,7 +2801,13 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
       restitution.montant = montant;
     }
   }
-  await ref.set({ restitution }, { merge: true });
+  // Tablette déclarée en panne puis abonnement arrêté (4e passe, 10/12) : elle revient pour de bon, aucune nouvelle ne
+  // partira. Sans cela, la commande restait « en panne, retour attendu » (admin, chat d'aide, families/{fid}.fin) et
+  // l'admin proposait encore « Ancienne reçue : envoyer la nouvelle ».
+  const remp = snap.get('remplacement');
+  const finPanne = remp && remp.statut === 'attente-retour'
+    ? { remplacement: { ...remp, statut: 'annule', annuleLe: Date.now(), annulePar: 'tablette rendue à l\'arrêt' } } : {};
+  await ref.set({ restitution, ...finPanne }, { merge: true });
   return { ok: restitution.statut === 'rendue', montant, erreur: restitution.erreur || null };
 }));
 
@@ -2892,6 +2933,17 @@ async function prevenirDemande(fid, uid, membre) {
     .forEach((r) => logger.error(`Demande ${fid}/${uid} : e-mail aux responsables`, r.reason));
 }
 
+// Où en est la famille pour un e-mail à un nouveau proche (3e passe « états de transition », 10/12) : 'arrete' (abonnement
+// arrêté, décès ou tablette à rendre : families/{fid}.fin, colis-famille.js), 'attente' (tablette pas encore arrivée :
+// families/{fid}.colis), sinon null.
+function momentFamille(f) {
+  if (!f) return null;
+  const etat = f.fin && f.fin.etat;
+  if ((f.abonnement && f.abonnement.statut === 'resilie') || etat === 'deces' || etat === 'retour') return 'arrete';
+  if (f.colis && f.colis.etape) return 'attente';
+  return null;
+}
+
 // « Bienvenue dans la famille de … » : 10 par jour et par famille (audit sécurité 11/11, L8, A28). Deux comptes complices
 // qui entrent, sortent et rentrent ne vident plus le quota Brevo ; au-delà, la personne entre quand même, sans e-mail.
 const BIENVENUES_PAR_JOUR = 10;
@@ -2922,7 +2974,7 @@ exports.membreAccepte = onDocumentUpdated(
         logger.warn(`Famille ${event.params.fid} : plus de ${BIENVENUES_PAR_JOUR} « Bienvenue » aujourd'hui, pas d'e-mail pour ${event.params.uid}`);
         return;
       }
-      await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: require('./nom-famille').nomDonne(fam), lien: APPLI_FAMILLE }));
+      await envoyerMail(apres.email, mail.demandeAcceptee({ prenom: apres.name, famille: require('./nom-famille').nomDonne(fam), lien: APPLI_FAMILLE, moment: momentFamille(fam.data()) }));
     } catch (e) {
       logger.error(`Demande ${event.params.fid}/${event.params.uid} : e-mail « acceptée » non parti`, e.message);
     }

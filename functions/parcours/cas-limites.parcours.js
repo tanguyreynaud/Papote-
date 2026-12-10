@@ -420,6 +420,9 @@ test('commande reliée à la main avec son code XXXX-XXXX (tablette pas reconnue
   assert.strictEqual(fam.abonnement.statut, 'actif');
   assert.strictEqual((await commande(id)).fid, fid);
   assert.ok(fam.admins.includes(paul.uid), 'Paul, qui a payé, devient responsable');
+  // 6e passe « états de transition » (10/12) : il est noté comme celui qui paie, pour que Julie ne puisse ni lui
+  // retirer son rôle ni le retirer de la famille tant que l'abonnement court (firestore.rules).
+  assert.strictEqual(fam.payeurUid, paul.uid, 'Paul noté comme celui qui paie');
 });
 
 test('commande offerte (les mamies) : tablette envoyée, installée par un proche, famille offerte, jamais en pause', async () => {

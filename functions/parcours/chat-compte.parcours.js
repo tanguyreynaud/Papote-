@@ -228,3 +228,21 @@ test('site : suivi de commande avec le code ET l\'e-mail, jamais avec un seul de
   }
   assert.strictEqual(trouves, QUOTAS.suivis, 'recherches plafonnées par adresse');
 });
+
+// 5e passe « états de transition » (10/12) : le chat ne lisait la commande que par l'abonnement Stripe. Famille offerte
+// (les mamies, dont celle de Mamie) : rien sur une panne, un retour ou un deuil, il pouvait proposer de dépanner.
+test('appli : famille offerte, le chat sait que la tablette est déclarée en panne', async () => {
+  const julie = await s.compte('Julie', 'julie.proche@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { id } = await s.appeler('gestionCommandeOfferte', { nom: 'Mamie B', formule: 'sim', tablette: t.fiche }, a.TANGUY);
+  await a.preparerEtEnvoyer(id, t);
+  await a.afficherCode(t);
+  const fid = await a.installer(julie, t);
+  await s.calme();
+  assert.strictEqual((await s.lire(`families/${fid}`)).abonnement.statut, 'offert');
+  await s.appeler('gestionStock', { action: 'remplacer', commande: id, element: 'tablette', raison: 'panne', motif: 'écran noir' }, a.TANGUY);
+  await s.calme();
+  const { fiche } = await demander('La tablette ne marche plus, que faire ?', { idToken: await jeton(julie.uid), famille: fid });
+  assert.match(fiche, /Abonnement : offert/);
+  assert.match(fiche, /Tablette déclarée en panne : Papote attend son retour.*Inutile de la dépanner/);
+});

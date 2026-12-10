@@ -126,7 +126,9 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
   let envoyees = 0;
   for (const fam of familles.docs) {
     const famille = fam.data();
-    if (!estActif(famille.abonnement) || enPause.has(fam.id)) continue;
+    // Tablette déclarée en panne (families/{fid}.fin, 6e passe du 10/12) : plus de « Une photo pour Mamie ? … elle le
+    // voit tout de suite sur sa tablette » pendant qu'on attend son retour (écran cassé, son coupé…).
+    if (!estActif(famille.abonnement) || enPause.has(fam.id) || (famille.fin && famille.fin.etat === 'panne')) continue;
     try {
       const membres = await fam.ref.collection('members').get();
       const tablettes = membres.docs.filter((m) => m.get('role') === 'tablette').map((m) => m.data());

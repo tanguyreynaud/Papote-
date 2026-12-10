@@ -489,11 +489,15 @@ function rappelJumelage({ nom, numero, code, preparee, lien, ou = 'relais', recu
 
 // Invitation d'un proche par e-mail, depuis l'appli famille (inviterParEmail).
 // direct : le bouton connecte tout de suite avec l'adresse invitée (lien de connexion à usage unique, 03/12).
-function invitation({ prenom, tablette, lien, email, direct = false }) {
+function invitation({ prenom, tablette, lien, email, direct = false, deces = false }) {
   const qui = prenom ? echapper(prenom) : 'Un proche';
   return message(`${prenom || 'Un proche'} vous invite sur Papote`, [
     'Bonjour,',
-    `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
+    // Après un décès déclaré (6e passe « états de transition », 10/12) : plus de « envoyer des photos à Mamie et
+    // l'appeler en vidéo » ; la famille fait venir un proche pour retrouver ce qui a été partagé.
+    deces
+      ? `${qui} vous invite à rejoindre la famille sur Papote, pour retrouver les photos, les vidéos et les messages partagés avec <b>${echapper(tablette || 'votre proche')}</b>.`
+      : `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
     { etapes: direct ? [
       // Rien sur la connexion : il touche, il arrive dans l'appli (Tanguy, 03/12 : « trop d'info, c'est stressant »).
       'Touchez le bouton « Rejoindre la famille » ci-dessous.',
@@ -556,11 +560,17 @@ function demandeRejoindre({ prenom, email, famille, lien }) {
 }
 
 // Demande acceptée par un responsable : la personne peut entrer (membreAccepte).
-function demandeAcceptee({ prenom, famille, lien }) {
+// moment (3e passe « états de transition », 10/12) : 'arrete' (abonnement arrêté, décès, tablette à rendre : plus rien ne
+// part vers la tablette), 'attente' (tablette pas encore arrivée), sinon la tablette est là.
+function demandeAcceptee({ prenom, famille, lien, moment = null }) {
+  const suite = {
+    arrete: '<b>Votre demande est acceptée.</b> Vous retrouvez dans l\'appli les photos, les vidéos et les messages de la famille.',
+    attente: '<b>Votre demande est acceptée.</b> Vous pouvez déjà envoyer une photo ou un message : la tablette les affichera dès son arrivée. Les appels en vidéo seront possibles une fois la tablette branchée.',
+  }[moment] || '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».';
   // Nom pas encore choisi : « Bienvenue dans la famille sur Papote » (plus « dans la famille de votre proche »).
   return message(famille ? `Bienvenue dans la famille ${deOuD(famille)}${famille}` : 'Bienvenue dans la famille sur Papote', [
     bonjour(prenom),
-    '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».',
+    suite,
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
 }
 
@@ -721,7 +731,17 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
 // pauseLe : date de la pause si rien n'est réglé (ms). Le bouton ouvre l'appli sur la page Abonnement (?abonnement=1,
 // A4, Tanguy 12/11/2026), là où se trouve « Régler le paiement ».
 const LIEN_ABONNEMENT = `${APPLI}/?abonnement=1`;
-function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT }) {
+// deces : un prélèvement refusé après un décès déclaré (5e passe « états de transition », 10/12) : jamais « la tablette
+// se mettra en pause » à une famille en deuil, rien ne presse ; Papote ne met rien en pause de lui-même (prevenirPaiement).
+function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT, deces = false }) {
+  if (deces) {
+    return message('Un prélèvement Papote n\'a pas abouti', [
+      bonjour(nom),
+      `La banque n'a pas accepté le dernier prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.`,
+      { encadre: 'Rien ne presse. Quand vous le pourrez : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler le paiement ».' },
+      'Nous pensons bien à vous et à votre famille.',
+    ], { texte: 'Régler le paiement', lien });
+  }
   return message('Le paiement de Papote n\'a pas abouti', [
     bonjour(nom),
     `<b>La banque a refusé le prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.</b>`,
@@ -1120,6 +1140,17 @@ function remplacementPreleve({ nom, montant, raison }) {
   ].filter(Boolean));
 }
 
+// Panne déclarée puis annulée : la tablette remarche (5e passe « états de transition », 10/12). Le client avait reçu
+// l'étiquette de retour « dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle » : il la garde.
+function panneAnnulee({ nom }) {
+  return message('Gardez votre tablette Papote', [
+    bonjour(nom),
+    '<b>Bonne nouvelle : la tablette remarche, inutile de nous la renvoyer.</b>',
+    'L\'étiquette ou le QR code de retour reçu par e-mail n\'est plus à utiliser. Rien à payer, rien à faire.',
+    'Si elle refait des siennes, le chat d\'aide de l\'appli Papote est là.',
+  ]);
+}
+
 // Commande annulée avant l'envoi de la tablette.
 function commandeAnnulee({ nom, rembourse }) {
   return message('Votre commande Papote est annulée', [
@@ -1475,7 +1506,7 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin

@@ -29,18 +29,53 @@ function etapeColis(c) {
   return suivi ? { etape: 'en-route', suivi } : { etape: 'en-route' };
 }
 
+// 3e passe « états de transition » (10/12) : ce que la famille doit savoir pendant la fin ou le remplacement, pour que
+// l'accueil de l'appli ne dise plus en rouge « La tablette ne répond plus… demandez à Mamie de la brancher » quand la
+// tablette est rangée dans son carton de retour, après un décès, ou déclarée en panne. Recopié sur families/{fid}.fin :
+//   deces    décès déclaré (commande motif « deces »), abonnement pas repris
+//   retour   tablette à nous renvoyer (restitution « attendue »)
+//   panne    tablette déclarée en panne, Papote attend son retour pour envoyer la nouvelle (remplacement
+//            « attente-retour »)
+//   hospitalisation  pause hospitalisation notée par Papote (commande pause.jusqua) ; jusqua en ms : l'appli ne la
+//            prend en compte que tant que la date n'est pas passée (4e passe, 10/12 : l'accueil disait « Aucun signe de
+//            Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle était à
+//            l'hôpital ; les alertes du serveur, elles, étaient déjà coupées par alertes.famillesEnPause).
+//   null     rien de tout cela (abonnement repris, retour annulé, remplacement fait)
+// Mêmes règles que alertes.finEnCours (les alertes de tablette sont coupées dans ces cas-là).
+function etatFin(c) {
+  if (!c || !c.fid || c.reprise) return null;
+  const retour = c.restitution && c.restitution.statut;
+  if (retour === 'annulee') return null;
+  if (c.motif === 'deces') return { etat: 'deces' };
+  if (retour === 'attendue') return { etat: 'retour' };
+  if (c.remplacement && c.remplacement.statut === 'attente-retour') return { etat: 'panne' };
+  const p = c.pause;
+  const jusqua = p && (p.motif || 'hospitalisation') === 'hospitalisation' && enMillis(p.jusqua);
+  if (jusqua) return { etat: 'hospitalisation', jusqua };
+  return null;
+}
+
+const enMillis = (v) => (v == null ? null : typeof v.toMillis === 'function' ? v.toMillis()
+  : v instanceof Date ? v.getTime() : Number.isFinite(Number(v)) ? Number(v) : null);
+
 const pareil = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
 // Commande modifiée : la famille reçoit la nouvelle étape, seulement si elle a changé (une écriture au plus).
 // champAbsent : FieldValue.delete().
 async function recopier(db, avant, apres, champAbsent) {
-  const etape = etapeColis(apres);
-  if (pareil(etapeColis(avant), etape) && (avant && avant.fid) === (apres && apres.fid)) return false;
   if (!apres || !apres.fid) return false;
+  const memeFamille = (avant && avant.fid) === apres.fid;
+  const champs = {};
+  const etape = etapeColis(apres);
+  if (!pareil(etapeColis(avant), etape) || !memeFamille) champs.colis = etape || champAbsent;
+  const fin = etatFin(apres);
+  // Famille d'avant (pas de champ) : on n'écrit « rien » que si quelque chose était dit avant.
+  if (!pareil(etatFin(avant), fin) || (!memeFamille && fin)) champs.fin = fin || champAbsent;
+  if (!Object.keys(champs).length) return false;
   const famille = db.doc(`families/${apres.fid}`);
   if (!(await famille.get()).exists) return false;
-  await famille.update({ colis: etape || champAbsent });
+  await famille.update(champs);
   return true;
 }
 
-module.exports = { etapeColis, recopier };
+module.exports = { etapeColis, etatFin, recopier };

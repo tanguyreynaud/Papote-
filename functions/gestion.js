@@ -893,13 +893,15 @@ exports.gestionDonnees = onCall(async (request) => {
         // même famille) : son propre état chez Stripe et son propre arrêt prévu.
         abonnement: estCourante(famille, d.id) ? famille.abonnement.statut || null : (c.statutStripe || (famille && famille.abonnement ? famille.abonnement.statut || null : null)),
         resiliationLe: estCourante(famille, d.id) ? famille.abonnement.resiliationLe || null : c.resiliationLe || null,
+        // Arrêt après un décès (4e passe, 10/12 : la ligne « Remplacement » d'une panne en cours le dit).
+        motif: c.motif === 'deces' ? 'deces' : null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
-        remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null } : null,
+        remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null } : null,
         moisRembourses: c.moisRembourses || null,
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,
@@ -1187,6 +1189,69 @@ async function preleverRemplacement({ commande, kit, raison, montant, cmd, qui }
   }
 }
 
+// Panne déclarée puis la tablette remarche (5e passe « états de transition », 10/12) : rien ne permettait de revenir en
+// arrière. La commande restait « en panne, retour attendu » pour toujours : plus aucune alerte de tablette (fiche du
+// stock « en-retour »), accueil de l'appli qui disait la tablette en panne (families/{fid}.fin), chat qui refusait de
+// la dépanner, et l'étiquette de retour restait valable. Maintenant (⋮ de la commande, « La tablette remarche ») :
+// l'étiquette de retour pas encore déposée est annulée chez Sendcloud, la panne est close (remplacement « annule »),
+// la tablette redevient « chez le client » et le client reçoit « Gardez votre tablette ». Colis de retour déjà
+// déposé : refusé, la tablette revient (« Ancienne reçue : envoyer la nouvelle » à son arrivée). Rejouable.
+async function annulerPanne(commande, qui) {
+  if (!commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
+  const ref = db().doc(`commandes/${commande}`);
+  const c = (await ref.get()).data();
+  if (!c) throw new HttpsError('not-found', 'Commande introuvable.');
+  const r = c.remplacement || {};
+  if (r.statut === 'annule' && r.annulePar === 'la tablette remarche') return { ok: true, deja: true };
+  if (r.statut !== 'attente-retour') throw new HttpsError('failed-precondition', 'Aucune panne en attente sur cette commande : rechargez la page.');
+  const e = c.etiquettes && c.etiquettes.retour;
+  // Étiquette de retour d'une fin d'abonnement (restitution) : elle sert encore, on n'y touche pas.
+  const fin = c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee';
+  let etiquette = null;
+  if (e && e.colis && !fin) {
+    const api = sendcloud.client(SENDCLOUD_API.value());
+    const suivi = await api.suivi(e.colis).catch(() => null);
+    if (suivi && !sendcloud.nonDepose(suivi.statut)) {
+      throw new HttpsError('failed-precondition', 'Le colis de retour est déjà déposé : la tablette revient. À son arrivée, « Remplacer » → Panne → « Ancienne reçue : envoyer la nouvelle », ou renvoyez-la au client.');
+    }
+    try {
+      await api.annuler(e.colis);
+      etiquette = 'annulee';
+    } catch (err) {
+      logger.warn(`Commande ${commande} : étiquette de retour de la panne non annulée chez Sendcloud`, err.message);
+      etiquette = 'a-annuler';
+    }
+  }
+  const fiches = await db().collection('stock').where('commande', '==', commande).limit(1).get();
+  const kit = fiches.docs[0];
+  await db().runTransaction(async (tx) => {
+    const cc = await tx.get(ref);
+    const rr = cc.get('remplacement') || {};
+    if (rr.statut !== 'attente-retour') return;
+    tx.update(ref, {
+      remplacement: { ...rr, statut: 'annule', annuleLe: Date.now(), annulePar: 'la tablette remarche', par: qui },
+      ...(etiquette === 'annulee' ? {
+        'etiquettes.retour': FieldValue.delete(),
+        'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: 'retour', annuleeLe: Date.now(), par: 'panne annulée : la tablette remarche' }),
+      } : {}),
+    });
+    if (kit && kit.get('etat') === 'en-retour' && kit.get('remplaceePour') === commande) {
+      const etat = kit.get('fid') || kit.get('tabletUid') ? 'chez-client' : 'envoyee';
+      tx.update(kit.ref, {
+        etat, remplaceePour: FieldValue.delete(), majLe: FieldValue.serverTimestamp(),
+        historique: FieldValue.arrayUnion({ le: Date.now(), etat, par: qui, commande, panneAnnulee: true }),
+      });
+    }
+  });
+  if (c.email) {
+    await mail.envoyer({
+      smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
+      a: c.email, contenu: mail.panneAnnulee({ nom: c.nom }),
+    }).catch((err) => logger.error(`Commande ${commande} : e-mail « gardez votre tablette » non parti`, err.message));
+  }
+  return { ok: true, etiquette, prevenu: !!c.email };
+}
+
 // Tablette en panne (Tanguy, 12/11, A9) : la nouvelle ne part qu'une fois l'ancienne REÇUE chez Papote.
 //   1er temps (sans ancienneRecue) : la panne est notée (remplacement « attente-retour »), l'ancienne passe « en retour »
 //     mais reste la tablette prêtée de la commande : jamais reçue, elle compte dans les 150 € à l'arrêt, comme avant.
@@ -1258,6 +1323,18 @@ async function remplacer(d, qui) {
   if (!kit) throw new HttpsError('failed-precondition', 'Aucune tablette n\'est notée chez ce client.');
   const trace = (etat, extra = {}) => ({ le: Date.now(), etat, par: qui, commande, motif, ...extra });
 
+  // Arrêt demandé (décès, résiliation, retour en avance ; 4e passe, 10/12) : plus de tablette de remplacement pour une
+  // famille qui s'en va, ni prélèvement de casse ou de perte pour elle. Panne déjà déclarée : la tablette en panne se
+  // note comme un retour de fin d'abonnement (« Matériel reçu »), pas « Ancienne reçue : envoyer la nouvelle ».
+  if (d.element === 'tablette') {
+    const cmd = (await db().doc(`commandes/${commande}`).get()).data() || {};
+    const finRetour = cmd.restitution && cmd.restitution.statut && cmd.restitution.statut !== 'annulee';
+    if (cmd.motif === 'deces' || finRetour) {
+      throw new HttpsError('failed-precondition', `${cmd.motif === 'deces' ? 'Décès déclaré' : 'Abonnement arrêté'} : pas de nouvelle tablette. `
+        + (finRetour ? 'Notez la tablette avec « Matériel reçu » (Retour et remboursements) à son arrivée.'
+          : 'Gardez la tablette de côté si elle arrive : notez-la avec « Matériel reçu » quand le retour apparaît, à la date d\'arrêt.'));
+    }
+  }
   if (d.element === 'tablette' && d.raison === 'panne') return remplacerPanne(d, qui, kit, commande, motif);
   if (d.element === 'tablette') {
     const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
@@ -1322,7 +1399,7 @@ async function remplacer(d, qui) {
   throw new HttpsError('invalid-argument', 'Élément à remplacer inconnu.');
 }
 
-exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionStock', async (request) => {
+exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('gestionStock', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
@@ -1481,6 +1558,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
   }
 
   if (d.action === 'remplacer') return remplacer(d, qui);
+  if (d.action === 'annulerPanne') return annulerPanne(texte(d.commande, 100), qui);
 
   // Erreur de saisie seulement : une tablette qui a déjà servi garde sa fiche (état perdue ou hors service).
   if (d.action === 'supprimer') {

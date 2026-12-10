@@ -108,7 +108,7 @@ async function lireFamille(db, { fid, famille }) {
   const [sim, commande] = await Promise.all([
     simId ? base.doc(`sims/${simId}`).get().then((s) => (s.exists ? { statut: s.get('statut'), go: s.get('go'), prochaineRecharge: s.get('prochaineRecharge'), periode: s.get('periode'),
       jourRenouvellement: s.get('jourRenouvellement'), activation: s.get('activation'), derniereRecharge: s.get('derniereRecharge'), renouvellementAuto: s.get('renouvellementAuto') } : null)) : null,
-    abonnement.commande ? lireDocCommande(base, abonnement.commande) : null,
+    abonnement.commande ? lireDocCommande(base, abonnement.commande) : commandeSansStripe(base, fid, f('installation.commande')),
   ]);
   return {
     nom: f('name'),
@@ -144,6 +144,20 @@ async function lireDocCommande(base, id) {
   };
 }
 
+// Famille sans abonnement Stripe (5e passe « états de transition », 10/12) : commande offerte (les mamies, dont la
+// famille de Mamie), ou famille préparée avant le premier prélèvement. Le chat ne lisait la commande que par
+// l'abonnement Stripe : pour elles, il ne savait rien du colis, d'un deuil, d'une panne, d'un retour ni d'une pause
+// hospitalisation, et pouvait proposer de dépanner une tablette rangée dans son carton. On prend la commande notée à
+// l'installation, sinon la plus récente de la famille qui n'est pas annulée.
+async function commandeSansStripe(base, fid, installee) {
+  const id = idSur(installee);
+  if (id) return lireDocCommande(base, id);
+  const snap = await base.collection('commandes').where('fid', '==', fid).select('creeLe', 'expedition').limit(10).get();
+  const vivantes = snap.docs.filter((d) => d.get('expedition') !== 'annulee')
+    .sort((a, b) => (enMillis(b.get('creeLe')) || 0) - (enMillis(a.get('creeLe')) || 0));
+  return vivantes.length ? lireDocCommande(base, vivantes[0].id) : null;
+}
+
 // ---------- Résumé pour l'IA ----------
 
 function lienSuivi(suivi, cp) {
@@ -172,7 +186,8 @@ function lignesCommande(c, maintenant) {
   if (c.remplacement === 'attente-retour') l.push('Tablette déclarée en panne : Papote attend son retour (étiquette prépayée reçue par e-mail) et envoie la nouvelle dès son arrivée. Inutile de la dépanner.');
   else if (c.remplacement === 'fait' && c.sansTablette) l.push('Tablette de remplacement en route : à son arrivée, il suffit de la brancher, elle retrouve la famille toute seule.');
   const pause = enMillis(c.pauseJusqua);
-  if (pause && pause > maintenant) l.push(`Pause hospitalisation en cours jusqu’au ${date(pause)}.`);
+  // 5e passe (10/12) : une tablette éteinte pendant une pause ou dans son carton de retour n'est pas en panne.
+  if (pause && pause > maintenant) l.push(`Pause hospitalisation en cours jusqu’au ${date(pause)} : la tablette peut rester éteinte, c’est normal ; ne propose pas de la dépanner.`);
   if (c.restitution) {
     const avant = enMillis(c.restitution.avant);
     // Les vrais états écrits par le serveur (index.js, gestion.js) : « en-route » et « recue » n'ont jamais existé, et
@@ -182,7 +197,7 @@ function lignesCommande(c, maintenant) {
     // Abonnement repris (« annulee ») ou état inconnu : rien à dire sur un retour.
     if (etat) {
       const qr = c.restitution.statut === 'attendue' && c.restitution.qr ? ', QR code de retour déjà créé (il est aussi dans l’e-mail reçu)' : '';
-      l.push(`Retour de la tablette : ${etat}${avant && c.restitution.statut === 'attendue' ? `, au plus tard le ${date(avant)}` : ''}${qr}${c.restitution.statut === 'attendue' ? ' (appli : Profil, « Abonnement », « Je renvoie la tablette »)' : ''}.`);
+      l.push(`Retour de la tablette : ${etat}${avant && c.restitution.statut === 'attendue' ? `, au plus tard le ${date(avant)}` : ''}${qr}${c.restitution.statut === 'attendue' ? ' (appli : Profil, « Abonnement », « Je renvoie la tablette ») ; hors ligne, elle est sans doute déjà rangée : ne propose pas de la dépanner' : ''}.`);
     }
   }
   return l;

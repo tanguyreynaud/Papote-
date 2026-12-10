@@ -569,3 +569,19 @@ test('bilan du chat d\'aide : une rubrique du récap du lundi, plus un e-mail à
   assert.deepStrictEqual(mail.bilanSupport({ questions: 1, rappels: 0, sansReponse: [] })[1], ['1 question, 0 demande de rappel', 'Le chat a su répondre à tout.']);
   assert.match(mail.recapSemaine({ aFaire: 0, lignes: [mail.bilanSupport({ questions: 1, rappels: 0, sansReponse: [] })] }).html, /Chat d(&#39;|')aide/);
 });
+
+test('« Bienvenue dans la famille » selon le moment (3e passe, 10/12)', () => {
+  const m = require('./mail');
+  const texte = (moment) => m.sansBalises(m.demandeAcceptee({ prenom: 'Léa', famille: 'Mamie Emma', moment }).html);
+  assert.match(texte(null), /appeler en vidéo/);
+  assert.doesNotMatch(texte('arrete'), /envoyer|appeler/i, 'abonnement arrêté ou deuil : rien ne part vers la tablette');
+  assert.match(texte('attente'), /dès son arrivée/);
+});
+
+test('invitation après un décès déclaré : plus de « envoyer des photos » ni « l\'appeler en vidéo » (6e passe, 10/12)', () => {
+  const m = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true, deces: true });
+  assert.match(m.text, /retrouver les photos, les vidéos et les messages partagés avec Mamie Emma/);
+  assert.doesNotMatch(`${m.subject} ${m.text}`, /appeler en vidéo|envoyer des photos/);
+  const avant = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true });
+  assert.match(avant.text, /envoyer des photos et des messages à Mamie Emma et l'appeler en vidéo/);
+});
