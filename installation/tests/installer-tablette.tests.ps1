@@ -1,0 +1,163 @@
+﻿# Essais de installer-tablette.ps1 sans tablette (10/12) : un faux adb répond comme une Blackview Tab 60 Pro et peut
+# « perdre » la tablette au milieu (câble débranché), avoir une carte SIM à code PIN, un mode kiosque déjà actif…
+# Rien sur un vrai appareil, rien sur internet. Lancer : pwsh installation/tests/installer-tablette.tests.ps1
+# Sous Windows PowerShell 5.1 (le faux adb est un script bash) : passé, le parseur de la CI le contrôle déjà.
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'outils-essais.ps1')
+
+if ($PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows) { Write-Host 'Essais de l''installation : seulement sous Linux (faux adb en bash).'; exit 0 }
+
+$installeur = Join-Path $PSScriptRoot '..\installer-tablette.ps1'
+$dossier = Join-Path ([IO.Path]::GetTempPath()) "papote-installation-$PID"
+New-Item -ItemType Directory -Force -Path $dossier | Out-Null
+
+# Faux adb : son état (appli installée, kiosque, réglages) est gardé dans FAKE_DIR/s, chaque appel noté dans FAKE_DIR/journal.
+$fauxAdb = @'
+#!/bin/bash
+D=${FAKE_DIR:?}
+mkdir -p $D/s
+echo "$*" >> $D/journal
+get(){ cat "$D/s/$1" 2>/dev/null || echo "$2"; }
+set_(){ echo "$2" > "$D/s/$1"; }
+case "$1" in
+  start-server) exit 0;;
+  devices) echo "List of devices attached"; [ -f $D/debranche ] || echo -e "SER123\tdevice"; exit 0;;
+  wait-for-device) rm -f $D/debranche; exit 0;;
+  reboot) set_ booted 0; exit 0;;
+esac
+# Câble débranché juste avant la commande qui contient FAKE_DEBRANCHE (une seule fois) : rebranché par wait-for-device.
+if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/deja ]; then touch $D/deja $D/debranche; fi
+if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
+if [ "$1" = install ]; then
+  [[ "$*" == *charge* ]] || set_ vc 242
+  echo Success; exit 0
+fi
+shift
+case "$*" in
+  "getprop ro.product.model") echo "Tab 60 Pro";;
+  "getprop ro.build.version.release") echo 15;;
+  "getprop ro.build.version.sdk") echo ${FAKE_SDK:-35};;
+  "getprop ro.board.platform") echo ums9230;;
+  "getprop ro.product.brand"|"getprop ro.product.manufacturer") echo Blackview;;
+  "getprop ro.serialno") echo SER123;;
+  "getprop gsm.sim.state") echo "${FAKE_SIM:-ABSENT},ABSENT";;
+  "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
+  "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
+  "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
+  "dumpsys package com.google.android.webview") echo "versionName=151.0.1";;
+  "dumpsys package com.google.android.gms"|"dumpsys package com.google.android.gsf") echo "userId=10050";;
+  "dpm list-owners") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "User 0: admin=com.papote.tablette/.AdminReceiver,DeviceOwner" || echo "no owners";;
+  dpm\ set-device-owner*) set_ owner 1; echo "Success: Device owner set";;
+  "settings get global auto_time") get auto_time 0;;
+  "settings put global auto_time 1") set_ auto_time 1;;
+  "settings get system bv_custom_charging_max") get bvmax null;;
+  "settings get system bv_charging_protection_mode") get bvmode null;;
+  "settings put system bv_custom_charging_max 70") set_ bvmax 70;;
+  "settings put system bv_charging_protection_mode 2") set_ bvmode 2;;
+  "cmd role get-role-holders android.app.role.DIALER") get dialer com.android.dialer;;
+  "cmd role add-role-holder android.app.role.DIALER com.papote.tablette") set_ dialer com.papote.tablette;;
+  "dumpsys activity activities") echo "topResumedActivity=ActivityRecord{1 u0 com.papote.tablette/.MainActivity t5}"; echo "mLockTaskModeState=LOCKED";;
+  "dumpsys window") if [ "$(get dlg 1)" = 1 ]; then set_ dlg 0; echo "mCurrentFocus=Window{1 u0 DeprecatedTargetSdkVersionDialog}"; else echo "mCurrentFocus=Window{1 u0 com.papote.tablette/.MainActivity}"; fi;;
+  "cmd netpolicy get restrict-background") get restr "Restrict background status: disabled";;
+  "cmd netpolicy set restrict-background true") set_ restr "Restrict background status: enabled";;
+  "cmd netpolicy list restrict-background-whitelist") echo "Restrict background whitelisted UIDs: 10123";;
+  "pm list packages") echo "package:com.android.vending";;
+  pm\ disable-user*) echo "new state: disabled-user";;
+  content\ query*) echo "Row: 0 icc_id=8933010000000000001";;
+esac
+exit 0
+'@
+$bin = Join-Path $dossier 'bin'
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+[IO.File]::WriteAllText((Join-Path $bin 'adb'), $fauxAdb.Replace("`r`n", "`n"))
+& chmod +x (Join-Path $bin 'adb')
+# Lanceur : pas d'internet, pas d'attente réelle (Start-Sleep), le reste tel quel.
+$lanceur = Join-Path $dossier 'lancer.ps1'
+@'
+function global:Invoke-RestMethod { throw 'pas d''internet (essai)' }
+function global:Invoke-WebRequest { throw 'pas d''internet (essai)' }
+function global:Start-Sleep { param([int]$Seconds) }
+$s = $args[0]; $h = @{}
+for ($i = 1; $i -lt $args.Count; $i++) { $h[$args[$i].TrimStart('-')] = $true }
+& $s @h
+exit $LASTEXITCODE
+'@ | Set-Content -Path $lanceur -Encoding UTF8
+
+# Une installation : renvoie la sortie, le code de sortie, l'état final du faux appareil et le journal des appels.
+function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-SansControle'), [string]$entree = '') {
+    $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force -Path $etat | Out-Null
+    $env:FAKE_DIR = $etat
+    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
+    $env:PATH = "$bin$([IO.Path]::PathSeparator)$script:pathOrigine"
+    $env:USERPROFILE = $dossier
+    $env:TEMP = $dossier
+    $pwsh = (Get-Process -Id $PID).Path
+    $sortie = ($entree | & $pwsh -NoProfile -File $lanceur $installeur @options 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    $code = $LASTEXITCODE
+    $s = @{}
+    foreach ($f in Get-ChildItem (Join-Path $etat 's') -File -ErrorAction SilentlyContinue) { $s[$f.Name] = (Get-Content $f.FullName -Raw).Trim() }
+    $journal = if (Test-Path (Join-Path $etat 'journal')) { Get-Content (Join-Path $etat 'journal') } else { @() }
+    return [pscustomobject]@{ Sortie = $sortie; Code = $code; Etat = $s; Journal = $journal }
+}
+$script:pathOrigine = $env:PATH
+
+function Assert-Complete($r) {
+    Assert-Vrai ($r.Etat.owner -eq '1') "mode kiosque posé (sortie : $($r.Sortie))"
+    Assert-Vrai ($r.Etat.auto_time -eq '1') 'heure automatique posée'
+    Assert-Vrai ($r.Etat.dialer -eq 'com.papote.tablette') 'Papote application Téléphone'
+    Assert-Vrai ($r.Etat.bvmax -eq '70') 'limite de charge 70 %'
+    Assert-Vrai ($r.Etat.restr -match 'enabled') 'économie de données'
+    Assert-Vrai ($r.Etat.vc -eq '242') 'appli installée'
+}
+
+Write-Host 'installer-tablette.ps1 (faux adb)'
+
+Test-Cas 'installation normale : tout est posé, « Terminé ! », code 0' {
+    $r = Installer
+    Assert-Complete $r
+    Assert-Vrai ($r.Sortie -match 'Terminé !') 'Terminé'
+    Assert-Vrai ($r.Code -eq 0) "code 0 (reçu $($r.Code))"
+    Assert-Vrai ($r.Sortie -notmatch 'Bienvenue') 'plus d''écran « Bienvenue » annoncé (09/12)'
+    Assert-Vrai ($r.Sortie -match 'Éteindre pour le colis') 'dit comment éteindre la tablette pour la ranger'
+}
+
+foreach ($moment in @('getprop ro.build.version.sdk', 'settings put global auto_time 1', 'netpolicy set restrict-background', 'dpm set-device-owner', 'role add-role-holder android.app.role.DIALER')) {
+    Test-Cas "câble débranché avant « $moment » : attend la tablette, reprend, tout est posé" {
+        $r = Installer @{ FAKE_DEBRANCHE = $moment }
+        Assert-Vrai ($r.Journal -contains $r.Journal.Where({ $_ -like "*$moment*" }, 'First')[0]) 'la commande a été tentée'
+        Assert-Complete $r
+        Assert-Vrai ($r.Sortie -match 'Terminé !') "Terminé (sortie : $($r.Sortie))"
+    }
+}
+
+Test-Cas 'deuxième lancement sur une tablette déjà installée : rien ne casse, « Terminé ! »' {
+    $r = Installer @{ FAKE_KIOSQUE = '1'; FAKE_VC = '242' }
+    Assert-Vrai ($r.Sortie -match 'Mode kiosque déjà actif') 'kiosque reconnu'
+    Assert-Vrai ($r.Sortie -match 'Terminé !') 'Terminé'
+}
+
+Test-Cas 'deuxième lancement en kiosque sans Wi-Fi : l''écran Wi-Fi (qui ne peut pas s''ouvrir) n''est pas attendu' {
+    $r = Installer @{ FAKE_KIOSQUE = '1'; FAKE_VC = '242'; FAKE_WIFI = '0' } @('-SansControle') "O`n`n`n`n"
+    Assert-Vrai (-not ($r.Journal -match 'WIFI_SETTINGS')) 'écran Wi-Fi pas demandé'
+    Assert-Vrai ($r.Sortie -match '-Wifi') 'dit comment donner le Wi-Fi'
+    Assert-Vrai ($r.Sortie -match 'Terminé !') "Terminé (sortie : $($r.Sortie))"
+}
+
+Test-Cas 'carte SIM à code PIN : « NE PAS ENVOYER », code 1' {
+    $r = Installer @{ FAKE_SIM = 'PIN_REQUIRED' }
+    Assert-Vrai ($r.Sortie -match 'NE PAS ENVOYER') 'NE PAS ENVOYER'
+    Assert-Vrai ($r.Sortie -notmatch 'Terminé !') 'pas de « Terminé »'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+Test-Cas 'réponse illisible de la tablette : message clair et code 1, pas une fenêtre qui se ferme' {
+    $r = Installer @{ FAKE_SDK = 'abc' }
+    Assert-Vrai ($r.Sortie -match 'erreur imprévue') "message (sortie : $($r.Sortie))"
+    Assert-Vrai ($r.Sortie -match 'relancez installer-tablette.bat') 'dit de relancer'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+Remove-Item -Recurse -Force $dossier -ErrorAction SilentlyContinue
+Complete-Essais
