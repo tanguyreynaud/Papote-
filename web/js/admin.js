@@ -228,7 +228,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
   };
   // Groupes montrés dans la liste des étapes (style du 20/11) : les noms se lisent en entier, rangés par moment.
   const GROUPES = { mode: 'Tablette et carte SIM', tablette: 'Tablette et carte SIM', sim: 'Tablette et carte SIM', 'sim-installer': 'Tablette et carte SIM',
-    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', carton: 'Le colis', fermer: 'Le colis',
+    'hors-forfait': 'Tablette et carte SIM', blocages: 'Tablette et carte SIM', famille: 'Tablette et carte SIM', carton: 'Le colis', eteindre: 'Le colis', fermer: 'Le colis',
     feutre: 'Le colis', etiquette: 'L\'envoi', depot: 'L\'envoi', remise: 'L\'envoi' };
   return [    {
       cle: 'mode',
@@ -339,11 +339,12 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
     },
     {
       // Carte testée par la tablette elle-même (Tanguy, 13/11 ; functions/sim-installation.js) : l'admin envoie un
-      // ordre par le code que la tablette affiche (écran Bienvenue), la tablette répond, le serveur donne le verdict.
+      // ordre par le code que la tablette garde (écran « On prépare votre tablette… »), la tablette répond, le serveur donne le verdict.
       // « C'est fait » seulement avec un verdict réussi et récent ; le serveur refuse aussi l'envoi sans lui.
       cle: 'sim-installer',
       titre: 'Installer la carte SIM',
-      texte: 'Mettez la carte dans la tablette, puis redémarrez-la. Si elle demande un code PIN, tapez 0000.',
+      // Une tablette en kiosque ne se redémarre pas au bouton marche/arrêt : volume bas tenu 10 s (Redemarrage, 18/11).
+      texte: 'Mettez la carte dans la tablette. Éteinte : allumez-la. Allumée : redémarrez-la (volume bas tenu 10 secondes, puis « Oui »). Si elle demande un code PIN, tapez 0000.',
       saute: () => !internet,
       contenu(zone, e, maj) {
         simVerdict = null;
@@ -620,6 +621,18 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         'Le chargeur et son câble sont dans le carton',
         ...pour('tous').map((a) => `${a} : dans le carton`),
       ],
+    },
+    {
+      // En kiosque, le bouton marche/arrêt n'a pas de menu : sans cette étape, la tablette partait allumée, et une
+      // tablette allumée après « Colis déposé » écrit un nouveau code toutes les 15 min et entre dans la famille dans
+      // le carton (abonnement lancé, « tablette débranchée » chez la famille). Étape du 06/12 (relue par Fable le
+      // 07/12), remise le 10/12 : la tablette qui porte le bouton (2.99.134 et plus) est celle des tablettes du stock.
+      // C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une seule fois.
+      cle: 'eteindre',
+      saute: enMain,
+      titre: 'Éteindre la tablette',
+      texte: 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez « Éteindre pour le colis » et suivez ce qu\'elle dit. Sous 50 % de batterie, elle demande d\'être branchée d\'abord. Pas de bouton « Éteindre pour le colis » ? La tablette n\'a pas encore la version qui l\'apporte : rebranchez-la au PC et relancez installer-tablette.bat.',
+      cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
     },
     {
       cle: 'fermer',

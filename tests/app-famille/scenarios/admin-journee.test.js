@@ -163,7 +163,7 @@ async function commandePrete() {
 
 // ---------- Le matin ----------
 
-test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi » en 11 étapes, mauvais numéro T-… refusé, colis déposé une seule fois', async () => {
+test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi » en 12 étapes, mauvais numéro T-… refusé, colis déposé une seule fois', async () => {
   const { tablette, id } = await commandePrete();
   const t = await ouvrirAdmin('ordinateur');
   const p = t.page;
@@ -177,7 +177,7 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
 
   // Chaque étape : « C'est fait » reste éteint tant que tout n'est pas rempli et coché.
   const vues = [];
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 12; i++) {
     const titre = await titreEtape(t);
     if (!/Envoi ou main propre/.test(titre)) assert.ok(await p.locator('.pc-suivant').isDisabled(), `étape « ${titre} » : bouton éteint avant les gestes`);
     // Tanguy se trompe de tablette en lisant le numéro collé dessus.
@@ -186,7 +186,7 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
     assert.strictEqual(await suivant(t), '', `étape « ${titre} »`);
   }
   assert.deepStrictEqual(vues, ['Envoi ou main propre ?', 'Choisir la tablette', 'Activer la carte SIM', 'Installer la carte SIM', 'Hors-forfait bloqué ?', 'Blocages chez l\'opérateur', 'Liée à la bonne famille ?', 'La tablette dans le carton',
-    'Fermer le colis', 'Le numéro au feutre', 'L\'étiquette']);
+    'Éteindre la tablette', 'Fermer le colis', 'Le numéro au feutre', 'L\'étiquette']);
   assert.strictEqual(envois.length, 1, 'double appui sur « Créer l\'étiquette » : une seule étiquette payée');
   assert.strictEqual(nbAppels('gestionEtiquette'), 1);
 
@@ -301,7 +301,7 @@ test('admin : « Colis déposé » dont la sortie du stock échoue reste ouvert,
   const p = t.page;
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 12; i++) {
     await remplirEtape(t, { tablette });
     assert.strictEqual(await suivant(t), '', `étape ${i + 1}`);
   }
@@ -334,7 +334,7 @@ test('admin : « Colis déposé » en panne puis parcours fermé, « Finir le d�
   const p = t.page;
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 12; i++) {
     await remplirEtape(t, { tablette });
     assert.strictEqual(await suivant(t), '', `étape ${i + 1}`);
   }
@@ -367,7 +367,7 @@ test('admin sur téléphone (390 px) : chaque étape de « Préparer l\'envoi »
   const p = t.page;
   await p.getByRole('button', { name: 'Préparer l\'envoi' }).first().click();
   await parcours(t).waitFor();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 13; i++) {
     const titre = await remplirEtape(t, { tablette });
     const m = await p.evaluate(() => {
       const b = document.querySelector('dialog.parcours .pc-suivant').getBoundingClientRect();
