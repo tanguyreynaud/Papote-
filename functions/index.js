@@ -648,6 +648,17 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const [fam, commande] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`commandes/${commandeId}`).get()]);
     if (!fam.exists) return;
     const nom = require('./nom-famille').nomOuProche(fam);
+    // Décès déclaré (5e passe « états de transition », 10/12) : le mois en cours se prélève encore jusqu'à la date
+    // d'arrêt, et un refus de la banque envoyait « La tablette de Mamie se mettra en pause le … » sur les téléphones,
+    // puis « Papote est en pause … tout reviendra ». Maintenant : pas de notification, un seul e-mail sobre au refus,
+    // rien à la mise en pause (la tablette ne sert plus) ; l'impayé reste visible dans Stripe et dans l'admin.
+    const deces = (commande.exists && commande.get('motif') === 'deces') || (fam.get('fin') && fam.get('fin').etat === 'deces');
+    if (deces) {
+      const email = avis === 'impaye' && commande.exists && commande.get('email');
+      if (email) await envoyerMail(email, mail.paiementEchoue({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?abonnement=1`, deces: true }));
+      await require('./journal-alertes').noter(db, { genre: avis === 'impaye' ? 'impaye' : 'pause', fid });
+      return;
+    }
     const responsables = await responsablesActifs(db, fid, fam.data(), { logger });
     const pauseLe = graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3;
     const notification = avis === 'impaye'

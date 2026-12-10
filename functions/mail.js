@@ -681,7 +681,17 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
 // pauseLe : date de la pause si rien n'est réglé (ms). Le bouton ouvre l'appli sur la page Abonnement (?abonnement=1,
 // A4, Tanguy 12/11/2026), là où se trouve « Régler le paiement ».
 const LIEN_ABONNEMENT = `${APPLI}/?abonnement=1`;
-function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT }) {
+// deces : un prélèvement refusé après un décès déclaré (5e passe « états de transition », 10/12) : jamais « la tablette
+// se mettra en pause » à une famille en deuil, rien ne presse ; Papote ne met rien en pause de lui-même (prevenirPaiement).
+function paiementEchoue({ nom, famille, pauseLe, lien = LIEN_ABONNEMENT, deces = false }) {
+  if (deces) {
+    return message('Un prélèvement Papote n\'a pas abouti', [
+      bonjour(nom),
+      `La banque n'a pas accepté le dernier prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.`,
+      { encadre: 'Rien ne presse. Quand vous le pourrez : dans l\'appli Papote, Réglages, « Mon profil » puis, sous Abonnement, « Régler le paiement ».' },
+      'Nous pensons bien à vous et à votre famille.',
+    ], { texte: 'Régler le paiement', lien });
+  }
   return message('Le paiement de Papote n\'a pas abouti', [
     bonjour(nom),
     `<b>La banque a refusé le prélèvement de l'abonnement Papote${famille ? ` ${deOuD(famille)}${echapper(famille)}` : ''}.</b>`,
@@ -1002,6 +1012,17 @@ function remplacementPreleve({ nom, montant, raison }) {
     { encadre: `Comme prévu dans nos conditions, le prélèvement de <b>${euros(montant)}</b> pour ${raison === 'perte' ? 'le matériel prêté' : 'la tablette cassée'} est lancé sur votre compte. Il peut mettre quelques jours à apparaître.` },
     raison === 'perte' ? null : 'Vous recevrez aussi un e-mail pour nous renvoyer l\'ancienne tablette, sans frais.',
   ].filter(Boolean));
+}
+
+// Panne déclarée puis annulée : la tablette remarche (5e passe « états de transition », 10/12). Le client avait reçu
+// l'étiquette de retour « dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle » : il la garde.
+function panneAnnulee({ nom }) {
+  return message('Gardez votre tablette Papote', [
+    bonjour(nom),
+    '<b>Bonne nouvelle : la tablette remarche, inutile de nous la renvoyer.</b>',
+    'L\'étiquette ou le QR code de retour reçu par e-mail n\'est plus à utiliser. Rien à payer, rien à faire.',
+    'Si elle refait des siennes, le chat d\'aide de l\'appli Papote est là.',
+  ]);
 }
 
 // Commande annulée avant l'envoi de la tablette.
@@ -1355,7 +1376,7 @@ module.exports = {
   // famille
   invitation, lienConnexion, codeConnexion, demandeRejoindre, demandeAcceptee, retireDeLaFamille, installationFinie, appelSansTelephone, telephoneNeSonnePlus, alerteProche, relancePhoto, sosSansProche, tabletteSansProche, forfaitPresqueEpuise,
   // abonnement
-  paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
+  paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, rappelRestitution, tabletteRecue, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin

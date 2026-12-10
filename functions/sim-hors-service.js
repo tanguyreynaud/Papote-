@@ -156,6 +156,19 @@ async function contexte(db, fid, uid) {
   };
 }
 
+// 5e passe « états de transition » (10/12) : une carte SIM sans réseau ou bloquée faisait un e-mail à Papote et une
+// ligne « À faire » « appeler le client (retirer et remettre la carte) », même pour une famille en deuil, une tablette
+// rangée dans son carton de retour, déclarée en panne (Papote attend son retour) ou un abonnement arrêté. Plus rien à
+// faire pour ces familles : la panne est notée sur la fiche (sansAlerte), sans e-mail ni ligne, ni mot « revenue ».
+// → le moment ('deces', 'retour', 'panne', 'arrete') ou null. Mêmes états que families/{fid}.fin (colis-famille.js).
+async function familleFinie(db, fid) {
+  const fam = await db.doc(`families/${fid}`).get().catch(() => null);
+  if (!fam || !fam.exists) return null;
+  const etat = fam.get('fin') && fam.get('fin').etat;
+  if (['deces', 'retour', 'panne'].includes(etat)) return etat;
+  return fam.get('abonnement') && fam.get('abonnement').statut === 'resilie' ? 'arrete' : null;
+}
+
 // Appelé par compterProches à chaque écriture d'une fiche membre. prevenir(contenu) : e-mail à Papote (index.js).
 // Renvoie la décision prise ('debut', 'alerte', 'revenu', 'oublier', 'hote') ou null.
 async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maintenant = Date.now() }) {
@@ -178,15 +191,21 @@ async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maint
   const operateur = (apres.sim && apres.sim.operateur) || null;
   const hote = d.hote || reseauHote(apres);
   if (d.quoi === 'alerte') {
+    const finie = await familleFinie(db, fid);
     // Événement livré deux fois : une seule alerte.
     const pris = await db.runTransaction(async (t) => {
       const s = await t.get(ref);
       const e = s.exists ? s.get('simHorsService') : null;
       if (!e || e.alerteLe || ms(e.depuis) !== d.depuis) return false;
-      t.update(ref, { ...noterHote, 'simHorsService.alerteLe': Timestamp.fromMillis(d.quand), 'simHorsService.motif': d.motif });
+      t.update(ref, { ...noterHote, 'simHorsService.alerteLe': Timestamp.fromMillis(d.quand), 'simHorsService.motif': d.motif,
+        ...(finie ? { 'simHorsService.sansAlerte': finie } : {}) });
       return true;
     });
     if (!pris) return null;
+    if (finie) {
+      logger.info(`Famille ${fid}, tablette ${uid} : carte SIM sans réseau, famille « ${finie} » : pas d'alerte ni de ligne « À faire »`);
+      return 'fin';
+    }
     const c = await contexte(db, fid, uid);
     await db.doc(DOCUMENT).set({ pannes: { [cle(fid, uid)]: {
       fid, uid, nom: c.nom, ref: c.ref, operateur, motif: d.motif, hote: hote || null,
@@ -202,7 +221,7 @@ async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maint
     const e = s.exists ? s.get('simHorsService') : null;
     if (!e) return null;
     t.update(ref, { ...noterHote, simHorsService: FieldValue.delete() });
-    return e.alerteLe ? e : false;
+    return e.alerteLe && !e.sansAlerte ? e : false;
   });
   if (alerte === null) return null;
   if (alerte) {
@@ -222,14 +241,19 @@ async function surEcriture({ db, fid, uid, avant, apres, prevenir, logger, maint
 async function surBlocage({ db, fid, uid, ref, b, prevenir, logger }) {
   const k = cle(fid, uid);
   if (b.quoi === 'bloquee') {
+    const finie = await familleFinie(db, fid);
     const pris = await db.runTransaction(async (t) => {
       const s = await t.get(ref);
       if (!s.exists || (s.get('simBloquee') && s.get('simBloquee').code === b.code)) return false;
       // La panne « hors service » en cours est remplacée par le blocage : pas de 2e alerte, pas de « revenue ».
-      t.update(ref, { simBloquee: { code: b.code, depuis: Timestamp.fromMillis(b.quand), alerteLe: Timestamp.fromMillis(b.quand) }, simHorsService: FieldValue.delete() });
+      t.update(ref, { simBloquee: { code: b.code, depuis: Timestamp.fromMillis(b.quand), alerteLe: Timestamp.fromMillis(b.quand), ...(finie ? { sansAlerte: finie } : {}) }, simHorsService: FieldValue.delete() });
       return true;
     });
     if (!pris) return null;
+    if (finie) {
+      logger.info(`Famille ${fid}, tablette ${uid} : carte SIM bloquée (${b.code}), famille « ${finie} » : pas d'alerte ni de ligne « À faire »`);
+      return 'fin';
+    }
     const c = await contexte(db, fid, uid);
     await db.doc(DOCUMENT).set({ pannes: { [k]: {
       fid, uid, nom: c.nom, ref: c.ref, motif: 'bloquee', code: b.code, depuis: Timestamp.fromMillis(b.quand), alerteLe: Timestamp.fromMillis(b.quand),
@@ -249,7 +273,7 @@ async function surBlocage({ db, fid, uid, ref, b, prevenir, logger }) {
   await db.doc(DOCUMENT).update(new FieldPath('pannes', k), FieldValue.delete()).catch((e) => {
     if (e.code !== 5) throw e;
   });
-  if (b.quoi === 'debloquee') {
+  if (b.quoi === 'debloquee' && !etait.sansAlerte) {
     const c = await contexte(db, fid, uid);
     await prevenir(mail.alerteSimBloquee({ nom: c.nom, famille: fid, ref: c.ref, code: etait.code, depuis: ms(etait.depuis), duree: duree(b.quand - ms(etait.depuis)), debloquee: true, commande: c.commande }));
   }
@@ -257,4 +281,4 @@ async function surBlocage({ db, fid, uid, ref, b, prevenir, logger }) {
   return b.quoi;
 }
 
-module.exports = { surEcriture, decider, deciderBlocage, CONSIGNE, etatReseau, lignesAFaire, duree, DELAI_MS, DOCUMENT };
+module.exports = { surEcriture, familleFinie, decider, deciderBlocage, CONSIGNE, etatReseau, lignesAFaire, duree, DELAI_MS, DOCUMENT };
