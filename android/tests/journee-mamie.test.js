@@ -261,7 +261,8 @@ test('batterie faible (20 % ou moins) et débranchée : « Branchez vite la tabl
     await b.android('onPosts', lot([envoi({ seen: true })]));
     await b.android('onFamily', PROCHES);
     await b.avancer(20000);
-    assert.ok(!(await b.visible('.power-banner')), '45 % débranchée depuis 20 s : rien encore (1 minute d\'abord)');
+    // Depuis le lot u (3de911b3, Tanguy 09/12) : « Tablette débranchée » tout de suite, sans minute d'attente.
+    assert.strictEqual((await b.texte('.power-banner')).trim(), 'Tablette débranchée', '45 % débranchée : le bandeau normal');
     await b.etat({ niveau: 18 });
     await b.avancer(16000);
     assert.ok(await b.visible('.power-banner'), 'batterie faible : dit tout de suite');
