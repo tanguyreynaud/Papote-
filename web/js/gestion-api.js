@@ -66,7 +66,9 @@ export function messageErreur(e) {
   if (code.endsWith('internal') || code.endsWith('deadline-exceeded') || brut) {
     return 'Le serveur ne répond pas pour l\'instant. Vérifiez la connexion, puis réessayez.';
   }
-  return (e && e.message) || String(e);
+  // Le SDK ajoute le statut HTTP à la fin du message (« … (Stock). [400] ») : jamais montré à Tanguy (comme l'appli,
+  // famille.js messageServeur). Vu dans « Préparer l'envoi » pendant la passe chaîne commande du 10/12.
+  return String((e && e.message) || e).replace(/\s*\[\d{1,3}\]$/, '').trim();
 }
 
 // Lien qu'on suit en pleine tâche (fenêtre, étape d'un parcours, message d'erreur, aide) : nouvel onglet, la page
