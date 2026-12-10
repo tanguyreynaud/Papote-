@@ -3151,6 +3151,15 @@ body.abo-arrete #message-text { pointer-events: none; }
      prend la sienne (les autres cartes ont 18 à 20 px). */
 .dialog-que-faire .dialog-title { margin-bottom: 8px; }
 .dialog-que-faire .dialog-etapes { margin-top: 18px; }
-#view-invite .card > h2, #abo-page-resume > h2 { margin-bottom: 14px; }
+#abo-page-resume > h2 { margin-bottom: 14px; }
+/* Fenêtres à croix : moins de vide au-dessus du titre (Tanguy, 10/12). Un titre centré se met à la hauteur de la croix
+   au lieu de lui laisser une ligne entière ; ses côtés restent libres pour elle. Sans titre, ou titre à gauche (menus,
+   fiches), rien ne change. */
+.dialog:has(> .dialog-croix.ajoutee):has(> .dialog-title):not(:has(> .dialog-icone)):not(.dialog-menu):not(:has(.dialog-tete)) { padding-top: 24px; }
+.dialog:has(> .dialog-croix.ajoutee):not(:has(> .dialog-icone)):not(.dialog-menu) > .dialog-title { padding: 0 28px; }
+/* Page Inviter : deux façons de faire la même chose, un « ou » discret entre les deux cartes (Tanguy, 10/12). */
+.invite-ou { display: flex; align-items: center; gap: 12px; margin: 0 8px 16px; line-height: 1; color: var(--muted); font-size: 15px; font-weight: 600; }
+.invite-ou::before, .invite-ou::after { content: ""; flex: 1; height: 1px; background: var(--line, rgba(0,0,0,.12)); }
+#invite-email-card[hidden] + .invite-ou { display: none; }
 /* « Mise à jour de l'état de la tablette… » : point bleu, écriture normale. Le vert reste à « tout va bien ». */
 .activity.attente::before { background: var(--accent); }
