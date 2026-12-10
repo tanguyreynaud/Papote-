@@ -8472,6 +8472,14 @@ function erreurMoi(texte, sous) {
   const cible = typeof sous === 'string' ? document.querySelector(sous) : sous;
   if (cible) cible.after($('moi-error'));
   showError($('moi-error'), texte);
+  // Le champ en cause reste à l'écran avec son message : « Continuer » est tout en bas de la page, et le message seul
+  // remontait juste sous le bord haut, son champ caché au-dessus (parcours rejoué le 09/12, 360 x 780). Après le
+  // défilement de showError (image suivante), on remonte jusqu'au titre du champ s'il est sorti par le haut.
+  if (!cible) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const titre = cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
+    if (titre.getBoundingClientRect().top < 8) window.scrollBy({ top: titre.getBoundingClientRect().top - 16, behavior: 'auto' });
+  }));
 }
 const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
 const TEL_ETRANGER = 'Pas de portable français ? Cochez « Je n\'ai pas de numéro, ou un numéro étranger ».';
@@ -8497,7 +8505,9 @@ function savedPrenom() { try { return localStorage.getItem(PRENOM_KEY) || ''; } 
 // Je suis une femme / un homme : demandé avec le prénom (installation, rejoindre une famille),
 // gardé sur ce téléphone puis écrit dans members/{uid}.genre dès que la famille est ouverte.
 const GENRE_KEY = 'papote.genre';
-const GENRE_MANQUANT = 'Indiquez si vous êtes une femme ou un homme : la tablette choisit la voix qui lira vos messages.';
+// Deux phrases : la première (le fait) reste en gras, la suite passe en texte normal (faitPuisSuite). En une seule phrase,
+// le message faisait trois lignes rouges en gras sur un téléphone de 360 px (parcours rejoué le 09/12).
+const GENRE_MANQUANT = 'Touchez « Une femme » ou « Un homme ». La tablette choisit ainsi la voix qui lira vos messages.';
 const VISAGE_KEY = 'papote.visage';
 function savedVisage() { try { return localStorage.getItem(VISAGE_KEY) || ''; } catch (e) { return ''; } }
 // Photo retirée dans Profil : notée ainsi, pour ne pas la remettre sur ma fiche à l'ouverture suivante (elle revenait).
@@ -8671,7 +8681,7 @@ $('form-moi').addEventListener('submit', (e) => {
     return;
   }
   if (!genreDe($('form-moi'))) { erreurMoi(GENRE_MANQUANT, '#form-moi .genre-choix'); return; }
-  if (!visageGarde()) { erreurMoi('Ajoutez une photo de vous : votre proche vous reconnaîtra sur la tablette.', '#moi-visage'); return; }
+  if (!visageGarde()) { erreurMoi('Ajoutez une photo de vous. Votre proche vous reconnaîtra sur la tablette.', '#moi-visage'); return; }
   const sansTel = $('moi-sans-tel').checked;
   if (!sansTel && !$('moi-tel').value.trim()) { erreurMoi(`${TEL_MANQUANT} ${TEL_ETRANGER}`, '#moi-tel'); return; }
   if (!sansTel && !telPropre($('moi-tel').value)) { erreurMoi(`${TEL_INVALIDE} ${TEL_ETRANGER}`, '#moi-tel'); return; }
@@ -8711,7 +8721,7 @@ function moiComplet() {
 // Prénom : seulement des lettres (accents compris), espace, tiret et apostrophe.
 const HORS_PRENOM = /[^\p{L}\p{M} '’-]/gu;
 // Prénom vide ou sans lettre (« Vos informations », Profil) : ce mot sous le champ, parti dès qu'une lettre est tapée.
-const PRENOM_MANQUANT = 'Indiquez votre prénom : la famille le verra.';
+const PRENOM_MANQUANT = 'Indiquez votre prénom. La famille le verra.';
 for (const [champ, erreur] of [['moi-prenom', 'moi-prenom-error'], ['my-name', 'my-name-error']]) {
   $(champ).addEventListener('input', () => { if (/\p{L}/u.test($(champ).value)) $(erreur).hidden = true; });
 }

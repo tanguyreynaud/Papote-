@@ -41,7 +41,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const doliprane = julie.page.locator('#reminders li', { hasText: 'Prendre le Doliprane' });
   await doliprane.waitFor();
   assert.match(await doliprane.innerText(), /Tous les jours à 9 h/);
-  assert.match(await doliprane.innerText(), /Prévenue 15 min avant/);
+  assert.match(await doliprane.innerText(), /La tablette prévient 15 min avant/);
 
   // Certains jours : il faut au moins un jour.
   await ouvrirAjout(julie);
@@ -62,7 +62,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const kine = julie.page.locator('#reminders li', { hasText: 'Kiné' });
   await kine.waitFor();
   assert.match(await kine.innerText(), /Le mar, ven à 14 h 30/);
-  assert.match(await kine.innerText(), /Prévenue 1 h avant · jusqu'au/);
+  assert.match(await kine.innerText(), /La tablette prévient 1 h avant · jusqu'au/);
 
   // Une seule fois, demain.
   await ouvrirAjout(julie);
