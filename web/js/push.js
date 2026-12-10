@@ -107,25 +107,32 @@ export function pushRefused() {
 // À appeler après un appui (le navigateur exige un geste pour demander l'autorisation),
 // ou au lancement quand l'autorisation est déjà donnée. Renvoie vrai si le téléphone sonnera.
 // onGranted : appelé dès que l'autorisation est donnée, avant l'enregistrement du jeton (plus lent).
-export async function enablePush(fid, uid, onGranted) {
-  if (!fid || !uid) return false;
-  if (inIosApp()) return enableIosPush(fid, uid, onGranted);
-  if (nativeToken()) { onGranted?.(); return enableNativePush(fid, uid); }
+// fids : une famille ou TOUTES les familles du proche (2e passe notifications, 10/12) : le jeton n'était rangé que
+// dans la famille ouverte. Un proche de deux familles qui autorisait les notifications depuis la famille A (ou les
+// réautorisait dans les réglages du téléphone) ne sonnait pas pour la tablette de B tant qu'il n'avait pas rouvert B.
+export async function enablePush(fids, uid, onGranted) {
+  const liste = [...new Set((Array.isArray(fids) ? fids : [fids]).filter(Boolean))];
+  if (!liste.length || !uid) return false;
+  if (inIosApp()) return enableIosPush(liste, uid, onGranted);
+  if (nativeToken()) { onGranted?.(); return enableNativePush(liste, uid); }
+  // La demande part AVANT toute attente (2e passe, 10/12) : Safari (iPhone, Papote sur l'écran d'accueil) n'affiche
+  // la fenêtre que pendant le toucher lui-même ; après la vérification de Firebase (isSupported ouvre une base du
+  // téléphone, plusieurs dizaines de millisecondes), le toucher pouvait être « oublié » et la fenêtre ne jamais venir.
+  const demande = ('Notification' in window && Notification.permission === 'default')
+    ? Promise.resolve(Notification.requestPermission()).catch(() => 'default') : null;
   if (!await pushSupported()) return false;
-  if (Notification.permission === 'default') {
-    if (await Notification.requestPermission() !== 'granted') return false;
-  }
+  if (demande && await demande !== 'granted') return false;
   if (Notification.permission !== 'granted') return false;
   onGranted?.();
   try {
     const registration = await navigator.serviceWorker.register('sw.js');
     const token = await getToken(getMessaging(getApp()), { serviceWorkerRegistration: registration });
     if (!token) return false;
-    await setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
+    const faits = await Promise.all(liste.map((fid) => setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
       tokens: arrayUnion(token),
       majLe: serverTimestamp(),
-    }, { merge: true });
-    return true;
+    }, { merge: true }).then(() => true, (e) => { console.warn('Notifications : jeton non rangé', fid, e); return false; })));
+    return faits.some(Boolean);
   } catch (e) {
     console.warn('Notifications : jeton impossible', e);
     return false;
@@ -134,7 +141,7 @@ export async function enablePush(fid, uid, onGranted) {
 
 // App iPhone : la fenêtre d'iOS (une seule fois dans la vie de l'appli), puis le jeton que l'appli donne quelques
 // secondes après. Notifications coupées dans les Réglages : rien à demander, la page montre où les rouvrir.
-async function enableIosPush(fid, uid, onGranted) {
+async function enableIosPush(fids, uid, onGranted) {
   if (etatIos().notifs === 'refusees') return false;
   if (etatIos().notifs !== 'autorisees') {
     demanderIos('notifications');
@@ -144,41 +151,34 @@ async function enableIosPush(fid, uid, onGranted) {
   }
   onGranted?.();
   if (!await attendreIos(() => !!jetonIos(), 20000)) return false;
-  try {
-    await setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
-      ios: arrayUnion(jetonIos()),
-      majLe: serverTimestamp(),
-    }, { merge: true });
-    return true;
-  } catch (e) {
-    console.warn('Notifications : jeton de l\'app iPhone impossible à ranger', e);
-    return false;
-  }
+  const faits = await Promise.all(fids.map((fid) => setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
+    ios: arrayUnion(jetonIos()),
+    majLe: serverTimestamp(),
+  }, { merge: true }).then(() => true, (e) => { console.warn('Notifications : jeton de l\'app iPhone impossible à ranger', e); return false; })));
+  return faits.some(Boolean);
 }
 
-// Jeton de l'app Android rangé avec le compte ; le jeton du navigateur de ce même téléphone est
-// retiré, sinon il sonnerait deux fois.
-async function enableNativePush(fid, uid) {
-  const ref = doc(db, 'families', fid, 'members', uid, 'private', 'push');
+// Jeton de l'app Android rangé avec le compte (dans chacune de ses familles) ; le jeton du navigateur de ce même
+// téléphone est retiré, sinon il sonnerait deux fois.
+async function enableNativePush(fids, uid) {
+  const refs = fids.map((fid) => doc(db, 'families', fid, 'members', uid, 'private', 'push'));
   if (nativeNotificationsOff()) {
     // L'app ne peut pas sonner : sans jeton natif, le serveur se rabat sur les navigateurs du
     // proche, et sinon sur l'e-mail « aucun téléphone n'a sonné ».
-    try { await setDoc(ref, { natifs: arrayRemove(nativeToken()), majLe: serverTimestamp() }, { merge: true }); } catch (e) { /* rien */ }
+    await Promise.all(refs.map((ref) => setDoc(ref, { natifs: arrayRemove(nativeToken()), majLe: serverTimestamp() }, { merge: true }).catch(() => { /* rien */ })));
     return false;
   }
-  try {
-    // Un seul jeton par compte : celui de l'app installée aujourd'hui (une réinstallation en change).
-    // natifsV : rangé par une page qui contrôle d'où vient le jeton (voir functions/push.js).
-    await setDoc(ref, { natifs: [nativeToken()], natifsV: 2, majLe: serverTimestamp() }, { merge: true });
-  } catch (e) {
-    console.warn('Notifications : jeton de l\'app impossible à ranger', e);
-    return false;
-  }
+  // Un seul jeton par compte : celui de l'app installée aujourd'hui (une réinstallation en change ; un nouveau
+  // téléphone Android remplace l'ancien, qui ne sonne plus).
+  // natifsV : rangé par une page qui contrôle d'où vient le jeton (voir functions/push.js).
+  const faits = await Promise.all(refs.map((ref) => setDoc(ref, { natifs: [nativeToken()], natifsV: 2, majLe: serverTimestamp() }, { merge: true })
+    .then(() => true, (e) => { console.warn('Notifications : jeton de l\'app impossible à ranger', e); return false; })));
+  if (!faits.some(Boolean)) return false;
   try {
     if ('Notification' in window && Notification.permission === 'granted' && await isSupported()) {
       const registration = await navigator.serviceWorker.getRegistration();
       const web = registration && await getToken(getMessaging(getApp()), { serviceWorkerRegistration: registration });
-      if (web) await setDoc(ref, { tokens: arrayRemove(web) }, { merge: true });
+      if (web) await Promise.all(refs.map((ref) => setDoc(ref, { tokens: arrayRemove(web) }, { merge: true }).catch(() => { /* rien */ })));
     }
   } catch (e) { /* pas de jeton navigateur sur ce téléphone */ }
   return true;

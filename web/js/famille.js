@@ -1205,7 +1205,7 @@ function galleryItem(post, what, onOpen) {
   badge.addEventListener('click', () => {
     const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
     toast(post.seenAt
-      ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
+      ? `Vu par ${session.family.name} ${timeLabel(toDate(post.seenAt))}.`
       : attente
         ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
         : `${session.family.name} ne l'a pas encore vue.`);
@@ -4282,6 +4282,30 @@ $('call-video').addEventListener('click', async () => {
   }
 });
 
+// Toutes les familles du proche (2e passe notifications, 10/12) : le jeton du téléphone est rangé dans chacune, pour que
+// chaque tablette le fasse sonner, pas seulement celle de la famille ouverte.
+function fidsDuCompte() {
+  return [...new Set([session?.fid, ...myFamilies.map((f) => f.fid)].filter(Boolean))];
+}
+// Notifications autorisées (ou retirées) dans les réglages du téléphone pendant que l'appli était derrière (2e passe,
+// 10/12) : au retour, la carte disait encore « Non autorisées » et le téléphone ne sonnait pas avant une réouverture
+// complète de l'appli. Maintenant le jeton est rangé tout de suite et les cartes suivent.
+let etatNotifs = null;
+const etatAutorisationNotifs = () => (pushAllowed() ? 'oui' : pushRefused() ? 'non' : 'a-demander');
+function suivreAutorisationNotifs() {
+  if (!session || etatNotifs === null) return;
+  const maintenant = etatAutorisationNotifs();
+  if (maintenant === etatNotifs) return;
+  etatNotifs = maintenant;
+  if (maintenant === 'oui') enablePush(fidsDuCompte(), session.uid);
+  renderPushNudge();
+  renderPhoneCard();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') suivreAutorisationNotifs(); });
+try {
+  navigator.permissions?.query({ name: 'notifications' }).then((p) => { p.onchange = suivreAutorisationNotifs; }, () => { /* navigateur sans ce suivi */ });
+} catch (e) { /* rien */ }
+
 // Notifications : sans elles, la tablette ne peut faire sonner le téléphone que si l'app est ouverte.
 async function renderPushNudge() {
   badgeDu('push-nudge', !!session && !pushAllowed() && !pushRefused() && await pushSupported());
@@ -4297,7 +4321,7 @@ $('push-nudge').addEventListener('click', async () => {
   // La carte disparaît dès l'autorisation donnée ; le jeton s'enregistre ensuite en arrière-plan.
   let ok = false;
   try {
-    ok = await enablePush(session.fid, session.uid, () => {
+    ok = await enablePush(fidsDuCompte(), session.uid, () => {
       badgeDu('push-nudge', false);
       toast(`Notifications activées : ${session.family.name} pourra vous appeler.`);
     });
@@ -4305,6 +4329,7 @@ $('push-nudge').addEventListener('click', async () => {
     pushEnCours = false;
     $('push-nudge').removeAttribute('aria-busy');
   }
+  if (etatNotifs !== null) etatNotifs = etatAutorisationNotifs();
   renderPushNudge();
   renderPhoneCard();
   if (!ok && pushRefused()) {
@@ -4715,13 +4740,19 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     voirPending = voirDe(new URL(url, location.origin).searchParams);
     rappelerPending = url.includes('rappeler=1');
     sosPending = sosDe(new URL(url, location.origin).searchParams);
+    // Appel d'une autre famille (passe notifications, 10/12) : on bascule, puis on répond comme à l'ouverture.
+    const cidAutre = new URL(url, location.origin).searchParams.get('appel');
     saveFamilyId(famille);
     enterApp();
+    if (cidAutre) answerOnArrival(cidAutre);
     return;
   }
   if (url.includes('rappeler=1') && session) offerCallBack(sosDe(new URL(url, location.origin).searchParams));
   if (url.includes('abonnement=1') && session) ouvrirAbonnement();
   if (url.includes('envoyer=photo') && session && !sansAbonnement()) openAdd('photo');
+  // « X veut rejoindre la famille », appli déjà ouverte sur cette famille : l'écran des proches (10/12).
+  const voir = url && voirDe(new URL(url, location.origin).searchParams);
+  if (voir && session) voirDesQuePossible(voir);
   const cid = url && new URL(url, location.origin).searchParams.get('appel');
   if (cid && session) answerOnArrival(cid);
 });
@@ -8943,7 +8974,7 @@ if (inIosApp()) {
 appliIosPrete();
 window.addEventListener('papote-ios', () => {
   if (!session) return;
-  if (pushAllowed()) enablePush(session.fid, session.uid);
+  if (pushAllowed()) enablePush(fidsDuCompte(), session.uid);
   renderPhoneCard();
 });
 
@@ -9495,7 +9526,8 @@ async function enterApp() {
   const nudge = renderPushNudge();
   renderPauseNudge();
   // App Android aux notifications coupées : enablePush retire son jeton (le serveur prévient autrement).
-  if (pushAllowed() || inNativeApp()) enablePush(session.fid, session.uid);
+  if (pushAllowed() || inNativeApp()) enablePush(fidsDuCompte(), session.uid);
+  etatNotifs = etatAutorisationNotifs();
   renderNotifsNudge();
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre);

@@ -116,45 +116,86 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'appel', cid, nom }  la tablette appelle : notification qui sonne, « Répondre »
 //   { type: 'manque', cid, nom } personne n'a répondu : la sonnerie devient « Appel manqué »
 //   { type: 'alerte', urgence: 'sos', fid, quand } SOS sans réponse : ouvre « Rappeler » (?rappeler=1&sos=1)
+// Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
+const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+// Fenêtre de l'appli des proches (2e passe notifications, 10/12). L'espace admin (admin.html, gestion.html) est sur la
+// même adresse : un proche qui l'avait ouvert (Tanguy) touchait « Mamie vous appelle » et arrivait sur l'admin, qui
+// ne sait pas répondre. Seules les pages de l'appli comptent.
+const PAGES_ADMIN = /^\/(admin|gestion)(\.html)?$/;
+const fenetreAppli = (w) => {
+  try {
+    const u = new URL(w.url);
+    return u.origin === self.location.origin && !PAGES_ADMIN.test(u.pathname);
+  } catch (e) { return false; }
+};
+async function appliAlEcran() {
+  try {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    return wins.some((w) => fenetreAppli(w) && w.visibilityState === 'visible');
+  } catch (e) { return false; }
+}
+
 self.addEventListener('push', (event) => {
+  event.waitUntil(montrer(event));
+});
+async function montrer(event) {
   let data = {};
   try { data = (event.data && event.data.json()) || {}; } catch (e) { /* message illisible */ }
   data = data.data || data;
   const nom = data.nom || 'Mamie';
   const tag = `appel-${data.cid || ''}`;
+  // Famille du message (passe notifications, 10/12) : un proche de deux familles répondait ou rappelait dans la
+  // dernière ouverte, pas dans celle qui appelait.
+  const fid = /^[A-Za-z0-9_-]{1,64}$/.test(String(data.fid || '')) ? String(data.fid) : '';
+  const famille = fid ? `famille=${encodeURIComponent(fid)}&` : '';
   let shown;
   if (data.type === 'appel') {
+    // Appli à l'écran (2e passe, 10/12) : elle sonne déjà elle-même avec « Répondre » ; le renvoi toutes les 12 s
+    // refaisait sonner et vibrer la notification par-dessus. Elle reste affichée, sans bruit (le navigateur exige
+    // d'afficher quelque chose à chaque message) ; l'appli la retire dès qu'on répond ou refuse.
+    const muet = await appliAlEcran();
     shown = self.registration.showNotification(`${nom} vous appelle`, {
       body: 'Touchez pour répondre',
       tag,
-      renotify: true,
+      renotify: !muet,
+      silent: muet,
       requireInteraction: true,
       // Le plus long qu'Android accepte ; le serveur renvoie l'appel toutes les 12 s tant qu'il
       // sonne, et renotify refait sonner et vibrer le téléphone à chaque fois.
-      vibrate: [1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000],
-      silent: false,
+      vibrate: muet ? undefined : [1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000],
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       actions: [{ action: 'repondre', title: 'Répondre' }],
-      data: { url: `/?appel=${encodeURIComponent(data.cid || '')}` },
+      data: { url: `/?${famille}appel=${encodeURIComponent(data.cid || '')}` },
     });
   } else if (data.type === 'manque') {
     shown = self.registration.showNotification(`Appel manqué de ${nom}`, {
-      body: 'Touchez pour la rappeler',
+      body: 'Touchez pour rappeler',
       tag,
       renotify: false,
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       actions: [{ action: 'rappeler', title: 'Rappeler' }],
       // « Rappeler » ne vaut que 24 h ; après, la notification ouvre simplement l'app.
-      data: { url: '/?rappeler=1', rappelJusqua: Date.now() + 24 * 3600_000 },
+      data: { url: `/?${famille}rappeler=1`, rappelJusqua: Date.now() + 24 * 3600_000 },
+    });
+  } else if (data.type === 'fin') {
+    // Un autre proche a décroché (functions/appels.js, 10/12) : « X vous appelle » restait affichée jusqu'à ce qu'on
+    // la touche. Elle est remplacée sans bruit (un navigateur exige d'afficher quelque chose à chaque message).
+    shown = self.registration.showNotification(`Appel de ${nom}`, {
+      body: 'Un autre proche a répondu.',
+      tag,
+      renotify: false,
+      silent: true,
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      data: { url: `/${fid ? `?famille=${encodeURIComponent(fid)}` : ''}` },
     });
   } else if (data.type === 'alerte' && data.urgence === 'sos') {
     // SOS resté sans réponse : { type: 'alerte', urgence: 'sos', fid, quand, titre, texte } (functions/appels.js).
     // Toucher la notification ouvre la fenêtre « <Prénom> a appuyé sur SOS » et « Rappeler » (Tanguy, 20/11 : avant,
     // on arrivait juste sur l'accueil). Étiquette à part : une autre alerte de la tablette ne la remplace pas.
     const quand = /^\d{1,15}$/.test(String(data.quand || '')) ? String(data.quand) : String(Date.now());
-    const famille = data.fid ? `famille=${encodeURIComponent(data.fid)}&` : '';
     shown = self.registration.showNotification(data.titre || `${nom} a appuyé sur SOS`, {
       body: data.texte || 'Personne n\'a pu répondre. Rappelez dès que possible.',
       tag: 'alerte-sos',
@@ -169,16 +210,20 @@ self.addEventListener('push', (event) => {
     shown = self.registration.showNotification(data.titre || 'Papote', {
       body: data.texte || '',
       // Relance « Une photo pour Mamie ? » (relances-photos.js) : sa propre place, elle ne remplace pas une alerte.
-      tag: data.relance === 'photo' ? 'relance-photo' : data.type === 'alerte' ? 'alerte-tablette' : undefined,
+      // Chaque sujet d'alerte a sa place (data.groupe, functions/push.js, 09/12) : « Le paiement a échoué » ou « n'a pas
+      // vu vos 3 derniers envois » ne disparaît plus quand arrive « La tablette est débranchée ».
+      tag: data.relance === 'photo' ? 'relance-photo' : data.type === 'alerte' ? (GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette') : undefined,
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       // fid : l'appli s'ouvre sur la bonne famille ; abonnement : sur son abonnement (paiement en retard, pause).
-      data: { url: data.relance === 'photo' && data.fid ? `/?famille=${encodeURIComponent(data.fid)}&envoyer=photo`
-        : `/${data.fid ? `?famille=${encodeURIComponent(data.fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
+      // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail, 10/12).
+      data: { url: data.relance === 'photo' && fid ? `/?famille=${encodeURIComponent(fid)}&envoyer=photo`
+        : data.type === 'demande' && fid ? `/?famille=${encodeURIComponent(fid)}&voir=membres`
+          : `/${fid ? `?famille=${encodeURIComponent(fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
     });
   }
-  event.waitUntil(shown);
-});
+  return shown;
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -187,9 +232,13 @@ self.addEventListener('notificationclick', (event) => {
   const url = new URL((!perime && info.url) || '/', self.location.origin).href;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
+    // L'appli déjà ouverte (jamais l'admin) ; la plus en vue d'abord.
+    const appli = wins.filter(fenetreAppli);
+    const open = appli.find((w) => w.focused) || appli.find((w) => w.visibilityState === 'visible') || appli[0];
     if (open) {
-      await open.focus();
+      // Un navigateur peut refuser de mettre la fenêtre devant (Safari d'iPhone selon les versions) : le message part
+      // quand même, et l'appli fait ce que dit la notification quand on y revient.
+      try { await open.focus(); } catch (e) { /* rien */ }
       open.postMessage({ type: 'appel-ouvert', url });
       return;
     }
