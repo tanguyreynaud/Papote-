@@ -143,6 +143,9 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
     if (etat.firebase && sdk && !vrai && !etat.vraiSdk) { // etat.vraiSdk : tout le vrai SDK rangé dans la tablette (externe.test.js)
       return route.fulfill({ body: FAUX_FIREBASE, contentType: 'text/javascript' });
     }
+    // etat.appelsKo : appels.js ne peut pas démarrer (avant le 09/12 : Firebase chargé d'internet, injoignable). Firebase
+    // est maintenant rangé dans la tablette : on imite un SDK illisible pour garder l'essai du rechargement unique.
+    if (etat.appelsKo && sdk) return route.fulfill({ status: 404, body: '' });
     if (url.origin !== ORIGIN) { (etat.sorties || (etat.sorties = [])).push(url.href); return route.abort(); } // internet : jamais pendant les essais, et noté
     // Essais des écrans seuls : appels.js remplacé par un module vide (la caméra est imitée plus haut),
     // sauf pour imiter des appels qui ne se chargent pas (etat.appelsKo).
