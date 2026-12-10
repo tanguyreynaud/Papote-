@@ -70,7 +70,10 @@ function refus(familles, email, commandes = []) {
   const geree = liste.find((f) => f.responsable && f.abonnement && STATUTS_EN_COURS.includes(f.abonnement.statut)
     && !(enMillis(f.abonnement.resiliationLe) && f.abonnement.statut !== 'suspendu'));
   if (geree) {
-    return `Vous êtes responsable de la famille${deLaFamille(geree.nom)}, et son abonnement est en cours. Résiliez-le d'abord dans « Abonnement », ou demandez à un autre responsable de vous retirer ce rôle. Ensuite, supprimez votre compte.`;
+    // Le créateur de la famille et celui qui paie (payeurUid) gardent leur rôle tant que l'abonnement court : personne
+    // ne peut le leur retirer (7e passe « états de transition », 10/12 : le message les envoyait demander l'impossible).
+    const autre = geree.createur || geree.payeur ? '' : ', ou demandez à un autre responsable de vous retirer ce rôle';
+    return `Vous êtes responsable de la famille${deLaFamille(geree.nom)}, et son abonnement est en cours. Résiliez-le d'abord dans « Abonnement »${autre}. Ensuite, supprimez votre compte.`;
   }
   const seul = liste.find((f) => f.responsable && !(f.autresResponsables || []).length && (f.autresProches || 0) > 0);
   if (seul) {
@@ -135,7 +138,7 @@ async function supprimer({ db, auth, uid, email, logger = console }) {
     return {
       ref, existe: fam.exists, fid: ref.id, nom: f.nomAChoisir ? null : f.name || null,
       proprietaireEmail: f.proprietaireEmail || null, emailCommande, abonnement,
-      responsable, createur: f.createdBy === uid,
+      responsable, createur: f.createdBy === uid, payeur: !!f.payeurUid && f.payeurUid === uid,
       autresResponsables: proches.filter((p) => inscrits.includes(p)), autresProches: proches.length,
     };
   }));

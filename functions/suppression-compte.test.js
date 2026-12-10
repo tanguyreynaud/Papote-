@@ -63,3 +63,13 @@ test('suppression : aucun texte ne dit « refusé »', () => {
   ];
   for (const t of textes) assert.doesNotMatch(t, /refus/i);
 });
+
+test('suppression : le créateur et celui qui paie ne sont pas envoyés demander qu\'on leur retire leur rôle (7e passe, 10/12)', () => {
+  const r = (plus = {}) => ({ nom: 'Mamie Jo', proprietaireEmail: 'marc@x.fr', responsable: true, autresResponsables: ['u2'], autresProches: 2, abonnement: { statut: 'actif' }, ...plus });
+  assert.match(refus([r()], 'julie@x.fr'), /demandez à un autre responsable de vous retirer ce rôle/);
+  for (const plus of [{ createur: true }, { payeur: true }]) {
+    const t = refus([r(plus)], 'julie@x.fr');
+    assert.match(t, /abonnement est en cours\. Résiliez-le d'abord dans « Abonnement »\. Ensuite/);
+    assert.doesNotMatch(t, /retirer ce rôle/);
+  }
+});
