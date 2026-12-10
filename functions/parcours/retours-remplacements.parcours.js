@@ -194,3 +194,57 @@ test('deux commandes préparées en même temps, même tablette choisie deux foi
   await s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs: { commande: B } }, a.TANGUY);
   assert.strictEqual((await fiche(t)).commande, B);
 });
+
+// Réponse de Tanguy (10/12) : commande annulée pendant que le colis roule, la tablette n'entre pas dans la famille et
+// le mode d'emploi du retour attend le retrait du colis. Avant : elle entrait (abonnement arrêté) et l'e-mail partait
+// alors que le client n'avait pas encore le colis.
+test('annulée pendant que le colis roule : la tablette n\'entre pas, l\'e-mail de retour part au retrait, pas de 150 € avant', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  await a.preparerEtEnvoyer(id, t);
+  const fid = (await commande(id)).fid;
+  await a.entrerParInvitation(paul, fid);
+  s.boite.length = 0;
+  await s.appeler('retracter', { fid }, paul);
+  await s.calme();
+  let c = await commande(id);
+  assert.strictEqual(c.restitution.statut, 'attendue');
+  assert.strictEqual(c.restitution.mailAuRetrait, true);
+  assert.ok(!mailsA(paul.email).some((m) => /rendre la tablette/.test(m)), 'pas de mode d\'emploi avant le retrait');
+  assert.ok(s.boite.some((m) => /annulé sa commande/.test(m.sujet)), 'Papote est prévenu tout de suite');
+  // Le colis arrive au relais, la tablette est branchée chez le proche : elle n'entre pas.
+  s.avancer(2);
+  await a.afficherCode(t);
+  assert.notStrictEqual((await s.lire(`pairings/${t.code}`)).status, 'confirmed');
+  // Retiré 3 jours plus tard : le mode d'emploi part, la date limite part de ce jour.
+  s.avancer(1);
+  await s.db.doc(`commandes/${id}`).update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': 'suivi Mondial Relay' });
+  await s.calme();
+  c = await commande(id);
+  assert.ok(c.restitution.mailLe);
+  assert.ok(c.restitution.avant.toMillis() >= Date.now() + 29 * s.JOUR);
+  assert.strictEqual(mailsA(paul.email).filter((m) => /rendre la tablette/.test(m)).length, 1);
+});
+
+test('annulée pendant que le colis roule, colis jamais retiré : ni rappel ni 150 €, « Matériel reçu » au retour', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: paul.email });
+  await a.preparerEtEnvoyer(id, t);
+  const fid = (await commande(id)).fid;
+  await a.entrerParInvitation(paul, fid);
+  await s.appeler('retracter', { fid }, paul);
+  await s.calme();
+  s.boite.length = 0;
+  s.avancer(40);
+  await s.tache('restitutions');
+  await s.calme();
+  assert.strictEqual(preleveMateriel().length, 0);
+  assert.deepStrictEqual(mailsA(paul.email), []);
+  await s.appeler('tabletteRendue', { commande: id, manquants: [] }, a.TANGUY);
+  await s.calme();
+  const c = await commande(id);
+  assert.strictEqual(c.restitution.statut, 'rendue');
+  assert.strictEqual(c.remboursement.statut, 'fait');
+});

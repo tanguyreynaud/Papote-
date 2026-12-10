@@ -82,6 +82,9 @@ function decisionJumelage({ fiche, commande, famille }) {
   if (!(famille.installation && famille.installation.preparee)) return { etat: 'pas-preparee' };
   // Pas avant le départ du colis : une tablette allumée chez Tanguy pendant la préparation reste hors famille.
   if (commande.expedition !== 'envoyee') return { etat: 'pas-envoyee' };
+  // Retour déjà demandé avant que la tablette n'entre (annulée pendant que le colis roule ; Tanguy, 10/12) : elle
+  // revient chez Papote sans entrer dans la famille.
+  if (commande.restitution && commande.restitution.statut && !commande.tabletteRelieeLe) return { etat: 'retour-demande' };
   if (fiche.fid && fiche.fid !== commande.fid) return { etat: 'autre-famille' };
   return { etat: 'jumeler', fid: commande.fid };
 }
@@ -115,7 +118,7 @@ function codeAuDepart(codes, maintenant, fraicheurMs = CODE_FRAIS_MS) {
 const CHEZ_PAPOTE = ['en-stock', 'preparee', 'a-reparer', 'revenue'];
 function alerteSansFamille({ decision, p = {}, fiche = null, commande = null, serieConnue = false }) {
   const etat = decision && decision.etat;
-  if (!etat || etat === 'jumeler' || etat === 'deja-pris' || etat === 'pas-envoyee') return null;
+  if (!etat || etat === 'jumeler' || etat === 'deja-pris' || etat === 'pas-envoyee' || etat === 'retour-demande') return null;
   if (etat === 'sans-commande' && CHEZ_PAPOTE.includes(fiche && fiche.etat)) return null;
   if (['sans-famille', 'pas-preparee'].includes(etat) && commande && commande.expedition !== 'envoyee') return null;
   const ident = String(p.serie || p.tabletUid || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);

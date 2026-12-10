@@ -171,6 +171,11 @@ test('colis perdu : la tablette partie passe « Perdue » avec sa carte SIM susp
   assert.strictEqual(c.preparation.tablette, '', 'la tablette est à choisir de nouveau');
   assert.deepStrictEqual(Object.keys(c.preparation.faits), [], 'toutes les étapes sont à refaire');
   assert.strictEqual(c.colisPerdu.length, 1);
+  // Le client est prévenu tout de suite, en peu de mots (Tanguy, 10/12).
+  assert.strictEqual(r.mailPerte, true);
+  const perte = s.boite.filter((x) => x.a === lea.email && /s'est perdu/.test(x.sujet));
+  assert.strictEqual(perte.length, 1);
+  assert.match(perte[0].texte, /rien ne vous est facturé/);
   const fiche = await s.lire(`stock/${perdue.fiche}`);
   assert.strictEqual(fiche.etat, 'perdue');
   assert.strictEqual(fiche.commande, null);

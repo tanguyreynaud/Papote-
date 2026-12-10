@@ -414,3 +414,10 @@ test('nouvelleCommande : SFR et carte RED', () => {
     proche: { adresse: 'Accons', couverture4g: 'TBC', reseaux: { orange: 'BC', bouygues: 'BC', sfr: 'TBC' }, sim: { reseau: 'sfr', carte: 'RED', tresBonne: true } } }).text;
   assert.match(t, /4G : Orange bonne, Bouygues bonne, SFR très bonne\nCarte SIM à mettre : RED\n/);
 });
+
+test('colis perdu par Mondial Relay : e-mail court, rien à faire, rien facturé (Tanguy, 10/12)', () => {
+  const m = mail.colisPerdu({ nom: 'Paul' });
+  assert.match(m.text, /Mondial Relay a perdu votre colis/);
+  assert.match(m.text, /une autre tablette/);
+  assert.match(m.text, /rien ne vous est facturé/);
+});

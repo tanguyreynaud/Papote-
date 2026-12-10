@@ -3193,7 +3193,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // tablette partie passe « Perdue » (elle n'entrera jamais dans une famille), sa carte SIM « suspendue », toutes deux
 // détachées de la commande ; le parcours d'envoi repart de « Choisir la tablette », sans étiquette ni suivi (une nouvelle
 // étiquette est payée, et le nouveau numéro part par e-mail au client : colisRepris.mailSuivi garde l'ancien).
-exports.gestionReprendreColis = onCall(async (request) => {
+exports.gestionReprendreColis = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, async (request) => {
   verifierAdmin(request);
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3247,7 +3247,20 @@ exports.gestionReprendreColis = onCall(async (request) => {
       if (t.get('simId')) await enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, qui);
       perdues = t.get('ref') || t.get('numero') || t.id;
     }
-    return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe };
+    // Le client le sait tout de suite (Tanguy, 10/12) ; rien pour une commande offerte.
+    let mailPerte = false;
+    if (c.email && !c.offerte) {
+      try {
+        await mail.envoyer({
+          smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(),
+          a: c.email, contenu: mail.colisPerdu({ nom: c.nom }),
+        });
+        mailPerte = true;
+      } catch (e) {
+        logger.error(`Commande ${id} : e-mail « colis perdu » non parti`, e.message);
+      }
+    }
+    return { ok: true, tablette: perdues, perdu: true, mailDejaParti: !!c.mailEnvoiLe, mailPerte };
   }
   for (const t of tablettes.docs.filter((x) => x.get('etat') === 'envoyee')) {
     const sortis = t.get('accessoires') || [];
