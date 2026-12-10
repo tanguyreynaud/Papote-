@@ -157,7 +157,7 @@ test('commande, famille préparée au paiement, envoi, la tablette entre seule d
   await s.calme();
   assert.strictEqual((await s.lire(`families/${fid}`)).createdBy, paul.uid, 'Paul reste responsable');
   assert.strictEqual((await s.lire(`families/${fid}`)).nbProches, 2);
-  assert.ok(s.notifications.some((n) => n.type === 'arrivee' && n.uids.includes(paul.uid)), 'Paul prévenu de l\'arrivée de Julie');
+  assert.ok(!s.notifications.some((n) => n.type === 'arrivee' || /a rejoint la famille/.test(n.titre || '')), 'pas de notification d\'arrivée (Tanguy, 10/12)');
   await a.envoyer(paul, fid, 'message', 'Bonjour Mamie !');
   await a.envoyer(julie, fid, 'photo');
   await a.envoyer(julie, fid, 'video');

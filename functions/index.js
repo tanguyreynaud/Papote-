@@ -2798,7 +2798,8 @@ exports.nouveauMembre = onDocumentCreated(
     const fam = await db.doc(`families/${fid}`).get();
     if (!fam.exists) return;
     if (fam.get('createdBy') !== uid) {
-      await prevenirArrivee(fid, uid, membre, fam);
+      // Plus de notification « X a rejoint la famille » aux responsables (Tanguy, 10/12 : « rien à faire de votre côté »,
+      // c'était du bruit) ; l'arrivée reste dans la cloche de l'appli.
       // Celui qui a payé la commande de cette famille arrive après l'installation : responsable (B1).
       const payee = await db.collection('commandes').where('fid', '==', fid).where('email', '==', membre.email.toLowerCase()).limit(1).get();
       if (!payee.empty) await promouvoirPayeur(fid, membre.email);
@@ -2914,20 +2915,6 @@ exports.procheRetire = onDocumentDeletedWithAuthContext(
       logger.error(`Famille ${event.params.fid} : e-mail « retiré de la famille » non parti pour ${event.params.uid}`, e.message);
     }
   });
-
-// Un proche invité par e-mail est entré directement : les responsables reçoivent une notification.
-async function prevenirArrivee(fid, uid, membre, fam) {
-  const responsables = await responsablesActifs(db, fid, fam.data(), { sauf: uid, logger });
-  if (!responsables.length) return;
-  const titre = `${membre.name || 'Un proche'} a rejoint la famille`;
-  const texte = 'Invitation acceptée : rien à faire de votre côté.';
-  const envois = [
-    push.envoyer(db, fid, responsables, { type: 'arrivee', titre, texte, fid }, 86400, { websSeulement: true }),
-    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte, fid }, 86400, { natifsSeulement: true }),
-  ];
-  (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
-    .forEach((r) => logger.error(`Arrivée ${fid}/${uid} : prévenir les responsables`, r.reason));
-}
 
 // ---------- Envoi de la tablette ----------
 
