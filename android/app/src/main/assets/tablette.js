@@ -945,7 +945,7 @@
   // la tablette ? », ou la veille. Avant (journée de Mamie rejouée, 3e passe, 10/12), il s'ouvrait DESSOUS une carte
   // d'anniversaire ou un rappel : caché, mais lu à voix haute et compté « vu » dès que la caméra voyait Mamie.
   function envoiAttend() {
-    return ecranAppelOuvert() || asleep || isShown('reminder-alert') || fenetreDessus();
+    return ecranAppelOuvert() || asleep || isShown('reminder-alert') || fenetreDessus() || bonjourOuvert();
   }
   // Carte d'anniversaire ou « Redémarrer la tablette ? » ouverte.
   function fenetreDessus() {
@@ -1071,6 +1071,7 @@
   function closeOverlayForCall() {
     // La voix (lecture d'un envoi ou d'un rappel) se tait aussi : elle continuait sur la sonnerie, et dans l'appel
     // si Mamie décrochait vite (journée de Mamie rejouée, 2e passe, 10/12).
+    interrompreBonjour();
     stopSpeaking();
     // Un rappel ouvert passe aussi de côté tout de suite (appel qui sonne, « Redémarrer ? ») : il restait regardé par la
     // caméra et compté « vu » dessous jusqu'à la minute suivante (4e passe, 10/12). Juste après : l'écran qui le couvre
@@ -1545,6 +1546,17 @@
     var demande = false;
     try { demande = !!(a && a.bonjourADire && a.bonjourADire()); } catch (e) { demande = false; }
     if (!demande) { bonjourRetenuA = 0; return; }
+    // Écran éteint (veille du soir), abonnement en pause ou tablette verrouillée, ou un envoi, un rappel, la carte
+    // d'anniversaire, « Redémarrer ? » à l'écran : il attend, sans être oublié (journée de Mamie rejouée, 5e passe,
+    // 10/12). Avant, touché le soir, il était dit à voix haute dans le noir puis oublié ; touché pendant une photo,
+    // il la couvrait 6 s. Il vient dès que l'écran est libre (au réveil du matin, ou au toucher qui rallume l'écran).
+    // Page relancée la nuit (mise à jour) : les heures de veille de la famille ne sont pas encore arrivées (premiers
+    // envois) ; dans les heures de veille par défaut (23 h - 5 h), il les attend. Le jour, rien ne change.
+    if ((!veilleRecue && inHours(new Date().getHours() * 60 + new Date().getMinutes(), VEILLE_DEFAUT.de, VEILLE_DEFAUT.a)) || asleep || window.papotePaused || overlayPost || isShown('reminder-alert') || fenetreDessus()) {
+      bonjourRetenuA = 0;
+      bonjourRetard = setTimeout(bonjourSiDemande, 3000);
+      return;
+    }
     // Tout écran d'appel (visio, carte SIM, liste des personnes, fin d'appel) ou SOS en cours : il attend.
     if (ecranAppelOuvert() || sosActif()) {
       if (!bonjourRetenuA) bonjourRetenuA = Date.now();
@@ -1577,7 +1589,24 @@
       bonjourEtat = 3;
       try { android().bonjourDit(); } catch (e) { }
       window.PapoteBienvenue.hide();
+      // Ce qui attendait la fin de Bonjour vient tout de suite : le rappel, puis l'envoi, puis la carte d'anniversaire.
+      checkReminders();
+      if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
+      checkBirthdays();
     });
+  }
+  // « Bonjour » à l'écran (ou sur le point de l'être) : un envoi, un rappel ou la carte d'anniversaire attend sa fin
+  // (6 s). Avant (5e passe, 10/12), ils s'ouvraient dessous, lus à voix haute en même temps que « Bonjour ».
+  function bonjourOuvert() { return bonjourEtat === 1 || bonjourEtat === 2; }
+  // Un appel sonne (ou la veille, « Redémarrer ? ») pendant « Bonjour » : Bonjour s'efface tout de suite et se tait.
+  // La sonnerie restait cachée dessous jusqu'à 6 s, la voix parlait par-dessus (5e passe, 10/12). Pas compté comme dit
+  // (Android le garde) : il revient quand l'écran est libre.
+  function interrompreBonjour() {
+    if (!bonjourOuvert()) return;
+    bonjourEtat = 0;
+    if (window.PapoteBienvenue) window.PapoteBienvenue.hide();
+    clearTimeout(bonjourRetard);
+    bonjourRetard = setTimeout(bonjourSiDemande, 3000);
   }
 
   var bienvenueAttend = false;
@@ -1809,6 +1838,8 @@
         if (alerting.hidden) alerting = null; else closeReminder();
       }
     }
+    // « Bonjour » à l'écran : le rappel attend sa fin (6 s), il ne sonne pas dessous (5e passe, 10/12).
+    if (bonjourOuvert()) return;
     if (ecranAppelOuvert() || redemarrerOuvert() || window.papotePaused) {
       if (alerting && !alerting.hidden) {
         unwatchSeen('reminder');
@@ -2060,7 +2091,7 @@
     if (new Date().getHours() < 9) return;
     // Tout écran d'appel (« Qui voulez-vous appeler ? », décompte du SOS, appel par la carte SIM) : elle attend sa fermeture
     // (avant, seuls les appels vidéo étaient vus, et elle s'ouvrait cachée dessous : 3e passe, 10/12).
-    if (isShown('overlay') || isShown('reminder-alert') || ecranAppelOuvert() || redemarrerOuvert()) return;
+    if (isShown('overlay') || isShown('reminder-alert') || ecranAppelOuvert() || redemarrerOuvert() || bonjourOuvert()) return;
     var today = todaysBirthdays();
     for (var i = 0; i < today.length; i++) {
       if (alreadyShown(today[i])) continue;
