@@ -284,7 +284,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .tile.tile-occupee { box-shadow: none; color: var(--muted); }
 .tile.tile-occupee .tile-icon { opacity: .45; }
 /* « Appeler » pour un proche sans numéro : grisée, à sa place (la toucher mène au numéro dans Profil). */
-.tile.tile-off { opacity: .5; filter: grayscale(1); box-shadow: none; }
+.tile.tile-off { filter: grayscale(1); box-shadow: none; }
+/* Seule l'icône s'estompe : le texte reste lisible en gris (contraste 5:1, revue d'accessibilité du 09/12). */
+.tile.tile-off .tile-icon { opacity: .5; }
+.tile.tile-off :is(span, small) { color: #6b6670; }
 .tile.tile-attente { opacity: .6; transition: opacity .2s ease; }
 .tile.tile-off:active { transform: none; }
 .tile-note { display: block; margin-top: 4px; font-family: var(--body, inherit); font-size: 14px; font-weight: 500; color: var(--muted, #6b6b6b); }
