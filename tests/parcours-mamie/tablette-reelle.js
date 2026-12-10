@@ -34,7 +34,10 @@ const IMITATION = (() => {
 // Ce que la page demande à l'appli et qui arrive dans Sync.java (MainActivity, @JavascriptInterface).
 const PONTS = ['ready', 'markSeen', 'sendHeart', 'reply', 'realtime', 'changed', 'morePhotos', 'touched', 'seen',
   'ackReminder', 'seenReminder', 'getCode', 'callsAccount', 'meteoChoose', 'meteoSkip', 'wifiDone',
-  'welcomeBack', 'welcomeSeen', 'getPairing', 'firestoreDatabase'];
+  'welcomeBack', 'welcomeSeen', 'getPairing', 'firestoreDatabase',
+  // « Bonjour Emma » (09/12) : Sync.java le décide à l'entrée dans la famille et l'oublie une fois vu ; sans ces deux
+  // ponts, le banc gardait l'imitation (etat.bonjour, jamais vrai) et ne voyait jamais le vrai « Bonjour ».
+  'bonjourADire', 'bonjourDit'];
 
 function brancherPonts(ponts) {
   const demander = (m, a) => {
@@ -256,6 +259,8 @@ async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
       // « OK » d'un envoi et « C'est fait » d'un rappel ne répondent qu'après 0,7 s d'affichage (tablette.js, tropTot :
       // un doigt déjà parti ne ferme pas une photo qu'elle n'a pas vue). Une main n'est pas si rapide : on attend.
       if (/#overlay-close|#reminder-done/.test(sel)) await t.page.waitForTimeout(800);
+      // « Bonjour Emma » (6 s à l'entrée dans la famille, 2.99.135) : Mamie le regarde, puis touche ce qui est dessous.
+      await t.page.waitForFunction(() => { const b = document.querySelector('.bonjour'); return !b || !!b.closest('[hidden]'); }, null, { timeout: 15_000 }).catch(() => {});
       const b = await l.boundingBox();
       const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
       // Un bouton qui bat (« Décrocher ») reste touchable ; un bouton recouvert par un autre écran ne l'est pas.

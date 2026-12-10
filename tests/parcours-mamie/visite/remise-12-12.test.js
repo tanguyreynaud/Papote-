@@ -410,7 +410,8 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     for (const id of ['paires', 'mots']) await tanguy.page.locator(`#opt-jeu-${id}`).setChecked(true);
     await tanguy.page.click('#jeux-card .setting-edit button[type=submit]');
     const debut = Date.now();
-    await g.toast(tanguy, 'Jeux envoyés à la tablette');
+    // Depuis le 09/12 (ul23eh) : « La tablette applique le réglage… » puis « C'est fait : la tablette a pris le réglage. »
+    await g.toast(tanguy, 'la tablette a pris le réglage');
     await chezMamie(mamie, '.jeux-btn', 150_000);
     notes.jeux.arriveChezMamieS = sec(debut);
     await mamie.page.waitForTimeout(1200);

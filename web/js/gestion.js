@@ -3133,6 +3133,10 @@ const ORDRES = [
     ], { actuel: canalDe(membreTablette) }).then((canal) => (canal ? { canal } : null)) },
   { type: 'recharger', titre: 'Recharger l\'écran', sous: () => 'Si l\'écran semble figé, sans redémarrer', attente: 120_000,
     confirmer: (t) => demander(`Recharger l'écran de ${nomTablette(t)} ?\n\nPapote se réaffiche en quelques secondes : un appel en cours serait coupé.`, { oui: 'Recharger' }).then((ok) => (ok ? {} : null)) },
+  // Remise en main propre (10/12) : une tablette entrée dans sa famille avant la 2.99.135 (T-003) n'a jamais dit
+  // « Bonjour ». À toucher devant la personne : l'écran « Bonjour Emma » et les visages de la famille, 6 s, puis
+  // l'accueil. Jamais par-dessus un appel ; une demande de plus de 10 min n'est pas affichée.
+  { type: 'bonjour', titre: 'Redire « Bonjour »', sous: () => 'Écran de bienvenue 6 s, pour la remise en main propre', attente: 120_000 },
   { type: 'volumes', titre: 'Volumes', sous: (t, m, f) => (f ? `Général ${f.volume ?? 'auto'} · appel ${f.volumeAppel ?? 100} · sonnerie ${f.volumeSonnerie ?? 100}` : 'Général, appel, sonnerie'), choix: true },
   { type: 'verrouiller', titre: 'Verrouiller (perdue ou volée)', sous: () => 'Écran « tablette verrouillée », plus rien ne répond ; photos et données gardées', attente: 120_000, danger: true },
   { type: 'deverrouiller', titre: 'Déverrouiller', sous: () => 'Papote revient tel quel sur la tablette', attente: 120_000 },

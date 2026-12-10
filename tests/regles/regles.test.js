@@ -560,6 +560,9 @@ test('tableau de bord : ordres à la tablette (redémarrer, état, mise à jour,
   // Tablette perdue : verrouiller / déverrouiller, toujours avec le n° de série.
   await assertSucceeds(setDoc(doc(admin(), `families/${FID}/commands/o5`), ordre({ type: 'verrouiller', serie: 'Tab60P15EEA026347' })));
   await assertSucceeds(setDoc(doc(admin(), `families/${FID}/commands/o6`), ordre({ type: 'deverrouiller', serie: 'Tab60P15EEA026347' })));
+  // « Redire Bonjour » (remise en main propre, 10/12) : admin seulement.
+  await assertSucceeds(setDoc(doc(admin(), `families/${FID}/commands/o7`), ordre({ type: 'bonjour' })));
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/commands/k8`), { ...ordre({ type: 'bonjour' }), createdBy: 'julie' }));
   await assertFails(setDoc(doc(admin(), `families/${FID}/commands/k0`), ordre({ type: 'verrouiller' })));
   await assertFails(setDoc(doc(proche('julie'), `families/${FID}/commands/k7`), { ...ordre({ type: 'verrouiller', serie: 'X1234' }), createdBy: 'julie' }));
   // Garde-fous : canal inconnu, remise à zéro sans n° de série, ordre d'un autre, wifi (réservé à la famille), état faux.
