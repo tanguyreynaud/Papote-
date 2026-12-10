@@ -30,4 +30,20 @@ async function surSuppression({ db, fid, uid, fiche, auteur, typeAuteur, envoyer
   return true;
 }
 
-module.exports = { fautPrevenir, surSuppression };
+// Son anniversaire part avec lui (première semaine d'une famille rejouée, 10/12). « Vos informations » l'ajoute tout
+// seul à l'agenda de chaque famille (birthdays/membre-<uid>, web/js/famille.js ajouterMonAnniversaire) ; rien ne
+// l'enlevait. Un proche retiré (un inconnu entré par le code famille, un compte en double), parti de lui-même ou qui a
+// supprimé son compte restait fêté chaque année sur la tablette (« Aujourd'hui, c'est l'anniversaire de Léo ! »), avec
+// sa date de naissance gardée dans la famille. Un anniversaire ajouté à la main par un proche (autre identifiant) reste.
+// Le compteur de la famille bouge : la tablette relit l'agenda. Fiche de tablette : rien à faire.
+async function oublierAnniversaire({ db, fid, uid, fiche, increment }) {
+  if (!fiche || fiche.role === 'tablette' || !uid) return false;
+  const ref = db.doc(`families/${fid}/birthdays/membre-${uid}`);
+  if (!(await ref.get()).exists) return false;
+  await ref.delete();
+  // Famille effacée en entier (ménage du serveur) : plus de compteur à bouger.
+  await db.doc(`families/${fid}`).update({ rev: increment(1) }).catch(() => null);
+  return true;
+}
+
+module.exports = { fautPrevenir, surSuppression, oublierAnniversaire };

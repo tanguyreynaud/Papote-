@@ -288,3 +288,14 @@ test('push : iPhone, appel manqué et demande ouvrent la bonne famille et le bon
   assert.strictEqual(push.pourIphone({ type: 'demande', fid: 'F1', titre: 'Léa veut rejoindre la famille' }).lien, '/?famille=F1&voir=membres');
   assert.strictEqual(push.pourIphone({ type: 'alerte', fid: 'F1', titre: 'La tablette ne répond plus' }).lien, '/?famille=F1');
 });
+
+test('deux familles : chaque alerte, relance et SOS garde sa place sur l\'iPhone (première semaine rejouée, 10/12)', () => {
+  const groupe = (d) => push.pourIphone({ type: 'alerte', titre: 'T', ...d }).groupe;
+  assert.strictEqual(groupe({ fid: 'F1' }), 'alerte-tablette-F1');
+  assert.strictEqual(groupe({ fid: 'F2' }), 'alerte-tablette-F2');
+  assert.strictEqual(groupe({ fid: 'F1', groupe: 'alerte-nouvelles' }), 'alerte-nouvelles-F1');
+  assert.strictEqual(groupe({ fid: 'F1', relance: 'photo' }), 'relance-photo-F1');
+  assert.strictEqual(groupe({ fid: 'F1', urgence: 'sos' }), 'alerte-sos-F1');
+  assert.strictEqual(groupe({ fid: '../x' }), 'alerte-tablette');
+  assert.strictEqual(push.pourIphone({ type: 'demande', fid: 'F1', titre: 'T' }).groupe, '');
+});

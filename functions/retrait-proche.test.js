@@ -50,3 +50,31 @@ test('l\'e-mail : neutre, sans reproche ni nom de celui qui a retiré, avec comm
   // Sans nom de famille connu : la phrase tient quand même.
   assert.match(mail.retireDeLaFamille({}).subject, /la famille de votre proche/);
 });
+
+test('oublierAnniversaire : l\'anniversaire ajouté tout seul part avec le proche, la tablette relit l\'agenda', async () => {
+  const { oublierAnniversaire } = require('./retrait-proche');
+  const docs = new Map([['families/f1/birthdays/membre-paul', { name: 'Paul' }], ['families/f1/birthdays/b1', { name: 'Paul' }]]);
+  const revs = [];
+  const db = {
+    doc: (chemin) => ({
+      get: async () => ({ exists: docs.has(chemin) }),
+      delete: async () => { docs.delete(chemin); },
+      update: async (v) => { revs.push([chemin, v]); },
+    }),
+  };
+  const increment = (n) => ({ inc: n });
+  assert.strictEqual(await oublierAnniversaire({ db, fid: 'f1', uid: 'paul', fiche: paul, increment }), true);
+  assert.ok(!docs.has('families/f1/birthdays/membre-paul'));
+  // Celui ajouté à la main par un autre proche reste.
+  assert.ok(docs.has('families/f1/birthdays/b1'));
+  assert.deepStrictEqual(revs, [['families/f1', { rev: { inc: 1 } }]]);
+  // Déjà parti, tablette, fiche absente : rien, pas de compteur bougé pour rien.
+  assert.strictEqual(await oublierAnniversaire({ db, fid: 'f1', uid: 'paul', fiche: paul, increment }), false);
+  assert.strictEqual(await oublierAnniversaire({ db, fid: 'f1', uid: 't', fiche: { role: 'tablette' }, increment }), false);
+  assert.strictEqual(await oublierAnniversaire({ db, fid: 'f1', uid: 'paul', fiche: null, increment }), false);
+  assert.strictEqual(revs.length, 1);
+  // Famille effacée en entier : le compteur introuvable ne fait pas échouer.
+  docs.set('families/f2/birthdays/membre-paul', {});
+  const db2 = { doc: (c) => ({ ...db.doc(c), update: async () => { throw new Error('NOT_FOUND'); } }) };
+  assert.strictEqual(await oublierAnniversaire({ db: db2, fid: 'f2', uid: 'paul', fiche: paul, increment }), true);
+});
