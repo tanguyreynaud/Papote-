@@ -1,2 +1,8 @@
 320 | titre-colle | #sons-card > h2 → button.link.setting-modify | ligne de réglage : titre et sa valeur grise vont ensemble (valeur sur 3 lignes à 320)
 320 | titre-colle | #alerte-pas-vue-card > h2 → button.link.setting-modify | ligne de réglage : titre et sa valeur grise vont ensemble (valeur sur 3 lignes à 320)
+tel | titre-colle | #invite-email-card > h2 → p.muted.small | Tanguy 10/12 : titre et sa phrase vont ensemble, « c était mieux avant »
+tel | titre-colle | div.card > h2 → p.muted | carte « Inviter avec le code famille », même choix de Tanguy (10/12)
+320 | titre-colle | #invite-email-card > h2 → p.muted.small | Tanguy 10/12 : titre et sa phrase vont ensemble, « c était mieux avant »
+320 | titre-colle | div.card > h2 → p.muted | carte « Inviter avec le code famille », même choix de Tanguy (10/12)
+pc | titre-colle | #invite-email-card > h2 → p.muted.small | Tanguy 10/12 : titre et sa phrase vont ensemble, « c était mieux avant »
+pc | titre-colle | div.card > h2 → p.muted | carte « Inviter avec le code famille », même choix de Tanguy (10/12)
