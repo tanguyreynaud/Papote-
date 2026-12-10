@@ -1877,7 +1877,9 @@ function simDuKit(t) {
 function formulaireRemplacement(c, t) {
   const choix = h('select', { 'aria-label': 'Élément à remplacer' },
     h('option', { value: '' }, 'Remplacer…'),
-    h('option', { value: 'tablette' }, 'la tablette'),
+    // Abonnement fini (tablette attendue en retour, rendue ou prélevée) : plus de tablette de remplacement
+    // (functions/statuts.js, refusRemplacement ; 2e passe du 10/12).
+    c.restitution && c.restitution.statut ? null : h('option', { value: 'tablette' }, 'la tablette'),
     h('option', { value: 'sim' }, 'la carte SIM'),
     h('option', { value: 'accessoire' }, 'un accessoire'));
   const nouveau = h('select', { 'aria-label': 'Remplacé par', hidden: true });
