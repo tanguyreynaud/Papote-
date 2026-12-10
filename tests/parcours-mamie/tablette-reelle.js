@@ -51,7 +51,7 @@ function brancherPonts(ponts) {
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
-  '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4',
+  '.ttf': 'font/ttf', '.wasm': 'application/wasm', '.tflite': 'application/octet-stream', '.json': 'application/json', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4',
 };
 
 const hote = (v) => process.env[v].replace(/^https?:\/\//, '').replace('localhost', '127.0.0.1');
@@ -194,6 +194,15 @@ async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
       const f = path.join(dossier, 'files', 'photos', path.basename(decodeURIComponent(url.pathname)));
       if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ body: fs.readFileSync(f), contentType: TYPES[path.extname(f)] || 'application/octet-stream' });
+    }
+    // SDK Firebase embarqué dans l'APK (assets/vendor/firebase, 09/12) : comme le banc de l'app le fait pour gstatic,
+    // la page reçoit les couches branchées sur les émulateurs, qui importent les vrais fichiers depuis vrai/.
+    const sdk = /^\/vendor\/firebase\/(vrai\/)?(firebase-[a-z-]+\.js)$/.exec(url.pathname);
+    if (sdk) {
+      const couche = !sdk[1] && banc.fichiersSdk && banc.fichiersSdk[sdk[2]];
+      const vrai = path.join(PRET.assets, 'vendor', 'firebase', sdk[2]);
+      if (!couche && !fs.existsSync(vrai)) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({ body: couche || fs.readFileSync(vrai, 'utf8'), contentType: 'text/javascript; charset=utf-8' });
     }
     const f = path.join(PRET.assets, decodeURIComponent(url.pathname));
     if (!f.startsWith(PRET.assets) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });

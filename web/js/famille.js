@@ -913,8 +913,13 @@ function remplacer(etat) { history.replaceState({ ...etat, niveau: niveau() }, '
 
 // Retours faits par l'app (history.forward, history.go) : leur popstate ne change rien à l'écran.
 let retoursAnnules = 0;
-function annulerRetour() {
+// À faire une fois ce history.forward() revenu : le navigateur y remet la place de défilement de l'entrée retrouvée
+// (celle de l'écran qu'on quittait), ce qui effaçait la place rendue juste avant (Retour du téléphone sur « Rejoindre
+// une famille », CI du lot u 10/12 : Mon profil revenait tout en haut).
+let apresRetourAnnule = null;
+function annulerRetour(apres = null) {
   retoursAnnules++;
+  apresRetourAnnule = apres;
   history.forward();
 }
 function redescendreSurAccueil() {
@@ -925,7 +930,13 @@ function redescendreSurAccueil() {
 }
 
 window.addEventListener('popstate', (e) => {
-  if (retoursAnnules > 0) { retoursAnnules--; return; }
+  if (retoursAnnules > 0) {
+    retoursAnnules--;
+    const apres = apresRetourAnnule;
+    apresRetourAnnule = null;
+    if (apres) requestAnimationFrame(apres);
+    return;
+  }
   // Une fenêtre de l'app (question, menu) : « retour » vaut « Annuler », l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
   // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
@@ -945,7 +956,12 @@ window.addEventListener('popstate', (e) => {
   if (reglageOuvert && session) { closeSetting(reglageOuvert); annulerRetour(); return; }
   // Connexion, installation, rejoindre une famille… : pas de page derrière, l'écran garde sa place.
   const parcours = VUES_PARCOURS.find((v) => !$(v).hidden);
-  if (parcours && retourParcours(parcours)) { annulerRetour(); return; }
+  if (parcours && retourParcours(parcours)) {
+    const y = parcours === 'view-join' ? defilRetourRejoindre : null;
+    defilRetourRejoindre = null;
+    annulerRetour(y === null ? null : () => window.scrollTo(0, y));
+    return;
+  }
   // Sous l'accueil : on demande avant de quitter (app Android).
   if (e.state?.sortie) { proposerDeQuitter(true); return; }
   // Retour vers un onglet (Profil, depuis « Abonnement et paiement ») : on y revient, à la même carte.
@@ -9213,6 +9229,7 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
 
 // L'écran d'où part « Rejoindre une autre famille » (et où ramène son Retour) : la page, sa barre du bas, sa place.
 let rejoindreDepuis = null;
+let defilRetourRejoindre = null; // place rendue par revenirDeRejoindre, remise après le forward du Retour du téléphone
 document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.addEventListener('click', () => {
   const vue = VIEWS.find((v) => v !== 'loading' && !$(v).hidden);
   rejoindreDepuis = session && vue && !VUES_PARCOURS.includes(vue)
@@ -9228,8 +9245,10 @@ function revenirDeRejoindre() {
   forgetInviteCode();
   const d = rejoindreDepuis;
   rejoindreDepuis = null;
+  defilRetourRejoindre = null;
   if (!d || !session || d.session !== session) return enterApp();
   show(d.vue, d.barre);
+  defilRetourRejoindre = d.defil;
   requestAnimationFrame(() => window.scrollTo(0, d.defil));
   return undefined;
 }
