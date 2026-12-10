@@ -181,8 +181,8 @@ function etatRepondeur(t, maintenant) {
   if (r.raison === 'refuse') return { ok: false, attente: false, message: 'L\'opérateur a refusé de couper le répondeur. La tablette réessaiera chaque jour ; sinon, coupez-le depuis l\'espace client de l\'opérateur.' };
   // Tablette 2.99.133 (05/12) : ##002# composé comme au clavier quand la voie USSD est refusée ; Android ne rend pas
   // la réponse de l'opérateur.
-  if (r.raison === 'envoye') return { ok: false, attente: false, message: 'Code de coupure du répondeur envoyé à l\'opérateur, sa réponse n\'est pas connue. Vérifiez une fois : appelez la tablette sans décrocher, aucune messagerie ne doit répondre.' };
-  if (r.raison === 'sans-permission') return { ok: false, attente: false, message: 'La tablette n\'a pas l\'autorisation Téléphone : autorisez-la pour l\'appli Papote (Paramètres de la tablette, Applications). Elle coupera ensuite le répondeur toute seule.' };
+  if (r.raison === 'envoye') return { ok: false, attente: false, message: 'Code de coupure du répondeur envoyé à l\'opérateur, sa réponse n\'est pas connue. Sur la tablette, une fenêtre d\'Android « Transfert d\'appel » peut rester affichée : touchez OK. Vérifiez une fois : appelez la tablette sans décrocher, aucune messagerie ne doit répondre.' };
+  if (r.raison === 'sans-permission') return { ok: false, attente: false, message: 'La tablette n\'a pas l\'autorisation Téléphone : rebranchez-la au PC et relancez installer-tablette.bat (en mode kiosque, les Paramètres de la tablette ne s\'ouvrent pas). Elle coupera ensuite le répondeur toute seule.' };
   return { ok: false, attente: false, message: 'Le répondeur n\'est pas encore coupé (réseau occupé). La tablette réessaiera toute seule chaque jour, rien à faire.' };
 }
 
@@ -207,7 +207,7 @@ function messageSmsAppel(t) {
   const appel = t.appel || null;
   if (!sms && !appel) return 'La tablette n\'a pas fait l\'essai de SMS et d\'appel : mettez à jour l\'appli Papote de la tablette, puis testez à nouveau.';
   if (appel && appel.raison === 'numero') return 'Le numéro d\'essai n\'est pas un portable français (06 ou 07) : corrigez-le plus bas, puis testez à nouveau.';
-  if (appel && appel.raison === 'sans-permission') return 'La tablette n\'a pas encore l\'autorisation d\'envoyer des SMS et de passer des appels : autorisez Téléphone et SMS pour l\'appli Papote (Paramètres de la tablette, Applications), puis testez à nouveau.';
+  if (appel && appel.raison === 'sans-permission') return 'La tablette n\'a pas encore l\'autorisation d\'envoyer des SMS et de passer des appels : rebranchez-la au PC et relancez installer-tablette.bat (en mode kiosque, les Paramètres de la tablette ne s\'ouvrent pas), puis testez à nouveau.';
   if (!sms || sms.ok !== true) {
     return sms && (sms.code === -1 || sms.code === -999)
       ? 'Le SMS d\'essai n\'est pas parti dans les 30 secondes. Une ligne tout juste activée met parfois quelques minutes : attendez un peu, puis testez à nouveau.'
