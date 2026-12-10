@@ -550,8 +550,10 @@ test('SEPA : paiement en attente puis refusé par la banque : admin, appli et e-
     await marie.page.waitForTimeout(3000);
     await capture(marie, 'sepa-refuse-appli');
     // accueilAdmin recharge la page de l'admin pendant ses premiers appels (stock, SIM, accessoires, compte) : Safari
-    // note chaque appel ainsi coupé « Fetch API cannot load … due to access control checks » ; Chromium n'en dit rien.
+    // note chaque appel ainsi coupé « Fetch API cannot load … due to access control checks » (ou, rattrapé par l'admin,
+    // « FirebaseError: internal [0] » : réponse 0 = appel coupé) ; Chromium n'en dit rien.
     banc.tolerer(tg, /erreur non rattrapée : Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S+ due to access control checks\./);
+    if (banc.WEBKIT) banc.tolerer(tg, /console\.error : FirebaseError: internal \[0\] \(http:\/\/localhost:\d+\/js\/gestion\.js\)$/);
     void tablette;
   } finally {
     reglagePaiement = { carte: true };

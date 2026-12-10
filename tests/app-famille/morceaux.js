@@ -34,8 +34,7 @@ const MORCEAUX = [
     'alerte-pas-vue.test.js', 'badges.test.js', 'chat-aller.test.js', 'clavier-bas.test.js',
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
-    'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js',
-    'clavier-saisies.test.js', 'admin-panne-annulee.test.js', // 10/12 (lot v)
+    'admin-panne-annulee.test.js', // 10/12 (lot v)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
@@ -71,6 +70,8 @@ const MORCEAUX = [
   [
     'chaine-commande.test.js', 'roles-etats.test.js', 'roles-etats-7e.test.js', 'clavier-7e.test.js',
     'vieux-telephones-3.test.js', // iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
+    // Venus du morceau 2 (iPhone 15 coupé à 25 min le 10/12, le 6e finissait en 5 min).
+    'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js', 'clavier-saisies.test.js',
   ],
 ];
 
