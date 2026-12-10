@@ -23,13 +23,14 @@ case "$1" in
   start-server) exit 0;;
   devices) echo "List of devices attached"; [ -f $D/debranche ] || echo -e "SER123\tdevice"; exit 0;;
   wait-for-device) rm -f $D/debranche; exit 0;;
-  reboot) set_ booted 0; exit 0;;
+  # Redémarrage : FAKE_PERD = un réglage qu'Android oublierait au redémarrage (fichier d'état effacé).
+  reboot) set_ booted 0; [ -n "$FAKE_PERD" ] && rm -f "$D/s/$FAKE_PERD"; exit 0;;
 esac
 # Câble débranché juste avant la commande qui contient FAKE_DEBRANCHE (une seule fois) : rebranché par wait-for-device.
 if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/deja ]; then touch $D/deja $D/debranche; fi
 if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
 if [ "$1" = install ]; then
-  [[ "$*" == *charge* ]] || set_ vc 242
+  [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-242}
   echo Success; exit 0
 fi
 shift
@@ -50,6 +51,8 @@ case "$*" in
   dpm\ set-device-owner*) set_ owner 1; echo "Success: Device owner set";;
   "settings get global auto_time") get auto_time 0;;
   "settings put global auto_time 1") set_ auto_time 1;;
+  "settings get global stay_on_while_plugged_in") get stayon 0;;
+  "settings put global stay_on_while_plugged_in 7") set_ stayon 7;;
   "settings get system bv_custom_charging_max") get bvmax null;;
   "settings get system bv_charging_protection_mode") get bvmode null;;
   "settings put system bv_custom_charging_max 70") set_ bvmax 70;;
@@ -88,7 +91,7 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$script:pathOrigine"
     $env:USERPROFILE = $dossier
@@ -110,6 +113,7 @@ function Assert-Complete($r) {
     Assert-Vrai ($r.Etat.bvmax -eq '70') 'limite de charge 70 %'
     Assert-Vrai ($r.Etat.restr -match 'enabled') 'économie de données'
     Assert-Vrai ($r.Etat.vc -eq '242') 'appli installée'
+    Assert-Vrai ($r.Etat.stayon -eq '7') 'écran allumé sur le chargeur'
 }
 
 Write-Host 'installer-tablette.ps1 (faux adb)'
@@ -150,6 +154,23 @@ Test-Cas 'carte SIM à code PIN : « NE PAS ENVOYER », code 1' {
     Assert-Vrai ($r.Sortie -match 'NE PAS ENVOYER') 'NE PAS ENVOYER'
     Assert-Vrai ($r.Sortie -notmatch 'Terminé !') 'pas de « Terminé »'
     Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+Test-Cas 'version trop ancienne installée (pas d''internet, APK du dossier en 2.99.133) : « NE PAS ENVOYER », code 1' {
+    $r = Installer @{ FAKE_INSTALL_VC = '240' }
+    Assert-Vrai ($r.Sortie -match 'NE PAS ENVOYER') "NE PAS ENVOYER (sortie : $($r.Sortie))"
+    Assert-Vrai ($r.Sortie -match 'version 240, trop ancienne') 'dit la version trouvée'
+    Assert-Vrai ($r.Sortie -match 'promouvoir-mise-a-jour') 'dit quoi faire'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+foreach ($perdu in @('dialer', 'restr', 'bvmax', 'stayon')) {
+    Test-Cas "réglage oublié au redémarrage ($perdu) : « NE PAS ENVOYER », code 1" {
+        $r = Installer @{ FAKE_PERD = $perdu }
+        Assert-Vrai ($r.Sortie -match 'perdus au redémarrage') "réglage perdu signalé (sortie : $($r.Sortie))"
+        Assert-Vrai ($r.Sortie -notmatch 'Terminé !') 'pas de « Terminé »'
+        Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+    }
 }
 
 Test-Cas 'réponse illisible de la tablette : message clair et code 1, pas une fenêtre qui se ferme' {

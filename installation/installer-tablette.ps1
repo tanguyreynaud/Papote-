@@ -502,6 +502,28 @@ while ((Get-Date) -lt $limite) {
     if (((Get-Date) - $debut).TotalSeconds -gt 60) { break }
 }
 if (-not $ok) { $problemes += 'Papote ne revient pas seule et verrouillée après un redémarrage' }
+# 10 bis. Réglages relus APRÈS le redémarrage (3e passe, 10/12) : chez le client, la tablette redémarre (coupure de
+#         courant, mise à jour, carte SIM). Avant, ils n'étaient relus qu'avant le redémarrage : un réglage qui ne
+#         tient pas ne se serait vu que chez Mamie.
+if ($ok) {
+    $perdus = @()
+    if ("$(Adb shell settings get global auto_time)".Trim() -ne '1') { $perdus += 'heure automatique' }
+    if ("$(Adb shell settings get global stay_on_while_plugged_in)".Trim() -ne '7') { $perdus += 'écran allumé sur le chargeur' }
+    if ($sdk -ge 29 -and (Adb shell cmd role get-role-holders android.app.role.DIALER) -notmatch [regex]::Escape($Package)) { $perdus += 'Papote application Téléphone' }
+    if ((Adb shell cmd netpolicy get restrict-background) -notmatch 'enabled') { $perdus += 'économie de données' }
+    if ($maxLu -eq '70' -and "$(Adb shell settings get system bv_custom_charging_max)".Trim() -ne '70') { $perdus += 'limite de charge à 70 %' }
+    if ($perdus.Count) { $problemes += "réglages perdus au redémarrage : $($perdus -join ', ')" }
+}
+# 10 ter. Version de Papote (3e passe, 10/12) : sans internet, ou si la dernière version n'est publiée que pour les
+#         tablettes de test, le script installait l'APK du dossier (2.99.133) ou une version ancienne, en vert.
+#         Une tablette de client doit avoir au moins la 2.99.135 (242) : « Éteindre pour le colis » (sans lui, elle
+#         part allumée et entre dans la famille dans le carton) et le premier allumage sans aucun bouton que
+#         décrivent les guides. Monter ce nombre quand une version devient indispensable à l'envoi.
+$VersionMinClient = 242
+$vcFinale = Installed-VersionCode
+if ($canalChoisi -ne 'test' -and $vcFinale -lt $VersionMinClient) {
+    $problemes += "Papote en version $vcFinale, trop ancienne pour un client (il faut $VersionMinClient ou plus) : publiez d'abord la dernière version pour toutes les tablettes (publier-mise-a-jour.ps1 puis promouvoir-mise-a-jour.ps1), puis relancez avec internet"
+}
 if (-not $controleOk) { $problemes += 'contrôle atelier échoué' }
 if ($messageChargeReste -and "$(Adb shell dumpsys window)" -match 'mCurrentFocus=.*DeprecatedTargetSdkVersionDialog') { $problemes += 'message Android « ancienne version » encore affiché (touchez OK)' }
 if ($problemes.Count) {
