@@ -17,7 +17,9 @@ jobs:
     # 176 scénarios ≈ 27 à 31 min sur le runner (19/11) : 30 min coupait la fin de la suite (annulée, pas rouge).
     # 19/11 au soir : ~200 scénarios (durée d'affichage, SOS et appel entrant) ≈ 38 min, plus jusqu'à 7 min pour
     # installer Chromium : 45 min coupait encore (run 126 annulé à 45 min, sans échec).
-    timeout-minutes: 60
+    # 10/12 (lot v, journée de Mamie 1 à 4) : ~57 min avant, plus de 60 après (run 48532641620 annulé à 60 min,
+    # 324 essais verts, aucun échec) : 90 min.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
