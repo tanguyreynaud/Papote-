@@ -587,8 +587,14 @@ function mesurer({ pasBouton, texteLibre, longLibre, textesLongs, rangees, large
     const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       if (!n.textContent.trim() || !vis(n.parentElement)) continue;
+      // Nom long coupé par « … » (comme pour « coupe ») : on mesure la partie VISIBLE, rognée par le bloc qui cache la fin.
+      let gv = -1e9; let dv = 1e9;
+      for (let a = n.parentElement; a && a !== b; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX === 'visible') continue;
+        const ra = a.getBoundingClientRect(); gv = Math.max(gv, ra.left); dv = Math.min(dv, ra.right);
+      }
       const r = document.createRange(); r.selectNodeContents(n);
-      for (const c of r.getClientRects()) if (c.width > 1 && c.height > 1) { g = Math.min(g, c.left); d = Math.max(d, c.right); }
+      for (const c of r.getClientRects()) if (c.width > 1 && c.height > 1) { g = Math.min(g, Math.max(c.left, gv)); d = Math.max(d, Math.min(c.right, dv)); }
     }
     if (d < g) continue;
     const marge = Math.round(Math.min(g - q.left, q.right - d) * 10) / 10;

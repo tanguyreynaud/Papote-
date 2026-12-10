@@ -87,6 +87,11 @@ test('sous le haut de page et mot au bord du bouton : le défaut est vu, la page
     assert.strictEqual(bord.length, 1, 'le mot qui touche le bord du bouton doit être vu');
     const large = (await voir('<button style="padding:0 16px">Partager le lien</button>')).filter((d) => d.type === 'touche-bord');
     assert.deepStrictEqual(large, [], 'un bouton avec de la marge passe');
+    const nomLong = '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">T-003 · Tab60P15EEA026347 · Blackview Tab 60 Pro</span>';
+    const coupeBien = (await voir(`<button style="display:flex;width:200px;padding:0 12px">${nomLong}<i style="flex:none;width:18px"></i></button>`)).filter((d) => d.type === 'touche-bord');
+    assert.deepStrictEqual(coupeBien, [], 'un nom long coupé par « … » avec de la marge passe');
+    const coupeColle = (await voir(`<button style="display:flex;width:200px;padding:0 2px">${nomLong}</button>`)).filter((d) => d.type === 'touche-bord');
+    assert.strictEqual(coupeColle.length, 1, 'un nom coupé par « … » collé au bord doit être vu');
   } finally {
     await browser.close();
   }
