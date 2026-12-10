@@ -1268,6 +1268,8 @@ test('compte ouvert par le billet de la page « Merci » : la famille de sa comm
   };
   // Le paiement ne prouve pas la boîte e-mail : l'invitation d'une AUTRE famille à cette adresse ne fait pas entrer.
   await assertFails(entrer(billet(true), FID, ''));
+  // … et il ne peut pas non plus l'effacer (passe sécurité 10/12) : la vraie personne la retrouve en se connectant.
+  await assertFails(deleteDoc(doc(billet(true), `families/${FID}/invitations/nadia@exemple.fr`)));
   // La famille de sa commande : oui, tout de suite.
   await assertSucceeds(entrer(billet(true), 'sienne', ''));
   // Boîte prouvée (marque retirée par le serveur) : l'autre invitation marche.

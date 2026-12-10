@@ -703,7 +703,12 @@ service cloud.firestore {
           && request.resource.data.email == email
           && request.resource.data.fid == fid
           && request.resource.data.createdAt == request.time;
-        allow delete: if isFamilyAdmin(fid) || (isRealAccount() && email == myEmail());
+        // L'invité l'efface en entrant. Compte ouvert par le billet de la page « Merci » (boîte e-mail pas prouvée) :
+        // seulement celle de la famille de sa commande (preparee). Avant le 10/12, quelqu'un qui avait commandé avec
+        // l'adresse d'un autre pouvait effacer les invitations de vraies familles adressées à cette personne.
+        allow delete: if isFamilyAdmin(fid)
+          || (isRealAccount() && email == myEmail()
+            && (request.auth.token.get('billet', false) != true || resource.data.get('preparee', false) == true));
       }
 
       match /posts/{pid} {
