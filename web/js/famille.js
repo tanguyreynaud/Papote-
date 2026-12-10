@@ -5869,10 +5869,29 @@ async function withAboError(fn) {
 // La page Stripe met quelques secondes à s'ouvrir : le bouton le montre tout de suite.
 // Page sécurisée de Stripe (régler un retard, changer de carte ou de compte).
 const TEXTES_PORTAIL = { 'btn-portail': 'Régler le paiement', 'btn-portail-retard': 'Régler le paiement', 'btn-portail-page': 'Changer de moyen de paiement' };
+// Celui qui paie l'abonnement (Tanguy, 10/12 : la page Stripe, avec sa carte et son adresse, est à lui seul ; le serveur
+// le vérifie aussi, portailClient). Même règle que le serveur : l'adresse du payeur (proprietaireEmail), sinon le payeur
+// noté (payeurUid) ou le principal.
+function jePaie() {
+  const f = session?.family || {};
+  const adresse = String(f.proprietaireEmail || '').trim().toLowerCase();
+  if (adresse) return !!myEmail() && adresse === myEmail();
+  return !!session?.uid && session.uid === (f.payeurUid || f.createdBy);
+}
+function direPasLePayeur() {
+  const nom = nomDuPayeur();
+  notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse. Pour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
+}
+// Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
+function majBoutonsPortail() {
+  const grise = !jePaie();
+  for (const id of Object.keys(TEXTES_PORTAIL)) $(id).classList.toggle('grise-explique', grise);
+}
 for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
   $(id).addEventListener('click', async () => {
     const b = $(id);
     if (b.disabled) return;
+    if (!jePaie()) { direPasLePayeur(); return; }
     b.disabled = true;
     b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
     await withAboError(() => ouvrirPortail(session.fid));
@@ -5883,12 +5902,16 @@ for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
 // « Qui paie » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas voit qui paie, et
 // peut payer à sa place. Il met sa carte sur la page Stripe ; c'est seulement là que tout bascule (serveur).
 function nomDuPayeur() {
-  const p = allMembers.find((m) => m.id === session.family?.createdBy);
+  const f = session.family || {};
+  const adresse = String(f.proprietaireEmail || '').trim().toLowerCase();
+  const p = (adresse && allMembers.find((m) => m.role === 'famille' && String(m.email || '').toLowerCase() === adresse))
+    || allMembers.find((m) => m.id === (f.payeurUid || f.createdBy));
   return p?.name || '';
 }
 function renderPayeur(admin, abo) {
+  majBoutonsPortail();
   const voir = admin && !!abo?.stripeCustomerId && !!abo.stripeSubscriptionId && ['actif', 'impaye', 'suspendu'].includes(abo.statut)
-    && session.family.createdBy !== session.uid;
+    && !jePaie();
   $('payeur-carte').hidden = !voir;
   if (!voir) return;
   const nom = nomDuPayeur();
@@ -6082,7 +6105,8 @@ window.papoteAller = papoteAller;
 $('abo-banner-btn').addEventListener('click', () => {
   const abo = session.family.abonnement;
   // La page de paiement met quelques secondes à s'ouvrir : la promesse rendue fait tourner le bouton (retour.js).
-  if (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId)) return withAboError(() => ouvrirPortail(session.fid));
+  // Un autre responsable que le payeur : la page « Abonnement et paiement », où il peut payer à sa place (10/12).
+  if (jePaie() && (abo?.statut === 'impaye' || (abo?.statut === 'suspendu' && abo.stripeSubscriptionId && abo.stripeCustomerId))) return withAboError(() => ouvrirPortail(session.fid));
   return ouvrirAbonnement();
 });
 // Encart doré « Passer au prélèvement » (Tanguy, 10/11) : responsables d'une famille qui paie par carte, 15 jours
@@ -6103,7 +6127,8 @@ function renderSepa() {
   const fid = session.fid;
   const fam = session.family;
   // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
-  const du = !!fid && amFamilyAdmin() && inciterSepa(fam) && !finInfo?.pause;
+  // Seulement à celui qui paie (10/12) : le compte bancaire devient celui de l'abonnement (le serveur le vérifie aussi).
+  const du = !!fid && amFamilyAdmin() && jePaie() && inciterSepa(fam) && !finInfo?.pause;
   // SEPA actif : on oublie les petits mots gardés sur ce téléphone.
   if (fid && fam?.paiement?.moyen === 'sepa') ecrireSepa(SEPA_ENVOYE_KEY, fid, null);
   const masqueJusqua = Number(lireSepa(SEPA_PLUS_TARD_KEY)[fid]) || 0;

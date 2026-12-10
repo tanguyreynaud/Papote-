@@ -71,17 +71,17 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   await g.attendreVue(paul, 'view-abonnement');
   await paul.page.locator('#factures-chargement').waitFor({ state: 'hidden' });
   await paul.page.locator('#factures-liste li', { hasText: '60 €' }).waitFor();
-  const [portail] = await Promise.all([
-    paul.page.waitForRequest((r) => r.url().startsWith('https://billing.stripe.test/')),
-    paul.page.click('#btn-portail-page'),
-  ]);
-  assert.ok(portail, 'page Stripe du moyen de paiement ouverte');
-  await paul.page.goto(banc.origine);
-  await g.attendreVue(paul, 'view-home');
-  await profil(paul);
-  await paul.page.click('#btn-abo-page');
-  await g.attendreVue(paul, 'view-abonnement');
-  await paul.page.locator('#factures-chargement').waitFor({ state: 'hidden' });
+  // La page Stripe (carte et adresse de Julie) est à celle qui paie seulement (Tanguy, 10/12) : grisée avec une
+  // explication pour Paul, et aucune page Stripe ouverte ; « Payer à la place de Julie » lui est proposé.
+  assert.ok(await paul.page.locator('#btn-portail-page').evaluate((b) => b.classList.contains('grise-explique')), 'grisé pour Paul');
+  await paul.page.locator('#btn-payer-a-la-place', { hasText: 'Payer à la place de Julie' }).waitFor({ state: 'visible' });
+  const versStripe = [];
+  paul.page.on('request', (r) => { if (r.url().startsWith('https://billing.stripe.test/')) versStripe.push(r.url()); });
+  await paul.page.click('#btn-portail-page');
+  assert.match(await g.texteFenetre(paul), /Julie paie l'abonnement : seule cette personne peut ouvrir la page de paiement.*« Payer à la place »/);
+  await g.repondre(paul, 'OK');
+  assert.strictEqual(g.nbAppels('portailClient'), 0, 'aucune demande au serveur');
+  assert.deepStrictEqual(versStripe, [], 'aucune page Stripe');
 
   // « Résilier l'abonnement » : une fenêtre de l'app (jamais celle du navigateur), « Résilier quand même » touché deux fois.
   await paul.page.locator('#btn-resilier', { hasText: 'Résilier l\'abonnement' }).waitFor({ state: 'visible' });
@@ -110,6 +110,9 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   await rechargerPuisProfil(julie);
   await julie.page.locator('#abo-status', { hasText: 'Arrêt prévu le' }).waitFor();
   await julie.page.locator('#btn-garder').waitFor({ state: 'visible' });
+  // Julie, qui paie : rien de grisé pour elle, pas de « Payer à la place ».
+  assert.ok(!await julie.page.locator('#btn-portail-page').evaluate((b) => b.classList.contains('grise-explique')), 'normal pour Julie');
+  assert.strictEqual(await julie.page.locator('#payeur-carte').isVisible(), false);
   await marie.page.locator('#abo-status', { hasText: 'Arrêt prévu le' }).waitFor();
   assert.strictEqual(await marie.page.locator('#btn-garder').isVisible(), false, 'pas de « Garder » pour un simple proche');
 
