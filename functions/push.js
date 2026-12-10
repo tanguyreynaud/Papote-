@@ -154,6 +154,9 @@ function groupeAlerte(d) {
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+// Une place par famille (première semaine rejouée, 10/12, comme web/sw.js) : un proche de deux familles perdait l'alerte
+// de l'une dès qu'arrivait celle de l'autre. apns-collapse-id : 64 octets au plus (coupé dans apnsPour).
+const parFamille = (place, fid) => (place && ID.test(fid || '') ? `${place}-${fid}` : place);
 function pourIphone(data) {
   const d = data || {};
   const nom = d.nom || 'Mamie';
@@ -172,7 +175,7 @@ function pourIphone(data) {
       titre: d.titre || `${nom} a appuyé sur SOS`,
       texte: d.texte || 'Personne n\'a pu répondre. Rappelez dès que possible.',
       lien: `/?${famille ? `${famille}&` : ''}rappeler=1&sos=1&quand=${quand}`,
-      groupe: 'alerte-sos',
+      groupe: parFamille('alerte-sos', d.fid),
       urgent: true,
     };
   }
@@ -186,7 +189,7 @@ function pourIphone(data) {
   else if (d.abonnement) lien = '/?abonnement=1';
   return {
     titre: d.titre || 'Papote', texte: d.texte || '', lien,
-    groupe: photo ? 'relance-photo' : groupeAlerte(d),
+    groupe: parFamille(photo ? 'relance-photo' : groupeAlerte(d), d.fid),
     urgent: false,
   };
 }

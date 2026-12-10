@@ -3016,10 +3016,17 @@ exports.membreAccepte = onDocumentUpdated(
   });
 
 // Proche retiré de la famille par un responsable : un e-mail neutre (retrait-proche.js). Rien quand il part de lui-même.
+// Dans tous les cas, son anniversaire ajouté tout seul quitte l'agenda (oublierAnniversaire).
 exports.procheRetire = onDocumentDeletedWithAuthContext(
   { document: 'families/{fid}/members/{uid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, secrets: [MAIL_MOT_DE_PASSE] },
   async (event) => {
     const fiche = event.data && event.data.exists ? event.data.data() : null;
+    // Son anniversaire ajouté tout seul quitte l'agenda de la famille, qu'il parte, soit retiré ou supprime son compte.
+    try {
+      await require('./retrait-proche').oublierAnniversaire({ db, fid: event.params.fid, uid: event.params.uid, fiche, increment: FieldValue.increment });
+    } catch (e) {
+      logger.warn(`Famille ${event.params.fid} : anniversaire de ${event.params.uid} non retiré`, e.message);
+    }
     try {
       await require('./retrait-proche').surSuppression({
         db, fid: event.params.fid, uid: event.params.uid, fiche, auteur: event.authId, typeAuteur: event.authType,

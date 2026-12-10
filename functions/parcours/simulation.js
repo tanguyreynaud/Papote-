@@ -279,7 +279,9 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 // ---------- Déclencheurs Firestore rejoués ----------
 const DECLENCHEURS = [
   { chemin: 'families/{fid}', creation: ['nouvelleFamille'] },
-  { chemin: 'families/{fid}/members/{uid}', creation: ['nouveauMembre'], modification: ['membreAccepte'], ecriture: ['compterProches'] },
+  // suppression : procheRetire (anniversaire du proche parti, e-mail s'il a été retiré). L'auteur de la suppression
+  // n'est pas connu ici (pas d'authId) : jamais d'e-mail « retiré de la famille » en simulation (retrait-proche.test.js).
+  { chemin: 'families/{fid}/members/{uid}', creation: ['nouveauMembre'], modification: ['membreAccepte'], ecriture: ['compterProches'], suppression: ['procheRetire'] },
   { chemin: 'families/{fid}/members/{uid}/private/push', ecriture: ['telephoneAppels', 'jetonUnique'] },
   { chemin: 'families/{fid}/posts/{pid}', creation: ['quotaEnvois'], ecriture: ['voixEnvoi'] },
   { chemin: 'families/{fid}/reminders/{rid}', ecriture: ['voixRappel'] },
@@ -324,6 +326,7 @@ function changement(avant, apres, ref) {
     const time = new Date(vraiMaintenant()).toISOString();
     if (!avant && apres) (d.creation || []).forEach((n) => lancer(n, { data: apres, params, chemin, time }));
     if (avant && apres) (d.modification || []).forEach((n) => lancer(n, { data: change, params, chemin, time }));
+    if (avant && !apres) (d.suppression || []).forEach((n) => lancer(n, { data: avant, params, chemin, time }));
     (d.ecriture || []).forEach((n) => lancer(n, { data: change, params, chemin, time }));
   }
 }
