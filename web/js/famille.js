@@ -1292,22 +1292,24 @@ const viewerMeme = (a, b) => a.id === b.id && (a.rangDansEnvoi === undefined || 
 const viewerRang = () => viewerListe.findIndex((e) => viewerPost && viewerMeme(e, viewerPost));
 
 // Qui, quand, la légende, « Vu par … » et la place dans la liste : tout ce qui entoure la photo ou la vidéo.
-function viewerHabiller(post) {
-  const tete = $('viewer-tete-photo');
+function viewerHabiller(post, racine = document) {
+  // racine : la visionneuse elle-même, ou sa copie qui arrive pendant un glissement (mêmes éléments, mêmes textes).
+  const q = (id) => racine.querySelector(`#${id}`);
+  const tete = q('viewer-tete-photo');
   tete.replaceChildren();
   tete.textContent = '';
   if (faces[post.authorUid]) tete.append(avatar(faces[post.authorUid]));
   else tete.textContent = (post.authorName || '?').trim().charAt(0).toUpperCase();
-  $('viewer-qui').textContent = post.authorName || '';
-  $('viewer-quand').textContent = post.createdAt ? timeLabelCourt(toDate(post.createdAt)) : '';
-  $('viewer-caption').textContent = post.text || '';
-  $('viewer-caption').hidden = !post.text;
-  viewerVu(post);
-  const rang = viewerRang();
-  $('viewer-rang').textContent = viewerListe.length > 1 && rang >= 0 ? `${rang + 1} / ${viewerListe.length}` : '';
-  $('viewer-avant').hidden = rang <= 0;
-  $('viewer-apres').hidden = rang < 0 || rang >= viewerListe.length - 1;
-  $('viewer-delete').hidden = !canDelete(post);
+  q('viewer-qui').textContent = post.authorName || '';
+  q('viewer-quand').textContent = post.createdAt ? timeLabelCourt(toDate(post.createdAt)) : '';
+  q('viewer-caption').textContent = post.text || '';
+  q('viewer-caption').hidden = !post.text;
+  viewerVu(post, q('viewer-vu'));
+  const rang = viewerListe.findIndex((e) => viewerMeme(e, post));
+  q('viewer-rang').textContent = viewerListe.length > 1 && rang >= 0 ? `${rang + 1} / ${viewerListe.length}` : '';
+  q('viewer-avant').hidden = rang <= 0;
+  q('viewer-apres').hidden = rang < 0 || rang >= viewerListe.length - 1;
+  q('viewer-delete').hidden = !canDelete(post);
 }
 // « Vu par Mamie Jeanne hier à 11 h » (coche verte), « Pas encore vu par Mamie Jeanne », ou la vidéo retenue jusqu'au
 // renouvellement du forfait (« Visible le 13 »).
@@ -1319,11 +1321,10 @@ function viewerHabillerSansLegende(post) {
   $('viewer-caption').textContent = legende;
   $('viewer-caption').hidden = cachee;
 }
-function viewerVu(post) {
+function viewerVu(post, vu = $('viewer-vu')) {
   const nom = session?.family?.name || 'la tablette';
   const creeLe = post.createdAt ? toDate(post.createdAt).getTime() : Date.now();
   const retenue = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
-  const vu = $('viewer-vu');
   vu.replaceChildren();
   vu.classList.toggle('vu', !!post.seenAt);
   if (post.seenAt) vu.append(icon('check'));
@@ -1392,44 +1393,74 @@ function closeViewer() {
   $('viewer-video').hidden = true;
   $('viewer-img').hidden = true;
   $('viewer-img').removeAttribute('src');
-  $('viewer-voisine').hidden = true;
-  $('viewer-voisine').removeAttribute('src');
+  $('viewer').style.transform = '';
+  document.querySelector('.viewer-fantome')?.remove();
+  const dessous = document.querySelector('.viewer-dessous');
+  if (dessous) dessous.hidden = true;
 }
 
 function openPhoto(post) { openViewer(post); }
 function openVideo(post) { openViewer(post); }
 
-// Glisser vers la gauche : la suivante ; vers la droite : la précédente. La photo suit le doigt, celle d'à côté arrive
-// avec elle ; lâchée avant la moitié du chemin (ou au bout de la liste), elle revient à sa place en douceur. Sur un
-// ordinateur : les flèches du clavier, ou les deux flèches sur les côtés.
+// Glisser vers la gauche : la suivante ; vers la droite : la précédente. TOUT suit le doigt (Tanguy, 09/12 : « il y a
+// tout qui bouge, pas que la photo ») : la photo, qui l'a envoyée, la date, la légende, « Vu par … » et les boutons
+// partent ensemble, et la page d'à côté arrive entière, déjà habillée (une copie de la visionneuse, remplie pour la
+// voisine, retirée à l'arrivée). Lâchée avant le quart du chemin (ou au bout de la liste), elle revient à sa place en
+// douceur. Sur un ordinateur : les flèches du clavier, ou les deux flèches sur les côtés.
 {
   const boite = $('viewer');
-  const voisine = $('viewer-voisine');
-  const ECART = 24; // espace entre deux photos pendant le glissement
-  const mobiles = () => [$('viewer-img'), document.querySelector('#viewer .viewer-image')];
-  const poser = (dx, doux) => {
-    for (const el of mobiles()) { el.style.transition = doux ? 'transform .26s ease-out' : 'none'; el.style.transform = dx ? `translateX(${dx}px)` : ''; }
+  const dessous = document.createElement('div'); // le fond du thème derrière les deux pages : jamais la liste entre elles
+  dessous.className = 'viewer-dessous';
+  dessous.hidden = true;
+  boite.before(dessous);
+  let fantome = null;
+  const sansFantome = () => { fantome?.remove(); fantome = null; dessous.hidden = true; };
+  const avecFantome = (cible) => {
+    if (fantome?.cible === cible) return;
+    fantome?.remove();
+    fantome = boite.cloneNode(true);
+    fantome.cible = cible;
+    fantome.classList.add('viewer-fantome');
+    fantome.classList.toggle('est-video', cible.type === 'video');
+    fantome.setAttribute('aria-hidden', 'true');
+    fantome.inert = true;
+    fantome.style.transition = 'none';
+    const video = fantome.querySelector('video');
+    video.removeAttribute('src');
+    video.hidden = true;
+    fantome.querySelector('#viewer-play').hidden = true;
+    fantome.querySelector('.viewer-boite').classList.toggle('sans-video', cible.type !== 'video');
+    const img = fantome.querySelector('#viewer-img');
+    const vignette = cible.thumb || cible.image || '';
+    img.hidden = !vignette;
+    if (vignette) img.src = vignette; else img.removeAttribute('src');
+    viewerHabiller(cible, fantome);
+    // Une copie n'a pas d'identifiants : il n'y a jamais deux « #viewer-… » dans la page (famille.css vise [data-v]).
+    fantome.removeAttribute('id');
+    for (const el of fantome.querySelectorAll('[id]')) { el.dataset.v = el.id; el.removeAttribute('id'); }
+    dessous.hidden = false;
+    boite.after(fantome);
   };
-  const poserVoisine = (dx, doux) => { voisine.style.transition = doux ? 'transform .26s ease-out' : 'none'; voisine.style.transform = `translateX(${dx}px)`; };
+  const glisser = (el, dx, doux) => { el.style.transition = doux ? 'transform .26s ease-out' : 'none'; el.style.transform = dx ? `translateX(${dx}px)` : ''; };
+  const poser = (dx, doux) => glisser(boite, dx, doux);
   let enCours = false; // un glissement se termine : on n'en commence pas un autre
   const aller = (sens, depuis = 0) => {
     const rang = viewerRang();
     const cible = viewerListe[rang + sens];
     if (enCours || boite.hidden) return;
-    const largeur = boite.clientWidth + ECART;
-    if (rang < 0 || !cible) { poser(0, true); voisine.hidden = true; return; }
+    const largeur = boite.clientWidth;
+    if (rang < 0 || !cible) { poser(0, true); sansFantome(); return; }
     enCours = true;
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    voisine.src = cible.thumb || cible.image || '';
-    voisine.hidden = false;
-    poserVoisine(depuis + sens * largeur, false);
-    void voisine.offsetWidth;
+    avecFantome(cible);
+    glisser(fantome, depuis + sens * largeur, false);
+    void fantome.offsetWidth;
     poser(-sens * largeur, !calme);
-    poserVoisine(0, !calme);
+    glisser(fantome, 0, !calme);
     setTimeout(() => {
       viewerMontrer(cible);
       poser(0, false);
-      voisine.hidden = true;
+      sansFantome();
       enCours = false;
     }, calme ? 0 : 270);
   };
@@ -1459,11 +1490,9 @@ function openVideo(post) { openViewer(post); }
     const suivi = cible ? dx : dx / 3;
     poser(suivi, false);
     if (cible) {
-      const vignette = cible.thumb || cible.image || '';
-      if (voisine.getAttribute('src') !== vignette) voisine.src = vignette;
-      voisine.hidden = false;
-      poserVoisine(suivi + sens * (boite.clientWidth + ECART), false);
-    } else voisine.hidden = true;
+      avecFantome(cible);
+      glisser(fantome, suivi + sens * boite.clientWidth, false);
+    } else sansFantome();
   });
   const lacher = (e) => {
     if (!depart || e.pointerId !== depart.id) return;
@@ -1474,7 +1503,7 @@ function openVideo(post) { openViewer(post); }
     const sens = dx < 0 ? 1 : -1;
     if (e.type === 'pointerup' && Math.abs(dx) > Math.min(90, boite.clientWidth / 4) && viewerListe[viewerRang() + sens]) { aller(sens, dx); return; }
     poser(0, true);
-    if (!voisine.hidden) { poserVoisine(sens * (boite.clientWidth + ECART), true); setTimeout(() => { if (!enCours) voisine.hidden = true; }, 270); }
+    if (fantome) { glisser(fantome, sens * boite.clientWidth, true); setTimeout(() => { if (!enCours && !depart) sansFantome(); }, 270); }
   };
   boite.addEventListener('pointerup', lacher);
   boite.addEventListener('pointercancel', lacher);
