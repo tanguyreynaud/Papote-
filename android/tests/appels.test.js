@@ -337,6 +337,50 @@ test('image arrêtée mais le son arrive encore : pas raccroché à 2 min (c\'es
   } finally { await b.fermer(); }
 });
 
+// 09/12 au soir (Tanguy, en plein appel sur un réseau qui cafouille) : des données d'image arrivent encore du proche
+// mais aucune image entière ne sort. Ce n'est pas lui qui est parti : rien à l'écran avant 20 s.
+test('réseau qui perd des morceaux (des données arrivent, pas d\'image) : pas de « Momentanément indisponible » avant 20 s', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await b.page.evaluate(() => {
+      window.__octets = 1000;
+      RTCPeerConnection.prototype.getStats = async () => {
+        window.__octets += 5000;
+        return new Map([['v', { type: 'inbound-rtp', kind: 'video', framesDecoded: window.__images, bytesReceived: window.__octets }]]);
+      };
+    });
+    await b.avancer(14000);
+    assert.ok(!(await b.visible('#call-wait')), '14 s sans image mais des données arrivent : rien à l\'écran');
+    await b.avancer(9000);
+    assert.strictEqual(await b.texte('#call-status'), 'Momentanément indisponible', 'au-delà de 20 s, on le dit quand même');
+    await images(b, 30);
+    await b.avancer(2000);
+    assert.ok(!(await b.visible('#call-wait')), 'image revenue : l\'attente s\'efface');
+  } finally { await b.fermer(); }
+});
+
+// Réseau qui faiblit : l'image perd de la netteté plutôt que de se figer, et le son passe avant l'image.
+test('réglages d\'envoi : fluidité avant netteté, son prioritaire', async () => {
+  const b = await tablette();
+  try {
+    await b.page.evaluate(() => {
+      window.__envoi = {};
+      const vrai = RTCRtpSender.prototype.setParameters;
+      RTCRtpSender.prototype.setParameters = function noter(p) {
+        const e = (p.encodings && p.encodings[0]) || {};
+        if (this.track) window.__envoi[this.track.kind] = { preference: p.degradationPreference, priorite: e.priority, indice: this.track.contentHint };
+        return vrai.apply(this, arguments);
+      };
+    });
+    await enAppel(b, 'c1');
+    const envoi = await b.page.evaluate(() => window.__envoi);
+    assert.strictEqual(envoi.video && envoi.video.preference, 'maintain-framerate', JSON.stringify(envoi));
+    assert.strictEqual(envoi.video.indice, 'motion');
+    assert.strictEqual(envoi.audio && envoi.audio.priorite, 'high', JSON.stringify(envoi));
+  } finally { await b.fermer(); }
+});
+
 test('appel sans image depuis le début : jamais « Momentanément indisponible »', async () => {
   const b = await tablette();
   try {

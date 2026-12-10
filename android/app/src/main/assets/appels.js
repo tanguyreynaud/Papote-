@@ -720,7 +720,22 @@ function vp8EnPremier(pc) {
   } catch (e) { /* WebView sans choix du codec : comme avant */ }
 }
 
+const PREFERENCE_IMAGE = 'maintain-framerate';
+// Le son passe avant l'image quand le réseau ne suffit plus aux deux.
+function prioriteSon(pc) {
+  try {
+    pc.getSenders().forEach((s) => {
+      if (!s.track || s.track.kind !== 'audio' || !s.getParameters) return;
+      const p = s.getParameters();
+      if (!p.encodings || !p.encodings.length || p.encodings[0].priority === 'high') return;
+      p.encodings[0].priority = 'high';
+      p.encodings[0].networkPriority = 'high';
+      s.setParameters(p).catch(() => {});
+    });
+  } catch (e) { /* moteur trop ancien : le son reste comme avant */ }
+}
 function capVideo(pc) {
+  prioriteSon(pc);
   try {
     const r = regime();
     const sim = r !== 'wifi';
@@ -744,9 +759,11 @@ function capVideo(pc) {
       p.encodings[0].maxFramerate = mini ? 8 : sim ? 12 : 20;
       // Palier « sans image » franchi pendant l'appel (suivreRegime) : la tablette n'envoie plus d'image.
       p.encodings[0].active = r !== 'audio';
-      // Quand Mamie bouge, l'encodeur perd des images plutôt que de la netteté.
-      p.degradationPreference = 'maintain-resolution';
-      try { s.track.contentHint = 'detail'; } catch (e) { /* ancien navigateur */ }
+      // Réseau qui faiblit : l'image perd de la netteté plutôt que de se figer, comme les grandes applis d'appel
+      // (essai de Tanguy du 09/12 : « un peu de flou et des micro freeze » ; jusque-là c'était l'inverse, la netteté
+      // gardée et des images perdues, d'où les arrêts sur image chez le proche).
+      p.degradationPreference = PREFERENCE_IMAGE;
+      try { s.track.contentHint = 'motion'; } catch (e) { /* ancien navigateur */ }
       if (mini) p.encodings[0].scaleResolutionDownBy = 2; // 640x480 -> 320x240
       else if (sim) p.encodings[0].scaleResolutionDownBy = 1.6; // 640x480 -> environ 400x300 (petit écran en face)
       s.setParameters(p).catch(() => {});
@@ -1419,20 +1436,33 @@ function suivreRegime(pc, callRef, surAudio) {
 // Un appel sans image dès le départ (forfait presque épuisé) n'est pas concerné : il n'y a jamais eu d'image.
 // 8 s depuis le 09/12 (4 avant) : au début d'un appel sur un réseau moyen, l'image peut rester figée quelques
 // secondes sans que le proche ait rien fait ; le message s'affichait 2 s en plein appel normal (essai de Tanguy).
+// 09/12 au soir, encore vu en plein appel sur un réseau qui cafouille : tant que des données d'image ARRIVENT encore
+// du proche (octets qui montent) sans donner d'image entière, ce n'est pas lui qui est parti, c'est le réseau qui
+// perd des morceaux ; on attend alors 20 s avant de le dire. Plus rien du tout pendant 8 s avec une liaison bonne :
+// sa caméra est vraiment coupée, le message s'affiche. (Liaison perdue : « Reconnexion… », par suivreLiaison.)
 const IMAGE_ARRET_MS = 8_000;
+const IMAGE_ARRET_FLUX_MS = 20_000;
 const IMAGE_ABANDON_MS = 180_000;
 function suivreImage(pc, { surArret, surRetour, surAbandon }) {
   let vues = -1;
   let depuis = Date.now();
   let arretee = false;
   let fini = false;
+  let octets = null;
+  let fluxVu = 0; // dernière fois que des données d'image sont arrivées
   const tour = async () => {
     let n = null;
+    let o = null;
     try {
-      (await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'video') n = r.framesDecoded || 0; });
+      (await pc.getStats()).forEach((r) => {
+        if (r.type !== 'inbound-rtp' || r.kind !== 'video') return;
+        n = r.framesDecoded || 0;
+        if (typeof r.bytesReceived === 'number') o = r.bytesReceived;
+      });
     } catch (e) { return; }
     if (fini || n === null) return;
     const now = Date.now();
+    if (o !== null && o !== octets) { if (octets !== null) fluxVu = now; octets = o; }
     if (n !== vues) {
       const reprise = arretee;
       vues = n; depuis = now; arretee = false;
@@ -1440,7 +1470,8 @@ function suivreImage(pc, { surArret, surRetour, surAbandon }) {
       return;
     }
     if (!n) return;
-    if (!arretee && now - depuis >= IMAGE_ARRET_MS) { arretee = true; surArret(); }
+    const seuil = now - fluxVu < 3000 ? IMAGE_ARRET_FLUX_MS : IMAGE_ARRET_MS;
+    if (!arretee && now - depuis >= seuil) { arretee = true; surArret(); }
     if (arretee && now - depuis >= IMAGE_ABANDON_MS) { fini = true; clearInterval(t); surAbandon(); }
   };
   const t = setInterval(tour, 1000);
