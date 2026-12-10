@@ -159,7 +159,7 @@ test('Wi-Fi, tablette débranchée : la recherche tourne 15 s au plus, mot calme
   });
   const ligne = julie.page.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
   await ligne.locator('.wifi-choice').click();
-  await ligne.locator('input[type=password]').fill('bon-mot-de-passe');
+  await ligne.locator('input.mdp-wifi').fill('bon-mot-de-passe');
   await ligne.locator('button[type=submit]').click();
   const cmd = await ordre(fid, 'wifi');
   await ligne.locator('.wifi-statut .spinner-inline').waitFor();

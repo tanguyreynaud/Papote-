@@ -549,6 +549,9 @@ test('SEPA : paiement en attente puis refusé par la banque : admin, appli et e-
     await marie.page.goto(`${banc.origine}/`);
     await marie.page.waitForTimeout(3000);
     await capture(marie, 'sepa-refuse-appli');
+    // accueilAdmin recharge la page de l'admin pendant ses premiers appels (stock, SIM, accessoires, compte) : Safari
+    // note chaque appel ainsi coupé « Fetch API cannot load … due to access control checks » ; Chromium n'en dit rien.
+    banc.tolerer(tg, /erreur non rattrapée : Fetch API cannot load http:\/\/(localhost|127\.0\.0\.1):\d+\/\S+ due to access control checks\./);
     void tablette;
   } finally {
     reglagePaiement = { carte: true };
@@ -675,13 +678,14 @@ test('commande annulée dans l\'appli pendant que le colis est en route : admin 
   await a.afficherCode(tablette);
   const pp = await s.lire(`pairings/${tablette.code}`);
   console.log(`# Annuler en route, tablette branchée : pairing=${pp.status}`);
-  // Ce que dit la chaîne aujourd'hui : commande annulée côté client, retour attendu, « à récupérer » chez Tanguy, un
-  // seul e-mail de retour. La tablette branchée ensuite entre quand même dans la famille (abonnement arrêté) : question
-  // posée à Tanguy le 10/12, pas tranchée ici.
+  // Réponse de Tanguy (10/12, Q1) : commande annulée côté client, retour attendu, « à récupérer » chez Tanguy ; le mode
+  // d'emploi du retour attend le retrait du colis (aucun avant), et la tablette branchée n'entre pas dans la famille.
   assert.strictEqual(c.restitution.statut, 'attendue');
   assert.strictEqual(c.restitution.motif, 'retractation');
+  assert.strictEqual(c.restitution.mailAuRetrait, true);
   assert.match(af, /à récupérer chez Marie Dupont/);
-  assert.strictEqual(s.boite.filter((m) => m.a === 'marie@exemple.fr' && /rendre la tablette/i.test(m.sujet)).length, 1);
+  assert.strictEqual(s.boite.filter((m) => m.a === 'marie@exemple.fr' && /rendre la tablette/i.test(m.sujet)).length, 0, 'pas de mode d\'emploi avant le retrait');
+  assert.notStrictEqual(pp.status, 'confirmed', 'la tablette n\'entre pas dans la famille');
   void c0;
 });
 

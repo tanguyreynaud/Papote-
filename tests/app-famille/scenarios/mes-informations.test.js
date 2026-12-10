@@ -241,7 +241,9 @@ async function motSousLeChamp(t, champ, erreur, motif) {
   const mot = t.page.locator(erreur);
   await mot.waitFor({ state: 'visible', timeout: 5_000 });
   assert.match(await mot.innerText(), motif);
-  const [c, e] = await Promise.all([t.page.locator(champ).boundingBox(), mot.boundingBox()]);
+  // Les deux places relevées au même instant : la page peut encore défiler vers le mot (CI du 10/12 : champ relevé
+  // avant le défilement, mot après, 125 px d'écart qui n'existaient pas à l'écran).
+  const [c, e] = await t.page.evaluate(([a, b]) => [a, b].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { y: r.top, height: r.height }; }), [champ, erreur]);
   assert.ok(e.y >= c.y + c.height - 1 && e.y - (c.y + c.height) < 40, `${erreur} juste sous ${champ} (champ ${Math.round(c.y + c.height)}, mot ${Math.round(e.y)})`);
 }
 

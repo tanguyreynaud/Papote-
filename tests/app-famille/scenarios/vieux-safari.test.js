@@ -72,7 +72,8 @@ test('Téléphone trop ancien (iOS 12, vieil Android) : un mot calme à la place
   assert.strictEqual(await marc.page.locator('#hors-ligne').isVisible(), false);
   // Les deux erreurs de syntaxe voulues (sonde et appli), et rien d'autre.
   assert.strictEqual(marc.erreurs.length, 2, marc.erreurs.join('\n'));
-  banc.tolerer(marc, /Unexpected token|Invalid or unexpected token/);
+  // Chromium : « Unexpected token » ; Safari : « Invalid character: '@' » pour la même ligne de la sonde.
+  banc.tolerer(marc, /Unexpected token|Invalid or unexpected token|Invalid character/);
 });
 
 test('Téléphone récent : la sonde ne gêne pas, l\'appli s\'ouvre', async () => {
@@ -94,6 +95,13 @@ for (const [quoi, fab, iphone, attendu] of [
     // Sous Chromium, le banc est un Android : l'iPhone est joué par son agent (sous WebKit, c'est déjà un iPhone).
     if (iphone && !banc.WEBKIT) await julie.context.addInitScript((ua) => Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ua, configurable: true }), UA_IPHONE_16);
     if (!iphone && banc.WEBKIT) return; // l'Android est joué sous Chromium
+    // L'iPhone joué ici est récent (iOS 16, MediaRecorder depuis iOS 14.5) ; le WebKit de Playwright (Linux) n'a pas
+    // MediaRecorder : sans cette ligne, Papote le prend pour un iPhone trop ancien (« trop ancien pour envoyer des
+    // vidéos ») et l'appareil photo ne s'ouvre pas. Rien n'est filmé ni préparé dans cet essai.
+    if (banc.WEBKIT) await julie.context.addInitScript(() => {
+      if (typeof window.MediaRecorder !== 'function') window.MediaRecorder = function MediaRecorder() {};
+      if (typeof HTMLCanvasElement.prototype.captureStream !== 'function') HTMLCanvasElement.prototype.captureStream = function () { return new MediaStream(); };
+    });
     await g.familleInstallee(julie, { email: `julie.memoire.${fab}${iphone ? '.i' : ''}@exemple.fr`, prenom: 'Julie' });
     const p = julie.page;
     banc.prevoirIncidents(/appli rechargée, feuille d'envoi ouverte/);

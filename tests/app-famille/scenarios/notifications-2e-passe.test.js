@@ -54,6 +54,9 @@ test('Navigateur : notifications autorisées dans les réglages pendant que l\'a
   const julie = await banc.telephone('Julie');
   await julie.context.addInitScript(() => {
     window.__perm = 'denied';
+    // Le WebKit de Playwright n'a pas de notifications ; Safari d'iPhone les a depuis iOS 16.4 (Papote sur l'écran
+    // d'accueil) : on lui en donne, réduites à ce que lit Papote, pour jouer ce même retour des réglages.
+    if (!('Notification' in window)) window.Notification = function Notification() {};
     if ('Notification' in window) Object.defineProperty(Notification, 'permission', { get: () => window.__perm, configurable: true });
   });
   await g.familleInstallee(julie, { email: 'julie3@exemple.fr', prenom: 'Julie' });

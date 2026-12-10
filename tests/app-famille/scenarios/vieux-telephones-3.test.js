@@ -166,6 +166,8 @@ test('iPhone SE (320 × 568), zoom 130 % et grands caractères : appel de Mamie,
   await julie.page.locator('#incoming').waitFor({ state: 'visible' });
   await balayer('incoming');
   await julie.page.click('#incoming-answer');
+  // Comme la vraie tablette (et appels.test.js) : elle prend la réponse de Julie, la liaison s'établit, le compteur part.
+  await tablette.prendreReponse(mamie, cid);
   await julie.page.locator('#call-timer', { hasText: /0:0\d/ }).waitFor();
   await balayer('call');
   await julie.page.click('#call-video');

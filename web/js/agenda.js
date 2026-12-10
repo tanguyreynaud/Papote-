@@ -676,7 +676,9 @@ export function startAgenda(current, onChange, preparer = null) {
   stops.push(onSnapshot(collection(db, 'families', session.fid, 'birthdays'), (snap) => {
     birthdays = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBirthdays();
-  }, (err) => console.error('Anniversaires illisibles', err)));
+  // Proche retiré : l'anniversaire qu'il avait dans la famille est effacé (procheRetire) et sa lecture lui est refusée ;
+  // rien à signaler, l'appli le sort de la famille par ailleurs (même cas que « Famille illisible »).
+  }, (err) => (err?.code === 'permission-denied' ? console.warn : console.error)('Anniversaires illisibles', err)));
 }
 
 export function stopAgenda() {

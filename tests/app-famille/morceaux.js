@@ -28,7 +28,6 @@ const MORCEAUX = [
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
     'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
     'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js',
-    'chaine-commande.test.js', // 10/12 (lot v)
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
@@ -37,7 +36,6 @@ const MORCEAUX = [
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
     'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js',
     'clavier-saisies.test.js', 'admin-panne-annulee.test.js', // 10/12 (lot v)
-    'clavier-7e.test.js', // 10/12 (7e passe clavier)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
@@ -47,7 +45,6 @@ const MORCEAUX = [
     'depanner-debranchee.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
     'clavier-haut.test.js',
-    'roles-etats.test.js', 'roles-etats-7e.test.js', // 10/12 (lot v)
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
@@ -68,8 +65,12 @@ const MORCEAUX = [
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
-    'vieux-telephones-3.test.js', // 10/12, iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
     'admin-changements-surs.test.js', // 10/12 (lot v)
+  ],
+  // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
+  [
+    'chaine-commande.test.js', 'roles-etats.test.js', 'roles-etats-7e.test.js', 'clavier-7e.test.js',
+    'vieux-telephones-3.test.js', // iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
   ],
 ];
 
