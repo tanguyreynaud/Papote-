@@ -135,6 +135,8 @@ jobs:
         # $GITHUB_WORKSPACE et pas ${{ github.workspace }} : dans le conteneur, le dossier n'est pas au même endroit.
         run: |
           export PAPOTE_FONCTIONS="$GITHUB_WORKSPACE/.main/functions"
+          # Le site de ce commit : les essais du chat d'aide (clavier-haut, clavier-saisies, clavier-7e) le lisent (10/12).
+          export PAPOTE_VITRINE="$GITHUB_WORKSPACE/.main/vitrine"
           if [ "$MORCEAU" = 0 ]; then npm test; else node morceaux.js lancer "$MORCEAU"; fi
       - name: Captures en cas d'échec
         if: failure()
