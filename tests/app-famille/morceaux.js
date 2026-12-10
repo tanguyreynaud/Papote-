@@ -41,9 +41,7 @@ const MORCEAUX = [
     'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',
     'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
-    'depanner-debranchee.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
-    'clavier-haut.test.js',
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
@@ -72,6 +70,8 @@ const MORCEAUX = [
     'vieux-telephones-3.test.js', // iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
     // Venus du morceau 2 (iPhone 15 coupé à 25 min le 10/12, le 6e finissait en 5 min).
     'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js', 'clavier-saisies.test.js',
+    // Venus du morceau 3 (iPhone 15 coupé à 25 min tout vert, 79 essais en 23 min, le 10/12 au soir ; le 6e finissait en 12 min).
+    'clavier-haut.test.js', 'depanner-debranchee.test.js',
   ],
 ];
 
