@@ -48,7 +48,8 @@ test('« Être prévenu » : lien et en-tête sur mapapote.fr, la page du site, 
   assert.strictEqual(k.get('desinscritLe'), le, 'la première date reste');
   assert.strictEqual(k.get('consentement'), false);
 
-  // Plus d'e-mail d'ouverture des commandes pour elle.
+  // Plus d'e-mail d'ouverture des commandes pour elle (une tablette en vente : sinon l'envoi est refusé, 10/12).
+  await a.tablettePreparee();
   const avant = s.boite.length;
   await s.appeler('lancementListeAttente', {}, a.TANGUY);
   assert.strictEqual(s.boite.length, avant);
@@ -76,6 +77,7 @@ test('« Se désabonner » de la messagerie (un clic, RFC 8058) et faux liens', 
 
 test('rappel de panier : désinscription ; la commande payée ensuite n\'en porte aucune, ni ses relances d\'impayé', async () => {
   const email = 'hesite@exemple.fr';
+  await a.tablettePreparee();
   await a.commanderSurLeSite({ email });
   s.avancer(2 * HEURE);
   await s.tache('relancesPaniers');
@@ -92,4 +94,24 @@ test('rappel de panier : désinscription ; la commande payée ensuite n\'en port
     assert.deepStrictEqual(m.entetes, {}, `« ${m.sujet} » sans en-tête de désinscription`);
     assert.doesNotMatch(m.texte, /désinscri/i, `« ${m.sujet} » sans lien de désinscription`);
   }
+});
+
+// Tanguy, 10/12 : rien ne mène à acheter quand toutes les tablettes sont parties.
+test('stock épuisé : pas de rappel de panier ni d\'« Une tablette est disponible » ; le rappel part au retour du stock', async () => {
+  const email = 'patient@exemple.fr';
+  await a.commanderSurLeSite({ email });
+  s.avancer(2 * HEURE);
+  await s.tache('relancesPaniers');
+  assert.deepStrictEqual(mailsA(email).filter((m) => /vous attend|avant de vous décider|Dernier rappel/.test(m)), [], 'pas de « Votre commande vous attend » sans tablette');
+  await s.requete('listeAttente', { corps: { email: 'attend@exemple.fr', accord: false } });
+  await s.calme();
+  await assert.rejects(s.appeler('lancementListeAttente', {}, a.TANGUY), /Aucune tablette n'est en vente/);
+  assert.deepStrictEqual(mailsA('attend@exemple.fr').filter((m) => /est disponible/.test(m)), []);
+  // Une tablette revient : le rappel part à la tâche suivante, et l'ouverture aussi.
+  await a.tablettePreparee();
+  s.avancer(HEURE);
+  await s.tache('relancesPaniers');
+  assert.strictEqual(mailsA(email).filter((m) => /vous attend|avant de vous décider|Dernier rappel/.test(m)).length, 1);
+  await s.appeler('lancementListeAttente', {}, a.TANGUY);
+  assert.strictEqual(mailsA('attend@exemple.fr').filter((m) => /est disponible/.test(m)).length, 1);
 });

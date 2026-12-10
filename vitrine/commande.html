@@ -3,6 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<!-- Stock dès l'affichage (Tanguy, 10/12 : la page s'ouvrait, puis renvoyait à l'accueil quelques secondes plus tard).
+     La page attend la réponse du stock (/api/stock, gardé 60 s) avant de se montrer, au plus 3 s : rien n'apparaît
+     sous l'en-tête, aucun bouton, puis soit la commande, soit « Être prévenu » sur cette même page. Sans réponse à
+     temps, la commande s'affiche : le serveur revérifie le stock au paiement. Paiement ouvert depuis moins de
+     32 minutes (sa tablette est mise de côté) : la commande s'affiche tout de suite, sans attendre. -->
+<style>
+.stock-attente main > :not(.haut), .stock-attente .barre, .stock-attente body > .ps-bouton { visibility: hidden; }
+.stock-attente #stock-patience { visibility: visible; }
+</style>
+<script>
+  (function () {
+    var racine = document.documentElement;
+    var q = new URLSearchParams(location.search);
+    // Renvoi du serveur au paiement (plus de tablette à mettre de côté) : « Être prévenu » sans rien redemander.
+    if (q.get('complet') === '1') { window.papoteStock = Promise.resolve({ disponible: false }); racine.classList.add('stock-complet'); return; }
+    var t = 0;
+    try { t = Number(sessionStorage.getItem('papote-paiement') || 0); } catch (_) {}
+    try { var g = JSON.parse(localStorage.getItem('papote-commande') || 'null'); if (g && g.p) t = Math.max(t, Number(g.p) || 0); } catch (_) {}
+    if (Date.now() - t < 32 * 60000) { window.papoteStock = Promise.resolve({ disponible: true, sienne: true }); return; }
+    racine.classList.add('stock-attente');
+    window.papoteStock = fetch('/api/stock').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    window.papoteStock.catch(function () {});
+  })();
+</script>
 <script>
   // Statistiques sans cookie ni donnée personnelle (functions/statistiques.js, page « Statistiques » de l'admin) :
   // chaque étape une seule fois par visite (sessionStorage « papote-compte-… », oublié à la fermeture de l'onglet ;
@@ -210,6 +234,27 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
 body.verif-4g #reprise, body.verif-4g #paye, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
+/* Toutes les tablettes sont parties (Tanguy, 10/12) : la page devient « Être prévenu », sans passer par l'accueil. */
+.stock-complet main > .etape, .stock-complet #reprise, .stock-complet #paye, .stock-complet #avis, .stock-complet .barre { display: none; }
+.stock-complet main > #attente { display: grid; }
+#attente { display: none; }
+#attente .btn { margin-left: 0; justify-self: start; font-family: inherit; font-size: 1.05rem; font-weight: 700; }
+#attente .champ .muted { font-weight: 400; }
+#attente .piege { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+#attente-msg[hidden], #attente label[hidden], #attente .btn[hidden] { display: none; }
+.erreur-champ { margin: 0; color: #b91c1c; font-weight: 700; font-size: 1rem; }
+.stock-complet main { padding-bottom: 3rem; }
+/* Attente du stock : trois points calmes sous l'en-tête, seulement si la réponse tarde (plus de 0,4 s). */
+#stock-patience { display: none; justify-content: center; gap: .4rem; padding: 3rem 0; }
+.stock-attente.stock-lent #stock-patience { display: flex; }
+#stock-patience i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); opacity: .3; }
+@media (prefers-reduced-motion: no-preference) {
+  .stock-lent #stock-patience { animation: apparait .3s ease-out; }
+  #stock-patience i { animation: point-calme 1.2s ease-in-out infinite; }
+  #stock-patience i:nth-child(2) { animation-delay: .15s; }
+  #stock-patience i:nth-child(3) { animation-delay: .3s; }
+  .stock-montre main, .stock-montre .barre { animation: apparait .25s ease-out; }
+}
 /* « ~ » et pas « + » : le champ du nom du proche (09/12) est entre le verdict et le bouton. */
 body.verif-4g #verdict.oui:not([hidden]) ~ #continuer { display: inline-flex; }
 /* Pourquoi la rue est demandée : une ligne en gras qui nomme la 4G, puis quoi faire en texte noir. */
@@ -291,6 +336,21 @@ body .ps-bouton { bottom: 6.5rem; }
   <p class="alerte calme" id="reprise" hidden>Votre commande vous attend.<small>Tout est déjà rempli, il ne reste que le paiement.</small></p>
   <p class="alerte calme" id="paye" role="status" hidden>Votre commande est bien payée.<small>Tout est dans l'e-mail de confirmation. Pour commander une autre tablette, remplissez de nouveau cette page.</small></p>
   <p class="alerte" id="avis" role="alert" hidden></p>
+  <div id="stock-patience" role="status" aria-label="Chargement"><i></i><i></i><i></i></div>
+
+  <!-- Plus de tablette (Tanguy, 10/12) : même liste d'attente que l'accueil (listeAttente, onglet Clients de l'admin). -->
+  <form class="etape" id="attente" novalidate>
+    <label class="champ">Votre adresse e-mail
+      <input name="email" id="attente-email" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="vous@exemple.fr"></label>
+    <label class="champ"><span>Votre portable <span class="muted">(facultatif, pour que nous vous appelions)</span></span>
+      <input name="telephone" id="attente-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="06 12 34 56 78"></label>
+    <div class="piege" aria-hidden="true"><label>Adresse (laissez vide)
+      <input name="adresse2" type="text" tabindex="-1" autocomplete="off"></label></div>
+    <label class="accord"><input type="checkbox" name="accord">
+      <span>Recevoir aussi les nouvelles de Papote <span class="muted">(facultatif)</span></span></label>
+    <button class="btn" type="submit">Me prévenir</button>
+    <p id="attente-msg" role="status" hidden></p>
+  </form>
 
   <section class="etape" id="etape-proche">
     <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
@@ -393,11 +453,86 @@ body .ps-bouton { bottom: 6.5rem; }
     try { var g = JSON.parse(localStorage.getItem('papote-commande') || 'null'); if (g && g.p) t = Math.max(t, Number(g.p) || 0); } catch (_) {}
     return Date.now() - t < 32 * 60000;
   }
-  // On ne vend que le stock réel (Tanguy, 2026-10-30) : plus de tablette, l'accueil propose « Être prévenu ».
-  fetch('/api/stock')
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(function (d) { if (d.disponible === false && !paiementOuvert()) location.replace('/?complet=1#prevenir'); })
-    .catch(function () {});
+  // On ne vend que le stock réel (Tanguy, 2026-10-30). Plus de tablette : cette page devient « Être prévenu » dès
+  // l'affichage (10/12 ; avant, elle s'ouvrait puis renvoyait à l'accueil quelques secondes plus tard).
+  (function () {
+    var racine = document.documentElement;
+    var fini = false;
+    function montrer(complet) {
+      if (fini) return;
+      fini = true;
+      var attendait = racine.classList.contains('stock-attente');
+      if (complet) passerEnComplet();
+      racine.classList.remove('stock-attente', 'stock-lent');
+      // Fondu court seulement quand la page attendait : rien de brusque, rien de plus lent non plus.
+      if (attendait) racine.classList.add('stock-montre');
+    }
+    var lent = setTimeout(function () { if (!fini) racine.classList.add('stock-lent'); }, 400);
+    // Pas de réponse en 3 s : la commande s'affiche, le serveur revérifie le stock au paiement.
+    setTimeout(function () { montrer(false); }, 3000);
+    window.papoteStock
+      .then(function (d) { clearTimeout(lent); montrer(d.disponible === false && !(d.sienne || paiementOuvert()) || racine.classList.contains('stock-complet')); })
+      .catch(function () { clearTimeout(lent); montrer(false); });
+  })();
+  function passerEnComplet() {
+    var racine = document.documentElement;
+    racine.classList.add('stock-complet');
+    compter('complet');
+    document.title = 'Être prévenu · Papote';
+    document.getElementById('titre-page').textContent = 'Toutes les tablettes sont parties.';
+    document.getElementById('sous-page').textContent = 'Nous préparons les suivantes à Lyon. Laissez votre e-mail : vous serez prévenu dès qu\u2019elles sont prêtes.';
+    // Une page rechargée plus tard revérifie le stock.
+    try { if (location.search) history.replaceState(null, '', location.pathname); } catch (_) {}
+    // E-mail déjà tapé dans la commande (renvoi au paiement) : repris.
+    var deja = document.getElementById('email');
+    var champ = document.getElementById('attente-email');
+    if (deja && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(deja.value.trim()) && !champ.value) champ.value = deja.value.trim();
+    document.dispatchEvent(new Event('papote-complet'));
+  }
+  (function () {
+    var form = document.getElementById('attente');
+    var msg = document.getElementById('attente-msg');
+    // Téléphone : le clavier ne s'ouvre que si la personne touche un champ (Tanguy, 07/12).
+    var TACTILE = !!(window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches);
+    function dire(texte, champ, calme) {
+      var ou = champ ? champ.closest('label') : form.querySelector('button[type="submit"]');
+      ou.after(msg);
+      msg.className = champ ? 'erreur-champ' : calme ? 'alerte calme' : 'alerte';
+      msg.textContent = '';
+      var m = !champ && /^(.*?[.!?:])\s+(\S[\s\S]*)$/.exec(texte);
+      msg.textContent = m ? m[1] : texte;
+      if (m) { var sm = document.createElement('small'); sm.textContent = m[2]; msg.appendChild(sm); }
+      msg.hidden = false;
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var bouton = form.querySelector('button[type="submit"]');
+      if (bouton.disabled) return;
+      var email = form.email.value.trim();
+      var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
+      if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
+      var libelle = bouton.textContent;
+      bouton.disabled = true;
+      bouton.textContent = 'Un instant…';
+      msg.hidden = true;
+      fetch('https://europe-west1-papote-famille.cloudfunctions.net/listeAttente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, telephone: tel, accord: form.accord.checked, adresse2: form.adresse2.value }),
+        signal: limite(20000),
+      }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        form.querySelectorAll('label').forEach(function (l) { l.hidden = true; });
+        bouton.hidden = true;
+        dire('C\u2019est noté, merci ! Vous serez prévenu dès qu\u2019une tablette est prête.', null, true);
+      }).catch(function () {
+        bouton.disabled = false;
+        bouton.textContent = libelle;
+        dire('L\u2019inscription n\u2019a pas abouti. Réessayez dans un instant.');
+      });
+    });
+  })();
   // Adresses : Base Adresse Nationale, servie par la Géoplateforme de l'IGN (l'ancienne api-adresse.data.gouv.fr
   // ne répond plus depuis 2026).
   var GEOCODAGE = 'https://data.geopf.fr/geocodage';
@@ -1171,8 +1306,10 @@ body .ps-bouton { bottom: 6.5rem; }
       var barre = document.querySelector('.barre-in');
       if (!b || !barre) return;
       var mq = window.matchMedia('(max-width: 760px)');
-      function placer() { if (mq.matches) barre.insertBefore(b, document.getElementById('payer')); else document.body.appendChild(b); }
+      // « Être prévenu » (plus de tablette) : la barre « Payer » est retirée, la bulle reprend sa place habituelle.
+      function placer() { if (mq.matches && !document.documentElement.classList.contains('stock-complet')) barre.insertBefore(b, document.getElementById('payer')); else document.body.appendChild(b); }
       placer();
+      document.addEventListener('papote-complet', placer);
       mq.addEventListener ? mq.addEventListener('change', placer) : mq.addListener(placer);
       // La barre grandit (message « il manque… », bulle du chat) : la marge de défilement suit sa hauteur,
       // sinon le champ touché, clavier ouvert, finit caché sous elle.

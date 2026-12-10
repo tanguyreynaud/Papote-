@@ -164,8 +164,8 @@ const SCENES = [
   { groupe: 'Être prévenu', titre: 'Être prévenu : menu ☰ (téléphone)', fichier: 'accueil.html', routes: (p) => stockVide(p), faire: async (p) => {
     if (await p.locator('#menu-bouton').isVisible()) await p.locator('#menu-bouton').click(); await pause(p, 300);
   } },
-  { groupe: 'Être prévenu', titre: 'Page de commande ouverte sans stock : renvoyée vers « Être prévenu »', fichier: 'commande.html', routes: (p) => stockVide(p), faire: async (p) => {
-    await p.waitForURL(/complet=1/); await p.locator('#prevenir').waitFor({ state: 'visible' }); await pause(p, 600);
+  { groupe: 'Être prévenu', titre: 'Page de commande ouverte sans stock : « Être prévenu » sur place', fichier: 'commande.html', routes: (p) => stockVide(p), faire: async (p) => {
+    await p.locator('#attente').waitFor({ state: 'visible' }); await pause(p, 600);
   } },
   { groupe: 'Commande', titre: 'Commande : page vide', fichier: 'commande.html', plein: true },
   { groupe: 'Commande', titre: 'Commande : ville du proche tapée, propositions', fichier: 'commande.html', faire: async (p) => {

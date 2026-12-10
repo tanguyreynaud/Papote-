@@ -836,10 +836,11 @@ exports.commander = onRequest({ secrets: [STRIPE_SECRET] }, async (req, res) => 
       res.redirect(303, `${SITE_VITRINE.value()}/commande.html?trop=1`);
       return;
     }
-    // Plus de tablette à vendre (stock.js) : l'accueil propose « Être prévenu ».
+    // Plus de tablette à vendre (stock.js) : la page de commande devient « Être prévenu », l'e-mail tapé repris
+    // (10/12 ; avant, retour à l'accueil).
     const reservation = await reserverTablette({ ip, email });
     if (!reservation) {
-      res.redirect(303, `${SITE_VITRINE.value()}/?complet=1#prevenir`);
+      res.redirect(303, `${SITE_VITRINE.value()}/commande.html?complet=1`);
       return;
     }
     const session = await sessionPaiement({ formule, tablette, relais, proche, email, accord, reservation });
@@ -2342,11 +2343,18 @@ async function relancesPaniers() {
   const maintenant = Date.now();
   const depuis = new Date(maintenant - 9 * relances.JOUR);
   const paniers = await db.collection('paniers').where('creeLe', '>=', depuis).get();
+  let enRupture;
   for (const p of paniers.docs) {
     const d = p.data();
     if (!d.marketing || d.payeLe || !d.email || !d.creeLe) continue;
     const etape = relances.relanceDue(d.creeLe.toMillis(), d.relances, maintenant);
     if (!etape) continue;
+    // Plus de tablette (10/12) : pas de « Votre commande vous attend » qui mènerait à « Être prévenu ». La relance
+    // attend le retour du stock (la suivante due remplace alors celle qui a été sautée).
+    if (enRupture === undefined) {
+      enRupture = await stock.lireEtCompter(db, (q) => q.get(), maintenant).then((n) => !stock.vendable(n)).catch(() => false);
+    }
+    if (enRupture) continue;
     try {
       const deja = await db.collection('commandes').where('email', '==', d.email).limit(1).get();
       const contact = await db.doc(`contacts/${cleContact(d.email)}`).get();
@@ -2375,6 +2383,10 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
     if (!email) throw new HttpsError('failed-precondition', 'Compte sans e-mail.');
     await envoyerMail(email, mail.lancement({ prenom: 'Tanguy', desinscription: `${mail.DESINSCRIPTION}?test=1` }));
     return { envoyes: 1, test: true };
+  }
+  // « Une tablette est disponible » alors qu'aucune n'est en vente : la personne arriverait sur « Être prévenu » (10/12).
+  if (!stock.vendable(await stock.lireEtCompter(db, (q) => q.get(), Date.now()))) {
+    throw new HttpsError('failed-precondition', 'Aucune tablette n\'est en vente : mettez-en une « en vente » dans Stock avant de prévenir la liste d\'attente.');
   }
   const contacts = await db.collection('contacts').where('listeAttente', '==', true).get();
   const aPrevenir = contacts.docs.filter((c) => {

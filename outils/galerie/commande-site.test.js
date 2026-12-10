@@ -371,10 +371,66 @@ test('S3. Le client revient de la page de paiement alors qu\'il tient la derniè
   await ctx.close();
 });
 
-test('S3 bis. Plus de tablette et aucun paiement en cours : toujours renvoyé vers « Être prévenu »', async () => {
+test('S3 bis. Plus de tablette et aucun paiement en cours : « Être prévenu » sur la page de commande, sans renvoi', async () => {
   const { ctx, page } = await ouvrir('commande.html', { stock: () => false });
-  await page.waitForURL(/complet=1/);
-  assert.strictEqual((await page.locator('.hero .js-commander').innerText()).trim(), 'Être prévenu');
+  await page.locator('#attente').waitFor({ state: 'visible' });
+  assert.match(page.url(), /commande\.html$/, 'plus de renvoi vers l\'accueil (Tanguy, 10/12)');
+  assert.strictEqual(await page.locator('#titre-page').innerText(), 'Toutes les tablettes sont parties.');
+  for (const sel of ['#payer', '#etape-proche', '#etape-relais', '#etape-qui']) assert.ok(!(await visible(page, sel)), `${sel} caché`);
+  await ctx.close();
+});
+
+// Tanguy, 10/12 : la page s'ouvrait, puis renvoyait quelques secondes plus tard. Pendant que le stock répond, aucun
+// bouton ni étape n'est visible ; puis directement le bon écran.
+test('Stock lent : rien sous l\'en-tête pendant l\'attente, puis « Être prévenu » directement ; l\'inscription marche', async () => {
+  let repondre;
+  const attente = new Promise((r) => { repondre = r; });
+  const inscrits = [];
+  const { ctx, page, erreurs } = await vitrine.ouvrir(browser, srv.url, {
+    fichier: 'commande.html',
+    routes: async (p) => {
+      await p.route(/\/(stockDisponible|api\/stock)/, async (r) => { await attente; return r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ disponible: false }) }).catch(() => {}); });
+      await p.route('**/listeAttente', (r) => { inscrits.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 204, headers: CORS }); });
+    },
+  }, TEL);
+  await page.waitForTimeout(800);
+  for (const sel of ['#payer', '#etape-proche', '#attente', '#titre-page']) assert.ok(!(await visible(page, sel)), `${sel} visible pendant l'attente`);
+  assert.ok(await visible(page, '#stock-patience'), 'trois points calmes pendant l\'attente');
+  repondre();
+  await page.locator('#attente').waitFor({ state: 'visible' });
+  assert.ok(!(await visible(page, '#stock-patience')));
+  assert.ok(!(await visible(page, '#payer')));
+  await page.locator('#attente button[type="submit"]').tap();
+  assert.ok(await visible(page, '#attente .erreur-champ'), 'e-mail manquant dit sous le champ');
+  await page.fill('#attente-email', 'futur@exemple.fr');
+  await page.locator('#attente button[type="submit"]').tap();
+  await page.locator('#attente-msg.calme').waitFor({ state: 'visible' });
+  assert.deepStrictEqual(inscrits.map((d) => d.email), ['futur@exemple.fr']);
+  assert.ok(!(await visible(page, '#attente-email')));
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Stock qui ne répond pas : la commande s\'affiche au bout de 3 s (le serveur revérifie au paiement)', async () => {
+  const { ctx, page } = await vitrine.ouvrir(browser, srv.url, {
+    fichier: 'commande.html',
+    routes: async (p) => { await p.route(/\/(stockDisponible|api\/stock)/, () => {}); },
+  }, TEL);
+  await page.waitForTimeout(1500);
+  assert.ok(!(await visible(page, '#payer')) || !(await page.locator('#payer').evaluate((b) => getComputedStyle(b).visibility === 'visible')));
+  await page.waitForFunction(() => !document.documentElement.classList.contains('stock-attente'), null, { timeout: 5000 });
+  assert.ok(await visible(page, '#etape-proche'));
+  assert.ok(!(await visible(page, '#attente')));
+  await ctx.close();
+});
+
+test('Renvoi du serveur au paiement (plus de tablette) : « Être prévenu » sur place, l\'e-mail tapé repris', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await remplir(page, { email: 'presque@exemple.fr' });
+  await page.goto(`${srv.url}/commande.html?complet=1`);
+  await page.locator('#attente').waitFor({ state: 'visible' });
+  assert.strictEqual(await page.inputValue('#attente-email'), 'presque@exemple.fr');
+  assert.match(page.url(), /commande\.html$/, 'adresse nettoyée : une page rechargée revérifie le stock');
   await ctx.close();
 });
 
@@ -487,14 +543,14 @@ test('Statistiques : compteur en panne (réseau coupé) : la commande se fait qu
   await ctx.close();
 });
 
-test('Statistiques : plus de tablette, la rupture vue est comptée sur l\'accueil', async () => {
+test('Statistiques : plus de tablette, la rupture vue est comptée sur la page de commande', async () => {
   const comptes = [];
   const { ctx, page } = await ouvrir('commande.html', { stock: () => false });
   await page.route('**/compter**', (r) => { comptes.push(new URL(r.request().url()).searchParams.get('e')); return r.fulfill({ status: 204, headers: CORS }); });
-  await page.waitForURL(/complet=1/);
+  await page.locator('#attente').waitFor({ state: 'visible' });
   await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
   await page.reload();
-  await page.locator('#prevenir').waitFor({ state: 'visible' });
+  await page.locator('#attente').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);
   assert.ok(comptes.includes('complet'), comptes.join(', '));
   await ctx.close();
