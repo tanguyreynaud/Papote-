@@ -115,8 +115,22 @@ function emailAdmin(etat, { nom, famille, seuil, coupee, commande }) {
   });
 }
 
+// La notification aux responsables à 95 % : la même chose que l'e-mail (mail.forfaitPresqueEpuise), en deux lignes.
+// fin : jour « AAAA-MM-JJ » où le forfait repart. Pure, testée.
+function notificationFamille({ nom, type, fin }) {
+  const qui = nom || 'votre proche';
+  const date = jourTexte(fin);
+  return {
+    titre: `Tablette ${mail.deOuD(qui)}${qui} : forfait internet presque épuisé`,
+    texte: type === 'bloque'
+      ? `Jusqu'au ${date}, internet sera coupé sur la tablette, sauf en Wi-Fi. Rien n'est cassé : le forfait repart tout seul.`
+      : `Jusqu'au ${date}, appels sans image et vidéos en attente du Wi-Fi. Photos et messages continuent d'arriver. Rien n'est cassé.`,
+  };
+}
+
 // La tâche (taches.js, toutes les heures). envoyerMail(a, contenu) : celle d'index.js (SMTP).
-async function alerteForfait(envoyerMail, { auth, estActif }) {
+// pousser : push.envoyer (remplaçable dans les essais).
+async function alerteForfait(envoyerMail, { auth, estActif, pousser = require('./push').envoyer }) {
   const db = base();
   const maintenant = Date.now();
   const familles = await db.collection('families').select('abonnement', 'name', 'createdBy', 'admins', 'forfaitSim').get();
@@ -140,12 +154,21 @@ async function alerteForfait(envoyerMail, { auth, estActif }) {
         // « Internet sans doute coupé par le forfait » : même règle, l'e-mail disait lui-même « pas une panne ».
         if (d.famille) {
           const responsables = await require('./responsables').responsablesActifs(db, fam.id, f, { logger });
-          const comptes = await Promise.all(responsables.map((uid) => auth.getUser(uid).catch(() => null)));
-          const adresses = [...new Set(comptes.filter((c) => c && c.email).map((c) => c.email.toLowerCase()))];
-          const contenu = mail.forfaitPresqueEpuise({ nom, type: etat.type, fin: jourEnMs(etat.fin) });
-          const envois = await Promise.allSettled(adresses.map((a) => envoyerMail(a, contenu)));
-          envois.filter((r) => r.status === 'rejected').forEach((r) => logger.warn(`Famille ${fam.id} : e-mail forfait non parti`, r.reason && r.reason.message));
-          await journal.noter(db, { genre: 'forfait', fid: fam.id, tablette: t.id, telephones: envois.filter((r) => r.status === 'fulfilled').length });
+          // La notification d'abord, comme toutes les alertes ; l'e-mail seulement si elle n'a atteint aucun téléphone
+          // (règle de Tanguy, 03/12 ; passe « qui reçoit quoi », 09/12 : avant, cet e-mail partait à tous les
+          // responsables sans aucune notification). Notifications en panne : compté comme aucun téléphone.
+          const telephones = await pousser(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-forfait', fid: fam.id, ...notificationFamille({ nom, type: etat.type, fin: etat.fin }) }, 24 * 3600)
+            .catch((e) => { logger.warn(`Famille ${fam.id} : notification forfait non partie`, e && e.message); return 0; });
+          let courriels = 0;
+          if (!telephones) {
+            const comptes = await Promise.all(responsables.map((uid) => auth.getUser(uid).catch(() => null)));
+            const adresses = [...new Set(comptes.filter((c) => c && c.email).map((c) => c.email.toLowerCase()))];
+            const contenu = mail.forfaitPresqueEpuise({ nom, type: etat.type, fin: jourEnMs(etat.fin) });
+            const envois = await Promise.allSettled(adresses.map((a) => envoyerMail(a, contenu)));
+            envois.filter((r) => r.status === 'rejected').forEach((r) => logger.warn(`Famille ${fam.id} : e-mail forfait non parti`, r.reason && r.reason.message));
+            courriels = envois.filter((r) => r.status === 'fulfilled').length;
+          }
+          await journal.noter(db, { genre: 'forfait', fid: fam.id, tablette: t.id, telephones: telephones || courriels });
         }
         await t.ref.update({ alerteForfait: d.note });
         logger.info(`Famille ${fam.id}, tablette ${t.id} : forfait à ${etat.pourCent} % (${etat.type})`, d);
@@ -158,6 +181,6 @@ async function alerteForfait(envoyerMail, { auth, estActif }) {
 }
 
 module.exports = {
-  alerteForfait, etatForfait, decider, coupeeParForfait, finDuCycle, emailAdmin, jourTexte, finForfaitDe,
+  alerteForfait, etatForfait, decider, coupeeParForfait, finDuCycle, emailAdmin, jourTexte, finForfaitDe, notificationFamille,
   SEUILS, SEUIL_FAMILLE, SILENCE_MS,
 };

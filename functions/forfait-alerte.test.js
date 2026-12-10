@@ -86,7 +86,7 @@ test('e-mails à Papote : seuil, conso, ce qui arrive au bout du forfait', () =>
   assert.match(e80.text, /dès 80 %, les appels se font sans image \(le son seul\) ; au bout du forfait, internet sera seulement ralenti jusqu'au 5 décembre\.\n\n.*812 Mo utilisés sur 1 Go depuis le 5 novembre\./);
   assert.doesNotMatch(e80.text, /famille est prévenue/);
   const e95 = f.emailAdmin(f.etatForfait(tablette(960), BLOQUE, JOUR), { nom: 'Mamie Jeanne', famille: 'f1', seuil: 95 });
-  assert.match(e95.text, /Au bout du forfait, la tablette n'aura plus internet jusqu'au 5 décembre \(sauf en Wi-Fi\)[^]*La famille est prévenue par e-mail/);
+  assert.match(e95.text, /Au bout du forfait, la tablette n'aura plus internet jusqu'au 5 décembre \(sauf en Wi-Fi\)[^]*La famille est prévenue \(en journée\)/);
 });
 
 test('e-mail à la famille : calme, adapté au forfait, avec la date', () => {
@@ -147,4 +147,14 @@ test('forfait : les seuils déjà prévenus restent rangés dans l\'ordre', () =
   const d = f.decider(f.etatForfait(tablette(960), REDUIT, JOUR), { cycle: '2026-11-05', admin: [80] }, JOUR);
   assert.deepStrictEqual(d.note.admin, [80, 95]);
   assert.strictEqual(f.decider(f.etatForfait(tablette(960), REDUIT, JOUR), { cycle: '2026-11-05', famille: true }, JOUR).admin, 95, 'liste absente : rien ne casse');
+});
+
+test('notification à la famille à 95 % : même message que l\'e-mail, en deux lignes, sans mot inquiétant', () => {
+  const r = f.notificationFamille({ nom: 'Mamie', type: 'reduit', fin: '2026-12-05' });
+  assert.strictEqual(r.titre, 'Tablette de Mamie : forfait internet presque épuisé');
+  assert.match(r.texte, /^Jusqu'au 5 décembre, appels sans image et vidéos en attente du Wi-Fi\. Photos et messages continuent d'arriver\./);
+  const b = f.notificationFamille({ nom: '', type: 'bloque', fin: '2026-12-01' });
+  assert.strictEqual(b.titre, 'Tablette de votre proche : forfait internet presque épuisé');
+  assert.match(b.texte, /^Jusqu'au 1er décembre, internet sera coupé sur la tablette, sauf en Wi-Fi\./);
+  for (const m of [r, b]) assert.doesNotMatch(`${m.titre} ${m.texte}`, /urgent|attention|!|alerte/i);
 });

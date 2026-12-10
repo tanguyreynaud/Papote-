@@ -101,10 +101,20 @@ test('tablette débranchée, rebranchée, débranchée de nouveau : une alerte p
   const { fid, t, julie } = await famille();
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
   const MIN = 60e3;
-  const debrancher = () => tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 15 * MIN) } });
-  await debrancher();
+  const debrancher = () => tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 65 * MIN) } });
+  // Débranchée depuis 20 minutes : rien (09/12, elle a pu juste déplacer la tablette).
+  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 20 * MIN) } });
   await s.tache('alertesTablettes');
-  assert.strictEqual(alertes().length, 1);
+  assert.strictEqual(alertes().length, 0, 'moins d\'une heure : rien');
+  // Plus d'une heure, mais le soir ou la nuit : rien ne sonne, l'épisode attend 8 h.
+  await debrancher();
+  require('../heures')._forcer(false);
+  await s.tache('alertesTablettes');
+  assert.strictEqual(alertes().length, 0, 'le soir et la nuit : rien');
+  assert.ok(!(await tablette.get()).get('alerteType'), 'épisode pas pris : il partira le matin');
+  require('../heures')._forcer(true);
+  await s.tache('alertesTablettes');
+  assert.strictEqual(alertes().length, 1, 'à 8 h, toujours débranchée : l\'alerte part');
   assert.match(alertes()[0].titre, /est débranchée/);
   assert.deepStrictEqual(alertes()[0].uids, [julie.uid], 'aux responsables');
   s.avancer(5 * MIN / s.JOUR);
@@ -224,7 +234,7 @@ test('un responsable qui a quitté la famille ne reçoit plus les alertes, et so
   const { fid, t, julie, paul } = await famille();
   await s.db.doc(`families/${fid}`).update({ admins: [paul.uid] });
   const tablette = s.db.doc(`families/${fid}/members/${t.tabletUid}`);
-  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 15 * 60e3) } });
+  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 65 * 60e3) } });
   await s.tache('alertesTablettes');
   assert.deepStrictEqual([...alertes()[0].uids].sort(), [julie.uid, paul.uid].sort(), 'tant qu\'il est là, Paul est prévenu');
 
@@ -238,7 +248,7 @@ test('un responsable qui a quitté la famille ne reçoit plus les alertes, et so
   await s.tache('alertesTablettes');
   s.avancer(1);
   s.notifications.length = 0;
-  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 15 * 60e3) } });
+  await tablette.update({ lastOnline: new Date(Date.now()), battery: { charging: false, level: 80, unpluggedAt: new Date(Date.now() - 65 * 60e3) } });
   await s.tache('alertesTablettes');
   assert.strictEqual(alertes().length, 1);
   assert.deepStrictEqual(alertes()[0].uids, [julie.uid], 'seule Julie, encore dans la famille');
@@ -259,7 +269,16 @@ test('quelqu\'un demande à rejoindre la famille : un ancien responsable parti n
   assert.ok(demandes.length >= 1, 'les responsables sont prévenus');
   demandes.forEach((n) => assert.deepStrictEqual(n.uids, [julie.uid]));
   assert.deepStrictEqual(mailsA(paul.email), [], 'aucun e-mail à Paul, qui est parti');
-  assert.ok(mailsA(julie.email).length >= 1, 'Julie reçoit la demande par e-mail');
+  assert.deepStrictEqual(mailsA(julie.email), [], 'la notification est arrivée sur le téléphone de Julie : pas d\'e-mail en plus (09/12)');
+  // Aucun téléphone ne reçoit les notifications : la demande part par e-mail, à Julie seulement.
+  s.reglages.telephones = false;
+  try {
+    const marc = await s.compte('Marc', 'marc.demande@exemple.fr');
+    await a.rejoindre(marc, fid, { attente: true });
+    await s.calme();
+  } finally { s.reglages.telephones = true; }
+  assert.deepStrictEqual(mailsA(paul.email), [], 'toujours aucun e-mail à Paul');
+  assert.strictEqual(mailsA(julie.email).filter((sujet) => /Marc veut rejoindre/.test(sujet)).length, 1, 'sans téléphone joint, Julie reçoit la demande par e-mail');
 });
 
 // ---------- Passe du 02/12 (2e tour) : conditions des appels qu'aucun scénario ne tenait ----------

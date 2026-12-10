@@ -36,8 +36,8 @@ const PLANNING = {
   bilanSurveillance: TOUTES_LES_HEURES, //     (nouvelle, 04/12 : ce qui casse, un e-mail à Papote par nouveauté, surveillance.js)
   courrielsAReessayer: TOUTES_LES_HEURES, //   (nouvelle, 12/11 : e-mail important non parti, un seul nouvel essai)
   alerteForfait: TOUTES_LES_HEURES, //         (nouvelle, 5/11 : forfait SIM à 80 et 95 %, forfait-alerte.js)
+  // Un seul e-mail le lundi (Tanguy, 09/12) : le bilan du chat d'aide (avant à 9 h) est une rubrique du récap.
   gestionRecap: { heure: 8, lundi: true }, //  (every monday 08:00)
-  bilanSupport: { heure: 9, lundi: true }, //  (every monday 09:00)
   purgeMensuelle: { heure: 4, premier: true }, // (1 of month 04:00)
   gestionCloture: { heure: 5, premier: true }, // (0 5 1 * *)
 };

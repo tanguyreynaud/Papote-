@@ -14,8 +14,10 @@ test('débranchée depuis peu : pas encore d’alerte', () => {
   assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(5) } }, maintenant), null);
 });
 
-test('débranchée depuis plus de 10 minutes', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(11) } }, maintenant), 'debranchee');
+test('débranchée depuis plus d’une heure (09/12 ; avant 10 minutes), jamais plus tôt même batterie basse', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(55) } }, maintenant), null, 'elle a pu juste déplacer la tablette');
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, level: 12, unpluggedAt: il(20) } }, maintenant), null, 'batterie basse : pas plus tôt');
+  assert.strictEqual(etatAlerte({ lastOnline: il(1), battery: { charging: false, unpluggedAt: il(61) } }, maintenant), 'debranchee');
 });
 
 test('silencieuse depuis plus de 1 h 40, même débranchée : le silence passe avant', () => {
@@ -179,11 +181,11 @@ test('délai « pas vue » de 1, 3 ou 5 jours : la tablette compte le bon nombre
 test('texte de l\'alerte « pas vue » : le nombre de jours choisi, « 1 jour » au singulier', () => {
   const { messagePasVue } = require('./alertes');
   assert.deepStrictEqual(messagePasVue('Mamie Jeanne', 1), {
-    titre: "Mamie Jeanne n'a pas été vue depuis 1 jour",
-    texte: "La tablette ne l'a ni vue ni sentie depuis plus de 24 heures. Un petit appel pour prendre des nouvelles ?",
+    titre: "Pas de nouvelles de Mamie Jeanne depuis 1 jour",
+    texte: "La tablette n'a vu ni senti personne depuis plus de 24 heures. Un petit appel pour prendre des nouvelles ?",
   });
-  assert.strictEqual(messagePasVue('Mamie', 2).titre, "Mamie n'a pas été vue depuis 2 jours");
-  assert.strictEqual(messagePasVue('Mamie', 3).titre, "Mamie n'a pas été vue depuis 3 jours");
+  assert.strictEqual(messagePasVue('Mamie', 2).titre, "Pas de nouvelles de Mamie depuis 2 jours");
+  assert.strictEqual(messagePasVue('Mamie', 3).titre, "Pas de nouvelles de Mamie depuis 3 jours");
   assert.match(messagePasVue('Mamie', 5).texte, /plus de 120 heures/);
 });
 

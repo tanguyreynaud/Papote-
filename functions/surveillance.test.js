@@ -188,7 +188,7 @@ test('alerte reçue par aucun téléphone dans une famille : rien pour Papote, e
     { id: 'a3', genre: 'impaye', fid: 'f3', telephones: 0, le: T0 - 30 * MIN },
     { id: 'a4', genre: 'pas-vue', fid: 'f4', telephones: 2, le: T0 - 30 * MIN },
   ];
-  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN }];
+  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN, parSim: true }];
   const envoyes = [];
   const secours = [];
   const opts = {
@@ -197,11 +197,12 @@ test('alerte reçue par aucun téléphone dans une famille : rien pour Papote, e
     prevenir: async (titre, detail) => envoyes.push({ titre, detail }),
     responsables: async (fid) => [`resp-${fid}`],
     secourir: async (fid, uids, m) => { secours.push({ fid, uids, m }); return 1; },
-    messageTablette: (type, nom) => ({ titre: `${type} ${nom}`, texte: '…' }),
+    // Le vrai texte : la tablette est sur sa carte SIM, l'e-mail de secours ne parle pas de Wi-Fi (comme la notification).
+    messageTablette: (type, nom, tablette) => require('./alertes').message(type, nom, false, !!(tablette && tablette.parSim)),
   };
   const r = await bilanA(opts, T0);
   assert.deepStrictEqual(envoyes, [], 'affaire de famille : aucun e-mail à Papote (Tanguy, 08/12)');
-  assert.deepStrictEqual(secours, [{ fid: 'f1', uids: ['resp-f1'], m: { titre: 'silence Fam-f1', texte: '…' } }], 'f2 rebranchée depuis : pas d\'e-mail');
+  assert.deepStrictEqual(secours, [{ fid: 'f1', uids: ['resp-f1'], m: { titre: 'La tablette de Fam-f1 ne répond plus', texte: 'Est-elle bien branchée sur son chargeur ?' } }], 'f2 rebranchée depuis : pas d\'e-mail');
   assert.strictEqual(r.secours, 1);
   const c = await s.constat(db, { maintenant: T0, lectures: opts.lectures, estActif });
   assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'notifications'), { sujet: 'notifications', titre: 'Notifications des familles', etat: 'ok', texte: '3 alertes en 24 h. Elles arrivent.' });
