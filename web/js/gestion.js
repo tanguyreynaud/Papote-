@@ -2574,6 +2574,7 @@ function carteBlocages(l) {
   if (l.statut === 'resiliee') return null;
   const enregistre = { horsForfait: horsForfaitBloque(l), ...Object.fromEntries(BLOCAGES_SIM.map(([k]) => [k, !!(l.blocages && l.blocages[k] === true)])) };
   let envoi = false;
+  const dejaPartie = donnees.stock.some((t) => t.simId === l.id && ['envoyee', 'chez-client'].includes(t.etat));
   const caseDe = (cle, texte, attrs = {}) => {
     const entree = h('input', { type: 'checkbox', checked: enregistre[cle], 'data-blocage': cle, ...attrs });
     return { cle, entree, ligne: h('label', { class: `ligne-case no-print${cle === 'horsForfait' ? ' case-hors-forfait' : ''}` }, entree, h('span', {}, texte)) };
@@ -2593,6 +2594,8 @@ function carteBlocages(l) {
     bouton.disabled = envoi || !change();
     const reste = cases.filter((c) => !enregistre[c.cle]).length;
     resume.textContent = change() ? 'Pas encore enregistré.'
+      // Tablette déjà partie (2e passe téléphone, 10/12 : « ne peut pas partir avant » sur la carte de Mamie, en service).
+      : reste && dejaPartie ? `Encore ${reste} à cocher chez l'opérateur, puis ici.`
       : reste ? `Encore ${reste} à cocher : la tablette de cette carte ne peut pas partir avant.`
         : '✓ Tout est bloqué : la carte peut partir.';
     resume.className = `bilan-blocages ${!change() && !reste ? 'ok' : 'a-faire'}`;
