@@ -15,7 +15,7 @@
   var permis = {};       // jeux allumés par la famille
   var enAttente = null;  // réglage arrivé pendant qu'on joue : appliqué à la prochaine ouverture
   var ecran = 'menu';    // 'menu' ou l'identifiant d'un jeu
-  var parties = {};      // partie en cours de chaque jeu, gardée tant que la page vit
+  var parties = {};      // partie en cours de chaque jeu, gardée aussi quand Papote se relance (garder/reprendre)
   var titreEl, aideEl, corps, bas;
   var aideTimer = null;
 
@@ -38,6 +38,47 @@
     for (var i = a.length - 1; i > 0; i--) { var j = alea(i + 1); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
+  // Partie gardée dans la tablette (localStorage) : une mise à jour ou un redémarrage de Papote en pleine partie ne
+  // l'efface plus (journée de Mamie rejouée, 10/12 : la grille à moitié faite repartait de zéro). Seules les données
+  // du jeu sont gardées : les cartes retournées sans paire se referment, la première lettre touchée est oubliée.
+  var CLE = 'papote.jeux';
+  function garder() {
+    try {
+      var out = { ecran: ecran, parties: {} };
+      if (parties.paires) {
+        var p = parties.paires, cartes = [];
+        for (var i = 0; i < p.cartes.length; i++) {
+          var c = p.cartes[i];
+          cartes.push({ cle: c.cle, image: c.image, motif: c.motif, etat: c.etat === 'trouvee' ? 'trouvee' : 'dos' });
+        }
+        out.parties.paires = { cartes: cartes, dessins: p.dessins, commence: p.commence, fini: p.fini };
+      }
+      if (parties.mots) {
+        var m = parties.mots, places = [];
+        for (var k = 0; k < m.places.length; k++) {
+          var pl = m.places[k];
+          places.push({ mot: pl.mot, cases: pl.cases, trouve: pl.trouve, teinte: pl.teinte });
+        }
+        out.parties.mots = { theme: m.theme, lettres: m.lettres, places: places, couleur: m.couleur, commence: m.commence, fini: m.fini };
+      }
+      localStorage.setItem(CLE, JSON.stringify(out));
+    } catch (e) { /* sans stockage : gardée tant que la page vit, comme avant */ }
+  }
+  function reprendre() {
+    try {
+      var g = JSON.parse(localStorage.getItem(CLE) || 'null');
+      if (!g || !g.parties) return;
+      var p = g.parties.paires, m = g.parties.mots;
+      if (p && p.cartes && p.cartes.length === 12) {
+        parties.paires = { cartes: p.cartes, ouvertes: [], dessins: !!p.dessins, timer: null, commence: !!p.commence, fini: !!p.fini };
+      }
+      if (m && m.lettres && m.places) {
+        parties.mots = { theme: m.theme, lettres: m.lettres, places: m.places, debut: -1, couleur: m.couleur || 0, commence: !!m.commence, fini: !!m.fini };
+      }
+      if (g.ecran === 'menu' || parties[g.ecran]) ecran = g.ecran;
+    } catch (e) { /* rien de lisible : partie neuve */ }
+  }
+
   function bouton(texte, cls, fn) {
     var b = el('button', 'jx-btn' + (cls ? ' ' + cls : ''), texte);
     on(b, 'click', fn);
@@ -103,7 +144,7 @@
     ecran = quoi;
     vue.className = 'view jeux jx-' + quoi;
     corps.innerHTML = '';
-    if (quoi === 'menu') { menu(liste); signe(corps, 'jx-entre'); return; }
+    if (quoi === 'menu') { menu(liste); signe(corps, 'jx-entre'); garder(); return; }
     var infos = null;
     for (var i = 0; i < JEUX.length; i++) if (JEUX[i].id === quoi) infos = JEUX[i];
     titreEl.textContent = infos.nom;
@@ -113,6 +154,7 @@
     aide(MOTEURS[quoi].aide());
     marquerFin(parties[quoi]);
     signe(corps, 'jx-entre');
+    garder();
   }
 
   function nouvelle(id) {
@@ -201,7 +243,7 @@
           var face = el('span', 'jx-face', c.motif);
           if (c.image) face.style.backgroundImage = 'url(\'' + c.image + '\')';
           b.appendChild(face);
-          on(b, 'click', function () { Paires.toucher(p, i); });
+          on(b, 'click', function () { Paires.toucher(p, i); garder(); });
           p.els.push(b);
           plateau.appendChild(b);
         })(i);
@@ -354,7 +396,7 @@
       on(grille, 'click', function (e) {
         if (Date.now() < sansClic) return;
         var i = caseDe(e.target);
-        if (i >= 0) Mots.toucher(p, i);
+        if (i >= 0) { Mots.toucher(p, i); garder(); }
       });
       // Doigt glissé d'une lettre à une autre : compte comme « première puis dernière lettre ».
       on(grille, 'touchstart', function (e) { depart = caseDe(e.target); });
@@ -364,7 +406,7 @@
         if (depart >= 0 && fin >= 0 && fin !== depart) {
           sansClic = Date.now() + 500;
           if (p.debut >= 0) Mots.choisirDebut(p, -1);
-          Mots.toucher(p, depart); Mots.toucher(p, fin);
+          Mots.toucher(p, depart); Mots.toucher(p, fin); garder();
         }
         depart = -1;
       });
@@ -422,7 +464,7 @@
   }
 
   window.PapoteJeux = {
-    init: function (element, h) { vue = element; hote = h || {}; construire(); },
+    init: function (element, h) { vue = element; hote = h || {}; construire(); reprendre(); },
     // Réglage de la famille. Pendant qu'on joue, rien ne change à l'écran : il s'applique à la prochaine ouverture.
     regler: function (o, visible) {
       if (visible) { enAttente = o || {}; return; }

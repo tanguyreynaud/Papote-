@@ -244,3 +244,93 @@ test('jeu des paires : la même image 9 fois (une seule vraie photo) → les des
     assert.strictEqual(await b.texte('.jx-aide'), 'Trouvez deux dessins pareils');
   } finally { await b.fermer(); }
 });
+
+test('batterie faible (20 % ou moins) et débranchée : « Branchez vite la tablette » tout de suite, parti une fois branchée', async () => {
+  const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true, secteur: false, niveau: 45 });
+  try {
+    await b.android('onStatus', { state: 'ok' });
+    await b.android('onPosts', lot([envoi({ seen: true })]));
+    await b.android('onFamily', PROCHES);
+    await b.avancer(20000);
+    assert.ok(!(await b.visible('.power-banner')), '45 % débranchée depuis 20 s : rien encore (1 minute d\'abord)');
+    await b.etat({ niveau: 18 });
+    await b.avancer(16000);
+    assert.ok(await b.visible('.power-banner'), 'batterie faible : dit tout de suite');
+    assert.strictEqual((await b.texte('.power-banner')).trim(), 'Branchez vite la tablette');
+    await verifier(b, 'batterie faible');
+    await b.etat({ secteur: true });
+    await b.avancer(16000);
+    assert.ok(!(await b.visible('.power-banner')), 'branchée : le message part');
+  } finally { await b.fermer(); }
+});
+
+async function demarrer(b, posts, rappels) {
+  await b.android('onStatus', { state: 'ok' });
+  await b.android('onPosts', lot(posts, OPTIONS));
+  await b.android('onFamily', PROCHES);
+  await b.android('onReminders', rappels || { reminders: [] });
+  await b.avancer(8000);
+}
+
+test('Papote relancé pendant un rappel affiché (mise à jour, redémarrage) : le rappel revient tout de suite, pas 15 min après', async () => {
+  const b = await ouvrir('2026-12-14T10:00:00', { telephone: true, push: true });
+  const rappels = { reminders: [{ id: 'r1', title: 'Cachet', kind: 'medicament', time: '10:01', repeat: 'daily', date: '', days: [], lastAck: '', avanceMin: 0, finLe: '', enPauseJusquau: '', voice: '' }] };
+  const posts = [envoi({ seen: true })];
+  try {
+    await demarrer(b, posts, rappels);
+    await b.page.clock.fastForward(70000);
+    await b.avancer(2000);
+    assert.ok(await b.visible('#reminder-alert'), 'rappel à l\'heure');
+    await b.page.reload();
+    await b.avancer(100);
+    await demarrer(b, posts, rappels);
+    await b.avancer(2000);
+    assert.ok(await b.visible('#reminder-alert'), 'revenu juste après la relance');
+    await b.toucher('#reminder-done');
+    await b.avancer(1500);
+    // Fermé par « C'est fait » puis relance : il ne revient pas.
+    await b.page.reload();
+    await b.avancer(100);
+    await demarrer(b, posts, { reminders: [{ ...rappels.reminders[0], lastAck: '' }] });
+    await b.avancer(20 * 60000);
+    assert.ok(!(await b.visible('#reminder-alert')), 'fait : ne revient pas');
+  } finally { await b.fermer(); }
+});
+
+test('Papote relancé en pleine partie : les mots déjà trouvés sont toujours là', async () => {
+  const b = await ouvrir('2026-12-14T15:00:00', { telephone: true, push: true });
+  const posts = [envoi({ seen: true })];
+  try {
+    await demarrer(b, posts);
+    await b.toucher('.jeux-btn');
+    await b.avancer(500);
+    await b.toucher('[data-jeu=mots]');
+    await b.avancer(500);
+    // Trouve le premier mot par ses deux lettres de bout.
+    const grille = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-case')].map((c) => c.textContent).join(''));
+    const mots = await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-mot-a-trouver')].map((m) => m.textContent));
+    let trouve = null;
+    const COLS = 9;
+    for (const mot of mots) {
+      for (let i = 0; i < grille.length && !trouve; i++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1]]) {
+        const r = Math.floor(i / COLS), c = i % COLS;
+        let ok = true;
+        for (let k = 0; k < mot.length; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr > 6 || cc > 8 || grille[rr * COLS + cc] !== mot[k]) { ok = false; break; } }
+        if (ok) { trouve = [i, (r + dr * (mot.length - 1)) * COLS + c + dc * (mot.length - 1), mot]; break; }
+      }
+      if (trouve) break;
+    }
+    assert.ok(trouve, 'un mot de la liste est dans la grille');
+    await b.page.evaluate(([a, z]) => { const cs = document.querySelectorAll('#view-jeux .jx-case'); cs[a].click(); cs[z].click(); }, trouve);
+    await b.avancer(500);
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('#view-jeux .jx-mot-a-trouver.trouve').length), 1);
+    await b.page.reload();
+    await b.avancer(100);
+    await demarrer(b, posts);
+    await b.toucher('.jeux-btn');
+    await b.avancer(500);
+    assert.deepStrictEqual(await b.page.evaluate(() => window.PapoteJeux.etat()), { ecran: 'mots', commence: true, fini: false }, 'même partie rouverte');
+    assert.strictEqual(await b.page.evaluate(() => document.querySelectorAll('#view-jeux .jx-mot-a-trouver.trouve').length), 1, 'le mot trouvé est gardé');
+    assert.strictEqual(await b.page.evaluate(() => [...document.querySelectorAll('#view-jeux .jx-case')].map((c) => c.textContent).join('')), grille, 'même grille');
+  } finally { await b.fermer(); }
+});

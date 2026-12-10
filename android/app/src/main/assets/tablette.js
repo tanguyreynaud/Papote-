@@ -1723,8 +1723,11 @@
       if (delta <= 0 && -delta <= REMINDER_WINDOW_MIN + callMinutesSince(key, minutesOf(r.time))) {
         // Déjà montré sans être vu : il revient 15 minutes après le dernier essai, 3 essais au plus.
         var e = essais[r.id + '|' + key];
-        if (e && (e.n >= ESSAIS_MAX || nowMin - e.a < ESSAI_TOUTES_MIN)) continue;
-        openReminder(r, key, nowMin, false);
+        // Rappel encore à l'écran quand Papote s'est relancé (mise à jour, redémarrage) : il revient tout de suite, sans
+        // compter un essai de plus (journée de Mamie rejouée, 10/12 : il attendait 15 minutes).
+        var coupe = !!(e && e.ouvert);
+        if (e && !coupe && (e.n >= ESSAIS_MAX || nowMin - e.a < ESSAI_TOUTES_MIN)) continue;
+        openReminder(r, key, nowMin, false, coupe);
         return;
       }
       if (delta > 0 && delta <= earlyMin(r) && !announced[r.id + '|' + key]) { openReminder(r, key, nowMin, true); return; }
@@ -1735,7 +1738,7 @@
     alerting = { r: r, key: key, early: early };
     if (!early && !reprise) {
       var fait = essais[r.id + '|' + key];
-      essais[r.id + '|' + key] = { n: (fait ? fait.n : 0) + 1, a: nowMin };
+      essais[r.id + '|' + key] = { n: (fait ? fait.n : 0) + 1, a: nowMin, ouvert: true };
       saveMarks();
     }
     var delta = minutesOf(r.time) - nowMin;
@@ -1783,6 +1786,8 @@
 
   function closeReminder() {
     unwatchSeen('reminder');
+    var ferme = alerting && essais[alerting.r.id + '|' + alerting.key];
+    if (ferme && ferme.ouvert) { delete ferme.ouvert; saveMarks(); }
     alerting = null;
     show($('reminder-alert'), false);
     // Rappel de nuit fini : l'écran repart dans le noir.
@@ -2098,6 +2103,12 @@
     // Toujours débranchée après 5 minutes : la même pastille, un peu plus grande et plus parlante,
     // calme (Tanguy, 2/11 : « un peu plus gros »). La famille n'est prévenue qu'après 1 heure.
     var longtemps = unpluggedSince && now - unpluggedSince > 5 * 60000;
+    // Batterie presque vide (20 % ou moins) et pas branchée : le dire tout de suite, en plus grand. Sans cela, rien ne
+    // changeait jusqu'à l'extinction : la tablette s'éteignait sans prévenir (journée de Mamie rejouée, 10/12).
+    var niveau = -1;
+    try { if (!charging && android().niveauBatterie) niveau = android().niveauBatterie(); } catch (e) { niveau = -1; }
+    var presqueVide = !charging && niveau >= 0 && niveau <= 20;
+    if (presqueVide) { showIt = true; longtemps = true; }
     if (!powerBanner) {
       if (!showIt) return;
       powerBanner = document.createElement('div');
@@ -2113,6 +2124,8 @@
       powerBanner.className = 'power-banner' + (longtemps ? ' longtemps' : '');
       powerBanner.querySelector('span').textContent = longtemps ? 'Pensez à rebrancher la tablette' : 'Tablette débranchée';
     }
+    var texteBandeau = presqueVide ? 'Branchez vite la tablette' : longtemps ? 'Pensez à rebrancher la tablette' : 'Tablette débranchée';
+    if (powerBanner.querySelector('span').textContent !== texteBandeau) powerBanner.querySelector('span').textContent = texteBandeau;
     document.body.classList.toggle('debranchee', !!showIt);
     placerBandeaux();
   }
