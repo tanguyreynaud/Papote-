@@ -161,3 +161,5 @@ Test-Cas 'réponse illisible de la tablette : message clair et code 1, pas une f
 
 Remove-Item -Recurse -Force $dossier -ErrorAction SilentlyContinue
 Complete-Essais
+# Le dernier faux lancement sortait en 1 (essai voulu) : sans ceci, la CI prenait ce code pour un échec.
+exit 0
