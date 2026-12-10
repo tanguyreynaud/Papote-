@@ -442,7 +442,7 @@ async function compte(prenom, email, { admin: estAdmin = false } = {}) {
 function appeler(nom, data, qui) {
   const auth = qui ? {
     uid: qui.uid,
-    token: { email: qui.email, email_verified: true, firebase: { sign_in_provider: 'password' }, ...(qui.admin ? { admin: true } : {}) },
+    token: { email: qui.email, email_verified: true, firebase: { sign_in_provider: 'password' }, ...(qui.admin ? { admin: true } : {}), ...(qui.billet ? { billet: true } : {}) },
   } : undefined;
   return enFonction(nom, () => fonctions[nom].run({ data, auth, rawRequest: { headers: {} } }));
 }

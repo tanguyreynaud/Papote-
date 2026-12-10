@@ -33,6 +33,7 @@ const { logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const mail = require('./mail');
+const { avecHistorique, noterGesteFamille, lireHistorique } = require('./historique-admin');
 const sendcloud = require('./sendcloud');
 const livraison = require('./livraison');
 
@@ -1321,7 +1322,7 @@ async function remplacer(d, qui) {
   throw new HttpsError('invalid-argument', 'Élément à remplacer inconnu.');
 }
 
-exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (request) => {
+exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionStock', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
@@ -1495,7 +1496,7 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
   }
 
   throw new HttpsError('invalid-argument', 'Action inconnue.');
-});
+}));
 
 async function sortirAccessoires(commandeId) {
   const commande = await db().doc(`commandes/${commandeId}`).get();
@@ -1764,7 +1765,7 @@ let simBranche = null;
 const simTablette = () => (simBranche = simBranche || simInstallation.brancher({ db, logger }));
 exports.simTablette = simTablette;
 
-exports.gestionSim = onCall(async (request) => {
+exports.gestionSim = onCall(avecHistorique('gestionSim', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
@@ -1811,7 +1812,7 @@ exports.gestionSim = onCall(async (request) => {
     if (refus) throw new HttpsError('failed-precondition', refus);
   }
   return { ok: true, id: await enregistrerSim(d.action === 'ajouter' ? null : d.id || '-', d.champs || {}, qui) };
-});
+}));
 
 // ---------- Accessoires (clé 4G, prise USB…) ----------
 
@@ -1832,7 +1833,7 @@ function champsAccessoire(c) {
   return champs;
 }
 
-exports.gestionAccessoire = onCall(async (request) => {
+exports.gestionAccessoire = onCall(avecHistorique('gestionAccessoire', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
@@ -1878,7 +1879,7 @@ exports.gestionAccessoire = onCall(async (request) => {
     return { ok: true };
   }
   throw new HttpsError('invalid-argument', 'Action inconnue.');
-});
+}));
 
 // ---------- Dépenses (registre des achats) ----------
 
@@ -1951,7 +1952,7 @@ function moisDeParis(t) {
   return cleMois(d.getUTCFullYear(), d.getUTCMonth() + 1);
 }
 
-exports.gestionDepense = onCall(async (request) => {
+exports.gestionDepense = onCall(avecHistorique('gestionDepense', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
@@ -2006,7 +2007,7 @@ exports.gestionDepense = onCall(async (request) => {
     return { ok: true };
   }
   throw new HttpsError('invalid-argument', 'Action inconnue.');
-});
+}));
 
 // ---------- Stripe : factures, encaissements, abonnements ----------
 
@@ -2181,7 +2182,7 @@ async function rembourserMois(snap, qui) {
 }
 
 // Factures (créées par Stripe à chaque paiement de l'abonnement) et autres paiements d'une commande.
-exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
+exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('gestionCommande', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const { commande } = request.data || {};
@@ -2264,7 +2265,7 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, async (request) =
       recu: c.receipt_url || null,
     })),
   };
-});
+}));
 
 // ---------- Pièces jointes ----------
 
@@ -2777,7 +2778,7 @@ exports.gestionAutomatiser = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API, MA
 
 // ---------- Réglages ----------
 
-exports.gestionReglages = onCall(async (request) => {
+exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (request) => {
   verifierAdmin(request);
   const d = request.data || {};
   const maj = {};
@@ -2823,7 +2824,7 @@ exports.gestionReglages = onCall(async (request) => {
     await db().doc('gestion/reglages').set(premier, { merge: true });
   });
   return { ok: true };
-});
+}));
 
 // ---------- Étiquettes Sendcloud ----------
 
@@ -2975,7 +2976,7 @@ exports.etiquetteRetourClient = (commande, qui) => creerEtiquette(commande, 'ret
 
 // { commande, sens: 'aller' | 'retour' } : crée l'étiquette Mondial Relay chez Sendcloud.
 // Aller : renvoie le n° de suivi pour le formulaire d'envoi. Retour : le client la reçoit par e-mail.
-exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, async (request) => {
+exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE], timeoutSeconds: 120 }, avecHistorique('gestionEtiquette', async (request) => {
   verifierAdmin(request);
   const qui = request.auth.token.email || request.auth.uid;
   const d = request.data || {};
@@ -2989,10 +2990,10 @@ exports.gestionEtiquette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
     logger.error('Étiquette Sendcloud', e);
     throw new HttpsError('internal', e.message);
   }
-});
+}));
 
 // { commande, sens } : annule l'étiquette chez Sendcloud (ou constate qu'elle l'est déjà) pour pouvoir en refaire une.
-exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, async (request) => {
+exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, avecHistorique('gestionAnnulerEtiquette', async (request) => {
   verifierAdmin(request);
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande || !['aller', 'retour'].includes(d.sens)) {
@@ -3013,7 +3014,7 @@ exports.gestionAnnulerEtiquette = onCall({ secrets: [SENDCLOUD_API] }, async (re
     'etiquettes.annulees': FieldValue.arrayUnion({ ...e, sens: d.sens, annuleeLe: Date.now(), par: request.auth.token.email || request.auth.uid }),
   });
   return { ok: true };
-});
+}));
 
 // { commande, email? } : renvoie au client le code de commande (rappel de jumelage), à l'e-mail de la commande
 // ou à une autre adresse donnée par téléphone.
@@ -3027,7 +3028,7 @@ exports.gestionCourrielTraite = onCall(async (request) => {
   return { ok: true };
 });
 
-exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, async (request) => {
+exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionRenvoyerCode', async (request) => {
   verifierAdmin(request);
   const d = request.data || {};
   if (typeof d.commande !== 'string' || !d.commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3044,7 +3045,7 @@ exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, async (re
   });
   await snap.ref.update({ codeRenvoye: FieldValue.arrayUnion({ a, le: Date.now() }) });
   return { ok: true, a };
-});
+}));
 
 // Abonnement Stripe arrêté (s'il tourne encore) et chaque facture payée remboursée de ce qui reste à rendre.
 // Rejouable : une facture déjà remboursée (ici ou à la main dans Stripe) est sautée.
@@ -3079,7 +3080,7 @@ async function arreterEtRembourser(id, motif = 'admin') {
 // { commande, colisRevenu: true } : colis jamais retiré, revenu chez Tanguy (A3, 2026-10-27) : même annulation
 // (tout remboursé, mois prélevé compris), la tablette revient au stock « à vérifier ». Seulement si aucune
 // famille n'est reliée : la tablette n'a jamais servi.
-exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (request) => {
+exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('gestionAnnulerCommande', async (request) => {
   verifierAdmin(request);
   const id = texte((request.data || {}).commande, 100);
   const colisRevenu = (request.data || {}).colisRevenu === true;
@@ -3155,7 +3156,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
     }
   }
   return { ok: true, rembourse, mailEnvoye, stripeIntrouvable };
-});
+}));
 
 // « Reprendre le colis » (Tanguy, 09/12) : « Colis déposé » (ou « Tablette remise ») touché trop tôt ou par erreur,
 // le colis est encore chez lui. La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas
@@ -3165,7 +3166,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // ses accessoires rentrent au stock. L'étiquette et le numéro de suivi sont gardés : c'est le même colis.
 // Le client a déjà reçu « votre colis est parti » : pas de 2e e-mail au vrai dépôt avec le même numéro
 // (colisRepris.mailSuivi, lu par mailEnvoi dans index.js). Refusé dès que la tablette est entrée dans sa famille.
-exports.gestionReprendreColis = onCall(async (request) => {
+exports.gestionReprendreColis = onCall(avecHistorique('gestionReprendreColis', async (request) => {
   verifierAdmin(request);
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3213,7 +3214,7 @@ exports.gestionReprendreColis = onCall(async (request) => {
     tablette = t.get('ref') || t.get('numero') || t.id;
   }
   return { ok: true, tablette, mailDejaParti: !!c.mailEnvoiLe };
-});
+}));
 
 // ---------- Identité des tablettes : préparation et jumelage ----------
 
@@ -4305,7 +4306,7 @@ exports.desinscription = onRequest(async (req, res) => {
 });
 
 // { fid, offerte } : famille offerte (celle de Tanguy) : jamais en pause, jamais supprimable ; ou retour à « aucun ».
-exports.gestionFamilleOfferte = onCall(async (request) => {
+exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', async (request) => {
   verifierAdmin(request);
   const { fid, offerte } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid) || typeof offerte !== 'boolean') {
@@ -4333,13 +4334,13 @@ exports.gestionFamilleOfferte = onCall(async (request) => {
   });
   await closOffertes(offertes, recupere === true, qui);
   return { ok: true };
-});
+}));
 
 // « Changer le payeur » (fiche de la famille, ⋮ d'un proche ; Tanguy, 09/12) : à la demande de la famille, quand
 // celui qui payait ne peut plus ou ne veut plus (décès, adresse fausse à la commande, un autre enfant reprend). Le
 // proche choisi devient responsable principal ; la commande, la famille et le client Stripe passent à son adresse
 // (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif.
-exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async (request) => {
+exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const { fid, uid } = request.data || {};
@@ -4350,14 +4351,14 @@ exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 
     db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, logger,
   });
   return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe };
-});
+}));
 
 // Tablette de remplacement (famille, ⋮ « Préparer une tablette de remplacement ») : code d'installation à usage
 // unique, valable 7 jours (audit 8, R2 ; Tanguy 12/11). { fid, action: 'lire' | 'nouveau' }
 // -> { code, etat: 'valable' | 'utilise' | 'expire' | 'absent', creeLe, expire, utiliseLe, deja? }
 // Double appui sur « Nouveau code » : un seul code (le même est rendu dans la minute tant qu'il n'a pas servi).
 const codeRemplacement = require('./code-remplacement').brancher({ db, codeAuHasard: require('./installation').regles.codeAuHasard });
-exports.gestionCodeRemplacement = onCall(async (request) => {
+exports.gestionCodeRemplacement = onCall(avecHistorique('gestionCodeRemplacement', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const { fid, action } = request.data || {};
@@ -4369,12 +4370,12 @@ exports.gestionCodeRemplacement = onCall(async (request) => {
   if (!r) throw new HttpsError('not-found', 'Famille introuvable.');
   if (!r.deja) logger.info(`Famille ${fid} : code de tablette de remplacement créé (7 jours, une seule tablette)`);
   return r;
-});
+}));
 
 // Commande offerte (les mamies de Tanguy) : une vraie commande, sans Stripe, avec son code de commande.
 // La famille choisie passe « offerte » (jamais en pause) ; la tablette choisie est rattachée à la commande.
 // { nom, email?, telephone?, fid?, tablette?, dejaInstallee? } (formule ignorée : toujours 'sim')
-exports.gestionCommandeOfferte = onCall(async (request) => {
+exports.gestionCommandeOfferte = onCall(avecHistorique('gestionCommandeOfferte', async (request) => {
   verifierAdmin(request);
   const d = request.data || {};
   const nom = texte(d.nom, 100);
@@ -4420,7 +4421,7 @@ exports.gestionCommandeOfferte = onCall(async (request) => {
     }
   });
   return { ok: true, id: ref.id };
-});
+}));
 
 // ---------- Suppression d'une famille (demande du client à contact@) ----------
 // Les responsables ne peuvent plus supprimer leur famille dans l'appli : l'admin le fait ici, en retapant le nom.
@@ -4441,7 +4442,7 @@ function refusSuppression(famille, nomTape) {
   return null;
 }
 
-exports.gestionSupprimerFamille = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async (request) => {
+exports.gestionSupprimerFamille = onCall({ timeoutSeconds: 540, memory: '512MiB' }, avecHistorique('gestionSupprimerFamille', async (request) => {
   verifierAdmin(request);
   const { fid, nom } = request.data || {};
   if (typeof fid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(fid)) throw new HttpsError('invalid-argument', 'Famille manquante.');
@@ -4467,7 +4468,7 @@ exports.gestionSupprimerFamille = onCall({ timeoutSeconds: 540, memory: '512MiB'
   await closOffertes(offertes, recupere === true, qui);
   logger.info(`Famille ${fid} supprimée par ${request.auth.token.email}`);
   return { ok: true, membres };
-});
+}));
 
 // Efface tout ce qui reste d'une famille : fichiers, base, jumelages ; les commandes gardent la trace de la
 // suppression (pièces comptables) et suppressions/ note qui l'a faite. Partagé avec la purge mensuelle
@@ -4588,7 +4589,7 @@ async function lierInstallation(id, numero, qui) {
 
 // { type: 'envoi', commande, preparation } | { type: 'recu', commande } | { type: 'reception', id, reception }
 // | { type: 'lier', id, ref }
-exports.gestionParcours = onCall(async (request) => {
+exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const d = request.data || {};
@@ -4624,7 +4625,7 @@ exports.gestionParcours = onCall(async (request) => {
   }
   if (d.type === 'lier') return lierInstallation(texte(d.id, 100), d.ref, qui);
   throw new HttpsError('invalid-argument', 'Parcours inconnu.');
-});
+}));
 
 exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
@@ -4632,3 +4633,13 @@ exports.regles = { masqueesActives, suivreMasquees,
   registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };
+
+// Historique des changements de l'admin (historique-admin.js) : un geste fait directement dans la base par la page
+// (nom de la famille, responsables, proche accepté ou retiré) est noté ici, après coup, sur la fiche de la famille ;
+// { action: 'lire', type, id } rend les derniers changements d'une fiche.
+exports.gestionHistorique = onCall(async (request) => {
+  verifierAdmin(request);
+  if (reveil(request)) return { ok: true };
+  if (request.data && request.data.action === 'lire') return lireHistorique(request);
+  return noterGesteFamille(request);
+});
