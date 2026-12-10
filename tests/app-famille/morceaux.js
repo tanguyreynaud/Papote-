@@ -60,6 +60,7 @@ const MORCEAUX = [
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
+    'deux-fenetres.test.js', // 10/12 : appli installée + onglet Chrome
   ],
 ];
 

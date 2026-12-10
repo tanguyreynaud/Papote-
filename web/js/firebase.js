@@ -5,7 +5,7 @@ import {
   getAuth, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentSingleTabManager, terminate, clearIndexedDbPersistence,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -46,12 +46,30 @@ try {
   if (saved && typeof saved.database === 'string' && saved.database) base = saved;
 } catch (e) { /* stockage indisponible */ }
 
+// Filet : si la base locale meurt en cours de route (erreur interne de Firestore), plus rien ne se lit ni ne s'écrit
+// et la page reste figée sans un mot. Un rechargement la rouvre saine ; une fois par minute au plus, jamais en boucle.
+const BASE_MORTE = /INTERNAL ASSERTION FAILED|Failed to obtain exclusive access to the persistence layer/;
+function baseMorte(texte) {
+  if (!BASE_MORTE.test(String(texte || ''))) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('papote.baseMorte') || 0) < 60_000) return;
+    sessionStorage.setItem('papote.baseMorte', String(Date.now()));
+  } catch (e) { return; }
+  location.reload();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (e) => baseMorte(e.message || e.error?.message));
+  window.addEventListener('unhandledrejection', (e) => baseMorte(e.reason?.message || e.reason));
+}
+
 function ouvrirBase(database) {
   const id = database && database !== '(default)' ? database : undefined;
   try {
-    // Cache local : l'app reste lisible si le réseau coupe.
+    // Cache local : l'app reste lisible si le réseau coupe. Partagé entre les fenêtres du même téléphone (vrai essai de
+    // Tanguy, 10/12) : l'appli installée endormie en arrière-plan, Papote ouvert dans Chrome ; avec une copie réservée
+    // à une seule fenêtre, Chrome la prenait et l'appli installée, au retour, restait figée (Firestore mort).
     return initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() }),
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     }, id);
   } catch (e) {
     return initializeFirestore(app, {}, id);
