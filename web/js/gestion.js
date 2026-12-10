@@ -1931,7 +1931,7 @@ function boutonRenvoyerCode(c) {
 function simDuKit(t) {
   if (!t || !t.sim) return null;
   const l = t.simId && donnees.sims.find((x) => x.id === t.simId);
-  const texte = [t.sim, l && l.iccid ? `ICCID ${fin4(l.iccid)}` : null, t.simOperateur].filter(Boolean).join(' · ');
+  const texte = [t.sim, l && l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : null, t.simOperateur].filter(Boolean).join(' · ');
   return l ? h('button', { type: 'button', class: 'link', onclick: () => ouvrirSim(l.id) }, texte) : texte;
 }
 
@@ -1959,7 +1959,7 @@ function formulaireRemplacement(c, t) {
     tablette: () => donnees.stock.filter(tabletteLibre)
       .map((x) => [x.id, [x.ref, x.numero || (x.ref ? null : 'sans n° de série'), x.modele].filter(Boolean).join(' · ')]),
     sim: () => donnees.sims.filter((l) => !l.tablette && ['stock', 'active'].includes(l.statut) && (l.numero || l.iccid))
-      .map((l) => [l.id, [l.numero || `ICCID ${fin4(l.iccid)}`, l.operateur].filter(Boolean).join(' · ')]),
+      .map((l) => [l.id, [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur].filter(Boolean).join(' · ')]),
     accessoire: () => donnees.accessoires.map((a) => [a.id, `${a.nom} (${a.quantite || 0} en stock)`]),
   };
   const AIDE = {
@@ -2330,7 +2330,7 @@ function afficherSim() {
     ...lignes.map(({ l, t, c, alertes }) => ({
       onclick: () => ouvrirSim(l.id),
       cellules: [
-        nomEtDetail(l.numero || `ICCID ${fin4(l.iccid)}` || 'Carte SIM', l.operateur, t ? `dans ${nomTab(t)}` : null, c ? c.nom || c.email : null,
+        nomEtDetail(l.numero || `ICCID\u00a0${fin4(l.iccid)}` || 'Carte SIM', l.operateur, t ? `dans ${nomTab(t)}` : null, c ? c.nom || c.email : null,
           alertes.length ? h('span', { class: 'texte-ko' }, alertes[0]) : null),
         badge(l.statut === 'stock' ? 'À activer' : donnees.statutsSim[l.statut] || l.statut, STATUT_CLASSE[l.statut]),
         l.operateur || '', t ? nomTab(t) : h('span', { class: 'muted' }, '—'), euros(coutLigne(l)),
@@ -2361,7 +2361,7 @@ function traduireHistorique(champ, v) {
   if (champ === 'statut' && donnees.statutsSim[v]) return donnees.statutsSim[v];
   if (champ === 'categorie' && donnees.categories[v]) return donnees.categories[v];
   if (['tablette', 'stock'].includes(champ)) { const t = donnees.stock.find((x) => x.id === v); if (t) return [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'une tablette'; }
-  if (champ === 'simId') { const l = donnees.sims.find((x) => x.id === v); if (l) return l.numero || (l.iccid ? `ICCID ${fin4(l.iccid)}` : 'une carte SIM'); }
+  if (champ === 'simId') { const l = donnees.sims.find((x) => x.id === v); if (l) return l.numero || (l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : 'une carte SIM'); }
   if (champ === 'commande') { const c = donnees.commandes.find((x) => x.id === v); if (c) return `commande ${codeCommande(c.code)}`; }
   if (champ === 'depense') { const d = donnees.depenses.find((x) => x.id === v); if (d) return d.libelle || d.fournisseur || 'un achat'; }
   return null;
@@ -3578,7 +3578,7 @@ function remplirTablette(id) {
       ...ligneModifiable('Carte SIM', simDuKit(t), {
         vide: 'aucune', valeur: t.simId || (t.sim ? 'ancienne' : ''), confirmer: confirmerTablette('Carte SIM'),
         options: [['', 'Aucune'], ...(t.sim && !t.simId ? [['ancienne', `${t.sim} (ancienne saisie)`]] : []),
-          ...simsPossibles.map((l) => [l.id, [l.numero || `ICCID ${fin4(l.iccid)}`, l.operateur, donnees.statutsSim[l.statut]].filter(Boolean).join(' · ')])],
+          ...simsPossibles.map((l) => [l.id, [l.numero || `ICCID\u00a0${fin4(l.iccid)}`, l.operateur, donnees.statutsSim[l.statut]].filter(Boolean).join(' · ')])],
         // La fiche relue au moment d'enregistrer (après un premier changement, « Annuler » part de la carte actuelle).
         enregistrer: (v) => enregistrerTablette(async () => {
           if (v === 'ancienne') return;
@@ -4254,7 +4254,7 @@ function remplirPageDepense(id) {
     // Ce que l'achat a fait entrer : les tablettes (achat de tablettes) ou les cartes SIM, chacune vers sa page.
     sims.length ? h('div', { class: 'card' }, h('h2', {}, sims.length > 1 ? `Les ${sims.length} cartes SIM de cet achat` : 'La carte SIM de cet achat'),
       h('ul', { class: 'liste-liens' }, ...sims.map((l) => h('li', {}, h('span', { class: 'll-quoi' }, 'Carte SIM'),
-        h('a', { href: `#sim/${encodeURIComponent(l.id)}` }, l.numero || (l.iccid ? `ICCID ${fin4(l.iccid)}` : 'numéro à saisir')),
+        h('a', { href: `#sim/${encodeURIComponent(l.id)}` }, l.numero || (l.iccid ? `ICCID\u00a0${fin4(l.iccid)}` : 'numéro à saisir')),
         h('span', { class: 'muted small' }, donnees.statutsSim[l.statut] || l.statut))))) : null,
     achat && (d.categorie === 'tablettes' || tablettes.length) ? h('div', { class: 'card' }, h('h2', {}, tablettes.length > 1 ? 'Tablettes de cet achat' : 'Tablette de cet achat'),
       tablettes.length ? h('ul', { class: 'liste-liens' }, ...tablettes.map((t) => h('li', {}, h('span', { class: 'll-quoi' }, 'Tablette'),
