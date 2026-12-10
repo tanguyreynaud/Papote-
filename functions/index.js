@@ -968,7 +968,7 @@ exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
     parPapote: request.auth.token.admin === true && (request.data || {}).par === 'papote',
     admin: request.auth.token.admin === true,
     // Décès du proche (audit « mauvais jours », 5/11) : même arrêt (fin du mois, CGV), mais des e-mails de deuil
-    // (resiliationEnregistree, retourTablette, rappelRestitution) et plus aucune nouvelle de Papote à cette adresse.
+    // (resiliationEnregistree, retourTablette, rappelRestitution) et plus aucune nouvelle de Papote (campagnes) à cette adresse ; l'e-mail le dit sans promettre « aucun e-mail ».
     deces: (request.data || {}).motif === 'deces',
   });
 });
@@ -2488,6 +2488,9 @@ async function relancesSepa() {
         continue;
       }
       const commande = await db.doc(`commandes/${id}`).get();
+      // Prélèvements en pause (hospitalisation) : pas de « Plus jamais de souci de carte » à ce moment-là (3e relecture
+      // des e-mails, 10/12). Rien n'est noté : l'e-mail part au premier passage après la fin de la pause.
+      if (commande.exists && regles.prelevementsEnPause(commande.get('pause'), maintenant)) continue;
       const email = commande.exists && commande.get('email');
       if (email) {
         await envoyerMail(email, mail.passerAuSepa({ nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(snap), relance: quoi === 'relance', lien: APPLI_FAMILLE }));

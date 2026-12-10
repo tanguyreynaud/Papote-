@@ -459,6 +459,12 @@ function sepaPropose(famille, maintenant) {
   const premier = enMillis(p.premierLe);
   return premier != null && maintenant >= premier + SEPA_APRES_JOURS * JOUR;
 }
+// Prélèvements en pause pour une hospitalisation (commandes/{id}.pause = { jusqua }, pauseHospitalisation) : l'e-mail
+// « Plus jamais de souci de carte » attend la fin de la pause (3e relecture des e-mails, 10/12).
+function prelevementsEnPause(pause, maintenant) {
+  const jusqua = pause && enMillis(pause.jusqua);
+  return jusqua != null && jusqua > maintenant;
+}
 // E-mail à envoyer aujourd'hui : 'mail' (le premier), 'relance' (30 jours après, une seule fois) ou null.
 function mailSepaDu(famille, maintenant) {
   if (!sepaPropose(famille, maintenant)) return null;
@@ -516,6 +522,7 @@ function finDemandee(c) {
 }
 
 module.exports = {
+  prelevementsEnPause,
   finDemandee,
   peutGererAbonnement,
   memeClient,

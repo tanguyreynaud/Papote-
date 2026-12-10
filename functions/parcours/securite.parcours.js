@@ -377,7 +377,7 @@ test('« Bienvenue dans la famille » : 10 par jour et par famille, même avec d
     await s.calme();
   };
   for (let i = 0; i < 12; i++) await tour();
-  const bienvenues = () => mailsA(complice.email).filter((m) => /^Bienvenue dans la famille de/.test(m)).length;
+  const bienvenues = () => mailsA(complice.email).filter((m) => /^Bienvenue dans la famille/.test(m)).length;
   assert.strictEqual(bienvenues(), 10);
   assert.strictEqual(s.journal.filter((l) => /plus de 10 « Bienvenue » aujourd'hui/.test(l)).length, 2);
   // Une autre famille n'est pas touchée par ce plafond.

@@ -483,3 +483,11 @@ test('memeClient : le client Stripe d\'un ancien abonnement n\'est repris que po
   assert.strictEqual(memeClient({ id: 'cus_1', email: null }, ''), false, 'sans adresse : jamais repris');
   assert.strictEqual(memeClient(null, 'paul@exemple.fr'), false);
 });
+
+test('SEPA : pas d\'e-mail « Plus jamais de souci de carte » pendant une pause hospitalisation (3e relecture, 10/12)', () => {
+  assert.strictEqual(a.prelevementsEnPause({ jusqua: T0 + JOUR }, T0), true);
+  assert.strictEqual(a.prelevementsEnPause({ jusqua: { toMillis: () => T0 + JOUR } }, T0), true);
+  assert.strictEqual(a.prelevementsEnPause({ jusqua: new Date(T0 - JOUR) }, T0), false, 'pause finie');
+  assert.strictEqual(a.prelevementsEnPause(null, T0), false);
+  assert.strictEqual(a.prelevementsEnPause({}, T0), false);
+});

@@ -47,7 +47,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   const l = mail.listeAttenteConfirmee({ prenom: 'Julie', telephone: '06 12 34 56 78', desinscription: 'https://x/d' });
   assert.match(l.text, /06 12 34 56 78/);
   assert.match(l.text, /Se désinscrire des e-mails d'information : https:\/\/x\/d/);
-  assert.match(l.html, /demandé à être prévenu/);
+  assert.match(l.html, /demandé un e-mail dès qu'une tablette/);
   const p = mail.pausePrelevements({ nom: 'Julie', famille: 'Mamie Jeanne', jusqua: Date.UTC(2026, 11, 20) });
   assert.match(p.text, /Rien ne sera prélevé jusqu'au 20 décembre 2026/);
   assert.match(mail.reprisePrelevements({ nom: 'Julie' }).subject, /reprennent/);
@@ -445,4 +445,61 @@ test('lien direct : l\'appli citée dans « colis en route » a son lien, en HTM
   assert.match(m.html, /<a href="https:\/\/app\.mapapote\.fr"[^>]*>ouvrir l'appli Papote<\/a>/);
   assert.match(m.text, /Vous pouvez déjà inviter vos proches : https:\/\/app\.mapapote\.fr/);
   assert.match(m.html, /href="https:\/\/suivi"/, 'le bouton suit toujours le colis');
+});
+
+// ---------- 3e relecture comme un vrai proche (10/12) : chaque e-mail dans son état réel ----------
+
+test('deuil : aucun accord qui suppose un homme ou une femme (« quand vous serez prêt »)', () => {
+  const T = Date.parse('2026-12-20T10:00:00+01:00');
+  const m = mail.retourTablette({ nom: 'Julie', avant: T, montant: 15000, deces: true });
+  assert.strictEqual(m.subject, 'La tablette Papote, à votre rythme');
+  for (const x of [m, mail.rappelRestitution({ nom: 'Julie', avant: T, montant: 15000, deces: true }),
+    mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: T, tablettePretee: true, deces: true })]) {
+    assert.doesNotMatch(x.subject + x.text, /serez prêt|êtes prêt|seul\(e\)/);
+  }
+});
+
+test('deuil : on ne promet plus « aucune nouvelle » alors que le retour et l\'avis des photos suivent', () => {
+  const T = Date.parse('2026-12-20T10:00:00+01:00');
+  const avec = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: T, tablettePretee: true, deces: true }).text;
+  assert.doesNotMatch(avec, /aucune nouvelle/);
+  assert.match(avec, /Nous ne vous écrirons plus que pour le retour de la tablette, puis une fois, un mois avant l'effacement des photos\./);
+  const sans = mail.resiliationEnregistree({ nom: 'Julie', famille: 'Mamie Jeanne', le: T, tablettePretee: false, deces: true }).text;
+  assert.match(sans, /plus qu'une fois, un mois avant l'effacement des photos/);
+  const copie = mail.resiliationEnregistree({ nom: 'Thomas', famille: 'Mamie Jeanne', le: T, tablettePretee: true, deces: true, copie: true, payeur: 'Julie' }).text;
+  assert.match(copie, /Julie, qui paie l'abonnement, reçoit aussi un e-mail/);
+});
+
+test('deuil : un élément manquant prélevé, sans « Comme prévu »', () => {
+  const d = mail.tabletteRecue({ nom: 'Julie', manquants: ['chargeur et câble'], montant: 1000, deces: true }).text;
+  assert.doesNotMatch(d, /Comme prévu/);
+  assert.match(d, /Le prélèvement de 10 € prévu pour cela a été fait\./);
+  assert.match(mail.tabletteRecue({ nom: 'Julie', manquants: ['chargeur et câble'], montant: 1000 }).text, /Comme prévu, 10 € ont été prélevés/);
+});
+
+test('payeur remplacé : les mots de l\'appli, et l\'assistant plutôt qu\'« écrivez-nous »', () => {
+  assert.match(mail.payeurConfirme({ nom: 'Thomas', famille: 'Mamie Jeanne' }).text, /Vous devenez responsable principal de la famille\./);
+  const r = mail.payeurRemplace({ nom: 'Julie', famille: 'Mamie Jeanne', par: 'Thomas' }).text;
+  assert.doesNotMatch(r, /écrivez-nous|rubrique/);
+  assert.match(r, /posez la question à notre assistant : bouton « Aide », en bas de l'appli/);
+});
+
+test('accords neutres : « demandé un e-mail », plus « demandé à être prévenu »', () => {
+  const des = 'https://mapapote.fr/desinscription?c=1';
+  for (const m of [mail.listeAttenteConfirmee({ prenom: 'Julie', desinscription: des }), mail.lancement({ prenom: 'Julie', desinscription: des })]) {
+    assert.doesNotMatch(m.text + m.html, /être prévenu/);
+    assert.match(m.text, /vous avez demandé un e-mail dès qu'une tablette Papote est disponible/);
+  }
+});
+
+test('lien de connexion : le lien de secours dit « me connecter », et le texte brut n\'a pas de phrase sans lien', () => {
+  const m = mail.lienConnexion({ lien: 'https://app.mapapote.fr/?lien=1' });
+  assert.match(m.html, />me connecter à Papote<\/a>/);
+  assert.doesNotMatch(m.text, /Touchez ce lien/);
+  assert.match(m.text, /Ce lien marche une seule fois, pendant 1 heure\./);
+});
+
+test('demande acceptée sans nom de proche choisi : « Bienvenue dans la famille sur Papote »', () => {
+  assert.strictEqual(mail.demandeAcceptee({ prenom: 'Anne' }).subject, 'Bienvenue dans la famille sur Papote');
+  assert.strictEqual(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Anne-Marie' }).subject, 'Bienvenue dans la famille d\'Anne-Marie');
 });

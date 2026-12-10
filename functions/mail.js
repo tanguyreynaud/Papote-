@@ -10,6 +10,7 @@
 //   { encadre: '…' }                     phrase importante, mise en avant (date limite, somme prélevée)
 //   { section: { titre, items } }        titre + liste à puces (e-mails internes : récap, livres)
 //   { petit: '…' }                       ligne discrète
+//   { petit: '…', texte: '…' }          ligne discrète, avec son propre texte brut (un lien du HTML n'y a pas sa place)
 //   { html: '…' }                        HTML tel quel (texte brut : balises retirées)
 //   { html: '…', texte: '…' }           HTML tel quel, avec son propre texte brut (un lien y garde son adresse)
 // outils/galerie (emails.js) affiche chaque e-mail de ce fichier dans la galerie des écrans.
@@ -399,7 +400,7 @@ function listeAttenteConfirmee({ prenom, telephone, desinscription }) {
     RAPPEL_PRIX,
   ], { texte: 'Découvrir Papote', lien: SITE }, {
     desinscription: desinscription || '',
-    pourquoi: 'Vous recevez cet e-mail car vous avez demandé à être prévenu dès qu\'une tablette Papote est disponible.',
+    pourquoi: 'Vous recevez cet e-mail car vous avez demandé un e-mail dès qu\'une tablette Papote est disponible.',
   });
 }
 
@@ -413,7 +414,7 @@ function lancement({ prenom, desinscription }) {
     { fiche: FICHE_OFFRE },
   ], { texte: 'Commander ma tablette', lien: `${SITE}/commande.html` }, {
     desinscription: desinscription || '',
-    pourquoi: 'Vous recevez cet e-mail car vous avez demandé à être prévenu dès qu\'une tablette Papote est disponible.',
+    pourquoi: 'Vous recevez cet e-mail car vous avez demandé un e-mail dès qu\'une tablette Papote est disponible.',
   });
 }
 
@@ -509,7 +510,9 @@ function lienConnexion({ lien }) {
     apercu: 'Touchez le bouton pour vous connecter à Papote.',
     apres: [
       // Jamais l'adresse brute ici : sans coupure possible, elle élargissait tout l'e-mail sur iPhone (Mail Orange, 02/12).
-      { petit: `Ce lien marche une seule fois, pendant 1 heure. Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'ouvrir l\'appli Papote')}.` },
+      // Même mot que le bouton (« Me connecter », 09/12) ; en texte brut, l'adresse est déjà juste au-dessus (3e relecture, 10/12).
+      { petit: `Ce lien marche une seule fois, pendant 1 heure. Le bouton ne marche pas ? Touchez ce lien : ${lienHtml(lien, 'me connecter à Papote')}.`,
+        texte: 'Ce lien marche une seule fois, pendant 1 heure.' },
       { petit: 'Si vous n\'avez rien demandé, ignorez cet e-mail.' },
     ],
   });
@@ -543,7 +546,8 @@ function demandeRejoindre({ prenom, email, famille, lien }) {
 
 // Demande acceptée par un responsable : la personne peut entrer (membreAccepte).
 function demandeAcceptee({ prenom, famille, lien }) {
-  return message(`Bienvenue dans la famille ${deOuD(famille || 'votre proche')}${famille || 'votre proche'}`, [
+  // Nom pas encore choisi : « Bienvenue dans la famille sur Papote » (plus « dans la famille de votre proche »).
+  return message(famille ? `Bienvenue dans la famille ${deOuD(famille)}${famille}` : 'Bienvenue dans la famille sur Papote', [
     bonjour(prenom),
     '<b>Votre demande est acceptée.</b> Vous pouvez dès maintenant envoyer une photo ou un message à la tablette, et appeler en vidéo : l\'appel démarre dès que votre proche regarde l\'écran ou touche « Décrocher ».',
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI });
@@ -797,7 +801,9 @@ const MANQUANTS = 'Chaque élément manquant est facturé : tablette 130 €, ch
 const RETOUR_DECES = 'Rien ne presse. Si le retour est difficile en ce moment, répondez simplement à cet e-mail : nous trouverons une solution ensemble.';
 function retourTablette({ nom, avant, retractation, montant, deces }) {
   if (deces) {
-    return message('La tablette Papote, quand vous serez prêt', [
+    // « à votre rythme » et plus « quand vous serez prêt » (3e relecture, 10/12) : on ne sait pas si l'on écrit à un homme
+    // ou à une femme, et le titre ne doit rien supposer, surtout dans un deuil.
+    return message('La tablette Papote, à votre rythme', [
       bonjour(nom),
       'L\'abonnement Papote est maintenant arrêté. Nous pensons bien à vous.',
       'Quand vous le pourrez, la tablette prêtée est à nous renvoyer, sans frais, en trois gestes :',
@@ -846,7 +852,11 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
       tablettePretee
         ? `La tablette prêtée est à nous renvoyer sans frais : vous aurez deux mois après l'arrêt, et nous enverrons le mode d'emploi ${copie ? 'à la personne qui paie l\'abonnement' : 'à cette adresse'} le ${dateEnClair(le)}. ${RETOUR_DECES}`
         : null,
-      copie ? copieAuPayeur(payeur) : 'Nous n\'enverrons plus aucune nouvelle de Papote à cette adresse.',
+      // Avant (3e relecture, 10/12) : « Nous n'enverrons plus aucune nouvelle de Papote à cette adresse. », puis arrivaient le
+      // mode d'emploi du retour, son rappel et l'avis avant l'effacement des photos. Dire ce qui viendra encore, rien d'autre.
+      copie ? copieAuPayeur(payeur) : tablettePretee
+        ? 'Nous ne vous écrirons plus que pour le retour de la tablette, puis une fois, un mois avant l\'effacement des photos.'
+        : 'Nous ne vous écrirons plus qu\'une fois, un mois avant l\'effacement des photos, pour que vous puissiez les garder.',
     ].filter(Boolean), { texte: 'Ouvrir l\'appli Papote', lien: APPLI });
   }
   return message(parPapote ? 'Papote arrête votre abonnement' : 'Votre résiliation Papote est enregistrée', [
@@ -886,7 +896,8 @@ function payeurRemplace({ nom, famille, par }) {
     bonjour(nom),
     `<b>${par ? echapper(par) : 'Un autre responsable de la famille'} paie maintenant l'abonnement Papote${de}.</b> Votre moyen de paiement a été retiré : plus rien ne sera prélevé chez vous.`,
     'Rien d\'autre ne change : vous restez responsable de la famille, et la tablette continue comme avant.',
-    'Ce n\'était pas prévu ? Parlez-en en famille, ou écrivez-nous depuis l\'appli, rubrique Aide.',
+    // L'assistant d'abord (règle des e-mails) ; « Aide » est le bouton de la barre du bas de l'appli.
+    'Ce n\'était pas prévu ? Parlez-en en famille, ou posez la question à notre assistant : bouton « Aide », en bas de l\'appli.',
   ], APPLI_RETOUR);
 }
 // Au nouveau payeur : c'est noté.
@@ -895,7 +906,7 @@ function payeurConfirme({ nom, famille }) {
   return message('Vous payez maintenant l\'abonnement Papote', [
     bonjour(nom),
     `<b>C'est noté : l'abonnement Papote${de} est maintenant prélevé sur votre moyen de paiement.</b> Même montant, même date.`,
-    'Les factures sont à votre nom, et les e-mails de paiement arrivent à cette adresse. Vous êtes le responsable principal de la famille.',
+    'Les factures sont à votre nom, et les e-mails de paiement arrivent à cette adresse. Vous devenez responsable principal de la famille.',
   ], APPLI_RETOUR);
 }
 
@@ -994,7 +1005,9 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = fals
     liste
       ? { encadre: `Il manquait dans le colis : <b>${liste}</b>.${echec
         ? ` Le prélèvement de ${euros(montant)} prévu pour cela n'a pas abouti : nous vous écrivons très vite à ce sujet.`
-        : ` Comme prévu, <b>${euros(montant)}</b> ont été prélevés sur votre compte.`}` }
+        // Deuil (3e relecture, 10/12) : pas de « Comme prévu » sec, la même tournure que le prélèvement refusé.
+        : deces ? ` Le prélèvement de <b>${euros(montant)}</b> prévu pour cela a été fait.`
+          : ` Comme prévu, <b>${euros(montant)}</b> ont été prélevés sur votre compte.`}` }
       : null,
     rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.`
       : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),

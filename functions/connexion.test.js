@@ -58,7 +58,9 @@ test('l\'e-mail de connexion : français, vouvoiement, bouton avec le lien, rien
   assert.match(m.text, /Si vous n'avez rien demandé, ignorez cet e-mail\./);
   // Rien qui inquiète (Tanguy, 03/12) : ni mot de passe, ni compte, ni adresse.
   assert.doesNotMatch(m.text + m.html, /mot de passe|compte|julie@exemple\.fr/);
-  assert.match(m.text, /Le bouton ne marche pas \? Touchez ce lien : ouvrir l'appli Papote\./);
+  // Texte brut (3e relecture, 10/12) : plus de « Touchez ce lien » sans lien ; l'adresse est déjà sur la ligne du bouton.
+  assert.match(m.html, /Le bouton ne marche pas&nbsp;\? Touchez ce lien&nbsp;: <a [^>]*>me connecter à Papote<\/a>/);
+  assert.doesNotMatch(m.text, /Touchez ce lien/);
   // Jamais l'adresse brute visible dans le HTML : elle élargissait tout l'e-mail sur iPhone (Mail Orange).
   assert.ok(!m.html.includes(`>${mail.echapper(lien)}<`), 'pas d\'adresse brute affichée');
   // L'ordre : le lien de secours et « rien demandé » sous le bouton.

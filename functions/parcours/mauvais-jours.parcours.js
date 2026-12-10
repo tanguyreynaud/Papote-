@@ -44,7 +44,7 @@ test('décès : arrêt avec le motif « décès », e-mails de deuil sans « Mer
   s.stripe.arreterALaDate(id);
   await s.calme();
   const retour = mailsComplets(paul.email).at(-1);
-  assert.strictEqual(retour.sujet, 'La tablette Papote, quand vous serez prêt');
+  assert.strictEqual(retour.sujet, 'La tablette Papote, à votre rythme'); // plus « quand vous serez prêt » (3e relecture, 10/12)
   assert.doesNotMatch(retour.texte, /Merci de nous avoir fait confiance/);
   assert.match(retour.texte, /Rien ne presse/);
   assert.doesNotMatch(retour.texte, /seront prélevés/, 'pas de menace de prélèvement, seulement la règle en petit');
