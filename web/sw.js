@@ -118,6 +118,10 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'alerte', urgence: 'sos', fid, quand } SOS sans réponse : ouvre « Rappeler » (?rappeler=1&sos=1)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
 const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+// Une place par famille (première semaine rejouée, 10/12) : un proche de deux familles (ou Tanguy et sa famille d'essai)
+// perdait « La tablette de Mamie Emma est débranchée » dès qu'arrivait « La tablette de Papi Jean ne répond plus » (même
+// place « alerte-tablette »), et le SOS d'une famille remplaçait celui de l'autre. Dans une même famille, rien ne change.
+const parFamille = (place, fid) => (fid ? `${place}-${fid}` : place);
 // Fenêtre de l'appli des proches (2e passe notifications, 10/12). L'espace admin (admin.html, gestion.html) est sur la
 // même adresse : un proche qui l'avait ouvert (Tanguy) touchait « Mamie vous appelle » et arrivait sur l'admin, qui
 // ne sait pas répondre. Seules les pages de l'appli comptent.
@@ -223,7 +227,7 @@ async function montrer(event) {
     const quand = /^\d{1,15}$/.test(String(data.quand || '')) ? String(data.quand) : String(Date.now());
     shown = self.registration.showNotification(data.titre || `${nom} a appuyé sur SOS`, {
       body: data.texte || 'Personne n\'a pu répondre. Rappelez dès que possible.',
-      tag: 'alerte-sos',
+      tag: parFamille('alerte-sos', fid),
       renotify: true,
       requireInteraction: true,
       icon: 'icons/icon-192.png',
@@ -237,7 +241,8 @@ async function montrer(event) {
       // Relance « Une photo pour Mamie ? » (relances-photos.js) : sa propre place, elle ne remplace pas une alerte.
       // Chaque sujet d'alerte a sa place (data.groupe, functions/push.js, 09/12) : « Le paiement a échoué » ou « n'a pas
       // vu vos 3 derniers envois » ne disparaît plus quand arrive « La tablette est débranchée ».
-      tag: data.relance === 'photo' ? 'relance-photo' : data.type === 'alerte' ? (GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette') : undefined,
+      tag: data.relance === 'photo' ? parFamille('relance-photo', fid)
+        : data.type === 'alerte' ? parFamille(GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette', fid) : undefined,
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       // fid : l'appli s'ouvre sur la bonne famille ; abonnement : sur son abonnement (paiement en retard, pause).

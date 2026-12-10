@@ -122,7 +122,7 @@ test('SOS sans réponse, app déjà ouverte : le service worker la prévient ; n
   // La notification elle-même : son titre, l'étiquette à part, et l'adresse « Rappeler » du SOS.
   const vu = await serviceWorker(julie, sos, { touchers: 2 });
   assert.strictEqual(vu.titre, 'Mamie Emma a appuyé sur SOS');
-  assert.strictEqual(vu.options.tag, 'alerte-sos');
+  assert.strictEqual(vu.options.tag, `alerte-sos-${fid}`, 'une place par famille (première semaine rejouée, 10/12)');
   assert.strictEqual(vu.url, `/?famille=${fid}&rappeler=1&sos=1&quand=${quand}`);
   assert.strictEqual(vu.ouverte, undefined, 'app déjà ouverte : pas de deuxième page');
   assert.strictEqual(vu.messages.length, 2);
