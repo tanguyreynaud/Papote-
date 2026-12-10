@@ -64,6 +64,7 @@ function imitation(etat) {
       }, 800);
     },
     firestoreDatabase: () => 'eu', isCharging: () => window.__etat.secteur !== false,
+    niveauBatterie: () => (window.__etat.niveau == null ? -1 : window.__etat.niveau), // % ; -1 = illisible
     wifiStatus: () => JSON.stringify(window.__etat.reseau || { wifi: 'Box', internet: true, mobile: false, sim: false }),
     pushReady: () => !!window.__etat.push,
     // Secours du push (SecoursPush.java) : etat.modeReseau = 'push' | 'direct' | 'bride' ; sans lui, comme l'ancien pont.

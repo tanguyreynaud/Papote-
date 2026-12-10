@@ -733,6 +733,18 @@ public class MainActivity extends Activity implements Sync.Listener {
             return Sync.pluggedIn(MainActivity.this);
         }
 
+        /** Niveau de la batterie en % (0-100), -1 si illisible : la page dit « Batterie presque vide » sous 20 %. */
+        @JavascriptInterface
+        public int niveauBatterie() {
+            try {
+                android.os.BatteryManager bm = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
+                int n = bm == null ? -1 : bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                return n < 0 || n > 100 ? -1 : n;
+            } catch (Exception e) {
+                return -1;
+            }
+        }
+
         @JavascriptInterface
         public String wifiStatus() {
             return wifi.status();
