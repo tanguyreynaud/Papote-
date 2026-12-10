@@ -194,7 +194,7 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
   });
 
   // ---------- Le matin du 12 : débranchée, emballée, sur la carte SIM ----------
-  await etape('Matin du 12 : la tablette est débranchée et emballée (carte SIM) ; ce que reçoit la famille après 10 min', async () => {
+  await etape('Matin du 12 : la tablette est débranchée et emballée (carte SIM) ; ce que reçoit la famille après 1 h', async () => {
     const avant = s.notifications.length;
     await mamie.etat({ secteur: false, reseau: SIM, forfait: forfait(35) });
     await mamie.pont('batterie', 66, false, false);
@@ -203,7 +203,7 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     await chezMamie(mamie, '.power-banner:not(.net-banner)', 150_000);
     notes.emballee = { bandeauS: sec(debut), bandeau: (await mamie.texte('.power-banner:not(.net-banner)')).trim() };
     const t = await fiche();
-    await s.db.doc(`families/${fid}/members/${t.id}`).update({ 'battery.unpluggedAt': s.Timestamp.fromMillis(Date.now() - 11 * 60_000) });
+    await s.db.doc(`families/${fid}/members/${t.id}`).update({ 'battery.unpluggedAt': s.Timestamp.fromMillis(Date.now() - 61 * 60_000) });
     await s.tache('alertesTablettes');
     await s.calme();
     notes.emballee.notifications = notifsDepuis(avant);

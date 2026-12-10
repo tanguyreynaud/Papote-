@@ -460,7 +460,7 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     assert.strictEqual(b.level, 68);
   });
 
-  await etape('Chargeur débranché : bandeau sur la tablette après 1 min ; l\'appli le dit ; après 10 min, alerte aux responsables seulement ; rebranché, tout s\'efface', async () => {
+  await etape('Chargeur débranché : bandeau sur la tablette après 1 min ; l\'appli le dit ; après 1 h, alerte aux responsables seulement ; rebranché, tout s\'efface', async () => {
     const notifsAvant = s.notifications.length;
     debranchee = true;
     await mamie.etat({ secteur: false });
@@ -479,9 +479,9 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     mesures.bandeauTabletteS = sec(debut);
     mesures.bandeauTablette = (await mamie.texte('.power-banner:not(.net-banner)')).replace(/\s+/g, ' ').trim();
     await photoEcran('debranchee');
-    // 10 minutes plus tard (la date du débranchement est reculée dans la base, rien d'autre) : le tour du serveur.
+    // 1 h plus tard (Tanguy, 09/12 : « débranchée » après 1 h ; avant 10 min) (la date du débranchement est reculée dans la base, rien d'autre) : le tour du serveur.
     const t = await fiche();
-    await s.db.doc(`families/${fid}/members/${t.id}`).update({ 'battery.unpluggedAt': s.Timestamp.fromMillis(Date.now() - 11 * 60_000) });
+    await s.db.doc(`families/${fid}/members/${t.id}`).update({ 'battery.unpluggedAt': s.Timestamp.fromMillis(Date.now() - 61 * 60_000) });
     await s.tache('alertesTablettes');
     await s.calme();
     const alertes = s.notifications.slice(notifsAvant);
