@@ -41,3 +41,4 @@ functions/.runtimeconfig.json
 *-adminsdk-*.json
 cle*.json
 .dev.vars
+node_modules
