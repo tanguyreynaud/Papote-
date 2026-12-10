@@ -71,3 +71,27 @@ test('reprise par la principale après l\'arrêt, puis l\'ancien payeur revient 
   assert.ok(!(fam.admins || []).includes(paul.uid), 'l\'ancien payeur revient en simple proche');
   assert.notStrictEqual(fam.payeurUid, paul.uid, 'et pas protégé par une vieille commande');
 });
+
+// Page Stripe du client (carte, adresse de facturation, moyen de paiement) et mandat SEPA : à celui qui paie seulement
+// (Tanguy, 10/12). Avant : tout responsable l'ouvrait et voyait la carte du payeur.
+test('page Stripe et prélèvement SEPA : seulement celui qui paie, et ça suit « Payer à la place »', async () => {
+  const { paul, julie, fid } = await julieInstallePaulPaie();
+  const pasLui = /Seule la personne qui paie/;
+  // Julie a installé et reste principale, mais c'est Paul qui paie.
+  await assert.rejects(s.appeler('portailClient', { fid }, julie), pasLui);
+  await assert.rejects(s.appeler('passerAuSepa', { fid }, julie), pasLui);
+  assert.ok((await s.appeler('portailClient', { fid }, paul)).url);
+  assert.ok((await s.appeler('passerAuSepa', { fid }, paul)).url);
+  // Léa paie à sa place : la page passe à elle, Paul ne l'ouvre plus.
+  const lea = await s.compte('Lea', 'lea.portail@exemple.fr');
+  await a.rejoindre(lea, fid);
+  await s.db.doc(`families/${fid}`).update({ admins: [paul.uid, lea.uid] });
+  const { url } = await s.appeler('payerALaPlace', { fid }, lea);
+  s.stripe.mettreSaCarte(url.split('/').pop(), { nom: 'Léa Durand' });
+  await s.calme();
+  assert.ok((await s.appeler('portailClient', { fid }, lea)).url);
+  await assert.rejects(s.appeler('portailClient', { fid }, paul), pasLui);
+  await assert.rejects(s.appeler('portailClient', { fid }, julie), pasLui);
+  // Les factures restent visibles de tous les responsables.
+  assert.ok(Array.isArray((await s.appeler('facturesFamille', { fid }, paul)).factures));
+});
