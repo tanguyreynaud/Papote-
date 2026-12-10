@@ -43,6 +43,9 @@ function ecrirePrincipal(tx, db, fam, uid, ancienne, { email = null } = {}) {
   tx.update(fam.ref, {
     createdBy: uid, admins: adminsApres(fam.get('admins'), uid, ancien, encoreLa),
     ...(email ? { proprietaireEmail: email } : {}), rev: FieldValue.increment(1),
+    // Celui qui paie est maintenant le principal (protégé comme tel) : l'ancien « payeurUid » ne paie plus. Gardé, il
+    // empêchait le nouveau payeur de retirer l'ancien de la famille ou de lui retirer son rôle (passe sécurité lot v).
+    ...(fam.get('payeurUid') ? { payeurUid: FieldValue.delete() } : {}),
   });
   if (fam.get('code')) tx.set(db.doc(`invites/${fam.get('code')}`), { createdBy: uid }, { merge: true });
 }
@@ -55,12 +58,14 @@ async function devenirPrincipal(db, fid, email, { logger = console } = {}) {
   const famRef = db.doc(`families/${fid}`);
   const membres = await famRef.collection('members').where('email', '==', adresse).get();
   const candidats = membres.docs.filter((m) => !refusPayeur(m.data())).map((m) => m.id);
-  if (!candidats.length) return null;
   const fait = await db.runTransaction(async (tx) => {
     const fam = await tx.get(famRef);
     if (!fam.exists) return null;
     const ancien = fam.get('createdBy') || null;
-    if (ancien && candidats.includes(ancien)) return null;
+    // Quelqu'un d'autre que « payeurUid » vient de payer : l'ancien payeur n'est plus protégé (passe sécurité lot v,
+    // 10/12 : repris par le principal lui-même, ou par une adresse pas encore dans l'appli, il le restait).
+    const oublier = () => { if (fam.get('payeurUid') && !candidats.includes(fam.get('payeurUid'))) tx.update(famRef, { payeurUid: FieldValue.delete() }); };
+    if (!candidats.length || (ancien && candidats.includes(ancien))) { oublier(); return null; }
     const uid = candidats[0];
     const ancienne = ancien ? await tx.get(famRef.collection('members').doc(ancien)) : null;
     ecrirePrincipal(tx, db, fam, uid, ancienne, { email: adresse });
