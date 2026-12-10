@@ -185,8 +185,8 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
     assert.ok(await p.locator('.pc-suivant').isEnabled(), `étape « ${titre} » : bouton allumé après les gestes`);
     assert.strictEqual(await suivant(t), '', `étape « ${titre} »`);
   }
-  assert.deepStrictEqual(vues, ['Envoi ou main propre ?', 'Choisir la tablette', 'Activer la carte SIM', 'Installer la carte SIM', 'Hors-forfait bloqué ?', 'Blocages chez l\'opérateur', 'Liée à la bonne famille ?', 'La tablette dans le carton',
-    'Éteindre la tablette', 'Fermer le colis', 'Le numéro au feutre', 'L\'étiquette']);
+  assert.deepStrictEqual(vues, ['Envoi ou main propre ?', 'Choisir la tablette', 'Activer la carte SIM', 'Installer la carte SIM', 'Hors-forfait bloqué ?', 'Blocages chez l\'opérateur', 'Liée à la bonne famille ?', 'Éteindre la tablette',
+    'La tablette dans le carton', 'Fermer le colis', 'Le numéro au feutre', 'L\'étiquette']);
   assert.strictEqual(envois.length, 1, 'double appui sur « Créer l\'étiquette » : une seule étiquette payée');
   assert.strictEqual(nbAppels('gestionEtiquette'), 1);
 

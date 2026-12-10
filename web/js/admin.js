@@ -612,6 +612,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       },
     },
     {
+      // Avant le carton (3e passe, 10/12) : la tablette s'éteint débranchée, posée devant soi, puis va dans sa boîte
+      // (avant, on la sortait du carton pour l'éteindre).
+      // En kiosque, le bouton marche/arrêt n'a pas de menu : sans cette étape, la tablette partait allumée, et une
+      // tablette allumée après « Colis déposé » écrit un nouveau code toutes les 15 min et entre dans la famille dans
+      // le carton (abonnement lancé, « tablette débranchée » chez la famille). Étape du 06/12 (relue par Fable le
+      // 07/12), remise le 10/12 : la tablette qui porte le bouton (2.99.134 et plus) est celle des tablettes du stock.
+      // C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une seule fois.
+      cle: 'eteindre',
+      saute: enMain,
+      titre: 'Éteindre la tablette',
+      texte: 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez « Éteindre pour le colis » et suivez ce qu\'elle dit. Sous 50 % de batterie, elle demande d\'être branchée d\'abord. Pas de bouton « Éteindre pour le colis » ? La tablette n\'a pas encore la version qui l\'apporte : rebranchez-la au PC et relancez installer-tablette.bat : il dit quoi faire si la version publiée est trop ancienne.',
+      cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
+    },
+    {
       cle: 'carton',
       plusTard: true,
       titre: 'La tablette dans le carton',
@@ -621,18 +635,6 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         'Le chargeur et son câble sont dans le carton',
         ...pour('tous').map((a) => `${a} : dans le carton`),
       ],
-    },
-    {
-      // En kiosque, le bouton marche/arrêt n'a pas de menu : sans cette étape, la tablette partait allumée, et une
-      // tablette allumée après « Colis déposé » écrit un nouveau code toutes les 15 min et entre dans la famille dans
-      // le carton (abonnement lancé, « tablette débranchée » chez la famille). Étape du 06/12 (relue par Fable le
-      // 07/12), remise le 10/12 : la tablette qui porte le bouton (2.99.134 et plus) est celle des tablettes du stock.
-      // C'est la tablette qui vérifie la batterie (50 % au moins) et rend le menu pour 10 min, une seule fois.
-      cle: 'eteindre',
-      saute: enMain,
-      titre: 'Éteindre la tablette',
-      texte: 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez « Éteindre pour le colis » et suivez ce qu\'elle dit. Sous 50 % de batterie, elle demande d\'être branchée d\'abord. Pas de bouton « Éteindre pour le colis » ? La tablette n\'a pas encore la version qui l\'apporte : rebranchez-la au PC et relancez installer-tablette.bat.',
-      cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
     },
     {
       cle: 'fermer',
