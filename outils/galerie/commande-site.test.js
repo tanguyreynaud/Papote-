@@ -622,3 +622,284 @@ test('Menu ☰ : Échap le ferme ; un lien du menu le ferme et mène à sa secti
   assert.deepStrictEqual(erreurs, []);
   await ctx.close();
 });
+
+// ---------- Passe « vrai proche au téléphone » du 09/12 : un essai par type de défaut vu à l'œil ----------
+
+test('360 px : la barre « Payer » tient sur deux lignes de prix (elle en faisait 4 à 5)', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  const m = await page.evaluate(() => {
+    const d = document.querySelector('.barre-in > div');
+    const lh = parseFloat(getComputedStyle(d.querySelector('small')).lineHeight) || 17;
+    return { h: d.getBoundingClientRect().height, lh, barre: document.querySelector('.barre').getBoundingClientRect().height };
+  });
+  assert.ok(m.h <= 2 * m.lh + 26, `texte de la barre trop haut : ${Math.round(m.h)} px`);
+  assert.ok(m.barre <= 80, `barre trop haute : ${Math.round(m.barre)} px sur 740`);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Téléphone, clavier ouvert sur un champ : la barre « Payer » s\'efface, puis revient', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html', { commander: 'attend' });
+  const cachee = () => page.evaluate(() => getComputedStyle(document.querySelector('.barre')).visibility === 'hidden');
+  await page.locator('#adresse').tap();
+  await page.waitForTimeout(300);
+  assert.strictEqual(await cachee(), false, 'champ touché sans clavier (rien de rétréci) : la barre reste');
+  // Clavier du téléphone simulé comme dans clavier.js : l'écran perd 330 px.
+  await page.setViewportSize({ width: TEL.width, height: TEL.height - 330 });
+  await page.waitForTimeout(400);
+  assert.strictEqual(await cachee(), true, 'barre encore là pendant la saisie');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.setViewportSize({ width: TEL.width, height: TEL.height });
+  await page.waitForTimeout(400);
+  assert.strictEqual(await cachee(), false, 'barre pas revenue');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Accueil sans stock : la bulle « Une question ? » ne se pose jamais sur « Me prévenir »', async () => {
+  const { ctx, page, erreurs } = await ouvrir('accueil.html', { stock: () => false });
+  await page.locator('.hero .js-commander').click();
+  await page.locator('#attente-email').waitFor({ state: 'visible' });
+  // Défile jusqu'à ce que « Me prévenir » passe à la hauteur de la bulle.
+  const recouvert = await page.evaluate(async () => {
+    const btn = document.querySelector('#attente button[type="submit"]');
+    const bulle = document.querySelector('.ps-bouton');
+    const pire = [];
+    for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
+      scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 60));
+      const a = btn.getBoundingClientRect(); const b = bulle.getBoundingClientRect();
+      const st = getComputedStyle(bulle);
+      const vue = st.visibility !== 'hidden' && Number(st.opacity) > 0.05 && b.width > 0;
+      if (vue && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) pire.push(y);
+    }
+    return pire;
+  });
+  assert.deepStrictEqual(recouvert, [], `bulle sur « Me prévenir » en défilant à ${recouvert.join(', ')} px`);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+for (const [fichier, route, bouton, apres] of [
+  ['resilier.html?code=ABCD-EFGH', '**/resilierSansCompte**', '#verifier', '#fait:not([hidden])'],
+  ['desinscription.html?c=0123456789abcdef0123456789abcdef&j=0123456789abcdef0123456789abcdef', '**/desinscription', '#valider', '#fait:not([hidden])'],
+]) {
+  test(`${fichier.split('?')[0]} : le titre ne bouge pas quand la page passe à l'étape suivante (elle « sautait »)`, async () => {
+    const { ctx, page, erreurs } = await ouvrir(fichier);
+    await page.route(route, (r) => r.fulfill({ contentType: 'application/json', headers: CORS,
+      body: JSON.stringify(route.includes('resilier') ? { etat: 'resilie', le: Date.UTC(2026, 11, 26), famille: 'Mamie Jeanne' } : { ok: true }) }));
+    const haut = () => page.evaluate(() => Math.round(document.querySelector('h1').getBoundingClientRect().top + scrollY));
+    const avant = await haut();
+    assert.ok(avant < 140, `titre trop bas à l'ouverture : ${avant} px`);
+    if (fichier.startsWith('resilier')) await page.fill('#email', 'marie@exemple.fr');
+    await page.click(bouton);
+    await page.waitForSelector(apres);
+    assert.strictEqual(await haut(), avant, 'le titre a sauté');
+    assert.ok(await page.locator('.haut .retour').isVisible(), 'bouton Retour en haut de page');
+    assert.deepStrictEqual(erreurs, []);
+    await ctx.close();
+  });
+}
+
+test('Espaces insécables : pas de « ? », « : », « € » ou « jours » renvoyé seul à la ligne sur les pages de commande', () => {
+  const fs = require('fs');
+  const fautes = [];
+  for (const f of ['accueil.html', 'commande.html', 'merci.html', 'resilier.html', 'desinscription.html']) {
+    const s = fs.readFileSync(path.join(RACINE, 'vitrine', f), 'utf8')
+      .replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ' ');
+    for (const bout of s.split(/<[^>]*>/)) {
+      const m = bout.match(/[\w)…’'»] [?!:;»](?=\s|$|[.,])|« \w|\d [€%]|\d (?:jours?|mois)\b/);
+      // « Payer 60 € » : bouton sur une seule ligne (white-space: nowrap), et son texte est réécrit par la page.
+      if (m && bout.trim() !== 'Payer 60 €') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
+    }
+  }
+  assert.deepStrictEqual(fautes, [], 'espace normale à remplacer par une insécable (\\u00a0)');
+});
+
+// ---------- 3e passe « vrai client » au téléphone (10/12) : rouges avant, verts après ----------
+
+test('Vérifier la 4G (lien de l\'accueil) : après un oui, « Commander la tablette » s\'affiche et amène au nom du proche', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html?verifier=4g', { commander: 'attend' });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.locator('#verdict.oui').waitFor({ state: 'visible' });
+  // Le champ du nom du proche s'était glissé entre le verdict et le bouton : le bouton ne s'affichait plus.
+  await page.locator('#continuer').waitFor({ state: 'visible', timeout: 3000 });
+  assert.ok(!(await visible(page, '#proche-nom')), 'le nom du proche n\'est pas demandé pendant la simple vérification');
+  await page.locator('#continuer').tap();
+  await page.waitForTimeout(900);
+  await capture(page, 'verif-4g-commander');
+  assert.ok(await visible(page, '#proche-nom'), 'nom du proche montré');
+  const b = await page.locator('#proche-nom').boundingBox();
+  assert.ok(b.y >= 0 && b.y + b.height <= TEL.height, 'la page n\'amène pas au nom du proche, la prochaine chose à remplir');
+  assert.ok(!/verifier/.test(page.url()));
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Commande gardée d\'avant le nom du proche : pas de « il ne reste que le paiement » au-dessus d\'un « Payer » gris', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('papote-commande')); delete d.nomProche; localStorage.setItem('papote-commande', JSON.stringify(d)); });
+  await ongletNeuf(page);
+  await page.waitForTimeout(500);
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  assert.ok(!(await visible(page, '#reprise')), '« Tout est déjà rempli » affiché alors qu\'il manque le nom du proche');
+  await page.locator('#payer').tap();
+  assert.match(await page.locator('#manque').innerText(), /comment vous appelez votre proche/);
+  await ctx.close();
+});
+
+test('Nom du proche : même règle que le serveur (« Mamie <3 » refusé et expliqué, « Ζωή » accepté)', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  await page.fill('#proche-nom', 'Mamie <3');
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true', 'le serveur écarterait ce nom sans rien dire : la famille partirait sans nom');
+  await page.locator('#payer').tap();
+  assert.match(await page.locator('#manque').innerText(), /ne peut pas contenir/);
+  await page.fill('#proche-nom', 'Ζωή');
+  await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(300);
+  assert.strictEqual(new URL(appels[0]).searchParams.get('pnom'), 'Ζωή');
+  const { nomALaCommande } = require('../../functions/nom-famille');
+  for (const n of ['Mamie <3', 'Ζωή', 'Đorđe', 'Mamie [Jo]', '123', 'Mémé Lou']) {
+    const client = await page.evaluate((v) => { document.getElementById('proche-nom').value = v; document.getElementById('proche-nom').dispatchEvent(new Event('input')); return !document.getElementById('ok1').hidden; }, n);
+    assert.strictEqual(client, Boolean(nomALaCommande(n)), `« ${n} » : la page et le serveur ne disent pas la même chose`);
+  }
+  await ctx.close();
+});
+
+test('Onglet fermé pendant le paiement, site rouvert : il tient la dernière tablette, il n\'est pas renvoyé vers « Être prévenu »', async () => {
+  let reservee = false;
+  const { ctx, page } = await ouvrir('commande.html', {
+    stock: () => !reservee,
+    commander: (r) => { reservee = true; return versStripe(r); },
+  });
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.waitForURL(/checkout\.stripe\.test/);
+  // Nouvel onglet du même navigateur : sessionStorage vide, localStorage gardé.
+  const neuf = await ctx.newPage();
+  await neuf.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await neuf.route(/\/(stockDisponible|api\/stock)/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ disponible: !reservee }) }));
+  await neuf.route(/127\.0\.0\.1:\d+\/\?complet=1/, (r) => renvoi(r, '/accueil.html?complet=1#prevenir', 302).catch(() => {}));
+  await neuf.goto(`${srv.url}/commande.html`);
+  await neuf.waitForTimeout(1500);
+  assert.match(neuf.url(), /commande\.html/, `renvoyé vers ${neuf.url().replace(srv.url, '')}`);
+  assert.strictEqual(await neuf.inputValue('#email'), 'marie@exemple.fr');
+  await ctx.close();
+});
+
+test('Page Merci : réseau qui flanche au retour de Stripe, le code, le récapitulatif et l\'entrée directe arrivent quand même', async () => {
+  let n = 0;
+  const { ctx, page, erreurs } = await ouvrir('merci.html?session=cs_test_audit', { commander: 'attend' });
+  await page.route('**/codeCommande**', (r) => (++n === 1 ? r.abort() : r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie Dupont', email: 'marie@exemple.fr', payeCentimes: 6000, famille: 'https://app.mapapote.fr?code=WXYZ-2345&billet=x' }) })));
+  await page.reload();
+  // L'horloge de la page est arrêtée (vitrine.ouvrir) : on la fait avancer seconde par seconde jusqu'au nouvel essai.
+  for (let i = 0; i < 12 && !(await visible(page, '#recap')); i++) { await page.clock.runFor(1000); await page.waitForTimeout(100); }
+  assert.ok(await visible(page, '#recap'), 'récapitulatif jamais arrivé après un premier essai raté');
+  assert.match(await page.getAttribute('#ouvrir-appli', 'href'), /code=/);
+  assert.ok(await visible(page, '#code'));
+  assert.ok(n >= 2);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Résilier : les exemples dans les champs ne sont pas en gras (ils ressemblaient à une adresse déjà remplie)', async () => {
+  const { ctx, page } = await ouvrir('resilier.html');
+  const poids = await page.$$eval('#email, #code', (l) => l.map((e) => getComputedStyle(e).fontWeight));
+  assert.deepStrictEqual(poids, ['400', '400']);
+  await ctx.close();
+});
+
+// ---------- 4e passe « vrai client » (10/12) : toutes les pages, deux onglets, Retour à chaque étape ----------
+
+// Un onglet de plus dans le même navigateur, avec les faux services utiles (les routes de vitrine.ouvrir ne le suivent pas).
+async function autreOnglet(ctx, recap) {
+  const p = await ctx.newPage();
+  await p.clock.install({ time: new Date('2026-10-26T10:30:00+01:00') });
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await p.route(/\/(stockDisponible|api\/stock)/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: '{"disponible":4}' }));
+  await p.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(recap) }));
+  return p;
+}
+const RECAP4 = { code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie Dupont', email: 'marie@exemple.fr', payeCentimes: 6000, famille: 'https://app.mapapote.fr?code=WXYZ-2345&billet=x' };
+
+test('Deux onglets sur la commande, payée dans l\'un : l\'autre repart à zéro et dit que c\'est payé (plus de deuxième « Payer » à un toucher)', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  const b = await autreOnglet(ctx, RECAP4);
+  await b.goto(`${srv.url}/merci.html?session=cs_test_audit`);
+  await b.waitForTimeout(500);
+  await page.bringToFront();
+  await page.waitForFunction(() => document.getElementById('paye') && !document.getElementById('paye').hidden);
+  assert.strictEqual(await page.inputValue('#email'), '', 'e-mail encore rempli');
+  assert.strictEqual(await page.getAttribute('#payer', 'aria-disabled'), 'true', '« Payer » encore allumé');
+  assert.ok(await page.locator('#paye').evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight), 'message hors de l\'écran');
+  await capture(page, 'paye-autre-onglet');
+  await page.locator('#payer').tap();
+  assert.strictEqual(appels.length, 0, 'un deuxième paiement est parti');
+  await ctx.close();
+});
+
+test('Payée, puis Retour jusqu\'à la commande : pas de page à moitié remplie par le navigateur, « Votre commande est bien payée »', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.waitForURL(/checkout\.stripe\.test/);
+  await page.click('#payer');
+  await page.waitForURL(/merci\.html/);
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await page.goBack();
+  await page.waitForURL(/commande\.html/);
+  await page.waitForTimeout(800);
+  for (const c of ['#email', '#destinataire', '#cp', '#adresse', '#proche-nom']) assert.strictEqual(await page.inputValue(c), '', `${c} remis par le navigateur`);
+  assert.ok(await visible(page, '#paye'));
+  // Une nouvelle commande reste possible : la page se remplit et « Payer » s'allume.
+  await remplir(page, { email: 'marie@exemple.fr' });
+  await ctx.close();
+});
+
+test('Page Merci : « Ouvrir l\'appli » touché avant que la famille soit prête ouvre quand même l\'appli connectée', async () => {
+  let pret = false;
+  const { ctx, page, erreurs } = await ouvrir('merci.html?session=cs_test_audit', { commander: 'attend' });
+  await page.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ ...RECAP4, famille: pret ? RECAP4.famille : null }) }));
+  await ctx.route(/app\.mapapote\.fr/, (r) => r.fulfill({ contentType: 'text/html', body: '<title>Appli</title>' }));
+  await page.reload();
+  await page.waitForTimeout(300);
+  const [onglet] = await Promise.all([ctx.waitForEvent('page'), page.locator('#ouvrir-appli').tap()]);
+  assert.strictEqual(await page.locator('#ouvrir-appli').innerText(), 'Un instant…');
+  pret = true;
+  for (let i = 0; i < 6 && !/billet=/.test(onglet.url()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(150); }
+  assert.match(onglet.url(), /code=WXYZ-2345&billet=x/, `onglet ouvert sur ${onglet.url()}`);
+  assert.strictEqual(await page.locator('#ouvrir-appli').innerText(), 'Ouvrir l\'appli Papote');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Très petit écran (280 px) : « Papote » ne se coupe plus en deux à côté de « Retour »', async () => {
+  for (const f of ['merci.html', 'resilier.html', 'desinscription.html?c=abc', 'commande.html']) {
+    const { ctx, page } = await ouvrir(f, { taille: { width: 280, height: 600, mobile: true } });
+    const h = await page.$eval('.haut > a:first-child', (a) => a.getBoundingClientRect().height);
+    const r = await page.$eval('.haut .retour', (a) => a.getBoundingClientRect().right);
+    assert.ok(h < 50, `${f} : logo sur deux lignes (${Math.round(h)} px de haut)`);
+    assert.ok(r <= 280 - 8, `${f} : « Retour » collé au bord (${Math.round(r)} px)`);
+    await ctx.close();
+  }
+});
+
+test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « Commander » revient, plus de « Toutes les tablettes sont parties »', async () => {
+  const { ctx, page, erreurs } = await ouvrir('accueil.html?complet=1#prevenir');
+  await page.waitForTimeout(600);
+  assert.ok(!(await visible(page, '#prevenir')), '« Être prévenu » encore affiché');
+  assert.ok(!(await visible(page, '#hero-complet')));
+  assert.strictEqual(await page.locator('.hero .js-commander').innerText(), 'Commander');
+  assert.match(await page.getAttribute('.hero .js-commander', 'href'), /commande\.html/);
+  assert.doesNotMatch(page.url(), /complet/);
+  await page.locator('.hero .js-commander').tap();
+  await page.waitForURL(/commande\.html/);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
