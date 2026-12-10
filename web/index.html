@@ -49,6 +49,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-storage.js">
   <link rel="modulepreload" href="js/firebase.js">
   <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/vieux-navigateur.js">
   <link rel="modulepreload" href="js/guide.js">
   <link rel="modulepreload" href="js/abonnement.js">
   <link rel="modulepreload" href="js/appel.js">
@@ -1316,7 +1317,7 @@
     <button type="button" class="viewer-close" id="viewer-close"><svg><use href="#i-close"/></svg>Fermer</button>
     <img id="viewer-img" alt="" hidden>
     <!-- Vidéo en grand : nos boutons, aux couleurs de Papote, plutôt que ceux du téléphone (Tanguy, 24/11). -->
-    <div class="viewer-boite">
+    <div class="viewer-boite" hidden>
       <div class="viewer-image">
         <video id="viewer-video" playsinline hidden></video>
         <button type="button" id="viewer-play" class="video-play" aria-label="Lire la vidéo" hidden><svg><use href="#i-play"/></svg></button>

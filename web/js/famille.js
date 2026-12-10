@@ -1,5 +1,6 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
+import './vieux-navigateur.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
 import {
@@ -1274,6 +1275,8 @@ function closeViewer() {
   $('viewer-video').pause();
   $('viewer-video').removeAttribute('src');
   $('viewer-video').hidden = true;
+  // La barre de lecture part avec la vidéo (sans :has(), un vieux Chrome la laissait sur chaque photo, 10/12).
+  document.querySelector('.viewer-boite').hidden = true;
   $('viewer-img').hidden = true;
   $('viewer-img').removeAttribute('src');
 }
@@ -1298,6 +1301,7 @@ async function openVideo(post) {
     if ($('viewer').hidden) return;
     $('viewer-caption').textContent = post.text || '';
     $('viewer-video').hidden = false;
+    document.querySelector('.viewer-boite').hidden = false;
     $('viewer-video').src = src;
     $('viewer-video').play().catch(() => {});
   } catch (err) {

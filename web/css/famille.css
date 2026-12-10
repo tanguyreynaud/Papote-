@@ -482,6 +482,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+/* Vieux Chrome sans :has() (avant la 105) : js/vieux-navigateur.js pose .coche sur la case choisie (10/12). Règles
+   à part : une liste qui contient :has() est jetée en entier par ce navigateur. */
+.choice label.coche, .days label.coche { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .choice input, .days input { width: auto; margin: 0; display: inline; accent-color: var(--accent); }
 /* Type de rappel (Médicament, Rendez-vous, Autre) sur une seule ligne, trois cases égales (Tanguy, 20/11) :
    la fenêtre gagne une ligne. Le rond du bouton radio est masqué, la case choisie est pleine. */
@@ -489,6 +492,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .choice-ligne label { position: relative; justify-content: center; text-align: center; padding: 12px 6px; min-height: 48px; font-size: 16px; font-weight: 600; }
 .choice-ligne input { position: absolute; inset: 0; width: 100% !important; height: 100%; margin: 0; opacity: 0; cursor: pointer; } /* invisible mais couvre la case : un toucher n'importe où la choisit */
 .choice-ligne label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.choice-ligne label.coche { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .choice-ligne label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 /* « Je suis » (une femme, un homme) : les deux mêmes cases, côte à côte. */
 .choice-ligne.choice-deux { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -500,6 +504,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .days input { position: absolute; inset: 0; width: 100% !important; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 /* Choix fait : bleu clair, bord et texte bleus (Tanguy, 27/11) ; le bleu plein reste aux boutons d'action. */
 .days label:has(input:checked), .choice-deux label:has(input:checked), .setting-edit .choice-deux label:has(input:checked) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); color: var(--accent); }
+.days label.coche, .choice-deux label.coche, .setting-edit .choice-deux label.coche { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); color: var(--accent); }
 /* Petit écran (moins de 350 px) : sept cases seraient trop étroites pour le doigt, elles passent sur deux lignes. */
 @media (max-width: 349px) { .days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .days label:has(input:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
@@ -1154,7 +1159,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* ---------- Premier lancement guidé ---------- */
 
 .guide-back { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .5); animation: fade-in .2s ease-out; }
-.guide { display: flex; flex-direction: column; width: 100%; max-width: 360px; height: min(440px, calc(100dvh - 48px)); overflow-y: auto; padding: 28px 22px 18px; border-radius: 24px; background: var(--surface); text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); animation: rise .2s ease-out; }
+.guide { display: flex; flex-direction: column; width: 100%; max-width: 360px; height: min(440px, calc(100vh - 48px)); height: min(440px, calc(100dvh - 48px)); overflow-y: auto; padding: 28px 22px 18px; border-radius: 24px; background: var(--surface); text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); animation: rise .2s ease-out; }
 .guide-icon { align-self: center; flex: none; display: inline-flex; width: 72px; height: 72px; align-items: center; justify-content: center; border-radius: 22px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .guide-icon svg { width: 36px; height: 36px; }
 .guide h2 { margin: 16px 0 8px; font-size: 22px; }
@@ -1460,7 +1465,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .call-video:disabled { display: none; }
 
 /* Première installation de la tablette (pas à pas). */
-.intro { text-align: left; max-width: 400px; height: min(620px, calc(100dvh - 48px)); overflow: hidden; }
+.intro { text-align: left; max-width: 400px; height: min(620px, calc(100vh - 48px)); height: min(620px, calc(100dvh - 48px)); overflow: hidden; }
 .intro .intro-step:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; }
 .intro .intro-error { flex: none; margin: 8px 0; }
 .intro .guide-buttons { padding-top: 12px; }
@@ -1623,13 +1628,15 @@ a { text-decoration: none; }
   grid-template-rows: auto auto auto auto auto 1fr auto;
   grid-template-areas: "kind" "face" "name" "timer" "sub" "." "actions";
   justify-items: center;
-  padding: calc(clamp(20px, 6dvh, 64px) + env(safe-area-inset-top)) 24px calc(clamp(24px, 9dvh, 96px) + env(safe-area-inset-bottom));
+  padding: calc(clamp(20px, 6vh, 64px) + env(safe-area-inset-top)) 24px calc(clamp(24px, 9vh, 96px) + env(safe-area-inset-bottom)); padding: calc(clamp(20px, 6dvh, 64px) + env(safe-area-inset-top)) 24px calc(clamp(24px, 9dvh, 96px) + env(safe-area-inset-bottom));
   text-align: center;
   overflow: hidden;
 }
+/* Vieux navigateur sans dvh (Chrome avant la 108) : --H vide rendait la photo minuscule sur l'écran d'appel (10/12). */
+@supports not (height: 1dvh) { .incoming, .call.sonne, .call.audio { --H: 100vh; } }
 .call.sonne .call-audio-panel, .call.audio .call-audio-panel { display: contents; }
 .call.sonne .call-timer, .call.sonne #call-local, .call.sonne .call-video { display: none; }
-.incoming .incoming-kind, .call .incoming-kind { grid-area: kind; margin: 0 0 clamp(10px, 2.5dvh, 22px); }
+.incoming .incoming-kind, .call .incoming-kind { grid-area: kind; margin: 0 0 clamp(10px, 2.5vh, 22px); margin: 0 0 clamp(10px, 2.5dvh, 22px); }
 .incoming .call-face, .call.sonne .call-face, .call.audio .call-face {
   grid-area: face;
   width: var(--photo); height: var(--photo);
@@ -1640,8 +1647,8 @@ a { text-decoration: none; }
 }
 .incoming .incoming-name, .call.sonne .call-name, .call.audio .call-name {
   grid-area: name;
-  margin: clamp(12px, 3dvh, 26px) 0 0;
-  font-size: clamp(28px, 4.6dvh, 40px);
+  margin: clamp(12px, 3vh, 26px) 0 0; margin: clamp(12px, 3dvh, 26px) 0 0;
+  font-size: clamp(28px, 4.6vh, 40px); font-size: clamp(28px, 4.6dvh, 40px);
   max-width: 100%; overflow-wrap: anywhere;
 }
 .call.audio .call-timer { grid-area: timer; margin: 6px 0 0; color: #5b5794; font-size: 20px; opacity: 1; min-height: 0; }
@@ -1815,7 +1822,7 @@ a { text-decoration: none; }
    la fenêtre prend la largeur et presque toute la hauteur, avec des marges réduites, pour que chaque étape tienne. */
 @media (max-height: 520px) {
   .guide-back.intro-back { padding: 8px 16px; }
-  .intro { max-width: 680px; height: calc(100dvh - 16px); padding: 14px 22px 12px; }
+  .intro { max-width: 680px; height: calc(100vh - 16px); height: calc(100dvh - 16px); padding: 14px 22px 12px; }
   .intro .guide-dots { margin: 0 0 4px; }
   .intro h2 { margin: 2px 0 4px; font-size: 20px; }
   .intro p.muted { margin: 0 0 6px; font-size: 15px; }
@@ -2092,7 +2099,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .shot > .shot-caption { margin: 0; padding: 12px 16px 14px; font-size: 17px; font-weight: 400; line-height: 1.4; overflow-wrap: anywhere; }
 
 /* « Réglons la tablette » : la fenêtre prend la hauteur de ce qu'elle contient, page par page. */
-.intro { height: auto; max-height: calc(100dvh - 48px); padding-top: 22px; }
+.intro { height: auto; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding-top: 22px; }
 .intro .intro-step:not([hidden]) { flex: 0 1 auto; }
 .intro .intro-step[data-step="0"]:not([hidden]), .intro .intro-step[data-step="5"]:not([hidden]) { display: block; padding-bottom: 0; }
 .intro .guide-dots { margin-bottom: 18px; }
@@ -2144,7 +2151,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 /* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ==========
 /* « Réglons la tablette » : la fenêtre a la hauteur de son contenu, mais son bas reste à la même place d'une page à
    l'autre (elle grandit vers le haut) : « Retour » et « Suivant » ne bougent pas sous le doigt (règle V8, double appui). */
-.guide-back.intro-back { align-items: flex-end; padding-bottom: clamp(24px, calc(100dvh - 668px), calc(50dvh - 250px)); }
+.guide-back.intro-back { align-items: flex-end; padding-bottom: clamp(24px, calc(100vh - 668px), calc(50vh - 250px)); padding-bottom: clamp(24px, calc(100dvh - 668px), calc(50dvh - 250px)); }
 .intro { max-height: 100%; }
 
 /* ---------- Corrections après les tests du 21/11 ---------- */
