@@ -715,3 +715,100 @@ test('Espaces insécables : pas de « ? », « : », « € » ou « jours » re
   }
   assert.deepStrictEqual(fautes, [], 'espace normale à remplacer par une insécable (\\u00a0)');
 });
+
+// ---------- 3e passe « vrai client » au téléphone (10/12) : rouges avant, verts après ----------
+
+test('Vérifier la 4G (lien de l\'accueil) : après un oui, « Commander la tablette » s\'affiche et amène au nom du proche', async () => {
+  const { ctx, page, erreurs } = await ouvrir('commande.html?verifier=4g', { commander: 'attend' });
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').first().click();
+  await page.locator('#verdict.oui').waitFor({ state: 'visible' });
+  // Le champ du nom du proche s'était glissé entre le verdict et le bouton : le bouton ne s'affichait plus.
+  await page.locator('#continuer').waitFor({ state: 'visible', timeout: 3000 });
+  assert.ok(!(await visible(page, '#proche-nom')), 'le nom du proche n\'est pas demandé pendant la simple vérification');
+  await page.locator('#continuer').tap();
+  await page.waitForTimeout(900);
+  await capture(page, 'verif-4g-commander');
+  assert.ok(await visible(page, '#proche-nom'), 'nom du proche montré');
+  const b = await page.locator('#proche-nom').boundingBox();
+  assert.ok(b.y >= 0 && b.y + b.height <= TEL.height, 'la page n\'amène pas au nom du proche, la prochaine chose à remplir');
+  assert.ok(!/verifier/.test(page.url()));
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Commande gardée d\'avant le nom du proche : pas de « il ne reste que le paiement » au-dessus d\'un « Payer » gris', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('papote-commande')); delete d.nomProche; localStorage.setItem('papote-commande', JSON.stringify(d)); });
+  await ongletNeuf(page);
+  await page.waitForTimeout(500);
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true');
+  assert.ok(!(await visible(page, '#reprise')), '« Tout est déjà rempli » affiché alors qu\'il manque le nom du proche');
+  await page.locator('#payer').tap();
+  assert.match(await page.locator('#manque').innerText(), /comment vous appelez votre proche/);
+  await ctx.close();
+});
+
+test('Nom du proche : même règle que le serveur (« Mamie <3 » refusé et expliqué, « Ζωή » accepté)', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  await page.fill('#proche-nom', 'Mamie <3');
+  assert.strictEqual(await page.locator('#payer').getAttribute('aria-disabled'), 'true', 'le serveur écarterait ce nom sans rien dire : la famille partirait sans nom');
+  await page.locator('#payer').tap();
+  assert.match(await page.locator('#manque').innerText(), /ne peut pas contenir/);
+  await page.fill('#proche-nom', 'Ζωή');
+  await page.waitForFunction(() => document.getElementById('payer').getAttribute('aria-disabled') === 'false');
+  await page.locator('#payer').tap();
+  await page.waitForTimeout(300);
+  assert.strictEqual(new URL(appels[0]).searchParams.get('pnom'), 'Ζωή');
+  const { nomALaCommande } = require('../../functions/nom-famille');
+  for (const n of ['Mamie <3', 'Ζωή', 'Đorđe', 'Mamie [Jo]', '123', 'Mémé Lou']) {
+    const client = await page.evaluate((v) => { document.getElementById('proche-nom').value = v; document.getElementById('proche-nom').dispatchEvent(new Event('input')); return !document.getElementById('ok1').hidden; }, n);
+    assert.strictEqual(client, Boolean(nomALaCommande(n)), `« ${n} » : la page et le serveur ne disent pas la même chose`);
+  }
+  await ctx.close();
+});
+
+test('Onglet fermé pendant le paiement, site rouvert : il tient la dernière tablette, il n\'est pas renvoyé vers « Être prévenu »', async () => {
+  let reservee = false;
+  const { ctx, page } = await ouvrir('commande.html', {
+    stock: () => !reservee,
+    commander: (r) => { reservee = true; return versStripe(r); },
+  });
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.waitForURL(/checkout\.stripe\.test/);
+  // Nouvel onglet du même navigateur : sessionStorage vide, localStorage gardé.
+  const neuf = await ctx.newPage();
+  await neuf.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await neuf.route(/\/(stockDisponible|api\/stock)/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ disponible: !reservee }) }));
+  await neuf.route(/127\.0\.0\.1:\d+\/\?complet=1/, (r) => renvoi(r, '/accueil.html?complet=1#prevenir', 302).catch(() => {}));
+  await neuf.goto(`${srv.url}/commande.html`);
+  await neuf.waitForTimeout(1500);
+  assert.match(neuf.url(), /commande\.html/, `renvoyé vers ${neuf.url().replace(srv.url, '')}`);
+  assert.strictEqual(await neuf.inputValue('#email'), 'marie@exemple.fr');
+  await ctx.close();
+});
+
+test('Page Merci : réseau qui flanche au retour de Stripe, le code, le récapitulatif et l\'entrée directe arrivent quand même', async () => {
+  let n = 0;
+  const { ctx, page, erreurs } = await ouvrir('merci.html?session=cs_test_audit', { commander: 'attend' });
+  await page.route('**/codeCommande**', (r) => (++n === 1 ? r.abort() : r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie Dupont', email: 'marie@exemple.fr', payeCentimes: 6000, famille: 'https://app.mapapote.fr?code=WXYZ-2345&billet=x' }) })));
+  await page.reload();
+  // L'horloge de la page est arrêtée (vitrine.ouvrir) : on la fait avancer seconde par seconde jusqu'au nouvel essai.
+  for (let i = 0; i < 12 && !(await visible(page, '#recap')); i++) { await page.clock.runFor(1000); await page.waitForTimeout(100); }
+  assert.ok(await visible(page, '#recap'), 'récapitulatif jamais arrivé après un premier essai raté');
+  assert.match(await page.getAttribute('#ouvrir-appli', 'href'), /code=/);
+  assert.ok(await visible(page, '#code'));
+  assert.ok(n >= 2);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Résilier : les exemples dans les champs ne sont pas en gras (ils ressemblaient à une adresse déjà remplie)', async () => {
+  const { ctx, page } = await ouvrir('resilier.html');
+  const poids = await page.$$eval('#email, #code', (l) => l.map((e) => getComputedStyle(e).fontWeight));
+  assert.deepStrictEqual(poids, ['400', '400']);
+  await ctx.close();
+});

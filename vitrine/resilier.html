@@ -48,6 +48,9 @@ label { display: grid; gap: .35rem; font-weight: 700; }
 label span { font-weight: 400; font-size: 1rem; color: var(--muted); }
 input { font: inherit; min-height: 3.25rem; padding: .6rem 1rem; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--text); width: 100%; }
 input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+/* Le champ ne prend pas le gras de son étiquette (3e passe, 10/12) : « vous@exemple.fr » et « ABCD-EFGH » s'affichaient
+   en gras gris foncé, comme une adresse et un numéro déjà remplis. Même allure que sur la page de commande. */
+input { font-weight: 400; }
 .btn { justify-self: start; font: inherit; font-weight: 700; min-height: 3.25rem; padding: .7rem 1.5rem; border-radius: 999px; border: 2px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer; }
 .btn.second { background: transparent; color: var(--accent); }
 .btn:disabled { opacity: .6; cursor: progress; }

@@ -204,7 +204,9 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
 body.verif-4g #reprise, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
-body.verif-4g #verdict.oui:not([hidden]) + #continuer { display: inline-flex; }
+/* « ~ » et non « + » (3e passe, 10/12) : le champ du nom du proche est venu se placer entre le verdict et le bouton,
+   qui ne s'affichait plus du tout. */
+body.verif-4g #verdict.oui:not([hidden]) ~ #continuer { display: inline-flex; }
 /* Pourquoi la rue est demandée : une ligne en gras qui nomme la 4G, puis quoi faire en texte noir. */
 #adresse-aide { color: var(--text); }
 #adresse-aide b { display: block; }
@@ -377,8 +379,13 @@ body .ps-bouton { bottom: 6.5rem; }
   var COMMANDER = 'https://europe-west1-papote-famille.cloudfunctions.net/commander';
   // Le client revient de la page de paiement : la tablette « manquante » est la sienne, mise de côté 32 minutes
   // pendant son paiement. Il n'est pas renvoyé vers « Être prévenu » ; « Payer » rouvre sa page (audit du 11/11).
+  // Onglet fermé pendant le paiement puis site rouvert (3e passe, 10/12) : sessionStorage est vide dans le nouvel
+  // onglet, l'heure du « Payer » est aussi dans la commande gardée (localStorage, champ p).
   function paiementOuvert() {
-    try { return Date.now() - Number(sessionStorage.getItem('papote-paiement') || 0) < 32 * 60000; } catch (_) { return false; }
+    var t = 0;
+    try { t = Number(sessionStorage.getItem('papote-paiement') || 0); } catch (_) {}
+    try { var g = JSON.parse(localStorage.getItem('papote-commande') || 'null'); if (g && g.p) t = Math.max(t, Number(g.p) || 0); } catch (_) {}
+    return Date.now() - t < 32 * 60000;
   }
   // On ne vend que le stock réel (Tanguy, 2026-10-30) : plus de tablette, l'accueil propose « Être prévenu ».
   fetch('/api/stock')
@@ -559,6 +566,8 @@ body .ps-bouton { bottom: 6.5rem; }
         if (commune) proche.insee = p.citycode;
         compter(proche.eligible ? 'couverture-ok' : 'couverture-non');
         montrerVerdict();
+        // La 4G passe : la question suivante est juste dessous (3e passe, 10/12), montrée sans ouvrir le clavier.
+        if (proche.eligible && !champNomProche.value.trim() && !document.body.classList.contains('verif-4g')) viser(champNomProche);
         if (!proche.eligible && !relais) {
           // Pas de livraison ici : la liste des relais n'a plus de sens.
           liste.hidden = true;
@@ -617,7 +626,10 @@ body .ps-bouton { bottom: 6.5rem; }
       titrePage.textContent = titreCommande;
       sousPage.textContent = sousCommande;
       try { history.replaceState(null, '', 'commande.html'); } catch (_) {}
-      document.getElementById('etape-relais').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Le nom du proche, caché pendant la vérification, est la prochaine chose à remplir (3e passe, 10/12).
+      var nomVide = !document.getElementById('proche-nom').value.trim();
+      if (nomVide) viser(document.getElementById('proche-nom'));
+      else document.getElementById('etape-relais').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 
@@ -634,6 +646,12 @@ body .ps-bouton { bottom: 6.5rem; }
   // Payer : point relais choisi ET prénom + nom de la personne qui retire le colis ET e-mail.
   // La barre reste visible : quand il manque quelque chose, elle le dit, et le bouton y mène.
   var cible = null;
+  // Même règle que le serveur (functions/nom-famille.js, nomALaCommande) : au moins une lettre, 40 signes au plus, ni
+  // < > { } [ ] \. Avant (3e passe, 10/12) : « Mamie <3 » passait ici, le serveur l'écartait sans rien dire et la
+  // famille partait sans nom ; « Ζωή » ou « Đorđe » étaient refusés ici.
+  var LETTRE = (function () { try { return new RegExp('\\p{L}', 'u'); } catch (_) { return /[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ]/; } })();
+  function nomProcheValide(n) { return !!n && n.length <= 40 && LETTRE.test(n) && !/[<>{}[\]\\]/.test(n); }
+  function nomProcheInterdit(n) { return /[<>{}[\]\\]/.test(n); }
   function lienPaiement() {
     manque.className = 'manque';
     var nom = destinataire.value.trim().replace(/\s+/g, ' ');
@@ -641,7 +659,7 @@ body .ps-bouton { bottom: 6.5rem; }
     var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel);
     var nomOk = nom.split(' ').length >= 2;
     var nomProche = champNomProche.value.trim().replace(/\s+/g, ' ');
-    var nomProcheOk = /[A-Za-zÀ-ÿ]/.test(nomProche);
+    var nomProcheOk = nomProcheValide(nomProche);
     ok[0].hidden = !(procheOk() && nomProcheOk);
     ok[1].hidden = !relais;
     ok[2].hidden = !(nomOk && melOk);
@@ -650,7 +668,7 @@ body .ps-bouton { bottom: 6.5rem; }
       payer.removeAttribute('href');
       payer.setAttribute('aria-disabled', 'true');
       manque.textContent = !procheOk() ? (proche && !proche.eligible ? 'La 4G ne passe pas assez bien chez votre proche (étape 1).' : (villeProche ? 'Il reste à indiquer l\'adresse de votre proche (étape 1).' : 'Il reste à indiquer la ville de votre proche (étape 1).'))
-        : !nomProcheOk ? 'Il reste à indiquer comment vous appelez votre proche (étape 1).'
+        : !nomProcheOk ? (nomProcheInterdit(nomProche) ? 'Le nom de votre proche ne peut pas contenir < > { } [ ] (étape 1).' : 'Il reste à indiquer comment vous appelez votre proche (étape 1).')
         : !relais ? 'Il reste à choisir un point relais (étape 2).'
         : !nomOk ? 'Il reste à indiquer votre prénom et votre nom (étape 3).' : 'Il reste à indiquer votre e-mail (étape 3).';
       manque.hidden = !(nom || mel || relais || proche || nomProche);
@@ -1048,9 +1066,13 @@ body .ps-bouton { bottom: 6.5rem; }
       document.getElementById('choisi-adresse').textContent = relais.adresse + ', ' + relais.postal_code + ' ' + relais.city;
       document.getElementById('choisi').hidden = false;
       voirCarte.hidden = false;
-      if (d.nom && d.email) document.getElementById('reprise').hidden = false;
+      if (d.nom && d.email) repriseComplete = true;
     }
   }
+  // « Tout est déjà rempli, il ne reste que le paiement » : seulement si « Payer » est vraiment prêt (3e passe, 10/12).
+  // Une commande gardée avant le champ « Comment l'appelez-vous ? », ou une adresse où la 4G ne passe pas, l'affichait
+  // au-dessus d'un « Payer » gris qui disait l'inverse.
+  var repriseComplete = false;
   reprendre();
 
   // Renvoi par le serveur (functions/index.js, commander) : le motif est dit en haut de la page, APRÈS la remise en
@@ -1085,6 +1107,7 @@ body .ps-bouton { bottom: 6.5rem; }
   accord.addEventListener('change', function () { lienPaiement(); retenir(); });
   compter('commande');
   lienPaiement();
+  if (repriseComplete && document.getElementById('avis').hidden && payer.getAttribute('aria-disabled') === 'false') document.getElementById('reprise').hidden = false;
 })();
 </script>
 <script src="email-correcteur.js"></script>

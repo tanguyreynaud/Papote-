@@ -184,14 +184,23 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
           .then(function (n) { lienFamille(n, essai + 1); }, function () { lienFamille(null, essai + 1); });
       }, 4000);
     }
-    fetch(adresse)
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || !d.code) { carte.hidden = true; return; }
-        lienFamille(d, 0);
-        recap(d);
-      })
-      .catch(function () { carte.hidden = true; });
+    // Réseau qui flanche juste au retour de Stripe (4G faible, 3e passe du 10/12) : avant, un seul essai raté et la page
+    // restait sans code, sans récapitulatif et sans connexion directe à l'appli. On redemande toutes les 4 s, 8 fois au
+    // plus ; un « Paiement inconnu » (404, 400) n'est pas redemandé.
+    function premier(essai) {
+      fetch(adresse)
+        .then(function (r) { return r.ok ? r.json() : (r.status >= 500 ? Promise.reject(r.status) : null); })
+        .then(function (d) {
+          if (!d || !d.code) { carte.hidden = true; return; }
+          lienFamille(d, 0);
+          recap(d);
+        })
+        .catch(function () {
+          if (essai >= 8) { carte.hidden = true; return; }
+          setTimeout(function () { premier(essai + 1); }, 4000);
+        });
+    }
+    premier(0);
   })();
 </script>
 <script src="filet.js"></script>
