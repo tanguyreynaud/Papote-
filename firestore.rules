@@ -154,6 +154,16 @@ service cloud.firestore {
       allow list: if isRealAccount() && resource.data.email == myEmail();
     }
 
+    // Celui qui paie l'abonnement (payeurUid, écrit par le serveur seulement) : protégé comme le créateur tant que
+    // l'abonnement court (6e passe « états de transition », 10/12).
+    function payeurProtege(fam) {
+      return fam.get('payeurUid', '') != ''
+        && fam.get('abonnement', {}).get('statut', '') in ['actif', 'impaye', 'suspendu'];
+    }
+    function estPayeurProtege(fam, uid) {
+      return payeurProtege(fam) && fam.payeurUid == uid;
+    }
+
     // Responsables de la famille : le créateur, plus ceux qu'il a désignés (champ admins).
     // Seulement un portable français, « 06 12 34 56 78 » (espaces facultatifs) : la tablette appelle et envoie
     // ses SMS dans le forfait, jamais au-delà. La tablette (role tablette) reçoit son numéro du serveur.
@@ -469,7 +479,9 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admins'])
             && isFamilyAdmin(fid)
             && request.resource.data.admins is list
-            && request.resource.data.admins.size() <= 10)
+            && request.resource.data.admins.size() <= 10
+            // Celui qui paie garde son rôle tant que l'abonnement court (6e passe, 10/12 : functions promouvoirPayeur).
+            && (!payeurProtege(resource.data) || resource.data.payeurUid in request.resource.data.admins))
         );
       // L'administrateur désigne le propriétaire d'une famille (secours depuis le tableau de bord).
       allow update: if isAdmin()
@@ -664,9 +676,11 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['face'])
           && (request.resource.data.face == null
               || (request.resource.data.face is string && request.resource.data.face.size() <= 200000));
-        // Quitter la famille : pas pour le propriétaire (personne ne pourrait le faire revenir).
+        // Quitter la famille : pas pour le propriétaire (personne ne pourrait le faire revenir), ni pour celui qui paie
+        // tant que l'abonnement court (il ne pourrait plus ni payer ni résilier depuis l'appli).
         allow delete: if signedIn() && uid == request.auth.uid
-          && get(familyPath(fid)).data.createdBy != request.auth.uid;
+          && get(familyPath(fid)).data.createdBy != request.auth.uid
+          && !estPayeurProtege(get(familyPath(fid)).data, uid);
         // Ancienne tablette retirée par l'administrateur (remplacement).
         allow delete: if isAdmin() && resource.data.role == 'tablette';
         // L'administrateur retire un proche (secours), jamais le propriétaire.
@@ -674,7 +688,8 @@ service cloud.firestore {
           && get(familyPath(fid)).data.createdBy != uid;
         // Un responsable peut retirer ou refuser un membre (la tablette seulement en supprimant la famille),
         // jamais le propriétaire de la famille : il reste toujours responsable.
-        allow delete: if isFamilyAdmin(fid) && uid != get(familyPath(fid)).data.createdBy;
+        allow delete: if isFamilyAdmin(fid) && uid != get(familyPath(fid)).data.createdBy
+          && !estPayeurProtege(get(familyPath(fid)).data, uid);
       }
 
       // Invitations par e-mail : créées par un responsable, effacées par lui ou par l'invité qui a rejoint.

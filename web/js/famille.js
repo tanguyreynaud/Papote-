@@ -3740,7 +3740,7 @@ async function renderSettings() {
 }
 
 $('btn-share').addEventListener('click', async () => {
-  const text = `Rejoins la famille sur Papote pour envoyer des photos à ${session.family.name} ! Code famille : ${formatCode(session.family.code)}`;
+  const text = `${enDeuil() ? 'Rejoins la famille sur Papote pour retrouver les photos et les messages' : `Rejoins la famille sur Papote pour envoyer des photos à ${session.family.name} !`} Code famille : ${formatCode(session.family.code)}`;
   const url = inviteLink();
   let partage = !!navigator.share;
   if (partage) {
@@ -5333,7 +5333,9 @@ function renderMembers(all) {
       }
       // Les responsables gèrent les autres membres. Le créateur reste toujours responsable et ne peut
       // pas être retiré (règles Firestore) : pas de « ⋮ » pour lui.
-      if (amFamilyAdmin() && m.id !== session.uid && !isCreator) {
+      // Celui qui paie non plus, tant que l'abonnement court (payeurProtege, 6e passe du 10/12) : retiré ou privé de son
+      // rôle, il payait encore sans plus pouvoir ni régler ni résilier depuis l'appli.
+      if (amFamilyAdmin() && m.id !== session.uid && !isCreator && !payeurProtege(m.id)) {
         // Un bouton « ⋮ » ouvre les actions possibles, chacune confirmée avant d'agir.
         const more = document.createElement('button');
         more.type = 'button';
@@ -5375,6 +5377,7 @@ $('members').addEventListener('click', (e) => {
   if (m.id === session.uid) { toast('C\'est vous. Votre prénom, votre photo, votre numéro et « Quitter cette famille » sont dans « Mon profil ».'); return; }
   const f = session.family;
   toast(f.createdBy === m.id ? `${m.name} a créé la famille : son rôle de responsable ne change pas.`
+    : payeurProtege(m.id) ? `${m.name} paie l'abonnement : son rôle de responsable ne change pas tant que l'abonnement court.`
     : `${m.name} fait partie de la famille. Seul un responsable peut changer son rôle.`);
 });
 
@@ -5693,12 +5696,15 @@ async function envoyerInvitationVraiment(email) {
     const code = err.code || '';
     if (code.endsWith('invalid-argument')) { notice("Cette adresse e-mail ne semble pas correcte."); return false; }
     if (code.endsWith('resource-exhausted')) { notice("Trop d'invitations aujourd'hui. Réessayez demain."); return false; }
+    // Abonnement arrêté pendant que l'onglet était ouvert (6e passe, 10/12) : le serveur dit pourquoi ; avant, on
+    // lisait « Invitation prête » et le partage s'ouvrait pour une invitation qui ne mène plus à rien.
+    if (code.endsWith('failed-precondition') && messageServeur(err)) { notice(messageServeur(err)); return false; }
     $('invite-email').value = '';
     toast(`Invitation prête : ${email} peut se connecter à Papote.`, 4000);
     if (navigator.share) {
       navigator.share({
         title: 'Papote',
-        text: `Je t'invite sur Papote pour envoyer des photos à ${session.family.name}. Connecte-toi avec ${email} :`,
+        text: `${enDeuil() ? 'Je t\'invite sur Papote pour retrouver les photos et les messages de la famille' : `Je t'invite sur Papote pour envoyer des photos à ${session.family.name}`}. Connecte-toi avec ${email} :`,
         url: inviteLink(),
       }).catch(() => {});
     }
@@ -5758,6 +5764,11 @@ const ABO_OK_KEY = 'papote.retourPaiement';
 // « 1er novembre », pas « 1 novembre » (relecture du 26/11).
 const avec1er = (date) => date.replace(/^1 /, '1er ');
 const dateLongue = (ts) => (ts ? avec1er(toDate(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) : '');
+
+// Décès déclaré (families/{fid}.fin, functions/colis-famille.js) : on n'écrit plus « envoyer des photos à Mamie »
+// dans une invitation (6e passe « états de transition », 10/12) ; la famille peut encore faire venir un proche
+// pour retrouver les photos.
+const enDeuil = () => session?.family?.fin?.etat === 'deces';
 
 // Abonnement arrêté : la famille l'a voulu, jamais « doit être réglé » (lu par une famille en deuil).
 const TEXTE_ARRETE = "L'abonnement Papote est arrêté : la tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
@@ -6429,7 +6440,10 @@ function renderAbonnement() {
     $('abo-status').textContent = arretPrevu ? `Arrêt prévu le ${dateLongue(abo.resiliationLe)}` : (annulee ? 'Commande annulée' : (LIBELLES[statut] || statut));
     $('abo-status').className = `abo-status s-${arretPrevu ? 'arret' : statut}`;
     const details = [];
-    if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 25 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
+    // Famille offerte (celle de Mamie, 6e passe du 10/12) : la commande garde sa formule, mais « 25 € par mois » sous
+    // « Offert » faisait croire à un prélèvement.
+    if (statut === 'offert') details.push('Tout compris, carte SIM incluse : rien à régler');
+    else if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 25 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
     if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
@@ -7531,6 +7545,10 @@ SETTINGS['duree-card'] = {
 const SOS_ORDRE_PAUSE_MS = 450; // après un ↑/↓, les flèches ignorent un 2e appui (double appui, doigt qui insiste)
 const alphaFr = new Intl.Collator('fr', { sensitivity: 'base' });
 const enTeteMs = (m) => (m.enTete && typeof m.enTete.toMillis === 'function' ? m.enTete.toMillis() : 0);
+// Celui qui paie (families/{fid}.payeurUid, écrit par le serveur) : protégé comme le créateur tant que l'abonnement
+// court (mêmes règles que firestore.rules, payeurProtege).
+const payeurProtege = (uid) => !!uid && session?.family?.payeurUid === uid
+  && ['actif', 'impaye', 'suspendu'].includes(session.family.abonnement?.statut);
 const estResponsable = (uid) => !!session?.family && (session.family.createdBy === uid || (session.family.admins || []).includes(uid));
 
 // Les proches que la tablette appelle au SOS : pas une tablette, pas une demande en attente, un portable 06/07.
@@ -8718,7 +8736,9 @@ function texteFin(eteinte) {
   const fam = session.family;
   const etat = fam?.fin?.etat;
   if (etat === 'panne') {
-    return eteinte ? 'Tablette déclarée en panne. Renvoyez-la avec l\'étiquette reçue par e-mail : la nouvelle part dès son arrivée chez nous.' : null;
+    // 6e passe (10/12) : l'étiquette part à l'adresse de la commande seulement. Un simple proche, ou un responsable qui
+    // n'a pas commandé, lisait « Renvoyez-la avec l'étiquette reçue par e-mail » sans avoir rien reçu.
+    return eteinte ? 'Tablette déclarée en panne. L\'étiquette de retour est partie par e-mail à la personne qui a commandé : la nouvelle tablette part dès que l\'ancienne nous arrive.' : null;
   }
   // Pause hospitalisation notée par Papote, tant que sa date n'est pas passée (4e passe, 10/12) : l'accueil disait
   // « Aucun signe de Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle

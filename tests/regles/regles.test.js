@@ -857,6 +857,28 @@ test('responsables : désignés par un responsable, jamais au détriment du prop
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { email: 'autre@exemple.fr' }));
 });
 
+// 6e passe « états de transition » (10/12) : Paul paie l'abonnement (payeurUid, écrit par le serveur). Julie, autre
+// responsable, ne peut ni lui retirer son rôle ni le retirer de la famille, et Paul ne part pas de lui-même, tant que
+// l'abonnement court : sinon il payait sans plus pouvoir ni régler ni résilier depuis l'appli. Abonnement arrêté : libre.
+test('celui qui paie reste responsable et dans la famille tant que l\'abonnement court', async () => {
+  await deuxFamilles();
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}`), { payeurUid: 'paul', admins: ['paul', 'lea'] }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { admins: ['lea'] }));
+  await assertFails(deleteDoc(doc(proche('julie'), `families/${FID}/members/paul`)));
+  await assertFails(deleteDoc(doc(proche('paul'), `families/${FID}/members/paul`)));
+  // Le reste ne change pas : Léa perd son rôle, un proche est retiré.
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), { admins: ['paul'] }));
+  await assertSucceeds(deleteDoc(doc(proche('julie'), `families/${FID}/members/marc`)));
+  // Le serveur seul écrit payeurUid.
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { payeurUid: 'julie' }));
+  // En pause pour impayé : toujours protégé. Abonnement arrêté : plus rien ne le retient.
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}`), { 'abonnement.statut': 'suspendu' }));
+  await assertFails(deleteDoc(doc(proche('julie'), `families/${FID}/members/paul`)));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}`), { 'abonnement.statut': 'resilie' }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), { admins: [] }));
+  await assertSucceeds(deleteDoc(doc(proche('paul'), `families/${FID}/members/paul`)));
+});
+
 test('ordres à la tablette : un responsable de CETTE famille ; la tablette ne répond qu\'aux siens', async () => {
   await deuxFamilles();
   const wifi = (par) => ordre(par, { type: 'wifi', ssid: 'Box', security: 'wpa2' });
