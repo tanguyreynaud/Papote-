@@ -958,6 +958,10 @@ function afficherAccueil() {
       .map((c) => [1, `Colis de ${c.nom || c.email || 'un client'} en retour chez vous (jamais retiré) : « Colis revenu » dans le ⋮ de la commande l'annule et rembourse`, versCommande(c), 'ko']),
     ...cmd.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec')
       .map((c) => [1, `Dernier mois non autorisé par la banque : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
+    // Mois impayés toujours pas réglés 30 jours après l'arrêt pour impayé, malgré 2 nouveaux essais et 2 e-mails
+    // (functions/dette.js, Tanguy 10/12 : « il faut les réclamer »). Même texte que aFaire de functions/gestion.js.
+    ...cmd.filter((c) => c.dette && c.dette.statut === 'a-voir')
+      .map((c) => [1, `Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${euros(c.dette.montant)} à régler)`, versCommande(c), 'ko']),
     // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
       .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
@@ -1407,6 +1411,7 @@ async function remplirCommande(id) {
           ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}`).join(', ') : null),
           ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
+          ligne('Mois impayés', c.dette && c.dette.montant ? `${euros(c.dette.montant)} ${DETTES[c.dette.statut] || c.dette.statut}${c.dette.statut === 'due' ? ` (${c.dette.relances || 0} rappel${(c.dette.relances || 0) > 1 ? 's' : ''} sur 2)` : ''}` : null),
           ligne('Prélèvement non autorisé', c.restitution && c.restitution.statut === 'echec' ? `matériel non rendu${c.restitutionErreur ? ` : ${c.restitutionErreur}` : ''}` : null),
           ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
   ].filter(Boolean));
@@ -2094,6 +2099,8 @@ function formulaireRemplacement(c, t) {
   return form;
 }
 
+// Mois impayés réclamés après l'arrêt pour impayé (functions/dette.js).
+const DETTES = { due: 'à régler (essai et rappel à 7 et 21 jours)', 'a-voir': 'pas réglés après 30 jours : appeler la famille', reglee: 'réglés' };
 const DERNIER_MOIS = { 'en-cours': 'en cours de prélèvement', 'en-attente': 'prélevé, en attente de la banque', fait: 'prélevé', echec: 'non autorisé par la banque' };
 
 // Ce qu'il reste à faire sur la commande, d'après son état : [texte, bouton éventuel], ou null si rien.
