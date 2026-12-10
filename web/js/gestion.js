@@ -1340,8 +1340,19 @@ async function remplirCommande(id) {
     doublon ? h('div', { class: `alerte-doublon${doublon.mauvaisPayeur ? ' grave' : ''}`, role: 'alert' },
       h('strong', {}, doublon.mauvaisPayeur ? '⚠ Client déjà mauvais payeur : ne pas envoyer avant vérification' : 'Ce client a déjà commandé'),
       doublon.mauvaisPayeur ? h('p', {}, `Sur une commande précédente : ${doublon.raisons.join(', ')}.`) : null,
-      h('p', {}, 'Même IBAN, e-mail, téléphone ou adresse que : ',
-        ...doublon.commandes.flatMap((x, i) => [i ? ', ' : null, h('a', { href: `#commande/${encodeURIComponent(x.id)}`, target: '_blank', rel: 'noopener' }, [x.code, x.nom].filter(Boolean).join(' · ') || 'commande')]))) : null,
+      // Ce qui est pareil, quand l'admin peut le voir (2e passe téléphone, 10/12 : « Même IBAN, e-mail, téléphone ou
+      // adresse » ne disait pas lequel). Sinon : le moyen de paiement ou l'adresse de facturation (vus par le serveur seul).
+      ...doublon.commandes.map((x) => {
+        const autre = donnees.commandes.find((o) => o.id === x.id) || {};
+        const chiffres = (t) => String(t || '').replace(/\D/g, '').slice(-9);
+        const pareil = [
+          c.email && autre.email && c.email.toLowerCase() === autre.email.toLowerCase() ? 'même e-mail' : null,
+          chiffres(c.telephone).length === 9 && chiffres(c.telephone) === chiffres(autre.telephone) ? 'même téléphone' : null,
+        ].filter(Boolean);
+        const quoi = pareil.length ? pareil.join(' et ') : 'même IBAN, carte ou adresse de facturation';
+        return h('p', {}, `${quoi.charAt(0).toUpperCase()}${quoi.slice(1)} que `,
+          h('a', { href: `#commande/${encodeURIComponent(x.id)}`, target: '_blank', rel: 'noopener' }, [x.code, x.nom].filter(Boolean).join(' · ') || 'commande'));
+      })) : null,
     zoneRemplacement,
     zoneReception,
     h('div', { class: 'deux-colonnes' },

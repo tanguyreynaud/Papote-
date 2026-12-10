@@ -275,7 +275,12 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     liste.hidden = false;
     const bas = r.bottom + 6 + liste.offsetHeight > window.innerHeight && r.top > liste.offsetHeight + 6;
     liste.style.top = `${bas ? r.top - liste.offsetHeight - 6 : r.bottom + 6}px`;
-    liste.style.left = `${Math.max(8, r.right - liste.offsetWidth)}px`;
+    // Calé par la droite sur le bouton (2e passe téléphone, 10/12 : calé par la gauche, la liste s'élargissait après
+    // coup jusqu'au bord de l'écran, sans marge). Trop large pour tenir à gauche du bouton : 8 px du bord gauche.
+    const largeurEcran = document.documentElement.clientWidth || window.innerWidth;
+    liste.style.left = 'auto';
+    liste.style.right = `${Math.max(8, largeurEcran - r.right)}px`;
+    if (liste.getBoundingClientRect().left < 8) { liste.style.right = 'auto'; liste.style.left = '8px'; }
     bouton.setAttribute('aria-expanded', 'true');
     menuOuvert = { boite, bouton, liste };
     liste.querySelector('button')?.focus();
