@@ -353,3 +353,13 @@ test('bilan du lundi : coût de l\'IA et part relue dans le cache', () => {
   assert.ok(Math.abs(b.dollars - (2 * 0.1 + 2.5 + 2 + 1)) < 1e-9);
   assert.strictEqual(b.partCache, 0.5);
 });
+
+test('50 vraies questions (10/12) : forfait lu au chiffre près, nouvelle box sans panique, appel manqué expliqué simplement', () => {
+  const guide = require('fs').readFileSync(require('path').join(__dirname, 'support-connaissances.md'), 'utf8');
+  // « 850 Mo sur 1 Go » : le chat disait « passera au son seul » alors que c'est déjà le cas dès 80 %.
+  assert.match(guide, /à partir de 80 % \(800 Mo sur 1 Go\), les appels vidéo se font déjà avec le son seul/);
+  // Nouvelle box : la tablette reste en ligne par sa carte SIM, on le dit avant les étapes Wi-Fi.
+  assert.match(guide, /Nouvelle box chez le proche : rien d'urgent, la tablette reste en ligne grâce à sa carte SIM/);
+  // Appel vidéo sans réponse : d'abord « personne devant l'écran » et le petit message vidéo, pas la pastille d'emblée.
+  assert.match(guide, /Appel vidéo qui a sonné sans réponse[^\n]*petit message vidéo/);
+});
