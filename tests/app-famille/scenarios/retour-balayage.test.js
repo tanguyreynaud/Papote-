@@ -23,7 +23,7 @@ const ORIGINES = {
   support: async (t) => { await g.ouvrirProfil(t); await t.page.click('#view-profile .aide-pastille'); await g.attendreVue(t, 'view-support'); },
 };
 const CAS = [
-  ['home', '#tile-photo'], ['home', '.tile.t-video'], ['home', '.tile.t-message'], ['home', '.tile.t-agenda'], ['home', '#tile-settings'],
+  ['home', '#tile-photo'], ['home', '.tile.t-video'], ['home', '.tile.t-message'], ['home', '.tile.t-agenda'], ['home', '#tile-invite'],
   ['home', '#btn-invite'], ['home', '#btn-bell'], ['home', '.nav-item[data-page="photos"]'], ['home', '#nav-reglages'],
   ['settings', '#view-settings .aide-pastille'], ['settings', '#view-settings [data-reglages-choix="profil"]'], ['settings', '.nav-item[data-page="photos"]'],
   ['famille', '#btn-invite-famille'],

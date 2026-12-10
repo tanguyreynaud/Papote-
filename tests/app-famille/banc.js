@@ -221,6 +221,13 @@ function demarrerServeur() {
       res.end('<!doctype html><meta charset="utf-8"><title>Tablette simulée</title><audio id="son" autoplay></audio>');
       return;
     }
+    // Version publiée : en ligne, web/version.json est écrit à chaque publication (outils/web/version.mjs) ; ici, une
+    // fausse, pour le bas de la page Aide (« Version du 8 décembre à 22 h 24 · abc1234 »).
+    if (url.pathname === '/version.json') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+      res.end(JSON.stringify({ sha: 'abc1234', date: '2026-12-08T21:10:00+01:00', publieeLe: '2026-12-08T21:24:00.000Z' }));
+      return;
+    }
     let fichier = decodeURIComponent(url.pathname);
     if (fichier.endsWith('/')) fichier += 'index.html';
     const complet = path.join(WEB, path.normalize(fichier));

@@ -499,8 +499,10 @@
         <button type="button" class="tile t-agenda" data-page="agenda">
           <svg class="tile-icon"><use href="#i-agenda"/></svg><span>Rappels</span>
         </button>
-        <button type="button" class="tile t-settings" id="tile-settings" data-page="settings">
-          <svg class="tile-icon"><use href="#i-settings"/></svg><span>Réglages</span>
+        <!-- « Inviter » à la place de « Réglages » (Tanguy, 09/12) : Réglages est déjà dans la barre du bas, et inviter
+             un proche doit se trouver tout de suite, même s'il est aussi en haut de l'accueil. -->
+        <button type="button" class="tile t-invite" id="tile-invite" data-page="invite">
+          <svg class="tile-icon"><use href="#i-user-plus"/></svg><span>Inviter</span>
         </button>
       </div>
     </section>
@@ -1151,6 +1153,8 @@
           </details>
         </div>
         <p class="site-line"><a href="https://mapapote.fr" target="_blank" rel="noopener">Le site Papote : offres et commande d'une tablette →</a></p>
+        <!-- Version de l'appli (et de la tablette), discrète : une famille peut la donner si elle nous contacte (Tanguy, 08/12). -->
+        <p id="aide-version" class="aide-version" hidden></p>
       </div>
     </section>
   </main>
@@ -1327,10 +1331,18 @@
 
   <!-- Photo ou vidéo en grand -->
   <div id="viewer" class="viewer" hidden>
-    <!-- Fond : la même image, floutée et assombrie (comme l'appel vidéo), au lieu d'un fond noir. -->
-    <img id="viewer-fond" class="viewer-fond" alt="" aria-hidden="true" hidden>
-    <button type="button" class="viewer-close" id="viewer-close"><svg><use href="#i-close"/></svg>Fermer</button>
+    <!-- En haut : qui a envoyé et quand (sa photo, son prénom, la date), et « Fermer » (Tanguy, 08/12 : « c'est dommage
+         qu'il n'y ait rien sur la photo »). -->
+    <div class="viewer-tete">
+      <span id="viewer-tete-photo" class="viewer-auteur-tete" aria-hidden="true"></span>
+      <p class="viewer-auteur"><strong id="viewer-qui"></strong><span id="viewer-quand"></span></p>
+      <button type="button" class="viewer-close" id="viewer-close"><svg><use href="#i-close"/></svg>Fermer</button>
+    </div>
+    <!-- La photo d'à côté, qui suit le doigt quand on glisse vers la gauche ou la droite. -->
     <img id="viewer-img" alt="" hidden>
+    <!-- Ordinateur (souris) : deux flèches sur les côtés ; sur un téléphone, on glisse du doigt. -->
+    <button type="button" id="viewer-avant" class="viewer-fleche viewer-fleche-g" aria-label="Précédente" hidden><svg><use href="#i-back"/></svg></button>
+    <button type="button" id="viewer-apres" class="viewer-fleche viewer-fleche-d" aria-label="Suivante" hidden><svg><use href="#i-back"/></svg></button>
     <!-- Vidéo en grand : nos boutons, aux couleurs de Papote, plutôt que ceux du téléphone (Tanguy, 24/11). -->
     <div class="viewer-boite" hidden>
       <div class="viewer-image">
@@ -1344,6 +1356,8 @@
       </div>
     </div>
     <p id="viewer-caption" class="viewer-caption"></p>
+    <!-- Sous la légende : « Vu par Mamie … » ou « Pas encore vu », et la place dans la liste (« 2 / 9 »). -->
+    <p class="viewer-etat"><span id="viewer-vu" class="viewer-vu"></span><span id="viewer-rang" class="viewer-rang"></span></p>
     <div class="viewer-actions">
       <button type="button" id="viewer-save" class="viewer-btn"><svg><use href="#i-download"/></svg>Télécharger</button>
       <button type="button" id="viewer-delete" class="viewer-btn"><svg><use href="#i-trash"/></svg>Supprimer</button>

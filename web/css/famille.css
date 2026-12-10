@@ -2981,3 +2981,145 @@ body.abo-arrete #message-text { pointer-events: none; }
 /* Aide : 170 px de vide en bas, gardés pour un bouton flottant du chat qui n'existe plus (« Poser une question à
    l'assistant » est en haut de la page). Même bas de page que Réglages. */
 .support-pad { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+/* ---------- Photo ou vidéo en grand, habillée (Tanguy, 08/12 : « c'est dommage qu'il n'y ait rien sur la photo ») ----------
+   En haut, sur un dégradé sombre : la photo de celui qui a envoyé, son prénom, la date, et « Fermer ». En bas : la
+   légende, « Vu par Mamie … » (coche verte) ou « Pas encore vu », la place dans la liste, puis les deux boutons.
+   On passe à la suivante en glissant ; la photo d'à côté suit le doigt. */
+.viewer { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.viewer > .viewer-tete { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; box-sizing: border-box; padding: calc(12px + env(safe-area-inset-top)) 12px 28px 16px; background: linear-gradient(to bottom, rgba(22, 20, 43, .78), rgba(22, 20, 43, .45) 60%, rgba(22, 20, 43, 0)); transition: opacity .25s ease; }
+.viewer-tete .viewer-close { position: static; flex: none; min-height: 44px; padding: 0 16px 0 12px; font-size: 16px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .34); }
+.viewer-auteur-tete { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; font: 700 18px var(--display); color: #fff; background: #4f46e5; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+.viewer .viewer-auteur-tete img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: 50%; }
+.viewer-auteur { flex: 1 1 0; min-width: 0; margin: 0; display: grid; line-height: 1.25; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.viewer-auteur strong { font: 700 18px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-auteur span { font-size: 15px; color: #e4e2f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer > .viewer-voisine { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; pointer-events: none; }
+.viewer > #viewer-img, .viewer .viewer-image { will-change: transform; }
+.viewer > .viewer-caption { align-self: stretch; text-align: left; padding: 0 20px 6px; font-size: 19px; line-height: 1.35; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+.viewer > .viewer-etat { z-index: 2; align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 0 20px 14px; font-size: 15px; color: #e4e2f5; text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
+.viewer-vu { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.viewer-vu.vu { color: #86efac; font-weight: 600; }
+.viewer-vu svg { flex: none; width: 18px; height: 18px; stroke-width: 3; }
+.viewer-rang { flex: none; font-variant-numeric: tabular-nums; }
+.viewer-rang:empty { display: none; }
+.viewer > .viewer-caption, .viewer > .viewer-etat, .viewer > .viewer-actions, .viewer .viewer-barre, .viewer::after { transition: opacity .25s ease; }
+.viewer > .viewer-actions { max-width: none; padding-left: 16px; padding-right: 16px; }
+.viewer-actions .viewer-btn { min-height: 46px; }
+/* Vidéo : la barre de lecture passe au-dessus de la légende, les textes restent groupés. */
+.viewer .viewer-barre { padding-bottom: 8px; }
+/* Toucher la photo : tout s'efface pour la voir seule ; un autre toucher ramène textes et boutons. */
+.viewer.nu > .viewer-tete, .viewer.nu > .viewer-caption, .viewer.nu > .viewer-etat, .viewer.nu > .viewer-actions, .viewer.nu::after { opacity: 0; pointer-events: none; }
+/* Ordinateur (souris) : deux flèches rondes sur les côtés. Sur un téléphone, on glisse du doigt. */
+.viewer > .viewer-fleche { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .viewer > .viewer-fleche:not([hidden]) { position: absolute; z-index: 2; top: 50%; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; padding: 0; border-radius: 50%; color: #fff; background: rgba(22, 20, 43, .6); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .34); }
+  .viewer > .viewer-fleche svg { width: 24px; height: 24px; }
+  .viewer > .viewer-fleche-g { left: 16px; }
+  .viewer > .viewer-fleche-d { right: 16px; }
+  .viewer > .viewer-fleche-d svg { transform: scaleX(-1); }
+  .viewer.nu > .viewer-fleche { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .viewer > *, .viewer::after { transition: none; } }
+
+/* Aide : la version de l'appli et de la tablette, tout en bas, discrète. */
+.aide-version { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+
+/* Alerte de l'accueil : le point est aligné sur la première ligne du texte, plus au milieu du bloc (Tanguy, 08/12). */
+.activity::before, .activity:has(.activity-piste)::before { top: calc(12px + .75em); margin-top: -5px; }
+
+/* ---------- Accueil : tuiles plus chaleureuses (Tanguy, 08/12 : « les tuiles sont froides », proposition A) ----------
+   La pastille de chaque tuile est pleine, de la couleur de la tuile, avec son icône en blanc et une ombre légère de
+   la même couleur. Les tuiles restent blanches. Thème sombre : les couleurs y sont claires, l'icône passe en foncé. */
+.tile .tile-icon { color: #fff; background: var(--c); box-shadow: 0 4px 10px color-mix(in srgb, var(--c) 30%, transparent); }
+:root[data-theme="dark"] .tile .tile-icon { color: var(--accent-text); box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tile .tile-icon { color: #1c1917; box-shadow: none; } }
+
+/* ---------- Photo ou vidéo en grand : le fond du thème (Tanguy, 09/12 : « le fond devrait être de la même couleur que
+   le thème ») ----------
+   Plus de fond sombre ni d'image floutée : la page a la couleur de l'appli, claire ou sombre. Du coup rien n'est plus
+   posé SUR la photo : en haut la ligne de l'auteur et « Fermer », au milieu la photo entière dans la place qui reste,
+   en bas la légende, « Vu par … » et les boutons, aux couleurs habituelles de l'appli. */
+.viewer { display: grid; grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; justify-content: stretch; align-items: stretch; background: var(--bg); color: var(--text); }
+.viewer::before, .viewer::after { content: none; }
+.viewer > .viewer-tete { position: relative; grid-row: 1; padding: calc(10px + env(safe-area-inset-top)) 12px 10px 16px; background: none; }
+.viewer > #viewer-img, .viewer > .viewer-voisine, .viewer .viewer-image { position: relative; inset: auto; grid-row: 2; grid-column: 1; width: 100%; height: 100%; min-height: 0; }
+.viewer > #viewer-img[hidden], .viewer > .viewer-voisine[hidden] { display: none; }
+.viewer .viewer-barre { grid-row: 3; padding: 8px 16px 0; }
+.viewer > .viewer-caption { grid-row: 4; padding: 12px 20px 4px; color: var(--text); text-shadow: none; }
+.viewer > .viewer-etat { grid-row: 5; padding: 6px 20px 14px; color: var(--muted); text-shadow: none; }
+.viewer > .viewer-actions { grid-row: 6; }
+.viewer-auteur { color: var(--text); text-shadow: none; }
+.viewer-auteur span { color: var(--muted); }
+.viewer-auteur-tete { color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.viewer-vu.vu { color: var(--ok); }
+.viewer-tete .viewer-close, .viewer .viewer-btn, .viewer .viewer-rond { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.viewer-tete .viewer-close:active { background: var(--line); }
+.viewer #viewer-save { color: var(--accent-text); background: var(--accent); box-shadow: none; }
+.viewer #viewer-delete { color: var(--danger); }
+.viewer-duree { color: var(--muted); text-shadow: none; }
+.viewer-temps::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--accent) var(--part), var(--line) var(--part)); }
+.viewer-temps::-moz-range-track { background: linear-gradient(to right, var(--accent) var(--part), var(--line) var(--part)); }
+.viewer-temps::-webkit-slider-thumb { background: var(--accent); }
+.viewer-temps::-moz-range-thumb { background: var(--accent); }
+.viewer .video-play { position: absolute; background: var(--accent); color: var(--accent-text); }
+@media (hover: hover) and (pointer: fine) { .viewer > .viewer-fleche:not([hidden]) { color: var(--text); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); } }
+
+/* Tuile « Inviter » de l'accueil (Tanguy, 09/12), à la place de « Réglages » : un orange chaud, clair en thème sombre. */
+:root { --c-invite: #c2410c; }
+:root[data-theme="dark"] { --c-invite: #fb923c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-invite: #fb923c; } }
+.t-invite { --c: var(--c-invite); }
+
+/* Accueil, téléphone étroit (340 px de large au plus) : les cases prennent aussi la place qui reste (Tanguy, 09/12 :
+   « pourquoi sur petit écran les tuiles sont si petites alors qu'elles ont de la place »). Jusqu'ici la colonne souple
+   du 04/12 s'arrêtait à 341 px de large : en dessous, les cases gardaient leur plus petite taille, avec un grand vide
+   sous elles. Même mécanique ici, avec le dessin des écrans étroits (icône au-dessus du mot) : petites cases quand la
+   place manque, puis icône de 40 px (.cases-moyennes) et de 44 px (.cases-hautes, 98 px par case) quand il y en a.
+   Gros caractères (.serre) ou navigateur sans ResizeObserver : rien ne change. */
+@media (max-height: 960px) and (max-width: 340px) {
+  #view-home:not([hidden]):has(> .tiles.souple:not(.serre)) { display: flex; flex-direction: column; min-height: 100dvh; }
+  #view-home:has(> .tiles.souple:not(.serre)) > * { flex: none; }
+  #view-home:has(> .tiles.souple:not(.serre)) > .home-head { margin-top: 8px; }
+  #view-home:has(> .tiles.souple:not(.serre)) > .home-head .brand { margin-top: 0; }
+  #view-home > .tiles.souple:not(.serre) { flex: 1 1 0; min-height: 250px; max-height: 420px; grid-auto-rows: minmax(0, 1fr); }
+  #view-home > .tiles.souple:not(.serre) > .tile { min-height: 0; justify-content: space-between; }
+  #view-home > .tiles.souple:not(.serre).cases-moyennes .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes > .tile { padding: 10px 14px; border-radius: 22px; font-size: 18px; }
+  #view-home > .tiles.souple:not(.serre).cases-hautes .tile-icon { width: 44px; height: 44px; padding: 11px; border-radius: 14px; }
+}
+
+/* Accueil avec une alerte ou une carte « à faire » (Tanguy, 09/12 : « ça ressemble un peu à rien que ça s'emboîte
+   autant »). Sous 380 px de large, les cases ne s'écrasent plus en lignes (« Appel vidéo » passait sur deux lignes,
+   la dernière rangée était coupée) : elles gardent leur dessin de toujours, icône au-dessus du mot, et la page
+   défile. À partir de 380 px tout tient déjà sur l'écran, rien ne change. */
+@media (max-height: 960px) and (max-width: 379px) {
+  #view-home:has(> :is(#pending-banner, #abo-banner, #nom-prepare, #tablette-en-route, #activity, #outbox, #badges.attend):not([hidden]), #badges-liste > [data-badge]:not([hidden], #btn-install)) > .tiles.souple:not(.serre) { min-height: 312px; }
+}
+/* Petit téléphone (310 à 349 px) : « Enregistrer » et « C'est déjà fait » côte à côte, la carte est moins haute et
+   la première rangée de cases reste à l'écran. En dessous de 310 px (très gros texte) ils restent l'un sous l'autre. */
+@media (min-width: 310px) and (max-width: 349px) {
+  :root .badges-liste .contact-actions { gap: 8px; }
+  :root .badges-liste .contact-actions button { flex: 1 1 0; font-size: 13px; padding: 6px 4px; }
+}
+
+/* Photo ou vidéo en grand, retouches du 10/12 (Tanguy : « le texte noir Télécharger c'est bizarre, le bouton play
+   bleu noir c'est moche »). « Télécharger » devient un bouton clair comme « Supprimer », écrit en bleu Papote : plus de
+   texte noir sur du mauve en thème sombre. Le bouton de lecture est plus petit, toujours bleu Papote avec un triangle
+   blanc, dans les deux thèmes. */
+.viewer #viewer-save { color: var(--accent); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); }
+.viewer .video-play { width: 60px; height: 60px; background: #4f46e5; color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 6px 18px rgba(0, 0, 0, .28); }
+.viewer .video-play svg { width: 26px; height: 26px; margin-left: 3px; }
+/* Glisser d'une photo à l'autre : toute la page bouge (famille.js). La copie qui arrive ne reçoit aucun toucher, et le
+   fond du thème reste derrière les deux pages. */
+.viewer-dessous { position: fixed; inset: 0; z-index: 24; background: var(--bg); }
+.viewer { will-change: transform; }
+.viewer-fantome { pointer-events: none; }
+.viewer-fantome .viewer-boite.sans-video { display: none; }
+.viewer-fantome .viewer-fleche { visibility: hidden; }
+.viewer-fantome .viewer-boite:not(.sans-video) { display: contents; }
+/* La copie n'a pas d'identifiants (jamais deux « #viewer-… » dans la page) : les mêmes dessins par [data-v]. */
+.viewer-fantome > [data-v="viewer-img"] { position: relative; inset: auto; grid-row: 2; grid-column: 1; width: 100%; height: 100%; min-height: 0; max-width: none; max-height: none; object-fit: contain; }
+.viewer-fantome > [data-v="viewer-img"][hidden] { display: none; }
+.viewer-fantome [data-v="viewer-save"] { color: var(--accent); background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); }
+.viewer-fantome [data-v="viewer-delete"] { color: var(--danger); }

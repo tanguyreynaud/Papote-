@@ -289,6 +289,8 @@ test('Aide : dans la barre du bas (4 boutons), « Besoin d\'aide ? » en haut de
   await g.attendreVue(julie, 'view-settings');
   await julie.page.click('#view-settings [data-aide]');
   await g.attendreVue(julie, 'view-support');
+  // Tout en bas de l'Aide : la version de l'appli, à donner si la famille nous contacte (Tanguy, 08/12).
+  await julie.page.locator('#aide-version', { hasText: /^Version du 8 décembre à \d+ h \d+ · abc1234/ }).waitFor();
   // Depuis « Besoin d'aide ? », l'Aide s'empile : flèche retour, barre du bas gardée ; la flèche ramène aux Réglages.
   assert.ok(await julie.page.locator('#nav').isVisible(), 'la barre du bas reste sur l\'Aide');
   await julie.page.click('#view-support .page-head .back');
