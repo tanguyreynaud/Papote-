@@ -2020,7 +2020,12 @@ function resize(img, maxSide, quality) {
   canvas.width = Math.round(img.naturalWidth * scale);
   canvas.height = Math.round(img.naturalHeight * scale);
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', quality);
+  const url = canvas.toDataURL('image/jpeg', quality);
+  // Vieux iPhone (2 Go) : Safari ne rend la mémoire d'une image dessinée que bien plus tard. Cinq photos de 12 Mpx
+  // préparées d'affilée pouvaient le faire recharger la page en pleine préparation. La toile vidée la rend tout de suite.
+  canvas.width = 0;
+  canvas.height = 0;
+  return url;
 }
 
 // Avec Storage, pas de limite de 1 Mo : photo plus nette (2048 px). Sinon, on reste sous 1 Mo.
@@ -2039,7 +2044,9 @@ function fullSize(img, forBase = false) {
 async function compressPhoto(file) {
   const img = await loadImage(file);
   // small : aperçu léger quand la photo fait partie d'un envoi de plusieurs photos.
-  return { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
+  const versions = { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
+  img.removeAttribute('src'); // l'image de 12 Mpx décodée est rendue tout de suite (même raison que resize)
+  return versions;
 }
 
 // Témoin de « Envoyer une photo » (essai iPhone du 2/12 : bouton sans effet à la première connexion, cause non
@@ -2147,6 +2154,7 @@ async function expliquerCameraNoire() {
   await fenetreAutoriser(v, async () => {
     attendreChoix('appareil photo');
     dernierChoix = 'camera';
+    noterFilmParti(true, 'photo');
     ouvrirSelecteur('in-photo-camera');
     return {};
   });
@@ -2181,8 +2189,13 @@ function openAdd(kind, titre, repris = null) {
   cameraSue = null;
   cameraVerifieeLe = -Infinity;
   if (kind === 'photo' && appareilPhotoNoirPossible()) etatCamera().then((e) => { cameraSue = e; });
-  // Feuille rouverte après que le téléphone a fermé Papote pendant qu'on filmait : la vidéo n'est pas revenue.
-  if (repris && kind === 'video' && !pendingVideo && filmPartiSansRetour()) setStatus('La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  // Feuille rouverte après que le téléphone a fermé Papote pendant qu'on filmait ou prenait la photo : rien n'est revenu.
+  if (repris && kind === 'video' && !pendingVideo && filmPartiSansRetour('video')) {
+    // Sur iPhone, ce qui est filmé depuis une page n'est pas rangé dans Photos : inutile de l'y chercher.
+    setStatus(appareil().ios ? 'La vidéo filmée n\'est pas arrivée. Touchez « Filmer » pour recommencer.'
+      : 'La vidéo filmée n\'est pas arrivée ? Touchez « Galerie » pour la retrouver, ou filmez de nouveau.');
+  }
+  if (repris && kind === 'photo' && !pendingPhotos.length && filmPartiSansRetour('photo')) setStatus('La photo n\'est pas arrivée. Touchez « Appareil photo » pour la reprendre.');
   noterFilmParti(false);
   $('sheet-post').hidden = false;
   brouillonReprise = !!repris;
@@ -2315,28 +2328,35 @@ const cameraVerifiee = () => performance.now() - cameraVerifieeLe < 120_000;
 const CIBLE_PHOTO = {
   id: 'in-photo-camera', usage: 'photo',
   encore: () => addMode === 'photo' && !$('sheet-post').hidden,
-  avant: () => { attendreChoix('appareil photo'); dernierChoix = 'camera'; },
+  avant: () => { attendreChoix('appareil photo'); dernierChoix = 'camera'; noterFilmParti(true, 'photo'); },
   redire: 'C\'est autorisé. Touchez de nouveau « Appareil photo ».',
 };
-// Android, vieux téléphone : pendant qu'on filme, le téléphone peut fermer Papote pour faire de la place. Au retour,
-// Papote se recharge, la feuille d'envoi se rouvre (brouillon), mais la vidéo filmée n'est pas revenue : elle est
-// restée dans la galerie du téléphone. On note qu'on est parti filmer, pour le dire à la réouverture (openAdd).
+// Vieux téléphone (Android, ou iPhone de 2 Go) : pendant qu'on filme ou qu'on prend la photo, le téléphone peut fermer
+// Papote pour faire de la place. Au retour, Papote se recharge, la feuille d'envoi se rouvre (brouillon), mais la photo
+// ou la vidéo n'est pas revenue. On note qu'on est parti à l'appareil photo, pour le dire à la réouverture (openAdd).
+// Valeur : « photo:heure » ou « video:heure » (une ancienne valeur sans type compte pour la vidéo).
 const FILM_PARTI_CLE = 'papote-film-parti';
 const FILM_PARTI_MS = 15 * 60 * 1000;
-function noterFilmParti(oui) {
+function noterFilmParti(oui, quoi = 'video') {
   try {
-    if (oui) localStorage.setItem(FILM_PARTI_CLE, String(Date.now()));
+    if (oui) localStorage.setItem(FILM_PARTI_CLE, `${quoi}:${Date.now()}`);
     else localStorage.removeItem(FILM_PARTI_CLE);
   } catch (e) { /* rien */ }
 }
-function filmPartiSansRetour() {
-  try { return Date.now() - Number(localStorage.getItem(FILM_PARTI_CLE) || 0) < FILM_PARTI_MS; } catch (e) { return false; }
+function filmPartiSansRetour(quoi) {
+  try {
+    const v = String(localStorage.getItem(FILM_PARTI_CLE) || '');
+    const [type, quand] = v.includes(':') ? v.split(':') : ['video', v];
+    return type === quoi && Date.now() - Number(quand || 0) < FILM_PARTI_MS;
+  } catch (e) { return false; }
 }
-for (const type of ['change', 'cancel']) $('in-video-camera').addEventListener(type, () => noterFilmParti(false));
+for (const id of ['in-video-camera', 'in-photo-camera']) {
+  for (const type of ['change', 'cancel']) $(id).addEventListener(type, () => noterFilmParti(false));
+}
 const CIBLE_FILM = {
   id: 'in-video-camera', usage: 'film',
   encore: () => addMode === 'video' && !$('sheet-post').hidden,
-  avant: () => { unlockVideo(); if (appareil().android) noterFilmParti(true); },
+  avant: () => { unlockVideo(); noterFilmParti(true, 'video'); },
   redire: 'C\'est autorisé. Touchez de nouveau « Filmer ».',
 };
 function ouvrirAppareilDirect(cible) {
@@ -5627,8 +5647,11 @@ const ECRANS_ALLER = {
 };
 let allerEnAttente = null; // écran à empiler quand le retour à l'accueil sera fini
 
+// Object.hasOwn n'existe pas avant Chrome 93 (Samsung Internet 16) : un lien « ?voir=… » d'un e-mail bloquait
+// l'ouverture de l'appli sur l'écran Papote.
+const aEcran = (nom) => Object.prototype.hasOwnProperty.call(ECRANS_ALLER, nom);
 function papoteAller(nom) {
-  if (typeof nom !== 'string' || !Object.hasOwn(ECRANS_ALLER, nom)) return false;
+  if (typeof nom !== 'string' || !aEcran(nom)) return false;
   const ecran = ECRANS_ALLER[nom];
   if (!session?.family || sansAbonnement() || !$('view-sans-abo').hidden) return false;
   if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) return false;
@@ -8849,7 +8872,7 @@ let abonnementPending = false; // notification d'abonnement (paiement en retard,
 // Bouton d'un e-mail qui parle d'un écran précis (?voir=membres : « X veut rejoindre la famille » ; ?voir=photos :
 // « Vos photos seront effacées ») : l'appli s'ouvre sur cet écran, pas sur l'accueil (lien direct, Tanguy 07/12).
 let voirPending = null;
-const voirDe = (params) => { const nom = params.get('voir'); return nom && Object.hasOwn(ECRANS_ALLER, nom) ? nom : null; };
+const voirDe = (params) => { const nom = params.get('voir'); return nom && aEcran(nom) ? nom : null; };
 // L'accueil finit de s'installer (fondu, fenêtre qui se ferme) : papoteAller rend false tant que ce n'est pas possible,
 // on réessaie quelques secondes puis on laisse l'accueil. Un appel, un autre écran ouvert entre-temps : on s'arrête.
 function voirDesQuePossible(nom, essais = 12) {
@@ -9055,7 +9078,8 @@ $('login-code').addEventListener('input', () => {
   const c = $('login-code').value.replace(/\D/g, '').slice(0, 6);
   $('login-code').value = c.length > 3 ? `${c.slice(0, 3)} ${c.slice(3)}` : c;
   showError($('code-error'), '');
-  if (c.length === 6) $('form-code').requestSubmit();
+  // requestSubmit n'existe pas avant Safari 16 (iPhone 6s, 7 : iOS 15 au plus) : le 6e chiffre ne faisait rien.
+  if (c.length === 6) { const f = $('form-code'); if (f.requestSubmit) f.requestSubmit(); else $('btn-code').click(); }
 });
 let codeEnCours = false;
 $('form-code').addEventListener('submit', async (e) => {

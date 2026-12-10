@@ -61,6 +61,7 @@ const MORCEAUX = [
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
+    'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
   ],
 ];
 
