@@ -1688,6 +1688,13 @@ a { text-decoration: none; }
 .call-video svg { width: 28px; height: 28px; }
 /* Grisé (appel ouvert depuis la notification, caméra en cours d'allumage) : caché plutôt que pâle. */
 .call.audio .call-video:disabled { display: none; }
+/* Vieux téléphones, 3e passe (10/12) : iPhone SE ou petit Android (320 px) avec les grands caractères d'Android,
+   « Vidéo » et « Raccrocher » sortaient de l'écran des deux côtés. Dès que les deux mots ne tiennent plus côte à
+   côte, l'un passe sous l'autre, de même largeur (avant : seulement sous 300 px). Rien ne change quand ils tiennent. */
+.call.sonne .call-actions, .call.audio .call-actions { flex-wrap: wrap; }
+.call.sonne .call-hangup, .call.audio .call-hangup, .call.audio .call-video { min-width: min-content; max-width: 100%; }
+/* 320 px, caractères normaux : les deux restent côte à côte comme avant (marges intérieures un peu réduites). */
+@media (max-width: 340px) { .call.sonne .call-hangup, .call.audio .call-hangup, .call.audio .call-video { padding: 0 10px; } }
 
 @media (orientation: landscape) {
   .incoming, .call.sonne, .call.audio {

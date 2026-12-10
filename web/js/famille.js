@@ -2296,16 +2296,24 @@ $('video-plein').addEventListener('click', () => {
 // reste tant qu'aucune autre ne la remplace (caméra annulée, rien choisi dans la galerie).
 $('video-refilmer').addEventListener('click', () => filmer());
 $('video-autre').addEventListener('click', () => {
+  if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   unlockVideo();
   ouvrirSelecteur('in-video-gallery');
 });
 
+// Vieux téléphones, 3e passe (10/12) : iPhone resté en iOS 14.0 à 14.4 (Safari sans MediaRecorder, arrivé avec iOS
+// 14.5) ou navigateur sans enregistreur : la vidéo ne peut pas être préparée. Avant, on filmait 30 s pour rien, puis
+// « Cette vidéo n'a pas pu être préparée. », sans issue. On le dit avant d'ouvrir l'appareil photo ou la galerie.
+const videoImpossible = () => typeof window.MediaRecorder !== 'function'
+  || typeof HTMLCanvasElement.prototype.captureStream !== 'function';
+const VIDEO_IMPOSSIBLE = 'Ce téléphone est trop ancien pour envoyer des vidéos. Mettez-le à jour si c\'est possible. Les photos, elles, partent bien.';
 // « Filmer » : l'appareil photo du téléphone, partout, comme pour la photo. Sur iPhone depuis le 05/12 (écran noir
 // dans l'appli installée), sur Android depuis le 07/12 (Tanguy : la caméra dans Papote se figeait en filmant et en
 // retournant la caméra). La vidéo est ensuite préparée à 1 minute au plus, comme une vidéo de la galerie. Avant
 // d'ouvrir, la même vérification que pour la photo (ouvrirAppareilVerifie : appel en cours, caméra non autorisée).
 function filmer() {
   if (currentCall || callStarting) { notice('Un appel est en cours. Raccrochez, puis réessayez.'); return; }
+  if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   ouvrirAppareilVerifie(CIBLE_FILM);
 }
 
@@ -2417,6 +2425,7 @@ $('pick-camera').addEventListener('click', () => {
 });
 $('pick-gallery').addEventListener('click', () => {
   dernierChoix = 'galerie';
+  if (addMode === 'video' && videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   if (addMode === 'video') unlockVideo();
   else attendreChoix('galerie');
   ouvrirSelecteur(addMode === 'photo' ? 'in-photo-gallery' : 'in-video-gallery');
@@ -2544,6 +2553,7 @@ function onVideoChosen(e) {
 
 async function addVideoFile(file) {
   if (!file) return;
+  if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
   pendingVideo = null;
   oublierApercuVideo();
@@ -3372,7 +3382,9 @@ async function renderPhoneCard() {
     // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
     $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
   } else if (!await pushSupported()) {
-    $('phone-push-text').textContent = isIos()
+    $('phone-push-text').textContent = iphoneSansNotifs()
+      ? `Votre iPhone est trop ancien pour sonner quand ${nom} appelle. Mettez-le à jour si c'est possible (Réglages, Général, Mise à jour logicielle).`
+      : isIos()
       ? `Pour que votre iPhone sonne quand ${nom} appelle, installez Papote sur l'écran d'accueil.`
       : `Pour que votre téléphone sonne quand ${nom} appelle, ouvrez Papote dans Chrome.`;
     push.disabled = true;
@@ -4015,15 +4027,18 @@ function startRingTone() {
   const beep = () => {
     try { navigator.vibrate?.([600, 300, 600]); } catch (e) { /* pas de vibreur */ }
     if (!ctx) return;
-    [0, 0.45].forEach((at) => {
+    try { [0, 0.45].forEach((at) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.frequency.value = 880;
       gain.gain.value = 0.25;
-      osc.connect(gain).connect(ctx.destination);
+      // Deux branchements séparés : connect() ne rend pas toujours le nœud suivant (Web Audio préfixé des vieux
+      // Safari, webkitAudioContext) ; « connect(gain).connect(…) » y lèverait une erreur : sonnerie muette.
+      osc.connect(gain);
+      gain.connect(ctx.destination);
       osc.start(ctx.currentTime + at);
       osc.stop(ctx.currentTime + at + 0.3);
-    });
+    }); } catch (e) { /* son impossible : l'écran « vous appelle » et le vibreur restent */ }
   };
   beep();
   ringTone = { ctx, timer: setInterval(beep, 2000) };
@@ -7813,6 +7828,19 @@ let installPrompt = null;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+// Vieux téléphones, 3e passe (10/12) : un iPhone d'avant iOS 16.4 (iPhone 6s, 7 et SE restés en iOS 15, iPhone 8 ou X
+// pas mis à jour) ne reçoit aucune notification d'une appli web, même installée sur l'écran d'accueil. Avant, Réglages
+// disait « installez Papote sur l'écran d'accueil »… à quelqu'un qui l'avait déjà installée, et l'encart promettait
+// « Pour que votre téléphone sonne ». L'appli iPhone (App Store) a ses propres notifications : pas concernée.
+function versionIos(ua = navigator.userAgent) {
+  const m = /iP(?:hone|ad|od).*? OS (\d+)_(\d+)/.exec(ua) || /Version\/(\d+)\.(\d+)/.exec(ua);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+function iphoneSansNotifs() {
+  if (!isIos() || inIosApp()) return false;
+  const v = versionIos();
+  return !!v && (v[0] < 16 || (v[0] === 16 && v[1] < 4));
+}
 // Lancée depuis l'icône de l'écran d'accueil (Android, iPhone) ?
 function launchedFromHomeScreen() {
   return ['standalone', 'fullscreen', 'minimal-ui'].some((m) => window.matchMedia(`(display-mode: ${m})`).matches)
@@ -7853,8 +7881,9 @@ async function renderInstallCard() {
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
   try { localStorage.removeItem('papote.installed'); } catch (e) { /* rien */ }
   // Sur iPhone, une appli web ne reçoit de notification qu'une fois sur l'écran d'accueil : c'est la raison qui compte.
-  if (isIos()) $('install-raison').textContent = 'Pour que votre téléphone sonne';
-  if (isIos()) $('phone-install').querySelector('.rg-valeur').textContent = 'Pour que votre iPhone sonne quand on vous appelle';
+  // Sauf sur un iPhone d'avant iOS 16.4 : là, même installée, Papote ne peut pas le faire sonner (on ne le promet pas).
+  if (isIos() && !iphoneSansNotifs()) $('install-raison').textContent = 'Pour que votre téléphone sonne';
+  if (isIos() && !iphoneSansNotifs()) $('phone-install').querySelector('.rg-valeur').textContent = 'Pour que votre iPhone sonne quand on vous appelle';
   // Chrome Android sait dire si l'app est déjà installée, même ouverte dans le navigateur : on attend sa réponse
   // (une seconde au plus) pour ne pas montrer l'encart puis le retirer.
   try {

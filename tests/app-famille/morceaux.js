@@ -62,6 +62,7 @@ const MORCEAUX = [
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
+    'vieux-telephones-3.test.js', // 10/12, iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
   ],
 ];
 
