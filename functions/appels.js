@@ -234,7 +234,9 @@ exports.appelsManques = onDocumentUpdated({ document: DOC, region: REGION_FIREST
     const repondant = apres.answer && apres.answer.uid;
     const autres = repondant ? uids.filter((u) => u !== repondant) : [];
     if (autres.length) {
-      await envoyer(db, fid, autres, { type: 'fin', cid, nom }, 60, { navigateursSeulement: true })
+      // titre et texte (relecture du lot v) : un téléphone dont l'appli n'a pas encore pris la nouvelle version ne connaît
+      // pas « fin » ; sans eux il affichait une notification vide « Papote ». Il affiche au moins la même phrase.
+      await envoyer(db, fid, autres, { type: 'fin', cid, fid, nom, titre: `Appel de ${nom}`, texte: 'Un autre proche a répondu.' }, 60, { navigateursSeulement: true })
         .catch((e) => logger.warn(`Appel ${cid} : fin non envoyée aux navigateurs`, e && e.message));
     }
   }
