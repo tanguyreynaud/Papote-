@@ -95,7 +95,7 @@ test('panne puis arrêt : pas de nouvelle tablette, « Matériel reçu » clôt 
   await s.calme();
   const c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'rendue');
-  assert.strictEqual(c.remplacement.statut, 'annule');
+  assert.strictEqual(c.remplacement.statut, 'sans-suite');
   assert.strictEqual((await famille(fid)).fin, undefined, 'plus « en panne, retour attendu »');
 });
 

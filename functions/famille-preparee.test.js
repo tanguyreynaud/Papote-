@@ -29,6 +29,10 @@ test('la tablette entre seule dans la famille de sa commande, seulement une fois
   assert.strictEqual(decisionJumelage({ fiche, commande: { ...commande, fid: null }, famille: null }).etat, 'sans-famille');
   assert.strictEqual(decisionJumelage({ fiche, commande, famille: { installation: { etape: 'fini' } } }).etat, 'pas-preparee',
     'ancienne commande : le QR code comme avant');
+  assert.strictEqual(decisionJumelage({ fiche, commande: { ...commande, restitution: { statut: 'attendue' } }, famille }).etat, 'retour-demande',
+    'annulée pendant que le colis roule : elle n\'entre pas (Tanguy, 10/12)');
+  assert.strictEqual(decisionJumelage({ fiche, commande: { ...commande, restitution: { statut: 'attendue' }, tabletteRelieeLe: 1 }, famille }).etat, 'jumeler',
+    'déjà entrée (code suivant) : rien ne change');
   assert.strictEqual(decisionJumelage({ fiche, commande: { ...commande, expedition: 'a-preparer' }, famille }).etat, 'pas-envoyee',
     'allumée chez Tanguy pendant la préparation : pas encore dans la famille');
   assert.strictEqual(decisionJumelage({ fiche: { ...fiche, fid: 'F2' }, commande, famille }).etat, 'autre-famille');

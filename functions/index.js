@@ -729,6 +729,24 @@ async function appliquerOfferte(fid, commande) {
   }
 }
 
+// Début d'un retour de fin de contrat : champs à écrire sur la commande avec la restitution. Une étiquette de retour
+// d'un remplacement (panne, casse) restée sur la commande est rangée à part, ou reprise si la panne attend encore
+// la même tablette (statuts.retourAuDebutDeRestitution, 2e passe du 10/12). À écrire avec update (chemins pointés).
+function champsDebutRestitution(c, restitution) {
+  const { archiver, reprendre } = statuts.retourAuDebutDeRestitution(c);
+  if (reprendre) {
+    // L'e-mail au client part avec commandeModifiee (étiquette de fin de contrat) ; l'avis à Papote une seule fois.
+    Object.assign(restitution, { etiquette: reprendre.url || null, qr: reprendre.qr || null, etiquetteLe: Timestamp.now(), avisLe: Timestamp.now() });
+  }
+  return {
+    restitution,
+    ...(archiver ? {
+      'etiquettes.retour': FieldValue.delete(),
+      'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...archiver, sens: 'retour', rangeeLe: Date.now(), raison: 'retour d\'un remplacement, avant la fin de contrat' }),
+    } : {}),
+  };
+}
+
 // Fin d'un abonnement avec tablette incluse : la tablette est attendue sous 30 jours (60 après un décès).
 async function attendreRestitution(abo) {
   if (abo.status !== 'canceled' || abo.metadata.tablette !== 'incluse') return;
@@ -740,9 +758,9 @@ async function attendreRestitution(abo) {
     const fin = (abo.ended_at || abo.canceled_at || Math.floor(Date.now() / 1000)) * 1000;
     // Après un décès : 60 jours au lieu de 30 (Tanguy, 5/11).
     const deces = snap.get('motif') === 'deces' || (abo.metadata || {}).motif === 'deces';
-    tx.set(ref, {
-      restitution: { statut: 'attendue', avant: versTimestamp(regles.limiteRestitution(fin, { deces })) },
-    }, { merge: true });
+    const restitution = { statut: 'attendue', avant: versTimestamp(regles.limiteRestitution(fin, { deces })) };
+    if (snap.exists) tx.update(ref, champsDebutRestitution(snap.data(), restitution));
+    else tx.set(ref, { restitution }, { merge: true });
   });
 }
 
@@ -1436,7 +1454,7 @@ exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avec
     tx.update(ref, envoyee ? {
       retractation,
       remboursement: { statut: 'au-retour', montant: dejaPaye },
-      restitution: { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant)) },
+      ...champsDebutRestitution(c, { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant)) }),
     } : {
       retractation,
       expedition: 'annulee',
@@ -1530,7 +1548,7 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   if (!r && retourAnticipePossible(c, (await db.doc(`families/${c.fid}`).get()).get('abonnement'))) {
     const fin = (await db.doc(`families/${c.fid}`).get()).get('abonnement.resiliationLe').toMillis();
     r = { statut: 'attendue', avant: versTimestamp(regles.limiteRestitution(fin, { deces: c.motif === 'deces' })), anticipe: true, mailLe: Timestamp.now() };
-    await ref.update({ restitution: r });
+    await ref.update(champsDebutRestitution(c, r));
   }
   // Matériel non rendu déjà prélevé (« facturee ») : le QR code reste possible, les 150 € sont remboursés à réception
   // (Tanguy, 12/11, A6 ; tabletteRendue).
@@ -2620,6 +2638,9 @@ async function restitutions() {
   const attendues = await db.collection('commandes').where('restitution.statut', '==', 'attendue').get();
   for (const snap of attendues.docs) {
     const r = snap.get('restitution');
+    // Annulée pendant que le colis roule, colis pas encore retiré : ni rappel ni prélèvement (Tanguy, 10/12). Retiré,
+    // le mode d'emploi part et la date limite repart (suiviRetour) ; jamais retiré, il revient seul chez Papote.
+    if (r.mailAuRetrait && !r.mailLe) continue;
     if (regles.rappelRestitutionDu(r, maintenant) && snap.get('email')) {
       try {
         await envoyerMail(snap.get('email'), mail.rappelRestitution({
@@ -2801,13 +2822,26 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
       restitution.montant = montant;
     }
   }
-  // Tablette déclarée en panne puis abonnement arrêté (4e passe, 10/12) : elle revient pour de bon, aucune nouvelle ne
+  // Tablette déclarée en panne puis abonnement arrêté (2e et 4e passes, 10/12) : elle revient pour de bon, aucune nouvelle ne
   // partira. Sans cela, la commande restait « en panne, retour attendu » (admin, chat d'aide, families/{fid}.fin) et
   // l'admin proposait encore « Ancienne reçue : envoyer la nouvelle ».
   const remp = snap.get('remplacement');
   const finPanne = remp && remp.statut === 'attente-retour'
-    ? { remplacement: { ...remp, statut: 'annule', annuleLe: Date.now(), annulePar: 'tablette rendue à l\'arrêt' } } : {};
+    ? { remplacement: { ...remp, statut: 'sans-suite', annuleLe: Date.now(), annulePar: 'tablette rendue à l\'arrêt' } } : {};
   await ref.set({ restitution, ...finPanne }, { merge: true });
+  // Carte SIM pas revenue (2e passe, 10/12) : la ligne reste payée et utilisable par qui a la carte. Elle passe
+  // « suspendue » (à suspendre puis résilier chez l'opérateur, comme la carte d'une tablette perdue) et quitte la
+  // tablette, qui ne repartira pas chez un autre client avec une carte qu'elle n'a plus.
+  if (liste.includes('sim')) {
+    try {
+      const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
+      for (const t of fiches.docs.filter((x) => x.get('simId'))) {
+        await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
+      }
+    } catch (e) {
+      logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);
+    }
+  }
   return { ok: restitution.statut === 'rendue', montant, erreur: restitution.erreur || null };
 }));
 
@@ -3164,6 +3198,12 @@ async function avisResiliation(id, c, retractation) {
   }
 }
 
+// Colis parti mais pas encore retiré par le client (ni remis en main propre, ni tablette entrée dans la famille).
+function colisPasRetire(c) {
+  return c.expedition === 'envoyee' && c.remise !== 'main-propre' && !(c.preparation && c.preparation.recuLe)
+    && !require('./famille-preparee').regles.tabletteDansLaFamille(c);
+}
+
 async function suiviRetour(event, rAvant, r, c) {
   const ref = event.data.after.ref;
   const id = event.params.id;
@@ -3172,7 +3212,23 @@ async function suiviRetour(event, rAvant, r, c) {
   // Tablette attendue : le client reçoit le mode d'emploi tout de suite. Le QR code de retour n'est créé que
   // quand il touche « Je renvoie la tablette » dans l'appli (renvoyerTablette) : il le reçoit alors par e-mail
   // (plus bas), et Papote un second avis avec le suivi du colis.
-  if (r.statut === 'attendue' && rAvant.statut !== 'attendue' && !r.mailLe) {
+  // Commande annulée pendant que le colis roule (Tanguy, 10/12) : le client n'a pas encore la tablette. Le mode
+  // d'emploi du retour attend le retrait du colis (preparation.recuLe, suivi Mondial Relay) ; la date limite repart
+  // de ce jour-là. Colis jamais retiré : il revient seul chez Papote (« Matériel reçu »), aucun e-mail de retour.
+  if (r.statut === 'attendue' && rAvant.statut !== 'attendue' && !r.mailLe && colisPasRetire(c)) {
+    await ref.update({ 'restitution.mailAuRetrait': true });
+    await avisResiliation(id, c, retractation);
+  } else if (r.statut === 'attendue' && r.mailAuRetrait && !r.mailLe && !colisPasRetire(c)) {
+    const avant = Math.max(r.avant ? r.avant.toMillis() : 0, regles.limiteRestitution(Date.now(), { deces: c.motif === 'deces' }));
+    await ref.update({ 'restitution.mailLe': FieldValue.serverTimestamp(), 'restitution.avant': versTimestamp(avant) });
+    if (c.email && !r.etiquette) {
+      try {
+        await envoyerMail(c.email, mail.retourTablette({ nom: c.nom, avant, retractation, montant: regles.penaliteRestitution(c), deces: c.motif === 'deces' }));
+      } catch (e) {
+        logger.error(`Commande ${id} : e-mail de retour non parti`, e.message);
+      }
+    }
+  } else if (r.statut === 'attendue' && rAvant.statut !== 'attendue' && !r.mailLe) {
     await ref.update({ 'restitution.mailLe': FieldValue.serverTimestamp() });
     await avisResiliation(id, c, retractation);
     if (c.email && !r.etiquette) {

@@ -1174,6 +1174,17 @@ function colisRevenu({ nom, rembourse }) {
   ]);
 }
 
+// Colis perdu par Mondial Relay (« Colis perdu : envoyer une autre tablette », gestionReprendreColis) : un e-mail court
+// au moment de la perte (Tanguy, 10/12). Le nouveau numéro de suivi part ensuite avec « votre colis est parti ».
+function colisPerdu({ nom }) {
+  return message('Votre colis Papote s\'est perdu, une autre tablette part', [
+    bonjour(nom),
+    '<b>Mondial Relay a perdu votre colis.</b>',
+    'Nous vous envoyons une autre tablette. Vous recevrez son numéro de suivi par e-mail dès son départ.',
+    'Vous n\'avez rien à faire, et rien ne vous est facturé.',
+  ]);
+}
+
 // Prévient Papote qu'une commande pas encore partie est annulée : ne pas envoyer la tablette.
 function annulationAvantEnvoi({ nom, email, code, commande }) {
   return message(`Commande annulée ${code || ''}`.trim(), [
@@ -1508,7 +1519,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, panneAnnulee, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

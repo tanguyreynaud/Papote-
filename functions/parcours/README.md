@@ -45,6 +45,12 @@ désordre, appels ou tâches en même temps.
   fois en même temps ; plus d'alerte après la fin de l'abonnement. Le SMS du SOS part de la tablette elle-même
   (`android/…/SmsAlert.java`) : il n'est pas testé ici.
 
+`retours-remplacements.parcours.js` (2e passe du 10/12) : après la réception. Panne remplacée puis fin de contrat
+(150 € si rien ne revient, QR code de retour quand même), carte SIM pas rendue (10 €, ligne suspendue, tablette sans
+carte), panne en attente puis départ du client (plus de remplaçante), étiquette d'une panne en attente reprise pour la
+fin de contrat, casse remplacée puis fin de contrat, changement d'avis sans la carte SIM, un payeur et deux familles,
+deux préparations qui prennent la même tablette.
+
 `installation-qr.parcours.js` : installation d'une tablette par QR code (installation-qr.js) : QR créé par
 l'admin, inscription de la tablette (fiche d'achat reprise, clé App Check jamais gardée en clair), nouvel essai de la
 même tablette, autre tablette refusée, QR expiré après 24 h ; hors critères noté sans refus, tablette d'essai à part,

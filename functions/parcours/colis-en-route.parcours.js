@@ -147,3 +147,66 @@ test('colis noté arrivé par le suivi : plus de reprise', async () => {
   await s.db.doc(`commandes/${id}`).update({ 'preparation.recuLe': Date.now(), 'preparation.recuPar': 'suivi Mondial Relay' });
   await assert.rejects(s.appeler('gestionReprendreColis', { commande: id }, a.TANGUY), /noté arrivé chez le client/);
 });
+
+// Passe « chaîne de la commande » (10/12) : colis perdu par Mondial Relay. Avant, « Reprendre le colis » rouvrait le
+// parcours sur « Déposer au relais » avec la tablette perdue et l'étiquette déjà servie, sans issue.
+test('colis perdu : la tablette partie passe « Perdue » avec sa carte SIM suspendue, une autre part avec un nouveau suivi et entre dans la famille', async () => {
+  const lea = await s.compte('Léa', 'lea@exemple.fr');
+  const perdue = await a.tablettePreparee();
+  const autre = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: lea.email });
+  await a.preparerEtEnvoyer(id, perdue, '11111111');
+  await s.db.doc(`commandes/${id}`).update({ 'etiquettes.aller': { colis: 1, suivi: '11111111', le: Date.now() } });
+  const simPerdue = (await s.lire(`stock/${perdue.fiche}`)).simId;
+  // Réservé à Tanguy, refusé pour une remise en main propre.
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id, perdu: true }, lea), /admin|Papote|permission/i);
+  const r = await s.appeler('gestionReprendreColis', { commande: id, perdu: true }, a.TANGUY);
+  await s.calme();
+  assert.strictEqual(r.perdu, true);
+  assert.strictEqual(r.tablette, perdue.ref);
+  let c = await commande(id);
+  assert.strictEqual(c.expedition, 'a-preparer');
+  assert.strictEqual(c.suivi, undefined, 'plus l\'ancien numéro de suivi');
+  assert.strictEqual(c.etiquettes && c.etiquettes.aller, undefined, 'l\'étiquette servie est oubliée : une nouvelle peut être faite');
+  assert.strictEqual(c.preparation.tablette, '', 'la tablette est à choisir de nouveau');
+  assert.deepStrictEqual(Object.keys(c.preparation.faits), [], 'toutes les étapes sont à refaire');
+  assert.strictEqual(c.colisPerdu.length, 1);
+  // Le client est prévenu tout de suite, en peu de mots (Tanguy, 10/12).
+  assert.strictEqual(r.mailPerte, true);
+  const perte = s.boite.filter((x) => x.a === lea.email && /s'est perdu/.test(x.sujet));
+  assert.strictEqual(perte.length, 1);
+  assert.match(perte[0].texte, /rien ne vous est facturé/);
+  const fiche = await s.lire(`stock/${perdue.fiche}`);
+  assert.strictEqual(fiche.etat, 'perdue');
+  assert.strictEqual(fiche.commande, null);
+  assert.strictEqual((await s.lire(`sims/${simPerdue}`)).statut, 'suspendue', 'la carte SIM perdue est suspendue');
+  assert.strictEqual(s.stripe.etat.remboursements.length, 0, 'rien n\'est remboursé ni prélevé');
+  // Si quelqu'un trouve la tablette perdue et la branche : elle n'entre pas.
+  await a.afficherCode(perdue);
+  assert.notStrictEqual((await s.lire(`pairings/${perdue.code}`)).status, 'confirmed');
+  // Une autre tablette part : nouvel e-mail avec le nouveau numéro, elle entre dans la famille.
+  const avant = s.boite.filter((x) => x.a === lea.email && /en route/i.test(x.sujet)).length;
+  await a.preparerEtEnvoyer(id, autre, '22222222');
+  c = await commande(id);
+  assert.strictEqual(c.expedition, 'envoyee');
+  assert.strictEqual(c.suivi, '22222222');
+  const mails = s.boite.filter((x) => x.a === lea.email && /en route/i.test(x.sujet));
+  assert.strictEqual(mails.length, avant + 1, 'le client reçoit le nouveau suivi');
+  assert.match(mails[mails.length - 1].texte, /22222222/);
+  await a.afficherCode(autre);
+  const p = await s.lire(`pairings/${autre.code}`);
+  assert.strictEqual(p.status, 'confirmed');
+  assert.strictEqual(p.fid, c.fid);
+  // Une fois l'autre tablette entrée dans la famille : plus de « colis perdu » possible.
+  await a.entrerDansLaFamille(autre);
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id, perdu: true }, a.TANGUY), /déjà entrée dans sa famille/);
+});
+
+test('colis perdu : refusé pour une tablette remise en main propre', async () => {
+  const max = await s.compte('Max', 'max@exemple.fr');
+  const t = await a.tablettePreparee();
+  const { abonnement: id } = await a.commanderEtPayer({ email: max.email });
+  await a.preparerEtEnvoyer(id, t);
+  await s.db.doc(`commandes/${id}`).update({ remise: 'main-propre' });
+  await assert.rejects(s.appeler('gestionReprendreColis', { commande: id, perdu: true }, a.TANGUY), /main propre/);
+});

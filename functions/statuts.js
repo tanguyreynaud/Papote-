@@ -54,9 +54,11 @@ function refusEtiquetteEnDouble(c, sens, maintenant) {
 // « Reprendre le colis » (09/12) : « Colis déposé » touché trop tôt ou par erreur, le colis est encore chez Tanguy.
 // La commande redevient « à préparer » : la tablette, rallumée chez lui, n'entre pas dans la famille.
 // Refus (texte affiché) ou ''. dansLaFamille : famille-preparee.js tabletteDansLaFamille.
-function refusReprise(c, { dansLaFamille = false } = {}) {
+// perdu : « Colis perdu » (le transporteur a perdu le colis, une autre tablette part) : pas pour une remise en main propre.
+function refusReprise(c, { dansLaFamille = false, perdu = false } = {}) {
   if (c.expedition === 'annulee') return 'Cette commande est annulée.';
   if (c.expedition !== 'envoyee') return "Le colis n'est pas noté déposé : rien à reprendre.";
+  if (perdu && c.remise === 'main-propre') return 'La tablette a été remise en main propre : il n\'y a pas de colis perdu.';
   if (dansLaFamille) return 'La tablette est déjà entrée dans sa famille : elle est chez le client. Le colis ne peut plus être repris.';
   const p = c.preparation || {};
   if (p.recuLe != null && p.recuPar !== 'remise en main propre') {
@@ -154,6 +156,32 @@ function refusRetourMateriel(c) {
   return "Aucun retour de matériel n'est attendu pour cette commande.";
 }
 
+// Remplacement d'une tablette chez le client (panne, casse, perte) : seulement pendant l'abonnement. Une fois le
+// matériel attendu en retour, rendu ou prélevé (fin de contrat, changement d'avis), aucune remplaçante ne part
+// (2e passe commande → colis, 10/12 : une panne en attente, puis résiliation et tablette rendue, laissait encore
+// envoyer la remplaçante à un client parti).
+function refusRemplacement(c) {
+  if (!c) return 'Commande introuvable.';
+  if (c.expedition === 'annulee') return 'Cette commande est annulée : pas de tablette de remplacement.';
+  const r = restitutionDe(c);
+  if (r === 'rendue') return 'Le matériel de cette commande est déjà rendu : pas de tablette de remplacement.';
+  if (r) return 'L\'abonnement est terminé et la tablette est attendue en retour : pas de tablette de remplacement.';
+  return '';
+}
+
+// Étiquette de retour d'un remplacement (panne, casse) restée sur la commande au début d'une fin de contrat
+// (2e passe, 10/12). Ce n'est pas le retour de la fin de contrat : gardée telle quelle, elle faisait croire à la
+// tâche des restitutions que la tablette était « en route » (jamais de 150 €), bloquait le QR code de
+// « Je renvoie la tablette » (« une étiquette existe déjà ») et la reprise de l'abonnement (« colis déjà déposé »).
+// Rend { archiver } (étiquette à ranger dans etiquettes.retoursPasses), { reprendre } (panne toujours en attente
+// de la MÊME tablette : son étiquette sert aussi au retour de fin de contrat) ou {}.
+function retourAuDebutDeRestitution(c) {
+  const e = c && c.etiquettes && c.etiquettes.retour;
+  if (!e || !e.colis || restitutionDe(c)) return {};
+  if (c.remplacement && c.remplacement.statut === 'attente-retour' && !e.livre) return { reprendre: e };
+  return { archiver: e };
+}
+
 // Tablette reliée à une commande : pas une tablette perdue, hors service ou à réparer, ni une commande annulée.
 function refusLienCommande(tablette, etat, c) {
   if (ETATS_INUTILISABLES.includes(etat)) return 'Cette tablette est perdue, hors service ou à réparer : elle ne part chez aucun client.';
@@ -191,5 +219,5 @@ module.exports = { refusReprise,
   refusEnvoiSansSim, refusSimSansNumero, refusAutreTablette, BLOCAGES_SIM, blocagesManquants,
   CASE_HORS_FORFAIT, horsForfaitBloque, phraseHorsForfait,
   refusEtiquette, refusEtiquetteEnDouble, remplacementAEnvoyer, refusEnvoi, refusReception, refusRetourMateriel, refusLienCommande,
-  refusStatutSim, refusRecharge, refusSuppressionSim, SUITES_SIM, RESTITUTION_EN_COURS,
+  refusStatutSim, refusRecharge, refusSuppressionSim, SUITES_SIM, RESTITUTION_EN_COURS, refusRemplacement, retourAuDebutDeRestitution,
 };

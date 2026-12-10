@@ -585,3 +585,10 @@ test('invitation après un décès déclaré : plus de « envoyer des photos » 
   const avant = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true });
   assert.match(avant.text, /envoyer des photos et des messages à Mamie Emma et l'appeler en vidéo/);
 });
+
+test('colis perdu par Mondial Relay : e-mail court, rien à faire, rien facturé (Tanguy, 10/12)', () => {
+  const m = mail.colisPerdu({ nom: 'Paul' });
+  assert.match(m.text, /Mondial Relay a perdu votre colis/);
+  assert.match(m.text, /une autre tablette/);
+  assert.match(m.text, /rien ne vous est facturé/);
+});
