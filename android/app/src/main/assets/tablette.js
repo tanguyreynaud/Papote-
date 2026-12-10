@@ -243,7 +243,9 @@
     if (!ms) return '';
     var d = new Date(ms);
     var now = new Date();
-    var yesterday = new Date(now.getTime() - 86400000);
+    // Veille au calendrier (pas « il y a 24 h » : le lendemain d'un changement d'heure, entre minuit et 1 h, 24 h plus
+    // tôt tombait l'avant-veille).
+    var yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
     var hm = d.getHours() + 'h' + pad(d.getMinutes());
     if (d.toDateString() === now.toDateString()) return "aujourd'hui à " + hm;
     if (d.toDateString() === yesterday.toDateString()) return 'hier à ' + hm;
@@ -256,7 +258,7 @@
     var d = new Date(ms);
     var now = new Date();
     if (d.toDateString() === now.toDateString()) return "aujourd'hui";
-    if (d.toDateString() === new Date(now.getTime() - 86400000).toDateString()) return 'hier';
+    if (d.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return 'hier';
     // Plus court qu'une date : « il y a 3 jours », puis en semaines et en mois.
     var days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
       new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
@@ -1820,12 +1822,20 @@
   var bdayQueue = [];
   var bdayShown = {};
 
+  // Un 29 février se fête le 28 février les années sans 29 (passe « dates », 09/12 : avant, jamais montré ces
+  // années-là). Même règle que l'appli des proches (web/js/agenda.js, dateAnniv).
+  function estAnniv(b, d) {
+    var sans29 = new Date(d.getFullYear(), 1, 29).getMonth() !== 1;
+    if (b.month === 2 && b.day === 29 && sans29) return d.getMonth() === 1 && d.getDate() === 28;
+    return b.day === d.getDate() && b.month === d.getMonth() + 1;
+  }
+
   function todaysBirthdays() {
     var now = new Date();
     var out = [];
     for (var i = 0; i < birthdays.length; i++) {
       var b = birthdays[i];
-      if (b.day === now.getDate() && b.month === now.getMonth() + 1 && b.name) out.push(b);
+      if (b.name && estAnniv(b, now)) out.push(b);
     }
     return out;
   }

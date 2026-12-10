@@ -1757,6 +1757,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             dpm.addPersistentPreferredActivity(admin, home,
                     new ComponentName(getPackageName(), MainActivity.class.getName()));
             hideOtherLaunchers(dpm, admin);
+            Installation.applisApresInstallation(this, dpm, admin);
             dpm.setKeyguardDisabled(admin, true);
             dpm.setStatusBarDisabled(admin, true);
             // Fuseau horaire : toujours Europe/Paris (Papote n'est vendu qu'en France). Sinon la veille de

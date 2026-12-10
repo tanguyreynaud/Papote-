@@ -5,7 +5,9 @@
 #   (-Serial XXXX pour choisir la tablette si plusieurs appareils sont branchés, -Oui pour ne rien demander)
 # Tablettes Android 9 et plus.
 #   -Wifi "Nom du réseau" -MotDePasse "..." pour connecter la tablette au wifi au passage.
-#   -Ville "Lyon" pour la ville de la météo (sinon le client la choisit sur l'écran Bienvenue).
+#   -Ville "Lyon" pour la ville de la météo (sinon la famille la choisit depuis son appli).
+# Câble débranché en cours de route : le script attend la tablette et reprend. Relancer le script sur une tablette
+# déjà installée ne casse rien : ce qui est fait est revu, le reste est refait (10/12).
 #   Refuse une tablette hors critères (vrai Android 13+, puce 4G récente) ; -Essai pour un simple test.
 param(
     [string]$Code,
@@ -37,6 +39,15 @@ function Fail($text) {
     exit 1
 }
 
+# Erreur imprévue : un message et la fenêtre reste ouverte (sinon, lancée par double-clic, elle se fermait d'un coup
+# sans rien dire, 10/12).
+trap {
+    Say "`nL'installation s'est arrêtée sur une erreur imprévue : $($_.Exception.Message)" 'Red'
+    Say 'Rien n''est abîmé. Vérifiez le câble, puis relancez installer-tablette.bat : ce qui est déjà fait est gardé.' 'Red'
+    if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }
+    exit 1
+}
+
 function Find-Adb {
     $cmd = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd -and $cmd.Path) { return $cmd.Path }
@@ -50,15 +61,35 @@ function Find-Adb {
     return $null
 }
 
-# Exécute adb et renvoie la sortie texte sans faire échouer le script.
-function Adb {
-    $old = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    $out = & $script:AdbExe @args 2>&1 | ForEach-Object { "$_" }
-    $script:AdbExit = $LASTEXITCODE
-    $ErrorActionPreference = $old
-    return ($out -join "`n").Trim()
+# La tablette a disparu d'adb (câble débranché, prise USB qui lâche, tablette qui redémarre).
+function Debranchee($texte) {
+    return "$texte" -match "(?m)^(adb: )?error: (no devices/emulators found|device '[^']*' not found|device offline|closed)"
 }
+
+# Exécute adb et renvoie la sortie texte sans faire échouer le script.
+# Une fois la tablette trouvée ($script:Surveiller), une commande qui la trouve débranchée attend qu'elle revienne
+# et est refaite (10/12 : avant, chaque réglage échouait en silence et la fin disait « Terminé ! »).
+function Adb {
+    for ($tour = 0; ; $tour++) {
+        $old = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $out = & $script:AdbExe @args 2>&1 | ForEach-Object { "$_" }
+        $script:AdbExit = $LASTEXITCODE
+        $ErrorActionPreference = $old
+        $texte = ($out -join "`n").Trim()
+        if (-not $script:Surveiller -or $tour -ge 5 -or $args.Count -eq 0 -or $args[0] -notin @('shell', 'install') -or -not (Debranchee $texte)) {
+            return $texte
+        }
+        Say "`nLa tablette ne répond plus : le câble USB est sans doute débranché. Rebranchez-la, l'installation reprend toute seule." 'Yellow'
+        $ErrorActionPreference = 'Continue'
+        & $script:AdbExe wait-for-device 2>&1 | Out-Null
+        $ErrorActionPreference = $old
+        Start-Sleep -Seconds 2
+        Say 'Tablette retrouvée : on reprend.' 'Green'
+    }
+}
+
+function KiosqueActif { return (Adb shell dpm list-owners) -match "$([regex]::Escape($Package)).*DeviceOwner" }
 
 Say "=== Installation de Papote sur une tablette ===`n" 'Cyan'
 
@@ -86,6 +117,9 @@ while ($true) {
     }
     Start-Sleep -Seconds 3
 }
+# La suite parle à CETTE tablette seulement : un autre appareil branché après coup n'est jamais installé par erreur.
+if (-not $Serial) { $env:ANDROID_SERIAL = ($ready[0] -split '\s+')[0] }
+$script:Surveiller = $true
 
 $model = Adb shell getprop ro.product.model
 $android = Adb shell getprop ro.build.version.release
@@ -99,7 +133,12 @@ if ($Wifi) {
 }
 if ((Adb shell cmd wifi status) -notmatch 'connected to') {
     Say "La tablette n'est pas en Wi-Fi : tout ce qu'elle télécharge passerait par la carte SIM." 'Yellow'
-    if (-not $Oui) {
+    if (KiosqueActif) {
+        # Deuxième lancement : en mode kiosque, l'écran Wi-Fi d'Android ne peut pas s'ouvrir par-dessus Papote (10/12 :
+        # le script attendait devant un écran qui n'apparaissait jamais).
+        Say ('Elle est déjà en mode kiosque : l''écran Wi-Fi ne peut pas s''ouvrir. Si besoin, relancez avec ' +
+             '-Wifi "Nom du réseau" -MotDePasse "mot de passe". On continue.') 'Yellow'
+    } elseif (-not $Oui) {
         Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
         do {
             $r = Read-Host "Connectez-la au Wi-Fi sur l'écran ouvert, puis appuyez sur Entrée (ou tapez « passer »)"
@@ -129,10 +168,10 @@ if (-not $Oui) {
 }
 
 # 2. Code tablette
-# Sans code : la tablette affichera l'écran « Bienvenue » et le client la reliera lui-même
-# (nom, wifi, puis QR code à scanner avec l'app famille).
+# Sans code (cas normal) : la tablette attend sur « On prépare votre tablette… » et entre seule dans la famille de sa
+# commande, à son premier allumage chez le client après « Colis déposé » (09/12). Rien à scanner, rien à taper.
 if (-not $Code -and -not $Oui) {
-    Say "`nCode tablette (app Papote : Réglages > Installer une tablette), ou Entrée pour laisser le client la relier lui-même."
+    Say "`nCode tablette : appuyez sur Entrée sans rien taper (cas normal, elle entrera seule dans sa famille chez le client)."
     $Code = Read-Host 'Code tablette'
 }
 $Code = ($Code.ToUpper() -replace '[^A-Z0-9]', '')
@@ -270,17 +309,19 @@ $simState = "$(Adb shell getprop gsm.sim.state)"
 $slotsPrets = @($simState -split ',' | Where-Object { $_.Trim() -match '^(READY|LOADED)$' })
 $simPresente = ($slotsPrets.Count -gt 0) -or
     [bool]((Adb shell dumpsys connectivity) -match 'ni\{(MOBILE|CELLULAR)(\[[^\]]*\])? CONNECTED')
-if ($simState -match 'PIN_REQUIRED|PUK_REQUIRED|NETWORK_LOCKED') {
+$simBloquee = $simState -match 'PIN_REQUIRED|PUK_REQUIRED|NETWORK_LOCKED'
+if ($simBloquee) {
     # Le client ne connaît pas ce code : la tablette resterait bloquée sur la demande au démarrage.
+    # Depuis le 13/11, c'est la tablette qui retire le code PIN, le jour de l'envoi (admin, « Installer la carte SIM ») ;
+    # les Paramètres d'Android ne s'ouvrent plus en mode kiosque (10/12).
     Say "`nATTENTION : la carte SIM demande un code PIN." 'Red'
-    Say 'Avant l''envoi, retirez Papote (retirer-papote.bat), tapez le code PIN, puis désactivez-le :' 'Red'
-    Say 'Paramètres > Sécurité > Verrouillage de la carte SIM. Relancez ensuite cette installation.' 'Red'
+    Say 'Retirez la carte et relancez cette installation. La carte se met le jour de l''envoi : la tablette retire alors elle-même le code PIN (admin, « Installer la carte SIM »).' 'Red'
 } elseif ($simPresente -and $iccids.Count) {
     Say "Carte SIM : ICCID $($iccids -join ', ')" 'Green'
-    Say 'Si elle a demandé un code PIN au démarrage, désactivez-le avant l''envoi (Paramètres > Sécurité > Verrouillage de la carte SIM).' 'Yellow'
+    Say 'Un code PIN sur la carte ? La tablette le retire elle-même le jour de l''envoi (admin, « Installer la carte SIM »).' 'DarkGray'
 } elseif ($simPresente) {
     Say 'Carte SIM présente, numéro de carte (ICCID) illisible : à noter à la main (Paramètres > À propos > État de la SIM, ou sur la carte).' 'Yellow'
-    Say 'Si elle a demandé un code PIN au démarrage, désactivez-le avant l''envoi (Paramètres > Sécurité > Verrouillage de la carte SIM).' 'Yellow'
+    Say 'Un code PIN sur la carte ? La tablette le retire elle-même le jour de l''envoi (admin, « Installer la carte SIM »).' 'DarkGray'
 } else {
     Say 'Pas de carte SIM.' 'DarkGray'
 }
@@ -307,7 +348,7 @@ if ($Code) {
     Adb shell am start -n "$Package/.MainActivity" --es code $Code @pinArgs --ez lock true | Out-Null
 } else {
     Adb shell am start -n "$Package/.MainActivity" @pinArgs --ez lock true | Out-Null
-    Say "`nLa tablette affiche « Bienvenue » : le client lui donnera un nom, choisira son wifi et la reliera à sa famille." 'Cyan'
+    Say "`nLa tablette affiche « On prépare votre tablette… » : elle entrera seule dans sa famille, allumée chez le client après « Colis déposé »." 'Cyan'
 }
 
 # 7 bis. À sa première ouverture, la mini-appli de charge fait afficher par Android, une seule fois, « Cette appli a
@@ -431,9 +472,22 @@ if ($SansControle) {
 # 10. Contrôle final, comme chez le client : la tablette redémarre et doit revenir seule sur Papote,
 #     verrouillée, en moins d'une minute. Sinon elle ne part pas (la Blackview Tab 60 Pro restait
 #     1 à 2 min sur son bureau, et le kiosque passait pour actif alors qu'il ne l'était pas).
-Say "`nContrôle final : redémarrage de la tablette…"
+Say "`nContrôle final : redémarrage de la tablette. Ne débranchez pas le câble avant la fin."
 $problemes = @()
-if ((Adb shell dpm list-owners) -notmatch "$([regex]::Escape($Package)).*DeviceOwner") { $problemes += 'mode kiosque absent' }
+if (-not (KiosqueActif)) { $problemes += 'mode kiosque absent' }
+# Réglages relus (10/12) : un câble qui a lâché en route, ou Android qui a dit non, ne passe plus pour « Terminé ».
+if ("$(Adb shell settings get global auto_time)".Trim() -ne '1') { $problemes += 'heure automatique pas réglée' }
+if ($sdk -ge 29 -and (Adb shell cmd role get-role-holders android.app.role.DIALER) -notmatch [regex]::Escape($Package)) {
+    $problemes += 'Papote n''est pas l''application Téléphone'
+}
+if ($simBloquee) { $problemes += 'la carte SIM demande un code PIN : retirez-la (voir plus haut)' }
+# Câble qui a lâché pendant l'économie de données : elle est refaite une fois, puis relue.
+if ((Adb shell cmd netpolicy get restrict-background) -notmatch 'enabled') { & (Join-Path $PSScriptRoot 'economie-donnees.ps1') }
+if ((Adb shell cmd netpolicy get restrict-background) -notmatch 'enabled') { $problemes += 'économie de données pas réglée' }
+$moteur = [regex]::Match((Adb shell dumpsys package com.google.android.webview), 'versionName=(\d+)').Groups[1].Value
+if ($moteur -and [int]$moteur -lt 150) {
+    Say "Moteur des pages en version $moteur, pas mis à jour : la tablette marche, mais il vaut mieux le mettre à jour avant l'envoi." 'Yellow'
+}
 Adb reboot | Out-Null
 Start-Sleep -Seconds 5
 Adb wait-for-device | Out-Null
@@ -448,11 +502,33 @@ while ((Get-Date) -lt $limite) {
     if (((Get-Date) - $debut).TotalSeconds -gt 60) { break }
 }
 if (-not $ok) { $problemes += 'Papote ne revient pas seule et verrouillée après un redémarrage' }
+# 10 bis. Réglages relus APRÈS le redémarrage (3e passe, 10/12) : chez le client, la tablette redémarre (coupure de
+#         courant, mise à jour, carte SIM). Avant, ils n'étaient relus qu'avant le redémarrage : un réglage qui ne
+#         tient pas ne se serait vu que chez Mamie.
+if ($ok) {
+    $perdus = @()
+    if ("$(Adb shell settings get global auto_time)".Trim() -ne '1') { $perdus += 'heure automatique' }
+    if ("$(Adb shell settings get global stay_on_while_plugged_in)".Trim() -ne '7') { $perdus += 'écran allumé sur le chargeur' }
+    if ($sdk -ge 29 -and (Adb shell cmd role get-role-holders android.app.role.DIALER) -notmatch [regex]::Escape($Package)) { $perdus += 'Papote application Téléphone' }
+    if ((Adb shell cmd netpolicy get restrict-background) -notmatch 'enabled') { $perdus += 'économie de données' }
+    if ($maxLu -eq '70' -and "$(Adb shell settings get system bv_custom_charging_max)".Trim() -ne '70') { $perdus += 'limite de charge à 70 %' }
+    if ($perdus.Count) { $problemes += "réglages perdus au redémarrage : $($perdus -join ', ')" }
+}
+# 10 ter. Version de Papote (3e passe, 10/12) : sans internet, ou si la dernière version n'est publiée que pour les
+#         tablettes de test, le script installait l'APK du dossier (2.99.133) ou une version ancienne, en vert.
+#         Une tablette de client doit avoir au moins la 2.99.135 (242) : « Éteindre pour le colis » (sans lui, elle
+#         part allumée et entre dans la famille dans le carton) et le premier allumage sans aucun bouton que
+#         décrivent les guides. Monter ce nombre quand une version devient indispensable à l'envoi.
+$VersionMinClient = 242
+$vcFinale = Installed-VersionCode
+if ($canalChoisi -ne 'test' -and $vcFinale -lt $VersionMinClient) {
+    $problemes += "Papote en version $vcFinale, trop ancienne pour un client (il faut $VersionMinClient ou plus) : publiez d'abord la dernière version pour toutes les tablettes (publier-mise-a-jour.ps1 puis promouvoir-mise-a-jour.ps1), puis relancez avec internet"
+}
 if (-not $controleOk) { $problemes += 'contrôle atelier échoué' }
 if ($messageChargeReste -and "$(Adb shell dumpsys window)" -match 'mCurrentFocus=.*DeprecatedTargetSdkVersionDialog') { $problemes += 'message Android « ancienne version » encore affiché (touchez OK)' }
 if ($problemes.Count) {
     Say "`n!!! NE PAS ENVOYER CETTE TABLETTE : $($problemes -join ' ; ')." 'Red'
-    Say 'Lancez diagnostic.bat et prévenez Claude.' 'Red'
+    Say 'Relancez installer-tablette.bat (ce qui est fait est gardé). Si ça revient : diagnostic.bat, et prévenez Claude.' 'Red'
     if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }
     exit 1
 }
@@ -465,4 +541,6 @@ if ($canalChoisi -eq 'test') {
     Say 'Canal des versions : normal, comme chez les clients. Elle ne reçoit PAS les versions de test (pour cela : relancer avec -Canal test).'
 }
 Say 'Vous pouvez débrancher le câble USB (laissez la tablette sur son chargeur).'
+# Une tablette en kiosque ne s'éteint pas au bouton marche/arrêt : il faut le geste de Papote (06/12).
+Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en haut à gauche), « Éteindre pour le colis », puis suivez ce qu''elle dit.'
 if (-not $Oui) { Read-Host "`nAppuyez sur Entrée pour fermer" }

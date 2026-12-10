@@ -2949,7 +2949,7 @@ final class Sync {
         }
     }
 
-    /** families/{fid}.forfaitSim = { mo, jour | debut, visio } (admin). Absent : 1 000 Mo, repart le 1er du mois. */
+    /** families/{fid}.forfaitSim = { mo, jour, jourReel | debut, visio } (admin). Absent : 1 000 Mo, repart le 1er du mois. */
     private void reglerForfait(JSONObject map) {
         try {
             JSONObject f = map == null || map.optJSONObject("mapValue") == null ? null
@@ -2968,6 +2968,8 @@ final class Sync {
                 }
                 if (f.has("mo")) mo = Long.parseLong(f.getJSONObject("mo").optString("integerValue", String.valueOf(Forfait.DEFAUT_MO)));
                 if (f.has("jour")) jour = Integer.parseInt(f.getJSONObject("jour").optString("integerValue", "1"));
+                // Vrai jour quand il dépasse le 28 (09/12) : « jour » reste borné à 28 pour les tablettes d'avant.
+                if (f.has("jourReel")) jour = Integer.parseInt(f.getJSONObject("jourReel").optString("integerValue", String.valueOf(jour)));
                 if (f.has("debut")) {
                     JSONObject d = f.getJSONObject("debut");
                     debut = d.has("timestampValue") ? d.optString("timestampValue").substring(0, 10) : d.optString("stringValue", "");
