@@ -44,6 +44,10 @@ test('page « Merci » : celui qui vient de payer, inconnu de Papote, est connec
   await a.entrerParInvitation(nadia, c.fid);
   assert.strictEqual((await s.lire(`families/${c.fid}`)).createdBy, compte.uid);
 
+  // Passe sécurité 10/12 : tant que la boîte n'est pas prouvée, pas de commande rattachée « par mon adresse » (une
+  // autre commande en attente à cette adresse n'est peut-être pas la sienne) ; le numéro de commande marche.
+  await assert.rejects(s.appeler('rattacherCommande', { fid: c.fid }, { ...nadia, billet: true }), /numéro de la commande/);
+
   // Plus tard, elle touche le bouton d'un e-mail (preuve de la boîte) : la marque tombe, connexion neuve.
   const f = require('../connexion').creerBoiteProuvee({ auth: admin.auth(), logger: console });
   const jeton = (par) => ({ auth: { uid: compte.uid, token: { email, email_verified: true, billet: true, firebase: { sign_in_provider: par } } } });

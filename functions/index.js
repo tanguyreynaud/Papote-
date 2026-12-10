@@ -1607,6 +1607,12 @@ exports.codeCommande = onRequest({ secrets: [STRIPE_SECRET], cors: true }, async
 exports.rattacherCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (request) => {
   const { uid, email } = compteVerifie(request);
   const { fid, code: saisie } = request.data || {};
+  // Compte ouvert par le billet de la page « Merci » (connexion.js) : le paiement ne prouve pas la boîte e-mail. Sans
+  // ce garde-fou, quelqu'un qui avait commandé avec l'adresse d'un autre pouvait rattacher à SA famille une commande
+  // en attente de cette personne (passe sécurité 10/12). Le numéro de commande, lui, se tape à la main.
+  if (!saisie && request.auth.token.billet === true) {
+    throw new HttpsError('failed-precondition', 'Tapez le numéro de la commande (XXXX-XXXX), il est dans l\'e-mail de confirmation.');
+  }
   const fam = await familleDuResponsable(fid, uid);
   if (fam.abonnement && ['actif', 'impaye', 'offert'].includes(fam.abonnement.statut)) {
     throw new HttpsError('failed-precondition', 'Cette famille a déjà un abonnement.');
