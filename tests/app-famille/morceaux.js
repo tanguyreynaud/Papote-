@@ -28,6 +28,7 @@ const MORCEAUX = [
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
     'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
     'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js',
+    'chaine-commande.test.js', // 10/12 (lot v)
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
@@ -35,6 +36,7 @@ const MORCEAUX = [
     'debordement.test.js', 'installation.test.js', 'largeur.test.js', 'mauvais-jours.test.js',
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
     'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js',
+    'clavier-saisies.test.js', 'admin-panne-annulee.test.js', // 10/12 (lot v)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
@@ -44,6 +46,7 @@ const MORCEAUX = [
     'depanner-debranchee.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
     'clavier-haut.test.js',
+    'roles-etats.test.js', 'roles-etats-7e.test.js', // 10/12 (lot v)
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
@@ -52,6 +55,7 @@ const MORCEAUX = [
     'installer-navigateurs.test.js', 'premiere-visite.test.js',
     'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
     'admin-payeur.test.js', // 09/12 (lot u)
+    'notifications-2e-passe.test.js', 'fin-accueil.test.js', // 10/12 (lot v)
   ],
   // 04/12 soir : 5e morceau (WebKit iPhone 15, morceau 3 coupé à 25 min tout vert, 84 essais verts, après les essais
   // d'interruptions et de réseau faible ; les quatre autres morceaux finissaient entre 19 et 20 min).
@@ -64,6 +68,7 @@ const MORCEAUX = [
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
     'vieux-telephones-3.test.js', // 10/12, iPhone sans notifications, vidéo impossible, sonnerie, iPhone SE grands caractères, ~2 min
+    'admin-changements-surs.test.js', // 10/12 (lot v)
   ],
 ];
 
