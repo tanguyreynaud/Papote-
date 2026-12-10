@@ -284,7 +284,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .tile.tile-occupee { box-shadow: none; color: var(--muted); }
 .tile.tile-occupee .tile-icon { opacity: .45; }
 /* « Appeler » pour un proche sans numéro : grisée, à sa place (la toucher mène au numéro dans Profil). */
-.tile.tile-off { opacity: .5; filter: grayscale(1); box-shadow: none; }
+.tile.tile-off { filter: grayscale(1); box-shadow: none; }
+/* Seule l'icône s'estompe : le texte reste lisible en gris (contraste 5:1, revue d'accessibilité du 09/12). */
+.tile.tile-off .tile-icon { opacity: .5; }
+.tile.tile-off :is(span, small) { color: #6b6670; }
 .tile.tile-attente { opacity: .6; transition: opacity .2s ease; }
 .tile.tile-off:active { transform: none; }
 .tile-note { display: block; margin-top: 4px; font-family: var(--body, inherit); font-size: 14px; font-weight: 500; color: var(--muted, #6b6b6b); }
@@ -1055,10 +1058,17 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .mail-parti h2 { margin: 0; }
 .mail-parti p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .mail-parti-adresse { display: block; margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-weight: 700; }
-.mail-parti-actions { display: flex; gap: 10px; margin-top: 14px; }
-.mail-parti-actions .secondary { flex: 1 1 0; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
+/* Côte à côte et de même taille quand les deux tiennent sur une ligne, l'un sous l'autre sinon (petits téléphones) :
+   jamais un bouton coupé sur deux lignes (revue mesurée, 09/12). */
+.mail-parti-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: 10px; margin-top: 14px; }
+/* Deux couleurs (Tanguy, 10/12) : « Renvoyer le lien » en bleu plein, « Changer d'adresse » en contour, même taille. */
+.mail-parti-actions .primary { white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; font-weight: 700; }
+.mail-parti-actions .secondary { white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
 /* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
-.grise-explique { opacity: .45; }
+/* Gris lisible (contraste 5:1) plutôt qu'estompé : le texte reste net pour une vue faible (revue d'accessibilité, 09/12). */
+.grise-explique { filter: grayscale(1); }
+.grise-explique, .grise-explique * { color: #6b6670 !important; }
+.grise-explique svg { opacity: .55; }
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }
 #email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
 .pending-spin { display: inline-block; margin: 8px auto 4px; color: var(--accent); }
@@ -2762,7 +2772,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   width: max-content; max-width: calc(100% - 48px);
   padding: 12px 26px;
   border-radius: 999px;
-  background: rgba(24, 22, 48, .78);
+  /* .9 et pas .78 : l'appel a maintenant un fond crème (09/12), la pastille doit rester sombre par-dessus. */
+  background: rgba(24, 22, 48, .9);
   font-size: 22px; font-weight: 700;
   text-shadow: none;
   animation: call-status-fondu .3s ease-out;
@@ -2857,5 +2868,9 @@ body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #ti
   .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn) {
   opacity: .5; filter: grayscale(1); box-shadow: none;
 }
+/* Tuiles d'appel : seule l'icône s'estompe, le texte reste lisible en gris (contraste 5:1, revue d'accessibilité). */
+body.abo-arrete :is(#tile-phone, #tile-call) { opacity: 1; }
+body.abo-arrete :is(#tile-phone, #tile-call) .tile-icon { opacity: .5; }
+body.abo-arrete :is(#tile-phone, #tile-call) :is(span, small) { color: #6b6670; }
 /* Le champ ne prend pas le doigt (aucun clavier pour rien) : c'est son cadre qui reçoit le toucher et dit pourquoi. */
 body.abo-arrete #message-text { pointer-events: none; }

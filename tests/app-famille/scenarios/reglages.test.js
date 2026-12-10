@@ -520,7 +520,7 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   await g.toast(julie, 'C\'est fait : la tablette a pris le réglage.');
   assert.strictEqual(await julie.page.locator('#toast.attente').count(), 0, 'plus de roue');
   // Tablette muette (éteinte, sans réseau) : un mot calme au bout de 30 s, le réglage est gardé.
-  await julie.page.clock.install();
+  await julie.page.clock.install({ time: new Date(Date.now()) }); // l'heure du moment : sans elle, 1970 et Firestore se plaint
   await julie.page.click('#luminosite-card .setting-modify');
   await julie.page.locator('#luminosite').fill('90');
   await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
