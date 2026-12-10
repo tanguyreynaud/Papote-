@@ -41,7 +41,8 @@ test('paiement, nouvelles et forfait ont chacun leur place', async () => {
 
 test('un groupe inconnu retombe sur la place des alertes de la tablette ; la relance photo garde la sienne', async () => {
   assert.strictEqual((await notifier({ type: 'alerte', groupe: 'autre', titre: 'T' })).options.tag, 'alerte-tablette');
-  assert.strictEqual((await notifier({ type: 'alerte', groupe: 'alerte-paiement', relance: 'photo', fid: 'F1', titre: 'T' })).options.tag, 'relance-photo');
+  assert.strictEqual((await notifier({ type: 'alerte', groupe: 'alerte-paiement', relance: 'photo', titre: 'T' })).options.tag, 'relance-photo');
+  assert.strictEqual((await notifier({ type: 'alerte', groupe: 'alerte-paiement', relance: 'photo', fid: 'F1', titre: 'T' })).options.tag, 'relance-photo-F1');
   assert.strictEqual((await notifier({ type: 'demande', groupe: 'alerte-paiement', titre: 'T' })).options.tag, undefined);
 });
 
@@ -138,4 +139,18 @@ test('notification touchée : l\'appli ouverte, jamais l\'onglet de l\'admin', a
   s3.ecoutes.notificationclick({ notification: { close() {}, data: { url: '/?rappeler=1' } }, waitUntil: (p) => { attente = p; } });
   await attente;
   assert.strictEqual(vuB.messages.length, 1);
+});
+
+// Première semaine rejouée (10/12) : un proche de deux familles garde l'alerte de chacune.
+test('deux familles : chaque alerte et chaque SOS garde sa place ; dans une même famille, la nouvelle remplace l\'ancienne', async () => {
+  const a = await notifier({ type: 'alerte', fid: 'F1', titre: 'La tablette de Mamie Emma est débranchée' });
+  const b = await notifier({ type: 'alerte', fid: 'F2', titre: 'La tablette de Papi Jean ne répond plus' });
+  assert.strictEqual(a.options.tag, 'alerte-tablette-F1');
+  assert.strictEqual(b.options.tag, 'alerte-tablette-F2');
+  assert.strictEqual((await notifier({ type: 'alerte', groupe: 'alerte-nouvelles', fid: 'F1', titre: 'T' })).options.tag, 'alerte-nouvelles-F1');
+  assert.strictEqual((await notifier({ type: 'alerte', urgence: 'sos', fid: 'F1', titre: 'T' })).options.tag, 'alerte-sos-F1');
+  assert.strictEqual((await notifier({ type: 'alerte', urgence: 'sos', fid: 'F2', titre: 'T' })).options.tag, 'alerte-sos-F2');
+  assert.strictEqual((await notifier({ type: 'alerte', urgence: 'sos', titre: 'T' })).options.tag, 'alerte-sos');
+  // Famille mal formée : ignorée, place commune.
+  assert.strictEqual((await notifier({ type: 'alerte', fid: '../x', titre: 'T' })).options.tag, 'alerte-tablette');
 });
