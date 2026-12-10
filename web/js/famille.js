@@ -578,6 +578,10 @@ function montrerGuide() {
   if (!session || document.querySelector('.guide-back')) return;
   // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
   // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
+  // (Les deux lignes ci-dessous, écrites le 02/12, avaient disparu dans une fusion : le guide revenait sur chaque
+  // nouvel appareil. Vrai essai de Tanguy sur un nouveau PC, 10/12.)
+  const arrivee = session.member?.joinedAt?.toMillis?.();
+  if (typeof arrivee === 'number' && Date.now() - arrivee > UN_JOUR_MS) { guideVu(); return; }
   // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
   // Vrai essai du 05/12 (iPhone, Papote ajouté à l'écran d'accueil) : l'appli de l'écran d'accueil n'a rien gardé de
   // Safari, les fiches des membres n'étaient pas encore là à l'ouverture (1,5 s au plus) et le guide disait « dès
@@ -1730,17 +1734,35 @@ function serveurMuet(promesse) {
 // l'a jamais vu. Famille préparée à la commande : toujours (elle naît avec ses options, M4 du 12/11) ; famille d'avant
 // toute neuve (ni veille, ni options) aussi. Tout reste modifiable ensuite dans Réglages > La tablette.
 const INTRO_KEY = 'papote.introTablette.';
+const UN_JOUR_MS = 24 * 3600 * 1000;
+// Le souvenir n'était gardé que sur l'appareil : sur un nouveau PC, « Réglons la tablette » revenait à un responsable
+// d'une famille réglée depuis des jours (vrai essai de Tanguy, 10/12). Deux souvenirs qui suivent la famille partout :
+// families/{fid}.reglee, écrit dès qu'un responsable a fini ou passé ce guide (plus personne ne le revoit), et, pour
+// les familles d'avant ce champ, la tablette entrée dans la famille depuis plus d'un jour.
+function tabletteDejaReglee() {
+  if (session.family.reglee) return true;
+  const entrees = tabletMembers.map((m) => m.joinedAt?.toMillis?.()).filter((t) => typeof t === 'number');
+  return entrees.length > 0 && Date.now() - Math.min(...entrees) > UN_JOUR_MS;
+}
 
 function introAFaire({ sansTablette = false } = {}) {
   const f = session.family;
   if (!amFamilyAdmin() || f.nomAChoisir) return false;
   if (!sansTablette && (membresDuCache || !tabletMembers.length)) return false;
   if (!f.installation?.preparee && (f.veille || f.options)) return false;
+  // Fiches du serveur seulement (la copie gardée peut dater d'avant) ; avec sansTablette, on ne sait pas encore.
+  if (!membresDuCache && tabletMembers.length && tabletteDejaReglee()) return false;
   try { return localStorage.getItem(INTRO_KEY + session.fid) !== '1'; } catch (e) { return false; }
 }
 
 function introVue() {
   try { localStorage.setItem(INTRO_KEY + session.fid, '1'); } catch (e) { /* rien */ }
+  // Pour tous les appareils et tous les responsables. Un échec (hors ligne) n'empêche rien : le souvenir de cet
+  // appareil et la règle « depuis plus d'un jour » restent.
+  if (!session.family.reglee) {
+    updateDoc(doc(db, 'families', session.fid), { reglee: true, rev: increment(1) })
+      .catch((err) => console.warn('Guide de la tablette : souvenir non écrit', err));
+  }
 }
 
 function showIntroTablette() {

@@ -377,6 +377,11 @@ service cloud.firestore {
           // Mise en veille de la tablette la nuit : { active, de, a } en heures, deMin / aMin (30) pour les demi-heures.
           // Coucher le soir, de 19 h à 23 h 30 ; réveil le matin, de 5 h à 10 h (Tanguy, 17/11 : une famille réglée
           // de 21 h à 20 h 30 laissait la tablette en nuit 23 h 30 sur 24).
+          // « Réglons la tablette » fini ou passé par un responsable (appli, 10/12) : il ne revient plus à personne,
+          // sur aucun appareil. Jamais remis à faux.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reglee', 'rev'])
+            && isFamilyAdmin(fid)
+            && request.resource.data.reglee == true)
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['veille', 'rev'])
             && isFamilyAdmin(fid)
             && veilleOk(request.resource.data.veille))

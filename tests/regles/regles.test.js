@@ -1477,6 +1477,17 @@ test('veille : coucher de 19 h à 23 h 30, réveil de 5 h à 10 h, par demi-heur
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}`), { veille: { active: true, de: 21, a: 6 }, rev: 4 }));
 });
 
+// « Réglons la tablette » fini ou passé (10/12) : un responsable le note sur la famille, vrai seulement, lui seul.
+test('reglee : un responsable note le guide de la tablette comme fait ; jamais faux, jamais un simple proche', async () => {
+  await famille();
+  const julie = proche('julie');
+  await assertFails(updateDoc(doc(julie, `families/${FID}`), { reglee: false, rev: 5 }));
+  await assertFails(updateDoc(doc(julie, `families/${FID}`), { reglee: true, name: 'Autre', rev: 5 }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}`), { reglee: true, rev: 5 }));
+  await assertSucceeds(updateDoc(doc(julie, `families/${FID}`), { reglee: true, rev: 5 }));
+});
+
 // Tanguy, 18/11 : l'alerte « pas vue » (functions/alertes.js) se règle de 1 à 5 jours, par un responsable seulement.
 test('délai de l\'alerte « pas vue » : entier de 1 à 5, par un responsable ; tout le reste refusé', async () => {
   await famille();

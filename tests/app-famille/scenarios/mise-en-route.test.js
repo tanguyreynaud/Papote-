@@ -330,6 +330,31 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await g.attendreVue(julie, 'view-home', 30_000);
   await julie.page.waitForTimeout(1500);
   assert.strictEqual(await julie.page.locator('.guide-back').count(), 0);
+
+  // Vrai essai de Tanguy (10/12) : sur un nouveau PC, « Réglons la tablette » revenait pour une famille déjà réglée.
+  // Le souvenir suit la famille (families/{fid}.reglee), plus seulement l'appareil.
+  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).reglee === true, 'guide noté sur la famille');
+  const nouvelAppareil = async () => {
+    await julie.page.evaluate(() => {
+      for (const cle of Object.keys(localStorage)) if (cle.startsWith('papote.introTablette.') || cle === 'papote.guideVu') localStorage.removeItem(cle);
+    });
+    await julie.page.reload();
+    await g.attendreVue(julie, 'view-home', 30_000);
+    await julie.page.waitForTimeout(2500);
+  };
+  await nouvelAppareil();
+  assert.strictEqual(await julie.page.locator('.intro-back').count(), 0, '« Réglons la tablette » ne revient pas sur un nouvel appareil');
+  if (await julie.page.locator('.guide-back').count()) await julie.page.click('.guide-back .guide-skip'); // arrivée du jour : le petit guide est normal
+  // Famille d'avant ce champ. Tablette arrivée aujourd'hui : le guide est encore proposé (l'essai garde ses dents)…
+  await s.db.doc(`families/${fid}`).update({ reglee: s.FieldValue.delete() });
+  await nouvelAppareil();
+  await julie.page.locator('.intro-back').waitFor({ state: 'visible' });
+  // … tablette et proche là depuis deux jours : plus rien, ni réglages ni petit guide (règle du 02/12, perdue depuis).
+  const avantHier = s.Timestamp.fromMillis(Date.now() - 2 * 24 * 3600_000);
+  for (const m of await g.liste(`families/${fid}/members`)) await s.db.doc(`families/${fid}/members/${m.id}`).update({ joinedAt: avantHier });
+  await s.db.doc(`families/${fid}`).update({ reglee: s.FieldValue.delete() });
+  await nouvelAppareil();
+  assert.strictEqual(await julie.page.locator('.guide-back').count(), 0, 'ni « Réglons la tablette » ni petit guide après un jour');
 });
 
 // A43 : dans la liste des membres, les responsables voient l'adresse e-mail de chaque proche (pour retirer un doublon),
