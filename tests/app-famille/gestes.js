@@ -99,8 +99,10 @@ async function photo({ largeur = 1200, hauteur = 900, texte = 'Photo', nom = 'ph
 }
 
 /** Une petite vidéo WebM (secondes), filmée par le navigateur. */
-async function video({ secondes = 2, nom = 'video.webm', largeur = 320, hauteur = 240 } = {}) {
-  const page = await pageAtelier();
+// page : une page Chromium où fabriquer la vidéo (un téléphone Android ouvert même sous WebKit, android: true) ; le
+// WebKit de Playwright (Linux) n'a pas MediaRecorder, l'atelier ne peut pas la fabriquer sous WebKit.
+async function video({ secondes = 2, nom = 'video.webm', largeur = 320, hauteur = 240, page: dans = null } = {}) {
+  const page = dans || await pageAtelier();
   const base64 = await page.evaluate(async ({ sec, l, h }) => {
     const c = document.createElement('canvas');
     c.width = l; c.height = h;
@@ -670,6 +672,84 @@ async function clavier(t, ouvert) {
   await t.page.setViewportSize({ width: t.largeur || 390, height: ouvert ? (banc.WEBKIT ? Math.max(320, ferme - 260) : ferme - 334) : ferme });
 }
 
+// ---------- Clavier HAUT (09/12) : la page qui reste au-dessus du clavier est plus large que haute ----------
+// Voir scenarios/clavier-haut.test.js. t.largeur, t.hauteur : le téléphone ; t.reste : la hauteur qui reste au-dessus
+// du clavier (défaut : 82 % de la largeur). PAPOTE_CAPTURES_CLAVIER=<dossier> : une capture de chaque écran.
+const CAPTURES_CLAVIER = process.env.PAPOTE_CAPTURES_CLAVIER || '';
+
+/** Place de gauche à droite de tout ce qui se voit dans la zone. */
+const releveLargeur = (t, zone) => t.page.evaluate((sel) => {
+  const racine = document.querySelector(sel);
+  const r = {};
+  let n = 0;
+  for (const el of racine.querySelectorAll('*')) {
+    n++;
+    // L'aperçu (photo, vidéo) rétrécit quand la hauteur manque : voulu, il laisse la place au champ.
+    if (!el.getClientRects().length || (el.closest('svg') && el.tagName !== 'svg') || el.closest('.video-cadre, .previews, .prep-cadre')) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden' || s.display === 'inline') continue;
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    r[n] = { g: Math.round(b.left), l: Math.round(b.width), nom: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/)[0]}` : ''}` };
+  }
+  return r;
+}, zone);
+
+/**
+ * Le champ est touché, le clavier haut s'ouvre : rien ne doit avoir bougé de gauche à droite dans la zone, le champ
+ * reste à l'écran sans rien dessus, l'appli sait que le clavier est ouvert (barre du bas cachée), rien ne dépasse.
+ * Rend la liste des défauts (vide = tout va bien). marge : écart permis en pixels (le chat d'aide resserre exprès
+ * ses marges de quelques pixels quand le clavier est ouvert). champ : un sélecteur.
+ */
+async function clavierHaut(t, nom, champ, zone, { toucher = true, marge = 1 } = {}) {
+  const defauts = [];
+  const loc = t.page.locator(champ).first();
+  await loc.scrollIntoViewIfNeeded();
+  if (toucher) await loc.tap(); else await loc.focus();
+  await t.page.waitForTimeout(350);
+  const avant = await releveLargeur(t, zone);
+  await t.page.setViewportSize({ width: t.largeur, height: t.reste || Math.round(t.largeur * 0.82) });
+  await t.page.waitForTimeout(350);
+  // Comme le vrai navigateur quand le clavier s'ouvre : le champ où l'on écrit est amené à l'écran.
+  await t.page.evaluate(() => document.activeElement && document.activeElement.scrollIntoView({ block: 'nearest' }));
+  await t.page.waitForTimeout(150);
+  const apres = await releveLargeur(t, zone);
+  const bouges = Object.keys(avant).filter((k) => apres[k] && (Math.abs(apres[k].g - avant[k].g) > marge || Math.abs(apres[k].l - avant[k].l) > marge));
+  if (bouges.length) defauts.push(`${nom} : ${bouges.length} élément(s) déplacés par le clavier, dont ${bouges.slice(0, 4).map((k) => `${avant[k].nom} (gauche ${avant[k].g} → ${apres[k].g}, largeur ${avant[k].l} → ${apres[k].l})`).join(' ; ')}`);
+  const etat = await t.page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const b = el.getBoundingClientRect();
+    const dessus = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return {
+      main: document.activeElement === el,
+      haut: Math.round(b.top), bas: Math.round(b.bottom), ecran: innerHeight,
+      couvert: dessus && dessus !== el && !el.contains(dessus) && !dessus.contains(el) ? `${dessus.tagName.toLowerCase()}#${dessus.id}.${dessus.className}` : '',
+      classe: document.documentElement.classList.contains('clavier-ouvert'),
+      barre: !!document.getElementById('nav') && document.getElementById('nav').getClientRects().length > 0,
+      large: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    };
+  }, champ);
+  if (!etat.main) defauts.push(`${nom} : le champ a perdu la main`);
+  if (etat.haut < 0 || etat.bas > etat.ecran) defauts.push(`${nom} : le champ sort de l'écran (de ${etat.haut} à ${etat.bas} pour ${etat.ecran} px)`);
+  if (etat.couvert) defauts.push(`${nom} : le champ est caché par ${etat.couvert}`);
+  if (!etat.classe) defauts.push(`${nom} : l'appli ne voit plus que le clavier est ouvert`);
+  if (etat.barre) defauts.push(`${nom} : la barre du bas est revenue par-dessus, clavier ouvert`);
+  if (etat.large) defauts.push(`${nom} : la page dépasse en largeur`);
+  if (CAPTURES_CLAVIER) {
+    const fs = require('node:fs');
+    fs.mkdirSync(CAPTURES_CLAVIER, { recursive: true });
+    await t.page.screenshot({ path: require('node:path').join(CAPTURES_CLAVIER, `${t.largeur}-${nom.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`) });
+  }
+  return defauts;
+}
+
+/** Clavier rangé (retour d'Android), champ lâché. */
+async function clavierRange(t) {
+  await t.page.setViewportSize({ width: t.largeur, height: t.hauteur });
+  await t.page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  await t.page.waitForTimeout(250);
+}
+
 /** Téléphone tourné (couché) ou remis debout. */
 async function tourner(t, couche) {
   const l = t.largeur || 390;
@@ -826,6 +906,7 @@ module.exports = {
   voitEtEntend,
   choisirDansListe,
   ordreSim, repondreSim, fermerTablettes,
+  clavierHaut, clavierRange, CAPTURES_CLAVIER,
   centre, doubleAppui, appuiLong, doigt, espionnerNavigation, reseau, tourner, clavier, fenetresOuvertes, attendreRetourVisible, nbAppels, serveurMuet, jamaisMainPropre,
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,

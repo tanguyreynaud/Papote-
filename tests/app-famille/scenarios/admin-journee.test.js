@@ -383,6 +383,65 @@ test('admin sur téléphone (390 px) : chaque étape de « Préparer l\'envoi »
   assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'envoyee');
 });
 
+// Clavier haut sur le téléphone de Tanguy (09/12, voir clavier-haut.test.js) : la page qui reste au-dessus du clavier
+// est plus large que haute. Dans l'admin non plus, rien ne doit changer de place, et le champ reste à l'écran.
+test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande, chaque champ reste à sa place', async () => {
+  const { id, tablette } = await commandePrete();
+  const t = await ouvrirAdmin('telephone', { largeur: 412, hauteur: 915, hash: '#accueil' });
+  t.largeur = 412; t.hauteur = 915; t.reste = 340;
+  const p = t.page;
+  const CHAMPS = 'input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit], [type=hidden]), textarea';
+  const defauts = [];
+  let vus = 0;
+  // 3e passe (10/12) : toutes les pages du menu, pas seulement les quatre premières (l'assistant de l'Aide compris).
+  for (const page of ['#accueil', `#commande/${id}`, `#tablette/${encodeURIComponent(tablette.fiche)}`, '#commandes', '#clients', '#stock', '#compta', '#statistiques', '#outils', '#validation', '#aide']) {
+    await p.evaluate((h) => { location.hash = h; }, page);
+    await p.waitForTimeout(900);
+    const champs = await p.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && !e.disabled && !e.readOnly)
+      .slice(0, 10).map((e, i) => { e.dataset.essaiClavier = `${location.hash}-${i}`; return e.dataset.essaiClavier; }), CHAMPS);
+    for (const c of champs) {
+      const liste = await g.clavierHaut(t, `Admin ${page.split('/')[0]} champ ${c.split('-').pop()}`, `[data-essai-clavier="${c}"]`, 'body');
+      // L'admin n'a pas de barre du bas à cacher partout : seuls la place, la largeur et le champ comptent ici.
+      defauts.push(...liste.filter((d) => !/barre du bas/.test(d)));
+      await g.clavierRange(t);
+      vus++;
+    }
+    // Les champs qui n'apparaissent qu'au toucher d'un crayon ou de « Modifier » / « Changer » (3e passe, 10/12) :
+    // jusqu'à quatre par page, chacun sur la page remise à neuf.
+    const crayons = await p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length && !b.disabled
+      && /^(modifier|changer)/i.test((b.getAttribute('aria-label') || b.textContent || '').trim())).length);
+    for (let k = 0; k < Math.min(crayons, 4); k++) {
+      await p.evaluate((h) => { document.querySelectorAll('dialog[open]').forEach((d) => { d.close(); d.remove(); }); location.hash = '#'; location.hash = h; }, page);
+      await p.waitForTimeout(900);
+      const nom = await p.evaluate((n) => {
+        const b = [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length && !x.disabled
+          && /^(modifier|changer)/i.test((x.getAttribute('aria-label') || x.textContent || '').trim()))[n];
+        if (!b) return null;
+        b.dataset.essaiCrayon = '1';
+        return (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 40);
+      }, k);
+      if (!nom) continue;
+      const avant = await p.evaluate((sel) => new Set([...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length)).size, CHAMPS);
+      await p.locator('[data-essai-crayon="1"]').tap();
+      await p.waitForTimeout(600);
+      const nouveau = await p.evaluate((sel) => {
+        const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && !x.disabled && !x.readOnly && !x.dataset.essaiClavier);
+        if (!e) return null;
+        e.dataset.essaiClavier = `crayon-${Math.random().toString(36).slice(2, 8)}`;
+        return e.dataset.essaiClavier;
+      }, CHAMPS);
+      if (!nouveau || avant < 0) continue;
+      const liste = await g.clavierHaut(t, `Admin ${page.split('/')[0]} « ${nom} »`, `[data-essai-clavier="${nouveau}"]`, 'body');
+      defauts.push(...liste.filter((d) => !/barre du bas/.test(d)));
+      await g.clavierRange(t);
+      vus++;
+    }
+  }
+  console.log(`admin clavier haut : ${vus} champs vérifiés`);
+  assert.ok(vus >= 1, 'au moins un champ de l\'admin vérifié');
+  assert.deepStrictEqual(defauts, [], defauts.join('\n'));
+});
+
 // Relecture Fable 07/12 : la vérification « Liée à la bonne famille ? » ne vaut que pour une famille préparée à la
 // commande. Une commande offerte n'en a pas (sa tablette se relie par le code de la famille) : l'étape n'apparaît pas,
 // sinon le colis ne pourrait jamais partir.

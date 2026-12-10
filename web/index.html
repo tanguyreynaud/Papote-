@@ -213,7 +213,7 @@
         <form id="form-paste-link" hidden>
           <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
           <label>Lien reçu par e-mail
-            <input id="paste-link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
+            <input id="paste-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
           </label>
           <button type="submit" class="primary wide">Se connecter</button>
         </form>
@@ -234,7 +234,7 @@
       <form id="form-code" class="card" novalidate>
         <h2>Entrez votre code</h2>
         <p class="muted" id="code-envoye"></p>
-        <input id="login-code" class="code-saisie" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
+        <input id="login-code" class="code-saisie" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" spellcheck="false" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
         <p id="code-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="btn-code">Entrer</button>
       </form>
@@ -281,7 +281,7 @@
       <form id="form-moi" class="card" novalidate>
         <h2>Vos informations</h2>
         <label>Votre prénom
-          <input id="moi-prenom" autocomplete="given-name" maxlength="40" placeholder="Votre prénom" aria-describedby="moi-prenom-error">
+          <input id="moi-prenom" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Votre prénom" aria-describedby="moi-prenom-error">
         </label>
         <p id="moi-prenom-error" class="error" hidden></p>
         <p class="genre-titre">Vous êtes</p><div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
@@ -345,7 +345,7 @@
         <h2>Retrouver mon abonnement</h2>
         <p class="muted small">Entrez le code de commande (dans l'e-mail de confirmation), ou laissez vide pour chercher avec votre adresse e-mail.</p>
         <form class="order-link" data-order-form>
-          <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
           <button type="submit" class="primary small-btn">Relier</button>
         </form>
       </div>
@@ -375,7 +375,7 @@
         <p id="join-help" class="muted">Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.</p>
         <form id="form-join">
           <label id="join-code-wrap">Code famille
-            <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-1234" required>
+            <input id="join-code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-1234" required>
           </label>
           <p id="join-error" class="error" hidden></p>
           <button type="submit" class="primary wide">Rejoindre</button>
@@ -404,7 +404,7 @@
         <div id="abo-banner-paid" class="order-wrap" hidden>
           <p class="small">Entrez le code de commande (dans l'e-mail de confirmation), ou laissez vide pour chercher avec votre adresse e-mail.</p>
           <form class="order-link" data-order-form>
-          <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
           <button type="submit" class="primary small-btn">Relier</button>
         </form>
         </div>
@@ -415,7 +415,7 @@
         <h2>Comment appelez-vous la personne ?</h2>
         <p class="muted">Le nom que toute la famille utilise, par exemple « Mamie Emma ».</p>
         <label>Son nom
-          <input id="nom-prepare-input" maxlength="40" placeholder="Ex. : Mamie Emma" required aria-describedby="nom-prepare-error">
+          <input id="nom-prepare-input" maxlength="40" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Ex. : Mamie Emma" required aria-describedby="nom-prepare-error">
         </label>
         <p id="nom-prepare-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="nom-prepare-btn">Enregistrer</button>
@@ -607,7 +607,7 @@
                 <input id="in-tface-gallery" type="file" accept="image/*" hidden>
               </div>
               <label class="choice-titre" for="family-name">Nom de la tablette</label>
-              <input id="family-name" maxlength="40" placeholder="Ex. : Mamie Emma" required aria-describedby="family-name-error">
+              <input id="family-name" maxlength="40" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Ex. : Mamie Emma" required aria-describedby="family-name-error">
               <p id="family-name-error" class="error small" hidden></p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
@@ -972,7 +972,7 @@
                 <input id="in-face-gallery" type="file" accept="image/*" hidden>
               </div>
               <label class="choice-titre" for="my-name">Mon prénom</label>
-              <input id="my-name" maxlength="40" autocomplete="given-name" aria-describedby="my-name-error">
+              <input id="my-name" maxlength="40" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" aria-describedby="my-name-error">
               <p id="my-name-error" class="error" hidden></p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
@@ -1026,10 +1026,10 @@
                 <input id="retour-rue" autocomplete="street-address" maxlength="100" placeholder="3 place Bellecour">
               </label>
               <label>Code postal
-                <input id="retour-cp" autocomplete="postal-code" inputmode="numeric" maxlength="5" placeholder="69002">
+                <input id="retour-cp" autocomplete="postal-code" inputmode="numeric" placeholder="69002">
               </label>
               <label>Ville
-                <input id="retour-ville" autocomplete="address-level2" maxlength="60" placeholder="Lyon">
+                <input id="retour-ville" autocomplete="address-level2" autocapitalize="words" maxlength="60" placeholder="Lyon">
               </label>
             </div>
             <button type="button" id="btn-renvoyer" class="primary wide" hidden>Je renvoie la tablette</button>
@@ -1046,7 +1046,7 @@
             <div id="abo-formules" class="abo-formules"></div>
             <p class="muted small">Déjà payé sur le site ? Entrez le code de commande, ou laissez vide pour chercher avec votre adresse e-mail.</p>
             <form class="order-link" data-order-form>
-              <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocomplete="off" spellcheck="false">
+              <input class="order-code" placeholder="ABCD-EFGH" aria-label="Code de commande" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">
               <button type="submit" class="primary small-btn">Relier</button>
             </form>
           </div>
@@ -1071,8 +1071,8 @@
           </details>
         </div>
         <h3 class="settings-group">Mon compte</h3>
+        <p class="compte-email" id="account-email" translate="no"></p>
         <div class="rg-liste">
-          <div class="rg-ligne rg-fixe"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-mail"/></svg></span><span class="rg-texte"><strong class="rg-titre" id="account-email"></strong><span class="rg-valeur">Adresse de connexion</span></span></div>
           <button type="button" class="rg-ligne rg-bouton" data-action="other-family"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-user-plus"/></svg></span><span class="rg-titre">Rejoindre une autre famille</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <details class="card data-card rg">
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bouclier"/></svg></span><span class="rg-titre">Vos données</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
@@ -1219,7 +1219,7 @@
       </div>
       <div id="previews" class="previews"></div>
       <div id="post-extra" hidden>
-        <input id="post-text" maxlength="60" placeholder="Légende courte (60 caractères)" aria-describedby="post-text-compte">
+        <input id="post-text" maxlength="60" autocomplete="off" placeholder="Légende courte (60 caractères)" aria-describedby="post-text-compte">
         <p id="post-text-compte" class="muted small legende-compte" aria-live="polite">0 / 60</p>
         <div class="send-progress" id="send-progress" hidden><span></span></div>
         <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
@@ -1247,7 +1247,7 @@
       </div>
       <div id="bday-fields" hidden>
         <label>Prénom
-          <input id="bday-name" maxlength="40" placeholder="Ex. : Léa" aria-describedby="bday-name-error">
+          <input id="bday-name" maxlength="40" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Ex. : Léa" aria-describedby="bday-name-error">
         </label>
         <p id="bday-name-error" class="error" hidden></p>
         <div class="bday-date">
@@ -1258,7 +1258,7 @@
             <select id="bday-month"></select>
           </label>
           <label>Année (facultatif)
-            <input id="bday-year" type="number" inputmode="numeric" min="1900" max="2100" placeholder="1950">
+            <input id="bday-year" inputmode="numeric" autocomplete="off" placeholder="1950">
           </label>
         </div>
         <div class="bday-photo">
@@ -1274,7 +1274,7 @@
       </div>
       <div id="rem-fields">
       <label>Quoi ?
-        <input id="rem-title" maxlength="120" placeholder="Ex. : prendre le cachet du matin" aria-describedby="rem-error">
+        <input id="rem-title" maxlength="120" autocomplete="off" placeholder="Ex. : prendre le cachet du matin" aria-describedby="rem-error">
       </label>
       <div class="choice choice-ligne" role="radiogroup" aria-label="Type de rappel">
         <label><input type="radio" name="rem-kind" value="medicament" checked> Médicament</label>

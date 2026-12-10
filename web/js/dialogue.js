@@ -34,6 +34,9 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     if (saisie != null) {
       champ = document.createElement('input');
       champ.value = saisie;
+      // Ce qu'on retape pour confirmer (nom d'une famille, numéro T-003) doit rester tel quel : pas de majuscule
+      // ajoutée ni de mot changé par le correcteur, pas de suggestions de la saisie automatique (6e passe clavier).
+      for (const [a, v] of [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) champ.setAttribute(a, v);
       champ.setAttribute('aria-label', texte);
       d.append(champ);
     }
@@ -273,7 +276,10 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     if (!ouvrir || bouton.disabled) return;
     const r = bouton.getBoundingClientRect();
     liste.hidden = false;
-    const bas = r.bottom + 6 + liste.offsetHeight > window.innerHeight && r.top > liste.offsetHeight + 6;
+    // Partie vraiment visible : sur iPhone, le clavier (champ de recherche à côté) passe par-dessus la page (10/12).
+    const vue = window.visualViewport && window.visualViewport.scale < 1.05 ? window.visualViewport : null;
+    const basVu = vue ? Math.min(window.innerHeight, Math.max(0, vue.offsetTop) + vue.height) : window.innerHeight;
+    const bas = r.bottom + 6 + liste.offsetHeight > basVu && r.top > liste.offsetHeight + 6;
     liste.style.top = `${bas ? r.top - liste.offsetHeight - 6 : r.bottom + 6}px`;
     // Calé par la droite sur le bouton (2e passe téléphone, 10/12 : calé par la gauche, la liste s'élargissait après
     // coup jusqu'au bord de l'écran, sans marge). Trop large pour tenir à gauche du bouton : 8 px du bord gauche.

@@ -34,7 +34,7 @@ $('in-bday-photo').addEventListener('change', async (e) => {
     garderBrouillon();
   } catch (err) {
     console.error(err);
-    fail('Cette photo ne peut pas être lue. Essayez-en une autre.');
+    fail('Cette photo ne peut pas être lue. Essayez-en une autre.', $('bday-photo-choisir'));
   } finally {
     input.value = '';
   }
@@ -387,6 +387,16 @@ function reprendreBrouillon() {
   if (typeof b.photo === 'string' && b.photo.startsWith('data:image/')) { bdayPhoto = b.photo; montrerPhoto(); }
   return b.seg === 'birthday' ? 'birthday' : 'reminder';
 }
+// Le message d'erreur part dès que la personne corrige (comme sous les autres champs de l'appli), au lieu de rester
+// affiché au-dessus d'une réponse déjà juste (6e passe clavier, 10/12).
+const effacerErreur = (e) => {
+  // « change » d'un champ texte arrive quand il perd la main, par exemple quand le message d'erreur l'amène sur un
+  // autre champ : ce n'est pas une correction. Seules comptent la frappe et les listes, cases et dates choisies.
+  if (e.type === 'change' && e.target.matches('input:not([type=checkbox], [type=radio], [type=date], [type=time]), textarea')) return;
+  if (!$('rem-error').hidden && !$('btn-reminder').disabled) $('rem-error').hidden = true;
+};
+$('form-reminder').addEventListener('input', effacerErreur);
+$('form-reminder').addEventListener('change', effacerErreur);
 $('form-reminder').addEventListener('input', garderBrouillon);
 $('form-reminder').addEventListener('change', garderBrouillon);
 document.querySelectorAll('#agenda-seg .seg').forEach((b) => b.addEventListener('click', garderBrouillon));
@@ -452,7 +462,10 @@ function fail(message, champ) {
   const erreur = $('rem-error');
   erreur.textContent = message;
   erreur.hidden = false;
-  const ancre = champ?.closest('label') || $('btn-reminder');
+  // Jour et année d'un anniversaire : sous la ligne Jour / Mois / Année (placé dans la ligne, il la décalait).
+  // Les jours de la semaine, la photo : sous eux (avant, sous « Ajouter le rappel », loin de ce qu'il fallait changer).
+  const ancre = champ?.closest('.bday-date, .bday-photo') || champ?.closest('label')
+    || (champ && !champ.matches('input, select, textarea') ? champ : null) || $('btn-reminder');
   ancre.after(erreur);
   (champ?.closest('label') || erreur).scrollIntoView({ block: 'center' });
   champ?.focus({ preventScroll: true });
@@ -491,7 +504,7 @@ function reminderData() {
   const repeat = $('rem-repeat').value;
   const days = Array.from($('rem-days').querySelectorAll('input:checked')).map((i) => Number(i.value));
   if (!$('rem-title').value.trim()) return fail('Écrivez ce qu\'il faut rappeler.', $('rem-title'));
-  if (repeat === 'weekly' && !days.length) return fail('Choisissez au moins un jour.');
+  if (repeat === 'weekly' && !days.length) return fail('Choisissez au moins un jour.', $('rem-days'));
   if (repeat === 'once' && !$('rem-date').value) return fail('Choisissez une date.', $('rem-date'));
   if (!$('rem-time').value) return fail('Choisissez une heure.', $('rem-time'));
   const finLe = repeat === 'once' ? null : $('rem-fin').value || null;
@@ -556,8 +569,12 @@ function birthdayData() {
   const name = $('bday-name').value.trim();
   const day = Number($('bday-day').value);
   const month = Number($('bday-month').value);
-  const yearText = $('bday-year').value.trim();
-  const year = yearText ? Number(yearText) : null;
+  // Année : champ texte à clavier de chiffres (6e passe clavier, 10/12). En champ « nombre », « 1950, » ou « 1950. »
+  // (virgule ou point du pavé Samsung) rendait un champ VIDE à l'appli : l'anniversaire partait sans l'année, sans un
+  // mot. Les espaces et un point autour sont tolérés ; autre chose que 4 chiffres est signalé sous la ligne.
+  const yearBrut = $('bday-year').value.trim();
+  const yearText = yearBrut.replace(/[\s.,]/g, '');
+  const year = yearText ? (/^\d{4}$/.test(yearText) ? Number(yearText) : NaN) : null;
   // Vide ou sans lettre : le mot sous le champ du prénom (18/11), rien n'est envoyé.
   if (!/\p{L}/u.test(name)) {
     $('bday-name-error').textContent = 'Écrivez le prénom.';
@@ -565,9 +582,9 @@ function birthdayData() {
     $('bday-name').focus();
     return null;
   }
-  if (day > new Date(2024, month, 0).getDate()) return fail(`Il n'y a pas de ${day} ${MOIS[month - 1]}.`);
+  if (day > new Date(2024, month, 0).getDate()) return fail(`Il n'y a pas de ${day} ${MOIS[month - 1]}.`, $('bday-day'));
   if (year !== null && (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear())) {
-    return fail("L'année ne semble pas juste.");
+    return fail("L'année ne semble pas juste. Écrivez-la en 4 chiffres, par exemple 1950, ou laissez la case vide.", $('bday-year'));
   }
   return { name, day, month, year, photo: bdayPhoto || null, createdBy: session.member.name, createdAt: serverTimestamp() };
 }

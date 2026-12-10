@@ -43,6 +43,7 @@ const MORCEAUX = [
     'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
     'depanner-debranchee.test.js',
     'connexion-payeur.test.js', // 09/12 (lot u)
+    'clavier-haut.test.js',
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',

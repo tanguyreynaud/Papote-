@@ -124,6 +124,10 @@ input, textarea, select {
   outline: none;
 }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+/* Champ rempli par la saisie automatique du téléphone (adresse, prénom, numéro, code postal) : Chrome et Safari le
+   peignaient en bleu ou en jaune pâle, leur couleur à eux, même en apparence sombre (6e passe clavier, 10/12). Il garde
+   la couleur de Papote ; rien ne signale le remplissage, comme un champ tapé à la main. */
+input:autofill, input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--bg) inset; box-shadow: 0 0 0 100px var(--bg) inset; -webkit-text-fill-color: var(--text); caret-color: var(--text); }
 
 button {
   font: inherit;
@@ -564,15 +568,28 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 }
 .picker svg { width: 32px; height: 32px; color: var(--accent); }
 
-.previews { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 12px; }
-.preview { position: relative; }
-.preview img { height: 110px; width: auto; display: block; }
+/* Photos avant envoi (Tanguy, 09/12 : « ça la met en miniature, ça donne aucun rendu ») : une photo seule se voit
+   en grand, à sa forme, comme la vidéo ; plusieurs se partagent la largeur (deux côte à côte, puis trois par
+   ligne). La croix qui retire une photo est posée dans son coin. */
+.previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.previews:empty { display: none; }
+.previews:has(> .preview:first-child:nth-last-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.previews:has(> .preview:only-child) { display: flex; justify-content: center; background: var(--bg); }
+.preview { position: relative; min-width: 0; }
+.preview img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.preview:only-child img { width: auto; height: auto; max-width: 100%; max-height: 46vh; min-height: 120px; aspect-ratio: auto; object-fit: contain; }
 .preview button {
-  position: absolute; top: -8px; right: -8px;
-  width: 30px; height: 30px; padding: 0;
-  border-radius: 50%; background: var(--text); color: var(--bg);
+  position: absolute; top: 6px; right: 6px;
+  width: 34px; height: 34px; padding: 0;
+  border-radius: 50%; background: rgba(17, 17, 17, .72); color: #fff;
 }
 .preview button svg { width: 16px; height: 16px; stroke-width: 3; }
+/* Clavier ouvert : l'aperçu (photo ou vidéo) se fait petit, la légende et « Envoyer » passent avant. Il reprend
+   sa taille dès que le clavier se range. */
+.clavier-ouvert .preview:only-child img { max-height: 22vh; min-height: 64px; }
+.clavier-ouvert .video-cadre video { max-height: 28vh; min-height: 96px; }
+/* Sur une si petite image, « Plein écran » passerait sous le bouton de lecture : il revient avec le clavier rangé. */
+.clavier-ouvert .video-plein { display: none; }
 /* Vidéo avant envoi : à sa forme, ni déformée ni arrondie, sans bandes noires ; toucher = lecture/pause. */
 .video-review { margin-bottom: 14px; }
 .video-cadre { position: relative; display: flex; justify-content: center; background: var(--bg); }
@@ -593,8 +610,12 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .paire { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .paire .secondary { justify-content: center; min-height: 54px; font-size: 16px; font-weight: 700; }
 .send-btn { margin-top: 12px; }
-/* Téléphone couché : la vidéo à gauche, la légende et Envoyer à droite, sans rien à faire défiler. */
-@media (orientation: landscape) and (max-height: 560px) {
+/* Téléphone couché : la vidéo à gauche, la légende et Envoyer à droite, sans rien à faire défiler.
+   « Couché » = large ET bas. Un téléphone tenu debout dont le clavier est ouvert laisse lui aussi une page plus large
+   que haute (412 × 377 chez Tanguy, 09/12 : la feuille passait en deux colonnes, le champ et Envoyer écrasés à
+   droite). La largeur, elle, ne change pas avec le clavier : aucun téléphone debout ne fait 520 px de large, tous
+   les téléphones couchés les font (essai clavier-haut). */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 520px) {
   .sheet-body:has(> .video-review:not([hidden])) {
     display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 18px; align-content: start;
     max-width: 920px;
@@ -808,6 +829,22 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
      sinon elle restait à la place de la barre, avec un trou par où l'on voyait les messages (Tanguy, 11/11). */
   .clavier-ouvert body.depuis-barre .chat-bar { bottom: 0; }
 }
+/* iPhone, clavier ouvert (3e passe clavier, 10/12) : le clavier passe par-dessus la page sans la raccourcir. Les
+   feuilles du bas, les fenêtres, le guide et la zone d'écriture des Messages se posent sur la partie encore visible
+   (--vue-haut, --vue-dessus : clavier.js) au lieu de rester au bas de la page, sous le clavier (« Envoyer » caché).
+   Comme sur Android où la hauteur manque (max-height: 480px plus bas), « Envoyer » d'une feuille reprend sa place à
+   la fin, sous le champ, au lieu de le recouvrir. Sur Android, .clavier-dessus n'est jamais posée. */
+.clavier-dessus :is(.sheet, .dialog-back, .guide-back) { inset: auto 0; top: var(--vue-dessus, 0); height: var(--vue-haut, 100%); }
+.clavier-dessus .sheet-body { max-height: 100%; }
+.clavier-dessus .sheet-valider { position: static; box-shadow: none; }
+.clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
+/* Tout ce qui est fixé en bas suit la même règle (4e passe clavier, 10/12) : le petit message (« Pas de connexion »,
+   « Message envoyé »), « Enregistré ✓ » de l'admin et les fenêtres de l'admin (<dialog>) restaient au bas de la page ou
+   au milieu de la page entière, donc sous le clavier de l'iPhone. Ils se posent sur la partie visible. Le bas est donné
+   par « bottom » (pas par « transform », qui sert déjà à leur apparition en douceur). */
+.clavier-dessus .toast { bottom: calc(100% - var(--vue-dessus, 0px) - var(--vue-haut, 100%) + 16px); }
+.clavier-dessus .bulle-annonce { bottom: calc(100% - var(--vue-dessus, 0px) - var(--vue-haut, 100%) + 16px); }
+.clavier-dessus dialog[open] { top: calc(var(--vue-dessus, 0px) + 8px); bottom: auto; margin-block: 0; max-height: calc(var(--vue-haut, 100vh) - 16px); }
 .nav-item {
   flex: 1;
   max-width: 200px;
@@ -1339,7 +1376,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .join-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .join-top .brand { margin: 0; }
 /* Pages du code et du lien : un peu d'air entre « Retour » et la carte (03/12). */
-#view-code .join-top, #view-link-email .join-top { margin-bottom: 12px; }
+#view-code .join-top, #view-link-email .join-top { margin-bottom: 14px; }
 /* « Plus tard » sous « Rejoindre » : même taille que le bouton principal. */
 #join-later { justify-content: center; min-height: 54px; font-size: 16px; font-weight: 700; }
 .join-top .small-btn { flex: none; min-height: 44px; padding: 0 18px; }
@@ -1392,6 +1429,11 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .wifi-statut.attente { color: var(--muted); }
 .wifi-statut.ok strong { color: var(--ok); }
 .wifi-join .error { margin: 0; }
+/* Mot de passe du Wi-Fi (6e passe clavier, 10/12) : champ texte caché par des points, « Afficher » dedans à droite. */
+.mdp-ligne { position: relative; }
+.mdp-ligne input { margin-top: 0; padding-right: 92px; }
+.mdp-masque { -webkit-text-security: disc; }
+.mdp-voir { position: absolute; top: 0; right: 0; bottom: 0; min-width: 84px; padding: 0 14px; font-size: 15px; }
 .wifi-info p { margin: 0; line-height: 1.4; }
 .spinner-inline { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -2143,6 +2185,10 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .rg-corps { padding: 0 14px 14px; }
 .rg-corps > :first-child { margin-top: 0; }
 .rg-fixe { cursor: default !important; }
+/* Adresse du compte (Tanguy, 09/12) : elle ne se change pas, elle ne doit donc pas ressembler à une ligne que l'on
+   touche. Une simple ligne grise sous « Mon compte », sans icône, sans cadre, sans « Adresse de connexion ». */
+.compte-email { margin: -4px 4px 10px; font-size: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.compte-email:empty { display: none; }
 .rg-fixe .rg-titre { overflow-wrap: anywhere; }
 .card.rg.rg-qui.setting { display: block; padding: 16px; min-height: 0; }
 .card.rg.rg-qui .setting-head { display: flex; align-items: center; gap: 14px; }
@@ -2182,7 +2228,8 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 #rem-error { margin: 6px 0 0; }
 /* Téléphone couché (écran très bas) : le bouton qui valide une feuille n'est plus collé en bas, il recouvrait « Quand ? »
    et l'heure du rappel (tests du 21/11, étape 2 : Paul a enregistré 9 h sans voir le champ). Il reprend sa place à la fin. */
-@media (orientation: landscape) and (max-height: 480px) {
+/* Pareil debout, clavier ouvert (09/12) : la hauteur manque de la même façon, quelle que soit la largeur. */
+@media (max-height: 480px) {
   .sheet-valider { position: static; box-shadow: none; }
 }
 
@@ -2199,7 +2246,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 }
 
 /* « Que faire ? » téléphone couché (tests IA du 21/11 : une seule étape visible) : étapes resserrées, sans dessin. */
-@media (orientation: landscape) and (max-height: 480px) {
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 520px) {
   .dialog.dialog-que-faire { max-width: 560px; }
   .dialog-que-faire > p { margin-bottom: 8px; font-size: 14px; }
   .dialog-que-faire .dialog-etapes { margin-bottom: 10px; }
@@ -2680,6 +2727,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* ---------- Revue mesurée de l'appli (30/11) : trois défauts de forme ---------- */
 /* « Papote » posé sur la carte du dessous, sans air (Vos informations, Demande envoyée, Pas encore activée). */
 .brand + .card, .brand + form { margin-top: 8px; }
+/* Bandeau « Papote » + « Retour » (Rejoindre une famille, code de connexion, lien de connexion) : la carte
+   était collée sous le bouton Retour (Tanguy, 09/12). Le même espace partout sous ce bandeau. */
+.join-top { margin-bottom: 14px; }
 /* Pastille « Responsable » ou « En tête » à 2 px de l'adresse e-mail : 4 px, comme entre deux boîtes (les lignes sans
    pastille ne bougent pas). */
 .member-name:has(> .badge) .member-email, .member-email + .badge { margin-top: 2px; }
