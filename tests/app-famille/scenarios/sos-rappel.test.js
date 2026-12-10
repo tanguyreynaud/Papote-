@@ -166,3 +166,19 @@ test('Autres notifications inchangées : une alerte de la tablette ouvre l\'accu
   await g.repondre(julie, 'Annuler');
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0);
 });
+
+// Passe notifications (10/12) : appli déjà ouverte, « X veut rejoindre la famille » ouvre l'écran des proches ;
+// l'appel manqué porte la famille et propose toujours de rappeler.
+test('Appli ouverte : la demande pour rejoindre ouvre les proches, l\'appel manqué de la famille propose de rappeler', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.demande@exemple.fr', prenom: 'Julie' });
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
+  const demande = await serviceWorker(julie, { type: 'demande', fid, titre: 'Léa veut rejoindre la famille', texte: 'Touchez pour accepter ou refuser' });
+  assert.strictEqual(demande.url, `/?famille=${fid}&voir=membres`);
+  await g.attendreVue(julie, 'view-settings');
+
+  const manque = await serviceWorker(julie, { type: 'manque', cid: 'c2', fid, nom: 'Mamie Emma' });
+  assert.strictEqual(manque.url, `/?famille=${fid}&rappeler=1`);
+  assert.match(await g.texteFenetre(julie), /Rappeler Mamie Emma en vidéo \?/);
+  await g.repondre(julie, 'Annuler');
+});
