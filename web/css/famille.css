@@ -796,6 +796,15 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
      sinon elle restait à la place de la barre, avec un trou par où l'on voyait les messages (Tanguy, 11/11). */
   .clavier-ouvert body.depuis-barre .chat-bar { bottom: 0; }
 }
+/* iPhone, clavier ouvert (3e passe clavier, 10/12) : le clavier passe par-dessus la page sans la raccourcir. Les
+   feuilles du bas, les fenêtres, le guide et la zone d'écriture des Messages se posent sur la partie encore visible
+   (--vue-haut, --vue-dessus : clavier.js) au lieu de rester au bas de la page, sous le clavier (« Envoyer » caché).
+   Comme sur Android où la hauteur manque (max-height: 480px plus bas), « Envoyer » d'une feuille reprend sa place à
+   la fin, sous le champ, au lieu de le recouvrir. Sur Android, .clavier-dessus n'est jamais posée. */
+.clavier-dessus :is(.sheet, .dialog-back, .guide-back) { inset: auto 0; top: var(--vue-dessus, 0); height: var(--vue-haut, 100%); }
+.clavier-dessus .sheet-body { max-height: 100%; }
+.clavier-dessus .sheet-valider { position: static; box-shadow: none; }
+.clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
 .nav-item {
   flex: 1;
   max-width: 200px;

@@ -44,7 +44,7 @@ for (const tel of TELEPHONES) {
     await g.ouvrirTuile(julie, 'videos');
     await p.click('.fab[data-add="video"]');
     await p.locator('#video-hint').waitFor({ state: 'visible' });
-    await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2, largeur: 240, hauteur: 320 }));
+    await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2, largeur: 240, hauteur: 320, page: p }));
     await g.visible(julie, '#btn-send').waitFor();
     await p.waitForFunction(() => document.getElementById('video-preview').readyState >= 1);
     defauts.push(...await clavierHaut(julie, 'Envoyer une vidéo', '#post-text', '#sheet-post'));
@@ -156,6 +156,169 @@ for (const tel of TELEPHONES) {
     assert.deepStrictEqual(defauts, [], defauts.join('\n'));
   });
 }
+
+// 3e passe (10/12) : les champs que les essais du dessus ne touchaient pas. Code à 6 chiffres et lien collé (appli
+// installée sur iPhone), nom de la personne d'une famille préparée, année d'un anniversaire, mot de passe du Wi-Fi.
+const iphoneInstalle = (t) => t.context.addInitScript(() => {
+  Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', configurable: true });
+  Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+});
+for (const tel of TELEPHONES) {
+  const taille = `${tel.largeur} × ${tel.hauteur}`;
+  test(`Clavier haut (${taille}) : code à 6 chiffres, lien collé, nom de la personne, année, mot de passe du Wi-Fi`, async () => {
+    const defauts = [];
+    // Code à 6 chiffres (appli installée sur iPhone).
+    const lea = await telephone('Léa', tel);
+    await iphoneInstalle(lea);
+    await g.ouvrir(lea);
+    await g.attendreVue(lea, 'view-login');
+    await lea.page.fill('#login-email', `lea.clavier${tel.largeur}@exemple.fr`);
+    await lea.page.click('#btn-email');
+    await g.attendreVue(lea, 'view-code');
+    defauts.push(...await clavierHaut(lea, 'Code à 6 chiffres', '#login-code', '#view-code'));
+    await ranger(lea);
+
+    // Lien collé (même appli, sans code).
+    const zoe = await telephone('Zoé', tel);
+    await iphoneInstalle(zoe);
+    await g.sansCode(zoe);
+    await g.ouvrir(zoe);
+    await g.attendreVue(zoe, 'view-login');
+    await zoe.page.fill('#login-email', `zoe.clavier${tel.largeur}@exemple.fr`);
+    await zoe.page.click('#btn-email');
+    await zoe.page.locator('#form-paste-link').waitFor({ state: 'visible' });
+    defauts.push(...await clavierHaut(zoe, 'Lien collé', '#paste-link', '#form-paste-link'));
+    await ranger(zoe);
+
+    // Nom de la personne (famille préparée par la commande).
+    const email = `anne.clavier${tel.largeur}@exemple.fr`;
+    const anne = await telephone('Anne', tel);
+    await g.inscrire(anne, email, 'Anne');
+    const tab = await g.tabletteAllumee({ commande: { email } });
+    const { fid: fidPrep } = await g.lire(`pairings/${tab.code}`);
+    const famille = await g.lire(`families/${fidPrep}`);
+    await g.ouvrir(anne, `?code=${famille.code}`);
+    await g.attendreVue(anne, 'view-invited', 30_000);
+    await anne.page.locator('#invitations form', { hasText: 'Votre espace famille Papote' }).locator('button[type=submit]').click();
+    await g.attendreVue(anne, 'view-home', 30_000);
+    await anne.page.locator('#nom-prepare').waitFor({ state: 'visible' });
+    await anne.page.waitForTimeout(600);
+    // Marge 3 px : sous le clavier (donc hors de vue), les cases de l'accueil se resserrent de 2 px (écran court).
+    defauts.push(...await clavierHaut(anne, 'Nom de la personne', '#nom-prepare-input', '#view-home', { marge: 3 }));
+    await ranger(anne);
+
+    // Année d'un anniversaire, mot de passe du Wi-Fi.
+    const julie = await telephone('Julie', tel);
+    const { fid } = await g.familleInstallee(julie, { email: `julie.oublies${tel.largeur}@exemple.fr`, prenom: 'Julie' });
+    const p = julie.page;
+    await g.ouvrirTuile(julie, 'agenda');
+    await p.click('#add-reminder');
+    await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+    await p.click('#agenda-seg .seg[data-seg="birthday"]');
+    defauts.push(...await clavierHaut(julie, 'Anniversaire, année', '#bday-year', '#sheet-reminder'));
+    await ranger(julie);
+    await p.click('#reminder-close');
+    await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+
+    const tablette = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
+    await banc.s.db.doc(`families/${fid}/members/${tablette.id}`).update({ lastOnline: banc.s.Timestamp.now(), wifi: { ssid: 'Livebox-Emma' } });
+    await p.click('#view-agenda .back');
+    await g.attendreVue(julie, 'view-home');
+    await g.ouvrirTuile(julie, 'settings');
+    await p.locator('#wifi-current', { hasText: 'Livebox-Emma' }).waitFor();
+    await p.click('#wifi-modify');
+    const scan = await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).find((c) => c.type === 'wifiScan' && c.state === 'pending'), 'ordre wifiScan');
+    await banc.s.db.doc(`families/${fid}/commands/${scan.id}`).update({
+      state: 'done', doneAt: banc.s.Timestamp.now(),
+      reseaux: [{ ssid: 'Livebox-Emma', security: 'wpa2', signal: 4 }, { ssid: 'Freebox-Jardin', security: 'wpa2', signal: 3 }],
+    });
+    const ligne = p.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
+    await ligne.locator('.wifi-choice').click();
+    await ligne.locator('input[type=password]').waitFor();
+    defauts.push(...await clavierHaut(julie, 'Mot de passe du Wi-Fi', '#wifi-list .wifi-join input[type=password]', '#wifi-list'));
+    await ranger(julie);
+
+    assert.deepStrictEqual(defauts, [], defauts.join('\n'));
+  });
+}
+
+// iPhone (3e passe, 10/12) : le clavier passe PAR-DESSUS la page sans la raccourcir ; seule la partie visible
+// (visualViewport) rétrécit. Ni Chromium ni le WebKit de Playwright n'ont de clavier : la partie visible est simulée
+// ici comme Safari d'iPhone la donne (iPhone 15 : 659 px de page, 399 au-dessus du clavier), la page gardant sa hauteur.
+// Avant : l'appli ne voyait jamais le clavier ouvert sur iPhone ; la feuille « Envoyer une photo » restait collée au
+// bas de la page, son « Envoyer » sous le clavier, et la zone d'écriture des Messages aussi.
+const vueSimulee = (t) => t.context.addInitScript(() => {
+  const cible = new EventTarget();
+  const etat = { height: null, offsetTop: 0 };
+  for (const [k, f] of Object.entries({
+    height: () => etat.height ?? innerHeight, width: () => innerWidth, offsetTop: () => etat.offsetTop, offsetLeft: () => 0,
+    pageTop: () => scrollY + etat.offsetTop, pageLeft: () => scrollX, scale: () => 1,
+  })) Object.defineProperty(cible, k, { get: f });
+  Object.defineProperty(window, 'visualViewport', { value: cible, configurable: true });
+  window.__clavierIphone = (haut, dessus = 0) => { etat.height = haut; etat.offsetTop = dessus; cible.dispatchEvent(new Event('resize')); };
+});
+test('iPhone, clavier par-dessus la page : la feuille, son « Envoyer » et la zone des Messages restent au-dessus du clavier', async () => {
+  const julie = await banc.telephone('Julie (iPhone)');
+  await vueSimulee(julie);
+  await g.familleInstallee(julie, { email: 'julie.iphone.clavier@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const haut = await p.evaluate(() => innerHeight);
+  const reste = haut - 260;
+  const releve = (sels) => p.evaluate((l) => {
+    const r = {};
+    for (const s of l) { const e = [...document.querySelectorAll(s)].find((x) => x.getClientRects().length); if (e) { const b = e.getBoundingClientRect(); r[s] = { haut: Math.round(b.top), bas: Math.round(b.bottom) }; } }
+    const html = document.documentElement;
+    return { r, ouvert: html.classList.contains('clavier-ouvert'), dessus: html.classList.contains('clavier-dessus'), barre: !!document.getElementById('nav')?.getClientRects().length, page: innerHeight };
+  }, sels);
+  const defauts = [];
+  const juger = (nom, e, sels) => {
+    if (!e.ouvert) defauts.push(`${nom} : l'appli ne voit pas le clavier ouvert`);
+    if (e.barre) defauts.push(`${nom} : la barre du bas est encore là`);
+    for (const s of sels) {
+      const b = e.r[s];
+      if (!b) defauts.push(`${nom} : ${s} introuvable`);
+      else if (b.bas > reste + 1 || b.haut < 0) defauts.push(`${nom} : ${s} sous le clavier ou hors de l'écran (de ${b.haut} à ${b.bas}, visible jusqu'à ${reste})`);
+    }
+  };
+
+  await p.click('.nav-item[data-page="photos"]');
+  await g.attendreVue(julie, 'view-photos');
+  await p.click('.fab[data-add="photo"]');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'iPhone' }));
+  await g.visible(julie, '#btn-send').waitFor();
+  await p.locator('#post-text').tap();
+  await p.evaluate((h) => window.__clavierIphone(h), reste);
+  await p.waitForTimeout(400);
+  // Comme Safari : le champ est amené dans la partie visible.
+  await p.evaluate(() => document.activeElement.scrollIntoView({ block: 'nearest' }));
+  await p.waitForTimeout(200);
+  if (CAPTURES) { fs.mkdirSync(CAPTURES, { recursive: true }); await p.screenshot({ path: path.join(CAPTURES, 'iphone-envoyer-une-photo.png') }); }
+  juger('Envoyer une photo', await releve(['#post-text', '#btn-send', '#post-close']), ['#post-text', '#post-close']);
+  // « Envoyer » : au-dessus du clavier, ou atteignable en faisant défiler la feuille, jamais sous le clavier.
+  const envoi = await p.evaluate(() => { const b = document.getElementById('btn-send'); const f = b.closest('.sheet-body'); return { bas: Math.round(f.getBoundingClientRect().bottom) }; });
+  if (envoi.bas > reste + 1) defauts.push(`Envoyer une photo : le bas de la feuille est sous le clavier (${envoi.bas} pour ${reste})`);
+  await p.evaluate(() => window.__clavierIphone(null));
+  await p.locator('#post-text').evaluate((e) => e.blur());
+  await p.waitForTimeout(300);
+  const ferme = await releve([]);
+  if (ferme.ouvert || ferme.dessus) defauts.push('clavier refermé : l\'appli le croit encore ouvert');
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+
+  await p.click('.nav-item[data-tab="home"]');
+  await g.attendreVue(julie, 'view-home');
+  await g.ouvrirTuile(julie, 'messages');
+  await p.locator('#message-text').tap();
+  await p.evaluate((h) => window.__clavierIphone(h), reste);
+  await p.waitForTimeout(400);
+  if (CAPTURES) await p.screenshot({ path: path.join(CAPTURES, 'iphone-messages.png') });
+  juger('Messages', await releve(['#message-text', '.chat-bar']), ['#message-text', '.chat-bar']);
+  await p.evaluate(() => window.__clavierIphone(null));
+  await p.locator('#message-text').evaluate((e) => e.blur());
+
+  assert.deepStrictEqual(defauts, [], defauts.join('\n'));
+});
 
 test('Clavier haut ouvert sur un message, Mamie appelle : le clavier se range, l\'écran d\'appel reste debout', async () => {
   const tel = TELEPHONES[0];

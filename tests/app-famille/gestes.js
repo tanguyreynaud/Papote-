@@ -99,8 +99,10 @@ async function photo({ largeur = 1200, hauteur = 900, texte = 'Photo', nom = 'ph
 }
 
 /** Une petite vidéo WebM (secondes), filmée par le navigateur. */
-async function video({ secondes = 2, nom = 'video.webm', largeur = 320, hauteur = 240 } = {}) {
-  const page = await pageAtelier();
+// page : une page Chromium où fabriquer la vidéo (un téléphone Android ouvert même sous WebKit, android: true) ; le
+// WebKit de Playwright (Linux) n'a pas MediaRecorder, l'atelier ne peut pas la fabriquer sous WebKit.
+async function video({ secondes = 2, nom = 'video.webm', largeur = 320, hauteur = 240, page: dans = null } = {}) {
+  const page = dans || await pageAtelier();
   const base64 = await page.evaluate(async ({ sec, l, h }) => {
     const c = document.createElement('canvas');
     c.width = l; c.height = h;

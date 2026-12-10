@@ -14,14 +14,36 @@ const hauteurSansClavier = {};
 let largeurVue = innerWidth;
 let sensVu = innerWidth > innerHeight ? 'paysage' : 'portrait';
 const CHAMP_A_CLAVIER = 'input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit]), textarea, [contenteditable=""], [contenteditable="true"]';
+// iPhone (Safari, et tout navigateur d'iPhone) : le clavier passe PAR-DESSUS la page sans la raccourcir (innerHeight
+// ne bouge pas, la balise interactive-widget est ignorée) ; seule la partie visible (visualViewport) rétrécit. Avant
+// (3e passe clavier, 10/12), l'appli ne voyait donc jamais le clavier ouvert sur iPhone : la barre du bas restait, et
+// une feuille du bas (« Envoyer une photo », un rappel…) restait collée au bas de la page, son « Envoyer » sous le
+// clavier. La hauteur vraiment visible compte donc aussi (pas pendant un zoom à deux doigts, qui la réduit aussi).
+// Classe .clavier-dessus quand le clavier est par-dessus la page : les feuilles et les fenêtres se posent sur la partie
+// visible (--vue-haut, --vue-dessus), comme la fenêtre de l'assistant le fait déjà (chat-support.js, 07/12).
+// Sur Android (la page rétrécit avec le clavier), partie visible = page : rien ne change.
+const vueVisible = window.visualViewport || null;
 function majClavier() {
   if (innerWidth !== largeurVue) { largeurVue = innerWidth; sensVu = innerWidth > innerHeight ? 'paysage' : 'portrait'; }
   const sens = sensVu;
   hauteurSansClavier[sens] = Math.max(hauteurSansClavier[sens] || 0, innerHeight);
+  const visible = vueVisible && vueVisible.scale < 1.05 ? Math.min(innerHeight, vueVisible.height) : innerHeight;
   const champ = document.activeElement && document.activeElement.matches && document.activeElement.matches(CHAMP_A_CLAVIER);
-  document.documentElement.classList.toggle('clavier-ouvert', !!champ && innerHeight < hauteurSansClavier[sens] - 120);
+  const ouvert = !!champ && visible < hauteurSansClavier[sens] - 120;
+  const racine = document.documentElement;
+  racine.classList.toggle('clavier-ouvert', ouvert);
+  const dessus = ouvert && innerHeight - visible > 120;
+  racine.classList.toggle('clavier-dessus', dessus);
+  if (dessus) {
+    racine.style.setProperty('--vue-haut', `${Math.round(visible)}px`);
+    racine.style.setProperty('--vue-dessus', `${Math.max(0, Math.round(vueVisible.offsetTop))}px`);
+  } else if (racine.style.getPropertyValue('--vue-haut')) {
+    racine.style.removeProperty('--vue-haut');
+    racine.style.removeProperty('--vue-dessus');
+  }
 }
 for (const evenement of ['resize', 'focusin', 'focusout']) addEventListener(evenement, () => setTimeout(majClavier, 0));
+if (vueVisible) for (const evenement of ['resize', 'scroll']) vueVisible.addEventListener(evenement, () => setTimeout(majClavier, 0));
 majClavier();
 
 // Jamais de clavier qui s'ouvre tout seul (Tanguy, 07/12 : « Rappel ouvre direct le clavier, il faut éviter, ça fait
