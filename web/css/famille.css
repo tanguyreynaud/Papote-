@@ -691,6 +691,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    si l'image et l'écran ont presque la même forme, elle remplit l'écran (.remplit). */
 #call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; }
 #call-remote.remplit { object-fit: cover; }
+/* Thème sombre (automatique ou choisi dans Réglages) : le fond de l'appel vidéo suit le thème, comme le reste de
+   l'appli (Tanguy, 09/12). Les écrans « ça sonne » et « appel sans image » gardent leur fond clair et leurs couleurs. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .call:not(.sonne):not(.audio) { background: #121110; } }
+:root[data-theme="dark"] .call:not(.sonne):not(.audio) { background: #121110; }
 /* L'ancienne vidéo floutée : gardée dans la page (la galerie des écrans la cherche), jamais affichée ni alimentée. */
 #call-remote-fond { display: none; }
 #call-local {

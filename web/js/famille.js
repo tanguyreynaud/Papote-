@@ -4709,8 +4709,10 @@ $('call-remote').addEventListener('resize', premiereImage);
 // « le faux flou derrière, il faut l'enlever et juste mettre crème » ; avant, la même vidéo agrandie et floutée).
 // Si l'écran et l'image ont presque la même forme, elle remplit tout l'écran (.remplit).
 // Téléphone couché (Tanguy, 07/12 : « ça zoome un peu trop Mamie et on perd beaucoup le bas ») : 10 % au plus,
-// coupés autant en haut qu'en bas. Téléphone debout : inchangé (25 %, coupés sur les côtés).
-const COUPE_MAX = 0.25;
+// coupés autant en haut qu'en bas. Téléphone debout : 40 % coupés sur les côtés depuis le 09/12 (25 avant : Mamie
+// tenait dans un carré au milieu de l'écran, « petite » ; plein écran refusé par Tanguy, « je vais rien voir »).
+// Elle prend maintenant plus de la moitié de la hauteur et garde les 60 % du milieu de son image.
+const COUPE_MAX = 0.40;
 const COUPE_MAX_COUCHE = 0.10;
 const cadrerImage = () => {
   const video = $('call-remote');

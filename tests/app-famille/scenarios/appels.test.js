@@ -69,6 +69,16 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   const mamie = await tablette.ouvrir(fid, tab);
+  // On note les derniers réglages d'envoi demandés au navigateur, pour le son et pour l'image (réseau faible, 09/12).
+  await julie.page.evaluate(() => {
+    window.__envoi = {};
+    const vrai = RTCRtpSender.prototype.setParameters;
+    RTCRtpSender.prototype.setParameters = function noter(p) {
+      const e = (p.encodings && p.encodings[0]) || {};
+      if (this.track) window.__envoi[this.track.kind] = { preference: p.degradationPreference, priorite: e.priority, indice: this.track.contentHint };
+      return vrai.apply(this, arguments);
+    };
+  });
 
   await lancerAppel(julie);
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
@@ -106,7 +116,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   if (!banc.WEBKIT) assert.ok(moi.largeur > 0 && moi.pret >= 2, `Julie se voit dans le petit cadre (${JSON.stringify(moi)})`);
 
   // Cadrage de l'image de Mamie : entière sur un fond crème uni (09/12, plus de vidéo floutée derrière) quand l'écran a une autre forme,
-  // agrandie jusqu'à 25 % coupés, plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
+  // agrandie jusqu'à 40 % coupés (25 avant le 09/12), plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
   const cadrage = () => julie.page.evaluate(() => {
     const video = document.getElementById('call-remote');
     const fond = document.getElementById('call-remote-fond');
@@ -128,6 +138,30 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   // le proche arrivait couché sur la tablette). Image de Mamie entière sur fond crème, comme sur les autres téléphones.
   assert.strictEqual(await julie.page.evaluate(() => getComputedStyle(document.getElementById('call')).transform), 'none', 'écran d\'appel jamais tourné');
   assert.deepStrictEqual(await cadrage(), { remplit: false, ajustement: 'contain', fondCreme: true, flou: false }, `téléphone : image entière sur fond crème (${await tailles()})`);
+  // Juste milieu choisi par Tanguy le 09/12 : Mamie en grand sans remplir l'écran ; au moins 60 % de la largeur de
+  // son image reste visible, jamais moins (plein écran refusé : « je vais rien voir »).
+  const part = await julie.page.evaluate(() => {
+    const v = document.getElementById('call-remote').getBoundingClientRect();
+    const c = document.getElementById('call').getBoundingClientRect();
+    return { large: Math.min(1, c.width / v.width), haute: Math.min(1, c.height / v.height), hauteur: v.height / c.height };
+  });
+  assert.ok(part.large >= 0.599 && part.haute >= 0.999, `Mamie garde au moins 60 % de sa largeur et toute sa hauteur (${JSON.stringify(part)})`);
+  assert.ok(part.large <= 0.601 || part.hauteur >= 0.999, `image agrandie jusqu'au juste milieu (${JSON.stringify(part)})`);
+  // Thème sombre : le fond de l'appel vidéo suit le thème, jamais de noir pur ni de flou.
+  const sombre = await julie.page.evaluate(() => {
+    const racine = document.documentElement;
+    const avant = racine.getAttribute('data-theme');
+    racine.setAttribute('data-theme', 'dark');
+    const fond = getComputedStyle(document.getElementById('call')).backgroundColor;
+    if (avant === null) racine.removeAttribute('data-theme'); else racine.setAttribute('data-theme', avant);
+    return fond;
+  });
+  assert.strictEqual(sombre, 'rgb(18, 17, 16)', 'thème sombre : fond de l\'appel à la couleur du thème');
+  // Réseau qui faiblit : l'image perd de la netteté plutôt que de se figer, et le son passe avant l'image.
+  const envoi = await julie.page.evaluate(() => window.__envoi);
+  assert.strictEqual(envoi.video && envoi.video.preference, 'maintain-framerate', `image : fluidité d'abord (${JSON.stringify(envoi)})`);
+  assert.strictEqual(envoi.video.indice, 'motion', 'image réglée pour un visage qui bouge');
+  assert.strictEqual(envoi.audio && envoi.audio.priorite, 'high', `son prioritaire (${JSON.stringify(envoi)})`);
   // La tablette reçoit toujours une image à l'horizontale, à l'endroit.
   assert.ok(recu.largeur === undefined || recu.largeur > recu.hauteur, 'image reçue à l\'horizontale');
   assert.ok(await julie.page.locator('#call-hangup').isVisible(), 'Raccrocher visible');

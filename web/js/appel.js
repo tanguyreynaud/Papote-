@@ -93,14 +93,31 @@ function reglagesVideo(pc) {
   if (reseau === 'wifi') return telephoneEnDonneesMobiles() ? REGLAGES_VIDEO.telephone4g : REGLAGES_VIDEO.wifi;
   return REGLAGES_VIDEO.inconnu;
 }
+// Réseau qui faiblit (essais de Tanguy du 09/12 : « un peu de flou et des micro freeze ») : comme les grandes applis
+// d'appel, l'image perd de la netteté plutôt que de se figer (PREFERENCE_IMAGE, lue par l'essai), et le son passe
+// avant l'image (prioriteSon). Un navigateur qui ne connaît pas ces réglages les ignore.
+export const PREFERENCE_IMAGE = 'maintain-framerate';
+async function prioriteSon(sender) {
+  try {
+    const params = sender.getParameters();
+    if (!params.encodings || !params.encodings.length) return;
+    if (params.encodings[0].priority === 'high') return;
+    params.encodings[0].priority = 'high';
+    params.encodings[0].networkPriority = 'high';
+    await sender.setParameters(params);
+  } catch (e) { /* réglage inconnu de ce navigateur : le son reste comme avant */ }
+}
 async function limiterVideo(pc) {
   const reglages = reglagesVideo(pc);
   for (const sender of pc.getSenders()) {
+    if (sender.track && sender.track.kind === 'audio') { await prioriteSon(sender); continue; }
     if (!sender.track || sender.track.kind !== 'video') continue;
+    try { if (sender.track.contentHint !== 'motion') sender.track.contentHint = 'motion'; } catch (e) { /* ancien navigateur */ }
     try {
       const params = sender.getParameters();
       if (!params.encodings || !params.encodings.length) params.encodings = [{}];
       Object.assign(params.encodings[0], reglages);
+      params.degradationPreference = PREFERENCE_IMAGE;
       // Appel sans image : rien n'est envoyé (la tablette a fermé sa voie vidéo).
       params.encodings[0].active = regimeTablette.get(pc) !== 'audio';
       await sender.setParameters(params);
