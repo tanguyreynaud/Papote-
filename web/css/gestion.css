@@ -747,6 +747,11 @@ button.secondary.charge::after, button.link.charge::after { border-color: rgba(7
 .aide-ia-reponse .aide-etapes { padding: 0; }
 .aide-ia-reponse .aide-ia-calme { color: var(--text); }
 .aide-ia-reponse .aide-ia-pied { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+/* Questions toutes prêtes sous le champ (petits boutons qui passent à la ligne), et la question rappelée au-dessus de
+   la réponse de l'assistant. */
+.aide-ia-idees { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.aide-ia-idees button { flex: 1 1 auto; margin: 0; }
+.aide-ia-reponse .aide-ia-vous { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .aide-cas summary::after { transition: none; } }
 @media (max-width: 560px) {
   .aide-ia-ligne { flex-direction: column; }
