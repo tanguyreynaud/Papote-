@@ -1117,10 +1117,23 @@ test('« Redire Bonjour » demandé par Papote : redit sur l\'accueil, une fois 
     await b.avancer(500);
     assert.ok(!(await b.visible('.bonjour')), 'pas par-dessus l\'appel');
     await b.page.evaluate(() => { document.getElementById('call-view').setAttribute('hidden', ''); document.getElementById('call-view').style.display = ''; });
+    // Relecture du lot v : il vient dès la fin de l'appel, sans attendre que le réseau tombe et revienne.
+    await b.avancer(3500);
+    assert.ok(await b.visible('.bonjour'), 'après l\'appel');
+    await b.avancer(6500);
+    assert.ok(!(await b.visible('.welcome')), 'l\'accueil revient');
+    // Appel par la carte SIM qui sonne (l'écran d'appel de la page, pas la visio) : rien par-dessus non plus.
+    await b.page.evaluate(() => { window.__etat.bonjour = true; });
+    await b.android('onGsm', { etat: 'sonne', sortant: false, numero: '0600000000', uid: 'julie', name: 'Julie' });
+    await b.avancer(300);
     await b.android('onStatus', { state: 'offline' });
     await b.android('onStatus', { state: 'ok' });
-    await b.avancer(300);
-    assert.ok(await b.visible('.bonjour'), 'après l\'appel');
+    await b.avancer(500);
+    assert.ok(!(await b.visible('.bonjour')), 'pas par-dessus l\'appel par la carte SIM');
+    assert.ok(await b.visible('.call-out'), '« Julie vous appelle » reste à l\'écran');
+    await b.android('onGsm', { etat: 'fin', sortant: false, numero: '0600000000', cause: 'manque' });
+    await b.avancer(9000);
+    assert.ok(await b.visible('.bonjour'), 'après l\'appel par la carte SIM');
     await b.avancer(6500);
     await sansErreur(b);
   } finally { await b.fermer(); }

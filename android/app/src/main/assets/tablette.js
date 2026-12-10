@@ -1509,11 +1509,12 @@
       // La tablette vient d'entrer dans sa famille : « Bonjour Emma », une fois, puis l'accueil (09/12).
       // Redit à la demande de Papote (« Redire Bonjour » dans l'admin, 10/12 : remise en main propre d'une tablette
       // installée avant) : jamais par-dessus un appel ou un SOS ; il attend le « ok » suivant.
-      if (status.state === 'ok' && (bonjourEtat === 0 || bonjourEtat === 3) && !inCall() && android() && android().bonjourADire && android().bonjourADire()) {
-        bonjourEtat = 1;
-        setTimeout(function () { bonjourMontre(true); }, 5000);
-        bonjourMontre(false);
-      }
+      // Relecture du lot v (10/12) : « jamais par-dessus un appel » ne regardait que la visio. « Bonjour » (posé au-dessus
+      // de l'écran d'appel) pouvait couvrir 6 s un appel par la carte SIM, « Qui voulez-vous appeler ? » ou le décompte
+      // du SOS, sans « Annuler » ni « Raccrocher ». Et, retenu par un appel, il attendait le prochain changement d'état
+      // (réseau perdu puis revenu) : parfois des heures ou des jours plus tard. Il vient maintenant dès que l'écran
+      // d'appel est fermé (bonjourSiDemande) ; pas dans les 10 minutes : il est oublié, comme une demande trop ancienne.
+      if (status.state === 'ok') bonjourSiDemande();
       if (bonjourEtat === 1 || bonjourEtat === 2) return;
       // Fin de l'installation : l'écran de bienvenue reste jusqu'aux premiers envois (6 s au plus),
       // au lieu d'un accueil vide pendant 2 s (relecture du 28/10).
@@ -1535,6 +1536,31 @@
   // 3 fini. Android ne l'oublie (bonjourDit) qu'une fois l'écran vu jusqu'au bout : éteinte en plein « Bonjour »,
   // la tablette le redit au rallumage.
   var bonjourEtat = 0;
+  var bonjourRetard = null;
+  var bonjourRetenuA = 0;
+  function bonjourSiDemande() {
+    clearTimeout(bonjourRetard);
+    if (etatAvant !== 'ok' || !(bonjourEtat === 0 || bonjourEtat === 3)) return;
+    var a = android();
+    var demande = false;
+    try { demande = !!(a && a.bonjourADire && a.bonjourADire()); } catch (e) { demande = false; }
+    if (!demande) { bonjourRetenuA = 0; return; }
+    // Tout écran d'appel (visio, carte SIM, liste des personnes, fin d'appel) ou SOS en cours : il attend.
+    if (ecranAppelOuvert() || sosActif()) {
+      if (!bonjourRetenuA) bonjourRetenuA = Date.now();
+      if (Date.now() - bonjourRetenuA > 10 * 60000) {
+        bonjourRetenuA = 0;
+        try { a.bonjourDit(); } catch (e) { }
+        return;
+      }
+      bonjourRetard = setTimeout(bonjourSiDemande, 3000);
+      return;
+    }
+    bonjourRetenuA = 0;
+    bonjourEtat = 1;
+    setTimeout(function () { bonjourMontre(true); }, 5000);
+    bonjourMontre(false);
+  }
   function bonjourMontre(force) {
     if (bonjourEtat !== 1 || !window.PapoteBienvenue) return;
     if (!force && !(familyName && prochesLus)) return;
