@@ -10,11 +10,19 @@ import {
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 
+let DANS_APPLI_ANDROID = false;
+try { DANS_APPLI_ANDROID = document.referrer.startsWith('android-app://fr.mapapote.famille') || sessionStorage.getItem('papote.app') === '1'; } catch (e) { /* rien */ }
 const firebaseConfig = {
   apiKey: 'AIzaSyAvoivJR8p-u2VxUWzlyHzTgP20-5ZG_-E',
-  // Domaine de connexion Google : app.mapapote.fr quand l'app y est ouverte (Google affiche alors
-  // mapapote.fr ; adresse de retour déclarée dans le client OAuth), sinon celui de Firebase.
-  authDomain: location.hostname === 'app.mapapote.fr' ? 'app.mapapote.fr' : 'papote-famille.firebaseapp.com',
+  // Domaine de connexion Google : celui de Firebase, même sur app.mapapote.fr (09/12). Avec app.mapapote.fr, le
+  // retour de Google (« app.mapapote.fr/__/auth/handler ») est une adresse de l'appli : sur un Android où Papote est
+  // INSTALLÉE, le téléphone l'ouvrait dans l'appli installée, c'est-à-dire dans une autre fenêtre que celle qui avait
+  // demandé la connexion (vrai téléphone de Tanguy : grand logo de démarrage, page blanche, puis le message anglais
+  // « Unable to process request due to missing initial state »). L'adresse de Firebase n'appartient pas à l'appli
+  // installée : la fenêtre de Google revient et se referme toute seule, comme dans l'admin (admin.js).
+  // Seule l'appli Android de Papote (page ouverte par fr.mapapote.famille) garde app.mapapote.fr : la fenêtre n'y
+  // existe pas, la connexion y passe par une redirection, qui demande le même domaine que la page.
+  authDomain: location.hostname === 'app.mapapote.fr' && DANS_APPLI_ANDROID ? 'app.mapapote.fr' : 'papote-famille.firebaseapp.com',
   projectId: 'papote-famille',
   storageBucket: 'papote-famille.firebasestorage.app',
   messagingSenderId: '807031084851',
@@ -35,6 +43,10 @@ if (RECAPTCHA_SITE_KEY) {
   }
 }
 export const auth = getAuth(app);
+/** La connexion Google peut-elle passer par une redirection (page qui part chez Google et revient) ? Seulement si le
+ *  domaine de connexion est celui de la page : sinon Chrome et Safari séparent leurs mémoires et Google ne retrouve
+ *  pas la demande au retour (« missing initial state »). Aussi sur l'ordinateur des essais (émulateurs). */
+export const redirectionGooglePossible = firebaseConfig.authDomain === location.hostname || ['localhost', '127.0.0.1'].includes(location.hostname);
 
 // Base et bucket : ceux d'origine, ou ceux que config/base (dans la base d'origine) désigne après la
 // bascule en Europe ({ database: 'eu', bucket: 'papote-famille-eu' }). Le choix est retenu sur le

@@ -11,7 +11,7 @@ import {
   collectionGroup, query, where, getDocs,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import {
-  auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
+  auth, db, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, redirectionGooglePossible,
 } from './firebase.js';
 
 const EMAIL_KEY = 'papote.emailLien';
@@ -45,6 +45,9 @@ export async function signInGoogle() {
   } catch (err) {
     // Fenêtre bloquée (app installée, certains téléphones) : on passe par une redirection.
     if (err.code !== 'auth/popup-blocked' && err.code !== 'auth/operation-not-supported-in-this-environment') throw err;
+    // Sauf si la redirection ne peut pas aboutir ici (firebase.js) : l'erreur remonte, la page le dit avec des mots
+    // simples et propose le lien par e-mail, au lieu d'envoyer vers une page blanche en anglais.
+    if (!redirectionGooglePossible) throw Object.assign(err, { code: 'auth/popup-blocked' });
     if (user && user.isAnonymous) await linkWithRedirect(user, provider);
     else await signInWithRedirect(auth, provider);
     return null;
