@@ -128,11 +128,35 @@ const fenetreAppli = (w) => {
     return u.origin === self.location.origin && !PAGES_ADMIN.test(u.pathname);
   } catch (e) { return false; }
 };
-async function appliAlEcran() {
+// L'appli à l'écran sonne-t-elle elle-même pour CET appel ? On le lui demande (relecture du lot v, 10/12). Regarder
+// seulement si une fenêtre de l'appli est visible ne suffisait pas : ouverte sur une AUTRE famille (un proche de deux
+// familles, ou Tanguy sur une famille d'essai), sur la page de connexion, ou pas encore rechargée, elle ne sonne pas ;
+// la notification devenue muette, le téléphone restait silencieux pendant que Mamie appelait. Sans « oui » de la page
+// en moins d'une seconde, la notification sonne comme avant.
+async function appliSonne(fid, cid) {
+  let wins = [];
   try {
-    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    return wins.some((w) => fenetreAppli(w) && w.visibilityState === 'visible');
+    wins = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+      .filter((w) => fenetreAppli(w) && w.visibilityState === 'visible');
   } catch (e) { return false; }
+  if (!wins.length || typeof MessageChannel !== 'function') return false;
+  const reponses = await Promise.all(wins.map((w) => new Promise((ok) => {
+    let canal = null;
+    let fini = false;
+    const rendre = (oui) => {
+      if (fini) return;
+      fini = true;
+      try { canal.port1.close(); } catch (e) { /* rien */ }
+      ok(oui);
+    };
+    try {
+      canal = new MessageChannel();
+      canal.port1.onmessage = (e) => rendre(e.data === true);
+      w.postMessage({ type: 'sonnez-vous', fid, cid }, [canal.port2]);
+      setTimeout(() => rendre(false), 700);
+    } catch (e) { rendre(false); }
+  })));
+  return reponses.some(Boolean);
 }
 
 self.addEventListener('push', (event) => {
@@ -150,10 +174,11 @@ async function montrer(event) {
   const famille = fid ? `famille=${encodeURIComponent(fid)}&` : '';
   let shown;
   if (data.type === 'appel') {
-    // Appli à l'écran (2e passe, 10/12) : elle sonne déjà elle-même avec « Répondre » ; le renvoi toutes les 12 s
+    // Appli à l'écran SUR CETTE FAMILLE (2e passe, 10/12 ; relecture du lot v : elle le confirme elle-même, appliSonne) :
+    // elle sonne déjà elle-même avec « Répondre » ; le renvoi toutes les 12 s
     // refaisait sonner et vibrer la notification par-dessus. Elle reste affichée, sans bruit (le navigateur exige
     // d'afficher quelque chose à chaque message) ; l'appli la retire dès qu'on répond ou refuse.
-    const muet = await appliAlEcran();
+    const muet = await appliSonne(fid, String(data.cid || ''));
     shown = self.registration.showNotification(`${nom} vous appelle`, {
       body: 'Touchez pour répondre',
       tag,
