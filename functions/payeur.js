@@ -64,7 +64,13 @@ async function devenirPrincipal(db, fid, email, { logger = console } = {}) {
     const ancien = fam.get('createdBy') || null;
     // Quelqu'un d'autre que « payeurUid » vient de payer : l'ancien payeur n'est plus protégé (passe sécurité lot v,
     // 10/12 : repris par le principal lui-même, ou par une adresse pas encore dans l'appli, il le restait).
-    const oublier = () => { if (fam.get('payeurUid') && !candidats.includes(fam.get('payeurUid'))) tx.update(famRef, { payeurUid: FieldValue.delete() }); };
+    // L'adresse de celui qui paie suit aussi (proprietaireEmail : page Stripe, suppression du compte).
+    const oublier = () => {
+      const champs = {};
+      if (fam.get('payeurUid') && !candidats.includes(fam.get('payeurUid'))) champs.payeurUid = FieldValue.delete();
+      if (minuscules(fam.get('proprietaireEmail')) !== adresse) champs.proprietaireEmail = adresse;
+      if (Object.keys(champs).length) tx.update(famRef, champs);
+    };
     if (!candidats.length || (ancien && candidats.includes(ancien))) { oublier(); return null; }
     const uid = candidats[0];
     const ancienne = ancien ? await tx.get(famRef.collection('members').doc(ancien)) : null;

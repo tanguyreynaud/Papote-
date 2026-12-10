@@ -922,9 +922,31 @@ exports.creerPaiement = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API] }, asyn
   return { url: session.url };
 });
 
+// La page Stripe du client (carte ou compte enregistré, adresse, factures, changer de moyen de paiement) : à celui qui
+// paie seulement (Tanguy, 10/12 : « Oui », passe sécurité du lot v). Avant, tout responsable l'ouvrait et voyait la fin de
+// la carte et l'adresse de facturation du payeur. Un autre responsable passe par « Payer à la place ». Celui qui paie :
+// l'adresse de la commande de l'abonnement en cours (changée par payeur.changer), sinon proprietaireEmail, sinon le
+// payeur noté (payeurUid) ou le principal.
+const PAS_LE_PAYEUR = 'Seule la personne qui paie l\'abonnement peut ouvrir cette page. Pour payer vous-même, touchez « Payer à la place ».';
+async function adresseDuPayeur(fam) {
+  const id = fam.abonnement && fam.abonnement.stripeSubscriptionId;
+  if (id) {
+    const c = await db.doc(`commandes/${id}`).get();
+    const e = c.exists && typeof c.get('email') === 'string' ? c.get('email').trim().toLowerCase() : '';
+    if (e) return e;
+  }
+  return typeof fam.proprietaireEmail === 'string' ? fam.proprietaireEmail.trim().toLowerCase() : '';
+}
+async function verifierPayeur(fam, { uid, email }) {
+  const paie = await adresseDuPayeur(fam);
+  const ok = paie ? paie === email : uid === (fam.payeurUid || fam.createdBy);
+  if (!ok) throw new HttpsError('permission-denied', PAS_LE_PAYEUR);
+}
+
 exports.portailClient = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
-  const { uid } = compteVerifie(request);
+  const { uid, email } = compteVerifie(request);
   const fam = await familleDuResponsable((request.data || {}).fid, uid);
+  await verifierPayeur(fam, { uid, email });
   const client = fam.abonnement && fam.abonnement.stripeCustomerId;
   if (!client) throw new HttpsError('failed-precondition', "Cette famille n'a pas encore d'abonnement.");
   const session = await stripe().billingPortal.sessions.create({
@@ -939,9 +961,11 @@ exports.portailClient = onCall({ secrets: [STRIPE_SECRET] }, async (request) => 
 // « Passer au prélèvement » (encart doré de l'accueil, Tanguy 10/11) : page Stripe du mandat SEPA, sans paiement.
 // À la fin, le webhook (sepaEnregistre) fait de ce compte le moyen de paiement de l'abonnement.
 exports.passerAuSepa = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async (request) => {
-  const { uid } = compteVerifie(request);
+  const { uid, email } = compteVerifie(request);
   const { fid } = request.data || {};
   const fam = await familleDuResponsable(fid, uid);
+  // Le compte bancaire devient celui de l'abonnement : à celui qui paie seulement (sinon : « Payer à la place »).
+  await verifierPayeur(fam, { uid, email });
   const abo = fam.abonnement || {};
   if (!abo.stripeCustomerId || !abo.stripeSubscriptionId) throw new HttpsError('failed-precondition', "Cette famille n'a pas d'abonnement.");
   const session = await stripe().checkout.sessions.create({

@@ -339,9 +339,10 @@ test('un responsable qui ne paie pas résilie, garde, ouvre le portail et les fa
   assert.strictEqual(abo(id).cancel_at, null);
   assert.deepStrictEqual(s.boite, []);
 
-  // Paul, responsable sans payer : portail Stripe du client qui paie, et les factures de la famille.
-  const { url } = await s.appeler('portailClient', { fid }, paul);
-  assert.ok(url, 'page Stripe ouverte');
+  // Paul, responsable sans payer : les factures de la famille, mais plus la page Stripe de Julie (carte, adresse) :
+  // réservée à celle qui paie (Tanguy, 10/12) ; lui passe par « Payer à la place ».
+  await assert.rejects(s.appeler('portailClient', { fid }, paul), /Seule la personne qui paie/);
+  await assert.rejects(s.appeler('passerAuSepa', { fid }, paul), /Seule la personne qui paie/);
   const { factures } = await s.appeler('facturesFamille', { fid }, paul);
   assert.ok(Array.isArray(factures) && factures.length >= 1, 'les factures du payeur');
   assert.strictEqual((await famille(fid)).abonnement.stripeCustomerId, client, 'toujours le client Stripe du payeur');
