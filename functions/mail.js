@@ -831,7 +831,9 @@ function retourTablette({ nom, avant, retractation, montant, deces }) {
 // d'arrêt et la suite (la loi demande de confirmer une résiliation sur un support durable).
 // Demandée par un responsable qui ne paie pas (Tanguy, 18/11) : par = son prénom dans l'e-mail du payeur ; copie = l'e-mail
 // que reçoit ce responsable (nom = son prénom, payeur = le nom de la commande).
-function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null }) {
+// dette (impayé) : { montant, liens } des mois restés impayés (dette.js) : la somme est dite et le bouton ouvre la page
+// Stripe pour régler (Tanguy, 10/12 : « il faut les réclamer »). Sans dette : seulement « aucun nouveau mois ».
+function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, deces, impaye, montant, par = null, copie = false, payeur = null, dette = null }) {
   const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
   // Arrêt automatique après 30 jours de pause pour impayé (Tanguy, 11/11) : plus rien ne marche déjà, pas de
   // dernier mois, et le retour de la tablette est à faire.
@@ -839,11 +841,15 @@ function resiliationEnregistree({ nom, famille, le, tablettePretee, parPapote, d
     return message('Papote arrête votre abonnement', [
       bonjour(nom),
       `<b>L'abonnement Papote${de} prend fin le ${dateEnClair(le)}</b> : le paiement n'a pas pu être fait, et Papote est en pause depuis plus de 30 jours.`,
-      'Aucun nouveau mois ne sera prélevé. Les mois déjà dus restent à régler.',
+      dette && dette.montant > 0
+        ? `Aucun nouveau mois ne sera prélevé. <b>Il reste ${euros(dette.montant)} à régler</b> pour les mois passés : nous réessaierons le prélèvement dans 7 jours. Pour régler tout de suite, par carte, touchez le bouton ci-dessous.`
+        : 'Aucun nouveau mois ne sera prélevé.',
       tablettePretee
         ? { encadre: `La tablette est à nous renvoyer, sans frais : dans l'appli Papote, Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Sans retour dans les 30 jours qui suivent la fin de l'abonnement, ${euros(montant)} seront prélevés sur votre compte pour le matériel prêté.` }
         : null,
-    ].filter(Boolean), APPLI_RETOUR);
+    ].filter(Boolean), dette && dette.montant > 0 && dette.liens && dette.liens[0]
+      ? boutonDette(dette.montant, dette.liens) : APPLI_RETOUR,
+    dette && dette.liens && dette.liens.length > 1 ? { apres: [autresFactures(dette.liens)] } : undefined);
   }
   if (deces) {
     return message('Nous pensons bien à vous', [
@@ -1008,7 +1014,9 @@ function avantEffacement({ nom, famille, le, deces, lien }) {
 // rembourse : montant remboursé (centimes), 0 ou null s'il n'y a rien à rembourser.
 // manquants : noms des éléments absents du colis, montant : ce qu'ils ont coûté (centimes), echec : prélèvement refusé.
 // deces : sans point d'exclamation, avec un mot pour la famille (2e passe du 09/12).
-function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = false }) {
+// dette : { montant, liens } des mois d'abonnement encore impayés (dette.js) : jamais « plus rien ne sera prélevé » alors.
+function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = false, dette = null }) {
+  const reste = dette && dette.montant > 0;
   const liste = manquants && manquants.length ? manquants.map(echapper).join(', ') : '';
   return message('Nous avons bien reçu la tablette', [
     bonjour(nom),
@@ -1020,10 +1028,38 @@ function tabletteRecue({ nom, rembourse, manquants, montant, echec, deces = fals
         : deces ? ` Le prélèvement de <b>${euros(montant)}</b> prévu pour cela a été fait.`
           : ` Comme prévu, <b>${euros(montant)}</b> ont été prélevés sur votre compte.`}` }
       : null,
-    rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.`
-      : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
+    rembourse ? `Nous venons de vous rembourser <b>${euros(rembourse)}</b> : la somme apparaît sur votre compte sous 5 à 10 jours.` : null,
+    reste ? `Il reste seulement <b>${euros(dette.montant)}</b> d'abonnement à régler, pour les mois passés : touchez le bouton ci-dessous pour régler par carte.`
+      : rembourse ? null : (liste ? 'À part cela, plus rien ne sera prélevé.' : 'Vous n\'avez plus rien à faire, et plus rien ne sera prélevé.'),
     deces ? 'Nous pensons bien à vous et à votre famille.' : null,
-  ]);
+  ], reste && dette.liens && dette.liens[0] ? boutonDette(dette.montant, dette.liens) : undefined,
+  reste && dette.liens && dette.liens.length > 1 ? { apres: [autresFactures(dette.liens)] } : {});
+}
+
+// Bouton « Régler » des mois impayés : la page Stripe de la première facture (avec plusieurs mois, il n'ouvre que le
+// premier : il le dit, et autresFactures donne les autres).
+const boutonDette = (montant, liens) => ({ texte: liens.length > 1 ? 'Régler le premier mois' : `Régler ${euros(montant)}`, lien: liens[0] });
+
+// Plusieurs mois impayés = plusieurs factures Stripe : le bouton ouvre la première, les autres ont leur lien ici.
+function autresFactures(liens) {
+  const autres = liens.slice(1);
+  return {
+    html: `<p style="margin:0 0 16px">Les mois suivants ont chacun leur page : ${autres.map((l, i) => lienHtml(l, `mois ${i + 2}`)).join(', ')}.</p>`,
+    texte: `Les mois suivants ont chacun leur page :\n${autres.map((l, i) => `- mois ${i + 2} : ${l}`).join('\n')}`,
+  };
+}
+
+// Mois restés impayés après l'arrêt (dette.js) : après un nouvel essai de prélèvement refusé, à J+7 et J+21.
+// dernier : le second rappel (ensuite, Papote appelle). Calme, sans menace ni « mise en demeure ».
+function detteRappel({ nom, famille, montant, liens = [], dernier = false }) {
+  const de = famille ? ` ${deOuD(famille)}${echapper(famille)}` : '';
+  return message(`Il reste ${euros(montant)} à régler pour Papote`, [
+    bonjour(nom),
+    `L'abonnement Papote${de} est arrêté, mais <b>${euros(montant)} restent à régler</b> pour les mois passés. Nous venons de réessayer le prélèvement : il n'est pas passé.`,
+    'Le plus simple : touchez le bouton ci-dessous et réglez par carte, en une minute.',
+    dernier ? 'Si c\'est difficile en ce moment, demandez à notre assistant : nous vous appellerons pour trouver une solution ensemble.' : null,
+  ], liens[0] ? boutonDette(montant, liens) : APPLI_RETOUR,
+  liens.length > 1 ? { apres: [autresFactures(liens)] } : {});
 }
 
 // Tablette jamais rendue dans les 30 jours (restitutions) : le matériel prêté est prélevé.
@@ -1429,7 +1465,7 @@ module.exports = {
   // abonnement
   paiementEchoue, papoteEnPause, passerAuSepa, pausePrelevements, reprisePrelevements,
   // fin de contrat
-  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
+  retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
   rappelConfirme, declarationRecue, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils

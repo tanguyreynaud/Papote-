@@ -1052,6 +1052,8 @@ async function arreterAbonnement({ fid, fam, id, parPapote, admin = false, deces
   // Déjà arrêté chez Stripe (fin des relances de paiement) : la fiche de la famille est seulement remise à jour.
   if (impaye && abo.status === 'canceled') {
     await appliquer(fid, id);
+    // Les mois impayés sont quand même réclamés (dette.js) : le premier rappel, à 7 jours, dira la somme.
+    await noterDette(id);
     return { le: maintenant };
   }
   await stripe().subscriptions.update(id, {
@@ -1064,9 +1066,21 @@ async function arreterAbonnement({ fid, fam, id, parPapote, admin = false, deces
   // Deux responsables (ou deux onglets) qui demandent l'arrêt en même temps : un seul e-mail.
   if (await premiereDemande(id, `arret-${Math.ceil(le / 1000)}`)) {
     const montant = impaye ? regles.penaliteRestitution((await db.doc(`commandes/${id}`).get()).data() || {}) : null;
-    await mailArret(id, fam, (infos) => mail.resiliationEnregistree({ ...infos, le, parPapote, deces, impaye, montant }), auteur);
+    // Mois restés impayés : notés pour être réclamés (dette.js, Tanguy 10/12), et dits dans l'e-mail avec le lien pour régler.
+    const dette = impaye ? await noterDette(id) : null;
+    await mailArret(id, fam, (infos) => mail.resiliationEnregistree({ ...infos, le, parPapote, deces, impaye, montant, dette }), auteur);
   }
   return { le };
+}
+
+// Mois impayés à réclamer après l'arrêt pour impayé (dette.js). → { montant, liens } ou null ; ne lève pas.
+async function noterDette(id) {
+  try {
+    return await require('./dette').noter({ stripe: stripe(), ref: db.doc(`commandes/${id}`), abonnementId: id });
+  } catch (e) {
+    logger.error(`Commande ${id} : mois impayés non notés`, e.message);
+    return null;
+  }
 }
 
 // Famille suspendue pour impayé depuis 30 jours (Tanguy, 11/11) : l'abonnement est arrêté par Papote, comme
@@ -2526,6 +2540,9 @@ async function premiersPrelevementsRepousses() {
 // Tablette incluse non rendue dans les 30 jours : le matériel prêté (abonnement.js, penaliteRestitution) prélevé sur le compte de l'abonnement.
 async function restitutions() {
   await arretsImpayes();
+  // Mois impayés après l'arrêt : nouvel essai et rappel à J+7 et J+21, Papote prévenu à J+30 (dette.js, Tanguy 10/12).
+  await require('./dette').reclamer({ db, stripe: stripe(), mail, envoyerMail, prevenirPapote, logger })
+    .catch((e) => logger.error('Mois impayés : relances non faites', e.message));
   await premiersPrelevementsRepousses();
   await pausesHospitalisation();
   await remboursementsMaterielAFaire();
@@ -3114,7 +3131,7 @@ async function suiviRetour(event, rAvant, r, c) {
       ['Relancer le prélèvement depuis Stripe.', `La tablette est revenue sans ${manquants.join(', ')}, et le prélèvement de ${mail.euros(r.montant || 0)} a été refusé (${r.erreur || 'raison inconnue'}).`])
       .catch((e) => logger.error(`Commande ${id} : Papote non prévenu`, e.message));
     try {
-      await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, echec: true, deces: c.motif === 'deces' }));
+      await envoyerMail(c.email, mail.tabletteRecue({ nom: c.nom, rembourse: 0, manquants, montant: r.montant || 0, echec: true, deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null }));
     } catch (e) {
       logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);
     }
@@ -3139,7 +3156,7 @@ async function suiviRetour(event, rAvant, r, c) {
     try {
       await envoyerMail(c.email, mail.tabletteRecue({
         nom: c.nom, rembourse, manquants: (r.manquants || []).map((m) => regles.NOMS_MATERIEL[m] || m), montant: r.montant || 0,
-        deces: c.motif === 'deces',
+        deces: c.motif === 'deces', dette: require('./dette').enCours(c) ? c.dette : null,
       }));
     } catch (e) {
       logger.error(`Commande ${id} : e-mail « tablette reçue » non parti`, e.message);

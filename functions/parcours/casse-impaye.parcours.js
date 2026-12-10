@@ -181,3 +181,62 @@ test('remplacement payant : réponse de Stripe perdue après le débit, le 2e es
     api.create = creer;
   }
 });
+
+// Tanguy, 10/12 : « il faut les réclamer ces mois, c'est hyper important ». Après l'arrêt pour impayé, les mois dus sont
+// dits dans l'e-mail d'arrêt, réessayés et rappelés à J+7 et J+21, puis Papote est prévenu à J+30 (dette.js).
+test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel à 7 et 21 jours, Papote à 30 jours), jamais « plus rien ne sera prélevé »', async () => {
+  const paul = await s.compte('Paul', 'paul@exemple.fr');
+  const { id, fid } = await familleAbonnee(paul);
+  s.avancer(31);
+  s.stripe.finirEssai(id);
+  await s.calme();
+  s.avancer(30);
+  s.stripe.banqueRefusePrelevement(id);
+  await s.calme();
+  s.avancer(8);
+  await s.tache('finDeGrace');
+  await s.calme();
+  s.stripe.carteExpiree(id); // les nouveaux essais seront refusés
+  s.avancer(30.1);
+  s.boite.length = 0;
+  await s.tache('restitutions');
+  await s.calme();
+  assert.ok((await famille(fid)).abonnement.resiliationLe, 'arrêt prévu');
+  const d = (await commande(id)).dette;
+  assert.strictEqual(d.statut, 'due');
+  assert.strictEqual(d.montant, 2500);
+  const arret = mailsA(paul.email).find((m) => /Papote arrête votre abonnement/.test(m));
+  assert.match(arret, /Il reste 25 € à régler pour les mois passés : nous réessaierons le prélèvement dans 7 jours/);
+
+  // J+7 : nouvel essai refusé, un rappel ; la tâche qui repasse le même jour n'en refait pas.
+  s.avancer(7);
+  s.boite.length = 0;
+  await s.tache('restitutions');
+  await s.calme();
+  await s.tache('restitutions');
+  await s.calme();
+  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /Il reste 25 € à régler pour Papote/.test(m)).length, 1);
+  assert.strictEqual((await commande(id)).dette.relances, 1);
+
+  // J+21 : dernier rappel ; J+30 : Papote prévenu, ligne « à voir ».
+  s.avancer(14);
+  await s.tache('restitutions');
+  await s.calme();
+  assert.strictEqual((await commande(id)).dette.relances, 2);
+  s.avancer(9);
+  s.boite.length = 0;
+  await s.tache('restitutions');
+  await s.calme();
+  assert.strictEqual((await commande(id)).dette.statut, 'a-voir');
+  assert.ok(s.boite.some((m) => /Mois impayés pas réglés/.test(m.sujet)), 'e-mail « À faire » à Papote');
+  assert.strictEqual(mailsA(paul.email).length, 0, 'plus de rappel au client');
+
+  // Le client règle enfin (page Stripe) : la dette est rangée au passage suivant.
+  const f = [...s.stripe.etat.factures.values()].find((x) => x.subscription === id && x.status === 'open');
+  s.stripe.payerFacture(f.id);
+  await s.calme();
+  s.avancer(1);
+  await s.tache('restitutions');
+  await s.calme();
+  assert.strictEqual((await commande(id)).dette.statut, 'reglee');
+});

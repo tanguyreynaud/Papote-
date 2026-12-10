@@ -905,6 +905,8 @@ exports.gestionDonnees = onCall(async (request) => {
         restitutionErreur: c.restitution && c.restitution.erreur ? c.restitution.erreur : null,
         retractation: c.retractation || null,
         dernierMois: c.dernierMois || null,
+        // Mois impayés réclamés après l'arrêt (dette.js) : statut, somme, rappels faits ; jamais les liens de paiement.
+        dette: c.dette ? { statut: c.dette.statut || null, montant: c.dette.montant || 0, relances: c.dette.relances || 0, le: c.dette.le || null } : null,
         contestations: c.contestations || null,
         pause: c.pause || null,
         alerteDoublon: c.alerteDoublon || null,
@@ -3481,6 +3483,10 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
     liste.push(`Famille ${f.nom || f.id} en pause pour impayé depuis ${Math.floor((maintenant - depuis) / JOUR)} jours : l'arrêt automatique n'a pas marché, toucher « Arrêter l'abonnement » sur sa commande`);
   }
   ajouter(actives.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec').length, 'dernier mois refusé(s) par la banque, à relancer depuis Stripe');
+  // Mois impayés toujours pas réglés 30 jours après l'arrêt, malgré 2 essais et 2 e-mails (dette.js, Tanguy 10/12).
+  for (const c of commandes.filter((x) => x.dette && x.dette.statut === 'a-voir')) {
+    liste.push(`Mois impayés pas réglés : appeler ${c.nom || c.email || 'la famille'} (${(c.dette.montant || 0) / 100} € à régler)`);
+  }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
