@@ -1236,6 +1236,10 @@ const COLIS_FAMILLE = { paiement: 'Paiement en attente', preparation: 'Tablette 
 function state(f) {
   if (!f.hasTablet) return { cls: 'none', label: COLIS_FAMILLE[f.colis?.etape] || 'Pas de tablette' };
   if (f.abonnement?.statut === 'resilie') return { cls: 'none', label: 'Tablette à rendre' };
+  // Avant la date d'arrêt (3e passe, 10/12) : décès déclaré, tablette renvoyée en avance ou déclarée en panne
+  // (families/{fid}.fin, écrit par le serveur). Éteinte, elle est sans doute dans son carton : pas « Hors ligne ».
+  const fin = { deces: 'Décès déclaré', retour: 'Tablette à rendre', panne: 'En panne, retour attendu' }[f.fin?.etat];
+  if (fin && (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille))) return { cls: 'none', label: fin };
   if (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille)) return { cls: 'off', label: `Hors ligne, vue ${ago(f.online)}` };
   return { cls: 'on', label: 'En ligne' };
 }

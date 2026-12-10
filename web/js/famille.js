@@ -6070,7 +6070,8 @@ function ecrireSepa(cle, fid, valeur) {
 function renderSepa() {
   const fid = session.fid;
   const fam = session.family;
-  const du = !!fid && amFamilyAdmin() && inciterSepa(fam);
+  // Prélèvements en pause (hospitalisation) : pas d'encart « passez au prélèvement » à ce moment-là (3e passe, 10/12).
+  const du = !!fid && amFamilyAdmin() && inciterSepa(fam) && !finInfo?.pause;
   // SEPA actif : on oublie les petits mots gardés sur ce téléphone.
   if (fid && fam?.paiement?.moyen === 'sepa') ecrireSepa(SEPA_ENVOYE_KEY, fid, null);
   const masqueJusqua = Number(lireSepa(SEPA_PLUS_TARD_KEY)[fid]) || 0;
@@ -6266,6 +6267,7 @@ async function renderFinDeContrat(abo) {
   }
   if (finInfo?.restitution) $('btn-garder').hidden = true;
   direPause(abo);
+  if (finInfo?.pause) renderSepa();
   // Tant que la commande peut être annulée (et remboursée), c'est le seul bouton proposé :
   // il arrête aussi l'abonnement. Ensuite, il ne reste que « Résilier l'abonnement ».
   const r = finInfo?.retractation;
@@ -6396,6 +6398,7 @@ $('btn-retracter').addEventListener('click', async () => {
   });
 });
 
+let dernierFin;
 function renderAbonnement() {
   const abo = session.family.abonnement;
   renderFinDeContrat(abo);
@@ -6420,7 +6423,10 @@ function renderAbonnement() {
   if (abo) {
     // Arrêt demandé (par le client ou par Papote) : on dit la date d'arrêt, pas « Actif » à côté de « Résilié ».
     const arretPrevu = abo.resiliationLe && ['actif', 'impaye'].includes(statut);
-    $('abo-status').textContent = arretPrevu ? `Arrêt prévu le ${dateLongue(abo.resiliationLe)}` : (LIBELLES[statut] || statut);
+    // Commande annulée avant que la tablette arrive (colis « annulee ») : « Commande annulée », pas « Résilié »
+    // (3e passe « états de transition », 10/12 : l'accueil disait déjà « Votre commande est annulée »).
+    const annulee = statut === 'resilie' && session.family.colis?.etape === 'annulee';
+    $('abo-status').textContent = arretPrevu ? `Arrêt prévu le ${dateLongue(abo.resiliationLe)}` : (annulee ? 'Commande annulée' : (LIBELLES[statut] || statut));
     $('abo-status').className = `abo-status s-${arretPrevu ? 'arret' : statut}`;
     const details = [];
     if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 25 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
@@ -6465,6 +6471,9 @@ function renderAbonnement() {
   // l'accueil, ils ne peuvent plus servir. Restent le message d'arrêt, les photos à télécharger et les réglages.
   document.body.classList.toggle('abo-arrete', statut === 'resilie');
   renderTuileTelephone();
+  // Arrêt, décès, retour ou panne déclarée (families/{fid}.fin) : l'état de la tablette se dit autrement (texteFin).
+  const cleFin = JSON.stringify([session.family.fin || null, statut || null]);
+  if (cleFin !== dernierFin) { dernierFin = cleFin; renderActivity(); }
   // Bandeaux : retard de paiement (responsables), pause (tout le monde).
   let text = '';
   if (statut === 'impaye' && admin) {
@@ -8703,6 +8712,21 @@ function nonVusEnCours(dernierSigne) {
   return !(dernierSigne > toDate(a.depuis).getTime() + 1000);
 }
 
+// Ce que dit l'accueil sur l'état de la tablette pendant une fin ou un remplacement : null = rien de spécial (les
+// avertissements habituels), '' = rien du tout. eteinte : hors ligne ou débranchée.
+function texteFin(eteinte) {
+  const fam = session.family;
+  const etat = fam?.fin?.etat;
+  if (etat === 'panne') {
+    return eteinte ? 'Tablette déclarée en panne. Renvoyez-la avec l\'étiquette reçue par e-mail : la nouvelle part dès son arrivée chez nous.' : null;
+  }
+  if (etat === 'deces' || etat === 'retour' || fam?.abonnement?.statut === 'resilie') {
+    // Tablette encore allumée : on n'en dit rien (ni batterie ni forfait). Rangée : on ne s'en inquiète pas.
+    return eteinte && etat !== 'deces' ? 'La tablette est hors ligne. C\'est normal si elle est déjà rangée pour le retour.' : '';
+  }
+  return null;
+}
+
 function renderActivity() {
   renderTabletChip();
   renderCallTile(); // « Tablette hors ligne » suit la pastille, minute par minute
@@ -8724,7 +8748,16 @@ function renderActivity() {
   // Batterie : envoyée par la tablette ({ level, charging, unpluggedAt }).
   const battery = tabletMembers.filter((m) => m.battery && m.lastOnline)
     .sort((a, b) => toDate(b.lastOnline) - toDate(a.lastOnline))[0]?.battery;
-  if (now - online > enLigneMs() && membresDuCache) {
+  // Fin ou remplacement en cours (families/{fid}.fin, functions/colis-famille.js ; ou abonnement arrêté) : la tablette
+  // est peut-être déjà dans son carton. 3e passe « états de transition » (10/12) : l'accueil disait en rouge « La
+  // tablette ne répond plus… demandez à Mamie de la brancher » ou « Pensez à rebrancher son chargeur », même après
+  // un décès. Les alertes du serveur sont déjà coupées dans ces cas-là (alertes.finEnCours) : l'appli dit pareil.
+  const fin = texteFin(now - online > enLigneMs() || (battery && battery.charging === false));
+  if (fin !== null) {
+    el.classList.add('calme');
+    el.textContent = fin;
+    el.hidden = !fin;
+  } else if (now - online > enLigneMs() && membresDuCache) {
     // Données pas encore confirmées par le serveur (retour sur l'app) : on ne crie pas au loup.
     el.textContent = "Mise à jour de l'état de la tablette…";
   } else if (now - online > enLigneMs() && coupeeParForfait()) {
