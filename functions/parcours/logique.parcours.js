@@ -269,7 +269,8 @@ test('celui qui a payé rejoint la famille installée par un autre : responsable
   fam = await famille(fid);
   assert.ok(fam.admins.includes(paul.uid), 'Paul, qui paie, est responsable');
   assert.strictEqual(fam.createdBy, julie.uid, 'Julie, qui a installé, reste propriétaire');
-  assert.ok(s.notifications.some((n) => n.type === 'alerte' && n.fid === fid && /a rejoint/.test(n.titre)), 'notification « a rejoint » avec la famille');
+  // Plus de notification « X a rejoint la famille » (Tanguy, 10/12) : l'arrivée reste dans la cloche de l'appli.
+  assert.ok(!s.notifications.some((n) => n.fid === fid && /a rejoint/.test(n.titre || '')), 'pas de notification « a rejoint »');
 });
 
 test('l\'acheteur installe lui-même une tablette pas reconnue : sa commande est reliée par son e-mail, sans code', async () => {
