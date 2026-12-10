@@ -40,7 +40,7 @@
 //   brevoWebhook       Brevo prévient ici d'un e-mail perdu (adresse fausse, boîte pleine, bloqué…) : courriels-perdus.js
 //   declarationChat    POST depuis la bulle d'aide de l'appli (connectée) : casse, chargeur, vol, colis, panne, photos jointes (declaration.js)
 //   gestionDeclarations appel depuis l'admin : liste des déclarations, photos, « traitée » (declaration.js)
-//   iaAdmin            appel depuis l'admin (#aide) : « que faire si… » avec le guide et l'état du parc, sans rien faire (ia-admin.js)
+//   iaAdmin            appel depuis l'admin (#aide) : assistant qui lit l'état réel (tablettes, colis, SIM, alertes, À faire) et le guide, sans rien faire (ia-admin.js)
 //
 // État écrit sur families/{fid}.abonnement (voir abonnement.js), avec rev + 1 pour que la
 // tablette relise la famille. Commandes : commandes/{id de l'abonnement Stripe}.
@@ -3395,7 +3395,7 @@ async function rappelsJumelage() {
 
 const support = require('./support');
 exports.supportChat = support.supportChat;
-// IA de l'admin (page #aide) : répond avec le guide et l'état du parc lu en direct, n'agit jamais (ia-admin.js).
+// Assistant de l'admin (page #aide) : répond sur l'état réel lu en direct et sur le guide, n'agit jamais (ia-admin.js).
 exports.iaAdmin = require('./ia-admin').iaAdmin;
 // Déclaration guidée depuis la bulle d'aide de l'appli (casse, chargeur, vol, colis, panne), photos jointes ; vue admin.
 const declaration = require('./declaration');

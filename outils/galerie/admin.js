@@ -345,14 +345,26 @@ const demanderAide = ({ bloque = false, question = 'La tablette de Papi Henri ne
   await p.click('#aide-ia-demander');
   await pause(p, 900);
 };
-// Réponse type de iaAdmin (functions/ia-admin.js) : étapes courtes, liens vers des écrans de l'admin. Le dernier lien,
-// hors de la liste permise, doit rester du texte (la page revérifie après le serveur).
+// Réponses types de iaAdmin (functions/ia-admin.js). REPONSE_AIDE : un « que faire », en étapes courtes avec des liens
+// vers l'admin ; le dernier lien, hors de la liste permise, doit rester du texte (la page revérifie après le serveur).
+// REPONSE_ETAT et REPONSE_SUITE : des questions d'état, réponse directe en une ou deux phrases (09/12).
 const REPONSE_AIDE = { ok: true, reponse: [
-  '1. La tablette T-006 de Papi Henri n’a pas donné signe de vie depuis 7 h et sa carte SIM n’a plus de réseau. Ouvrez sa fiche : [Ouvrir la tablette](#tablette/T-006)',
-  '2. Le forfait se finit demain : rechargez chez l’opérateur, puis touchez « J’ai rechargé » sur la carte. [Ouvrir la carte SIM](#sim/S4)',
-  '3. Sur la page de la tablette, touchez « État complet maintenant », puis « Redémarrer » si elle reste muette.',
-  '4. Le paiement est aussi en retard : appelez la famille (voir [ce site](https://exemple.invalid/piege)). [Ouvrir les clients](#clients/liste)',
+  '1. La tablette T-006 de Papi Henri n’a pas donné signe de vie depuis 5 h, avec 9 % de batterie : elle est sans doute éteinte. Ouvrez sa fiche : [Ouvrir la tablette](#tablette/T-006)',
+  '2. Sur sa page, touchez « État complet maintenant », puis « Redémarrer » si elle reste muette.',
+  '3. Toujours rien : appelez la famille pour qu’elle la rebranche (voir [ce site](https://exemple.invalid/piege)). [Ouvrir les clients](#clients/liste)',
 ].join('\n') };
+const REPONSE_ETAT = { ok: true, reponse: 'Deux tablettes ne répondent plus : T-006 de Papi Henri (dernier signe de vie il y a 5 h, batterie 9 %) et T-007 de Mamie Odette (il y a 26 h, abonnement résilié). [Ouvrir T-006](#tablette/T-006)' };
+const REPONSE_SUITE = { ok: true, reponse: 'Le colis de Sophie B. (famille Mamie Suzanne) est parti dimanche 6 décembre et attend au point relais de Privas depuis hier (suivi 12345678). La tablette n’est pas encore entrée dans la famille.\n[Ouvrir la commande](#commande/CMD-EF56)' };
+// Deux questions de suite dans la même conversation, la 2e avec sa propre réponse.
+const conversationAide = () => async (p) => {
+  if (!await p.locator('#aide-ia-idees').count()) return;
+  await p.click('#aide-ia-idees button >> nth=0');
+  await pause(p, 700);
+  await p.evaluate((r) => { const D = window.__donnees; D.fonctions = { ...(D.fonctions || {}), iaAdmin: r }; }, REPONSE_SUITE);
+  await p.fill('#aide-ia-question', 'Et le colis de Sophie ?');
+  await p.click('#aide-ia-demander');
+  await pause(p, 900);
+};
 
 // Espace Validation : faux site papote-validation (index.json + captures) et quelques choix déjà faits.
 const VALIDATION_INDEX = {
@@ -552,6 +564,10 @@ const SCENES = [
     faire: demanderAide({ bloque: true }) },
   { groupe: 'Que faire si…', titre: 'Aide : réponse en étapes, avec les liens vers l’admin', page: '#aide', tailles: ['pc', 'tel'], plein: true,
     donnees: () => donnees({ fonctions: { iaAdmin: REPONSE_AIDE } }), faire: demanderAide() },
+  { groupe: 'Que faire si…', titre: 'Aide : question toute prête, réponse courte sur l’état', page: '#aide', tailles: ['pc', 'tel'],
+    donnees: () => donnees({ fonctions: { iaAdmin: REPONSE_ETAT } }), faire: async (p) => { if (await p.locator('#aide-ia-idees').count()) { await p.click('#aide-ia-idees button >> nth=0'); await pause(p, 900); } } },
+  { groupe: 'Que faire si…', titre: 'Aide : deuxième question de la conversation', page: '#aide', tailles: ['pc', 'tel'],
+    donnees: () => donnees({ fonctions: { iaAdmin: REPONSE_ETAT } }), faire: conversationAide() },
   { groupe: 'Que faire si…', titre: 'Aide : plus de questions aujourd’hui', page: '#aide', tailles: ['pc', 'tel'],
     donnees: () => donnees({ fonctions: { iaAdmin: { ok: false, raison: 'quota', reponse: 'L’aide a assez répondu pour aujourd’hui. Les 6 cas du guide, juste en dessous, donnent les étapes et les bons écrans.' } } }),
     faire: demanderAide() },
