@@ -42,17 +42,20 @@ test('Vidéo qui ne finit jamais (lecteur figé) : refermée, accueil revenu en 
   } finally { await b.fermer(); }
 });
 
-test('Anniversaire sans « OK » : refermé après 7 min, le bandeau reste à l’accueil', async () => {
+// Depuis le 10/12 (journée de Mamie, 4e passe), la carte d'anniversaire a sa propre fin (durée d'affichage, 5 min sans
+// réglage) : le filet n'a plus à la fermer, ni à envoyer d'alerte urgente.
+test('Anniversaire sans « OK » : refermé seul après la durée d’affichage, sans le filet, le bandeau reste à l’accueil', async () => {
   const b = await ouvrir();
   try {
     await b.android('onPosts', lot([]));
     await b.android('onFamily', { faces: {}, people: [], birthdays: [{ id: 'b1', name: 'Léa', day: 26, month: 10, year: 2016 }] });
     await b.avancer(500);
     assert.ok(await b.visible('#bday-alert'));
-    await b.avancer(6 * MIN);
+    await b.avancer(4 * MIN);
     assert.ok(await b.visible('#bday-alert'), 'pas refermé trop tôt');
     await b.avancer(2 * MIN);
     assert.ok(!(await b.visible('#bday-alert')), 'refermé');
+    assert.deepStrictEqual((await gardeFous(b)).filter((m) => /fenêtre restée/.test(m)), [], 'le filet n’a pas eu à servir');
     assert.ok(await b.visible('#bday-banner'));
     await b.avancer(10 * MIN);
     assert.ok(!(await b.visible('#bday-alert')), 'pas deux fois');
@@ -66,10 +69,10 @@ test('Un toucher remet le compte à zéro ; une photo normale garde sa durée d�
     await b.android('onPosts', lot([]));
     await b.android('onFamily', { faces: {}, people: [], birthdays: [{ id: 'b1', name: 'Léa', day: 26, month: 10, year: 2016 }] });
     await b.avancer(500);
-    await b.avancer(5 * MIN);
+    await b.avancer(4 * MIN);
     await b.page.evaluate(() => document.getElementById('bday-text').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    await b.avancer(5 * MIN);
-    assert.ok(await b.visible('#bday-alert'), 'touché il y a 5 min : toujours là');
+    await b.avancer(4 * MIN);
+    assert.ok(await b.visible('#bday-alert'), 'touché il y a 4 min : toujours là (8 min en tout)');
     await b.toucher('#bday-ok');
     await b.android('onPosts', lot([envoi({ text: 'Coucou' })]));
     await b.avancer(3000);
