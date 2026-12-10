@@ -54,6 +54,7 @@ const { defineSecret, defineString } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const regles = require('./abonnement');
 const statuts = require('./statuts');
+const { avecHistorique } = require('./historique-admin');
 const simInstallation = require('./sim-installation');
 const livraison = require('./livraison');
 const mail = require('./mail');
@@ -958,7 +959,7 @@ async function abonnementVise(fid, fam, request) {
   return commande;
 }
 
-exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (request) => {
+exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('resilierAbonnement', async (request) => {
   const { fid } = request.data || {};
   const fam = await familleGeree(fid, request);
   const id = await abonnementVise(fid, fam, request);
@@ -971,7 +972,7 @@ exports.resilierAbonnement = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
     // (resiliationEnregistree, retourTablette, rappelRestitution) et plus aucune nouvelle de Papote à cette adresse.
     deces: (request.data || {}).motif === 'deces',
   });
-});
+}));
 
 // Résiliation sans compte depuis le site (resilier.html, audit A13 validé par Tanguy le 12/11 : obligation légale de
 // résilier « en trois clics » sans se connecter). Le client donne l'adresse e-mail de la commande et son numéro de
@@ -1134,7 +1135,7 @@ async function mailArret(commandeId, fam, faire, auteur = null) {
   }
 }
 
-exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, async (request) => {
+exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE, SENDCLOUD_API] }, avecHistorique('annulerResiliation', async (request) => {
   const { fid } = request.data || {};
   const fam = await familleGeree(fid, request);
   const id = await abonnementVise(fid, fam, request);
@@ -1173,7 +1174,7 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
   await appliquer(fid, id);
   if (await premiereDemande(id, 'reprise')) await mailArret(id, fam, (infos) => mail.resiliationAnnulee(infos), await auteurDuGeste(fid, request));
   return { ok: true };
-});
+}));
 
 // Hospitalisation du proche (Tanguy, 2026-10-22) : sur justificatif, l'admin note l'hospitalisation jusqu'à une date
 // (la tablette continue de marcher, pas d'alerte « ne répond plus »), ou la finit plus tôt. Un décès, lui, est une
@@ -1184,7 +1185,7 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
 // (pause_collection « void » jusqu'au lendemain de sa date) seulement si son mois compte plus de 2 semaines de pause.
 // ajusterPauseStripe le recalcule à chaque changement et chaque matin (restitutions).
 const PAUSE_MAX_JOURS = 186;
-exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (request) => {
+exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('pauseHospitalisation', async (request) => {
   verifierAdmin(request);
   const { commande, jusqua } = request.data || {};
   if (typeof commande !== 'string' || !/^[A-Za-z0-9_]{5,80}$/.test(commande)) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -1253,7 +1254,7 @@ exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PAS
   const { offert } = await ajusterPauseStripe(commande);
   if (nouvelle) await prevenir(mail.pausePrelevements({ nom: snap.get('nom'), famille, jusqua: fin }));
   return { ok: true, jusqua: fin, prochainOffert: offert };
-});
+}));
 
 // Le prochain prélèvement de l'abonnement suit la règle des 2 semaines (A8) : annulé chez Stripe (pause_collection
 // « void », reprise le lendemain de sa date) si son mois compte plus de 2 semaines d'hospitalisation, sinon prélevé.
@@ -1359,7 +1360,7 @@ async function commandeCiblee(request) {
 
 // Annulation dans les 30 jours : l'abonnement s'arrête tout de suite. Tablette pas encore partie :
 // remboursement immédiat. Déjà partie : remboursement dès son retour (voir commandeModifiee).
-exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, async (request) => {
+exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('retracter', async (request) => {
   const cible = await commandeCiblee(request);
   const { id, ref } = cible;
   const fid = cible.fid || (request.data || {}).fid;
@@ -1431,7 +1432,7 @@ exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, asyn
       [`Rembourser ${mail.euros(montant)} depuis Stripe.`, `La commande est annulée (avant l'envoi), mais Stripe a refusé le remboursement (${e.message}).`]);
     throw new HttpsError('internal', 'La commande est annulée, mais le remboursement a échoué : nous le faisons à la main.');
   }
-});
+}));
 
 // Ce que l'appli affiche dans Abonnement : annulation possible, tablette à rendre, remboursement.
 exports.finDeContrat = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
@@ -2668,7 +2669,7 @@ function verifierAdmin(request) {
 
 // manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'sim'.
 // Chacun est prélevé à son prix (tablette 130 €, chargeur et câble 10 €, carte SIM 10 €).
-exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, async (request) => {
+exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('tabletteRendue', async (request) => {
   verifierAdmin(request);
   const { commande, manquants } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -2719,7 +2720,7 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, async (request) =>
   }
   await ref.set({ restitution }, { merge: true });
   return { ok: restitution.statut === 'rendue', montant, erreur: restitution.erreur || null };
-});
+}));
 
 // Lien de l'étiquette de retour prépayée (Mondial Relay, Sendcloud...) : envoyé au client par commandeModifiee.
 exports.etiquetteRetour = onCall(async (request) => {
@@ -2908,7 +2909,7 @@ async function prevenirArrivee(fid, uid, membre, fam) {
 // Corriger un numéro déjà saisi renvoie l'e-mail avec le bon lien.
 // { commande, mainPropre: true } : tablette remise en main propre par Tanguy (A1, 2026-10-27) : pas de colis,
 // reçue le jour même, les 30 jours pour changer d'avis et le premier prélèvement partent d'aujourd'hui.
-exports.tabletteEnvoyee = onCall(async (request) => {
+exports.tabletteEnvoyee = onCall(avecHistorique('tabletteEnvoyee', async (request) => {
   verifierAdmin(request);
   const { commande, mainPropre } = request.data || {};
   const suivi = livraison.normaliserSuivi((request.data || {}).suivi);
@@ -2955,7 +2956,7 @@ exports.tabletteEnvoyee = onCall(async (request) => {
     rappels: snap.get('rappels') || 0,
   });
   return { ok: true, lien: livraison.lienSuivi(suivi, snap.get('livraison.cp')) };
-});
+}));
 
 // Colis parti (ou numéro corrigé) : e-mail au client avec le lien de suivi.
 // Écrit par tabletteEnvoyee ou par outils/admin/abonnements.bat envoyee.
@@ -3323,6 +3324,7 @@ exports.gestionParcours = gestion.gestionParcours;
 exports.gestionRenvoyerCode = gestion.gestionRenvoyerCode;
 exports.gestionJumelage = gestion.gestionJumelage;
 exports.gestionCourrielTraite = gestion.gestionCourrielTraite;
+exports.gestionHistorique = gestion.gestionHistorique;
 
 // Installation d'une nouvelle tablette depuis le téléphone du premier proche (installation.js).
 const installation = require('./installation').brancher({

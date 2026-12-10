@@ -6,13 +6,15 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Corps de chaque « exports.gestionX = onCall(… » : jusqu'à la fermeture « }); » en début de ligne.
+// Corps de chaque « exports.gestionX = onCall(… » : jusqu'à la fermeture « }); » (ou « })); ») en début de ligne.
 function fonctionsGestion(fichier) {
   const texte = fs.readFileSync(path.join(__dirname, fichier), 'utf8');
   const trouvees = [];
   const debut = /^exports\.(gestion[A-Za-z0-9]*) = onCall\(/gm;
   for (let m = debut.exec(texte); m; m = debut.exec(texte)) {
-    const fin = texte.indexOf('\n});', m.index);
+    // Fonction enveloppée par avecHistorique (historique-admin.js) : elle se ferme par « })); ».
+    const fins = [texte.indexOf('\n});', m.index), texte.indexOf('\n}));', m.index)].filter((i) => i > 0);
+    const fin = fins.length ? Math.min(...fins) : -1;
     assert.ok(fin > 0, `${fichier} : fin de ${m[1]} introuvable`);
     trouvees.push({ nom: m[1], corps: texte.slice(m.index, fin) });
   }
