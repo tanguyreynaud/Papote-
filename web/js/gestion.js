@@ -1050,7 +1050,10 @@ function afficherAccueil() {
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
   const urgentes = [...envois, ...taches.filter((t) => t[3] === 'ko' && t[5] !== 'envoi')];
-  const rouges = taches.filter((t) => t[3] === 'ko').length;
+  // Même nombre en haut de l'accueil et sur la pastille « Urgent » (2e passe téléphone, 10/12 : « 12 choses urgentes »
+  // en haut, « Urgent 14 » juste dessous). Une ligne « 5 commandes à envoyer » compte pour 5.
+  const nEnvois = envois.length ? aEnvoyer : 0;
+  const nUrgent = nEnvois + urgentes.length - envois.length;
   const parGroupe = (g) => taches.filter((t) => groupe(t[2]) === g);
   // Liste déjà courte (8 lignes au plus) : tout est montré, pas besoin de trier.
   const COURT = 8;
@@ -1060,7 +1063,7 @@ function afficherAccueil() {
   $('filtres-taches').hidden = taches.length <= COURT;
   filtresPastilles($('filtres-taches'), [
     { valeur: 'tout', libelle: 'Tout', n: taches.length },
-    { valeur: 'urgent', libelle: 'Urgent', n: urgentes.length },
+    { valeur: 'urgent', libelle: 'Urgent', n: nUrgent },
     ...['Clients', 'Matériel', 'Comptabilité', 'Fonctionnement'].map((g) => ({ valeur: g, libelle: g, n: parGroupe(g).length })),
   ], filtreTaches, (v) => { filtreTaches = v; tachesToutes = false; afficherAccueil(); });
   const ligneTache = (tache) => {
@@ -1088,7 +1091,10 @@ function afficherAccueil() {
   // Sous le titre : la date du jour et ce qui presse.
   const ceJour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   if (pageCourante() === 'accueil' && prenomAdmin) $('titre-page').textContent = `Bonjour ${prenomAdmin}`;
-  $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)} · ${envois.length ? `${aEnvoyer > 1 ? `${aEnvoyer} envois` : '1 envoi'} · ` : ''}${rouges ? `${pluriel(rouges, 'chose')} urgente${rouges > 1 ? 's' : ''}` : envois.length ? 'rien d\'urgent' : taches.length ? `${pluriel(taches.length, 'chose')} à faire` : ''}`.replace(/ · $/, '');
+  const envoisTexte = nEnvois > 1 ? `${nEnvois} envois` : '1 envoi';
+  const resume = nUrgent > nEnvois ? `${pluriel(nUrgent, 'chose')} urgente${nUrgent > 1 ? 's' : ''}${nEnvois ? `, dont ${envoisTexte}` : ''}`
+    : nEnvois ? `${envoisTexte}, rien d'autre d'urgent` : taches.length ? `${pluriel(taches.length, 'chose')} à faire` : '';
+  $('sous-accueil').textContent = `${ceJour.charAt(0).toUpperCase()}${ceJour.slice(1)}${resume ? ` · ${resume}` : ''}`;
 
   const pastille = (id, n) => {
     $(id).hidden = !n;
@@ -4876,7 +4882,11 @@ function graphique(conteneur, mois, series) {
     conteneur.replaceChildren(h('p', { class: 'muted small' }, 'Rien sur cette période.'));
     return;
   }
-  const L = 640; const H = 220; const G = 56; const B = 28; const T = 10;
+  // Dessin à la largeur réelle de l'écran (2e passe téléphone, 10/12 : sur 640 de large ramenés à 330 px, les mois et
+  // les montants faisaient 6 px de haut, illisibles). 640 quand la page est encore cachée ; redessiné si la largeur change.
+  const L = Math.max(280, Math.round(conteneur.clientWidth) || 640); const H = L < 480 ? 200 : 220;
+  const G = L < 480 ? 50 : 56; const B = 28; const T = 10;
+  conteneur.dataset.largeur = L;
   const tout = series.flatMap((s) => s.valeurs);
   const max = Math.max(1, ...tout);
   const min = Math.min(0, ...tout);
@@ -4886,14 +4896,17 @@ function graphique(conteneur, mois, series) {
   const largeur = Math.min(28, (pas * 0.7) / Math.max(1, barres.length));
   const x0 = (i) => G + i * pas + pas / 2;
   const format = series[0].format || String;
-  const graduations = [min, (min + max) / 2, max].filter((v, i, a) => a.indexOf(v) === i);
+  // Graduation du milieu posée sur une valeur ronde (avant : « 2 » écrit à la hauteur de 1,5 abonné).
+  const milieu = Math.round((min + max) / 2);
+  const graduations = [min, milieu, max].filter((v, i, a) => a.indexOf(v) === i);
   const dessin = svg('svg', { viewBox: `0 0 ${L} ${H}`, class: 'graphique', role: 'img', 'aria-label': `Graphique : ${series.map((x) => x.nom).join(', ')} par mois` },
     graduations.map((v) => [
       svg('line', { x1: G, x2: L, y1: y(v), y2: y(v), class: v === 0 ? 'g-zero' : 'g-grille' }),
       svg('text', { x: G - 6, y: y(v) + 4, class: 'g-axe', 'text-anchor': 'end' }, format(Math.round(v))),
     ]),
-    mois.map((cle, i) => svg('text', { x: x0(i), y: H - 8, class: 'g-axe', 'text-anchor': 'middle' },
-      moisCourt(cle))),
+    // Mois trop serrés (12 mois au téléphone) : un sur deux ou un sur trois, le dernier toujours écrit.
+    mois.map((cle, i) => ((mois.length - 1 - i) % Math.ceil(36 / pas) ? null : svg('text', { x: x0(i), y: H - 8, class: 'g-axe', 'text-anchor': 'middle' },
+      moisCourt(cle)))),
     barres.map((s, k) => s.valeurs.map((v, i) => (!v ? null : svg('rect', {
       x: x0(i) - (largeur * barres.length) / 2 + k * largeur, y: Math.min(y(v), y(0)),
       width: largeur - 2, height: Math.max(1, Math.abs(y(0) - y(v))), class: s.classe, rx: 3,
@@ -4908,6 +4921,15 @@ function graphique(conteneur, mois, series) {
 }
 
 const eurosRonds = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+
+// Téléphone tourné, fenêtre élargie : les graphiques suivent la nouvelle largeur.
+let largeurGraphiques = 0;
+window.addEventListener('resize', () => {
+  const g = $('g-argent');
+  if (!g || !g.dataset.largeur || !g.clientWidth || Math.abs(g.clientWidth - largeurGraphiques) < 24) return;
+  largeurGraphiques = g.clientWidth;
+  afficherGraphiques();
+});
 
 function afficherGraphiques() {
   const lignes = bilanMensuel();
@@ -5185,7 +5207,13 @@ function afficherReglagesCalculs() {
   zone.replaceChildren(
     ...reglage('Seuil de franchise de TVA', 'seuilTva', euros(r.seuilTva), enEuros(r.seuilTva), { suffixe: '€', nombre: { centimes: true } }),
     ...reglage('Impôt sur les sociétés', 'tauxIs', `${String(r.tauxIs).replace('.', ',')} %`, String(r.tauxIs).replace('.', ','), { suffixe: '%', nombre: { max: 100 } }),
-    ...reglage('Forfait SIM par défaut', 'forfaitSim', `${euros(r.forfaitSim)} par mois`, enEuros(r.forfaitSim), { suffixe: '€ par mois', nombre: { centimes: true } }),
+    // Le prix réel vient de chaque carte SIM (« Prix par mois » de sa fiche) : celui-ci ne sert qu'aux cartes sans prix
+    // noté (2e passe téléphone, 10/12 : « Forfait SIM par défaut 4,99 € » faisait croire à un vieux prix Lyca).
+    ...reglage('Carte SIM sans prix noté', 'forfaitSim', `${euros(r.forfaitSim)} par mois`, enEuros(r.forfaitSim), { suffixe: '€ par mois', nombre: { centimes: true } }),
+    ...(() => {
+      const prix = (donnees.sims || []).filter((l) => l.statut === 'active').map(coutLigne).filter((p) => p != null);
+      return prix.length ? [h('dt', {}, 'Vos cartes SIM actives'), h('dd', {}, `${euros(Math.round(prix.reduce((a, b) => a + b, 0) / prix.length))} par mois en moyenne`)] : [];
+    })(),
     ...reglage('Durée de vie d\'une tablette', 'vieTablette', `${r.vieTablette} mois`, r.vieTablette, { mode: 'numeric', suffixe: 'mois', nombre: { entier: true, min: 1 } }),
     ...reglage('Mise en service', 'miseEnService', euros(r.miseEnService), enEuros(r.miseEnService), { suffixe: '€', nombre: { centimes: true } }),
     ...reglage('Envoi d\'un colis', 'fraisEnvoi', euros(r.fraisEnvoi), enEuros(r.fraisEnvoi), { suffixe: '€', nombre: { centimes: true } }),

@@ -237,7 +237,9 @@ body.depot-actif::after {
 .actions label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
 .actions label input { width: 70px; margin: 0; padding: 8px 10px; }
 .fiche .link { padding: 0; min-height: 0; color: var(--accent); font-weight: 700; text-decoration: none; }
-.graphique rect, .graphique circle { stroke: none; }
+/* Les icônes de l'admin donnent un trait de 2 px à tout le SVG : les chiffres et les mois des graphiques en
+   sortaient empâtés, illisibles au téléphone (2e passe, 10/12). */
+.graphique rect, .graphique circle, .graphique text { stroke: none; }
 .graphique .g-axe { font-weight: 400; }
 
 /* ---------- Jauge (franchise de TVA) ---------- */
