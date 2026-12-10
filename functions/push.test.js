@@ -230,7 +230,7 @@ test('push : app iPhone : jeton périmé oublié, et le proche compte comme sans
 
 test('push : textes iPhone identiques à ceux du navigateur (web/sw.js), liens sûrs', () => {
   const { pourIphone, apnsPour } = push;
-  assert.deepStrictEqual(pourIphone({ type: 'manque', cid: 'c2', nom: 'Papi' }), { titre: 'Appel manqué de Papi', texte: 'Touchez pour la rappeler', lien: '/?rappeler=1', groupe: 'appel-c2', urgent: false });
+  assert.deepStrictEqual(pourIphone({ type: 'manque', cid: 'c2', nom: 'Papi' }), { titre: 'Appel manqué de Papi', texte: 'Touchez pour rappeler', lien: '/?rappeler=1', groupe: 'appel-c2', urgent: false });
   const sos = pourIphone({ type: 'alerte', urgence: 'sos', fid: 'F1', quand: '123', nom: 'Mamie' });
   assert.strictEqual(sos.lien, '/?famille=F1&rappeler=1&sos=1&quand=123');
   assert.strictEqual(sos.urgent, true);
@@ -246,7 +246,45 @@ test('push : secours par e-mail déjà prévu (« pas vue », paiement) : pas de
   for (const [secours, attendu] of [[true, true], [false, false]]) {
     const db = base({ julie: { ios: ['i-julie'] } });
     const options = [];
-    await envoyer(db, 'F1', ['julie'], { type: 'alerte', titre: 'Pas vue', texte: 'x' }, 60, { secours, messagerie: messagerie(() => perime), debranche: async (_db, _fid, _s, o) => { options.push(o); } });
+    await envoyer(db, 'F1', ['julie'], { type: 'alerte', titre: 'Pas vue', texte: 'x' }, 60, { secoursParMail: secours, messagerie: messagerie(() => perime), debranche: async (_db, _fid, _s, o) => { options.push(o); } });
     assert.deepStrictEqual(options, [{ sansMail: attendu }]);
   }
+});
+
+test('alertes : chaque sujet a sa place sur le téléphone, un groupe inconnu retombe sur la place des alertes de la tablette', () => {
+  const groupe = (d) => push.pourIphone({ type: 'alerte', titre: 'T', ...d }).groupe;
+  assert.strictEqual(groupe({}), 'alerte-tablette');
+  assert.strictEqual(groupe({ groupe: 'alerte-paiement' }), 'alerte-paiement');
+  assert.strictEqual(groupe({ groupe: 'alerte-nouvelles' }), 'alerte-nouvelles');
+  assert.strictEqual(groupe({ groupe: 'alerte-forfait' }), 'alerte-forfait');
+  assert.strictEqual(groupe({ groupe: 'nimporte-quoi' }), 'alerte-tablette');
+  assert.strictEqual(groupe({ groupe: 'alerte-paiement', relance: 'photo' }), 'relance-photo');
+  assert.strictEqual(push.pourIphone({ type: 'demande', titre: 'T', groupe: 'alerte-paiement' }).groupe, '');
+  assert.strictEqual(push.apnsPour({ type: 'alerte', titre: 'T', groupe: 'alerte-paiement' }, 60).headers['apns-collapse-id'], 'alerte-paiement');
+});
+
+// Passe notifications (10/12).
+test('push : « fin » aux navigateurs seulement (ni app Android, ni app iPhone), sans e-mail « ne sonne plus »', async () => {
+  const db = base({ julie: { natifs: ['n-julie'], tokens: ['w-julie'] }, marc: { tokens: ['w-marc'], ios: ['i-marc'] }, lea: {} });
+  const m = messagerie();
+  const perdus = [];
+  const n = await envoyer(db, 'F1', ['julie', 'marc', 'lea'], { type: 'fin', cid: 'c1' }, 60, { navigateursSeulement: true, messagerie: m, debranche: async (...a) => perdus.push(a) });
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(m.envois.flatMap((e) => e.tokens), ['w-marc']);
+  assert.strictEqual(perdus.length, 0);
+});
+
+test('push : aucun téléphone atteint et l\'appelant écrit lui-même : pas de 2e e-mail « ne sonne plus » en même temps', async () => {
+  const db = base({ julie: { tokens: ['w-julie'] } });
+  const vus = [];
+  const debranche = async (db_, fid, sans, o) => vus.push(o.sansMail);
+  await envoyer(db, 'F1', ['julie'], { type: 'alerte', titre: 'T' }, 60, { messagerie: messagerie(() => perime), debranche, secoursParMail: true });
+  await envoyer(base({ julie: { tokens: ['w-julie'] } }), 'F1', ['julie'], { type: 'alerte', titre: 'T' }, 60, { messagerie: messagerie(() => perime), debranche });
+  assert.deepStrictEqual(vus, [true, false]);
+});
+
+test('push : iPhone, appel manqué et demande ouvrent la bonne famille et le bon écran', () => {
+  assert.strictEqual(push.pourIphone({ type: 'manque', cid: 'c2', fid: 'F1', nom: 'Papi' }).lien, '/?famille=F1&rappeler=1');
+  assert.strictEqual(push.pourIphone({ type: 'demande', fid: 'F1', titre: 'Léa veut rejoindre la famille' }).lien, '/?famille=F1&voir=membres');
+  assert.strictEqual(push.pourIphone({ type: 'alerte', fid: 'F1', titre: 'La tablette ne répond plus' }).lien, '/?famille=F1');
 });

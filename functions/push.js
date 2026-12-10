@@ -81,10 +81,11 @@ async function multidiffusion(messagerie, message) {
 // Chaque proche est prévenu soit par l'app Android (s'il l'a), soit par ses navigateurs.
 // `messagerie` : admin.messaging() (remplaçable dans les essais).
 // `debranche` : prévient par e-mail le proche dont le dernier téléphone ne répond plus (sonnerie-perdue.js).
-// `secours` : l'appelant écrit déjà un e-mail à la famille si aucun téléphone n'est atteint (« pas vue », « n'a pas vu
-// vos envois », paiement) : pas de « votre téléphone ne sonne plus » dans la même minute (4e relecture des e-mails,
-// 10/12) ; la perte est notée, cet e-mail-là viendra au prochain envoi.
-async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = false, websSeulement = false, secours = false, messagerie = () => admin.messaging(), debranche = (...a) => require('./sonnerie-perdue').prevenir(...a) } = {}) {
+// `secoursParMail` : l'appelant écrit lui-même aux proches si aucun téléphone n'est atteint (alertes, forfait, demande) :
+// ce jour-là, pas de 2e e-mail « votre téléphone ne sonne plus » en même temps (passe notifications, 10/12) ; la perte
+// reste notée et cet e-mail part au prochain envoi.
+// `navigateursSeulement` : seulement les navigateurs (ni l'app Android ni l'app iPhone), pour « fin » d'un appel.
+async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = false, websSeulement = false, navigateursSeulement = false, secoursParMail = false, messagerie = () => admin.messaging(), debranche = (...a) => require('./sonnerie-perdue').prevenir(...a) } = {}) {
   // Un identifiant mal formé (vide, pas un texte, avec « / ») ne doit pas faire échouer l'envoi aux autres.
   uids = [...new Set((uids || []).filter((u) => typeof u === 'string' && u && !u.includes('/')))];
   const refs = uids.map((uid) => db.doc(`families/${fid}/members/${uid}/private/push`));
@@ -100,6 +101,10 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
     // Un proche qui a l'app Android est prévenu par elle seule : ses jetons de navigateur (souvent
     // le même téléphone) feraient sonner une deuxième fois.
     const natif = jetonsDuChamp(d.get('natifs')).length > 0;
+    if (navigateursSeulement) {
+      if (!natif) jetons.push(...jetonsDe(i, 'tokens'));
+      return;
+    }
     const champs = natif ? (websSeulement ? [] : ['natifs']) : (natifsSeulement ? [] : ['tokens']);
     // App iPhone : prévenue comme un navigateur (pas les messages que seule l'app Android comprend). Un renvoi de
     // sonnerie remplace la notification de l'appel (même apns-collapse-id) et la refait sonner. Exception : « fin »
@@ -112,7 +117,7 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
   const reussis = await pousser(jetons, texte, ttlSecondes, messagerie, perimes);
   let n = reussis.filter(Boolean).length;
   // App Android désinstallée ou réinstallée (jeton périmé) : on se rabat sur les navigateurs.
-  if (!natifsSeulement) {
+  if (!natifsSeulement && !navigateursSeulement) {
     // Seulement les proches prévenus par l'app : un proche sans app a déjà eu ses jetons de navigateur.
     const echoues = new Set(jetons.filter((j) => j.champ === 'natifs').map((j) => j.i));
     jetons.forEach((j, k) => { if (reussis[k]) echoues.delete(j.i); });
@@ -129,7 +134,7 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
       else if (tous.every((t) => perimes.has(t))) sans.push({ uid: uids[i], perdu: true });
     });
     // Appel qui n'a fait sonner personne : toute la famille reçoit déjà « aucun téléphone n'a sonné » (appels.js).
-    if (sans.length) await debranche(db, fid, sans, { sansMail: n === 0 && (texte.type === 'appel' || secours) });
+    if (sans.length && !navigateursSeulement) await debranche(db, fid, sans, { sansMail: n === 0 && (texte.type === 'appel' || secoursParMail) });
   } catch (e) { /* jamais d'échec de sonnerie pour un e-mail */ }
   return n;
 }
@@ -137,6 +142,17 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
 // Notification iPhone pour ces données (mêmes textes et mêmes liens que web/sw.js), ou null pour un message que
 // l'iPhone n'a pas à montrer. lien : chemin de app.mapapote.fr que l'app iPhone ouvre quand on touche la
 // notification. urgent : SOS et appels, qui passent devant le mode Concentration (interruption « time-sensitive »).
+// Place d'une alerte sur le téléphone : deux alertes du même groupe se remplacent (« débranchée » puis « ne répond
+// plus » : une seule ligne), deux groupes différents restent côte à côte. Avant le 09/12, toutes les alertes
+// partageaient la place « alerte-tablette » : « Le paiement a échoué » ou « n'a pas vu vos 3 derniers envois »
+// disparaissait du téléphone dès qu'arrivait « La tablette est débranchée » (passe « qui reçoit quoi »).
+// L'appli web lit le même champ (web/sw.js) ; une appli pas encore à jour garde l'ancienne place unique.
+const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+function groupeAlerte(d) {
+  if (!d || d.type !== 'alerte') return '';
+  return GROUPES.includes(d.groupe) ? d.groupe : 'alerte-tablette';
+}
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 function pourIphone(data) {
   const d = data || {};
@@ -147,7 +163,8 @@ function pourIphone(data) {
     return { titre: `${nom} vous appelle`, texte: 'Touchez pour répondre', lien: `/?appel=${cid}${famille ? `&${famille}` : ''}`, groupe: `appel-${cid}`, urgent: true };
   }
   if (d.type === 'manque') {
-    return { titre: `Appel manqué de ${nom}`, texte: 'Touchez pour la rappeler', lien: '/?rappeler=1', groupe: `appel-${cid}`, urgent: false };
+    // La famille de l'appel (passe notifications, 10/12) : un proche de deux familles rappelait la mauvaise tablette.
+    return { titre: `Appel manqué de ${nom}`, texte: 'Touchez pour rappeler', lien: `/?${famille ? `${famille}&` : ''}rappeler=1`, groupe: `appel-${cid}`, urgent: false };
   }
   if (d.type === 'alerte' && d.urgence === 'sos') {
     const quand = /^\d{1,15}$/.test(String(d.quand || '')) ? String(d.quand) : String(Date.now());
@@ -163,11 +180,13 @@ function pourIphone(data) {
   const photo = d.relance === 'photo';
   let lien = '/';
   if (photo && famille) lien = `/?${famille}&envoyer=photo`;
+  // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail).
+  else if (famille && d.type === 'demande') lien = `/?${famille}&voir=membres`;
   else if (famille) lien = `/?${famille}${d.abonnement ? '&abonnement=1' : ''}`;
   else if (d.abonnement) lien = '/?abonnement=1';
   return {
     titre: d.titre || 'Papote', texte: d.texte || '', lien,
-    groupe: photo ? 'relance-photo' : d.type === 'alerte' ? 'alerte-tablette' : '',
+    groupe: photo ? 'relance-photo' : groupeAlerte(d),
     urgent: false,
   };
 }

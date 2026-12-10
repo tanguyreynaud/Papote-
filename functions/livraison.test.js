@@ -76,3 +76,11 @@ test('alerte « pas encore connectée » : délai réglé à un seul endroit (48
   assert.strictEqual(estimee.titre, 'Tablette non connectée, colis parti sans suivi il y a 5 jours : p@x.fr');
   assert.match(estimee.aFaire, /colis parti sans suivi : appeler le client/);
 });
+
+test('ouLivree : main propre, point relais ou adresse', () => {
+  const { ouLivree } = require('./livraison');
+  assert.equal(ouLivree({ remise: 'main-propre', livraison: { transporteur: 'mondial-relay' } }), 'main-propre');
+  assert.equal(ouLivree({ livraison: { transporteur: 'mondial-relay' } }), 'relais');
+  assert.equal(ouLivree({ livraison: { adresse: '12 rue des Lilas' } }), 'adresse');
+  assert.equal(ouLivree(null), 'adresse');
+});

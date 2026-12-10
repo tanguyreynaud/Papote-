@@ -328,8 +328,12 @@ test('moins de 100 envois Brevo restants : e-mails de confort retenus (journal),
 
   // Confort : « C'est noté », demande pour rejoindre, bienvenue, rappel confirmé. Rien ne part, rien ne casse.
   assert.strictEqual((await inscrire('attente@exemple.fr', '192.0.2.10')).statut, 204);
-  await a.rejoindre(paul, fid, { attente: true });
-  await s.calme();
+  // Aucun téléphone joint : la demande partirait par e-mail (depuis le 09/12, l'e-mail ne part que dans ce cas).
+  s.reglages.telephones = false;
+  try {
+    await a.rejoindre(paul, fid, { attente: true });
+    await s.calme();
+  } finally { s.reglages.telephones = true; }
   assert.ok(s.notifications.some((n) => n.type === 'demande'), 'la notification de la demande part quand même');
   await s.db.doc(`families/${fid}/members/${paul.uid}`).update({ status: 'active' });
   await s.calme();

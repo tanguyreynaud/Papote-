@@ -253,6 +253,14 @@ final class Appels {
 
     /** Personne n'a répondu : « Appel manqué », qui rappelle la tablette (pendant 24 h). */
     static void manque(Context ctx, String cid, String nom) {
+        manque(ctx, cid, nom, null);
+    }
+
+    /**
+     * Même chose ; fid (serveur depuis le 10/12) : « Rappeler » ouvre la famille de l'appel, pas la dernière ouverte
+     * (un proche peut être dans deux familles).
+     */
+    static void manque(Context ctx, String cid, String nom, String fid) {
         arreter(ctx, cid);
         // Refusé ici : pas d'« Appel manqué » pour soi-même.
         if (contient(ctx, REFUSES, cid)) return;
@@ -264,7 +272,7 @@ final class Appels {
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
                 .setAutoCancel(true)
                 .setTimeoutAfter(24 * 3600_000L)
-                .setContentIntent(ouvrir(ctx, URL_APP + "?rappeler=1", code(cid, 3)))
+                .setContentIntent(ouvrir(ctx, urlRappeler(fid), code(cid, 3)))
                 .build();
         ctx.getSystemService(NotificationManager.class).notify(cid, ID_MANQUE, n);
     }
@@ -281,6 +289,23 @@ final class Appels {
      * « Rappeler » (Tanguy, 20/11 : avant, on arrivait juste sur l'accueil).
      */
     static void alerte(Context ctx, String titre, String texte, String urgence, String fid, String quand) {
+        alerte(ctx, titre, texte, urgence, fid, quand, null, null, null, null);
+    }
+
+    /** Message « alerte » du serveur tel quel (Sonnerie). */
+    static void alerte(Context ctx, java.util.Map<String, String> d) {
+        alerte(ctx, d.get("titre"), d.get("texte"), d.get("urgence"), d.get("fid"), d.get("quand"),
+                d.get("groupe"), d.get("relance"), d.get("abonnement"), d.get("voir"));
+    }
+
+    /**
+     * Passe notifications (10/12) : comme l'appli web (web/sw.js), une alerte ordinaire ouvre la bonne famille et le
+     * bon écran (envoi d'une photo, abonnement, proches), et chaque sujet a sa place : « Le paiement a échoué » n'est
+     * plus effacé par « La tablette est débranchée ». Avant, toutes ouvraient l'accueil de la dernière famille et
+     * partageaient une seule place.
+     */
+    static void alerte(Context ctx, String titre, String texte, String urgence, String fid, String quand,
+                       String groupe, String relance, String abonnement, String voir) {
         creerCanaux(ctx);
         if (estSos(urgence, null, titre)) {
             NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANAL_SOS)
@@ -297,16 +322,45 @@ final class Appels {
             ctx.getSystemService(NotificationManager.class).notify(TAG_SOS, ID_SOS, b.build());
             return;
         }
-        String url = URL_APP;
+        String url = urlAlerte(fid, relance, abonnement, voir);
+        String tag = tagAlerte(groupe, relance);
         Notification n = new NotificationCompat.Builder(ctx, CANAL_INFOS)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(titre == null || titre.isEmpty() ? "Papote" : titre)
                 .setContentText(texte == null ? "" : texte)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(texte == null ? "" : texte))
                 .setAutoCancel(true)
-                .setContentIntent(ouvrir(ctx, url, 0))
+                .setContentIntent(ouvrir(ctx, url, 100 + Math.floorMod(tag.hashCode(), 1000)))
                 .build();
-        ctx.getSystemService(NotificationManager.class).notify("alerte", ID_ALERTE, n);
+        ctx.getSystemService(NotificationManager.class).notify(tag, ID_ALERTE, n);
+    }
+
+    private static final String ID_OK = "[A-Za-z0-9_-]{1,64}";
+
+    /** Place d'une alerte ordinaire : une par sujet (functions/push.js, GROUPES), « alerte » pour tout le reste. */
+    static String tagAlerte(String groupe, String relance) {
+        if ("photo".equals(relance)) return "relance-photo";
+        if ("alerte-nouvelles".equals(groupe) || "alerte-paiement".equals(groupe) || "alerte-forfait".equals(groupe)) return groupe;
+        return "alerte";
+    }
+
+    /** Adresse ouverte par une alerte ordinaire : mêmes règles que web/sw.js. fid et voir ne passent que bien formés. */
+    static String urlAlerte(String fid, String relance, String abonnement, String voir) {
+        boolean famille = fid != null && fid.matches(ID_OK);
+        if (!famille && !"1".equals(abonnement)) return URL_APP;
+        Uri.Builder u = Uri.parse(URL_APP).buildUpon();
+        if (famille) u.appendQueryParameter("famille", fid);
+        if (famille && "photo".equals(relance)) u.appendQueryParameter("envoyer", "photo");
+        else if ("1".equals(abonnement)) u.appendQueryParameter("abonnement", "1");
+        else if (famille && voir != null && voir.matches("[a-z]{1,20}")) u.appendQueryParameter("voir", voir);
+        return u.build().toString();
+    }
+
+    /** « Rappeler » d'un appel manqué : /?famille=…&rappeler=1, ou /?rappeler=1 d'un serveur d'avant. */
+    static String urlRappeler(String fid) {
+        Uri.Builder u = Uri.parse(URL_APP).buildUpon();
+        if (fid != null && fid.matches(ID_OK)) u.appendQueryParameter("famille", fid);
+        return u.appendQueryParameter("rappeler", "1").build().toString();
     }
 
     /**

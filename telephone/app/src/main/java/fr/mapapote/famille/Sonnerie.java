@@ -42,9 +42,9 @@ public class Sonnerie extends FirebaseMessagingService {
         } else if ("fin".equals(type)) {
             Appels.arreter(ctx, cid);
         } else if ("manque".equals(type) && cid != null) {
-            Appels.manque(ctx, cid, nom);
+            Appels.manque(ctx, cid, nom, d.get("fid"));
         } else if ("alerte".equals(type)) {
-            Appels.alerte(ctx, d.get("titre"), d.get("texte"), d.get("urgence"), d.get("fid"), d.get("quand"));
+            Appels.alerte(ctx, d);
         }
     }
 

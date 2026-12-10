@@ -145,6 +145,7 @@ const notifications = [];
 const push = require('../push');
 // reglages.telephones = false : aucun téléphone n'a de notifications (appli pas installée, refusées).
 // reglages.pushEnPanne = n : les n prochains envois échouent (service de notifications injoignable).
+require('../heures')._forcer(true);
 const reglages = { telephones: true, pushEnPanne: 0, mailsEnPanne: 0, voixEcrite: false };
 push.envoyer = async (db, fid, uids, data) => {
   if (reglages.pushEnPanne > 0) {
@@ -492,6 +493,7 @@ async function remettreAZero() {
   sendcloud.sansQr = false;
   sendcloud.panne = false;
   decalage = 0;
+  require('../heures')._forcer(true); // les essais ne dépendent pas de l'heure ; _forcer(false) joue la nuit
   reglages.telephones = true;
   reglages.pushEnPanne = 0;
   reglages.mailsEnPanne = 0;

@@ -119,7 +119,7 @@ test('textes : objet court, prénom, adresse à donner, rappel annoncé comme le
   assert.match(un.html, /Quand Mamie Jeanne vous appelle depuis sa tablette, votre téléphone ne sonne plus/);
   assert.match(un.html, /paul@exemple\.fr/);
   assert.match(deux.html, /dernier rappel/);
-  for (const c of [un, deux, mail.relancePhoto({ prenom: 'Paul', nom: 'Mamie Jeanne' }), mail.alerteProche({ titre: 'Mamie Jeanne n\'a pas été vue depuis 2 jours', texte: 'Un petit appel ?' })]) {
+  for (const c of [un, deux, mail.relancePhoto({ prenom: 'Paul', nom: 'Mamie Jeanne' }), mail.alerteProche({ titre: 'Pas de nouvelles de Mamie Jeanne depuis 2 jours', texte: 'Un petit appel ?' })]) {
     assert.doesNotMatch(c.html, /refus|bloqu/i);
     assert.ok(c.html.includes('app.mapapote.fr'));
   }

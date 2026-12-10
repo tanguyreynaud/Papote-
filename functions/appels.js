@@ -222,11 +222,21 @@ exports.appelsManques = onDocumentUpdated({ document: DOC, region: REGION_FIREST
       if (n === 0) await prevenirSansTelephone(db, fid, uids, { nom, sos: true });
     }
   } else if (['missed', 'ended', 'declined'].includes(apres.state) && !apres.answer) {
-    const n = await envoyer(db, fid, uids, { type: 'manque', cid, nom }, 24 * 3600);
+    // fid : « Rappeler » ouvre la bonne famille (un proche peut en avoir deux ; passe notifications, 10/12).
+    const n = await envoyer(db, fid, uids, { type: 'manque', cid, fid, nom }, 24 * 3600);
     await journal.noter(db, { genre: 'appel-manque', fid, tablette: apres.callerUid, telephones: n });
   } else {
     // Quelqu'un a décroché : les autres téléphones (app Android) arrêtent de sonner.
     await envoyer(db, fid, uids, { type: 'fin', cid }, 60, { natifsSeulement: true });
+    // Navigateurs (passe notifications, 10/12) : « X vous appelle » y restait affichée jusqu'à ce qu'on la touche,
+    // longtemps après l'appel. Elle est remplacée, sans bruit, par « Un autre proche a répondu » (web/sw.js). Pas chez
+    // celui qui a répondu. Une erreur ici ne compte pas : l'appel est déjà pris.
+    const repondant = apres.answer && apres.answer.uid;
+    const autres = repondant ? uids.filter((u) => u !== repondant) : [];
+    if (autres.length) {
+      await envoyer(db, fid, autres, { type: 'fin', cid, nom }, 60, { navigateursSeulement: true })
+        .catch((e) => logger.warn(`Appel ${cid} : fin non envoyée aux navigateurs`, e && e.message));
+    }
   }
 });
 

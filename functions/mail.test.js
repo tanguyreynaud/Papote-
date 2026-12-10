@@ -526,3 +526,46 @@ test('4e relecture (10/12) : étiquette d\'une tablette cassée déjà remplacé
   assert.match(t, /l'ancienne tablette, celle qui est cassée/);
   assert.doesNotMatch(t, /Gardez la tablette|élément à remplacer/);
 });
+
+// Gmail rangeait « La tablette ne répond plus » dans Promotions (Tanguy, 09/12) : une alerte de service ne doit rien
+// avoir d'une lettre d'information (ni désinscription, ni « Vous recevez cet e-mail… », ni slogan, ni lien du site en pied).
+test('alertes aux familles : e-mail de service, rien d\'une lettre d\'information', () => {
+  const alertes = [
+    mail.alerteProche({ titre: 'La tablette de Mamie Emma ne répond plus', texte: 'Est-elle branchée et connectée au Wi-Fi ?', prenom: 'Julie' }),
+    mail.appelSansTelephone({ nom: 'Mamie Emma', sos: true, lien: 'https://app.mapapote.fr/' }),
+    mail.telephoneNeSonnePlus({ prenom: 'Julie', nom: 'Mamie Emma', email: 'julie@exemple.fr' }),
+    mail.sosSansProche({ nom: 'Mamie Emma', lien: 'https://app.mapapote.fr/' }),
+    mail.forfaitPresqueEpuise({ nom: 'Mamie Emma', type: 'reduit', fin: Date.UTC(2026, 11, 13) }),
+  ];
+  for (const c of alertes) {
+    assert.strictEqual(c.headers, undefined, c.subject);
+    assert.doesNotMatch(`${c.html}\n${c.text}`, /Vous recevez cet e-mail|la tablette qui relie les familles|désinscri/i, c.subject);
+    assert.match(c.html, /Message de service de Papote/, c.subject);
+    assert.ok(!/href="https:\/\/mapapote\.fr"/.test(c.html), c.subject);
+    const r = mail.reglagesEnvoi('smtp.postmarkapp.com:587', 'jeton', 'contact@mapapote.fr', c);
+    assert.strictEqual(r.hote, 'smtp.postmarkapp.com');
+    assert.strictEqual(r.contenu.headers['X-PM-Message-Stream'], 'outbound');
+  }
+  assert.match(alertes[0].text, /^La tablette de Mamie Emma ne répond plus\n\nBonjour Julie,/);
+  assert.match(mail.alerteProche({ titre: 'T', texte: 'Un mot.' }).text, /\nBonjour,\n/);
+});
+
+test('rappel de jumelage : le point relais seulement pour un colis en point relais', () => {
+  const texte = (ou) => mail.rappelJumelage({ nom: 'Julie', numero: 1, code: 'ABCD-1234', ou }).text;
+  assert.match(texte('relais'), /arrivée au point relais/);
+  assert.match(texte(undefined), /arrivée au point relais/);
+  assert.match(texte('adresse'), /Elle devrait être arrivée\. Trois gestes/);
+  assert.doesNotMatch(texte('adresse'), /point relais/);
+  assert.doesNotMatch(texte('main-propre'), /point relais|devrait être arrivée/);
+  assert.match(texte('main-propre'), /pas encore branchée\. Trois gestes/);
+});
+
+test('bilan du chat d\'aide : une rubrique du récap du lundi, plus un e-mail à part (09/12)', () => {
+  const [titre, items] = mail.bilanSupport({ questions: 14, rappels: 1, sansReponse: ['Et en EHPAD ?'], ia: { dollars: 2, reponses: 10, partCache: 0.5 } });
+  assert.strictEqual(titre, 'Chat d\'aide');
+  assert.strictEqual(items[0], '14 questions, 1 demande de rappel');
+  assert.match(items[1], /0,20 \$ par réponse, 50 % relu/);
+  assert.strictEqual(items.at(-1), '« Et en EHPAD ? »');
+  assert.deepStrictEqual(mail.bilanSupport({ questions: 1, rappels: 0, sansReponse: [] })[1], ['1 question, 0 demande de rappel', 'Le chat a su répondre à tout.']);
+  assert.match(mail.recapSemaine({ aFaire: 0, lignes: [mail.bilanSupport({ questions: 1, rappels: 0, sansReponse: [] })] }).html, /Chat d(&#39;|')aide/);
+});

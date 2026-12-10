@@ -661,7 +661,10 @@ async function prevenirPaiement(fid, commandeId, avis, graceJusqua) {
     const notification = avis === 'impaye'
       ? { titre: 'Le paiement de Papote n\'a pas abouti', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(pauseLe)}. Touchez pour régler.` }
       : { titre: 'Papote est en pause', texte: `L'abonnement ${mail.deOuD(nom)}${nom} n'a pas été réglé. Touchez pour régler : tout reviendra.` };
-    const envois = [push.envoyer(db, fid, responsables, { type: 'alerte', ...notification, fid, abonnement: '1' }, 24 * 3600, { secours: true })];
+    // Le soir et la nuit (heures.js), la notification attend 8 h (avisPaiementDuMatin) ; l'e-mail part tout de suite.
+    const envois = [require('./heures').deJour()
+      ? push.envoyer(db, fid, responsables, { type: 'alerte', groupe: 'alerte-paiement', ...notification, fid, abonnement: '1' }, 24 * 3600, { secoursParMail: true })
+      : db.doc(`avisAuMatin/${fid}`).set({ avis, commandeId: commandeId || null, graceJusqua: graceJusqua || null, le: FieldValue.serverTimestamp() })];
     const email = commande.exists && commande.get('email');
     if (email) {
       const infos = { nom: commande.get('nom'), famille: require('./nom-famille').nomDonne(fam), pauseLe, lien: `${APPLI_FAMILLE}?abonnement=1` };
@@ -2457,8 +2460,33 @@ exports.gestionStatistiques = onCall({ maxInstances: 2 }, async (request) => {
 // ---------- Tâches automatiques ----------
 // Lancées par tachesHoraires (taches.js), chacune à son heure : voir taches.PLANNING.
 
+// Avis de paiement retenus le soir ou la nuit (prevenirPaiement) : la notification part à partir de 8 h, seulement
+// si la famille est toujours dans cet état (réglé entre-temps : rien ne part).
+async function avisPaiementDuMatin() {
+  if (!require('./heures').deJour()) return;
+  const retenus = await db.collection('avisAuMatin').get();
+  for (const d of retenus.docs) {
+    try {
+      await d.ref.delete();
+      const fam = await db.doc(`families/${d.id}`).get();
+      const { avis, graceJusqua } = d.data();
+      if (!fam.exists || fam.get('abonnement.statut') !== (avis === 'impaye' ? 'impaye' : 'suspendu')) continue;
+      // Comme prevenirPaiement : jamais le nom d'attente « Votre proche » tel quel, ni « Mamie » pour un Papi.
+      const nom = require('./nom-famille').nomOuProche(fam);
+      const responsables = await responsablesActifs(db, d.id, fam.data(), { logger });
+      const notification = avis === 'impaye'
+        ? { titre: 'Le paiement de Papote n\'a pas abouti', texte: `La tablette ${mail.deOuD(nom)}${nom} se mettra en pause le ${mail.dateEnClair(graceJusqua || Date.now() + regles.DELAI_GRACE_JOURS * 24 * 3600e3)}. Touchez pour régler.` }
+        : { titre: 'Papote est en pause', texte: `L'abonnement ${mail.deOuD(nom)}${nom} n'a pas été réglé. Touchez pour régler : tout reviendra.` };
+      await push.envoyer(db, d.id, responsables, { type: 'alerte', groupe: 'alerte-paiement', ...notification, fid: d.id, abonnement: '1' }, 24 * 3600);
+    } catch (e) {
+      logger.error(`Famille ${d.id} : avis de paiement du matin`, e.message);
+    }
+  }
+}
+
 async function finDeGrace() {
   const maintenant = Date.now();
+  await avisPaiementDuMatin();
   const impayes = await db.collection('families').where('abonnement.statut', '==', 'impaye').get();
   for (const snap of impayes.docs) {
     if (!regles.graceDepassee(snap.get('abonnement'), maintenant)) continue;
@@ -2790,7 +2818,8 @@ exports.nouveauMembre = onDocumentCreated(
     const fam = await db.doc(`families/${fid}`).get();
     if (!fam.exists) return;
     if (fam.get('createdBy') !== uid) {
-      await prevenirArrivee(fid, uid, membre, fam);
+      // Plus de notification « X a rejoint la famille » aux responsables (Tanguy, 10/12 : « rien à faire de votre côté »,
+      // c'était du bruit) ; l'arrivée reste dans la cloche de l'appli.
       // Celui qui a payé la commande de cette famille arrive après l'installation : responsable (B1).
       const payee = await db.collection('commandes').where('fid', '==', fid).where('email', '==', membre.email.toLowerCase()).limit(1).get();
       if (!payee.empty) await promouvoirPayeur(fid, membre.email);
@@ -2809,7 +2838,8 @@ exports.nouveauMembre = onDocumentCreated(
   });
 
 // Quelqu'un demande à rejoindre la famille (fiche « pending ») : les responsables (createdBy + admins)
-// reçoivent une notification et un e-mail, une seule fois (limites/demande-{fid}-{uid}, créé une fois).
+// reçoivent une notification, ou un e-mail si elle n'atteint aucun téléphone, une seule fois
+// (limites/demande-{fid}-{uid}, créé une fois).
 // Notification : { type: 'demande' } pour l'app web (sw.js) ; l'app Android ne connaît que « alerte ».
 async function prevenirDemande(fid, uid, membre) {
   try {
@@ -2840,15 +2870,19 @@ async function prevenirDemande(fid, uid, membre) {
   const prenom = membre.name || 'Quelqu\'un';
   const titre = `${prenom} veut rejoindre la famille`;
   const texte = 'Touchez pour accepter ou refuser';
-  const envois = [
-    push.envoyer(db, fid, responsables, { type: 'demande', titre, texte, fid }, 86400, { websSeulement: true }),
-    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte }, 86400, { natifsSeulement: true }),
-  ];
+  const pousses = await Promise.allSettled([
+    push.envoyer(db, fid, responsables, { type: 'demande', titre, texte, fid }, 86400, { websSeulement: true, secoursParMail: true }),
+    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte, fid, voir: 'membres' }, 86400, { natifsSeulement: true, secoursParMail: true }),
+  ]);
+  pousses.filter((r) => r.status === 'rejected').forEach((r) => logger.error(`Demande ${fid}/${uid} : prévenir les responsables`, r.reason));
+  // L'e-mail seulement si la notification n'a atteint aucun téléphone, comme pour les alertes (règle de Tanguy,
+  // 03/12 ; passe « qui reçoit quoi », 09/12 : avant, chaque responsable recevait les deux pour la même demande).
+  // La demande reste de toute façon affichée dans l'appli jusqu'à la réponse.
+  if (pousses.some((r) => r.status === 'fulfilled' && r.value > 0)) return;
   const comptes = await Promise.all(responsables.map((r) => admin.auth().getUser(r).catch(() => null)));
   const contenu = mail.demandeRejoindre({ prenom: membre.name, email: membre.email, famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?famille=${encodeURIComponent(fid)}&voir=membres` });
-  comptes.filter((c) => c && c.email).forEach((c) => envois.push(envoyerMail(c.email, contenu)));
-  (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
-    .forEach((r) => logger.error(`Demande ${fid}/${uid} : prévenir les responsables`, r.reason));
+  (await Promise.allSettled(comptes.filter((c) => c && c.email).map((c) => envoyerMail(c.email, contenu)))).filter((r) => r.status === 'rejected')
+    .forEach((r) => logger.error(`Demande ${fid}/${uid} : e-mail aux responsables`, r.reason));
 }
 
 // « Bienvenue dans la famille de … » : 10 par jour et par famille (audit sécurité 11/11, L8, A28). Deux comptes complices
@@ -2901,20 +2935,6 @@ exports.procheRetire = onDocumentDeletedWithAuthContext(
       logger.error(`Famille ${event.params.fid} : e-mail « retiré de la famille » non parti pour ${event.params.uid}`, e.message);
     }
   });
-
-// Un proche invité par e-mail est entré directement : les responsables reçoivent une notification.
-async function prevenirArrivee(fid, uid, membre, fam) {
-  const responsables = await responsablesActifs(db, fid, fam.data(), { sauf: uid, logger });
-  if (!responsables.length) return;
-  const titre = `${membre.name || 'Un proche'} a rejoint la famille`;
-  const texte = 'Invitation acceptée : rien à faire de votre côté.';
-  const envois = [
-    push.envoyer(db, fid, responsables, { type: 'arrivee', titre, texte, fid }, 86400, { websSeulement: true }),
-    push.envoyer(db, fid, responsables, { type: 'alerte', titre, texte }, 86400, { natifsSeulement: true }),
-  ];
-  (await Promise.allSettled(envois)).filter((r) => r.status === 'rejected')
-    .forEach((r) => logger.error(`Arrivée ${fid}/${uid} : prévenir les responsables`, r.reason));
-}
 
 // ---------- Envoi de la tablette ----------
 
@@ -3249,7 +3269,7 @@ async function rappelsJumelage() {
     try {
       await envoyerMail(c.email, mail.rappelJumelage({
         nom: c.nom, numero, code: c.code ? regles.afficherCode(c.code) : null, preparee: c.famillePreparee === true,
-        lien: await lienDirectPayeur(c).catch(() => null), recue: !!arrivee && arrivee.comment !== 'estimee',
+        lien: await lienDirectPayeur(c).catch(() => null), ou: livraison.ouLivree(c), recue: !!arrivee && arrivee.comment !== 'estimee',
       }));
       await snap.ref.update({ rappels: numero, dernierRappelLe: FieldValue.serverTimestamp() });
     } catch (e) {
@@ -3524,7 +3544,6 @@ exports.tachesHoraires = require('./taches').planifier({
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,
   gestionRecap: gestion.gestionRecap, gestionCloture: gestion.gestionCloture,
   gestionCopieVentes: gestion.gestionCopieVentes,
-  bilanSupport: support.bilanSupport,
   // « Pas vue depuis N jours » (5 par défaut), chaque matin à 10 h, et « 3 envois pas vus » chaque heure (alertes.js).
   alerteMatin: require('./alertes').alerteMatin,
   alerteNonVus: require('./alertes').alerteNonVus,
@@ -3555,8 +3574,8 @@ exports.tachesHoraires = require('./taches').planifier({
       // Lève une erreur si l'e-mail ne part pas : le bilan suivant réessaie (prevenirPapote, lui, avale l'erreur).
       prevenir: (titre, detail) => envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })),
       responsables: (fid, famille) => responsablesActifs(db, fid, famille, { logger }),
-      secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, () => mail.alerteProche(message)),
-      messageTablette: (type, nom) => require('./alertes').message(type, nom, false),
+      secourir: (fid, uids, message) => require('./sonnerie-perdue').ecrire(db, fid, uids, (f) => mail.alerteProche({ ...message, prenom: f && f.get('name') })),
+      messageTablette: (type, nom, tablette) => require('./alertes').message(type, nom, false, !!(tablette && tablette.parSim)),
     });
   },
 });

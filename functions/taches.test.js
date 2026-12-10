@@ -26,7 +26,6 @@ const ANCIEN = {
   bilanSurveillance: 'every 60 minutes', // nouvelle (04/12) : ce qui casse, un e-mail à Papote par nouveauté
   relancesPhotos: 'semaine 18:00, week-end 11:00', // « Une photo pour Mamie ? » (20/11 ; 11 h le week-end, 08/12)
   gestionRecap: 'every monday 08:00',
-  bilanSupport: 'every monday 09:00',
   purgeMensuelle: '1 of month 04:00',
   gestionCloture: '0 5 1 * *',
 };
@@ -71,7 +70,7 @@ test('chaque heure pile de 2026 et 2027 (changements d\'heure compris) : les mê
   }
   // Deux ans : 730 jours, 104 lundis (2026 : 52, 2027 : 52), 24 premiers du mois.
   for (const nom of ['gestionAutomatique', 'restitutions', 'rappelsJumelage', 'alerteMatin', 'relancesSepa', 'gestionCopieVentes', 'alerteSauvegarde']) assert.strictEqual(compte[nom], 730, nom);
-  for (const nom of ['gestionRecap', 'bilanSupport']) assert.strictEqual(compte[nom], 104, nom);
+  for (const nom of ['gestionRecap']) assert.strictEqual(compte[nom], 104, nom);
   for (const nom of ['purgeMensuelle', 'gestionCloture']) assert.strictEqual(compte[nom], 24, nom);
 });
 
@@ -98,7 +97,7 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
     ['2026-03-29T02:00:00Z', 'dim. 29/03 4 h (heure d\'été)', ['gestionAutomatique']],
     ['2026-03-29T08:00:00Z', 'dim. 29/03 10 h (heure d\'été)', ['rappelsJumelage', 'alerteMatin']],
     ['2026-03-30T06:00:00Z', 'lun. 30/03 8 h', ['gestionRecap']],
-    ['2026-03-30T07:00:00Z', 'lun. 30/03 9 h', ['restitutions', 'alerteSauvegarde', 'bilanSupport']],
+    ['2026-03-30T07:00:00Z', 'lun. 30/03 9 h', ['restitutions', 'alerteSauvegarde']],
     ['2026-10-25T00:00:00Z', 'dim. 25/10 2 h (heure d\'été)', []],
     ['2026-10-25T01:00:00Z', 'dim. 25/10 2 h (heure d\'hiver, deuxième fois)', []],
     ['2026-10-25T03:00:00Z', 'dim. 25/10 4 h (heure d\'hiver)', ['gestionAutomatique']],
@@ -106,7 +105,7 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
     ['2026-11-01T03:00:00Z', 'dim. 1/11 4 h', ['gestionAutomatique', 'purgeMensuelle']],
     ['2026-11-01T04:00:00Z', 'dim. 1/11 5 h', ['gestionCloture']],
     ['2026-11-02T07:00:00Z', 'lun. 2/11 8 h', ['gestionRecap']],
-    ['2026-11-02T08:00:00Z', 'lun. 2/11 9 h', ['restitutions', 'alerteSauvegarde', 'bilanSupport']],
+    ['2026-11-02T08:00:00Z', 'lun. 2/11 9 h', ['restitutions', 'alerteSauvegarde']],
     ['2026-11-02T09:00:00Z', 'lun. 2/11 10 h', ['rappelsJumelage', 'alerteMatin']],
     ['2026-11-04T08:00:00Z', 'mer. 4/11 9 h', ['restitutions', 'alerteSauvegarde']],
     ['2026-11-04T22:00:00Z', 'mer. 4/11 23 h', []],
@@ -161,16 +160,16 @@ test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.er
   const journal = [];
   ctx.mock.method(logger, 'error', (...args) => journal.push(args));
   const { t, lancees } = stubs({ restitutions: 'Stripe indisponible', relancesPaniers: 'SMTP refusé' });
-  delete t.bilanSupport; // tâche absente : erreur, les autres tournent quand même
+  delete t.alerteSauvegarde; // tâche absente : erreur, les autres tournent quand même
   const f = taches.planifier(t);
   // Lundi 2 novembre 2026, 9 h à Paris.
   const bilan = await f.run({ scheduleTime: '2026-11-02T08:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'alerteSauvegarde', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
   assert.deepStrictEqual(bilan, {
-    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'ok', bilanSupport: 'erreur',
+    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur',
   });
   assert.deepStrictEqual(journal.map((j) => j[0]).sort(), [
-    'Tâche planifiée bilanSupport en erreur', 'Tâche planifiée relancesPaniers en erreur', 'Tâche planifiée restitutions en erreur',
+    'Tâche planifiée alerteSauvegarde en erreur', 'Tâche planifiée relancesPaniers en erreur', 'Tâche planifiée restitutions en erreur',
   ]);
   assert.strictEqual(journal.find((j) => j[0].includes('restitutions'))[1].message, 'Stripe indisponible');
 });

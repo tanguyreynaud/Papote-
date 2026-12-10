@@ -1,8 +1,9 @@
 // Alerte sur le téléphone des responsables quand la tablette est débranchée ou ne répond plus.
 //
 //   alertesTablettes  toutes les 5 minutes : une notification par épisode (débranchée depuis
-//                     plus de 10 min, ou silencieuse depuis plus de 1 h 40)
-//   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « {nom} n'a pas été vue depuis N jours » si la
+//                     plus de 1 h, ou silencieuse depuis plus de 1 h 40), seulement de 8 h à 20 h (heures.js) :
+//                     le soir et la nuit l'épisode n'est pas pris, il part à 8 h s'il dure encore
+//   alerteMatin       chaque jour à 10 h (Paris, lancée par taches.js) : « Pas de nouvelles de {nom} depuis N jours » si la
 //                     tablette ne l'a ni vue (lastSeen, caméra) ni touchée (lastActive) depuis N × 24 h ; N réglé par
 //                     la famille de 1 à 5 jours (families/{fid}.alertePasVueJours, 2 par défaut, appli famille, Réglages).
 //                     Le contrôle n'a lieu qu'une fois par jour : l'alerte arrive entre N et N + 1 jours après le
@@ -32,10 +33,11 @@ const { veilleSure } = require('./veille');
 // « Pas vue » et « envois non vus » partent par e-mail aux responsables quand la notification n'a atteint aucun
 // téléphone (remplaçable dans les essais).
 let ecrireAuxProches = (...a) => require('./sonnerie-perdue').ecrire(...a);
-const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, uids, () => require('./mail').alerteProche({ titre, texte }));
+const courriel = (db, fid, uids, { titre, texte }) => ecrireAuxProches(db, fid, uids, (f) => require('./mail').alerteProche({ titre, texte, prenom: f && f.get('name') }));
 exports._courriels = (f) => { ecrireAuxProches = f; };
 
-const DEBRANCHEE_MS = 10 * 60_000;
+// 1 h (Tanguy, 09/12 ; avant 10 min) : elle peut juste déplacer la tablette. Jamais plus tôt, même batterie basse.
+const DEBRANCHEE_MS = 60 * 60_000;
 // La tablette se signale toutes les 45 min le jour (android/Sync.java ; 30 min du 28/10 au 07/12).
 // 1 h 40 (07/12, Tanguy : tour de jour 30 → 45 min pour le forfait SIM ; avant 1 h 10) : un tour manqué ne déclenche rien.
 const SILENCE_MS = 100 * 60_000;
@@ -200,6 +202,8 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
           continue;
         }
         if (tablette.alerteType === type) continue; // déjà prévenu pour cet épisode
+        // Le soir et la nuit, l'épisode n'est pas pris : il partira à 8 h s'il dure encore (heures.js).
+        if (!require('./heures').deJour(maintenant)) continue;
         // Deux tours en même temps (tour en retard, nouvel essai) : un seul prend l'épisode et prévient.
         const pris = await db.runTransaction(async (tx) => {
           if ((await tx.get(t.ref)).get('alerteType') === type) return false;
@@ -212,7 +216,7 @@ exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: '
           !!tablette.sim && !(tablette.wifi && tablette.wifi.ssid));
         let n;
         try {
-          n = await envoyer(db, fam.id, responsables, { type: 'alerte', titre, texte }, 6 * 3600);
+          n = await envoyer(db, fam.id, responsables, { type: 'alerte', fid: fam.id, titre, texte }, 6 * 3600);
         } catch (e) {
           // Rien n'est parti : l'épisode est rendu, le tour suivant réessaie.
           await t.ref.update({ alerteType: tablette.alerteType || null, alerteLe: tablette.alerteLe || null });
@@ -268,11 +272,11 @@ function joursTexte(jours) {
   return jours === 1 ? '1 jour' : `${jours} jours`;
 }
 
-// Texte de l'alerte pour un délai donné (en jours, déjà sûr).
+// Texte de l'alerte pour un délai donné (en jours, déjà sûr). Sans accord : le proche peut être un Papi (09/12).
 function messagePasVue(nom, jours) {
   return {
-    titre: `${require('./nom-famille').enTete(nom)} n'a pas été vue depuis ${joursTexte(jours)}`,
-    texte: `La tablette ne l'a ni vue ni sentie depuis plus de ${jours * 24} heures. Un petit appel pour prendre des nouvelles ?`,
+    titre: `Pas de nouvelles de ${nom} depuis ${joursTexte(jours)}`,
+    texte: `La tablette n'a vu ni senti personne depuis plus de ${jours * 24} heures. Un petit appel pour prendre des nouvelles ?`,
   };
 }
 
@@ -334,7 +338,7 @@ async function matinPour(db, fam, maintenant, enPause) {
     const responsables = await responsablesActifs(db, fam.id, famille, { logger });
     const nom = require('./nom-famille').nomOuProche(famille);
     try {
-      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', ...messagePasVue(nom, jours) }, 6 * 3600, { secours: true });
+      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-nouvelles', fid: fam.id, ...messagePasVue(nom, jours) }, 6 * 3600, { secoursParMail: true });
       // Aucun téléphone atteint : l'alerte part par e-mail (Tanguy, 03/12), une fois par épisode comme la notification.
       if (n === 0) await courriel(db, fam.id, responsables, messagePasVue(nom, jours));
       await fam.ref.update({ alertePasVue: { le: new Date(maintenant), depuis: new Date(depuis) }, alerteMatinLe: FieldValue.delete() });
@@ -462,7 +466,7 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
 function messageNonVus(nom, nombre) {
   return {
     titre: `${require('./nom-famille').enTete(nom)} n'a pas vu vos ${nombre} derniers envois`,
-    texte: 'Ni photo, ni message, ni rappel vu, et la tablette ne l\'a pas vue depuis. Un petit coup de fil pour prendre des nouvelles ?',
+    texte: 'Ni photo, ni message, ni rappel vu, et la tablette n\'a vu personne depuis. Un petit coup de fil pour prendre des nouvelles ?',
   };
 }
 
@@ -494,7 +498,7 @@ exports.alerteNonVus = async () => {
       // Une seule alerte par épisode (même dernier signe de vie).
       if (famille.alerteNonVus && enMillis(famille.alerteNonVus.depuis) === r.depuis) continue;
       const responsables = await responsablesActifs(db, fam.id, famille, { logger });
-      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', ...messageNonVus(require('./nom-famille').nomOuProche(famille), r.nombre) }, 6 * 3600, { secours: true });
+      const n = await envoyer(db, fam.id, responsables, { type: 'alerte', groupe: 'alerte-nouvelles', fid: fam.id, ...messageNonVus(require('./nom-famille').nomOuProche(famille), r.nombre) }, 6 * 3600, { secoursParMail: true });
       if (n === 0) await courriel(db, fam.id, responsables, messageNonVus(require('./nom-famille').nomOuProche(famille), r.nombre));
       await fam.ref.update({ alerteNonVus: { le: new Date(maintenant), depuis: new Date(r.depuis), nombre: r.nombre } });
       await journal.noter(db, { genre: 'non-vus', fid: fam.id, tablette: tablettes.length === 1 ? tablettes[0].uid : null, telephones: n });

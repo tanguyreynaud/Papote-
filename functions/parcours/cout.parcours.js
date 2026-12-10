@@ -15,7 +15,7 @@ const JOURS = 3;
 // Exécutions par jour de chaque tâche planifiée (alertesTablettes, et les tâches de tachesHoraires : taches.PLANNING).
 const CADENCE = {
   alertesTablettes: 288, relancesPaniers: 24, finDeGrace: 24, gestionCourrier: 24, restitutions: 1, rappelsJumelage: 1,
-  alerteMatin: 1, gestionAutomatique: 1, gestionRecap: 1 / 7, gestionCloture: 1 / 30, bilanSupport: 1 / 7,
+  alerteMatin: 1, gestionAutomatique: 1, gestionRecap: 1 / 7, gestionCloture: 1 / 30,
   alerteForfait: 24, bilanSurveillance: 24,
 };
 
