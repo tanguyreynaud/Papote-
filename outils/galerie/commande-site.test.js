@@ -812,3 +812,94 @@ test('Résilier : les exemples dans les champs ne sont pas en gras (ils ressembl
   assert.deepStrictEqual(poids, ['400', '400']);
   await ctx.close();
 });
+
+// ---------- 4e passe « vrai client » (10/12) : toutes les pages, deux onglets, Retour à chaque étape ----------
+
+// Un onglet de plus dans le même navigateur, avec les faux services utiles (les routes de vitrine.ouvrir ne le suivent pas).
+async function autreOnglet(ctx, recap) {
+  const p = await ctx.newPage();
+  await p.clock.install({ time: new Date('2026-10-26T10:30:00+01:00') });
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await p.route(/\/(stockDisponible|api\/stock)/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: '{"disponible":4}' }));
+  await p.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(recap) }));
+  return p;
+}
+const RECAP4 = { code: 'ABCD-EFGH', date: 1761474600, nom: 'Marie Dupont', email: 'marie@exemple.fr', payeCentimes: 6000, famille: 'https://app.mapapote.fr?code=WXYZ-2345&billet=x' };
+
+test('Deux onglets sur la commande, payée dans l\'un : l\'autre repart à zéro et dit que c\'est payé (plus de deuxième « Payer » à un toucher)', async () => {
+  const { ctx, page, appels } = await ouvrir('commande.html', { commander: 'attend' });
+  await remplir(page);
+  const b = await autreOnglet(ctx, RECAP4);
+  await b.goto(`${srv.url}/merci.html?session=cs_test_audit`);
+  await b.waitForTimeout(500);
+  await page.bringToFront();
+  await page.waitForFunction(() => document.getElementById('paye') && !document.getElementById('paye').hidden);
+  assert.strictEqual(await page.inputValue('#email'), '', 'e-mail encore rempli');
+  assert.strictEqual(await page.getAttribute('#payer', 'aria-disabled'), 'true', '« Payer » encore allumé');
+  assert.ok(await page.locator('#paye').evaluate((el) => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight), 'message hors de l\'écran');
+  await capture(page, 'paye-autre-onglet');
+  await page.locator('#payer').tap();
+  assert.strictEqual(appels.length, 0, 'un deuxième paiement est parti');
+  await ctx.close();
+});
+
+test('Payée, puis Retour jusqu\'à la commande : pas de page à moitié remplie par le navigateur, « Votre commande est bien payée »', async () => {
+  const { ctx, page } = await ouvrir('commande.html');
+  await remplir(page);
+  await page.locator('#payer').tap();
+  await page.waitForURL(/checkout\.stripe\.test/);
+  await page.click('#payer');
+  await page.waitForURL(/merci\.html/);
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await page.goBack();
+  await page.waitForURL(/commande\.html/);
+  await page.waitForTimeout(800);
+  for (const c of ['#email', '#destinataire', '#cp', '#adresse', '#proche-nom']) assert.strictEqual(await page.inputValue(c), '', `${c} remis par le navigateur`);
+  assert.ok(await visible(page, '#paye'));
+  // Une nouvelle commande reste possible : la page se remplit et « Payer » s'allume.
+  await remplir(page, { email: 'marie@exemple.fr' });
+  await ctx.close();
+});
+
+test('Page Merci : « Ouvrir l\'appli » touché avant que la famille soit prête ouvre quand même l\'appli connectée', async () => {
+  let pret = false;
+  const { ctx, page, erreurs } = await ouvrir('merci.html?session=cs_test_audit', { commander: 'attend' });
+  await page.route('**/codeCommande**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ ...RECAP4, famille: pret ? RECAP4.famille : null }) }));
+  await ctx.route(/app\.mapapote\.fr/, (r) => r.fulfill({ contentType: 'text/html', body: '<title>Appli</title>' }));
+  await page.reload();
+  await page.waitForTimeout(300);
+  const [onglet] = await Promise.all([ctx.waitForEvent('page'), page.locator('#ouvrir-appli').tap()]);
+  assert.strictEqual(await page.locator('#ouvrir-appli').innerText(), 'Un instant…');
+  pret = true;
+  for (let i = 0; i < 6 && !/billet=/.test(onglet.url()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(150); }
+  assert.match(onglet.url(), /code=WXYZ-2345&billet=x/, `onglet ouvert sur ${onglet.url()}`);
+  assert.strictEqual(await page.locator('#ouvrir-appli').innerText(), 'Ouvrir l\'appli Papote');
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});
+
+test('Très petit écran (280 px) : « Papote » ne se coupe plus en deux à côté de « Retour »', async () => {
+  for (const f of ['merci.html', 'resilier.html', 'desinscription.html?c=abc', 'commande.html']) {
+    const { ctx, page } = await ouvrir(f, { taille: { width: 280, height: 600, mobile: true } });
+    const h = await page.$eval('.haut > a:first-child', (a) => a.getBoundingClientRect().height);
+    const r = await page.$eval('.haut .retour', (a) => a.getBoundingClientRect().right);
+    assert.ok(h < 50, `${f} : logo sur deux lignes (${Math.round(h)} px de haut)`);
+    assert.ok(r <= 280 - 8, `${f} : « Retour » collé au bord (${Math.round(r)} px)`);
+    await ctx.close();
+  }
+});
+
+test('Adresse « ?complet=1 » rouverte quand les tablettes sont revenues : « Commander » revient, plus de « Toutes les tablettes sont parties »', async () => {
+  const { ctx, page, erreurs } = await ouvrir('accueil.html?complet=1#prevenir');
+  await page.waitForTimeout(600);
+  assert.ok(!(await visible(page, '#prevenir')), '« Être prévenu » encore affiché');
+  assert.ok(!(await visible(page, '#hero-complet')));
+  assert.strictEqual(await page.locator('.hero .js-commander').innerText(), 'Commander');
+  assert.match(await page.getAttribute('.hero .js-commander', 'href'), /commande\.html/);
+  assert.doesNotMatch(page.url(), /complet/);
+  await page.locator('.hero .js-commander').tap();
+  await page.waitForURL(/commande\.html/);
+  assert.deepStrictEqual(erreurs, []);
+  await ctx.close();
+});

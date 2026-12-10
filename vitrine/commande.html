@@ -42,6 +42,10 @@
 @font-face { font-family: "Bricolage repli"; src: local("Roboto SemiBold"), local("Roboto-SemiBold"); font-weight: 600; size-adjust: 105.5%; }
 @font-face { font-family: "Bricolage repli"; src: local("Roboto ExtraBold"), local("Roboto-ExtraBold"), local("Roboto Bold"), local("Roboto-Bold"); font-weight: 800; size-adjust: 106.5%; }
 @font-face { font-family: "Bricolage repli A"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 600 800; size-adjust: 100.5%; }
+/* Très petit écran (280 px, téléphone pliant fermé ; 4e passe du 10/12) : « Papote » se coupait en « Papo / te » à côté de
+   « Retour ». Le nom reste sur une ligne, l'écart et le bouton se resserrent. */
+.haut > a:first-child { white-space: nowrap; }
+@media (max-width: 300px) { .haut { gap: .5rem; } .haut > a:first-child { font-size: 1.2rem; } .haut .retour { padding-left: .8rem; padding-right: .8rem; } }
 </style>
 <style>
 /* Commande en trois étapes (mobile d'abord) : adresse du proche (la 4G de la carte SIM y est vérifiée par Papote),
@@ -202,7 +206,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
    « Votre commande », « Payer 60 € » en bas). La page ne montre que la vérification ; « Commander la tablette »
    n'apparaît qu'après un oui et rouvre la commande entière, la ville gardée. */
 body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
-body.verif-4g #reprise, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
+body.verif-4g #reprise, body.verif-4g #paye, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
 /* « ~ » et non « + » (3e passe, 10/12) : le champ du nom du proche est venu se placer entre le verdict et le bouton,
    qui ne s'affichait plus du tout. */
@@ -284,6 +288,7 @@ body .ps-bouton { bottom: 6.5rem; }
     <p class="sous" id="sous-page">Expédiée sous 3 à 5 jours ouvrés. Livraison offerte, 30 jours pour changer d'avis.</p>
   </div>
   <p class="alerte calme" id="reprise" hidden>Votre commande vous attend.<small>Tout est déjà rempli, il ne reste que le paiement.</small></p>
+  <p class="alerte calme" id="paye" role="status" hidden>Votre commande est bien payée.<small>Tout est dans l'e-mail de confirmation. Pour commander une autre tablette, remplissez de nouveau cette page.</small></p>
   <p class="alerte" id="avis" role="alert" hidden></p>
 
   <section class="etape" id="etape-proche">
@@ -703,6 +708,7 @@ body .ps-bouton { bottom: 6.5rem; }
   });
   window.addEventListener('online', lienPaiement);
   payer.addEventListener('click', function (e) {
+    if (payeeAilleurs()) { e.preventDefault(); repartirAZero(); return; }
     if (payer.getAttribute('aria-disabled') === 'false') {
       // Sans réseau, le lien mènerait à la page d'erreur du navigateur : on le dit ici, la commande reste remplie.
       if (navigator.onLine === false) {
@@ -1049,9 +1055,9 @@ body .ps-bouton { bottom: 6.5rem; }
       if (avant) { sessionStorage.removeItem(CLE); if (!localStorage.getItem(CLE)) localStorage.setItem(CLE, avant); }
       d = JSON.parse(localStorage.getItem(CLE) || 'null');
     } catch (_) {}
-    if (!d || !d.t) return;
+    if (!d || !d.t) { viderRestes(); return; }
     var perime = d.p ? Date.now() - d.p > 3600000 : Date.now() - d.t > 24 * 3600000;
-    if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} return; }
+    if (perime) { try { localStorage.removeItem(CLE); } catch (_) {} viderRestes(); return; }
     paiementOuvertLe = d.p || 0;
     if (d.ville && d.ville.insee) demanderRue(d.ville);
     if (d.proche && d.proche.adresse) { proche = d.proche; champAdresse.value = proche.adresse; montrerVerdict(); }
@@ -1069,6 +1075,48 @@ body .ps-bouton { bottom: 6.5rem; }
       if (d.nom && d.email) repriseComplete = true;
     }
   }
+  // Commande payée (merci.html note l'heure dans « papote-paye ») : 4e passe du 10/12. Au Retour depuis la page Merci,
+  // le navigateur remettait de lui-même le nom, l'e-mail et le code postal dans les champs (sans le point relais) : une
+  // page à moitié remplie, comme une commande à finir. Sans commande gardée, ces restes sont effacés ; si elle vient
+  // d'être payée, la page le dit.
+  function payeeRecemment() {
+    var t = 0;
+    try { t = Number(localStorage.getItem('papote-paye') || 0); } catch (_) {}
+    return Date.now() - t < 3600000;
+  }
+  function viderRestes() {
+    function vider() {
+      try { if (localStorage.getItem(CLE)) return; } catch (_) {}
+      [champAdresse, champNomProche, destinataire, champEmail, cp].forEach(function (c) { c.value = ''; });
+      accord.checked = false;
+    }
+    vider();
+    // Chrome remet les champs d'une page revue avec Retour APRÈS le chargement du script : on revide à l'affichage.
+    var paye = payeeRecemment();
+    addEventListener('pageshow', function une() {
+      removeEventListener('pageshow', une); vider(); lienPaiement();
+      // Page rechargée par l'autre onglet : le navigateur la remettait en bas, le message en haut passait inaperçu.
+      if (paye) scrollTo(0, 0);
+    });
+    if (paye) document.getElementById('paye').hidden = false;
+  }
+  // Deux onglets ouverts sur la commande, payée dans l'un : l'autre gardait tout rempli avec « Payer 60 € » allumé, un
+  // deuxième paiement à un toucher. Dès que la commande gardée disparaît parce qu'elle est payée, l'onglet repart à zéro
+  // (tout de suite, ou quand on y revient s'il dormait).
+  function payeeAilleurs() {
+    if (!(relais || proche || champEmail.value)) return false;
+    var gardee = true;
+    try { gardee = !!localStorage.getItem(CLE); } catch (_) {}
+    return !gardee && payeeRecemment();
+  }
+  function repartirAZero() {
+    if (!payeeAilleurs()) return;
+    // Rechargée en haut de page, là où est le message (sinon le navigateur la remet où elle était).
+    try { history.scrollRestoration = 'manual'; } catch (_) {}
+    location.reload();
+  }
+  window.addEventListener('storage', function (e) { if (e.key === CLE || e.key === 'papote-paye' || e.key === null) repartirAZero(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') repartirAZero(); });
   // « Tout est déjà rempli, il ne reste que le paiement » : seulement si « Payer » est vraiment prêt (3e passe, 10/12).
   // Une commande gardée avant le champ « Comment l'appelez-vous ? », ou une adresse où la 4G ne passe pas, l'affichait
   // au-dessus d'un « Payer » gris qui disait l'inverse.

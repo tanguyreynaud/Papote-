@@ -74,6 +74,10 @@ main a:not([class]) { font-weight: 700; }
   :is(summary, .point, .opt, .option):active { scale: .985; }
   #confirmer, #fait, .alerte { animation: apparait .25s ease-out; }
 }
+/* Très petit écran (280 px, téléphone pliant fermé ; 4e passe du 10/12) : « Papote » se coupait en « Papo / te » à côté de
+   « Retour ». Le nom reste sur une ligne, l'écart et le bouton se resserrent. */
+.haut > a:first-child { white-space: nowrap; }
+@media (max-width: 300px) { .haut { gap: .5rem; } .haut > a:first-child { font-size: 1.2rem; } .haut .retour { padding-left: .8rem; padding-right: .8rem; } }
 </style>
 </head>
 <body>

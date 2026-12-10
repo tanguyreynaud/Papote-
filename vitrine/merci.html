@@ -24,6 +24,10 @@
 @font-face { font-family: "Bricolage repli"; src: local("Roboto SemiBold"), local("Roboto-SemiBold"); font-weight: 600; size-adjust: 105.5%; }
 @font-face { font-family: "Bricolage repli"; src: local("Roboto ExtraBold"), local("Roboto-ExtraBold"), local("Roboto Bold"), local("Roboto-Bold"); font-weight: 800; size-adjust: 106.5%; }
 @font-face { font-family: "Bricolage repli A"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 600 800; size-adjust: 100.5%; }
+/* Très petit écran (280 px, téléphone pliant fermé ; 4e passe du 10/12) : « Papote » se coupait en « Papo / te » à côté de
+   « Retour ». Le nom reste sur une ligne, l'écart et le bouton se resserrent. */
+.haut > a:first-child { white-space: nowrap; }
+@media (max-width: 300px) { .haut { gap: .5rem; } .haut > a:first-child { font-size: 1.2rem; } .haut .retour { padding-left: .8rem; padding-right: .8rem; } }
 </style>
 <style>
 :root { --bg: #fdfaf5; --text: #1b1a2e; --muted: #5d5b74; --accent: #4f46e5; --accent-text: #ffffff; --line: #e9e1d4; color-scheme: light; }
@@ -161,6 +165,9 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     // affichait « il ne reste que le paiement » avec « Payer 60 € » allumé : un deuxième paiement (audit du 11/11).
     try { sessionStorage.removeItem('papote-commande'); sessionStorage.removeItem('papote-paiement'); } catch (_) {}
     try { localStorage.removeItem('papote-commande'); } catch (_) {}
+    // Heure du paiement : un autre onglet resté sur la commande, ou la commande revue avec Retour, repart à zéro et
+    // dit que c'est payé au lieu de proposer de payer encore (commande.html, 4e passe du 10/12).
+    try { localStorage.setItem('papote-paye', String(Date.now())); } catch (_) {}
     // La carte du code est affichée tout de suite, en attente : la page ne saute pas quand il arrive (Tanguy, 2/11).
     var carte = document.getElementById('code');
     carte.hidden = false;
@@ -168,9 +175,37 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
     // « Ouvrir l'appli » porte le code de la famille préparée : celui qui a payé y entre même avec une autre adresse
     // (audit A40, 12/11). La famille est créée par le paiement, parfois quelques secondes après l'arrivée sur cette
     // page : on redemande alors toutes les 4 s, 8 fois au plus. Le bouton marche dans tous les cas (appli seule).
+    // Bouton touché avant que la famille soit prête (4e passe du 10/12) : il ouvrait l'appli seule, sans la connexion
+    // automatique, et le client devait se connecter par e-mail. Maintenant l'onglet s'ouvre tout de suite (le toucher
+    // ouvre l'onglet, sinon le navigateur le bloque), avec « Un instant… », et part vers sa famille dès qu'elle est prête
+    // (ou vers l'appli seule si elle ne l'est pas après les 8 essais).
+    var bouton = document.getElementById('ouvrir-appli');
+    var enAttente = true, ongletOuvert = null;
+    function partir(url) {
+      enAttente = false;
+      if (url) bouton.href = url;
+      if (ongletOuvert && !ongletOuvert.closed) { try { ongletOuvert.location.replace(bouton.href); } catch (_) {} }
+      ongletOuvert = null;
+      bouton.textContent = 'Ouvrir l\'appli Papote';
+    }
+    bouton.addEventListener('click', function (e) {
+      if (!enAttente) return;
+      var w = null;
+      try { w = window.open('', '_blank'); } catch (_) {}
+      if (!w) return; // fenêtre refusée : le lien s'ouvre normalement, appli seule
+      e.preventDefault();
+      try {
+        w.opener = null;
+        w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Papote</title>'
+          + '<p style="font:600 1.15rem system-ui,sans-serif;color:#1f1d2b;text-align:center;margin-top:40vh">Un instant, Papote s\u2019ouvre\u2026</p>');
+        w.document.close();
+      } catch (_) {}
+      ongletOuvert = w;
+      bouton.textContent = 'Un instant\u2026';
+    });
     function lienFamille(d, essai) {
       if (d && d.famille) {
-        document.getElementById('ouvrir-appli').href = d.famille;
+        partir(d.famille);
         var codeFamille = null;
         try { codeFamille = new URL(d.famille).searchParams.get('code'); } catch (_) {}
         if (codeFamille) { document.getElementById('code-valeur').textContent = codeFamille; carte.classList.remove('attend'); }
@@ -178,7 +213,7 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
         return;
       }
       // Pas de famille préparée (ou pas encore après 30 s) : pas de cadre vide, le bouton ouvre l'appli seule.
-      if (essai >= 8) { carte.hidden = true; return; }
+      if (essai >= 8) { carte.hidden = true; partir(null); return; }
       setTimeout(function () {
         fetch(adresse).then(function (r) { return r.ok ? r.json() : null; })
           .then(function (n) { lienFamille(n, essai + 1); }, function () { lienFamille(null, essai + 1); });
@@ -191,12 +226,12 @@ main a:not([class]), footer a:not([class]), .rassure a { font-weight: 700; }
       fetch(adresse)
         .then(function (r) { return r.ok ? r.json() : (r.status >= 500 ? Promise.reject(r.status) : null); })
         .then(function (d) {
-          if (!d || !d.code) { carte.hidden = true; return; }
+          if (!d || !d.code) { carte.hidden = true; partir(null); return; }
           lienFamille(d, 0);
           recap(d);
         })
         .catch(function () {
-          if (essai >= 8) { carte.hidden = true; return; }
+          if (essai >= 8) { carte.hidden = true; partir(null); return; }
           setTimeout(function () { premier(essai + 1); }, 4000);
         });
     }

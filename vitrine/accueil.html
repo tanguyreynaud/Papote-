@@ -719,9 +719,25 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       document.getElementById('hero-complet').hidden = false;
       document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = true; });
       document.querySelectorAll('.js-commander').forEach(function (b) {
+        if (!b.dataset.texte) { b.dataset.texte = b.textContent; b.dataset.lien = b.getAttribute('href') || ''; }
         b.textContent = 'Être prévenu';
         if (b.tagName === 'A') b.setAttribute('href', '#prevenir');
       });
+    }
+    // Adresse « ?complet=1 » (renvoi de la page de commande) rouverte plus tard, tablettes revenues entre-temps (onglet
+    // gardé, favori ; 4e passe du 10/12) : la page disait encore « Toutes les tablettes sont parties ». Le vrai stock
+    // l'emporte : « Commander » revient et l'adresse est nettoyée.
+    function retablir() {
+      complet = false;
+      section.hidden = true;
+      document.getElementById('hero-complet').hidden = true;
+      document.querySelectorAll('.verif-4g').forEach(function (p) { p.hidden = false; });
+      document.querySelectorAll('.js-commander').forEach(function (b) {
+        if (!b.dataset.texte) return;
+        b.textContent = b.dataset.texte;
+        if (b.dataset.lien) b.setAttribute('href', b.dataset.lien);
+      });
+      try { history.replaceState(null, '', location.pathname); } catch (_) {}
     }
     var q = new URLSearchParams(location.search);
     var montrer = function () { document.documentElement.classList.remove('stock-attente'); };
@@ -733,6 +749,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         var sienne = false;
         try { sienne = Date.now() - Number(sessionStorage.getItem('papote-paiement') || 0) < 32 * 60000; } catch (_) {}
         if (d.disponible === false && !sienne) { prevenir(); if (location.hash === '#prevenir') section.scrollIntoView(); }
+        else if (complet && d.disponible !== false) retablir();
       })
       .catch(function () {})
       .then(montrer);
