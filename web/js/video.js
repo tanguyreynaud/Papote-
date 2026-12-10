@@ -111,12 +111,14 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
   const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
 
   let done = false;
+  let annulee = false;
   const draw = () => {
     if (done) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     played = Math.max(played, video.currentTime);
-    onProgress?.(Math.min(video.currentTime, duration), Number.isFinite(video.duration) ? duration : maxSeconds);
-    if (video.currentTime >= duration || video.ended) {
+    // onProgress qui renvoie false : la personne a annulé (feuille fermée), on arrête tout de suite.
+    if (onProgress?.(Math.min(video.currentTime, duration), Number.isFinite(video.duration) ? duration : maxSeconds) === false) annulee = true;
+    if (annulee || video.currentTime >= duration || video.ended) {
       done = true;
       video.pause();
       recorder.stop();
@@ -133,6 +135,13 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
 
   audioCtx.close();
   URL.revokeObjectURL(url);
+  if (annulee) {
+    video.removeAttribute('src');
+    video.load();
+    const err = new Error('préparation annulée');
+    err.name = 'AbortError';
+    throw err;
+  }
   const mime = (recorder.mimeType || mimeType || 'video/webm').split(';')[0];
   return { blob: new Blob(parts, { type: mime }), mime, thumb, duration: Math.max(1, Math.round(Math.min(played, duration))) };
 }

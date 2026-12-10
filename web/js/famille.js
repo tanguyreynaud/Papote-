@@ -1361,11 +1361,10 @@ $('viewer-close').addEventListener('click', () => history.back());
   $('viewer-temps').addEventListener('input', () => { const d = duree(); if (d) v.currentTime = (Number($('viewer-temps').value) / 1000) * d; });
   $('viewer-plein').addEventListener('click', () => {
     // iPhone : seul le plein écran propre à la vidéo existe (webkitEnterFullscreen).
-    const ouvrir = v.requestFullscreen ? v.requestFullscreen({ navigationUI: 'hide' }) : Promise.resolve(v.webkitEnterFullscreen?.());
     if (!v.requestFullscreen && !v.webkitEnterFullscreen) { toast("Le plein écran n'existe pas sur ce téléphone."); return; }
-    Promise.resolve(ouvrir).catch((err) => { console.warn('Plein écran refusé', err); toast("Le plein écran n'a pas pu s'ouvrir."); });
+    Promise.resolve(ouvrirPleinEcran(v)).catch((err) => { console.warn('Plein écran refusé', err); toast("Le plein écran n'a pas pu s'ouvrir."); });
   });
-  document.addEventListener('fullscreenchange', () => $('viewer').classList.toggle('en-plein', document.fullscreenElement === v));
+  document.addEventListener('fullscreenchange', () => $('viewer').classList.toggle('en-plein', document.fullscreenElement === v.parentElement));
   maj();
 }
 
@@ -2310,9 +2309,20 @@ for (const ev of ['play', 'pause', 'ended', 'emptied']) {
 $('video-plein').addEventListener('click', () => {
   const v = $('video-preview');
   // iPhone : seul le plein écran propre à la vidéo existe (webkitEnterFullscreen).
-  const ouvrir = v.requestFullscreen ? v.requestFullscreen({ navigationUI: 'hide' }) : Promise.resolve(v.webkitEnterFullscreen?.());
-  Promise.resolve(ouvrir).catch((err) => console.warn('Plein écran refusé', err)).finally(() => lireApercu(v.ended));
+  Promise.resolve(ouvrirPleinEcran(v)).catch((err) => console.warn('Plein écran refusé', err)).finally(() => lireApercu(v.ended));
 });
+// Plein écran sur la boîte de la vidéo (la vidéo et notre « Fermer »), pas sur la vidéo seule : dans Chrome Android il
+// n'y avait aucun bouton pour sortir (vrai essai de Tanguy, 10/12). iPhone : seul le plein écran propre à la vidéo
+// existe (webkitEnterFullscreen), avec la croix d'iOS.
+function ouvrirPleinEcran(v) {
+  const boite = v.parentElement;
+  if (boite.requestFullscreen) return boite.requestFullscreen({ navigationUI: 'hide' });
+  return Promise.resolve(v.webkitEnterFullscreen?.());
+}
+document.querySelectorAll('[data-plein-fermer]').forEach((b) => b.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}));
 // Changer de vidéo : « Refilmer » rouvre la caméra, « Galerie » la galerie du téléphone. La vidéo d'avant
 // reste tant qu'aucune autre ne la remplace (caméra annulée, rien choisi dans la galerie).
 $('video-refilmer').addEventListener('click', () => filmer());
@@ -2535,18 +2545,25 @@ async function addPhotoFiles(all) {
   }
   setStatus('Préparation…');
   preparationPhoto++;
+  // La feuille fermée pendant la préparation (croix, Retour) : ce qui finit de se préparer est jeté, il n'arrive ni
+  // dans la feuille rouverte, ni dans « Envoyer une vidéo » (Tanguy, 10/12 : rien ne passe d'une fenêtre à l'autre).
+  const ici = memeFeuille();
   const tropLong = setTimeout(() => alertePhoto('préparation de plus de 20 s'), 20_000);
   for (const file of files) {
+    if (!ici()) break;
     try {
-      pendingPhotos.push(await compressPhoto(file));
+      const photo = await compressPhoto(file);
+      if (ici()) pendingPhotos.push(photo);
     } catch (err) {
       console.error(err);
+      if (!ici()) break;
       alertePhoto(`photo illisible (${file.type || '?'}, ${Math.round(file.size / 1000)} ko)`);
       noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
     }
   }
   clearTimeout(tropLong);
   preparationPhoto--;
+  if (!ici()) return;
   notePhoto(`prêtes ${pendingPhotos.length}`);
   setStatus('');
   syncAddSheet();
@@ -2556,8 +2573,18 @@ function onVideoChosen(e) {
   return avecFichiers(e, ([file]) => addVideoFile(file));
 }
 
+// La feuille d'envoi telle qu'elle est ouverte maintenant : faux dès qu'elle est fermée, même rouverte ensuite.
+function memeFeuille() {
+  const no = feuilleNo;
+  return () => feuilleNo === no && !$('sheet-post').hidden;
+}
+
 async function addVideoFile(file) {
   if (!file) return;
+  // Vrai essai de Tanguy (10/12) : la croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation
+  // continuait et son anneau revenait dans « Envoyer une photo ». La croix annule tout : la préparation s'arrête, et
+  // rien de cette vidéo n'arrive dans la feuille rouverte.
+  const ici = memeFeuille();
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
   pendingVideo = null;
   oublierApercuVideo();
@@ -2567,6 +2594,7 @@ async function addVideoFile(file) {
   const feuille = $('form-post');
   feuille.classList.add('video-attend');
   const montrer = (image) => {
+    if (!ici()) return;
     feuille.classList.remove('video-attend');
     $('pickers').hidden = true;
     $('video-hint').hidden = true;
@@ -2575,13 +2603,18 @@ async function addVideoFile(file) {
   try {
     // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
     // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
-    const result = await prepareVideo(file, (done, total) => preparationVideo(total > 0 ? done / total : 0),
-      MAX_VIDEO_SECONDS, demanderToucherVideo, montrer);
+    const result = await prepareVideo(file, (done, total) => {
+      if (!ici()) return false; // feuille fermée : la préparation s'arrête (video.js)
+      preparationVideo(total > 0 ? done / total : 0);
+      return true;
+    }, MAX_VIDEO_SECONDS, (lancer) => (ici() ? demanderToucherVideo(lancer) : Promise.reject(new Error('feuille fermée'))), montrer);
+    if (!ici()) return;
     pendingVideo = { blob: result.blob, mime: result.mime, thumb: result.thumb, duration: result.duration };
     oublierApercuVideo();
     $('video-preview').src = URL.createObjectURL(result.blob);
     setStatus('');
   } catch (err) {
+    if (!ici()) return; // annulée par la croix, ou échec après la fermeture : plus rien à dire
     console.error(err);
     setStatus("Cette vidéo n'a pas pu être préparée.");
   }
@@ -3437,7 +3470,9 @@ async function renderRappelsPhotos() {
   row.hidden = !session || session.member?.role !== 'famille';
   if (row.hidden) return;
   let actif = true;
+  const ouverte = session;
   try { actif = (await getDoc(prefsPush())).data()?.rappelsPhotos !== false; } catch (e) { /* hors ligne : allumé par défaut */ }
+  if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
     ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 2 jours`
