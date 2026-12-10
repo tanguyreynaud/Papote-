@@ -158,6 +158,12 @@
 .admin-body .tete-fiche .tete-actions { margin-left: auto; }
 .admin-body .tete-fiche .tete-actions > div:empty { display: none; }
 .tete-fiche .espace { flex: 1; }
+/* Fiche dont la seule action est le ⋮ (carte SIM, accessoire) : il reste sur la ligne du titre, le titre passe sur
+   deux lignes au besoin (2e passe téléphone, 10/12 : ⋮ tout seul sur sa ligne sous « Carte SIM 07 45 12 34 56 »). */
+.admin-body .tete-fiche.seul-menu { flex-wrap: nowrap; align-items: flex-start; }
+.admin-body .tete-fiche.seul-menu h2 { flex: 0 1 auto; overflow-wrap: break-word; }
+.admin-body .tete-fiche h2 .insecable { white-space: nowrap; }
+.admin-body .tete-fiche.seul-menu > .badge, .admin-body .tete-fiche.seul-menu > span:not(.espace) { flex: none; margin-top: 4px; }
 .admin-body .tete-actions { display: flex; align-items: center; gap: 8px; }
 
 /* Lignes « libellé : valeur » des fiches. */

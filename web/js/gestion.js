@@ -2414,7 +2414,8 @@ function remplirPageSim(id) {
     ['active', 'suspendue', 'stock'].includes(l.statut) ? { libelle: 'Résilier la ligne', danger: true, faire: changer({ statut: 'resiliee' }, 'La ligne est résiliée chez l\'opérateur ? Elle sort de sa tablette.') } : null,
     { libelle: 'Supprimer la carte (erreur de saisie)', danger: true, faire: () => supprimerSim(l.id) },
   ];
-  const tete = h('div', { class: 'tete-fiche' }, h('h2', {}, titre),
+  // Le numéro ne se coupe jamais en deux lignes (« 07 45 12 34 » puis « 56 »).
+  const tete = h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, 'Carte SIM ', h('span', { class: 'insecable' }, l.numero || fin4(l.iccid) || '')),
     h('div', { class: 'tete-actions no-print' }, menuPoints(actions, `Actions pour ${titre}`)));
   // Carte chez un client (dans une tablette d'une commande) : ce qui change la ligne ou sa tablette demande un
   // « Changer » (Tanguy 09/12). Le prix, l'achat et les notes restent en un geste ; tout se défait par « Annuler ».
@@ -2880,7 +2881,7 @@ function remplirPageAccessoire(id) {
     } },
   ], `Actions pour ${a.nom}`);
   zone.replaceChildren(
-    h('div', { class: 'tete-fiche' }, h('h2', {}, a.nom),
+    h('div', { class: 'tete-fiche seul-menu' }, h('h2', {}, a.nom),
       a.manque ? badge(`il en manque ${a.manque}`, 'ko') : a.bas ? badge('stock bas', 'ko') : null,
       h('span', { class: 'espace' }), h('div', { class: 'tete-actions no-print' }, menu)),
     h('p', { class: 'sous-fiche muted' }, [donnees.envoisAccessoire[a.parEnvoi || ''], a.retour ? 'revient et repart chez le client suivant' : 'consommé à chaque envoi'].filter(Boolean).join(' · ')),
@@ -5938,7 +5939,7 @@ $('f-installer').addEventListener('submit', async (e) => {
       `Valable jusqu'au ${expire}, pour une seule tablette.`,
       f.essai.checked ? 'Tablette d\'essai.' : null,
       f.canal.value === 'test' ? 'Canal test.' : null,
-      wifi ? `Wifi « ${wifi} ».` : 'Sans wifi : par la 4G.',
+      wifi ? `Wi-Fi « ${wifi} ».` : 'Sans Wi-Fi : par la 4G.',
       r.versionName ? `Papote ${r.versionName}.` : null,
     ].filter(Boolean).join(' ');
     f.motDePasse.value = '';
