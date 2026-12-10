@@ -1240,6 +1240,10 @@ function state(f) {
   // (families/{fid}.fin, écrit par le serveur). Éteinte, elle est sans doute dans son carton : pas « Hors ligne ».
   const fin = { deces: 'Décès déclaré', retour: 'Tablette à rendre', panne: 'En panne, retour attendu' }[f.fin?.etat];
   if (fin && (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille))) return { cls: 'none', label: fin };
+  // Pause hospitalisation en cours (4e passe, 10/12) : éteinte, ce n'est pas une panne de Papote.
+  if (f.fin?.etat === 'hospitalisation' && Number(f.fin.jusqua) > Date.now() && (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille))) {
+    return { cls: 'none', label: 'Hospitalisation, tablette éteinte' };
+  }
   if (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille)) return { cls: 'off', label: `Hors ligne, vue ${ago(f.online)}` };
   return { cls: 'on', label: 'En ligne' };
 }

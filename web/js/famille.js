@@ -8720,6 +8720,12 @@ function texteFin(eteinte) {
   if (etat === 'panne') {
     return eteinte ? 'Tablette déclarée en panne. Renvoyez-la avec l\'étiquette reçue par e-mail : la nouvelle part dès son arrivée chez nous.' : null;
   }
+  // Pause hospitalisation notée par Papote, tant que sa date n'est pas passée (4e passe, 10/12) : l'accueil disait
+  // « Aucun signe de Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle
+  // était à l'hôpital. Allumée : rien à dire ; éteinte : on ne s'en inquiète pas.
+  if (etat === 'hospitalisation' && Number(fam.fin.jusqua) > Date.now()) {
+    return eteinte ? `Pause hospitalisation jusqu'au ${dateLongue(new Date(Number(fam.fin.jusqua)))}. Pas d'inquiétude si la tablette reste éteinte.` : '';
+  }
   if (etat === 'deces' || etat === 'retour' || fam?.abonnement?.statut === 'resilie') {
     // Tablette encore allumée : on n'en dit rien (ni batterie ni forfait). Rangée : on ne s'en inquiète pas.
     return eteinte && etat !== 'deces' ? 'La tablette est hors ligne. C\'est normal si elle est déjà rangée pour le retour.' : '';
