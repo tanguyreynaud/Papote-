@@ -896,7 +896,7 @@
     // Pas une file sans fin (absente quelques jours) : les 5 plus récents seulement, les autres
     // restent dans le diaporama (Tanguy, 26/10), vidéos comprises.
     while (overlayQueue.length > MAX_FILE) passes[overlayQueue.shift().id] = true;
-    if (!overlayPost && !inCall() && !asleep) nextOverlay();
+    if (!overlayPost && !ecranAppelOuvert() && !asleep) nextOverlay();
   }
 
   // ---------- Visage vu : « lu », lecture, puis fermeture à la fin de la durée d'affichage ----------
@@ -1008,6 +1008,9 @@
   // Un appel arrive : la photo ou le message affiché s'efface, sans être compté comme vu ;
   // il revient en tête de file à la fin de l'appel, avec ceux qui attendaient.
   function closeOverlayForCall() {
+    // La voix (lecture d'un envoi ou d'un rappel) se tait aussi : elle continuait sur la sonnerie, et dans l'appel
+    // si Mamie décrochait vite (journée de Mamie rejouée, 2e passe, 10/12).
+    stopSpeaking();
     if (!overlayPost) return;
     stopAudio();
     arreterPhotosEnvoi();
@@ -1017,7 +1020,7 @@
     show($('overlay'), false);
   }
   setInterval(function () {
-    if (!overlayPost && overlayQueue.length && !inCall() && !asleep) nextOverlay();
+    if (!overlayPost && overlayQueue.length && !ecranAppelOuvert() && !asleep) nextOverlay();
   }, 2000);
 
   function setOverlayActions(visible, withReplay) {
@@ -1683,8 +1686,9 @@
     var now = new Date();
     var nowMin = now.getHours() * 60 + now.getMinutes();
     var key = dateKey(now);
-    // Pendant un appel : pas de rappel par-dessus, ni de son. Il revient à la fin de l'appel.
-    if (inCall()) {
+    // Pendant un appel : pas de rappel par-dessus, ni de son. Il revient à la fin de l'appel. Pareil pendant
+    // « Qui voulez-vous appeler ? » ou le décompte du SOS (il s'ouvrait dessous, caché) : il vient à leur fermeture.
+    if (ecranAppelOuvert()) {
       if (alerting && !alerting.hidden) {
         unwatchSeen('reminder');
         show($('reminder-alert'), false);
@@ -2360,6 +2364,8 @@
     if (sosEtat && sosEtat.phase === 'decompte') { clearInterval(sosTimer); sosFini(); }
     if (callScreen) { callScreen.setAttribute('hidden', ''); callScreen.innerHTML = ''; }
     outCall = null;
+    // Un rappel arrivé pendant « Qui voulez-vous appeler ? » ou le décompte du SOS s'affiche tout de suite, pas à la minute suivante.
+    setTimeout(checkReminders, 500);
     // SOS lancé depuis l'écran verrouillé : il revient.
     if (window.papoteSosEnCours) { window.papoteSosEnCours = false; afficherVerrou(); }
   }
@@ -2757,6 +2763,19 @@
       // Décompte du SOS en cours (Tanguy, 19/11) : le proche qui appelle est décroché par Mamie, le SOS est
       // annulé proprement (il ne part pas) et l'appel s'affiche normalement.
       if (!gsm && sosDecompteEnCours()) sosAnnulerParAppel(etat.name || '', 'par téléphone');
+      // Un proche rappelle pendant la chaîne du SOS, entre deux appels (la ligne est libre, sinon Android l'aurait
+      // refusé) : c'est la réponse au SOS. Avant (journée de Mamie rejouée, 2e passe, 10/12), sa sonnerie était
+      // recouverte toutes les 500 ms par « SOS : on appelle Julie… », la tablette essayait d'appeler Julie qui
+      // l'appelait, puis passait à Marc : Mamie ne pouvait pas décrocher. Son appel s'affiche, la chaîne s'arrête ;
+      // pas décroché, le SOS repart par un nouveau décompte (comme pendant le décompte, Tanguy 27/11).
+      if (gsm && gsm.sos && gsm.sortant && !gsm.enLigne) {
+        noterAppel('SOS : ' + (etat.name || 'un proche') + ' rappelle pendant le SOS, son appel est affiché, plus aucun proche appelé');
+        clearTimeout(gsm.timer);
+        clearTimeout(gsmVeille);
+        gsm = null;
+        sosFini();
+        sosARelancer = Date.now();
+      }
       // Déjà en visio par internet : pas de deuxième appel par-dessus, le proche entend « occupé ».
       if (!gsm && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) { gsmHangup(); return; }
       if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: false, enLigne: false, timer: null, who: etat.name || 'Un proche' };
@@ -3827,6 +3846,13 @@
   }
 
 
+  // Un écran d'appel est ouvert, quel qu'il soit : appel, « Qui voulez-vous appeler ? », décompte du SOS, fin d'appel.
+  // Un nouvel envoi ou un rappel attend sa fermeture : sinon il s'ouvrait DESSOUS (caché), lu à voix haute par-dessus
+  // le décompte, et compté « vu » dès que la caméra voyait Mamie devant la liste (journée de Mamie rejouée, 2e passe).
+  function ecranAppelOuvert() {
+    return inCall() || (!!callScreen && !callScreen.hasAttribute('hidden'));
+  }
+
   function inCall() {
     var ids = ['call-ring', 'call-view'];
     for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) return true;
@@ -4389,6 +4415,10 @@
     var should = night && Date.now() > wakeUntil && !somethingToShow();
     if (should === asleep) return;
     asleep = should;
+    // Papote relancée la nuit (mise à jour à distance) : le logo du démarrage, sur fond crème, passait par-dessus
+    // l'écran noir de veille (jusqu'à 20 s). Il est caché tant que l'écran dort (journée de Mamie rejouée, 2e passe).
+    var bootEl = $('boot');
+    if (bootEl) bootEl.style.visibility = should ? 'hidden' : '';
     // Coucher du soir : la carte « a essayé de vous appeler » s'en va (A49), elle ne revient pas le lendemain.
     if (should && !nuitDeja) oublierEssais(Date.now());
     // Extinction du soir en fondu de 2 s, comme une lampe qu'on baisse (Tanguy, 2/11) ; le réveil au
@@ -4419,7 +4449,7 @@
     if (should) showView('view-home');
     // Envoi affiché au moment de la veille : il attend, sans être compté comme vu (comme pour un appel).
     if (should) closeOverlayForCall();
-    else if (!overlayPost && overlayQueue.length && !inCall()) nextOverlay();
+    else if (!overlayPost && overlayQueue.length && !ecranAppelOuvert()) nextOverlay();
     if (!should && android() && android().setSleep) android().setSleep(false);
   }
 
