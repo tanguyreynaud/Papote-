@@ -1396,7 +1396,8 @@ async function remplirCommande(id) {
             ? (c.motif === 'deces' || (c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee')
               // Arrêt demandé depuis la panne (4e passe, 10/12) : aucune nouvelle tablette ne part (refusé par le serveur).
               ? `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : abonnement arrêté, pas de nouvelle tablette ; à sa réception, « Matériel reçu »`
-              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, « Remplacer » → la tablette → Panne → « Ancienne reçue : envoyer la nouvelle »`) : null)),
+              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, « Remplacer » → la tablette → Panne → « Ancienne reçue : envoyer la nouvelle » ; si elle remarche, ⋮ « La tablette remarche »`)
+            : c.remplacement && c.remplacement.annulePar === 'la tablette remarche' ? `panne annulée le ${jour(c.remplacement.annuleLe)} : la tablette remarchait` : null)),
         blocFiche('Retour et remboursements',
           ligne('Retour', c.restitution ? `${RETOURS[c.restitution.statut] || c.restitution.statut}${c.restitution.avant && c.restitution.statut === 'attendue' ? ` avant le ${jour(c.restitution.avant)}${c.restitution.prolongations ? ' (délai prolongé)' : ''}` : ''}` : null),
           ligne('Suivi du retour', suiviRetourDe(c)),
@@ -1502,6 +1503,9 @@ function menuCommande(c, zoneRemplacement, etiquette) {
       ? { libelle: 'Reprendre le colis', faire: () => lancer(() => reprendreColis(c)) } : null,
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis revenu (jamais retiré)', danger: true, faire: () => lancer(() => colisRevenu(c)) } : null,
+    // Panne déclarée puis la tablette remarche (5e passe « états de transition », 10/12) : on revient en arrière.
+    c.remplacement && c.remplacement.statut === 'attente-retour'
+      ? { libelle: 'La tablette remarche (annuler la panne)', faire: () => lancer(() => annulerPanne(c)) } : null,
     // Colis perdu par Mondial Relay (passe chaîne commande, 10/12) : une autre tablette part, rien n'est facturé.
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis perdu : envoyer une autre tablette', faire: () => lancer(() => colisPerdu(c)) } : null,
@@ -1716,6 +1720,18 @@ async function colisPerdu(c) {
   return [`${r.tablette ? `${r.tablette} notée perdue. ` : ''}La commande est de nouveau dans « À préparer ».`,
     r.mailPerte ? 'Le client a reçu un e-mail.' : null,
     'Pensez à déclarer la perte à Mondial Relay depuis Sendcloud, et à faire suspendre la ligne chez l\'opérateur.'].filter(Boolean).join(' ');
+}
+
+// Panne déclarée par erreur, ou la tablette remarche (5e passe « états de transition », 10/12) : avant, rien ne
+// permettait de revenir en arrière (alertes coupées, appli qui la disait en panne, étiquette de retour valable).
+async function annulerPanne(c) {
+  if (!await demander(`La tablette de ${c.famille || c.nom || 'ce client'} remarche ?\n\nLa panne est annulée : l'étiquette de retour, si le colis n'est pas encore déposé, est annulée chez Sendcloud, la tablette redevient « chez le client » et ${c.email ? `${c.email} reçoit un e-mail « Gardez votre tablette »` : 'le client n\'a pas d\'e-mail : prévenez-le'}.`,
+    { oui: 'Annuler la panne', non: 'Ne rien changer' })) throw 'non';
+  const r = await patienter('Annulation de la panne…', () => appeler('gestionStock', { action: 'annulerPanne', commande: c.id }));
+  return ['Panne annulée : la tablette reste chez le client.',
+    r.etiquette === 'annulee' ? 'Étiquette de retour annulée.' : null,
+    r.etiquette === 'a-annuler' ? 'Sendcloud n\'a pas répondu : annulez l\'étiquette de retour depuis Sendcloud.' : null,
+    r.prevenu && !r.deja ? 'Le client a reçu un e-mail.' : null].filter(Boolean).join(' ');
 }
 
 // Colis jamais retiré au relais et revenu chez Papote (A3) : la commande est annulée et remboursée, la tablette revient.
@@ -2103,6 +2119,11 @@ function prochaineEtape(c, t) {
     case 'active':
       if (c.resiliationLe) return [`l'abonnement s'arrête le ${jour(c.resiliationLe)}. Le client recevra alors l'étiquette pour rendre la tablette.`];
       if (estImpaye(c.abonnement)) return ['faire régler le client : voir « Impayé » en haut de la page.'];
+      // Panne déclarée (5e passe « états de transition », 10/12) : avant, « rien à faire » pendant qu'on attend la tablette.
+      if (c.remplacement && c.remplacement.statut === 'attente-retour') {
+        return [r && r.colis ? 'attendre la tablette en panne (étiquette de retour envoyée au client), puis « Remplacer » → Panne → « Ancienne reçue : envoyer la nouvelle ». Si elle remarche : ⋮ « La tablette remarche ».'
+          : 'envoyer au client l\'étiquette de retour de la tablette en panne (⋮ « Créer l\'étiquette de retour »), ou, si elle remarche, ⋮ « La tablette remarche ».'];
+      }
       if (t && !t.jumeleeLe && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
       return ['rien à faire, la tablette est chez le client.'];
     case 'retour':
