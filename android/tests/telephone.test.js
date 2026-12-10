@@ -85,7 +85,7 @@ test('Paul est déjà en ligne : « occupé » ; l’appel qui ne part pas : « 
     assert.deepStrictEqual((await b.appels('phoneCall')).map((a) => a.args[0]), ['0700000000']);
     await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'occupe', uid: 'paul', name: 'Paul' });
     assert.match(await b.texte('.call-out'), /Paul est déjà en ligne/);
-    await b.avancer(4500);
+    await b.avancer(5000); // la liste revient à 4 s ; un toucher dans les 0,7 s qui suivent ne compte pas
     await b.etat({ telephoneKo: true });
     await choisir(b, 'Paul');
     assert.match(await b.texte('.call-out'), /n’a pas pu partir/);

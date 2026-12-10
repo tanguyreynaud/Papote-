@@ -116,6 +116,13 @@ test('journée avec des prénoms et des textes longs : aucun texte ni bouton ne 
   } finally { await b.fermer(); }
 });
 
+async function fermerAnniversaire(b) {
+  if (!(await b.visible('#bday-alert'))) return;
+  await b.avancer(1000);
+  await b.toucher('#bday-ok');
+  await b.avancer(1500);
+}
+
 test('vocal dont le lecteur d\'Android ne répond jamais : « Écoute… » ne reste pas coincé, OK revient après la durée + 30 s', async () => {
   const b = await ouvrir('2026-12-14T10:00:00', { telephone: true, push: true });
   const posts = [envoi({ seen: true })];
@@ -124,6 +131,7 @@ test('vocal dont le lecteur d\'Android ne répond jamais : « Écoute… » ne r
     await b.android('onPosts', lot(posts));
     await b.android('onFamily', PROCHES);
     await b.avancer(7000);
+    await fermerAnniversaire(b); // 14/12 : la carte d'anniversaire de Marie-Christine est ouverte, l'envoi attend dessous
     posts.unshift(envoi({ type: 'voice', image: null, audio: `${ORIGIN}/photos/vocal.m4a`, duration: 20, authorUid: 'jean', authorName: 'Jean-Baptiste' }));
     await b.android('onPosts', lot(posts));
     await b.avancer(3000);
@@ -153,6 +161,7 @@ test('vocal lu normalement : la garde ne coupe rien après la fin, et ne se déc
     await b.android('onPosts', lot(posts));
     await b.android('onFamily', PROCHES);
     await b.avancer(7000);
+    await fermerAnniversaire(b); // 14/12 : la carte d'anniversaire de Marie-Christine est ouverte, l'envoi attend dessous
     posts.unshift(envoi({ type: 'voice', image: null, audio: `${ORIGIN}/photos/vocal.m4a`, duration: 20, authorUid: 'jean', authorName: 'Jean-Baptiste' }));
     await b.android('onPosts', lot(posts));
     await b.avancer(3000);
@@ -181,7 +190,7 @@ test('toucher le bandeau « Anniversaire de … » de l\'accueil rouvre la carte
     await b.avancer(60000);
     assert.ok(!(await b.visible('#bday-alert')), 'ne revient pas toute seule');
     await b.toucher('#bday-banner');
-    await b.avancer(500);
+    await b.avancer(1000); // « OK » touché dans les 0,7 s ne compte pas (doigt déjà parti)
     assert.ok(await b.visible('#bday-alert'), 'rouverte au toucher du bandeau');
     assert.ok(await b.visible('#bday-call'), '« Appeler » proposé');
     assert.match(await b.texte('#bday-text'), /Marie-Christine/);
