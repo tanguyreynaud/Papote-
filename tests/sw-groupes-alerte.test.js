@@ -81,15 +81,25 @@ function swAvec(fenetres) {
   new Function('self', 'caches', 'fetch', SRC)(faux, { open: async () => ({}), keys: async () => [] }, async () => { throw new Error('pas de réseau'); });
   return { ecoutes, vu };
 }
-const fenetre = (url, visibilityState = 'visible', focused = false, vu) => ({
+// sonne : ce que la page répond à « sonnez-vous » (true : ouverte sur la famille qui appelle ; false : une autre
+// famille ou la page de connexion ; undefined : page d'avant, qui ne répond pas).
+const fenetre = (url, visibilityState = 'visible', focused = false, vu, sonne) => ({
   url, visibilityState, focused,
   focus: async () => { if (vu) vu.focus++; },
-  postMessage: (m) => { if (vu) vu.messages.push([url, m]); },
+  postMessage: (m, ports) => {
+    if (m && m.type === 'sonnez-vous') { if (sonne !== undefined && ports && ports[0]) { ports[0].postMessage(sonne); ports[0].close(); } return; }
+    if (vu) vu.messages.push([url, m]);
+  },
 });
 
 test('appel, appli à l\'écran : la notification ne sonne pas par-dessus la sonnerie de l\'appli', async () => {
   for (const [fenetres, muet] of [
-    [[fenetre('https://app.mapapote.fr/?famille=F1')], true],
+    [[fenetre('https://app.mapapote.fr/?famille=F1', 'visible', false, null, true)], true],
+    // Relecture du lot v : à l'écran mais sur une autre famille (ou la page de connexion), ou page pas encore
+    // rechargée qui ne répond pas : l'appli ne sonne pas, la notification doit sonner.
+    [[fenetre('https://app.mapapote.fr/?famille=F1', 'visible', false, null, false)], false],
+    [[fenetre('https://app.mapapote.fr/?famille=F1')], false],
+    [[fenetre('https://app.mapapote.fr/', 'visible', false, null, false), fenetre('https://app.mapapote.fr/', 'visible', false, null, true)], true],
     [[fenetre('https://app.mapapote.fr/', 'hidden')], false],
     [[fenetre('https://app.mapapote.fr/admin.html')], false],
     [[], false],

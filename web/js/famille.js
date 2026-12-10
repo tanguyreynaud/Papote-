@@ -5064,6 +5064,15 @@ async function appelerDesQuePossible() {
 }
 // App déjà ouverte : le service worker la prévient au lieu de la rouvrir.
 navigator.serviceWorker?.addEventListener('message', (e) => {
+  // « Sonnez-vous pour cet appel ? » (web/sw.js, appliSonne ; relecture du lot v, 10/12) : oui seulement si cette fenêtre
+  // est à l'écran, connectée, et ouverte sur la famille qui appelle. La notification ne se tait que sur ce « oui » :
+  // ouverte sur une autre famille ou sur la page de connexion, l'appli ne sonne pas, c'est donc la notification qui sonne.
+  if (e.data && e.data.type === 'sonnez-vous') {
+    const fidAppel = String(e.data.fid || '');
+    const oui = !!session?.fid && !!session.family && document.visibilityState === 'visible' && (!fidAppel || fidAppel === session.fid);
+    try { e.ports?.[0]?.postMessage(oui); } catch (err) { /* rien */ }
+    return;
+  }
   const url = e.data && e.data.type === 'appel-ouvert' ? String(e.data.url || '') : '';
   // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
