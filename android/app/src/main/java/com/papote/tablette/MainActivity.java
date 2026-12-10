@@ -117,6 +117,16 @@ public class MainActivity extends Activity implements Sync.Listener {
                 | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        // Papote relancée la nuit (mise à jour à distance publiée le soir, page refaite…) : l'écran s'allumait à la
+        // luminosité du système, logo sur fond crème, le temps que la page démarre (journée de Mamie rejouée, 2e passe,
+        // 10/12). Il reste au plus bas ; la page redit la veille (setSleep) dès ses réglages lus. Si elle ne la redit pas
+        // en 20 s (veille finie entre-temps, réglage changé), la luminosité normale revient.
+        if (Veille.isNight(this)) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = 0.01f;
+            getWindow().setAttributes(lp);
+            handler.postDelayed(luminositeDuDemarrage, 20_000);
+        }
 
         // Inspection de la page depuis Chrome (chrome://inspect), seulement pour les versions de test.
         // Aussi sur les tablettes du canal « test » (T-003…), jamais chez un client : inspection de la page par
@@ -506,6 +516,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         /** La nuit : écran noir et luminosité au minimum ; le jour : luminosité normale. */
         @JavascriptInterface
         public void setSleep(boolean asleep) {
+            veilleDite = true;
             Journal.log(MainActivity.this, asleep ? "Veille de nuit : écran noir" : "Fin de la veille de nuit");
             handler.post(() -> {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -1048,6 +1059,17 @@ public class MainActivity extends Activity implements Sync.Listener {
     // tenu à 55 % au plus : un réglage plus fort ne se voyait pas du tout avant le lendemain. Le nouveau réglage
     // de jour est donc montré 30 s, puis l'écran reprend sa douceur du soir. Jamais pendant l'écran noir de la nuit.
     private boolean apercuLuminosite;
+
+    /** La page a dit veille ou pas veille (setSleep) depuis le démarrage. */
+    private volatile boolean veilleDite;
+
+    /** Relancée la nuit, écran mis au plus bas : la page n'a rien dit en 20 s, la luminosité normale revient. */
+    private final Runnable luminositeDuDemarrage = () -> {
+        if (veilleDite) return;
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = Luminosite.voulue(Luminosite.reglage(MainActivity.this), dimmed, apercuLuminosite);
+        getWindow().setAttributes(lp);
+    };
     private final Runnable finApercuLuminosite = () -> { apercuLuminosite = false; appliquerLuminosite(); };
 
     @Override public void onLuminosite() {
