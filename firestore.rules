@@ -802,7 +802,7 @@ service cloud.firestore {
         allow read, delete: if isAdmin();
         allow create: if isAdmin()
           && request.resource.data.keys().hasOnly(['type', 'target', 'createdBy', 'createdAt', 'state', 'canal', 'serie'])
-          && request.resource.data.type in ['restart', 'status', 'maj', 'recharger', 'canal', 'usine', 'verrouiller', 'deverrouiller']
+          && request.resource.data.type in ['restart', 'status', 'maj', 'recharger', 'bonjour', 'canal', 'usine', 'verrouiller', 'deverrouiller']
           && (request.resource.data.type != 'canal' || request.resource.data.canal in ['stable', 'test'])
           && (!(request.resource.data.type in ['usine', 'verrouiller', 'deverrouiller']) || (request.resource.data.serie is string && request.resource.data.serie.size() >= 4))
           && request.resource.data.target is string

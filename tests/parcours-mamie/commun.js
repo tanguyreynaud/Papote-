@@ -158,6 +158,8 @@ async function doubleAppui(mamie, selecteur) {
     await mamie.page.locator(selecteur).first().waitFor({ state: 'visible', timeout: 30_000 });
     await mamie.page.waitForTimeout(800);
   }
+  // « Bonjour Emma » (6 s à l'entrée dans la famille, 2.99.135) : Mamie le regarde, puis touche ce qui est dessous.
+  await mamie.page.waitForFunction(() => { const e = document.querySelector('.bonjour'); return !e || !!e.closest('[hidden]'); }, null, { timeout: 15_000 }).catch(() => {});
   const b = await mamie.page.locator(selecteur).first().boundingBox();
   if (!b) throw new Error(`Écran de Mamie : « ${selecteur} » introuvable pour le double appui.\n${await diagnostic(mamie)}`);
   const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];

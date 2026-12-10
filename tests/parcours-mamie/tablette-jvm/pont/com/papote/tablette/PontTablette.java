@@ -229,6 +229,13 @@ public final class PontTablette implements Sync.Listener {
             case "welcomeBack": sync.welcomeBack(a.getBoolean(0)); return null;
             case "welcomeSeen": sync.welcomeSeen(); return null;
             case "getPairing": return sync.pairingCode();
+            // « Bonjour Emma » (tablette 2.99.135) ; par réflexion : une tablette d'avant n'a pas ces méthodes.
+            case "bonjourADire": case "bonjourDit": {
+                java.lang.reflect.Method m;
+                try { m = Sync.class.getDeclaredMethod(cmd); } catch (NoSuchMethodException e) { return "bonjourADire".equals(cmd) ? false : null; }
+                m.setAccessible(true);
+                return m.invoke(sync);
+            }
             case "firestoreDatabase": return Firebase.database();
             case "simBudget": return Forfait.etat(appareil).toString();
             case "paused": return sync.paused();
