@@ -23,7 +23,12 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
+import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
+
+// Geste fait directement dans la base (nom, responsables, proches) : noté dans l'historique de la famille par le
+// serveur (functions/historique-admin.js). Sans attendre : une panne de l'historique ne bloque pas le geste.
+const noterGeste = (fid, geste, extra = {}) => appeler('gestionHistorique', { fid, geste, ...extra }).catch(() => null);
 
 // Listes, dates et mois au style Papote, comme dans l'app (listes.js).
 habillerLesListes();
@@ -982,7 +987,8 @@ async function showPending(f, li) {
     const accept = async (asOwner) => {
       try {
         await updateDoc(d.ref, { status: 'active' });
-        if (asOwner) await updateDoc(doc(db, 'families', f.id), { createdBy: d.id });
+        noterGeste(f.id, 'accepte', { nom: m.name });
+        if (asOwner) { await updateDoc(doc(db, 'families', f.id), { createdBy: d.id }); noterGeste(f.id, 'proprietaire', { nom: m.name }); }
         row.replaceChildren(el('span', 'membre-nom', asOwner ? `${m.name} est maintenant propriétaire.` : `${m.name} a été accepté.`));
       } catch (err) {
         console.error(err);
@@ -1037,20 +1043,24 @@ async function toggleMembers(f, li) {
     row.append(menuPoints([
       { libelle: isResp ? 'Ne plus le rendre responsable' : 'Rendre responsable', faire: async () => {
         if (!await demander(isResp ? `${m.name} ne sera plus responsable de la famille de ${f.name}.` : `Rendre ${m.name} responsable de la famille de ${f.name} ?`)) return;
-        await act(() => {
+        await act(async () => {
           const next = new Set(admins);
           if (isResp) next.delete(d.id); else next.add(d.id);
-          return updateDoc(famRef, { admins: [...next] });
+          await updateDoc(famRef, { admins: [...next] });
+          noterGeste(f.id, isResp ? 'plusResponsable' : 'responsable', { nom: m.name });
         });
       } },
       { libelle: 'Faire propriétaire', faire: async () => {
-        if (await demander(`Faire de ${m.name} le propriétaire de la famille de ${f.name} ?`)) await act(() => updateDoc(famRef, { createdBy: d.id }));
+        if (await demander(`Faire de ${m.name} le propriétaire de la famille de ${f.name} ?`)) {
+          await act(async () => { await updateDoc(famRef, { createdBy: d.id }); noterGeste(f.id, 'proprietaire', { nom: m.name }); });
+        }
       } },
       { libelle: 'Retirer de la famille', danger: true, faire: async () => {
         if (!await demander(`Retirer ${m.name} de la famille de ${f.name} ?`, { oui: 'Retirer', danger: true })) return;
         await act(async () => {
           if (admins.has(d.id)) { const next = new Set(admins); next.delete(d.id); await updateDoc(famRef, { admins: [...next] }); }
           await deleteDoc(d.ref);
+          noterGeste(f.id, 'retire', { nom: m.name });
         });
       } },
     ], `Actions pour ${m.name}`));
@@ -1281,11 +1291,18 @@ function carteFamille(f) {
     });
   const dl = el('dl', 'fiche kv');
   // Le nom se corrige au crayon, comme sur les pages tablette et carte SIM.
-  dl.append(...ligneModifiable('Nom', f.name, { valeur: f.name, enregistrer: async (v) => {
+  // Le nom se voit chez tous les proches : un « Changer » avant, « Annuler » après (Tanguy 09/12).
+  dl.append(...ligneModifiable('Nom', f.name, { valeur: f.name,
+    confirmer: (v) => `Renommer la famille « ${f.name} » en « ${String(v).trim()} » ?\n\nLe nouveau nom s'affiche chez tous ses proches.`,
+    enregistrer: async (v) => {
     const nom = v.trim();
     if (!nom || nom.length > 40) { prevenir('Le nom doit faire entre 1 et 40 caractères.'); return false; }
     try {
-      if (nom !== f.name) await patienter('Changement du nom…', () => updateDoc(doc(db, 'families', f.id), { name: nom }));
+      if (nom !== f.name) {
+        const avant = f.name;
+        await patienter('Changement du nom…', () => updateDoc(doc(db, 'families', f.id), { name: nom }));
+        noterGeste(f.id, 'nom', { avant });
+      }
       f.name = nom;
       delete $('famille-fiche').dataset.fid;
       render();
@@ -1312,7 +1329,10 @@ function carteFamille(f) {
   membres.append(el('h2', null, 'Membres'), sortie);
   showPending(f, membres);
   toggleMembers(f, membres);
-  return [tete, membres];
+  // Qui a changé quoi sur cette famille depuis l'admin (nom, responsables, proches, offerte…).
+  const changements = el('li');
+  changements.append(carteHistorique('famille', f.id));
+  return [tete, membres, changements];
 }
 
 // Actions sur la famille, rangées dans le ⋮ à côté de son nom, selon où elle en est ; chacune s'explique dans sa

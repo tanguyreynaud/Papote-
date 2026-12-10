@@ -1490,3 +1490,18 @@ test('luminosité de jour : entier de 40 à 100, par un responsable ; tout le re
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}`), { admins: ['paul'] }, { merge: true }));
   await assertSucceeds(updateDoc(doc(proche('paul'), `families/${FID}`), { luminosite: 55, rev: 10 }));
 });
+
+// Historique des changements de l'admin (functions/historique-admin.js) : seul le serveur l'écrit ; même
+// l'administrateur ne peut ni l'écrire, ni l'effacer, ni le réécrire depuis une page (il le lit par gestionHistorique).
+test('historique des changements de l\'admin : jamais écrit ni effacé depuis une page, même par l\'admin', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'historiqueAdmin/sim_s1/lignes/l1'), { le: 1, qui: 'tanguy@exemple.fr', champs: [] });
+  });
+  const admin = env.authenticatedContext('tanguy', { email: 'tanguy@exemple.fr', email_verified: true, admin: true }).firestore();
+  for (const db of [admin, proche('julie')]) {
+    await assertFails(setDoc(doc(db, 'historiqueAdmin/sim_s1/lignes/l2'), { le: 2 }));
+    await assertFails(updateDoc(doc(db, 'historiqueAdmin/sim_s1/lignes/l1'), { qui: 'autre' }));
+    await assertFails(deleteDoc(doc(db, 'historiqueAdmin/sim_s1/lignes/l1')));
+    await assertFails(getDoc(doc(db, 'historiqueAdmin/sim_s1/lignes/l1')));
+  }
+});

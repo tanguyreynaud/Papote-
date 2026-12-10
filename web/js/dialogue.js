@@ -127,19 +127,54 @@ export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ 
 export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });
 
 // Petite confirmation en bas de l'écran (« Enregistré ✓ ») qui disparaît toute seule.
+// options.annuler : fonction qui défait le changement ; la bulle porte alors un bouton « Annuler » et reste
+// DUREE_ANNULER ms (Tanguy 09/12 : « je modifie la SIM comme je veux en 1 clic »).
 let bulle = null;
 let minuterie = null;
-export function annoncer(texte = 'Enregistré') {
+export const DUREE_ANNULER = 8000;
+export function annoncer(texte = 'Enregistré', { annuler = null } = {}) {
   if (!bulle) {
     bulle = document.createElement('div');
     bulle.className = 'bulle-annonce';
     bulle.setAttribute('role', 'status');
     document.body.append(bulle);
   }
-  bulle.textContent = `${texte} ✓`;
+  const mot = document.createElement('span');
+  mot.className = 'bulle-texte';
+  mot.textContent = `${texte} ✓`;
+  bulle.replaceChildren(mot);
+  bulle.classList.toggle('avec-annuler', !!annuler);
+  if (annuler) bulle.append(boutonAnnuler(annuler));
   bulle.classList.add('visible');
   clearTimeout(minuterie);
-  minuterie = setTimeout(() => bulle.classList.remove('visible'), 2200);
+  minuterie = setTimeout(() => bulle.classList.remove('visible', 'avec-annuler'), annuler ? DUREE_ANNULER : 2200);
+}
+function boutonAnnuler(annuler) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'annuler-bulle';
+  b.textContent = 'Annuler';
+  b.addEventListener('click', async () => {
+    // Un seul appui : la bulle se ferme tout de suite, la page montre l'attente puis « Changement annulé ».
+    clearTimeout(minuterie);
+    bulle.classList.remove('visible', 'avec-annuler');
+    b.disabled = true;
+    let ok = false;
+    try { ok = (await annuler()) !== false; } catch (e) { prevenir(e && e.message ? e.message : 'Le changement n\'a pas pu être annulé. Réessayez.'); return; }
+    if (ok) annoncer('Changement annulé');
+  });
+  return b;
+}
+// Un nouveau changement commence : l'« Annuler » du précédent disparaît (il défairait autre chose que ce qu'on voit).
+export function retirerAnnuler() {
+  if (!bulle || !bulle.classList.contains('avec-annuler')) return;
+  clearTimeout(minuterie);
+  bulle.classList.remove('visible', 'avec-annuler');
+}
+// Ajoute « Annuler » à la bulle que le changement vient d'afficher (ou en affiche une).
+export function proposerAnnuler(annuler, texte = null) {
+  const deja = bulle && bulle.classList.contains('visible') && bulle.firstChild ? bulle.firstChild.textContent.replace(/ ✓$/, '') : null;
+  annoncer(texte || deja || 'Enregistré', { annuler });
 }
 
 // Bouton en cours d'envoi : une petite roue à la place du texte (la taille du bouton ne bouge pas).
@@ -309,12 +344,33 @@ export function iconeCrayon() {
   return svg;
 }
 
+const memeValeur = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+
 // Une ligne de fiche avec un petit crayon : ce seul champ passe en saisie, Entrée enregistre, Échap annule.
 // opts : valeur (texte du champ), type, mode (clavier), options [[valeur, libellé]], long (zone de texte),
 // suffixe, aide, vide (texte si rien), court (petit champ de n caractères, ex. un jour du mois), convertir (saisie →
-// valeur envoyée), enregistrer(valeur) → promesse.
+// valeur envoyée), enregistrer(valeur) → promesse (vraie si enregistré), confirmer (texte ou fonction : fenêtre
+// avant d'enregistrer), annulable (false : pas d'« Annuler » après l'enregistrement).
 export function ligneModifiable(libelle, affiche, opts) {
   const dd = h('dd', { class: 'modifiable' });
+  // Valeur d'avant, dans la forme envoyée au serveur (undefined : inconnue, pas d'« Annuler »).
+  const ancienne = () => {
+    if (opts.valeur === undefined) return undefined;
+    const brut = opts.valeur == null ? '' : opts.valeur;
+    try { return opts.convertir ? opts.convertir(opts.liste ? brut : String(brut)) : brut; } catch { return undefined; }
+  };
+  // opts.confirmer : texte (ou fonction (nouvelle valeur) → texte) d'une fenêtre « Changer / Annuler » avant
+  // d'enregistrer, pour ce qui touche un client (carte SIM, tablette chez lui, nom de famille…).
+  const confirmerChangement = async (v) => {
+    const texte = typeof opts.confirmer === 'function' ? opts.confirmer(v) : opts.confirmer;
+    return !texte || demander(texte, { oui: 'Changer' });
+  };
+  // Après l'enregistrement : « Annuler » dans la bulle remet la valeur d'avant (par le même enregistrement).
+  const offrirAnnuler = (v) => {
+    const a = ancienne();
+    if (opts.annulable === false || a === undefined || memeValeur(v, a)) return;
+    proposerAnnuler(() => opts.enregistrer(a));
+  };
   const dt = h('dt', { class: 'modifiable' }, libelle);
   const lecture = () => {
     dd.classList.remove('en-saisie');
@@ -331,7 +387,9 @@ export function ligneModifiable(libelle, affiche, opts) {
       if (v === undefined) return;
       let valeur;
       try { valeur = opts.convertir ? opts.convertir(v) : v; } catch (e) { prevenir(e.message); return; }
-      await opts.enregistrer(valeur);
+      if (!await confirmerChangement(valeur)) return;
+      retirerAnnuler();
+      if (await opts.enregistrer(valeur)) offrirAnnuler(valeur);
       return;
     }
     const champ = opts.options
@@ -345,6 +403,9 @@ export function ligneModifiable(libelle, affiche, opts) {
     const valider = async () => {
       let v;
       try { v = opts.convertir ? opts.convertir(champ.value) : champ.value; } catch (e) { prevenir(e.message); return; }
+      if (memeValeur(v, ancienne())) { lecture(); return; }
+      if (!await confirmerChangement(v)) { champ.focus(); return; }
+      retirerAnnuler();
       // Le texte du champ, sélectionné à l'ouverture pour être retapé, ne reste pas surligné pendant l'envoi
       // (balayage --appui : appui long sur ✓ → « texte sélectionné »).
       try { champ.setSelectionRange(champ.value.length, champ.value.length); } catch { /* select, number : rien à faire */ }
@@ -353,7 +414,8 @@ export function ligneModifiable(libelle, affiche, opts) {
       boutonCharge(ok, true);
       // Envoi en cours : la page peut se redessiner (saisieEnCours ne la bloque plus).
       zoneSaisie.dataset.envoi = '1';
-      if (!await opts.enregistrer(v)) { ok.disabled = false; boutonCharge(ok, false); delete zoneSaisie.dataset.envoi; }
+      if (!await opts.enregistrer(v)) { ok.disabled = false; boutonCharge(ok, false); delete zoneSaisie.dataset.envoi; return; }
+      offrirAnnuler(v);
     };
     ok.addEventListener('click', valider);
     champ.addEventListener('keydown', (e) => {

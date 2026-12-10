@@ -7,13 +7,14 @@ import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
-import { demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
 import { ouvrirParcours, fermerParcours } from './parcours.js';
+import { carteHistorique } from './historique.js';
 import {
   getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -1384,6 +1385,7 @@ async function remplirCommande(id) {
           ligne('Prélèvement refusé', c.restitution && c.restitution.statut === 'echec' ? `matériel non rendu${c.restitutionErreur ? ` : ${c.restitutionErreur}` : ''}` : null),
           ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
   ].filter(Boolean));
+  $('dc-corps').append(carteHistorique('commande', c.id, { traduire: traduireHistorique }));
   if (c.offerte) {
     factures.replaceChildren(h('p', { class: 'muted small' }, 'Commande offerte : aucun paiement.'));
     return;
@@ -1504,7 +1506,10 @@ function menuCommande(c, zoneRemplacement, etiquette) {
       }) } : null,
     // Retour prévu en main propre : on peut encore revenir à Mondial Relay.
     c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.restitution.mainPropreLe
-      ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(() => retourEnMain(c, false)) } : null,
+      ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(async () => {
+        if (!await demander(`Repasser le retour par Mondial Relay ?\n\n${c.nom || 'Le client'} renverra la tablette en point relais avec le QR code de son appli.`, { oui: 'Confirmer' })) throw 'non';
+        return retourEnMain(c, false);
+      }) } : null,
     etiquette ? { libelle: 'Créer l\'étiquette de retour', faire: () => lancer(async () => {
       if (!await demander(`Créer l'étiquette de retour ?\n\nUne étiquette Mondial Relay est envoyée à ${c.email || 'ce client'}.`, { oui: 'Créer et envoyer' })) throw 'non';
       const r = await patienter('Création de l\'étiquette de retour…', () => appeler('gestionEtiquette', { commande: c.id, sens: 'retour' }));
@@ -2233,6 +2238,20 @@ function ouvrirSim(id) {
 }
 
 // Page d'une carte SIM : ce qu'on sait d'elle en lecture, la tablette et le client où elle est.
+// Historique des changements (historique.js) : états et statuts dits comme sur les fiches, fiches liées par leur nom.
+function traduireHistorique(champ, v) {
+  if (champ === 'etat' && donnees.etats[v]) return donnees.etats[v];
+  if (champ === 'statut' && donnees.statutsSim[v]) return donnees.statutsSim[v];
+  if (champ === 'categorie' && donnees.categories[v]) return donnees.categories[v];
+  if (['tablette', 'stock'].includes(champ)) { const t = donnees.stock.find((x) => x.id === v); if (t) return [t.ref, t.numero || t.modele].filter(Boolean).join(' · ') || 'une tablette'; }
+  if (champ === 'simId') { const l = donnees.sims.find((x) => x.id === v); if (l) return l.numero || (l.iccid ? `ICCID ${fin4(l.iccid)}` : 'une carte SIM'); }
+  if (champ === 'commande') { const c = donnees.commandes.find((x) => x.id === v); if (c) return `commande ${codeCommande(c.code)}`; }
+  if (champ === 'depense') { const d = donnees.depenses.find((x) => x.id === v); if (d) return d.libelle || d.fournisseur || 'un achat'; }
+  return null;
+}
+
+// Champs d'une carte SIM qui changent ce que vit le client (ligne, forfait, tablette où elle est).
+const CHAMPS_SIM_CLIENT = new Set(['tablette', 'operateur', 'numero', 'iccid', 'go', 'jourRenouvellement', 'prochaineRecharge', 'dureeForfait', 'renouvellementAuto', 'statut']);
 function remplirPageSim(id) {
   const zone = $('dsi-corps');
   // Saisie en cours dans la page : ne pas l'effacer à la relecture des données.
@@ -2260,9 +2279,15 @@ function remplirPageSim(id) {
   const vue = c && c.fid ? simVue(c.fid) : null;
   const alertes = [...alertesSim(l), ...(vue ? vue.alertes : [])];
   // Actions selon l'état de la ligne ; chaque information se modifie seule avec son crayon.
+  // Ce que l'action change, remis comme avant par « Annuler » (sauf la résiliation : une ligne résiliée ne revient pas).
   const changer = (champs, question, fait) => async () => {
     if (question && !await demander(question, { oui: 'Confirmer' })) return;
-    await modifierChampsSim(l.id, champs, fait, 'Enregistrement…');
+    retirerAnnuler();
+    const avant = Object.fromEntries(Object.keys(champs).map((k) => [k, l[k] ?? null]));
+    // Une ligne activée ne repasse pas « en stock », une ligne résiliée ne revient pas : pas d'« Annuler » pour elles.
+    if (await modifierChampsSim(l.id, champs, fait, 'Enregistrement…') && champs.statut !== 'resiliee' && avant.statut !== 'stock') {
+      proposerAnnuler(() => modifierChampsSim(l.id, avant, 'Changement annulé', 'Retour en arrière…'));
+    }
   };
   const actions = [
     l.statut === 'stock' ? { libelle: 'Activer la ligne', faire: changer({ statut: 'active', ...(l.activation ? {} : { activation: Date.now() }) }, 'La ligne est activée chez l\'opérateur ? Elle passe « Active » (date d\'activation : aujourd\'hui).') } : null,
@@ -2274,7 +2299,12 @@ function remplirPageSim(id) {
   ];
   const tete = h('div', { class: 'tete-fiche' }, h('h2', {}, titre),
     h('div', { class: 'tete-actions no-print' }, menuPoints(actions, `Actions pour ${titre}`)));
-  const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts,
+  // Carte chez un client (dans une tablette d'une commande) : ce qui change la ligne ou sa tablette demande un
+  // « Changer » (Tanguy 09/12). Le prix, l'achat et les notes restent en un geste ; tout se défait par « Annuler ».
+  const client = c ? c.nom || c.email || 'un client' : null;
+  const confirmerSim = (libelle, champ) => (client && CHAMPS_SIM_CLIENT.has(champ)
+    ? `Changer « ${libelle} » ?\n\nCette carte est dans la tablette ${t.ref || ''} de ${client}.`.replace('tablette  de', 'tablette de') : null);
+  const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { confirmer: confirmerSim(libelle, champ), ...opts,
     enregistrer: (v) => modifierChampsSim(l.id, { [champ]: v }) });
   const tablettesPossibles = donnees.stock.filter((x) => x.id === l.tablette || (!x.simId && !x.sim && !['perdue', 'hors-service'].includes(x.etat)));
   const facultatives = [
@@ -2359,6 +2389,7 @@ function remplirPageSim(id) {
         ...ligne('ICCID lu', vue.sim.iccid && l.iccid && !String(vue.sim.iccid).endsWith(String(l.iccid).replace(/\D/g, '').slice(-6))
           ? h('span', { class: 'error' }, `…${String(vue.sim.iccid).slice(-6)} : ce n'est pas cette carte`) : null))) : null].filter(Boolean));
   zone.querySelectorAll('dl.fiche').forEach((d) => d.classList.add('kv'));
+  zone.append(carteHistorique('sim', l.id, { traduire: traduireHistorique }));
 }
 
 function convertirEuros(v) {
@@ -2756,6 +2787,7 @@ function remplirPageAccessoire(id) {
         valeur: a.retour ? 'oui' : '', options: [['oui', 'Revient et repart chez le client suivant'], ['', 'Consommé à chaque envoi']], convertir: (v) => v === 'oui' }),
       ...modif('Note', a.note || null, 'note', { valeur: a.note || '', long: true, vide: 'aucune' }),
         )))));
+  zone.append(carteHistorique('accessoire', a.id, { traduire: traduireHistorique }));
 }
 
 async function sauverAccessoire(donneesAppel, fait = 'Enregistré', attente) {
@@ -3387,6 +3419,9 @@ function remplirTablette(id) {
   // Chaque information se modifie seule (petit crayon) ; l'état change par les boutons d'action.
   const ligne = (k, v) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const changerTablette = (champs) => enregistrerTablette(() => appeler('gestionStock', { action: 'modifier', id: t.id, champs }));
+  // Tablette d'une commande (chez le client ou sur le départ) : changer sa carte SIM ou son n° de série demande un
+  // « Changer » (Tanguy 09/12) ; l'achat, le modèle et les notes restent en un geste. Tout se défait par « Annuler ».
+  const confirmerTablette = (libelle) => (c ? `Changer « ${libelle} » ?\n\nCette tablette est celle de ${c.nom || c.email || 'un client'} (commande ${codeCommande(c.code)}).` : null);
   const modif = (libelle, affiche, champ, opts = {}) => ligneModifiable(libelle, affiche, { ...opts,
     enregistrer: (v) => changerTablette({ [champ]: v }) });
   // Carte SIM : une ligne du registre libre (avec numéro ou ICCID), ou l'ancienne saisie gardée telle quelle.
@@ -3421,18 +3456,22 @@ function remplirTablette(id) {
         })
         : modif('Achat', t.depense ? ligneAchatTablette(t) : badge('aucun achat lié', 'neutre'), 'depense', {
           valeur: t.depense || '', liste: listeAchats(), titreListe: 'Choisir l\'achat', convertir: (v) => v || null })),
-      ...modif('N° de série', t.numero || t.serieAndroid, 'numero', { valeur: t.numero || t.serieAndroid, vide: 'pas encore noté' }),
+      ...modif('N° de série', t.numero || t.serieAndroid, 'numero', { valeur: t.numero || t.serieAndroid, vide: 'pas encore noté', confirmer: confirmerTablette('N° de série') }),
       ...modif('Modèle', t.modele, 'modele', { valeur: t.modele }),
       ...ligneModifiable('Carte SIM', simDuKit(t), {
-        vide: 'aucune', valeur: t.simId || (t.sim ? 'ancienne' : ''),
+        vide: 'aucune', valeur: t.simId || (t.sim ? 'ancienne' : ''), confirmer: confirmerTablette('Carte SIM'),
         options: [['', 'Aucune'], ...(t.sim && !t.simId ? [['ancienne', `${t.sim} (ancienne saisie)`]] : []),
           ...simsPossibles.map((l) => [l.id, [l.numero || `ICCID ${fin4(l.iccid)}`, l.operateur, donnees.statutsSim[l.statut]].filter(Boolean).join(' · ')])],
+        // La fiche relue au moment d'enregistrer (après un premier changement, « Annuler » part de la carte actuelle).
         enregistrer: (v) => enregistrerTablette(async () => {
           if (v === 'ancienne') return;
+          const tt = donnees.stock.find((x) => x.id === t.id) || t;
           if (v) await appeler('gestionSim', { action: 'modifier', id: v, champs: { tablette: t.id } });
-          else if (t.simId) await appeler('gestionSim', { action: 'modifier', id: t.simId, champs: { tablette: null } });
-          else if (t.sim) await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { sim: null, simOperateur: null, simCout: null } });
+          else if (tt.simId) await appeler('gestionSim', { action: 'modifier', id: tt.simId, champs: { tablette: null } });
+          else if (tt.sim) await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { sim: null, simOperateur: null, simCout: null } });
         }),
+        // L'ancienne saisie libre (« ancienne ») ne se remet pas : pas d'« Annuler » quand on en part.
+        annulable: !(t.sim && !t.simId),
       }),
       ...ligne('Accessoires', (t.accessoires || []).join(', ')),
       ...ligne('Installation', ligneInstallation(t)),
@@ -3440,6 +3479,9 @@ function remplirTablette(id) {
     ].filter(Boolean));
   }
   $('dt-frise').replaceChildren(friseTablette(t, actions.bouton));
+  // Changements faits dans l'admin : gardés tant que c'est la même tablette (la carte ne se referme pas à chaque relecture).
+  const changements = $('dt-changements');
+  if (changements.dataset.id !== t.id) { changements.dataset.id = t.id; changements.replaceChildren(carteHistorique('tablette', t.id, { traduire: traduireHistorique })); }
   afficherDocumentsTablette(t);
   // Relevés en direct et actions à distance : redessinés seulement si on change de tablette (un ordre en
   // cours garde son retour affiché quand les données se relisent).
@@ -4104,6 +4146,7 @@ function remplirPageDepense(id) {
         : h('p', { class: 'muted small' }, 'Aucune tablette rattachée à cet achat.')) : null,
       ].filter(Boolean))),
   ].filter(Boolean));
+  zone.append(carteHistorique('depense', d.id, { traduire: traduireHistorique }));
 }
 
 // Ligne « Facture » de la page d'un achat : toute la ligne et son crayon ouvrent le choix du fichier.
