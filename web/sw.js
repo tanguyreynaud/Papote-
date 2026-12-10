@@ -124,6 +124,10 @@ self.addEventListener('push', (event) => {
   data = data.data || data;
   const nom = data.nom || 'Mamie';
   const tag = `appel-${data.cid || ''}`;
+  // Famille du message (passe notifications, 10/12) : un proche de deux familles répondait ou rappelait dans la
+  // dernière ouverte, pas dans celle qui appelait.
+  const fid = /^[A-Za-z0-9_-]{1,64}$/.test(String(data.fid || '')) ? String(data.fid) : '';
+  const famille = fid ? `famille=${encodeURIComponent(fid)}&` : '';
   let shown;
   if (data.type === 'appel') {
     shown = self.registration.showNotification(`${nom} vous appelle`, {
@@ -138,7 +142,7 @@ self.addEventListener('push', (event) => {
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       actions: [{ action: 'repondre', title: 'Répondre' }],
-      data: { url: `/?appel=${encodeURIComponent(data.cid || '')}` },
+      data: { url: `/?${famille}appel=${encodeURIComponent(data.cid || '')}` },
     });
   } else if (data.type === 'manque') {
     shown = self.registration.showNotification(`Appel manqué de ${nom}`, {
@@ -149,14 +153,25 @@ self.addEventListener('push', (event) => {
       badge: 'icons/icon-192.png',
       actions: [{ action: 'rappeler', title: 'Rappeler' }],
       // « Rappeler » ne vaut que 24 h ; après, la notification ouvre simplement l'app.
-      data: { url: '/?rappeler=1', rappelJusqua: Date.now() + 24 * 3600_000 },
+      data: { url: `/?${famille}rappeler=1`, rappelJusqua: Date.now() + 24 * 3600_000 },
+    });
+  } else if (data.type === 'fin') {
+    // Un autre proche a décroché (functions/appels.js, 10/12) : « X vous appelle » restait affichée jusqu'à ce qu'on
+    // la touche. Elle est remplacée sans bruit (un navigateur exige d'afficher quelque chose à chaque message).
+    shown = self.registration.showNotification(`Appel de ${nom}`, {
+      body: 'Un autre proche a répondu.',
+      tag,
+      renotify: false,
+      silent: true,
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      data: { url: `/${fid ? `?famille=${encodeURIComponent(fid)}` : ''}` },
     });
   } else if (data.type === 'alerte' && data.urgence === 'sos') {
     // SOS resté sans réponse : { type: 'alerte', urgence: 'sos', fid, quand, titre, texte } (functions/appels.js).
     // Toucher la notification ouvre la fenêtre « <Prénom> a appuyé sur SOS » et « Rappeler » (Tanguy, 20/11 : avant,
     // on arrivait juste sur l'accueil). Étiquette à part : une autre alerte de la tablette ne la remplace pas.
     const quand = /^\d{1,15}$/.test(String(data.quand || '')) ? String(data.quand) : String(Date.now());
-    const famille = data.fid ? `famille=${encodeURIComponent(data.fid)}&` : '';
     shown = self.registration.showNotification(data.titre || `${nom} a appuyé sur SOS`, {
       body: data.texte || 'Personne n\'a pu répondre. Rappelez dès que possible.',
       tag: 'alerte-sos',
@@ -177,8 +192,10 @@ self.addEventListener('push', (event) => {
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       // fid : l'appli s'ouvre sur la bonne famille ; abonnement : sur son abonnement (paiement en retard, pause).
-      data: { url: data.relance === 'photo' && data.fid ? `/?famille=${encodeURIComponent(data.fid)}&envoyer=photo`
-        : `/${data.fid ? `?famille=${encodeURIComponent(data.fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
+      // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail, 10/12).
+      data: { url: data.relance === 'photo' && fid ? `/?famille=${encodeURIComponent(fid)}&envoyer=photo`
+        : data.type === 'demande' && fid ? `/?famille=${encodeURIComponent(fid)}&voir=membres`
+          : `/${fid ? `?famille=${encodeURIComponent(fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
     });
   }
   event.waitUntil(shown);

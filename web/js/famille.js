@@ -4715,13 +4715,19 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     voirPending = voirDe(new URL(url, location.origin).searchParams);
     rappelerPending = url.includes('rappeler=1');
     sosPending = sosDe(new URL(url, location.origin).searchParams);
+    // Appel d'une autre famille (passe notifications, 10/12) : on bascule, puis on répond comme à l'ouverture.
+    const cidAutre = new URL(url, location.origin).searchParams.get('appel');
     saveFamilyId(famille);
     enterApp();
+    if (cidAutre) answerOnArrival(cidAutre);
     return;
   }
   if (url.includes('rappeler=1') && session) offerCallBack(sosDe(new URL(url, location.origin).searchParams));
   if (url.includes('abonnement=1') && session) ouvrirAbonnement();
   if (url.includes('envoyer=photo') && session && !sansAbonnement()) openAdd('photo');
+  // « X veut rejoindre la famille », appli déjà ouverte sur cette famille : l'écran des proches (10/12).
+  const voir = url && voirDe(new URL(url, location.origin).searchParams);
+  if (voir && session) voirDesQuePossible(voir);
   const cid = url && new URL(url, location.origin).searchParams.get('appel');
   if (cid && session) answerOnArrival(cid);
 });

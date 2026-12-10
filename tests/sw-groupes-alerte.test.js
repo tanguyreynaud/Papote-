@@ -44,3 +44,25 @@ test('un groupe inconnu retombe sur la place des alertes de la tablette ; la rel
   assert.strictEqual((await notifier({ type: 'alerte', groupe: 'alerte-paiement', relance: 'photo', fid: 'F1', titre: 'T' })).options.tag, 'relance-photo');
   assert.strictEqual((await notifier({ type: 'demande', groupe: 'alerte-paiement', titre: 'T' })).options.tag, undefined);
 });
+
+// Passe notifications (10/12) : chaque notification ouvre la famille qui l'envoie, et le bon écran.
+test('appel, appel manqué et demande ouvrent la bonne famille et le bon écran', async () => {
+  assert.strictEqual((await notifier({ type: 'appel', cid: 'C1', fid: 'F2', nom: 'Papi Jean' })).options.data.url, '/?famille=F2&appel=C1');
+  assert.strictEqual((await notifier({ type: 'appel', cid: 'C1', nom: 'Papi Jean' })).options.data.url, '/?appel=C1');
+  const manque = await notifier({ type: 'manque', cid: 'C1', fid: 'F2', nom: 'Papi Jean' });
+  assert.strictEqual(manque.options.data.url, '/?famille=F2&rappeler=1');
+  assert.strictEqual(manque.options.body, 'Touchez pour rappeler');
+  assert.strictEqual((await notifier({ type: 'manque', cid: 'C1', nom: 'Papi Jean' })).options.data.url, '/?rappeler=1');
+  assert.strictEqual((await notifier({ type: 'demande', fid: 'F2', titre: 'Léa veut rejoindre la famille' })).options.data.url, '/?famille=F2&voir=membres');
+  assert.strictEqual((await notifier({ type: 'alerte', fid: 'F2', titre: 'La tablette ne répond plus' })).options.data.url, '/?famille=F2');
+  assert.strictEqual((await notifier({ type: 'alerte', fid: '../x', titre: 'T' })).options.data.url, '/', 'famille mal formée ignorée');
+});
+
+test('un autre proche a décroché : la sonnerie est remplacée sans bruit, même place', async () => {
+  const n = await notifier({ type: 'fin', cid: 'C1', fid: 'F2', nom: 'Papi Jean' });
+  assert.strictEqual(n.titre, 'Appel de Papi Jean');
+  assert.strictEqual(n.options.body, 'Un autre proche a répondu.');
+  assert.strictEqual(n.options.tag, 'appel-C1');
+  assert.strictEqual(n.options.silent, true);
+  assert.ok(!n.options.requireInteraction);
+});
