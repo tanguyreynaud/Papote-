@@ -1507,7 +1507,9 @@
       // Pas encore de famille (ou remise sur Bienvenue) : pas d'écran « en pause » d'une famille d'avant.
       if (status.state === 'welcome') { setPaused(''); window.PapoteBienvenue.show(status); return; }
       // La tablette vient d'entrer dans sa famille : « Bonjour Emma », une fois, puis l'accueil (09/12).
-      if (status.state === 'ok' && !bonjourEtat && android() && android().bonjourADire && android().bonjourADire()) {
+      // Redit à la demande de Papote (« Redire Bonjour » dans l'admin, 10/12 : remise en main propre d'une tablette
+      // installée avant) : jamais par-dessus un appel ou un SOS ; il attend le « ok » suivant.
+      if (status.state === 'ok' && (bonjourEtat === 0 || bonjourEtat === 3) && !inCall() && android() && android().bonjourADire && android().bonjourADire()) {
         bonjourEtat = 1;
         setTimeout(function () { bonjourMontre(true); }, 5000);
         bonjourMontre(false);

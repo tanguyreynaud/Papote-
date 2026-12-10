@@ -1092,6 +1092,40 @@ test('plus d\'écran « Bienvenue / Commencer » : l\'étape « start » montre 
   } finally { await b.fermer(); }
 });
 
+// « Redire Bonjour » (admin, 10/12) : T-003 est entrée dans sa famille avant que « Bonjour » existe. À la remise, Papote
+// le redemande : Android remet bonjourADire, la page le montre au « ok » suivant, même après un premier « Bonjour ».
+test('« Redire Bonjour » demandé par Papote : redit sur l\'accueil, une fois ; attend la fin d\'un appel', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { bonjour: true });
+  try {
+    await b.android('onPosts', { ...lot([]), familyName: 'Mamie Emma' });
+    await b.android('onFamily', { people: [{ uid: 'julie', name: 'Julie', tel: '0600000000', responsable: true }], faces: {} });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(7000);
+    assert.ok(!(await b.visible('.welcome')), 'premier « Bonjour » fini');
+    // L'ordre arrive : bonjourADire revient, le « ok » est republié.
+    await b.page.evaluate(() => { window.__etat.bonjour = true; });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(300);
+    assert.match(await b.texte('.bonjour-titre'), /^Bonjour Mamie Emma$/);
+    await b.avancer(6500);
+    assert.ok(!(await b.visible('.welcome')), 'l\'accueil revient');
+    assert.strictEqual((await b.appels('bonjourDit')).length, 2);
+    // Pendant un appel : rien par-dessus ; il vient au « ok » d'après.
+    await b.page.evaluate(() => { window.__etat.bonjour = true; });
+    await b.page.evaluate(() => { document.getElementById('call-view').removeAttribute('hidden'); document.getElementById('call-view').style.display = 'block'; });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(500);
+    assert.ok(!(await b.visible('.bonjour')), 'pas par-dessus l\'appel');
+    await b.page.evaluate(() => { document.getElementById('call-view').setAttribute('hidden', ''); document.getElementById('call-view').style.display = ''; });
+    await b.android('onStatus', { state: 'offline' });
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(300);
+    assert.ok(await b.visible('.bonjour'), 'après l\'appel');
+    await b.avancer(6500);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 // « Bonjour Emma » (Tanguy, 09/12, piste A) : une fois, quand la tablette entre dans sa famille. Rien à toucher :
 // 6 s puis l'accueil ; Android ne l'oublie qu'une fois l'écran vu jusqu'au bout.
 test('entrée dans la famille : « Bonjour Emma » avec le proche, dit à voix haute, 6 s, puis l\'accueil ; une seule fois', async () => {

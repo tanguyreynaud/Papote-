@@ -2565,6 +2565,22 @@ final class Sync {
             // Tableau de bord : vérification de la version tout de suite (sinon, à l'annonce ou 1×/jour).
             result = Updater.maintenant(context);
             ok = !result.startsWith("Impossible");
+        } else if ("bonjour".equals(type)) {
+            // « Redire Bonjour » (admin, 10/12) : remise en main propre d'une tablette entrée dans sa famille avant que
+            // « Bonjour » existe (T-003, APK 239). Comme « Redémarrer » : une demande restée en attente (tablette éteinte)
+            // ne s'affiche pas des heures plus tard ; la page le montre au prochain « ok », jamais par-dessus un appel.
+            if (prefs.getString("fid", null) == null) {
+                ok = false;
+                result = "La tablette n'est dans aucune famille : rien à dire.";
+            } else if (redemarrageTropVieux(Firebase.timestamp(f, "createdAt"), heureSigne())) {
+                ok = false;
+                result = "Demande trop ancienne : « Bonjour » n'est pas affiché. Redemandez-le si besoin.";
+            } else {
+                prefs.edit().putBoolean("bonjourADire", true).apply();
+                lastStatusJson = null; // le « ok » suivant repart vers la page, qui lit alors bonjourADire
+                status("ok", null);
+                result = "« Bonjour » s'affiche sur la tablette (6 secondes).";
+            }
         } else if ("recharger".equals(type)) {
             // Écran figé ou page cassée : la page se recharge sans redémarrer la tablette.
             result = "L'écran de Papote se recharge.";
