@@ -8920,7 +8920,7 @@ function renderActivity() {
   const name = session.family.name;
   const now = Date.now();
   el.hidden = false;
-  el.classList.remove('warn', 'calme');
+  el.classList.remove('warn', 'calme', 'attente');
   // Batterie : envoyée par la tablette ({ level, charging, unpluggedAt }).
   const battery = tabletMembers.filter((m) => m.battery && m.lastOnline)
     .sort((a, b) => toDate(b.lastOnline) - toDate(a.lastOnline))[0]?.battery;
@@ -8935,6 +8935,8 @@ function renderActivity() {
     el.hidden = !fin;
   } else if (now - online > enLigneMs() && membresDuCache) {
     // Données pas encore confirmées par le serveur (retour sur l'app) : on ne crie pas au loup.
+    // Point bleu (Tanguy, 10/12) : le vert veut dire « tout va bien », et on ne le sait pas encore.
+    el.classList.add('attente');
     el.textContent = "Mise à jour de l'état de la tablette…";
   } else if (now - online > enLigneMs() && coupeeParForfait()) {
     // Forfait « internet coupé » épuisé : pas de panique « ne répond plus », la vraie raison et la date.

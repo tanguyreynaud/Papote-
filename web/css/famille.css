@@ -3141,3 +3141,16 @@ body.abo-arrete #message-text { pointer-events: none; }
   border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px; background: rgba(22, 20, 43, .72); color: #fff; font-weight: 700; font-size: 16px;
 }
 .plein-fermer svg { width: 22px; height: 22px; }
+
+/* De l'air sous les titres (Tanguy, 10/12 : « Que faire ? » semblait collé au texte de la première étape). Mesuré par
+   outils/galerie/titres.js sur l'encre du texte : 12 px au moins sous le titre d'une fenêtre, 10 px dans une carte.
+   - fenêtres en étapes : le titre gardait 4 px de marge, pensés pour une phrase d'introduction ; sans phrase, il
+     touchait presque la première étape. Marge du titre comme les autres fenêtres, et 18 px avant la liste d'étapes
+     (les marges se recouvrent : avec une phrase d'introduction, rien ne s'ajoute) ;
+   - cartes de la page Inviter et « Votre abonnement » : le paragraphe sous le titre n'a pas de marge, le titre
+     prend la sienne (les autres cartes ont 18 à 20 px). */
+.dialog-que-faire .dialog-title { margin-bottom: 8px; }
+.dialog-que-faire .dialog-etapes { margin-top: 18px; }
+#view-invite .card > h2, #abo-page-resume > h2 { margin-bottom: 14px; }
+/* « Mise à jour de l'état de la tablette… » : point bleu, écriture normale. Le vert reste à « tout va bien ». */
+.activity.attente::before { background: var(--accent); }
