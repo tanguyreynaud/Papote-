@@ -138,9 +138,13 @@ service cloud.firestore {
 
     // Invitation par e-mail encore valable : moins de 30 jours (Tanguy, 20/11). Celle de la famille préparée à la
     // commande (preparee, écrite par le serveur seulement) n'expire pas : celui qui a payé doit toujours pouvoir entrer.
+    // Compte ouvert par le billet de la page « Merci » (marque « billet », functions/connexion.js) : le paiement ne
+    // prouve pas la boîte e-mail. Tant que la marque est là, il n'entre que dans la famille de sa commande (preparee) ;
+    // les autres invitations attendent qu'il soit entré une fois par un lien d'e-mail, Google ou le code (09/12).
     function invitationValable(inv) {
       return inv.get('preparee', false) == true
-        || inv.createdAt > request.time - duration.value(30, 'd');
+        || (request.auth.token.get('billet', false) != true
+          && inv.createdAt > request.time - duration.value(30, 'd'));
     }
 
     // Mes invitations : celles adressées à mon adresse e-mail vérifiée. La liste (requête de l'app
@@ -396,12 +400,13 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meteoVille', 'rev'])
             && isFamilyAdmin(fid)
             && villeMeteoOk(request.resource.data.meteoVille))
-          // Options de la tablette : lecture à voix haute, réponse vocale, radio { active, nom, url }, jeux { paires, mots, solitaire }.
+          // Options de la tablette : lecture à voix haute, réponse vocale, radio { active, nom, url }, jeux { paires, mots }.
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['options', 'rev'])
             && isFamilyAdmin(fid)
             && request.resource.data.options is map
             && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage', 'jeux'])
-            // Jeux de la tablette (07/12) : la famille choisit lesquels s'affichent, { paires, mots, solitaire }.
+            // Jeux de la tablette (07/12) : la famille choisit lesquels s'affichent, { paires, mots }.
+            // « solitaire » (retiré le 09/12) reste accepté : une famille qui l'avait allumé peut encore enregistrer.
             && (!('jeux' in request.resource.data.options)
                 || (request.resource.data.options.jeux is map
                     && request.resource.data.options.jeux.keys().hasOnly(['paires', 'mots', 'solitaire'])
@@ -613,7 +618,10 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['canCall'])
               || resource.data.get('role', '') == 'tablette'
               || request.resource.data.canCall == false)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj', 'reglagesVus'])
+          // « La tablette a pris le réglage » (09/12) : écrit par la tablette seule, à l'heure du serveur ; l'appli des
+          // proches l'attend pour dire « C'est fait » après un réglage.
+          && (!touche('reglagesVus') || (resource.data.get('role', '') == 'tablette' && request.resource.data.reglagesVus == request.time))
           // Canal de versions, numéro installé et où en est la mise à jour, remontés par la tablette seule (08/12) :
           // le serveur prévient Papote quand une tablette n'a pas pris la version publiée (functions/maj-tablettes.js).
           && (!touche('maj') || (resource.data.get('role', '') == 'tablette' && majTabletteOk(request.resource.data.maj)))
@@ -860,11 +868,12 @@ service cloud.firestore {
         }
       }
 
-      // Journal d'erreurs de la tablette, lisible des responsables. « lines » : les 300 dernières lignes. Depuis le 21/11,
+      // Journal d'erreurs de la tablette, lisible de Papote seulement (compte admin). « lines » : les 300 dernières lignes. Depuis le 21/11,
       // la tablette n'envoie que les lignes nouvelles dans « ajouts » (liste de morceaux) ; le serveur les range dans
       // « lines » et vide « ajouts » (functions/journal-tablette.js). Une ancienne tablette écrit encore « lines » en entier.
       match /logs/{uid} {
-        allow read: if isFamilyAdmin(fid) || isAdmin();
+        // Lignes techniques : pour Papote seulement (Tanguy, 08/12 : « un responsable ne doit pas avoir accès à ça »).
+        allow read: if isAdmin();
         allow create, update: if signedIn()
           && request.auth.uid == uid
           && isMember(fid)

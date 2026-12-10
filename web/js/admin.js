@@ -265,6 +265,10 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
         choixSim.append(option('', libres.length ? 'Carte SIM…' : 'Aucune carte SIM libre', !e.sim),
           ...libres.map((l) => option(l.id, simTexte(l), l.id === e.sim)));
         const alerte = creer('p', { className: 'small error' });
+        // Carte SIM conseillée (Tanguy, 09/12) : Sosh par défaut, Bouygues ou RED là où Orange capte moins bien chez le proche
+        // (calculée au paiement, functions/couverture.js). Une autre carte reste possible : on le dit, sans bloquer.
+        const conseil = internet && c.proche && c.proche.sim ? c.proche.sim.carte : null;
+        const conseilP = creer('p', { className: 'small' });
         const majChoix = () => {
           e.tablette = choix.value || null;
           const t = tablette(e);
@@ -272,11 +276,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           if (!dispo.length) alerte.append(' ', lienOnglet('#stock/tablettes', 'Ouvrir les tablettes'));
           choixSim.hidden = !internet || !t || !!t.simId;
           e.sim = choixSim.hidden ? null : choixSim.value || null;
+          const ligneSim = sims.find((l) => l.id === ((t && t.simId) || e.sim));
+          const reseau = ligneSim ? reseauDeCarte(ligneSim.operateur) : null;
+          conseilP.replaceChildren();
+          if (conseil && reseau && reseau !== conseil) {
+            conseilP.append(creer('strong', {}, `Carte ${reseau} : chez ce proche, mettez une carte ${conseil}.`), creer('br'),
+              `D'après la carte de l'ARCEP, ${{ Bouygues: 'Bouygues', RED: 'SFR' }[conseil] || 'Orange'} capte mieux à son adresse.`);
+          } else if (conseil) {
+            conseilP.textContent = `Carte SIM à mettre chez ce proche : ${conseil}.`;
+          }
           maj();
         };
         choix.addEventListener('change', majChoix);
         choixSim.addEventListener('change', majChoix);
-        zone.append(choix, choixSim, alerte);
+        zone.append(choix, choixSim, conseilP, alerte);
         majChoix();
       },
       pret: (e) => !!tablette(e) && !!tablette(e).ref && (!internet || !!tablette(e).simId || !!e.sim),
@@ -753,6 +766,16 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
 // Bouton « Préparer l'envoi » de la page d'une commande (gestion.js).
 document.addEventListener('papote:preparer-envoi', (e) => preparerEnvoi(e.detail.commande, e.detail.bouton));
 
+// Réseau d'une carte SIM d'après l'opérateur noté sur sa fiche : 'Sosh' (Orange), 'Bouygues' (Bouygues, B&You), 'RED'
+// (SFR, RED), ou null pour un autre opérateur ou une fiche sans opérateur.
+function reseauDeCarte(operateur) {
+  const o = String(operateur || '').toLowerCase();
+  if (/bouygues|b\s*&\s*you|b and you/.test(o)) return 'Bouygues';
+  if (/sosh|orange/.test(o)) return 'Sosh';
+  if (/\bred\b|sfr/.test(o)) return 'RED';
+  return null;
+}
+
 async function preparerEnvoi(c, bouton) {
   // Le bouton le dit tout de suite (« Préparation… » et une roue) : le stock et les accessoires mettent
   // 1 à 2 s à arriver avant que l'assistant s'ouvre (relecture du 28/10).
@@ -1006,7 +1029,7 @@ async function showPending(f, li) {
 }
 
 // Membres d'une famille : l'administrateur peut, en secours, nommer ou retirer un responsable,
-// changer le propriétaire et retirer un proche (jamais le propriétaire).
+// changer le payeur (le responsable principal) et retirer un proche (jamais le payeur).
 async function toggleMembers(f, li) {
   const out = li.querySelector('.members-out');
   if (!out.hidden) { out.hidden = true; return; }
@@ -1037,7 +1060,7 @@ async function toggleMembers(f, li) {
     const isResp = isOwner || admins.has(d.id);
     const row = el('div', 'membre-ligne');
     const nom = el('span', 'membre-nom', m.name);
-    nom.append(el('small', null, [isOwner ? 'Propriétaire' : isResp ? 'Responsable' : 'Proche', m.email].filter(Boolean).join(' · ')));
+    nom.append(el('small', null, [isOwner ? 'Responsable principal' : isResp ? 'Responsable' : 'Proche', m.email].filter(Boolean).join(' · ')));
     row.append(nom);
     if (isOwner) return row;
     row.append(menuPoints([
@@ -1050,10 +1073,17 @@ async function toggleMembers(f, li) {
           noterGeste(f.id, isResp ? 'plusResponsable' : 'responsable', { nom: m.name });
         });
       } },
-      { libelle: 'Faire propriétaire', faire: async () => {
-        if (await demander(`Faire de ${m.name} le propriétaire de la famille de ${f.name} ?`)) {
-          await act(async () => { await updateDoc(famRef, { createdBy: d.id }); noterGeste(f.id, 'proprietaire', { nom: m.name }); });
-        }
+      // « Changer le payeur » (Tanguy, 09/12) remplace « Faire propriétaire » : celui qui paie est le responsable
+      // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
+      // Stripe ; l'ancien payeur reste simple responsable, et peut ensuite être retiré.
+      { libelle: 'Changer le payeur', faire: async () => {
+        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name}.\n\nLes factures et les e-mails de paiement partiront à ${m.email || 'son adresse'}. ${m.name} pourra mettre sa carte dans l'appli, « Abonnement et paiement ». L'ancien payeur reste responsable.\n\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
+        if (nomFactures === null) return;
+        let r = null;
+        await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });
+        // La commande a changé de nom et d'adresse : le cadre « Commande, client et tablette » se relit.
+        if (r) signalerChangement();
+        if (r && r.stripe === 'echec') prevenir(`${m.name} est bien le nouveau payeur, mais Stripe n'a pas pris sa nouvelle adresse. Corrigez l'adresse e-mail sur la fiche du client dans Stripe.`);
       } },
       { libelle: 'Retirer de la famille', danger: true, faire: async () => {
         if (!await demander(`Retirer ${m.name} de la famille de ${f.name} ?`, { oui: 'Retirer', danger: true })) return;
@@ -1199,8 +1229,13 @@ async function supprimerFamille(f, li, btn, commandes = []) {
   }
 }
 
+// Sans tablette : où en est le colis (families/{fid}.colis, écrit par le serveur), plutôt que « Pas de tablette » pour
+// une famille dont la tablette est en préparation ou en route. Abonnement arrêté : la tablette est à rendre, dans son
+// carton ou éteinte ; elle n'est pas « hors ligne » (rien à faire de plus que le retour, déjà dans À faire).
+const COLIS_FAMILLE = { paiement: 'Paiement en attente', preparation: 'Tablette à préparer', 'en-route': 'Colis en route', arrivee: 'Colis arrivé, pas allumée', annulee: 'Commande annulée' };
 function state(f) {
-  if (!f.hasTablet) return { cls: 'none', label: 'Pas de tablette' };
+  if (!f.hasTablet) return { cls: 'none', label: COLIS_FAMILLE[f.colis?.etape] || 'Pas de tablette' };
+  if (f.abonnement?.statut === 'resilie') return { cls: 'none', label: 'Tablette à rendre' };
   if (!f.online || Date.now() - f.online.getTime() > silenceTolereMs(f.veille)) return { cls: 'off', label: `Hors ligne, vue ${ago(f.online)}` };
   return { cls: 'on', label: 'En ligne' };
 }
@@ -1270,7 +1305,7 @@ function carteFamille(f) {
   // Ce qu'on regarde d'abord : la tablette sert-elle, la famille envoie-t-elle.
   const tuile = (valeur, texte) => { const t = el('div', 'stat'); t.append(el('span', null, String(valeur)), el('p', null, texte)); return t; };
   const tuiles = el('div', 'tuiles');
-  tuiles.append(tuile(ago(f.active), 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
+  tuiles.append(tuile(f.hasTablet ? ago(f.active) : '–', 'tablette utilisée'), tuile(ago(f.lastPost), 'dernier envoi'),
     tuile(f.people ?? '–', 'proches'), tuile(f.posts ?? '–', 'photos et messages'));
   // Impayé (30/11) : dit sous le nom, avec qui appeler. « Arrêter l'abonnement » se fait sur la commande.
   const placeImpaye = el('div');
@@ -1409,7 +1444,7 @@ function render() {
     onglet('off', compte('off'), 'hors ligne', 'warn'),
     onglet('on', compte('on'), 'en ligne', 'ok'),
     ...(vueFamilles === 'idle' || families.some(pasTouchee) ? [onglet('idle', families.filter(pasTouchee).length, 'sans signe de vie 24 h')] : []),
-    onglet('none', compte('none'), 'sans tablette'),
+    onglet('none', compte('none'), 'sans tablette en service'),
     onglet('toutes', families.length, 'toutes les familles'),
   );
   const ABOS = { offert: 'Offert', actif: 'Actif', impaye: 'Impayé', suspendu: 'Suspendu', resilie: 'Résilié', aucun: 'Aucun' };

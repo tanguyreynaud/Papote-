@@ -137,7 +137,7 @@ async function codesEmail(email) {
   const au = banc.hote('FIREBASE_AUTH_EMULATOR_HOST');
   const r = await fetch(`http://${au.h}:${au.p}/emulator/v1/projects/${banc.PROJET}/oobCodes`);
   const { oobCodes = [] } = await r.json();
-  return oobCodes.filter((c) => c.email === email && c.requestType === 'EMAIL_SIGNIN');
+  return oobCodes.filter((c) => c.email === email && c.requestType === 'EMAIL_SIGNIN' && !banc.liensDAvant.has(c.oobCode));
 }
 
 /** L'adresse où mène le lien de connexion d'un e-mail (le dernier fabriqué pour cette adresse, ou celui donné) : la

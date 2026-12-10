@@ -14,7 +14,7 @@ banc.brancher();
 const appelsDe = async (fid, uid) => (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid);
 
 async function lancerAppel(t) {
-  await t.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
+  await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   await t.page.click('#tile-call');
   assert.match(await g.texteFenetre(t), /Appeler Mamie Emma en vidéo/);
   await g.repondre(t, 'Appeler');
@@ -105,28 +105,29 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   assert.ok(moi.visible && !moi.pause && moi.avance > 0.5, `le petit cadre de Julie tourne (${JSON.stringify(moi)})`);
   if (!banc.WEBKIT) assert.ok(moi.largeur > 0 && moi.pret >= 2, `Julie se voit dans le petit cadre (${JSON.stringify(moi)})`);
 
-  // Cadrage de l'image de Mamie : entière avec la même vidéo floutée derrière quand l'écran a une autre forme,
+  // Cadrage de l'image de Mamie : entière sur un fond crème uni (09/12, plus de vidéo floutée derrière) quand l'écran a une autre forme,
   // agrandie jusqu'à 25 % coupés, plein écran si ça suffit à remplir l'écran ; Raccrocher toujours visible.
   const cadrage = () => julie.page.evaluate(() => {
     const video = document.getElementById('call-remote');
     const fond = document.getElementById('call-remote-fond');
+    const appel = document.getElementById('call');
     return {
       remplit: video.classList.contains('remplit'),
       ajustement: getComputedStyle(video).objectFit,
-      memeImage: !!video.srcObject && fond.srcObject === video.srcObject,
-      fondVisible: getComputedStyle(fond).display !== 'none',
+      fondCreme: getComputedStyle(appel).backgroundColor === 'rgb(246, 239, 228)' && getComputedStyle(video).backgroundColor === 'rgba(0, 0, 0, 0)',
+      flou: getComputedStyle(fond).display !== 'none' || !!fond.srcObject,
     };
   });
-  await julie.page.waitForFunction(() => document.getElementById('call-remote-fond').srcObject);
+  await julie.page.waitForFunction(() => document.getElementById('call-remote').videoWidth > 0);
   const tailles = () => julie.page.evaluate(() => {
     const v = document.getElementById('call-remote');
     const c = document.getElementById('call');
     return `image ${v.videoWidth}x${v.videoHeight}, appel ${c.clientWidth}x${c.clientHeight}, fenêtre ${innerWidth}x${innerHeight}, plein écran ${!!document.fullscreenElement}`;
   });
   // iPhone tenu debout : l'écran d'appel reste debout (il n'est plus tourné d'un quart de tour, vrai essai du 03/12 :
-  // le proche arrivait couché sur la tablette). Image de Mamie entière sur fond flouté, comme sur les autres téléphones.
+  // le proche arrivait couché sur la tablette). Image de Mamie entière sur fond crème, comme sur les autres téléphones.
   assert.strictEqual(await julie.page.evaluate(() => getComputedStyle(document.getElementById('call')).transform), 'none', 'écran d\'appel jamais tourné');
-  assert.deepStrictEqual(await cadrage(), { remplit: false, ajustement: 'contain', memeImage: true, fondVisible: true }, `téléphone : image entière sur fond flouté (${await tailles()})`);
+  assert.deepStrictEqual(await cadrage(), { remplit: false, ajustement: 'contain', fondCreme: true, flou: false }, `téléphone : image entière sur fond crème (${await tailles()})`);
   // La tablette reçoit toujours une image à l'horizontale, à l'endroit.
   assert.ok(recu.largeur === undefined || recu.largeur > recu.hauteur, 'image reçue à l\'horizontale');
   assert.ok(await julie.page.locator('#call-hangup').isVisible(), 'Raccrocher visible');
@@ -144,7 +145,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
       const c = document.getElementById('call');
       return `image ${v.videoWidth}x${v.videoHeight}, appel ${c.clientWidth}x${c.clientHeight}, classes « ${c.className} »`;
     })}`));
-  assert.deepStrictEqual(await cadrage(), { remplit: true, ajustement: 'cover', memeImage: true, fondVisible: false }, 'écran de même forme : plein écran');
+  assert.deepStrictEqual(await cadrage(), { remplit: true, ajustement: 'cover', fondCreme: true, flou: false }, 'écran de même forme : plein écran');
   assert.ok(await julie.page.locator('#call-hangup').isVisible(), 'Raccrocher visible en plein écran');
 
   // Qualité de la vidéo envoyée selon le réseau de la tablette (answer.reseau, écrit par la tablette avec sa réponse).
@@ -245,7 +246,7 @@ test('Mamie appelle toute la famille : Paul répond, la sonnerie s\'arrête chez
 test('Mamie au téléphone par la carte SIM : « Appel vidéo » grisé « Déjà en appel », puis de nouveau libre', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)', { hasText: 'Appel vidéo' }).waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)', { hasText: 'Appel vidéo' }).waitFor();
   const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
   const ref = s.db.doc(`families/${fid}/members/${fiche.id}`);
   // Ce que la tablette écrit quand un appel par la carte SIM commence (appels.js de la tablette).
@@ -253,7 +254,7 @@ test('Mamie au téléphone par la carte SIM : « Appel vidéo » grisé « Déj�
   await julie.page.locator('#tile-call.tile-occupee', { hasText: 'Déjà en appel' }).waitFor();
   assert.strictEqual(await julie.page.locator('#tile-call').isDisabled(), false, 'toujours touchable');
   await ref.update({ callable: true });
-  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)', { hasText: 'Appel vidéo' }).waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)', { hasText: 'Appel vidéo' }).waitFor();
   // Tablette éteinte en plein appel, jamais revenue le dire : au bout de 2 h le bouton n'est plus retenu.
   await ref.update({ callable: { occupe: true, depuis: s.Timestamp.fromMillis(Date.now() - 3 * 3600_000) } });
   await ref.update({ lastActive: s.Timestamp.now() });

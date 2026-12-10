@@ -40,7 +40,9 @@ const MORCEAUX = [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
     'liens-invitation.test.js', 'deconnexion.test.js', 'forfait.test.js', 'que-faire.test.js', 'horsligne.test.js',
     'mise-en-route.test.js', 'notifs-reconnexion.test.js', 'panne.test.js',
-    'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js',
+    'partage.test.js', 'retour.test.js', 'navigation-fluide.test.js', 'sans-rechargement.test.js',
+    'depanner-debranchee.test.js',
+    'connexion-payeur.test.js', // 09/12 (lot u)
   ],
   [
     'sos-fin.test.js', 'autorisations.test.js', 'boite-noire.test.js', 'premier-contact.test.js',
@@ -48,6 +50,7 @@ const MORCEAUX = [
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js', 'premiere-visite.test.js',
     'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
+    'admin-payeur.test.js', // 09/12 (lot u)
   ],
   // 04/12 soir : 5e morceau (WebKit iPhone 15, morceau 3 coupé à 25 min tout vert, 84 essais verts, après les essais
   // d'interruptions et de réseau faible ; les quatre autres morceaux finissaient entre 19 et 20 min).
@@ -56,6 +59,7 @@ const MORCEAUX = [
     'navigateurs.test.js', 'reseau-faible.test.js', 'appli-iphone.test.js',
     'progression.test.js', // 04/12, ~1 min 30
     'tablette-occupee.test.js', 'tablette-arrivee.test.js', // vrai essai du 05/12, ~1 min 30 à eux deux
+    'payer-a-la-place.test.js', // 09/12 (lot u)
   ],
 ];
 

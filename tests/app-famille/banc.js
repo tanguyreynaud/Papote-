@@ -271,6 +271,10 @@ const TOLERE = [
   // Vu 2 fois dans mes-informations (morceau 2, Chromium, 20/11), jamais en local (3 tours sur 3 verts). Les vrais
   // refus de l'app (règles) arrivent en 403 / permission-denied, pas ici.
   /status of 400 \(Bad Request\) \(http:\/\/127\.0\.0\.1:\d+\/google\.firestore\.v1\.Firestore\/(Write|Listen)\/channel\?[^)]*SID=/,
+  // Détecteur de visage de la tablette (MediaPipe, embarqué dans l'APK depuis le 09/12) : il écrit sa ligne
+  // d'information « INFO: Created TensorFlow Lite XNNPACK delegate for CPU. » sur la sortie d'erreur. Ce n'est pas
+  // une erreur. Seulement cette ligne, venue de son fichier.
+  /^INFO: Created TensorFlow Lite XNNPACK delegate for CPU\. \(https:\/\/appassets\.androidplatform\.net\/visage\//,
   // Les mêmes, avec les mots de Safari (WebKit) : réseau coupé exprès, requête coupée par le banc.
   ...(WEBKIT ? [
     /Failed to load resource: (The Internet connection appears to be offline|The network connection was lost|Could not connect to the server|A server with the specified hostname could not be found|cancelled)\.?/i,
@@ -339,14 +343,22 @@ async function routerInternet(context) {
     }
     if (url.startsWith('https://geo.api.gouv.fr/')) {
       // Communes aux noms longs (passage à la ligne, jamais coupés) pour 69650 et 51290 ; sinon Saint-Martin.
-      const cp = new URL(url).searchParams.get('codePostal');
-      const communes = {
+      // Recherche par nom (« Ville ou code postal », 09/12) : les communes connues dont le nom commence ainsi.
+      const params = new URL(url).searchParams;
+      const cp = params.get('codePostal');
+      const connues = {
         69650: [
-          { nom: 'Saint-Germain-au-Mont-d\'Or', code: '69207', departement: { nom: 'Rhône' }, centre: { coordinates: [4.80, 45.88] } },
-          { nom: 'Quincieux', code: '69163', departement: { nom: 'Rhône' }, centre: { coordinates: [4.78, 45.91] } },
+          { nom: 'Saint-Germain-au-Mont-d\'Or', code: '69207', codesPostaux: ['69650'], departement: { nom: 'Rhône' }, centre: { coordinates: [4.80, 45.88] } },
+          { nom: 'Quincieux', code: '69163', codesPostaux: ['69650'], departement: { nom: 'Rhône' }, centre: { coordinates: [4.78, 45.91] } },
         ],
-        51290: [{ nom: 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson', code: '51513', departement: { nom: 'Marne' }, centre: { coordinates: [4.65, 48.63] } }],
-      }[cp] || [{ nom: 'Saint-Martin-de-Valamas', code: '07292', codesPostaux: ['07310'], centre: { coordinates: [4.37, 44.94] } }];
+        51290: [{ nom: 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson', code: '51513', codesPostaux: ['51290'], departement: { nom: 'Marne' }, centre: { coordinates: [4.65, 48.63] } }],
+        '07310': [{ nom: 'Saint-Martin-de-Valamas', code: '07292', codesPostaux: ['07310'], departement: { nom: 'Ardèche' }, centre: { coordinates: [4.37, 44.94] } }],
+      };
+      const sansAccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const nom = params.get('nom');
+      const communes = nom != null
+        ? Object.values(connues).flat().filter((c) => sansAccent(c.nom).startsWith(sansAccent(nom)))
+        : cp === '00000' ? [] : connues[cp] || connues['07310'];
       return route.fulfill({
         status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' },
         body: JSON.stringify(communes),
@@ -491,6 +503,7 @@ async function viderStorage() {
 
 // ---------- Réglages des scénarios ----------
 
+const liensDAvant = new Set();
 function brancher() {
   test.before(async () => {
     await s.demarrer();
@@ -510,6 +523,14 @@ function brancher() {
   });
   test.beforeEach(async () => {
     if (storageFige) throw new Error(storageFige);
+    // L'émulateur Auth garde les liens de connexion des scénarios d'avant (le vidage des comptes ne les efface
+    // pas). Depuis le 09/12, chaque e-mail au payeur fabrique un lien : un scénario ne compte que les siens.
+    liensDAvant.clear();
+    try {
+      const au = hote('FIREBASE_AUTH_EMULATOR_HOST');
+      const r = await fetch(`http://${au.h}:${au.p}/emulator/v1/projects/${PROJET}/oobCodes`);
+      for (const c of (await r.json()).oobCodes || []) liensDAvant.add(c.oobCode);
+    } catch (e) { /* émulateur pas encore prêt : rien d'avant */ }
     await s.remettreAZero();
     await viderStorage();
     await preparerBase();
@@ -636,8 +657,10 @@ async function versStorage(context, t) {
 }
 
 module.exports = {
-  s, acteurs, admin, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
+  s, acteurs, admin, liensDAvant, brancher, telephone, tolerer, prevoirIncidents, appels, pannes, sorties,
   get origine() { return origine; },
   get port() { return port; },
+  // Couches du SDK Firebase branchées sur les émulateurs (la tablette les sert pour ses fichiers embarqués).
+  get fichiersSdk() { return fichiersSdk; },
   PROJET, hote, MOTEUR, WEBKIT, APPAREIL, nonCouvert,
 };

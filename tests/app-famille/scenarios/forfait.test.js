@@ -89,7 +89,7 @@ test('Appel vers la tablette au forfait presque épuisé : image réduite, puis 
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const mamie = await tablette.ouvrir(fid, tab);
-  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   await julie.page.click('#tile-call');
   await g.repondre(julie, 'Appeler');
   const appel = await g.attendreBase(async () => (await g.liste(`families/${fid}/calls`))[0], 'appel écrit');

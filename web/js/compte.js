@@ -142,6 +142,47 @@ export async function completeCode(email, code) {
   return user;
 }
 
+/**
+ * Billet de la page « Merci » du site (Tanguy, 09/12) : celui qui vient de payer entre sans se connecter. Le serveur
+ * (connexionParBillet) l'échange contre une connexion, une seule fois ; adresse déjà connue de Papote, billet trop
+ * vieux ou déjà servi : null, et la page de connexion s'affiche, l'adresse déjà remplie.
+ */
+export async function completeBillet(billet) {
+  try {
+    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParBillet')({ billet });
+    if (!data || !data.jeton) return null;
+    return (await signInWithCustomToken(auth, data.jeton)).user;
+  } catch (err) {
+    console.warn('Billet de la page Merci', err);
+    return null;
+  }
+}
+
+/** Compte ouvert par ce billet (marque « billet ») : la boîte e-mail n'est pas encore prouvée. */
+async function marqueBillet(user = auth.currentUser) {
+  if (!isRealAccount(user)) return null;
+  try {
+    const r = await user.getIdTokenResult();
+    return r.claims && r.claims.billet === true ? r : null;
+  } catch (e) { return null; }
+}
+
+/**
+ * Compte ouvert par le billet, qui vient d'entrer par un lien d'e-mail ou par Google : sa boîte est prouvée. Le
+ * serveur (boiteProuvee) retire la marque, ferme les connexions d'avant et rend une connexion neuve pour celle-ci.
+ * Rien à faire dans tous les autres cas (aucun appel au serveur). Un échec ne bloque jamais l'entrée.
+ */
+export async function prouverBoite() {
+  const r = await marqueBillet();
+  if (!r || r.signInProvider === 'custom') return;
+  try {
+    const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'boiteProuvee')({});
+    if (data && data.jeton) await signInWithCustomToken(auth, data.jeton);
+  } catch (err) {
+    console.warn('Boîte prouvée', err);
+  }
+}
+
 export const isEmailLink = (lien = location.href) => isSignInWithEmailLink(auth, lien);
 
 /**
@@ -231,8 +272,11 @@ export async function myInvitations() {
   if (!email) return [];
   try {
     const snap = await getDocs(query(collectionGroup(db, 'invitations'), where('email', '==', email)));
+    // Compte ouvert par le billet de la page « Merci », boîte pas encore prouvée : seule la famille de sa commande
+    // (firestore.rules, invitationValable). Les autres invitations reviennent dès qu'il entre par un lien d'e-mail.
+    const billet = !!(await marqueBillet());
     // Une invitation expirée ne fait plus entrer (firestore.rules) : on ne la propose pas.
-    return snap.docs.map((d) => d.data()).filter((inv) => !invitationExpiree(inv));
+    return snap.docs.map((d) => d.data()).filter((inv) => !invitationExpiree(inv) && (!billet || inv.preparee));
   } catch (err) {
     console.warn('Invitations illisibles', err);
     return [];

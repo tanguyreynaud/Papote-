@@ -23,7 +23,7 @@ test('App Android : « Appel vidéo » passe à l\'écran d\'appel de l\'app, qu
 
   // Dans Chrome : après la confirmation, l'appel part vers l'app avec un jeton de connexion, pas d'ici.
   const demandes = await g.espionnerNavigation(julie);
-  await julie.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
+  await julie.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   assert.ok((await jeton).ok(), 'jeton de connexion reçu');
   await julie.page.click('#tile-call');
   await g.repondre(julie, 'Appeler');

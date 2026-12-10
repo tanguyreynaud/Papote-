@@ -44,7 +44,7 @@ const NOTER_EN_ROUTE = () => {
     if (guide && /dès son arrivée/.test(guide.textContent)) window.__enRouteVu.push(`guide : ${guide.textContent}`);
     // Même essai : « Appel vidéo » grisé tant que la copie d'avant était seule là.
     const appel = document.getElementById('tile-call');
-    if (appel && accueil && !accueil.hidden && appel.offsetParent !== null && appel.disabled) window.__enRouteVu.push('« Appel vidéo » grisé');
+    if (appel && accueil && !accueil.hidden && appel.offsetParent !== null && (appel.disabled || appel.classList.contains('tile-off'))) window.__enRouteVu.push('« Appel vidéo » grisé');
   }, 50);
 };
 

@@ -1,11 +1,11 @@
-// Le jour où Mamie reçoit sa tablette : commande du site, tablette reliée dans Stock, colis, « Commencer »,
+// Le jour où Mamie reçoit sa tablette : commande du site, tablette reliée dans Stock, colis, rien à toucher (09/12),
 // la tablette entre seule dans la famille, le proche qui a payé entre par son e-mail, première photo, « Vu ».
 
 const { test, assert, banc, g, s, brancher, chezMamie, commandeLivree, brancherChezMamie, entrerDansSaFamille, envoyerPhoto } = require('../commun');
 
 brancher();
 
-test('Commande, colis, « Commencer » : la tablette entre seule dans sa famille ; première photo affichée chez Mamie, « Vu » chez Julie', async () => {
+test('Commande, colis, rien à toucher : la tablette entre seule dans sa famille ; première photo affichée chez Mamie, « Vu » chez Julie', async () => {
   const julie = await banc.telephone('Julie');
   await g.inscrire(julie, 'julie@exemple.fr', 'Julie', { genre: 'femme' });
   const { mamie, commande } = await commandeLivree({ email: 'julie@exemple.fr' });

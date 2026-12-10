@@ -180,13 +180,17 @@
         <!-- Le lien est parti : la carte ne montre plus que cela (Tanguy, 08/12 : la petite ligne verte collée sous le
              bouton était « un vieux texte pas du tout joli »). -->
         <div id="email-sent" class="mail-parti" hidden>
-          <span class="mail-parti-icone"><svg><use href="#i-mail"/></svg></span>
-          <h2>Regardez vos e-mails</h2>
+          <!-- Refaite le 09/12 (Tanguy : « c'est moche ») : le dessin et le titre sur une ligne, l'adresse dans son
+               cadre, une seule phrase, et deux vrais petits boutons de même taille côte à côte. -->
+          <div class="mail-parti-tete">
+            <span class="mail-parti-icone"><svg><use href="#i-mail"/></svg></span>
+            <h2>Regardez vos e-mails</h2>
+          </div>
           <p id="email-sent-texte"></p>
           <p class="muted small">Rien reçu ? Regardez dans les courriers indésirables.</p>
           <div class="mail-parti-actions">
-            <button type="button" class="link" id="email-renvoyer">Renvoyer le lien</button>
-            <button type="button" class="link" id="email-changer">Changer d'adresse</button>
+            <button type="button" class="primary" id="email-renvoyer">Renvoyer le lien</button>
+            <button type="button" class="secondary" id="email-changer">Changer d'adresse</button>
           </div>
         </div>
         <!-- Secours (e-mail de Firebase, sans code) : le lien de l'e-mail s'ouvrirait dans le navigateur, pas ici. On le colle. -->
@@ -602,13 +606,14 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="volume-text" class="setting-value"></p>
             <form id="form-volume" class="setting-edit" hidden>
-              
+              <p class="muted small ecouter-plus-tard" hidden>Vous pourrez écouter dès que la tablette sera branchée.</p>
+              <p class="muted small">« Écouter » fait sonner ou parler la tablette, pas votre téléphone : vous entendez le vrai niveau chez votre proche.</p>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Sonnerie</strong>
                   <span id="volume-sonnerie-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Les appels qui arrivent</p>
+                <p class="muted small volume-aide">Quand la tablette sonne pour un appel</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
                   <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Écouter la sonnerie"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
@@ -630,7 +635,7 @@
                   <strong>Appels</strong>
                   <span id="volume-appel-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">La voix du proche pendant les appels</p>
+                <p class="muted small volume-aide">Votre voix, une fois l'appel décroché</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
                   <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Écouter la voix d'un appel"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
@@ -646,7 +651,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></span><h2>Sonneries</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="sons-value" class="setting-value"></p>
             <form id="form-sons" class="setting-edit" hidden>
-              
+              <p class="muted small">« Écouter » joue le son sur votre téléphone, pas sur la tablette.</p>
               <fieldset class="son-groupe">
                 <legend>Quand on l'appelle</legend>
                 <div id="sons-appel" class="son-choix"></div>
@@ -669,7 +674,7 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-soleil"/></svg></span><h2>Luminosité</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="luminosite-value" class="setting-value"></p>
             <form id="form-luminosite" class="setting-edit" hidden>
-              <p class="muted small">Le soir, la tablette baisse d'elle-même pour ne pas éblouir.</p>
+              <p id="luminosite-soir" class="muted small"></p>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Le jour</strong>
@@ -730,14 +735,12 @@
             <p id="meteo-current" class="setting-value"></p>
             <form id="form-meteo" class="setting-edit" hidden>
               <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Afficher la météo</strong></span><input type="checkbox" class="toggle" id="opt-meteo"></label></div>
-              <label id="meteo-ville-titre">Code postal de la ville
-                <input id="meteo-cp" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code" placeholder="32000">
+              <label id="meteo-ville-titre">Ville ou code postal
+                <input id="meteo-ville" type="text" autocomplete="off" autocapitalize="words" enterkeyhint="search" maxlength="60" placeholder="Nom de la ville, ou code postal">
               </label>
+              <p id="meteo-choisie" class="muted small ville-choisie" hidden></p>
               <p id="meteo-error" class="error small" hidden></p>
-              <div id="meteo-commune-wrap" class="communes" hidden>
-                <p class="communes-titre">Commune</p>
-                <div id="meteo-commune" class="choice communes-liste" role="radiogroup" aria-label="Commune"></div>
-              </div>
+              <div id="meteo-villes" class="villes" role="group" aria-label="Villes trouvées" hidden></div>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>
@@ -753,7 +756,6 @@
             <div class="toggle-list">
             <label class="toggle-row"><span class="toggle-text"><strong>Les paires</strong><span>Avec les photos de la famille</span></span><input type="checkbox" class="toggle" id="opt-jeu-paires"></label>
             <label class="toggle-row"><span class="toggle-text"><strong>Mots mêlés</strong></span><input type="checkbox" class="toggle" id="opt-jeu-mots"></label>
-            <label class="toggle-row"><span class="toggle-text"><strong>Solitaire</strong><span>Le jeu de cartes</span></span><input type="checkbox" class="toggle" id="opt-jeu-solitaire"></label>
             </div>
             <div class="setting-actions">
               <button type="button" class="secondary setting-cancel">Annuler</button>
@@ -810,10 +812,10 @@
             <p id="wifi-current" class="setting-value"></p>
           </div>
           <details id="remote-card" class="card rg" hidden>
-            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur">Vérifier, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+            <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur" id="remote-resume">Vérifier, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
             <p id="remote-intro" hidden></p>
-            <p id="remote-tablet" class="muted small"></p>
+            <p id="remote-tablet" class="muted small" role="status"></p>
             <div class="remote-buttons">
               <button type="button" class="primary" data-cmd="status">Vérifier la tablette</button>
               <button type="button" class="secondary" data-cmd="restart">Redémarrer la tablette</button>
@@ -826,7 +828,7 @@
             </div>
             <div id="remote-result-box" class="remote-panel" hidden>
               <button type="button" class="icon-btn panel-close" data-close="remote-result-box" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
-              <p id="remote-result" class="remote-result"></p>
+              <p id="remote-result" class="remote-result" role="status" aria-live="polite"></p>
             </div>
             </div>
           </details>
@@ -904,6 +906,12 @@
           <h2>Moyen de paiement</h2>
           <p class="muted small">Sur la page sécurisée de Stripe.</p>
           <button type="button" id="btn-portail-page" class="secondary wide">Changer de moyen de paiement</button>
+        </div>
+        <!-- Un responsable qui ne paie pas (Tanguy, 09/12) : il met sa carte et devient le payeur, sans passer par Papote. -->
+        <div class="card" id="payeur-carte" hidden>
+          <h2>Qui paie</h2>
+          <p id="payeur-texte" class="muted small"></p>
+          <button type="button" id="btn-payer-a-la-place" class="secondary wide">Payer à la place</button>
         </div>
         <div class="card">
           <h2>Factures</h2>
@@ -1093,7 +1101,7 @@
           </details>
           <details>
             <summary>La tablette ne répond plus</summary>
-            <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
+            <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue et que la tablette est connectée, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
           </details>
           <details>
             <summary>Qui est appelé quand Mamie appuie sur SOS ?</summary>
@@ -1135,8 +1143,8 @@
   <nav id="nav" class="nav" hidden>
     <button type="button" class="nav-item active" data-tab="home"><svg><use href="#i-home"/></svg><span>Accueil</span></button>
     <button type="button" class="nav-item" data-page="photos"><svg><use href="#i-photo"/></svg><span>Photos</span></button>
-    <button type="button" class="nav-item" id="nav-reglages" data-reglages><svg><use href="#i-gear"/></svg><span>Réglages</span></button>
     <button type="button" class="nav-item" id="nav-aide" data-tab="support"><svg><use href="#i-help"/></svg><span>Aide</span></button>
+    <button type="button" class="nav-item" id="nav-reglages" data-reglages><svg><use href="#i-gear"/></svg><span>Réglages</span></button>
   </nav>
 
   <!-- Wi-Fi de la tablette : les réseaux qu'elle voit, comme sur un téléphone -->

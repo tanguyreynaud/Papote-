@@ -128,7 +128,7 @@ test('Wifi depuis l\'appli : fenêtre fermée avant que la tablette prenne l\'or
   await ligne.locator('input[type=password]').fill('bon-mot-de-passe');
   await ligne.locator('button[type=submit]').click();
   const cmd = await ordre(fid, 'wifi');
-  await ligne.locator('.wifi-statut', { hasText: 'en attente de la tablette' }).waitFor();
+  await ligne.locator('.wifi-statut', { hasText: 'On attend la réponse de la tablette' }).waitFor();
   await julie.page.click('#wifi-close');
   await julie.page.locator('#sheet-wifi').waitFor({ state: 'hidden' });
   await g.attendreBase(async () => !(await s.db.doc(`families/${fid}/commands/${cmd.id}`).get()).exists, 'ordre retiré');

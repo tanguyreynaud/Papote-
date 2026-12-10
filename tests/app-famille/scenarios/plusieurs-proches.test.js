@@ -82,7 +82,7 @@ test('Deux proches appellent la tablette au même instant : un seul appel sonne,
   const { julie, paul, fid, tab } = await trois();
   await tablette.ouvrir(fid, tab);
   for (const t of [julie, paul]) {
-    await t.page.locator('#tile-call:not([disabled]):not(.tile-occupee)').waitFor();
+    await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
     await t.page.click('#tile-call');
     await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appeler' }).waitFor();
   }
@@ -283,7 +283,7 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
 test('Aide : dans la barre du bas (4 boutons), « Besoin d\'aide ? » en haut de Réglages et sous une erreur de connexion', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  assert.deepStrictEqual(await julie.page.locator('#nav .nav-item').allInnerTexts(), ['Accueil', 'Photos', 'Réglages', 'Aide']);
+  assert.deepStrictEqual(await julie.page.locator('#nav .nav-item').allInnerTexts(), ['Accueil', 'Photos', 'Aide', 'Réglages']);
   assert.strictEqual(await julie.page.locator('#btn-gear').count(), 0, 'plus de roue à côté de la cloche');
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
@@ -316,7 +316,7 @@ test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au dép
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirProfil(julie);
   await julie.page.locator('#rappels-photos-row').waitFor({ state: 'visible' });
-  await julie.page.locator('#rappels-photos-text', { hasText: 'Une idée de photo après une semaine sans envoi' }).waitFor();
+  await julie.page.locator('#rappels-photos-text', { hasText: 'n\'a rien reçu depuis 2 jours' }).waitFor();
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'allumé au départ');
   await julie.page.click('#rappels-photos-row');
   await g.toast(julie, 'Petits rappels coupés');

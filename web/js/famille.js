@@ -16,15 +16,16 @@ import {
   loadMembership, joinFamily, familleDuCode, leaveFamily, watchMembers, currentUser, savedFamilyId, saveFamilyId,
   addPost, deletePost, loadMedia, formatCode, normalizeCode, toDate, CodeInconnuError,
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
-  choisirBase, bucketUrl, auth, viderCacheLocal,
+  choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
 import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
+import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
 habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import {
-  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
+  abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
@@ -33,7 +34,7 @@ import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotificat
 import { prepareVideo, unlockVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
-  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
+  isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
@@ -99,7 +100,8 @@ const APP_URL = /--|localhost/.test(location.hostname) ? location.origin : 'http
 // Réglages « Modifier / Enregistrer » : { fill, save } par carte (voir plus bas).
 const SETTINGS = {};
 // Jeux de la tablette, dans l'ordre de leur menu (réglage « Jeux »).
-const JEUX = [['paires', 'Les paires'], ['mots', 'Mots mêlés'], ['solitaire', 'Solitaire']];
+// Le solitaire a été retiré le 09/12 (Tanguy) : un ancien options.jeux.solitaire n'est plus montré ni lu.
+const JEUX = [['paires', 'Les paires'], ['mots', 'Mots mêlés']];
 const MAX_IMAGE_CHARS = 900_000; // un document Firestore est limité à 1 Mo
 
 let session = null; // { fid, family, member, uid }
@@ -309,7 +311,8 @@ function entrerAuCalme(el) {
 function show(view, barre = false) {
   // L'accueil ou un écran de parcours (connexion, rejoindre…) : on redescend sur l'entrée de l'accueil,
   // sinon « retour » rouvrirait la page quittée (ex. le Profil après « Rejoindre une autre famille »).
-  if (view === 'view-home' || view === 'view-sans-abo' || VUES_PARCOURS.includes(view)) redescendreSurAccueil();
+  // Sauf « Rejoindre une autre famille » ouvert depuis sa famille : l'écran d'origine garde son entrée, Retour y ramène.
+  if (view === 'view-home' || view === 'view-sans-abo' || (VUES_PARCOURS.includes(view) && !(view === 'view-join' && rejoindreDepuis))) redescendreSurAccueil();
   // Rien ne surgit (24/11) : la page qui s'ouvre arrive en fondu très court (pas l'écran de démarrage, ni la même page).
   const change = $(view).hidden && view !== 'loading';
   // Entre Réglages et « Mon profil » (même haut : titre, « Besoin d'aide ? », les trois choix), le haut ne bouge pas
@@ -364,6 +367,7 @@ function icon(name) {
 }
 
 function toast(text, duree = 2500) {
+  $('toast').classList.remove('attente');
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toast.timer);
@@ -603,8 +607,12 @@ function accueilLibre() {
 function appelEnAttente() {
   return membresDuCache && !!session?.family?.installation?.preparee && !tabletMembers.some((m) => m.canCall);
 }
+// Pas après un arrêt (2e passe du 09/12) : commande annulée avant l'envoi, ou tablette rendue et sortie de la famille,
+// la carte disait encore « La tablette est en route. À son arrivée, branchez-la » sous « L'abonnement est arrêté ».
 function tabletteEnRoute() {
-  return !!session?.family?.installation?.preparee && !membresDuCache && !tabletMembers.length;
+  const fam = session?.family;
+  if (fam?.abonnement?.statut === 'resilie' || fam?.colis?.etape === 'annulee') return false;
+  return !!fam?.installation?.preparee && !membresDuCache && !tabletMembers.length;
 }
 
 function renderSansAbo() {
@@ -905,8 +913,13 @@ function remplacer(etat) { history.replaceState({ ...etat, niveau: niveau() }, '
 
 // Retours faits par l'app (history.forward, history.go) : leur popstate ne change rien à l'écran.
 let retoursAnnules = 0;
-function annulerRetour() {
+// À faire une fois ce history.forward() revenu : le navigateur y remet la place de défilement de l'entrée retrouvée
+// (celle de l'écran qu'on quittait), ce qui effaçait la place rendue juste avant (Retour du téléphone sur « Rejoindre
+// une famille », CI du lot u 10/12 : Mon profil revenait tout en haut).
+let apresRetourAnnule = null;
+function annulerRetour(apres = null) {
   retoursAnnules++;
+  apresRetourAnnule = apres;
   history.forward();
 }
 function redescendreSurAccueil() {
@@ -917,7 +930,13 @@ function redescendreSurAccueil() {
 }
 
 window.addEventListener('popstate', (e) => {
-  if (retoursAnnules > 0) { retoursAnnules--; return; }
+  if (retoursAnnules > 0) {
+    retoursAnnules--;
+    const apres = apresRetourAnnule;
+    apresRetourAnnule = null;
+    if (apres) requestAnimationFrame(apres);
+    return;
+  }
   // Une fenêtre de l'app (question, menu) : « retour » vaut « Annuler », l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
   // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
@@ -937,7 +956,12 @@ window.addEventListener('popstate', (e) => {
   if (reglageOuvert && session) { closeSetting(reglageOuvert); annulerRetour(); return; }
   // Connexion, installation, rejoindre une famille… : pas de page derrière, l'écran garde sa place.
   const parcours = VUES_PARCOURS.find((v) => !$(v).hidden);
-  if (parcours && retourParcours(parcours)) { annulerRetour(); return; }
+  if (parcours && retourParcours(parcours)) {
+    const y = parcours === 'view-join' ? defilRetourRejoindre : null;
+    defilRetourRejoindre = null;
+    annulerRetour(y === null ? null : () => window.scrollTo(0, y));
+    return;
+  }
   // Sous l'accueil : on demande avant de quitter (app Android).
   if (e.state?.sortie) { proposerDeQuitter(true); return; }
   // Retour vers un onglet (Profil, depuis « Abonnement et paiement ») : on y revient, à la même carte.
@@ -1767,7 +1791,7 @@ function showIntroTablette() {
         <div class="toggle-list">
           <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>Lit les messages et les rappels</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient la famille par SMS, puis appelle les proches. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires, mots mêlés, solitaire. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires et mots mêlés. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
@@ -1836,7 +1860,7 @@ function showIntroTablette() {
       ...sansVocal(session.family.options),
       lecture: $i('#intro-lecture').checked,
       sos: $i('#intro-sos').checked,
-      jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked, solitaire: $i('#intro-jeux').checked },
+      jeux: { paires: $i('#intro-jeux').checked, mots: $i('#intro-jeux').checked },
     };
     // Une écriture par réglage : chaque règle n'accepte qu'un champ (avec rev) à la fois.
     const ecrire = (data) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) });
@@ -3382,7 +3406,7 @@ $('phone-pause').addEventListener('click', (e) => {
   else ouvrirReglagePause('reglages');
 });
 
-// « Petits rappels » (Tanguy, 20/11) : « Une photo pour Mamie ? » quand je n'ai rien envoyé depuis 7 jours (serveur,
+// « Petits rappels » (Tanguy, 20/11) : « Mamie Emma n'a rien reçu depuis 2 jours », à un seul proche par jour, à tour de rôle (08-09/12 ; serveur,
 // relances-photos.js). Allumé au départ ; coupé, c'est noté dans ma fiche privée de cette famille (private/push,
 // lisible de moi seul), là où le serveur lit déjà mes jetons de notification.
 const prefsPush = () => doc(db, 'families', session.fid, 'members', session.uid, 'private', 'push');
@@ -3394,7 +3418,7 @@ async function renderRappelsPhotos() {
   try { actif = (await getDoc(prefsPush())).data()?.rappelsPhotos !== false; } catch (e) { /* hors ligne : allumé par défaut */ }
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? 'Une idée de photo après une semaine sans envoi'
+    ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 2 jours`
     : 'Coupés';
 }
 $('rappels-photos').addEventListener('change', async () => {
@@ -3451,33 +3475,70 @@ $('btn-share').addEventListener('click', async () => {
 // Aussi sous « Se déconnecter » sur les pages d'avant la famille (Vos informations, Rejoindre, Demande envoyée) : un
 // compte sans famille doit pouvoir se supprimer (Apple 5.1.1(v), relecture du 05/12).
 let suppressionEnCours = false;
+// Ce que le téléphone sait déjà (la famille ouverte) et qui empêche de supprimer le compte : mêmes règles et mêmes
+// phrases que le serveur (functions/suppression-compte.js, refus). Le bouton est alors grisé dès le départ et le
+// toucher dit pourquoi, tout de suite (Tanguy, 09/12 : avant, le bouton avait l'air normal, puis Papote repassait
+// par son écran de chargement avant d'afficher le refus). Le serveur reste le juge pour le reste (autres familles,
+// commande en cours).
+function pourquoiPasSupprimer() {
+  const f = session?.family;
+  const abo = f?.abonnement;
+  if (!f || !abo) return '';
+  const nom = f.nomAChoisir || !f.name ? '' : ` ${deOuD(f.name)}${f.name}`;
+  const enCours = ['actif', 'impaye', 'suspendu'].includes(abo.statut);
+  const fin = abo.resiliationLe && abo.statut !== 'suspendu' ? abo.resiliationLe : null;
+  const paie = !!myEmail() && String(f.proprietaireEmail || '').trim().toLowerCase() === myEmail();
+  if (paie && enCours) {
+    return fin
+      ? `Votre abonnement${nom} est résilié et s'arrête le ${toDate(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. Vous pourrez supprimer votre compte à partir de ce jour-là.`
+      : `Vous payez l'abonnement${nom}. Résiliez-le d'abord dans « Abonnement », puis supprimez votre compte.`;
+  }
+  if (!estResponsable(session.uid)) return '';
+  if (enCours && !fin) {
+    return `Vous êtes responsable de la famille${nom}, et son abonnement est en cours. Résiliez-le d'abord dans « Abonnement », ou demandez à un autre responsable de vous retirer ce rôle. Ensuite, supprimez votre compte.`;
+  }
+  const proches = allMembers.filter((m) => m.role !== 'tablette' && m.id !== session.uid && (!m.status || m.status === 'active'));
+  if (proches.length && !proches.some((m) => estResponsable(m.id))) {
+    return `Vous êtes le seul responsable de la famille${nom}. Dans Réglages, « La famille », touchez un proche puis « Rendre responsable ». Ensuite, supprimez votre compte.`;
+  }
+  return '';
+}
+// Grisé, mais toujours un bouton qu'on touche : le toucher explique (règle du 09/12, « on grise avec une explication »).
+function majSupprimerCompte() {
+  const grise = !!pourquoiPasSupprimer();
+  document.querySelectorAll('#btn-supprimer-compte, [data-action=supprimer-compte]').forEach((b) => b.classList.toggle('grise-explique', grise));
+}
 async function supprimerMonCompte() {
   if (suppressionEnCours) return;
   suppressionEnCours = true;
   try {
+    const raison = pourquoiPasSupprimer();
+    if (raison) { await notice(raison); return; }
     if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles. Vos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
+    // La page reste où elle est pendant que le serveur répond : la roue tourne sur le bouton touché (retour.js).
+    // Refus ou échec : la fenêtre s'ouvre directement par-dessus, rien n'est rechargé (avant : écran de chargement,
+    // tout le démarrage de l'appli rejoué, retour à l'accueil, puis seulement la fenêtre).
     // Échec (connexion coupée, serveur muet) : message calme et « Réessayer », sans refaire tout le chemin.
     while (!r) {
-      show('loading');
       try {
         r = (await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'supprimerMonCompte', { timeout: 30000 })({})).data || {};
       } catch (e) {
-        await enterApp();
         if (!await askConfirm('Votre compte n\'a pas pu être supprimé. Vérifiez la connexion.', 'Réessayer', 'Fermer')) return;
       }
     }
-    if (r.refus) { await enterApp(); notice(r.refus); return; }
+    if (r.refus) { await notice(r.refus); return; }
     stopSession();
     clearTimeout(toast.timer);
     $('toast').hidden = true;
-    await forgetThisPhone(fids, uid, 1500);
+    show('loading');
+    await forgetThisPhone(fids, uid, 800);
     try { await logOut(); } catch (e) { /* compte déjà effacé : la session locale part quand même */ }
     myFamilies = [];
     oublierCompte();
-    await viderCacheLocal();
+    menageEnCours = viderCacheLocal().then(() => true, () => true);
     showLogin(false);
     toast('Votre compte est supprimé.');
   } finally {
@@ -3653,7 +3714,7 @@ document.addEventListener('visibilitychange', garderEcranAllume);
 // derrière ; ils repartent d'eux-mêmes au retour (sinon : image figée, plus de son, alors que l'appel continue).
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || $('call').hidden) return;
-  for (const id of ['call-remote', 'call-remote-fond', 'call-local', 'call-audio']) {
+  for (const id of ['call-remote', 'call-local', 'call-audio']) {
     const lecteur = $(id);
     if (lecteur.srcObject && lecteur.paused) lecteur.play().catch(() => {});
   }
@@ -3854,12 +3915,26 @@ function direOccupee() {
   const nom = session?.family?.name || 'Votre proche';
   toast(`${nom} est déjà en appel. Réessayez dans un moment.`, 4000);
 }
+function direAppelImpossible() {
+  const nom = session?.family?.name || '';
+  if (!tabletMembers.length) toast(`Vous pourrez appeler ${nom || 'en vidéo'} dès que la tablette sera branchée.`, 4000);
+  else toast(`La tablette ${deOuD(nom)}${nom} ne peut pas recevoir d'appel vidéo pour le moment.`, 4000);
+}
 function renderCallTile() {
   const busy = tabletteOccupee();
   const tile = $('tile-call');
-  tile.disabled = !tabletCanCall;
-  tile.classList.toggle('tile-occupee', busy && tabletCanCall);
-  tile.querySelector('.tile-note').hidden = !(busy && tabletCanCall);
+  // Appel impossible pour le moment (passe « états de transition », 09/12) : la tuile était seulement grisée, sans
+  // un mot, et la toucher ne faisait rien. Elle reste un bouton qu'on touche (comme « Appeler » sans numéro) : grisée
+  // avec sa raison écrite dessous, et le toucher la redit. Le plus courant : la tablette n'est pas encore arrivée.
+  const off = !tabletCanCall;
+  tile.disabled = false;
+  tile.classList.toggle('tile-off', off);
+  tile.classList.toggle('tile-occupee', busy && !off);
+  const noteAppel = tile.querySelector('.tile-note');
+  // Abonnement arrêté ou commande annulée : aucune tablette n'arrivera, pas de « À son arrivée » (le bandeau le dit).
+  const arrete = session?.family?.abonnement?.statut === 'resilie' || session?.family?.colis?.etape === 'annulee';
+  noteAppel.textContent = off ? (tabletMembers.length ? 'Pas possible pour le moment' : 'À son arrivée') : 'Déjà en appel';
+  noteAppel.hidden = !(off || busy) || (off && arrete && !tabletMembers.length);
   // « Appeler » (la carte SIM de la tablette) : même état, sauf pour un proche sans numéro (sa tuile dit déjà quoi faire).
   const tel = $('tile-phone');
   const occupeTel = busy && !tel.classList.contains('tile-off');
@@ -3869,6 +3944,7 @@ function renderCallTile() {
     note.textContent = 'Déjà en appel';
     note.hidden = !occupeTel;
   }
+  noterTuilesArretees();
 }
 
 // ---------- Mamie appelle (audio) ----------
@@ -4288,6 +4364,8 @@ $('tile-call').addEventListener('click', async () => {
   // confirmation plantait et le bouton restait mort jusqu'au rechargement.
   if (!session) return;
   if (paused()) return;
+  // Grisée : le toucher dit pourquoi (tablette pas encore arrivée, ou qui ne sait pas recevoir d'appel).
+  if ($('tile-call').classList.contains('tile-off')) { direAppelImpossible(); return; }
   // Déjà en train d'attendre le serveur (2e toucher pendant l'attente) : une seule demande, une seule fenêtre.
   if ($('tile-call').classList.contains('tile-attente')) return;
   if (appelEnAttente()) {
@@ -4303,10 +4381,7 @@ $('tile-call').addEventListener('click', async () => {
     if (!session || session.fid !== ouverte.fid || $('view-home').hidden || currentCall || callStarting || !$('incoming').hidden) return;
     // Le serveur n'a toujours pas répondu (8 s) : c'est la connexion, pas la tablette (Tanguy, 07/12).
     if (appelEnAttente()) { notice('La connexion est lente. Réessayez dans un instant.'); return; }
-    if (tuile.disabled) {
-      notice(`La tablette ${deOuD(session.family.name)}${session.family.name} ne peut pas recevoir d'appel pour le moment.`);
-      return;
-    }
+    if (tuile.classList.contains('tile-off')) { direAppelImpossible(); return; }
   }
   if (tabletteOccupee()) { appelConfirme = false; direOccupee(); return; }
   callStarting = true;
@@ -4705,7 +4780,8 @@ $('call-remote').addEventListener('resize', premiereImage);
 
 // Cadrage de l'image du proche : un juste milieu entre l'image entière et le plein écran (Tanguy, 28/10 :
 // « le haut et le bas comptent peu »). On l'agrandit jusqu'à couper au plus 25 % de sa hauteur (ou de
-// sa largeur), coupés surtout en bas pour garder le visage ; la même vidéo floutée remplit ce qui reste.
+// sa largeur), coupés surtout en bas pour garder le visage ; un fond crème uni remplit ce qui reste (09/12, Tanguy :
+// « le faux flou derrière, il faut l'enlever et juste mettre crème » ; avant, la même vidéo agrandie et floutée).
 // Si l'écran et l'image ont presque la même forme, elle remplit tout l'écran (.remplit).
 // Téléphone couché (Tanguy, 07/12 : « ça zoome un peu trop Mamie et on perd beaucoup le bas ») : 10 % au plus,
 // coupés autant en haut qu'en bas. Téléphone debout : inchangé (25 %, coupés sur les côtés).
@@ -4713,11 +4789,6 @@ const COUPE_MAX = 0.25;
 const COUPE_MAX_COUCHE = 0.10;
 const cadrerImage = () => {
   const video = $('call-remote');
-  const fond = $('call-remote-fond');
-  if (fond.srcObject !== video.srcObject) {
-    fond.srcObject = video.srcObject;
-    if (fond.srcObject) fond.play().catch(() => {});
-  }
   const call = $('call');
   const W = call.clientWidth;
   const H = call.clientHeight;
@@ -4746,6 +4817,13 @@ const cadrerImage = () => {
 };
 for (const evenement of ['playing', 'resize', 'emptied']) $('call-remote').addEventListener(evenement, cadrerImage);
 window.addEventListener('resize', cadrerImage);
+// Sa propre image, en petit : elle a la forme de ce qui part vraiment (debout quand le téléphone est tenu debout et que
+// la tablette sait le montrer, couchée sinon).
+const formeMonImage = () => {
+  const v = $('call-local');
+  $('call-local').classList.toggle('debout', v.videoHeight > v.videoWidth);
+};
+for (const evenement of ['loadedmetadata', 'resize', 'emptied']) $('call-local').addEventListener(evenement, formeMonImage);
 
 let allMembers = [];
 
@@ -4801,6 +4879,9 @@ function renderTelephonesAppels(members) {
 
 function renderMembers(all) {
   allMembers = all;
+  // « Qui paie » (page « Abonnement et paiement ») nomme le payeur : la liste vient d'arriver ou de changer.
+  if (session?.family) renderPayeur(amFamilyAdmin(), session.family.abonnement);
+  majSupprimerCompte();
   // Ma fiche telle que la base la donne (numéro ajouté par l'admin ou depuis un autre téléphone, photo, prénom) :
   // Profil, tuile « Appeler » et carte « Enregistrez le numéro » suivent sans actualiser.
   const moi = all.find((m) => m.id === session.uid);
@@ -4824,6 +4905,8 @@ function renderMembers(all) {
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette');
+  majEcouter();
+  tabletteAPris();
   renderPreparee();
   renderTabletFace();
   renderMeteo();
@@ -5314,6 +5397,11 @@ const dateLongue = (ts) => (ts ? avec1er(toDate(ts).toLocaleDateString('fr-FR', 
 // Abonnement arrêté : la famille l'a voulu, jamais « doit être réglé » (lu par une famille en deuil).
 const TEXTE_ARRETE = "L'abonnement Papote est arrêté : la tablette ne reçoit plus de photos ni d'appels. Les photos, les vidéos et les messages restent ici quelque temps : vous pouvez tout télécharger depuis la page Photos.";
 
+// Commande annulée avant que la tablette arrive (families/{fid}.colis « annulee », functions/colis-famille.js) :
+// aucune tablette n'a jamais rien reçu, on ne parle ni d'elle ni de photos à télécharger.
+const TEXTE_ANNULEE = 'Votre commande est annulée : aucune tablette ne partira, et plus rien ne sera prélevé.';
+const texteArrete = () => (session?.family?.colis?.etape === 'annulee' ? TEXTE_ANNULEE : TEXTE_ARRETE);
+
 // Abonnement en pause : envois, agenda et appels bloqués, avec une explication.
 // Qui peut régler l'abonnement : les prénoms des responsables, jamais « un responsable » anonyme (tests IA, 21/11).
 function nomsResponsables() {
@@ -5328,11 +5416,31 @@ function quiRegle() {
 function paused() {
   if (abonnementOk(session?.family)) return false;
   // Abonnement arrêté (résiliation voulue, décès, EHPAD) : rien n'est à régler (audit « mauvais jours », 5/11).
-  if (session?.family?.abonnement?.statut === 'resilie') { notice(TEXTE_ARRETE); return true; }
+  if (session?.family?.abonnement?.statut === 'resilie') { notice(texteArrete()); return true; }
   notice(amFamilyAdmin()
     ? "Papote est en pause : l'abonnement de la famille doit être réglé. Touchez Réglages en bas de l'écran, puis « Mon profil », puis Abonnement."
     : `Papote est en pause. Rien n'a été envoyé. ${quiRegle()} Tout repartira tout seul ensuite.`);
   return true;
+}
+
+// Abonnement arrêté (Tanguy, 09/12) : tout ce qui part vers la tablette reste à sa place, grisé (même liste dans
+// famille.css), et le toucher dit pourquoi au lieu d'ouvrir un écran qui ne servirait à rien. Ce qui reste utile ne
+// change pas : regarder, télécharger, supprimer, son profil, l'abonnement, l'aide.
+const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
+const aboArrete = () => document.body.classList.contains('abo-arrete');
+document.addEventListener('click', (e) => {
+  if (!aboArrete() || !e.target.closest?.(ARRETE_GRIS)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  paused();
+}, true);
+function noterTuilesArretees() {
+  if (!aboArrete()) return;
+  for (const id of ['tile-phone', 'tile-call']) {
+    const note = $(id).querySelector('.tile-note');
+    note.textContent = 'Abonnement arrêté';
+    note.hidden = false;
+  }
 }
 
 // Message écrit pour le client par le serveur (« La tablette est déjà en retour… », « Nous n'avons pas d'adresse… ») :
@@ -5375,10 +5483,39 @@ for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) {
     if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
   });
 }
+// « Qui paie » (page « Abonnement et paiement », Tanguy 09/12) : un responsable qui ne paie pas voit qui paie, et
+// peut payer à sa place. Il met sa carte sur la page Stripe ; c'est seulement là que tout bascule (serveur).
+function nomDuPayeur() {
+  const p = allMembers.find((m) => m.id === session.family?.createdBy);
+  return p?.name || '';
+}
+function renderPayeur(admin, abo) {
+  const voir = admin && !!abo?.stripeCustomerId && !!abo.stripeSubscriptionId && ['actif', 'impaye', 'suspendu'].includes(abo.statut)
+    && session.family.createdBy !== session.uid;
+  $('payeur-carte').hidden = !voir;
+  if (!voir) return;
+  const nom = nomDuPayeur();
+  $('payeur-texte').textContent = nom ? `${nom} paie l'abonnement. Les factures sont à son nom.` : 'Un autre responsable paie l\'abonnement.';
+  const b = $('btn-payer-a-la-place');
+  if (!b.disabled) b.textContent = nom ? `Payer à la place ${deOuD(nom)}${nom}` : 'Payer à la place';
+}
+$('btn-payer-a-la-place').addEventListener('click', async () => {
+  const b = $('btn-payer-a-la-place');
+  if (b.disabled) return;
+  const nom = nomDuPayeur();
+  const texte = b.textContent;
+  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe. Ensuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal. ${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
+  b.disabled = true;
+  b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
+  await withAboError(() => payerALaPlace(session.fid));
+  if (!$('abo-error').hidden || !$('abo-page-error').hidden) { b.disabled = false; b.textContent = texte; }
+});
 // Retour arrière depuis Stripe (page gardée en cache) : les boutons redeviennent normaux.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
   for (const [id, texte] of Object.entries(TEXTES_PORTAIL)) { $(id).disabled = false; $(id).textContent = texte; }
+  $('btn-payer-a-la-place').disabled = false;
+  renderPayeur(amFamilyAdmin(), session?.family?.abonnement);
 });
 $('btn-abo-page').addEventListener('click', () => {
   if (!$('view-abonnement').hidden) return; // double toucher : déjà ouverte
@@ -5735,6 +5872,19 @@ let resilierPossible = false; // calculé par renderAbonnement
 const euros = (centimes) => `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0 })} €`;
 const jourMois = (ms) => avec1er(new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
 
+// Pause des prélèvements pendant une hospitalisation (posée par Papote, e-mail « Vos prélèvements sont en pause ») :
+// la page disait encore « Prochain prélèvement le … » à celui qui arrivait par le bouton de cet e-mail (2e passe
+// du 09/12). Même phrase que l'e-mail, à la place de la date. Appelée quand finInfo arrive et à chaque rendu.
+function direPause(abo) {
+  if (!finInfo?.pause || abo?.statut !== 'actif' || abo.resiliationLe) return;
+  const pause = `Prélèvements en pause jusqu'au ${jourMois(finInfo.pause)}, la tablette fonctionne normalement`;
+  for (const id of ['abo-details', 'abo-page-details']) {
+    const parts = $(id).textContent.split(' · ').filter((t) => t && !/^(Prochain|Premier) prélèvement|^Prélèvements en pause/.test(t));
+    $(id).textContent = parts.concat(pause).join(' · ');
+  }
+  $('abo-page-resume').hidden = false;
+}
+
 // Demandé au serveur une fois par état d'abonnement (pas à chaque mise à jour de la famille).
 async function renderFinDeContrat(abo) {
   const cle = `${session.fid}|${JSON.stringify(abo || null)}`;
@@ -5747,6 +5897,7 @@ async function renderFinDeContrat(abo) {
     if (cle !== finCle) return;
   }
   if (finInfo?.restitution) $('btn-garder').hidden = true;
+  direPause(abo);
   // Tant que la commande peut être annulée (et remboursée), c'est le seul bouton proposé :
   // il arrête aussi l'abonnement. Ensuite, il ne reste que « Résilier l'abonnement ».
   const r = finInfo?.retractation;
@@ -5923,6 +6074,7 @@ function renderAbonnement() {
     $('abo-page-etat').className = `abo-page-etat ${$('abo-status').className}`;
     $('abo-page-details').textContent = details.join(' · ');
     $('abo-page-resume').hidden = !details.length;
+    direPause(abo);
     const enCours = ['actif', 'impaye'].includes(statut);
     // En pause avec son abonnement Stripe : un seul geste, régler le paiement (plus de choix de formule).
     const aRegler = statut === 'impaye' || (statut === 'suspendu' && !!abo.stripeSubscriptionId);
@@ -5931,6 +6083,7 @@ function renderAbonnement() {
     // Le même bouton en tête de « Abonnement et paiement » : en retard, on y arrive pour payer.
     $('btn-portail-retard').hidden = $('btn-portail').hidden;
     $('btn-abo-page').hidden = !admin || !abo.stripeCustomerId || statut === 'offert';
+    renderPayeur(admin, abo);
     // En pause pour impayé aussi (Tanguy, 07/12 : « oui pour le bouton résilier ») : comme la page Résilier du site.
     resilierPossible = admin && (enCours || statut === 'suspendu') && !abo.resiliationLe && !!abo.stripeSubscriptionId;
     $('btn-resilier').hidden = !resilierPossible || !!finInfo?.retractation;
@@ -5940,12 +6093,16 @@ function renderAbonnement() {
     $('btn-garder').hidden = !admin || !enCours || !abo.resiliationLe || abo.arretPar === 'papote' || !!finInfo?.restitution;
     $('abo-choices').hidden = !admin || aRegler || reprisePossible() || !['aucun', 'resilie', 'suspendu', 'installation'].includes(statut);
   }
+  // Abonnement arrêté (Tanguy, 09/12 : « oui, les retirer ») : plus d'« Inviter » ni d'« Envoyer une photo » sur
+  // l'accueil, ils ne peuvent plus servir. Restent le message d'arrêt, les photos à télécharger et les réglages.
+  document.body.classList.toggle('abo-arrete', statut === 'resilie');
+  renderTuileTelephone();
   // Bandeaux : retard de paiement (responsables), pause (tout le monde).
   let text = '';
   if (statut === 'impaye' && admin) {
     text = `Le dernier paiement a échoué. La tablette se mettra en pause ${abo.graceJusqua ? `le ${dateLongue(abo.graceJusqua)}` : 'très bientôt'}.`;
   } else if (statut === 'resilie') {
-    text = TEXTE_ARRETE;
+    text = texteArrete();
   } else if (!abonnementOk(session.family)) {
     text = admin
       ? "Papote est en pause. Réglez l'abonnement : tout revient tout seul."
@@ -5964,7 +6121,9 @@ function renderAbonnement() {
   // « Régler » seulement s'il y a quelque chose à régler (pas après un arrêt : reprendre se fait dans Profil).
   $('abo-banner-btn').hidden = !admin || ['aucun', 'installation', 'resilie'].includes(statut);
   // Après un arrêt (souvent un décès), pas de « Déjà commandé ? » sous le bandeau : la reprise reste dans Profil.
-  $('abo-banner-paid').hidden = !sansAbo || statut === 'resilie';
+  // En pause avec son abonnement (un paiement à régler) : un seul geste, « Régler » ; pas de « Déjà commandé ? » en
+  // plus, il n'y a aucune commande à relier (passe du 09/12).
+  $('abo-banner-paid').hidden = !sansAbo || statut === 'resilie' || (statut === 'suspendu' && !!abo?.stripeSubscriptionId);
   renderSepa();
   // Retour de la page de paiement : on confirme dès que le serveur a activé l'abonnement.
   let waiting = false;
@@ -6001,55 +6160,150 @@ function showRemote(text, cls = '') {
   if (text) requestAnimationFrame(() => $('remote-result-box').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
 }
 
-async function sendCommand(type, extra = {}) {
+// Tanguy, 08/12 : une tablette débranchée laissait « en attente de la tablette… » tourner 90 s, puis promettait que
+// l'ordre « partirait à son retour ». Maintenant, chaque demande attend la tablette 15 s au plus, le bouton touché
+// tourne pendant ce temps, puis un mot calme dit qu'elle ne répond pas, avec « Réessayer ». Tant qu'elle ne répond
+// pas, on ne propose plus ce qui n'a pas de sens sans elle (Redémarrer, changer le Wi-Fi).
+const REPONSE_MS = 15_000;
+// Une tablette lente (carte SIM) peut répondre juste après : sa réponse à « Vérifier » est encore affichée pendant
+// une minute. Un redémarrage resté sans réponse, lui, est retiré tout de suite : il ne partira pas plus tard, à l'improviste.
+const TARDIF_MS = 60_000;
+const SANS_REPONSE = 'Vérifiez sur place qu\'elle est allumée et branchée.';
+
+// La tablette n'a pas répondu à la dernière demande : vrai jusqu'à sa prochaine réponse ou son prochain signe de vie.
+let muetteDepuis = 0;
+function tabletteMuette() {
+  if (!muetteDepuis) return false;
+  const vue = targetTablet()?.lastOnline ? toDate(targetTablet().lastOnline).getTime() : 0;
+  if (vue > muetteDepuis) muetteDepuis = 0;
+  return !!muetteDepuis;
+}
+// Joignable : elle vient de répondre à une demande (10 min), ou son dernier signe de vie est récent et aucune
+// demande n'est restée sans réponse depuis.
+let reponduLe = 0;
+function tabletteJoignable() {
+  if (tabletteMuette()) return false;
+  return tabletteEnLigne() || (!!reponduLe && heureServeur() - reponduLe < 600_000);
+}
+function noterReponse(repond) {
+  muetteDepuis = repond ? 0 : heureServeur();
+  reponduLe = repond ? heureServeur() : 0;
+  renderRemote();
+}
+
+/**
+ * Écrit un ordre pour la tablette et attend sa réponse, 15 s au plus.
+ * Rend { etat: 'pas-partie' | 'muette' | 'repondu' | 'arrete', cmd }. « suite » reçoit chaque réponse de la tablette
+ * (y compris une réponse arrivée après les 15 s, tant que l'ordre est gardé : tardifMs) ; « arret » reçoit de quoi
+ * tout arrêter (ordre retiré s'il n'a pas eu de réponse finale).
+ */
+async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}, tardifMs = 0, arret = () => {} } = {}) {
   const tablet = targetTablet();
-  if (!tablet) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
+  if (!tablet) return { etat: 'sans-tablette' };
   const ref2 = doc(collection(db, 'families', session.fid, 'commands'));
   const batch = writeBatch(db);
   batch.set(ref2, {
     type, target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending', ...extra,
   });
+  const secretRef = secret ? doc(db, 'families', session.fid, 'commands', ref2.id, 'secret', 'wifi') : null;
+  if (secretRef) batch.set(secretRef, secret);
   bumpRev(batch, session.fid);
   try {
     await batch.commit();
   } catch (err) {
     console.error(err);
-    showRemote("La demande n'est pas partie. Vérifiez la connexion.", 'warn');
-    return;
+    return { etat: 'pas-partie' };
   }
-  // Hors ligne : ce n'est pas une erreur, la demande attend la tablette (banc du 19/11 : en rouge, elle inquiétait).
-  showRemote(tabletteEnLigne() ? 'Envoyé, en attente de la tablette…'
-    : "C'est noté : la tablette le fera dès qu'elle retrouvera internet.");
+  return new Promise((resolve) => {
+    let repondu = false;
+    let fini = false;
+    let tard = null;
+    let unsub = () => {};
+    const effacer = () => {
+      deleteDoc(ref2).catch(() => {});
+      if (secretRef) deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
+    };
+    const stop = (retirer) => {
+      if (fini) return;
+      fini = true;
+      clearTimeout(delai);
+      clearTimeout(tard);
+      unsub();
+      if (retirer) effacer();
+      resolve({ etat: 'arrete' });
+    };
+    arret((retirer = true) => stop(retirer));
+    const delai = setTimeout(() => {
+      noterReponse(false);
+      resolve({ etat: 'muette' });
+      if (tardifMs) tard = setTimeout(() => stop(true), tardifMs);
+      else stop(true);
+    }, REPONSE_MS);
+    unsub = onSnapshot(ref2, (snap) => {
+      const cmd = snap.data();
+      if (fini || !cmd || cmd.state === 'pending') return;
+      clearTimeout(delai);
+      clearTimeout(tard);
+      const tardive = !repondu && tabletteMuette();
+      repondu = true;
+      noterReponse(true);
+      resolve({ etat: 'repondu', cmd });
+      suite(cmd, { tardive });
+      // Réponse finale affichée : l'ordre n'a plus besoin d'être gardé.
+      if (cmd.state !== 'running') stop(true);
+    }, (err) => console.warn('Ordre illisible', err));
+  });
+}
+
+// « Vérifier la tablette » devient « Réessayer » tant que la dernière demande est restée sans réponse.
+function boutonVerifier(reessayer) {
+  const b = document.querySelector('#remote-card [data-cmd="status"]');
+  const texte = reessayer ? 'Réessayer' : 'Vérifier la tablette';
+  if (b.textContent !== texte) b.textContent = texte;
+}
+
+let timerRetour = null;
+async function sendCommand(type) {
+  if (!targetTablet()) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
   stopCommand?.();
-  let timer = setTimeout(() => showRemote("La tablette n'a pas encore répondu. Elle le fera dès qu'elle retrouvera internet.", 'warn'), 90_000);
-  stopCommand = onSnapshot(ref2, (snap) => {
-    const cmd = snap.data();
-    if (!cmd || cmd.state === 'pending') return;
+  stopCommand = null;
+  clearTimeout(timerRetour);
+  const dejaAbsente = !tabletteJoignable();
+  showRemote('On attend la réponse de la tablette…');
+  const fin = (cmd) => {
     // La tablette redémarre : elle dira elle-même quand Papote est revenue (jusqu'à 4 min).
     if (cmd.state === 'running') {
       showRemote(cmd.result || 'La tablette redémarre…');
-      clearTimeout(timer);
-      timer = setTimeout(() => showRemote("La tablette n'est pas encore revenue. Si elle reste éteinte, vérifiez son chargeur.", 'warn'), 240_000);
+      clearTimeout(timerRetour);
+      timerRetour = setTimeout(() => showRemote("La tablette n'est pas encore revenue. Si elle reste éteinte, vérifiez son chargeur.", 'warn'), 240_000);
       return;
     }
-    clearTimeout(timer);
-    stopCommand?.();
+    clearTimeout(timerRetour);
     stopCommand = null;
+    boutonVerifier(false);
     showRemote(cmd.result || (cmd.state === 'done' ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.'), cmd.state === 'done' ? 'ok' : 'warn');
-    // Résultat affiché : la commande n'a plus besoin d'être gardée.
-    deleteDoc(ref2).catch(() => {});
-  }, (err) => console.warn('Commande illisible', err));
+  };
+  const r = await ordreTablette(type, {
+    // Un redémarrage sans réponse est retiré tout de suite ; une vérification peut encore recevoir sa réponse.
+    tardifMs: type === 'restart' ? 0 : TARDIF_MS,
+    arret: (stop) => { stopCommand = stop; },
+    suite: fin,
+  });
+  if (r.etat === 'pas-partie') {
+    boutonVerifier(true);
+    showRemote('La demande n\'est pas partie. Vérifiez la connexion de ce téléphone, puis réessayez.', 'warn');
+  } else if (r.etat === 'muette') {
+    boutonVerifier(true);
+    // La ligne du haut dit déjà qu'elle ne répond pas et quoi faire : ici, seulement ce que ce toucher a donné.
+    showRemote(type === 'restart' ? 'Elle n\'a pas redémarré.' : dejaAbsente ? 'Elle ne répond toujours pas.' : '', 'warn');
+  }
 }
 
 document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('click', async () => {
-  // Hors ligne, on le dit avant (tests IA du 21/11 : « une minute » faisait croire que la tablette redémarrait tout de suite).
-  const question = tabletteEnLigne()
-    ? 'Redémarrer la tablette ? Elle sera indisponible une minute.'
-    : "Redémarrer la tablette ? Elle est hors ligne et ne redémarrera qu'une fois reconnectée. Vérifiez d'abord, sur place, qu'elle est branchée.";
-  // Une ancienne réponse (« Demande envoyée… ») ne reste pas affichée derrière la nouvelle question.
+  // Une ancienne réponse ne reste pas affichée derrière la nouvelle question.
   if (btn.dataset.cmd === 'restart') showRemote('');
-  if (btn.dataset.cmd === 'restart' && !await askConfirm(question, tabletteEnLigne() ? 'Redémarrer' : 'Envoyer la demande')) return;
-  // Attendue : le bouton tourne et ne se touche plus tant que l'ordre part (sinon un double clic envoyait 2 ordres).
+  if (btn.dataset.cmd === 'restart' && !await askConfirm('Redémarrer la tablette ? Elle sera indisponible une minute.', 'Redémarrer')) return;
+  // Attendue jusqu'à la réponse de la tablette (15 s au plus) : le bouton tourne et ne se touche plus pendant ce temps.
   await sendCommand(btn.dataset.cmd);
 }));
 
@@ -6081,8 +6335,6 @@ document.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener(
 // Wi-Fi : une fenêtre comme celle d'un téléphone. La tablette cherche les réseaux (commande
 // wifiScan, réponse reseaux [{ ssid, security, signal 0-4 }]) ; on touche un réseau, on tape
 // le mot de passe s'il en faut un, et « Se connecter » envoie la commande wifi.
-let stopScan = null;
-
 function wifiCourant() { return tabletMembers.map((m) => m.wifi?.ssid).find(Boolean) || null; }
 
 function barres(signal) {
@@ -6102,7 +6354,7 @@ $('wifi-modify').addEventListener('click', ouvrirWifi);
 // Le titre ou le réseau actuel touchés : comme « Modifier » ; tablette hors ligne : le mot reste affiché, un rappel en bas.
 document.querySelectorAll('#wifi-card .rg-ico, #wifi-card h2, #wifi-current').forEach((el) => el.addEventListener('click', () => {
   if (!$('wifi-modify').hidden) ouvrirWifi();
-  else toast('Tablette hors ligne : le Wi-Fi se change directement sur la tablette.');
+  else toast(tabletteEnLigne() ? 'La tablette ne répond pas : le Wi-Fi se change directement sur la tablette.' : 'Tablette hors ligne : le Wi-Fi se change directement sur la tablette.');
 }));
 $('wifi-close').addEventListener('click', () => history.back());
 // Le 2e clic d'un double clic sur « Modifier » tombe sur le voile : il ne referme pas la fenêtre à peine ouverte.
@@ -6120,7 +6372,6 @@ const ISSUES_WIFI = {
   'sans-internet': { titre: 'Pas d\'internet sur ce réseau' },
   echec: { titre: 'Connexion impossible' },
 };
-const WIFI_ATTENTE_MS = 90_000; // l'ordre n'est pas pris (tablette hors ligne)
 const WIFI_ESSAI_MS = 180_000; // la tablette essaie (60 s au plus), revient sur l'ancien réseau (30 s), répond
 let stopWifi = null;
 
@@ -6130,20 +6381,7 @@ function arreterSuiviWifi() {
 }
 
 async function connecter(r, password, statut) {
-  const tablet = targetTablet();
-  if (!tablet) throw new Error('Aucune tablette');
-  const cmdRef = doc(collection(db, 'families', session.fid, 'commands'));
-  const secretRef = doc(db, 'families', session.fid, 'commands', cmdRef.id, 'secret', 'wifi');
-  const batch = writeBatch(db);
-  batch.set(cmdRef, {
-    type: 'wifi', target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
-    ssid: r.ssid, security: r.security,
-  });
-  if (r.security !== 'open') {
-    batch.set(secretRef, { password, createdBy: session.uid, expireAt: new Date(Date.now() + 3_600_000) });
-  }
-  bumpRev(batch, session.fid);
-  await batch.commit();
+  if (!targetTablet()) throw new Error('Aucune tablette');
   const dire = (texte, cls = '', titre = '') => {
     statut.hidden = false;
     statut.className = `wifi-statut ${cls}`;
@@ -6153,47 +6391,45 @@ async function connecter(r, password, statut) {
       t.textContent = titre;
       statut.append(t, document.createElement('br'));
     }
+    if (cls === 'attente') {
+      const roue = document.createElement('span');
+      roue.className = 'spinner-inline';
+      statut.append(roue);
+    }
     statut.append(texte);
   };
-  const effacer = () => {
-    deleteDoc(cmdRef).catch(() => {});
-    if (r.security !== 'open') deleteDoc(secretRef).catch(() => {}); // déjà effacé par la tablette, d'habitude
-  };
-  dire('Envoyé, en attente de la tablette…', 'attente');
+  dire('On attend la réponse de la tablette…', 'attente');
   arreterSuiviWifi();
+  let timer = null;
   let pris = false;
-  let timer = setTimeout(() => {
-    // Jamais prise : l'ordre est retiré (la tablette ne changera pas de réseau plus tard, à l'improviste).
-    arreterSuiviWifi();
-    effacer();
-    dire('La tablette n\'a pas reçu la demande. Rien n\'a changé : réessayez quand elle sera en ligne.', '', 'Pas de réponse');
-    statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: false } }));
-  }, WIFI_ATTENTE_MS);
-  const unsub = onSnapshot(cmdRef, (snap) => {
-    const cmd = snap.data();
-    if (!cmd || cmd.state === 'pending') return;
-    if (cmd.state === 'running') {
-      if (pris) return;
-      pris = true;
-      dire(cmd.result || `La tablette essaie « ${r.ssid} »…`, 'attente');
-      clearTimeout(timer);
-      timer = setTimeout(() => dire(`La tablette n'a pas encore répondu. Elle reste sur son ancien Wi-Fi tant que « ${r.ssid} » ne marche pas.`, 'attente'), WIFI_ESSAI_MS);
-      return;
-    }
-    clearTimeout(timer);
-    arreterSuiviWifi();
-    const issue = ISSUES_WIFI[cmd.issue] || (cmd.state === 'done' ? ISSUES_WIFI.connectee : ISSUES_WIFI.echec);
-    // La tablette écrit « Mot de passe refusé par … » : jamais « refusé » à l'écran (règle de Tanguy).
-    dire(String(cmd.result || '').replace(/^Mot de passe refusé/, 'Mot de passe incorrect'), issue.ok ? 'ok' : 'refus', issue.titre);
-    effacer();
-    statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: !!issue.ok } }));
-  }, (err) => console.warn('Ordre wifi illisible', err));
-  stopWifi = () => {
-    clearTimeout(timer);
-    unsub();
+  const r2 = await ordreTablette('wifi', {
+    extra: { ssid: r.ssid, security: r.security },
+    secret: r.security !== 'open' ? { password, createdBy: session.uid, expireAt: new Date(Date.now() + 3_600_000) } : null,
     // Fenêtre fermée avant que la tablette prenne l'ordre : il est retiré avec le mot de passe.
-    if (!pris) effacer();
-  };
+    arret: (stop) => { stopWifi = () => { clearTimeout(timer); stop(!pris); }; },
+    suite: (cmd) => {
+      if (cmd.state === 'running') {
+        if (pris) return;
+        pris = true;
+        dire(cmd.result || `La tablette essaie « ${r.ssid} »…`, 'attente');
+        timer = setTimeout(() => dire(`La tablette n'a pas encore répondu. Elle reste sur son ancien Wi-Fi tant que « ${r.ssid} » ne marche pas.`, 'attente'), WIFI_ESSAI_MS);
+        return;
+      }
+      clearTimeout(timer);
+      stopWifi = null;
+      const issue = ISSUES_WIFI[cmd.issue] || (cmd.state === 'done' ? ISSUES_WIFI.connectee : ISSUES_WIFI.echec);
+      // La tablette écrit « Mot de passe refusé par … » : jamais « refusé » à l'écran (règle de Tanguy).
+      dire(String(cmd.result || '').replace(/^Mot de passe refusé/, 'Mot de passe incorrect'), issue.ok ? 'ok' : 'refus', issue.titre);
+      statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: !!issue.ok } }));
+    },
+  });
+  if (r2.etat === 'pas-partie') throw new Error('Ordre wifi pas parti');
+  if (r2.etat === 'muette') {
+    // Jamais prise en 15 s : l'ordre est retiré (la tablette ne changera pas de réseau plus tard, à l'improviste).
+    stopWifi = null;
+    dire(`Rien n'a changé. ${SANS_REPONSE}`, '', 'La tablette ne répond pas');
+    statut.dispatchEvent(new CustomEvent('fini', { detail: { ok: false } }));
+  }
 }
 
 function ligneReseau(r, actuel) {
@@ -6275,41 +6511,20 @@ function ligneReseau(r, actuel) {
   return li;
 }
 
+let stopScan = null;
 async function chercherReseaux() {
-  const tablet = targetTablet();
   const info = $('wifi-scan-info');
+  const encore = $('btn-wifi-scan');
   $('wifi-list').replaceChildren();
-  $('btn-wifi-scan').hidden = true;
-  if (!tablet) { info.textContent = "Aucune tablette n'est reliée à cette famille."; return; }
-  const cmdRef = doc(collection(db, 'families', session.fid, 'commands'));
-  const batch = writeBatch(db);
-  batch.set(cmdRef, { type: 'wifiScan', target: tablet.id, createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending' });
-  bumpRev(batch, session.fid);
-  try {
-    await batch.commit();
-  } catch (err) {
-    console.error(err);
-    info.textContent = "La demande n'a pas pu être envoyée. Vérifiez la connexion.";
-    $('btn-wifi-scan').hidden = false;
-    return;
-  }
-  info.innerHTML = '<span class="spinner-inline"></span>La tablette cherche les réseaux autour d\'elle…';
+  encore.hidden = true;
+  if (!targetTablet()) { info.textContent = "Aucune tablette n'est reliée à cette famille."; return; }
   stopScan?.();
-  const timer = setTimeout(() => {
-    stopScan?.();
+  stopScan = null;
+  info.innerHTML = '<span class="spinner-inline"></span>La tablette cherche les réseaux autour d\'elle…';
+  const montrer = (cmd) => {
     stopScan = null;
-    info.textContent = "La tablette n'a pas répondu.";
-    $('btn-wifi-scan').hidden = false;
-    deleteDoc(cmdRef).catch(() => {});
-  }, 60_000);
-  stopScan = onSnapshot(cmdRef, (snap) => {
-    const cmd = snap.data();
-    if (!cmd || cmd.state === 'pending') return;
-    clearTimeout(timer);
-    stopScan?.();
-    stopScan = null;
-    deleteDoc(cmdRef).catch(() => {});
-    $('btn-wifi-scan').hidden = false;
+    encore.textContent = 'Chercher à nouveau';
+    encore.hidden = false;
     const vus = new Map();
     for (const r of cmd.reseaux || []) {
       if (r?.ssid && (!vus.has(r.ssid) || (r.signal || 0) > (vus.get(r.ssid).signal || 0))) vus.set(r.ssid, r);
@@ -6322,19 +6537,30 @@ async function chercherReseaux() {
     if (!reseaux.length) { info.textContent = 'Aucun réseau trouvé autour de la tablette.'; return; }
     info.textContent = 'Réseaux autour de la tablette';
     $('wifi-list').replaceChildren(...reseaux.map((r) => ligneReseau(r, r.ssid === actuel)));
-  }, (err) => console.warn('Recherche Wi-Fi illisible', err));
+  };
+  // La recherche elle-même prend quelques secondes sur la tablette : une réponse arrivée juste après les 15 s est encore montrée.
+  const r = await ordreTablette('wifiScan', { tardifMs: TARDIF_MS, arret: (stop) => { stopScan = stop; }, suite: montrer });
+  if (r.etat === 'pas-partie' || r.etat === 'muette') {
+    info.textContent = r.etat === 'muette'
+      ? `La tablette ne répond pas pour le moment. ${SANS_REPONSE}`
+      : 'La demande n\'est pas partie. Vérifiez la connexion de ce téléphone.';
+    encore.textContent = 'Réessayer';
+    encore.hidden = false;
+  }
 }
 $('btn-wifi-scan').addEventListener('click', chercherReseaux);
 
 // Réseau actuel (la tablette le publie sur sa fiche : wifi = { ssid }). Hors ligne, elle ne
 // recevrait pas le changement : il se fait alors directement sur la tablette.
 function renderWifi() {
-  const enLigne = tabletteEnLigne();
-  $('wifi-modify').hidden = !enLigne;
-  $('wifi-current').textContent = enLigne
-    ? (wifiCourant() || 'Réseau actuel pas encore connu')
+  const joignable = tabletteJoignable();
+  $('wifi-modify').hidden = !joignable;
+  $('wifi-current').textContent = joignable
+    // Tablette sur sa carte SIM (le cas de toutes les familles au départ) : pas « pas encore connu », elle n'en a pas.
+    ? (wifiCourant() || (targetTablet()?.sim ? 'Aucun : la tablette passe par sa carte SIM' : 'Réseau actuel pas encore connu'))
     // Même diagnostic que le bandeau de l'accueil (banc du 19/11 : les deux messages se contredisaient).
-    : 'Tablette hors ligne : le Wi-Fi se règle sur la tablette.';
+    : tabletteEnLigne() ? 'La tablette ne répond pas : le Wi-Fi se règle sur la tablette.'
+      : 'Tablette hors ligne : le Wi-Fi se règle sur la tablette.';
 }
 
 
@@ -6358,18 +6584,33 @@ function renderRemote() {
   $('group-tablet').hidden = !admin;
   $('group-connexion').hidden = !tablet;
   const vue = tablet?.lastOnline ? toDate(tablet.lastOnline) : null;
-  $('tablette-etat').className = `rg-etat${tablet && tabletteEnLigne() ? ' en-ligne' : ''}`;
+  const joignable = !!tablet && tabletteJoignable();
+  $('tablette-etat').className = `rg-etat${joignable ? ' en-ligne' : ''}`;
   $('tablette-etat').textContent = !tablet ? 'Pas encore de tablette reliée'
-    : tabletteEnLigne() ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
-      : `Hors ligne${vue ? `, vue ${ago(vue.getTime())}` : ''}`;
+    : joignable ? `En ligne${vue ? ` ${ago(vue.getTime())}` : ''}`
+      : tabletteEnLigne() ? 'Ne répond pas pour le moment'
+        : `Hors ligne${vue ? `, vue ${ago(vue.getTime())}` : ''}`;
+  // Tablette pas connectée ou muette : redémarrer n'a pas de sens, seul « Vérifier » (ou « Réessayer ») reste.
+  const redemarrer = document.querySelector('#remote-card [data-cmd="restart"]');
+  redemarrer.hidden = !joignable;
+  redemarrer.parentElement.classList.toggle('seul', !joignable);
+  $('remote-resume').textContent = joignable ? 'Vérifier, redémarrer' : 'Vérifier';
   renderLogsButton();
   if (tablet) {
     const online = tablet.lastOnline ? toDate(tablet.lastOnline) : null;
-    // Hors ligne : dit que les actions attendront son retour (banc du 19/11 : on croyait qu'elles agissaient tout de suite).
-    // Hors ligne, une seule explication : celle qui dit ce qui va se passer (Tanguy, 24/11 : deux textes à la suite).
-    $('remote-tablet').textContent = !tabletteEnLigne()
-      ? `Tablette hors ligne${online ? ` (vue ${ago(online.getTime())})` : ''} : ces actions partiront à son retour.`
-      : online ? `Tablette vue en ligne ${ago(online.getTime())}.` : 'Tablette reliée.';
+    // Pas connectée : dit clairement, une ligne en gras puis quoi faire (Tanguy, 08/12 ; avant : « ces actions
+    // partiront à son retour », et « Redémarrer » semblait marcher sur une tablette débranchée).
+    const p = $('remote-tablet');
+    p.classList.toggle('muted', joignable);
+    p.classList.toggle('small', joignable);
+    p.classList.toggle('remote-absente', !joignable);
+    if (joignable) {
+      p.textContent = online && tabletteEnLigne() ? `Tablette vue en ligne ${ago(online.getTime())}.` : 'La tablette répond.';
+    } else {
+      const titre = document.createElement('strong');
+      titre.textContent = tabletteEnLigne() ? 'La tablette ne répond pas pour le moment.' : 'La tablette n\'est pas connectée.';
+      p.replaceChildren(titre, ` ${!tabletteEnLigne() && online ? `Vue ${ago(online.getTime())}. ` : ''}${SANS_REPONSE}`);
+    }
   }
 }
 
@@ -6500,8 +6741,53 @@ document.querySelectorAll('.setting').forEach((card) => {
   });
 });
 
-const saveFamily = (data, message) => updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) })
-  .then(() => toast(message));
+// Réglage de la tablette (Tanguy, 09/12 : « ça affiche envoyé, mais rien ne dit de patienter ni quand c'est fait ») :
+// une fois le réglage enregistré, une roue « La tablette applique le réglage… » reste jusqu'à ce que la tablette
+// réponde (sa fiche : reglagesVus, écrit dès qu'elle a pris un réglage), puis « C'est fait ». Sans réponse en 30 s
+// (tablette sans réseau, éteinte) : un message calme, le réglage est gardé et pris plus tard. Une tablette d'avant
+// ne répond jamais (pas de reglagesVus sur sa fiche) : le message d'avant, sans roue.
+const REGLAGES_TABLETTE = ['luminosite', 'volume', 'volumeSonnerie', 'volumeAppel', 'sonAppel', 'sonArrivee', 'textSize', 'veille', 'options', 'meteoVille', 'reglagesAppel'];
+const ATTENTE_TABLETTE_MS = 30_000;
+let attenteTablette = null; // { avant, timer }
+const reglagesVus = () => Math.max(0, ...tabletMembers.map((m) => (m.reglagesVus ? toDate(m.reglagesVus).getTime() : 0)));
+function attendreTablette(avant) {
+  clearTimeout(attenteTablette?.timer);
+  attenteTablette = {
+    avant,
+    timer: setTimeout(() => {
+      attenteTablette = null;
+      toast('La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.', 7000);
+    }, ATTENTE_TABLETTE_MS),
+  };
+  clearTimeout(toast.timer);
+  $('toast').textContent = 'La tablette applique le réglage…';
+  $('toast').classList.add('attente');
+  $('toast').hidden = false;
+  tabletteAPris(); // déjà répondu pendant l'enregistrement
+}
+// À chaque lecture des fiches de la famille : la tablette a-t-elle répondu depuis le réglage ?
+function tabletteAPris() {
+  if (!attenteTablette || reglagesVus() <= attenteTablette.avant) return;
+  clearTimeout(attenteTablette.timer);
+  attenteTablette = null;
+  toast('C\'est fait : la tablette a pris le réglage.', 3500);
+}
+const saveFamily = (data, message) => {
+  const avant = reglagesVus();
+  // Seulement si un réglage change vraiment : la tablette ne répond pas à un réglage identique.
+  const pourLaTablette = avant > 0 && Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
+    && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
+  // Tablette hors ligne : pas de roue (elle ne répondra pas tout de suite) ni de « envoyé » qui laisse croire que
+  // c'est fait. Le réglage est gardé, et on dit qu'elle le prendra à son retour.
+  const change = Object.keys(data).some((k) => REGLAGES_TABLETTE.includes(k)
+    && JSON.stringify(data[k]) !== JSON.stringify(session.family?.[k]));
+  const horsLigne = change && tabletMembers.length > 0 && !membresDuCache && !tabletteEnLigne();
+  return updateDoc(doc(db, 'families', session.fid), { ...data, rev: increment(1) }).then(() => {
+    if (horsLigne) toast(`${String(message).replace(/\.$/, '')}. La tablette est hors ligne : elle prendra ce réglage à son retour.`, 6000);
+    else if (pourLaTablette) attendreTablette(avant);
+    else toast(message);
+  });
+};
 
 // Nom de la tablette (nom de la personne) : un prénom, jamais un numéro de téléphone (Tanguy, 17/11). Refusé s'il n'a
 // aucune lettre, s'il a 4 chiffres ou plus (un numéro, même écrit « 06 12 … » ou « +33 6… »), plus de chiffres que de
@@ -6750,7 +7036,7 @@ SETTINGS['alerte-pas-vue-card'] = {
   },
 };
 
-// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots, solitaire } }.
+// Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots } }.
 // La radio a été retirée le 07/12 (Tanguy) : un ancien réglage options.radio est effacé au prochain enregistrement.
 // dureeAffichage (Tanguy, 19/11) : minutes pendant lesquelles un envoi ou un rappel pas encore vu reste à l'écran,
 // caméra allumée ; 1 à 5, 3 sans réglage (mêmes bornes dans firestore.rules, Sync.java et tablette.js).
@@ -7045,6 +7331,14 @@ const ESSAIS = {
   appel: { barre: 'volume-appel', mot: 'Écoutez la tablette : elle parle comme pendant un appel.' },
 };
 const ESSAI_MS = 3000; // le temps du son : un deuxième appui ne renvoie rien
+// Pas encore de tablette dans la famille (elle est en route) : rien ne peut sonner. Les boutons « Écouter » sont
+// grisés, avec une ligne qui dit pourquoi, au lieu d'un message après coup (Tanguy, 09/12).
+function majEcouter() {
+  const sans = !tabletMembers.length;
+  // Les sonneries s'écoutent sur le téléphone (09/12) : seuls les essais de volume attendent la tablette.
+  document.querySelectorAll('.volume-essai').forEach((b) => { b.disabled = sans; });
+  document.querySelectorAll('.ecouter-plus-tard').forEach((p) => { p.hidden = !sans; });
+}
 async function ecouterVolume(quoi) {
   if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
   const volume = Number($(ESSAIS[quoi].barre).value);
@@ -7067,11 +7361,17 @@ $('volume-appel').addEventListener('input', syncVolumes);
 // et les appuis suivants pendant ce temps ne renvoient rien.
 document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('click', () => {
   if (b.classList.contains('en-cours')) return;
+  // Tablette hors ligne (fil « parcours d'un proche », 09/12) : rien ne peut sonner là-bas. On le dit avant, sans
+  // « Écoute… » ni demande envoyée (elle aurait sonné toute seule, plus tard, au retour du réseau).
+  if (tabletMembers.length && !membresDuCache && !tabletteEnLigne()) {
+    toast('La tablette est hors ligne : elle ne peut pas sonner pour le moment. Réessayez quand elle sera en ligne.', 5000);
+    return;
+  }
+  // Pas d'aria-busy : c'est un son qui joue là-bas, pas un chargement ; Annuler et Enregistrer restent utilisables.
   b.classList.add('en-cours');
-  b.setAttribute('aria-busy', 'true');
   const libelle = b.querySelector('span');
   libelle.textContent = 'Écoute…';
-  setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
+  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
   return ecouterVolume(b.dataset.essai);
 }));
 SETTINGS['volume-card'] = {
@@ -7089,18 +7389,23 @@ SETTINGS['volume-card'] = {
 
 // Sonneries (Tanguy, 23/11) : families/{fid}.sonAppel (appel qui arrive) et sonArrivee (photo, message ou rappel
 // qui arrive), choisis par un responsable parmi trois sons embarqués dans la tablette. Rien à régler sur la
-// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote). « Écouter » joue le
-// son essayé sur la tablette, au volume de la barre qui va avec (Sonnerie, ou Vidéos et messages lus).
+// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote).
+// « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
+// (carte Volumes) font sonner la tablette. Avant, chaque « Écouter » partait vers la tablette, qui ne connaissait
+// pas ces sons : elle jouait sa sonnerie d'origine pour les trois sons d'appel et disait une phrase pour les trois
+// sons d'envoi, chez Mamie. Un seul son à la fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer
+// la carte, quitter l'écran ou l'appli coupe le son. La sonnerie d'origine de la tablette n'existe pas dans
+// l'appli : pas de bouton, elle s'écoute par « Écouter » de la barre Sonnerie, dans Volumes.
 const SONS = {
   appel: [
-    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine' },
-    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant' },
-    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche' },
+    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine. S\'écoute dans Volumes' },
+    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
+    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
   ],
   arrivee: [
-    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine' },
-    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves' },
-    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte' },
+    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine', fichier: 'sons/arrivee_dingdong.mp3' },
+    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves', fichier: 'sons/arrivee_cloche.mp3' },
+    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte', fichier: 'sons/arrivee_sonnette.mp3' },
   ],
 };
 const sonChoisi = (quoi) => {
@@ -7111,21 +7416,40 @@ const nomSon = (quoi, id) => SONS[quoi].find((x) => x.id === id)?.nom || SONS[qu
 function renderSons() {
   $('sons-value').textContent = `Appel : ${nomSon('appel', sonChoisi('appel'))} · Envois : ${nomSon('arrivee', sonChoisi('arrivee'))}`;
 }
-async function ecouterSon(quoi, son) {
-  if (!tabletMembers.length) { toast('Aucune tablette dans la famille pour le moment.'); return; }
-  const volume = quoi === 'appel' ? sonnerieActuelle() : volumeActuel();
-  const data = {
-    type: 'son', quoi: quoi === 'appel' ? 'sonnerie' : 'arrivee', son, volume,
-    createdBy: session.uid, createdAt: serverTimestamp(), state: 'pending',
-  };
-  toast('Écoutez la tablette : elle sonne.');
-  try {
-    await Promise.all(tabletMembers.map((t) => setDoc(doc(collection(db, 'families', session.fid, 'commands')), { ...data, target: t.id })));
-  } catch (err) {
-    console.error(err);
-    toast('La tablette n\'a pas pu être prévenue. Vérifiez la connexion internet.');
-  }
+let ecoute = null; // { audio, bouton, veille } : le son qui joue sur ce téléphone
+function arreterEcoute() {
+  if (!ecoute) return;
+  const { audio, bouton, veille } = ecoute;
+  ecoute = null;
+  clearInterval(veille);
+  try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch { /* déjà arrêté */ }
+  bouton.classList.remove('en-cours');
+  bouton.removeAttribute('aria-pressed');
+  bouton.querySelector('span').textContent = 'Écouter';
 }
+function ecouterSon(bouton, fichier) {
+  const memeBouton = ecoute?.bouton === bouton;
+  arreterEcoute(); // un seul son à la fois
+  if (memeBouton) return; // « Arrêter »
+  const audio = new Audio(fichier);
+  const veille = setInterval(() => { if (!bouton.offsetParent) arreterEcoute(); }, 250); // carte fermée, écran quitté
+  ecoute = { audio, bouton, veille };
+  bouton.classList.add('en-cours');
+  bouton.setAttribute('aria-pressed', 'true');
+  bouton.querySelector('span').textContent = 'Arrêter';
+  const fini = () => { if (ecoute?.audio === audio) arreterEcoute(); };
+  audio.addEventListener('ended', fini);
+  const rate = () => {
+    if (ecoute?.audio !== audio) return;
+    arreterEcoute();
+    toast('Le son n\'a pas pu être joué. Vérifiez la connexion internet, puis touchez « Écouter » à nouveau.', 5000);
+  };
+  audio.addEventListener('error', rate);
+  audio.play().catch((err) => { if (err?.name !== 'AbortError') rate(); });
+}
+// Appli mise de côté ou téléphone verrouillé : le son se tait.
+document.addEventListener('visibilitychange', () => { if (document.hidden) arreterEcoute(); });
+window.addEventListener('pagehide', arreterEcoute);
 for (const quoi of ['appel', 'arrivee']) {
   $(`sons-${quoi}`).replaceChildren(...SONS[quoi].map((x) => {
     const ligne = document.createElement('div');
@@ -7145,21 +7469,14 @@ for (const quoi of ['appel', 'arrivee']) {
     aide.textContent = x.aide;
     texte.append(nom, aide);
     label.append(radio, texte);
+    // Écouter le son n'est pas le choisir (Tanguy, 09/12 : « choisir ou écouter ») : la coche ne bouge pas.
+    if (!x.fichier) { ligne.append(label); return ligne; }
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'setup-essai son-essai';
-    b.setAttribute('aria-label', `Écouter : ${x.nom}`);
+    b.setAttribute('aria-label', `Écouter sur ce téléphone : ${x.nom}`);
     b.innerHTML = '<svg><use href="#i-play"/></svg><span>Écouter</span>';
-    // Comme les Volumes : un appui = une demande, « Écoute… » le temps du son.
-    b.addEventListener('click', () => {
-      if (b.classList.contains('en-cours')) return;
-      b.classList.add('en-cours');
-      b.setAttribute('aria-busy', 'true');
-      b.querySelector('span').textContent = 'Écoute…';
-      setTimeout(() => { b.classList.remove('en-cours'); b.removeAttribute('aria-busy'); b.querySelector('span').textContent = 'Écouter'; }, ESSAI_MS);
-      radio.checked = true;
-      return ecouterSon(quoi, x.id);
-    });
+    b.addEventListener('click', () => ecouterSon(b, x.fichier));
     ligne.append(label, b);
     return ligne;
   }));
@@ -7195,6 +7512,13 @@ function renderLuminosite() {
 }
 // Pas de phrase « pas encore enregistré » sous le curseur (Tanguy, 24/11 : le bouton Enregistrer est juste dessous) ;
 // quitter sans enregistrer reste signalé par le petit message commun à tous les réglages.
+// Comme la tablette (tablette.js, isEvening) : deux heures avant le coucher jusqu'au réveil, ou 21 h – 7 h sans nuit.
+function soirTablette() {
+  const v = veilleActuelle();
+  if (v.active === false) return 'De 21 h à 7 h';
+  const debut = (v.de * 60 + (v.deMin || 0) + 22 * 60) % (24 * 60);
+  return `De ${heureVeille(Math.floor(debut / 60), debut % 60)} à ${heureVeille(v.a, v.aMin)}`;
+}
 const majLuminositeVal = () => {
   $('luminosite-val').textContent = `${Number($('luminosite').value)} %`;
 };
@@ -7203,6 +7527,9 @@ SETTINGS['luminosite-card'] = {
   fill() {
     $('luminosite').value = String(luminositeReglee() ?? LUMINOSITE_DEFAUT);
     majLuminositeVal();
+    // L'heure du soir suit le réglage « Nuit » (Tanguy, 09/12 : « je sais pas à quelle heure c'est réglé ») : la
+    // tablette adoucit l'écran deux heures avant le coucher, jusqu'au réveil ; nuit coupée : de 21 h à 7 h.
+    $('luminosite-soir').textContent = `Ce réglage sert le jour. ${soirTablette()}, la tablette baisse toute seule son écran pour ne pas éblouir.`;
   },
   async save() {
     const v = Number($('luminosite').value);
@@ -7213,9 +7540,13 @@ SETTINGS['luminosite-card'] = {
   },
 };
 
-// Ville de la météo : families/{fid}.meteoVille = { nom, lat, lon }, choisie par code postal ;
-// la tablette publie la sienne sur sa fiche membre, celle de la famille l'emporte.
-let communes = [];
+// Ville de la météo : families/{fid}.meteoVille = { nom, lat, lon }. Posée à la commande (ville de l'adresse de
+// livraison), changée ici par un responsable ; la tablette publie la sienne sur sa fiche, celle de la famille l'emporte.
+// Un seul champ, « Ville ou code postal » (Tanguy, 09/12), qui montre la ville en place : on tape un nom ou un code
+// postal (toutes ses communes), et on touche la ville dans la liste (villes.js, comme sur la page de commande).
+const villeMeteo = () => session.family?.meteoVille || tabletMembers.map((m) => m.meteoVille).find(Boolean) || null;
+let villeChoisie = null; // la ville touchée dans la liste, pas encore enregistrée
+let rechercheVille = 0;
 
 function renderMeteo() {
   const famille = session.family.meteoVille;
@@ -7225,67 +7556,90 @@ function renderMeteo() {
   $('meteo-current').textContent = optionsActuelles().meteo === false ? `Enlevée de l'accueil · ${ville}` : ville;
 }
 
-async function chercherCommunes() {
-  const cp = $('meteo-cp').value.trim();
-  communes = [];
-  $('meteo-commune-wrap').hidden = true;
-  $('meteo-error').hidden = true;
-  if (!/^\d{5}$/.test(cp)) return;
-  try {
-    const r = await fetch(`https://geo.api.gouv.fr/communes?codePostal=${cp}&fields=nom,centre,departement&format=json`);
-    communes = (await r.json()).filter((c) => c.centre?.coordinates);
-  } catch (err) {
-    console.warn('Recherche de commune impossible', err);
-    showError($('meteo-error'), 'La recherche a échoué. Vérifiez la connexion.');
-    return;
-  }
-  if ($('meteo-cp').value.trim() !== cp) return;
-  if (!communes.length) { showError($('meteo-error'), 'Aucune commune pour ce code postal.'); return; }
-  // Une ligne par commune, qui passe à la ligne au besoin (une liste déroulante coupait net les noms longs,
-  // « Saint-Germain-au-Mont-d'Or » : Tanguy, 17/11). Une seule commune : déjà choisie.
-  $('meteo-commune').replaceChildren(...communes.map((c, i) => {
-    const label = document.createElement('label');
-    label.className = 'choix-rond';
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'meteo-commune';
-    radio.value = String(i);
-    radio.checked = communes.length === 1;
-    const texte = document.createElement('span');
-    texte.textContent = [c.nom, cp, c.departement?.nom].filter(Boolean).join(' · ');
-    label.append(radio, texte);
-    return label;
+function montrerVilles(villes) {
+  const liste = $('meteo-villes');
+  liste.replaceChildren(...villes.map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ville-choix';
+    const nom = document.createElement('strong');
+    nom.textContent = v.nom;
+    const detail = document.createElement('span');
+    detail.textContent = detailVille(v);
+    b.append(nom, detail);
+    b.addEventListener('click', () => {
+      rechercheVille += 1;
+      villeChoisie = v;
+      $('meteo-ville').value = v.nom;
+      $('meteo-ville').blur(); // le clavier se range, « Enregistrer » revient sous les yeux
+      $('meteo-error').hidden = true;
+      liste.hidden = true;
+      // Le nom entier dessous : un nom long est coupé dans le champ.
+      $('meteo-choisie').textContent = [v.nom, detailVille(v)].filter(Boolean).join(' · ');
+      $('meteo-choisie').hidden = false;
+    });
+    return b;
   }));
-  $('meteo-commune-wrap').hidden = false;
+  liste.hidden = !villes.length;
 }
 
-$('meteo-cp').addEventListener('input', () => {
-  $('meteo-cp').value = $('meteo-cp').value.replace(/\D/g, '').slice(0, 5);
-  chercherCommunes();
+$('meteo-ville').addEventListener('input', () => {
+  villeChoisie = null;
+  $('meteo-choisie').hidden = true;
+  $('meteo-error').hidden = true;
+  const texte = $('meteo-ville').value;
+  const ici = ++rechercheVille;
+  if (!sorteDeRecherche(texte)) { $('meteo-villes').hidden = true; return; }
+  setTimeout(async () => {
+    if (ici !== rechercheVille) return;
+    let villes;
+    try {
+      villes = await chercherVilles(texte);
+    } catch (err) {
+      console.warn('Recherche de ville impossible', err);
+      if (ici === rechercheVille) { $('meteo-villes').hidden = true; showError($('meteo-error'), 'La recherche n\'a pas abouti. Vérifiez la connexion internet, puis retapez la ville.'); }
+      return;
+    }
+    // Une réponse en retard ne remplace jamais la liste d'une recherche plus récente.
+    if (ici !== rechercheVille) return;
+    montrerVilles(villes || []);
+    if (villes && !villes.length) showError($('meteo-error'), 'Aucune ville trouvée. Vérifiez l\'orthographe, ou tapez son code postal.');
+  }, 250);
 });
+// Le champ montre la ville en place : au toucher, elle est sélectionnée, ce qu'on tape la remplace.
+$('meteo-ville').addEventListener('focus', () => { if (!villeChoisie && $('meteo-ville').value === (villeMeteo()?.nom || '')) $('meteo-ville').select(); });
 SETTINGS['meteo-card'] = {
   fill() {
     $('opt-meteo').checked = optionsActuelles().meteo !== false;
-    $('meteo-cp').value = '';
-    communes = [];
-    $('meteo-commune-wrap').hidden = true;
+    rechercheVille += 1;
+    villeChoisie = null;
+    $('meteo-ville').value = villeMeteo()?.nom || '';
+    $('meteo-villes').hidden = true;
+    $('meteo-choisie').hidden = true;
     $('meteo-error').hidden = true;
   },
   async save() {
-    const choisie = document.querySelector('#meteo-commune input:checked');
-    const c = choisie ? communes[Number(choisie.value)] : null;
+    const enPlace = villeMeteo()?.nom || '';
+    const texte = $('meteo-ville').value.trim();
     const meteo = $('opt-meteo').checked;
     const bascule = meteo !== (optionsActuelles().meteo !== false);
-    // Seulement l'interrupteur touché (aucun code postal tapé) : il part seul, la ville ne change pas.
-    if (!c && bascule && !$('meteo-cp').value.trim()) {
-      await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
+    // Un nom tapé sans toucher la liste : on ne devine pas la ville (deux communes peuvent porter le même nom).
+    if (!villeChoisie && texte && texte !== enPlace) {
+      showError($('meteo-error'), $('meteo-villes').hidden ? 'Tapez le nom de la ville ou son code postal, puis touchez-la dans la liste.' : 'Touchez la ville dans la liste.');
+      return false;
+    }
+    const c = villeChoisie;
+    const nouvelle = !!c && (c.nom.slice(0, 80) !== session.family.meteoVille?.nom);
+    // Seulement l'interrupteur touché (la ville en place n'a pas changé) : il part seul.
+    if (!nouvelle) {
+      if (bascule) await saveOptions({ meteo }, meteo ? 'Météo affichée sur l\'accueil' : 'Météo enlevée de l\'accueil');
+      else toast(enPlace ? `Météo : ${enPlace}` : 'Ville pas encore choisie');
       return true;
     }
-    if (!c) { showError($('meteo-error'), communes.length ? 'Touchez la commune de la tablette dans la liste.' : 'Tapez le code postal puis choisissez la commune.'); return false; }
-    const [lon, lat] = c.centre.coordinates;
-    const data = { meteoVille: { nom: c.nom.slice(0, 80), lat, lon } };
-    if (bascule) data.options = { ...sansVocal(optionsActuelles()), meteo };
-    await saveFamily(data, 'Ville envoyée à la tablette');
+    // Nouvelle ville ET interrupteur touché : deux écritures. Les règles n'acceptent pas la ville et les options
+    // dans la même (vu le 09/12 : « Le réglage n'a pas pu être enregistré » en remettant la météo avec une autre ville).
+    if (bascule) await updateDoc(doc(db, 'families', session.fid), { options: { ...sansVocal(optionsActuelles()), meteo }, rev: increment(1) });
+    await saveFamily({ meteoVille: { nom: c.nom.slice(0, 80), lat: c.lat, lon: c.lon } }, 'Ville envoyée à la tablette');
     return true;
   },
 };
@@ -7315,6 +7669,7 @@ function applyFamily() {
   renderTabletOwnerNote();
   // Un responsable ne quitte pas sa famille (il pourrait ne plus jamais revenir).
   $('btn-leave').hidden = admin;
+  majSupprimerCompte();
   $('my-name-value').textContent = session.member.name;
   renderGenre();
   $('sleep-card').hidden = !amFamilyAdmin();
@@ -7374,6 +7729,33 @@ function renderPreparee() {
   // Seulement d'après les fiches du serveur (vrai essai du 05/12 : la carte s'affichait à l'ouverture de l'appli
   // de l'écran d'accueil, avant les fiches, alors que la tablette était dans la famille).
   $('tablette-en-route').hidden = nomADonner || !tabletteEnRoute();
+  if (!$('tablette-en-route').hidden) renderColis(fam);
+}
+
+// Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
+// functions/colis-famille.js). Avant le 09/12 la carte disait toujours « La tablette est en route », même pas encore
+// partie ou déjà retirée au point relais. Famille d'avant (pas de champ) : la phrase d'avant.
+const TEXTES_COLIS = {
+  paiement: () => 'Votre commande est enregistrée. La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.',
+  preparation: (nom) => `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`,
+  'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
+  arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
+};
+function renderColis(fam) {
+  const colis = fam.colis || {};
+  const texte = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  const carte = $('tablette-en-route');
+  // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
+  const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
+  const cle = `${texte}|${lien || ''}`;
+  if (carte.dataset.cle === cle) return;
+  carte.dataset.cle = cle;
+  carte.replaceChildren(texte);
+  if (lien) {
+    // Lien proposé pendant qu'on fait autre chose : nouvel onglet (règle du 05/12).
+    const a = Object.assign(document.createElement('a'), { href: lien, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
+    carte.append(a);
+  }
 }
 
 $('nom-prepare').addEventListener('submit', async (e) => {
@@ -7868,7 +8250,9 @@ function renderContact() {
   const tel = numeroTablette();
   // Proche sans numéro : la tablette ne l'appellera jamais, la carte n'a pas de sens pour lui.
   const suite = !!contactSuiteVue && contactSuiteVue.fid === session?.fid && contactSuiteVue.tel === tel;
+  // Abonnement arrêté : la tablette n'appelle plus, « Enregistrez son numéro » ne sert plus à rien (passe du 09/12).
   const voir = !!(session?.fid && tel && session.member && session.member.role !== 'tablette'
+    && session.family?.abonnement?.statut !== 'resilie'
     && telPropre(session.member.telephone) && (lireContact()[session.fid] !== tel || suite));
   // La ligne s'efface avec sa carte (la place des cartes glisse depuis sa hauteur), jamais avant : les tuiles
   // auraient sauté. Revenue pour un nouveau numéro, la carte repart sans elle.
@@ -8232,8 +8616,9 @@ function connaitMoi(memberships) {
   }
   return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
 }
-function showMoi() {
-  $('moi-prenom').value = (savedPrenom() || defaultName()).replace(HORS_PRENOM, '').trim();
+// propose : prénom de celui qui a payé, tiré du nom donné au paiement (invitation préparée, 09/12) ; il reste modifiable.
+function showMoi(propose = '') {
+  $('moi-prenom').value = (savedPrenom() || defaultName() || propose).replace(HORS_PRENOM, '').trim().slice(0, 40);
   marquerGenre($('form-moi'), savedGenre());
   montrerVisage(visageGarde());
   const a = savedAnniv();
@@ -8491,6 +8876,7 @@ function voirDesQuePossible(nom, essais = 12) {
 }
 let adresseInvitee = ''; // lien de l'e-mail d'invitation (?code=…&email=…) : préremplit la connexion
 let sepaOkPending = false; // retour de la page du mandat SEPA (?sepa=ok)
+let payeurOkPending = false; // retour de la page Stripe de « Payer à la place de… » (?payeur=ok)
 
 function rememberInviteCode(code, pour, de) {
   try {
@@ -8620,9 +9006,10 @@ function erreurLien(err) {
 // toucher le lien (il s'ouvrirait dans Safari), on le colle dessous.
 function montrerLienParti(email, coller) {
   const adresse = document.createElement('strong');
+  adresse.className = 'mail-parti-adresse';
   adresse.textContent = email;
-  $('email-sent-texte').replaceChildren('Un lien de connexion est parti à ', adresse,
-    coller ? '.' : '. Ouvrez l\'e-mail sur ce téléphone et touchez le bouton.');
+  $('email-sent-texte').replaceChildren('Le lien de connexion est parti à ', adresse,
+    ...(coller ? [] : ['Ouvrez l\'e-mail sur ce téléphone, puis touchez son bouton.']));
   $('login-choix').hidden = true;
   $('email-sent').hidden = false;
   $('form-paste-link').hidden = !coller;
@@ -8810,6 +9197,8 @@ $('form-link-email').addEventListener('submit', async (e) => {
 // déconnexion (retour.js bloque déjà le même bouton ; ce verrou couvre aussi les « Se déconnecter » des autres
 // écrans pendant l'attente).
 let deconnexionEnCours = false;
+// Ménage de la copie locale lancé par une déconnexion, pas encore fini (la base est fermée le temps qu'il dure).
+let menageEnCours = null;
 document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventListener('click', async () => {
   if (deconnexionEnCours) return;
   deconnexionEnCours = true;
@@ -8822,25 +9211,50 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     clearTimeout(toast.timer);
     $('toast').hidden = true;
     show('loading');
-    await forgetThisPhone(fids, uid);
+    // Une seconde au plus (Tanguy, 09/12 : « On y est presque… » s'affichait, la déconnexion attendait jusqu'à 3 s le
+    // retrait des sonneries, puis l'effacement de la copie locale de la base, plusieurs secondes sur un téléphone).
+    // Le retrait des sonneries a 0,8 s (le serveur rattrape, functions/jeton-unique.js) ; la page de connexion
+    // s'affiche dès que le compte est sorti, et le ménage de la copie locale se finit derrière elle : la prochaine
+    // entrée dans l'appli l'attend (enterApp).
+    await forgetThisPhone(fids, uid, 800);
     await logOut();
     myFamilies = [];
     // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
     oublierCompte();
-    await viderCacheLocal();
+    menageEnCours = viderCacheLocal().then(() => true, () => true);
     showLogin(false);
   } finally {
     deconnexionEnCours = false;
   }
 }));
 
+// L'écran d'où part « Rejoindre une autre famille » (et où ramène son Retour) : la page, sa barre du bas, sa place.
+let rejoindreDepuis = null;
+let defilRetourRejoindre = null; // place rendue par revenirDeRejoindre, remise après le forward du Retour du téléphone
 document.querySelectorAll('[data-action=other-family]').forEach((btn) => btn.addEventListener('click', () => {
+  const vue = VIEWS.find((v) => v !== 'loading' && !$(v).hidden);
+  rejoindreDepuis = session && vue && !VUES_PARCOURS.includes(vue)
+    ? { session, vue, barre: document.body.classList.contains('depuis-barre'), defil: window.scrollY } : null;
   showJoin(myFamilies.length > 0);
 }));
 
 // « Retour » et « Plus tard » : le lien d'invitation est oublié (sinon il serait reproposé aussitôt).
-$('btn-join-back').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
-$('join-later').addEventListener('click', () => { forgetInviteCode(); return enterApp(); });
+// Venu de sa famille (« Rejoindre une autre famille » de Mon profil, de Réglages…) : on revient à l'écran d'où l'on
+// vient, à la même place, sans rien recharger. Avant (Tanguy, 09/12 : « il actualise l'app et renvoie sur accueil »),
+// Retour relançait tout le démarrage de l'appli : écran de chargement, relecture des familles, puis l'accueil.
+function revenirDeRejoindre() {
+  forgetInviteCode();
+  const d = rejoindreDepuis;
+  rejoindreDepuis = null;
+  defilRetourRejoindre = null;
+  if (!d || !session || d.session !== session) return enterApp();
+  show(d.vue, d.barre);
+  defilRetourRejoindre = d.defil;
+  requestAnimationFrame(() => window.scrollTo(0, d.defil));
+  return undefined;
+}
+$('btn-join-back').addEventListener('click', revenirDeRejoindre);
+$('join-later').addEventListener('click', revenirDeRejoindre);
 $('btn-skip-invites').addEventListener('click', () => { skipInvites = true; return enterApp(); });
 
 // Plusieurs familles : le nom en haut de l'accueil ouvre la liste, dans la page.
@@ -8985,8 +9399,19 @@ function showPending(fid) {
 async function enterApp() {
   stopSession();
   show('loading');
+  // Déconnexion juste avant : la copie locale de la base finit de s'effacer avant toute lecture (8 s au plus ; un
+  // ménage qui ne finit pas : Papote se recharge propre, comme après un retrait de la famille).
+  if (menageEnCours) {
+    const menage = menageEnCours;
+    const fini = await Promise.race([menage, new Promise((r) => setTimeout(() => r(false), 8000))]);
+    if (menageEnCours === menage) menageEnCours = null;
+    if (!fini) { location.reload(); return; }
+  }
   authUser = await currentUser();
   if (!isRealAccount(authUser)) { showLogin(!!savedFamilyId()); return; }
+  // Compte ouvert par le billet de la page « Merci », entré cette fois par un lien d'e-mail ou par Google : sa boîte
+  // est prouvée, le serveur ferme les connexions d'avant (compte.js). Sans la marque : aucun appel, rien ne change.
+  await prouverBoite();
   identiteDuCompte(authUser.uid);
   // Bascule en Europe : la bonne base et le bon bucket avant toute lecture.
   await choisirBase();
@@ -9005,7 +9430,7 @@ async function enterApp() {
     const memberships = completee ? await myMemberships() : lues;
     await retrouverAnniv(memberships);
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
-    if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(); return; }
+    if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
     // a déjà dit oui, pas de 2e « Rejoindre la famille » pour cette famille-là. Échec : l'invitation est montrée.
@@ -9094,7 +9519,7 @@ async function enterApp() {
   // l'autre sur un nouveau téléphone) ; il attend la prochaine ouverture de l'appli.
   let retourPaiement = false;
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
-  const parLien = sharedPending || sepaOkPending || appelerPending || rappelerPending || reglagesPending
+  const parLien = sharedPending || sepaOkPending || payeurOkPending || appelerPending || rappelerPending || reglagesPending
     || abonnementPending || envoyerPending || !!voirPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
@@ -9106,6 +9531,11 @@ async function enterApp() {
     ecrireSepa(SEPA_ENVOYE_KEY, session.fid, Date.now());
     renderSepa();
     notice('C\'est noté : les prochains mois seront prélevés sur votre compte. Merci !');
+  }
+  if (payeurOkPending) {
+    payeurOkPending = false;
+    try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* rien */ }
+    notice('C\'est noté : vous payez maintenant l\'abonnement. Les prochaines factures seront à votre nom.');
   }
   chargerJetonNatif();
   if (appelerPending) { appelerPending = false; appelerDesQuePossible(); }
@@ -9186,6 +9616,7 @@ async function start() {
   voirPending = voirDe(params);
   // Retour de la page du mandat SEPA : merci, et l'encart reste caché le temps que le serveur note le compte.
   sepaOkPending = params.get('sepa') === 'ok';
+  payeurOkPending = params.get('payeur') === 'ok';
   if (params.get('appel')) answerOnArrival(params.get('appel'));
   // Notification d'une autre famille (« veut rejoindre », « a rejoint ») : l'appli s'ouvre sur cette famille.
   if (params.get('famille')) saveFamilyId(params.get('famille'));
@@ -9247,6 +9678,12 @@ async function start() {
       showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
       return;
     }
+  } else if (params.get('billet') && params.get('code')) {
+    // Bouton « Ouvrir l'appli Papote » de la page « Merci » du site : celui qui vient de payer entre sans se connecter
+    // (Tanguy, 09/12). Déjà connecté sur ce téléphone : rien de plus, il garde son compte. Billet sans effet (adresse
+    // déjà connue de Papote, trop vieux) : la connexion habituelle, l'adresse de la commande déjà remplie.
+    history.replaceState(null, '', location.pathname);
+    if (!isRealAccount(await currentUser().catch(() => null)) && await completeBillet(params.get('billet'))) parInvitationDirecte = true;
   } else if (params.toString()) {
     history.replaceState(null, '', location.pathname);
   }
@@ -9257,7 +9694,31 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-start();
+// Connecté ailleurs que dans cet onglet (Tanguy, 09/12 : « on est obligé d'actualiser »). Le bouton de l'e-mail ouvre
+// Papote dans un NOUVEL onglet, et c'est lui qui est connecté ; l'onglet où le lien a été demandé restait sur
+// « Regardez vos e-mails » jusqu'à ce qu'on l'actualise. Le téléphone prévient chaque onglet du changement de compte :
+// un onglet resté sur la connexion entre alors tout seul dans l'appli. Une connexion faite ici même (Google, code,
+// lien collé) entre déjà par son propre bouton : on laisse 0,4 s, et on ne fait rien si elle a déjà quitté la page.
+const VUES_CONNEXION = ['view-login', 'view-code', 'view-link-email'];
+const surLaConnexion = () => VUES_CONNEXION.some((v) => !$(v).hidden);
+let entreeSeule = null;
+function entrerSiConnecteAilleurs(user) {
+  if (!isRealAccount(user) || !surLaConnexion() || entreeSeule) return;
+  entreeSeule = setTimeout(() => {
+    entreeSeule = null;
+    if (!surLaConnexion() || !isRealAccount(auth.currentUser) || deconnexionEnCours) return;
+    // Le lien resté dans l'adresse de cet onglet a servi ailleurs : il n'y a plus rien à en faire.
+    if (isEmailLink()) history.replaceState(null, '', location.pathname);
+    enterApp();
+  }, 400);
+}
+
+start().finally(() => {
+  suivreConnexion(entrerSiConnecteAilleurs);
+  // Onglet laissé derrière pendant qu'on lisait l'e-mail : au retour dessus, on regarde aussi (un onglet caché est
+  // parfois prévenu en retard par le téléphone).
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) entrerSiConnecteAilleurs(auth.currentUser); });
+});
 
 // ---------- Barres de défilement visibles ----------
 // Le téléphone cache sa barre : on en dessine une (rail clair, curseur indigo) sur les listes

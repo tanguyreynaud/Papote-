@@ -958,6 +958,9 @@ function afficherAccueil() {
       .map((c) => [1, `Colis de ${c.nom || c.email || 'un client'} en retour chez vous (jamais retiré) : « Colis revenu » dans le ⋮ de la commande l'annule et rembourse`, versCommande(c), 'ko']),
     ...cmd.filter((c) => c.dernierMois && c.dernierMois.statut === 'echec')
       .map((c) => [1, `Dernier mois non autorisé par la banque : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
+    // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : en rouge, à lui d'appeler la famille.
+    ...cmd.filter((c) => c.restitution && c.restitution.statut === 'attendue' && c.restitution.deuilAVoirLe)
+      .map((c) => [1, `Tablette pas rendue 60 jours après un décès : appeler ${c.nom || c.email || 'la famille'}, rien n'a été prélevé`, versCommande(c), 'ko']),
     ...cmd.filter((c) => c.restitution && c.restitution.statut === 'echec')
       .map((c) => [1, `Prélèvement du matériel non autorisé : ${c.nom || c.email || 'client'}, le contacter`, versCommande(c), 'ko']),
     ...cmd.filter((c) => (c.contestations || []).some((x) => Date.now() - x.le < 60 * 864e5))
@@ -1289,7 +1292,7 @@ async function remplirCommande(id) {
     t && partie ? formulaireRemplacement(c, t) : null);
   const etape = prochaineEtape(c, t);
   // Retour du matériel : coché ici seulement (la liste « à récupérer » ne fait qu'ouvrir la commande).
-  // Tablette arrivée après le prélèvement des 140 € : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
+  // Tablette arrivée après le prélèvement des 150 € : « Matériel reçu » la note rendue et rembourse (Tanguy, 5/11).
   const recueApres = !!(c.restitution && c.restitution.statut === 'facturee');
   const aRecuperer = etatCommande(c) === 'retour' || recueApres;
   const zoneReception = aRecuperer ? zoneMaterielRecu(c, t) : null;
@@ -1363,6 +1366,7 @@ async function remplirCommande(id) {
             ligne('Adresse', [liv.adresse, `${liv.cp || ''} ${liv.ville || ''}`.trim(), liv.pays && liv.pays !== 'FR' ? liv.pays : null].filter(Boolean).join(', ')),
             ligne('Retrait par', liv.destinataire)] : [ligne('Livraison', livraisonTexte(c))]),
           ligne('Chez le proche', c.proche && c.proche.adresse),
+          ligne('4G chez le proche', reseauxTexte(c)),
           ligne('Suivi', c.suivi ? `${c.suivi}${c.envoyeeLe ? `, envoyée le ${jour(c.envoyeeLe)}` : ''}` : null),
           ligne('Reçue le', c.preparation && c.preparation.recuLe ? `${jour(c.preparation.recuLe)}${c.preparation.recuPar ? ` (${c.preparation.recuPar})` : ''}` : null),
           ligne('Étiquettes', etiquettesDe(c))),
@@ -1380,7 +1384,7 @@ async function remplirCommande(id) {
           ligne('Annulation possible', tabletteDansLaFamille(c) && annulableApresEnvoi(c) ? `jusqu'au ${jour(limiteAnnulation(c))}` : null),
           ligne('Pause', c.pause && c.pause.jusqua > Date.now() ? `hospitalisation jusqu'au ${jour(c.pause.jusqua)} (mois offert au-delà de 2 semaines)` : null),
           ligne('Mois remboursés', (c.moisRembourses || []).length ? c.moisRembourses.map((m) => `${euros(m.montant)} le ${jour(m.le)}`).join(', ') : null),
-          ligne('140 € remboursés', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
+          ligne('Matériel non rendu remboursé', c.restitution && c.restitution.rembourse ? (c.restitution.rembourse.statut === 'fait' ? `oui (${euros(c.restitution.rembourse.montant)}, abonnement repris)` : 'à faire (pas encore passé, nouvel essai chaque matin)') : null),
           ligne('Dernier mois', c.dernierMois ? `${euros(c.dernierMois.montant)} ${DERNIER_MOIS[c.dernierMois.statut] || c.dernierMois.statut}${c.dernierMois.erreur ? ` : ${c.dernierMois.erreur}` : ''}` : null),
           ligne('Prélèvement non autorisé', c.restitution && c.restitution.statut === 'echec' ? `matériel non rendu${c.restitutionErreur ? ` : ${c.restitutionErreur}` : ''}` : null),
           ligne('Contesté', (c.contestations || []).length ? c.contestations.map((x) => `${euros(x.montant)} le ${jour(x.le)}`).join(', ') : null)))),
@@ -1472,6 +1476,10 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     ['a-preparer', 'paiement-en-attente'].includes(c.expedition)
       ? { libelle: 'Annuler la commande', danger: true, faire: () => lancer(() => annulerCommande(c)) } : null,
     annulable ? { libelle: 'Annuler la commande (30 jours)', danger: true, faire: () => lancer(() => annulerApresEnvoi(c)) } : null,
+    // « Colis déposé » touché trop tôt, colis encore chez Tanguy (09/12) : possible tant que la tablette n'est pas
+    // entrée dans sa famille et que le suivi ne dit pas le colis arrivé (même règle que le serveur, refusReprise).
+    c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && !(c.preparation && c.preparation.recuLe && c.remise !== 'main-propre')
+      ? { libelle: 'Reprendre le colis', faire: () => lancer(() => reprendreColis(c)) } : null,
     c.expedition === 'envoyee' && !tabletteDansLaFamille(c) && c.remise !== 'main-propre'
       ? { libelle: 'Colis revenu (jamais retiré)', danger: true, faire: () => lancer(() => colisRevenu(c)) } : null,
     enCours && !annulable
@@ -1522,11 +1530,13 @@ function menuCommande(c, zoneRemplacement, etiquette) {
 let zoneReceptionAffichee = null; // « Matériel reçu » de la commande affichée (aussi ouvert par « Reçue en main propre »)
 let annonceCommande = null; // Résultat de la dernière action, affiché en haut de la page commande rechargée.
 
-// « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11) : petite commune, commande acceptée sur la
-// ville seule, ou adresse près d'une zone sans bonne 4G Bouygues. Tanguy regarde la carte de l'ARCEP « Mon réseau
-// mobile » à l'adresse du proche (copiée d'un appui), puis coche « Vu ». La carte ne se centre pas d'elle-même.
+// « Couverture à vérifier » (proposé le 10/11, validé par Tanguy le 12/11, resserré le 09/12) : commande acceptée sur
+// la ville seule, ou ni Orange ni Bouygues en très bonne couverture à l'adresse. Tanguy regarde la carte de l'ARCEP
+// « Mon réseau mobile » à l'adresse du proche (copiée d'un appui), puis coche « Vu ». La carte ne se centre pas
+// d'elle-même. « petite-commune », « bord-de-zone » et « population-inconnue » : commandes d'avant le 09/12.
 const RAISONS_COUVERTURE = {
   'commune-seule': () => 'commande acceptée sur la ville seule, sans la rue',
+  'pas-tres-bonne': () => 'ni Orange, ni Bouygues, ni SFR n\'a une très bonne couverture à l\'adresse (internet pas sûr dans la maison)',
   'petite-commune': (v) => `petite commune${v.commune ? ` (${v.commune}${Number.isFinite(v.population) ? `, ${v.population.toLocaleString('fr-FR')} habitants` : ''})` : ''}`,
   'bord-de-zone': () => 'adresse à moins de 200 m d\'une zone sans bonne 4G Bouygues',
   'population-inconnue': () => 'nombre d\'habitants inconnu (service de l\'IGN indisponible au paiement)',
@@ -1585,6 +1595,24 @@ function blocMailErreur(c) {
     h('div', { class: 'actions-alerte' }, h('button', { type: 'button', class: 'secondary small-btn no-print', onclick: regler }, 'Réglé')));
 }
 
+// 4G chez le proche et carte SIM à mettre (Tanguy, 09/12 : Sosh par défaut, Bouygues ou RED là où Orange capte moins
+// bien),
+// calculés au paiement sur les cartes de l'ARCEP. null pour les commandes d'avant.
+const NIVEAUX_4G = { TBC: 'très bonne', BC: 'bonne', CL: 'limitée' };
+function carteSimConseillee(c) {
+  const s = c.proche && c.proche.sim;
+  return s && s.carte ? s.carte : null;
+}
+function reseauxTexte(c) {
+  const r = c.proche && c.proche.reseaux;
+  const carte = carteSimConseillee(c);
+  if (!r || !carte) return null;
+  const mot = (n) => NIVEAUX_4G[n] || 'aucune';
+  const commune = /^commune:/.test(c.proche.couverture4g || '') ? ' (au centre de la commune)' : '';
+  const sfr = 'sfr' in r ? `, SFR ${mot(r.sfr)}` : '';
+  return `Orange ${mot(r.orange)}, Bouygues ${mot(r.bouygues)}${sfr}${commune} : carte SIM ${carte}`;
+}
+
 function blocCouverture(c) {
   const v = c.couvertureAVerifier;
   const raisons = (v.raisons || []).map((r) => (RAISONS_COUVERTURE[r] ? RAISONS_COUVERTURE[r](v) : r));
@@ -1623,7 +1651,7 @@ function blocCouverture(c) {
       h('a', { class: 'secondary small-btn', href: v.carte || 'https://monreseaumobile.arcep.fr/', target: '_blank', rel: 'noopener' }, 'Carte de l\'ARCEP'),
       copier,
       h('a', { class: 'secondary small-btn', href: 'https://www.cartoradio.fr/', target: '_blank', rel: 'noopener' }, 'Antennes')),
-    h('p', { class: 'small' }, 'Sur la carte : Bouygues Telecom, 4G, puis collez l\'adresse.'),
+    h('p', { class: 'small' }, 'Sur la carte : 4G, Orange, Bouygues Telecom puis SFR, en collant l\'adresse.'),
     h('div', { class: 'boutons-couverture-fin' }, h('button', { type: 'button', class: 'primary small-btn', onclick: (e) => noter(true, e.currentTarget) }, 'La couverture est bonne')));
 }
 
@@ -1642,6 +1670,17 @@ async function annulerCommande(c) {
   return [`Commande annulée.`, r.stripeIntrouvable ? 'Stripe ne connaissait pas son abonnement (commande de test ?) : rien à rembourser, pas d\'e-mail au client.' : null,
     r.rembourse ? `${euros(r.rembourse)} remboursés.` : null,
     r.mailEnvoye ? 'Le client a reçu un e-mail.' : null].filter(Boolean).join(' ');
+}
+
+// « Colis déposé » (ou « Tablette remise ») touché trop tôt : le colis est encore chez Tanguy. La commande revient
+// dans « À préparer » ; la tablette peut être rallumée sans entrer dans la famille (gestionReprendreColis).
+async function reprendreColis(c) {
+  const enMain = c.remise === 'main-propre';
+  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande ${codeCommande(c.code)} revient dans « À préparer ». Vous pouvez rallumer la tablette : elle n'entrera pas dans la famille.\n\nQuand ${enMain ? 'elle est vraiment remise, touchez de nouveau « Tablette remise »' : 'le colis part vraiment, touchez de nouveau « Colis déposé »'}.`,
+    { oui: 'Reprendre le colis', non: 'Ne rien changer' })) throw 'non';
+  const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
+  return ['Colis repris : la commande est de nouveau dans « À préparer ».',
+    r.mailDejaParti ? 'Le client a déjà reçu l\'e-mail de départ : il n\'en recevra pas un deuxième.' : null].filter(Boolean).join(' ');
 }
 
 // Colis jamais retiré au relais et revenu chez Papote (A3) : la commande est annulée et remboursée, la tablette revient.
@@ -1750,10 +1789,15 @@ function etiquettesDe(c) {
 
 // Matériel revenu : ce qui manque est prélevé au client (tabletteRendue, index.js), la tablette passe
 // « Revenue » (à vérifier) ou « Perdue » si elle manque.
-const PRIX_MATERIEL = { tablette: 130, chargeur: 10 };
+// Carte SIM : 10 € si elle ne revient pas (Tanguy, 09/12), sauf ancienne commande « wifi » (sans carte, comme le serveur).
+const PRIX_MATERIEL = { tablette: 130, chargeur: 10, sim: 10 };
 function zoneMaterielRecu(c, t) {
-  const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur et son câble']]
+  const cases = [['tablette', 'la tablette'], ['chargeur', 'le chargeur et son câble'], ['sim', 'la carte SIM']]
+    .filter(([k]) => k !== 'sim' || c.formule !== 'wifi')
     .map(([k, v]) => h('label', { class: 'case' }, h('input', { type: 'checkbox', value: k }), ` ${v} (${PRIX_MATERIEL[k]} €)`));
+  // Tablette manquante : sa carte SIM est dedans, cochée avec elle (décochable si la carte est revenue seule).
+  const caseDe = (k) => cases.map((l) => l.querySelector('input')).find((i) => i.value === k);
+  if (caseDe('sim')) caseDe('tablette').addEventListener('change', (e) => { caseDe('sim').checked = e.target.checked; });
   const msg = h('p', { class: 'small error', hidden: true });
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
@@ -1771,13 +1815,14 @@ function zoneMaterielRecu(c, t) {
   valider.addEventListener('click', async () => {
     const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value);
     const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
+    const noms = manquants.map((m) => ({ sim: 'carte SIM', chargeur: 'chargeur et câble' })[m] || m).join(', ');
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
       ? `\n\nLa tablette ${t.ref || ''} passera « Perdue » : elle sort de sa famille et ne reçoit plus rien.`.replace('  ', ' ') : '';
     if (!await demander((total
-      ? `Prélever ${total} € à ${c.email || 'ce client'} pour le matériel manquant (${manquants.join(', ')}) ?`
-      : manquants.length ? `Noter comme manquant : ${manquants.join(', ')} ?` : 'Tout le matériel est bien revenu ?') + perte,
+      ? `Prélever ${total} € à ${c.email || 'ce client'} pour le matériel manquant (${noms}) ?`
+      : manquants.length ? `Noter comme manquant : ${noms} ?` : 'Tout le matériel est bien revenu ?') + perte,
     { oui: 'Enregistrer', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
@@ -1882,7 +1927,7 @@ function formulaireRemplacement(c, t) {
     h('option', { value: 'accessoire' }, 'un accessoire'));
   const nouveau = h('select', { 'aria-label': 'Remplacé par', hidden: true });
   // Raison du remplacement de la tablette (Tanguy, 11/11) : même barème que functions/abonnement.js (montantRemplacement).
-  const prixPerte = 140;
+  const prixPerte = 150; // tablette, chargeur et câble, carte SIM (Tanguy, 09/12)
   const RAISONS = { panne: 0, casse: 130, perte: prixPerte };
   const gratuit = (r) => c.offerte || !RAISONS[r];
   const raison = h('select', { 'aria-label': 'Raison du remplacement', hidden: true },
@@ -2012,7 +2057,8 @@ function prochaineEtape(c, t) {
       c.preparation && Object.keys(c.preparation.faits || {}).length ? 'Reprendre la préparation' : 'Préparer l\'envoi');
       // La 4G se vérifie sur la commande, avant le colis (30/11) : le Parcours le dit tant que ce n'est pas vu.
       const couverture = c.couvertureAVerifier && !c.couvertureVueLe ? 'vérifier d\'abord la couverture 4G (encadré en haut de la page), puis ' : '';
-      return [couverture + (t ? 'préparer le colis : tablette, carte SIM, accessoires, étiquette Mondial Relay.'
+      const sim = carteSimConseillee(c) ? `carte SIM ${carteSimConseillee(c)}` : 'carte SIM';
+      return [couverture + (t ? `préparer le colis : tablette, ${sim}, accessoires, étiquette Mondial Relay.`
         : 'choisir une tablette du stock pendant la préparation du colis.'), preparer];
     }
     case 'en-route': return [c.famillePreparee ? 'attendre que la tablette entre dans sa famille (allumée chez le client, ou QR code scanné par un proche).'
@@ -5733,7 +5779,7 @@ function etapesReceptionTablette() {
       cle: 'verification',
       titre: 'Vérifier la tablette',
       texte: 'Bientôt ici : une vérification guidée de toutes les fonctions (appel vidéo, photos, son). Pour l\'instant :',
-      cases: ['La tablette affiche l\'écran « Bienvenue » de Papote'],
+      cases: ['La tablette affiche l\'écran de Papote « On prépare votre tablette… » (sans carte SIM : le choix du Wi-Fi)'],
     },
     {
       cle: 'rangement',
