@@ -47,7 +47,7 @@ ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; }
 .code.attend strong::before { content: "\00a0"; }
 @keyframes respire { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .code.attend strong { animation: none; } }
-.code strong { font: 800 1.8rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; color: var(--text); user-select: all; }
+.code strong { font: 800 1.8rem/1.2 "Bricolage Grotesque", "Bricolage repli", "Bricolage repli A", "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; color: var(--text); -webkit-user-select: all; user-select: all; }
 .code span { font-size: 1rem; color: var(--muted); }
 .recap { display: grid; gap: .6rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 .recap[hidden] { display: none; }

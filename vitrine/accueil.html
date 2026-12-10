@@ -121,7 +121,7 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .btn-ghost { background: transparent; color: var(--text); border-color: var(--line); }
 .btn-ghost:hover { border-color: var(--accent); }
 /* Barre du haut : le nom reste lisible sur téléphone, un seul bouton. */
-.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; background: rgba(253, 250, 245, .94); background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; }
 .brand { display: flex; align-items: center; gap: .55rem; font: 800 1.4rem/1 var(--display); color: var(--text); }
 .brand img { width: 1.9rem; height: 1.9rem; }
