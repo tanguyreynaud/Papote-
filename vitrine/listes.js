@@ -39,7 +39,11 @@ function poser(bouton, panneau, { largeMin = 140, hautMax = HAUT_MAX, plein = fa
   bouton.classList.add('ouverte');
   const placer = () => {
     const r = bouton.getBoundingClientRect();
-    const vh = window.innerHeight;
+    // Partie vraiment visible (4e passe clavier, 10/12) : sur iPhone, le clavier passe par-dessus la page sans la
+    // raccourcir ; la liste se posait « dessous » son champ, donc sous le clavier. Elle se pose dans ce qui se voit.
+    const vue = window.visualViewport && window.visualViewport.scale < 1.05 ? window.visualViewport : null;
+    const hautVu = vue ? Math.max(0, vue.offsetTop) : 0;
+    const vh = vue ? Math.min(window.innerHeight, hautVu + vue.height) : window.innerHeight;
     const vw = document.documentElement.clientWidth;
     const large = Math.min(Math.max(r.width, largeMin), vw - 2 * MARGE);
     panneau.style.width = `${large}px`;
@@ -47,13 +51,13 @@ function poser(bouton, panneau, { largeMin = 140, hautMax = HAUT_MAX, plein = fa
     const entier = panneau.scrollHeight + 2;
     const voulu = plein ? entier : Math.min(entier, hautMax);
     const dessous = vh - r.bottom - MARGE - 4;
-    const dessus = r.top - MARGE - 4;
+    const dessus = r.top - hautVu - MARGE - 4;
     // Une liste se contente de 180 px sous son champ (elle défile) ; un calendrier se montre en entier, du côté où il tient.
     const enBas = dessous >= (plein ? voulu : Math.min(voulu, 180)) || dessous >= dessus;
     const haut = Math.max(96, Math.min(voulu, enBas ? dessous : dessus));
     panneau.style.maxHeight = `${haut}px`;
     panneau.style.left = `${Math.max(MARGE, Math.min(r.left, vw - MARGE - large))}px`;
-    panneau.style.top = enBas ? `${r.bottom + 4}px` : `${Math.max(MARGE, r.top - 4 - Math.min(haut, entier))}px`;
+    panneau.style.top = enBas ? `${r.bottom + 4}px` : `${Math.max(hautVu + MARGE, r.top - 4 - Math.min(haut, entier))}px`;
     panneau.classList.toggle('vers-le-haut', !enBas);
   };
   placer();

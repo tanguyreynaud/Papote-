@@ -173,7 +173,7 @@
     // Peu de hauteur (clavier du téléphone ouvert, petit écran) : la conversation garde la place. En-tête et champ
     // resserrés, la mention sous le champ s'efface le temps de la saisie (07/12).
     '.ps-panneau.ps-serre .ps-note{display:none}.ps-panneau.ps-serre .ps-tete{padding:.15rem .5rem .15rem 1rem}.ps-panneau.ps-serre .ps-tete strong{font-size:1rem}' +
-    '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem .8rem}';
+    '.ps-panneau.ps-serre .ps-saisie{padding:.5rem}.ps-panneau.ps-serre .ps-fil{padding:.7rem 1rem}';
 
   // La conversation est gardée sur l'appareil (Tanguy, 04/12 : « on reprend là où on était ») : page rechargée, autre
   // page du site, onglet ou navigateur fermé puis rouvert, appli installée relancée. Elle s'efface toute seule
@@ -858,10 +858,12 @@
       historique.push({ role: 'user', content: question, t: Date.now() });
       sauver(); // gardée tout de suite : page rechargée pendant l'attente, la question est encore dans la conversation
       ajouter('user', question);
-      zone.value = '';
       // Téléphone : la question est partie, le clavier se range tout seul pour qu'on voie la réponse en entier (Tanguy,
-      // 07/12) ; il ne revient que si la personne touche le champ.
+      // 07/12) ; il ne revient que si la personne touche le champ. Rangé AVANT de vider le champ : un mot encore en
+      // cours de frappe est validé par le clavier en partant ; vidé avant, le clavier le remettait dans le champ et l'on
+      // croyait devoir toucher « Envoyer » une 2e fois (4e passe clavier, 10/12).
       if (TACTILE && document.activeElement === zone) zone.blur();
+      zone.value = '';
       hauteurZone();
       brouillon();
       demander();

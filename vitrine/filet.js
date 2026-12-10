@@ -87,8 +87,18 @@
   }, true);
   document.addEventListener('submit', function () { ranger(document.activeElement); }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.target && e.target.matches && e.target.matches('input')) ranger(e.target); }, true);
+  // Mot en cours de frappe (souligné par le clavier d'Android) quand on touche « Envoyer » : le champ garde la main
+  // (règle juste au-dessus), donc le mot n'est pas encore validé par le clavier. La page vide le champ, puis le clavier
+  // valide son mot en partant et le remet dans le champ vidé (claviers Samsung et certains Gboard) : on croit que rien
+  // n'est parti et l'on touche « Envoyer » une 2e fois (4e passe clavier, 10/12). Le mot est donc validé AVANT l'envoi.
+  var compose = false;
+  document.addEventListener('compositionstart', function () { compose = true; }, true);
+  document.addEventListener('compositionend', function () { compose = false; }, true);
   document.addEventListener('click', function (e) {
-    if (e.target && e.target.closest && e.target.closest(ENVOI)) ranger(document.activeElement);
+    if (!e.target || !e.target.closest || !e.target.closest(ENVOI)) return;
+    var c = document.activeElement;
+    if (compose && tactile() && champ(c)) { compose = false; c.blur(); return; }
+    ranger(c);
   }, true);
 }());
 
