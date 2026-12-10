@@ -355,6 +355,39 @@ function showError(el, message) {
   if (message) requestAnimationFrame(() => el.scrollIntoView?.({ block: 'nearest' }));
 }
 
+// Champ obligatoire laissé vide, adresse e-mail sans « @ » : le navigateur montrait SA bulle (« Veuillez renseigner ce
+// champ », « Veuillez inclure "@" »), un élément du téléphone, souvent sous le clavier, qui s'efface seule (5e passe
+// clavier, 10/12). La bulle est remplacée par un message Papote sous le champ, qui part dès qu'on écrit. L'envoi reste
+// arrêté, comme avant : rien ne change pour un champ bien rempli.
+const ERREUR_DU_CHAMP = { 'login-email': 'login-error', 'paste-link': 'login-error', 'link-email': 'link-error', 'join-code': 'join-error' };
+function messageInvalide(champ) {
+  const vide = !String(champ.value || '').trim();
+  if (champ.type === 'email') return vide ? 'Indiquez une adresse e-mail, par exemple prenom@exemple.fr.' : "Cette adresse e-mail n'est pas complète. Elle s'écrit comme prenom@exemple.fr.";
+  if (champ.id === 'paste-link') return "Collez ici le lien de l'e-mail : appuyez longtemps sur le bouton de l'e-mail, puis « Copier le lien ».";
+  if (champ.type === 'password') return 'Tapez le mot de passe du Wi-Fi.';
+  if (champ.id === 'join-code') return 'Tapez le code famille, par exemple ABCD-1234.';
+  return vide ? 'Ce champ est à remplir.' : 'Vérifiez ce qui est écrit ici.';
+}
+document.addEventListener('invalid', (e) => {
+  const champ = e.target;
+  if (!champ?.matches?.('input, textarea')) return;
+  e.preventDefault();
+  if (champ.form && champ.form.querySelector(':invalid') !== champ) return; // un message à la fois : le premier champ
+  let el = ERREUR_DU_CHAMP[champ.id] ? $(ERREUR_DU_CHAMP[champ.id]) : champ.form?.querySelector('.error');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'error small';
+    (champ.closest('label') || (champ.form?.classList.contains('inline-field') ? champ.form : champ)).after(el);
+  }
+  const message = messageInvalide(champ);
+  showError(el, message);
+  champ.setAttribute('aria-invalid', 'true');
+  champ.addEventListener('input', () => {
+    champ.removeAttribute('aria-invalid');
+    if (el.textContent === message) showError(el, '');
+  }, { once: true });
+}, true);
+
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -3961,9 +3994,25 @@ function fenetresSousAppel() {
   document.querySelectorAll('.dialog-back:not(.closing)').forEach((f) => f.classList.add('sous-appel'));
   fermerListeOuverte();
 }
+// L'assistant (bulle d'aide, chat-support.js) est posé au-dessus de tout : ouvert quand Mamie appelle, il cachait
+// l'écran « vous appelle » (on écrivait sa question, on ne voyait pas l'appel ; 5e passe clavier, 10/12). Il se range
+// le temps de l'appel, sa conversation et le texte commencé restent, et il revient tel quel quand l'appel est fini.
+let assistantAvantAppel = false;
 for (const id of ['incoming', 'call']) {
   new MutationObserver(() => {
-    if ($('incoming').hidden && $('call').hidden) document.querySelectorAll('.dialog-back.sous-appel').forEach((f) => f.classList.remove('sous-appel'));
+    if ($('incoming').hidden && $('call').hidden) {
+      document.querySelectorAll('.dialog-back.sous-appel').forEach((f) => f.classList.remove('sous-appel'));
+      if (assistantAvantAppel) {
+        assistantAvantAppel = false;
+        // Seulement si l'on est resté sur la même page (sinon l'assistant ne s'y montre pas).
+        const ici = document.body.classList.contains('on-support') || document.body.classList.contains('chat-libre');
+        try { if (ici && !window.papoteChat?.estOuvert?.()) window.papoteChat?.ouvrir?.(); } catch (e) { /* bulle pas chargée */ }
+      }
+      return;
+    }
+    try {
+      if (window.papoteChat?.estOuvert?.()) { lacherChamp(); window.papoteChat.fermer(); assistantAvantAppel = true; }
+    } catch (e) { /* bulle pas chargée */ }
   }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 }
 
@@ -6281,6 +6330,19 @@ function ligneReseau(r, actuel) {
         form.querySelector('button').disabled = false;
       }
     });
+    // Mot de passe collé (copié d'un SMS, d'une photo de la box) : l'espace ou le retour à la ligne pris avec lui au
+    // début ou à la fin est retiré, sinon la tablette se faisait refuser (5e passe clavier, 10/12). Les espaces tapées
+    // restent : un mot de passe Wi-Fi peut en contenir.
+    form.querySelector('input')?.addEventListener('paste', (e) => {
+      const colle = e.clipboardData?.getData('text');
+      if (colle == null || colle === colle.trim()) return;
+      e.preventDefault();
+      const champ = e.target;
+      const debut = champ.selectionStart ?? champ.value.length;
+      const fin = champ.selectionEnd ?? debut;
+      champ.setRangeText(colle.trim(), debut, fin, 'end');
+      champ.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     li.append(form);
     form.querySelector('input')?.focus();
   });
@@ -7271,8 +7333,12 @@ async function chercherCommunes() {
   $('meteo-commune-wrap').hidden = false;
 }
 
+// Code postal collé avec une espace ou la ville (« 07 200 », « Aubenas 07200 ») : seuls les 5 chiffres restent. Le champ
+// n'a plus de longueur maximale, qui coupait le texte collé avant que l'appli le lise (« 07 20 », 5e passe clavier).
+const cpDansTexte = (brut) => { const m = String(brut || '').match(/(?:^|\D)(\d{2})\s?(\d{3})(?!\d)/); return m ? m[1] + m[2] : String(brut || '').replace(/\D/g, '').slice(0, 5); };
+$('retour-cp').addEventListener('input', () => { const c = cpDansTexte($('retour-cp').value); if (c !== $('retour-cp').value) $('retour-cp').value = c; });
 $('meteo-cp').addEventListener('input', () => {
-  $('meteo-cp').value = $('meteo-cp').value.replace(/\D/g, '').slice(0, 5);
+  $('meteo-cp').value = cpDansTexte($('meteo-cp').value);
   chercherCommunes();
 });
 SETTINGS['meteo-card'] = {
@@ -8105,9 +8171,14 @@ function erreurMoi(texte, sous) {
 const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
 const TEL_ETRANGER = 'Pas de portable français ? Cochez « Je n\'ai pas de numéro, ou un numéro étranger ».';
 // À la frappe : seulement des chiffres, avec « + » possible en tête ; 10 caractères (06…) ou 12 (+33…), rien d'autre.
+// Collé d'une signature d'e-mail ou d'un annuaire : « +33 (0)6 12 34 56 78 » et « 0033 6 12 34 56 78 » donnaient un
+// chiffre de trop, et le dernier était coupé : « Numéro incomplet » (5e passe clavier, 10/12). Ramenés à +33 6….
 function telALaFrappe(el) {
-  const plus = el.value.trimStart().startsWith('+');
-  const chiffres = el.value.replace(/\D/g, '');
+  let v = el.value.replace(/\(\s*0\s*\)/, '');
+  if (/^\s*00\s*33/.test(v)) v = v.replace(/^\s*00\s*33/, '+33');
+  const plus = v.trimStart().startsWith('+');
+  let chiffres = v.replace(/\D/g, '');
+  if (plus && /^330\d{9}$/.test(chiffres)) chiffres = `33${chiffres.slice(3)}`;
   const propre = (plus ? `+${chiffres}` : chiffres).slice(0, plus ? 12 : 10);
   if (propre !== el.value) el.value = propre;
 }
@@ -8343,9 +8414,14 @@ const PRENOM_MANQUANT = 'Indiquez votre prénom : la famille le verra.';
 for (const [champ, erreur] of [['moi-prenom', 'moi-prenom-error'], ['my-name', 'my-name-error']]) {
   $(champ).addEventListener('input', () => { if (/\p{L}/u.test($(champ).value)) $(erreur).hidden = true; });
 }
+// Pas pendant que le clavier tient un mot (dictée « Jean-Pierre. ») : récrire le champ à ce moment-là fait perdre le
+// fil au clavier d'Android. Le nettoyage se fait quand le mot est validé (5e passe clavier, 10/12).
+document.addEventListener('compositionend', (e) => {
+  if (e.target?.autocomplete === 'given-name') setTimeout(() => e.target.dispatchEvent(new Event('input', { bubbles: true })), 0);
+}, true);
 document.addEventListener('input', (e) => {
   const el = e.target;
-  if (el.autocomplete !== 'given-name') return;
+  if (el.autocomplete !== 'given-name' || e.isComposing) return;
   const propre = el.value.replace(HORS_PRENOM, '');
   if (propre === el.value) return;
   const pos = el.value.slice(0, el.selectionStart).replace(HORS_PRENOM, '').length;
@@ -8463,11 +8539,31 @@ function bumpFamilyRev() {
 }
 
 // Le tiret se met tout seul pendant la frappe (ABCD-1234), comme sur la tablette et dans l'e-mail de commande.
+// 5e passe clavier (10/12) :
+// - jamais pendant que le clavier tient un mot (souligné) : récrire le champ à ce moment-là fait perdre le fil au
+//   clavier d'Android (lettres en double, « AABABC », clavier Samsung surtout) ; la mise en forme se fait quand le mot
+//   est validé ;
+// - le curseur reste où il était (une lettre corrigée au milieu ne renvoie plus le curseur à la fin) ;
+// - un texte collé avec des mots autour (« Code famille : ABCD-1234 ») : seul le code est gardé.
+function codeDansTexte(brut) {
+  const m = String(brut || '').toUpperCase().match(/(?:^|[^A-Z0-9])([A-Z0-9]{4})[-\s]?([A-Z0-9]{4})(?![A-Z0-9])/);
+  return m ? m[1] + m[2] : null;
+}
+function miseEnFormeCode(input) {
+  const brut = input.value;
+  const c = ((brut.length > 9 && codeDansTexte(brut)) || normalizeCode(brut)).slice(0, 8);
+  const propre = c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
+  if (propre === brut) return;
+  // Place du curseur comptée en lettres et chiffres, puis remise au même endroit dans le code mis en forme.
+  const avant = normalizeCode(brut.slice(0, input.selectionStart ?? brut.length)).length;
+  input.value = propre;
+  const pos = brut.length > 9 ? propre.length : Math.min(propre.length, avant + (avant > 4 ? 1 : 0));
+  try { if (document.activeElement === input) input.setSelectionRange(pos, pos); } catch (e) { /* champ sans curseur */ }
+}
 for (const input of [$('join-code'), ...document.querySelectorAll('.order-code')]) {
-  input.addEventListener('input', () => {
-    const c = normalizeCode(input.value).slice(0, 8);
-    input.value = c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
-  });
+  input.addEventListener('input', (e) => { if (!e.isComposing) miseEnFormeCode(input); });
+  input.addEventListener('compositionend', () => setTimeout(() => miseEnFormeCode(input), 0));
+  input.addEventListener('blur', () => miseEnFormeCode(input));
 }
 
 // ---------- Connexion et choix de la famille ----------
@@ -8689,8 +8785,16 @@ function showCode(email) {
   $('login-code').focus();
 }
 // Les chiffres se rangent en « 123 456 » pendant la frappe ; le 6e chiffre valide tout seul.
+// Collé avec des mots autour (« Votre code : 123 456 », 5e passe clavier, 10/12) : les 6 chiffres du code sont pris,
+// pas les chiffres d'une date ou d'une durée écrites à côté. Le champ n'a plus de longueur maximale : elle coupait
+// le texte collé AVANT que l'appli le lise (il ne restait que « Votre c »).
+function chiffresDuCode(brut) {
+  const s = String(brut || '');
+  const m = s.length > 7 && s.match(/(?:^|\D)(\d{3})[\s\u00a0.-]?(\d{3})(?!\d)/);
+  return m ? m[1] + m[2] : s.replace(/\D/g, '').slice(0, 6);
+}
 $('login-code').addEventListener('input', () => {
-  const c = $('login-code').value.replace(/\D/g, '').slice(0, 6);
+  const c = chiffresDuCode($('login-code').value);
   $('login-code').value = c.length > 3 ? `${c.slice(0, 3)} ${c.slice(3)}` : c;
   showError($('code-error'), '');
   if (c.length === 6) $('form-code').requestSubmit();
@@ -8744,7 +8848,9 @@ $('link-retour').addEventListener('click', () => {
 $('form-paste-link').addEventListener('submit', async (e) => {
   e.preventDefault();
   showLoginError('');
-  const lien = $('paste-link').value.trim();
+  // Collé avec du texte autour (« Lien : https://… », 5e passe clavier) : seul le lien est pris.
+  const colle = $('paste-link').value.trim();
+  const lien = (colle.match(/https?:\/\/\S+/) || [colle])[0].replace(/[)>».,;]+$/, '');
   if (!isEmailLink(lien)) {
     showLoginError("Ce n'est pas le lien de connexion. Dans l'e-mail, appuyez longtemps sur le lien et touchez « Copier le lien ».");
     return;

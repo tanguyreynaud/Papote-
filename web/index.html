@@ -193,7 +193,7 @@
         <form id="form-paste-link" hidden>
           <p class="small">Dans l'e-mail, touchez le bouton, puis « Copier le lien ». Revenez ici et collez-le :</p>
           <label>Lien reçu par e-mail
-            <input id="paste-link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
+            <input id="paste-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://app.mapapote.fr/…" required>
           </label>
           <button type="submit" class="primary wide">Se connecter</button>
         </form>
@@ -214,7 +214,7 @@
       <form id="form-code" class="card" novalidate>
         <h2>Entrez votre code</h2>
         <p class="muted" id="code-envoye"></p>
-        <input id="login-code" class="code-saisie" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
+        <input id="login-code" class="code-saisie" inputmode="numeric" autocomplete="one-time-code" placeholder="000 000" aria-label="Code à 6 chiffres" aria-describedby="code-error">
         <p id="code-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="btn-code">Entrer</button>
       </form>
@@ -731,7 +731,7 @@
             <form id="form-meteo" class="setting-edit" hidden>
               <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Afficher la météo</strong></span><input type="checkbox" class="toggle" id="opt-meteo"></label></div>
               <label id="meteo-ville-titre">Code postal de la ville
-                <input id="meteo-cp" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code" placeholder="32000">
+                <input id="meteo-cp" inputmode="numeric" pattern="[0-9]{5}" autocomplete="postal-code" placeholder="32000">
               </label>
               <p id="meteo-error" class="error small" hidden></p>
               <div id="meteo-commune-wrap" class="communes" hidden>
@@ -1002,7 +1002,7 @@
                 <input id="retour-rue" autocomplete="street-address" maxlength="100" placeholder="3 place Bellecour">
               </label>
               <label>Code postal
-                <input id="retour-cp" autocomplete="postal-code" inputmode="numeric" maxlength="5" placeholder="69002">
+                <input id="retour-cp" autocomplete="postal-code" inputmode="numeric" placeholder="69002">
               </label>
               <label>Ville
                 <input id="retour-ville" autocomplete="address-level2" maxlength="60" placeholder="Lyon">
