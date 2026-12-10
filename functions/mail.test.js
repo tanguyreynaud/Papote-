@@ -397,3 +397,11 @@ test('« Bienvenue dans la famille » selon le moment (3e passe, 10/12)', () => 
   assert.doesNotMatch(texte('arrete'), /envoyer|appeler/i, 'abonnement arrêté ou deuil : rien ne part vers la tablette');
   assert.match(texte('attente'), /dès son arrivée/);
 });
+
+test('invitation après un décès déclaré : plus de « envoyer des photos » ni « l\'appeler en vidéo » (6e passe, 10/12)', () => {
+  const m = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true, deces: true });
+  assert.match(m.text, /retrouver les photos, les vidéos et les messages partagés avec Mamie Emma/);
+  assert.doesNotMatch(`${m.subject} ${m.text}`, /appeler en vidéo|envoyer des photos/);
+  const avant = mail.invitation({ prenom: 'Julie', tablette: 'Mamie Emma', lien: 'https://x', email: 'paul@exemple.fr', direct: true });
+  assert.match(avant.text, /envoyer des photos et des messages à Mamie Emma et l'appeler en vidéo/);
+});

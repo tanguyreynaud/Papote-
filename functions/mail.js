@@ -453,11 +453,15 @@ function rappelJumelage({ nom, numero, code, preparee, lien, recue = false }) {
 
 // Invitation d'un proche par e-mail, depuis l'appli famille (inviterParEmail).
 // direct : le bouton connecte tout de suite avec l'adresse invitée (lien de connexion à usage unique, 03/12).
-function invitation({ prenom, tablette, lien, email, direct = false }) {
+function invitation({ prenom, tablette, lien, email, direct = false, deces = false }) {
   const qui = prenom ? echapper(prenom) : 'Un proche';
   return message(`${prenom || 'Un proche'} vous invite sur Papote`, [
     'Bonjour,',
-    `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
+    // Après un décès déclaré (6e passe « états de transition », 10/12) : plus de « envoyer des photos à Mamie et
+    // l'appeler en vidéo » ; la famille fait venir un proche pour retrouver ce qui a été partagé.
+    deces
+      ? `${qui} vous invite à rejoindre la famille sur Papote, pour retrouver les photos, les vidéos et les messages partagés avec <b>${echapper(tablette || 'votre proche')}</b>.`
+      : `${qui} vous invite à rejoindre la famille sur Papote, pour envoyer des photos et des messages à <b>${echapper(tablette || 'votre proche')}</b> et l'appeler en vidéo.`,
     { etapes: direct ? [
       // Rien sur la connexion : il touche, il arrive dans l'appli (Tanguy, 03/12 : « trop d'info, c'est stressant »).
       'Touchez le bouton « Rejoindre la famille » ci-dessous.',

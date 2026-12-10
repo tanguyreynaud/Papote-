@@ -108,6 +108,8 @@ test('tâche : rien si « Petits rappels » coupé, si la personne n\'a pas ét�
   assert.strictEqual((await lancer(famille({ docs: { 'families/f1/members/paul/private/push': { tokens: ['t'], rappelsPhotos: false } } }))).n, 0);
   assert.strictEqual((await lancer(famille({ pasVue: true }))).n, 0);
   assert.strictEqual((await lancer(famille({ famille: { abonnement: { statut: 'resilie' } } }))).n, 0);
+  // Tablette déclarée en panne (6e passe « états de transition », 10/12) : pas de « elle le voit tout de suite ».
+  assert.strictEqual((await lancer(famille({ famille: { fin: { etat: 'panne' } } }))).n, 0);
   const db = base(famille());
   const coll = db.collection;
   db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));

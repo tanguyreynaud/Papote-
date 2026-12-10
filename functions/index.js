@@ -464,6 +464,7 @@ exports.inviterParEmail = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2
   }
   await envoyerMail(email, mail.invitation({
     prenom: (membre.exists && membre.get('name')) || null, tablette: require('./nom-famille').nomDonne(fam), lien: direct || lien, email, direct: Boolean(direct),
+    deces: Boolean(fam.fin && fam.fin.etat === 'deces'),
   }));
   return { ok: true };
 });
@@ -625,6 +626,10 @@ async function autreAbonnementVivant(fid, sauf) {
 
 // Celui qui a payé la commande devient responsable de la famille s'il en est un simple proche (B1, Tanguy
 // 2026-10-27) : il voit l'abonnement et peut résilier. Le propriétaire reste celui qui a installé.
+// Celui qui paie est aussi noté sur la famille (payeurUid, 6e passe « états de transition », 10/12) : un autre
+// responsable pouvait lui retirer son rôle ou le retirer de la famille. Il payait encore, recevait « Réglez le
+// paiement dans l'appli, Réglages, Mon profil… » et ne pouvait plus ni payer ni résilier depuis l'appli (« ancien
+// payeur »). Tant que l'abonnement court, firestore.rules et l'appli le gardent responsable, comme le créateur.
 async function promouvoirPayeur(fid, email) {
   if (!email) return;
   const membres = await db.collection(`families/${fid}/members`).where('email', '==', String(email).toLowerCase()).get();
@@ -633,11 +638,16 @@ async function promouvoirPayeur(fid, email) {
     const fam = await tx.get(ref);
     if (!fam.exists) return;
     const admins = fam.get('admins') || [];
-    const nouveaux = membres.docs
-      .filter((m) => m.get('role') === 'famille' && (m.get('status') || 'active') === 'active')
-      .map((m) => m.id).filter((uid) => uid !== fam.get('createdBy') && !admins.includes(uid));
-    if (!nouveaux.length || admins.length + nouveaux.length > 10) return;
-    tx.update(ref, { admins: [...admins, ...nouveaux] });
+    const actifs = membres.docs
+      .filter((m) => m.get('role') === 'famille' && (m.get('status') || 'active') === 'active').map((m) => m.id);
+    const champs = {};
+    // Le créateur est déjà protégé par les règles : pas besoin de le noter.
+    const payeur = actifs.find((uid) => uid !== fam.get('createdBy')) || null;
+    if (payeur && fam.get('payeurUid') !== payeur) champs.payeurUid = payeur;
+    const nouveaux = actifs.filter((uid) => uid !== fam.get('createdBy') && !admins.includes(uid));
+    if (nouveaux.length && admins.length + nouveaux.length <= 10) champs.admins = [...admins, ...nouveaux];
+    if (champs.payeurUid && !(champs.admins || admins).includes(champs.payeurUid)) delete champs.payeurUid;
+    if (Object.keys(champs).length) tx.update(ref, champs);
   });
 }
 
