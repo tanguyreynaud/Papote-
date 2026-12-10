@@ -1,0 +1,2 @@
+320 | titre-colle | #sons-card > h2 → button.link.setting-modify | ligne de réglage : titre et sa valeur grise vont ensemble (valeur sur 3 lignes à 320)
+320 | titre-colle | #alerte-pas-vue-card > h2 → button.link.setting-modify | ligne de réglage : titre et sa valeur grise vont ensemble (valeur sur 3 lignes à 320)
