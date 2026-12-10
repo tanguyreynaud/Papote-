@@ -116,7 +116,9 @@ const rangerClavier = (champ) => {
 // toucher soit compté. Clavier ouvert, le champ GARDE donc la main pendant le toucher d'un bouton d'envoi ou de
 // validation : rien ne bouge, le toucher fait son action, et c'est seulement ensuite que le clavier se range
 // (règle juste au-dessus). Vaut pour tout ce qui est dans la page, la fenêtre de l'assistant comprise.
-const BOUTON_ENVOI = 'button.primary, button[type=submit], input[type=submit]';
+// « Envoyer la demande » de la demande guidée du chat d'aide (chat-declaration.js) est un simple bouton : il n'était pas
+// dans la liste, le champ « Dites-nous en quelques mots » perdait la main au toucher (7e passe clavier, 10/12).
+const BOUTON_ENVOI = 'button.primary, button[type=submit], input[type=submit], button.ps-d-envoyer';
 document.addEventListener('mousedown', (e) => {
   if (tactile() && clavierDejaOuvert() && e.target?.closest?.(BOUTON_ENVOI)) e.preventDefault();
 }, true);
