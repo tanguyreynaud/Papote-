@@ -118,7 +118,27 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'alerte', urgence: 'sos', fid, quand } SOS sans réponse : ouvre « Rappeler » (?rappeler=1&sos=1)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
 const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+// Fenêtre de l'appli des proches (2e passe notifications, 10/12). L'espace admin (admin.html, gestion.html) est sur la
+// même adresse : un proche qui l'avait ouvert (Tanguy) touchait « Mamie vous appelle » et arrivait sur l'admin, qui
+// ne sait pas répondre. Seules les pages de l'appli comptent.
+const PAGES_ADMIN = /^\/(admin|gestion)(\.html)?$/;
+const fenetreAppli = (w) => {
+  try {
+    const u = new URL(w.url);
+    return u.origin === self.location.origin && !PAGES_ADMIN.test(u.pathname);
+  } catch (e) { return false; }
+};
+async function appliAlEcran() {
+  try {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    return wins.some((w) => fenetreAppli(w) && w.visibilityState === 'visible');
+  } catch (e) { return false; }
+}
+
 self.addEventListener('push', (event) => {
+  event.waitUntil(montrer(event));
+});
+async function montrer(event) {
   let data = {};
   try { data = (event.data && event.data.json()) || {}; } catch (e) { /* message illisible */ }
   data = data.data || data;
@@ -130,15 +150,19 @@ self.addEventListener('push', (event) => {
   const famille = fid ? `famille=${encodeURIComponent(fid)}&` : '';
   let shown;
   if (data.type === 'appel') {
+    // Appli à l'écran (2e passe, 10/12) : elle sonne déjà elle-même avec « Répondre » ; le renvoi toutes les 12 s
+    // refaisait sonner et vibrer la notification par-dessus. Elle reste affichée, sans bruit (le navigateur exige
+    // d'afficher quelque chose à chaque message) ; l'appli la retire dès qu'on répond ou refuse.
+    const muet = await appliAlEcran();
     shown = self.registration.showNotification(`${nom} vous appelle`, {
       body: 'Touchez pour répondre',
       tag,
-      renotify: true,
+      renotify: !muet,
+      silent: muet,
       requireInteraction: true,
       // Le plus long qu'Android accepte ; le serveur renvoie l'appel toutes les 12 s tant qu'il
       // sonne, et renotify refait sonner et vibrer le téléphone à chaque fois.
-      vibrate: [1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000],
-      silent: false,
+      vibrate: muet ? undefined : [1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000],
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       actions: [{ action: 'repondre', title: 'Répondre' }],
@@ -198,8 +222,8 @@ self.addEventListener('push', (event) => {
           : `/${fid ? `?famille=${encodeURIComponent(fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
     });
   }
-  event.waitUntil(shown);
-});
+  return shown;
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -208,9 +232,13 @@ self.addEventListener('notificationclick', (event) => {
   const url = new URL((!perime && info.url) || '/', self.location.origin).href;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
+    // L'appli déjà ouverte (jamais l'admin) ; la plus en vue d'abord.
+    const appli = wins.filter(fenetreAppli);
+    const open = appli.find((w) => w.focused) || appli.find((w) => w.visibilityState === 'visible') || appli[0];
     if (open) {
-      await open.focus();
+      // Un navigateur peut refuser de mettre la fenêtre devant (Safari d'iPhone selon les versions) : le message part
+      // quand même, et l'appli fait ce que dit la notification quand on y revient.
+      try { await open.focus(); } catch (e) { /* rien */ }
       open.postMessage({ type: 'appel-ouvert', url });
       return;
     }

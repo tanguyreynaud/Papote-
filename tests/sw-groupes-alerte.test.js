@@ -66,3 +66,66 @@ test('un autre proche a décroché : la sonnerie est remplacée sans bruit, mêm
   assert.strictEqual(n.options.silent, true);
   assert.ok(!n.options.requireInteraction);
 });
+
+// 2e passe notifications (10/12) : l'appli à l'écran sonne déjà elle-même ; l'admin (même adresse) n'est pas l'appli.
+function swAvec(fenetres) {
+  const ecoutes = {};
+  const vu = { messages: [], ouverte: null, focus: 0 };
+  const faux = {
+    addEventListener: (nom, f) => { ecoutes[nom] = f; },
+    location: { origin: 'https://app.mapapote.fr', href: 'https://app.mapapote.fr/' },
+    skipWaiting() {},
+    clients: { claim() {}, matchAll: async () => fenetres, openWindow: async (u) => { vu.ouverte = u; } },
+    registration: { showNotification: async (titre, options) => { vu.titre = titre; vu.options = options; } },
+  };
+  new Function('self', 'caches', 'fetch', SRC)(faux, { open: async () => ({}), keys: async () => [] }, async () => { throw new Error('pas de réseau'); });
+  return { ecoutes, vu };
+}
+const fenetre = (url, visibilityState = 'visible', focused = false, vu) => ({
+  url, visibilityState, focused,
+  focus: async () => { if (vu) vu.focus++; },
+  postMessage: (m) => { if (vu) vu.messages.push([url, m]); },
+});
+
+test('appel, appli à l\'écran : la notification ne sonne pas par-dessus la sonnerie de l\'appli', async () => {
+  for (const [fenetres, muet] of [
+    [[fenetre('https://app.mapapote.fr/?famille=F1')], true],
+    [[fenetre('https://app.mapapote.fr/', 'hidden')], false],
+    [[fenetre('https://app.mapapote.fr/admin.html')], false],
+    [[], false],
+  ]) {
+    const { ecoutes, vu } = swAvec(fenetres);
+    let attente;
+    ecoutes.push({ data: { json: () => ({ data: { type: 'appel', cid: 'C1', nom: 'Mamie' } }) }, waitUntil: (p) => { attente = p; } });
+    await attente;
+    assert.strictEqual(vu.options.silent, muet, JSON.stringify(fenetres.map((f) => f.url)));
+    assert.strictEqual(vu.options.renotify, !muet);
+    assert.strictEqual(vu.options.vibrate === undefined, muet);
+  }
+});
+
+test('notification touchée : l\'appli ouverte, jamais l\'onglet de l\'admin', async () => {
+  const vuA = { messages: [], focus: 0 };
+  const admin = fenetre('https://app.mapapote.fr/admin.html', 'visible', true, vuA);
+  const appli = fenetre('https://app.mapapote.fr/?famille=F1', 'hidden', false, vuA);
+  const { ecoutes, vu } = swAvec([admin, appli]);
+  let attente;
+  ecoutes.notificationclick({ notification: { close() {}, data: { url: '/?famille=F2&appel=C1' } }, waitUntil: (p) => { attente = p; } });
+  await attente;
+  assert.deepStrictEqual(vuA.messages.map(([u]) => u), ['https://app.mapapote.fr/?famille=F1']);
+  assert.strictEqual(vu.ouverte, null);
+
+  // Seulement l'admin ouverte : l'appli s'ouvre à part.
+  const s2 = swAvec([fenetre('https://app.mapapote.fr/gestion.html')]);
+  s2.ecoutes.notificationclick({ notification: { close() {}, data: { url: '/?appel=C1' } }, waitUntil: (p) => { attente = p; } });
+  await attente;
+  assert.strictEqual(s2.vu.ouverte, 'https://app.mapapote.fr/?appel=C1');
+
+  // focus refusé : le message part quand même.
+  const vuB = { messages: [], focus: 0 };
+  const capricieuse = { ...fenetre('https://app.mapapote.fr/', 'hidden', false, vuB), focus: async () => { throw new Error('non'); } };
+  const s3 = swAvec([capricieuse]);
+  s3.ecoutes.notificationclick({ notification: { close() {}, data: { url: '/?rappeler=1' } }, waitUntil: (p) => { attente = p; } });
+  await attente;
+  assert.strictEqual(vuB.messages.length, 1);
+});
