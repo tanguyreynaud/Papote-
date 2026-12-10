@@ -3163,7 +3163,7 @@ exports.gestionAnnulerCommande = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_P
 // ses accessoires rentrent au stock. L'étiquette et le numéro de suivi sont gardés : c'est le même colis.
 // Le client a déjà reçu « votre colis est parti » : pas de 2e e-mail au vrai dépôt avec le même numéro
 // (colisRepris.mailSuivi, lu par mailEnvoi dans index.js). Refusé dès que la tablette est entrée dans sa famille.
-exports.gestionReprendreColis = onCall(async (request) => {
+exports.gestionReprendreColis = onCall(avecHistorique('gestionReprendreColis', async (request) => {
   verifierAdmin(request);
   const id = texte((request.data || {}).commande, 100);
   if (!id) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3211,7 +3211,7 @@ exports.gestionReprendreColis = onCall(async (request) => {
     tablette = t.get('ref') || t.get('numero') || t.id;
   }
   return { ok: true, tablette, mailDejaParti: !!c.mailEnvoiLe };
-});
+}));
 
 // ---------- Identité des tablettes : préparation et jumelage ----------
 
@@ -4330,7 +4330,7 @@ exports.gestionFamilleOfferte = onCall(avecHistorique('gestionFamilleOfferte', a
 // celui qui payait ne peut plus ou ne veut plus (décès, adresse fausse à la commande, un autre enfant reprend). Le
 // proche choisi devient responsable principal ; la commande, la famille et le client Stripe passent à son adresse
 // (payeur.js). { fid, uid, nom? } : nom complet pour les factures, facultatif.
-exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, async (request) => {
+exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 2 }, avecHistorique('gestionChangerPayeur', async (request) => {
   verifierAdmin(request);
   if (reveil(request)) return { ok: true };
   const { fid, uid } = request.data || {};
@@ -4341,7 +4341,7 @@ exports.gestionChangerPayeur = onCall({ secrets: [STRIPE_SECRET], maxInstances: 
     db: db(), stripe: stripe(), fid, uid, nom, qui: request.auth.token.email || request.auth.uid, logger,
   });
   return { ok: r.ok, email: r.email, commande: r.commande, stripe: r.stripe };
-});
+}));
 
 // Tablette de remplacement (famille, ⋮ « Préparer une tablette de remplacement ») : code d'installation à usage
 // unique, valable 7 jours (audit 8, R2 ; Tanguy 12/11). { fid, action: 'lire' | 'nouveau' }
