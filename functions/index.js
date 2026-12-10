@@ -1114,7 +1114,15 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
       'restitution.etiquette': FieldValue.delete(), 'restitution.qr': FieldValue.delete(), 'restitution.etiquetteLe': FieldValue.delete(),
     });
   }
-  await stripe().subscriptions.update(id, { cancel_at: '', metadata: { ...abo.metadata, arretPar: '' } });
+  // Arrêt demandé après un décès puis gardé (« Garder l'abonnement », décès déclaré par erreur ; 4e passe, 10/12) : le
+  // motif « deces » restait sur la commande et chez Stripe. La famille restait « en deuil » pour toujours : plus
+  // aucune alerte de tablette (alertes.finEnCours), accueil de l'appli muet (families/{fid}.fin), chat qui parle du
+  // deuil, et un arrêt plus tard aurait encore donné 60 jours et des e-mails de condoléances. Le motif part avec
+  // l'arrêt ; la trace reste (decesAnnule). Le désabonnement des e-mails d'information (noterDeces) reste : jamais
+  // réabonné sans le demander.
+  const deces = commande.motif === 'deces' || abo.metadata.motif === 'deces';
+  await stripe().subscriptions.update(id, { cancel_at: '', metadata: { ...abo.metadata, arretPar: '', ...(deces ? { motif: '' } : {}) } });
+  if (deces) await ref.update({ motif: FieldValue.delete(), motifLe: FieldValue.delete(), decesAnnule: { le: Date.now(), motifLe: commande.motifLe || null } });
   // Le retour disparaît (rien à rendre, plus de 140 € à prélever) ; un arrêt plus tard en recréera un.
   if (r) await ref.update({ restitution: FieldValue.delete(), retourAnnule: { le: Date.now(), par: 'papote', avant: r.avant || null } });
   await appliquer(fid, id);
@@ -2597,7 +2605,13 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, async (request) =>
       restitution.montant = montant;
     }
   }
-  await ref.set({ restitution }, { merge: true });
+  // Tablette déclarée en panne puis abonnement arrêté (4e passe, 10/12) : elle revient pour de bon, aucune nouvelle ne
+  // partira. Sans cela, la commande restait « en panne, retour attendu » (admin, chat d'aide, families/{fid}.fin) et
+  // l'admin proposait encore « Ancienne reçue : envoyer la nouvelle ».
+  const remp = snap.get('remplacement');
+  const finPanne = remp && remp.statut === 'attente-retour'
+    ? { remplacement: { ...remp, statut: 'annule', annuleLe: Date.now(), annulePar: 'tablette rendue à l\'arrêt' } } : {};
+  await ref.set({ restitution, ...finPanne }, { merge: true });
   return { ok: restitution.statut === 'rendue', montant, erreur: restitution.erreur || null };
 });
 

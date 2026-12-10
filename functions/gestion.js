@@ -892,6 +892,8 @@ exports.gestionDonnees = onCall(async (request) => {
         // même famille) : son propre état chez Stripe et son propre arrêt prévu.
         abonnement: estCourante(famille, d.id) ? famille.abonnement.statut || null : (c.statutStripe || (famille && famille.abonnement ? famille.abonnement.statut || null : null)),
         resiliationLe: estCourante(famille, d.id) ? famille.abonnement.resiliationLe || null : c.resiliationLe || null,
+        // Arrêt après un décès (4e passe, 10/12 : la ligne « Remplacement » d'une panne en cours le dit).
+        motif: c.motif === 'deces' ? 'deces' : null,
         // Date du prochain prélèvement (fin de la période Stripe), affichée dans « Pause hospitalisation… ».
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
@@ -1253,6 +1255,18 @@ async function remplacer(d, qui) {
   if (!kit) throw new HttpsError('failed-precondition', 'Aucune tablette n\'est notée chez ce client.');
   const trace = (etat, extra = {}) => ({ le: Date.now(), etat, par: qui, commande, motif, ...extra });
 
+  // Arrêt demandé (décès, résiliation, retour en avance ; 4e passe, 10/12) : plus de tablette de remplacement pour une
+  // famille qui s'en va, ni prélèvement de casse ou de perte pour elle. Panne déjà déclarée : la tablette en panne se
+  // note comme un retour de fin d'abonnement (« Matériel reçu »), pas « Ancienne reçue : envoyer la nouvelle ».
+  if (d.element === 'tablette') {
+    const cmd = (await db().doc(`commandes/${commande}`).get()).data() || {};
+    const finRetour = cmd.restitution && cmd.restitution.statut && cmd.restitution.statut !== 'annulee';
+    if (cmd.motif === 'deces' || finRetour) {
+      throw new HttpsError('failed-precondition', `${cmd.motif === 'deces' ? 'Décès déclaré' : 'Abonnement arrêté'} : pas de nouvelle tablette. `
+        + (finRetour ? 'Notez la tablette avec « Matériel reçu » (Retour et remboursements) à son arrivée.'
+          : 'Gardez la tablette de côté si elle arrive : notez-la avec « Matériel reçu » quand le retour apparaît, à la date d\'arrêt.'));
+    }
+  }
   if (d.element === 'tablette' && d.raison === 'panne') return remplacerPanne(d, qui, kit, commande, motif);
   if (d.element === 'tablette') {
     const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();

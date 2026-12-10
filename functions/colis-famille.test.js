@@ -68,3 +68,23 @@ test('fin ou remplacement recopiés sur la famille (3e passe, 10/12)', async () 
     ['families/f1', { fin: { etat: 'panne' } }],
   ]);
 });
+
+test('combinaisons : hospitalisation recopiée, deuil et panne passent devant, retour du deuil annulé (4e passe, 10/12)', async () => {
+  const { etatFin } = require('./colis-famille');
+  const jusqua = { toMillis: () => 1_900_000_000_000 };
+  assert.deepStrictEqual(etatFin({ fid: 'f1', pause: { motif: 'hospitalisation', jusqua } }), { etat: 'hospitalisation', jusqua: 1_900_000_000_000 });
+  assert.deepStrictEqual(etatFin({ fid: 'f1', pause: { jusqua: new Date(5) } }), { etat: 'hospitalisation', jusqua: 5 }, 'ancienne pause sans motif');
+  assert.deepStrictEqual(etatFin({ fid: 'f1', motif: 'deces', pause: { jusqua } }), { etat: 'deces' }, 'deuil pendant une hospitalisation');
+  assert.deepStrictEqual(etatFin({ fid: 'f1', motif: 'deces', remplacement: { statut: 'attente-retour' } }), { etat: 'deces' }, 'deuil + panne');
+  assert.deepStrictEqual(etatFin({ fid: 'f1', remplacement: { statut: 'attente-retour' }, pause: { jusqua } }), { etat: 'panne' }, 'panne pendant une hospitalisation');
+  // « Garder l'abonnement » après un décès déclaré : le motif est effacé (annulerResiliation), plus rien de deuil.
+  assert.strictEqual(etatFin({ fid: 'f1', retourAnnule: { le: 1 } }), null);
+  const db = fausseBase();
+  const c = { fid: 'f1', expedition: 'envoyee', tabletteRelieeLe: 1 };
+  assert.strictEqual(await recopier(db, c, { ...c, pause: { jusqua } }, 'ABSENT'), true);
+  assert.strictEqual(await recopier(db, { ...c, pause: { jusqua } }, c, 'ABSENT'), true, 'hospitalisation finie par « Reprendre »');
+  assert.deepStrictEqual(db.ecrits, [
+    ['families/f1', { fin: { etat: 'hospitalisation', jusqua: 1_900_000_000_000 } }],
+    ['families/f1', { fin: 'ABSENT' }],
+  ]);
+});

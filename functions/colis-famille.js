@@ -36,6 +36,10 @@ function etapeColis(c) {
 //   retour   tablette à nous renvoyer (restitution « attendue »)
 //   panne    tablette déclarée en panne, Papote attend son retour pour envoyer la nouvelle (remplacement
 //            « attente-retour »)
+//   hospitalisation  pause hospitalisation notée par Papote (commande pause.jusqua) ; jusqua en ms : l'appli ne la
+//            prend en compte que tant que la date n'est pas passée (4e passe, 10/12 : l'accueil disait « Aucun signe de
+//            Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle était à
+//            l'hôpital ; les alertes du serveur, elles, étaient déjà coupées par alertes.famillesEnPause).
 //   null     rien de tout cela (abonnement repris, retour annulé, remplacement fait)
 // Mêmes règles que alertes.finEnCours (les alertes de tablette sont coupées dans ces cas-là).
 function etatFin(c) {
@@ -45,8 +49,14 @@ function etatFin(c) {
   if (c.motif === 'deces') return { etat: 'deces' };
   if (retour === 'attendue') return { etat: 'retour' };
   if (c.remplacement && c.remplacement.statut === 'attente-retour') return { etat: 'panne' };
+  const p = c.pause;
+  const jusqua = p && (p.motif || 'hospitalisation') === 'hospitalisation' && enMillis(p.jusqua);
+  if (jusqua) return { etat: 'hospitalisation', jusqua };
   return null;
 }
+
+const enMillis = (v) => (v == null ? null : typeof v.toMillis === 'function' ? v.toMillis()
+  : v instanceof Date ? v.getTime() : Number.isFinite(Number(v)) ? Number(v) : null);
 
 const pareil = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
