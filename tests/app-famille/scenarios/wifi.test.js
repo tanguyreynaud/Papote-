@@ -56,7 +56,7 @@ test('Wifi depuis l\'appli : mot de passe à part et effacé, vrai résultat (re
 
   // 1. Mauvais mot de passe : la tablette reste sur la Livebox, la fenêtre le dit, on peut corriger.
   await ligne('Freebox-Jardin').locator('.wifi-choice').click();
-  await ligne('Freebox-Jardin').locator('input[type=password]').fill('mauvais-mdp');
+  await ligne('Freebox-Jardin').locator('input.mdp-wifi').fill('mauvais-mdp');
   await ligne('Freebox-Jardin').locator('button[type=submit]').click();
   let cmd = await ordre(fid, 'wifi');
   assert.strictEqual(cmd.ssid, 'Freebox-Jardin');
@@ -78,14 +78,14 @@ test('Wifi depuis l\'appli : mot de passe à part et effacé, vrai résultat (re
   const couleur = await statut.evaluate((e) => getComputedStyle(e).color);
   const [r, v] = couleur.match(/\d+/g).map(Number);
   assert.ok(!(r > 150 && v < 100), `texte pas rouge (${couleur})`);
-  assert.strictEqual(await ligne('Freebox-Jardin').locator('input[type=password]').inputValue(), '', 'mot de passe tapé effacé');
+  assert.strictEqual(await ligne('Freebox-Jardin').locator('input.mdp-wifi').inputValue(), '', 'mot de passe tapé effacé');
   assert.ok(await ligne('Freebox-Jardin').locator('button[type=submit]').isEnabled(), 'on peut réessayer');
   await g.attendreBase(async () => !(await s.db.doc(`families/${fid}/commands/${cmd.id}`).get()).exists, 'ordre effacé après le résultat');
   assert.ok(!(await secretRef.get()).exists, 'mot de passe effacé');
 
   // 2. Réseau introuvable (parti entre la recherche et l'essai).
   await ligne('Voisin').locator('.wifi-choice').click();
-  await ligne('Voisin').locator('input[type=password]').fill('motdepasse-voisin');
+  await ligne('Voisin').locator('input.mdp-wifi').fill('motdepasse-voisin');
   await ligne('Voisin').locator('button[type=submit]').click();
   cmd = await ordre(fid, 'wifi');
   await tabletteEssaie(fid, cmd, {
@@ -96,7 +96,7 @@ test('Wifi depuis l\'appli : mot de passe à part et effacé, vrai résultat (re
 
   // 3. Bon mot de passe : « Connectée », l'ancien wifi reste enregistré sur la tablette.
   await ligne('Freebox-Jardin').locator('.wifi-choice').click();
-  await ligne('Freebox-Jardin').locator('input[type=password]').fill('bon-mot-de-passe');
+  await ligne('Freebox-Jardin').locator('input.mdp-wifi').fill('bon-mot-de-passe');
   await ligne('Freebox-Jardin').locator('button[type=submit]').click();
   cmd = await ordre(fid, 'wifi');
   const secret = await tabletteEssaie(fid, cmd, {
@@ -125,7 +125,7 @@ test('Wifi depuis l\'appli : fenêtre fermée avant que la tablette prenne l\'or
   });
   const ligne = julie.page.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
   await ligne.locator('.wifi-choice').click();
-  await ligne.locator('input[type=password]').fill('bon-mot-de-passe');
+  await ligne.locator('input.mdp-wifi').fill('bon-mot-de-passe');
   await ligne.locator('button[type=submit]').click();
   const cmd = await ordre(fid, 'wifi');
   await ligne.locator('.wifi-statut', { hasText: 'en attente de la tablette' }).waitFor();
@@ -161,12 +161,12 @@ test('Wifi : le réseau actuel touché répond par un mot (pas d\'ordre envoyé)
   // Un autre réseau touché : le mot se referme, son champ s'ouvre ; puis retour sur le réseau actuel.
   const autre = julie.page.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
   await autre.locator('.wifi-choice').click();
-  await autre.locator('input[type=password]').waitFor();
+  await autre.locator('input.mdp-wifi').waitFor();
   assert.strictEqual(await info.count(), 0);
   await julie.page.waitForTimeout(500);
   await actuel.locator('.wifi-choice').click();
   await info.waitFor();
-  assert.strictEqual(await autre.locator('input[type=password]').count(), 0);
+  assert.strictEqual(await autre.locator('input.mdp-wifi').count(), 0);
   // Touché à nouveau : il se referme. Double appui : il s'ouvre et le reste, jamais d'ordre.
   await julie.page.waitForTimeout(500);
   await actuel.locator('.wifi-choice').click();

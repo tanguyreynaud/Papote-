@@ -136,7 +136,7 @@ test('Collage : code postal de la météo « 07 200 », mot de passe du Wi-Fi av
   await banc.s.db.doc(`families/${fid}/commands/${scan.id}`).update({ state: 'done', doneAt: banc.s.Timestamp.now(), reseaux: [{ ssid: 'Freebox-Jardin', security: 'wpa2', signal: 3 }] });
   const ligne = p.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
   await ligne.locator('.wifi-choice').click();
-  const champ = ligne.locator('input[type=password]');
+  const champ = ligne.locator('input.mdp-wifi');
   await champ.waitFor();
   await champ.tap();
   await champ.evaluate((el) => {
@@ -145,6 +145,75 @@ test('Collage : code postal de la météo « 07 200 », mot de passe du Wi-Fi av
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   assert.strictEqual(await champ.inputValue(), 'mon mot de passe', 'espace et retour à la ligne collés autour du mot de passe retirés, espaces du milieu gardées');
+
+  // 6e passe : pas un champ « mot de passe » (le gestionnaire du téléphone proposait de l'enregistrer pour le site),
+  // mais caché par des points ; « Afficher » le montre sans faire partir le clavier.
+  assert.strictEqual(await champ.getAttribute('type'), 'text', 'jamais type=password : le gestionnaire de mots de passe du téléphone ne se réveille pas');
+  const masque = () => champ.evaluate((el) => getComputedStyle(el).webkitTextSecurity);
+  assert.strictEqual(await masque(), 'disc', 'mot de passe caché par des points');
+  await ligne.locator('.mdp-voir').tap();
+  assert.strictEqual(await masque(), 'none', '« Afficher » montre le mot de passe');
+  assert.strictEqual(await ligne.locator('.mdp-voir').innerText(), 'Cacher');
+  assert.ok(await champ.evaluate((el) => document.activeElement === el), 'le champ garde la main (le clavier reste ouvert)');
+});
+
+// ---------- 6e passe : saisie automatique, correcteur, majuscule automatique ----------
+// Aucun moteur d'essai n'a de vrai clavier ni de saisie automatique : ce sont les consignes données au clavier et au
+// navigateur par chaque champ qui sont vérifiées.
+test('Chaque champ dit au clavier ce qu\'il faut : majuscule, correcteur, saisie automatique', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'index.html'), 'utf8');
+  const champ = (id) => {
+    const m = html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`));
+    assert.ok(m, `champ ${id} trouvé`);
+    const attr = (a) => (m[0].match(new RegExp(` ${a}="([^"]*)"`)) || [])[1];
+    return attr;
+  };
+  // Prénoms et noms : une majuscule à chaque mot (« Mamie Emma »), le correcteur ne change pas un prénom rare.
+  for (const id of ['moi-prenom', 'my-name', 'nom-prepare-input', 'family-name', 'bday-name']) {
+    const a = champ(id);
+    assert.deepStrictEqual([a('autocapitalize'), a('autocorrect'), a('spellcheck')], ['words', 'off', 'false'], `${id} : majuscule à chaque mot, sans correcteur`);
+  }
+  // Le nom de Mamie, le prénom d'un anniversaire, la ville de la météo : pas ceux de la personne qui tient le téléphone.
+  for (const id of ['nom-prepare-input', 'family-name', 'bday-name', 'meteo-cp', 'bday-year', 'post-text', 'rem-title']) {
+    assert.strictEqual(champ(id)('autocomplete'), 'off', `${id} : pas de saisie automatique avec les données de la personne`);
+  }
+  // Ce que la personne remplit pour elle-même : la saisie automatique aide.
+  assert.strictEqual(champ('moi-prenom')('autocomplete'), 'given-name');
+  assert.strictEqual(champ('moi-tel')('autocomplete'), 'tel');
+  assert.strictEqual(champ('login-email')('autocomplete'), 'email');
+  assert.strictEqual(champ('login-code')('autocomplete'), 'one-time-code');
+  // Codes et liens : jamais une lettre changée par le correcteur.
+  for (const id of ['join-code', 'paste-link', 'login-code']) assert.strictEqual(champ(id)('autocorrect'), 'off', `${id} : sans correcteur`);
+  for (const m of html.match(/<input class="order-code"[^>]*>/g)) assert.match(m, /autocorrect="off"/, 'code de commande sans correcteur');
+  // L'année : plus un champ « nombre » (une virgule du pavé Samsung le rendait vide sans rien dire).
+  assert.strictEqual(champ('bday-year')('type'), undefined);
+  assert.strictEqual(champ('bday-year')('inputmode'), 'numeric');
+});
+
+test('Anniversaire : une année mal tapée est signalée sous Jour / Mois / Année, l\'erreur part quand on corrige', async () => {
+  const julie = await telephone('Julie (année)');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.annee@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'agenda');
+  await p.click('#add-reminder');
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await p.click('#agenda-seg .seg[data-seg="birthday"]');
+  await p.fill('#bday-name', 'Léa');
+  await p.selectOption('#bday-day', '12');
+  await p.selectOption('#bday-month', '3');
+  // Virgule du pavé numérique de Samsung : avant, le champ « nombre » la rendait vide et l'anniversaire partait sans année.
+  await p.locator('#bday-year').tap();
+  await coller(julie, '1950,5');
+  await p.locator('#btn-reminder').tap();
+  const erreur = p.locator('#rem-error', { hasText: 'L\'année ne semble pas juste' });
+  await erreur.waitFor();
+  assert.ok(await p.evaluate(() => document.querySelector('.bday-date').nextElementSibling?.id === 'rem-error'), 'message juste sous Jour / Mois / Année, pas sous le bouton');
+  assert.ok(!(await g.liste(`families/${fid}/birthdays`)).some((x) => x.name === 'Léa'), 'rien enregistré sans l\'année');
+  await p.fill('#bday-year', '1950');
+  assert.ok(await erreur.isHidden(), 'le message part dès qu\'on corrige');
+  await p.locator('#btn-reminder').tap();
+  const b = await g.attendreBase(async () => (await g.liste(`families/${fid}/birthdays`)).find((x) => x.name === 'Léa'), 'anniversaire enregistré');
+  assert.strictEqual(b.year, 1950);
 });
 
 // ---------- L'assistant ouvert quand Mamie appelle ----------

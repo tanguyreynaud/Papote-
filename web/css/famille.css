@@ -124,6 +124,10 @@ input, textarea, select {
   outline: none;
 }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+/* Champ rempli par la saisie automatique du téléphone (adresse, prénom, numéro, code postal) : Chrome et Safari le
+   peignaient en bleu ou en jaune pâle, leur couleur à eux, même en apparence sombre (6e passe clavier, 10/12). Il garde
+   la couleur de Papote ; rien ne signale le remplissage, comme un champ tapé à la main. */
+input:autofill, input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--bg) inset; box-shadow: 0 0 0 100px var(--bg) inset; -webkit-text-fill-color: var(--text); caret-color: var(--text); }
 
 button {
   font: inherit;
@@ -1381,6 +1385,11 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .wifi-statut.attente { color: var(--muted); }
 .wifi-statut.ok strong { color: var(--ok); }
 .wifi-join .error { margin: 0; }
+/* Mot de passe du Wi-Fi (6e passe clavier, 10/12) : champ texte caché par des points, « Afficher » dedans à droite. */
+.mdp-ligne { position: relative; }
+.mdp-ligne input { margin-top: 0; padding-right: 92px; }
+.mdp-masque { -webkit-text-security: disc; }
+.mdp-voir { position: absolute; top: 0; right: 0; bottom: 0; min-width: 84px; padding: 0 14px; font-size: 15px; }
 .wifi-info p { margin: 0; line-height: 1.4; }
 .spinner-inline { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

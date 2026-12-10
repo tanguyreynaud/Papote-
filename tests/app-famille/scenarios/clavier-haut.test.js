@@ -234,8 +234,8 @@ for (const tel of TELEPHONES) {
     });
     const ligne = p.locator('#wifi-list .wifi-item', { hasText: 'Freebox-Jardin' });
     await ligne.locator('.wifi-choice').click();
-    await ligne.locator('input[type=password]').waitFor();
-    defauts.push(...await clavierHaut(julie, 'Mot de passe du Wi-Fi', '#wifi-list .wifi-join input[type=password]', '#wifi-list'));
+    await ligne.locator('input.mdp-wifi').waitFor();
+    defauts.push(...await clavierHaut(julie, 'Mot de passe du Wi-Fi', '#wifi-list .wifi-join input.mdp-wifi', '#wifi-list'));
     await ranger(julie);
 
     assert.deepStrictEqual(defauts, [], defauts.join('\n'));

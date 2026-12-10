@@ -34,6 +34,9 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     if (saisie != null) {
       champ = document.createElement('input');
       champ.value = saisie;
+      // Ce qu'on retape pour confirmer (nom d'une famille, numéro T-003) doit rester tel quel : pas de majuscule
+      // ajoutée ni de mot changé par le correcteur, pas de suggestions de la saisie automatique (6e passe clavier).
+      for (const [a, v] of [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) champ.setAttribute(a, v);
       champ.setAttribute('aria-label', texte);
       d.append(champ);
     }

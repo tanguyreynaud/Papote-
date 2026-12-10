@@ -364,7 +364,7 @@ function messageInvalide(champ) {
   const vide = !String(champ.value || '').trim();
   if (champ.type === 'email') return vide ? 'Indiquez une adresse e-mail, par exemple prenom@exemple.fr.' : "Cette adresse e-mail n'est pas complète. Elle s'écrit comme prenom@exemple.fr.";
   if (champ.id === 'paste-link') return "Collez ici le lien de l'e-mail : appuyez longtemps sur le bouton de l'e-mail, puis « Copier le lien ».";
-  if (champ.type === 'password') return 'Tapez le mot de passe du Wi-Fi.';
+  if (champ.classList.contains('mdp-wifi')) return 'Tapez le mot de passe du Wi-Fi.';
   if (champ.id === 'join-code') return 'Tapez le code famille, par exemple ABCD-1234.';
   return vide ? 'Ce champ est à remplir.' : 'Vérifiez ce qui est écrit ici.';
 }
@@ -6305,21 +6305,28 @@ function ligneReseau(r, actuel) {
     form.className = 'wifi-join';
     form.innerHTML = (r.security === 'open'
       ? '<p class="muted small">Réseau ouvert, sans mot de passe.</p>'
-      : '<input type="password" autocomplete="off" placeholder="Mot de passe" aria-label="Mot de passe du Wi-Fi" required>')
+      // 6e passe clavier (10/12) : un vrai champ « mot de passe » réveille le gestionnaire de mots de passe du
+      // téléphone (Chrome, Samsung, trousseau d'iPhone), qui ne tient pas compte de autocomplete="off" : clé et
+      // « Mots de passe enregistrés » au-dessus du clavier, puis « Enregistrer le mot de passe pour app.mapapote.fr ? »
+      // après « Se connecter » (un élément du téléphone, et le mot de passe du Wi-Fi de Mamie gardé comme celui du
+      // site). Champ texte, caché par des points (.mdp-masque), sans majuscule ni correcteur (un mot de passe Wi-Fi
+      // compte chaque lettre), et « Afficher » pour relire une longue clé de box avant de l'envoyer.
+      : '<div class="mdp-ligne"><input class="mdp-wifi mdp-masque" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="Mot de passe" aria-label="Mot de passe du Wi-Fi" required>'
+        + '<button type="button" class="link mdp-voir" aria-pressed="false">Afficher</button></div>')
       + '<button type="submit" class="primary wide">Se connecter</button><p class="error small" hidden></p>'
       + '<p class="wifi-statut" role="status" aria-live="polite" hidden></p>';
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const input = form.querySelector('input');
+      const input = form.querySelector('input.mdp-wifi');
       const err = form.querySelector('.error');
       if (input && input.value.length < 8) { showError(err, 'Le mot de passe Wi-Fi fait au moins 8 caractères.'); return; }
-      form.querySelector('button').disabled = true;
+      form.querySelector('button[type=submit]').disabled = true;
       err.hidden = true;
       const statut = form.querySelector('.wifi-statut');
       statut.addEventListener('fini', (ev) => {
         // Refusé : on peut corriger le mot de passe et réessayer ; réussi : le mot de passe tapé est effacé.
         if (input) input.value = '';
-        form.querySelector('button').disabled = ev.detail.ok;
+        form.querySelector('button[type=submit]').disabled = ev.detail.ok;
         if (!ev.detail.ok) input?.focus();
       }, { once: true });
       try {
@@ -6327,13 +6334,22 @@ function ligneReseau(r, actuel) {
       } catch (error) {
         console.error(error);
         showError(err, "L'envoi a échoué. Vérifiez la connexion.");
-        form.querySelector('button').disabled = false;
+        form.querySelector('button[type=submit]').disabled = false;
       }
     });
     // Mot de passe collé (copié d'un SMS, d'une photo de la box) : l'espace ou le retour à la ligne pris avec lui au
     // début ou à la fin est retiré, sinon la tablette se faisait refuser (5e passe clavier, 10/12). Les espaces tapées
     // restent : un mot de passe Wi-Fi peut en contenir.
-    form.querySelector('input')?.addEventListener('paste', (e) => {
+    // « Afficher » / « Cacher » : le champ garde la main (le clavier reste ouvert, le curseur à sa place).
+    const voir = form.querySelector('.mdp-voir');
+    voir?.addEventListener('mousedown', (e) => e.preventDefault());
+    voir?.addEventListener('click', () => {
+      const champ = form.querySelector('input.mdp-wifi');
+      const montre = champ.classList.toggle('mdp-masque') === false;
+      voir.textContent = montre ? 'Cacher' : 'Afficher';
+      voir.setAttribute('aria-pressed', String(montre));
+    });
+    form.querySelector('input.mdp-wifi')?.addEventListener('paste', (e) => {
       const colle = e.clipboardData?.getData('text');
       if (colle == null || colle === colle.trim()) return;
       e.preventDefault();
@@ -6344,7 +6360,7 @@ function ligneReseau(r, actuel) {
       champ.dispatchEvent(new Event('input', { bubbles: true }));
     });
     li.append(form);
-    form.querySelector('input')?.focus();
+    form.querySelector('input.mdp-wifi')?.focus();
   });
   return li;
 }
