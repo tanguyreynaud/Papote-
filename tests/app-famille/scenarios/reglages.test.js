@@ -520,12 +520,13 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   await g.toast(julie, 'C\'est fait : la tablette a pris le réglage.');
   assert.strictEqual(await julie.page.locator('#toast.attente').count(), 0, 'plus de roue');
   // Tablette muette (éteinte, sans réseau) : un mot calme au bout de 30 s, le réglage est gardé.
-  await julie.page.clock.install({ time: new Date(Date.now()) }); // l'heure du moment : sans elle, 1970 et Firestore se plaint
   await julie.page.click('#luminosite-card .setting-modify');
   await julie.page.locator('#luminosite').fill('90');
   await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
   await julie.page.locator('#toast.attente:not([hidden])').waitFor();
-  await julie.page.clock.runFor(30_500);
+  // Les vraies 30 s, sans horloge imitée : avec page.clock, Firestore voyait parfois l'heure de la page en 1970
+  // (« update time in the future », CI du lot u 10/12, 2 fois sur 4, Chromium et WebKit).
+  await julie.page.waitForTimeout(30_500);
   await g.toast(julie, 'La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.');
   assert.strictEqual((await g.lire(`families/${fid}`)).luminosite, 90);
 
