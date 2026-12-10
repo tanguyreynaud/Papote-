@@ -313,9 +313,13 @@
     if (paused) {
       overlayQueue = [];
       shownInOverlay = {}; // ils reviendront à la fin de la pause
+      // La vidéo ou le vocal en cours s'arrête, la caméra et la voix aussi : la vidéo continuait PAR-DESSUS l'écran de
+      // pause (le lecteur d'Android passe au-dessus de la page) et la caméra regardait encore (4e passe, 10/12).
+      if (overlayPost || playing) { stopAudio(); arreterPhotosEnvoi(); unwatchSeen('overlay'); stopSpeaking(); }
       if (overlayPost) { overlayPost = null; show($('overlay'), false); }
+      if (alerting && !alerting.hidden) checkReminders(); // un rappel ouvert se cache tout de suite, pas à la minute suivante
       // La carte d'anniversaire ouverte se ferme sans être comptée vue : elle revient à la fin de la pause (3e passe, 10/12).
-      if ($('bday-alert') && isShown('bday-alert')) { bdayQueue = []; show($('bday-alert'), false); }
+      if ($('bday-alert') && isShown('bday-alert')) { clearTimeout(bdayFin); bdayQueue = []; show($('bday-alert'), false); }
       showView('view-home');
     }
   }
@@ -911,6 +915,30 @@
     if (!overlayPost && !envoiAttend()) nextOverlay();
   }
 
+  // Envoi effacé par le proche pendant qu'il attend son tour, ou pendant qu'il est affiché : il ne vient pas, ou s'en va
+  // sans être compté « vu ». Avant (4e passe, 10/12), la file gardait l'ancien envoi et le montrait quand même ensuite.
+  // S'il réapparaît (liste reçue incomplète un moment), il reprend sa place dans la file.
+  function oublierEffaces() {
+    var ids = {};
+    for (var i = 0; i < posts.length; i++) ids[posts[i].id] = posts[i];
+    var garde = [];
+    for (var j = 0; j < overlayQueue.length; j++) {
+      if (ids[overlayQueue[j].id]) garde.push(ids[overlayQueue[j].id]); // la version reçue (voix arrivée depuis…)
+      else delete shownInOverlay[overlayQueue[j].id];
+    }
+    overlayQueue = garde;
+    if (overlayPost && !ids[overlayPost.id]) {
+      delete shownInOverlay[overlayPost.id];
+      if (playing && playing.post === overlayPost) stopAudio();
+      arreterPhotosEnvoi();
+      unwatchSeen('overlay');
+      stopSpeaking();
+      overlayPost = null;
+      show($('overlay'), false);
+      if (overlayQueue.length && !envoiAttend()) nextOverlay();
+    }
+  }
+
   // Un nouvel envoi attend la fermeture de ce qui est par-dessus : appel, rappel, carte d'anniversaire, « Redémarrer
   // la tablette ? », ou la veille. Avant (journée de Mamie rejouée, 3e passe, 10/12), il s'ouvrait DESSOUS une carte
   // d'anniversaire ou un rappel : caché, mais lu à voix haute et compté « vu » dès que la caméra voyait Mamie.
@@ -1042,6 +1070,10 @@
     // La voix (lecture d'un envoi ou d'un rappel) se tait aussi : elle continuait sur la sonnerie, et dans l'appel
     // si Mamie décrochait vite (journée de Mamie rejouée, 2e passe, 10/12).
     stopSpeaking();
+    // Un rappel ouvert passe aussi de côté tout de suite (appel qui sonne, « Redémarrer ? ») : il restait regardé par la
+    // caméra et compté « vu » dessous jusqu'à la minute suivante (4e passe, 10/12). Juste après : l'écran qui le couvre
+    // est alors affiché.
+    if (alerting && !alerting.hidden) setTimeout(checkReminders, 0);
     if (!overlayPost) return;
     stopAudio();
     arreterPhotosEnvoi();
@@ -1164,6 +1196,7 @@
     $('overlay-replay').querySelector('.label').textContent = mode === 'video' ? 'Revoir' : 'Réécouter';
     // Vocal ou vidéo : d'abord seulement « Écouter » / « Regarder » ; le reste vient une fois fini.
     setOverlayActions(!media, false);
+    laisserPlace();
     show($('overlay'), true);
     apparu('overlay');
     couvrirVideoDiaporama();
@@ -1421,6 +1454,18 @@
     setTimeout(suivant, 2000);
   })();
 
+  // Un envoi, un rappel ou la carte d'anniversaire s'ouvre pendant que le logo du démarrage est encore là : le logo s'en
+  // va tout de suite (fondu d'une demi-seconde). Papote relancée (mise à jour à distance, coupure de courant), ils
+  // s'ouvraient SOUS le logo (jusqu'à 20 s), étaient lus à voix haute et comptés « vus » sans que Mamie les voie
+  // (journée de Mamie rejouée, 4e passe, 10/12). Ce qui s'ouvre EST ce qu'il y a à voir : pas besoin d'attendre l'accueil.
+  function laisserPlace() {
+    var boot = $('boot');
+    bootDone = true;
+    if (!boot || /\bgone\b/.test(boot.className)) return;
+    boot.className = 'boot gone';
+    setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 500);
+  }
+
   function hideBoot() {
     if (bootDone) return;
     bootDone = true;
@@ -1535,6 +1580,7 @@
         showView('view-home');
       }
     }
+    oublierEffaces();
     queueUnseen();
     setTimeout(empreintePhotos, 3000); // jeux des paires : photos en double reconnues (après l'affichage)
   }
@@ -1693,9 +1739,19 @@
     // « Redémarrer la tablette ? » ouverte par-dessus : pareil (le rappel était lu et compté « vu » dessous).
     // Abonnement en pause ou tablette verrouillée : l'écran de pause couvre tout ; le rappel sonnait, était lu à voix
     // haute et compté « vu » dessous, sans que Mamie le voie (3e passe, 10/12). Il reprend à la fin de la pause.
+    // Rappel supprimé (ou plus prévu aujourd'hui) par la famille pendant qu'il est ouvert ou mis de côté : il s'en va.
+    // Avant (4e passe, 10/12), mis de côté par un appel, il revenait après, alors que la famille l'avait effacé.
+    if (alerting) {
+      var frais = null;
+      for (var f = 0; f < reminders.length; f++) if (reminders[f].id === alerting.r.id) frais = reminders[f];
+      if (!frais || !happensOn(frais, now)) {
+        if (alerting.hidden) alerting = null; else closeReminder();
+      }
+    }
     if (ecranAppelOuvert() || redemarrerOuvert() || window.papotePaused) {
       if (alerting && !alerting.hidden) {
         unwatchSeen('reminder');
+        stopSpeaking(); // sa lecture à voix haute se tait aussi
         show($('reminder-alert'), false);
         alerting.hidden = true;
       }
@@ -1769,6 +1825,7 @@
     // (Tanguy, 21/11 : Lucienne, qui ne lit pas, le touchait au hasard).
     $('reminder-done').innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5l5 5L19.5 7"/></svg><span></span>';
     $('reminder-done').lastChild.textContent = early ? "J'ai compris" : r.kind === 'rdv' ? "J'ai bien noté" : "C'est fait";
+    laisserPlace();
     show($('reminder-alert'), true);
     apparu('reminder');
     couvrirVideoDiaporama();
@@ -1962,8 +2019,10 @@
       if (uid) $('bday-call').textContent = String(b.name || '').length > 16 ? 'Appeler' : 'Appeler ' + b.name;
       show($('bday-call'), !!uid);
       bdayQueue = [b];
+      laisserPlace();
       show($('bday-alert'), true);
       apparu('bday');
+      attendreFinAnniversaire();
       couvrirVideoDiaporama();
       // Prénom très long : le texte rapetisse pour que la carte ne passe pas sur les boutons.
       $('bday-text').style.fontSize = '';
@@ -1993,7 +2052,19 @@
     return null;
   }
 
+  // La carte d'anniversaire n'avait pas de fin à elle (4e passe, 10/12) : Mamie absente à 9 h, elle restait 7 minutes,
+  // les envois de la famille attendaient derrière, puis le filet la fermait en envoyant une alerte URGENTE « fenêtre
+  // restée ouverte » à chaque anniversaire. Elle se ferme maintenant seule après la durée d'affichage réglée par la
+  // famille (comme un envoi), repartie de zéro à chaque toucher ; le bandeau de l'accueil la rouvre.
+  var bdayFin = null;
+  function attendreFinAnniversaire() {
+    clearTimeout(bdayFin);
+    bdayFin = setTimeout(function () { if (isShown('bday-alert')) closeBirthday(); }, dureeAffichageMs());
+  }
+  document.addEventListener('pointerdown', function () { if ($('bday-alert') && isShown('bday-alert')) attendreFinAnniversaire(); }, true);
+
   function closeBirthday() {
+    clearTimeout(bdayFin);
     if (bdayQueue.length) markShown(bdayQueue[0]);
     bdayQueue = [];
     show($('bday-alert'), false);
@@ -4456,6 +4527,8 @@
       sleepScreen.style.display = 'none';
     }
     if (should) showView('view-home');
+    // Carte d'anniversaire ouverte au coucher : elle se ferme (elle restait sous l'écran noir, 4e passe, 10/12).
+    if (should && $('bday-alert') && isShown('bday-alert')) closeBirthday();
     // Envoi affiché au moment de la veille : il attend, sans être compté comme vu (comme pour un appel).
     if (should) closeOverlayForCall();
     else if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
