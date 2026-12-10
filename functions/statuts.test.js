@@ -146,3 +146,20 @@ test('étiquette en double (double clic, vieil onglet) : refusée tant que l\'an
   permis(s.refusEtiquetteEnDouble({ etiquettes: { retour: { colis: 1, le: maintenant, livre: true } } }, 'retour', maintenant), 'colis arrivé : une nouvelle est possible');
   permis(s.refusEtiquetteEnDouble({ etiquettes: { retour: { colis: 1, le: maintenant - 31 * 864e5 } } }, 'retour', maintenant), 'vieille de 31 jours');
 });
+
+test('remplacement de la tablette : seulement pendant l\'abonnement (2e passe, 10/12)', () => {
+  permis(s.refusRemplacement({ expedition: 'envoyee' }));
+  for (const statut of ['attendue', 'echec', 'facturee', 'a-recuperer']) refuse(s.refusRemplacement({ expedition: 'envoyee', restitution: { statut } }), /attendue en retour/);
+  refuse(s.refusRemplacement({ expedition: 'envoyee', restitution: { statut: 'rendue' } }), /déjà rendu/);
+  refuse(s.refusRemplacement({ expedition: 'annulee' }), /annulée/);
+});
+
+test('étiquette d\'un remplacement restée sur la commande au début d\'un retour : rangée, ou reprise si la panne attend la même tablette', () => {
+  const e = { colis: 4, url: 'https://x/e.pdf' };
+  assert.deepStrictEqual(s.retourAuDebutDeRestitution({}), {});
+  assert.deepStrictEqual(s.retourAuDebutDeRestitution({ etiquettes: { retour: e } }), { archiver: e });
+  assert.deepStrictEqual(s.retourAuDebutDeRestitution({ etiquettes: { retour: e }, remplacement: { statut: 'fait' } }), { archiver: e });
+  assert.deepStrictEqual(s.retourAuDebutDeRestitution({ etiquettes: { retour: e }, remplacement: { statut: 'attente-retour' } }), { reprendre: e });
+  assert.deepStrictEqual(s.retourAuDebutDeRestitution({ etiquettes: { retour: { ...e, livre: true } }, remplacement: { statut: 'attente-retour' } }), { archiver: { ...e, livre: true } });
+  assert.deepStrictEqual(s.retourAuDebutDeRestitution({ etiquettes: { retour: e }, restitution: { statut: 'attendue' } }), {}, 'retour déjà commencé : son étiquette');
+});

@@ -699,6 +699,24 @@ async function appliquerOfferte(fid, commande) {
   }
 }
 
+// Début d'un retour de fin de contrat : champs à écrire sur la commande avec la restitution. Une étiquette de retour
+// d'un remplacement (panne, casse) restée sur la commande est rangée à part, ou reprise si la panne attend encore
+// la même tablette (statuts.retourAuDebutDeRestitution, 2e passe du 10/12). À écrire avec update (chemins pointés).
+function champsDebutRestitution(c, restitution) {
+  const { archiver, reprendre } = statuts.retourAuDebutDeRestitution(c);
+  if (reprendre) {
+    // L'e-mail au client part avec commandeModifiee (étiquette de fin de contrat) ; l'avis à Papote une seule fois.
+    Object.assign(restitution, { etiquette: reprendre.url || null, qr: reprendre.qr || null, etiquetteLe: Timestamp.now(), avisLe: Timestamp.now() });
+  }
+  return {
+    restitution,
+    ...(archiver ? {
+      'etiquettes.retour': FieldValue.delete(),
+      'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...archiver, sens: 'retour', rangeeLe: Date.now(), raison: 'retour d\'un remplacement, avant la fin de contrat' }),
+    } : {}),
+  };
+}
+
 // Fin d'un abonnement avec tablette incluse : la tablette est attendue sous 30 jours (60 après un décès).
 async function attendreRestitution(abo) {
   if (abo.status !== 'canceled' || abo.metadata.tablette !== 'incluse') return;
@@ -710,9 +728,9 @@ async function attendreRestitution(abo) {
     const fin = (abo.ended_at || abo.canceled_at || Math.floor(Date.now() / 1000)) * 1000;
     // Après un décès : 60 jours au lieu de 30 (Tanguy, 5/11).
     const deces = snap.get('motif') === 'deces' || (abo.metadata || {}).motif === 'deces';
-    tx.set(ref, {
-      restitution: { statut: 'attendue', avant: versTimestamp(regles.limiteRestitution(fin, { deces })) },
-    }, { merge: true });
+    const restitution = { statut: 'attendue', avant: versTimestamp(regles.limiteRestitution(fin, { deces })) };
+    if (snap.exists) tx.update(ref, champsDebutRestitution(snap.data(), restitution));
+    else tx.set(ref, { restitution }, { merge: true });
   });
 }
 
@@ -1384,7 +1402,7 @@ exports.retracter = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, asyn
     tx.update(ref, envoyee ? {
       retractation,
       remboursement: { statut: 'au-retour', montant: dejaPaye },
-      restitution: { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant)) },
+      ...champsDebutRestitution(c, { statut: 'attendue', motif: 'retractation', avant: versTimestamp(regles.limiteRestitution(maintenant)) }),
     } : {
       retractation,
       expedition: 'annulee',
@@ -1478,7 +1496,7 @@ exports.renvoyerTablette = onCall({ secrets: [SENDCLOUD_API, MAIL_MOT_DE_PASSE],
   if (!r && retourAnticipePossible(c, (await db.doc(`families/${c.fid}`).get()).get('abonnement'))) {
     const fin = (await db.doc(`families/${c.fid}`).get()).get('abonnement.resiliationLe').toMillis();
     r = { statut: 'attendue', avant: versTimestamp(regles.limiteRestitution(fin, { deces: c.motif === 'deces' })), anticipe: true, mailLe: Timestamp.now() };
-    await ref.update({ restitution: r });
+    await ref.update(champsDebutRestitution(c, r));
   }
   // Matériel non rendu déjà prélevé (« facturee ») : le QR code reste possible, les 150 € sont remboursés à réception
   // (Tanguy, 12/11, A6 ; tabletteRendue).
@@ -2711,7 +2729,23 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, async (request) =>
       restitution.montant = montant;
     }
   }
+  // Panne notée, remplaçante pas encore partie, et c'est la fin du contrat qui ramène la tablette : plus de remplaçante.
+  const sansSuite = (snap.get('remplacement') || {}).statut === 'attente-retour' ? { 'remplacement.statut': 'sans-suite' } : {};
   await ref.set({ restitution }, { merge: true });
+  if (sansSuite['remplacement.statut']) await ref.update(sansSuite);
+  // Carte SIM pas revenue (2e passe, 10/12) : la ligne reste payée et utilisable par qui a la carte. Elle passe
+  // « suspendue » (à suspendre puis résilier chez l'opérateur, comme la carte d'une tablette perdue) et quitte la
+  // tablette, qui ne repartira pas chez un autre client avec une carte qu'elle n'a plus.
+  if (liste.includes('sim')) {
+    try {
+      const fiches = await db.collection('stock').where('commande', '==', snap.id).get();
+      for (const t of fiches.docs.filter((x) => x.get('simId'))) {
+        await gestion.enregistrerSim(t.get('simId'), { statut: 'suspendue', tablette: null }, request.auth.token.email || 'admin');
+      }
+    } catch (e) {
+      logger.warn(`Commande ${snap.id} : carte SIM non rendue pas suspendue dans le stock (${e.message}) : à faire dans Stock, Cartes SIM.`);
+    }
+  }
   return { ok: restitution.statut === 'rendue', montant, erreur: restitution.erreur || null };
 });
 

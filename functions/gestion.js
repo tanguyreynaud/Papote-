@@ -1223,9 +1223,18 @@ async function remplacerPanne(d, qui, kit, commande, motif) {
     const [c, k, n] = await Promise.all([tx.get(ref), tx.get(kit.ref), tx.get(neuve.ref)]);
     if (k.get('commande') !== commande) throw new HttpsError('already-exists', 'Le remplacement est déjà fait : rechargez la page.');
     if (n.get('commande') || !['en-stock', 'preparee'].includes(n.get('etat'))) throw new HttpsError('failed-precondition', 'Choisissez une tablette disponible du stock.');
+    const refus = statuts.refusRemplacement(c.data());
+    if (refus) throw new HttpsError('failed-precondition', refus);
     const r = c.get('remplacement') || {};
+    // L'étiquette de retour de la tablette en panne a servi : rangée à part (2e passe, 10/12). Restée en place, la fin
+    // de contrat d'après la prenait pour son colis de retour (« en route », jamais de 150 €, pas de nouveau QR code).
+    const etiquette = c.get('etiquettes.retour');
     tx.update(ref, { remplacement: { kit: kit.id, nouvelle: neuve.id, raison: 'panne', montant: 0, statut: 'fait', le: Date.now(), par: qui,
-      motif: motif || r.motif || null, demandeLe: r.statut === 'attente-retour' ? r.le || null : null } });
+      motif: motif || r.motif || null, demandeLe: r.statut === 'attente-retour' ? r.le || null : null },
+    ...(etiquette && etiquette.colis && !c.get('restitution') ? {
+      'etiquettes.retour': FieldValue.delete(),
+      'etiquettes.retoursPasses': FieldValue.arrayUnion({ ...etiquette, sens: 'retour', rangeeLe: Date.now(), raison: 'tablette en panne reçue' }),
+    } : {}) });
     tx.update(kit.ref, {
       etat: 'revenue', commande: null, remplaceePour: commande, majLe: FieldValue.serverTimestamp(),
       historique: FieldValue.arrayUnion(trace('revenue', { ancienneRecue: true })),
@@ -1255,6 +1264,11 @@ async function remplacer(d, qui) {
   if (!kit) throw new HttpsError('failed-precondition', 'Aucune tablette n\'est notée chez ce client.');
   const trace = (etat, extra = {}) => ({ le: Date.now(), etat, par: qui, commande, motif, ...extra });
 
+  // Abonnement terminé (matériel attendu en retour, rendu ou prélevé) : plus de remplaçante (2e passe, 10/12).
+  if (d.element === 'tablette') {
+    const refus = statuts.refusRemplacement((await db().doc(`commandes/${commande}`).get()).data());
+    if (refus) throw new HttpsError('failed-precondition', refus);
+  }
   if (d.element === 'tablette' && d.raison === 'panne') return remplacerPanne(d, qui, kit, commande, motif);
   if (d.element === 'tablette') {
     const neuve = await db().doc(`stock/${d.nouveau || '-'}`).get();
@@ -1415,6 +1429,14 @@ exports.gestionStock = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, a
       if (commande && commande !== snap.get('commande')) {
         const refus = statuts.refusLienCommande(snap.data(), 'etat' in champs ? champs.etat : snap.get('etat'), cmd.data());
         if (refus) throw new HttpsError('failed-precondition', refus);
+        // Déjà prévue pour une autre commande encore vivante (deux préparations en même temps, deux onglets ; 2e passe,
+        // 10/12) : la seconde la prenait en silence et la première découvrait au « Colis déposé » qu'elle n'avait plus
+        // de tablette. Pour changer de commande, retirer d'abord la tablette de l'autre.
+        const autre = snap.get('commande') ? await db().doc(`commandes/${snap.get('commande')}`).get() : null;
+        if (autre && autre.exists && autre.get('expedition') !== 'annulee') {
+          const code = autre.get('code') ? regles.afficherCode(autre.get('code')) : autre.id.slice(-6);
+          throw new HttpsError('failed-precondition', `Cette tablette est déjà prévue pour la commande ${code}${autre.get('nom') ? ` (${autre.get('nom')})` : ''} : choisissez-en une autre, ou retirez-la d'abord de cette commande.`);
+        }
       }
       maj.commande = commande;
       // Tablette jumelée avant d'être rattachée à sa commande : l'alerte n'a plus lieu d'être.
@@ -1761,6 +1783,7 @@ exports.completerNumeroTablette = completerNumeroTablette;
 let simBranche = null;
 const simTablette = () => (simBranche = simBranche || simInstallation.brancher({ db, logger }));
 exports.simTablette = simTablette;
+exports.enregistrerSim = enregistrerSim;
 
 exports.gestionSim = onCall(async (request) => {
   verifierAdmin(request);
