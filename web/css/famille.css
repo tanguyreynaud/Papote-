@@ -1031,7 +1031,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .mail-parti p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .mail-parti-adresse { display: block; margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-weight: 700; }
 .mail-parti-actions { display: flex; gap: 10px; margin-top: 14px; }
-.mail-parti-actions .secondary { flex: 1 1 0; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
+.mail-parti-actions .secondary { flex: 1 1 0; min-width: 0; min-height: 46px; margin: 0; padding: 8px 4px; font-size: 14px; white-space: nowrap; /* 360 px : « Changer d'adresse » tient sur une ligne */ justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
 /* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
 .grise-explique { opacity: .45; }
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }

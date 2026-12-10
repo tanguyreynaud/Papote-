@@ -8626,7 +8626,7 @@ $('btn-google').addEventListener('click', async () => {
     if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
     console.error(err);
     showLoginError(err.code === 'auth/popup-blocked'
-      ? 'Le téléphone a bloqué la fenêtre de connexion. Autorisez les fenêtres pour Papote et réessayez.'
+      ? 'La fenêtre de Google n\'a pas pu s\'ouvrir. Réessayez, ou recevez un lien par e\u2011mail juste en dessous.'
       : 'La connexion a échoué. Vérifiez la connexion internet et réessayez.');
   }
 });
@@ -8900,7 +8900,11 @@ function revenirDeRejoindre() {
   rejoindreDepuis = null;
   if (!d || !session || d.session !== session) return enterApp();
   show(d.vue, d.barre);
-  requestAnimationFrame(() => window.scrollTo(0, d.defil));
+  // La place d'avant, reposée aussi juste après : par le Retour du téléphone, le navigateur remet parfois la page en
+  // haut en rejouant son propre historique, une fraction de seconde plus tard.
+  const replacer = () => { if (!$(d.vue).hidden && session === d.session) window.scrollTo(0, d.defil); };
+  requestAnimationFrame(replacer);
+  for (const ms of [120, 350]) setTimeout(replacer, ms);
   return undefined;
 }
 $('btn-join-back').addEventListener('click', revenirDeRejoindre);
@@ -9046,7 +9050,32 @@ function showPending(fid) {
   show('view-pending');
 }
 
+// L'entrée dans l'appli ne reste jamais bloquée sur l'écran de démarrage (09/12). Avant, une erreur imprévue pendant
+// l'entrée (lecture refusée juste après une connexion, base pas encore rouverte…) laissait les trois points et
+// « On y est presque… » pour toujours : le message d'erreur s'écrivait sur la page de connexion, cachée derrière.
+// Il fallait actualiser. Maintenant : un nouvel essai tout seul une seconde plus tard ; s'il échoue aussi, la page de
+// connexion revient avec un mot simple (et l'appli réessaie dès qu'on revient dessus). L'erreur part dans la boîte noire.
+let entreeRatee = 0;
 async function enterApp() {
+  try {
+    await entrerDansLAppli();
+    entreeRatee = 0;
+  } catch (err) {
+    console.error('Entrée dans l\'appli', err);
+    try { window.__papoteNoter?.(`entrée dans l'appli : ${err?.code || err?.name || ''} ${err?.message || err}`); } catch (e) { /* rien */ }
+    entreeRatee++;
+    if (entreeRatee <= 1) {
+      await new Promise((r) => setTimeout(r, 1000));
+      return enterApp();
+    }
+    entreeRatee = 0;
+    stopSession();
+    showLogin(false);
+    showLoginError('Papote n\'a pas pu s\'ouvrir. Vérifiez la connexion internet, puis touchez à nouveau le bouton.');
+  }
+  return undefined;
+}
+async function entrerDansLAppli() {
   stopSession();
   show('loading');
   // Déconnexion juste avant : la copie locale de la base finit de s'effacer avant toute lecture (8 s au plus ; un
