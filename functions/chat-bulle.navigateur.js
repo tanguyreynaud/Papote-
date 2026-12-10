@@ -563,5 +563,23 @@ for (const nom of NAVIGATEURS) {
       }
       await contexte.close();
     });
+
+    test('7e passe clavier : prénom et nom du rappel sans correcteur, Entrée qui valide un mot en cours ne pose pas la question', async () => {
+      const { p, contexte, recues } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => json(route, { reponse: 'Laissez vos coordonnées juste en dessous.', contact: true }),
+      });
+      await envoyerQuestion(p, 'Je veux parler à quelqu’un');
+      await p.locator('.ps-rappel').waitFor();
+      const consignes = await p.locator('.ps-rappel input[autocomplete$="-name"]').evaluateAll((l) => l.map((i) => [i.autocomplete, i.getAttribute('autocapitalize'), i.getAttribute('autocorrect'), i.spellcheck]));
+      assert.deepStrictEqual(consignes, [['given-name', 'words', 'off', false], ['family-name', 'words', 'off', false]]);
+      const avant = recues.length;
+      await p.locator('.ps-saisie textarea').fill('Bonjour');
+      await p.locator('.ps-saisie textarea').evaluate((z) => z.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true, bubbles: true, cancelable: true })));
+      await p.waitForTimeout(300);
+      assert.strictEqual(recues.length, avant, 'Entrée pendant un mot en cours : rien ne part');
+      assert.strictEqual(await p.locator('.ps-saisie textarea').inputValue(), 'Bonjour');
+      await contexte.close();
+    });
   });
 }

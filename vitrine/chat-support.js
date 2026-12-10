@@ -452,6 +452,9 @@
       i.type = type;
       i.autocomplete = auto;
       i.maxLength = max;
+      // Prénom et nom : majuscule à chaque mot, sans correcteur (un nom rare n'est pas changé), comme dans l'appli
+      // (6e et 7e passes clavier, 10/12).
+      if (/-name$/.test(auto)) { i.setAttribute('autocapitalize', 'words'); i.setAttribute('autocorrect', 'off'); i.spellcheck = false; }
       if (valeur) i.value = valeur;
       l.appendChild(i);
       return { label: l, input: i };
@@ -1074,7 +1077,8 @@
     panneau.addEventListener('keydown', function (e) { if (e.key === 'Escape') ouvrir(false); });
     saisie.onsubmit = function (e) { e.preventDefault(); poser(zone.value); };
     zone.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); poser(zone.value); }
+      // Entrée qui sert à valider un mot en cours au clavier (isComposing, touche 229) : rien ne part (7e passe clavier).
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); poser(zone.value); }
     });
   }
 
