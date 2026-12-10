@@ -6210,8 +6210,14 @@ function boutonsFormules(liste, erreur) {
         await payer(session.fid, f.formule, f.tablette);
         // Sinon le bouton garde « Ouverture du paiement… » jusqu'à la page Stripe.
       } catch (err) {
-        console.error(err);
-        showError(erreur, "L'opération n'a pas pu aboutir. Réessayez dans un instant.");
+        // Le serveur dit pourquoi il refuse (7e passe « états de transition », 10/12) : abonnement arrêté par Papote,
+        // mois resté impayé, tablette déjà en route vers Papote, plus de tablette en stock. Avant, on lisait
+        // « Réessayez dans un instant » et chaque nouvel essai répondait la même chose.
+        const complet = String(err?.code || '').endsWith('resource-exhausted') && /\s/.test(String(err?.message || ''))
+          ? String(err.message).replace(/\s*\[\d{1,3}\]$/, '') : '';
+        const dit = messageServeur(err) || complet;
+        if (dit) console.warn('Paiement refusé par le serveur', dit); else console.error(err);
+        showError(erreur, dit || "L'opération n'a pas pu aboutir. Réessayez dans un instant.");
         boutons.forEach((x) => { x.disabled = false; x.remettre(); });
       }
     });
@@ -6265,6 +6271,28 @@ function direPause(abo) {
   $('abo-page-resume').hidden = false;
 }
 
+// « La tablette est à nous renvoyer » (7e passe « états de transition », 10/12) : la phrase restait sous « Résilié »
+// pour toujours, même une fois la tablette bien reçue (à côté de « Tablette bien reçue, merci ») et après une commande
+// annulée avant l'envoi (aucune tablette n'était venue). Arrêt prévu : elle sera à renvoyer. Arrêté : seulement tant
+// que Papote l'attend (fiche du retour pour un responsable, families/{fid}.fin pour tous).
+const RENVOYER_TABLETTE = 'La tablette est à nous renvoyer, sans frais';
+function tabletteARendreDite(abo) {
+  if (abo?.statut !== 'resilie') return true;
+  if (session.family.colis?.etape === 'annulee') return false;
+  const r = finInfo?.restitution?.statut;
+  if (r) return ['attendue', 'echec', 'facturee'].includes(r);
+  return ['retour', 'deces'].includes(session.family.fin?.etat);
+}
+function direTablette(abo) {
+  if (!abo?.resiliationLe || abo.tablette === 'achetee') return;
+  for (const id of ['abo-details', 'abo-page-details']) {
+    const parts = $(id).textContent.split(' · ').filter((t) => t && t !== RENVOYER_TABLETTE);
+    if (tabletteARendreDite(abo)) parts.push(RENVOYER_TABLETTE);
+    $(id).textContent = parts.join(' · ');
+  }
+  $('abo-page-resume').hidden = !$('abo-page-details').textContent;
+}
+
 // Demandé au serveur une fois par état d'abonnement (pas à chaque mise à jour de la famille).
 async function renderFinDeContrat(abo) {
   const cle = `${session.fid}|${JSON.stringify(abo || null)}`;
@@ -6277,6 +6305,7 @@ async function renderFinDeContrat(abo) {
     if (cle !== finCle) return;
   }
   if (finInfo?.restitution) $('btn-garder').hidden = true;
+  direTablette(abo);
   direPause(abo);
   if (finInfo?.pause) renderSepa();
   // Tant que la commande peut être annulée (et remboursée), c'est le seul bouton proposé :
@@ -6447,7 +6476,10 @@ function renderAbonnement() {
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
     if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');
-    if (abo.resiliationLe) details.push(abo.tablette === 'achetee' ? 'Plus rien ne sera prélevé ensuite' : 'La tablette est à nous renvoyer, sans frais');
+    if (abo.resiliationLe) {
+      if (abo.tablette === 'achetee') details.push('Plus rien ne sera prélevé ensuite');
+      else if (tabletteARendreDite(abo)) details.push(RENVOYER_TABLETTE);
+    }
     // Chaque mois est payé une fois écoulé : le premier prélèvement tombe à la fin du premier mois.
     else if (statut === 'actif' && enAttenteEnvoi(abo)) {
       // Avant l'envoi, l'essai Stripe court 90 jours par sécurité : la vraie date n'est connue qu'à la réception.
@@ -6479,7 +6511,10 @@ function renderAbonnement() {
     // Arrêté par Papote (impayé…) : le client ne peut pas le reprendre seul.
     // Tablette déjà en retour : plus de « Garder » (il faudrait la renvoyer au client).
     $('btn-garder').hidden = !admin || !enCours || !abo.resiliationLe || abo.arretPar === 'papote' || !!finInfo?.restitution;
-    $('abo-choices').hidden = !admin || aRegler || reprisePossible() || !['aucun', 'resilie', 'suspendu', 'installation'].includes(statut);
+    // Après un décès déclaré (7e passe, 10/12) : plus de « La tablette est prêtée… 60 € de mise en service » ni de
+    // formules à choisir sous « Résilié ». Une famille qui veut Papote pour un autre proche passe par le site.
+    $('abo-choices').hidden = !admin || aRegler || reprisePossible() || session.family.fin?.etat === 'deces'
+      || !['aucun', 'resilie', 'suspendu', 'installation'].includes(statut);
   }
   // Abonnement arrêté (Tanguy, 09/12 : « oui, les retirer ») : plus d'« Inviter » ni d'« Envoyer une photo » sur
   // l'accueil, ils ne peuvent plus servir. Restent le message d'arrêt, les photos à télécharger et les réglages.
