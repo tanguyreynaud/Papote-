@@ -1811,6 +1811,18 @@ function reprendreBrouillonMessage() {
   return brouillonRecent(b);
 }
 $('message-text').addEventListener('input', updateCount);
+// Texte collé (ou dicté d'un coup) plus long que ce que le champ accepte : le navigateur garde le début et jette la fin
+// SANS RIEN DIRE (message de 160 caractères, légende de 60). Un long texte collé depuis WhatsApp partait coupé, sans que
+// le proche le voie (7e passe clavier, 10/12). Il est maintenant prévenu, le texte reste dans le champ pour être raccourci.
+document.addEventListener('beforeinput', (e) => {
+  const champ = e.target;
+  if (!champ?.matches?.('#message-text, #post-text') || !(champ.maxLength > 0)) return;
+  const arrive = e.data ?? e.dataTransfer?.getData?.('text/plain') ?? '';
+  if (arrive.length < 2) return; // une lettre tapée : le compteur suffit
+  const garde = champ.value.length - Math.abs((champ.selectionEnd ?? 0) - (champ.selectionStart ?? 0));
+  if (garde + arrive.length <= champ.maxLength) return;
+  setTimeout(() => toast(`Trop long : seuls les ${champ.maxLength} premiers caractères sont gardés.`), 0);
+}, true);
 
 $('form-message').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -9617,6 +9629,12 @@ async function demanderLien(email) {
   champ.addEventListener('blur', () => { vue.style.paddingBottom = ''; });
   window.addEventListener('resize', bientot);
   window.visualViewport?.addEventListener('resize', bientot);
+  // « Vouliez-vous dire … ? » (faute de frappe dans l'adresse) s'ouvre sous le champ PENDANT la frappe, clavier ouvert :
+  // il poussait « Recevoir le lien » sous le clavier (7e passe clavier, 10/12). Le bouton remonte aussi à ce moment-là.
+  const proposition = champ.closest('label')?.nextElementSibling;
+  if (proposition?.classList.contains('mel-suggestion')) {
+    new MutationObserver(bientot).observe(proposition, { attributes: true, attributeFilter: ['hidden'] });
+  }
 }
 $('form-email').addEventListener('submit', (e) => {
   e.preventDefault();
