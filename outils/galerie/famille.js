@@ -105,7 +105,9 @@ function connecte(o = {}) {
 // Petits gestes : toucher un bouton, une tuile, un onglet, puis laisser l'écran se poser.
 const pause = (p, ms = 700) => p.waitForTimeout(ms);
 const toucher = (...sels) => async (p) => { for (const sel of sels) { await p.locator(sel).first().click(); await pause(p); } };
-const page = (nom) => `.tile[data-page="${nom}"]`;
+// Réglages n'a plus de tuile sur l'accueil (remplacée par « Inviter », Tanguy 09/12) : son bouton de la barre du bas ;
+// l'ancienne appli garde sa tuile, prise d'abord.
+const page = (nom) => (nom === 'settings' ? '.tile[data-page="settings"], #nav-reglages' : `.tile[data-page="${nom}"]`);
 const onglet = (nom) => `.nav-item[data-tab="${nom}"]`;
 // Mon profil : Réglages dans la barre du bas, puis « Mon profil » (barre Accueil, Photos, Réglages, Tanguy 20/11) ;
 // ancienne app : l'onglet Profil (touché deux fois, sans effet de plus).

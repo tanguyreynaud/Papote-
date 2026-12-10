@@ -99,7 +99,7 @@ test('W-a (non-régression) : lancement normal par l’app : jeton rangé', asyn
 
 test('W-b : notifications Android coupées : jeton natif retiré, carte rouge vers les réglages', async () => {
   const r = await ouvrir(`?natif=${VRAI}&quitter=1&notifs=0`, { referrer: APP, push: { natifs: [VRAI] } });
-  await r.page.locator('.tile[data-page="settings"]').first().click().catch(() => {});
+  await r.page.locator('.tile[data-page="settings"], #nav-reglages').first().click().catch(() => {});
   await r.page.waitForTimeout(800);
   const texte = await r.page.evaluate(() => document.getElementById('phone-push-text').textContent);
   await r.ctx.close();
