@@ -142,7 +142,7 @@ self.addEventListener('push', (event) => {
     });
   } else if (data.type === 'manque') {
     shown = self.registration.showNotification(`Appel manqué de ${nom}`, {
-      body: 'Touchez pour la rappeler',
+      body: 'Touchez pour rappeler',
       tag,
       renotify: false,
       icon: 'icons/icon-192.png',

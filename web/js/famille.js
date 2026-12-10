@@ -1205,7 +1205,7 @@ function galleryItem(post, what, onOpen) {
   badge.addEventListener('click', () => {
     const attente = !post.seenAt && post.type === 'video' ? videosEnAttenteWifi(creeLe) : null;
     toast(post.seenAt
-      ? `${session.family.name} l'a vue ${timeLabel(toDate(post.seenAt))}.`
+      ? `Vu par ${session.family.name} ${timeLabel(toDate(post.seenAt))}.`
       : attente
         ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
         : `${session.family.name} ne l'a pas encore vue.`);
