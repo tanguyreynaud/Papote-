@@ -9337,10 +9337,13 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
 // La fenêtre est déplacée (transform), jamais redimensionnée : changer la taille de ce qu'on observe ici déclenchait
 // sur iPhone l'erreur « ResizeObserver loop completed with undelivered notifications » (CI du lot, 02/12).
 if (window.ResizeObserver) document.querySelectorAll('.sheet-body').forEach((el) => {
-  let hauteur = 0; let ecran = window.innerHeight; let anim = null;
+  // L'écran : la partie vraiment visible. Sur iPhone, le clavier ne change pas la page, seulement cette partie ; la
+  // feuille, posée dessus, rétrécissait alors en « glissant » d'un coup vers le bas (4e passe clavier, 10/12).
+  const ecranVu = () => Math.round(window.visualViewport?.height ?? window.innerHeight);
+  let hauteur = 0; let ecran = ecranVu(); let anim = null;
   new ResizeObserver(() => {
-    const avant = hauteur; const memeEcran = ecran === window.innerHeight;
-    hauteur = el.offsetHeight; ecran = window.innerHeight;
+    const avant = hauteur; const memeEcran = ecran === ecranVu();
+    hauteur = el.offsetHeight; ecran = ecranVu();
     const ecart = hauteur - avant;
     if (!avant || !hauteur || !memeEcran || Math.abs(ecart) < 4 || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // Elle grandit : elle part de sa place d'avant (plus bas) et monte. Elle rétrécit : elle descend, et une bande

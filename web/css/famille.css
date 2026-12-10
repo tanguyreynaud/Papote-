@@ -805,6 +805,13 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .clavier-dessus .sheet-body { max-height: 100%; }
 .clavier-dessus .sheet-valider { position: static; box-shadow: none; }
 .clavier-dessus .chat-bar { bottom: auto; top: calc(var(--vue-dessus, 0px) + var(--vue-haut, 100%)); transform: translateY(-100%); padding-bottom: 10px; }
+/* Tout ce qui est fixé en bas suit la même règle (4e passe clavier, 10/12) : le petit message (« Pas de connexion »,
+   « Message envoyé »), « Enregistré ✓ » de l'admin et les fenêtres de l'admin (<dialog>) restaient au bas de la page ou
+   au milieu de la page entière, donc sous le clavier de l'iPhone. Ils se posent sur la partie visible. Le bas est donné
+   par « bottom » (pas par « transform », qui sert déjà à leur apparition en douceur). */
+.clavier-dessus .toast { bottom: calc(100% - var(--vue-dessus, 0px) - var(--vue-haut, 100%) + 16px); }
+.clavier-dessus .bulle-annonce { bottom: calc(100% - var(--vue-dessus, 0px) - var(--vue-haut, 100%) + 16px); }
+.clavier-dessus dialog[open] { top: calc(var(--vue-dessus, 0px) + 8px); bottom: auto; margin-block: 0; max-height: calc(var(--vue-haut, 100vh) - 16px); }
 .nav-item {
   flex: 1;
   max-width: 200px;

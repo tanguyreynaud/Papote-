@@ -433,3 +433,130 @@ test('Messages, clavier haut : le premier toucher sur « Envoyer » envoie, le c
   await p.waitForTimeout(200);
   assert.notStrictEqual(await p.evaluate(() => document.activeElement.id), 'message-text', 'message parti : le clavier se range');
 });
+
+// ---------- 4e passe (10/12) ----------
+
+// iPhone, clavier par-dessus la page : TOUT ce qui est fixé en bas se pose sur la partie visible (petit message,
+// fenêtre <dialog>), une liste ouverte sous un champ s'ouvre dans ce qui se voit, et la feuille ne « glisse » pas
+// quand le clavier s'ouvre.
+test('iPhone, clavier par-dessus la page : petit message, fenêtre, liste du jour et feuille restent dans la partie visible', async () => {
+  const julie = await banc.telephone('Julie (iPhone 4e)');
+  await vueSimulee(julie);
+  await g.familleInstallee(julie, { email: 'julie.iphone.4e@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  const reste = (await p.evaluate(() => innerHeight)) - 300;
+  const defauts = [];
+
+  await g.ouvrirTuile(julie, 'agenda');
+  await p.click('#add-reminder');
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  await p.waitForTimeout(400); // la feuille a fini d'arriver
+  await p.click('#agenda-seg .seg[data-seg="birthday"]');
+  await p.waitForTimeout(300);
+  await p.locator('#bday-name').tap();
+  // Mouvements de la feuille pendant que le clavier s'ouvre (« Rien de brusque » : jamais un glissement d'un coup).
+  await p.evaluate(() => { window.__glisse = 0; const b = document.querySelector('#sheet-reminder .sheet-body'); const natif = b.animate.bind(b); b.animate = (...a) => { window.__glisse++; return natif(...a); }; });
+  await p.evaluate((h) => window.__clavierIphone(h), reste);
+  await p.waitForTimeout(400);
+  if (await p.evaluate(() => window.__glisse)) defauts.push('feuille : elle glisse d\'un coup quand le clavier de l\'iPhone s\'ouvre');
+
+  // Petit message pendant que le clavier est ouvert.
+  const toast = await p.evaluate(() => { const t = document.getElementById('toast'); t.textContent = 'Essai'; t.hidden = false; const r = t.getBoundingClientRect(); const o = { bas: Math.round(r.bottom) }; t.hidden = true; return o; });
+  if (toast.bas > reste) defauts.push(`petit message : sous le clavier (bas à ${toast.bas}, visible jusqu'à ${reste})`);
+
+  // Fenêtre <dialog> (celles de l'admin) avec un champ et un bouton en bas.
+  const fen = await p.evaluate(() => {
+    const d = document.createElement('dialog');
+    d.innerHTML = '<p style="height:300px">Texte</p><input id="essai-fen"><button type="submit" class="primary" id="essai-ok">Ajouter</button>';
+    document.body.append(d); d.showModal();
+    const r = document.getElementById('essai-ok').getBoundingClientRect(); const f = d.getBoundingClientRect();
+    const o = { bouton: Math.round(r.bottom), bas: Math.round(f.bottom), haut: Math.round(f.top), defile: d.scrollHeight > d.clientHeight };
+    d.close(); d.remove(); return o;
+  });
+  if (fen.bas > reste + 1 || fen.haut < 0) defauts.push(`fenêtre : sous le clavier (de ${fen.haut} à ${fen.bas}, visible jusqu'à ${reste})`);
+  if (fen.bouton > reste + 1 && !fen.defile) defauts.push('fenêtre : son bouton est sous le clavier et elle ne défile pas');
+
+  // En dernier (toucher la liste donne la main à son bouton). Liste du mois touchée, clavier encore ouvert : elle s'ouvre dans la partie visible.
+  await p.evaluate(() => document.activeElement.scrollIntoView({ block: 'nearest' }));
+  const mois = p.locator('#bday-month + .liste-papote');
+  if (await mois.count()) {
+    await mois.evaluate((b) => b.click());
+    await p.waitForTimeout(200);
+    const l = await p.evaluate(() => { const e = document.querySelector('.liste-papote-menu'); if (!e) return null; const r = e.getBoundingClientRect(); return { haut: Math.round(r.top), bas: Math.round(r.bottom) }; });
+    if (!l) defauts.push('liste du mois : elle ne s\'ouvre pas');
+    else if (l.bas > reste + 1 || l.haut < 0) defauts.push(`liste du mois : sous le clavier (de ${l.haut} à ${l.bas}, visible jusqu'à ${reste})`);
+    await p.keyboard.press('Escape');
+  } else defauts.push('liste du mois introuvable');
+
+  await p.evaluate(() => window.__clavierIphone(null));
+  await p.evaluate(() => document.activeElement?.blur());
+  assert.deepStrictEqual(defauts, [], defauts.join('\n'));
+});
+
+// Téléphone tourné clavier ouvert : couché avec le clavier, puis remis debout (le clavier reste ouvert). La page fait
+// alors 412 × 340, plus large que haute : l'appli ne doit pas croire le téléphone couché (barre du bas revenue).
+// Les moteurs d'essai disent le téléphone « couché » dès que la page est plus large que haute : le vrai sens est
+// donné ici comme le donne un vrai téléphone (screen.orientation).
+test('Téléphone tourné clavier ouvert (Messages) : remis debout, l\'appli voit toujours le clavier, pas de barre du bas', async () => {
+  const tel = TELEPHONES[0];
+  const julie = await telephone('Julie (tourne)', tel);
+  await julie.context.addInitScript(() => {
+    window.__sens = 'portrait-primary';
+    if (window.ScreenOrientation) Object.defineProperty(ScreenOrientation.prototype, 'type', { get: () => window.__sens, configurable: true });
+  });
+  await g.familleInstallee(julie, { email: 'julie.tourne@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'messages');
+  await p.locator('#message-text').tap();
+  // .clavier-ouvert : c'est elle qui cache la barre du bas (famille.css) ; Messages ouverts par leur tuile n'ont pas de barre.
+  const etat = () => p.evaluate(() => ({ ouvert: document.documentElement.classList.contains('clavier-ouvert') }));
+  await p.setViewportSize({ width: tel.largeur, height: tel.reste });
+  await p.waitForTimeout(300);
+  const defauts = [];
+  let e = await etat();
+  if (!e.ouvert) defauts.push('debout, clavier ouvert : l\'appli ne voit pas le clavier');
+  // Couché, clavier ouvert.
+  await p.evaluate(() => { window.__sens = 'landscape-primary'; });
+  await p.setViewportSize({ width: tel.hauteur, height: 160 });
+  await p.waitForTimeout(300);
+  // Remis debout, clavier toujours ouvert.
+  await p.evaluate(() => { window.__sens = 'portrait-primary'; });
+  await p.setViewportSize({ width: tel.largeur, height: tel.reste });
+  await p.waitForTimeout(300);
+  e = await etat();
+  if (!e.ouvert) defauts.push('remis debout, clavier ouvert : l\'appli ne voit plus le clavier (la barre du bas revient par-dessus le champ)');
+  await p.setViewportSize({ width: tel.largeur, height: tel.hauteur });
+  await p.locator('#message-text').evaluate((x) => x.blur());
+  await p.waitForTimeout(300);
+  e = await etat();
+  if (e.ouvert) defauts.push('clavier refermé : l\'appli le croit encore ouvert');
+  assert.deepStrictEqual(defauts, [], defauts.join('\n'));
+});
+
+// Mot en cours de frappe (souligné par le clavier d'Android) au moment de toucher « Envoyer » : il est validé AVANT
+// l'envoi. Sinon le champ était vidé pendant que le clavier tenait encore son mot, et certains claviers (Samsung) le
+// remettaient dans le champ : on croyait devoir toucher « Envoyer » une 2e fois.
+test('Messages, mot en cours de frappe : validé avant l\'envoi, le message part entier au premier toucher', async () => {
+  const tel = TELEPHONES[0];
+  const julie = await telephone('Julie (frappe)', tel);
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.frappe@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'messages');
+  await p.locator('#message-text').tap();
+  await p.setViewportSize({ width: tel.largeur, height: tel.reste });
+  await p.waitForTimeout(300);
+  const cdp = await julie.context.newCDPSession(p);
+  await cdp.send('Input.insertText', { text: 'Bisous ' });
+  await cdp.send('Input.imeSetComposition', { text: 'Mamie', selectionStart: 5, selectionEnd: 5 });
+  await p.evaluate(() => {
+    window.__ordre = [];
+    document.addEventListener('compositionend', () => window.__ordre.push('mot validé'));
+    document.getElementById('form-message').addEventListener('submit', () => window.__ordre.push('envoi'));
+  });
+  await p.locator('#form-message button[type=submit]').tap();
+  await g.attendreBase(async () => { const l = (await g.liste(`families/${fid}/posts`)).filter((x) => x.text === 'Bisous Mamie'); return l.length ? l : null; }, 'message entier parti au premier toucher');
+  await p.waitForTimeout(300);
+  const ordre = await p.evaluate(() => window.__ordre);
+  assert.deepStrictEqual(ordre.slice(0, 2), ['mot validé', 'envoi'], `le mot doit être validé avant l'envoi (vu : ${ordre.join(', ')})`);
+  assert.strictEqual(await p.evaluate(() => document.getElementById('message-text').value), '', 'le champ est vide après l\'envoi');
+});

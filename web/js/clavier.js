@@ -11,8 +11,17 @@
 // (412 × 377 chez Tanguy, 09/12). L'appli croyait alors le téléphone couché, sans clavier, et remettait la barre
 // du bas. Le clavier ne change que la hauteur : le sens n'est relu que lorsque la LARGEUR change (téléphone tourné).
 const hauteurSansClavier = {};
+// Téléphone tourné CLAVIER OUVERT (4e passe, 10/12) : couché avec le clavier puis remis debout, la page fait 412 × 377,
+// encore « plus large que haute » : l'appli croyait le téléphone toujours couché, ne voyait plus le clavier et remettait
+// la barre du bas par-dessus. Le vrai sens du téléphone (screen.orientation) ne dépend pas du clavier : il passe en
+// premier ; la largeur et la hauteur de la page ne servent qu'aux navigateurs qui ne le donnent pas.
+const sensDuTelephone = () => {
+  const type = window.screen?.orientation?.type;
+  if (type) return type.startsWith('landscape') ? 'paysage' : 'portrait';
+  return innerWidth > innerHeight ? 'paysage' : 'portrait';
+};
 let largeurVue = innerWidth;
-let sensVu = innerWidth > innerHeight ? 'paysage' : 'portrait';
+let sensVu = sensDuTelephone();
 const CHAMP_A_CLAVIER = 'input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit]), textarea, [contenteditable=""], [contenteditable="true"]';
 // iPhone (Safari, et tout navigateur d'iPhone) : le clavier passe PAR-DESSUS la page sans la raccourcir (innerHeight
 // ne bouge pas, la balise interactive-widget est ignorée) ; seule la partie visible (visualViewport) rétrécit. Avant
@@ -24,7 +33,7 @@ const CHAMP_A_CLAVIER = 'input:not([type=checkbox], [type=radio], [type=range], 
 // Sur Android (la page rétrécit avec le clavier), partie visible = page : rien ne change.
 const vueVisible = window.visualViewport || null;
 function majClavier() {
-  if (innerWidth !== largeurVue) { largeurVue = innerWidth; sensVu = innerWidth > innerHeight ? 'paysage' : 'portrait'; }
+  if (innerWidth !== largeurVue) { largeurVue = innerWidth; sensVu = sensDuTelephone(); }
   const sens = sensVu;
   hauteurSansClavier[sens] = Math.max(hauteurSansClavier[sens] || 0, innerHeight);
   const visible = vueVisible && vueVisible.scale < 1.05 ? Math.min(innerHeight, vueVisible.height) : innerHeight;
@@ -113,6 +122,17 @@ document.addEventListener('mousedown', (e) => {
 }, true);
 document.addEventListener('submit', () => rangerClavier(document.activeElement), true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.target?.matches?.('input')) rangerClavier(e.target); }, true);
+// Mot en cours de frappe (souligné par le clavier d'Android) quand on touche « Envoyer » : le champ garde la main
+// (règle juste au-dessus), donc le mot n'est pas encore validé par le clavier. La page vide le champ (message parti),
+// puis le clavier valide son mot en partant et le remet dans le champ vidé (claviers Samsung et certains Gboard) : on
+// croit que rien n'est parti et l'on touche « Envoyer » une 2e fois (4e passe clavier, 10/12). Le mot est donc validé
+// avant l'envoi : le clavier se range tout de suite (il se serait rangé juste après de toute façon).
+let enFrappe = false;
+document.addEventListener('compositionstart', () => { enFrappe = true; }, true);
+document.addEventListener('compositionend', () => { enFrappe = false; }, true);
 document.addEventListener('click', (e) => {
-  if (e.target?.closest?.(BOUTON_ENVOI)) rangerClavier(document.activeElement);
+  if (!e.target?.closest?.(BOUTON_ENVOI)) return;
+  const champ = document.activeElement;
+  if (enFrappe && tactile() && champ?.matches?.(CHAMP_A_CLAVIER)) { enFrappe = false; champ.blur(); return; }
+  rangerClavier(champ);
 }, true);

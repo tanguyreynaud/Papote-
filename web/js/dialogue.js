@@ -238,7 +238,10 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     if (!ouvrir || bouton.disabled) return;
     const r = bouton.getBoundingClientRect();
     liste.hidden = false;
-    const bas = r.bottom + 6 + liste.offsetHeight > window.innerHeight && r.top > liste.offsetHeight + 6;
+    // Partie vraiment visible : sur iPhone, le clavier (champ de recherche à côté) passe par-dessus la page (10/12).
+    const vue = window.visualViewport && window.visualViewport.scale < 1.05 ? window.visualViewport : null;
+    const basVu = vue ? Math.min(window.innerHeight, Math.max(0, vue.offsetTop) + vue.height) : window.innerHeight;
+    const bas = r.bottom + 6 + liste.offsetHeight > basVu && r.top > liste.offsetHeight + 6;
     liste.style.top = `${bas ? r.top - liste.offsetHeight - 6 : r.bottom + 6}px`;
     liste.style.left = `${Math.max(8, r.right - liste.offsetWidth)}px`;
     bouton.setAttribute('aria-expanded', 'true');
