@@ -805,7 +805,7 @@
     else if (!couverte && v.__couverte) { v.__couverte = false; v.play().catch(function () { }); }
   }
 
-  // La plus récente est à l'index 0 : « suivante » va vers les plus récentes.
+  // La plus récente est à l'index 0 : la flèche de droite (« suivante ») va vers les plus anciennes, comme le défilement seul.
   // Diaporama en boucle : après la plus ancienne, on revient à la plus récente, et inversement.
   function olderPhoto() { if (slides.length > 1) { photoIndex = (photoIndex + 1) % slides.length; renderPhoto(); } }
   function newerPhoto() { if (slides.length > 1) { photoIndex = (photoIndex - 1 + slides.length) % slides.length; renderPhoto(); } }
@@ -4716,8 +4716,10 @@
       if (isShown('ln-playzone')) listenOverlay(); else replayOverlay();
     });
     on($('player'), 'ended', voiceEnded);
-    on($('photo-prev'), 'click', olderPhoto);
-    on($('photo-next'), 'click', newerPhoto);
+    // Flèche de droite = on avance, comme le diaporama tout seul : vers les plus anciennes. Flèche de gauche = on revient
+    // vers les plus récentes (Tanguy, 11/12 : avant c'était l'inverse, et de la plus récente « suivante » sautait à la plus ancienne).
+    on($('photo-prev'), 'click', newerPhoto);
+    on($('photo-next'), 'click', olderPhoto);
     on($('overlay-close'), 'click', function () {
       if (tropTot('overlay', this)) return;
       if (photoSuivante()) return;
@@ -4759,7 +4761,8 @@
       var dx = e.changedTouches[0].clientX - startX;
       startX = null;
       if (Math.abs(dx) < 60) return;
-      if (dx > 0) olderPhoto(); else newerPhoto();
+      // Même sens que les flèches : le doigt va vers la gauche (on tourne la page) = plus ancienne ; vers la droite = plus récente.
+      if (dx > 0) newerPhoto(); else olderPhoto();
     });
 
     showView('view-home');
