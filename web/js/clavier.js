@@ -67,7 +67,13 @@ addEventListener('focusin', (e) => {
   clearTimeout(clavierVientFin);
   clavierVientFin = setTimeout(() => document.documentElement.classList.remove('clavier-vient'), 1500);
 });
-addEventListener('focusout', () => { clearTimeout(clavierVientFin); document.documentElement.classList.remove('clavier-vient'); });
+// Le champ quitté par un toucher (la croix, « Envoyer ») : l'aperçu ne reprend sa taille qu'après ce toucher. Sinon la
+// feuille bougeait entre le doigt posé et le doigt levé, et le toucher tombait à côté (croix sans effet).
+addEventListener('focusout', () => {
+  clearTimeout(clavierVientFin);
+  if (!document.documentElement.classList.contains('clavier-vient')) return;
+  clavierVientFin = setTimeout(() => document.documentElement.classList.remove('clavier-vient'), 400);
+});
 if (vueVisible) for (const evenement of ['resize', 'scroll']) vueVisible.addEventListener(evenement, () => setTimeout(majClavier, 0));
 majClavier();
 
