@@ -145,7 +145,12 @@ test('« Installer » : proposé dans Chrome malgré le jeton d\'une app Android
   await p.click('#nav-reglages');
   await p.click('#view-settings [data-reglages-choix="profil"]');
   await p.locator('#phone-install').waitFor({ state: 'visible' });
-  const voisin = await p.evaluate(() => document.getElementById('phone-install').previousElementSibling.querySelector('#phone-push') !== null);
+  // Entre les deux, seulement « Tester la sonnerie » (11/12), qui va avec les notifications.
+  const voisin = await p.evaluate(() => {
+    let avant = document.getElementById('phone-install').previousElementSibling;
+    if (avant && avant.id === 'phone-essai') avant = avant.previousElementSibling;
+    return !!avant && avant.querySelector('#phone-push') !== null;
+  });
   assert.ok(voisin, 'à côté des notifications');
   await p.locator('#phone-install').scrollIntoViewIfNeeded();
   await p.click('#phone-install');
