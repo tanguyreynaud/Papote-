@@ -41,9 +41,6 @@ function majClavier() {
   const ouvert = !!champ && visible < hauteurSansClavier[sens] - 120;
   const racine = document.documentElement;
   racine.classList.toggle('clavier-ouvert', ouvert);
-  if (ouvert) racine.classList.remove('clavier-vient');
-  // Hauteur de l'écran sans clavier, pour les tailles qui ne doivent pas suivre la page qui rétrécit (aperçus de l'envoi).
-  racine.style.setProperty('--haut-ecran', `${Math.round(hauteurSansClavier[sens])}px`);
   const dessus = ouvert && innerHeight - visible > 120;
   racine.classList.toggle('clavier-dessus', dessus);
   if (dessus) {
@@ -55,25 +52,6 @@ function majClavier() {
   }
 }
 for (const evenement of ['resize', 'focusin', 'focusout']) addEventListener(evenement, () => setTimeout(majClavier, 0));
-// Rebond (Tanguy, 11/12, légende d'une vidéo) : l'aperçu ne rapetissait qu'une fois la page rétrécie par le clavier, après
-// que le navigateur avait déjà remonté le champ : la page sautait deux fois. Au toucher d'un champ sur écran tactile,
-// .clavier-vient annonce le clavier tout de suite (l'aperçu rapetisse en douceur pendant que le clavier monte) ;
-// elle part dès que le clavier est vu, ou après 1,5 s s'il n'est jamais venu.
-let clavierVientFin = null;
-addEventListener('focusin', (e) => {
-  if (!e.target?.matches?.(CHAMP_A_CLAVIER) || !matchMedia('(hover: none) and (pointer: coarse)').matches) return;
-  if (document.documentElement.classList.contains('clavier-ouvert')) return;
-  document.documentElement.classList.add('clavier-vient');
-  clearTimeout(clavierVientFin);
-  clavierVientFin = setTimeout(() => document.documentElement.classList.remove('clavier-vient'), 1500);
-});
-// Le champ quitté par un toucher (la croix, « Envoyer ») : l'aperçu ne reprend sa taille qu'après ce toucher. Sinon la
-// feuille bougeait entre le doigt posé et le doigt levé, et le toucher tombait à côté (croix sans effet).
-addEventListener('focusout', () => {
-  clearTimeout(clavierVientFin);
-  if (!document.documentElement.classList.contains('clavier-vient')) return;
-  clavierVientFin = setTimeout(() => document.documentElement.classList.remove('clavier-vient'), 400);
-});
 if (vueVisible) for (const evenement of ['resize', 'scroll']) vueVisible.addEventListener(evenement, () => setTimeout(majClavier, 0));
 majClavier();
 
