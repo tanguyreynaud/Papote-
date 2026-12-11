@@ -4975,7 +4975,6 @@ async function rappelerTablette() {
 // l'écoute de la famille déjà ouverte). Une seule fenêtre, jamais deux demandes pour un double appui.
 const SOS_SUIVI_MS = 30 * 60_000;
 const SOS_VU_CLE = 'papote.sosVu';
-const SOS_FIN_DITE_MS = 15 * 60_000;
 let sosFen = null; // fenêtre SOS ouverte : { debut, s, notif, cle, maj }
 let sosRetour = null; // réponse du serveur à « Je m'en occupe » : { debut, fin, uid, nom, message }
 let sosDemande = null; // { debut, erreur } : demande en cours (erreur : '' tant qu'elle attend)
@@ -5099,9 +5098,9 @@ function sosSuivre() {
   const fini = !!e.fin;
   const vu = sosVuLire();
   const dejaVu = vu && vu.fid === session.fid && vu.debut === s.debut;
-  // La fin d'un SOS n'est redite qu'au quart d'heure qui suit, et jamais à celui qui a répondu ou s'en occupe : il le
-  // sait (Tanguy, 11/12 : « Tanguy a répondu » encore affiché à Tanguy un quart d'heure après). Notée vue, sans fenêtre.
-  if (fini && dejaVu && !vu.fin && (e.uid === session.uid || Date.now() - s.debut > SOS_FIN_DITE_MS)) {
+  // La fin d'un SOS (dite dans les 30 min, sosDeLaTablette) n'est jamais redite à celui qui a répondu ou s'en occupe :
+  // il le sait (Tanguy, 11/12 : « Tanguy a répondu » affiché à Tanguy un quart d'heure après). Notée vue, sans fenêtre.
+  if (fini && dejaVu && !vu.fin && e.uid === session.uid) {
     sosVuNoter({ fid: session.fid, debut: s.debut, fin: true });
     return;
   }

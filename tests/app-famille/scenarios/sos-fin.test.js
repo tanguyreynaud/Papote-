@@ -221,8 +221,8 @@ test('SOS fini : la même fenêtre dit comment (quelqu\'un au téléphone, arrê
 });
 
 // Tanguy, 11/12 : « Tanguy a répondu » lui était encore montré un quart d'heure après. La fin d'un SOS vu pendant qu'il
-// courait n'est redite que dans le quart d'heure, et jamais à celui qui a répondu.
-test('SOS fini : pas redit à celui qui a répondu, ni plus d\'un quart d\'heure après', async () => {
+// courait n'est jamais redite à celui qui a répondu ; aux autres, dans les 30 min (« 30 minutes c'était pas déconnant »).
+test('SOS fini : pas redit à celui qui a répondu ; aux autres dans les 30 min, plus après', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const tab = await tabletteDe(fid);
@@ -240,13 +240,13 @@ test('SOS fini : pas redit à celui qui a répondu, ni plus d\'un quart d\'heure
   await julie.page.waitForTimeout(600);
   await signaler(fid, tab, { debut, fin: 'repondu', uid: moi, nom: 'Julie' });
   await rien('pas de « Julie a répondu » à Julie');
-  // Un SOS d'il y a 20 min, fini depuis : plus redit.
-  const vieux = Date.now() - 20 * 60_000;
+  // Un SOS d'il y a 35 min, fini depuis : plus redit.
+  const vieux = Date.now() - 35 * 60_000;
   await julie.page.evaluate((d) => localStorage.setItem('papote.sosVu', JSON.stringify({ fid: d.fid, debut: d.vieux })), { fid, vieux });
   await signaler(fid, tab, { debut: vieux, fin: 'repondu', uid: 'paul', nom: 'Paul' });
-  await rien('fin d\'un SOS de plus d\'un quart d\'heure : pas de fenêtre');
-  // Le même, il y a 5 min : redit une fois.
-  const recent = Date.now() - 5 * 60_000;
+  await rien('fin d\'un SOS de plus de 30 min : pas de fenêtre');
+  // Un SOS d'il y a 20 min : redit une fois.
+  const recent = Date.now() - 20 * 60_000;
   await julie.page.evaluate((d) => localStorage.setItem('papote.sosVu', JSON.stringify({ fid: d.fid, debut: d.recent })), { fid, recent });
   await signaler(fid, tab, { debut: recent, fin: 'repondu', uid: 'paul', nom: 'Paul' });
   const f = await fenetre(julie, 'Mamie Emma a eu quelqu\'un au téléphone');
