@@ -57,6 +57,9 @@ function famillePleine(o = {}) {
     // Famille nombreuse : 17 proches de plus, sans photo (initiales), pour voir les longues listes.
     ...(o.nombreux ? NOMBREUX.map((nom, i) => membre(`u-${nom.toLowerCase()}`, nom, { joinedAt: ilYa(19 - i) })) : []),
   ];
+  // Famille arrivée aujourd'hui : le petit guide et « Réglons la tablette » ne se montrent qu'aux nouveaux venus
+  // (dans la famille, ou tablette entrée, depuis moins d'un jour : règle du 02/12 remise le 10/12).
+  if (o.nouvelle) for (const m of membres) m.joinedAt = ms('09:00');
   // Un proche « mis en tête » par le propriétaire : proposé d'abord dans « Qui appeler » sur la tablette.
   if (o.enTete) membres[2].enTete = ilYa(2);
   for (const m of membres) docs[`families/${FID}/members/${m.uid}`] = m;
@@ -256,18 +259,18 @@ const SCENES = [
     [`families/${FID}`]: { name: 'Mamie Jeanne', createdBy: 'u-thomas' },
     [`families/${FID}/members/${MOI.uid}`]: membre(MOI.uid, 'Julie', { email: MOI.email, status: 'pending' }),
   }) },
-  { groupe: 'Connexion', titre: 'Premier lancement : petit guide (1/3)', donnees: () => connecte({ local: { 'papote.guideVu': '' } }) },
-  { groupe: 'Connexion', titre: 'Premier lancement : petit guide (3/3)', donnees: () => connecte({ local: { 'papote.guideVu': '' } }), faire: async (p) => {
+  { groupe: 'Connexion', titre: 'Premier lancement : petit guide (1/3)', donnees: () => connecte({ nouvelle: true, local: { 'papote.guideVu': '' } }) },
+  { groupe: 'Connexion', titre: 'Premier lancement : petit guide (3/3)', donnees: () => connecte({ nouvelle: true, local: { 'papote.guideVu': '' } }), faire: async (p) => {
     await p.locator('.guide-next').click(); await p.locator('.guide-next').click(); await pause(p);
   } },
 
   // Plus d'installation depuis le téléphone (A29, 12/11) : seul Papote relie une tablette, les écrans view-pair et
   // view-setup (code de la tablette, nom, photo, son, options, annuler) ont quitté l'app. Reste « Réglons la tablette ».
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette (famille toute neuve)', note: 'Propriétaire, famille sans veille ni options : réglages proposés d’un coup.', donnees: () => connecte({ famille: { veille: null, options: null } }) },
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : la nuit', donnees: () => connecte({ famille: { veille: null, options: null } }), faire: async (p) => { await p.locator('.intro-next').click(); await pause(p); } },
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : le son', donnees: () => connecte({ famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 2; i++) await p.locator('.intro-next').click(); await pause(p); } },
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : les options', plein: true, donnees: () => connecte({ famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 3; i++) await p.locator('.intro-next').click(); await pause(p); } },
-  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : c’est prêt', donnees: () => connecte({ famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 4; i++) { await p.locator('.intro-next').click(); await pause(p, 500); } } },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette (famille toute neuve)', note: 'Propriétaire, famille sans veille ni options : réglages proposés d’un coup.', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }) },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : la nuit', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { await p.locator('.intro-next').click(); await pause(p); } },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : le son', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 2; i++) await p.locator('.intro-next').click(); await pause(p); } },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : les options', plein: true, donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 3; i++) await p.locator('.intro-next').click(); await pause(p); } },
+  { groupe: 'Installation de la tablette', titre: 'Réglons la tablette : c’est prêt', donnees: () => connecte({ nouvelle: true, famille: { veille: null, options: null } }), faire: async (p) => { for (let i = 0; i < 4; i++) { await p.locator('.intro-next').click(); await pause(p, 500); } } },
 
   { groupe: 'Accueil', titre: 'Accueil', plein: true, donnees: () => connecte() },
   { groupe: 'Accueil', titre: 'Accueil en thème sombre', plein: true, donnees: () => connecte({ local: { 'papote.theme': 'dark' } }) },
