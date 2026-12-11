@@ -86,16 +86,33 @@ function ago(date) {
 
 // ---------- Connexion ----------
 
+// Même correctif que la connexion de l'appli (Tanguy, 11/12) : fenêtre de Google fermée, Firebase attendait 8 s avant de
+// rendre la main, et une fenêtre fermée exprès affichait « La connexion a échoué ». Le bouton revient 1,5 s après le
+// retour sur l'admin ; une connexion qui aboutit ensuite se fait quand même (onAuthStateChanged).
 $('btn-signin').addEventListener('click', async () => {
   $('signin-error').hidden = true;
-  try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
-  } catch (err) {
+  const essai = signInWithPopup(auth, new GoogleAuthProvider()).catch((err) => {
+    if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
     console.error(err);
     faitEnGras($('signin-error'), 'La connexion a échoué. Réessayez.');
     $('signin-error').hidden = false;
-  }
+  });
+  await Promise.race([essai, retourSurLaPage(1500)]);
 });
+
+// Résolue quand la page, quittée (fenêtre de Google au premier plan), revient au premier plan depuis `delai` ms.
+function retourSurLaPage(delai) {
+  return new Promise((fini) => {
+    let parti = document.visibilityState === 'hidden' || !document.hasFocus();
+    const fin = () => { removeEventListener('blur', quitte); removeEventListener('focus', revient); document.removeEventListener('visibilitychange', change); fini(); };
+    const quitte = () => { parti = true; };
+    const revient = () => { if (parti && document.visibilityState === 'visible') setTimeout(fin, delai); };
+    const change = () => { if (document.visibilityState === 'hidden') quitte(); else revient(); };
+    addEventListener('blur', quitte);
+    addEventListener('focus', revient);
+    document.addEventListener('visibilitychange', change);
+  });
+}
 
 $('btn-signout').addEventListener('click', () => signOut(auth));
 // Plus de bouton « Actualiser » : les données se relisent après chaque action, et quand on revient sur l'onglet
