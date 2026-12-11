@@ -1024,6 +1024,33 @@ test('pause : jamais « réglé » sous les yeux de Mamie ; après un arrêt, pa
   } finally { await b.fermer(); }
 });
 
+// Sens du diaporama (Tanguy, 11/12) : flèche de droite ou doigt vers la gauche = plus ancienne ; flèche de gauche ou doigt vers la droite = plus récente.
+test('diaporama : la flèche de droite va vers les plus anciennes, celle de gauche revient vers les plus récentes, le doigt aussi', async () => {
+  const b = await ouvrir();
+  try {
+    const envois = [1, 2, 3].map((i) => envoi({ text: `Photo ${i}`, seen: true }));
+    await b.android('onPosts', lot(recentsDabord(envois)));
+    await b.avancer(800);
+    await b.toucher('#home-frame');
+    await b.avancer(800);
+    const glisser = (dx) => b.page.evaluate((d) => {
+      const s = document.getElementById('photo-stage');
+      const t = (type, x) => { const e = new Event(type, { bubbles: true }); e.touches = [{ clientX: x }]; e.changedTouches = [{ clientX: x }]; s.dispatchEvent(e); };
+      t('touchstart', 600); t('touchend', 600 + d);
+    }, dx);
+    assert.strictEqual(await b.texte('#photo-text'), 'Photo 3', 'on commence par la plus récente');
+    await b.toucher('#photo-next'); await b.avancer(800);
+    assert.strictEqual(await b.texte('#photo-text'), 'Photo 2', 'flèche de droite : plus ancienne');
+    await glisser(-200); await b.avancer(800);
+    assert.strictEqual(await b.texte('#photo-text'), 'Photo 1', 'doigt vers la gauche : plus ancienne');
+    await b.toucher('#photo-prev'); await b.avancer(800);
+    assert.strictEqual(await b.texte('#photo-text'), 'Photo 2', 'flèche de gauche : plus récente');
+    await glisser(200); await b.avancer(800);
+    assert.strictEqual(await b.texte('#photo-text'), 'Photo 3', 'doigt vers la droite : plus récente');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 // Emojis (Tanguy, 07/11) : affichés en entier dans le message (famille ZWJ comprise), rien de coupé ni caché.
 test('message avec emojis 👍❤️🎉👨‍👩‍👧 : affiché en entier, sans caractère coupé', async () => {
   const b = await ouvrir();
