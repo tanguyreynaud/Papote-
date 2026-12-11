@@ -2963,6 +2963,14 @@
         sosFini();
         sosARelancer = Date.now();
       }
+      // Pareil pendant les 5 s entre les deux tours du SOS (Tanguy, 11/12).
+      if (!gsm && sosEntreTours && sosEtat && sosEtat.phase === 'tel') {
+        noterAppel('SOS : ' + (etat.name || 'un proche') + ' rappelle entre deux tours, son appel est affiché, plus aucun proche appelé');
+        clearTimeout(sosEntreTours);
+        sosEntreTours = null;
+        sosFini();
+        sosARelancer = Date.now();
+      }
       // Déjà en visio par internet : pas de deuxième appel par-dessus, le proche entend « occupé ».
       if (!gsm && ((($('call-view') && isShown('call-view')) || ($('call-ring') && isShown('call-ring'))))) { gsmHangup(); return; }
       if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: false, enLigne: false, timer: null, who: etat.name || 'Un proche' };
@@ -3001,7 +3009,10 @@
       clearTimeout(gsm.timer);
       if (!gsm.enLigne) {
         gsm.enLigneDepuis = Date.now();
-        if (gsm.sos) sosNoter({ enLigneDepuis: gsm.enLigneDepuis });
+        // SOS (Tanguy, 11/12) : un proche a vraiment décroché (passé la fenêtre de la messagerie directe, avant
+        // que la tablette ne raccroche faute de réponse) : même raccroché avant 2 min 15, le SOS compte comme
+        // pris en main à la fin de la chaîne (pas de 2e tour, l'app de la famille ne sonne pas).
+        if (gsm.sos) sosNoter(gsm.sansReponse ? { enLigneDepuis: gsm.enLigneDepuis } : { enLigneDepuis: gsm.enLigneDepuis, decroche: gsm.name || gsm.who || 'Un proche' });
       }
       gsm.enLigne = true;
       sosArmerReponseSure();
@@ -3577,7 +3588,12 @@
   // Grande famille (Tanguy, 27/11) : le SMS part à tous, mais seuls les 5 premiers de l'ordre du SOS sont
   // appelés (1 min 30 au pire) ; à 30 proches la ligne restait occupée 10 minutes pour ceux qui rappelaient.
   var SOS_APPELS_MAX = 5;
+  // Deux tours de la liste (Tanguy, 11/12), 5 s entre les deux, avant l'appel par internet.
+  var SOS_TOURS = 2, SOS_ENTRE_TOURS_MS = 5000;
+  var sosEntreTours = null;
   function startSosTelephone() {
+    clearTimeout(sosEntreTours);
+    sosEntreTours = null;
     var gens = phonePeople();
     if (!gens.length && sosEtat && (sosEtat.tous || sosEtat.liste)) gens = sosEtat.tous || sosEtat.liste;
     var liste = [];
@@ -3598,7 +3614,7 @@
       if (sosSmsParti) { try { localStorage.setItem(SOS_SMS_CLE, String(Date.now())); } catch (e) { } }
     }
     var appeles = liste.slice(0, SOS_APPELS_MAX);
-    sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0 });
+    sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0, tour: 1, decroche: '' });
     sosSuiviDemarrer(liste); // le message de fin va à tous ceux qui ont reçu le SMS
     if (liste.length > appeles.length) noterAppel('SOS : SMS à ' + liste.length + ' proches, appels aux ' + appeles.length + ' premiers');
     renderSos('starting', 'SOS : on prévient la famille…', null, null);
@@ -3624,6 +3640,29 @@
         return;
       }
       if (n >= liste.length) {
+        // Un proche a décroché pendant la chaîne puis raccroché avant 2 min 15 (Tanguy, 11/12 : il a décroché,
+        // raccroché, et l'app a sonné en plus) : le SOS est pris en main, il finit comme un appel répondu.
+        if (sosEtat && sosEtat.decroche) {
+          noterAppel('SOS : ' + sosEtat.decroche + ' a décroché pendant la chaîne, pas d’appel par internet');
+          suivant(true);
+          return;
+        }
+        // Personne au 1er tour (Tanguy, 11/12 : un seul appel quand il ne répondait pas) : 5 s, puis un 2e tour
+        // des mêmes proches, dans le même ordre.
+        if (sosEtat && (sosEtat.tour || 1) < SOS_TOURS) {
+          sosNoter({ phase: 'tel', tour: (sosEtat.tour || 1) + 1, index: -1, enLigneDepuis: 0, depart: 0 });
+          noterAppel('SOS : personne n’a décroché, tour ' + sosEtat.tour + ' dans ' + Math.round(SOS_ENTRE_TOURS_MS / 1000) + ' s');
+          renderSos('starting', 'SOS : on rappelle la famille…', null, null);
+          var etatTour = sosEtat;
+          clearTimeout(sosEntreTours);
+          sosEntreTours = setTimeout(function () {
+            sosEntreTours = null;
+            // SOS arrêté (« Raccrocher »), fini ou remplacé, ou un appel en cours entre-temps : plus d'appel.
+            if (sosEtat !== etatTour || gsm) return;
+            sosChaine(liste, 0)(false);
+          }, SOS_ENTRE_TOURS_MS);
+          return;
+        }
         // Personne n'a décroché : la famille est prévenue par le serveur (appel internet, 2e essai).
         if (callApiReady()) { startSos(2); return; }
         sosFini();

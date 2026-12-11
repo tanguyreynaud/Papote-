@@ -146,11 +146,20 @@ test('A47-1 : l’appel de Paul s’est fini pendant la relance : Julie est appe
     assert.deepStrictEqual(await appelsTel(b), ['0612345678']);
     assert.match(await ecran(b), /SOS : on appelle Julie/);
     assert.match(await ecran(b), /reçu votre SOS par SMS/, 'le SMS parti avant la relance compte toujours');
-    // Julie et Marc ne répondent pas : l'appel par internet (2e essai, alerte du serveur), comme sans relance.
-    for (const p of [JULIE, { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' }]) {
+    // Julie et Marc ne répondent pas : un 2e tour des trois proches 5 s plus tard (Tanguy, 11/12 : avant, l'appel
+    // par internet partait dès la fin du 1er tour), puis l'appel par internet (2e essai, alerte du serveur).
+    const MARC = { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' };
+    for (const p of [JULIE, MARC]) {
       await b.android('onGsm', { etat: 'fin', cause: 'manque', ...p });
       await b.avancer(600);
     }
+    assert.deepStrictEqual(await internet(b), [], 'pas d’internet après le 1er tour');
+    await b.avancer(5000);
+    for (const p of [PAUL, JULIE, MARC]) {
+      await b.android('onGsm', { etat: 'fin', cause: 'manque', ...p });
+      await b.avancer(600);
+    }
+    assert.deepStrictEqual(await appelsTel(b), ['0612345678', '0611111111', '0700000000', '0612345678', '0611111111'], '2e tour : Paul, Julie, Marc');
     assert.deepStrictEqual(await internet(b), [2], 'puis l’appel par internet (2e essai)');
     await sansErreur(b);
   } finally { await b.fermer(); }
@@ -420,6 +429,59 @@ test('A47-6 : « Pas d’internet » et « Tablette débranchée » affichées :
     assert.ok(await sosDessus(b), 'bouton SOS visible, rien par-dessus');
     await b.page.click('#sos-btn');
     assert.ok(await b.visible('.sos-cancel'), 'décompte lancé');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Deux tours de la liste (Tanguy, 11/12) : une relance pendant le 2e tour reprend le 2e tour, pas le 1er.
+test('SOS 2 tours : relance pendant le 2e tour : la chaîne continue au 2e tour, puis l’appel par internet', async () => {
+  const b = await tablette();
+  try {
+    const MARC = { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' };
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    for (const p of [PAUL, JULIE, MARC]) {
+      await b.android('onGsm', { etat: 'fin', cause: 'manque', ...p });
+      await b.avancer(600);
+    }
+    assert.strictEqual((await sos(b)).tour, 2, 'tour noté dans le SOS gardé');
+    await b.avancer(5000);
+    assert.deepStrictEqual(await appelsTel(b), ['0700000000', '0612345678', '0611111111', '0700000000'], '2e tour : Paul');
+    await b.android('onGsm', { etat: 'appel', ...PAUL });
+    await relancer(b, { appelGsm: {} }); // l'appel de Paul s'est fini pendant la relance
+    assert.deepStrictEqual(await appelsTel(b), ['0612345678'], 'Julie, la suite du 2e tour');
+    assert.strictEqual((await sos(b)).tour, 2);
+    await b.android('onGsm', { etat: 'fin', cause: 'manque', ...JULIE });
+    await b.avancer(600);
+    await b.android('onGsm', { etat: 'fin', cause: 'manque', ...MARC });
+    await b.avancer(600);
+    assert.deepStrictEqual(await appelsTel(b), ['0612345678', '0611111111'], 'pas de 3e tour');
+    assert.deepStrictEqual(await internet(b), [2], 'appel par internet après le 2e tour');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Tanguy, 11/12 : un proche qui a décroché compte, même après une relance de la page.
+test('SOS : Paul a décroché (20 s) avant une relance : à la fin de la chaîne, ni 2e tour ni appel par internet', async () => {
+  const b = await tablette();
+  try {
+    const MARC = { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' };
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    await b.android('onGsm', { etat: 'appel', ...PAUL });
+    await b.avancer(8000);
+    await b.android('onGsm', { etat: 'enLigne', ...PAUL });
+    await b.avancer(20000);
+    await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...PAUL });
+    await b.avancer(600);
+    assert.strictEqual((await sos(b)).decroche, 'Paul', 'noté dans le SOS gardé');
+    await relancer(b, { appelGsm: {} }); // l'appel de Julie s'est fini pendant la relance : Marc
+    assert.deepStrictEqual(await appelsTel(b), ['0611111111']);
+    await b.android('onGsm', { etat: 'fin', cause: 'manque', ...MARC });
+    await b.avancer(10000);
+    assert.deepStrictEqual(await internet(b), [], 'pas d’appel par internet');
+    assert.deepStrictEqual(await appelsTel(b), ['0611111111'], 'pas de 2e tour');
+    assert.strictEqual(await sos(b), null, 'SOS fini');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

@@ -207,7 +207,9 @@ async function chaos(graine) {
     // Plus rien : Android sans appel, aucune visio, personne ne touche l'écran.
     await b.etat({ appelGsm: {} });
     await b.page.evaluate(() => { window.__visio.etat = ''; });
-    await b.avancer(5 * MIN);
+    // 7 min (avant : 5) : un SOS lancé juste avant le calme fait deux tours d'appels SIM avant l'appel par internet
+    // (Tanguy, 11/12), puis le garde-fou des 3 min ; la graine 1 dépassait les 5 min de 10 s.
+    await b.avancer(7 * MIN);
     assert.ok(!(await ecranAppel(b)), `écran d'appel resté affiché (graine ${graine}, gestes : ${journal.join(' ')})`);
     await sansErreur(b);
   } finally { await b.fermer(); }
