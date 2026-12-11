@@ -19,7 +19,8 @@ const appelsDe = async (fid, uid) => (await g.liste(`families/${fid}/calls`)).fi
 // L'heure comme l'app la dit : « 10 h 19 », « 10 h » (Tanguy, 27/11).
 const heureFr = (ms) => {
   const [h, m] = new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).split(':').map(Number);
-  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+  // Espaces insécables, comme l'appli (Tanguy, 11/12 : « 11 h 04 » coupé en fin de ligne).
+  return (m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`).replace(/ /g, '\u00a0');
 };
 
 /** Vérifie la fenêtre SOS : titre, heure, deux boutons de même taille, aucune autre fenêtre. */
