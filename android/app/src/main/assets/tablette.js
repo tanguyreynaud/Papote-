@@ -4836,7 +4836,25 @@
     // Glisser le doigt sur la photo pour passer à la suivante.
     var startX = null;
     on($('photo-stage'), 'touchstart', function (e) { startX = e.touches[0].clientX; restartSlides(); });
-    on($('view-photos'), 'touchstart', wakeArrows);
+    // Flèches et « Accueil » effacés (4 s sans toucher) : le premier toucher ne fait que les faire revenir. Avant, ils
+    // revenaient au début du toucher, et le toucher tombait sur le bouton revenu à cet endroit : une photo passée ou le
+    // retour à l'accueil sans l'avoir voulu (Tanguy, 11/12). Glisser le doigt marche comme avant.
+    var reveil = false, reveilFin = null;
+    on($('view-photos'), 'touchstart', function () {
+      clearTimeout(reveilFin);
+      reveil = /\bcalm\b/.test($('view-photos').className);
+      wakeArrows();
+    });
+    var finReveil = function () { clearTimeout(reveilFin); reveilFin = setTimeout(function () { reveil = false; }, 700); };
+    on($('view-photos'), 'touchend', finReveil);
+    on($('view-photos'), 'touchcancel', finReveil);
+    $('view-photos').addEventListener('click', function (e) {
+      if (!reveil) return;
+      reveil = false;
+      for (var c = e.target; c && c !== this; c = c.parentNode) {
+        if (c.tagName === 'BUTTON') { e.stopPropagation(); e.preventDefault(); return; }
+      }
+    }, true);
     on($('photo-stage'), 'touchend', function (e) {
       if (startX === null) return;
       var dx = e.changedTouches[0].clientX - startX;

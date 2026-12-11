@@ -1051,6 +1051,62 @@ test('diaporama : la flèche de droite va vers les plus anciennes, celle de gauc
   } finally { await b.fermer(); }
 });
 
+// Flèches et « Accueil » effacés après 4 s (Tanguy, 11/12) : le toucher tombait quand même sur le bouton caché à cet
+// endroit. Le premier toucher ne fait que les faire revenir ; le suivant agit.
+test('diaporama, flèches et « Accueil » effacés : le premier toucher les fait seulement revenir, le deuxième agit', async () => {
+  const b = await ouvrir();
+  try {
+    const envois = [1, 2, 3].map((i) => envoi({ text: `Photo ${i}`, seen: true }));
+    await b.android('onPosts', lot(recentsDabord(envois)));
+    await b.avancer(800);
+    await b.toucher('#home-frame');
+    await b.avancer(800);
+    // Le doigt comme sur la tablette : touchstart et touchend sur ce qui est à cet endroit, puis le clic sur ce qui s'y
+    // trouve alors (le bouton, revenu entre-temps).
+    const doigt = async (sel) => {
+      const [x, y] = await b.page.evaluate((s) => {
+        const r = document.querySelector(s).getBoundingClientRect();
+        const p = [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+        const sous = document.elementFromPoint(p[0], p[1]);
+        for (const type of ['touchstart', 'touchend']) {
+          const e = new Event(type, { bubbles: true, cancelable: true });
+          e.touches = type === 'touchstart' ? [{ clientX: p[0], clientY: p[1] }] : [];
+          e.changedTouches = [{ clientX: p[0], clientY: p[1] }];
+          sous.dispatchEvent(e);
+        }
+        return p;
+      }, sel);
+      await new Promise((r) => setTimeout(r, 150)); // le clic vient un instant après (le bouton est redevenu visible)
+      await b.page.evaluate(([px, py]) => document.elementFromPoint(px, py).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), [x, y]);
+    };
+    const efface = (sel) => b.page.evaluate((s) => getComputedStyle(document.querySelector(s)).visibility === 'hidden', sel);
+    for (const [bouton, apres] of [['#photo-next', 'Photo 2'], ['#photo-prev', 'Photo 3']]) {
+      const avant = await b.texte('#photo-text');
+      await b.avancer(4500); // 4 s sans toucher
+      await new Promise((r) => setTimeout(r, 900)); // le fondu : 0,6 s de vrai temps (il ne suit pas l'horloge imitée)
+      assert.ok(await efface(bouton) && await efface('.photo-home'), 'flèches et « Accueil » effacés');
+      await doigt(bouton);
+      await b.avancer(800);
+      assert.ok(!(await efface(bouton)) && !(await efface('.photo-home')), 'premier toucher : ils reviennent');
+      assert.strictEqual(await b.texte('#photo-text'), avant, 'premier toucher : la photo ne change pas');
+      await doigt(bouton);
+      await b.avancer(800);
+      assert.strictEqual(await b.texte('#photo-text'), apres, 'deuxième toucher : la flèche agit');
+    }
+    // Pareil pour « Accueil » : le premier toucher ne quitte pas le diaporama.
+    await b.avancer(4500);
+    await new Promise((r) => setTimeout(r, 900));
+    assert.ok(await efface('.photo-home'), '« Accueil » effacé');
+    await doigt('.photo-home');
+    await b.avancer(800);
+    assert.ok(await b.visible('#view-photos'), 'premier toucher : toujours le diaporama');
+    await doigt('.photo-home');
+    await b.avancer(800);
+    assert.ok(await b.visible('#view-home'), 'deuxième toucher : retour à l\'accueil');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 // Emojis (Tanguy, 07/11) : affichés en entier dans le message (famille ZWJ comprise), rien de coupé ni caché.
 test('message avec emojis 👍❤️🎉👨‍👩‍👧 : affiché en entier, sans caractère coupé', async () => {
   const b = await ouvrir();
