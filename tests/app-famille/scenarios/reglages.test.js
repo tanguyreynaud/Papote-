@@ -335,6 +335,11 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.match(await g.texteFenetre(julie), /Redémarrer la tablette \? Elle sera indisponible une minute\./);
   await g.repondre(julie, 'Redémarrer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), 'redémarrage demandé');
+  // La tablette répond avec ses mots à elle (secondes, « verrouillée sur Papote ») : la famille lit une phrase simple.
+  const redem = (await g.liste(`families/${fid}/commands`)).find((c) => c.type === 'restart');
+  await s.db.doc(`families/${fid}/commands/${redem.id}`).update({ state: 'done', result: 'La tablette a redémarré : Papote est revenue en 12 s, verrouillée sur Papote.', doneAt: s.FieldValue.serverTimestamp() });
+  await julie.page.locator('#remote-result.ok', { hasText: 'La tablette a redémarré. Papote est de retour.' }).waitFor();
+  assert.doesNotMatch(await julie.page.locator('#remote-result').innerText(), /12 s|verrouillée/);
 });
 
 test('Un proche (pas propriétaire) : réglages de la tablette réservés, profil, apparence, quitter la famille', async () => {

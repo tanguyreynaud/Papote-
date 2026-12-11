@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -6761,7 +6761,7 @@ async function sendCommand(type) {
       if ($('remote-card').open && $('remote-card').getClientRects().length) fenetreEtatTablette(etat);
       return;
     }
-    showRemote(cmd.result || (cmd.state === 'done' ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.'), cmd.state === 'done' ? 'ok' : 'warn');
+    showRemote(direReponseTablette(cmd.result) || (cmd.state === 'done' ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.'), cmd.state === 'done' ? 'ok' : 'warn');
   };
   const r = await ordreTablette(type, {
     // Un redémarrage sans réponse est retiré tout de suite ; une vérification peut encore recevoir sa réponse.

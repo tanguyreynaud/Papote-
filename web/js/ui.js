@@ -309,6 +309,20 @@ export function lireEtatTablette(texte) {
   return { ok: true, titre: 'La tablette va bien', texte: 'Elle vient de répondre.', lignes };
 }
 
+/**
+ * Les autres réponses de la tablette dans Dépanner, écrites pour Tanguy (« Papote est revenue en 12 s, verrouillée sur
+ * Papote », « SANS le mode kiosque (à vérifier) », « Ordre inconnu. ») : dites simplement à la famille (11/12).
+ * Une phrase inconnue passe telle quelle.
+ */
+export function direReponseTablette(texte) {
+  const t = String(texte || '');
+  if (/a redémarré/.test(t)) return 'La tablette a redémarré. Papote est de retour.';
+  if (/redémarrage trop ancienne/.test(t)) return 'La tablette n\'a pas redémarré : la demande était trop ancienne. Vous pouvez la refaire.';
+  if (/^État indisponible/.test(t)) return 'La tablette a répondu, sans pouvoir donner son état. Réessayez dans un instant.';
+  if (/^Ordre inconnu/.test(t)) return 'La tablette n\'a pas pu le faire.';
+  return t;
+}
+
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
