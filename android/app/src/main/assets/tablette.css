@@ -2262,7 +2262,9 @@ html .overlay.papier:not(.wide) .ln-media {
 html .overlay.papier:not(.wide) #overlay-actions {
   width: calc(100vw - min((100vh - 6vmin) * max(var(--photo-ratio, .75), .75) + 3vmin, 60vw) - 6vmin);
 }
-html .overlay.papier.mode-video.tres-haut .ln-media img { top: 0; height: 100%; }
+/* Tanguy, 11/12 (« ça déborde », photo de T-003) : avant de jouer, la vidéo très haute reste dans son cadre crème, avec la
+   même marge en haut et en bas que le mot de gauche (même largeur, un peu moins haute, le haut et le bas coupés). Le
+   lecteur d'Android, qui ne sait pas couper, dépasse ce cadre seulement pendant la lecture (tablette.js, playVoice). */
 
 /* ---------- Journée de Mamie rejouée (10/12) ----------
    Diaporama : la carte de la légende (72 % de la barre) ne tenait pas à côté du bouton « Accueil » : elle sortait de
