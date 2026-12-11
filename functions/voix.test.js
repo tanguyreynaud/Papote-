@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { texteAnniversaire, texteBonjour, sansEmojis, nomVoix, cheminFichier, texteDe, texteAnnonce, motParDefaut, MOTS, VOIX, MAX } = require('./voix');
+const { TEXTE_ESSAI, voixEssai, texteAnniversaire, texteBonjour, sansEmojis, nomVoix, cheminFichier, texteDe, texteAnnonce, motParDefaut, MOTS, VOIX, MAX } = require('./voix');
 
 test('voix selon le genre du proche : Orus pour un homme, Kore sinon', () => {
   assert.strictEqual(nomVoix('homme'), VOIX.homme);
@@ -65,6 +65,13 @@ test('« Bonjour » de la tablette : exactement la phrase de bienvenue.js (sinon
   assert.strictEqual(texteBonjour('Votre proche'), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
   assert.strictEqual(texteBonjour(''), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
   assert.strictEqual(texteBonjour(undefined), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
+});
+
+test('essai du son (« Écouter ») : exactement la phrase d\'EssaiSon.java, créée une seule fois par famille', async () => {
+  assert.strictEqual(TEXTE_ESSAI, "Bonjour, vous m'entendez bien ?");
+  // Déjà sur la famille : ni synthèse ni écriture (un ref qui casserait à la moindre écriture).
+  const ref = { update: () => { throw new Error('écriture inattendue'); } };
+  assert.strictEqual(await voixEssai(ref, { voixEssai: { url: 'https://x/essai.mp3', texte: TEXTE_ESSAI } }), 'déjà fait');
 });
 
 test('carte d\'anniversaire : exactement la phrase de tablette.js (« de Léo », « d\'Anne »)', () => {

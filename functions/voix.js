@@ -162,4 +162,16 @@ async function voixBonjour(ref, data) {
   return `voix du Bonjour créée (${v.nom})`;
 }
 
-module.exports = { texteAnniversaire, voixAnniversaire, texteBonjour, voixBonjour, sansEmojis, nomVoix, motParDefaut, MOTS, cheminFichier, texteDe, texteAnnonce, voixDocument, fichierVoix, VOIX, MAX };
+// Essai du son demandé par l'app famille (« Écouter » : volume de la voix et des appels) dans la voix Google (Tanguy,
+// 11/12 : « pour appels ça utilise une voix robotique »). EXACTEMENT la phrase d'EssaiSon.java (PHRASE) : la tablette ne
+// joue le fichier que pour ce texte, sinon sa propre voix. Fichier commun dans voix-annonces/ : payé une seule fois
+// pour toutes les familles. Écrit sur la famille (families/{fid}.voixEssai = { url, texte }), comme voixBonjour.
+const TEXTE_ESSAI = "Bonjour, vous m'entendez bien ?";
+async function voixEssai(ref, data) {
+  if (data && data.voixEssai && data.voixEssai.texte === TEXTE_ESSAI && data.voixEssai.url) return 'déjà fait';
+  const v = await fichierVoix(null, TEXTE_ESSAI, 'femme');
+  await ref.update({ voixEssai: { url: v.url, texte: TEXTE_ESSAI } });
+  return `voix de l'essai du son créée (${v.nom})`;
+}
+
+module.exports = { TEXTE_ESSAI, voixEssai, texteAnniversaire, voixAnniversaire, texteBonjour, voixBonjour, sansEmojis, nomVoix, motParDefaut, MOTS, cheminFichier, texteDe, texteAnnonce, voixDocument, fichierVoix, VOIX, MAX };

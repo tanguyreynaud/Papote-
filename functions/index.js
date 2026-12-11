@@ -3814,6 +3814,7 @@ exports.voixEnvoi = onDocumentWritten(
     }
   });
 // « Bonjour Emma » de la tablette dans la voix Google (Tanguy, 11/12) : créé quand la famille a (ou change) son nom.
+// Et la phrase de l'essai du son (voixEssai), pour qu'aucune phrase de la tablette ne garde la voix d'Android.
 exports.voixBonjour = onDocumentWritten(
   { document: 'families/{fid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
   async (event) => {
@@ -3821,6 +3822,17 @@ exports.voixBonjour = onDocumentWritten(
     if (!apres || !apres.exists) return;
     const avant = event.data.before && event.data.before.exists ? event.data.before.data() : null;
     const data = apres.data();
+    // Phrase de l'essai du son (« Écouter » de l'app famille), même voix Google : une fois par famille, à sa première
+    // écriture (les familles d'avant le 11/12 la reçoivent à leur prochain envoi ou réglage).
+    if (!data.voixEssai) {
+      try {
+        const fait = await voix.voixEssai(apres.ref, data);
+        if (fait !== 'déjà fait') console.log(`Voix ${apres.ref.path} : ${fait}`);
+      } catch (e) {
+        // La tablette dira la phrase de l'essai avec sa propre voix.
+        console.error(`Voix ${apres.ref.path} (essai du son) : ÉCHEC ${e && e.message ? e.message : e}`);
+      }
+    }
     // Rien à refaire si le nom n'a pas bougé et que la voix est déjà là (la famille s'écrit souvent : « rev », réglages).
     if (avant && avant.name === data.name && data.voixBonjour) return;
     try {

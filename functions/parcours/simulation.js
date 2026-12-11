@@ -176,6 +176,12 @@ vraieVoix.voixBonjour = async (ref, data) => {
   if (reglages.voixEcrite) await ref.update({ voixBonjour: { url: 'https://simulation/bonjour.mp3', texte } });
   return 'simulation';
 };
+// Phrase de l'essai du son (« Écouter ») : jamais Google non plus.
+vraieVoix.voixEssai = async (ref, data) => {
+  if (data && data.voixEssai && data.voixEssai.texte === vraieVoix.TEXTE_ESSAI) return 'déjà fait';
+  if (reglages.voixEcrite) await ref.update({ voixEssai: { url: 'https://simulation/essai.mp3', texte: vraieVoix.TEXTE_ESSAI } });
+  return 'simulation';
+};
 
 vraieVoix.voixAnniversaire = async (ref, data) => {
   const texte = vraieVoix.texteAnniversaire(data && data.name);
