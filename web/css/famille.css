@@ -1783,32 +1783,24 @@ a { text-decoration: none; }
 
 /* Invitations par e-mail pas encore utilisées (refonte du 23/11) : l'adresse seule sur sa ligne (jamais coupée en
    deux, « … » si elle est vraiment trop longue), la date d'envoi dessous, les actions à droite de la date. */
-/* « Inviter par e-mail » au style d'aujourd'hui (Tanguy, 11/12) : le rond des demandes pour rejoindre, l'état dans une
-   pastille comme « Responsable », « Annuler » et « Renvoyer » en vrais petits boutons (plus de mots rouges ou bleus posés
-   sur la ligne), le titre de la liste séparé du champ par un trait. L'adresse garde toute la largeur ; quand l'état et
-   « Annuler » ne tiennent pas côte à côte (petit écran, gros caractères), « Annuler » passe dessous. */
-.invitations-titre { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--text); }
-.invitations li.invitation { position: relative; z-index: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 12px 0 12px 52px; overflow-x: visible; overflow-y: clip; }
-.invitation-rond { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; font-weight: 800; font-size: 17px; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
-.invitation-email { flex: 0 0 100%; display: block; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.invitation-etat { flex: none; display: flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; padding: 2px 9px; border-radius: 999px; font-size: 14px; font-weight: 700; line-height: 1.4; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.invitations-titre { margin: 18px 0 4px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.invitations li.invitation { position: relative; z-index: 0; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "rond email email" "rond etat actions"; align-items: center; gap: 0 12px; padding: 13px 0 11px; overflow-x: visible; overflow-y: clip; }
+.invitation-rond { grid-area: rond; width: 36px; height: 36px; font-weight: 700; font-size: 15px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.invitation-email { grid-area: email; display: block; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.invitation-etat { grid-area: etat; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 14px; color: var(--muted); }
 .invitation-etat svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-/* Vert et gris assombris vers la couleur du texte : sur leur fond teinté, le vert seul tombait à 4,3:1. */
-.invitation-etat.invitation-ok { color: var(--ok); color: color-mix(in srgb, var(--ok) 75%, var(--text)); background: color-mix(in srgb, var(--ok) 12%, transparent); }
-.invitation-expiree .invitation-etat { color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); }
-.invitation-actions { flex: none; display: flex; align-items: center; gap: 8px; }
-.invitation-actions .secondary { min-height: 44px; padding: 8px 16px; justify-content: center; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.invitation-ok { color: var(--ok); font-weight: 600; }
+.invitation-expiree .invitation-etat { font-weight: 600; }
+.invitation-actions { grid-area: actions; display: flex; align-items: center; gap: 18px; }
+.invitation-actions .link { min-height: 44px; margin: -8px 0; padding: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
 .invitation-renvoyer { color: var(--accent); }
 .invitation-annuler { color: var(--danger); }
 .invitation-actions .spinner-inline { width: 12px; height: 12px; margin-right: 6px; }
 .invitation-expiree .invitation-rond { opacity: .55; }
-/* Invitation expirée : « Renvoyer » et « Annuler » côte à côte, de la même taille, sous l'état. */
-.invitation-expiree .invitation-actions { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 6px; }
-.invitation-expiree .invitation-actions .secondary { min-width: 0; padding-inline: 6px; }
 /* Le bouton « Inviter » pendant l'envoi : même taille, la roue seule (blanche sur l'indigo). */
 #form-invite button[type=submit] .spinner-inline { margin: 0; border-color: color-mix(in srgb, #fff 35%, transparent); border-top-color: #fff; }
 /* Une invitation qui vient de partir glisse à sa place et s'éclaire un instant ; une invitation annulée se replie. */
-@keyframes invitation-arrive { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 150px; } }
+@keyframes invitation-arrive { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 90px; } }
 /* L'éclat déborde un peu de chaque côté de la ligne, pour ne pas coller au texte. */
 .invitations li.invitation::before { content: ''; position: absolute; inset: 3px -10px; z-index: -1; border-radius: 12px; pointer-events: none; }
 @keyframes invitation-eclaire { from { background: color-mix(in srgb, var(--accent) 12%, transparent); } to { background: transparent; } }
@@ -2734,12 +2726,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-width: 300px) { :root .liste-papote-texte { white-space: normal; overflow-wrap: anywhere; } }
 /* Heures de la nuit : « De » puis « à » l'un sous l'autre s'ils ne tiennent plus côte à côte. */
 @media (max-width: 300px) { :root .sleep-hours { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5em), 1fr)); } }
-/* Inviter : le champ de l'adresse garde sa place, « Inviter » passe dessous ; une invitation = adresse sur deux lignes s'il le faut, puis l'état, puis « Annuler ». */
+/* Inviter : le champ de l'adresse garde sa place, « Inviter » passe dessous ; une invitation = adresse, état, « Annuler » sur trois lignes. */
 @media (max-width: 300px) { :root .inline-field { flex-wrap: wrap; } }
 @media (max-width: 300px) { :root .inline-field input { flex: 1 1 11em; } }
 @media (max-width: 300px) { :root .inline-field button { flex: 1 1 auto; } }
+@media (max-width: 300px) { :root .invitations li.invitation { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "rond email" "rond etat" "rond actions"; } }
 @media (max-width: 300px) { :root .invitation-email { white-space: normal; overflow-wrap: anywhere; } }
-@media (max-width: 300px) { :root .invitation-etat { white-space: normal; border-radius: 12px; } }
+@media (max-width: 300px) { :root .invitation-actions { justify-self: start; margin-top: 6px; } }
 /* Appel sans image : photo plus petite pour laisser la place au texte, et l'écran défile s'il le faut. */
 @media (max-width: 300px) { :root :is(.incoming, .call.sonne, .call.audio) { --photo: min(42vw, calc(var(--H) * .22), 300px); overflow-y: auto; } }
 /* Photo en grand : « Envoyer une photo » et « Télécharger » l'un sous l'autre. */
