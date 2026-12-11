@@ -2969,10 +2969,13 @@
     callScreen.innerHTML = '';
     stopRingback();
     callScreen.removeAttribute('hidden');
-    callScreen.className = 'call-out gsm-ring state-ringing';
+    // Sans photo du proche : la carte seule sur toute la largeur, « Décrocher » au milieu de l'écran, comme la sonnerie
+    // d'un appel vidéo sans photo (Tanguy, 11/12). Avant : un panneau à droite avec son initiale en grand.
+    var photo = !!(etat.uid && faces[etat.uid]);
+    callScreen.className = 'call-out gsm-ring state-ringing' + (photo ? '' : ' sans-photo');
     // La nuit : l'écran se rallume (et l'écran noir de veille s'efface) le temps de l'appel.
     if (asleep) { reveilAppel = true; updateSleep(); }
-    callScreen.appendChild(faceEl(etat.uid, name || 'Un proche', 'call-face'));
+    if (photo) callScreen.appendChild(faceEl(etat.uid, name || 'Un proche', 'call-face'));
     callScreen.appendChild(el2('h1', 'call-title', name || 'Un proche'));
     callScreen.appendChild(el2('p', 'call-sub', 'vous appelle'));
     // Le même bouton que « Décrocher » d'un appel vidéo (#ring-answer) : mêmes classes, mêmes règles (Tanguy, 11/12).

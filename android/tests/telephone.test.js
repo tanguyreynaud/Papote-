@@ -32,37 +32,55 @@ const choisir = (b, prenom) => b.page.evaluate((p) => [...document.querySelector
 
 // Tanguy, 11/12 : « Décrocher » d'un appel par téléphone doit être le même bouton que celui d'un appel vidéo
 // (#ring-answer) : même taille, même couleur, même place à l'écran, même halo. Avant : 16 px plus bas, sans halo.
+// Sans photo du proche, même écran aussi : la carte seule sur toute la largeur, le bouton au milieu de l'écran
+// (avant : un panneau à droite avec l'initiale, le bouton dans la carte de gauche).
+const PHOTO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+// Les deux écrans de sonnerie dans la même page, avec le même prénom et la même photo (ou sans) : ce qui se mesure.
+const deuxSonneries = (b, photo) => b.page.evaluate((src) => {
+  document.getElementById('ring-name').textContent = 'Julie';
+  const face = document.getElementById('ring-caller');
+  if (src) { face.src = src; face.hidden = false; } else { face.hidden = true; face.removeAttribute('src'); }
+  document.getElementById('call-ring').hidden = false;
+  const boite = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+  const bouton = (e) => {
+    const c = getComputedStyle(e), i = e.querySelector('svg'), ci = getComputedStyle(i);
+    const o = { classes: [...e.classList].filter((k) => k === 'call-btn' || k === 'answer').sort().join(' '), boite: boite(e), icone: boite(i), mot: boite(e.querySelector('span')), iconeMarge: ci.marginRight, iconeHaut: ci.top, texte: e.textContent };
+    ['minHeight', 'padding', 'margin', 'borderRadius', 'backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'borderTopWidth',
+      'animationName', 'animationDuration', 'animationTimingFunction', 'animationIterationCount', 'gridRowStart', 'gridColumnStart', 'justifySelf', 'zIndex'].forEach((p) => { o[p] = c[p]; });
+    // Le halo bouge : on compare l'ombre au repos (animation coupée un instant).
+    const a = e.style.animation; e.style.animation = 'none'; o.ombre = getComputedStyle(e).boxShadow; e.style.animation = a;
+    return o;
+  };
+  const ecran = (racine, q) => {
+    const c = getComputedStyle(racine), carte = getComputedStyle(racine, '::before');
+    const t = racine.querySelector('.call-title'), sous = racine.querySelector('.call-sub');
+    return {
+      bouton: bouton(racine.querySelector(q)),
+      ecran: boite(racine), colonnes: c.gridTemplateColumns, lignes: c.gridTemplateRows, marge: c.padding, fond: c.backgroundColor,
+      // La carte crème (dessinée par ::before) : sa taille, sa place dans la grille, son fond, ses coins.
+      carte: [carte.width, carte.height, carte.gridColumnStart, carte.gridRowStart, carte.backgroundColor, carte.borderRadius, carte.boxShadow],
+      titre: boite(t), titreTexte: t.textContent, titreStyle: [getComputedStyle(t).fontFamily, getComputedStyle(t).fontSize, getComputedStyle(t).fontWeight, getComputedStyle(t).color, getComputedStyle(t).textAlign].join(' | '),
+      sous: boite(sous), sousTexte: sous.textContent, sousStyle: [getComputedStyle(sous).fontSize, getComputedStyle(sous).fontWeight, getComputedStyle(sous).color].join(' | '),
+    };
+  };
+  const out = { video: ecran(document.getElementById('call-ring'), '#ring-answer'), telephone: ecran(document.querySelector('.call-out.gsm-ring'), '.call-answer'),
+    panneau: document.querySelectorAll('.call-out.gsm-ring .call-face').length, l: window.innerWidth, h: window.innerHeight };
+  document.getElementById('call-ring').hidden = true;
+  face.hidden = true; face.removeAttribute('src');
+  return out;
+}, photo);
+
 test('un proche appelle par téléphone : « Décrocher » est le même bouton que celui d’un appel vidéo', async () => {
   const b = await tablette();
   try {
-    const photo = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-    await b.android('onFamily', { ...PROCHES, faces: { julie: photo } });
+    await b.android('onFamily', { ...PROCHES, faces: { julie: PHOTO } });
     await b.android('onGsm', { etat: 'sonne', sortant: false, numero: '0612345678', uid: 'julie', name: 'Julie' });
     await b.avancer(500);
-    // L'écran de sonnerie d'un appel vidéo, dans la même page, avec le même prénom et la même photo.
-    const vu = await b.page.evaluate((src) => {
-      document.getElementById('ring-name').textContent = 'Julie';
-      const face = document.getElementById('ring-caller');
-      face.src = src; face.hidden = false;
-      document.getElementById('call-ring').hidden = false;
-      const lire = (e) => {
-        const r = e.getBoundingClientRect(), c = getComputedStyle(e), i = e.querySelector('svg'), ri = i.getBoundingClientRect(), ci = getComputedStyle(i);
-        const m = e.querySelector('span').getBoundingClientRect();
-        const o = { classes: [...e.classList].filter((k) => k === 'call-btn' || k === 'answer').sort().join(' '), boite: [r.left, r.top, r.width, r.height], icone: [ri.left, ri.top, ri.width, ri.height], mot: [m.left, m.top, m.width, m.height], iconeMarge: ci.marginRight, iconeHaut: ci.top, texte: e.textContent };
-        ['minHeight', 'padding', 'margin', 'borderRadius', 'backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'borderTopWidth',
-          'animationName', 'animationDuration', 'animationTimingFunction', 'animationIterationCount', 'gridRowStart', 'gridColumnStart', 'justifySelf', 'zIndex'].forEach((p) => { o[p] = c[p]; });
-        // Le halo bouge : on compare l'ombre au repos (animation coupée un instant).
-        const a = e.style.animation; e.style.animation = 'none'; o.ombre = getComputedStyle(e).boxShadow; e.style.animation = a;
-        return o;
-      };
-      const out = { video: lire(document.getElementById('ring-answer')), telephone: lire(document.querySelector('.call-out .call-answer')) };
-      document.getElementById('call-ring').hidden = true;
-      face.hidden = true; face.removeAttribute('src');
-      return out;
-    }, photo);
-    assert.strictEqual(vu.telephone.animationName, 'decrocher-halo', 'le halo qui s’élargit');
-    assert.strictEqual(vu.telephone.backgroundColor, 'rgb(22, 101, 52)');
-    assert.deepStrictEqual(vu.telephone, vu.video, 'mêmes classes, même boîte à l’écran, mêmes styles');
+    const vu = await deuxSonneries(b, PHOTO);
+    assert.strictEqual(vu.telephone.bouton.animationName, 'decrocher-halo', 'le halo qui s’élargit');
+    assert.strictEqual(vu.telephone.bouton.backgroundColor, 'rgb(22, 101, 52)');
+    assert.deepStrictEqual(vu.telephone, vu.video, 'mêmes classes, mêmes boîtes à l’écran (carte, prénom, bouton), mêmes styles');
+    assert.strictEqual(vu.panneau, 1, 'avec une photo : la photo reste à droite');
     // Le reste de l'écran tient : prénom et « vous appelle » au-dessus du bouton, photo à droite, rien hors de l'écran.
     const place = await b.page.evaluate(() => {
       const r = (q) => { const x = document.querySelector(q).getBoundingClientRect(); return { g: x.left, h: x.top, d: x.right, b: x.bottom }; };
@@ -74,6 +92,36 @@ test('un proche appelle par téléphone : « Décrocher » est le même bouton q
     // Le bouton décroche toujours.
     await b.toucher('.call-answer');
     assert.strictEqual((await b.appels('phoneAnswer')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('un proche sans photo appelle par téléphone : le même écran qu’un appel vidéo sans photo, « Décrocher » au milieu', async () => {
+  const b = await tablette(); // PROCHES : personne n'a de photo
+  try {
+    await b.android('onGsm', { etat: 'sonne', sortant: false, numero: '0612345678', uid: 'julie', name: 'Julie' });
+    await b.avancer(500);
+    const vu = await deuxSonneries(b, null);
+    assert.strictEqual(vu.panneau, 0, 'plus de panneau à droite avec l’initiale');
+    assert.deepStrictEqual(vu.telephone, vu.video, 'même carte, même prénom, même « vous appelle », même bouton, aux mêmes places');
+    const bt = vu.telephone.bouton.boite;
+    assert.ok(Math.abs(bt[0] + bt[2] / 2 - vu.l / 2) < 1, '« Décrocher » au milieu de l’écran');
+    const t = vu.telephone.titre;
+    assert.ok(Math.abs(t[0] + t[2] / 2 - vu.l / 2) < 1, 'le prénom au milieu de l’écran');
+    assert.strictEqual(vu.telephone.colonnes.split(' ').length, 1, 'une seule carte, toute la largeur');
+    // Un prénom très long tient encore au-dessus du bouton.
+    await b.android('onGsm', { etat: 'fin', cause: 'manque', sortant: false, numero: '0612345678', uid: 'julie', name: 'Julie' });
+    await b.avancer(8000);
+    await b.android('onGsm', { etat: 'sonne', sortant: false, numero: '0600000000', name: 'Marie-Christine et Jean-Baptiste' });
+    await b.avancer(500);
+    const long = await b.page.evaluate(() => {
+      const r = (q) => { const x = document.querySelector('.call-out.gsm-ring ' + q).getBoundingClientRect(); return { g: x.left, h: x.top, d: x.right, b: x.bottom }; };
+      return { titre: r('.call-title'), sous: r('.call-sub'), bouton: r('.call-answer'), l: window.innerWidth };
+    });
+    assert.ok(long.titre.g >= 0 && long.titre.d <= long.l && long.titre.h >= 0, 'le prénom long reste dans l’écran');
+    assert.ok(long.titre.b <= long.sous.h + 1 && long.sous.b < long.bouton.h, 'prénom, « vous appelle », puis le bouton');
+    await b.toucher('.call-answer');
+    assert.strictEqual((await b.appels('phoneAnswer')).length, 1, 'le bouton décroche');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -367,6 +415,8 @@ test('la photo du proche a un cadre indigo fin, coins carrés, sans ombre ni ani
       const c = getComputedStyle(document.querySelector('.call-out .call-face'));
       return { largeur: parseFloat(c.borderTopWidth), couleur: c.borderTopColor, rayon: c.borderTopLeftRadius, ombre: c.boxShadow, animation: c.animationName };
     });
+    // Julie a une photo (11/12 : sans photo, la sonnerie n'a plus de panneau à droite ; ce cadre est celui de la photo).
+    await b.android('onFamily', { ...PROCHES, faces: { julie: PHOTO } });
     await b.android('onGsm', { etat: 'sonne', sortant: false, uid: 'julie', name: 'Julie' });
     let c = await cadre();
     assert.ok(c.largeur >= 5 && c.largeur <= 10, `cadre fin : ${c.largeur}px`);

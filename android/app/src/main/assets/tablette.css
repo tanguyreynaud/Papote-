@@ -1872,7 +1872,9 @@ html .call-ring .call-hint {
   color: #5b5794; font-size: 4.6vmin; font-weight: 600;
 }
 html .call-ring .call-hint[hidden] { display: none; }
-html .call-ring:has(.caller-face[hidden]), html .call-wait { grid-template-columns: minmax(0, 1fr); }
+/* Sans photo de l'appelant : la carte seule, toute la largeur. Appel vidéo, et appel par la carte SIM (.sans-photo,
+   posé par tablette.js : même écran, Tanguy 11/12 ; avant, un panneau à droite avec l'initiale). */
+html .call-ring:has(.caller-face[hidden]), html .call-wait, html .call-out.gsm-ring.sans-photo { grid-template-columns: minmax(0, 1fr); }
 html .call-wait { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 
 /* Qui voulez-vous appeler ? : les visages sur des cartes crème, coins doux */
@@ -1887,7 +1889,7 @@ html .call-out.picker .call-back { margin-top: 4vmin; padding: 2vmin 7vmin; bord
 html #call-local { border: 1vmin solid #fdfaf5; border-radius: 1.5vmin; box-shadow: 0 1vmin 3vmin rgba(0, 0, 0, .3); }
 html .call-out-hangup { font-family: 'Atkinson Hyperlegible', sans-serif; font-weight: 800; border: 0; }
 /* Carte seule (connexion, sonnerie sans caméra) : tout au milieu */
-html .call-wait, html .call-ring:has(.caller-face[hidden]) { justify-items: center; text-align: center; }
+html .call-wait, html .call-ring:has(.caller-face[hidden]), html .call-out.gsm-ring.sans-photo { justify-items: center; text-align: center; }
 
 /* ---------- Accueil (choix de Tanguy, 26/10) ----------
    Photos plus grandes (colonne de gauche plus étroite), « SOS » court, météo réduite à l'icône et la
