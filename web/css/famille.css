@@ -577,7 +577,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .previews:has(> .preview:only-child) { display: flex; justify-content: center; background: var(--bg); }
 .preview { position: relative; min-width: 0; }
 .preview img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
-.preview:only-child img { width: auto; height: auto; max-width: 100%; max-height: calc(var(--haut-ecran, 100vh) * .46); transition: max-height .25s ease-out, min-height .25s ease-out; min-height: 120px; aspect-ratio: auto; object-fit: contain; }
+.preview:only-child img { width: auto; height: auto; max-width: 100%; max-height: calc(var(--haut-ecran, 100vh) * .46); min-height: 120px; aspect-ratio: auto; object-fit: contain; }
 .preview button {
   position: absolute; top: 6px; right: 6px;
   width: 34px; height: 34px; padding: 0;
@@ -594,7 +594,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .video-review { margin-bottom: 14px; }
 .video-cadre { position: relative; display: flex; justify-content: center; background: var(--bg); }
 .video-boite { position: relative; max-width: 100%; }
-.video-cadre video { display: block; max-width: 100%; max-height: calc(var(--haut-ecran, 100vh) * .46); transition: max-height .25s ease-out, min-height .25s ease-out; width: auto; height: auto; min-height: 120px; object-fit: contain; background: var(--bg); }
+.video-cadre video { display: block; max-width: 100%; max-height: calc(var(--haut-ecran, 100vh) * .46); width: auto; height: auto; min-height: 120px; object-fit: contain; background: var(--bg); }
 .video-play {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: 72px; height: 72px; padding: 0; border-radius: 50%;
@@ -805,6 +805,17 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   font-weight: 700;
 }
 .call-hangup:disabled { opacity: .55; cursor: default; }
+/* Appel vidéo, écran couché (Tanguy, 11/12) : « Raccrocher » au milieu en bas cachait le bas du visage. Il passe en
+   bas à droite, dans la bande libre sous la vignette, un peu plus petit. Debout : rien ne change (min-width : un
+   grand clavier sur un téléphone debout rend aussi la page « couchée »). */
+@media (orientation: landscape) and (min-width: 520px) {
+  .call:not(.sonne):not(.audio) .call-actions { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); padding: 0; }
+  .call:not(.sonne):not(.audio) .call-hangup { padding: 12px 22px; font-size: 16px; }
+}
+@media (orientation: portrait) {
+  .call.force-landscape:not(.sonne):not(.audio) .call-actions { left: auto; right: 16px; bottom: 16px; padding: 0; }
+  .call.force-landscape:not(.sonne):not(.audio) .call-hangup { padding: 12px 22px; font-size: 16px; }
+}
 
 /* ---------- Barre de navigation ---------- */
 
@@ -2920,7 +2931,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .video-attend .pickers, .video-attend #video-hint { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
 /* L'aperçu prêt prend la place de l'image en fondu : l'anneau devient le bouton de lecture, rien ne bouge. */
 .video-review { animation: fade-in .3s ease-out; }
-@media (prefers-reduced-motion: reduce) { .video-review { animation: none; } .video-cadre video, .preview:only-child img { transition: none; } .video-attend .pickers, .video-attend #video-hint { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .video-review { animation: none; } .video-attend .pickers, .video-attend #video-hint { transition: none; } }
 /* Les champs « fichier » invisibles de la feuille d'envoi restent en haut de la feuille : posés à la fin, ils
    dépassaient de quelques pixels et faisaient apparaître la barre de défilement pour rien. */
 #form-post { position: relative; }
