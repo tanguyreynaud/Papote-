@@ -22,7 +22,8 @@ const PRENDRE = `${FENETRE} button:has-text("Je m'en occupe")`;
 // L'heure comme l'app la dit : « 10 h 19 », « 10 h » (Tanguy, 27/11).
 const heureFr = (ms) => {
   const [h, m] = new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).split(':').map(Number);
-  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+  // Espaces insécables : « 11 h 04 » n'est jamais coupé en fin de ligne (Tanguy, 11/12).
+  return (m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`).replace(/ /g, '\u00a0');
 };
 
 async function tabletteDe(fid) {
@@ -217,4 +218,38 @@ test('SOS fini : la même fenêtre dit comment (quelqu\'un au téléphone, arrê
   await g.repondre(julie, 'Plus tard');
   assert.strictEqual(appelsPrendre().length, 0);
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'aucun appel lancé');
+});
+
+// Tanguy, 11/12 : « Tanguy a répondu » lui était encore montré un quart d'heure après. La fin d'un SOS vu pendant qu'il
+// courait n'est redite que dans le quart d'heure, et jamais à celui qui a répondu.
+test('SOS fini : pas redit à celui qui a répondu, ni plus d\'un quart d\'heure après', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const tab = await tabletteDe(fid);
+  const moi = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  const rien = async (pourquoi) => {
+    await banc.s.db.doc(`families/${fid}/members/${tab}`).update({ battery: { level: 70 + Math.floor(Math.random() * 20), charging: true } });
+    await julie.page.waitForTimeout(1200);
+    assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, pourquoi);
+  };
+  // Julie a répondu elle-même au téléphone.
+  const debut = Date.now() - 60_000;
+  await signaler(fid, tab, { debut, fin: '', uid: '', nom: '' });
+  await fenetre(julie, 'Mamie Emma a appuyé sur SOS');
+  await g.repondre(julie, 'Plus tard');
+  await julie.page.waitForTimeout(600);
+  await signaler(fid, tab, { debut, fin: 'repondu', uid: moi, nom: 'Julie' });
+  await rien('pas de « Julie a répondu » à Julie');
+  // Un SOS d'il y a 20 min, fini depuis : plus redit.
+  const vieux = Date.now() - 20 * 60_000;
+  await julie.page.evaluate((d) => localStorage.setItem('papote.sosVu', JSON.stringify({ fid: d.fid, debut: d.vieux })), { fid, vieux });
+  await signaler(fid, tab, { debut: vieux, fin: 'repondu', uid: 'paul', nom: 'Paul' });
+  await rien('fin d\'un SOS de plus d\'un quart d\'heure : pas de fenêtre');
+  // Le même, il y a 5 min : redit une fois.
+  const recent = Date.now() - 5 * 60_000;
+  await julie.page.evaluate((d) => localStorage.setItem('papote.sosVu', JSON.stringify({ fid: d.fid, debut: d.recent })), { fid, recent });
+  await signaler(fid, tab, { debut: recent, fin: 'repondu', uid: 'paul', nom: 'Paul' });
+  const f = await fenetre(julie, 'Mamie Emma a eu quelqu\'un au téléphone');
+  assert.strictEqual(f.texte, `Paul a répondu. SOS : aujourd'hui à ${heureFr(recent)}.`);
+  await g.repondre(julie, 'OK');
 });

@@ -4975,6 +4975,7 @@ async function rappelerTablette() {
 // l'écoute de la famille déjà ouverte). Une seule fenêtre, jamais deux demandes pour un double appui.
 const SOS_SUIVI_MS = 30 * 60_000;
 const SOS_VU_CLE = 'papote.sosVu';
+const SOS_FIN_DITE_MS = 15 * 60_000;
 let sosFen = null; // fenêtre SOS ouverte : { debut, s, notif, cle, maj }
 let sosRetour = null; // réponse du serveur à « Je m'en occupe » : { debut, fin, uid, nom, message }
 let sosDemande = null; // { debut, erreur } : demande en cours (erreur : '' tant qu'elle attend)
@@ -5094,9 +5095,16 @@ function sosSuivre() {
   if (sosFen) { sosMaj(); return; }
   const s = sosDeLaTablette();
   if (!s || currentCall || callStarting || rappelOuvert) return;
-  const fini = !!sosOuEnEst(s).fin;
+  const e = sosOuEnEst(s);
+  const fini = !!e.fin;
   const vu = sosVuLire();
   const dejaVu = vu && vu.fid === session.fid && vu.debut === s.debut;
+  // La fin d'un SOS n'est redite qu'au quart d'heure qui suit, et jamais à celui qui a répondu ou s'en occupe : il le
+  // sait (Tanguy, 11/12 : « Tanguy a répondu » encore affiché à Tanguy un quart d'heure après). Notée vue, sans fenêtre.
+  if (fini && dejaVu && !vu.fin && (e.uid === session.uid || Date.now() - s.debut > SOS_FIN_DITE_MS)) {
+    sosVuNoter({ fid: session.fid, debut: s.debut, fin: true });
+    return;
+  }
   if ((!fini && !dejaVu) || (fini && dejaVu && !vu.fin)) sosFenetre(s);
 }
 // ?sos=1&quand=<ms> d'une adresse « Rappeler » : { quand } (0 si l'heure manque), ou null pour un appel manqué ordinaire.
@@ -5107,7 +5115,7 @@ function sosDe(params) {
 function quandSos(ms) {
   if (!ms) return '';
   const d = new Date(ms);
-  const hm = heureFr(d);
+  const hm = heureFr(d).replace(/ /g, '\u00a0'); // « 11 h 04 » jamais coupé en fin de ligne
   const jour = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ecart = Math.round((jour(new Date()) - jour(d)) / 86_400_000);
   if (ecart === 0) return `Aujourd'hui à ${hm}`;
