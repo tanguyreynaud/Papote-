@@ -138,6 +138,21 @@ function texteBonjour(nom) {
   return (n && n !== NOM_D_ATTENTE ? `Bonjour ${n}. ` : 'Bienvenue sur Papote. ') + 'Votre famille vous souhaite la bienvenue.';
 }
 // Ajoute (ou met à jour) families/{fid}.voixBonjour = { url, texte } si le nom a changé. Renvoie ce qui a été fait.
+// Carte d'anniversaire de la tablette, lue avec la voix Google (Tanguy, 11/12) : EXACTEMENT la phrase de tablette.js
+// (montrerAnniversaire, deName), sinon la tablette garde sa propre voix. Fichier commun (même prénom, même fichier).
+function texteAnniversaire(nom) {
+  const n = typeof nom === 'string' ? nom.trim() : '';
+  if (!n) return '';
+  return "Aujourd'hui, c'est l'anniversaire " + (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? "d'" : 'de ') + n + ' !';
+}
+async function voixAnniversaire(ref, data) {
+  const texte = texteAnniversaire(data && data.name);
+  if (!texte) return 'pas de prénom';
+  if (data.voix && data.voix.texte === texte) return 'déjà fait';
+  const v = await fichierVoix(null, sansEmojis(texte), 'femme');
+  await ref.update({ voix: { url: v.url, texte } });
+  return `voix de l'anniversaire créée (${v.nom})`;
+}
 async function voixBonjour(ref, data) {
   const texte = texteBonjour(data && data.name);
   if (Array.from(texte).length > MAX + 60) return 'nom trop long';
@@ -147,4 +162,4 @@ async function voixBonjour(ref, data) {
   return `voix du Bonjour créée (${v.nom})`;
 }
 
-module.exports = { texteBonjour, voixBonjour, sansEmojis, nomVoix, motParDefaut, MOTS, cheminFichier, texteDe, texteAnnonce, voixDocument, fichierVoix, VOIX, MAX };
+module.exports = { texteAnniversaire, voixAnniversaire, texteBonjour, voixBonjour, sansEmojis, nomVoix, motParDefaut, MOTS, cheminFichier, texteDe, texteAnnonce, voixDocument, fichierVoix, VOIX, MAX };

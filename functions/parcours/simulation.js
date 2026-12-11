@@ -177,6 +177,13 @@ vraieVoix.voixBonjour = async (ref, data) => {
   return 'simulation';
 };
 
+vraieVoix.voixAnniversaire = async (ref, data) => {
+  const texte = vraieVoix.texteAnniversaire(data && data.name);
+  if (!texte || (data.voix && data.voix.texte === texte)) return 'déjà fait';
+  if (reglages.voixEcrite) await ref.update({ voix: { url: 'https://simulation/anniversaire.mp3', texte } });
+  return 'simulation';
+};
+
 // Faux Sendcloud : offres Mondial Relay (dont le retour « QR » sans impression), annonce des retours,
 // étiquettes, suivi et annulation. sendcloud.colis : les colis créés, par id.
 // sendcloud.panne = true : toutes les requêtes reçoivent une erreur 503 (Sendcloud en panne).
@@ -292,6 +299,7 @@ const DECLENCHEURS = [
   { chemin: 'families/{fid}/members/{uid}/private/push', ecriture: ['telephoneAppels', 'jetonUnique'] },
   { chemin: 'families/{fid}/posts/{pid}', creation: ['quotaEnvois'], ecriture: ['voixEnvoi'] },
   { chemin: 'families/{fid}/reminders/{rid}', ecriture: ['voixRappel'] },
+  { chemin: 'families/{fid}/birthdays/{bid}', ecriture: ['voixAnniversaire'] },
   { chemin: 'families/{fid}/calls/{cid}', creation: ['appelsSonnerie'], modification: ['appelsManques'] },
   { chemin: 'commandes/{id}', modification: ['commandeModifiee'] },
   { chemin: 'pairings/{code}', creation: ['jumelageAutomatique'], modification: ['gestionJumelage', 'simInstallation'] },

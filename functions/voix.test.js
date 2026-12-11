@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { texteBonjour, sansEmojis, nomVoix, cheminFichier, texteDe, texteAnnonce, motParDefaut, MOTS, VOIX, MAX } = require('./voix');
+const { texteAnniversaire, texteBonjour, sansEmojis, nomVoix, cheminFichier, texteDe, texteAnnonce, motParDefaut, MOTS, VOIX, MAX } = require('./voix');
 
 test('voix selon le genre du proche : Orus pour un homme, Kore sinon', () => {
   assert.strictEqual(nomVoix('homme'), VOIX.homme);
@@ -65,4 +65,11 @@ test('« Bonjour » de la tablette : exactement la phrase de bienvenue.js (sinon
   assert.strictEqual(texteBonjour('Votre proche'), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
   assert.strictEqual(texteBonjour(''), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
   assert.strictEqual(texteBonjour(undefined), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
+});
+
+test('carte d\'anniversaire : exactement la phrase de tablette.js (« de Léo », « d\'Anne »)', () => {
+  assert.strictEqual(texteAnniversaire('Léo'), "Aujourd'hui, c'est l'anniversaire de Léo !");
+  assert.strictEqual(texteAnniversaire(' Anne '), "Aujourd'hui, c'est l'anniversaire d'Anne !");
+  assert.strictEqual(texteAnniversaire('Hugo'), "Aujourd'hui, c'est l'anniversaire d'Hugo !");
+  assert.strictEqual(texteAnniversaire(''), '');
 });

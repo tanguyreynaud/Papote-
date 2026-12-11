@@ -3819,6 +3819,21 @@ exports.voixBonjour = onDocumentWritten(
       console.error(`Voix ${apres.ref.path} (Bonjour) : ÉCHEC ${e && e.message ? e.message : e}`);
     }
   });
+// Carte d'anniversaire de la tablette dite avec la voix Google (Tanguy, 11/12) : créée à l'ajout, refaite si le prénom change.
+exports.voixAnniversaire = onDocumentWritten(
+  { document: 'families/{fid}/birthdays/{bid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
+  async (event) => {
+    const apres = event.data && event.data.after;
+    if (!apres || !apres.exists) return;
+    const data = apres.data();
+    try {
+      const fait = await voix.voixAnniversaire(apres.ref, data);
+      if (fait !== 'déjà fait') console.log(`Voix ${apres.ref.path} : ${fait}`);
+    } catch (e) {
+      // La tablette le dira avec sa propre voix.
+      console.error(`Voix ${apres.ref.path} (anniversaire) : ÉCHEC ${e && e.message ? e.message : e}`);
+    }
+  });
 exports.voixRappel = onDocumentWritten(
   { document: 'families/{fid}/reminders/{rid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
   async (event) => {
