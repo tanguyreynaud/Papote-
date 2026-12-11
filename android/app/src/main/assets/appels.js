@@ -735,6 +735,13 @@ function hideRing(keepStream) {
 const VISAGE = 'visage';
 const FACE_HOLD_MS = 1200;   // visage vu sans interruption pendant ce temps
 const FACE_MIN_WIDTH = 0.12; // visage assez grand : quelqu'un devant la tablette, pas au fond de la pièce
+// Un coup d'œil raté ne remet plus le compte à zéro (Tanguy, 11/12 : « pas la première fois que ça détecte mal »).
+// Avant, il fallait 8 coups d'œil réussis D'AFFILÉE pendant la sonnerie (un toutes les 150 ms) : le détecteur en rate
+// un de temps en temps même devant un visage bien en face (mesuré sur des photos : note sous 0,6 sur une image, bonne
+// sur la suivante), et un coup d'œil sur quatre part vérifier un autre angle ; tout repartait de zéro à chaque fois.
+// Maintenant : visage vu au début et à la fin de FACE_HOLD_MS, sans trou de plus de FACE_TROU_MS. Quelqu'un qui passe
+// (vu un instant puis plus) ne décroche toujours pas.
+const FACE_TROU_MS = 700;
 
 let detectorPromise = null;
 let faceWatch = null; // { stream, timer, since }
@@ -771,6 +778,11 @@ function detecteurEnPanne(detector, e) {
   detectorPromise = null;
   try { if (detector.close) detector.close(); } catch (err) { /* déjà fermé */ }
   presenceIncident('détection en panne, détecteur refait', e);
+  journalVisage(`Visage : détection en panne, détecteur refait (${String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 120)})`);
+}
+// Ligne dans le journal de la tablette (celui que l'admin affiche ; pont Android logAppel, déjà là en 2.99.135).
+function journalVisage(ligne) {
+  try { if (android() && android().logAppel) android().logAppel(String(ligne).slice(0, 400)); } catch (e) { /* rien */ }
 }
 // Heure donnée au détecteur avec chaque image : toujours plus grande que la précédente, il l'exige.
 let derniereImage = 0;
@@ -894,13 +906,14 @@ function makeLooker(video, premier) {
 // FACE_MIN_WIDTH) et à quel angle, la plus longue durée d'affilée (il faut FACE_HOLD_MS), erreurs de détection.
 // Seulement quand ça vaut la peine : quelqu'un a touché « Décrocher » (il était donc là), un visage a été aperçu
 // sans décrocher, ou quelque chose n'a pas marché. Une sonnerie dans une pièce vide ne dit rien.
+// La même ligne est écrite pour CHAQUE sonnerie vidéo dans le journal de la tablette (« Sonnerie vidéo : … », une
+// ligne par sonnerie, décrochée au visage ou non) : c'est le journal que l'admin affiche.
 function releveSonnerie(w, touche) {
-  if (!w || w.parVisage || w.dit) return;
+  if (!w || w.dit) return;
   w.dit = true;
   const souci = !w.detecteur || w.erreurs > 0;
-  if (!touche && !w.vus && !w.petits && !souci) return;
   const detail = [
-    touche ? 'décroché au doigt' : 'pas décroché',
+    w.parVisage ? 'décroché au visage' : touche ? 'décroché au doigt' : 'pas décroché',
     `sonnerie ${Math.round((Date.now() - w.debut) / 100) / 10} s`,
     `image ${w.image || 'jamais arrivée'}`,
     w.detecteur ? `détecteur prêt en ${w.detecteur} ms` : 'détecteur pas prêt',
@@ -912,6 +925,8 @@ function releveSonnerie(w, touche) {
     `erreurs ${w.erreurs}${w.erreur ? ` (${w.erreur})` : ''}`,
     `angle gardé ${bonAngle === null ? '-' : bonAngle}`,
   ].join(', ');
+  journalVisage(`Sonnerie vidéo : ${detail}`);
+  if (w.parVisage || (!touche && !w.vus && !w.petits && !souci)) return;
   try { reportCallIncident('visage', detail.slice(0, 300), w.callId); } catch (e) { /* rien */ }
 }
 
@@ -923,6 +938,7 @@ async function watchFace() {
     stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA.video });
   } catch (e) {
     console.warn('Caméra indisponible pendant la sonnerie', e);
+    journalVisage(`Sonnerie vidéo : caméra indisponible (${(e && e.name) || ''} ${(e && e.message) || e}), visage pas regardé`);
     try { reportCallIncident('visage', `sonnerie : caméra indisponible : ${(e && e.name) || ''} ${(e && e.message) || e}`.slice(0, 300), callId); } catch (err) { /* rien */ }
     return;
   }
@@ -934,7 +950,7 @@ async function watchFace() {
   video.srcObject = stream;
   video.hidden = false;
   const watch = {
-    stream, timer: null, since: 0, callId, debut: Date.now(), image: '', detecteur: 0, coups: 0, vus: 0, petits: 0,
+    stream, timer: null, since: 0, vuLe: 0, callId, debut: Date.now(), image: '', detecteur: 0, coups: 0, vus: 0, petits: 0,
     plusGrand: 0, angle: null, plusLong: 0, erreurs: 0, erreur: '', parVisage: false, dit: false,
   };
   faceWatch = watch;
@@ -960,8 +976,9 @@ async function watchFace() {
         if (!watch.erreur) watch.erreur = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 80);
       }
       const now = Date.now();
-      faceWatch.since = seen ? (faceWatch.since || now) : 0;
-      if (seen) { watch.vus += 1; watch.plusLong = Math.max(watch.plusLong, now - faceWatch.since); }
+      if (seen) { watch.vuLe = now; watch.since = watch.since || now; }
+      else if (now - watch.vuLe > FACE_TROU_MS) watch.since = 0;
+      if (seen) { watch.vus += 1; watch.plusLong = Math.max(watch.plusLong, now - watch.since); }
       else if (look.vu.largeur > 0) watch.petits += 1;
       if (look.vu.largeur > watch.plusGrand) { watch.plusGrand = look.vu.largeur; watch.angle = look.vu.angle; }
       video.classList.toggle('seen', seen);
@@ -1009,15 +1026,33 @@ const PRESENCE_IMAGES_S = 5;
 
 const presence = { watchers: new Set(), stream: null, video: null, timer: null, starting: false };
 
-window.papoteWatchPresence = (onSeen) => {
-  const watcher = { onSeen, since: 0, done: false };
+// `quoi` (« sonnerie téléphone », « envoi », « rappel ») : une ligne dans le journal de la tablette à la fin de cette
+// surveillance (« Visage (rappel) : vu après 3 s, … » ou « pas vu en 180 s, … », avec ce que la caméra a vu), comme pour
+// la sonnerie d'un appel vidéo (releveSonnerie). Sans `quoi` (coup d'œil de l'accueil, tous les quarts d'heure) : rien.
+window.papoteWatchPresence = (onSeen, quoi) => {
+  const watcher = { onSeen, since: 0, done: false, quoi: quoi || '', debut: Date.now(), coups: 0, vus: 0, petits: 0, plusGrand: 0, angle: null, erreurs: 0, image: '', dit: false };
   presence.watchers.add(watcher);
   startPresence();
   return () => {
     presence.watchers.delete(watcher);
+    journalPresence(watcher);
     if (!presence.watchers.size) stopPresence();
   };
 };
+function journalPresence(w) {
+  if (!w.quoi || w.dit) return;
+  w.dit = true;
+  const s = Math.round((Date.now() - w.debut) / 100) / 10;
+  journalVisage([
+    `Visage (${w.quoi}) : ${w.done ? `vu après ${s} s` : `pas vu en ${s} s`}`,
+    w.image ? `image ${w.image}` : `caméra pas ouverte ou détecteur pas prêt${presence.souci ? ` (${presence.souci})` : ''}`,
+    `coups d'œil ${w.coups}`,
+    `avec visage ${w.vus}`,
+    `trop petits ${w.petits}`,
+    `plus grand ${Math.round(w.plusGrand * 100)} % (il faut ${Math.round(FACE_MIN_WIDTH * 100)}) angle ${w.angle === null ? '-' : w.angle}`,
+    `erreurs ${w.erreurs}`,
+  ].join(', '));
+}
 
 // Rappel de Tanguy du 11/12 (« ça sonnait et ça ne parlait pas », vu seulement plus tard) : quand la surveillance ne
 // démarrait pas du premier coup, rien ne la relançait avant le coup d'œil de l'accueil (toutes les 15 minutes) ou le
@@ -1072,12 +1107,14 @@ async function startPresence() {
       // allumée pour rien ; nouvel essai un peu plus tard (PRESENCE_PAUSES_MS).
       presenceEchec = Date.now();
       presenceEchecs += 1;
+      presence.souci = 'détecteur pas démarré';
       presenceIncident('détecteur pas démarré');
       if (presence.stream === stream) stopPresence();
       return;
     }
     presenceEchec = 0;
     presenceEchecs = 0;
+    presence.souci = '';
     // Caméra éteinte pendant la préparation du détecteur (celui qui regardait est parti) : si quelqu'un d'autre
     // attend maintenant, on repart tout de suite pour lui.
     if (presence.stream !== stream) { setTimeout(startPresence, 0); return; }
@@ -1086,24 +1123,35 @@ async function startPresence() {
       if (presence.stream !== stream) return;
       let seen = false;
       if (video.readyState >= 2 && video.videoWidth) {
-        try { seen = look(); } catch (e) { console.warn('Présence : détection', e); }
+        let erreur = false;
+        try { seen = look(); } catch (e) { erreur = true; console.warn('Présence : détection', e); }
         const now = Date.now();
         presence.watchers.forEach((w) => {
           if (w.done) return;
-          w.since = seen ? (w.since || now) : 0;
+          w.image = `${video.videoWidth}x${video.videoHeight}`;
+          w.coups += 1;
+          if (erreur) w.erreurs += 1;
+          if (seen) w.vus += 1; else if (look.vu.largeur > 0) w.petits += 1;
+          if (look.vu.largeur > w.plusGrand) { w.plusGrand = look.vu.largeur; w.angle = look.vu.angle; }
+          if (seen) { w.vuLe = now; w.since = w.since || now; }
+          else if (now - (w.vuLe || 0) > FACE_TROU_MS) w.since = 0;
           if (seen && now - w.since >= FACE_HOLD_MS) {
             w.done = true;
+            journalPresence(w);
             try { w.onSeen(); } catch (e) { console.warn('Présence : onSeen', e); }
           }
         });
         // Tout le monde a été servi : la caméra s'éteint.
         if (![...presence.watchers].some((w) => !w.done)) { stopPresence(); return; }
       }
-      presence.timer = setTimeout(tick, seen ? PRESENCE_VISAGE_MS : PRESENCE_REPOS_MS);
+      // Visage vu il y a un instant (coup d'œil raté) : on regarde encore vite, le compte n'est pas reparti de zéro.
+      const suivi = seen || [...presence.watchers].some((w) => !w.done && w.since);
+      presence.timer = setTimeout(tick, suivi ? PRESENCE_VISAGE_MS : PRESENCE_REPOS_MS);
     };
     tick();
   } catch (e) {
     console.warn('Présence : caméra indisponible', e);
+    presence.souci = `caméra indisponible : ${(e && e.name) || ''} ${(e && e.message) || e}`.slice(0, 120);
     presenceIncident('caméra indisponible', e);
   } finally {
     presence.starting = false;

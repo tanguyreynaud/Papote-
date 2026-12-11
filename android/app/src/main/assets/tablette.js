@@ -1044,7 +1044,7 @@
     w.attendre();
     var regarder = function () {
       if (typeof window.papoteWatchPresence !== 'function') return false;
-      try { w.stop = window.papoteWatchPresence(vu); } catch (e) { return false; }
+      try { w.stop = window.papoteWatchPresence(vu, slot === 'reminder' ? 'rappel' : 'envoi'); } catch (e) { return false; }
       return true;
     };
     if (regarder()) return true;
@@ -2861,6 +2861,7 @@
   }
 
   function gsmClear() {
+    gsmVisageStop();
     if (gsm) clearTimeout(gsm.timer);
     clearTimeout(gsmVeille);
     clearTimeout(sosReponseSure);
@@ -2995,6 +2996,26 @@
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
     callScreen.appendChild(yes);
     if (android() && android().ring) android().ring(true);
+    // Décrocher en regardant l'écran, comme pour un appel vidéo (Tanguy, 11/12 : appel par téléphone de 22 h 23, il
+    // était devant la tablette, 20 s de sonnerie, pas décroché). La sonnerie d'un appel par téléphone ne regardait
+    // PAS la caméra : seul le bouton décrochait. Maintenant la même surveillance que pour un envoi ou un rappel
+    // (appels.js, papoteWatchPresence : visage bien en face 1,2 s) touche « Décrocher » à sa place. Sans caméra ou
+    // sans détecteur : le bouton, comme avant. Une ligne au journal de la tablette à la fin (« Visage (sonnerie
+    // téléphone) : … »).
+    gsmVisageStop();
+    if (typeof window.papoteWatchPresence === 'function') {
+      try {
+        gsmVisage = window.papoteWatchPresence(function () {
+          if (gsm && !gsm.sortant && !gsm.enLigne && document.body.contains(yes) && !yes.disabled) yes.click();
+        }, 'sonnerie téléphone');
+      } catch (e) { gsmVisage = null; }
+    }
+  }
+  var gsmVisage = null;
+  function gsmVisageStop() {
+    var stop = gsmVisage;
+    gsmVisage = null;
+    try { if (typeof stop === 'function') stop(); } catch (e) { }
   }
 
   function onGsm(etat) {
@@ -3033,6 +3054,7 @@
       gsmSurveiller();
       return;
     }
+    gsmVisageStop(); // ça ne sonne plus (décroché, manqué, raccroché) : la caméra de la sonnerie s'éteint
     if (!gsm) {
       // Appel lancé sans nous (page rechargée pendant l'appel) : on reprend l'écran.
       if (e === 'fin') return;

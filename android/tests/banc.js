@@ -138,6 +138,10 @@ export const FaceDetector = {
         if (window.__etat.visageCasse) { window.__etat.visageCasse = false; mort = true; }
         if (mort) throw new Error('INVALID_ARGUMENT: Graph has errors (détecteur imité)');
         const l = window.__etat.visageLargeur || 0.5;
+        // etat.visageRythme = [vus, ratés] : visage vu « vus » images de suite, puis raté « ratés » images, et ainsi de suite.
+        const r = window.__etat.visageRythme;
+        window.__images = (window.__images || 0) + 1;
+        if (r && window.__images % (r[0] + r[1]) >= r[0]) return { detections: [] };
         return { detections: window.__etat.visageVu ? [{ boundingBox: { originX: 0, originY: 0, width: image.width * l, height: image.height * l } }] : [] };
       },
     };
@@ -185,7 +189,7 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
     // etat.visage = 'faux' : la vraie surveillance d'appels.js (caméra imitée, minuteries, partage entre un envoi et un
     // rappel), mais un détecteur imité qui voit un visage quand l'essai le dit (b.etat({ visageVu: true })). Avec
     // etat.visageRetenu, il ne finit de se préparer qu'à window.__lacherVisage() ; avec etat.visageKo, il ne démarre pas.
-    // etat.visageCasse et etat.visageLargeur : voir FAUX_VISAGE.
+    // etat.visageCasse, etat.visageLargeur et etat.visageRythme : voir FAUX_VISAGE.
     if (url.pathname === '/visage/vision_bundle.js' && etat.visage === 'faux') return route.fulfill({ body: FAUX_VISAGE, contentType: 'text/javascript' });
     if (url.pathname.startsWith('/photos/')) return route.fulfill({ body: PHOTO, contentType: 'image/png' });
     const file = path.join(ASSETS, decodeURIComponent(url.pathname));
