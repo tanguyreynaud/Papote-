@@ -461,11 +461,11 @@ test('SOS 2 tours : relance pendant le 2e tour : la chaîne continue au 2e tour,
   } finally { await b.fermer(); }
 });
 
-// Tanguy, 11/12 : un proche qui a décroché compte, même après une relance de la page.
-test('SOS : Paul a décroché (20 s) avant une relance : à la fin de la chaîne, ni 2e tour ni appel par internet', async () => {
+// Tanguy, 11/12 : dès qu'un proche a vraiment décroché, le SOS s'arrête ; une relance de la page juste après ne
+// le relance pas.
+test('SOS : Paul a décroché (20 s) puis relance : Julie et Marc pas appelés, ni 2e tour ni appel par internet', async () => {
   const b = await tablette();
   try {
-    const MARC = { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' };
     await b.toucher('#sos-btn');
     await b.avancer(5500);
     await b.android('onGsm', { etat: 'appel', ...PAUL });
@@ -474,14 +474,34 @@ test('SOS : Paul a décroché (20 s) avant une relance : à la fin de la chaîne
     await b.avancer(20000);
     await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...PAUL });
     await b.avancer(600);
-    assert.strictEqual((await sos(b)).decroche, 'Paul', 'noté dans le SOS gardé');
-    await relancer(b, { appelGsm: {} }); // l'appel de Julie s'est fini pendant la relance : Marc
-    assert.deepStrictEqual(await appelsTel(b), ['0611111111']);
-    await b.android('onGsm', { etat: 'fin', cause: 'manque', ...MARC });
-    await b.avancer(10000);
+    assert.deepStrictEqual(await appelsTel(b), ['0700000000']);
+    assert.strictEqual(await sos(b), null, 'SOS fini, rien à reprendre');
+    await relancer(b, { appelGsm: {} });
+    await b.avancer(30000);
+    assert.deepStrictEqual(await appelsTel(b), [], 'personne appelé après la relance');
     assert.deepStrictEqual(await internet(b), [], 'pas d’appel par internet');
-    assert.deepStrictEqual(await appelsTel(b), ['0611111111'], 'pas de 2e tour');
-    assert.strictEqual(await sos(b), null, 'SOS fini');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// Relance pendant l'appel de Paul déjà décroché (noté dans le SOS gardé) : à sa fin, le SOS s'arrête.
+test('SOS : relance pendant que Paul est en ligne (décroché à 8 s), il raccroche à 30 s : plus aucun appel', async () => {
+  const b = await tablette();
+  try {
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    await b.android('onGsm', { etat: 'appel', ...PAUL });
+    await b.avancer(8000);
+    await b.android('onGsm', { etat: 'enLigne', ...PAUL });
+    assert.strictEqual((await sos(b)).decroche, 'Paul', 'noté dans le SOS gardé');
+    await relancer(b, { appelGsm: { etat: 'enLigne', ...PAUL } });
+    await b.avancer(20000);
+    await b.etat({ appelGsm: {} });
+    await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...PAUL });
+    await b.avancer(30000);
+    assert.deepStrictEqual(await appelsTel(b), [], 'ni Julie ni Marc');
+    assert.deepStrictEqual(await internet(b), []);
+    assert.strictEqual(await sos(b), null);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

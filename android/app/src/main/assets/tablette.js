@@ -2826,6 +2826,10 @@
   // Tanguy, 27/11 (revue des règles) : 2 min 15 et plus 40 s. Un appel refusé part sur la messagerie du proche,
   // qui reste en ligne jusqu'à 2 min 07 : à 40 s elle comptait comme une réponse et plus personne n'était appelé.
   var SOS_REPONDU_MS = 135000;
+  // SOS (Tanguy, 11/12) : « en ligne » au moins ce temps après le départ de l'appel = un proche a vraiment décroché,
+  // le SOS s'arrête quand il raccroche. Même seuil que la messagerie directe (4,5 s) ; un appel refusé part en
+  // messagerie en 4 à 8 s : le porter à ~8 s si Tanguy veut qu'un refus ne compte pas comme décroché.
+  var SOS_DECROCHE_MIN_MS = 4500;
 
   // Mamie appelle (appel ordinaire ou SOS) : deux règles mesurées sur T-003 (carte Sosh, 13/11 et 19/11)
   // et choisies par Tanguy le 19/11, pour qu'elle ne reste jamais à parler à une messagerie.
@@ -3009,10 +3013,13 @@
       clearTimeout(gsm.timer);
       if (!gsm.enLigne) {
         gsm.enLigneDepuis = Date.now();
-        // SOS (Tanguy, 11/12) : un proche a vraiment décroché (passé la fenêtre de la messagerie directe, avant
-        // que la tablette ne raccroche faute de réponse) : même raccroché avant 2 min 15, le SOS compte comme
-        // pris en main à la fin de la chaîne (pas de 2e tour, l'app de la famille ne sonne pas).
-        if (gsm.sos) sosNoter(gsm.sansReponse ? { enLigneDepuis: gsm.enLigneDepuis } : { enLigneDepuis: gsm.enLigneDepuis, decroche: gsm.name || gsm.who || 'Un proche' });
+        // SOS (Tanguy, 11/12) : un proche a vraiment décroché (au moins SOS_DECROCHE_MIN_MS après le départ de
+        // l'appel, avant que la tablette ne raccroche faute de réponse) : même raccroché avant 2 min 15, le SOS
+        // s'arrête à la fin de cet appel (plus aucun proche appelé, l'app de la famille ne sonne pas).
+        if (gsm.sos) {
+          var vraiDecroche = !gsm.sansReponse && (!gsm.depart || gsm.enLigneDepuis - gsm.depart >= SOS_DECROCHE_MIN_MS);
+          sosNoter(vraiDecroche ? { enLigneDepuis: gsm.enLigneDepuis, decroche: gsm.name || gsm.who || 'Un proche', decrocheUid: gsm.uid || '' } : { enLigneDepuis: gsm.enLigneDepuis });
+        }
       }
       gsm.enLigne = true;
       sosArmerReponseSure();
@@ -3614,7 +3621,7 @@
       if (sosSmsParti) { try { localStorage.setItem(SOS_SMS_CLE, String(Date.now())); } catch (e) { } }
     }
     var appeles = liste.slice(0, SOS_APPELS_MAX);
-    sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0, tour: 1, decroche: '' });
+    sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0, tour: 1, decroche: '', decrocheUid: '' });
     sosSuiviDemarrer(liste); // le message de fin va à tous ceux qui ont reçu le SMS
     if (liste.length > appeles.length) noterAppel('SOS : SMS à ' + liste.length + ' proches, appels aux ' + appeles.length + ' premiers');
     renderSos('starting', 'SOS : on prévient la famille…', null, null);
@@ -3630,6 +3637,14 @@
         setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, 4000);
         return;
       }
+      // Un proche a vraiment décroché puis raccroché avant 2 min 15 (Tanguy, 11/12 : il a décroché, raccroché, et
+      // l'app a sonné en plus) : le SOS s'arrête là, comme un appel répondu, et la famille le sait (« a répondu »).
+      if (sosEtat && sosEtat.decroche) {
+        noterAppel('SOS : ' + sosEtat.decroche + ' a décroché, plus aucun proche appelé');
+        sosDireFin('repondu', { uid: sosEtat.decrocheUid || '', name: sosEtat.decroche });
+        suivant(true);
+        return;
+      }
       // Un proche a touché « Je m'en occupe » pendant l'appel d'avant : plus personne n'est appelé.
       if (sosEtat && sosEtat.pris) {
         var quiSen = sosEtat.pris;
@@ -3640,13 +3655,6 @@
         return;
       }
       if (n >= liste.length) {
-        // Un proche a décroché pendant la chaîne puis raccroché avant 2 min 15 (Tanguy, 11/12 : il a décroché,
-        // raccroché, et l'app a sonné en plus) : le SOS est pris en main, il finit comme un appel répondu.
-        if (sosEtat && sosEtat.decroche) {
-          noterAppel('SOS : ' + sosEtat.decroche + ' a décroché pendant la chaîne, pas d’appel par internet');
-          suivant(true);
-          return;
-        }
         // Personne au 1er tour (Tanguy, 11/12 : un seul appel quand il ne répondait pas) : 5 s, puis un 2e tour
         // des mêmes proches, dans le même ordre.
         if (sosEtat && (sosEtat.tour || 1) < SOS_TOURS) {

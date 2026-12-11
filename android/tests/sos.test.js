@@ -72,7 +72,10 @@ test('SOS (F-c) : la messagerie de Paul décroche (25 s « en ligne ») : la cha
 });
 
 // Tanguy, 27/11 : « répondu » seulement après 2 min 15 en ligne (avant : 40 s).
-test('SOS : Paul refuse l\'appel, sa messagerie reste en ligne 2 min 07 : pas une réponse, Julie est appelée', async () => {
+// Tanguy, 11/12 : « en ligne » 6 s après le départ compte désormais comme un vrai décroché (SOS_DECROCHE_MIN_MS,
+// 4,5 s) : le SOS s'arrête à la fin de l'appel. Un refus qui part en messagerie à 6 s n'est pas distingué ; si le
+// seuil passe à ~8 s, ce test redevient « Julie est appelée ».
+test('SOS : Paul « en ligne » à 6 s (décroché ou messagerie d\'un refus) puis 2 min 07 : le SOS s\'arrête, Julie pas appelée', async () => {
   const b = await tablette();
   try {
     await b.toucher('#sos-btn');
@@ -85,8 +88,8 @@ test('SOS : Paul refuse l\'appel, sa messagerie reste en ligne 2 min 07 : pas un
     await b.page.evaluate(() => { window.__etat.appelGsm = {}; });
     await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...PAUL });
     await b.avancer(1000);
-    assert.deepStrictEqual(await appelsTel(b), ['0700000000', '0612345678'], 'Julie appelée après la messagerie de Paul');
-    assert.match(await ecran(b), /SOS : on appelle Julie/);
+    assert.deepStrictEqual(await appelsTel(b), ['0700000000'], 'plus aucun proche appelé');
+    assert.match(await ecran(b), /Appel terminé/);
   } finally { await b.fermer(); }
 });
 
