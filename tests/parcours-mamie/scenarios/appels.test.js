@@ -49,8 +49,8 @@ test('Julie appelle Mamie en vidéo : la tablette sonne, double appui sur « Dé
   assert.strictEqual(appel.state, 'accepted', 'appel décroché dans la base');
   assert.ok(appel.answer && appel.answer.type === 'answer', 'une seule réponse de la tablette');
 
-  // Pendant un appel reçu, c'est la famille qui raccroche : aucun bouton à toucher par mégarde chez Mamie.
-  assert.strictEqual(await mamie.visible('#call-out-hangup'), false);
+  // Mamie peut raccrocher un appel vidéo reçu : « Raccrocher » reste à l'écran pendant tout l'appel (Tanguy, 11/12).
+  assert.strictEqual(await mamie.visible('#call-out-hangup'), true, 'Raccrocher à l\'écran chez Mamie');
   await julie.page.click('#call-hangup');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 15_000 });
   await g.attendreBase(async () => (await appels(fid))[0].state === 'ended', 'appel terminé dans la base');
