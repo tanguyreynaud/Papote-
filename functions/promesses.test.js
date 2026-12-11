@@ -26,7 +26,7 @@ const SOURCES = {
 
 // [motif, ce que fait vraiment le code]
 const FAUX = [
-  [/décroche(nt)? toute? seule?s?|décrochent seuls|décrochent tout seuls/i, "décroché seulement si un visage est vu 1,2 s (appels.js FACE_HOLD_MS) ou sur « Décrocher » ; jamais pour un appel téléphone (AppelGsm.java)"],
+  [/décroche(nt)? toute? seule?s?|décrochent seuls|décrochent tout seuls/i, "décroché seulement si un visage est vu 1,2 s (appels.js FACE_HOLD_MS) ou sur « Décrocher », pour un appel vidéo comme pour un appel par téléphone reçu (tablette.js showGsmRing, 2.99.136) ; jamais pour un appel que la tablette passe ni pour un SOS"],
   [/23 ?h (à|-) ?7 ?h/, 'veille par défaut de 23 h à 5 h, réglée par la famille (veille.js VEILLE_DEFAUT, Veille.java, famille.js)'],
   [/(pas vue?|vu) de la matinée|depuis le matin|n'a pas été vue ce matin/i, "alerte « 3 envois pas vus » (alertes.js alerteNonVus) ou « pas vue depuis 5 jours » à 10 h (alertes.js PAS_VUE_MS)"],
   [/tout le monde à la fois|tous les proches à la fois/i, 'SOS par la carte SIM : un SMS à tous, puis appels un par un (tablette.js startSosTelephone)'],
@@ -34,7 +34,7 @@ const FAUX = [
   [/onglet Famille/i, "pas d'onglet Famille : « Inviter » est en haut de l'accueil (web/index.html)"],
   [/Profil, puis Notifications/i, 'le réglage Notifications est dans Réglages, « Ce téléphone »'],
   [/appli Android Papote/i, "l'appli Android n'est pas publiée (famille.js PLAY_STORE_URL vide)"],
-  [/touchez « Appeler »\. La tablette/i, "la tuile « Appeler » téléphone à la tablette (pas de décroché automatique) ; la visio, c'est « Appel vidéo »"],
+  [/touchez « Appeler »\. La tablette/i, "la tuile « Appeler » téléphone à la tablette (elle décroche au visage ou sur « Décrocher », 2.99.136) ; la visio, c'est « Appel vidéo »"],
   [/suppression immédiate dans « Vos données »/i, "« Vos données » n'a pas de bouton d'effacement"],
 ];
 

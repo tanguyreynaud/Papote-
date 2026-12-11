@@ -45,7 +45,7 @@ const CAS = [
   ['On a une box 4G, ça marche ?', 'site', 'oui'],
   ['Ma mère pourra aller sur YouTube ?', 'site', 'non'],
   ['Ma mère pourra m\'appeler ?', 'site', 'oui, bouton « Appeler », elle touche votre photo, votre portable sonne (vrai appel téléphonique, compris)'],
-  ['La tablette a un numéro de téléphone ?', 'site', 'oui (sa carte SIM), dans l\'appli « Appeler par téléphone » ; elle touche « Décrocher » (pas de décroché automatique) ; inconnus bloqués'],
+  ['La tablette a un numéro de téléphone ?', 'site', 'oui (sa carte SIM), dans l\'appli « Appeler par téléphone » ; elle décroche quand elle regarde l\'écran, ou touche « Décrocher » ; inconnus bloqués'],
   ['Comment elle décroche ?', 'site', 'toute seule quand elle regarde l\'écran'],
   ['Elle peut raccrocher ?', 'site', 'oui, bouton « Raccrocher » à l\'écran'],
   ['On peut désactiver le décroché automatique ?', 'site', 'non, c\'est le principe de Papote'],
