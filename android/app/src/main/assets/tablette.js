@@ -769,7 +769,9 @@
     v.setAttribute('src', p.video);
     renforcer(v, p.video, VIDEO_GAIN);
     v.style.display = '';
-    v.play().catch(function () { v.onerror(); });
+    v.__couverte = false;
+    // Mise en pause par une fenêtre arrivée pendant le chargement (ou arrêtée depuis) : ce n'est pas une vidéo illisible.
+    v.play().catch(function () { if (token === fadeToken && !v.__couverte && v.onerror) v.onerror(); });
   }
 
   // La photo suivante est décodée d'avance (et son fond flou préparé) : pas d'à-coup au passage.
@@ -791,16 +793,26 @@
       try { vs[i].pause(); } catch (e) { }
       vs[i].removeAttribute('src');
       vs[i].style.display = 'none';
+      vs[i].__couverte = false;
     }
   }
 
   // Une vidéo du diaporama continuait sous un envoi, un rappel ou la carte d'anniversaire : son son passait sous la voix
   // du rappel (journée de Mamie rejouée, 3e passe, 10/12). Elle se met en pause tant qu'une fenêtre la couvre, et
   // reprend où elle en était quand le diaporama revient.
+  // Le lecteur regardé est celui du calque du dessus : les deux calques ont chacun le leur, et le premier de la page
+  // (vidé) cachait celui qui jouait, une fois sur deux (Tanguy, 11/12 : « avec l'envoi d'une photo c'était un peu bugué »).
+  // Un appel, lui, arrête la vidéo (suivreAppel) : quand il finit et que le diaporama est toujours là, sur cette vidéo,
+  // elle est relancée. Avant, rien ne la relançait ni ne passait à la suivante : cadre crème vide, la légende seule,
+  // jusqu'au retour à l'accueil (Tanguy, 11/12, photo de la tablette).
   function couvrirVideoDiaporama() {
-    var v = document.querySelector('#view-photos video.slide-vid');
-    if (!v || v.style.display === 'none' || !v.getAttribute('src')) return;
     var couverte = fenetreOuverte() || asleep || !isShown('view-photos');
+    var p = slides[photoIndex];
+    var v = $(frontSlide).querySelector('video.slide-vid');
+    if (!v || v.style.display === 'none' || !v.getAttribute('src')) {
+      if (!couverte && p && !p.image && p.video) renderPhoto();
+      return;
+    }
     if (couverte && !v.paused) { v.__couverte = true; try { v.pause(); } catch (e) { } }
     else if (!couverte && v.__couverte) { v.__couverte = false; v.play().catch(function () { }); }
   }
@@ -1636,6 +1648,8 @@
     setPaused(payload.subscription);
     setOptions(payload.options);
     setVeille(payload.veille);
+    // La diapo affichée, pour la retrouver dans la nouvelle liste : un envoi qui arrive décale tout d'un cran.
+    var affichee = isShown('view-photos') ? slides[photoIndex] : null;
     photos = [];
     slides = [];
     for (var j = 0; j < posts.length; j++) {
@@ -1667,10 +1681,15 @@
     renderBadges();
     if (isShown('view-photos')) {
       if (slides.length) {
-        // Pas de nouveau rendu si la même chose est affichée : une vidéo en cours continue.
-        var current = slides[photoIndex];
-        photoIndex = Math.min(photoIndex, slides.length - 1);
-        if (!current || current.image || slides[photoIndex].id !== current.id) renderPhoto();
+        // Pas de nouveau rendu si la même chose est affichée : une vidéo en cours continue. La diapo affichée est
+        // retrouvée dans la nouvelle liste : avant, un envoi arrivé pendant une vidéo la décalait d'un cran, et le
+        // diaporama changeait de diapo sous l'envoi (Tanguy, 11/12).
+        var meme = -1;
+        for (var q = 0; affichee && q < slides.length && meme < 0; q++) {
+          if (slides[q].id === affichee.id && (slides[q].image || null) === (affichee.image || null)) meme = q;
+        }
+        if (meme >= 0) photoIndex = meme;
+        else { photoIndex = Math.min(photoIndex, slides.length - 1); renderPhoto(); }
       } else {
         showView('view-home');
       }
