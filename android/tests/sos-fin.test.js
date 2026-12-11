@@ -71,10 +71,8 @@ test('SOS : Paul reste en ligne 2 min 15 : un SMS « Paul a répondu » aux deux
   } finally { await b.fermer(); }
 });
 
-// Tanguy, 11/12 : « en ligne » 6 s après le départ (au-delà de SOS_DECROCHE_MIN_MS, 4,5 s) compte comme un vrai
-// décroché : « a répondu » part à la fin de l'appel (avant : aucun). Le minuteur des 2 min 15 n'en envoie pas un
-// deuxième. Un refus qui part en messagerie à 6 s n'est pas distingué (seuil à revoir, ~8 s).
-test('SOS : « en ligne » à 6 s qui tient 2 min 07 puis coupe : un seul « a répondu », à la fin de l’appel', async () => {
+// Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15.
+test('SOS : une messagerie qui tient 2 min 07 puis coupe : aucun « a répondu »', async () => {
   const b = await tablette();
   try {
     await sos(b);
@@ -85,9 +83,8 @@ test('SOS : « en ligne » à 6 s qui tient 2 min 07 puis coupe : un seul « a r
     await b.etat({ appelGsm: {} });
     await b.android('onGsm', { etat: 'fin', cause: 'distant', ...PAUL });
     await b.avancer(60000);
-    const envois = await sms(b);
-    assert.strictEqual(envois.length, 2, 'le SMS d’alerte, puis un seul « a répondu »');
-    assert.match(envois[1].texte, /Paul a répondu/);
+    assert.strictEqual((await sms(b)).length, 1, 'seulement le SMS d’alerte');
+    assert.deepStrictEqual(await signaux(b), ['']);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -221,9 +218,9 @@ test('page relancée pendant l’appel en ligne : le « a répondu » part quand
   } finally { await b.fermer(); }
 });
 
-// Tanguy, 11/12 : il a décroché, raccroché avant 2 min 15, et l'app de la famille a sonné en plus. Dès qu'un proche
-// a vraiment décroché, le SOS s'arrête : plus personne n'est appelé et la famille sait que Paul a répondu.
-test('SOS 11/12 : Paul décroche 20 s puis raccroche : Julie jamais appelée, SOS fini « repondu » par Paul', async () => {
+// Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15. Un appel « en ligne » fini à 20 s (Paul, ou
+// son répondeur après un refus) n'arrête pas le SOS : Julie est appelée, personne n'apprend que « Paul a répondu ».
+test('SOS 11/12 : Paul « en ligne » 20 s puis fin : Julie appelée, pas de « a répondu »', async () => {
   const b = await tablette();
   try {
     await b.android('onFamily', { ...PROCHES, people: PROCHES.people.filter((p) => p.uid !== 'marc') });
@@ -233,17 +230,10 @@ test('SOS 11/12 : Paul décroche 20 s puis raccroche : Julie jamais appelée, SO
     await b.android('onGsm', { etat: 'enLigne', ...PAUL });
     await b.avancer(20000);
     await b.android('onGsm', { etat: 'fin', cause: 'distant', ...PAUL });
-    await b.avancer(60000);
-    assert.deepStrictEqual(await numeros(b), ['0700000000'], 'Julie jamais appelée');
-    assert.deepStrictEqual(await b.page.evaluate(() => window.__internet), [], 'l’app de la famille ne sonne pas');
-    const fins = (await b.appels('sosSignaler')).map((a) => JSON.parse(a.args[0]));
-    assert.deepStrictEqual(fins.map((f) => f.fin), ['', 'repondu']);
-    assert.strictEqual(fins[1].nom, 'Paul');
-    assert.strictEqual(fins[1].uid, 'paul');
-    const envois = await sms(b);
-    assert.strictEqual(envois.length, 2);
-    assert.strictEqual(envois[1].a, '0612345678', '« Paul a répondu » à Julie, pas à Paul');
-    assert.match(envois[1].texte, /Paul a répondu/);
+    await b.avancer(1000);
+    assert.deepStrictEqual(await numeros(b), ['0700000000', '0612345678'], 'Julie appelée');
+    assert.deepStrictEqual(await signaux(b), [''], 'pas de fin « repondu »');
+    assert.strictEqual((await sms(b)).length, 1, 'seulement le SMS d’alerte');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

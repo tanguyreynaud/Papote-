@@ -72,10 +72,8 @@ test('SOS (F-c) : la messagerie de Paul décroche (25 s « en ligne ») : la cha
 });
 
 // Tanguy, 27/11 : « répondu » seulement après 2 min 15 en ligne (avant : 40 s).
-// Tanguy, 11/12 : « en ligne » 6 s après le départ compte désormais comme un vrai décroché (SOS_DECROCHE_MIN_MS,
-// 4,5 s) : le SOS s'arrête à la fin de l'appel. Un refus qui part en messagerie à 6 s n'est pas distingué ; si le
-// seuil passe à ~8 s, ce test redevient « Julie est appelée ».
-test('SOS : Paul « en ligne » à 6 s (décroché ou messagerie d\'un refus) puis 2 min 07 : le SOS s\'arrête, Julie pas appelée', async () => {
+// Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15.
+test('SOS : Paul refuse l\'appel, sa messagerie reste en ligne 2 min 07 : pas une réponse, Julie est appelée', async () => {
   const b = await tablette();
   try {
     await b.toucher('#sos-btn');
@@ -88,8 +86,9 @@ test('SOS : Paul « en ligne » à 6 s (décroché ou messagerie d\'un refus) pu
     await b.page.evaluate(() => { window.__etat.appelGsm = {}; });
     await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...PAUL });
     await b.avancer(1000);
-    assert.deepStrictEqual(await appelsTel(b), ['0700000000'], 'plus aucun proche appelé');
-    assert.match(await ecran(b), /Appel terminé/);
+    assert.deepStrictEqual(await appelsTel(b), ['0700000000', '0612345678'], 'Julie appelée après la messagerie de Paul');
+    assert.match(await ecran(b), /SOS : on appelle Julie/);
+    assert.ok(!(await b.appels('sendSms')).some((a) => /a répondu/.test(a.args[1])), 'pas de « a répondu »');
   } finally { await b.fermer(); }
 });
 
@@ -304,9 +303,9 @@ test('SOS, 7 proches : le SMS part aux 7, les 5 premiers sont appelés, puis la 
   } finally { await b.fermer(); }
 });
 
-// Tanguy, 11/12 : il a décroché, raccroché avant 2 min 15, et l'app de la famille a sonné en plus ; quand il ne
-// répondait pas, un seul appel. Un proche qui a vraiment décroché clôt le SOS à la fin de la chaîne ; sans
-// réponse, deux tours de la liste (5 s entre les deux), puis l'appel par internet.
+// Tanguy, 11/12 : quand il ne répondait pas, un seul appel. Sans réponse, deux tours de la liste (5 s entre les
+// deux), puis l'appel par internet. Un appel fini avant 2 min 15 en ligne ne compte pas comme une réponse
+// (Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15).
 const SEUL_PAUL = { faces: {}, birthdays: [], people: [{ uid: 'paul', name: 'Paul', tel: '0700000000', responsable: true }] };
 const PAUL_JULIE = { faces: {}, birthdays: [], people: [PROCHES.people[1], PROCHES.people[0]] };
 const JULIE = { sortant: true, numero: '0612345678', uid: 'julie', name: 'Julie' };
@@ -318,7 +317,7 @@ async function sansReponse(b, qui) {
   await b.avancer(1000);
 }
 
-test('SOS 11/12 : Paul seul décroche, raccroche au bout de 20 s : pas d’appel par internet, SOS fini comme répondu', async () => {
+test('SOS 11/12 : Paul seul « en ligne » à 8 s, fini au bout de 20 s (lui ou son répondeur) : 2e tour, puis l’appel par internet', async () => {
   const b = await tablette();
   try {
     await b.android('onFamily', SEUL_PAUL);
@@ -330,11 +329,13 @@ test('SOS 11/12 : Paul seul décroche, raccroche au bout de 20 s : pas d’appel
     await b.avancer(20000);
     await b.android('onGsm', { etat: 'fin', cause: 'raccroche', ...PAUL });
     await b.avancer(1000);
-    assert.match(await ecran(b), /Appel terminé/);
-    await b.avancer(30000);
-    assert.deepStrictEqual(await internet(b), [], 'l’app de la famille ne sonne pas');
-    assert.deepStrictEqual(await appelsTel(b), ['0700000000'], 'pas de 2e tour');
-    assert.strictEqual(await b.page.evaluate(() => localStorage.getItem('papote.sos')), null, 'SOS fini');
+    assert.match(await ecran(b), /SOS : on rappelle la famille/);
+    await b.avancer(4500);
+    assert.deepStrictEqual(await appelsTel(b), ['0700000000', '0700000000'], '2e tour');
+    await sansReponse(b, PAUL);
+    assert.deepStrictEqual(await internet(b), [2], 'puis l’app de la famille sonne');
+    assert.ok(!(await b.appels('sendSms')).some((a) => /a répondu/.test(a.args[1])), 'pas de « a répondu »');
+    assert.ok(!(await b.appels('sosSignaler')).some((a) => JSON.parse(a.args[0]).fin === 'repondu'));
   } finally { await b.fermer(); }
 });
 
@@ -422,6 +423,49 @@ test('SOS 11/12 : Julie rappelle entre les deux tours : son appel s’affiche, p
     assert.strictEqual(fins.length, 1, 'un SMS de fin');
     assert.match(fins[0].args[1], /^Papote : Julie a répondu au SOS /);
     assert.ok(!fins[0].args[0].includes('0612345678'), 'pas à Julie, elle le sait');
+    assert.ok((await b.appels('sosSignaler')).some((a) => JSON.parse(a.args[0]).fin === 'repondu'));
+  } finally { await b.fermer(); }
+});
+
+// Tanguy, 11/12 : un refus part sur le répondeur, retour aux 2 min 15. Dans les 30 min d'un SOS, un appel ordinaire
+// de Mamie par téléphone peut tomber sur une messagerie : « en ligne » n'annonce rien. Un proche qui l'appelle, si.
+test('après un SOS : Mamie appelle Julie (téléphone), fini à 30 s : pas de « a répondu » ; Julie l’appelle : annoncé', async () => {
+  const b = await tablette();
+  try {
+    await b.page.evaluate(() => {
+      window.papoteCallFamily = (o) => { window.__internet.push(o.sos || o.to); window.__dernier = o; return { hangup() {} }; };
+    });
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    for (let tour = 0; tour < 2; tour++) {
+      for (const p of [PAUL, JULIE, { sortant: true, numero: '0611111111', uid: 'marc', name: 'Marc' }]) await sansReponse(b, p);
+      await b.avancer(5000);
+    }
+    assert.deepStrictEqual(await internet(b), [2]);
+    await b.page.evaluate(() => window.__dernier.onState('missed', {})); // personne dans l'app non plus : SOS fini
+    await b.avancer(5 * 60000);
+    assert.ok(!(await b.visible('.call-out')), 'retour à l’accueil');
+    const avant = (await b.appels('sendSms')).length;
+    const finsAvant = (await b.appels('sosSignaler')).length;
+    await b.toucher('#view-home .call-btn');
+    await b.page.evaluate(() => [...document.querySelectorAll('.call-person')].find((e) => e.textContent.includes('Julie')).click());
+    assert.strictEqual((await appelsTel(b)).pop(), '0612345678');
+    await b.android('onGsm', { etat: 'appel', ...JULIE });
+    await b.avancer(8000);
+    await b.android('onGsm', { etat: 'enLigne', ...JULIE });
+    await b.avancer(30000);
+    await b.android('onGsm', { etat: 'fin', cause: 'distant', ...JULIE });
+    await b.avancer(5000);
+    assert.strictEqual((await b.appels('sendSms')).length, avant, 'appel sortant ordinaire : aucun SMS');
+    assert.strictEqual((await b.appels('sosSignaler')).length, finsAvant, 'ni signal à l’appli');
+    const ENTRANT = { sortant: false, numero: '0612345678', uid: 'julie', name: 'Julie' };
+    await b.android('onGsm', { etat: 'sonne', ...ENTRANT });
+    await b.avancer(3000);
+    await b.android('onGsm', { etat: 'enLigne', ...ENTRANT });
+    await b.avancer(1000);
+    const fins = (await b.appels('sendSms')).slice(avant);
+    assert.strictEqual(fins.length, 1, 'appel reçu : un SMS de fin');
+    assert.match(fins[0].args[1], /^Papote : Julie a répondu au SOS /);
     assert.ok((await b.appels('sosSignaler')).some((a) => JSON.parse(a.args[0]).fin === 'repondu'));
   } finally { await b.fermer(); }
 });
