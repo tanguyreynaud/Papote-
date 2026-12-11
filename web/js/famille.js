@@ -5709,7 +5709,7 @@ function ligneInvitation(inv) {
     li.classList.add('invitation-expiree');
     const renvoyer = document.createElement('button');
     renvoyer.type = 'button';
-    renvoyer.className = 'link small invitation-renvoyer';
+    renvoyer.className = 'secondary invitation-renvoyer';
     renvoyer.textContent = 'Renvoyer';
     renvoyer.addEventListener('click', async () => {
       renvoyer.disabled = true;
@@ -5720,7 +5720,7 @@ function ligneInvitation(inv) {
   }
   const cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.className = 'link small invitation-annuler';
+  cancel.className = 'secondary invitation-annuler';
   cancel.textContent = 'Annuler';
   cancel.setAttribute('aria-label', `Annuler l'invitation de ${inv.email}`);
   cancel.addEventListener('click', () => annulerInvitation(inv, li));
