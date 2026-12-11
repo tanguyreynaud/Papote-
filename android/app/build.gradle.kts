@@ -109,4 +109,6 @@ dependencies {
     // Notifications push du serveur (réveil de la tablette sans écoute ouverte en permanence)
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     testImplementation("junit:junit:4.13.2")
+    // Vrai org.json pour les essais Java : celui d'Android est vide hors tablette (MajGardeTest le lit).
+    testImplementation("org.json:json:20231013")
 }
