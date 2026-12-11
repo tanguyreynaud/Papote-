@@ -31,7 +31,7 @@ import {
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
-import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone } from './push.js';
+import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
@@ -3710,10 +3710,16 @@ async function renderPhoneCard() {
   if (nativeNotificationsOff()) {
     $('phone-push-text').textContent = `Sur l'accueil, touchez « Recevoir les appels de ${nom} ».`;
     push.disabled = true;
+  } else if (sonnerieAVerifier()) {
+    // Autorisées pour le navigateur, mais Android peut les bloquer pour l'appli installée sans que la page le voie
+    // (Tanguy, 11/12) : on ne promet rien tant qu'un essai n'a pas été reçu et touché sur ce téléphone.
+    $('phone-push-text').textContent = 'Pas encore vérifié sur ce téléphone.';
   } else if (pushAllowed()) {
+    // App Android ou app iPhone : elles disent elles-mêmes si leurs notifications sont coupées. Navigateur : essai réussi.
+    const verifie = !inIosApp() && !inNativeApp() ? 'Vérifié : ' : '';
     $('phone-push-text').textContent = isIos()
-      ? `Une notification vous prévient quand ${nom} appelle. Gardez le son du téléphone allumé.`
-      : `Votre téléphone sonne quand ${nom} appelle.`;
+      ? `${verifie}${verifie ? 'une' : 'Une'} notification vous prévient quand ${nom} appelle. Gardez le son du téléphone allumé.`
+      : `${verifie}${verifie ? 'votre' : 'Votre'} téléphone sonne quand ${nom} appelle.`;
   }
   else if (pushRefused()) {
     // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
@@ -3742,6 +3748,79 @@ async function renderPhoneCard() {
   $('phone-pause-text').textContent = pause === '0'
     ? `Votre téléphone sonne à chaque appel de ${nom}.`
     : `Pour que votre téléphone sonne à chaque appel de ${nom}.`;
+  renderEssaiSonnerie();
+}
+
+// « Tester la sonnerie » (Tanguy, 11/12) : le serveur envoie une notification d'essai à CE téléphone seulement
+// (functions/sonnerie-essai.js) ; touchée, elle rouvre l'appli avec ?sonnerie=ok (web/sw.js) et la carte dit « Vérifié ».
+// Rien de touché en 25 s : où rallumer les notifications de l'appli.
+const essai = { etat: 'repos', message: '', minuterie: null };
+const ESSAI_ATTENTE_MS = 25_000;
+function renderEssaiSonnerie() {
+  const montrer = !!session && sonnerieAVerifier();
+  $('phone-essai').hidden = !montrer;
+  if (!montrer) {
+    clearTimeout(essai.minuterie);
+    essai.etat = 'repos';
+    return;
+  }
+  const rien = isIos()
+    ? 'Rien reçu ? Ouvrez les Réglages de l\'iPhone, Notifications, Papote, et autorisez-les. Puis touchez Réessayer.'
+    : 'Rien reçu ? Ouvrez les Réglages du téléphone, Applications, Papote, Notifications, et autorisez-les. Puis touchez Réessayer.';
+  const textes = { envoi: 'Envoi de l\'essai…', attente: 'Une notification arrive. Touchez-la.', rien, erreur: essai.message };
+  const aide = $('phone-essai-aide');
+  aide.textContent = textes[essai.etat] || '';
+  aide.hidden = !aide.textContent;
+  const btn = $('phone-essai-btn');
+  btn.textContent = essai.etat === 'repos' ? 'Tester la sonnerie' : 'Réessayer';
+  btn.disabled = essai.etat === 'envoi';
+  btn.toggleAttribute('aria-busy', essai.etat === 'envoi');
+}
+const demanderEssai = (jeton) => httpsCallable(getFunctions(getApp(), 'europe-west1'), 'essaiSonnerie', { timeout: 20000 })({ fid: session.fid, jeton })
+  .then((r) => r.data || {});
+$('phone-essai-btn').addEventListener('click', async () => {
+  if (essai.etat === 'envoi' || !session) return;
+  clearTimeout(essai.minuterie);
+  essai.etat = 'envoi';
+  renderEssaiSonnerie();
+  const ouverte = session;
+  let r;
+  try {
+    const jeton = await jetonCeTelephone();
+    // Pas de jeton : le téléphone n'accepte pas les notifications de Papote.
+    if (!jeton) r = { ok: false, raison: 'rien' };
+    else {
+      r = await demanderEssai(jeton);
+      // Jeton pas encore rangé avec le compte (premier lancement) : on le range, puis un seul nouvel essai.
+      if (!r.ok && r.raison === 'inconnu' && await enablePush(fidsDuCompte(), session.uid)) r = await demanderEssai(jeton);
+    }
+  } catch (e) {
+    console.warn('Essai de sonnerie', e);
+    r = { ok: false, raison: 'reseau' };
+  }
+  if (session !== ouverte || essai.etat !== 'envoi') return;
+  if (r.ok) {
+    essai.etat = 'attente';
+    essai.minuterie = setTimeout(() => {
+      if (essai.etat === 'attente') { essai.etat = 'rien'; renderEssaiSonnerie(); }
+    }, ESSAI_ATTENTE_MS);
+  } else if (['rien', 'inconnu', 'refuse'].includes(r.raison)) essai.etat = 'rien'; // jeton refusé par Google : pareil
+  else {
+    essai.etat = 'erreur';
+    essai.message = r.raison === 'trop-tot'
+      ? 'Un essai vient de partir. Attendez quelques secondes, puis touchez Réessayer.'
+      : 'L\'essai n\'a pas pu partir. Vérifiez la connexion, puis touchez Réessayer.';
+  }
+  renderEssaiSonnerie();
+});
+// Notification d'essai touchée (?sonnerie=ok, à l'ouverture ou appli déjà ouverte).
+function sonnerieConfirmee() {
+  noterSonnerieVerifiee();
+  clearTimeout(essai.minuterie);
+  essai.etat = 'repos';
+  if (!session) return;
+  renderPhoneCard();
+  toast('Vérifié : votre téléphone sonne.');
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -3751,6 +3830,7 @@ $('phone-push').closest('.toggle-row').addEventListener('click', (e) => {
   push.checked = pushAllowed();
   if (!pushAllowed() && pushRefused() && !nativeNotificationsOff()) fenetreEtapes(messageNotifications(session.family.name));
   else if (push.disabled) toast($('phone-push-text').textContent);
+  else if (sonnerieAVerifier()) $('phone-essai-btn').click(); // « Pas encore vérifié » : le toucher lance l'essai (11/12)
   else if (pushAllowed()) toast('Pour couper les notifications, passez par les réglages du téléphone.');
   else $('push-nudge').click();
 });
@@ -5150,6 +5230,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
     return;
   }
   const url = e.data && e.data.type === 'appel-ouvert' ? String(e.data.url || '') : '';
+  if (url && new URL(url, location.origin).searchParams.get('sonnerie') === 'ok') { sonnerieConfirmee(); return; }
   // Notification d'une autre famille, l'appli déjà ouverte : on bascule dessus.
   const famille = url && new URL(url, location.origin).searchParams.get('famille');
   if (famille && session && famille !== session.fid && myFamilies.some((f) => f.fid === famille)) {
@@ -10371,6 +10452,16 @@ async function start() {
   sharedPending = params.has('partage');
   rappelerPending = params.has('rappeler');
   sosPending = sosDe(params);
+  // Notification « la sonnerie marche » touchée, appli fermée (web/sw.js) : noté avant tout, la carte le dira.
+  // Retiré de l'adresse : une page rechargée plus tard (jeton changé entre-temps) ne le redit pas.
+  if (params.get('sonnerie') === 'ok') {
+    noterSonnerieVerifiee();
+    try {
+      const sans = new URLSearchParams(location.search);
+      sans.delete('sonnerie');
+      history.replaceState(history.state, '', location.pathname + (sans.toString() ? `?${sans}` : ''));
+    } catch (e) { /* rien */ }
+  }
   reglagesPending = params.has('reglages');
   appelerPending = params.get('appeler') === 'video';
   abonnementPending = params.get('abonnement') === '1';

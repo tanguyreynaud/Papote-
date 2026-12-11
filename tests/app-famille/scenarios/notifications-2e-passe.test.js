@@ -69,6 +69,59 @@ test('Navigateur : notifications autorisées dans les réglages pendant que l\'a
   // Réglages du téléphone, puis retour dans Papote.
   await julie.page.evaluate(() => { window.__perm = 'granted'; document.dispatchEvent(new Event('visibilitychange')); });
   await julie.page.waitForFunction(() => !/Non autorisées/.test(document.getElementById('phone-push-text').textContent), null, { timeout: 5000 });
-  assert.match(await texte(), /sonne|notification vous prévient/);
+  // Tanguy, 11/12 : autorisées pour le navigateur ne prouve pas que le téléphone sonne (Papote installée peut être bloquée
+  // dans les réglages d'Android) ; la carte ne le promet qu'après un essai reçu et touché sur ce téléphone.
+  assert.match(await texte(), /^Pas encore vérifié sur ce téléphone\.$/);
   assert.strictEqual(await julie.page.locator('#phone-push').isChecked(), true);
+});
+
+// Tanguy, 11/12 : Papote installée sur Android, notifications bloquées dans les réglages d'Android mais autorisées pour
+// Chrome. La page les lisait « autorisées », Réglages disait « Votre téléphone sonne quand Mamie Emma appelle », et rien ne
+// sonnait. Maintenant : « Pas encore vérifié » et « Tester la sonnerie » tant qu'une notification d'essai n'a pas été
+// touchée sur ce téléphone ; l'essai qui ne peut pas partir le dit calmement, avec Réessayer ; la notification touchée
+// (?sonnerie=ok, web/sw.js) donne « Vérifié », qui tient 30 jours.
+test('Navigateur, notifications autorisées : « Pas encore vérifié » et « Tester la sonnerie » jusqu\'à l\'essai touché, puis « Vérifié »', async () => {
+  const julie = await banc.telephone('Julie');
+  await julie.context.addInitScript(() => {
+    if (!('Notification' in window)) window.Notification = function Notification() {};
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
+  });
+  await g.familleInstallee(julie, { email: 'julie4@exemple.fr', prenom: 'Julie' });
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.ouvrirProfil(julie);
+  const texte = () => julie.page.locator('#phone-push-text').textContent();
+  await julie.page.waitForFunction(() => /vérifié/i.test(document.getElementById('phone-push-text').textContent), null, { timeout: 5000 });
+  assert.strictEqual(await texte(), 'Pas encore vérifié sur ce téléphone.');
+  assert.doesNotMatch(await texte(), /sonne quand/);
+  const bouton = julie.page.locator('#phone-essai-btn');
+  assert.strictEqual(await bouton.isVisible(), true);
+  assert.strictEqual(await bouton.textContent(), 'Tester la sonnerie');
+
+  // Sur le banc, pas de service de notifications : l'essai ne part pas, la carte le dit et propose Réessayer.
+  await bouton.scrollIntoViewIfNeeded();
+  await bouton.click();
+  const aide = julie.page.locator('#phone-essai-aide');
+  await aide.waitFor({ state: 'visible', timeout: 20_000 });
+  await julie.page.waitForFunction(() => /Réessayer/.test(document.getElementById('phone-essai-aide').textContent), null, { timeout: 20_000 });
+  assert.match(await aide.textContent(), /Réessayer\.$/);
+  assert.strictEqual(await bouton.textContent(), 'Réessayer');
+  assert.strictEqual(await bouton.isEnabled(), true);
+
+  // La notification d'essai touchée, appli fermée : elle rouvre Papote sur Réglages avec ?sonnerie=ok.
+  await julie.page.goto(`${new URL(julie.page.url()).origin}/?reglages=1&sonnerie=ok`);
+  await g.attendreVue(julie, 'view-profile', 30_000);
+  await julie.page.waitForFunction(() => /^Vérifié/.test(document.getElementById('phone-push-text').textContent), null, { timeout: 5000 });
+  // (iPhone : « une notification vous prévient », comme avant)
+  assert.match(await texte(), /^Vérifié : (votre téléphone sonne|une notification vous prévient) quand Mamie Emma appelle\./);
+  assert.strictEqual(await julie.page.locator('#phone-essai').isVisible(), false);
+  assert.doesNotMatch(julie.page.url(), /sonnerie=ok/);
+
+  // Vérifié il y a plus de 30 jours : la carte redemande un essai.
+  await julie.page.evaluate(() => localStorage.setItem('papote.notifVerifiee', String(Date.now() - 31 * 24 * 3600_000)));
+  await julie.page.reload();
+  await g.attendreVue(julie, 'view-home', 30_000);
+  await g.ouvrirProfil(julie);
+  await julie.page.waitForFunction(() => /vérifié/i.test(document.getElementById('phone-push-text').textContent), null, { timeout: 5000 });
+  assert.strictEqual(await texte(), 'Pas encore vérifié sur ce téléphone.');
 });

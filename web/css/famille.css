@@ -1979,6 +1979,11 @@ a { text-decoration: none; }
 .rg-danger .rg-titre { color: var(--danger); }
 .rg-danger .rg-ico { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
 .rg-liste > .rg-bouton[hidden] { display: none; }
+/* « Tester la sonnerie » sous la ligne Notifications (Tanguy, 11/12) : aligné sur le texte de la ligne, sans trait entre les deux. */
+.rg-liste > .phone-essai { border-top: none; padding: 0 14px 14px 64px; }
+.rg-liste > .phone-essai[hidden] { display: none; }
+.phone-essai p { margin: 0 0 10px; font-size: 16px; color: var(--muted); }
+.phone-essai .small-btn { min-height: 44px; padding: 0 18px; justify-content: center; font-weight: 700; color: var(--accent); }
 .card.rg.rg-bloc { padding: 14px 16px; }
 .card.rg.rg-bloc h2 { font-size: 17px; }
 .card.rg.rg-bloc p { margin: 0; }

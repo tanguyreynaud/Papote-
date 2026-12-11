@@ -98,6 +98,52 @@ export function pushAllowed() {
   return 'Notification' in window && Notification.permission === 'granted';
 }
 
+// Sonnerie vérifiée sur ce téléphone (Tanguy, 11/12). Papote installée sur Android (depuis Chrome) avait ses
+// notifications bloquées dans les réglages d'Android, Chrome les ayant autorisées : la page lisait « autorisées »
+// (Notification.permission), Réglages disait « Votre téléphone sonne », et rien ne sonnait. Une page web ne peut pas
+// lire ce blocage : la seule preuve est une notification d'essai reçue ET touchée sur ce téléphone (functions/
+// sonnerie-essai.js, web/sw.js « essai »). Vaut 30 jours ; oubliée si le jeton du navigateur change.
+// Seulement pour les notifications du navigateur : l'app Android et l'app iPhone disent elles-mêmes si elles sont
+// bloquées (nativeNotificationsOff, etatIos).
+const CLE_VERIFIEE = 'papote.notifVerifiee';
+const CLE_JETON_WEB = 'papote.jetonWeb';
+export const VERIFIEE_MS = 30 * 24 * 3600_000;
+export function sonnerieVerifiee(maintenant = Date.now()) {
+  try {
+    const le = Number(localStorage.getItem(CLE_VERIFIEE));
+    return le > 0 && le <= maintenant + 60_000 && maintenant - le < VERIFIEE_MS;
+  } catch (e) { return false; }
+}
+export function noterSonnerieVerifiee() {
+  try { localStorage.setItem(CLE_VERIFIEE, String(Date.now())); } catch (e) { /* rien */ }
+}
+/** Notifications du navigateur autorisées, mais rien ne prouve encore que ce téléphone sonne. */
+export function sonnerieAVerifier() {
+  return !inIosApp() && !nativeToken() && pushAllowed() && !sonnerieVerifiee();
+}
+// Jeton du navigateur de ce téléphone : un nouveau jeton (réinstallation, données effacées) annule la vérification.
+function retenirJetonWeb(jeton) {
+  try {
+    if (localStorage.getItem(CLE_JETON_WEB) === jeton) return;
+    localStorage.setItem(CLE_JETON_WEB, jeton);
+    localStorage.removeItem(CLE_VERIFIEE);
+  } catch (e) { /* rien */ }
+}
+/** Jeton du navigateur de ce téléphone (notifications déjà autorisées), ou null. Ne demande rien à la personne. */
+export async function jetonCeTelephone() {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !await isSupported()) return null;
+    const registration = await navigator.serviceWorker.register('sw.js');
+    const jeton = await getToken(getMessaging(getApp()), { serviceWorkerRegistration: registration });
+    if (!jeton) return null;
+    retenirJetonWeb(jeton);
+    return jeton;
+  } catch (e) {
+    console.warn('Notifications : jeton impossible pour l\'essai', e);
+    return null;
+  }
+}
+
 export function pushRefused() {
   if (inIosApp()) return etatIos().notifs === 'refusees';
   if (nativeToken()) return nativeNotificationsOff();
@@ -128,6 +174,7 @@ export async function enablePush(fids, uid, onGranted) {
     const registration = await navigator.serviceWorker.register('sw.js');
     const token = await getToken(getMessaging(getApp()), { serviceWorkerRegistration: registration });
     if (!token) return false;
+    retenirJetonWeb(token);
     const faits = await Promise.all(liste.map((fid) => setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
       tokens: arrayUnion(token),
       majLe: serverTimestamp(),

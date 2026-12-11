@@ -116,6 +116,8 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'appel', cid, nom }  la tablette appelle : notification qui sonne, « Répondre »
 //   { type: 'manque', cid, nom } personne n'a répondu : la sonnerie devient « Appel manqué »
 //   { type: 'alerte', urgence: 'sos', fid, quand } SOS sans réponse : ouvre « Rappeler » (?rappeler=1&sos=1)
+//   { type: 'essai' }            « Tester la sonnerie » (Réglages, Ce téléphone) : touchée, elle ouvre l'appli avec
+//                                ?reglages=1&sonnerie=ok et l'appli note que ce téléphone sonne (Tanguy, 11/12)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
 const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
 // Une place par famille (première semaine rejouée, 10/12) : un proche de deux familles (ou Tanguy et sa famille d'essai)
@@ -207,6 +209,18 @@ async function montrer(event) {
       actions: [{ action: 'rappeler', title: 'Rappeler' }],
       // « Rappeler » ne vaut que 24 h ; après, la notification ouvre simplement l'app.
       data: { url: `/?${famille}rappeler=1`, rappelJusqua: Date.now() + 24 * 3600_000 },
+    });
+  } else if (data.type === 'essai') {
+    // Essai demandé depuis ce téléphone (functions/sonnerie-essai.js) : sa propre place, il ne remplace rien.
+    shown = self.registration.showNotification('Papote : la sonnerie marche.', {
+      body: 'Touchez ici.',
+      tag: 'essai-sonnerie',
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [500, 250, 500],
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      data: { url: '/?reglages=1&sonnerie=ok' },
     });
   } else if (data.type === 'fin') {
     // Un autre proche a décroché (functions/appels.js, 10/12) : « X vous appelle » restait affichée jusqu'à ce qu'on
