@@ -805,16 +805,19 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   font-weight: 700;
 }
 .call-hangup:disabled { opacity: .55; cursor: default; }
-/* Appel vidéo, écran couché (Tanguy, 11/12) : « Raccrocher » au milieu en bas cachait le bas du visage. Il passe en
-   bas à droite, dans la bande libre sous la vignette, un peu plus petit. Debout : rien ne change (min-width : un
-   grand clavier sur un téléphone debout rend aussi la page « couchée »). */
+/* Appel vidéo, écran couché (Tanguy, 11/12) : le grand « Raccrocher » cachait le bas du visage. Comme les applis
+   d'appel connues : un rond rouge, l'icône seule, en bas au milieu, toujours visible (des proches ont 55 ans et plus,
+   rien ne disparaît). Debout : rien ne change (min-width : un grand clavier sur un téléphone debout rend aussi la
+   page « couchée »). Le mot « Raccrocher » reste lu par le lecteur d'écran. */
 @media (orientation: landscape) and (min-width: 520px) {
-  .call:not(.sonne):not(.audio) .call-actions { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); padding: 0; }
-  .call:not(.sonne):not(.audio) .call-hangup { padding: 12px 22px; font-size: 16px; }
+  .call:not(.sonne):not(.audio) .call-actions { bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .call:not(.sonne):not(.audio) .call-hangup { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
+  .call:not(.sonne):not(.audio) .call-hangup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (orientation: portrait) {
-  .call.force-landscape:not(.sonne):not(.audio) .call-actions { left: auto; right: 16px; bottom: 16px; padding: 0; }
-  .call.force-landscape:not(.sonne):not(.audio) .call-hangup { padding: 12px 22px; font-size: 16px; }
+  .call.force-landscape:not(.sonne):not(.audio) .call-actions { bottom: 14px; }
+  .call.force-landscape:not(.sonne):not(.audio) .call-hangup { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
+  .call.force-landscape:not(.sonne):not(.audio) .call-hangup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 /* ---------- Barre de navigation ---------- */
