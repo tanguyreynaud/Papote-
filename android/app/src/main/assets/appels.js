@@ -760,6 +760,25 @@ function faceDetector() {
   return detectorPromise;
 }
 
+// Détecteur en panne : une seule erreur de sa part (image refusée, erreur graphique de la tablette, heure d'une image
+// pas plus grande que la précédente) et il refusait TOUTES les images suivantes (« Graph has errors »), jusqu'au
+// rechargement de la page, des jours plus tard : plus aucun visage vu, ni à la sonnerie ni devant un rappel, sans
+// rien dire (essais réels de Tanguy des 09 et 11/12 : « pas de détection de visage »). Maintenant il est jeté et
+// refait aussitôt (une seconde, tout est dans la tablette), et la panne part au relevé des incidents (« visage »).
+function detecteurEnPanne(detector, e) {
+  if (!detector || detector.enPanne) return;
+  detector.enPanne = true;
+  detectorPromise = null;
+  try { if (detector.close) detector.close(); } catch (err) { /* déjà fermé */ }
+  presenceIncident('détection en panne, détecteur refait', e);
+}
+// Heure donnée au détecteur avec chaque image : toujours plus grande que la précédente, il l'exige.
+let derniereImage = 0;
+function heureImage() {
+  derniereImage = Math.max(performance.now(), derniereImage + 1);
+  return derniereImage;
+}
+
 // Pour l'écran Bienvenue (« Placez la tablette ») : le même détecteur, et une aide qui passe
 // par une copie réduite de l'image. Sur la tablette UNISOC, analyser la <video> directement
 // échoue (erreurs graphiques) : préférer papoteLocateFace.
@@ -773,7 +792,13 @@ window.papoteLocateFace = async (video) => {
   locateFrame.width = Math.round(video.videoWidth * k);
   locateFrame.height = Math.round(video.videoHeight * k);
   locateFrame.getContext('2d').drawImage(video, 0, 0, locateFrame.width, locateFrame.height);
-  const { detections } = detector.detectForVideo(locateFrame, performance.now());
+  let detections;
+  try {
+    ({ detections } = detector.detectForVideo(locateFrame, heureImage()));
+  } catch (e) {
+    detecteurEnPanne(detector, e);
+    return null;
+  }
   const box = detections
     .map((d) => d.boundingBox)
     .filter(Boolean)
@@ -798,7 +823,11 @@ try {
   if (localStorage.getItem('papote.angleVisage') !== null && [0, 90, 270].includes(garde)) bonAngle = garde;
 } catch (e) { /* sans stockage */ }
 
-function makeLooker(video, detector) {
+// look.vu : la plus grande largeur de visage du dernier coup d'œil (fraction de l'image, 0 si aucun) et son angle,
+// pour le relevé de la sonnerie. Détecteur en panne : il est refait (detecteurEnPanne) et repris ici dès qu'il est prêt.
+function makeLooker(video, premier) {
+  let detector = premier;
+  let refait = null;
   const frame = document.createElement('canvas');
   const fctx = frame.getContext('2d');
   const angles = [0, 90, 270];
@@ -819,19 +848,34 @@ function makeLooker(video, detector) {
     fctx.rotate((angle * Math.PI) / 180);
     fctx.drawImage(video, -fw / 2, -fh / 2, fw, fh);
     fctx.restore();
-    const { detections } = detector.detectForVideo(frame, performance.now());
-    return detections.some((d) => d.boundingBox && d.boundingBox.width / side >= FACE_MIN_WIDTH);
+    const { detections } = detector.detectForVideo(frame, heureImage());
+    const largeur = detections.reduce((m, d) => (d.boundingBox ? Math.max(m, d.boundingBox.width / side) : m), 0);
+    look.vu = { largeur, angle };
+    return largeur >= FACE_MIN_WIDTH;
   };
   // Un seul angle par coup d'œil. Avant, les trois angles passaient à tour de rôle : le bon n'était regardé
   // qu'une fois sur trois, il fallait être devant pile à ce moment-là (Tanguy, 19/11). Maintenant, l'angle
   // où un visage a déjà été vu sur cette tablette (elle ne change pas de sens) est regardé 3 fois sur 4,
   // les deux autres le reste du temps ; et tant qu'un visage est là, on reste sur son angle.
-  return () => {
+  const look = () => {
+    look.vu = { largeur: 0, angle: null };
+    if (detector.enPanne) {
+      // Un autre l'a vu tomber, ou nous au coup d'œil d'avant : le neuf est demandé une fois, et pris dès qu'il est là.
+      if (!refait) refait = faceDetector().then((d) => { refait = null; if (d) detector = d; });
+      return false;
+    }
     let angle;
     if (tenu !== null) angle = tenu;
     else if (bonAngle !== null && coups++ % 4 !== 3) angle = bonAngle;
     else { angle = angles[turn]; turn = (turn + 1) % angles.length; }
-    const seen = lookAt(angle);
+    let seen = false;
+    try {
+      seen = lookAt(angle);
+    } catch (e) {
+      tenu = null;
+      detecteurEnPanne(detector, e);
+      throw e;
+    }
     tenu = seen ? angle : null;
     if (seen && bonAngle !== angle) {
       bonAngle = angle;
@@ -839,6 +883,36 @@ function makeLooker(video, detector) {
     }
     return seen;
   };
+  look.vu = { largeur: 0, angle: null };
+  return look;
+}
+
+// Relevé d'une sonnerie où le visage n'a pas décroché (Tanguy, 11/12 : devant la tablette qui sonnait, tout près, pièce
+// éclairée, et elle n'a pas décroché ; rien ne disait pourquoi). Une ligne part au relevé des incidents (raison
+// « visage », avec l'appel) : caméra ouverte ou non et taille de son image, détecteur prêt ou non et en combien de
+// temps, nombre de coups d'œil, combien avec un visage, le plus grand visage vu (en % de la largeur ; il en faut
+// FACE_MIN_WIDTH) et à quel angle, la plus longue durée d'affilée (il faut FACE_HOLD_MS), erreurs de détection.
+// Seulement quand ça vaut la peine : quelqu'un a touché « Décrocher » (il était donc là), un visage a été aperçu
+// sans décrocher, ou quelque chose n'a pas marché. Une sonnerie dans une pièce vide ne dit rien.
+function releveSonnerie(w, touche) {
+  if (!w || w.parVisage || w.dit) return;
+  w.dit = true;
+  const souci = !w.detecteur || w.erreurs > 0;
+  if (!touche && !w.vus && !w.petits && !souci) return;
+  const detail = [
+    touche ? 'décroché au doigt' : 'pas décroché',
+    `sonnerie ${Math.round((Date.now() - w.debut) / 100) / 10} s`,
+    `image ${w.image || 'jamais arrivée'}`,
+    w.detecteur ? `détecteur prêt en ${w.detecteur} ms` : 'détecteur pas prêt',
+    `coups d'œil ${w.coups}`,
+    `avec visage ${w.vus}`,
+    `trop petits ${w.petits}`,
+    `plus grand ${Math.round(w.plusGrand * 100)} % (il faut ${Math.round(FACE_MIN_WIDTH * 100)}) angle ${w.angle === null ? '-' : w.angle}`,
+    `plus long ${w.plusLong} ms (il faut ${FACE_HOLD_MS})`,
+    `erreurs ${w.erreurs}${w.erreur ? ` (${w.erreur})` : ''}`,
+    `angle gardé ${bonAngle === null ? '-' : bonAngle}`,
+  ].join(', ');
+  try { reportCallIncident('visage', detail.slice(0, 300), w.callId); } catch (e) { /* rien */ }
 }
 
 async function watchFace() {
@@ -849,6 +923,7 @@ async function watchFace() {
     stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA.video });
   } catch (e) {
     console.warn('Caméra indisponible pendant la sonnerie', e);
+    try { reportCallIncident('visage', `sonnerie : caméra indisponible : ${(e && e.name) || ''} ${(e && e.message) || e}`.slice(0, 300), callId); } catch (err) { /* rien */ }
     return;
   }
   if (!ringing || ringing.id !== callId || faceWatch) {
@@ -858,10 +933,15 @@ async function watchFace() {
   const video = $('ring-face');
   video.srcObject = stream;
   video.hidden = false;
-  faceWatch = { stream, timer: null, since: 0 };
+  const watch = {
+    stream, timer: null, since: 0, callId, debut: Date.now(), image: '', detecteur: 0, coups: 0, vus: 0, petits: 0,
+    plusGrand: 0, angle: null, plusLong: 0, erreurs: 0, erreur: '', parVisage: false, dit: false,
+  };
+  faceWatch = watch;
 
   const detector = await faceDetector();
   if (!detector || !faceWatch || faceWatch.stream !== stream) return;
+  watch.detecteur = Math.max(1, Date.now() - watch.debut);
   $('ring-hint').hidden = false;
 
   const look = makeLooker(video, detector);
@@ -870,15 +950,23 @@ async function watchFace() {
     if (!faceWatch || faceWatch.stream !== stream) return;
     if (video.readyState >= 2 && video.videoWidth) {
       let seen = false;
+      watch.image = `${video.videoWidth}x${video.videoHeight}`;
+      watch.coups += 1;
       try {
         seen = look();
       } catch (e) {
         console.warn('Détection du visage', e);
+        watch.erreurs += 1;
+        if (!watch.erreur) watch.erreur = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 80);
       }
       const now = Date.now();
       faceWatch.since = seen ? (faceWatch.since || now) : 0;
+      if (seen) { watch.vus += 1; watch.plusLong = Math.max(watch.plusLong, now - faceWatch.since); }
+      else if (look.vu.largeur > 0) watch.petits += 1;
+      if (look.vu.largeur > watch.plusGrand) { watch.plusGrand = look.vu.largeur; watch.angle = look.vu.angle; }
       video.classList.toggle('seen', seen);
       if (seen && now - faceWatch.since >= FACE_HOLD_MS) {
+        watch.parVisage = true;
         answer();
         return;
       }
@@ -891,6 +979,7 @@ async function watchFace() {
 function stopFaceWatch(keepStream) {
   const watch = faceWatch;
   faceWatch = null;
+  releveSonnerie(watch, !!keepStream);
   const video = $('ring-face');
   video.hidden = true;
   video.classList.remove('seen');
