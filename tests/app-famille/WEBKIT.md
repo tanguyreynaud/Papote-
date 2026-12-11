@@ -63,7 +63,7 @@ Chaque saut est écrit dans le code par `banc.nonCouvert('webkit', '<raison>')` 
 est sauté avec cette raison dans le compte rendu (`# SKIP` / `# NON COUVERT`), jamais en silence. L'essai
 `scenarios/webkit-liste.test.js` vérifie que chaque raison est ici, mot pour mot.
 
-### envois (7 essais sur 9)
+### envois (8 essais sur 11)
 
 - `Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans la visionneuse`
 - `Vidéo debout : aperçu à sa forme, lecture, plein écran qui reste ouvert, Galerie, téléphone tourné`
@@ -83,6 +83,11 @@ navigateur avec MediaRecorder.)
 Raison : Android seulement : l'appareil photo du téléphone que le téléphone n'ouvre pas au navigateur, et Papote
 rechargé pendant qu'on filme, sont des cas d'Android ; sur iPhone, l'appareil photo resté noir a ses propres essais
 (autorisations)
+
+- `Vidéo : la croix pendant la préparation annule tout ; plein écran avec « Fermer »`
+
+Raison : MediaRecorder de la vidéo d'essai absent du WebKit de Playwright (la croix pendant « Votre vidéo se prépare »
+demande une vraie préparation en cours ; accord de Tanguy le 11/12, à refaire sur un vrai iPhone)
 
 ### interruptions (1 essai sur 12)
 
