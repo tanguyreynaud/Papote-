@@ -1668,7 +1668,10 @@ a { text-decoration: none; }
 /* « Ajouter une photo » : de la largeur des champs du dessus, centré, comme eux (Tanguy, 03/12 : mal intégré). */
 .bday-photo { margin-top: 14px; }
 .bday-photo-actions #bday-photo-choisir { justify-content: center; min-height: 52px; border-style: dashed; border-radius: 16px; font-weight: 600; }
-.bday-photo-actions #bday-photo-retirer { align-self: flex-start; }
+/* Photo choisie (Tanguy, 11/12 : « un peu bizarre les boutons ») : « Changer » et « Retirer » deux boutons pareils,
+   l'un sous l'autre à côté de la photo, de sa hauteur ; le cadre pointillé reste pour « Ajouter » seulement. */
+.bday-photo-actions #bday-photo-retirer, .bday-photo:has(#bday-photo-img:not([hidden])) #bday-photo-choisir {
+  justify-content: center; min-height: 41px; padding-top: 6px; padding-bottom: 6px; border-style: solid; border-radius: 14px; font-weight: 600; font-size: 15px; }
 
 /* ---------- Écrans d'appel sans vidéo : appel reçu, ça sonne, connexion, appel audio, fin ----------
    Tous le même écran crème : la photo, le nom, une ligne d'état, les boutons en bas. Une grille qui se
@@ -3165,3 +3168,5 @@ body.abo-arrete #message-text { pointer-events: none; }
 #invite-email-card[hidden] + .invite-ou { display: none; }
 /* « Mise à jour de l'état de la tablette… » : point bleu, écriture normale. Le vert reste à « tout va bien ». */
 .activity.attente::before { background: var(--accent); }
+/* Anniversaire : Jour, Mois et Année à la même hauteur (l'Année, champ texte, dépassait de 2 px ; Tanguy, 11/12). */
+:root .bday-date > label > :is(input, .liste-papote) { box-sizing: border-box; height: 52px; min-height: 0; }

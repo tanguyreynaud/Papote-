@@ -590,8 +590,11 @@ function birthdayData() {
     return null;
   }
   if (day > new Date(2024, month, 0).getDate()) return fail(`Il n'y a pas de ${day} ${MOIS[month - 1]}.`, $('bday-day'));
-  if (year !== null && (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear())) {
-    return fail("L'année ne semble pas juste. Écrivez-la en 4 chiffres, par exemple 1950, ou laissez la case vide.", $('bday-year'));
+  // Année demandée (Tanguy, 11/12 : « autant ne pas rendre année facultatif »). Les anniversaires déjà gardés sans
+  // année restent tels quels ; elle n'est demandée qu'à leur prochaine modification.
+  if (year === null) return fail("Écrivez l'année, en 4 chiffres, par exemple 1950.", $('bday-year'));
+  if (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear()) {
+    return fail("L'année ne semble pas juste. Écrivez-la en 4 chiffres, par exemple 1950.", $('bday-year'));
   }
   return { name, day, month, year, photo: bdayPhoto || null, createdBy: session.member.name, createdAt: serverTimestamp() };
 }

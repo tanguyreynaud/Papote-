@@ -1263,7 +1263,7 @@
           <label>Mois
             <select id="bday-month"></select>
           </label>
-          <label>Année (facultatif)
+          <label>Année
             <input id="bday-year" inputmode="numeric" autocomplete="off" placeholder="1950">
           </label>
         </div>
@@ -1271,11 +1271,11 @@
           <img id="bday-photo-img" alt="Photo de l'anniversaire" hidden>
           <div class="bday-photo-actions">
             <button type="button" class="secondary" id="bday-photo-choisir"><svg><use href="#i-photo"/></svg><span id="bday-photo-texte">Ajouter une photo (facultatif)</span></button>
-            <button type="button" class="link" id="bday-photo-retirer" hidden>Retirer la photo</button>
+            <button type="button" class="secondary" id="bday-photo-retirer" hidden><svg><use href="#i-trash"/></svg>Retirer la photo</button>
           </div>
           <input id="in-bday-photo" type="file" accept="image/*" hidden>
         </div>
-        <p class="small">La tablette le rappellera à <span class="grand-name"></span> le jour J, avec l'âge si vous donnez l'année.</p>
+        <p class="small">La tablette le rappellera à <span class="grand-name"></span> le jour J, avec son âge.</p>
         <p id="bday-doublon" class="card doublon" role="status" hidden></p>
       </div>
       <div id="rem-fields">
