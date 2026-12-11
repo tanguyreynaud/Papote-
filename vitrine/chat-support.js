@@ -37,7 +37,8 @@
     messages: 'Ouvrir les messages', agenda: 'Ouvrir l’agenda', profil: 'Ouvrir mon profil',
   };
   var LIENS = {
-    commander: ['Commander', 'commande.html'], resilier: ['Ouvrir la page pour résilier', 'resilier.html'],
+    // « Être prévenu » quand toutes les tablettes sont parties (le serveur choisit entre les deux d'après le stock, 10/12).
+    commander: ['Commander', 'commande.html'], prevenir: ['Être prévenu', '/?complet=1#prevenir'], resilier: ['Ouvrir la page pour résilier', 'resilier.html'],
     cgv: ['Lire les conditions de vente', 'cgv.html'], confidentialite: ['Lire la page de confidentialité', 'confidentialite.html'],
     appli: ['Ouvrir l’appli famille', 'https://app.mapapote.fr/'],
   };

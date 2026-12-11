@@ -161,7 +161,7 @@ async function lireSite(adresse) {
 // Ligne « État du stock » du guide : la vérité du moment, comme le bouton du site (Commander / Être prévenu).
 let etatStock = { texte: '', lu: 0 };
 const STOCK_DISPONIBLE = "# État du stock\n\nAujourd'hui, des tablettes sont disponibles : on commande sur mapapote.fr, bouton « Commander ». Ne renvoie pas vers « Être prévenu ».";
-const STOCK_EPUISE = "# État du stock\n\nAujourd'hui, toutes les tablettes sont parties : on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès que des tablettes sont prêtes. Ne donne pas de date, ne propose pas de rappel.";
+const STOCK_EPUISE = "# État du stock\n\nAujourd'hui, toutes les tablettes sont parties : on ne peut pas commander pour l'instant. Sur mapapote.fr, bouton « Être prévenu » : laisser son e-mail pour être prévenu dès que des tablettes sont prêtes. Ne propose jamais « Commander » ni la page de commande, même si la personne dit vouloir acheter : propose « Être prévenu ». Ne donne pas de date, ne propose pas de rappel.";
 async function texteDuStock() {
   if (etatStock.texte && Date.now() - etatStock.lu < 5 * 60e3) return etatStock.texte;
   try {
@@ -289,7 +289,8 @@ const ACTIONS = {
     profil: 'Réglages, « Mon profil »',
   },
   site: {
-    commander: 'page de commande',
+    commander: 'page de commande (seulement quand des tablettes sont disponibles)',
+    prevenir: 'formulaire « Être prévenu » de l\u2019accueil (laisser son e-mail quand toutes les tablettes sont parties)',
     resilier: 'page pour résilier sans se connecter',
     cgv: 'conditions générales de vente',
     confidentialite: 'page de confidentialité',
@@ -351,7 +352,7 @@ function requeteChat({ texte, etat, compte, appareil, page, declaration, message
       { type: 'text', text: page === 'appli'
         ? 'La personne écrit depuis l\u2019appli famille : elle est déjà cliente. Guide-la dans l\u2019appli (« dans Réglages… »).'
         : 'La personne écrit depuis le site : elle découvre peut-être Papote.' },
-      { type: 'text', text: consigneActions(page) },
+      { type: 'text', text: consigneActions(page, etat) },
       { type: 'text', text: consigneMain(page, declaration, etatMain(messages)) },
     ],
     messages,
@@ -402,21 +403,30 @@ function boutonsDeduits(reponse, page) {
 }
 
 // Consigne ajoutée après le bloc mis en cache, selon la page.
-function consigneActions(page) {
+// Stock (Tanguy, 10/12 : le chat proposait « Commander » alors que tout était parti) : à stock épuisé, seul
+// « Être prévenu » est proposé ; avec des tablettes, seul « Commander ». Stock illisible : « Commander », la page de
+// commande vérifie elle-même le stock dès l'affichage et montre « Être prévenu » s'il le faut.
+function actionsDuSite(stockDuJour) {
+  const { commander, prevenir, ...reste } = ACTIONS.site;
+  return stockDuJour === STOCK_EPUISE ? { prevenir, ...reste } : { commander, ...reste };
+}
+function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
-  let liste = enListe(ACTIONS[page]);
+  let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
   if (page === 'site') liste += `. Si la personne est clairement déjà cliente et doit faire quelque chose dans l'appli, tu peux aussi mettre un écran de l'appli (le bouton ouvrira l'appli au bon endroit, avec la conversation) : ${enListe(ACTIONS.appli)}`;
   return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.`;
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
-function lireReponse(texte, page, declaration, etat) {
+function lireReponse(texte, page, declaration, etat, stockDuJour) {
   // Balises de bouton : retirées du texte dans tous les cas, gardées seulement si elles sont dans la liste de la page.
   // Sur le site, les écrans de l'appli sont permis aussi : la bulle en fait un bouton « Dans l'appli ».
   const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : (ACTIONS[page] || {});
   const actions = [];
   texte = String(texte).replace(BALISE_ACTION, (_, nom) => {
     nom = nom.toLowerCase();
+    // Filet si l'IA se trompe de bouton : le stock du moment décide entre « Commander » et « Être prévenu ».
+    if (page === 'site' && (nom === 'commander' || nom === 'prevenir')) nom = stockDuJour === STOCK_EPUISE ? 'prevenir' : 'commander';
     if (Object.hasOwn(permises, nom) && !actions.includes(nom) && actions.length < MAX_ACTIONS) actions.push(nom);
     return '';
   });
@@ -547,7 +557,7 @@ exports.supportChat = onRequest(
       await noterUsage(reponse.usage);
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages));
+      const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat);
       if (lu.contact) {
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
@@ -583,4 +593,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE };
+exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };

@@ -363,3 +363,22 @@ test('50 vraies questions (10/12) : forfait lu au chiffre près, nouvelle box sa
   // Appel vidéo sans réponse : d'abord « personne devant l'écran » et le petit message vidéo, pas la pastille d'emblée.
   assert.match(guide, /Appel vidéo qui a sonné sans réponse[^\n]*petit message vidéo/);
 });
+
+// Tanguy, 10/12 : « je veux acheter » au chat, stock épuisé → le bouton proposé était « Commander ».
+test('stock épuisé : le chat du site propose « Être prévenu », jamais « Commander » (et l\'inverse avec du stock)', () => {
+  const { STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite } = require('./support')._test;
+  assert.ok(!('commander' in actionsDuSite(STOCK_EPUISE)) && 'prevenir' in actionsDuSite(STOCK_EPUISE));
+  assert.ok('commander' in actionsDuSite(STOCK_DISPONIBLE) && !('prevenir' in actionsDuSite(STOCK_DISPONIBLE)));
+  // Stock illisible : « Commander », la page de commande vérifie elle-même.
+  assert.ok('commander' in actionsDuSite('') && !('prevenir' in actionsDuSite('')));
+  assert.doesNotMatch(consigneActions('site', STOCK_EPUISE), /\[ALLER:commander\]/);
+  assert.match(consigneActions('site', STOCK_EPUISE), /\[ALLER:prevenir\]/);
+  assert.doesNotMatch(consigneActions('site', STOCK_DISPONIBLE), /\[ALLER:prevenir\]/);
+  assert.match(STOCK_EPUISE, /Ne propose jamais « Commander »/);
+  // Filet : l'IA se trompe de bouton, le stock du moment corrige.
+  assert.deepStrictEqual(lireReponse('Bonne idée !\n[ALLER:commander]', 'site', false, '', STOCK_EPUISE).actions, ['prevenir']);
+  assert.deepStrictEqual(lireReponse('Bonne idée !\n[ALLER:prevenir]', 'site', false, '', STOCK_DISPONIBLE).actions, ['commander']);
+  assert.deepStrictEqual(lireReponse('A.\n[ALLER:commander] [ALLER:prevenir]', 'site', false, '', STOCK_EPUISE).actions, ['prevenir']);
+  // Dans l'appli, ni l'un ni l'autre.
+  assert.strictEqual(lireReponse('A.\n[ALLER:prevenir]', 'appli', false, '', STOCK_EPUISE).actions, undefined);
+});

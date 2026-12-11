@@ -222,6 +222,6 @@ function pageAvecStock(html, etat) {
 }
 
 const ERREUR_COMPLET = () => new HttpsError('resource-exhausted',
-  "Toutes nos tablettes sont réservées pour le moment. Inscrivez-vous sur mapapote.fr pour être prévenu dès qu'il y en a.");
+  "Toutes les tablettes sont parties pour l'instant. Sur mapapote.fr, touchez « Être prévenu » : nous vous écrivons dès qu'il y en a.");
 
 module.exports = { noterSession, paiementsOuverts, remplacer, adresseVisiteur, RESERVATIONS_MAX, tropDEssais, nettoyerReservations, ESSAIS_HEURE_IP, ESSAIS_HEURE_EMAIL, tablettesDisponibles, placesDisponibles, vendable, VENDRE_SANS_STOCK, delai, PRECOMMANDES, nombreDisponibles, reserver, liberer, routeDisponible, pageAvecStock, lireEtCompter, ERREUR_COMPLET, DUREE_PAIEMENT_MS };
