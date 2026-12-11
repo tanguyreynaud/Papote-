@@ -1042,13 +1042,23 @@
       }, dureeAffichageMs());
     };
     w.attendre();
-    if (typeof window.papoteWatchPresence !== 'function') { console.warn('Caméra : pas de détection de visage'); return false; }
-    try {
-      w.stop = window.papoteWatchPresence(vu);
-    } catch (e) {
-      return false;
-    }
-    return true;
+    var regarder = function () {
+      if (typeof window.papoteWatchPresence !== 'function') return false;
+      try { w.stop = window.papoteWatchPresence(vu); } catch (e) { return false; }
+      return true;
+    };
+    if (regarder()) return true;
+    // La page des appels (appels.js, qui tient la caméra) n'est pas encore chargée : Papote vient de se relancer
+    // (mise à jour, redémarrage) et rouvre le rappel resté à l'écran. Avant (11/12), il n'était alors
+    // jamais regardé : ni lu à voix haute, ni « vu » pour la famille. On réessaie toutes les 2 secondes tant qu'il
+    // est affiché. Un envoi n'attend pas : sans caméra il est tout de suite lu ou lancé (voir showOverlay).
+    console.warn('Caméra : pas de détection de visage');
+    if (slot !== 'reminder') return false;
+    w.essai = setInterval(function () {
+      if (watchers[slot] !== w) { clearInterval(w.essai); return; }
+      if (regarder()) clearInterval(w.essai);
+    }, 2000);
+    return false;
   }
 
   function unwatchSeen(slot) {
@@ -1057,6 +1067,7 @@
     delete watchers[slot];
     clearTimeout(w.timer);
     clearTimeout(w.fin);
+    clearInterval(w.essai);
     try { if (typeof w.stop === 'function') w.stop(); } catch (e) { }
   }
 

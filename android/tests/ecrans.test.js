@@ -1085,7 +1085,7 @@ test('diaporama, flèches et « Accueil » effacés : le premier toucher les fai
     // Le doigt comme sur la tablette : touchstart et touchend sur ce qui est à cet endroit, puis le clic sur ce qui s'y
     // trouve alors (le bouton, revenu entre-temps).
     const doigt = async (sel) => {
-      const [x, y] = await b.page.evaluate((s) => {
+      const [x, y, pris] = await b.page.evaluate((s) => {
         const r = document.querySelector(s).getBoundingClientRect();
         const p = [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
         const sous = document.elementFromPoint(p[0], p[1]);
@@ -1094,10 +1094,12 @@ test('diaporama, flèches et « Accueil » effacés : le premier toucher les fai
           e.touches = type === 'touchstart' ? [{ clientX: p[0], clientY: p[1] }] : [];
           e.changedTouches = [{ clientX: p[0], clientY: p[1] }];
           sous.dispatchEvent(e);
+          if (type === 'touchend') p.push(e.defaultPrevented);
         }
         return p;
       }, sel);
       await new Promise((r) => setTimeout(r, 150)); // le clic vient un instant après (le bouton est redevenu visible)
+      if (pris) return; // lever retenu par la page (appui.js donne lui-même le clic) : le navigateur ne donne pas le sien
       await b.page.evaluate(([px, py]) => document.elementFromPoint(px, py).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), [x, y]);
     };
     const efface = (sel) => b.page.evaluate((s) => getComputedStyle(document.querySelector(s)).visibility === 'hidden', sel);

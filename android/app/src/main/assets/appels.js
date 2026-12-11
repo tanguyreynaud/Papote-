@@ -930,13 +930,37 @@ window.papoteWatchPresence = (onSeen) => {
   };
 };
 
-const PRESENCE_REESSAI_MS = 30 * 60000;
-let presenceEchec = 0;
+// Rappel de Tanguy du 11/12 (« ça sonnait et ça ne parlait pas », vu seulement plus tard) : quand la surveillance ne
+// démarrait pas du premier coup, rien ne la relançait avant le coup d'œil de l'accueil (toutes les 15 minutes) ou le
+// rappel suivant. Trois chemins, rejoués dans visage-rappel.test.js :
+//  1. un rappel qui prend la place d'un envoi PENDANT que le détecteur se prépare (Papote vient de démarrer) : la
+//     caméra de l'envoi était éteinte, et le rappel n'en recevait pas ;
+//  2. le détecteur qui ne démarre pas une fois : plus aucun essai pendant 30 minutes (du temps où il se téléchargeait
+//     d'internet ; il est dans la tablette depuis le 09/12, réessayer ne coûte plus de données) ;
+//  3. la caméra refusée une fois (encore tenue par l'appel ou la sonnerie qui finit) : aucun nouvel essai.
+// Maintenant : tant que quelqu'un attend un visage et que la caméra est éteinte, nouvel essai toutes les 5 secondes
+// (après un échec du détecteur : 5 s, 15 s, 1 min, puis toutes les 5 minutes). La panne est notée une fois dans le
+// relevé des incidents (raison « visage »), pour savoir laquelle arrive sur une vraie tablette.
+const PRESENCE_VEILLE_MS = 5000;
+const PRESENCE_PAUSES_MS = [5000, 15_000, 60_000, 300_000];
+let presenceEchec = 0;  // dernier échec du détecteur
+let presenceEchecs = 0; // échecs de suite
+const presenceDit = {};
+function presenceIncident(quoi, e) {
+  const now = Date.now();
+  if (presenceDit[quoi] && now - presenceDit[quoi] < 6 * 3600_000) return;
+  presenceDit[quoi] = now;
+  try { reportCallIncident('visage', `${quoi}${e ? ` : ${e.name || ''} ${e.message || e}` : ''}`); } catch (err) { /* rien */ }
+}
+const presenceAttendue = () => [...presence.watchers].some((w) => !w.done);
+setInterval(() => {
+  if (presenceAttendue() && !presence.stream && !presence.starting) startPresence();
+}, PRESENCE_VEILLE_MS);
 
 async function startPresence() {
   if (presence.stream || presence.starting || ringing || active) return;
-  if (presenceEchec && Date.now() - presenceEchec < PRESENCE_REESSAI_MS) return;
-  if (![...presence.watchers].some((w) => !w.done)) return;
+  if (presenceEchec && Date.now() - presenceEchec < PRESENCE_PAUSES_MS[Math.min(presenceEchecs, PRESENCE_PAUSES_MS.length) - 1]) return;
+  if (!presenceAttendue()) return;
   presence.starting = true;
   try {
     // « ideal » seulement : une caméra qui ne sait pas faire 5 images par seconde donne ce qu'elle peut.
@@ -956,12 +980,18 @@ async function startPresence() {
     const detector = await faceDetector();
     if (!detector) {
       // Détecteur de visage pas démarré (mémoire, tablette trop ancienne) : la caméra ne reste pas
-      // allumée pour rien, et on ne retente pas avant 30 min.
+      // allumée pour rien ; nouvel essai un peu plus tard (PRESENCE_PAUSES_MS).
       presenceEchec = Date.now();
+      presenceEchecs += 1;
+      presenceIncident('détecteur pas démarré');
       if (presence.stream === stream) stopPresence();
       return;
     }
-    if (presence.stream !== stream) return;
+    presenceEchec = 0;
+    presenceEchecs = 0;
+    // Caméra éteinte pendant la préparation du détecteur (celui qui regardait est parti) : si quelqu'un d'autre
+    // attend maintenant, on repart tout de suite pour lui.
+    if (presence.stream !== stream) { setTimeout(startPresence, 0); return; }
     const look = makeLooker(video, detector);
     const tick = () => {
       if (presence.stream !== stream) return;
@@ -985,6 +1015,7 @@ async function startPresence() {
     tick();
   } catch (e) {
     console.warn('Présence : caméra indisponible', e);
+    presenceIncident('caméra indisponible', e);
   } finally {
     presence.starting = false;
   }

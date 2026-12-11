@@ -103,7 +103,8 @@ function imitation(etat) {
   window.__surveillances = new Set();
   // etat.cameraEnvoisSeule : le coup d'œil de l'accueil (lookForPresence, 30 s toutes les 15 minutes) n'est pas
   // compté, pour mesurer la caméra des envois et des rappels seule (affichage.test.js, endurance.test.js).
-  window.papoteWatchPresence = (onSeen) => {
+  // Sauf avec etat.visage = 'faux' : la vraie surveillance d'appels.js, et rien avant qu'il soit chargé (comme sur la tablette).
+  if (etat.visage !== 'faux') window.papoteWatchPresence = (onSeen) => {
     if (etat.cameraEnvoisSeule && /lookForPresence/.test(new Error().stack)) return () => {};
     const w = { onSeen };
     window.__surveillances.add(w);
@@ -119,6 +120,18 @@ function imitation(etat) {
   };
   window.addEventListener('error', (e) => { window.__appels.push({ nom: 'erreurJS', args: [String(e.message)] }); });
 }
+
+// Détecteur de visage imité (etat.visage = 'faux'), à la place de assets/visage/vision_bundle.js.
+const FAUX_VISAGE = `
+export const FaceDetector = {
+  createFromOptions: async () => {
+    window.__detecteurs = (window.__detecteurs || 0) + 1;
+    if (window.__etat.visageRetenu) await new Promise((r) => { window.__lacherVisage = r; });
+    if (window.__etat.visageKo) throw new Error('détecteur imité : en panne');
+    return { detectForVideo: (image) => ({ detections: window.__etat.visageVu ? [{ boundingBox: { originX: 0, originY: 0, width: image.width / 2, height: image.height / 2 } }] : [] }) };
+  },
+};
+`;
 
 // Ouvre la page à l'heure donnée (heure de Paris). etat : { reseau, secteur, firebase, code, appelsKo }.
 async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
@@ -148,6 +161,8 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
     // est maintenant rangé dans la tablette : on imite un SDK illisible pour garder l'essai du rechargement unique.
     if (etat.appelsKo && sdk) return route.fulfill({ status: 404, body: '' });
     if (url.origin !== ORIGIN) { (etat.sorties || (etat.sorties = [])).push(url.href); return route.abort(); } // internet : jamais pendant les essais, et noté
+    // etat.appelsRetard : appels.js (qui tient la caméra) arrive ce temps-là (ms, vrai temps) après le reste de la page.
+    if (url.pathname === '/appels.js' && etat.appelsRetard) await new Promise((r) => setTimeout(r, etat.appelsRetard));
     // Essais des écrans seuls : appels.js remplacé par un module vide (la caméra est imitée plus haut),
     // sauf pour imiter des appels qui ne se chargent pas (etat.appelsKo).
     if (url.pathname === '/appels.js' && !etat.firebase && !etat.appelsKo) return route.fulfill({ body: '', contentType: 'text/javascript' });
@@ -155,12 +170,16 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
     // quand elle venait d'internet (jamais joint ici). La vraie détection « voit » un visage dans la caméra imitée de
     // Chromium (mire verte) et décrocherait toute seule en pleine sonnerie. etat.visage = true pour l'essayer.
     if (url.pathname.startsWith('/visage/') && !etat.visage) return route.fulfill({ status: 404, body: '' });
+    // etat.visage = 'faux' : la vraie surveillance d'appels.js (caméra imitée, minuteries, partage entre un envoi et un
+    // rappel), mais un détecteur imité qui voit un visage quand l'essai le dit (b.etat({ visageVu: true })). Avec
+    // etat.visageRetenu, il ne finit de se préparer qu'à window.__lacherVisage() ; avec etat.visageKo, il ne démarre pas.
+    if (url.pathname === '/visage/vision_bundle.js' && etat.visage === 'faux') return route.fulfill({ body: FAUX_VISAGE, contentType: 'text/javascript' });
     if (url.pathname.startsWith('/photos/')) return route.fulfill({ body: PHOTO, contentType: 'image/png' });
     const file = path.join(ASSETS, decodeURIComponent(url.pathname));
     if (!file.startsWith(ASSETS) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
     return route.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || 'application/octet-stream' });
   });
-  await page.goto(`${ORIGIN}/tablette.html`);
+  await page.goto(`${ORIGIN}/tablette.html`, etat.appelsRetard ? { waitUntil: 'domcontentloaded' } : {}); // sans attendre appels.js retardé
   const banc = {
     page,
     fermer: () => browser.close(),
