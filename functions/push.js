@@ -247,6 +247,6 @@ async function pousser(jetons, data, ttlSecondes, messagerie, trouvesPerimes) {
 }
 
 module.exports = {
-  envoyer, multidiffusion, jetonsDuChamp, enTexte, passagere, perime, pourIphone, apnsPour,
+  envoyer, pousser, multidiffusion, jetonsDuChamp, enTexte, passagere, perime, pourIphone, apnsPour,
   _test: { reglerPause: (ms) => { pauseMs = ms; }, LOT },
 };

@@ -3481,6 +3481,18 @@ exports.sosJeMenOccupe = onCall({ region: 'europe-west1', maxInstances: 5 }, asy
   logger.info(`SOS ${request.data.fid} : « Je m'en occupe » de ${request.auth.uid} → ${r.ok ? 'pris' : r.raison}`);
   return r;
 });
+// « Tester la sonnerie » (Réglages de l'app famille, Tanguy 11/12) : notification d'essai vers le seul téléphone qui la
+// demande, pour savoir s'il sonne vraiment (sonnerie-essai.js).
+const sonnerieEssai = require('./sonnerie-essai');
+exports.essaiSonnerie = onCall({ maxInstances: 2 }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Connexion requise.');
+  const r = await sonnerieEssai.essayer({
+    db, maintenant: () => Date.now(), pousser: push.pousser, messagerie: () => admin.messaging(),
+  }, request.auth.uid, request.data || {});
+  if (r.erreur) throw new HttpsError(r.code, r.erreur);
+  logger.info(`Essai de sonnerie de ${request.auth.uid} (${request.data.fid}) : ${r.ok ? 'envoyé' : r.raison}`);
+  return r;
+});
 // L'ordre de révocation est exécuté (ou refusé) par la tablette : son compte est désactivé.
 exports.tabletteVoleeSuite = onDocumentUpdated(
   { document: 'families/{fid}/commands/{cid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE },
