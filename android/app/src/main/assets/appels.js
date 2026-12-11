@@ -735,13 +735,18 @@ function hideRing(keepStream) {
 const VISAGE = 'visage';
 const FACE_HOLD_MS = 1200;   // visage vu sans interruption pendant ce temps
 const FACE_MIN_WIDTH = 0.12; // visage assez grand : quelqu'un devant la tablette, pas au fond de la pièce
-// Un coup d'œil raté ne remet plus le compte à zéro (Tanguy, 11/12 : « pas la première fois que ça détecte mal »).
-// Avant, il fallait 8 coups d'œil réussis D'AFFILÉE pendant la sonnerie (un toutes les 150 ms) : le détecteur en rate
-// un de temps en temps même devant un visage bien en face (mesuré sur des photos : note sous 0,6 sur une image, bonne
-// sur la suivante), et un coup d'œil sur quatre part vérifier un autre angle ; tout repartait de zéro à chaque fois.
-// Maintenant : visage vu au début et à la fin de FACE_HOLD_MS, sans trou de plus de FACE_TROU_MS. Quelqu'un qui passe
-// (vu un instant puis plus) ne décroche toujours pas.
-const FACE_TROU_MS = 700;
+// Un coup d'œil raté ne remet plus le compte à zéro, deux de suite oui (Tanguy, 11/12 : « pas la première fois que
+// ça détecte mal »). Avant, il fallait tous les coups d'œil réussis d'affilée (8 pendant une sonnerie) : le détecteur
+// en rate un de temps en temps même devant un visage bien en face (mesuré sur des photos : note sous 0,6 sur une
+// image, bonne sur la suivante), et tout repartait de zéro. Un seul raté de suite est permis, pas deux : la première
+// version (un trou de 0,7 s permis, soit 2 à 4 coups d'œil ratés) laissait passer en quelques secondes les faux
+// visages que le détecteur trouve par moments dans une image sans personne (vu 2 fois, puis rien 3 fois : mesuré sur
+// la mire de la caméra imitée de Chromium). Quelqu'un qui passe ne décroche toujours pas. 0 = comme avant.
+// Et seulement pour un visage dont le détecteur est sûr (note d'au moins FACE_NOTE_SURE à chaque fois ; un vrai visage
+// en face : 0,8 à 0,95 ; les faux visages de la mire : 0,61 à 0,67). Un visage douteux garde la règle d'avant, tous
+// les coups d'œil d'affilée : la tolérance n'ajoute donc aucun décroché sur une image sans personne.
+const FACE_RATES = 1;
+const FACE_NOTE_SURE = 0.75;
 
 let detectorPromise = null;
 let faceWatch = null; // { stream, timer, since }
@@ -862,7 +867,9 @@ function makeLooker(video, premier) {
     fctx.restore();
     const { detections } = detector.detectForVideo(frame, heureImage());
     const largeur = detections.reduce((m, d) => (d.boundingBox ? Math.max(m, d.boundingBox.width / side) : m), 0);
-    look.vu = { largeur, angle };
+    // Note (0 à 1) du visage assez grand le plus sûr ; 0 si aucun.
+    const note = detections.reduce((m, d) => (d.boundingBox && d.boundingBox.width / side >= FACE_MIN_WIDTH && d.categories && d.categories[0] ? Math.max(m, d.categories[0].score || 0) : m), 0);
+    look.vu = { largeur, angle, note };
     return largeur >= FACE_MIN_WIDTH;
   };
   // Un seul angle par coup d'œil. Avant, les trois angles passaient à tour de rôle : le bon n'était regardé
@@ -870,7 +877,7 @@ function makeLooker(video, premier) {
   // où un visage a déjà été vu sur cette tablette (elle ne change pas de sens) est regardé 3 fois sur 4,
   // les deux autres le reste du temps ; et tant qu'un visage est là, on reste sur son angle.
   const look = () => {
-    look.vu = { largeur: 0, angle: null };
+    look.vu = { largeur: 0, angle: null, note: 0 };
     if (detector.enPanne) {
       // Un autre l'a vu tomber, ou nous au coup d'œil d'avant : le neuf est demandé une fois, et pris dès qu'il est là.
       if (!refait) refait = faceDetector().then((d) => { refait = null; if (d) detector = d; });
@@ -895,7 +902,7 @@ function makeLooker(video, premier) {
     }
     return seen;
   };
-  look.vu = { largeur: 0, angle: null };
+  look.vu = { largeur: 0, angle: null, note: 0 };
   return look;
 }
 
@@ -950,7 +957,7 @@ async function watchFace() {
   video.srcObject = stream;
   video.hidden = false;
   const watch = {
-    stream, timer: null, since: 0, vuLe: 0, callId, debut: Date.now(), image: '', detecteur: 0, coups: 0, vus: 0, petits: 0,
+    stream, timer: null, since: 0, rates: 0, callId, debut: Date.now(), image: '', detecteur: 0, coups: 0, vus: 0, petits: 0,
     plusGrand: 0, angle: null, plusLong: 0, erreurs: 0, erreur: '', parVisage: false, dit: false,
   };
   faceWatch = watch;
@@ -976,8 +983,12 @@ async function watchFace() {
         if (!watch.erreur) watch.erreur = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 80);
       }
       const now = Date.now();
-      if (seen) { watch.vuLe = now; watch.since = watch.since || now; }
-      else if (now - watch.vuLe > FACE_TROU_MS) watch.since = 0;
+      if (seen) {
+        if (!watch.since) { watch.since = now; watch.douteux = false; }
+        if (look.vu.note < FACE_NOTE_SURE) watch.douteux = true;
+        watch.rates = 0;
+      } else if (watch.since && !watch.douteux && watch.rates < FACE_RATES) watch.rates += 1;
+      else { watch.since = 0; watch.rates = 0; }
       if (seen) { watch.vus += 1; watch.plusLong = Math.max(watch.plusLong, now - watch.since); }
       else if (look.vu.largeur > 0) watch.petits += 1;
       if (look.vu.largeur > watch.plusGrand) { watch.plusGrand = look.vu.largeur; watch.angle = look.vu.angle; }
@@ -1133,8 +1144,12 @@ async function startPresence() {
           if (erreur) w.erreurs += 1;
           if (seen) w.vus += 1; else if (look.vu.largeur > 0) w.petits += 1;
           if (look.vu.largeur > w.plusGrand) { w.plusGrand = look.vu.largeur; w.angle = look.vu.angle; }
-          if (seen) { w.vuLe = now; w.since = w.since || now; }
-          else if (now - (w.vuLe || 0) > FACE_TROU_MS) w.since = 0;
+          if (seen) {
+            if (!w.since) { w.since = now; w.douteux = false; }
+            if (look.vu.note < FACE_NOTE_SURE) w.douteux = true;
+            w.rates = 0;
+          } else if (w.since && !w.douteux && (w.rates || 0) < FACE_RATES) w.rates = (w.rates || 0) + 1;
+          else { w.since = 0; w.rates = 0; }
           if (seen && now - w.since >= FACE_HOLD_MS) {
             w.done = true;
             journalPresence(w);

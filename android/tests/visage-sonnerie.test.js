@@ -123,6 +123,23 @@ test('détecteur qui rate une image sur quatre devant Mamie : la sonnerie décro
   } finally { await b.fermer(); }
 });
 
+// Les faux visages que le détecteur trouve par moments dans une image sans personne ont une note basse (0,61 à 0,67
+// sur la mire de la caméra imitée de Chromium, vus 2 images puis plus rien). La tolérance d'une image ratée ne vaut
+// pas pour eux : sinon un envoi était « vu » en quelques secondes dans une pièce vide.
+test('visage douteux (note basse) vu trois images sur quatre : pas de tolérance, ni décroché ni « vu »', async () => {
+  const b = await tablette(famille({ visageRythme: [3, 1], visageNote: 0.65 }));
+  try {
+    await b.android('onPosts', lot([envoi({ type: 'message', text: 'Coucou', image: null })]));
+    await b.etat({ visageVu: true });
+    await b.patienter(12000);
+    assert.ok(await b.visible('#overlay'), 'envoi affiché');
+    assert.deepStrictEqual(await b.appels('markSeen'), [], 'envoi pas « vu »');
+    await sonner(b, 'c1');
+    await b.patienter(10000);
+    assert.strictEqual(await etatAppel(b, 'c1'), 'ringing', 'sonnerie pas décrochée');
+  } finally { await b.fermer(); }
+});
+
 test('quelqu\'un qui passe devant la tablette (vu un instant, puis plus pendant une seconde) : pas décroché', async () => {
   const b = await tablette(famille({ visageRythme: [2, 7] }));
   try {
