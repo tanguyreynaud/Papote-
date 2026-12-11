@@ -6321,6 +6321,13 @@ function boutonsFormules(liste, erreur) {
         const dit = messageServeur(err) || complet;
         if (dit) console.warn('Paiement refusé par le serveur', dit); else console.error(err);
         showError(erreur, dit || "L'opération n'a pas pu aboutir. Réessayez dans un instant.");
+        // Plus de tablette en stock (10/12) : le message renvoie vers « Être prévenu » du site, le lien direct suit
+        // (nouvel onglet : l'appli reste où elle en est ; Tanguy, 05/12).
+        if (complet) {
+          erreur.append(' ', Object.assign(document.createElement('a'), {
+            href: 'https://mapapote.fr/?complet=1#prevenir', target: '_blank', rel: 'noopener', textContent: 'Être prévenu',
+          }));
+        }
         boutons.forEach((x) => { x.disabled = false; x.remettre(); });
       }
     });
