@@ -3383,7 +3383,12 @@ function blocAgir(zone, t) {
     retour.className = `retour-ordre ${classe || ''}`;
     retour.textContent = texte;
   };
-  const RARES = ['verrouiller', 'usine'];
+  // Menu allégé (11/12, « il y a trop d'actions ») : ce qui sert souvent en vue, dans l'ordre d'usage ; le dépannage
+  // et le dangereux derrière une ligne chacun (dialogue.js, data-groupe).
+  const COURANTS = ['maj', 'canal', 'bonjour', 'restart'];
+  const DEPANNAGE = ['status', 'journal', 'recharger', 'volumes'];
+  const PERDUE = ['verrouiller', 'deverrouiller', 'usine'];
+  const ordres = (types) => types.map((type) => ORDRES.find((o) => o.type === type)).filter(Boolean).map(bouton);
   const bouton = (o) => {
     const b = h('button', { type: 'button', class: o.danger ? 'danger' : null, 'data-ordre': o.type },
       o.titre, h('small', {}, o.sous(t, membreTablette, familleTablette)));
@@ -3401,11 +3406,9 @@ function blocAgir(zone, t) {
   volee.addEventListener('click', () => couperTablette(volee));
   boutons.set('volee', volee);
   const menu = h('div', { class: 'menu-actions', 'data-texte': 'Actions', 'data-titre': 'Actions à distance sur la tablette' },
-    h('p', { 'data-section': '' }, 'À distance (réponse en moins d\'une minute)'),
-    ...ORDRES.filter((o) => !RARES.includes(o.type)).map(bouton),
-    h('p', { 'data-section': '' }, 'Perdue ou volée'),
-    ...ORDRES.filter((o) => RARES.includes(o.type)).map(bouton),
-    volee);
+    ...ordres(COURANTS),
+    h('div', { 'data-groupe': 'Dépannage', 'data-detail': 'État complet, journal, écran figé, volumes' }, ...ordres(DEPANNAGE)),
+    h('div', { 'data-groupe': 'Perdue ou volée', 'data-detail': 'Verrouiller, remettre à zéro, tout couper', 'data-danger': '' }, ...ordres(PERDUE), volee));
   $('dt-agir-menu').append(menu);
   menusDansLaPage($('dt-agir-menu'));
   zone.replaceChildren(h('h2', {}, 'Action à distance'), choix, retour, detail);

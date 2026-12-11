@@ -193,6 +193,8 @@ let menuOuvert = null;
 function fermerMenu() {
   if (!menuOuvert) return;
   menuOuvert.liste.hidden = true;
+  montrerPanneau(menuOuvert.liste, '');
+  menuOuvert.liste.style.minWidth = '';
   menuOuvert.bouton.setAttribute('aria-expanded', 'false');
   menuOuvert = null;
 }
@@ -200,6 +202,29 @@ document.addEventListener('click', (e) => { if (menuOuvert && !menuOuvert.boite.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerMenu(); });
 window.addEventListener('scroll', fermerMenu, true);
 window.addEventListener('resize', fermerMenu);
+
+// Place la liste sous son bouton (au-dessus s'il n'y a pas la place dessous). Rejoué quand le menu change de
+// panneau (« Dépannage ›», « ‹ Retour ») : sa hauteur n'est plus la même.
+function placerMenu(bouton, liste) {
+  const r = bouton.getBoundingClientRect();
+  // Partie vraiment visible : sur iPhone, le clavier (champ de recherche à côté) passe par-dessus la page (10/12).
+  const vue = window.visualViewport && window.visualViewport.scale < 1.05 ? window.visualViewport : null;
+  const basVu = vue ? Math.min(window.innerHeight, Math.max(0, vue.offsetTop) + vue.height) : window.innerHeight;
+  const bas = r.bottom + 6 + liste.offsetHeight > basVu && r.top > liste.offsetHeight + 6;
+  liste.style.top = `${bas ? r.top - liste.offsetHeight - 6 : r.bottom + 6}px`;
+  // Calé par la droite sur le bouton (2e passe téléphone, 10/12 : calé par la gauche, la liste s'élargissait après
+  // coup jusqu'au bord de l'écran, sans marge). Trop large pour tenir à gauche du bouton : 8 px du bord gauche.
+  const largeurEcran = document.documentElement.clientWidth || window.innerWidth;
+  liste.style.left = 'auto';
+  liste.style.right = `${Math.max(8, largeurEcran - r.right)}px`;
+  if (liste.getBoundingClientRect().left < 8) { liste.style.right = 'auto'; liste.style.left = '8px'; }
+}
+
+// Menu à deux étages : chaque ligne porte le nom de son panneau (data-sous, vide = le premier) ; un seul se voit.
+function montrerPanneau(liste, cle) {
+  if (!liste.dataset.etages) return;
+  for (const e of liste.children) e.classList.toggle('menu-points-ailleurs', (e.dataset.sous || '') !== cle);
+}
 
 // actions : [{ libelle, faire(bouton), danger, detail }] ; les valeurs vides sont ignorées.
 // Un élément { section: 'Titre' } ouvre un groupe (trait + petit titre), pour ranger les actions rares ou dangereuses.
@@ -274,19 +299,8 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     const ouvrir = liste.hidden;
     fermerMenu();
     if (!ouvrir || bouton.disabled) return;
-    const r = bouton.getBoundingClientRect();
     liste.hidden = false;
-    // Partie vraiment visible : sur iPhone, le clavier (champ de recherche à côté) passe par-dessus la page (10/12).
-    const vue = window.visualViewport && window.visualViewport.scale < 1.05 ? window.visualViewport : null;
-    const basVu = vue ? Math.min(window.innerHeight, Math.max(0, vue.offsetTop) + vue.height) : window.innerHeight;
-    const bas = r.bottom + 6 + liste.offsetHeight > basVu && r.top > liste.offsetHeight + 6;
-    liste.style.top = `${bas ? r.top - liste.offsetHeight - 6 : r.bottom + 6}px`;
-    // Calé par la droite sur le bouton (2e passe téléphone, 10/12 : calé par la gauche, la liste s'élargissait après
-    // coup jusqu'au bord de l'écran, sans marge). Trop large pour tenir à gauche du bouton : 8 px du bord gauche.
-    const largeurEcran = document.documentElement.clientWidth || window.innerWidth;
-    liste.style.left = 'auto';
-    liste.style.right = `${Math.max(8, largeurEcran - r.right)}px`;
-    if (liste.getBoundingClientRect().left < 8) { liste.style.right = 'auto'; liste.style.left = '8px'; }
+    placerMenu(bouton, liste);
     bouton.setAttribute('aria-expanded', 'true');
     menuOuvert = { boite, bouton, liste };
     liste.querySelector('button')?.focus();
@@ -447,6 +461,9 @@ export function ligneModifiable(libelle, affiche, opts) {
 // Même menu, écrit dans la page : <div class="menu-actions" data-texte="+ Ajouter" data-titre="…"> avec ses boutons
 // dedans (leurs id et leurs écouteurs ne changent pas) ; <p data-section>Titre</p> ouvre un groupe ; data-detail sur
 // un bouton ajoute une ligne d'explication. Les boutons cachés (hidden) restent cachés dans le menu.
+// <div data-groupe="Dépannage" data-detail="…"> range ses boutons derrière une seule ligne « Dépannage › » : la
+// toucher les montre à la place du menu, avec « ‹ Retour » en haut (11/12 : le menu de la tablette, 13 lignes sur
+// deux, ne tenait plus sur un téléphone ; le courant reste en vue, le rare et le dangereux sont rangés).
 export function menusDansLaPage(racine = document) {
   for (const zone of racine.querySelectorAll('.menu-actions:not([data-pret])')) {
     zone.dataset.pret = '1';
@@ -460,7 +477,24 @@ export function menusDansLaPage(racine = document) {
     }
     const boite = menuPoints([], titre, { texte: zone.dataset.texte, classe: zone.dataset.classe });
     const liste = boite.querySelector('.menu-points-liste');
-    for (const enfant of [...zone.children]) {
+    const bouton = boite.querySelector('.menu-points-bouton');
+    const ligne = (texte, classe, detail) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `menu-points-item ${classe}`;
+      b.setAttribute('role', 'menuitem');
+      b.textContent = texte;
+      if (detail) { const d = document.createElement('small'); d.textContent = detail; b.append(d); }
+      return b;
+    };
+    const aller = (cle, viser) => {
+      // Le menu garde au moins sa largeur d'ouverture : il ne rétrécit pas sous le doigt en changeant de panneau.
+      if (!liste.style.minWidth) liste.style.minWidth = `${liste.offsetWidth}px`;
+      montrerPanneau(liste, cle);
+      placerMenu(bouton, liste);
+      (viser || [...liste.querySelectorAll('button')].find((b) => !b.hidden && !b.classList.contains('menu-points-ailleurs')))?.focus();
+    };
+    const ranger = (enfant, sous) => {
       if (enfant.matches('[data-section]')) {
         enfant.className = 'menu-points-section';
         enfant.setAttribute('role', 'presentation');
@@ -474,9 +508,40 @@ export function menusDansLaPage(racine = document) {
           enfant.append(d);
         }
       }
+      if (sous) enfant.dataset.sous = sous;
       liste.append(enfant);
+    };
+    const groupes = [];
+    for (const enfant of [...zone.children]) {
+      if (!enfant.matches('[data-groupe]')) { ranger(enfant, ''); continue; }
+      const cle = `g${groupes.length + 1}`;
+      const entree = ligne(enfant.dataset.groupe, `menu-points-groupe${enfant.dataset.danger != null ? ' danger' : ''}`, enfant.dataset.detail);
+      entree.setAttribute('aria-haspopup', 'menu');
+      entree.addEventListener('click', () => aller(cle));
+      if (!groupes.length && liste.children.length) {
+        const trait = document.createElement('p');
+        trait.className = 'menu-points-trait';
+        trait.setAttribute('role', 'presentation');
+        liste.append(trait);
+      }
+      liste.append(entree);
+      groupes.push({ cle, entree, enfant });
     }
-    liste.addEventListener('click', (e) => { if (e.target.closest('button')) fermerMenu(); });
+    for (const { cle, entree, enfant } of groupes) {
+      const retour = ligne('Retour', 'menu-points-retour');
+      retour.dataset.sous = cle;
+      retour.addEventListener('click', () => aller('', entree));
+      const titreGroupe = document.createElement('p');
+      titreGroupe.className = 'menu-points-section';
+      titreGroupe.setAttribute('role', 'presentation');
+      titreGroupe.textContent = enfant.dataset.groupe;
+      titreGroupe.dataset.sous = cle;
+      liste.append(retour, titreGroupe);
+      for (const e of [...enfant.children]) ranger(e, cle);
+      enfant.remove();
+    }
+    if (groupes.length) { liste.dataset.etages = '1'; montrerPanneau(liste, ''); }
+    liste.addEventListener('click', (e) => { if (e.target.closest('button:not(.menu-points-groupe):not(.menu-points-retour)')) fermerMenu(); });
     zone.append(boite);
   }
 }
