@@ -1582,3 +1582,21 @@ test('historique des changements de l\'admin : jamais écrit ni effacé depuis u
     await assertFails(getDoc(doc(db, 'historiqueAdmin/sim_s1/lignes/l1')));
   }
 });
+
+test('rappel et anniversaire qui ont leur voix (posée par le serveur) : toujours modifiables, voix intouchable', async () => {
+  await famille();
+  const julie = proche('julie');
+  const r = { title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Julie', createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(julie, `families/${FID}/reminders/r1`), r));
+  const b = { name: 'Léo', day: 2, month: 11, year: 2019, createdBy: 'Julie', createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(julie, `families/${FID}/birthdays/b1`), b));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), `families/${FID}/reminders/r1`), { voix: { url: 'https://x/v.mp3', texte: 'Cachet', nom: 'Kore' } });
+    await updateDoc(doc(ctx.firestore(), `families/${FID}/birthdays/b1`), { voix: { url: 'https://x/a.mp3', texte: "Aujourd'hui, c'est l'anniversaire de Léo !" } });
+  });
+  await assertSucceeds(updateDoc(doc(julie, `families/${FID}/reminders/r1`), { title: 'Cachet du midi' }));
+  await assertSucceeds(updateDoc(doc(julie, `families/${FID}/birthdays/b1`), { name: 'Léon' }));
+  await assertFails(updateDoc(doc(julie, `families/${FID}/reminders/r1`), { voix: { url: 'https://ailleurs/v.mp3', texte: 'x' } }));
+  await assertFails(updateDoc(doc(julie, `families/${FID}/birthdays/b1`), { voix: { url: 'https://ailleurs/a.mp3', texte: 'x' } }));
+  await assertFails(setDoc(doc(julie, `families/${FID}/birthdays/b2`), { ...b, voix: { url: 'https://ailleurs/a.mp3', texte: 'x' } }));
+});

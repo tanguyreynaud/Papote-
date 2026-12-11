@@ -223,6 +223,13 @@ service cloud.firestore {
     // { id, le (heure du serveur), iccid, mcc, mnc, operateur, etat, inscrite, itinerance, donnees: { ok, ms },
     //   sms?: { ok, code, ms }, appel?: { ok, secondes, raison? } } (SMS et appel d'essai quand l'ordre a un numéro,
     //   Tanguy 17/11).
+    // Voix Google posée par le serveur (functions/voix.js) sur un rappel ou un anniversaire : la famille ne l'écrit jamais,
+    // mais modifier la fiche reste permis (avant le 11/12, « Modifier » un rappel déjà lu était refusé : voix hors liste).
+    function voixGardee() {
+      return !('voix' in request.resource.data)
+        || (request.method == 'update' && 'voix' in resource.data && request.resource.data.voix == resource.data.voix);
+    }
+
     function texteOuRien(v, n) {
       return v == null || (v is string && v.size() <= n);
     }
@@ -785,7 +792,8 @@ service cloud.firestore {
           // 10 rappels créés par jour et par famille (A12) : le serveur ferme la journée dans le compteur.
           && (request.method != 'create' || limiteOuverte(fid, 'rappelsBloquesJusqua'))
           // lastSeen : « AAAA-MM-JJ HH:MM » quand un visage a regardé le rappel sur la tablette.
-          && request.resource.data.keys().hasOnly(['title', 'kind', 'time', 'repeat', 'date', 'days', 'createdBy', 'createdAt', 'lastAck', 'lastSeen', 'avanceMin', 'finLe', 'enPauseJusquau'])
+          && request.resource.data.keys().hasOnly(['title', 'kind', 'time', 'repeat', 'date', 'days', 'createdBy', 'createdAt', 'lastAck', 'lastSeen', 'avanceMin', 'finLe', 'enPauseJusquau', 'voix'])
+          && voixGardee()
           // avanceMin : minutes d'annonce avant l'heure (absent = 15) ; finLe et enPauseJusquau : « AAAA-MM-JJ », jour compris.
           && (!('avanceMin' in request.resource.data) || request.resource.data.avanceMin == null
               || (request.resource.data.avanceMin is int && request.resource.data.avanceMin >= 0 && request.resource.data.avanceMin <= 240))
@@ -808,7 +816,8 @@ service cloud.firestore {
       match /birthdays/{bid} {
         allow read: if isMember(fid);
         allow create, update: if isMember(fid) && abonnementOk(fid)
-          && request.resource.data.keys().hasOnly(['name', 'day', 'month', 'year', 'createdBy', 'createdAt', 'photo'])
+          && request.resource.data.keys().hasOnly(['name', 'day', 'month', 'year', 'createdBy', 'createdAt', 'photo', 'voix'])
+          && voixGardee()
           // Photo facultative : petite image JPEG carrée en data URL (comme les visages), ou null.
           && (!('photo' in request.resource.data) || request.resource.data.photo == null
               || (request.resource.data.photo is string && request.resource.data.photo.size() <= 200000
