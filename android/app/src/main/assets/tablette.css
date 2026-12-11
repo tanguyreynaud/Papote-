@@ -1600,7 +1600,7 @@ html .call-out.picker .call-strip .call-person-face { width: 21vmin; height: 21v
 #overlay-actions .ln-btn.listen { min-width: 0; padding: 0 4.5vmin; font-size: 5.6vmin; }
 #overlay-actions .ln-btn.ok { min-width: 0; padding: 0 7vmin; }
 
-/* Appel lancé par Mamie, passé en vidéo : bouton Raccrocher en bas, au centre */
+/* Appel vidéo en cours (venu de la famille ou lancé par Mamie) : bouton Raccrocher en bas, au centre */
 .call-out-hangup {
   position: absolute; z-index: 2;
   left: 50%; bottom: 5vmin; transform: translateX(-50%);
@@ -2158,6 +2158,13 @@ html .frame-rdv .rdv-in { background: #e8e6fd; color: #3730a3; box-shadow: none;
 html .overlay.reminder .ln-wood { -webkit-align-items: center; align-items: center; padding-top: 0; }
 /* « Raccrocher » avec le téléphone, comme « Décrocher ». */
 html .call-out .call-hangup .icon, html .call-out-hangup .icon { width: 1.1em; height: 1.1em; margin-right: 2.5vmin; vertical-align: -0.15em; }
+/* Le combiné à la hauteur du mot (photo de la tablette, Tanguy, 11/12 : il était trop haut). Mesuré à l'écran, dessin
+   du combiné contre le milieu des capitales : 4 px trop haut sur « Décrocher », 5,4 px sur « Raccrocher » en appel vidéo
+   (combiné à plat), 7 px sur « Raccrocher » de l'écran d'appel (combiné tourné). Descendu d'autant, sans rien déplacer
+   d'autre dans le bouton. */
+html .call-ring .call-btn.answer .icon, html .call-out .call-hangup.call-answer .icon { position: relative; top: 0.067em; }
+html .call-out-hangup .icon { position: relative; top: 0.096em; }
+html .call-out .call-hangup:not(.call-answer) .icon { position: relative; top: 0.117em; }
 
 /* Proposition du 21/11 : dans « Qui voulez-vous appeler ? », la personne qui a essayé d'appeler est cerclée de vert
    (le vert du bouton Appeler) et porte « vous a appelé à 10 h 30 » en haut de sa carte. Les cartes gardent leur taille. */

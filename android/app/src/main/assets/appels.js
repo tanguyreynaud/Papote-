@@ -1322,7 +1322,6 @@ async function connectAnswer(id, data, callRef, stream) {
       if (!active || active.id !== id || perdue) return;
       $('call-status').textContent = '';
       $('call-wait').hidden = true;
-      $('call-out-hangup').hidden = true;
     },
     surAbandon: () => {
       reportCallIncident('image-arretee', `sans image ${Math.round(IMAGE_ABANDON_MS / 1000)} s ice=${pc.iceConnectionState}`, id);
@@ -1341,7 +1340,6 @@ async function connectAnswer(id, data, callRef, stream) {
     image.arreter();
     stream.getVideoTracks().forEach((t) => t.stop());
     $('call-local').srcObject = null;
-    $('call-out-hangup').hidden = true;
     $('call-wait-name').textContent = data.callerName || '';
     setStatus(perdue ? 'Reconnexion…' : 'Appel sans image');
   }));
@@ -1356,7 +1354,6 @@ async function connectAnswer(id, data, callRef, stream) {
       capVideo(pc);
       // Liaison revenue mais toujours pas d'image du proche : le message d'attente reste, avec « Raccrocher ».
       if (image.arretee()) { setStatus(indisponible); return; }
-      $('call-out-hangup').hidden = true;
       $('call-status').textContent = audioSeul ? 'Appel sans image' : '';
       // L'image du proche est toujours là : on retire l'écran d'attente (« playing » ne revient pas tout seul).
       const v = $('call-remote');
@@ -1372,6 +1369,9 @@ async function connectAnswer(id, data, callRef, stream) {
     if (relie) return;
     relie = true;
     if (!audioSeul) $('call-status').textContent = '';
+    // Mamie peut raccrocher (Tanguy, 11/12) : le gros bouton rouge est là dès que l'appel est établi et y reste
+    // jusqu'à la fin, image du proche à l'écran ou non. Avant : seule la famille raccrochait, aucun bouton.
+    if (active && active.id === id) $('call-out-hangup').hidden = false;
     capVideo(pc);
   };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
@@ -1743,7 +1743,8 @@ window.papoteAppelsForget = () => {
 window.papoteAppelsRejoindre = () => { if (!fid && !forgetting) start(); };
 
 $('ring-answer').addEventListener('click', answer);
-// Appel lancé par Mamie : finish ; appel d'un proche en attente (« momentanément indisponible », « Reconnexion… ») : hangup.
+// Appel lancé par Mamie : finish ; appel d'un proche (bouton à l'écran pendant tout l'appel établi) : hangup, qui
+// écrit « ended » sur l'appel : l'app du proche l'apprend et raccroche de son côté.
 $('call-out-hangup').addEventListener('click', () => { if (active && active.finish) active.finish('ended', 'ended'); else if (active) hangup('Appel terminé'); });
 $('call-remote').addEventListener('playing', () => { if (active) $('call-wait').hidden = true; });
 // Image du proche debout (téléphone tenu debout) : montrée entière sur le fond crème, au lieu de remplir l'écran en

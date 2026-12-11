@@ -116,11 +116,123 @@ async function enAppel(b, id) {
   await b.page.evaluate(() => { document.getElementById('call-wait').hidden = true; }); // l'image du proche est à l'écran
 }
 
-test('image du proche arrêtée, liaison bonne : « Momentanément indisponible » et « Raccrocher » ; l\'image revient, tout s\'efface', async () => {
+// Tanguy, 11/12, essai réel : appel vidéo lancé par un proche, la tablette décroche, et Mamie n'avait AUCUN bouton
+// (« c'est la famille qui raccroche », ancien choix). Mamie doit pouvoir raccrocher.
+test('appel vidéo d\'un proche : pas de « Raccrocher » pendant la sonnerie, puis toujours là une fois l\'appel établi', async () => {
+  const b = await tablette();
+  try {
+    await appelEntrant(b, 'c1');
+    assert.ok(await b.visible('#ring-answer'), 'écran « Décrocher »');
+    assert.ok(!(await b.visible('#call-out-hangup')), 'pas de « Raccrocher » pendant la sonnerie');
+    await liaisonBonne(b);
+    await b.toucher('#ring-answer');
+    await b.patienter(3000);
+    await b.page.evaluate(() => window.__pcTablette.dispatchEvent(new Event('iceconnectionstatechange')));
+    await images(b, 10);
+    await b.avancer(2000);
+    await b.page.evaluate(() => { document.getElementById('call-wait').hidden = true; }); // l'image du proche est à l'écran
+    assert.ok(await b.visible('#call-out-hangup'), '« Raccrocher » à l\'écran dès l\'appel établi');
+    assert.strictEqual((await b.texte('#call-out-hangup')).trim(), 'Raccrocher');
+    // Toujours visible, jamais estompé : 5 minutes d'appel, l'image avance, le bouton est encore là, entier et au-dessus de l'image.
+    for (let i = 0; i < 300; i += 1) { await images(b, 11 + i); await b.avancer(1000); }
+    assert.ok(await b.visible('#call-out-hangup'), 'encore là après 5 minutes');
+    const vu = await b.page.evaluate(() => {
+      const e = document.getElementById('call-out-hangup');
+      const r = e.getBoundingClientRect();
+      const dessus = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { opacite: getComputedStyle(e).opacity, dessus: !!dessus && (dessus === e || e.contains(dessus)), bas: r.bottom, haut: r.top, gauche: r.left, droite: r.right, h: window.innerHeight, l: window.innerWidth };
+    });
+    assert.strictEqual(vu.opacite, '1', 'pas estompé');
+    assert.ok(vu.dessus, 'rien par-dessus : le premier appui le touche');
+    assert.ok(vu.haut > vu.h / 2 && vu.bas <= vu.h && vu.gauche >= 0 && vu.droite <= vu.l, 'en bas de l\'écran, entier');
+    assert.ok(Math.abs((vu.gauche + vu.droite) / 2 - vu.l / 2) < 2, 'au centre');
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted', 'l\'appel continue');
+  } finally { await b.fermer(); }
+});
+
+// Photo de la tablette (Tanguy, 11/12) : le combiné était plus haut que le mot dans les boutons d'appel.
+// Écart entre le milieu du dessin du combiné (le tracé, pas sa boîte) et le milieu des capitales du mot, en pixels.
+const ecartCombine = (b, sel) => b.page.evaluate(async (q) => {
+  await document.fonts.ready;
+  const btn = document.querySelector(q);
+  const svg = btn.querySelector('svg'), trace = svg.querySelector('path'), mot = btn.querySelector('span');
+  const r = svg.getBoundingClientRect();
+  let haut = Infinity, bas = -Infinity;
+  const L = trace.getTotalLength();
+  for (let i = 0; i <= 1000; i += 1) {
+    const y = r.top + trace.getPointAtLength(L * i / 1000).y / 24 * r.height;
+    haut = Math.min(haut, y); bas = Math.max(bas, y);
+  }
+  const cale = document.createElement('i');
+  cale.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+  mot.appendChild(cale);
+  const base = cale.getBoundingClientRect().bottom;
+  cale.remove();
+  const st = getComputedStyle(mot);
+  const x = document.createElement('canvas').getContext('2d');
+  x.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+  return (haut + bas) / 2 - (base - x.measureText('H').actualBoundingBoxAscent / 2);
+}, sel);
+
+test('« Décrocher » et « Raccrocher » d\'un appel vidéo : le combiné est à la hauteur du mot', async () => {
+  const b = await tablette();
+  try {
+    await appelEntrant(b, 'c1');
+    const decrocher = await ecartCombine(b, '#ring-answer');
+    assert.ok(Math.abs(decrocher) <= 1, `« Décrocher » : combiné à ${decrocher.toFixed(1)} px du milieu du mot (avant : 4 px trop haut)`);
+    await liaisonBonne(b);
+    await b.toucher('#ring-answer');
+    await b.patienter(3000);
+    await b.page.evaluate(() => window.__pcTablette.dispatchEvent(new Event('iceconnectionstatechange')));
+    await b.avancer(1000);
+    assert.ok(await b.visible('#call-out-hangup'));
+    const raccrocher = await ecartCombine(b, '#call-out-hangup');
+    assert.ok(Math.abs(raccrocher) <= 1, `« Raccrocher » : combiné à ${raccrocher.toFixed(1)} px du milieu du mot (avant : 5,4 px trop haut)`);
+  } finally { await b.fermer(); }
+});
+
+test('appel vidéo d\'un proche : Mamie touche « Raccrocher », l\'appel finit et l\'app du proche l\'apprend', async () => {
   const b = await tablette();
   try {
     await enAppel(b, 'c1');
-    assert.ok(!(await b.visible('#call-out-hangup')), 'pas de bouton tant que l\'image arrive');
+    for (let i = 11; i < 14; i += 1) { await images(b, i); await b.avancer(1000); }
+    assert.ok(!(await b.visible('#call-wait')), 'image du proche à l\'écran, appel normal');
+    await b.toucher('#call-out-hangup'); // un seul appui
+    await b.patienter(500);
+    const appel = await b.lire('families/F1/calls/c1');
+    assert.strictEqual(appel.state, 'ended', 'l\'appel est marqué terminé : l\'app du proche raccroche');
+    assert.ok(appel.endedAt, 'avec l\'heure de fin');
+    assert.strictEqual(await b.texte('#call-status'), 'Appel terminé');
+    assert.ok(!(await b.visible('#call-out-hangup')), 'plus de bouton après la fin');
+    await b.avancer(3000);
+    assert.ok(!(await b.visible('#call-view')), 'retour à l\'accueil');
+    assert.ok(!(await b.visible('#call-out-hangup')));
+    assert.deepStrictEqual((await b.appels('inCall')).map((a) => a.args[0]), [true, false], 'caméra et micro rendus');
+  } finally { await b.fermer(); }
+});
+
+test('appel vidéo d\'un proche : le proche raccroche, le bouton « Raccrocher » s\'en va avec l\'appel', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    assert.ok(await b.visible('#call-out-hangup'));
+    await b.ecrire('families/F1/calls/c1', { ...(await b.lire('families/F1/calls/c1')), state: 'ended' });
+    await b.patienter(500);
+    assert.ok(!(await b.visible('#call-out-hangup')), 'plus de bouton pendant « Appel terminé »');
+    await b.avancer(3000);
+    assert.ok(!(await b.visible('#call-view')));
+    // L'appel suivant sonne sans bouton « Raccrocher » resté de l'appel d'avant.
+    await appelEntrant(b, 'c2');
+    assert.ok(await b.visible('#ring-answer'));
+    assert.ok(!(await b.visible('#call-out-hangup')), 'sonnerie suivante : pas de « Raccrocher »');
+  } finally { await b.fermer(); }
+});
+
+test('image du proche arrêtée, liaison bonne : « Momentanément indisponible » et « Raccrocher » ; l\'image revient, le message s\'efface, le bouton reste', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    assert.ok(await b.visible('#call-out-hangup'), '« Raccrocher » là pendant tout l\'appel (11/12 ; avant : seulement sans image)');
     for (let i = 11; i < 14; i += 1) { await images(b, i); await b.avancer(1000); }
     assert.ok(!(await b.visible('#call-wait')), 'image qui avance : rien à l\'écran');
     await b.avancer(6000);
@@ -133,7 +245,7 @@ test('image du proche arrêtée, liaison bonne : « Momentanément indisponible 
     await images(b, 20);
     await b.avancer(2000);
     assert.ok(!(await b.visible('#call-wait')), 'image revenue : l\'attente s\'efface');
-    assert.ok(!(await b.visible('#call-out-hangup')), 'et le bouton aussi');
+    assert.ok(await b.visible('#call-out-hangup'), 'le bouton reste : Mamie peut toujours raccrocher');
     assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted', 'l\'appel continue');
   } finally { await b.fermer(); }
 });
@@ -494,7 +606,7 @@ test('palier du forfait franchi pendant l\'appel : Éco écrit pour le proche, p
     assert.ok(await b.visible('#call-wait'));
     assert.strictEqual(await b.texte('#call-wait-name'), 'Julie');
     assert.strictEqual(await b.texte('#call-status'), 'Appel sans image');
-    assert.ok(!(await b.visible('#call-out-hangup')));
+    assert.ok(await b.visible('#call-out-hangup'), 'sans image aussi, Mamie peut raccrocher (11/12)');
     // Plus d'image du proche, et c'est voulu : ni « Momentanément indisponible », ni fin au bout de 3 min.
     await b.avancer(200_000);
     assert.strictEqual(await b.texte('#call-status'), 'Appel sans image');
