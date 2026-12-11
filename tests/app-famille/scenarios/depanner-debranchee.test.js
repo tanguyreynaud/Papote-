@@ -82,8 +82,17 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   await julie.page.locator('#remote-result', { hasText: 'Elle ne répond toujours pas.' }).waitFor({ timeout: 20_000 });
 
   // 3. La tablette, lente, répond juste après les 15 s : sa réponse s'affiche, tout revient.
-  await s.db.doc(`families/${fid}/commands/${second.id}`).update({ state: 'done', result: 'Batterie 87 %, Wi-Fi Maison', doneAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#remote-result.ok', { hasText: 'Batterie 87 %' }).waitFor();
+  await s.db.doc(`families/${fid}/commands/${second.id}`).update({ state: 'done', result: 'Wifi « Maison », internet OK, carte SIM présente (réseau 4G, Orange LTE bande 20 -97 dBm). Batterie 87 % (en charge). Version 2.99.135, canal normal.', doneAt: s.FieldValue.serverTimestamp() });
+  // Sa réponse arrive en mots de tous les jours, dans une fenêtre (Tanguy, 11/12) : ni bande, ni dBm, ni canal.
+  await julie.page.locator('#remote-result.ok', { hasText: 'La tablette va bien.' }).waitFor();
+  const etat = julie.page.locator('.dialog-etat-tablette');
+  await etat.locator('.dialog-title', { hasText: 'La tablette va bien' }).waitFor();
+  const lu = await etat.innerText();
+  assert.match(lu, /« Maison »/);
+  assert.match(lu, /87 %, en charge/);
+  assert.doesNotMatch(lu, /dBm|bande|canal|internet OK/);
+  await etat.locator('button', { hasText: 'OK' }).click();
+  await etat.waitFor({ state: 'detached' });
   assert.strictEqual(await verifier(julie).innerText(), 'Vérifier la tablette');
   await redemarrer(julie).waitFor({ state: 'visible' });
   await julie.page.locator('#wifi-modify').waitFor({ state: 'visible' });
