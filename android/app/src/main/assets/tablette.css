@@ -1816,15 +1816,17 @@ html .call-out:not(.picker) .call-sub, html .call-ring .call-sub, html .call-wai
   font-weight: 600; color: #5b5794;
 }
 /* Le grand bouton en bas de la carte */
-html .call-out .call-hangup, html .call-ring .call-btn.answer {
+html .call-out .call-hangup, html .call-ring .call-btn.answer, html .call-out .call-btn.answer {
   grid-column: 1; grid-row: 6; z-index: 1; justify-self: center; margin: 0 0 8vmin;
   min-width: 0; min-height: 15vmin; padding: 0 10vmin; border: 0; border-radius: 99vmin;
   font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 7.5vmin; font-weight: 800; color: #fff;
 }
 html .call-out .call-hangup { background: #dc2626; box-shadow: 0 1vmin 2.5vmin rgba(220, 38, 38, .3); }
 /* Combiné sur « Décrocher » (19/11). */
-html .call-out .call-hangup .icon, html .call-ring .call-btn.answer .icon { width: 1.1em; height: 1.1em; margin-right: 2.5vmin; vertical-align: -0.15em; }
-html .call-ring .call-btn.answer {
+html .call-out .call-hangup .icon, html .call-ring .call-btn.answer .icon, html .call-out .call-btn.answer .icon { width: 1.1em; height: 1.1em; margin-right: 2.5vmin; vertical-align: -0.15em; }
+/* Le même bouton pour un appel vidéo (#ring-answer) et pour un appel par la carte SIM (écran .call-out de tablette.js) :
+   mêmes classes « call-btn answer », une seule règle (Tanguy, 11/12 : les deux « Décrocher » doivent être identiques). */
+html .call-ring .call-btn.answer, html .call-out .call-btn.answer {
   background: #166534; box-shadow: 0 0 0 0 rgba(22, 101, 52, .5), 0 1vmin 2.5vmin rgba(22, 101, 52, .35);
   /* Le même halo qui s'élargit que sur « Rappeler » et les boutons des messages (Tanguy, 09/12 : « pas d'animation sur
      le bouton Décrocher » ; il n'avait qu'un battement de 6 %, presque invisible). */
@@ -1986,7 +1988,7 @@ html .photos .photo-bar {
 /* P1 : une seule écriture sur toute la tablette : Bricolage pour ce qui est grand, Atkinson pour le reste. */
 html .overlay.ln, html .ln-text, html .ln-btn, html .ln-play, html .ln-when, html .head-name,
 html .call-out, html .call-screen, html .call-out:not(.picker) .call-title, html .call-ring .call-title,
-html .call-wait .call-title, html .call-out .call-hangup, html .call-ring .call-btn.answer,
+html .call-wait .call-title, html .call-out .call-hangup, html .call-ring .call-btn.answer, html .call-out .call-btn.answer,
 html .call-out.picker .call-title, html .call-out.picker .call-person-name, html .call-out-hangup,
 html .frame-rdv, html .frame-rdv .rdv-title, html .frame-rdv .rdv-in, html .overlay.bday .ln-text, html .sos-cancel,
 html .call-out:not(.picker) .call-face {
@@ -2043,10 +2045,7 @@ html body.night .home-left .call-btn { background: #166534; color: #fff; }
 html body.night .home-left .radio-btn:not(.playing) { background: #dcd8f6; color: #3730a3; border-color: #dcd8f6; }
 html body.night .home-left .radio-btn.playing { background: #c9c3f2; color: #312e81; }
 
-/* Appel par la carte SIM qui arrive (chantier téléphone 29/10) : Décrocher en vert */
-html .call-out .call-buttons { grid-column: 1; grid-row: 6; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3vmin; margin: 0 0 6vmin; }
-html .call-out .call-buttons .call-hangup { margin: 0; }
-html .call-out .call-hangup.call-answer { background: #166534; box-shadow: 0 1vmin 2.5vmin rgba(22, 101, 52, .35); }
+/* Appel par la carte SIM qui arrive : « Décrocher » est le bouton de l'appel vidéo (.call-btn.answer, plus haut). */
 
 /* Redémarrage sans aucun réseau (04/11) : une carte calme à la place de l'heure, de la météo et des
    boutons, qui ne peuvent rien faire sans réseau. Les photos restent à droite. */
@@ -2162,9 +2161,9 @@ html .call-out .call-hangup .icon, html .call-out-hangup .icon { width: 1.1em; h
    du combiné contre le milieu des capitales : 4 px trop haut sur « Décrocher », 5,4 px sur « Raccrocher » en appel vidéo
    (combiné à plat), 7 px sur « Raccrocher » de l'écran d'appel (combiné tourné). Descendu d'autant, sans rien déplacer
    d'autre dans le bouton. */
-html .call-ring .call-btn.answer .icon, html .call-out .call-hangup.call-answer .icon { position: relative; top: 0.067em; }
+html .call-ring .call-btn.answer .icon, html .call-out .call-btn.answer .icon { position: relative; top: 0.067em; }
 html .call-out-hangup .icon { position: relative; top: 0.096em; }
-html .call-out .call-hangup:not(.call-answer) .icon { position: relative; top: 0.117em; }
+html .call-out .call-hangup .icon { position: relative; top: 0.117em; }
 
 /* Proposition du 21/11 : dans « Qui voulez-vous appeler ? », la personne qui a essayé d'appeler est cerclée de vert
    (le vert du bouton Appeler) et porte « vous a appelé à 10 h 30 » en haut de sa carte. Les cartes gardent leur taille. */

@@ -30,6 +30,54 @@ async function sansErreur(b) {
 
 const choisir = (b, prenom) => b.page.evaluate((p) => [...document.querySelectorAll('.call-person')].find((e) => e.textContent.includes(p)).click(), prenom);
 
+// Tanguy, 11/12 : « Décrocher » d'un appel par téléphone doit être le même bouton que celui d'un appel vidéo
+// (#ring-answer) : même taille, même couleur, même place à l'écran, même halo. Avant : 16 px plus bas, sans halo.
+test('un proche appelle par téléphone : « Décrocher » est le même bouton que celui d’un appel vidéo', async () => {
+  const b = await tablette();
+  try {
+    const photo = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    await b.android('onFamily', { ...PROCHES, faces: { julie: photo } });
+    await b.android('onGsm', { etat: 'sonne', sortant: false, numero: '0612345678', uid: 'julie', name: 'Julie' });
+    await b.avancer(500);
+    // L'écran de sonnerie d'un appel vidéo, dans la même page, avec le même prénom et la même photo.
+    const vu = await b.page.evaluate((src) => {
+      document.getElementById('ring-name').textContent = 'Julie';
+      const face = document.getElementById('ring-caller');
+      face.src = src; face.hidden = false;
+      document.getElementById('call-ring').hidden = false;
+      const lire = (e) => {
+        const r = e.getBoundingClientRect(), c = getComputedStyle(e), i = e.querySelector('svg'), ri = i.getBoundingClientRect(), ci = getComputedStyle(i);
+        const m = e.querySelector('span').getBoundingClientRect();
+        const o = { classes: [...e.classList].filter((k) => k === 'call-btn' || k === 'answer').sort().join(' '), boite: [r.left, r.top, r.width, r.height], icone: [ri.left, ri.top, ri.width, ri.height], mot: [m.left, m.top, m.width, m.height], iconeMarge: ci.marginRight, iconeHaut: ci.top, texte: e.textContent };
+        ['minHeight', 'padding', 'margin', 'borderRadius', 'backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'borderTopWidth',
+          'animationName', 'animationDuration', 'animationTimingFunction', 'animationIterationCount', 'gridRowStart', 'gridColumnStart', 'justifySelf', 'zIndex'].forEach((p) => { o[p] = c[p]; });
+        // Le halo bouge : on compare l'ombre au repos (animation coupée un instant).
+        const a = e.style.animation; e.style.animation = 'none'; o.ombre = getComputedStyle(e).boxShadow; e.style.animation = a;
+        return o;
+      };
+      const out = { video: lire(document.getElementById('ring-answer')), telephone: lire(document.querySelector('.call-out .call-answer')) };
+      document.getElementById('call-ring').hidden = true;
+      face.hidden = true; face.removeAttribute('src');
+      return out;
+    }, photo);
+    assert.strictEqual(vu.telephone.animationName, 'decrocher-halo', 'le halo qui s’élargit');
+    assert.strictEqual(vu.telephone.backgroundColor, 'rgb(22, 101, 52)');
+    assert.deepStrictEqual(vu.telephone, vu.video, 'mêmes classes, même boîte à l’écran, mêmes styles');
+    // Le reste de l'écran tient : prénom et « vous appelle » au-dessus du bouton, photo à droite, rien hors de l'écran.
+    const place = await b.page.evaluate(() => {
+      const r = (q) => { const x = document.querySelector(q).getBoundingClientRect(); return { g: x.left, h: x.top, d: x.right, b: x.bottom }; };
+      return { titre: r('.call-out .call-title'), sous: r('.call-out .call-sub'), bouton: r('.call-out .call-answer'), photo: r('.call-out .call-face'), l: window.innerWidth, ht: window.innerHeight };
+    });
+    assert.ok(place.titre.b <= place.sous.h + 1 && place.sous.b < place.bouton.h, 'prénom, « vous appelle », puis le bouton');
+    assert.ok(place.bouton.d < place.photo.g, 'le bouton ne touche pas la photo');
+    assert.ok(place.bouton.g >= 0 && place.bouton.b <= place.ht && place.photo.d <= place.l && place.photo.b <= place.ht, 'tout est dans l’écran');
+    // Le bouton décroche toujours.
+    await b.toucher('.call-answer');
+    assert.strictEqual((await b.appels('phoneAnswer')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 test('Mamie appelle Julie par téléphone : ça sonne, en ligne, puis « Appel terminé »', async () => {
   const b = await tablette();
   try {

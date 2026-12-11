@@ -2975,8 +2975,8 @@
     callScreen.appendChild(faceEl(etat.uid, name || 'Un proche', 'call-face'));
     callScreen.appendChild(el2('h1', 'call-title', name || 'Un proche'));
     callScreen.appendChild(el2('p', 'call-sub', 'vous appelle'));
-    var row = el2('div', 'call-buttons');
-    var yes = el2('button', 'call-hangup call-answer', '');
+    // Le même bouton que « Décrocher » d'un appel vidéo (#ring-answer) : mêmes classes, mêmes règles (Tanguy, 11/12).
+    var yes = el2('button', 'call-btn answer call-answer', '');
     // Le combiné, comme sur « Appeler » : une Mamie qui ne lit pas reconnaît le bouton (banc utilisateurs, 19/11).
     yes.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg><span>Décrocher</span>';
     on(yes, 'click', function () {
@@ -2990,8 +2990,7 @@
     });
     // Plus de « Pas maintenant » (Tanguy, 20/11) : un seul bouton, Mamie ne refuse pas l'appel par erreur.
     // Un appel qu'elle ne prend pas finit en carte « … a essayé de vous appeler ».
-    row.appendChild(yes);
-    callScreen.appendChild(row);
+    callScreen.appendChild(yes);
     if (android() && android().ring) android().ring(true);
   }
 
