@@ -2441,6 +2441,14 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 /* Lot 1 validé par Tanguy le 23/11 : croix des petits menus, date des envois sur une ligne */
 .dialog-menu-croix .dialog-title, .dialog-menu-croix .dialog-tete { padding-right: 40px; }
 .dialog.dialog-menu-croix { padding-bottom: 14px; }
+/* Choix sans icône (« Mettre en pause », « Changer de famille ») : de vrais boutons de même taille, pas une liste de
+   mots en gras qui ressemblait à un ancien écran (Tanguy, 11/12). */
+.dialog-menu-boutons .dialog-buttons.stack { gap: 10px; }
+.dialog-menu.dialog-menu-boutons .dialog-buttons.stack .secondary {
+  justify-content: center; min-height: 52px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 14px;
+  background: var(--surface); text-align: center; font-size: 16px; font-weight: 700;
+}
+.dialog-menu.dialog-menu-boutons .dialog-buttons.stack .secondary:active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .shot-meta .shot-info { flex: 1 1 0; min-width: 0; }
 .shot-quand { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
