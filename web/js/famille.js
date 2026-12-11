@@ -6324,8 +6324,9 @@ function boutonsFormules(liste, erreur) {
         // Plus de tablette en stock (10/12) : le message renvoie vers « Être prévenu » du site, le lien direct suit
         // (nouvel onglet : l'appli reste où elle en est ; Tanguy, 05/12).
         if (complet) {
+          const lien = 'https://mapapote.fr/?complet=1#prevenir'; // un autre site : le nouvel onglet est permis
           erreur.append(' ', Object.assign(document.createElement('a'), {
-            href: 'https://mapapote.fr/?complet=1#prevenir', target: '_blank', rel: 'noopener', textContent: 'Être prévenu',
+            href: lien, target: '_blank', rel: 'noopener', textContent: 'Être prévenu',
           }));
         }
         boutons.forEach((x) => { x.disabled = false; x.remettre(); });
