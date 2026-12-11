@@ -100,4 +100,26 @@ public class EssaiSonTest {
         assertEquals("appel", EssaiSon.quoi("appel"));
         assertEquals("voix", EssaiSon.quoi(null));
     }
+
+    /** Voix Google (Tanguy, 11/12) : le fichier du serveur ne sert que s'il dit exactement la phrase demandée. */
+    @Test
+    public void leFichierDeLaVoixGoogleNeSertQuePourSaPhrase() {
+        assertTrue(EssaiSon.memeTexte(EssaiSon.PHRASE, "Bonjour, vous m'entendez bien ?"));
+        assertTrue("espaces autour", EssaiSon.memeTexte(" " + EssaiSon.PHRASE + " ", EssaiSon.PHRASE));
+        assertEquals("un autre texte : la voix d'Android", false, EssaiSon.memeTexte("Bonjour Mamie", EssaiSon.PHRASE));
+        assertEquals("pas de fichier", false, EssaiSon.memeTexte(EssaiSon.PHRASE, null));
+        assertEquals(false, EssaiSon.memeTexte(null, EssaiSon.PHRASE));
+        assertEquals(false, EssaiSon.memeTexte("", ""));
+    }
+
+    /** Sans texte donné par l'app, c'est la phrase que le serveur prépare (functions/voix.js, TEXTE_ESSAI) qui est dite. */
+    @Test
+    public void sansTexteLaPhraseDuServeurEstDite() {
+        Tablette t = new Tablette();
+        EssaiSon e = new EssaiSon(t);
+        e.jouer("appel", 80, "");
+        e.jouer("voix", 80, null);
+        assertEquals("dit Bonjour, vous m'entendez bien ?", t.journal.get(t.journal.size() - 1));
+        assertEquals(2, java.util.Collections.frequency(t.journal, "dit " + EssaiSon.PHRASE));
+    }
 }

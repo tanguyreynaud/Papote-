@@ -1421,14 +1421,62 @@ public class MainActivity extends Activity implements Sync.Listener {
             am.setStreamVolume(flux, am.getStreamMaxVolume(flux) * pourcent / 100, 0);
         }
         @Override public void sonnerie(boolean on) { callAudio.ring(on); }
-        @Override public void parler(String texte) { ttsPendingGuide = false; speakNow(texte); }
+        @Override public void parler(String texte) {
+            // Voix Google (fichier préparé par le serveur, gardé par Sync) si elle dit exactement cette phrase ;
+            // sinon, ou fichier illisible : la voix d'Android (hors ligne, tablette pas encore synchronisée).
+            java.io.File voix = sync == null ? null : sync.voixEssai(texte);
+            if (voix != null && jouerVoixEssai(voix, texte)) return;
+            ttsPendingGuide = false;
+            speakNow(texte);
+        }
         @Override public void taire() {
+            stopVoixEssai();
             if (!ttsPendingGuide) ttsPending = null;
             if (tts != null && lectureEnCours) tts.stop();
         }
         @Override public void plusTard(Runnable r, long ms) { handler.postDelayed(r, ms); }
         @Override public void annuler(Runnable r) { handler.removeCallbacks(r); }
     });
+
+    /** Phrase de l'essai du son dite par la voix Google (fichier local), sur le flux des médias comme la voix d'Android. */
+    private android.media.MediaPlayer voixEssai;
+
+    private boolean jouerVoixEssai(java.io.File fichier, String texte) {
+        stopVoixEssai();
+        android.media.MediaPlayer mp = new android.media.MediaPlayer();
+        try {
+            mp.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            mp.setDataSource(fichier.getAbsolutePath());
+            mp.setOnCompletionListener(m -> { if (voixEssai == m) voixEssai = null; m.release(); });
+            // Fichier abîmé en cours de lecture : la phrase est dite par la voix d'Android (si c'est toujours cet essai).
+            mp.setOnErrorListener((m, quoi, extra) -> {
+                boolean courant = voixEssai == m;
+                if (courant) voixEssai = null;
+                m.release();
+                if (courant) { ttsPendingGuide = false; speakNow(texte); }
+                return true;
+            });
+            mp.prepare();
+            voixEssai = mp;
+            mp.start();
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Voix de l'essai du son", e);
+            if (voixEssai == mp) voixEssai = null;
+            try { mp.release(); } catch (Exception ignored) { }
+            return false;
+        }
+    }
+
+    private void stopVoixEssai() {
+        android.media.MediaPlayer mp = voixEssai;
+        voixEssai = null;
+        if (mp == null) return;
+        try { mp.stop(); } catch (IllegalStateException e) { /* déjà finie */ }
+        mp.release();
+    }
 
     private void playSoundTest(String quoi, int volume, String texte) {
         essaiSon = true;
@@ -2009,6 +2057,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             return;
         }
         AppelGsm.oublier(this);
+        stopVoixEssai();
         if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
         try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
         try { unregisterReceiver(powerChange); } catch (Exception ignored) { }

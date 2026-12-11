@@ -139,6 +139,13 @@ final class Sync {
     private volatile String bonjourTexte;
     private String bonjourUrlLocal;
     private String bonjourPath;
+    /** Phrase de l'essai du son (« Écouter » de l'app famille) dite par la voix Google (functions/voix.js, voixEssai,
+     *  11/12 : plus de voix robotique) : même chemin que le Bonjour. Sans fichier, la voix d'Android la dit. */
+    private volatile String essaiUrl;
+    private volatile String essaiTexte;
+    private volatile String essaiUrlLocal;
+    private volatile File essaiFichier;
+    private long essaiEssayeA;
     private String familyCode;
     private String textSize;
     /** Statut de l'abonnement (écrit par le serveur), vide si absent. */
@@ -720,7 +727,7 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
@@ -731,6 +738,10 @@ final class Sync {
                 JSONObject vbf = vb == null || vb.optJSONObject("mapValue") == null ? null : vb.optJSONObject("mapValue").optJSONObject("fields");
                 bonjourUrl = vbf == null ? null : Firebase.str(vbf, "url");
                 bonjourTexte = vbf == null ? null : Firebase.str(vbf, "texte");
+                JSONObject ve = ff.optJSONObject("voixEssai");
+                JSONObject vef = ve == null || ve.optJSONObject("mapValue") == null ? null : ve.optJSONObject("mapValue").optJSONObject("fields");
+                essaiUrl = vef == null ? null : Firebase.str(vef, "url");
+                essaiTexte = vef == null ? null : Firebase.str(vef, "texte");
                 alerteNonVusDepuis = alerteDepuis(ff.optJSONObject("alerteNonVus"));
                 familyCode = Firebase.str(ff, "code");
                 reglerForfait(ff.optJSONObject("forfaitSim"));
@@ -801,6 +812,7 @@ final class Sync {
             if (rev == lastRev && now - lastFullRefresh < FULL_REFRESH_MS) {
                 status("ok", null);
                 flushPending();
+                telechargerVoixEssai(); // écrite par le serveur sans toucher « rev » : prise dès qu'elle est là
                 // Une vidéo (ou un vocal) dont le téléchargement a raté au tour précédent (réseau, 4G) :
                 // nouvel essai à chaque tour, sans attendre un nouvel envoi ni la relecture complète (6 h).
                 // Vu le 28/10 : vidéo envoyée à 18h54, jamais montrée sur T-003.
@@ -1052,7 +1064,39 @@ final class Sync {
         }
     }
 
+    /**
+     * Voix Google de l'essai du son : téléchargée une fois (20 Ko), retentée au plus toutes les 5 minutes si le
+     * réseau manque, et de nouveau si le fichier a disparu (départ de la famille : photos/ est vidé).
+     */
+    private void telechargerVoixEssai() {
+        String eu = essaiUrl;
+        File f = essaiFichier;
+        if (eu == null || (eu.equals(essaiUrlLocal) && f != null && f.exists())) return;
+        long now = System.currentTimeMillis();
+        if (essaiEssayeA != 0 && now - essaiEssayeA < 5 * 60_000L && now >= essaiEssayeA) return;
+        essaiEssayeA = now;
+        try {
+            String id = "essai_" + Integer.toHexString(eu.hashCode());
+            File file = new File(imageDir, id + ".mp3");
+            if (!file.exists()) file = downloadToFile(eu, id, "mp3");
+            essaiFichier = file;
+            essaiUrlLocal = eu;
+            essaiEssayeA = 0;
+        } catch (Exception e) {
+            Log.w(TAG, "Voix de l'essai du son", e);
+        }
+    }
+
+    /** Fichier de la voix Google qui dit exactement ce texte d'essai du son, ou null (la voix d'Android le dit). */
+    File voixEssai(String texte) {
+        String eu = essaiUrl;
+        File f = essaiFichier;
+        if (eu == null || f == null || !eu.equals(essaiUrlLocal) || !EssaiSon.memeTexte(texte, essaiTexte) || !f.exists()) return null;
+        return f;
+    }
+
     private void downloadVoices(String fid) {
+        telechargerVoixEssai();
         String bu = bonjourUrl;
         if (bu != null && !bu.equals(bonjourUrlLocal)) {
             try {
