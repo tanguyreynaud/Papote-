@@ -2106,7 +2106,7 @@
   }
 
   // Le grand écran d'anniversaire de b (au matin, ou rouvert en touchant le bandeau de l'accueil).
-  function montrerAnniversaire(b) {
+  function montrerAnniversaire(b, rouvert) {
     {
       $('bday-text').textContent = "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
@@ -2129,6 +2129,7 @@
       apparu('bday');
       attendreFinAnniversaire();
       couvrirVideoDiaporama();
+      direAnniversaire(b, $('bday-text').textContent, rouvert);
       // Prénom très long : le texte rapetisse pour que la carte ne passe pas sur les boutons.
       $('bday-text').style.fontSize = '';
       setTimeout(function () { ajusterTexte($('bday-text'), true); }, 0);
@@ -2145,7 +2146,19 @@
     if (!today.length || isShown('bday-alert') || asleep) return;
     if (isShown('overlay') || isShown('reminder-alert') || inCall()) return;
     bdayRouvert = (bdayRouvert + 1) % today.length;
-    montrerAnniversaire(today[bdayRouvert]);
+    montrerAnniversaire(today[bdayRouvert], true);
+  }
+
+  // La carte se dit à voix haute (Tanguy, 11/12 : elle apparaissait sans aucun bruit) : une fois par jour toute seule,
+  // et de nouveau quand Mamie la rouvre depuis le bandeau. La voix Google préparée par le serveur n'est prise que si
+  // elle dit exactement la phrase affichée (prénom changé entre-temps : voix d'Android). Lecture éteinte par la
+  // famille : rien.
+  function direAnniversaire(b, texte, rouvert) {
+    if (typeof b.voix === 'string' && b.voix && b.voixTexte === texte) noteVoix(texte, b.voix);
+    if (!rouvert) { speakOnce('anniv|' + b.id + '|' + dateKey(new Date()), texte); return; }
+    if (!options.lecture) return;
+    stopSpeaking();
+    sayAloud(texte);
   }
 
   // Uid du proche dont c'est l'anniversaire, s'il fait partie de la famille et peut être appelé.
@@ -2170,6 +2183,7 @@
 
   function closeBirthday() {
     clearTimeout(bdayFin);
+    if (isShown('bday-alert')) stopSpeaking(); // « OK » pendant la phrase : elle s'arrête avec la carte
     if (bdayQueue.length) markShown(bdayQueue[0]);
     bdayQueue = [];
     show($('bday-alert'), false);

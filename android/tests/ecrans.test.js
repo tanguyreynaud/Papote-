@@ -564,6 +564,34 @@ test('anniversaire : en grand une fois, puis le bandeau de l\'accueil', async ()
   } finally { await b.fermer(); }
 });
 
+// La carte d'anniversaire se dit à voix haute (Tanguy, 11/12 : « j'ai pas eu l'impression qu'elle a fait du bruit ») :
+// la voix Google préparée pour CETTE phrase, sinon la voix d'Android ; une fois toute seule, encore si on la rouvre.
+test('anniversaire : la carte se dit à voix haute (voix Google si c\'est la même phrase, sinon Android), une seule fois', async () => {
+  for (const [texte, google] of [["Aujourd'hui, c'est l'anniversaire de Léa !", true], ["Aujourd'hui, c'est l'anniversaire de Lucie !", false]]) {
+    const b = await ouvrir();
+    try {
+      await b.android('onPosts', lot([]));
+      await b.android('onFamily', { faces: {}, people: [], birthdays: [{ id: 'b1', name: 'Léa', day: 26, month: 10, year: 2016, voix: 'file:///anniv.mp3', voixTexte: texte }] });
+      await b.avancer(500);
+      assert.ok(await b.visible('#bday-alert'));
+      const joue = async () => (await b.appels('audio')).filter((a) => a.args[0] === 'file:///anniv.mp3').length;
+      const android = async () => (await b.appels('speak')).filter((a) => /anniversaire de Léa/.test(a.args[0])).length;
+      assert.strictEqual(await joue(), google ? 1 : 0, texte);
+      assert.strictEqual(await android(), google ? 0 : 1, texte);
+      await b.avancer(1000);
+      await b.toucher('#bday-ok');
+      await b.avancer(31000);
+      assert.ok(!(await b.visible('#bday-alert')));
+      assert.strictEqual(await joue() + await android(), 1, 'pas relue toute seule');
+      await b.toucher('#bday-banner');
+      await b.avancer(300);
+      assert.ok(await b.visible('#bday-alert'), 'rouverte depuis le bandeau');
+      assert.strictEqual(await joue() + await android(), 2, 'rouverte : dite encore');
+      await sansErreur(b);
+    } finally { await b.fermer(); }
+  }
+});
+
 // Passe « dates et heures » (09/12) : un 29 février se fête le 28 février les années sans 29 (avant : jamais montré).
 test('anniversaire du 29 février : le 28 février les années sans 29, le 29 les années bissextiles', async () => {
   const lea = { faces: {}, people: [], birthdays: [{ id: 'b29', name: 'Léa', day: 29, month: 2, year: 1940 }] };

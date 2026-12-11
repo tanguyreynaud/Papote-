@@ -1033,6 +1033,25 @@ final class Sync {
         return false;
     }
 
+    /**
+     * Voix Google de la carte d'anniversaire (functions/voix.js, Tanguy 11/12 : la carte ne faisait aucun bruit) :
+     * le petit fichier est gardé sur la tablette, une fois par adresse. Sans fichier (hors ligne, pas encore prêt),
+     * la page lit la phrase avec la voix d'Android.
+     */
+    private String voixAnniversaire(JSONObject f) {
+        String url = voixUrl(f);
+        if (url == null || url.isEmpty()) return null;
+        try {
+            String id = "anniv_" + Integer.toHexString(url.hashCode());
+            File file = new File(imageDir, id + ".mp3");
+            if (!file.exists()) file = downloadToFile(url, id, "mp3");
+            return LocalContent.mediaUrl(file.getName());
+        } catch (Exception e) {
+            Log.w(TAG, "Voix de l'anniversaire", e);
+            return null;
+        }
+    }
+
     private void downloadVoices(String fid) {
         String bu = bonjourUrl;
         if (bu != null && !bu.equals(bonjourUrlLocal)) {
@@ -2261,7 +2280,7 @@ final class Sync {
             }
             JSONArray birthdays = new JSONArray();
             try {
-                JSONArray docs = firebase.list("families/" + fid + "/birthdays", "name", "day", "month", "year");
+                JSONArray docs = firebase.list("families/" + fid + "/birthdays", "name", "day", "month", "year", "voix");
                 for (int i = 0; i < docs.length(); i++) {
                     JSONObject doc = docs.getJSONObject(i);
                     JSONObject f = doc.optJSONObject("fields");
@@ -2272,13 +2291,16 @@ final class Sync {
                     // relue seulement si la fiche a changé.
                     String photo = photoGardee("birthdays", "families/" + fid + "/birthdays/" + id, id,
                             doc.optString("updateTime"), "photo");
+                    String voixLocale = voixAnniversaire(f);
                     birthdays.put(new JSONObject()
                             .put("id", id)
                             .put("name", nz(Firebase.str(f, "name")))
                             .put("day", Firebase.integer(f, "day"))
                             .put("month", Firebase.integer(f, "month"))
                             .put("year", Firebase.integer(f, "year"))
-                            .put("photo", photo != null && photo.startsWith("data:image/") ? photo : JSONObject.NULL));
+                            .put("photo", photo != null && photo.startsWith("data:image/") ? photo : JSONObject.NULL)
+                            .put("voix", voixLocale == null ? JSONObject.NULL : voixLocale)
+                            .put("voixTexte", nz(voixChamp(f, "texte"))));
                 }
             } catch (Exception e) {
                 // Lecture ratée : les anniversaires déjà connus restent (même raison que les proches).
