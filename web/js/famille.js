@@ -612,6 +612,10 @@ function montrerGuide() {
   if (!session || document.querySelector('.guide-back')) return;
   // Le petit guide est pour un nouveau venu. Quelqu'un qui est dans la famille depuis plus d'un jour l'a déjà vu : sur
   // un téléphone vidé (Safari d'iPhone, après 7 jours sans visite) ou neuf, il ne revient pas (nuit du 02/12).
+  // (Les deux lignes ci-dessous, écrites le 02/12, avaient disparu dans une fusion : le guide revenait sur chaque
+  // nouvel appareil. Vrai essai de Tanguy sur un nouveau PC, 10/12.)
+  const arrivee = session.member?.joinedAt?.toMillis?.();
+  if (typeof arrivee === 'number' && Date.now() - arrivee > UN_JOUR_MS) { guideVu(); return; }
   // Famille préparée dont la tablette n'est pas encore arrivée : le guide ne promet pas qu'elle voit déjà tout.
   // Vrai essai du 05/12 (iPhone, Papote ajouté à l'écran d'accueil) : l'appli de l'écran d'accueil n'a rien gardé de
   // Safari, les fiches des membres n'étaient pas encore là à l'ouverture (1,5 s au plus) et le guide disait « dès
@@ -1615,11 +1619,10 @@ $('viewer-close').addEventListener('click', () => history.back());
   $('viewer-temps').addEventListener('input', () => { const d = duree(); if (d) v.currentTime = (Number($('viewer-temps').value) / 1000) * d; });
   $('viewer-plein').addEventListener('click', () => {
     // iPhone : seul le plein écran propre à la vidéo existe (webkitEnterFullscreen).
-    const ouvrir = v.requestFullscreen ? v.requestFullscreen({ navigationUI: 'hide' }) : Promise.resolve(v.webkitEnterFullscreen?.());
     if (!v.requestFullscreen && !v.webkitEnterFullscreen) { toast("Le plein écran n'existe pas sur ce téléphone."); return; }
-    Promise.resolve(ouvrir).catch((err) => { console.warn('Plein écran refusé', err); toast("Le plein écran n'a pas pu s'ouvrir."); });
+    Promise.resolve(ouvrirPleinEcran(v)).catch((err) => { console.warn('Plein écran refusé', err); toast("Le plein écran n'a pas pu s'ouvrir."); });
   });
-  document.addEventListener('fullscreenchange', () => $('viewer').classList.toggle('en-plein', document.fullscreenElement === v));
+  document.addEventListener('fullscreenchange', () => $('viewer').classList.toggle('en-plein', document.fullscreenElement === v.parentElement));
   maj();
 }
 
@@ -2000,17 +2003,35 @@ function serveurMuet(promesse) {
 // l'a jamais vu. Famille préparée à la commande : toujours (elle naît avec ses options, M4 du 12/11) ; famille d'avant
 // toute neuve (ni veille, ni options) aussi. Tout reste modifiable ensuite dans Réglages > La tablette.
 const INTRO_KEY = 'papote.introTablette.';
+const UN_JOUR_MS = 24 * 3600 * 1000;
+// Le souvenir n'était gardé que sur l'appareil : sur un nouveau PC, « Réglons la tablette » revenait à un responsable
+// d'une famille réglée depuis des jours (vrai essai de Tanguy, 10/12). Deux souvenirs qui suivent la famille partout :
+// families/{fid}.reglee, écrit dès qu'un responsable a fini ou passé ce guide (plus personne ne le revoit), et, pour
+// les familles d'avant ce champ, la tablette entrée dans la famille depuis plus d'un jour.
+function tabletteDejaReglee() {
+  if (session.family.reglee) return true;
+  const entrees = tabletMembers.map((m) => m.joinedAt?.toMillis?.()).filter((t) => typeof t === 'number');
+  return entrees.length > 0 && Date.now() - Math.min(...entrees) > UN_JOUR_MS;
+}
 
 function introAFaire({ sansTablette = false } = {}) {
   const f = session.family;
   if (!amFamilyAdmin() || f.nomAChoisir) return false;
   if (!sansTablette && (membresDuCache || !tabletMembers.length)) return false;
   if (!f.installation?.preparee && (f.veille || f.options)) return false;
+  // Fiches du serveur seulement (la copie gardée peut dater d'avant) ; avec sansTablette, on ne sait pas encore.
+  if (!membresDuCache && tabletMembers.length && tabletteDejaReglee()) return false;
   try { return localStorage.getItem(INTRO_KEY + session.fid) !== '1'; } catch (e) { return false; }
 }
 
 function introVue() {
   try { localStorage.setItem(INTRO_KEY + session.fid, '1'); } catch (e) { /* rien */ }
+  // Pour tous les appareils et tous les responsables. Un échec (hors ligne) n'empêche rien : le souvenir de cet
+  // appareil et la règle « depuis plus d'un jour » restent.
+  if (!session.family.reglee) {
+    updateDoc(doc(db, 'families', session.fid), { reglee: true, rev: increment(1) })
+      .catch((err) => console.warn('Guide de la tablette : souvenir non écrit', err));
+  }
 }
 
 function showIntroTablette() {
@@ -2571,9 +2592,20 @@ for (const ev of ['play', 'pause', 'ended', 'emptied']) {
 $('video-plein').addEventListener('click', () => {
   const v = $('video-preview');
   // iPhone : seul le plein écran propre à la vidéo existe (webkitEnterFullscreen).
-  const ouvrir = v.requestFullscreen ? v.requestFullscreen({ navigationUI: 'hide' }) : Promise.resolve(v.webkitEnterFullscreen?.());
-  Promise.resolve(ouvrir).catch((err) => console.warn('Plein écran refusé', err)).finally(() => lireApercu(v.ended));
+  Promise.resolve(ouvrirPleinEcran(v)).catch((err) => console.warn('Plein écran refusé', err)).finally(() => lireApercu(v.ended));
 });
+// Plein écran sur la boîte de la vidéo (la vidéo et notre « Fermer »), pas sur la vidéo seule : dans Chrome Android il
+// n'y avait aucun bouton pour sortir (vrai essai de Tanguy, 10/12). iPhone : seul le plein écran propre à la vidéo
+// existe (webkitEnterFullscreen), avec la croix d'iOS.
+function ouvrirPleinEcran(v) {
+  const boite = v.parentElement;
+  if (boite.requestFullscreen) return boite.requestFullscreen({ navigationUI: 'hide' });
+  return Promise.resolve(v.webkitEnterFullscreen?.());
+}
+document.querySelectorAll('[data-plein-fermer]').forEach((b) => b.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}));
 // Changer de vidéo : « Refilmer » rouvre la caméra, « Galerie » la galerie du téléphone. La vidéo d'avant
 // reste tant qu'aucune autre ne la remplace (caméra annulée, rien choisi dans la galerie).
 $('video-refilmer').addEventListener('click', () => filmer());
@@ -2812,18 +2844,25 @@ async function addPhotoFiles(all) {
   }
   setStatus('Préparation…');
   preparationPhoto++;
+  // La feuille fermée pendant la préparation (croix, Retour) : ce qui finit de se préparer est jeté, il n'arrive ni
+  // dans la feuille rouverte, ni dans « Envoyer une vidéo » (Tanguy, 10/12 : rien ne passe d'une fenêtre à l'autre).
+  const ici = memeFeuille();
   const tropLong = setTimeout(() => alertePhoto('préparation de plus de 20 s'), 20_000);
   for (const file of files) {
+    if (!ici()) break;
     try {
-      pendingPhotos.push(await compressPhoto(file));
+      const photo = await compressPhoto(file);
+      if (ici()) pendingPhotos.push(photo);
     } catch (err) {
       console.error(err);
+      if (!ici()) break;
       alertePhoto(`photo illisible (${file.type || '?'}, ${Math.round(file.size / 1000)} ko)`);
       noticeAvecAide(`La photo « ${file.name} » n'a pas pu être lue.`);
     }
   }
   clearTimeout(tropLong);
   preparationPhoto--;
+  if (!ici()) return;
   notePhoto(`prêtes ${pendingPhotos.length}`);
   setStatus('');
   syncAddSheet();
@@ -2833,9 +2872,19 @@ function onVideoChosen(e) {
   return avecFichiers(e, ([file]) => addVideoFile(file));
 }
 
+// La feuille d'envoi telle qu'elle est ouverte maintenant : faux dès qu'elle est fermée, même rouverte ensuite.
+function memeFeuille() {
+  const no = feuilleNo;
+  return () => feuilleNo === no && !$('sheet-post').hidden;
+}
+
 async function addVideoFile(file) {
   if (!file) return;
   if (videoImpossible()) { notice(VIDEO_IMPOSSIBLE); return; }
+  // Vrai essai de Tanguy (10/12) : la croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation
+  // continuait et son anneau revenait dans « Envoyer une photo ». La croix annule tout : la préparation s'arrête, et
+  // rien de cette vidéo n'arrive dans la feuille rouverte.
+  const ici = memeFeuille();
   // La nouvelle vidéo remplace l'ancienne : plus d'aperçu ni d'« Envoyer » pendant sa préparation.
   pendingVideo = null;
   oublierApercuVideo();
@@ -2845,6 +2894,7 @@ async function addVideoFile(file) {
   const feuille = $('form-post');
   feuille.classList.add('video-attend');
   const montrer = (image) => {
+    if (!ici()) return;
     feuille.classList.remove('video-attend');
     $('pickers').hidden = true;
     $('video-hint').hidden = true;
@@ -2853,13 +2903,18 @@ async function addVideoFile(file) {
   try {
     // On dit ce qui se passe et que rien n'est encore parti (banc du 19/11). « Restez sur cet écran » sonnait comme
     // un envoi en cours qu'on n'osait plus fermer (tests du 21/11 : Marc, Paul).
-    const result = await prepareVideo(file, (done, total) => preparationVideo(total > 0 ? done / total : 0),
-      MAX_VIDEO_SECONDS, demanderToucherVideo, montrer);
+    const result = await prepareVideo(file, (done, total) => {
+      if (!ici()) return false; // feuille fermée : la préparation s'arrête (video.js)
+      preparationVideo(total > 0 ? done / total : 0);
+      return true;
+    }, MAX_VIDEO_SECONDS, (lancer) => (ici() ? demanderToucherVideo(lancer) : Promise.reject(new Error('feuille fermée'))), montrer);
+    if (!ici()) return;
     pendingVideo = { blob: result.blob, mime: result.mime, thumb: result.thumb, duration: result.duration };
     oublierApercuVideo();
     $('video-preview').src = URL.createObjectURL(result.blob);
     setStatus('');
   } catch (err) {
+    if (!ici()) return; // annulée par la croix, ou échec après la fermeture : plus rien à dire
     console.error(err);
     setStatus("Cette vidéo n'a pas pu être préparée.");
   }
@@ -3717,7 +3772,9 @@ async function renderRappelsPhotos() {
   row.hidden = !session || session.member?.role !== 'famille';
   if (row.hidden) return;
   let actif = true;
+  const ouverte = session;
   try { actif = (await getDoc(prefsPush())).data()?.rappelsPhotos !== false; } catch (e) { /* hors ligne : allumé par défaut */ }
+  if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
     ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 2 jours`

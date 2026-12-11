@@ -63,6 +63,7 @@ const MORCEAUX = [
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
     'admin-changements-surs.test.js', // 10/12 (lot v)
+    'deux-fenetres.test.js', // 10/12 : appli installée + onglet Chrome (lot w)
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [

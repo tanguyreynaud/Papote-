@@ -205,9 +205,10 @@ for (const [forme, largeur, hauteur] of [['debout', 240, 426], ['couchée', 426,
 
     // Plein écran : il s'ouvre et reste ouvert.
     await p.click('#video-plein');
-    await p.waitForFunction(() => document.fullscreenElement?.id === 'video-preview');
+    // Depuis le 10/12, le plein écran porte sur la boîte de la vidéo (la vidéo et « Fermer »), plus sur la vidéo seule.
+    await p.waitForFunction(() => document.fullscreenElement === document.getElementById('video-preview').parentElement);
     await p.waitForTimeout(800);
-    assert.strictEqual(await p.evaluate(() => document.fullscreenElement?.id), 'video-preview', 'plein écran refermé tout seul');
+    assert.strictEqual(await p.evaluate(() => document.fullscreenElement === document.getElementById('video-preview').parentElement), true, 'plein écran refermé tout seul');
     await p.evaluate(() => document.exitFullscreen());
     await p.waitForFunction(() => !document.fullscreenElement);
     await g.visible(julie, '#btn-send').waitFor();
@@ -426,4 +427,86 @@ test('Un proche voit les envois des autres, ne peut supprimer que les siens', as
   const dePaul = julie.page.locator('#messages li.bubble.theirs', { hasText: 'Message de Paul' });
   await dePaul.waitFor();
   assert.strictEqual(await dePaul.locator('.bubble-del').count(), 1);
+});
+
+// Vrais essais de Tanguy sur Chrome Android (10/12).
+// 1. La croix pendant « Votre vidéo se prépare » fermait la feuille, mais la préparation continuait : son anneau
+//    revenait dans « Envoyer une photo ». La croix annule tout, et rien ne passe d'une feuille à l'autre.
+// 2. Vidéo en plein écran : aucun bouton pour en sortir. Le plein écran porte sur la boîte, avec « Fermer ».
+test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec « Fermer »', { skip: banc.nonCouvert('webkit', 'MediaRecorder de la vidéo d\'essai absent du WebKit de Playwright') }, async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  await p.locator('#video-hint').waitFor({ state: 'visible' });
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 6 }));
+  await p.locator('#video-prep').waitFor({ state: 'visible' });
+  await p.waitForTimeout(700); // en pleine préparation
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  // « Envoyer une photo », tout de suite puis bien après la fin qu'aurait eue la préparation : une feuille propre.
+  await p.click('#view-videos .back');
+  await g.attendreVue(julie, 'view-home');
+  await p.click('#photo-nudge');
+  await p.locator('#pickers').waitFor({ state: 'visible' });
+  const propre = async (quand) => {
+    assert.strictEqual(await p.locator('#video-prep').isVisible(), false, `anneau de la vidéo dans la feuille photo (${quand})`);
+    assert.strictEqual(await p.locator('#video-review').isVisible(), false, `aperçu de la vidéo dans la feuille photo (${quand})`);
+    assert.strictEqual(await p.locator('#pickers').isVisible(), true, `les deux choix de la photo (${quand})`);
+    assert.strictEqual(await p.locator('#btn-send').isVisible(), false, `« Envoyer » sans rien de choisi (${quand})`);
+  };
+  await propre('à la réouverture');
+  await p.waitForTimeout(7_500);
+  await propre('après la durée de la vidéo');
+  await p.click('#post-close');
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  // « Envoyer une vidéo » rouverte : vide elle aussi. Une nouvelle vidéo se prépare et part normalement.
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  await p.locator('#video-hint').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#video-prep').isVisible(), false);
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  // Plein écran : la boîte (vidéo + « Fermer »), pas la vidéo seule.
+  await p.click('#video-plein');
+  await p.waitForFunction(() => document.fullscreenElement?.classList.contains('video-boite'));
+  const fermer = p.locator('.video-boite .plein-fermer');
+  await fermer.waitFor({ state: 'visible' });
+  assert.match(await fermer.innerText(), /Fermer/);
+  await capture(p, 'plein-ecran');
+  await fermer.click();
+  await p.waitForFunction(() => !document.fullscreenElement);
+  assert.strictEqual(await fermer.isVisible(), false, '« Fermer » seulement en plein écran');
+  await p.click('#btn-send');
+  await g.toast(julie, 'Envoyé');
+  await g.attendreBase(async () => (await postsDe(fid, 'video')).length === 1, 'une seule vidéo partie');
+  assert.ok((await postsDe(fid, 'video'))[0].duration < 4, 'c\'est la deuxième vidéo, pas celle annulée');
+  // Dans la visionneuse aussi.
+  await p.locator('#view-videos .shot').first().click();
+  await p.locator('#viewer-video').waitFor({ state: 'visible' });
+  await p.click('#viewer-plein');
+  await p.waitForFunction(() => document.fullscreenElement?.classList.contains('viewer-image'));
+  await p.locator('.viewer-image .plein-fermer').click();
+  await p.waitForFunction(() => !document.fullscreenElement);
+});
+
+test('Photo : la croix pendant « Préparation… » annule ; la photo n\'arrive pas dans la feuille rouverte', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await p.click('#photo-nudge');
+  await p.locator('#pickers').waitFor({ state: 'visible' });
+  banc.prevoirIncidents(/feuille fermée pendant la préparation/); // la boîte noire le note, c'est voulu
+  // Grande photo : sa préparation laisse le temps de fermer.
+  const grande = await g.photo({ largeur: 6000, hauteur: 4500, texte: 'Grande' });
+  await p.evaluate(() => { window.__fermeTot = new MutationObserver(() => { const st = document.getElementById('post-status'); if (st && !st.hidden && /Préparation/.test(st.textContent)) { window.__fermeTot.disconnect(); document.getElementById('post-close').click(); } }); window.__fermeTot.observe(document.getElementById('post-status'), { attributes: true, childList: true, characterData: true, subtree: true }); });
+  await p.setInputFiles('#in-photo-gallery', grande);
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+  await p.click('#photo-nudge');
+  await p.locator('#pickers').waitFor({ state: 'visible' });
+  await p.waitForTimeout(4_000);
+  assert.strictEqual(await p.locator('#previews .preview').count(), 0, 'la photo annulée n\'arrive pas dans la feuille rouverte');
+  assert.strictEqual(await p.locator('#pickers').isVisible(), true);
+  assert.doesNotMatch(await p.locator('#post-status').innerText().catch(() => ''), /Préparation/);
 });
