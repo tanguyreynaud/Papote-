@@ -314,8 +314,17 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const [cmd] = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/commands`); return l.filter((c) => c.type === 'status').length && l.filter((c) => c.type === 'status'); }, 'commande écrite');
   assert.strictEqual(cmd.state, 'pending');
   assert.ok([tab.tabletUid, tab.callsUid].includes(cmd.target));
-  await s.db.doc(`families/${fid}/commands/${cmd.id}`).update({ state: 'done', result: 'Batterie 87 %, Wi-Fi Maison', doneAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#remote-result.ok', { hasText: 'Batterie 87 %' }).waitFor();
+  await s.db.doc(`families/${fid}/commands/${cmd.id}`).update({ state: 'done', result: 'Wifi « Maison », internet OK, carte SIM présente (réseau 4G, Orange LTE bande 20 -97 dBm). Batterie 87 % (en charge). Version 2.99.135, canal normal.', doneAt: s.FieldValue.serverTimestamp() });
+  // Sa réponse arrive en mots de tous les jours, dans une fenêtre (Tanguy, 11/12) : ni bande, ni dBm, ni canal.
+  await julie.page.locator('#remote-result.ok', { hasText: 'La tablette va bien.' }).waitFor();
+  const etat = julie.page.locator('.dialog-etat-tablette');
+  await etat.locator('.dialog-title', { hasText: 'La tablette va bien' }).waitFor();
+  const lu = await etat.innerText();
+  assert.match(lu, /« Maison »/);
+  assert.match(lu, /87 %, en charge/);
+  assert.doesNotMatch(lu, /dBm|bande|canal|internet OK/);
+  await etat.locator('button', { hasText: 'OK' }).click();
+  await etat.waitFor({ state: 'detached' });
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/commands`)).some((c) => c.id === cmd.id), 'commande effacée');
   // Redémarrer : proposé maintenant que la tablette a répondu (avant, sans signe de vie, il ne l'était pas), confirmé avant.
   await julie.page.locator('#remote-card [data-cmd="restart"]').waitFor({ state: 'visible' });

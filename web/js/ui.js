@@ -207,6 +207,19 @@ function dialog(message, buttons, extra = null) {
       });
       box.append(ol);
     }
+    // État de la tablette (« Vérifier la tablette ») : une ligne par sujet, son dessin, son nom, puis ce qu'il en est.
+    if (extra?.etat) {
+      const ul = document.createElement('ul');
+      ul.className = 'dialog-etat';
+      for (const l of extra.etat) {
+        const li = document.createElement('li');
+        li.innerHTML = `<svg class="etat-icone" aria-hidden="true"><use href="#i-${l.icone}"/></svg><span class="etat-nom"></span><span class="etat-valeur"></span>`;
+        li.querySelector('.etat-nom').textContent = l.nom;
+        li.querySelector('.etat-valeur').textContent = l.valeur;
+        ul.append(li);
+      }
+      box.append(ul);
+    }
     if (extra?.list) {
       const ul = document.createElement('ul');
       ul.className = 'dialog-list';
@@ -266,6 +279,40 @@ export function askConfirm(message, okLabel = actionLabel(message), nonLabel = '
     { label: nonLabel, value: false, cls: 'secondary' },
     { label: okLabel, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
   ], { icone: iconeDe(message), danger, adresse });
+}
+
+/**
+ * Réponse de la tablette à « Vérifier la tablette », telle qu'elle l'écrit (« Wifi « Maison », internet OK, carte SIM
+ * présente (réseau 4G, Orange LTE bande 20 -97 dBm). Batterie 65 % (en charge). Version 2.99.135, canal normal. ») :
+ * rendue en mots de tous les jours (Tanguy, 11/12 : « ça fait message pour un développeur »). Ni bande, ni dBm, ni
+ * canal. null si la phrase n'est pas reconnue : elle est alors montrée telle quelle, comme avant.
+ */
+export function lireEtatTablette(texte) {
+  const t = String(texte || '');
+  const bat = t.match(/Batterie (\d+) ?%( \(en charge\))?/);
+  if (!bat) return null;
+  const wifi = t.match(/Wi-?fi « (.+?) »/i)?.[1] || '';
+  const sim = /carte SIM présente/.test(t);
+  const dbm = Number(t.match(/(-\d+) dBm/)?.[1]);
+  const internet = !/pas d'internet/.test(t);
+  const batterie = Number(bat[1]);
+  const enCharge = !!bat[2];
+  const version = t.match(/Version ([\d.]+\d)/)?.[1] || '';
+  const lignes = [];
+  if (wifi) lignes.push({ icone: 'wifi', nom: 'Wi-Fi', valeur: `« ${wifi} »` });
+  if (sim) lignes.push({ icone: 'signal', nom: 'Carte SIM', valeur: !dbm ? 'En place' : dbm >= -100 ? 'Bon réseau' : dbm >= -110 ? 'Réseau moyen' : 'Réseau faible' });
+  if (!wifi && !sim) lignes.push({ icone: 'wifi', nom: 'Connexion', valeur: internet ? 'Connectée' : 'Pas de connexion' });
+  lignes.push({ icone: 'plug', nom: 'Batterie', valeur: `${batterie} %${enCharge ? ', en charge' : ''}` });
+  if (version) lignes.push({ icone: 'tablette', nom: 'Papote', valeur: `Version ${version}` });
+  if (!internet) return { ok: false, titre: 'La tablette n\'a pas internet', texte: 'Vérifiez sur place sa connexion.', lignes };
+  if (batterie < 25 && !enCharge) return { ok: false, titre: 'La batterie est faible', texte: 'Vérifiez sur place que son chargeur est bien branché.', lignes };
+  return { ok: true, titre: 'La tablette va bien', texte: 'Elle vient de répondre.', lignes };
+}
+
+/** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
+export function fenetreEtatTablette(etat) {
+  return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, cls: 'dialog-etat-tablette' });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
