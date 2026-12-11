@@ -9632,17 +9632,34 @@ $('btn-google').addEventListener('click', async () => {
     }
     return;
   }
-  try {
-    // null : la page part vers Google et reviendra (redirection).
-    if (await signInGoogle()) await enterApp();
-  } catch (err) {
+  const echec = (err) => {
     if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
     console.error(err);
     showLoginError(err.code === 'auth/popup-blocked'
       ? 'La fenêtre de Google n\'a pas pu s\'ouvrir. Réessayez, ou recevez un lien par e\u2011mail juste en dessous.'
       : 'La connexion a échoué. Vérifiez la connexion internet et réessayez.');
-  }
+  };
+  // null : la page part vers Google et reviendra (redirection).
+  const essai = signInGoogle().then((user) => (user ? enterApp() : null), echec);
+  // Vrai essai de Tanguy (11/12) : fenêtre de Google fermée par Retour, la roue tournait encore 6 à 7 s (Firebase attend
+  // 8 s un éventuel retour de Google avant de dire « fenêtre fermée »). Dès qu'on revient sur Papote, le bouton redevient
+  // libre au bout d'une seconde et demie ; si Google répond quand même ensuite, la connexion se fait comme d'habitude.
+  await Promise.race([essai, retourSurLaPage(1500)]);
 });
+
+// Résolue quand la page, quittée (onglet ou fenêtre de Google au premier plan), revient au premier plan depuis `delai` ms.
+function retourSurLaPage(delai) {
+  return new Promise((fini) => {
+    let parti = document.visibilityState === 'hidden' || !document.hasFocus();
+    const fin = () => { removeEventListener('blur', quitte); removeEventListener('focus', revient); document.removeEventListener('visibilitychange', change); fini(); };
+    const quitte = () => { parti = true; };
+    const revient = () => { if (parti && document.visibilityState === 'visible') setTimeout(fin, delai); };
+    const change = () => { if (document.visibilityState === 'hidden') quitte(); else revient(); };
+    addEventListener('blur', quitte);
+    addEventListener('focus', revient);
+    document.addEventListener('visibilitychange', change);
+  });
+}
 
 // Faute de frappe dans l'adresse (« gmial.com », « orange.f ») : « Vouliez-vous dire … ? » avec « Corriger », comme sur
 // le site (js/email-correcteur.js) ; rien n'est jamais bloqué (Tanguy, 20/11).

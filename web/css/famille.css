@@ -1099,9 +1099,11 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Côte à côte et de même taille quand les deux tiennent sur une ligne, l'un sous l'autre sinon (petits téléphones) :
    jamais un bouton coupé sur deux lignes (revue mesurée, 09/12). */
 .mail-parti-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: 10px; margin-top: 14px; }
-/* Deux couleurs (Tanguy, 10/12) : « Renvoyer le lien » en bleu plein, « Changer d'adresse » en contour, même taille. */
-.mail-parti-actions .primary { white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; font-weight: 700; }
-.mail-parti-actions .secondary { white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
+/* Deux couleurs (Tanguy, 10/12) : « Renvoyer le lien » en bleu plein, « Changer d'adresse » en contour, même taille.
+   11/12 (Tanguy, « pas la même taille ») : même taille de texte aussi, 16 px (« Changer d'adresse » gardait les 15 px des
+   boutons clairs). */
+.mail-parti-actions .primary { font-size: 16px; white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; font-weight: 700; }
+.mail-parti-actions .secondary { font-size: 16px; border-color: rgba(79, 70, 229, .35); white-space: nowrap; min-width: 0; min-height: 46px; margin: 0; padding: 8px 6px; justify-content: center; text-align: center; background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); font-weight: 700; }
 /* Grisé avec une explication (09/12) : le bouton reste à sa place et se touche toujours, le toucher dit pourquoi. */
 /* Gris lisible (contraste 5:1) plutôt qu'estompé : le texte reste net pour une vue faible (revue d'accessibilité, 09/12). */
 .grise-explique { filter: grayscale(1); }
