@@ -133,6 +133,12 @@ final class Sync {
     private final Map<String, Integer> essaisMedia = new HashMap<>();
     private static final int MAX_ESSAIS_MEDIA = 3;
     private String familyName;
+    /** « Bonjour Emma » dit par la voix Google (functions/voix.js, voixBonjour, 11/12) : adresse et texte écrits par le
+     *  serveur sur la famille, fichier gardé sur la tablette. Sans fichier, la page le fait dire par la voix d'Android. */
+    private volatile String bonjourUrl;
+    private volatile String bonjourTexte;
+    private String bonjourUrlLocal;
+    private String bonjourPath;
     private String familyCode;
     private String textSize;
     /** Statut de l'abonnement (écrit par le serveur), vide si absent. */
@@ -714,13 +720,17 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                JSONObject vb = ff.optJSONObject("voixBonjour");
+                JSONObject vbf = vb == null || vb.optJSONObject("mapValue") == null ? null : vb.optJSONObject("mapValue").optJSONObject("fields");
+                bonjourUrl = vbf == null ? null : Firebase.str(vbf, "url");
+                bonjourTexte = vbf == null ? null : Firebase.str(vbf, "texte");
                 alerteNonVusDepuis = alerteDepuis(ff.optJSONObject("alerteNonVus"));
                 familyCode = Firebase.str(ff, "code");
                 reglerForfait(ff.optJSONObject("forfaitSim"));
@@ -1024,6 +1034,18 @@ final class Sync {
     }
 
     private void downloadVoices(String fid) {
+        String bu = bonjourUrl;
+        if (bu != null && !bu.equals(bonjourUrlLocal)) {
+            try {
+                String id = "bonjour_" + Integer.toHexString(bu.hashCode());
+                File file = new File(imageDir, id + ".mp3");
+                if (!file.exists()) file = downloadToFile(bu, id, "mp3");
+                bonjourPath = LocalContent.mediaUrl(file.getName());
+                bonjourUrlLocal = bu;
+            } catch (Exception e) {
+                Log.w(TAG, "Voix du Bonjour", e);
+            }
+        }
         long now = System.currentTimeMillis();
         int relus = 0;
         for (Post p : posts.values()) {
@@ -1970,6 +1992,8 @@ final class Sync {
                     .put("veille", new JSONObject().put("active", Veille.active(context))
                             .put("de", Veille.from(context)).put("a", Veille.to(context)))
                     .put("perdue", prefs.getBoolean("perdue", false)) // tablette verrouillée à distance (ordre « verrouiller »)
+                    .put("bonjourVoix", bonjourPath == null || bonjourTexte == null || bonjourUrlLocal == null || !bonjourUrlLocal.equals(bonjourUrl) ? JSONObject.NULL : bonjourPath)
+                    .put("bonjourTexte", bonjourTexte == null ? JSONObject.NULL : bonjourTexte)
                     .put("posts", arr);
             String json = payload.toString();
             if (json.equals(lastPostsJson)) return;

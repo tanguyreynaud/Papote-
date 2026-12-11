@@ -1537,6 +1537,8 @@
   // 3 fini. Android ne l'oublie (bonjourDit) qu'une fois l'écran vu jusqu'au bout : éteinte en plein « Bonjour »,
   // la tablette le redit au rallumage.
   var bonjourEtat = 0;
+  var bonjourVoix = null;
+  var bonjourTexte = '';
   var bonjourRetard = null;
   var bonjourRetenuA = 0;
   function bonjourSiDemande() {
@@ -1585,7 +1587,7 @@
     // Nom du proche pas encore donné dans l'appli : la famille porte son nom d'attente (« Votre proche », serveur :
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
     var nom = familyName === 'Votre proche' ? '' : familyName;
-    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches }, function () {
+    window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, voix: bonjourVoix, voixTexte: bonjourTexte, jouer: voixForte }, function () {
       bonjourEtat = 3;
       try { android().bonjourDit(); } catch (e) { }
       window.PapoteBienvenue.hide();
@@ -1625,6 +1627,9 @@
     posts = payload.posts || [];
     familyCode = payload.familyCode || '';
     familyName = payload.familyName || familyName;
+    // « Bonjour » dans la voix Google (11/12) : fichier gardé sur la tablette, et le texte qu'il dit.
+    bonjourVoix = payload.bonjourVoix || null;
+    bonjourTexte = payload.bonjourTexte || '';
     bonjourMontre(false);
     setTextSize(payload.textSize);
     if (('perdue' in payload) && !!payload.perdue !== perdue) setPerdue(payload.perdue);

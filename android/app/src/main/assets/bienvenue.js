@@ -549,7 +549,22 @@
     setTimeout(function () { page.addEventListener('click', terminer, false); }, 1000);
     bonjourTimer = setTimeout(terminer, BONJOUR_MS);
     var dire = (nom ? 'Bonjour ' + nom + '. ' : 'Bienvenue sur Papote. ') + 'Votre famille vous souhaite la bienvenue.';
-    try { (android().speakGuide ? android().speakGuide(dire) : android().speak(dire)); } catch (e) { }
+    var parler = function () { try { (android().speakGuide ? android().speakGuide(dire) : android().speak(dire)); } catch (e) { } };
+    // Voix Google (Tanguy, 11/12 : « c'est une voix robotique ») : le serveur prépare ce même texte (functions/voix.js),
+    // la tablette garde le fichier. Fichier absent, d'un autre texte (prénom changé) ou illisible : la voix d'Android.
+    var voix = null;
+    try { voix = info.voix && info.voixTexte === dire && typeof info.jouer === 'function' ? info.jouer(info.voix) : null; } catch (e) { voix = null; }
+    if (!voix) { parler(); return; }
+    if (guideAudio) guideAudio.pause();
+    guideAudio = voix; // « hide » la fait taire, comme la voix du guide
+    var dite = false;
+    var secours = function () {
+      if (dite || guideAudio !== voix || current !== 'bonjour') return;
+      dite = true;
+      parler();
+    };
+    voix.onerror = secours;
+    try { var pr = voix.play(); if (pr && pr.catch) pr.catch(secours); } catch (e) { secours(); }
   }
 
   window.PapoteBienvenue = {
