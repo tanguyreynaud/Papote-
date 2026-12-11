@@ -1143,9 +1143,13 @@
     var mode = p.image ? 'photo' : p.type === 'voice' ? 'voice' : p.type === 'video' ? 'video' : 'message';
     var media = mode === 'voice' || mode === 'video';
     // Photo, vidéo et message : le grand mot signé à gauche, l'image à droite (classe papier).
-    // Message : le mot seul sur toute la largeur, signé du prénom (pas de photo de profil : jugée moche).
+    // Message : le mot seul sur toute la largeur, signé du prénom avec la photo du proche sur le côté s'il en a une.
     var papier = mode === 'photo' || mode === 'video' || mode === 'message';
-    $('overlay').className = 'overlay ln mode-' + mode + (papier ? ' papier' : '') + (mode === 'message' ? ' seul' : '');
+    // Message : la photo du proche en grand rond à gauche du mot (Tanguy, 11/12) ; sans photo de profil, le mot seul comme avant.
+    var portrait = mode === 'message' ? faceOf(p) : null;
+    $('overlay').className = 'overlay ln mode-' + mode + (papier ? ' papier' : '') + (mode === 'message' ? ' seul' : '') + (portrait ? ' visage' : '');
+    show($('overlay-portrait'), !!portrait);
+    $('overlay-portrait').setAttribute('src', portrait || BLANK);
     // Message ou photo : en haut, qui l'envoie (visage, prénom, quand) ; dessous, son mot ou sa légende.
     // Vocal ou vidéo : le visage au-dessus de « Une vidéo de … ».
     var text = mode === 'message' ? p.text

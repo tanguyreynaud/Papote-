@@ -1756,6 +1756,22 @@ html .overlay.papier.seul .ln-sign { font-size: calc(6.5vmin * var(--ts, 1)); }
 html .overlay.papier.seul .ln-sign .sign-quand { margin-left: 2.5vmin; font-size: .8em; font-weight: 600; color: #6b6899; }
 /* Message : lignes pleines (pas équilibrées), pour garder le texte le plus gros possible. */
 html .overlay.papier.seul .ln-text { text-wrap: wrap; line-height: 1.24; } /* aéré, pas un bloc compact */
+/* Message d'un proche qui a une photo de profil : son visage en grand rond à gauche, le mot à droite (11/12). */
+.msg-face[hidden] { display: none; }
+html .overlay.papier.seul.visage .ln-note {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6vmin;
+  align-content: center; align-items: center; padding: 4vmin 7vmin 21vmin;
+}
+html .overlay.papier.seul.visage .msg-face {
+  grid-column: 1; grid-row: 1 / 3; width: 34vmin; height: 34vmin; border-radius: 50%;
+  object-fit: cover; border: 1vmin solid #fff; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .18);
+}
+html .overlay.papier.seul.visage .ln-text, html .overlay.papier.seul.visage .ln-sign { grid-column: 2; }
+/* Dans la grille, un texte « overflow: hidden » se laisse rogner sans que la carte déborde : ajusterTexte ne voyait rien. */
+html .overlay.papier.seul.visage .ln-text { overflow: visible; }
+html .overlay.papier.seul.visage .ln-text.msg-court { font-size: calc(12.5vmin * var(--ts, 1)); }
+html .overlay.papier.seul.visage .ln-text.msg-moyen { font-size: calc(10vmin * var(--ts, 1)); }
+html .overlay.papier.seul.visage .ln-text.msg-long { font-size: calc(8.6vmin * var(--ts, 1)); }
 /* Le message garde son fond crème (pas le bois ni le fond coloré des anciens écrans). */
 html .overlay.mode-message.papier .ln-wood { background: #f6efe4 !important; }
 

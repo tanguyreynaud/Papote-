@@ -996,6 +996,34 @@ test('pause : jamais « réglé » sous les yeux de Mamie ; après un arrêt, pa
   } finally { await b.fermer(); }
 });
 
+// Photo du proche à côté de son message (Tanguy, 11/12) : grand rond à gauche s'il a une photo de profil ; sinon le mot seul.
+test('message : la photo de profil du proche est à gauche du mot, rien ne déborde ; sans photo, le mot seul', async () => {
+  const b = await ouvrir();
+  try {
+    const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const long = 'Bonjour Mamie ! Nous sommes bien arrivés à Lyon hier soir. Les enfants ont dormi dans la voiture. On t’appelle dimanche pour te raconter tout ça. Gros bisous.';
+    const e = envoi({ type: 'message', image: null, text: long });
+    await b.android('onFamily', { people: [], faces: { [e.authorUid]: PIXEL } });
+    await b.android('onPosts', lot([e]));
+    await b.avancer(3000);
+    const m = await b.page.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const p = r('overlay-portrait'), t = r('overlay-text'), s = r('overlay-from'), c = document.querySelector('#overlay .ln-note').getBoundingClientRect(), ok = r('overlay-close');
+      return { vu: !document.getElementById('overlay-portrait').hidden && p.width > 100, gauche: p.right <= t.left, dedans: t.top >= c.top && s.bottom <= ok.top && t.right <= c.right + 1 };
+    });
+    assert.ok(m.vu, 'portrait affiché');
+    assert.ok(m.gauche, 'portrait à gauche du mot');
+    assert.ok(m.dedans, 'mot et signature dans la carte, au-dessus de OK');
+    await b.toucher('#overlay-close');
+    await b.avancer(1500);
+    await b.android('onFamily', { people: [], faces: {} });
+    await b.android('onPosts', lot([envoi({ type: 'message', image: null, text: 'Coucou Mamie !' })]));
+    await b.avancer(3000);
+    assert.ok(await b.page.evaluate(() => document.getElementById('overlay-portrait').hidden), 'sans photo de profil : pas de portrait');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
 // Emojis (Tanguy, 07/11) : affichés en entier dans le message (famille ZWJ comprise), rien de coupé ni caché.
 test('message avec emojis 👍❤️🎉👨‍👩‍👧 : affiché en entier, sans caractère coupé', async () => {
   const b = await ouvrir();
