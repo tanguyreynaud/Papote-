@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { sansEmojis, nomVoix, cheminFichier, texteDe, texteAnnonce, motParDefaut, MOTS, VOIX, MAX } = require('./voix');
+const { texteBonjour, sansEmojis, nomVoix, cheminFichier, texteDe, texteAnnonce, motParDefaut, MOTS, VOIX, MAX } = require('./voix');
 
 test('voix selon le genre du proche : Orus pour un homme, Kore sinon', () => {
   assert.strictEqual(nomVoix('homme'), VOIX.homme);
@@ -57,4 +57,12 @@ test('la voix ne lit pas les emojis, le reste du texte est gardé', () => {
   assert.strictEqual(texteDe({ text: '❤️😘' }, 'text'), '');
   assert.strictEqual(texteDe({ text: 'Coucou 😘' }, 'text'), 'Coucou');
   assert.strictEqual(texteDe({ text: '𝒜'.repeat(300) }, 'text'), '𝒜'.repeat(MAX));
+});
+
+test('« Bonjour » de la tablette : exactement la phrase de bienvenue.js (sinon la tablette garde la voix d\'Android)', () => {
+  assert.strictEqual(texteBonjour('Emma'), 'Bonjour Emma. Votre famille vous souhaite la bienvenue.');
+  assert.strictEqual(texteBonjour('  Emma '), 'Bonjour Emma. Votre famille vous souhaite la bienvenue.');
+  assert.strictEqual(texteBonjour('Votre proche'), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
+  assert.strictEqual(texteBonjour(''), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
+  assert.strictEqual(texteBonjour(undefined), 'Bienvenue sur Papote. Votre famille vous souhaite la bienvenue.');
 });

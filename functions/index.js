@@ -3801,6 +3801,24 @@ exports.voixEnvoi = onDocumentWritten(
       console.error(`Voix ${chemin} : ÉCHEC ${e && e.message ? e.message : e}`);
     }
   });
+// « Bonjour Emma » de la tablette dans la voix Google (Tanguy, 11/12) : créé quand la famille a (ou change) son nom.
+exports.voixBonjour = onDocumentWritten(
+  { document: 'families/{fid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
+  async (event) => {
+    const apres = event.data && event.data.after;
+    if (!apres || !apres.exists) return;
+    const avant = event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const data = apres.data();
+    // Rien à refaire si le nom n'a pas bougé et que la voix est déjà là (la famille s'écrit souvent : « rev », réglages).
+    if (avant && avant.name === data.name && data.voixBonjour) return;
+    try {
+      const fait = await voix.voixBonjour(apres.ref, data);
+      if (fait !== 'déjà fait') console.log(`Voix ${apres.ref.path} : ${fait}`);
+    } catch (e) {
+      // La tablette dira « Bonjour » avec sa propre voix.
+      console.error(`Voix ${apres.ref.path} (Bonjour) : ÉCHEC ${e && e.message ? e.message : e}`);
+    }
+  });
 exports.voixRappel = onDocumentWritten(
   { document: 'families/{fid}/reminders/{rid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
   async (event) => {

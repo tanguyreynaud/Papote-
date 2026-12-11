@@ -169,6 +169,13 @@ vraieVoix.voixDocument = async (db, ref, data, champ) => {
   if (reglages.voixEcrite) await ref.update({ voix: { url: 'https://simulation/voix.mp3', texte, nom: 'simulation' } });
   return null;
 };
+// Voix du « Bonjour » de la tablette : jamais Google non plus.
+vraieVoix.voixBonjour = async (ref, data) => {
+  const texte = vraieVoix.texteBonjour(data && data.name);
+  if (data && data.voixBonjour && data.voixBonjour.texte === texte) return 'déjà fait';
+  if (reglages.voixEcrite) await ref.update({ voixBonjour: { url: 'https://simulation/bonjour.mp3', texte } });
+  return 'simulation';
+};
 
 // Faux Sendcloud : offres Mondial Relay (dont le retour « QR » sans impression), annonce des retours,
 // étiquettes, suivi et annulation. sendcloud.colis : les colis créés, par id.
@@ -278,7 +285,7 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 
 // ---------- Déclencheurs Firestore rejoués ----------
 const DECLENCHEURS = [
-  { chemin: 'families/{fid}', creation: ['nouvelleFamille'] },
+  { chemin: 'families/{fid}', creation: ['nouvelleFamille'], ecriture: ['voixBonjour'] },
   // suppression : procheRetire (anniversaire du proche parti, e-mail s'il a été retiré). L'auteur de la suppression
   // n'est pas connu ici (pas d'authId) : jamais d'e-mail « retiré de la famille » en simulation (retrait-proche.test.js).
   { chemin: 'families/{fid}/members/{uid}', creation: ['nouveauMembre'], modification: ['membreAccepte'], ecriture: ['compterProches'], suppression: ['procheRetire'] },

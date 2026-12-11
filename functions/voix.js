@@ -128,4 +128,23 @@ async function voixDocument(db, ref, data, champ, auteurUid, prenomAnnonce) {
   return `voix créée (${v.nom}${annonce ? ', avec annonce' : ''})`;
 }
 
-module.exports = { sansEmojis, nomVoix, motParDefaut, MOTS, cheminFichier, texteDe, texteAnnonce, voixDocument, fichierVoix, VOIX, MAX };
+// « Bonjour Emma » de la tablette (écran de bienvenue, remise en main propre) dans la voix Google (Tanguy, 11/12 :
+// « c'est une voix robotique »). Le texte doit être EXACTEMENT celui de bienvenue.js (showBonjour, « dire ») : la
+// tablette ne joue le fichier que s'il dit ce qu'elle afficherait. Nom d'attente « Votre proche » (famille-preparee.js) :
+// « Bienvenue sur Papote. » Fichier commun dans voix-annonces/ : un même prénom ne se paie qu'une fois.
+const NOM_D_ATTENTE = 'Votre proche';
+function texteBonjour(nom) {
+  const n = typeof nom === 'string' ? nom.trim() : '';
+  return (n && n !== NOM_D_ATTENTE ? `Bonjour ${n}. ` : 'Bienvenue sur Papote. ') + 'Votre famille vous souhaite la bienvenue.';
+}
+// Ajoute (ou met à jour) families/{fid}.voixBonjour = { url, texte } si le nom a changé. Renvoie ce qui a été fait.
+async function voixBonjour(ref, data) {
+  const texte = texteBonjour(data && data.name);
+  if (Array.from(texte).length > MAX + 60) return 'nom trop long';
+  if (data && data.voixBonjour && data.voixBonjour.texte === texte) return 'déjà fait';
+  const v = await fichierVoix(null, texte, 'femme');
+  await ref.update({ voixBonjour: { url: v.url, texte } });
+  return `voix du Bonjour créée (${v.nom})`;
+}
+
+module.exports = { texteBonjour, voixBonjour, sansEmojis, nomVoix, motParDefaut, MOTS, cheminFichier, texteDe, texteAnnonce, voixDocument, fichierVoix, VOIX, MAX };
