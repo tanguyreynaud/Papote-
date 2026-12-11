@@ -14,7 +14,11 @@ html, body {
   font-family: Roboto, "Droid Sans", sans-serif;
   -webkit-user-select: none;
   user-select: none;
+  /* Appui long (appui.js, 11/12) : ni bulle, ni loupe, ni menu sous un doigt qui reste posé. */
+  -webkit-touch-callout: none;
 }
+
+img, svg, a { -webkit-user-drag: none; -webkit-touch-callout: none; }
 
 button {
   font: inherit;
