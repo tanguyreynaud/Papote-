@@ -251,7 +251,8 @@ test('sans caméra : le message compte comme lu à l\'affichage, et se ferme qua
   } finally { await b.fermer(); }
 });
 
-test('rappel jamais vu : 3 essais (à l\'heure, +15 min, +30 min), 3 minutes et un seul son chacun, puis plus rien', async () => {
+// Tanguy, 11/12 (« que 3 pour tous ») : avec l'annonce, 3 sonneries au plus ; à l'heure puis +15 min (avant : +30 min aussi).
+test('rappel jamais vu : 2 essais (à l\'heure, +15 min), 3 minutes et un seul son chacun, puis plus rien', async () => {
   const b = await ouvrirSansPresence('2026-10-26T10:29:00');
   try {
     await b.android('onPosts', lot([]));
@@ -271,10 +272,10 @@ test('rappel jamais vu : 3 essais (à l\'heure, +15 min, +30 min), 3 minutes et 
       if (la) assert.match(await b.texte('#reminder-when'), /C'est l'heure/);
       etait = la;
     }
-    // Minutes depuis 10 h 29 : 10 h 30, 10 h 45, 11 h 00.
-    assert.deepStrictEqual(ouvert, [1, 16, 31], `essais aux minutes ${ouvert.join(', ')}`);
+    // Minutes depuis 10 h 29 : 10 h 30, 10 h 45, plus rien à 11 h 00.
+    assert.deepStrictEqual(ouvert, [1, 16], `essais aux minutes ${ouvert.join(', ')}`);
     assert.ok(cameraPendant, 'caméra allumée pendant chaque essai, éteinte entre deux');
-    assert.strictEqual((await b.appels('alert')).length, 3, 'un son par essai (avant : toutes les 5 minutes pendant 1 heure)');
+    assert.strictEqual((await b.appels('alert')).length, 2, 'un son par essai (avant : toutes les 5 minutes pendant 1 heure)');
     assert.deepStrictEqual(await b.appels('ackReminder'), [], 'jamais « fait »');
     assert.deepStrictEqual(await b.appels('seenReminder'), [], 'jamais « vu » : la famille le voit');
     await sansErreur(b);
@@ -354,12 +355,12 @@ test('annonce « Dans 15 minutes » pas vue : une seule fois, fermée après 3 m
     assert.ok(await b.visible('#reminder-alert'), 'à l\'heure');
     assert.match(await b.texte('#reminder-when'), /C'est l'heure/);
     await b.avancer(35 * 60000);
-    assert.strictEqual((await b.appels('alert')).length, 4, 'annonce + 3 essais');
+    assert.strictEqual((await b.appels('alert')).length, 3, 'annonce + 2 essais : 3 sonneries au plus (Tanguy, 11/12)');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
 
-test('rappel pas vu puis page rechargée entre deux essais : le compte des essais est gardé (3 en tout)', async () => {
+test('rappel pas vu puis page rechargée entre deux essais : le compte des essais est gardé (2 en tout)', async () => {
   const b = await ouvrirSansPresence('2026-10-26T10:29:30');
   const donnees = { reminders: [rappel()] };
   try {
@@ -376,8 +377,8 @@ test('rappel pas vu puis page rechargée entre deux essais : le compte des essai
     await b.avancer(6 * 60000);
     assert.ok(await b.visible('#reminder-alert'), 'deuxième essai à 10 h 45');
     await b.avancer(35 * 60000);
-    // Le compteur de sons repart de zéro avec la page : 2 essais après le rechargement, 3 en tout.
-    assert.strictEqual((await b.appels('alert')).length, 2, 'deux essais après le rechargement');
+    // Le compteur de sons repart de zéro avec la page : 1 essai après le rechargement, 2 en tout (Tanguy, 11/12).
+    assert.strictEqual((await b.appels('alert')).length, 1, 'un seul essai après le rechargement');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
@@ -402,7 +403,7 @@ test('rappel coupé par un appel : il revient après l\'appel sans compter un es
     assert.ok(!(await b.visible('#reminder-alert')), 'puis fermé');
     await b.avancer(40 * 60000);
     const essais = await b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.rappelsEssais')));
-    assert.strictEqual(Object.values(essais)[0].n, 3, '3 essais comptés, la reprise après l\'appel n\'en est pas un');
+    assert.strictEqual(Object.values(essais)[0].n, 2, '2 essais comptés (Tanguy, 11/12), la reprise après l\'appel n\'en est pas un');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

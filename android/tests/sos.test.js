@@ -414,5 +414,14 @@ test('SOS 11/12 : Julie rappelle entre les deux tours : son appel s’affiche, p
     await b.avancer(10000);
     assert.deepStrictEqual(await appelsTel(b), ['0700000000']);
     assert.match(await ecran(b), /vous appelle/);
+    // Mamie décroche : Paul (qui a reçu l'alerte) apprend par SMS que Julie a répondu, et l'appli le sait (Tanguy, 11/12).
+    const avant = (await b.appels('sendSms')).length;
+    await b.android('onGsm', { etat: 'enLigne', sortant: false, numero: '0612345678', uid: 'julie', name: 'Julie' });
+    await b.avancer(1000);
+    const fins = (await b.appels('sendSms')).slice(avant);
+    assert.strictEqual(fins.length, 1, 'un SMS de fin');
+    assert.match(fins[0].args[1], /^Papote : Julie a répondu au SOS /);
+    assert.ok(!fins[0].args[0].includes('0612345678'), 'pas à Julie, elle le sait');
+    assert.ok((await b.appels('sosSignaler')).some((a) => JSON.parse(a.args[0]).fin === 'repondu'));
   } finally { await b.fermer(); }
 });

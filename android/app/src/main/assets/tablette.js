@@ -1704,10 +1704,11 @@
   var reminders = [];
   var EARLY_MIN = 15;            // annonce « Dans 15 minutes » (sauf avanceMin réglé par la famille)
   var REMINDER_WINDOW_MIN = 60;  // passé 1 heure, un rappel manqué n'est plus montré
-  // Un rappel compte plus qu'une photo : pas vu, il revient, 3 essais en tout (à l'heure, puis 15 et
-  // 30 minutes après). Chaque essai dure la durée d'affichage réglée par la famille et sonne une fois
+  // Un rappel compte plus qu'une photo : pas vu, il revient une fois, 15 minutes après. Avec l'annonce
+  // « Dans 15 minutes », 3 sonneries au plus (Tanguy, 11/12 : « que 3 pour tous » ; avant, une relance de plus à
+  // 30 minutes, 4 en tout). Chaque essai dure la durée d'affichage réglée par la famille et sonne une fois
   // (Tanguy, 19/11 ; avant : affiché 1 heure, le son rejoué toutes les 5 minutes, 12 fois).
-  var ESSAIS_MAX = 3;
+  var ESSAIS_MAX = 2;
   var ESSAI_TOUTES_MIN = 15;
   var alerting = null;           // { r, key, early }
   // Rappels confirmés (handled) et annonces « bientôt » déjà vues (announced) : id|date -> true.
@@ -1905,7 +1906,7 @@
       var delta = minutesOf(r.time) - nowMin;
       if (isDone(r, key)) continue;
       if (delta <= 0 && -delta <= REMINDER_WINDOW_MIN + callMinutesSince(key, minutesOf(r.time))) {
-        // Déjà montré sans être vu : il revient 15 minutes après le dernier essai, 3 essais au plus.
+        // Déjà montré sans être vu : il revient 15 minutes après, une seule fois (ESSAIS_MAX).
         var e = essais[r.id + '|' + key];
         // Rappel encore à l'écran quand Papote s'est relancé (mise à jour, redémarrage) : il revient tout de suite, sans
         // compter un essai de plus (journée de Mamie rejouée, 10/12 : il attendait 15 minutes).
@@ -1940,7 +1941,8 @@
     // Une coche devant le texte, à la taille du haut-parleur d'« Écouter » : le bouton se reconnaît sans lire
     // (Tanguy, 21/11 : Lucienne, qui ne lit pas, le touchait au hasard).
     $('reminder-done').innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5l5 5L19.5 7"/></svg><span></span>';
-    $('reminder-done').lastChild.textContent = early ? "J'ai compris" : r.kind === 'rdv' ? "J'ai bien noté" : "C'est fait";
+    // Même bouton à l'annonce « Dans 15 minutes » qu'à l'heure : le toucher vaut fait (Tanguy, 11/12).
+    $('reminder-done').lastChild.textContent = r.kind === 'rdv' ? "J'ai bien noté" : "C'est fait";
     laisserPlace();
     show($('reminder-alert'), true);
     apparu('reminder');
@@ -1987,13 +1989,12 @@
   function confirmReminder() {
     if (!alerting) return;
     var id = alerting.r.id + '|' + alerting.key;
-    if (alerting.early) {
-      announced[id] = true;
-    } else {
-      var now = new Date();
-      handled[id] = true;
-      if (android()) android().ackReminder(alerting.r.id, dateKey(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()));
-    }
+    // « C'est fait » dès l'annonce « Dans 15 minutes » : c'est fait pour aujourd'hui, il ne sonne plus à l'heure ni
+    // ensuite, et la famille le voit comme à l'heure (Tanguy, 11/12 : « ça sert à rien de rappeler à nouveau »).
+    var now = new Date();
+    if (alerting.early) announced[id] = true;
+    handled[id] = true;
+    if (android()) android().ackReminder(alerting.r.id, dateKey(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()));
     saveMarks();
     closeReminder();
     setTimeout(checkReminders, 500);
@@ -2395,9 +2396,14 @@
   }
 
   // Appel décroché avec cette personne (téléphone ou visio, dans un sens ou dans l'autre) : sa carte s'en va.
-  function appelAbouti(uid, name) {
+  function appelAbouti(uid, name, appelDuSos) {
     sosARelancer = 0; // elle a décroché : un SOS annulé par cet appel le reste
     sosRelance = null;
+    // Mamie a parlé à un proche pendant ou après son SOS (30 min) : il l'a appelée, ou elle l'a appelé, et il a
+    // décroché. Les autres le savent aussi (SMS « X a répondu au SOS », appli). Avant (Tanguy, 11/12), seul un proche
+    // appelé PAR la chaîne du SOS était annoncé. Les appels de la chaîne ont leur propre règle (appelDuSos). Une seule
+    // annonce par SOS.
+    if (!appelDuSos && (uid || name)) sosDireFin('repondu', { uid: uid || '', name: name || '' });
     if (!uid && !name) return;
     var avant = essaisAppel.length;
     essaisAppel = essaisAppel.filter(function (m) { return !memePersonne(m, uid, name); });
@@ -3056,7 +3062,7 @@
       }
       gsm.enLigne = true;
       sosArmerReponseSure();
-      appelAbouti(gsm.uid, gsm.name);
+      appelAbouti(gsm.uid, gsm.name, !!gsm.sos);
       if (android() && android().ring) android().ring(false);
       renderCall('connected', 'En ligne avec ' + gsm.who, PARLEZ, gsm.uid, gsm.name);
       gsmSurveiller();

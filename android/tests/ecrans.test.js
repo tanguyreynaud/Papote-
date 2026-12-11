@@ -158,7 +158,9 @@ test('la nuit, un envoi attend : ni caméra, ni lecture, ni « vu » ; un touche
   } finally { await b.fermer(); }
 });
 
-test('rappel : annonce 15 minutes avant, puis « C\'est l\'heure », « C\'est fait » prévient la famille', async () => {
+// Tanguy, 11/12 : « C'est fait » dès l'annonce « Dans 15 minutes » vaut fait ; il ne sonne plus à l'heure (avant :
+// « J'ai compris », puis il revenait à l'heure).
+test('rappel : « C\'est fait » dès l\'annonce 15 minutes avant prévient la famille, il ne revient pas à l\'heure', async () => {
   const b = await ouvrir('2026-10-26T10:10:00');
   try {
     await b.android('onPosts', lot([]));
@@ -168,18 +170,37 @@ test('rappel : annonce 15 minutes avant, puis « C\'est l\'heure », « C\'est f
     await b.avancer(5 * 60000);
     assert.ok(await b.visible('#reminder-alert'), 'annonce à 10h15');
     assert.match(await b.texte('#reminder-when'), /Dans 15 minutes/);
+    assert.match(await b.texte('#reminder-done'), /C'est fait/);
     await b.toucher('#reminder-done');
     await b.avancer(1000);
     assert.ok(!(await b.visible('#reminder-alert')));
-    assert.deepStrictEqual(await b.appels('ackReminder'), [], 'l\'annonce n\'est pas « fait »');
-    await b.avancer(15 * 60000);
+    const acks = await b.appels('ackReminder');
+    assert.strictEqual(acks.length, 1, 'fait dès l\'annonce');
+    assert.strictEqual(acks[0].args[0], 'r1');
+    assert.match(acks[0].args[1], /^2026-10-26 10:1\d$/);
+    await b.avancer(45 * 60000);
+    assert.ok(!(await b.visible('#reminder-alert')), 'ni à l\'heure, ni 15 minutes après');
+    assert.strictEqual((await b.appels('ackReminder')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('rappel : annonce 15 minutes avant laissée sans toucher, puis « C\'est l\'heure », « C\'est fait » prévient la famille', async () => {
+  const b = await ouvrir('2026-10-26T10:14:30');
+  try {
+    await b.android('onPosts', lot([]));
+    await b.android('onReminders', { reminders: [{ id: 'r1', title: 'Cachet du matin', kind: 'medicament', time: '10:30', repeat: 'daily', date: '', days: [], lastAck: '', avanceMin: 15, finLe: '', enPauseJusquau: '', voice: '' }] });
+    await b.avancer(60000);
+    assert.ok(await b.visible('#reminder-alert'), 'annonce à 10h15');
+    await b.avancer(14 * 60000);
+    assert.deepStrictEqual(await b.appels('ackReminder'), [], 'l\'annonce seule n\'est pas « fait »');
+    await b.avancer(2 * 60000);
     assert.ok(await b.visible('#reminder-alert'), 'à l\'heure');
     assert.match(await b.texte('#reminder-when'), /C'est l'heure/);
     await b.toucher('#reminder-done');
     await b.avancer(1000);
     const acks = await b.appels('ackReminder');
     assert.strictEqual(acks.length, 1);
-    assert.strictEqual(acks[0].args[0], 'r1');
     assert.match(acks[0].args[1], /^2026-10-26 10:3\d$/);
     await sansErreur(b);
   } finally { await b.fermer(); }
