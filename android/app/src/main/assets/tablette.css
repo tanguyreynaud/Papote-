@@ -2287,3 +2287,11 @@ html .overlay.papier.mode-video.tres-haut .ln-media img { top: 0; height: 100%; 
 html .photos .photo-caption { -webkit-flex: 0 1 auto; flex: 0 1 auto; min-width: 0; }
 html .photos .photo-who { min-width: 0; }
 html .photos .photo-who .sign-text { min-width: 0; white-space: normal; }
+
+/* ---------- Diaporama : légende plus discrète (Tanguy, 11/12 : « ça prend trop de place ») ----------
+   Même place, en bas à droite, mais sans le portrait et un tiers plus petite ; au plus la moitié de la largeur.
+   Un mot long tient sur 3 lignes (il est déjà coupé à 100 caractères avec « … » par legende()). */
+html .photos .photo-caption { max-width: 50vw; padding: 1.6vmin 2.8vmin; border-radius: 2.4vmin; -webkit-align-self: flex-end; align-self: flex-end; }
+html .photos .photo-who .sign-face { display: none; }
+html .photos .photo-who { font-size: calc(5vmin * var(--ts, 1)); }
+html .photos .photo-text { font-size: calc(4.4vmin * var(--ts, 1)); margin-top: .4vmin; }
