@@ -198,8 +198,12 @@ function fermerMenu() {
 }
 document.addEventListener('click', (e) => { if (menuOuvert && !menuOuvert.boite.contains(e.target)) fermerMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerMenu(); });
-window.addEventListener('scroll', fermerMenu, true);
-window.addEventListener('resize', fermerMenu);
+// Tanguy (11/12) : la liste « Actions » d'une tablette, plus haute que l'écran du téléphone, se fermait dès qu'il la
+// faisait défiler. Le défilement de la liste elle-même la laisse ouverte ; celui de la page la ferme toujours. Sur un
+// téléphone, la barre d'adresse qui se cache change la hauteur de la fenêtre : seul un changement de largeur ferme.
+window.addEventListener('scroll', (e) => { if (!menuOuvert || !(e.target instanceof Node) || !menuOuvert.liste.contains(e.target)) fermerMenu(); }, true);
+let largeurMenu = window.innerWidth;
+window.addEventListener('resize', () => { if (window.innerWidth !== largeurMenu) { largeurMenu = window.innerWidth; fermerMenu(); } });
 
 // actions : [{ libelle, faire(bouton), danger, detail }] ; les valeurs vides sont ignorées.
 // Un élément { section: 'Titre' } ouvre un groupe (trait + petit titre), pour ranger les actions rares ou dangereuses.
@@ -279,7 +283,15 @@ export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
     // Partie vraiment visible : sur iPhone, le clavier (champ de recherche à côté) passe par-dessus la page (10/12).
     const vue = window.visualViewport && window.visualViewport.scale < 1.05 ? window.visualViewport : null;
     const basVu = vue ? Math.min(window.innerHeight, Math.max(0, vue.offsetTop) + vue.height) : window.innerHeight;
-    const bas = r.bottom + 6 + liste.offsetHeight > basVu && r.top > liste.offsetHeight + 6;
+    const hautVu = vue ? Math.max(0, vue.offsetTop) : 0;
+    liste.style.maxHeight = '';
+    liste.scrollTop = 0;
+    const placeDessous = basVu - r.bottom - 14;
+    const placeDessus = r.top - hautVu - 14;
+    const haute = liste.offsetHeight;
+    // Plus haute que la place des deux côtés : elle prend le côté le plus grand et défile dans elle-même.
+    const bas = haute > placeDessous && (haute <= placeDessus || placeDessus > placeDessous);
+    if (haute > (bas ? placeDessus : placeDessous)) liste.style.maxHeight = `${Math.max(120, bas ? placeDessus : placeDessous)}px`;
     liste.style.top = `${bas ? r.top - liste.offsetHeight - 6 : r.bottom + 6}px`;
     // Calé par la droite sur le bouton (2e passe téléphone, 10/12 : calé par la gauche, la liste s'élargissait après
     // coup jusqu'au bord de l'écran, sans marge). Trop large pour tenir à gauche du bouton : 8 px du bord gauche.

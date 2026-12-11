@@ -401,6 +401,7 @@ details summary { cursor: pointer; margin-top: 12px; }
 .menu-points-bouton:hover, .menu-points-bouton[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 .menu-points-liste {
   position: fixed; z-index: 60; min-width: 250px; max-width: calc(100vw - 16px); padding: 6px;
+  box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; /* liste plus haute que l'écran : elle défile (11/12) */
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgba(30, 27, 75, .18);
 }
 .menu-points-item {
