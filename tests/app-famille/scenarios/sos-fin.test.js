@@ -250,6 +250,8 @@ test('SOS fini : pas redit à celui qui a répondu ; aux autres dans les 30 min,
   await julie.page.evaluate((d) => localStorage.setItem('papote.sosVu', JSON.stringify({ fid: d.fid, debut: d.recent })), { fid, recent });
   await signaler(fid, tab, { debut: recent, fin: 'repondu', uid: 'paul', nom: 'Paul' });
   const f = await fenetre(julie, 'Mamie Emma a eu quelqu\'un au téléphone');
-  assert.strictEqual(f.texte, `Paul a répondu. SOS : aujourd'hui à ${heureFr(recent)}.`);
+  // Lancé entre minuit et 0 h 20, le SOS d'il y a 20 min date d'hier : l'appli dit « hier » (CI du 12/12 à 0 h 10).
+  const jour = new Date(recent).toDateString() === new Date().toDateString() ? "aujourd'hui" : 'hier';
+  assert.strictEqual(f.texte, `Paul a répondu. SOS : ${jour} à ${heureFr(recent)}.`);
   await g.repondre(julie, 'OK');
 });
