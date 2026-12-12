@@ -1602,6 +1602,10 @@
     if (bonjourEtat !== 1 || !window.PapoteBienvenue) return;
     if (!force && !(familyName && prochesLus)) return;
     bonjourEtat = 2;
+    // Filet (12/12) : « Bonjour » dure 6 s (bienvenue.js). Effacé par autre chose que sa propre fin, il ne finissait
+    // jamais : il restait « ouvert » et retenait tous les envois, rappels et anniversaires jusqu'au redémarrage.
+    clearTimeout(bonjourGarde);
+    bonjourGarde = setTimeout(bonjourPerdu, 12000);
     hideBoot();
     var proches = [];
     for (var i = 0; i < people.length; i++) {
@@ -1611,14 +1615,40 @@
     // famille-preparee.js NOM_D_ATTENTE). Jamais « Bonjour Votre proche » : « Bienvenue sur Papote ».
     var nom = familyName === 'Votre proche' ? '' : familyName;
     window.PapoteBienvenue.bonjour({ nom: nom, proches: proches, voix: bonjourVoix, voixTexte: bonjourTexte, jouer: voixForte }, function () {
+      // Seulement le « Bonjour » encore à l'écran : pas celui qu'un appel a interrompu, ni celui que le filet a repris.
+      if (bonjourEtat !== 2) return;
+      clearTimeout(bonjourGarde);
       bonjourEtat = 3;
       try { android().bonjourDit(); } catch (e) { }
       window.PapoteBienvenue.hide();
-      // Ce qui attendait la fin de Bonjour vient tout de suite : le rappel, puis l'envoi, puis la carte d'anniversaire.
-      checkReminders();
-      if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
-      checkBirthdays();
+      apresBonjour();
     });
+  }
+  // Ce qui attendait la fin de Bonjour vient tout de suite : le rappel, puis l'envoi, puis la carte d'anniversaire.
+  function apresBonjour() {
+    checkReminders();
+    if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
+    checkBirthdays();
+  }
+  // « Bonjour » n'a pas fini 12 s après son arrivée (6 s attendues) : quelque chose l'a effacé en route. Les envois
+  // ne l'attendent plus. Pas vu jusqu'au bout : il est redit quand l'écran est libre, deux fois au plus, puis oublié
+  // (jamais « Bonjour » en boucle).
+  var bonjourGarde = null;
+  var bonjourReprises = 0;
+  function bonjourPerdu() {
+    if (bonjourEtat !== 2) return;
+    try { android().logError('Bonjour effacé avant sa fin : les envois ne l\'attendent plus'); } catch (e) { }
+    if (window.PapoteBienvenue && etatAvant === 'ok') window.PapoteBienvenue.hide();
+    if (bonjourReprises < 2) {
+      bonjourReprises++;
+      bonjourEtat = 0;
+      clearTimeout(bonjourRetard);
+      bonjourRetard = setTimeout(bonjourSiDemande, 3000);
+    } else {
+      bonjourEtat = 3;
+      try { android().bonjourDit(); } catch (e) { }
+    }
+    apresBonjour();
   }
   // « Bonjour » à l'écran (ou sur le point de l'être) : un envoi, un rappel ou la carte d'anniversaire attend sa fin
   // (6 s). Avant (5e passe, 10/12), ils s'ouvraient dessous, lus à voix haute en même temps que « Bonjour ».
@@ -1629,6 +1659,7 @@
   function interrompreBonjour() {
     if (!bonjourOuvert()) return;
     bonjourEtat = 0;
+    clearTimeout(bonjourGarde);
     if (window.PapoteBienvenue) window.PapoteBienvenue.hide();
     clearTimeout(bonjourRetard);
     bonjourRetard = setTimeout(bonjourSiDemande, 3000);
@@ -1638,6 +1669,11 @@
   function finBienvenue() {
     if (!bienvenueAttend) return;
     bienvenueAttend = false;
+    // Jamais en plein « Bonjour » (12/12) : la nuit (23 h - 5 h), « Bonjour » attend les heures de veille de la famille
+    // et vient APRÈS que cette fermeture a été armée. Elle l'effaçait sans le finir (pas de bonjourDit) : il restait
+    // « ouvert » et plus aucun envoi ne s'affichait, veille coupée ou réveil au toucher. « Bonjour » ferme lui-même
+    // l'écran de bienvenue à sa fin. Le jour, il partait avant et la fermeture n'était jamais armée.
+    if (bonjourOuvert()) return;
     if (window.PapoteBienvenue) window.PapoteBienvenue.hide();
   }
 

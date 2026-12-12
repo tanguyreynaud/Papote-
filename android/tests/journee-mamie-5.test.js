@@ -145,3 +145,51 @@ test('Papote relancée la nuit (mise à jour) avec « Bonjour » encore à dire 
     assert.ok(!(await b.appels('bonjourDit')).length, 'Bonjour gardé pour le matin');
   } finally { await b.fermer(); }
 });
+
+// Parcours de Mamie rouge la nuit, vert le jour (12/12, CI de 0 h 26 et 1 h 51) : tablette qui entre dans sa famille
+// entre 23 h et 5 h, veille coupée par la famille. « Bonjour » attendait les heures de veille de la famille ; pendant
+// ce temps, l'écran d'attente de l'installation armait sa fermeture (300 ms après les premiers envois), qui tombait
+// ensuite EN PLEIN « Bonjour » : effacé sans être fini, il restait « ouvert » pour toujours et plus aucun envoi ne
+// s'affichait (jusqu'au redémarrage de la page). Le jour, « Bonjour » partait avant que cette fermeture soit armée.
+test('entrée dans la famille la nuit, veille coupée : « Bonjour » jusqu\'au bout (pas effacé par la fin de l\'attente), puis l\'envoi s\'affiche', async () => {
+  const b = await ouvrir('2026-12-12T01:58:00', { telephone: true, push: true, bonjour: true });
+  const champs = { familyName: 'Emma', veille: { active: false, de: 21 * 60, a: 6 * 60 + 30 } };
+  const posts = [];
+  try {
+    await b.android('onStatus', { state: 'welcome', step: 'prepare', etape: '' });
+    await b.avancer(500);
+    // Comme Sync.java : « ok », puis les premiers envois (avec les heures de veille), puis « ok » republié.
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(100);
+    await b.android('onPosts', lot(posts, champs));
+    await b.android('onFamily', PROCHES);
+    await b.avancer(100);
+    await b.android('onStatus', { state: 'ok' });
+    await b.avancer(100);
+    assert.ok(await bonjourAffiche(b), 'Bonjour à l\'écran : la veille est coupée, l\'écran est allumé');
+    await b.avancer(5000);
+    assert.ok(await bonjourAffiche(b), 'encore là 5 s après : pas effacé par la fin de l\'écran d\'attente');
+    await b.avancer(2000);
+    assert.ok(!(await bonjourAffiche(b)), 'fini au bout de 6 s');
+    assert.strictEqual((await b.appels('bonjourDit')).length, 1, 'Bonjour dit, oublié par Android');
+    posts.unshift(envoi({ authorName: 'Paul', authorUid: 'paul', text: 'Bienvenue Mamie !' }));
+    await b.android('onPosts', lot(posts, champs));
+    await b.avancer(3000);
+    assert.ok(await b.visible('#overlay'), 'la photo de Paul s\'affiche');
+  } finally { await b.fermer(); }
+});
+
+// Filet : « Bonjour » effacé par autre chose que sa propre fin (ici l'écran d'attente rappelé par Android, puis
+// l'accueil) ne retient pas les envois pour toujours.
+test('« Bonjour » effacé sans avoir fini : les envois ne sont pas retenus pour toujours', async () => {
+  const b = await tablette('2026-12-13T10:30:00');
+  try {
+    await redireBonjour(b);
+    await b.avancer(1000);
+    assert.ok(await bonjourAffiche(b), 'Bonjour à l\'écran');
+    await b.page.evaluate(() => window.PapoteBienvenue.hide());
+    await nouvelEnvoi(b);
+    await b.avancer(15000);
+    assert.ok(await b.visible('#overlay'), 'la photo de Paul finit par s\'afficher');
+  } finally { await b.fermer(); }
+});
