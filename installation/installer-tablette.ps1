@@ -261,6 +261,17 @@ if ($marque -match 'blackview' -or $limiteCharge -match '^\d+$') {
     } else {
         Say "Limite de charge pas confirmée (relu : mode $modeLu, maximum $maxLu) : à régler à la main (Paramètres > Batterie)." 'Yellow'
     }
+    # Nettoyage automatique de la mémoire de Blackview coupé (Tanguy, 12/12, T-003 à 7 h 40 : fenêtre « Nettoyer
+    # automatiquement la mémoire… liste blanche » par-dessus l'accueil de Papote au réveil de l'écran). Le gestionnaire
+    # système de Blackview (com.blackview.systemmanager, autoclean) vide les applis à l'extinction de l'écran quand
+    # bv_task_clean_auto vaut 1, et demande alors s'il doit épargner l'appli. Sans effet ailleurs.
+    Adb shell settings put system bv_task_clean_auto 0 | Out-Null
+    $nettoyageLu = "$(Adb shell settings get system bv_task_clean_auto)".Trim()
+    if ($nettoyageLu -eq '0') {
+        Say 'Nettoyage automatique de la mémoire (Blackview) : coupé.' 'Green'
+    } else {
+        Say "Nettoyage automatique de la mémoire pas coupé (relu : $nettoyageLu) : une fenêtre Blackview peut s'afficher sur Papote." 'Yellow'
+    }
 }
 # Moteur des pages (WebView) à jour, en Wi-Fi, avant que le Play Store soit coupé (07/12).
 & (Join-Path $PSScriptRoot 'maj-moteur-pages.ps1') -Oui:$Oui
@@ -512,6 +523,7 @@ if ($ok) {
     if ($sdk -ge 29 -and (Adb shell cmd role get-role-holders android.app.role.DIALER) -notmatch [regex]::Escape($Package)) { $perdus += 'Papote application Téléphone' }
     if ((Adb shell cmd netpolicy get restrict-background) -notmatch 'enabled') { $perdus += 'économie de données' }
     if ($maxLu -eq '70' -and "$(Adb shell settings get system bv_custom_charging_max)".Trim() -ne '70') { $perdus += 'limite de charge à 70 %' }
+    if ($nettoyageLu -eq '0' -and "$(Adb shell settings get system bv_task_clean_auto)".Trim() -ne '0') { $perdus += 'nettoyage automatique Blackview coupé' }
     if ($perdus.Count) { $problemes += "réglages perdus au redémarrage : $($perdus -join ', ')" }
 }
 # 10 ter. Version de Papote (3e passe, 10/12) : sans internet, ou si la dernière version n'est publiée que pour les

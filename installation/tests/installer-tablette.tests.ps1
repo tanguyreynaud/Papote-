@@ -57,6 +57,8 @@ case "$*" in
   "settings get system bv_charging_protection_mode") get bvmode null;;
   "settings put system bv_custom_charging_max 70") set_ bvmax 70;;
   "settings put system bv_charging_protection_mode 2") set_ bvmode 2;;
+  "settings get system bv_task_clean_auto") get bvclean 1;;
+  "settings put system bv_task_clean_auto 0") set_ bvclean 0;;
   "cmd role get-role-holders android.app.role.DIALER") get dialer com.android.dialer;;
   "cmd role add-role-holder android.app.role.DIALER com.papote.tablette") set_ dialer com.papote.tablette;;
   "dumpsys activity activities") echo "topResumedActivity=ActivityRecord{1 u0 com.papote.tablette/.MainActivity t5}"; echo "mLockTaskModeState=LOCKED";;
@@ -111,6 +113,7 @@ function Assert-Complete($r) {
     Assert-Vrai ($r.Etat.auto_time -eq '1') 'heure automatique posée'
     Assert-Vrai ($r.Etat.dialer -eq 'com.papote.tablette') 'Papote application Téléphone'
     Assert-Vrai ($r.Etat.bvmax -eq '70') 'limite de charge 70 %'
+    Assert-Vrai ($r.Etat.bvclean -eq '0') 'nettoyage automatique Blackview coupé'
     Assert-Vrai ($r.Etat.restr -match 'enabled') 'économie de données'
     Assert-Vrai ($r.Etat.vc -eq '242') 'appli installée'
     Assert-Vrai ($r.Etat.stayon -eq '7') 'écran allumé sur le chargeur'
