@@ -51,11 +51,22 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual((await g.lire(`families/${fid}`)).name, 'Mamie Jeanne');
 
   // Les anciennes « Options de la tablette », rangées par sujet (Tanguy, 20/11).
-  // Son : la lecture à voix haute se coupe d'un toucher, sans « Enregistrer » ; double appui = une seule écriture.
+  // Son : la lecture à voix haute se coupe sans « Enregistrer », mais après une confirmation (Tanguy, 12/12) ;
+  // « Annuler » la laisse allumée sans rien écrire ; double appui = une seule fenêtre, une seule écriture.
   const rev0 = (await g.lire(`families/${fid}`)).rev || 0;
   assert.strictEqual(await julie.page.isChecked('#opt-lecture'), true, 'lecture activée au départ');
   await julie.page.locator('#opt-lecture-ligne').scrollIntoViewIfNeeded();
+  await julie.page.click('#opt-lecture-ligne .toggle-text');
+  assert.match(await g.texteFenetre(julie), /Couper la lecture à voix haute \? La tablette ne lira plus les messages ni les rappels\./);
+  await g.repondre(julie, 'Annuler');
+  assert.strictEqual(await julie.page.isChecked('#opt-lecture'), true, 'Annuler : la lecture reste allumée');
+  assert.strictEqual((await g.lire(`families/${fid}`)).rev || 0, rev0, 'Annuler : rien d\'écrit');
   await g.doubleAppui(julie, '#opt-lecture-ligne .toggle-text');
+  await g.texteFenetre(julie);
+  await julie.page.waitForTimeout(400);
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'double appui : une seule fenêtre');
+  assert.strictEqual(await julie.page.isChecked('#opt-lecture'), false, 'pendant la question, l\'interrupteur montre le choix');
+  await g.repondre(julie, 'Couper');
   await g.toast(julie, 'Lecture à voix haute coupée');
   await g.attendreBase(async () => (await g.lire(`families/${fid}`)).options.lecture === false, 'lecture coupée');
   await julie.page.waitForTimeout(600);
@@ -83,6 +94,17 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#jeux-value', { hasText: 'Les paires, Mots mêlés' }).waitFor();
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
+  assert.match(await g.texteFenetre(julie), /Enlever le prochain rappel de l'accueil \?/);
+  await g.repondre(julie, 'Enlever');
+  await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
+  // Rallumer ne demande rien (Tanguy, 12/12) ; puis on l'enlève de nouveau pour la suite.
+  await julie.page.waitForTimeout(2800); // le toast précédent s'en va
+  await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
+  await g.toast(julie, 'Prochain rappel affiché sur l\'accueil');
+  assert.strictEqual(await julie.page.locator('.dialog-back').count(), 0, 'rallumer : aucune fenêtre');
+  await julie.page.waitForTimeout(2800);
+  await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
+  await g.repondre(julie, 'Enlever');
   await g.toast(julie, 'Prochain rappel enlevé de l\'accueil');
   // Météo : l'interrupteur seul, sans changer de ville.
   await modifier(julie, 'meteo-card');

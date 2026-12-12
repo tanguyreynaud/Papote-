@@ -7735,14 +7735,23 @@ function renderOptions() {
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.
-for (const [id, champ, oui, non] of [
-  ['opt-lecture', 'lecture', 'Lecture à voix haute activée', 'Lecture à voix haute coupée'],
-  ['opt-rappels-accueil', 'rappelsAccueil', 'Prochain rappel affiché sur l\'accueil', 'Prochain rappel enlevé de l\'accueil'],
+// Couper demande d'abord une confirmation, allumer non (Tanguy, 12/12) : « Annuler » ou la croix remet
+// l'interrupteur allumé, rien n'est envoyé.
+for (const [id, champ, oui, non, question] of [
+  ['opt-lecture', 'lecture', 'Lecture à voix haute activée', 'Lecture à voix haute coupée',
+    'Couper la lecture à voix haute ? La tablette ne lira plus les messages ni les rappels.'],
+  ['opt-rappels-accueil', 'rappelsAccueil', 'Prochain rappel affiché sur l\'accueil', 'Prochain rappel enlevé de l\'accueil',
+    'Enlever le prochain rappel de l\'accueil ? Les rappels arriveront quand même à leur heure sur la tablette.'],
 ]) {
   $(id).addEventListener('change', async () => {
     const el = $(id);
     const on = el.checked;
     el.disabled = true;
+    if (!on && !await askConfirm(question)) {
+      el.checked = true;
+      el.disabled = false;
+      return;
+    }
     try {
       await saveOptions({ [champ]: on }, on ? oui : non);
     } catch (err) {

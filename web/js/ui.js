@@ -12,7 +12,10 @@ const ouvertes = [];
 const DOUBLE_MS = 500;
 const DOUBLE_PX = 40;
 let dernierToucher = null; // { x, y, t } du dernier clic de la page
-document.addEventListener('click', (e) => { dernierToucher = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }, { capture: true, passive: true });
+// Le clic qu'une étiquette renvoie à sa case (sans position, juste après le vrai toucher) ne remplace pas ce dernier.
+document.addEventListener('click', (e) => {
+  if (!e.clientX && !e.clientY && dernierToucher && e.timeStamp - dernierToucher.t < 100) return;
+  dernierToucher = { x: e.clientX, y: e.clientY, t: e.timeStamp, ev: e }; }, { capture: true, passive: true });
 
 // « Wi-Fi » ne se coupe jamais en deux lignes (« Wi- » en bout de ligne, « Fi » dessous) : le mot reste entier.
 // Le texte lu (textContent) ne change pas.
@@ -87,8 +90,12 @@ function dialog(message, buttons, extra = null) {
     // Le 2e clic peut porter la même heure que le 1er (heure des évènements arrondie au dixième de milliseconde : double
     // clic rapide, vu en CI le 19/11 sur la poubelle d'un message en attente, la fenêtre se refermait) : « au même
     // instant ou après », et l'évènement qui a ouvert la fenêtre est reconnu à lui-même, pas à son heure.
-    const ouvreur = window.event?.type === 'click' && dernierToucher?.t === window.event.timeStamp
-      ? { ...dernierToucher, ev: window.event } : null;
+    // (12/12) Fenêtre ouverte par le « change » d'un interrupteur (couper la lecture à voix haute…) : le toucher qui
+    // l'a ouverte est le clic juste avant ; sans ça, le 2e toucher d'un double appui tombait sur le fond et la refermait.
+    const ev = window.event;
+    const ouvreur = ev?.type === 'click' && dernierToucher?.t === ev.timeStamp ? { ...dernierToucher, ev }
+      : ev?.type === 'change' && dernierToucher && ev.timeStamp >= dernierToucher.t && ev.timeStamp - dernierToucher.t < 100
+        ? { ...dernierToucher } : null;
     const doublon = (e) => !!ouvreur && e !== ouvreur.ev && e.timeStamp - ouvreur.t < DOUBLE_MS && e.timeStamp >= ouvreur.t
       && Math.hypot(e.clientX - ouvreur.x, e.clientY - ouvreur.y) < DOUBLE_PX;
     const close = (value) => {
@@ -266,7 +273,7 @@ function iconeDe(message) {
   const m = [
     [/^Supprimer|^Effacer/, 'trash'], [/^Appeler/, 'video'], [/^Redémarrer/, 'tablette'],
     [/^Quitter|^Se déconnecter/, 'sortie'], [/^Retirer|^Refuser|^Rendre|^Mettre|^Accepter/, 'user'],
-    [/^Changer le code/, 'famille'],
+    [/^Changer le code/, 'famille'], [/^Couper la lecture/, 'voix'], [/^Enlever le prochain rappel/, 'agenda'],
     [/^Inviter|^Annuler l'invitation/, 'mail'],
   ].find(([r]) => r.test(message));
   return m ? m[1] : 'help';
