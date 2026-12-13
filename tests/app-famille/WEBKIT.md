@@ -148,3 +148,10 @@ Raison : caméra et micro coupés puis rouverts : le WebKit de Playwright (Linux
   Une fenêtre ouverte pendant un clic ignore maintenant tout toucher (fond, boutons, croix) arrivé moins de 500 ms
   après ce clic et à moins de 40 px. Le même défaut se voit dans Chromium à cette taille ; à 390 × 844, le 2e toucher
   tombait par chance sur le texte de la fenêtre.
+
+### retourner-camera (2 essais sur 4, accord de Tanguy le 13/12)
+
+- `Retourner pendant un appel vidéo : caméra du dos puis de face, Mamie voit et entend toujours`
+- `Retourner : caméra du dos indisponible, un mot calme et l'image de face continue`
+
+Raison : la même fausse caméra arrêtée puis rouverte tout de suite : le WebKit de Playwright (Linux) plante, comme pour appels.test.js « appli passée derrière » ; joué dans Chromium, à refaire sur un vrai iPhone

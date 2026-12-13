@@ -64,7 +64,7 @@ async function appelEnCours(nom, opts) {
 
 const micros = (tel) => tel.page.evaluate(() => window.__capturees.filter((t) => t.kind === 'audio' && t.readyState === 'live').length);
 
-test('Retourner pendant un appel vidéo : caméra du dos puis de face, Mamie voit et entend toujours', async () => {
+test('Retourner pendant un appel vidéo : caméra du dos puis de face, Mamie voit et entend toujours', { skip: banc.nonCouvert('webkit', 'la même fausse caméra arrêtée puis rouverte tout de suite : le WebKit de Playwright (Linux) plante, comme pour appels.test.js « appli passée derrière » ; joué dans Chromium, à refaire sur un vrai iPhone') }, async () => {
   const { tel, mamie, appel } = await appelEnCours('Julie');
   const bouton = tel.page.locator('#call-retourner');
   await bouton.waitFor({ state: 'visible' });
