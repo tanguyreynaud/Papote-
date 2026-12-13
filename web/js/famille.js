@@ -2564,7 +2564,30 @@ document.querySelectorAll('.fab[data-add]').forEach((fab) => {
 });
 $('photo-nudge').addEventListener('click', () => openAdd('photo'));
 $('post-close').addEventListener('click', () => history.back());
-$('sheet-post').addEventListener('click', (e) => { if (e.target === $('sheet-post')) history.back(); });
+// Un toucher à côté (ou un glissement vers le bas) ne jette jamais ce qui est en cours : vidéo ou photo qui se
+// prépare, photo ou vidéo choisie, légende tapée, envoi qui part (13/12 : la préparation d'une vidéo disparaissait
+// sans un mot). La fenêtre fait un petit rebond et un message dit comment fermer ; la croix et le Retour du
+// téléphone, eux, ferment toujours. Fenêtre vide : un toucher à côté la ferme, comme avant.
+function feuillePostOccupee() {
+  return !$('video-prep').hidden || preparationPhoto > 0 || pendingPhotos.length > 0 || !!pendingVideo
+    || $('post-text').value.trim() !== '' || $('form-post').classList.contains('busy');
+}
+function feuilleRetenue(feuille) {
+  const bloc = feuille.querySelector('.defil') || feuille.querySelector('.sheet-body');
+  if (bloc?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    bloc.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(12px)' }, { transform: 'translateY(0)' }], { duration: 260, easing: 'ease-out' });
+  }
+  toast('Pour fermer sans envoyer, touchez la croix.', 3000);
+}
+const gardesFeuille = new Map([['sheet-post', feuillePostOccupee]]);
+// À côté : tout ce qui n'est pas la fenêtre elle-même. Le cadre de la barre de défilement (.defil) peut dépasser un
+// instant au-dessus de la fenêtre quand elle change de taille : un toucher là tombait sur lui et ne faisait rien.
+const aCoteDeLaFeuille = (e) => !e.target.closest('.sheet-body');
+$('sheet-post').addEventListener('click', (e) => {
+  if (!aCoteDeLaFeuille(e)) return;
+  if (feuillePostOccupee()) feuilleRetenue($('sheet-post'));
+  else history.back();
+});
 
 function oublierApercuVideo() {
   const v = $('video-preview');
@@ -6991,7 +7014,7 @@ document.querySelectorAll('#wifi-card .rg-ico, #wifi-card h2, #wifi-current').fo
 }));
 $('wifi-close').addEventListener('click', () => history.back());
 // Le 2e clic d'un double clic sur « Modifier » tombe sur le voile : il ne referme pas la fenêtre à peine ouverte.
-$('sheet-wifi').addEventListener('click', (e) => { if (e.target === $('sheet-wifi') && Date.now() - wifiOuvertLe > 500) history.back(); });
+$('sheet-wifi').addEventListener('click', (e) => { if (aCoteDeLaFeuille(e) && Date.now() - wifiOuvertLe > 500) history.back(); });
 
 // Changer le wifi (A36, Tanguy 12/11) : la tablette ne quitte son wifi que si le nouveau donne internet, et
 // n'oublie jamais l'ancien. La fenêtre reste ouverte et montre le vrai résultat qu'elle renvoie (issue).
@@ -10693,6 +10716,8 @@ document.querySelectorAll('.sheet-body').forEach((el) => {
     const vitesse = (ecart - (dernier[0] - y0)) / Math.max(1, performance.now() - dernier[1]); // px/ms, récent
     const assez = !annule && (ecart > Math.min(120, bloc.offsetHeight * 0.3) || (ecart > 30 && vitesse > 0.5));
     if (!assez) { poser(0, doux() ? 'transform .2s ease-out' : 'none'); return; }
+    // Quelque chose en cours (vidéo qui se prépare, photo choisie…) : elle remonte et dit d'utiliser la croix.
+    if (gardesFeuille.get(feuille.id)?.()) { poser(0, doux() ? 'transform .25s ease-out' : 'none'); toast('Pour fermer sans envoyer, touchez la croix.', 3000); return; }
     poser(bloc.offsetHeight + 20, doux() ? 'transform .22s ease-out' : 'none');
     // La croix, pas un raccourci : tout ce qu'elle fait (brouillon oublié, Retour du téléphone remis d'accord) se fait.
     setTimeout(() => croix.click(), doux() ? 150 : 0);

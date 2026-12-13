@@ -447,7 +447,7 @@ function openEdit(coll, data) {
   openSheet();
 }
 $('reminder-close').addEventListener('click', () => history.back());
-$('sheet-reminder').addEventListener('click', (e) => { if (e.target === $('sheet-reminder') && Date.now() - feuilleOuverteLe > 500) history.back(); });
+$('sheet-reminder').addEventListener('click', (e) => { if (!e.target.closest('.sheet-body') && Date.now() - feuilleOuverteLe > 500) history.back(); });
 
 // Petit message en bas de l'écran (même style que l'app).
 function toastAgenda(text) {

@@ -33,7 +33,7 @@ async function poignee(t, id) {
   return { x: b.x + b.width / 2, y: b.y + 8, haut: Math.round(b.y) };
 }
 
-test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un petit glissement les laisse', sansWebkit, async () => {
+test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un petit glissement les laisse, rien de commencé n\'est jeté', sansWebkit, async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -69,6 +69,32 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   await p.click('#post-close');
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
 
+  // Une photo choisie : ni le glissement ni un toucher à côté ne la jettent ; la fenêtre rebondit et le dit.
+  await p.click('.fab[data-add="photo"]');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Gardée' }));
+  await p.locator('#previews img').first().waitFor();
+  await p.waitForTimeout(500);
+  h = await poignee(julie, 'sheet-post');
+  await glisser(julie, h.x, h.y, h.y + 260);
+  await g.toast(julie, 'Pour fermer sans envoyer, touchez la croix.');
+  await p.waitForTimeout(500);
+  assert.strictEqual(await p.locator('#sheet-post').isVisible(), true, 'photo choisie : le glissement ne ferme pas');
+  assert.ok(Math.abs((await poignee(julie, 'sheet-post')).haut - h.haut) <= 1, 'remontée à sa place');
+  await p.touchscreen.tap(h.x, Math.max(5, h.haut - 60)); // à côté, sur le fond gris
+  await p.waitForTimeout(500);
+  assert.strictEqual(await p.locator('#sheet-post').isVisible(), true, 'photo choisie : un toucher à côté ne ferme pas');
+  assert.strictEqual(await p.locator('#previews img').count(), 1, 'la photo est toujours là');
+  await p.click('#post-close'); // la croix, elle, ferme
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+
+  // Vide : un toucher à côté la ferme, comme avant.
+  await p.click('.fab[data-add="photo"]');
+  await p.locator('#sheet-post').waitFor({ state: 'visible' });
+  await p.waitForTimeout(400);
+  await p.touchscreen.tap(h.x, Math.max(5, h.haut - 60));
+  await p.locator('#sheet-post').waitFor({ state: 'hidden' });
+
   // « Ajouter aux rappels » : pareil.
   await g.retourAccueil(julie);
   await g.ouvrirTuile(julie, 'agenda');
@@ -78,4 +104,41 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   h = await poignee(julie, 'sheet-reminder');
   await glisser(julie, h.x, h.y, h.y + 260);
   await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+});
+
+test('Vidéo qui se prépare : un toucher à côté ne l\'annule pas ; partie sur l\'accueil du téléphone, elle attend puis reprend', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'videos');
+  await p.click('.fab[data-add="video"]');
+  await p.locator('#video-hint').waitFor({ state: 'visible' });
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 6 }));
+  await p.locator('#video-prep').waitFor({ state: 'visible', timeout: 20_000 });
+
+  // Un toucher sur le fond gris : la préparation continue, la fenêtre le dit.
+  const b = await p.locator('#sheet-post .sheet-body').boundingBox();
+  await p.touchscreen.tap(b.x + b.width / 2, Math.max(5, b.y - 60));
+  await g.toast(julie, 'Pour fermer sans envoyer, touchez la croix.');
+  assert.strictEqual(await p.locator('#video-prep').isVisible(), true, 'toujours en préparation');
+
+  // L'accueil du téléphone : la page est cachée, la préparation se met en pause.
+  const visibilite = (cachee) => p.evaluate((c) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => c });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (c ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, cachee);
+  await visibilite(true);
+  await p.waitForTimeout(300);
+  const avant = await p.locator('#prep-pct').innerText();
+  await p.waitForTimeout(2500);
+  assert.strictEqual(await p.locator('#prep-pct').innerText(), avant, 'en pause pendant qu\'on est ailleurs');
+
+  // Retour dans Papote : elle reprend et finit ; la vidéo garde toute sa durée.
+  await visibilite(false);
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  await p.click('#btn-send');
+  await g.toast(julie, 'Envoyé');
+  const [v] = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/posts`); const vs = l.filter((x) => x.type === 'video'); return vs.length ? vs : null; }, 'vidéo envoyée');
+  assert.ok(v.duration >= 5 && v.duration <= 7, `durée ${v.duration}`);
 });

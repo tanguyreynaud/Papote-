@@ -114,6 +114,7 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
   let annulee = false;
   const draw = () => {
     if (done) return;
+    if (enPause && !annulee) { setTimeout(draw, 250); return; } // sur l'accueil du téléphone : on attend le retour
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     played = Math.max(played, video.currentTime);
     // onProgress qui renvoie false : la personne a annulé (feuille fermée), on arrête tout de suite.
@@ -124,14 +125,45 @@ export async function prepareVideo(file, onProgress, maxSeconds = MAX_SECONDS, d
       recorder.stop();
       return;
     }
-    // requestAnimationFrame s'arrête si la page passe en arrière-plan : on garde un minuteur.
-    if (document.hidden) setTimeout(draw, 40); else requestAnimationFrame(draw);
+    // requestAnimationFrame s'arrête si la page passe en arrière-plan : on garde un minuteur (lent : tout est en pause).
+    if (document.hidden) setTimeout(draw, 250); else requestAnimationFrame(draw);
   };
+
+  // Partie sur l'accueil du téléphone pendant la préparation (Tanguy, 13/12) : le téléphone ralentit ou arrête une
+  // page qu'on ne regarde plus, la vidéo aurait gardé des images figées, ou la préparation serait restée bloquée.
+  // Elle se met donc en pause, et reprend là où elle en était au retour dans Papote. Si le téléphone ne laisse pas
+  // repartir la lecture tout seul (iPhone), on redemande un toucher, comme au début.
+  let enPause = false;
+  const reprendre = async () => {
+    try {
+      audioCtx.resume?.().catch(() => {});
+      await video.play();
+    } catch (err) {
+      if (err?.name !== 'NotAllowedError' || !demanderToucher) throw err;
+      await demanderToucher(() => { audioCtx.resume?.().catch(() => {}); return video.play(); });
+    }
+  };
+  const surVisibilite = () => {
+    if (done) return;
+    if (document.hidden && !enPause) {
+      enPause = true;
+      video.pause();
+      if (recorder.state === 'recording') recorder.pause();
+    } else if (!document.hidden && enPause) {
+      enPause = false;
+      reprendre().then(() => {
+        if (done) return;
+        if (recorder.state === 'paused') recorder.resume();
+      }).catch(() => { annulee = true; draw(); }); // impossible de repartir : arrêtée, la feuille le dit
+    }
+  };
+  document.addEventListener('visibilitychange', surVisibilite);
 
   await lire(video, audioCtx, demanderToucher);
   recorder.start(500);
   draw();
   await stopped;
+  document.removeEventListener('visibilitychange', surVisibilite);
 
   audioCtx.close();
   URL.revokeObjectURL(url);
