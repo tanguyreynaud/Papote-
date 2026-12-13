@@ -10650,6 +10650,60 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
   }
 }
 
+// Fermer une fenêtre du bas en la glissant vers le bas, comme partout sur un téléphone (Tanguy, 13/12 : « on peut
+// pas scroller vers le bas pour l'enlever, c'est bizarre »). La fenêtre suit le doigt ; lâchée assez bas (ou d'un
+// geste vif), elle finit de descendre en douceur et se ferme comme avec la croix ; sinon elle remonte à sa place.
+// Seulement quand son contenu est tout en haut : sinon le doigt fait défiler le contenu, comme avant. Pas depuis un
+// champ ni une vidéo (on y écrit, on y règle).
+document.querySelectorAll('.sheet-body').forEach((el) => {
+  const feuille = el.closest('.sheet');
+  const croix = feuille?.querySelector('.sheet-head .icon-btn');
+  if (!feuille || !croix) return;
+  const bloc = el.closest('.defil') || el; // la barre de défilement dessinée descend avec la fenêtre
+  const doux = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let y0 = 0; let x0 = 0; let t0 = 0; let suit = false; let ecart = 0; let pret = false; let dernier = [0, 0];
+  const poser = (y, transition) => {
+    bloc.style.transition = transition || 'none';
+    bloc.style.transform = y ? `translateY(${y}px)` : '';
+  };
+  el.addEventListener('touchstart', (e) => {
+    pret = false; suit = false; ecart = 0;
+    if (e.touches.length !== 1 || feuille.hidden || el.scrollTop > 0) return;
+    if (e.target.closest('input, textarea, select, video, [contenteditable]')) return;
+    pret = true; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = performance.now(); dernier = [y0, t0];
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!pret) return;
+    const y = e.touches[0].clientY; const dy = y - y0;
+    if (!suit) {
+      // Le geste se décide aux premiers pixels : vers le bas, la fenêtre suit ; vers le haut ou de côté, on laisse faire.
+      if (Math.abs(dy) < 8 && Math.abs(e.touches[0].clientX - x0) < 8) return;
+      if (dy <= 0 || Math.abs(e.touches[0].clientX - x0) > dy || el.scrollTop > 0) { pret = false; return; }
+      suit = true; y0 = y; el.getAnimations?.().forEach((a) => a.cancel());
+    }
+    e.preventDefault(); // pas de défilement ni de « tirer pour actualiser » de Chrome pendant ce temps
+    const now = performance.now();
+    if (now - dernier[1] > 40) dernier = [y, now];
+    ecart = Math.max(0, y - y0);
+    poser(ecart);
+  }, { passive: false });
+  const lacher = (annule) => {
+    if (!suit) { pret = false; return; }
+    pret = false; suit = false;
+    const vitesse = (ecart - (dernier[0] - y0)) / Math.max(1, performance.now() - dernier[1]); // px/ms, récent
+    const assez = !annule && (ecart > Math.min(120, bloc.offsetHeight * 0.3) || (ecart > 30 && vitesse > 0.5));
+    if (!assez) { poser(0, doux() ? 'transform .2s ease-out' : 'none'); return; }
+    poser(bloc.offsetHeight + 20, doux() ? 'transform .22s ease-out' : 'none');
+    // La croix, pas un raccourci : tout ce qu'elle fait (brouillon oublié, Retour du téléphone remis d'accord) se fait.
+    setTimeout(() => croix.click(), doux() ? 150 : 0);
+    setTimeout(() => poser(0), 600); // la fenêtre est cachée depuis longtemps : prête pour la prochaine fois
+  };
+  el.addEventListener('touchend', () => lacher(false));
+  el.addEventListener('touchcancel', () => lacher(true));
+  // Rouverte très vite après un glissement : elle revient à sa place, pas restée en bas.
+  new MutationObserver(() => { if (!feuille.hidden && !suit) poser(0); }).observe(feuille, { attributes: true, attributeFilter: ['hidden'] });
+});
+
 // Rien de brusque (02/12) : une fenêtre du bas dont le contenu grandit ou rétrécit (photos choisies, « Chaque
 // semaine », une erreur) glisse à sa nouvelle place au lieu de faire sauter son haut d'un coup. Rien n'attend la fin
 // du mouvement. Pas à l'ouverture (elle arrive déjà en glissant), ni quand c'est l'écran qui change (clavier).
