@@ -4283,6 +4283,9 @@ function leaveCallScreen() {
   $('call-video').hidden = false;
   $('call-remote').srcObject = null;
   $('call-local').srcObject = null;
+  $('call-local').classList.remove('dos');
+  $('call-retourner').hidden = true;
+  $('call-retourner').setAttribute('aria-label', 'Changer de caméra');
   $('call').classList.remove('force-landscape');
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -4604,6 +4607,7 @@ async function answerFromTablet(microOuvert = null) {
         setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 2000);
       },
     });
+    majRetourner();
     // « Raccrocher » touché pendant « Connexion… » : l'appel pris est coupé aussitôt (sinon il continuait, micro
     // ouvert, écran fermé).
     if (reponseAbandonnee) {
@@ -4751,6 +4755,7 @@ $('call-video').addEventListener('click', async () => {
     $('call-local').srcObject = await currentCall.enableVideo(camera);
     $('call-local').play().catch(() => {});
     etatNatif('en_cours', true);
+    majRetourner();
     $('call').classList.remove('audio');
     if (!$('call-remote').srcObject) {
       $('call').classList.add('sonne');
@@ -4802,6 +4807,8 @@ $('push-nudge').addEventListener('click', async () => {
   $('push-nudge').setAttribute('aria-busy', 'true');
   // La carte disparaît dès l'autorisation donnée ; le jeton s'enregistre ensuite en arrière-plan.
   let ok = false;
+  const debut = Date.now();
+  const avant = 'Notification' in window ? Notification.permission : '';
   try {
     ok = await enablePush(fidsDuCompte(), session.uid, () => {
       badgeDu('push-nudge', false);
@@ -4816,6 +4823,14 @@ $('push-nudge').addEventListener('click', async () => {
   renderPhoneCard();
   if (!ok && pushRefused()) {
     fenetreEtapes(messageNotifications(session.family.name));
+  } else if (!ok && !pushAllowed() && avant === 'default' && 'Notification' in window && Notification.permission === 'default') {
+    // Toucher sans effet (Tanguy, 13/12 : « rien ne se passe sur le tel de ma maman quand je clique sur recevoir les
+    // appels »). Chrome n'affiche plus sa question après qu'on l'a fermée trois fois (il répond « pas encore » en
+    // silence, pendant une semaine), et d'autres navigateurs la rangent dans un petit symbole de la barre d'adresse.
+    // Réponse en moins d'une seconde = aucune question montrée : la marche à suivre dans les réglages du navigateur,
+    // comme pour un « non ». Question fermée sans répondre : un mot calme, la carte reste pour réessayer.
+    if (Date.now() - debut < 1000) fenetreEtapes({ ...messageNotifications(session.family.name), titre: 'Autoriser les notifications' });
+    else toast('Notifications pas encore autorisées. Touchez la carte quand vous voulez.', 4000);
   }
 });
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner
@@ -4963,6 +4978,7 @@ $('tile-call').addEventListener('click', async () => {
         }, 2000);
       },
     });
+    majRetourner();
   } catch (err) {
     currentCall = null;
     callAbort = null;
@@ -5355,6 +5371,58 @@ const formeMonImage = () => {
   $('call-local').classList.toggle('debout', v.videoHeight > v.videoWidth);
 };
 for (const evenement of ['loadedmetadata', 'resize', 'emptied']) $('call-local').addEventListener(evenement, formeMonImage);
+
+// « Retourner » pendant un appel vidéo (Tanguy, 13/12 : « pouvoir filmer de l'autre côté ») : la caméra du dos montre
+// à Mamie ce que le proche a devant lui (le jardin, un gâteau, les enfants). Le bouton n'apparaît que si le téléphone
+// a au moins deux caméras (un ordinateur n'en a souvent qu'une) et que sa caméra part vers la tablette.
+let deuxCameras = null; // null : pas encore regardé ; la liste n'a les caméras qu'une fois la caméra autorisée
+async function aDeuxCameras() {
+  if (deuxCameras !== null) return deuxCameras;
+  try {
+    const liste = await navigator.mediaDevices.enumerateDevices();
+    const n = liste.filter((d) => d.kind === 'videoinput').length;
+    // Liste vide de noms : caméra pas encore autorisée, la réponse n'est pas sûre ; on regardera au prochain appel.
+    if (liste.some((d) => d.kind === 'videoinput' && d.label)) deuxCameras = n >= 2;
+    return n >= 2;
+  } catch (e) { return false; }
+}
+async function majRetourner() {
+  const b = $('call-retourner');
+  const possible = !$('call').hidden && !!currentCall && !!currentCall.retourner && !!$('call-local').srcObject;
+  b.hidden = !(possible && await aDeuxCameras());
+}
+$('call-local').addEventListener('loadedmetadata', majRetourner);
+let retournement = false;
+$('call-retourner').addEventListener('click', async () => {
+  const b = $('call-retourner');
+  // Plus d'appel (fin pendant le toucher) : le bouton s'en va plutôt que de ne rien faire.
+  if (!currentCall || !currentCall.retourner) { b.hidden = true; return; }
+  if (retournement) return;
+  retournement = true;
+  b.setAttribute('aria-busy', 'true');
+  const appel = currentCall;
+  try {
+    const change = await appel.retourner();
+    if (appel !== currentCall) return;
+    const dos = appel.faceCamera() === 'environment';
+    $('call-local').classList.toggle('dos', dos);
+    b.setAttribute('aria-label', dos ? 'Revenir à la caméra de face' : 'Changer de caméra');
+    if (!change) {
+      // Le téléphone n'a pas ouvert l'autre caméra : on le dit sur l'image, calmement, puis ça s'efface.
+      setCallStatus('L\'autre caméra ne s\'est pas ouverte.');
+      setTimeout(() => { if ($('call-status').textContent === 'L\'autre caméra ne s\'est pas ouverte.') setCallStatus(''); }, 3000);
+    }
+  } catch (err) {
+    reportCallIncident('retourner', `${err && err.name}: ${err && err.message}`);
+    if (appel === currentCall) {
+      setCallStatus('La caméra n\'a pas pu changer. Réessayez dans un instant.');
+      setTimeout(() => { if (/pas pu changer/.test($('call-status').textContent)) setCallStatus(''); }, 3000);
+    }
+  } finally {
+    retournement = false;
+    b.removeAttribute('aria-busy');
+  }
+});
 
 let allMembers = [];
 
