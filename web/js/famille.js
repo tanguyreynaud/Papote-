@@ -7604,7 +7604,7 @@ document.querySelectorAll('.setting').forEach((card) => {
 // réponde (sa fiche : reglagesVus, écrit dès qu'elle a pris un réglage), puis « C'est fait ». Sans réponse en 30 s
 // (tablette sans réseau, éteinte) : un message calme, le réglage est gardé et pris plus tard. Une tablette d'avant
 // ne répond jamais (pas de reglagesVus sur sa fiche) : le message d'avant, sans roue.
-const REGLAGES_TABLETTE = ['luminosite', 'volume', 'volumeSonnerie', 'volumeAppel', 'sonAppel', 'sonArrivee', 'textSize', 'veille', 'options', 'meteoVille', 'reglagesAppel'];
+const REGLAGES_TABLETTE = ['luminosite', 'volume', 'volumeSonnerie', 'volumeAppel', 'sonAppel', 'sonArrivee', 'textSize', 'veille', 'options', 'meteoVille', 'reglagesAppel', 'sansRaccrocher'];
 const ATTENTE_TABLETTE_MS = 30_000;
 let attenteTablette = null; // { avant, timer }
 const reglagesVus = () => Math.max(0, ...tabletMembers.map((m) => (m.reglagesVus ? toDate(m.reglagesVus).getTime() : 0)));
@@ -7926,6 +7926,8 @@ function renderOptions() {
   for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false]]) {
     if (!$(id).disabled) $(id).checked = on;
   }
+  // Bouton « Raccrocher » de la tablette (13/12) : allumé sauf si un responsable (ou Papote) l'a enlevé.
+  if (!$('opt-raccrocher').disabled) $('opt-raccrocher').checked = session.family?.sansRaccrocher !== true;
 }
 
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
@@ -7960,6 +7962,29 @@ for (const [id, champ, oui, non, question] of [
   });
 }
 
+// Bouton « Raccrocher » de la tablette (Tanguy, 13/12) : pour une personne qui touche l'écran n'importe comment et
+// coupe ses appels, un responsable l'enlève d'ici. families/{fid}.sansRaccrocher, un champ à part des options. La
+// tablette cache alors « Raccrocher » partout (appel reçu, appel lancé, SOS) ; « Décrocher » et « Annuler » du SOS
+// restent. Enlever demande une confirmation, remettre non.
+$('opt-raccrocher').addEventListener('change', async () => {
+  const el = $('opt-raccrocher');
+  const on = el.checked;
+  el.disabled = true;
+  if (!on && !await askConfirm('Enlever le bouton « Raccrocher » de la tablette ? C\'est vous qui raccrocherez. Un appel sans réponse ou sans image s\'arrête toujours tout seul.')) {
+    el.checked = true;
+    el.disabled = false;
+    return;
+  }
+  try {
+    await saveFamily({ sansRaccrocher: !on }, on ? 'Bouton « Raccrocher » remis sur la tablette' : 'Bouton « Raccrocher » enlevé de la tablette');
+  } catch (err) {
+    console.error(err);
+    el.checked = !on;
+    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
+  } finally {
+    el.disabled = false;
+  }
+});
 
 // Jeux de la tablette (07/12) : éteints au départ. La famille choisit lesquels ; dès qu'il y en a un, le bouton
 // « Jeux » apparaît sur l'accueil de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait.

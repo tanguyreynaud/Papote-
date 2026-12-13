@@ -375,7 +375,7 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   assert.deepStrictEqual(await paul.page.locator('#view-settings [data-reglages-choix]:visible').allInnerTexts(), ['La famille', 'Mon profil']);
   await paul.page.locator('#tablet-owner-note', { hasText: "depuis le téléphone d'un responsable : Julie." }).waitFor();
   await paul.page.locator('#btn-invite-famille').waitFor({ state: 'visible' });
-  for (const carte of ['duree-card', 'jeux-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
+  for (const carte of ['duree-card', 'jeux-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'opt-raccrocher-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
     assert.strictEqual(await paul.page.locator(`#${carte}`).isVisible(), false, `${carte} caché pour un proche`);
   }
   await g.retourAccueil(paul); // Réglages : plus de flèche, la barre du bas (23/11)

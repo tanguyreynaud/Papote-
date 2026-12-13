@@ -418,6 +418,10 @@ service cloud.firestore {
             && request.resource.data.alertePasVueJours is int
             && request.resource.data.alertePasVueJours >= 1
             && request.resource.data.alertePasVueJours <= 5)
+          // Bouton « Raccrocher » de la tablette enlevé ou remis par un responsable (Réglages, 13/12).
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
+            && isFamilyAdmin(fid)
+            && request.resource.data.sansRaccrocher is bool)
           // Ville de la météo choisie par la famille (l'emporte sur celle de la tablette).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meteoVille', 'rev'])
             && isFamilyAdmin(fid)
@@ -511,8 +515,8 @@ service cloud.firestore {
         && (!('volumeSonnerie' in request.resource.data) || (request.resource.data.volumeSonnerie is int && request.resource.data.volumeSonnerie >= 10 && request.resource.data.volumeSonnerie <= 100))
         && (!('volumeAppel' in request.resource.data) || (request.resource.data.volumeAppel is int && request.resource.data.volumeAppel >= 10 && request.resource.data.volumeAppel <= 100));
 
-      // L'administrateur enlève ou remet le bouton « Raccrocher » de la tablette depuis sa fiche (13/12). La famille
-      // ne peut pas écrire ce champ : aucune de ses règles ne le laisse passer.
+      // L'administrateur enlève ou remet le bouton « Raccrocher » de la tablette depuis sa fiche (13/12), comme un
+      // responsable de la famille depuis ses Réglages.
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
         && request.resource.data.sansRaccrocher is bool;
