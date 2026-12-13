@@ -107,13 +107,15 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
 });
 
 test('Vidéo qui se prépare : un toucher à côté ne l\'annule pas ; partie sur l\'accueil du téléphone, elle attend puis reprend', async () => {
-  const julie = await banc.telephone('Julie');
+  // Un téléphone Android (Chromium même sous WebKit) : le WebKit de Playwright (Linux) n'a pas MediaRecorder, la
+  // vidéo n'y serait jamais préparée (lot z, 13/12). Le cas vu par Tanguy est sur Android.
+  const julie = await banc.telephone('Julie', { android: true });
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
   await g.ouvrirTuile(julie, 'videos');
   await p.click('.fab[data-add="video"]');
   await p.locator('#video-hint').waitFor({ state: 'visible' });
-  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 6 }));
+  await p.setInputFiles('#in-video-gallery', await g.video({ secondes: 6, page: julie.page }));
   await p.locator('#video-prep').waitFor({ state: 'visible', timeout: 20_000 });
 
   // Un toucher sur le fond gris : la préparation continue, la fenêtre le dit.

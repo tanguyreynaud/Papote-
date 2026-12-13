@@ -3248,3 +3248,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 .preview { flex: 0 0 min(calc((100% - 8px) / 2), 38vh); scroll-snap-align: start; }
 .previews:has(> .preview:nth-child(3)) > .preview { flex-basis: min(43%, 34vh); }
 .preview img, .preview:only-child img, .clavier-ouvert .preview:only-child img { width: 100%; height: auto; max-width: none; max-height: none; min-height: 0; aspect-ratio: 1; object-fit: cover; }
+/* Clavier ouvert (iPhone 15 et SE, 13/12) : ces grandes cases poussaient la croix de la fenêtre hors de l'écran,
+   au-dessus du champ. Comme avant (l. 589), les cases rapetissent à 22 % de la hauteur le temps de la frappe. */
+.clavier-ouvert .preview, .clavier-ouvert .previews:has(> .preview:nth-child(3)) > .preview { flex-basis: min(calc((100% - 8px) / 2), 22vh); }
