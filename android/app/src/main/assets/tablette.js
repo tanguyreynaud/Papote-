@@ -2702,24 +2702,38 @@
     on(back, 'click', function () { pickerPage = 0; closeCallScreen(); });
     row.appendChild(back);
     callScreen.appendChild(row);
-    // Prénom très long (40 lettres) : il rapetisse jusqu'à tenir sur deux lignes dans sa case, sinon le titre et
-    // « Accueil » sortaient de l'écran (revue mesurée du 03/12).
-    for (var m = 0; m < noms.length; m++) ajusterNom(noms[m]);
+    // Un prénom ne se coupe JAMAIS au milieu (« Emmanu / el » chez Mamie, Tanguy 13/12) : il rapetisse jusqu'à tenir
+    // en entier dans sa case, et les prénoms de la page prennent tous la taille du plus petit. Seul un prénom
+    // démesuré (40 lettres d'un seul mot) se coupe encore, sur deux lignes, sinon il serait illisible (revue du 03/12).
+    var petite = 0, coupe = false;
+    for (var m = 0; m < noms.length; m++) {
+      var t = ajusterNom(noms[m]);
+      if (/nom-coupe/.test(noms[m].className)) coupe = true;
+      else if (t && (!petite || t < petite)) petite = t;
+    }
+    if (petite && !coupe) for (var q = 0; q < noms.length; q++) noms[q].style.fontSize = petite + 'px';
     armPickerIdle();
   }
 
+  // Rend la taille (en pixels) à laquelle le prénom tient dans sa case, 0 si rien n'a pu être mesuré.
   function ajusterNom(el) {
-    var cs = getComputedStyle(el), taille = parseFloat(cs.fontSize), boite = el.parentNode;
-    if (!taille || !boite || !boite.clientWidth) return;
+    var taille = parseFloat(getComputedStyle(el).fontSize), boite = el.parentNode;
+    if (!taille || !boite || !boite.clientWidth) return 0;
     var bs = getComputedStyle(boite);
     var large = boite.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
-    for (var i = 0; i < 9; i++) {
+    function tient() {
       var r = el.getBoundingClientRect();
       var ligne = parseFloat(getComputedStyle(el).lineHeight) || taille * 1.2;
-      if (r.width <= large + 1 && r.height <= ligne * 2.3) break;
-      taille *= 0.92;
-      el.style.fontSize = taille + 'px';
+      return r.width <= large + 1 && r.height <= ligne * 2.3;
     }
+    function rapetisser(fois) {
+      for (var i = 0; i < fois && !tient(); i++) { taille *= 0.92; el.style.fontSize = taille + 'px'; }
+    }
+    // D'abord sans jamais couper un mot (un mot trop large dépasse de la case : la largeur mesurée le dit),
+    // jusqu'à un peu plus de la moitié de la taille.
+    rapetisser(7);
+    if (!tient()) { el.className += ' nom-coupe'; rapetisser(9); }
+    return taille;
   }
 
   function pageArrow(side, off, step) {

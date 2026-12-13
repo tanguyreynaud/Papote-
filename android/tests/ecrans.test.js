@@ -1517,3 +1517,39 @@ test('date sur 2 lignes + appel manqué + 2 anniversaires + étiquettes : tout t
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+test('« Qui voulez-vous appeler ? » : un prénom ne se coupe jamais au milieu, il rapetisse (« Emmanu / el » chez Mamie, 13/12)', async () => {
+  const b = await ouvrir();
+  try {
+    await b.android('onPosts', lot([]));
+    const noms = async (people) => {
+      await b.android('onFamily', { faces: {}, birthdays: [], people: people.map((name, i) => ({ uid: 'p' + i, name, tel: '061234567' + i })) });
+      await b.toucher('#view-home .call-btn');
+      await b.page.evaluate(() => document.fonts.ready);
+      await b.toucher('.call-back'); // rouvert une fois les polices là : les mesures sont celles de la vraie écriture
+      await b.toucher('#view-home .call-btn');
+      const m = await b.page.evaluate(() => [...document.querySelectorAll('.call-person-name')].map((e) => {
+        const r = e.getBoundingClientRect(), bo = e.parentNode.getBoundingClientRect(), cs = getComputedStyle(e);
+        // Nombre de lignes : une ligne par hauteur de rectangle de texte distincte.
+        const range = document.createRange(); range.selectNodeContents(e);
+        const lignes = new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size;
+        return { nom: e.textContent, taille: parseFloat(cs.fontSize), lignes, dedans: r.left >= bo.left - 1 && r.right <= bo.right + 1, coupe: /nom-coupe/.test(e.className) };
+      }));
+      await b.toucher('.call-back');
+      return m;
+    };
+    // La famille de Mamie : « Emmanuel » tenait sur deux lignes, coupé après « Emmanu ».
+    let m = await noms(['Tanguy', 'Christian', 'Emmanuel', 'Paul']);
+    assert.deepStrictEqual(m.map((x) => x.lignes), [1, 1, 1], JSON.stringify(m));
+    assert.ok(m.every((x) => x.dedans && !x.coupe), 'chaque prénom entier dans sa carte : ' + JSON.stringify(m));
+    assert.strictEqual(new Set(m.map((x) => x.taille)).size, 1, 'les trois prénoms à la même taille : ' + JSON.stringify(m));
+    // Prénoms composés : coupés au trait d'union seulement ; un prénom de 10 lettres reste d'un bloc.
+    m = await noms(['Marie-Françoise', 'Jean-Christophe', 'Maximilien']);
+    assert.deepStrictEqual(m.map((x) => x.lignes), [2, 2, 1], JSON.stringify(m));
+    assert.ok(m.every((x) => x.dedans && !x.coupe), JSON.stringify(m));
+    // Prénom démesuré d'un seul mot : le seul cas encore coupé, il reste dans sa carte sur deux lignes au plus.
+    m = await noms(['Abcdefghijklmnopqrstuvwxyzabcdefghijklmn', 'Léa']);
+    assert.ok(m[0].coupe && m[0].dedans && m[0].lignes <= 2, JSON.stringify(m));
+    assert.ok(m[1].taille > m[0].taille * 2, '« Léa » ne rapetisse pas à cause du prénom démesuré : ' + JSON.stringify(m));
+  } finally { await b.fermer(); }
+});

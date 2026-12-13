@@ -2238,7 +2238,9 @@ html .nom-entier { white-space: nowrap; }
 /* Une étiquette en haut à droite et pas encore de photo : le texte d'accueil passe sous l'étiquette, sans chevauchement. */
 html body.etiquette-haut .frame-empty { padding-top: 22vmin; padding-bottom: 3vmin; }
 /* Revue mesurée du 03/12 : un prénom d'un seul long mot ne sort plus de la carte d'un message ou d'une vidéo. */
-html #overlay-from, html .call-person-name { overflow-wrap: anywhere; }
+html #overlay-from, html .call-person-name.nom-coupe { overflow-wrap: anywhere; }
+/* « Qui voulez-vous appeler ? » : un prénom ne se coupe jamais au milieu (« Emmanu / el », Tanguy 13/12). tablette.js le
+   rapetisse jusqu'à ce qu'il tienne ; .nom-coupe = seulement un prénom démesuré, d'un seul mot de 40 lettres. */
 /* Bandeau d'anniversaire : son texte ne dépasse plus du bandeau (tablette.js le rapetisse s'il est trop large). */
 html #bday-banner-text { min-width: 0; }
 
