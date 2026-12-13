@@ -239,6 +239,9 @@ const AUDIO_APPEL = { echoCancellation: true, noiseSuppression: true };
 export const MEDIA_APPEL = { video: VIDEO_APPEL, audio: AUDIO_APPEL };
 export const MEDIA_MICRO = { audio: AUDIO_APPEL, video: false };
 export const MEDIA_CAMERA = { video: VIDEO_APPEL, audio: false };
+// Caméra de face (« user ») ou du dos (« environment ») : celle que le proche a choisie avec « Retourner » (13/12) est
+// aussi celle qu'on rallume au retour au premier plan.
+const videoFace = (face) => ({ ...VIDEO_APPEL, facingMode: face === 'environment' ? 'environment' : 'user' });
 const arreter = (flux) => { try { flux.getTracks().forEach((t) => t.stop()); } catch (e) { /* rien */ } };
 
 // Comment le téléphone est vraiment tenu, d'après le capteur de gravité (Tanguy, 07/12 : rotation automatique coupée,
@@ -310,6 +313,7 @@ const DEBOUT_LARGEUR = 540;
 const DEBOUT_HAUTEUR_MAX = 960;
 function landscapeStream(cameraDepart) {
   let camera = cameraDepart;
+  let face = 'user'; // caméra en service : de face au départ, « environment » après « Retourner »
   let debout = false; // la tablette sait montrer une image debout
   const capteur = brancherCapteur();
   const video = document.createElement('video');
@@ -350,6 +354,7 @@ function landscapeStream(cameraDepart) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
   const cameraDeDos = () => {
+    if (face === 'environment') return true;
     try {
       const piste = camera.getVideoTracks()[0];
       return !!piste && !!piste.getSettings && piste.getSettings().facingMode === 'environment';
@@ -413,6 +418,19 @@ function landscapeStream(cameraDepart) {
       camera.getTracks().forEach((t) => t.stop());
       camera = neuve;
       video.srcObject = neuve;
+      video.play().catch(() => {});
+    },
+    face: () => face,
+    // « Retourner » : l'image de l'ancienne caméra s'arrête (le micro, lui, continue). Le canevas garde sa dernière
+    // image le temps que l'autre caméra s'ouvre : la tablette voit une image figée une demi-seconde, jamais du noir.
+    arreterImage: () => {
+      camera.getVideoTracks().forEach((t) => t.stop());
+      camera = new MediaStream(camera.getAudioTracks());
+    },
+    nouvelleImage: (neuve, nouvelleFace) => {
+      camera = new MediaStream([...neuve.getVideoTracks(), ...camera.getAudioTracks()]);
+      face = nouvelleFace === 'environment' ? 'environment' : 'user';
+      video.srcObject = camera;
       video.play().catch(() => {});
     },
     // Image de la caméra telle quelle, si le dessin redressé ne marche pas sur ce téléphone.
@@ -492,6 +510,35 @@ async function verifierVideoEnvoyee(pc, sent, cid) {
         + `rtt=${r.rtt}ms chemin=${r.chemin} limite=${r.limite}${remplace ? ' camera-brute' : ''}`, cid);
     }
   } catch (e) { /* bilan impossible : l'appel continue */ }
+}
+
+// « Retourner » pendant un appel vidéo (Tanguy, 13/12 : « pouvoir filmer de l'autre côté », montrer le jardin, un
+// gâteau ou les enfants à Mamie). L'ancienne caméra est arrêtée AVANT d'ouvrir l'autre : beaucoup d'Android
+// n'ouvrent pas deux caméras à la fois. L'autre caméra est demandée « exactement » : sans elle (ordinateur, vieux
+// téléphone), la même caméra se rouvre et la réponse est false. Renvoie true si la caméra a changé.
+async function retournerCamera(pc, sent) {
+  const avant = sent.face();
+  const vers = avant === 'environment' ? 'user' : 'environment';
+  const dessin = sent.stream.getVideoTracks()[0];
+  const envoi = pc.getSenders().find((x) => x.track && x.track.kind === 'video');
+  // Filet de verifierVideoEnvoyee : l'image brute de la caméra partait (dessin muet sur ce téléphone).
+  const brute = !!envoi && envoi.track !== dessin;
+  sent.arreterImage();
+  let neuve;
+  let face = vers;
+  try {
+    neuve = await navigator.mediaDevices.getUserMedia({ video: { ...videoFace(vers), facingMode: { exact: vers } }, audio: false });
+  } catch (e) {
+    face = avant;
+    neuve = await navigator.mediaDevices.getUserMedia({ video: videoFace(avant), audio: false });
+  }
+  if (pc.connectionState === 'closed') { arreter(neuve); return false; }
+  sent.nouvelleImage(neuve, face);
+  if (brute && neuve.getVideoTracks()[0]) {
+    await envoi.replaceTrack(neuve.getVideoTracks()[0]);
+    limiterVideo(pc);
+  }
+  return face === vers;
 }
 
 // Caméra rallumée au retour au premier plan : si c'était l'image brute de l'ancienne caméra qui partait (filet de
@@ -812,7 +859,7 @@ export async function startCall(fid, caller, ui) {
     rallumer: async () => {
       if (pc.connectionState === 'closed') return;
       try {
-        const neuve = await navigator.mediaDevices.getUserMedia(MEDIA_APPEL);
+        const neuve = await navigator.mediaDevices.getUserMedia({ video: videoFace(sent.face()), audio: AUDIO_APPEL });
         if (pc.connectionState === 'closed') { arreter(neuve); return; }
         // L'image de la caméra partait telle quelle (dessin redressé muet sur ce téléphone) : la nouvelle aussi.
         const dessin = sent.stream.getVideoTracks()[0];
@@ -956,7 +1003,11 @@ export async function startCall(fid, caller, ui) {
     else signal.addEventListener('abort', () => finish('ended', 'ended'), { once: true });
   }
 
-  return { hangup: () => finish('ended', 'ended') };
+  return {
+    hangup: () => finish('ended', 'ended'),
+    retourner: () => (finished ? Promise.resolve(false) : retournerCamera(pc, sent)),
+    faceCamera: () => sent.face(),
+  };
 }
 
 
@@ -1131,7 +1182,7 @@ export async function answerIncoming(fid, callId, me, ui) {
           stream = neuf;
         }
         if (cam && cam.camera().getTracks().some((t) => t.readyState === 'ended' || t.muted)) {
-          const neuve = await navigator.mediaDevices.getUserMedia(MEDIA_CAMERA);
+          const neuve = await navigator.mediaDevices.getUserMedia({ video: videoFace(cam.face()), audio: false });
           if (finished) { arreter(neuve); return; }
           cam.nouvelleCamera(neuve);
           await renvoyerCameraBrute(pc, cam);
@@ -1169,6 +1220,9 @@ export async function answerIncoming(fid, callId, me, ui) {
   return {
     hangup: () => finish('ended', 'ended'),
     canVideo: () => !!videoTx,
+    // « Retourner » : seulement une fois la vidéo allumée (« Passer en vidéo »).
+    retourner: () => (finished || !cam ? Promise.resolve(false) : retournerCamera(pc, cam)),
+    faceCamera: () => (cam ? cam.face() : 'user'),
     // Allume la caméra du téléphone et l'envoie à la tablette ; renvoie l'image envoyée.
     // cameraOuverte : la caméra déjà ouverte (demandée pendant le toucher), sinon elle est demandée ici.
     enableVideo: async (cameraOuverte = null) => {
