@@ -73,6 +73,8 @@ const MORCEAUX = [
     'touchers.test.js', 'sepa.test.js', 'session-perdue.test.js', 'clavier-saisies.test.js',
     // Venus du morceau 3 (iPhone 15 coupé à 25 min tout vert, 79 essais en 23 min, le 10/12 au soir ; le 6e finissait en 12 min).
     'clavier-haut.test.js', 'depanner-debranchee.test.js',
+    // 13/12 (lot z)
+    'feuilles-glisser.test.js', 'notifications-reponse.test.js', 'raccrocher-tablette.test.js', 'retourner-camera.test.js',
   ],
 ];
 
