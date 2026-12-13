@@ -3186,6 +3186,10 @@ const ORDRES = [
   // l'accueil. Jamais par-dessus un appel ; une demande de plus de 10 min n'est pas affichée.
   { type: 'bonjour', titre: 'Redire « Bonjour »', sous: () => 'Écran de bienvenue 6 s, pour la remise en main propre', attente: 120_000 },
   { type: 'volumes', titre: 'Volumes', sous: (t, m, f) => (f ? `Général ${f.volume ?? 'auto'} · appel ${f.volumeAppel ?? 100} · sonnerie ${f.volumeSonnerie ?? 100}` : 'Général, appel, sonnerie'), choix: true },
+  // « Raccrocher » enlevé (Tanguy, 13/12) : pour une personne qui touche l'écran n'importe comment et coupe ses appels.
+  // families/{fid}.sansRaccrocher, écrit par l'admin seulement ; la tablette cache ses boutons « Raccrocher » (appel
+  // reçu, appel lancé, SOS). « Décrocher » et « Annuler » du SOS restent toujours.
+  { type: 'raccrocher', titre: 'Bouton « Raccrocher »', sous: (t, m, f) => (f && f.sansRaccrocher === true ? 'Enlevé : seule la famille raccroche' : 'Affiché sur la tablette pendant les appels'), choix: true },
   { type: 'verrouiller', titre: 'Verrouiller (perdue ou volée)', sous: () => 'Écran « tablette verrouillée », plus rien ne répond ; photos et données gardées', attente: 120_000, danger: true },
   { type: 'deverrouiller', titre: 'Déverrouiller', sous: () => 'Papote revient tel quel sur la tablette', attente: 120_000 },
   { type: 'usine', titre: 'Remettre à zéro', sous: () => 'Réglages d\'usine, tout est effacé', attente: 120_000, danger: true },
@@ -3413,6 +3417,7 @@ function blocAgir(zone, t) {
   async function lancerOrdre(o, b) {
     detail.hidden = true;
     if (o.type === 'volumes') return choisirVolumes();
+    if (o.type === 'raccrocher') return reglerRaccrocher(b);
     let extra = {};
     if (o.confirmer) {
       extra = await o.confirmer(t);
@@ -3517,6 +3522,32 @@ function blocAgir(zone, t) {
       return `${etat} Journal reçu, ci-dessous.`;
     } catch (err) {
       return `${etat} Journal illisible (${messageErreur(err)}).`;
+    }
+  }
+
+  // Bouton « Raccrocher » de la tablette : enlevé ou remis, sur une question. La tablette relit le réglage à la
+  // notification (rev), comme les volumes. Les fins automatiques d'appel ne changent pas.
+  async function reglerRaccrocher(b) {
+    const f = familleTablette || {};
+    const enleve = f.sansRaccrocher === true;
+    const ok = await demander(enleve
+      ? `Remettre le bouton « Raccrocher » sur ${nomTablette(t)} ?\n\nIl revient pendant les appels, comme avant.`
+      : `Enlever le bouton « Raccrocher » de ${nomTablette(t)} ?\n\nLa personne ne pourra plus couper un appel en touchant l'écran : c'est le proche qui raccroche. Un appel sans réponse ou sans image s'arrête toujours tout seul. « Décrocher » et « Annuler » du SOS restent.`,
+    { oui: enleve ? 'Remettre' : 'Enlever' });
+    if (!ok) return;
+    boutonCharge(b, true);
+    try {
+      const d = await bdd();
+      await updateDoc(doc(d, 'families', t.fid), { sansRaccrocher: !enleve, rev: increment(1) });
+      familleTablette = { ...f, sansRaccrocher: !enleve };
+      rafraichirSousTitres();
+      zone.hidden = false;
+      montrer(`✓ ${heure()} · Bouton « Raccrocher » ${enleve ? 'remis' : 'enlevé'} : la tablette l'applique à son réveil (notification envoyée).`, 'ok');
+    } catch (err) {
+      zone.hidden = false;
+      montrer(`Réglage non enregistré (${messageErreur(err)}).`, 'ko');
+    } finally {
+      boutonCharge(b, false);
     }
   }
 

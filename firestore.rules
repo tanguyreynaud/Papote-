@@ -511,6 +511,12 @@ service cloud.firestore {
         && (!('volumeSonnerie' in request.resource.data) || (request.resource.data.volumeSonnerie is int && request.resource.data.volumeSonnerie >= 10 && request.resource.data.volumeSonnerie <= 100))
         && (!('volumeAppel' in request.resource.data) || (request.resource.data.volumeAppel is int && request.resource.data.volumeAppel >= 10 && request.resource.data.volumeAppel <= 100));
 
+      // L'administrateur enlève ou remet le bouton « Raccrocher » de la tablette depuis sa fiche (13/12). La famille
+      // ne peut pas écrire ce champ : aucune de ses règles ne le laisse passer.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
+        && request.resource.data.sansRaccrocher is bool;
+
       // Supprimer la famille : par l'administrateur seulement, après échange avec le client.
       allow delete: if isAdmin();
 

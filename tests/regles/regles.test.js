@@ -611,6 +611,12 @@ test('tableau de bord : fiche de la tablette, journal et volumes', async () => {
   await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { volume: 70, volumeAppel: 100, volumeSonnerie: 90, rev: 1 }));
   await assertFails(updateDoc(doc(admin(), `families/${FID}`), { volume: 5 }));
   await assertFails(updateDoc(doc(admin(), `families/${FID}`), { volume: 80, name: 'X' }));
+  // Bouton « Raccrocher » de la tablette (13/12) : l'admin seul, un vrai oui/non.
+  await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { sansRaccrocher: true, rev: 2 }));
+  await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { sansRaccrocher: false, rev: 3 }));
+  await assertFails(updateDoc(doc(admin(), `families/${FID}`), { sansRaccrocher: 'oui' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { sansRaccrocher: true }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { sansRaccrocher: true, rev: 4 }));
 });
 
 test('espace Validation : l\'administrateur seul lit et écrit ses choix', async () => {
