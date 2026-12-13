@@ -4821,13 +4821,19 @@ async function activerNotifications() {
     // Chrome d'Android (et l'appli installée depuis Chrome) : chez qui a souvent dit « Non » à d'AUTRES sites, Chrome ne
     // pose plus la question en grand mais la range dans une bande en bas de l'écran, « Notifications bloquées », même
     // pour un site jamais refusé (13/12, maman de Tanguy, appli installée). La page ne la voit pas : on dit où toucher.
+    // Appli installée depuis Chrome (13/12, Tanguy : « elle était dans l'appli ») : c'est Chrome qui tourne derrière,
+    // la bande s'affiche aussi dans l'appli ; et Android peut aussi ne plus afficher sa propre question pour l'appli :
+    // dans ce cas, c'est dans les infos de l'appli que ça se règle. On donne les deux chemins.
     const etapes = bande ? [
-      { icone: 'i-bell', titre: 'En bas de l\'écran, touchez « Gérer »', texte: 'Chrome y a rangé sa question : « Notifications bloquées ».' },
-      { icone: 'i-check', titre: 'Puis touchez « Autoriser »', texte: `Votre téléphone sonnera quand ${nom} appelle.` },
+      { icone: 'i-bell', titre: 'En bas de l\'écran, touchez « Gérer »', texte: 'Si une bande « Notifications bloquées » est affichée. Puis touchez « Autoriser ».' },
+      ...(a.installee ? [
+        { icone: 'i-phone', titre: 'Pas de bande ? Restez appuyé sur l\'icône Papote', texte: 'Sur l\'écran d\'accueil du téléphone, puis « Infos sur l\'appli », « Notifications », et activez l\'interrupteur.' },
+      ] : []),
+      { icone: 'i-check', titre: 'Revenez dans Papote', texte: `Votre téléphone sonnera quand ${nom} appelle.` },
     ] : messageNotifications(nom, a).etapes;
     fenetrePush = fenetreReessayer({
       titre: 'Autoriser les notifications',
-      texte: bande ? 'Votre téléphone attend votre réponse :'
+      texte: bande ? 'Votre téléphone n\'a pas affiché la question en grand. Pour qu\'il sonne :'
         : `${enAttente ? 'Votre téléphone n\'a pas affiché la demande.' : 'Les notifications ne sont pas encore autorisées.'} Pour qu'il sonne quand ${nom} appelle :`,
       etapes,
     }, activerNotifications);
