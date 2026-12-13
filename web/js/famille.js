@@ -4814,12 +4814,22 @@ async function activerNotifications() {
   const carte = $('push-nudge');
   carte.setAttribute('aria-busy', 'true');
   let fini = false;
-  const sansReponse = () => {
-    const v = messageNotifications(nom);
+  // enAttente : la question n'a toujours pas de réponse (sinon : fenêtre du téléphone fermée sans choisir).
+  const sansReponse = (enAttente = false) => {
+    const a = appareil();
+    const bande = enAttente && a.android && a.nav === 'Chrome';
+    // Chrome d'Android (et l'appli installée depuis Chrome) : chez qui a souvent dit « Non » à d'AUTRES sites, Chrome ne
+    // pose plus la question en grand mais la range dans une bande en bas de l'écran, « Notifications bloquées », même
+    // pour un site jamais refusé (13/12, maman de Tanguy, appli installée). La page ne la voit pas : on dit où toucher.
+    const etapes = bande ? [
+      { icone: 'i-bell', titre: 'En bas de l\'écran, touchez « Gérer »', texte: 'Chrome y a rangé sa question : « Notifications bloquées ».' },
+      { icone: 'i-check', titre: 'Puis touchez « Autoriser »', texte: `Votre téléphone sonnera quand ${nom} appelle.` },
+    ] : messageNotifications(nom, a).etapes;
     fenetrePush = fenetreReessayer({
       titre: 'Autoriser les notifications',
-      texte: `Votre téléphone n'a pas affiché la demande. Pour qu'il sonne quand ${nom} appelle :`,
-      etapes: v.etapes,
+      texte: bande ? 'Votre téléphone attend votre réponse :'
+        : `${enAttente ? 'Votre téléphone n\'a pas affiché la demande.' : 'Les notifications ne sont pas encore autorisées.'} Pour qu'il sonne quand ${nom} appelle :`,
+      etapes,
     }, activerNotifications);
   };
   // Pas de réponse du téléphone : la carte redevient touchable et la marche à suivre s'affiche.
@@ -4827,7 +4837,7 @@ async function activerNotifications() {
     if (fini || session !== ouverte || tour !== toursPush) return;
     pushEnCours = false;
     carte.removeAttribute('aria-busy');
-    sansReponse();
+    sansReponse(true);
   }, PUSH_ATTENTE_MS);
   // La carte disparaît dès l'autorisation donnée ; le jeton s'enregistre ensuite en arrière-plan.
   let ok = false;
