@@ -859,3 +859,26 @@ test('push en panne au démarrage et secours déjà dépensé : aucune écoute o
     assert.strictEqual(await ecoutes(b), 0);
   } finally { await b.fermer(); }
 });
+
+// Tanguy, 13/12 : « Raccrocher » enlevé depuis l'admin (options.raccrocher = false). Appel vidéo d'un proche :
+// « Décrocher » reste, le bouton rouge n'apparaît pas, et l'appel se termine quand le proche raccroche.
+test('« Raccrocher » enlevé depuis l\'admin : appel vidéo sans bouton rouge, « Décrocher » reste, le proche raccroche', async () => {
+  const b = await tablette();
+  try {
+    await b.android('onPosts', lot([], { options: { lecture: true, sos: true, raccrocher: false } }));
+    await appelEntrant(b, 'c1');
+    assert.ok(await b.visible('#ring-answer'), '« Décrocher » toujours là');
+    await liaisonBonne(b);
+    await b.toucher('#ring-answer');
+    await b.patienter(3000);
+    await b.page.evaluate(() => window.__pcTablette.dispatchEvent(new Event('iceconnectionstatechange')));
+    await images(b, 10);
+    await b.avancer(2000);
+    assert.strictEqual((await b.lire('families/F1/calls/c1')).state, 'accepted');
+    assert.ok(!(await b.visible('#call-out-hangup')), 'pas de « Raccrocher » pendant l\'appel');
+    assert.ok(await b.visible('#call-view'), 'l\'appel est bien à l\'écran');
+    await b.ecrire('families/F1/calls/c1', { state: 'ended' }, { merge: true });
+    await b.avancer(8000);
+    assert.ok(!(await b.visible('#call-view')), 'le proche raccroche : retour à l\'accueil');
+  } finally { await b.fermer(); }
+});
