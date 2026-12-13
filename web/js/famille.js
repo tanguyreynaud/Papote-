@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -31,7 +31,7 @@ import {
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
-import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone } from './push.js';
+import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
@@ -4795,29 +4795,85 @@ async function renderPushNudge() {
   if (isIos()) $('push-nudge-text').textContent = 'Une notification vous prévient même app fermée, et si la tablette est débranchée';
 }
 let pushEnCours = false;
-$('push-nudge').addEventListener('click', async () => {
-  // Un seul appel à la fois (double appui) ; la carte pâlit pendant que le téléphone demande l'autorisation.
-  if (pushEnCours) return;
+let toursPush = 0; // seule la dernière demande (un « Réessayer » pendant qu'une autre attend encore) agit sur l'écran
+let fenetrePush = null; // fenêtre « pas de réponse » ou « Réessayer » ouverte, refermée si l'autorisation arrive
+// Le téléphone de la maman de Tanguy (13/12) : « Recevoir les appels » touché, rien ne se passait. Chrome ne montre
+// plus sa question après plusieurs « Non » (ou la réduit à une petite cloche barrée, invisible dans l'appli
+// installée) : la demande restait sans réponse, la carte restait pâle, et un 2e toucher était ignoré. Maintenant
+// chaque issue se voit : autorisé (message), non autorisé ou pas de question affichée (où les autoriser + Réessayer),
+// inscription ratée (Réessayer). Sans réponse au bout de quelques secondes, on montre déjà où les autoriser.
+const PUSH_ATTENTE_MS = 6000;
+async function activerNotifications() {
+  if (pushEnCours || !session) return;
   pushEnCours = true;
-  $('push-nudge').setAttribute('aria-busy', 'true');
+  const tour = ++toursPush;
+  fenetrePush?.fermer();
+  fenetrePush = null;
+  const ouverte = session;
+  const nom = session.family.name;
+  const carte = $('push-nudge');
+  carte.setAttribute('aria-busy', 'true');
+  let fini = false;
+  const sansReponse = () => {
+    const v = messageNotifications(nom);
+    fenetrePush = fenetreReessayer({
+      titre: 'Autoriser les notifications',
+      texte: `Votre téléphone n'a pas affiché la demande. Pour qu'il sonne quand ${nom} appelle :`,
+      etapes: v.etapes,
+    }, activerNotifications);
+  };
+  // Pas de réponse du téléphone : la carte redevient touchable et la marche à suivre s'affiche.
+  const minuterie = setTimeout(() => {
+    if (fini || session !== ouverte || tour !== toursPush) return;
+    pushEnCours = false;
+    carte.removeAttribute('aria-busy');
+    sansReponse();
+  }, PUSH_ATTENTE_MS);
   // La carte disparaît dès l'autorisation donnée ; le jeton s'enregistre ensuite en arrière-plan.
   let ok = false;
   try {
     ok = await enablePush(fidsDuCompte(), session.uid, () => {
       badgeDu('push-nudge', false);
-      toast(`Notifications activées : ${session.family.name} pourra vous appeler.`);
+      fenetrePush?.fermer();
+      fenetrePush = null;
     });
+  } catch (e) {
+    console.warn('Notifications', e);
   } finally {
-    pushEnCours = false;
-    $('push-nudge').removeAttribute('aria-busy');
+    fini = true;
+    clearTimeout(minuterie);
+    if (tour === toursPush) {
+      pushEnCours = false;
+      carte.removeAttribute('aria-busy');
+    }
   }
+  if (session !== ouverte) return;
+  if (tour !== toursPush) { if (ok) toast(`Notifications activées : ${nom} pourra vous appeler.`); return; }
   if (etatNotifs !== null) etatNotifs = etatAutorisationNotifs();
   renderPushNudge();
-  renderPhoneCard();
-  if (!ok && pushRefused()) {
-    fenetreEtapes(messageNotifications(session.family.name));
+  await renderPhoneCard();
+  if (ok) {
+    fenetrePush?.fermer();
+    fenetrePush = null;
+    toast(`Notifications activées : ${nom} pourra vous appeler.`);
+    return;
   }
-});
+  const raison = raisonEchecPush();
+  if (raison === 'refuse' || pushRefused()) {
+    fenetrePush?.fermer();
+    fenetrePush = null;
+    fenetreEtapes(messageNotifications(nom));
+  } else if (raison === 'jeton') {
+    fenetrePush?.fermer();
+    fenetrePush = fenetreReessayer({
+      titre: 'Presque fini',
+      texte: `Les notifications sont autorisées, mais votre téléphone n'a pas pu s'inscrire. Vérifiez la connexion, puis touchez « Réessayer ».`,
+    }, activerNotifications);
+  } else if (raison === 'non-supporte') {
+    notice($('phone-push-text').textContent);
+  } else if (!fenetrePush) sansReponse(); // fenêtre fermée sans choisir, ou question jamais affichée
+}
+$('push-nudge').addEventListener('click', activerNotifications);
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner
 // si on ne l'ouvre pas pendant quelques mois. La carte ouvre le bon réglage par l'app elle-même.
 function renderPauseNudge() {
