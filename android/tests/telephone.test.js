@@ -453,3 +453,30 @@ test('déjà en visio par internet : un appel téléphone qui arrive est refusé
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// Tanguy, 13/12 : « Raccrocher » enlevé depuis l'admin (options.raccrocher = false), pour une Mamie qui touche
+// l'écran n'importe comment. Le bouton n'est plus à l'écran ; l'appel se termine quand le proche raccroche.
+test('« Raccrocher » enlevé depuis l\'admin : appel par téléphone sans bouton rouge, et il revient si on le remet', async () => {
+  const b = await tablette();
+  try {
+    await b.android('onPosts', lot([], { options: { lecture: true, sos: true, raccrocher: false } }));
+    await b.toucher('#view-home .call-btn');
+    await choisir(b, 'Julie');
+    await b.android('onGsm', { etat: 'appel', sortant: true, numero: '0612345678', uid: 'julie', name: 'Julie' });
+    assert.match(await b.texte('.call-out'), /Ça sonne/);
+    assert.ok(!(await b.visible('.call-hangup')), 'pas de « Raccrocher » pendant que ça sonne');
+    await b.avancer(6000);
+    await b.android('onGsm', { etat: 'enLigne', sortant: true, numero: '0612345678', uid: 'julie', name: 'Julie' });
+    assert.match(await b.texte('.call-out'), /En ligne avec Julie/);
+    assert.ok(!(await b.visible('.call-hangup')), 'pas de « Raccrocher » en ligne');
+    assert.strictEqual((await b.appels('phoneHangup')).length, 0);
+    // Le réglage est remis pendant l'appel : le bouton revient.
+    await b.android('onPosts', lot([], { options: { lecture: true, sos: true } }));
+    assert.ok(await b.visible('.call-hangup'), '« Raccrocher » revenu');
+    await b.android('onPosts', lot([], { options: { lecture: true, sos: true, raccrocher: false } }));
+    // Julie raccroche : l'appel se termine tout seul.
+    await b.android('onGsm', { etat: 'fin', sortant: true, cause: 'raccroche', uid: 'julie', name: 'Julie' });
+    assert.match(await b.texte('.call-out'), /Appel terminé/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});

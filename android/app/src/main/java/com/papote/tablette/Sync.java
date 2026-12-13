@@ -727,7 +727,7 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
@@ -1685,7 +1685,7 @@ final class Sync {
     }
 
     /** Réglages de la famille que l'appli des proches change et que la tablette applique à la lecture. */
-    static final String[] REGLAGES = {"luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "textSize", "veille", "options", "meteoVille", "reglagesAppel"};
+    static final String[] REGLAGES = {"luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "textSize", "veille", "options", "meteoVille", "reglagesAppel", "sansRaccrocher"};
 
     /** Les réglages tels que lus, en un texte : il change dès qu'un réglage change. */
     static String signatureReglages(JSONObject ff) {
@@ -3157,6 +3157,7 @@ final class Sync {
      * lecture (bouton « Écouter »),
      * sos (bouton « SOS famille »), jeux { paires, mots }. Absentes : tout est désactivé.
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
+     * raccrocher : false = plus de bouton « Raccrocher » sur la tablette (families/{fid}.sansRaccrocher, réglé dans l'admin, 13/12).
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
      */
     private JSONObject options = new JSONObject();
@@ -3189,6 +3190,10 @@ final class Sync {
                     if (jeux.length() > 0) out.put("jeux", jeux);
                 }
             }
+            // « Raccrocher » enlevé depuis l'admin (Tanguy, 13/12) : families/{fid}.sansRaccrocher = true, un champ à
+            // part que seule l'admin écrit (la famille réécrit « options » en entier, il s'y perdrait). La page le
+            // reçoit avec les options : raccrocher = false. Absent ou faux : rien ne change.
+            if (bool(ff, "sansRaccrocher")) out.put("raccrocher", false);
         } catch (JSONException e) {
             Log.w(TAG, "Options", e);
         }

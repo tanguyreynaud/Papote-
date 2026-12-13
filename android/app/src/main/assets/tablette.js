@@ -3856,12 +3856,18 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
   function setOptions(o) {
     options = o || {};
+    // « Raccrocher » enlevé depuis l'admin (Tanguy, 13/12) : Mamie touche l'écran n'importe comment et coupe ses
+    // appels. options.raccrocher === false (Sync.java, depuis families/{fid}.sansRaccrocher) : plus aucun bouton « Raccrocher » (appel reçu, appel lancé, SOS). La
+    // famille raccroche, et les fins automatiques restent (sans réponse, liaison perdue, 3 min sans image).
+    // « Décrocher » et « Annuler » du SOS ne sont jamais enlevés. Les boutons restent dans la page, seulement
+    // cachés : appels.js lit leur état pour savoir où en est l'appel.
+    document.documentElement.classList.toggle('sans-raccrocher', options.raccrocher === false);
     showListenButtons();
     setupJeux();
     showSosButton();

@@ -1609,6 +1609,8 @@ html .call-out.picker .call-strip .call-person-face { width: 21vmin; height: 21v
   box-shadow: 0 1.2vmin 3vmin rgba(0, 0, 0, .3);
 }
 .call-out-hangup[hidden] { display: none; }
+/* « Raccrocher » enlevé depuis l'admin (options.raccrocher = false) : aucun des deux boutons rouges, SOS compris. */
+html.sans-raccrocher .call-hangup, html.sans-raccrocher .call-out-hangup { display: none !important; }
 
 /* Le soir, le bouton Radio ne doit pas éblouir. */
 body.night .radio-btn:not(.playing) { background: #252238; color: #c7c2f0; border-color: #3a3556; }
