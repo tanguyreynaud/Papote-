@@ -4807,8 +4807,6 @@ $('push-nudge').addEventListener('click', async () => {
   $('push-nudge').setAttribute('aria-busy', 'true');
   // La carte disparaît dès l'autorisation donnée ; le jeton s'enregistre ensuite en arrière-plan.
   let ok = false;
-  const debut = Date.now();
-  const avant = 'Notification' in window ? Notification.permission : '';
   try {
     ok = await enablePush(fidsDuCompte(), session.uid, () => {
       badgeDu('push-nudge', false);
@@ -4823,14 +4821,6 @@ $('push-nudge').addEventListener('click', async () => {
   renderPhoneCard();
   if (!ok && pushRefused()) {
     fenetreEtapes(messageNotifications(session.family.name));
-  } else if (!ok && !pushAllowed() && avant === 'default' && 'Notification' in window && Notification.permission === 'default') {
-    // Toucher sans effet (Tanguy, 13/12 : « rien ne se passe sur le tel de ma maman quand je clique sur recevoir les
-    // appels »). Chrome n'affiche plus sa question après qu'on l'a fermée trois fois (il répond « pas encore » en
-    // silence, pendant une semaine), et d'autres navigateurs la rangent dans un petit symbole de la barre d'adresse.
-    // Réponse en moins d'une seconde = aucune question montrée : la marche à suivre dans les réglages du navigateur,
-    // comme pour un « non ». Question fermée sans répondre : un mot calme, la carte reste pour réessayer.
-    if (Date.now() - debut < 1000) fenetreEtapes({ ...messageNotifications(session.family.name), titre: 'Autoriser les notifications' });
-    else toast('Notifications pas encore autorisées. Touchez la carte quand vous voulez.', 4000);
   }
 });
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner

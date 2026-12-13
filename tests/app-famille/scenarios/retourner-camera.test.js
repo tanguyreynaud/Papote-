@@ -1,5 +1,4 @@
-// « Retourner » pendant un appel vidéo (Tanguy, 13/12 : « pouvoir filmer de l'autre côté en vidéo ») et carte
-// « Recevoir les appels » qui ne faisait rien (« rien ne se passe sur le tel de ma maman quand je clique »).
+// « Retourner » pendant un appel vidéo (Tanguy, 13/12 : « pouvoir filmer de l'autre côté en vidéo »).
 //
 // Le banc n'a qu'une fausse caméra : on simule un téléphone à deux caméras (liste des caméras à deux entrées, caméra
 // du dos = la même fausse caméra) et on note chaque caméra demandée. Ce qui compte : Mamie voit toujours une image
@@ -147,65 +146,4 @@ test('Appel de Mamie passé en vidéo : Retourner apparaît seulement avec la ca
   await tablette.mediaVivant(mamie);
   await tablette.raccrocher(mamie, cid);
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
-});
-
-// ---------- « Recevoir les appels de … » ----------
-
-// Navigateur où les notifications existent ; `reponse` : ce que donne la question du navigateur et après combien de ms.
-async function telephoneNotifs(nom, { reponse, apresMs }) {
-  const tel = await banc.telephone(nom);
-  await tel.context.route('https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging.js', (route) => route.fulfill({
-    status: 200,
-    headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*' },
-    body: `export async function isSupported() { return true; }
-      export function getMessaging() { return {}; }
-      export async function getToken() { return 'jeton-web-retourner-${'w'.repeat(40)}'; }`,
-  }));
-  await tel.context.addInitScript(({ reponse, apresMs }) => {
-    window.__demandes = 0;
-    class Notif {
-      static get permission() { return localStorage.getItem('test.permission') || 'default'; }
-      static async requestPermission() {
-        window.__demandes++;
-        await new Promise((ok) => setTimeout(ok, apresMs));
-        if (reponse !== 'default') localStorage.setItem('test.permission', reponse);
-        return reponse;
-      }
-    }
-    window.Notification = Notif;
-  }, { reponse, apresMs });
-  const email = `${nom.toLowerCase()}@exemple.fr`;
-  await g.familleInstallee(tel, { email, prenom: nom });
-  await tel.page.reload();
-  await g.attendreVue(tel, 'view-home', 30_000);
-  return tel;
-}
-
-test('« Recevoir les appels » : Chrome n\'affiche plus sa question (fermée 3 fois) → la marche à suivre s\'ouvre', async () => {
-  // Chrome répond « pas encore » tout de suite, sans rien montrer : avant, le toucher ne faisait rien du tout.
-  const tel = await telephoneNotifs('Annie', { reponse: 'default', apresMs: 20 });
-  await tel.page.locator('#push-nudge').waitFor({ state: 'visible', timeout: 15_000 });
-  await tel.page.click('#push-nudge');
-  assert.match(await g.texteFenetre(tel), /Autoriser les notifications[\s\S]*Pour que votre téléphone sonne/);
-  assert.doesNotMatch(await g.texteFenetre(tel), /refus/i);
-  assert.strictEqual(await tel.page.evaluate(() => window.__demandes), 1);
-  await g.repondre(tel, 'Compris');
-  assert.ok(await tel.page.locator('#push-nudge').isVisible(), 'la carte reste pour réessayer');
-});
-
-test('« Recevoir les appels » : question fermée sans répondre → un mot calme, la carte reste', async () => {
-  const tel = await telephoneNotifs('Marc', { reponse: 'default', apresMs: 1500 });
-  await tel.page.locator('#push-nudge').waitFor({ state: 'visible', timeout: 15_000 });
-  await tel.page.click('#push-nudge');
-  await g.toast(tel, 'Notifications pas encore autorisées');
-  assert.strictEqual(await tel.page.locator('.dialog-back .dialog').count(), 0, 'pas de fenêtre');
-  assert.ok(await tel.page.locator('#push-nudge').isVisible());
-});
-
-test('« Recevoir les appels » : bloquées → la marche à suivre (comme avant)', async () => {
-  const tel = await telephoneNotifs('Rose', { reponse: 'denied', apresMs: 300 });
-  await tel.page.locator('#push-nudge').waitFor({ state: 'visible', timeout: 15_000 });
-  await tel.page.click('#push-nudge');
-  assert.match(await g.texteFenetre(tel), /Notifications non autorisées/);
-  await g.repondre(tel, 'Compris');
 });
