@@ -2564,7 +2564,30 @@ document.querySelectorAll('.fab[data-add]').forEach((fab) => {
 });
 $('photo-nudge').addEventListener('click', () => openAdd('photo'));
 $('post-close').addEventListener('click', () => history.back());
-$('sheet-post').addEventListener('click', (e) => { if (e.target === $('sheet-post')) history.back(); });
+// Un toucher à côté (ou un glissement vers le bas) ne jette jamais ce qui est en cours : vidéo ou photo qui se
+// prépare, photo ou vidéo choisie, légende tapée, envoi qui part (13/12 : la préparation d'une vidéo disparaissait
+// sans un mot). La fenêtre fait un petit rebond et un message dit comment fermer ; la croix et le Retour du
+// téléphone, eux, ferment toujours. Fenêtre vide : un toucher à côté la ferme, comme avant.
+function feuillePostOccupee() {
+  return !$('video-prep').hidden || preparationPhoto > 0 || pendingPhotos.length > 0 || !!pendingVideo
+    || $('post-text').value.trim() !== '' || $('form-post').classList.contains('busy');
+}
+function feuilleRetenue(feuille) {
+  const bloc = feuille.querySelector('.defil') || feuille.querySelector('.sheet-body');
+  if (bloc?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    bloc.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(12px)' }, { transform: 'translateY(0)' }], { duration: 260, easing: 'ease-out' });
+  }
+  toast('Pour fermer sans envoyer, touchez la croix.', 3000);
+}
+const gardesFeuille = new Map([['sheet-post', feuillePostOccupee]]);
+// À côté : tout ce qui n'est pas la fenêtre elle-même. Le cadre de la barre de défilement (.defil) peut dépasser un
+// instant au-dessus de la fenêtre quand elle change de taille : un toucher là tombait sur lui et ne faisait rien.
+const aCoteDeLaFeuille = (e) => !e.target.closest('.sheet-body');
+$('sheet-post').addEventListener('click', (e) => {
+  if (!aCoteDeLaFeuille(e)) return;
+  if (feuillePostOccupee()) feuilleRetenue($('sheet-post'));
+  else history.back();
+});
 
 function oublierApercuVideo() {
   const v = $('video-preview');
@@ -7106,7 +7129,7 @@ document.querySelectorAll('#wifi-card .rg-ico, #wifi-card h2, #wifi-current').fo
 }));
 $('wifi-close').addEventListener('click', () => history.back());
 // Le 2e clic d'un double clic sur « Modifier » tombe sur le voile : il ne referme pas la fenêtre à peine ouverte.
-$('sheet-wifi').addEventListener('click', (e) => { if (e.target === $('sheet-wifi') && Date.now() - wifiOuvertLe > 500) history.back(); });
+$('sheet-wifi').addEventListener('click', (e) => { if (aCoteDeLaFeuille(e) && Date.now() - wifiOuvertLe > 500) history.back(); });
 
 // Changer le wifi (A36, Tanguy 12/11) : la tablette ne quitte son wifi que si le nouveau donne internet, et
 // n'oublie jamais l'ancien. La fenêtre reste ouverte et montre le vrai résultat qu'elle renvoie (issue).
@@ -10764,6 +10787,62 @@ barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
     document.fonts?.ready.then(mesurer);
   }
 }
+
+// Fermer une fenêtre du bas en la glissant vers le bas, comme partout sur un téléphone (Tanguy, 13/12 : « on peut
+// pas scroller vers le bas pour l'enlever, c'est bizarre »). La fenêtre suit le doigt ; lâchée assez bas (ou d'un
+// geste vif), elle finit de descendre en douceur et se ferme comme avec la croix ; sinon elle remonte à sa place.
+// Seulement quand son contenu est tout en haut : sinon le doigt fait défiler le contenu, comme avant. Pas depuis un
+// champ ni une vidéo (on y écrit, on y règle).
+document.querySelectorAll('.sheet-body').forEach((el) => {
+  const feuille = el.closest('.sheet');
+  const croix = feuille?.querySelector('.sheet-head .icon-btn');
+  if (!feuille || !croix) return;
+  const bloc = el.closest('.defil') || el; // la barre de défilement dessinée descend avec la fenêtre
+  const doux = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let y0 = 0; let x0 = 0; let t0 = 0; let suit = false; let ecart = 0; let pret = false; let dernier = [0, 0];
+  const poser = (y, transition) => {
+    bloc.style.transition = transition || 'none';
+    bloc.style.transform = y ? `translateY(${y}px)` : '';
+  };
+  el.addEventListener('touchstart', (e) => {
+    pret = false; suit = false; ecart = 0;
+    if (e.touches.length !== 1 || feuille.hidden || el.scrollTop > 0) return;
+    if (e.target.closest('input, textarea, select, video, [contenteditable]')) return;
+    pret = true; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = performance.now(); dernier = [y0, t0];
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!pret) return;
+    const y = e.touches[0].clientY; const dy = y - y0;
+    if (!suit) {
+      // Le geste se décide aux premiers pixels : vers le bas, la fenêtre suit ; vers le haut ou de côté, on laisse faire.
+      if (Math.abs(dy) < 8 && Math.abs(e.touches[0].clientX - x0) < 8) return;
+      if (dy <= 0 || Math.abs(e.touches[0].clientX - x0) > dy || el.scrollTop > 0) { pret = false; return; }
+      suit = true; y0 = y; el.getAnimations?.().forEach((a) => a.cancel());
+    }
+    e.preventDefault(); // pas de défilement ni de « tirer pour actualiser » de Chrome pendant ce temps
+    const now = performance.now();
+    if (now - dernier[1] > 40) dernier = [y, now];
+    ecart = Math.max(0, y - y0);
+    poser(ecart);
+  }, { passive: false });
+  const lacher = (annule) => {
+    if (!suit) { pret = false; return; }
+    pret = false; suit = false;
+    const vitesse = (ecart - (dernier[0] - y0)) / Math.max(1, performance.now() - dernier[1]); // px/ms, récent
+    const assez = !annule && (ecart > Math.min(120, bloc.offsetHeight * 0.3) || (ecart > 30 && vitesse > 0.5));
+    if (!assez) { poser(0, doux() ? 'transform .2s ease-out' : 'none'); return; }
+    // Quelque chose en cours (vidéo qui se prépare, photo choisie…) : elle remonte et dit d'utiliser la croix.
+    if (gardesFeuille.get(feuille.id)?.()) { poser(0, doux() ? 'transform .25s ease-out' : 'none'); toast('Pour fermer sans envoyer, touchez la croix.', 3000); return; }
+    poser(bloc.offsetHeight + 20, doux() ? 'transform .22s ease-out' : 'none');
+    // La croix, pas un raccourci : tout ce qu'elle fait (brouillon oublié, Retour du téléphone remis d'accord) se fait.
+    setTimeout(() => croix.click(), doux() ? 150 : 0);
+    setTimeout(() => poser(0), 600); // la fenêtre est cachée depuis longtemps : prête pour la prochaine fois
+  };
+  el.addEventListener('touchend', () => lacher(false));
+  el.addEventListener('touchcancel', () => lacher(true));
+  // Rouverte très vite après un glissement : elle revient à sa place, pas restée en bas.
+  new MutationObserver(() => { if (!feuille.hidden && !suit) poser(0); }).observe(feuille, { attributes: true, attributeFilter: ['hidden'] });
+});
 
 // Rien de brusque (02/12) : une fenêtre du bas dont le contenu grandit ou rétrécit (photos choisies, « Chaque
 // semaine », une erreur) glisse à sa nouvelle place au lieu de faire sauter son haut d'un coup. Rien n'attend la fin
