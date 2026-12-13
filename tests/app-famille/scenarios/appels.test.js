@@ -13,6 +13,21 @@ banc.brancher();
 
 const appelsDe = async (fid, uid) => (await g.liste(`families/${fid}/calls`)).filter((c) => c.callerUid === uid);
 
+// Tonalité d'attente (Tanguy, 13/12) : chaque note de 440 Hz jouée par la page est notée (window.__notes440).
+async function ecouterTonalite(t) {
+  await t.page.evaluate(() => {
+    window.__notes440 = 0;
+    if (window.__tonaliteEcoutee) return;
+    window.__tonaliteEcoutee = true;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...a) {
+      if (Math.round(this.frequency.value) === 440) window.__notes440 += 1;
+      return start.apply(this, a);
+    };
+  });
+}
+const notes440 = (t) => t.page.evaluate(() => window.__notes440);
+
 async function lancerAppel(t) {
   await t.page.locator('#tile-call:not([disabled]):not(.tile-off):not(.tile-occupee)').waitFor();
   await t.page.click('#tile-call');
@@ -70,8 +85,11 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
   const mamie = await tablette.ouvrir(fid, tab);
 
+  await ecouterTonalite(julie);
   await lancerAppel(julie);
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
+  // Le téléphone de Julie fait entendre « ça sonne » (440 Hz toutes les 5 s) tant que Mamie n'a pas décroché.
+  await julie.page.waitForFunction(() => window.__notes440 >= 1, null, { timeout: 5_000 });
   const [appel] = await g.attendreBase(async () => { const l = await appelsDe(fid, uid); return l.length && l; }, 'appel écrit');
   assert.strictEqual(appel.state, 'ringing');
   assert.strictEqual(appel.callerName, 'Julie');
@@ -85,6 +103,10 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
     return v.srcObject && v.readyState >= 2 && v.videoWidth > 0;
   }, null, { timeout: 15_000 });
   assert.deepStrictEqual((await tablette.pistes(mamie)).sort(), ['audio', 'video'], 'la tablette reçoit le son et l\'image');
+  // Mamie a décroché : la tonalité s'est tue (aucune nouvelle note en 6 s, plus qu'une période de 5 s).
+  const avant = await notes440(julie);
+  await julie.page.waitForTimeout(6_000);
+  assert.strictEqual(await notes440(julie), avant, 'plus de tonalité une fois Mamie décrochée');
   // De vraies images arrivent, en VP8 (le H264 d'un iPhone est mal décodé par la tablette, essai du 02/12).
   const recu = await tablette.imagesRecues(mamie);
   assert.ok(recu.images >= 10, `la tablette décode des images (${JSON.stringify(recu)})`);
@@ -177,9 +199,13 @@ test('Appel refusé par la tablette : proposition de laisser un message vidéo ;
   // Raccrocher pendant que ça sonne : l'appel s'arrête aussi chez Mamie.
   await lancerAppel(julie);
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
+  await ecouterTonalite(julie);
   await julie.page.click('#call-hangup');
   await g.attendreBase(async () => (await appelsDe(fid, uid)).filter((c) => c.state === 'ended').length === 1, 'appel annulé');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  // Raccroché pendant que ça sonnait : la tonalité s'arrête net (aucune note en 6 s).
+  await julie.page.waitForTimeout(6_000);
+  assert.strictEqual(await notes440(julie), 0, 'plus de tonalité après Raccrocher');
 });
 
 test('Mamie appelle Julie : sonnerie, réponse audio, passage en vidéo, Mamie raccroche', async () => {

@@ -4063,6 +4063,7 @@ const END_MESSAGES = {
 // Fin d'appel (ou appel qui n'a pas pu se faire) : l'écran crème avec la photo, le nom et la raison,
 // sans bouton (il se ferme tout seul), quel que soit l'écran d'avant (vidéo, audio, sonnerie).
 function finDAppel(texte) {
+  stopTonalite();
   noteAppel = '';
   $('call').classList.remove('audio');
   $('call').classList.add('sonne');
@@ -4271,6 +4272,7 @@ function finVisio() {
 
 let fermerAutorisationAppel = null; // fenêtre « Autoriser la caméra » ouverte pendant un appel (« Passer en vidéo »)
 function leaveCallScreen() {
+  stopTonalite();
   fermerAutorisationAppel?.();
   fermerAutorisationAppel = null;
   finNatif();
@@ -4446,8 +4448,8 @@ function sonPartage() {
 }
 function debloquerSon() {
   const ctx = sonPartage();
-  if (!ctx || ringTone) return;
-  ctx.resume().then(() => { if (!ringTone) ctx.suspend(); }).catch(() => {});
+  if (!ctx || ringTone || tonalite) return;
+  ctx.resume().then(() => { if (!ringTone && !tonalite) ctx.suspend(); }).catch(() => {});
 }
 document.addEventListener('pointerdown', () => { if (isIos()) debloquerSon(); }, { capture: true, passive: true });
 
@@ -4481,6 +4483,51 @@ function stopRingTone() {
   try { navigator.vibrate?.(0); } catch (e) { /* rien */ }
   ringTone.ctx?.suspend().catch(() => {});
   ringTone = null;
+}
+
+// Tonalité d'attente (Tanguy, 13/12 : « pas de sonnerie quand j'ai appelé ») : quand le proche appelle la tablette,
+// son téléphone fait entendre « ça sonne » comme un appel ordinaire (440 Hz, 1,5 s de son puis 3,5 s de silence, la
+// tonalité française), doucement, avec un fondu au début et à la fin de chaque note (rien de brusque). Elle s'arrête
+// dès que Mamie décroche, que l'appel finit ou qu'on raccroche. Même son partagé que la sonnerie (débloqué au
+// toucher sur « Appeler », iPhone compris).
+let tonalite = null; // { ctx, timer, notes }
+function startTonalite() {
+  if (tonalite) return;
+  const ctx = sonPartage();
+  if (!ctx) return;
+  ctx.resume().catch(() => {});
+  const notes = [];
+  const note = () => {
+    try {
+      const t = ctx.currentTime + 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 440;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.04);
+      gain.gain.setValueAtTime(0.12, t + 1.46);
+      gain.gain.linearRampToValueAtTime(0, t + 1.5);
+      // Deux branchements séparés (vieux Safari, voir startRingTone).
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 1.55);
+      notes.push(osc);
+      osc.onended = () => { const i = notes.indexOf(osc); if (i >= 0) notes.splice(i, 1); };
+    } catch (e) { /* son impossible : « Ça sonne… » reste écrit */ }
+  };
+  note();
+  tonalite = { ctx, notes, timer: setInterval(note, 5000) };
+}
+function stopTonalite() {
+  if (!tonalite) return;
+  const { ctx, notes, timer } = tonalite;
+  tonalite = null;
+  clearInterval(timer);
+  for (const osc of notes.splice(0)) { try { osc.stop(); } catch (e) { /* déjà fini */ } }
+  // Le son de l'appel (WebRTC) ne passe pas par ce contexte : on peut le remettre en veille, sauf si la sonnerie
+  // d'un appel qui arrive s'en sert.
+  if (!ringTone) ctx.suspend().catch(() => {});
 }
 
 // Revue du 04/12 : une fenêtre déjà ouverte (une question, « Appareil photo / Galerie »…) restait AU-DESSUS de
@@ -4950,6 +4997,7 @@ $('tile-call').addEventListener('click', async () => {
         // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
         if (state !== 'connected' && state !== 'reconnecting' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
         setCallStatus((CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
+        if (state === 'ringing') startTonalite(); else stopTonalite();
       },
       onEnd: (reason) => {
         currentCall = null;
@@ -5273,6 +5321,7 @@ async function offerVideoMessage(reason) {
 
 // Raccrocher, même pendant le démarrage : l'appel est annulé, la caméra s'éteint.
 function hangupCall() {
+  stopTonalite();
   const abort = callAbort;
   callAbort = null;
   if (abort) abort.abort();
