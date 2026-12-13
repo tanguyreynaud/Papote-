@@ -156,53 +156,84 @@ export function pushRefused() {
 // fids : une famille ou TOUTES les familles du proche (2e passe notifications, 10/12) : le jeton n'était rangé que
 // dans la famille ouverte. Un proche de deux familles qui autorisait les notifications depuis la famille A (ou les
 // réautorisait dans les réglages du téléphone) ne sonnait pas pour la tablette de B tant qu'il n'avait pas rouvert B.
+// Pourquoi le dernier enablePush n'a pas abouti (13/12, téléphone de la maman de Tanguy : « Recevoir les appels »
+// touché, rien ne se passait). La page doit toujours montrer quelque chose :
+//   'refuse'       : non autorisées (bloquées dans le navigateur ou le téléphone) ; on montre où les rouvrir
+//   'sans-reponse' : le téléphone n'a rien répondu (fenêtre fermée sans choisir, ou jamais affichée : Chrome cache sa
+//                    question après plusieurs « Non », ou la remplace par une petite cloche barrée)
+//   'non-supporte' : ce navigateur ne sait pas recevoir de notifications
+//   'jeton'        : autorisées, mais l'inscription du téléphone n'a pas pu se faire (réseau, service de Google)
+let raisonEchec = null;
+export const raisonEchecPush = () => raisonEchec;
+const echec = (raison) => { raisonEchec = raison; return false; };
+
+// Demande d'autorisation du navigateur. Anciens navigateurs (Safari d'avant 2020, certaines versions de Samsung
+// Internet) : la réponse arrive par une fonction de rappel, pas par une promesse. Avant, la promesse vide valait
+// « pas de réponse » tout de suite, alors que la fenêtre du téléphone était encore à l'écran.
+function demanderAutorisation() {
+  return new Promise((fini) => {
+    try {
+      const p = Notification.requestPermission((r) => fini(r));
+      if (p && typeof p.then === 'function') p.then(fini, () => fini('default'));
+    } catch (e) { fini('default'); }
+  });
+}
+
 export async function enablePush(fids, uid, onGranted) {
+  raisonEchec = null;
   const liste = [...new Set((Array.isArray(fids) ? fids : [fids]).filter(Boolean))];
-  if (!liste.length || !uid) return false;
+  if (!liste.length || !uid) return echec('jeton');
   if (inIosApp()) return enableIosPush(liste, uid, onGranted);
-  if (nativeToken()) { onGranted?.(); return enableNativePush(liste, uid); }
+  if (nativeToken()) {
+    if (nativeNotificationsOff()) { await enableNativePush(liste, uid); return echec('refuse'); }
+    onGranted?.();
+    return (await enableNativePush(liste, uid)) || echec('jeton');
+  }
   // La demande part AVANT toute attente (2e passe, 10/12) : Safari (iPhone, Papote sur l'écran d'accueil) n'affiche
   // la fenêtre que pendant le toucher lui-même ; après la vérification de Firebase (isSupported ouvre une base du
   // téléphone, plusieurs dizaines de millisecondes), le toucher pouvait être « oublié » et la fenêtre ne jamais venir.
-  const demande = ('Notification' in window && Notification.permission === 'default')
-    ? Promise.resolve(Notification.requestPermission()).catch(() => 'default') : null;
-  if (!await pushSupported()) return false;
-  if (demande && await demande !== 'granted') return false;
-  if (Notification.permission !== 'granted') return false;
+  const demande = ('Notification' in window && Notification.permission === 'default') ? demanderAutorisation() : null;
+  if (!await pushSupported()) return echec('non-supporte');
+  if (demande) {
+    const r = await demande;
+    if (r !== 'granted' && Notification.permission !== 'granted') return echec(r === 'denied' || Notification.permission === 'denied' ? 'refuse' : 'sans-reponse');
+  }
+  if (Notification.permission === 'denied') return echec('refuse');
+  if (Notification.permission !== 'granted') return echec('sans-reponse');
   onGranted?.();
   try {
     const registration = await navigator.serviceWorker.register('sw.js');
     const token = await getToken(getMessaging(getApp()), { serviceWorkerRegistration: registration });
-    if (!token) return false;
+    if (!token) return echec('jeton');
     retenirJetonWeb(token);
     const faits = await Promise.all(liste.map((fid) => setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
       tokens: arrayUnion(token),
       majLe: serverTimestamp(),
     }, { merge: true }).then(() => true, (e) => { console.warn('Notifications : jeton non rangé', fid, e); return false; })));
-    return faits.some(Boolean);
+    return faits.some(Boolean) || echec('jeton');
   } catch (e) {
     console.warn('Notifications : jeton impossible', e);
-    return false;
+    return echec('jeton');
   }
 }
 
 // App iPhone : la fenêtre d'iOS (une seule fois dans la vie de l'appli), puis le jeton que l'appli donne quelques
 // secondes après. Notifications coupées dans les Réglages : rien à demander, la page montre où les rouvrir.
 async function enableIosPush(fids, uid, onGranted) {
-  if (etatIos().notifs === 'refusees') return false;
+  if (etatIos().notifs === 'refusees') return echec('refuse');
   if (etatIos().notifs !== 'autorisees') {
     demanderIos('notifications');
     // La fenêtre d'iOS attend la réponse de la personne : 2 minutes au plus.
     await attendreIos(() => etatIos().notifs !== 'a-demander', 120000);
-    if (etatIos().notifs !== 'autorisees') return false;
+    if (etatIos().notifs !== 'autorisees') return echec(etatIos().notifs === 'refusees' ? 'refuse' : 'sans-reponse');
   }
   onGranted?.();
-  if (!await attendreIos(() => !!jetonIos(), 20000)) return false;
+  if (!await attendreIos(() => !!jetonIos(), 20000)) return echec('jeton');
   const faits = await Promise.all(fids.map((fid) => setDoc(doc(db, 'families', fid, 'members', uid, 'private', 'push'), {
     ios: arrayUnion(jetonIos()),
     majLe: serverTimestamp(),
   }, { merge: true }).then(() => true, (e) => { console.warn('Notifications : jeton de l\'app iPhone impossible à ranger', e); return false; })));
-  return faits.some(Boolean);
+  return faits.some(Boolean) || echec('jeton');
 }
 
 // Jeton de l'app Android rangé avec le compte (dans chacune de ses familles) ; le jeton du navigateur de ce même

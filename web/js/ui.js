@@ -475,6 +475,20 @@ export function fenetreEtapes(v) {
   });
 }
 
+/**
+ * Échec qui se réessaie (notifications, 13/12) : « Réessayer » relance reessayer() pendant le toucher même (le
+ * navigateur n'affiche sa question d'autorisation que pendant un toucher). v : { titre, texte, etapes (facultatif) }.
+ * Rend { fermer } pour la refermer de l'extérieur (la réponse du téléphone est arrivée entre-temps).
+ */
+export function fenetreReessayer(v, reessayer) {
+  let api = null;
+  dialog(v.texte, [
+    { label: 'Réessayer', cls: 'primary', action: () => { api.fermer(false); reessayer(); } },
+    { label: 'Fermer', value: false, cls: 'link' },
+  ], { title: v.titre, stack: true, cls: v.etapes ? 'dialog-que-faire' : '', etapes: v.etapes, api: (a) => { api = a; } });
+  return { fermer: () => { if (api?.ouverte()) api.fermer(false); } };
+}
+
 /** Message d'échec avec « Besoin d'aide ? » : rend 'aide' si la personne le touche. */
 /**
  * Fiche contact téléchargée sur Android (Tanguy, 27/11) : Chrome n'affiche pas toujours de bouton « Ouvrir » en bas
