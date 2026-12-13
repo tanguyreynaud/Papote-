@@ -8640,11 +8640,17 @@ async function installerApp() {
     return;
   }
   if (installPrompt) {
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
+    // Invitation déjà utilisée ou retirée par Chrome (13/12, passe « toucher sans effet ») : prompt() lève une erreur et
+    // le toucher restait sans effet. On passe alors aux étapes à suivre, comme sans invitation.
+    const invitation = installPrompt;
     installPrompt = null;
+    let outcome = null;
+    try {
+      invitation.prompt();
+      ({ outcome } = await invitation.userChoice);
+    } catch (e) { outcome = null; }
     if (outcome === 'accepted') rememberInstalled();
-    return;
+    if (outcome) return;
   }
   // Pas d'invitation du navigateur (iPhone, Firefox, ou Chrome qui ne l'a pas proposée) : on montre le chemin.
   const [ou, etapes, autre, secours] = cheminInstaller(navigator.userAgent, isIos());
