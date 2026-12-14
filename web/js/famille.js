@@ -1301,9 +1301,7 @@ function galleryItem(post, what, onOpen) {
   if (post.garder === false) {
     const bonjour = document.createElement('p');
     bonjour.className = 'shot-bonjour';
-    bonjour.textContent = post.seenAt
-      ? 'Juste pour dire bonjour : vue, pas mise dans le diaporama de la tablette'
-      : 'Juste pour dire bonjour : sera vue une fois, pas mise dans le diaporama de la tablette';
+    bonjour.textContent = 'Pas gardée dans le diaporama de la tablette';
     li.append(bonjour);
   }
   return li;
@@ -2998,15 +2996,11 @@ async function openShared() {
   }
 }
 
-// « Juste pour dire bonjour, ou à garder ? » (retour d'un proche testeur, 14/12). Chaque phrase dit en entier ce que fait
-// la tablette après l'avoir montrée (règle de Tanguy du 14/12 : tout explicite). « Garder » est coché à chaque ouverture
+// « Garder dans le diaporama de la tablette ? » Oui / Non (retour d'un proche testeur, 14/12 ; Tanguy : sobre, 3 mots).
+// « Oui » est coché à chaque ouverture
 // (c'est ce que faisait Papote jusqu'ici) ; un envoi « bonjour » porte garder: false, la tablette ne le met ni sur
 // l'accueil, ni dans ses photos, ni dans les jeux, une fois vu.
 function textesGarder(kind, garder = true) {
-  const qui = session?.family?.name || 'Mamie';
-  const la = kind === 'video' ? 'la vidéo' : 'la photo';
-  $('garder-oui').textContent = `${qui} voit ${la}, puis ${la} reste dans le diaporama de sa tablette`;
-  $('garder-non').textContent = `${qui} voit ${la} une seule fois, puis ${la} n'est pas mise dans le diaporama de sa tablette`;
   document.querySelector(`input[name="garder"][value="${garder ? 'oui' : 'non'}"]`).checked = true;
 }
 function garderChoisi() { return document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
