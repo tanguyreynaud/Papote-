@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -7919,6 +7919,9 @@ function renderOptions() {
   const admin = amFamilyAdmin();
   $('duree-card').hidden = !admin;
   $('jeux-card').hidden = !admin;
+  // Écran d'accueil de la tablette (14/12) : « Heure en grand » sans réglage, ou « Proches à appeler ».
+  $('accueil-card').hidden = !admin;
+  $('accueil-value').textContent = ACCUEILS.find(([id]) => id === accueilChoisi(o))[1];
   $('jeux-value').textContent = JEUX.filter(([id]) => o.jeux?.[id]).map(([, nom]) => nom).join(', ') || 'Désactivés';
   const m = dureeAffichage(o);
   $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''}`;
@@ -7930,6 +7933,7 @@ function renderOptions() {
   if (!$('opt-raccrocher').disabled) $('opt-raccrocher').checked = session.family?.sansRaccrocher !== true;
 }
 
+const accueilChoisi = (o) => (o?.accueil === 'visages' ? 'visages' : 'heure');
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.
@@ -7985,6 +7989,27 @@ $('opt-raccrocher').addEventListener('change', async () => {
     el.disabled = false;
   }
 });
+
+// Écran d'accueil de la tablette (14/12, Tanguy) : une ligne toute simple ouvre une fenêtre avec les deux accueils
+// dessinés en grand. options.accueil = 'visages' : les proches à toucher pour appeler, la photo, et un bandeau avec
+// l'heure et la date ; 'heure' ou rien : l'accueil de toujours. La tablette le reçoit avec ses autres options.
+let accueilOuvert = false;
+async function ouvrirAccueil() {
+  if (accueilOuvert) return; // double toucher : une seule fenêtre
+  accueilOuvert = true;
+  try {
+    const avant = accueilChoisi(optionsActuelles());
+    const choix = await choisirAccueil(avant);
+    if (!choix || choix === avant) return;
+    await saveOptions({ accueil: choix }, 'Écran d\'accueil envoyé à la tablette');
+  } catch (err) {
+    console.error(err);
+    notice("L'écran d'accueil n'a pas pu être enregistré. Vérifiez la connexion.");
+  } finally {
+    accueilOuvert = false;
+  }
+}
+document.querySelectorAll('#accueil-card .setting-head, #accueil-value').forEach((el) => el.addEventListener('click', ouvrirAccueil));
 
 // Jeux de la tablette (07/12) : éteints au départ. La famille choisit lesquels ; dès qu'il y en a un, le bouton
 // « Jeux » apparaît sur l'accueil de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait.

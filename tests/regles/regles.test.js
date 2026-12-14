@@ -823,6 +823,13 @@ test('ordre d\'appel SOS : posé ou effacé par un responsable, jamais par un pr
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}`), { sosOrdre: ['paul'], createdBy: 'paul' }));
 });
 
+test('écran d\'accueil de la tablette (options.accueil) : « heure » ou « visages », par un responsable', async () => {
+  await deuxFamilles();
+  const options = (accueil) => ({ options: { lecture: true, sos: true, accueil }, rev: 2 });
+  for (const a of ['heure', 'visages']) await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), options(a)));
+  for (const a of ['', 'autre', 1, true, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(a)));
+});
+
 test('durée d\'affichage sur la tablette (options.dureeAffichage) : 1 à 5 minutes entières, par un responsable', async () => {
   await deuxFamilles();
   const options = (duree) => ({ options: { lecture: true, sos: true, dureeAffichage: duree }, rev: 2 });

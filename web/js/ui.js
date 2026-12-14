@@ -242,6 +242,8 @@ function dialog(message, buttons, extra = null) {
       p.textContent = line;
       box.append(p);
     }
+    // Contenu fait sur mesure (choix de l'écran d'accueil de la tablette) : posé entre le titre et les boutons.
+    if (extra?.corps) box.append(extra.corps);
     box.append(row);
     back.append(box);
     document.body.append(back);
@@ -544,6 +546,61 @@ export function noticeAide(message) {
 }
 
 /** Bouton retour d'Android : ferme la dernière fenêtre ouverte comme « Annuler ». false s'il n'y en a pas. */
+/**
+ * Écran d'accueil de la tablette (14/12) : les deux accueils dessinés en grand, on touche celui qu'on veut (il
+ * s'entoure de bleu), puis « Enregistrer ». Renvoie 'heure' ou 'visages', ou null si la fenêtre est fermée.
+ */
+export const ACCUEILS = [
+  ['heure', 'Heure en grand', 'L\'heure, la date et «\u00a0Appeler\u00a0»'],
+  ['visages', 'Proches à appeler', 'Les visages à toucher pour appeler'],
+];
+function dessinAccueil(id) {
+  const T = 'font-family="system-ui,sans-serif" font-weight="800"';
+  const photo = (x, w, h) => `<rect x="${x}" width="${w}" height="${h}" fill="#bfdbfe"/><circle cx="${x + w - 26}" cy="30" r="13" fill="#fde047"/><path d="M${x} ${h}v-52c30-14 60-8 ${w / 2} 6s${w / 4} 14 ${w / 2} 2v44z" fill="#65a30d"/>`;
+  const sos = (x, y) => `<rect x="${x - 25}" y="${y}" width="50" height="17" rx="8.5" fill="#ffe4e6"/><text x="${x}" y="${y + 12.5}" text-anchor="middle" font-size="10" fill="#be123c" ${T}>SOS</text>`;
+  // Petit nuage et température, comme la météo de la tablette.
+  const meteo = (x, y, t) => `<path transform="translate(${x} ${y}) scale(${t / 12})" d="M5 12a3.5 3.5 0 0 1 .6-6.95A5 5 0 0 1 15.2 6.2 3 3 0 0 1 15 12z" fill="#a8bdd6"/><text x="${x + t * 1.7}" y="${y + t * 0.93}" font-size="${t}" fill="#24212f" ${T}>14°</text>`;
+  const jeux = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="#fff"/><text x="${x + w / 2}" y="${y + h / 2 + 3.7}" text-anchor="middle" font-size="10.5" fill="#3730a3" ${T}>Jeux</text>`;
+  if (id === 'heure') {
+    return `<svg class="ac-dessin" viewBox="0 0 320 200" aria-hidden="true"><rect width="320" height="200" fill="#fdfaf5"/>${photo(142, 178, 200)}${sos(71, 16)}`
+      + `<text x="71" y="84" text-anchor="middle" font-size="46" fill="#24212f" letter-spacing="-2" ${T}>10:30</text>`
+      + `<text x="71" y="104" text-anchor="middle" font-size="12" fill="#524d5f" ${T}>Lundi 26 octobre</text>${meteo(42, 116, 15)}`
+      + `<rect x="14" y="158" width="64" height="24" rx="12" fill="#15803d"/><text x="46" y="173.7" text-anchor="middle" font-size="10.5" fill="#fff" ${T}>Appeler</text>${jeux(84, 158, 46, 24)}</svg>`;
+  }
+  const carte = (x, coul, nom) => `<rect x="${x}" y="62" width="56" height="74" rx="8" fill="#fff"/><rect x="${x + 5}" y="67" width="46" height="46" rx="5" fill="${coul}"/><circle cx="${x + 28}" cy="85" r="9" fill="#fff" opacity=".9"/><path d="M${x + 12} 113c2-12 9-16 16-16s14 4 16 16z" fill="#fff" opacity=".9"/><text x="${x + 28}" y="129" text-anchor="middle" font-size="10" fill="#312e81" ${T}>${nom}</text>`;
+  return `<svg class="ac-dessin" viewBox="0 0 320 200" aria-hidden="true"><rect width="320" height="200" fill="#fdfaf5"/>${photo(172, 148, 166)}${sos(86, 14)}`
+    + `<text x="86" y="50" text-anchor="middle" font-size="8.5" fill="#524d5f" ${T}>Touchez un visage pour appeler</text>${carte(26, '#c7d2fe', 'Julie')}${carte(90, '#bbf7d0', 'Thomas')}`
+    + '<circle cx="158" cy="99" r="8" fill="#eef2ff"/><path class="ac-trait" d="M156 95l4 4-4 4" fill="none"/>'
+    + `<rect y="166" width="320" height="34" fill="#f1e7d8"/>${meteo(10, 177, 12)}`
+    + `<text x="146" y="190" text-anchor="end" font-size="19" fill="#24212f" ${T}>10:30</text><rect x="153" y="174" width="1.2" height="18" fill="#d9cfc0"/><text x="160" y="187.5" font-size="10" fill="#524d5f" ${T}>Lundi 26 octobre</text>${jeux(266, 172, 46, 22)}</svg>`;
+}
+export function choisirAccueil(actuel) {
+  let choix = actuel === 'visages' ? 'visages' : 'heure';
+  const corps = document.createElement('div');
+  corps.className = 'ac-liste';
+  corps.setAttribute('role', 'radiogroup');
+  corps.setAttribute('aria-label', 'Écran d\'accueil de la tablette');
+  const cases = ACCUEILS.map(([id, titre, detail]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ac-choix';
+    b.dataset.accueil = id;
+    b.setAttribute('role', 'radio');
+    b.innerHTML = `${dessinAccueil(id)}<span class="ac-bas"><span class="ac-texte"><strong></strong><span></span></span><span class="ac-rond" aria-hidden="true"></span></span>`;
+    b.querySelector('strong').textContent = titre;
+    b.querySelector('.ac-texte span').textContent = detail;
+    b.addEventListener('click', () => { choix = id; cocher(); });
+    corps.append(b);
+    return b;
+  });
+  const cocher = () => cases.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.accueil === choix)));
+  cocher();
+  return dialog('', [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: 'Enregistrer', value: true, cls: 'primary' },
+  ], { title: 'Écran d\'accueil', cls: 'dialog-accueil', croix: true, corps }).then((ok) => (ok ? choix : null));
+}
+
 export function fermerFenetre() {
   const close = ouvertes[ouvertes.length - 1];
   if (!close) return false;
