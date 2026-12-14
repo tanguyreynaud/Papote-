@@ -3888,8 +3888,18 @@ async function renderRappelsPhotos() {
     ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 2 jours`
     : 'Coupés';
 }
+// Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »
+// ou la croix remet l'interrupteur allumé, rien n'est écrit.
 $('rappels-photos').addEventListener('change', async () => {
-  const actif = $('rappels-photos').checked;
+  const el = $('rappels-photos');
+  const actif = el.checked;
+  if (!actif) {
+    el.disabled = true;
+    const qui = session.family.nomAChoisir ? 'votre proche' : session.family.name;
+    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 2 jours.`);
+    el.disabled = false;
+    if (!ok) { el.checked = true; return; }
+  }
   try {
     await setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true });
     toast(actif ? 'Petits rappels activés' : 'Petits rappels coupés');
