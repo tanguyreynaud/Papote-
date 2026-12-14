@@ -59,8 +59,8 @@ test('Question jamais affichée par le téléphone : au bout de quelques seconde
   await fenetre(julie).waitFor({ state: 'visible', timeout: 10000 });
   const texte = await fenetre(julie).innerText();
   assert.match(texte, /Autoriser les notifications/);
-  // Chrome d'Android : la question est rangée en bas de l'écran (« Notifications bloquées ») ; Safari : pas affichée.
-  assert.match(texte, banc.WEBKIT ? /n'a pas affiché la demande/ : /Gérer[\s\S]*touchez.{1,3}Autoriser/);
+  assert.match(texte, /n'a pas affiché la demande/);
+  assert.doesNotMatch(texte, /Gérer/, 'jamais un bouton qui n\'existe peut-être pas');
   assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), null, 'la carte redevient touchable');
   // Réessayer : la demande repart (pendant le toucher), et la carte se retouche aussi.
   await julie.page.waitForTimeout(600);

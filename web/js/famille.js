@@ -4896,19 +4896,12 @@ async function activerNotifications() {
   let fini = false;
   // enAttente : la question n'a toujours pas de réponse (sinon : fenêtre du téléphone fermée sans choisir).
   const sansReponse = (enAttente = false) => {
-    const a = appareil();
-    const bande = enAttente && a.android && a.nav === 'Chrome';
-    // Chrome d'Android (et l'appli installée depuis Chrome) : chez qui a souvent dit « Non » à d'AUTRES sites, Chrome ne
-    // pose plus la question en grand mais la range dans une bande en bas de l'écran, « Notifications bloquées », même
-    // pour un site jamais refusé (13/12, maman de Tanguy, appli installée). La page ne la voit pas : on dit où toucher.
-    const etapes = bande ? [
-      { icone: 'i-bell', titre: 'En bas de l\'écran, touchez « Gérer »', texte: 'Chrome y a rangé sa question : « Notifications bloquées ».' },
-      { icone: 'i-check', titre: 'Puis touchez « Autoriser »', texte: `Votre téléphone sonnera quand ${nom} appelle.` },
-    ] : messageNotifications(nom, a).etapes;
+    // Seulement des chemins qui existent à coup sûr sur ce téléphone (Tanguy 14/12 : « il n'y a pas de bouton Gérer ») :
+    // appli installée, les infos de l'appli ; navigateur, les réglages du site. Rien sur ce que Chrome affiche ou non.
+    const etapes = messageNotifications(nom).etapes;
     fenetrePush = fenetreReessayer({
       titre: 'Autoriser les notifications',
-      texte: bande ? 'Votre téléphone attend votre réponse :'
-        : `${enAttente ? 'Votre téléphone n\'a pas affiché la demande.' : 'Les notifications ne sont pas encore autorisées.'} Pour qu'il sonne quand ${nom} appelle :`,
+      texte: `${enAttente ? 'Votre téléphone n\'a pas affiché la demande.' : 'Les notifications ne sont pas encore autorisées.'} Pour qu'il sonne quand ${nom} appelle :`,
       etapes,
     }, activerNotifications);
   };
@@ -8960,11 +8953,17 @@ async function installerApp() {
     return;
   }
   if (installPrompt) {
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
+    // Invitation déjà utilisée ou retirée par Chrome (13/12, passe « toucher sans effet ») : prompt() lève une erreur et
+    // le toucher restait sans effet. On passe alors aux étapes à suivre, comme sans invitation.
+    const invitation = installPrompt;
     installPrompt = null;
+    let outcome = null;
+    try {
+      invitation.prompt();
+      ({ outcome } = await invitation.userChoice);
+    } catch (e) { outcome = null; }
     if (outcome === 'accepted') rememberInstalled();
-    return;
+    if (outcome) return;
   }
   // Pas d'invitation du navigateur (iPhone, Firefox, ou Chrome qui ne l'a pas proposée) : on montre le chemin.
   const [ou, etapes, autre, secours] = cheminInstaller(navigator.userAgent, isIos());
