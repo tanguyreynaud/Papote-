@@ -1703,6 +1703,9 @@
       if (seenBefore[posts[j].id]) posts[j].seen = true;
       // La voix d'un envoi arrive souvent après lui : on la note dès qu'elle est là.
       noteVoix(overlayText(posts[j]), posts[j].voice, posts[j].announce);
+      // « Juste pour dire bonjour » (14/12) : montré une fois en grand par la file des envois, puis plus nulle part
+      // (ni l'accueil, ni le diaporama, ni les jeux des paires).
+      if (posts[j].garder === false) continue;
       // Vidéo : dans le diaporama seulement, une fois vue (la première fois, elle arrive en grand).
       if (posts[j].video && !posts[j].image && (posts[j].seen || passes[posts[j].id] || dejaFerme(posts[j].id))) { slides.push(posts[j]); continue; }
       if (!posts[j].image) continue;
