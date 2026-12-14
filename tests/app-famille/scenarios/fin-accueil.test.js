@@ -65,7 +65,7 @@ test('Fin ou panne : plus de « ne répond plus », de « rebranchez » ni de «
   await julie.page.waitForFunction(() => document.getElementById('activity').hidden);
   // Date passée (Papote n'a pas encore touché « Reprendre ») : l'avertissement habituel revient.
   await famille.update({ fin: { etat: 'hospitalisation', jusqua: Date.now() - 3600e3 } });
-  await julie.page.locator('#activity.warn', { hasText: 'petit appel' }).waitFor();
+  await julie.page.locator('#activity.warn', { hasText: 'Aucun signe depuis' }).waitFor();
   await fiche.update({ lastOnline: ilYa(6), battery: { level: 64, charging: false, unpluggedAt: ilYa(6) } });
 
   // Retour annulé (fin effacée) : l'avertissement habituel revient.

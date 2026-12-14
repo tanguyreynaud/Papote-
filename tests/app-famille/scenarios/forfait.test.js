@@ -99,9 +99,12 @@ test('Forfait « internet coupé » au bout : la date de coupure, puis une table
   await g.repondre(julie, 'OK');
   // L'opérateur coupe : la tablette ne donne plus de nouvelles depuis 4 h (au-delà des 3 h tolérées la nuit).
   await sim(990, 4, s.Timestamp.fromMillis(Date.now() - 4 * 3600_000));
-  await julie.page.locator('#activity.calme', { hasText: 'n\'a sans doute plus internet' }).waitFor();
-  const texte = await julie.page.locator('#activity').textContent();
-  assert.strictEqual(texte, `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${fin} : elle reviendra toute seule ce jour-là.`);
+  await julie.page.locator('#activity.calme.une-ligne', { hasText: 'Forfait internet de la tablette épuisé' }).waitFor();
+  await julie.page.click('#activity');
+  const texte = await g.texteFenetre(julie);
+  assert.match(texte, /La tablette n'a sans doute plus internet[\s\S]*Son forfait est épuisé : elle reviendra toute seule le jour où il repart\./);
+  const epuise = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
+  assert.ok(epuise.includes(`Il repart : le ${fin}`), epuise.join(' | '));
   assert.doesNotMatch(texte, /ne répond plus/);
 });
 

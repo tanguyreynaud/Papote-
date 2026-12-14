@@ -18,7 +18,9 @@ test('Tablette muette : « Que faire ? » donne 3 étapes, puis mène à « Dép
   const ilYa4h = s.Timestamp.fromMillis(Date.now() - 4 * 3600_000);
   await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: ilYa4h, lastActive: ilYa4h });
   await julie.page.locator('#activity.warn', { hasText: 'ne répond plus' }).waitFor();
-  assert.match(await julie.page.locator('#activity').innerText(), /^La tablette de Mamie Emma ne répond plus\.\s+Depuis 4 h\. Peut-être éteinte : demandez à Mamie Emma de la brancher\.\s+Que faire \?$/);
+  // Bandeau sur une seule ligne, qu'on touche (Tanguy, 14/12) : plus de piste ni de bouton dans le bandeau.
+  assert.strictEqual((await julie.page.locator('#activity').innerText()).trim(), 'La tablette ne répond plus');
+  assert.strictEqual(await julie.page.locator('#activity button').count(), 0);
   // Tablette hors ligne : « Appel vidéo » se grise avec sa raison, et le toucher la redit au lieu de sonner dans le
   // vide en affichant « Ça sonne… » (Tanguy, 10/12).
   await julie.page.locator('#tile-call.tile-off .tile-note', { hasText: 'Tablette hors ligne' }).waitFor();
@@ -26,11 +28,11 @@ test('Tablette muette : « Que faire ? » donne 3 étapes, puis mène à « Dép
   await g.toast(julie, 'La tablette de Mamie Emma est hors ligne. Vous pourrez l\'appeler en vidéo dès son retour.');
   assert.strictEqual(await julie.page.locator('#call').isHidden(), true);
   if (process.env.CAPTURE) await julie.page.screenshot({ path: process.env.CAPTURE });
-  await julie.page.locator('#activity button', { hasText: 'Que faire ?' }).click();
+  await julie.page.locator('#activity').click();
   const fenetre = await g.texteFenetre(julie);
   assert.match(fenetre, /Que faire \?/);
-  // La durée est déjà dans le bandeau juste derrière : la fenêtre ne la redit plus (2e épuration, 26/11).
-  assert.doesNotMatch(fenetre, /Aucune nouvelle de la tablette/);
+  // La durée n'est plus dans le bandeau (une ligne) : la fenêtre la dit sous son titre.
+  assert.match(fenetre, /La tablette ne répond plus depuis 4 h\./);
   assert.match(fenetre, /Vous êtes loin \? Appelez Mamie Emma ou un voisin.*vérifier que la tablette est branchée et que son écran est allumé/s);
   assert.match(fenetre, /Écran noir : il faut la rallumer.*appuyer 3 secondes sur le bouton d'allumage/s);
   assert.match(fenetre, /Elle revient toute seule/);

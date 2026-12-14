@@ -120,12 +120,20 @@ test('Accueil : plus de « pas touché » ; « n\'a pas vu vos 3 derniers envois
   await julie.page.locator('#activity').waitFor({ state: 'hidden' });
   // Le serveur a compté 3 envois pas vus depuis le dernier signe de vie.
   await s.db.doc(`families/${fid}`).update({ alerteNonVus: { le: s.Timestamp.now(), depuis: ilYa(20), nombre: 3 } });
-  await julie.page.locator('#activity.warn', { hasText: "n'a pas vu vos 3 derniers envois. Un petit appel ?" }).waitFor();
+  // Une ligne, qu'on touche ; le détail est dans la fenêtre (Tanguy, 14/12).
+  await julie.page.locator('#activity.warn.une-ligne', { hasText: '3 envois pas encore vus' }).waitFor();
+  await julie.page.click('#activity');
+  assert.match(await g.texteFenetre(julie), /Mamie Emma n'a pas vu vos 3 derniers envois[\s\S]*Un petit appel \?/);
+  await g.repondre(julie, 'OK');
+  await julie.page.locator('.dialog-back').waitFor({ state: 'detached' });
   // Elle passe devant la tablette : l'alerte disparaît.
   await ref.update({ lastSeen: s.Timestamp.now() });
   await julie.page.locator('#activity').waitFor({ state: 'hidden' });
   // Aucun signe de vie depuis 5 jours (réglage par défaut) : le bandeau le dit.
   await s.db.doc(`families/${fid}`).update({ alerteNonVus: s.FieldValue.delete() });
   await ref.update({ lastActive: ilYa(6 * 24), lastSeen: ilYa(6 * 24) });
-  await julie.page.locator('#activity.warn', { hasText: 'Aucun signe de Mamie Emma sur la tablette depuis 6 jours. Un petit appel ?' }).waitFor();
+  await julie.page.locator('#activity.warn.une-ligne', { hasText: 'Aucun signe depuis 6 jours' }).waitFor();
+  await julie.page.click('#activity');
+  assert.match(await g.texteFenetre(julie), /Aucun signe de Mamie Emma depuis 6 jours[\s\S]*Un petit appel \?/);
+  await g.repondre(julie, 'OK');
 });

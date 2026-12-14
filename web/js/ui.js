@@ -414,7 +414,7 @@ export function fenetreForfait(etat, appel = '') {
   return dialog(etat.texte, [
     { label: 'OK', value: true, cls: 'primary' },
     ...(appel ? [{ label: appel, value: 'tel', cls: 'secondary' }] : []),
-  ], { title: etat.titre, icone: 'forfait', etat: etat.lignes, cls: 'dialog-etat-tablette', stack: !!appel });
+  ], { title: etat.titre, icone: etat.icone || 'forfait', etat: etat.lignes, cls: 'dialog-etat-tablette', stack: !!appel });
 }
 
 /** « Voir l'écran de la tablette » : la photo de son écran, l'heure, « OK ». Croix ou toucher à côté ferment aussi. */
@@ -511,7 +511,8 @@ export function notice(message) {
  * arrivaient dans Dépanner sans consigne). depuis : « 2 h »… Rend 'depanner' si la personne touche ce lien.
  */
 export function queFaireTablette(nom, depuis) {
-  return dialog('', [
+  // Le bandeau tient en une ligne (14/12) : depuis quand elle se tait se lit ici, sous le titre.
+  return dialog(depuis ? `La tablette ne répond plus depuis ${depuis}.` : '', [
     { label: 'Compris', value: true, cls: 'primary' },
     { label: 'Plus d\'aide : dépanner la tablette', value: 'depanner', cls: 'link' },
   ], {
