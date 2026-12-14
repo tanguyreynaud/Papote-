@@ -1301,7 +1301,7 @@ function galleryItem(post, what, onOpen) {
   if (post.garder === false) {
     const bonjour = document.createElement('p');
     bonjour.className = 'shot-bonjour';
-    bonjour.textContent = 'Pas gardée dans le diaporama de la tablette';
+    bonjour.textContent = 'Pas gardée sur la tablette';
     li.append(bonjour);
   }
   return li;
@@ -2996,7 +2996,7 @@ async function openShared() {
   }
 }
 
-// « Garder dans le diaporama de la tablette ? » Oui / Non (retour d'un proche testeur, 14/12 ; Tanguy : sobre, 3 mots).
+// « Garder sur la tablette ? » Oui / Non (retour d'un proche testeur, 14/12 ; Tanguy : sobre, 3 mots).
 // « Oui » est coché à chaque ouverture
 // (c'est ce que faisait Papote jusqu'ici) ; un envoi « bonjour » porte garder: false, la tablette ne le met ni sur
 // l'accueil, ni dans ses photos, ni dans les jeux, une fois vu.

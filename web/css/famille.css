@@ -3240,7 +3240,7 @@ body.abo-arrete #message-text { pointer-events: none; }
    temps de la frappe. Disposition des photos choisies remise comme avant le 13/12 (Tanguy, 14/12). */
 .clavier-ouvert .previews:not(:has(> .preview:only-child)) .preview img { max-height: 22vh; }
 
-/* « Garder dans le diaporama de la tablette ? » Oui / Non (14/12, sobre à la demande de Tanguy) : question à gauche,
+/* « Garder sur la tablette ? » Oui / Non (14/12, sobre à la demande de Tanguy) : question à gauche,
    deux petites cases à droite. */
 .garder-choix { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 4px; }
 .garder-choix p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
