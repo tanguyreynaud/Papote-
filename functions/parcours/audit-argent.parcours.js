@@ -139,8 +139,10 @@ test('A3. casse 130 € en prélèvement SEPA, refusé par la banque après le d
     s.stripe.api.paymentIntents.create = create;
   }
   await s.calme();
-  // B1 : paiement confirmé côté serveur, sans moyen de paiement à redirection (sinon Stripe exige return_url).
-  assert.deepStrictEqual(params.automatic_payment_methods, { enabled: true, allow_redirects: 'never' });
+  // B1 : paiement confirmé côté serveur, sans moyen de paiement à redirection (sinon Stripe exige return_url) : le type
+  // exact du moyen enregistré, jamais les moyens « automatiques » du compte (SEPA refusé s'il n'y est pas, 07/12).
+  assert.deepStrictEqual(params.payment_method_types, ['sepa_debit'], 'le mandat SEPA enregistré');
+  assert.strictEqual(params.automatic_payment_methods, undefined);
   assert.strictEqual(params.off_session, true);
   assert.strictEqual((await commande(id)).remplacement.statut, 'preleve');
   s.boite.length = 0;

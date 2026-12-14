@@ -1,11 +1,14 @@
 // Prépare le compte Stripe de Papote et range les clés dans Firebase (Secret Manager).
 //
 //  1. Tarifs : 25 € par mois tout compris (carte SIM incluse), tablette prêtée avec 60 € de mise en service,
-//     retrouvés par les fonctions grâce à leur « lookup key » (functions/abonnement.js).
-//     Offre unique depuis le 29/10/2026 : les tarifs Wi-Fi à 20 € ne se vendent plus (gardés pour les anciens essais).
+//     retrouvés par les fonctions grâce à leur « lookup key » (functions/abonnement.js). Rien d'autre n'est créé.
 //  2. Portail client : carte bancaire et factures (la résiliation passe par l'appli famille).
 //  3. Webhook vers la fonction stripeWebhook (recréé à chaque lancement pour obtenir son secret).
 //  4. firebase functions:secrets:set STRIPE_SECRET et STRIPE_WEBHOOK_SECRET.
+//
+// ATTENTION : l'étape 4 se fait avec --force, qui met aussi à jour les fonctions en ligne qui utilisent ces secrets.
+// Lancé avec la clé réelle, ce script EST la bascule en paiement réel (étapes : document « passer Stripe en vraie
+// clé, pas à pas »). Les commandes restent fermées tant que COMMANDES_OUVERTES n'est pas à « oui » (functions/.env).
 //
 // La clé secrète est demandée au clavier (ou variable STRIPE_SECRET) et n'est jamais écrite
 // dans le dépôt. Commencez avec la clé de test (sk_test_...), puis relancez avec sk_live_...
@@ -35,32 +38,19 @@ const EVENEMENTS = [
   'charge.dispute.created',
 ];
 
+// Seuls les deux tarifs vendus (functions/abonnement.js : formule « sim », tablette incluse, plus la mise en service).
+// Les anciens (Wi-Fi à 20 €, tablette achetée à 120 €) ne se vendent plus depuis le 29/10/2026 : le script ne les
+// crée plus, pour ne pas les remettre dans un catalogue nettoyé (compte Stripe réel, Tanguy 07/12).
 const PRODUITS = [
-  {
-    nom: 'Abonnement Papote',
-    description: 'Tablette Papote reliée en wifi, appli famille illimitée.',
-    tarifs: [
-      { cle: 'papote_wifi_achetee', montant: 2000, nom: 'Tablette achetée' },
-      { cle: 'papote_wifi_incluse', montant: 2000, nom: 'Tablette incluse' },
-    ],
-  },
   {
     nom: 'Abonnement Papote tout compris',
     description: 'Tablette Papote prêtée avec sa carte SIM 4G, appli famille illimitée.',
-    tarifs: [
-      { cle: 'papote_sim_achetee', montant: 2500, nom: 'Tablette achetée' },
-      { cle: 'papote_sim_incluse', montant: 2500, nom: 'Tablette incluse' },
-    ],
+    tarifs: [{ cle: 'papote_sim_incluse', montant: 2500, nom: 'Tablette incluse' }],
   },
   {
     nom: 'Mise en service Papote',
     description: 'Tablette prêtée, configurée et livrée en point relais.',
     tarifs: [{ cle: 'papote_mise_en_service', montant: 6000, nom: 'Mise en service', unique: true }],
-  },
-  {
-    nom: 'Tablette Papote',
-    description: 'Tablette prête à brancher, achetée une fois.',
-    tarifs: [{ cle: 'papote_tablette', montant: 12000, nom: 'Achat', unique: true }],
   },
 ];
 
@@ -101,7 +91,10 @@ function demander(question) {
 
 async function tarifs(stripe) {
   const cles = PRODUITS.flatMap((p) => p.tarifs.map((t) => t.cle));
-  const { data } = await stripe.prices.list({ lookup_keys: cles, active: true, limit: 20 });
+  const { data: tous } = await stripe.prices.list({ lookup_keys: cles, active: true, limit: 20, expand: ['data.product'] });
+  // Un tarif actif dont le produit est archivé (catalogue nettoyé) ne se vend pas : traité comme manquant.
+  const data = tous.filter((p) => !(p.product && p.product.active === false))
+    .map((p) => ({ ...p, product: p.product && p.product.id ? p.product.id : p.product }));
   const existants = new Set(data.map((p) => p.lookup_key));
   // Prix changé (ex. tablette 100 € -> 120 €) : nouveau tarif sur le même produit, qui reprend la
   // « lookup key » ; l'ancien est archivé. Les abonnements déjà en cours ne changent pas.
@@ -139,6 +132,8 @@ async function tarifs(stripe) {
         unit_amount: t.montant,
         nickname: t.nom,
         lookup_key: t.cle,
+        // Un ancien tarif archivé (catalogue nettoyé) peut encore porter cette clé : elle passe au nouveau.
+        transfer_lookup_key: true,
         ...(t.unique ? {} : { recurring: { interval: 'month' } }),
       });
     }
@@ -216,7 +211,9 @@ function secretFirebase(nom, valeur) {
   console.log('Enregistrement des clés dans Firebase...');
   secretFirebase('STRIPE_SECRET', cle);
   secretFirebase('STRIPE_WEBHOOK_SECRET', secretWebhook);
-  console.log('Terminé. Déployez ensuite les fonctions : firebase deploy --only functions');
+  console.log(cle.includes('_live_')
+    ? 'Terminé. Les fonctions en ligne passent sur la clé réelle. Commandes toujours fermées tant que COMMANDES_OUVERTES=non.'
+    : 'Terminé. Les fonctions en ligne passent sur la clé de test.');
 })().catch((e) => {
   console.error('Erreur :', e.message);
   process.exit(1);

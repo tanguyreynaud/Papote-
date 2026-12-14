@@ -471,7 +471,11 @@ body .ps-bouton { bottom: 6.5rem; }
     // Pas de réponse en 3 s : la commande s'affiche, le serveur revérifie le stock au paiement.
     setTimeout(function () { montrer(false); }, 3000);
     window.papoteStock
-      .then(function (d) { clearTimeout(lent); montrer(d.disponible === false && !(d.sienne || paiementOuvert()) || racine.classList.contains('stock-complet')); })
+      .then(function (d) {
+        // Commandes pas encore ouvertes : rien à remplir pour rien, l'accueil propose « Être prévenu » (07/12).
+        if (d.ouvert === false) { clearTimeout(lent); location.replace('/?bientot=1#prevenir'); return; }
+        clearTimeout(lent); montrer(d.disponible === false && !(d.sienne || paiementOuvert()) || racine.classList.contains('stock-complet'));
+      })
       .catch(function () { clearTimeout(lent); montrer(false); });
   })();
   function passerEnComplet() {

@@ -136,9 +136,10 @@ function creerFauxStripe(horloge) {
       retrieve: async (x, options = {}) => {
         const a = copie(lire('abonnements', 'subscription', x));
         const etendre = options.expand || [];
+        const idClient = a.customer;
         if (etendre.includes('customer')) a.customer = copie(lire('clients', 'customer', a.customer));
         if (etendre.includes('default_payment_method')) {
-          const c = etat.clients.get(a.customer);
+          const c = etat.clients.get(idClient);
           a.default_payment_method = c ? copie(c.moyen) : null;
         }
         return a;
@@ -216,6 +217,14 @@ function creerFauxStripe(horloge) {
         const l = { id: id('ii'), customer, amount, description, metadata };
         etat.lignes.push(l);
         return copie(l);
+      },
+    },
+    // Moyen de paiement enregistré d'un client (gestion.js, preleverMateriel : son type exact).
+    paymentMethods: {
+      retrieve: async (x) => {
+        const c = [...etat.clients.values()].find((k) => k.moyen && k.moyen.id === x);
+        if (!c) throw introuvable('payment_method', x);
+        return copie(c.moyen);
       },
     },
     paymentIntents: {

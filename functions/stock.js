@@ -196,15 +196,21 @@ async function liberer(db, id) {
 // Lecture publique pour le site : { disponible, precommande, attenteLongue } (vrai/faux), pas de nombre.
 // disponible : une commande peut être payée (sinon le site propose « Être prévenu ») ; precommande : plus de
 // tablette en stock ; attenteLongue : au-delà de stock + 10. Le site n'affiche plus ces deux-là (29/10/2026).
-function routeDisponible(db, logger) {
+// ouvert() : les commandes sont-elles ouvertes (index.js, commandesOuvertes) ? Fermées : { disponible: false, ouvert: false }.
+function routeDisponible(db, logger, { ouvert = () => true } = {}) {
   return async (req, res) => {
     try {
+      if (!ouvert()) {
+        res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
+        res.json({ disponible: false, ouvert: false, precommande: false, attenteLongue: false });
+        return;
+      }
       const n = await lireEtCompter(db, (q) => q.get(), Date.now());
       // Gardé 60 s par le navigateur et par le cache du site (/api/stock, firebase.vitrine.json) : l'accueil
       // reçoit la réponse en quelques dizaines de millisecondes au lieu d'un démarrage à froid (Tanguy, 12/11).
       res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
       const d = delai(n);
-      res.json({ disponible: vendable(n), precommande: d === 'precommande', attenteLongue: d === 'long' });
+      res.json({ disponible: vendable(n), ouvert: true, precommande: d === 'precommande', attenteLongue: d === 'long' });
     } catch (e) {
       logger.error('stockDisponible', e);
       res.set('Cache-Control', 'no-store');
@@ -214,11 +220,13 @@ function routeDisponible(db, logger) {
 }
 
 // Page d'accueil servie par la fonction accueil (Tanguy, 17/11 : « tout doit apparaître en même temps ») : l'état du
-// stock est écrit dans la page (<html data-stock="ok|complet">), le bon bouton s'affiche dès le premier dessin, sans
-// attendre /api/stock. etat : true (on vend), false (complet), null (stock illisible : la page le demande elle-même).
+// stock est écrit dans la page (<html data-stock="ok|complet|bientot">), le bon bouton s'affiche dès le premier dessin,
+// sans attendre /api/stock. etat : true (on vend), false (complet), 'bientot' (commandes pas encore ouvertes),
+// null (stock illisible : la page le demande elle-même).
 function pageAvecStock(html, etat) {
   if (etat == null) return html;
-  return html.replace(/<html lang="fr"(?![^>]*data-stock)/, `<html lang="fr" data-stock="${etat ? 'ok' : 'complet'}"`);
+  const valeur = etat === 'bientot' ? 'bientot' : etat ? 'ok' : 'complet';
+  return html.replace(/<html lang="fr"(?![^>]*data-stock)/, `<html lang="fr" data-stock="${valeur}"`);
 }
 
 const ERREUR_COMPLET = () => new HttpsError('resource-exhausted',
