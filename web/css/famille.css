@@ -3253,3 +3253,8 @@ body.abo-arrete #message-text { pointer-events: none; }
    de l'écran, au-dessus du champ. Comme pour une photo seule (l. 589), elles rapetissent à 22 % de la hauteur le
    temps de la frappe. Disposition des photos choisies remise comme avant le 13/12 (Tanguy, 14/12). */
 .clavier-ouvert .previews:not(:has(> .preview:only-child)) .preview img { max-height: 22vh; }
+
+/* « Voir l'écran de la tablette » (14/12) : la photo entière dans un cadre fin, coins arrondis, l'heure en dessous. */
+.dialog-ecran-tablette { text-align: center; }
+.dialog-ecran-tablette .dialog-ecran { display: block; width: 100%; max-height: 52vh; object-fit: contain; margin: 4px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #000; }
+.dialog-ecran-tablette > p { color: var(--muted); font-size: 15px; margin-bottom: 14px; }
