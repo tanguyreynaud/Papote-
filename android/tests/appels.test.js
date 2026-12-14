@@ -610,6 +610,24 @@ test('test du son demandé par le téléphone du proche : la tablette joue, puis
     assert.strictEqual((await b.lire('families/F1/commands/s1')).state, 'done');
   } finally { await b.fermer(); }
 });
+// Tanguy, 14/12 : pendant l'essai, un mot calme dit qui essaie le son et que ce n'est pas un appel, puis s'efface seul.
+test('essai du son : « Julie essaie le son. Ce n\'est pas un appel. » à l\'écran le temps de l\'essai', async () => {
+  const b = await tablette();
+  try {
+    await b.ecrire('families/F1/members/julie', { name: 'Julie', role: 'membre' });
+    await b.ecrire('families/F1/commands/s2', { type: 'son', quoi: 'sonnerie', volume: 60, target: MOI, createdBy: 'julie', state: 'pending', createdAt: { __serverTimestamp: true } });
+    await b.avancer(500);
+    assert.ok(await b.visible('#mot-essai-son'), 'le mot est affiché');
+    const texte = (await b.page.locator('#mot-essai-son').innerText()).replace(/\s+/g, ' ').trim();
+    assert.strictEqual(texte, 'Julie essaie le son. Ce n\'est pas un appel.');
+    await b.avancer(6500);
+    assert.ok(!(await b.visible('#mot-essai-son')), 'effacé tout seul après la sonnerie');
+    // Sans fiche lisible : « Un proche ».
+    await b.ecrire('families/F1/commands/s3', { type: 'son', quoi: 'voix', volume: 60, target: MOI, createdBy: 'inconnu', state: 'pending', createdAt: { __serverTimestamp: true } });
+    await b.avancer(500);
+    assert.match(await b.page.locator('#mot-essai-son').innerText(), /Un proche essaie le son\./);
+  } finally { await b.fermer(); }
+});
 test('écouter une sonnerie qu\'on choisit (appli d\'avant) : la tablette ne joue rien, seuls les essais de volume sonnent (Tanguy, 09/12)', async () => {
   const b = await tablette();
   try {

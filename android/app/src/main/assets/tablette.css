@@ -2407,3 +2407,16 @@ body.night #home-visages .hv-essai { color: #a5b4fc; }
 body.night #home-visages .hv-fleche { background: #2f2a4a; color: #c7d2fe; }
 body.night #home-visages .hv-points i { background: #3a3655; }
 body.night #home-visages .hv-points i.ici { background: #a5b4fc; }
+/* Essai du son demandé par un proche (Tanguy, 14/12) : « Julie essaie le son. Ce n'est pas un appel. », en bas
+   de l'écran, cadre crème bordé d'indigo comme l'identité ; une ligne en gras puis le texte noir. Rien à toucher. */
+.mot-essai-son {
+  position: fixed; left: 50%; bottom: 6vmin; z-index: 9998;
+  -webkit-transform: translateX(-50%); transform: translateX(-50%);
+  max-width: 86vw; padding: 2.6vmin 5vmin; box-sizing: border-box; pointer-events: none;
+  background: #fdfaf5; color: #1f1b2e; border: 0.6vmin solid #4f46e5; border-radius: 3vmin;
+  box-shadow: 0 1.5vmin 5vmin rgba(31, 27, 46, 0.3);
+  font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; text-align: center;
+}
+.mot-essai-son[hidden] { display: none; }
+.mot-essai-son p { margin: 0.4vmin 0; }
+.mot-essai-son .mot-essai-titre { font-weight: 700; }

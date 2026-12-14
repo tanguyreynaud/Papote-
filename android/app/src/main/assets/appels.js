@@ -2142,6 +2142,7 @@ function traiterOrdres(docs) {
     if (dernier && !ringing && !active && android() && android().testSon) {
       const d = dernier;
       android().testSon(d.quoi === 'sonnerie' || d.quoi === 'appel' ? d.quoi : 'voix', Number(d.volume) || 80, typeof d.parle === 'string' ? d.parle : '');
+      motEssaiSon(d);
     }
     nouveaux.filter((d0) => d0.data().type === 'son').forEach((d0) => updateDoc(d0.ref, { state: 'done' }).catch((e) => console.warn('Test du son : état', e && e.code)));
 }
@@ -2362,6 +2363,40 @@ function fermerVerif(result, state = 'done') {
 // Pour tablette.js : un appel par la carte SIM, un SOS, un rappel passe devant.
 window.papoteVerifFermer = (pourquoi) => fermerVerif(pourquoi || 'interrompue');
 $('verif-fermer').addEventListener('click', () => fermerVerif('fermee'));
+// Pendant un essai du son, un mot calme à l'écran (Tanguy, 14/12 : une sonnerie sans appel derrière peut faire croire
+// à Mamie qu'elle a raté quelqu'un) : « Julie essaie le son. Ce n'est pas un appel. » Le prénom vient de la fiche du
+// proche qui a demandé l'essai ; sans prénom lisible : « Un proche ». Le mot reste le temps du son (sonnerie 3 s,
+// phrase ≈ 4 s) et un peu plus, puis s'efface seul ; un nouvel essai le remplace. Aucun bouton : rien à toucher.
+const MOT_ESSAI_MS = { sonnerie: 6000, voix: 9000 };
+let motEssaiTimer = null;
+function motEssaiSon(d) {
+  const montrer = (nom) => {
+    let mot = document.getElementById('mot-essai-son');
+    if (!mot) {
+      mot = document.createElement('div');
+      mot.id = 'mot-essai-son';
+      mot.className = 'mot-essai-son';
+      mot.setAttribute('role', 'status');
+      document.body.appendChild(mot);
+    }
+    mot.innerHTML = '';
+    const t = document.createElement('p');
+    t.className = 'mot-essai-titre';
+    t.textContent = `${nom} essaie le son.`;
+    const s2 = document.createElement('p');
+    s2.textContent = 'Ce n\'est pas un appel.';
+    mot.appendChild(t);
+    mot.appendChild(s2);
+    mot.hidden = false;
+    clearTimeout(motEssaiTimer);
+    motEssaiTimer = setTimeout(() => { mot.hidden = true; }, d.quoi === 'sonnerie' ? MOT_ESSAI_MS.sonnerie : MOT_ESSAI_MS.voix);
+  };
+  const uid = typeof d.createdBy === 'string' ? d.createdBy : '';
+  if (!uid || !fid) { montrer('Un proche'); return; }
+  getDoc(doc(db, 'families', fid, 'members', uid))
+    .then((snap) => { const n = snap.exists() ? snap.data().name : ''; montrer(typeof n === 'string' && n.trim() ? n.trim().slice(0, 30) : 'Un proche'); })
+    .catch(() => montrer('Un proche'));
+}
 const ordresEnAttente = () => query(collection(db, 'families', fid, 'commands'), where('target', '==', auth.currentUser.uid), where('state', '==', 'pending'));
 function lireOrdres() {
   if (!fid || !auth.currentUser) return Promise.resolve();
