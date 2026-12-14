@@ -62,7 +62,7 @@ test('e-mail « Commande confirmée » : son bouton connecte directement, sans p
   assert.ok(codes.length >= 1, 'le bouton de l\'e-mail est un lien de connexion');
   const avant = s.boite.filter((m) => m.a === email).length;
   const paul = await banc.telephone('Paul');
-  await paul.page.goto(g.adresseDuLienMail(codes[0]));
+  await g.toucherLeLien(paul.page, g.adresseDuLienMail(codes[0]));
   await g.attendreVue(paul, 'view-moi', 30_000);
   await g.remplirMoi(paul, { prenom: 'Paul' });
   await g.attendreVue(paul, 'view-home', 30_000);
@@ -83,7 +83,7 @@ test('commande annulée avant l\'envoi : plus de « tablette en route », le ban
   await acteurs.commanderEtPayer({ email, nom: 'Anne Annule', proche: 'Papi Jean' });
   await s.calme();
   const anne = await banc.telephone('Anne');
-  await anne.page.goto(g.adresseDuLienMail((await g.codesEmail(email))[0]));
+  await g.toucherLeLien(anne.page, g.adresseDuLienMail((await g.codesEmail(email))[0]));
   await g.attendreVue(anne, 'view-moi', 30_000);
   await g.remplirMoi(anne, { prenom: 'Anne' });
   await g.attendreVue(anne, 'view-home', 30_000);

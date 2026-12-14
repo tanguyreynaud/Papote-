@@ -1,8 +1,8 @@
 // Chaque marche à suivre suit le VRAI navigateur (Tanguy, 03/12). Ici, ce qui n'est ni l'installation
 // (installer-navigateurs) ni la caméra, le micro et les notifications (autorisations) :
 // - lien d'invitation touché dans Messenger, Facebook ou Instagram : la page s'ouvre à l'intérieur de cette appli, où
-//   Google refuse de connecter un compte (page d'erreur en anglais). Papote le dit avant, avec les deux chemins qui
-//   marchent ; dans un vrai navigateur, rien ne change ;
+//   Google refuse de connecter un compte (page d'erreur en anglais). Le bouton Google n'y est pas montré (14/12),
+//   seul le lien par e-mail reste ; dans un vrai navigateur, rien ne change ;
 // - fiche contact de la tablette sur Android : le fichier téléchargé ne se retrouve pas au même endroit dans Chrome,
 //   Samsung Internet et Firefox.
 
@@ -30,36 +30,22 @@ async function seFairePasserPour(t, ua) {
   }, ua);
 }
 
-for (const [nom, cle, nav] of [['Messenger sur iPhone', 'messengerIphone', 'Safari'], ['Instagram sur Android', 'instagramAndroid', 'Chrome']]) {
-  test(`« Continuer avec Google » dans ${nom} : Papote explique, Google n'est pas appelé`, async () => {
+// Essai réel de Tanguy (Messenger sur Android, 14/12) : la fenêtre « Connexion avec Google : cette page est ouverte dans
+// une autre appli… » ne servait à rien. Le bouton Google n'y est plus montré : seul le lien par e-mail reste.
+for (const [nom, cle] of [['Messenger sur iPhone', 'messengerIphone'], ['Instagram sur Android', 'instagramAndroid']]) {
+  test(`Connexion dans ${nom} : pas de bouton Google, seulement le lien par e-mail`, async () => {
     const t = await banc.telephone('Lea');
     await seFairePasserPour(t, UA[cle]);
-    // Un compte Google prêt : si l'app appelait Google, elle entrerait et le test le verrait.
-    await t.context.addInitScript(() => { globalThis.__papoteGoogle = { email: 'lea.messenger@exemple.fr', nom: 'Léa' }; });
     await g.ouvrir(t);
     await g.attendreVue(t, 'view-login');
-    await t.page.locator('#btn-google').click();
-    const txt = await g.texteFenetre(t);
-    await capture(t.page, `google-${cle}`);
-    assert.match(txt, /Connexion avec Google/);
-    assert.match(txt, /ouverte dans une autre appli : Google ne s'y connecte pas/);
-    assert.match(txt, /Le plus simple : le lien par e[-\u2011]mail/);
-    assert.match(txt, new RegExp(`Ou copiez le lien, puis ouvrez ${nav}`));
-    assert.doesNotMatch(txt, /refus/i);
-    // « Fermer » : on reste sur la connexion, le lien par e-mail est là, personne n'est entré.
-    await g.repondre(t, 'Fermer');
-    assert.strictEqual(await g.vue(t), 'view-login');
+    await capture(t.page, `connexion-${cle}`);
+    assert.ok(await t.page.locator('#btn-google').isHidden(), 'pas de « Continuer avec Google »');
+    assert.ok(await t.page.locator('#login-choix .or').isHidden(), 'pas de « ou » tout seul');
     assert.ok(await t.page.locator('#login-email').isVisible());
-    // « Copier le lien » : le lien de la page (l'invitation y reste), et un mot qui dit où le coller.
-    await t.context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-    await t.page.locator('#btn-google').click();
-    await g.texteFenetre(t);
-    await g.repondre(t, 'Copier le lien');
-    if (!banc.WEBKIT) {
-      await g.toast(t, `Lien copié. Collez-le dans ${nav}.`);
-      assert.strictEqual(await t.page.evaluate(() => navigator.clipboard.readText()), await t.page.evaluate(() => location.href));
-    }
-    assert.strictEqual(await g.vue(t), 'view-login', 'toujours sur la connexion');
+    assert.ok(await t.page.locator('#btn-email').isVisible());
+    // Leur mini-navigateur oublie la connexion : comment ouvrir Papote dans le vrai navigateur.
+    assert.match(await t.page.locator('#login-autre-appli').innerText(), new RegExp(`ne garde pas la connexion\\. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans ${cle === 'messengerIphone' ? 'Safari' : 'Chrome'} »`));
+    await g.verifierLargeur(t, `connexion dans ${nom}`);
   });
 }
 
@@ -68,6 +54,7 @@ test('« Continuer avec Google » dans un vrai navigateur : aucune fenêtre Papo
   await t.context.addInitScript(() => { globalThis.__papoteGoogle = { email: 'marc.navigateur@exemple.fr', nom: 'Marc' }; });
   await g.ouvrir(t);
   await g.attendreVue(t, 'view-login');
+  assert.ok(await t.page.locator('#login-autre-appli').isHidden(), 'pas de mot sur les autres applis');
   await t.page.locator('#btn-google').click();
   await t.page.locator('#view-login').waitFor({ state: 'hidden', timeout: 20_000 });
   assert.strictEqual(await t.page.locator('.dialog-back:not(.closing) .dialog-que-faire').count(), 0);

@@ -238,7 +238,7 @@ test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; 
 
   // Léa touche le bouton : connectée, ses informations, puis la famille, sans « Recevoir le lien » ni 2e « Rejoindre ».
   const lea = await banc.telephone('Léa');
-  await lea.page.goto(lien);
+  await g.toucherLeLien(lea.page, lien);
   await g.attendreVue(lea, 'view-moi');
   await g.remplirMoi(lea, { prenom: 'Léa' });
   await g.attendreVue(lea, 'view-home');
@@ -249,10 +249,10 @@ test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; 
 
   // L'e-mail transféré, bouton touché sur un autre téléphone : le lien a déjà servi, personne n'est connecté.
   const autre = await banc.telephone('Quelqu\'un à qui l\'e-mail a été transféré');
-  await autre.page.goto(lien);
+  await g.toucherLeLien(autre.page, lien);
   await g.attendreVue(autre, 'view-login');
   banc.tolerer(autre, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
-  assert.strictEqual(await autre.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+  assert.strictEqual(await autre.page.locator('#login-error').innerText(), "Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.");
   assert.strictEqual(await autre.page.locator('#login-phrase').innerText(), 'Julie vous invite dans la famille de Mamie Emma.');
   assert.strictEqual(await autre.page.inputValue('#login-email'), 'lea@exemple.fr', 'le nouveau lien ne peut partir qu\'à l\'adresse invitée');
   assert.strictEqual(new URL(autre.page.url()).search, '');
@@ -295,7 +295,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
 
   // Le bouton de l'e-mail s'ouvre dans un AUTRE navigateur (Gmail → Chrome) : mémoire vide.
   const chrome = await banc.telephone('Marc dans Chrome');
-  await chrome.page.goto(lien);
+  await g.toucherLeLien(chrome.page, lien);
   chrome.email = 'marc@exemple.fr';
   await g.remplirMoi(chrome, { prenom: 'Marc', genre: 'homme' });
   await g.attendreVue(chrome, 'view-join');

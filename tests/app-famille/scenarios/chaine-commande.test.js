@@ -419,7 +419,7 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   const codes = await g.codesEmail('paul@exemple.fr');
   assert.ok(codes.length, 'le bouton de l\'invitation est un lien de connexion');
   const paul = await banc.telephone('Paul', { largeur: 360, hauteur: 780 });
-  await paul.page.goto(g.adresseDuLienMail(codes[codes.length - 1]));
+  await g.toucherLeLien(paul.page, g.adresseDuLienMail(codes[codes.length - 1]));
   await paul.page.waitForTimeout(2500);
   await capture(paul, 'proche-invite-ouvre-le-mail');
   const ecran = await g.vue(paul);
@@ -645,7 +645,7 @@ test('commande annulée dans l\'appli pendant que le colis est en route : admin 
   await envoyerDepuisAdmin(tg, id, tablette);
   const c0 = await s.lire(`commandes/${id}`);
   const marie = await banc.telephone('Marie', { largeur: 360, hauteur: 780 });
-  await marie.page.goto(g.adresseDuLienMail((await g.codesEmail('marie@exemple.fr'))[0]));
+  await g.toucherLeLien(marie.page, g.adresseDuLienMail((await g.codesEmail('marie@exemple.fr'))[0]));
   await g.attendreVue(marie, 'view-moi', 30_000);
   await g.remplirMoi(marie, { prenom: 'Marie' });
   await g.attendreVue(marie, 'view-home', 30_000);

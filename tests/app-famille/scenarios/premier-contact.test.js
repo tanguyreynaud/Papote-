@@ -50,7 +50,7 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   const c = await compteur(paul);
   const p = paul.page;
   // 1. La boîte mail : ouvrir l'e-mail, toucher le bouton (2 touchers hors de l'appli) : il est connecté.
-  await p.goto(g.adresseDuLienMail(codes[0]));
+  await g.toucherLeLien(p, g.adresseDuLienMail(codes[0]));
   await g.attendreVue(paul, 'view-moi');
   assert.strictEqual(new URL(p.url()).search, '', 'le lien est retiré de l\'adresse');
   await c.etape('E-mail d\'invitation ouvert, bouton touché : connecté', 2);
@@ -104,8 +104,10 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   console.log(`TOTAL ${total} touchers, ${tapes} caractères tapés`);
   if (CAPTURES) fs.writeFileSync(path.join(CAPTURES, 'etapes.json'), JSON.stringify({ total, tapes, etapes: c.etapes }, null, 1));
   // Garde-fou : 27 touchers et 29 caractères le 28/11 ; 21 touchers le 03/12 (le bouton de l'e-mail connecte et fait
-  // entrer dans la famille). Un chemin plus long doit être une décision, pas un accident.
-  assert.ok(total <= 21, `le premier contact s'est allongé : ${total} touchers (21 au plus)`);
+  // entrer dans la famille) ; 22 le 14/12 (« Se connecter » touché sur la page du lien : les messageries qui ouvrent
+  // chaque lien pour le vérifier l'useraient sinon, essai réel de Tanguy). Un chemin plus long doit être une décision,
+  // pas un accident.
+  assert.ok(total <= 22, `le premier contact s'est allongé : ${total} touchers (22 au plus)`);
   // La cloche du nouveau : sa propre arrivée seulement, pas « Julie a rejoint la famille » (elle était là avant lui ;
   // Tanguy, 04/12).
   await p.waitForTimeout(3000); // le petit message « Envoyé » parti
