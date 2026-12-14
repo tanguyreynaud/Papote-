@@ -34,7 +34,36 @@ const MAIL_EXPEDITEUR = defineString('MAIL_EXPEDITEUR', { default: '' });
 const MAIL_MOT_DE_PASSE = defineSecret('MAIL_MOT_DE_PASSE');
 const APPLI = 'https://app.mapapote.fr/';
 
+// Un appel ordinaire : un seul e-mail par proche toutes les 12 h (Tanguy, 14/12 : les e-mails trop rapprochés dérangent ;
+// avant, Mamie qui réessayait trois fois de suite faisait partir trois fois le même e-mail à chaque proche). Le SOS, lui,
+// part toujours. Noté dans limites/appel-sans-telephone-{fid}-{uid} (serveur seulement), avant l'envoi : un e-mail manqué
+// vaut mieux qu'un doublon, et l'appel suivant après 12 h réécrit. Base illisible : l'e-mail part.
+const ECART_SANS_TELEPHONE_MS = 12 * 3600e3;
+async function pasEncorePrevenus(db, fid, uids, maintenant = Date.now()) {
+  const garder = [];
+  for (const uid of uids) {
+    try {
+      const ref = db.doc(`limites/appel-sans-telephone-${fid}-${uid}`);
+      const snap = await ref.get();
+      const le = snap.exists ? snap.get('le') : null;
+      const avant = le && typeof le.toMillis === 'function' ? le.toMillis() : Number(le) || 0;
+      if (avant && maintenant - avant < ECART_SANS_TELEPHONE_MS) continue;
+      await ref.set({ le: new Date(maintenant), expireLe: new Date(maintenant + 2 * ECART_SANS_TELEPHONE_MS) });
+    } catch (e) {
+      logger.warn(`Famille ${fid} : écart des e-mails « aucun téléphone n'a sonné » illisible`, e && e.message);
+    }
+    garder.push(uid);
+  }
+  return garder;
+}
+
 async function prevenirSansTelephone(db, fid, uids, { nom, sos }) {
+  if (!sos) {
+    const restants = await pasEncorePrevenus(db, fid, uids);
+    if (restants.length < uids.length) logger.info(`Famille ${fid} : appel sans téléphone joignable, ${uids.length - restants.length} proche(s) déjà prévenu(s) il y a moins de 12 h`);
+    if (!restants.length) return;
+    uids = restants;
+  }
   const fiches = uids.length ? await db.getAll(...uids.map((uid) => db.doc(`families/${fid}/members/${uid}`))) : [];
   const emails = [...new Set(fiches.map((m) => m.exists && m.get('email')).filter(Boolean).map((e) => String(e).toLowerCase()))];
   logger.warn(`Famille ${fid} : ${sos ? 'SOS' : 'appel'} de la tablette sans aucun téléphone joignable, ${emails.length} e-mail(s)`);

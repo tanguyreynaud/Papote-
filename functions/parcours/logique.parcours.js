@@ -416,6 +416,13 @@ test('appel ou SOS qui n\'atteint aucun téléphone : tous les proches prévenus
   await s.calme();
   assert.deepStrictEqual(mailsA(julie.email), ['Mamie Emma a appelé, aucun téléphone n\'a sonné']);
   assert.deepStrictEqual(mailsA(paul.email), [], 'appel à Julie seulement');
+  // Mamie réessaie tout de suite (Tanguy, 14/12) : pas un 2e e-mail identique ; Paul, appelé pour la 1re fois, l'a.
+  await a.appelerDepuisLaTablette(t, { vers: julie });
+  await s.calme();
+  assert.strictEqual(mailsA(julie.email).length, 1, 'un seul e-mail par proche toutes les 12 h pour un appel ordinaire');
+  await a.appelerDepuisLaTablette(t, { vers: paul });
+  await s.calme();
+  assert.deepStrictEqual(mailsA(paul.email), ['Mamie Emma a appelé, aucun téléphone n\'a sonné']);
 });
 
 test('prélèvement refusé le soir ou la nuit : l\'e-mail part, la notification attend 8 h, et ne part pas si c\'est réglé entre-temps', async () => {

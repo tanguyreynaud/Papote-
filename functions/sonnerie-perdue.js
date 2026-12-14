@@ -6,11 +6,18 @@
 // Sans insister : un e-mail, puis un seul rappel au plus tôt 7 jours après, puis plus rien tant que le proche n'a
 // pas rebranché puis reperdu un téléphone. Le rappel part au premier envoi (appel, alerte) qui suit ces 7 jours :
 // pas de tâche planifiée de plus. Un proche qui n'a jamais activé les notifications n'est jamais concerné.
+//
+// Pas tout de suite (Tanguy, 14/12 : « devrait avoir un délai plus important », les e-mails trop rapides dérangent plus
+// qu'ils n'aident) : un téléphone que Google dit « débranché » se rebranche le plus souvent tout seul dès que le proche
+// rouvre l'appli (jeton renouvelé, appli mise à jour). Le premier e-mail attend donc 3 jours après la perte, et ne part
+// que si le proche n'a toujours aucun téléphone relié à ce moment-là (au premier envoi qui suit, en journée, de 8 h à
+// 20 h à Paris comme les alertes : heures.js). S'il a rouvert l'appli entre-temps, il ne reçoit rien.
 // État : families/{fid}/members/{uid}/private/sonnerie = { perduLe, mails, dernierLe } (écrit par le serveur seul).
 
 const { logger } = require('firebase-functions/v2');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const mail = require('./mail');
+const heures = require('./heures');
 
 const MAIL_SMTP = defineString('MAIL_SMTP', { default: 'smtp.gmail.com:465:' });
 const MAIL_EXPEDITEUR = defineString('MAIL_EXPEDITEUR', { default: '' });
@@ -18,13 +25,16 @@ const MAIL_MOT_DE_PASSE = defineSecret('MAIL_MOT_DE_PASSE');
 const APPLI = 'https://app.mapapote.fr/';
 const JOUR = 86400e3;
 const ESPACE_MS = 7 * JOUR;
+// Attente entre la perte du dernier téléphone et le premier e-mail (Tanguy, 14/12 ; avant : tout de suite).
+const DELAI_MS = 3 * JOUR;
 const MAILS_MAX = 2;
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : (Number(v) || 0));
 
 // Que faire pour ce proche ? `perdu` : son dernier téléphone vient d'être constaté débranché ; sinon il n'a aucun
-// téléphone au moment de l'envoi. Renvoie { etat, mail } : l'état à ranger (ou null), et s'il faut écrire au proche.
-function decider(etat, { perdu, sansMail = false, maintenant = Date.now() }) {
+// téléphone au moment de l'envoi. `deJour` : 8 h-20 h à Paris (la nuit, rien ne part : l'envoi suivant de la journée
+// le fera). Renvoie { etat, mail } : l'état à ranger (ou null), et s'il faut écrire au proche.
+function decider(etat, { perdu, sansMail = false, maintenant = Date.now(), deJour = heures.deJour(maintenant) }) {
   let e = etat && ms(etat.perduLe) ? { perduLe: ms(etat.perduLe), mails: Number(etat.mails) || 0, dernierLe: ms(etat.dernierLe) } : null;
   if (!perdu && !e) return { etat: null, mail: false }; // jamais eu de téléphone branché : son choix
   const recent = e && e.dernierLe && maintenant - e.dernierLe < ESPACE_MS;
@@ -32,7 +42,9 @@ function decider(etat, { perdu, sansMail = false, maintenant = Date.now() }) {
     // Nouvelle perte : le compte des e-mails repart, sauf si on lui a écrit il y a moins de 7 jours.
     e = { perduLe: maintenant, mails: recent ? e.mails : 0, dernierLe: e ? e.dernierLe : 0 };
   }
-  if (sansMail || recent || e.mails >= MAILS_MAX) return { etat: perdu ? e : null, mail: false };
+  // Trop tôt (moins de 3 jours depuis la perte) ou la nuit : la perte est notée, rien n'est écrit au proche.
+  const tropTot = maintenant - e.perduLe < DELAI_MS;
+  if (sansMail || recent || e.mails >= MAILS_MAX || tropTot || !deJour) return { etat: perdu ? e : null, mail: false };
   return { etat: { ...e, mails: e.mails + 1, dernierLe: maintenant }, mail: true, rappel: e.mails > 0 };
 }
 
@@ -104,4 +116,4 @@ async function vientDEtrePrevenu(db, fid, uid, maintenant = Date.now()) {
   } catch (e) { return false; }
 }
 
-module.exports = { ecrire, vientDEtrePrevenu,  prevenir, decider, ESPACE_MS, MAILS_MAX, MAIL_MOT_DE_PASSE };
+module.exports = { ecrire, vientDEtrePrevenu, prevenir, decider, ESPACE_MS, DELAI_MS, MAILS_MAX, MAIL_MOT_DE_PASSE };
