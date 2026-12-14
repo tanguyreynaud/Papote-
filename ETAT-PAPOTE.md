@@ -33,7 +33,8 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
 | Écrans au pixel, accessibilité, « rien de brusque » | main | `outils/galerie/galerie.js` ; CI « Balayages » |
 
 - Les longs essais tournent sur GitHub, **une seule CI par lot**, lancée par Gestion (pas branche par branche).
-- Une CI rouge ne se relance **jamais** sans l'accord de Tanguy, à chaque fois.
+- Un rouge dû à GitHub ou à l'infrastructure se relance seul, nuit comprise ; un vrai rouge se corrige. Seul « Approve and
+  deploy » de la publication revient à Tanguy (règle du 11/12).
 - Sauter un essai WebKit demande l'accord de Tanguy.
 
 ## Publier
@@ -49,13 +50,15 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
 
 ## Où on en est
 
-- **Lot q publié le 07/12 à 22 h 37 (heure de Paris)** : `main` ececadf6, dlattc 2a9a5fb2, cmnwxy a1802acc.
-  Contenu : mails par Postmark, conso SIM réduite (vidéo « En attente du Wi-Fi » à 95 % du forfait), CGV,
-  « Résilier » en pause, chat d'aide, jeux sur la tablette (radio retirée).
-- **Tablette** : le code est en 2.99.133 (versionCode 240) ; l'APK doit encore être compilé et publié depuis le PC.
-- Branches prêtes, en attente du oui de Tanguy : la liste à jour est dans la mémoire du projet
-  (`lot-n-en-attente-06-12`). **Ne pas fusionner** `pqjedc` ni `v5qhi3` avant le Kbis (SIREN vide).
-- Remise de la tablette à Mamie : 12/12. Stripe encore en clé de test.
+- **Lot z publié le 13/12** (dlattc 1b1608da, cmnwxy 34656890, tablette 2.99.137 / 244), puis **lot 14-12a** (14/12 :
+  arrivée par lien d'invitation, « Retourner » en petit rond, délais des e-mails automatiques) et **lot 14-12b**
+  (14/12 : image d'appel qui ne se fige plus, son de Mamie allégé sur la SIM, photo du proche à côté de son message,
+  menu « Actions » de l'admin rangé, corrections avant la vraie clé Stripe ; tablette 2.99.138 / 245).
+- Mamie a sa tablette depuis le 13/12 (T-003). Stripe encore en clé de test, commandes fermées.
+- Branches en attente du oui de Tanguy : fiche de passation du fil Gestion
+  (`/mnt/project-files/gestion-passation-14-12.md`) et mémoire `inventaire-branches-14-12`. **Ne pas fusionner**
+  `pqjedc` ni `v5qhi3` avant le Kbis (SIREN vide).
+- Avant chaque publication, Gestion vérifie que tout ce qui lui a été remis est bien dans les trois branches.
 
 ## Pièges connus
 
@@ -82,4 +85,4 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
   aucun élément standard du téléphone ; un lien ouvert pendant autre chose part dans un nouvel onglet.
 - Le comportement suit le vrai navigateur (Samsung Internet, Chrome, Safari, Firefox, Edge, vieux et récents).
 
-_Dernière mise à jour : 07/12/2026 (lot q publié)._
+_Dernière mise à jour : 14/12/2026 (lots 14-12a et 14-12b)._
