@@ -310,7 +310,7 @@ export const VIDEO_CHUNK = 700_000; // morceaux de base64 (un document Firestore
 export const MAX_VIDEO_CHUNKS = 14; // 9,8 Mo au plus : sous la limite de 10 Mo d’une écriture groupée (repli si Storage est indisponible)
 
 export async function addPost(fid, {
-  type, text, image, thumb, audio, duration, video, mime, authorUid, authorName, id,
+  type, text, image, thumb, audio, duration, video, mime, authorUid, authorName, id, garder,
 }) {
   // id : identifiant choisi d'avance par l'appelant (un envoi rejoué retombe sur le même, jamais de doublon).
   const postRef = id ? doc(db, 'families', fid, 'posts', id) : doc(collection(db, 'families', fid, 'posts'));
@@ -319,6 +319,7 @@ export async function addPost(fid, {
     type, text, image: null, authorUid, authorName,
     createdAt: serverTimestamp(), seenAt: null, hearts: 0,
   };
+  if (garder === false) data.garder = false; // « juste pour dire bonjour » : pas gardée sur la tablette (14/12)
   if (image) { data.thumb = thumb; data.hasMedia = true; }
   if (audio) { data.hasMedia = true; data.duration = duration; }
   // Vidéo : base64 découpé en morceaux posts/{id}/media/video0, video1…

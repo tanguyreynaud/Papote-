@@ -1297,6 +1297,15 @@ function galleryItem(post, what, onOpen) {
   li.prepend(meta);
   const legende = info.querySelector('.shot-caption');
   if (legende) li.append(legende);
+  // Envoyée « juste pour dire bonjour » (14/12) : une ligne en fin de carte dit en clair ce qu'en fait la tablette.
+  if (post.garder === false) {
+    const bonjour = document.createElement('p');
+    bonjour.className = 'shot-bonjour';
+    bonjour.textContent = post.seenAt
+      ? 'Juste pour dire bonjour : vue, pas mise dans le diaporama de la tablette'
+      : 'Juste pour dire bonjour : sera vue une fois, pas mise dans le diaporama de la tablette';
+    li.append(bonjour);
+  }
   return li;
 }
 
@@ -2483,6 +2492,7 @@ function openAdd(kind, titre, repris = null) {
   $('pick-camera-label').textContent = kind === 'photo' ? 'Appareil photo' : 'Filmer';
   $('pick-gallery-label').textContent = 'Galerie';
   $('post-text').value = '';
+  textesGarder(kind, repris?.meta.garder !== false);
   brouillonPid = repris?.meta.pid || nouvelIdEnvoi();
   if (repris) {
     notePhoto('reprise');
@@ -2988,11 +2998,26 @@ async function openShared() {
   }
 }
 
+// « Juste pour dire bonjour, ou à garder ? » (retour d'un proche testeur, 14/12). Chaque phrase dit en entier ce que fait
+// la tablette après l'avoir montrée (règle de Tanguy du 14/12 : tout explicite). « Garder » est coché à chaque ouverture
+// (c'est ce que faisait Papote jusqu'ici) ; un envoi « bonjour » porte garder: false, la tablette ne le met ni sur
+// l'accueil, ni dans ses photos, ni dans les jeux, une fois vu.
+function textesGarder(kind, garder = true) {
+  const qui = session?.family?.name || 'Mamie';
+  const la = kind === 'video' ? 'la vidéo' : 'la photo';
+  $('garder-oui').textContent = `${qui} voit ${la}, puis ${la} reste dans le diaporama de sa tablette`;
+  $('garder-non').textContent = `${qui} voit ${la} une seule fois, puis ${la} n'est pas mise dans le diaporama de sa tablette`;
+  document.querySelector(`input[name="garder"][value="${garder ? 'oui' : 'non'}"]`).checked = true;
+}
+function garderChoisi() { return document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
+document.querySelectorAll('input[name="garder"]').forEach((i) => i.addEventListener('change', () => garderBrouillonEnvoi(false)));
+
 $('form-post').addEventListener('submit', async (e) => {
   e.preventDefault();
   if ($('form-post').classList.contains('busy')) return; // envoi déjà en cours
   const text = $('post-text').value.trim();
-  const author = { authorUid: session.uid, authorName: session.member.name };
+  // « Juste pour dire bonjour » : garder: false voyage avec l'auteur jusqu'au document de l'envoi.
+  const author = { authorUid: session.uid, authorName: session.member.name, ...(garderChoisi() ? {} : { garder: false }) };
   setStatus('');
   const kind = addMode;
   if (kind === 'video' ? !pendingVideo : !pendingPhotos.length) return;
@@ -3096,7 +3121,7 @@ function garderBrouillonEnvoi(medias) {
     if (!session || $('sheet-post').hidden || $('form-post').classList.contains('busy')) return;
     // Feuille reprise et pas encore retouchée : elle garde l'heure où elle a été laissée.
     const meta = { cle: 'envoi', uid: session.uid, fid: session.fid, kind: addMode, pid: brouillonPid, le: brouillonRepriseLe || Date.now(),
-      text: $('post-text').value, titre: $('post-title').textContent };
+      text: $('post-text').value, titre: $('post-title').textContent, garder: garderChoisi() };
     const lourd = avecMedias ? { cle: 'envoi-medias', pid: brouillonPid, photos: pendingPhotos.slice(0, MAX_PHOTOS), video: pendingVideo } : null;
     brouillons('readwrite', (store) => { store.put(meta); if (lourd) store.put(lourd); }).catch(() => {});
   };
