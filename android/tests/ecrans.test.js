@@ -1208,7 +1208,7 @@ test('premier allumage sans réseau, liste des Wi-Fi ouverte : la 4G qui arrive 
     await b.etat({ reseau: { wifi: '', internet: true, mobile: true, sim: true, via: 'mobile' } });
     await b.avancer(6500);
     assert.deepStrictEqual(await b.appels('wifiDone'), [], 'liste ouverte : on ne passe pas');
-    await b.page.getByText('Fermer').click();
+    await b.page.locator('.welcome-modal .welcome-btn.no', { hasText: 'Fermer' }).click(); // pas le « Fermer » caché de « Vérifier la caméra » (14/12)
     await b.avancer(3500);
     assert.strictEqual((await b.appels('wifiDone')).length, 1, 'liste fermée, 4G là : suite');
     await sansErreur(b, [/^Démarrage : pas d’internet après 90 s de recherche/]);
