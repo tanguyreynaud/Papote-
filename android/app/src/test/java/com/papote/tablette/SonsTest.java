@@ -10,8 +10,10 @@ import org.junit.Test;
 public class SonsTest {
     @Test
     public void sonInconnuOuAbsentDonneLeSonDOrigine() {
-        assertEquals("tablette", Sons.appel(null));
-        assertEquals("tablette", Sons.appel("cloche")); // un son d'arrivée n'est pas une sonnerie d'appel
+        assertEquals("classique", Sons.appel(null));
+        assertEquals("classique", Sons.appel("cloche")); // un son d'arrivée n'est pas une sonnerie d'appel
+        assertEquals("classique", Sons.appel("tablette")); // valeur d'avant le 14/12 : la sonnerie Blackview n'existe plus
+        assertEquals("grave", Sons.appel("grave"));
         assertEquals("horloge", Sons.appel("horloge"));
         assertEquals("dingdong", Sons.arrivee(""));
         assertEquals("dingdong", Sons.arrivee("horloge"));

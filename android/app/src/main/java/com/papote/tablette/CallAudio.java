@@ -31,8 +31,8 @@ final class CallAudio {
     }
 
     /**
-     * La sonnerie choisie par la famille dans l'appli (préférence sonAppel, Sons) ; « tablette » ou rien : la
-     * sonnerie d'origine de la tablette, comme avant. L'essai du volume « Sonnerie » passe par ici aussi : Mamie
+     * La sonnerie choisie par la famille dans l'appli (préférence sonAppel, Sons) ; rien ou inconnue : Classique
+     * (14/12). La sonnerie d'origine de la tablette ne sert plus qu'en secours, si le son de Papote ne se lance pas. L'essai du volume « Sonnerie » passe par ici aussi : Mamie
      * entend la vraie sonnerie, au vrai niveau. Choisir un son s'écoute sur le téléphone du proche (Tanguy, 09/12).
      */
     void ring(boolean on) {
@@ -55,7 +55,7 @@ final class CallAudio {
         String choisi = context.getSharedPreferences("papote", Context.MODE_PRIVATE).getString("sonAppel", null);
         int fichier = Sons.fichierAppel(choisi);
         if (fichier != 0 && jouer(Uri.parse("android.resource://" + context.getPackageName() + "/" + fichier))) return;
-        // Sonnerie de la tablette (choisie, ou secours si le son de Papote ne se lance pas).
+        // Secours : la sonnerie de la tablette, si le son de Papote ne se lance pas.
         if (!jouer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))) stopRinging();
     }
 
