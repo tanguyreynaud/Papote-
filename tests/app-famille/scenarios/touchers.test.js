@@ -83,11 +83,18 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   await g.attendreVue(julie, 'view-home');
   await g.ouvrirProfil(julie);
   await g.attendreVue(julie, 'view-profile');
-  // Ma photo touchée ouvre « Modifier » ; ouverte, elle propose de choisir une photo.
-  await p.locator('#face-img, #face-empty').filter({ visible: true }).first().click();
+  // Ma photo touchée s'ouvre en grand, « Fermer » la referme (Tanguy, 14/12) ; sans photo, le rond vide ouvre « Modifier ».
+  if (await p.locator('#face-img').isVisible()) {
+    await p.click('#face-img');
+    await p.locator('#viewer').waitFor();
+    await p.click('#viewer-close');
+    await p.locator('#viewer').waitFor({ state: 'hidden' });
+    assert.ok(await p.locator('#form-my-name').isHidden(), 'la carte reste fermée');
+    await p.click('#my-name-card .setting-modify');
+  } else await p.click('#face-empty');
   await p.locator('#form-my-name').waitFor();
   // Ouverte, la fenêtre photo (Tanguy, 23/11) : Appareil photo et Galerie, une croix pour fermer.
-  await p.locator('#face-img, #face-empty').filter({ visible: true }).first().click();
+  await p.click('#face-changer');
   assert.match(await g.texteFenetre(julie), /Appareil photo[\s\S]*Galerie/);
   await p.waitForTimeout(600);
   await p.click('.dialog-back:not(.closing) .dialog-croix'); // la croix ferme la fenêtre (Tanguy, 23/11)

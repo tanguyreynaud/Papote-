@@ -1299,7 +1299,7 @@ function galleryItem(post, what, onOpen) {
 // ferme, au lieu de montrer un envoi qui n'existe plus et dont « Enregistrer » ou « Supprimer » échoueraient.
 function visionneuseSuivre(posts) {
   const post = viewerPost;
-  if ($('viewer').hidden || !post) return;
+  if ($('viewer').hidden || !post || post.portrait) return;
   // Toujours là : la liste où l'on glisse et « Vu par … » suivent ce qui vient de changer (Mamie vient de la voir).
   const frais = posts.find((p) => p.id === post.id);
   if (frais) {
@@ -1393,6 +1393,22 @@ function viewerVu(post, vu = $('viewer-vu')) {
   vu.append(post.seenAt ? `Vu par ${nom} ${timeLabelCourt(toDate(post.seenAt))}` : retenue ? texteAttenteVideo(retenue, 'badge') : `Pas encore vu par ${nom}`);
 }
 
+// Photo ronde (Mamie, ou la mienne dans Mon profil) en grand : la même visionneuse, en plus simple (le prénom et
+// « Fermer » en haut ; ni date, ni « Vu par », ni Télécharger / Supprimer, rien à glisser).
+function ouvrirPortrait(src, nom) {
+  if (!src || !$('viewer').hidden) return;
+  $('viewer').classList.add('viewer-portrait');
+  const post = { id: 'portrait', portrait: true, type: 'photo', thumb: src, imageUrl: src, authorName: nom || '' };
+  viewerPost = post;
+  viewerListe = [post];
+  entrer($('viewer'), true);
+  $('viewer').hidden = false;
+  couleurBarres();
+  viewerMontrer(post);
+  $('viewer-quand').textContent = '';
+  empiler({ page, viewer: true });
+}
+
 function openViewer(post) {
   if (!$('viewer').hidden) return; // déjà ouvert (double toucher) : une seule entrée d'historique
   viewerPost = post;
@@ -1451,6 +1467,7 @@ async function viewerMontrer(post) {
 
 function closeViewer() {
   $('viewer').hidden = true;
+  $('viewer').classList.remove('viewer-portrait');
   couleurBarres();
   $('viewer-video').pause();
   $('viewer-video').removeAttribute('src');
@@ -3633,14 +3650,18 @@ const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${
 $('tface-remove').addEventListener('click', () => mettreEnAttente('family-name-card', null));
 $('tface-changer').addEventListener('click', menuPhotoTablette);
 // La photo touchée : la carte s'ouvre (« Modifier ») ; déjà ouverte, le même menu (audit des touchers, 17/11).
-['tface-img', 'tface-empty'].forEach((id) => $(id).addEventListener('click', () => { if ($('family-name-card').classList.contains('editing')) menuPhotoTablette(); }));
+// La photo touchée s'ouvre en grand, dans la visionneuse des photos (Tanguy, 14/12) ; « Modifier » reste là pour la
+// changer. Sans photo, le rond vide garde son rôle : la carte s'ouvre, puis le menu Appareil photo / Galerie.
+$('tface-empty').addEventListener('click', () => { if ($('family-name-card').classList.contains('editing')) menuPhotoTablette(); });
+$('tface-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPortrait($('tface-img').src, session.family.name); });
 $('in-tface-camera').addEventListener('change', onTabletFaceChosen);
 $('in-tface-gallery').addEventListener('change', onTabletFaceChosen);
 
 const menuMaPhoto = () => menuPhoto('Ma photo', 'face');
 $('face-remove').addEventListener('click', () => mettreEnAttente('my-name-card', null));
 $('face-changer').addEventListener('click', menuMaPhoto);
-['face-img', 'face-empty'].forEach((id) => $(id).addEventListener('click', () => { if ($('my-name-card').classList.contains('editing')) menuMaPhoto(); }));
+$('face-empty').addEventListener('click', () => { if ($('my-name-card').classList.contains('editing')) menuMaPhoto(); });
+$('face-img').addEventListener('click', (e) => { e.stopPropagation(); ouvrirPortrait($('face-img').src, session.member.name); });
 $('in-face-camera').addEventListener('change', onFaceChosen);
 $('in-face-gallery').addEventListener('change', onFaceChosen);
 // Le Profil s'ouvre sous le doigt : le 2e appui d'un double appui n'y touche rien (sinon « Galerie » s'ouvrait).
@@ -7669,6 +7690,8 @@ SETTINGS['family-name-card'] = {
     if (photo) {
       await saveTabletFace(photo.face);
       photoEnAttente.delete('family-name-card');
+      // La base a pu répondre pendant l'écriture (photo encore « en attente ») : la carte est redessinée sans la ligne.
+      renderTabletFace();
     }
     const nomChange = name !== session.family.name || !!session.family.nomAChoisir;
     if (nomChange) {
