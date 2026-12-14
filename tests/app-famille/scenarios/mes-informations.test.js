@@ -90,9 +90,15 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await paul.page.keyboard.type('0711223344');
   await enregistrer(paul, 'my-tel-card');
   await g.toast(paul, 'Numéro enregistré');
+  // Photo choisie : montrée en aperçu, écrite seulement au toucher de « Enregistrer » (Tanguy, 14/12).
+  await modifier(paul, 'my-name-card');
   await paul.page.setInputFiles('#in-face-gallery', await g.photo({ largeur: 600, hauteur: 600, texte: 'Paulo' }));
-  await g.toast(paul, 'Photo enregistrée');
+  await paul.page.locator('#face-attente', { hasText: 'Touchez Enregistrer pour la garder.' }).waitFor();
   const photo = await paul.page.locator('#face-img').getAttribute('src');
+  await paul.page.waitForTimeout(800);
+  assert.notStrictEqual((await fiche()).face, photo, 'rien d\'écrit avant Enregistrer');
+  await enregistrer(paul, 'my-name-card');
+  await g.toast(paul, 'Photo enregistrée');
   await g.attendreBase(async () => {
     const m = await fiche();
     return m.name === 'Paulo' && m.genre === 'femme' && m.telephone === '07 11 22 33 44' && m.face === photo;
@@ -115,12 +121,20 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   await julie.page.locator('#members li', { hasText: 'Paulo' }).locator('img').waitFor();
 
   // Photo retirée.
-  // « Retirer » à côté de « Changer ma photo » (Tanguy, 23/11), puis la confirmation.
+  // « Retirer » à côté de « Changer ma photo » (Tanguy, 23/11) : retirée de l'aperçu, « Annuler » la remet, rien
+  // n'est écrit avant « Enregistrer » (Tanguy, 14/12).
   if (!(await paul.page.locator('#face-remove').isVisible())) await paul.page.click('#my-name-card .setting-modify');
   await paul.page.click('#face-remove');
-  // « Retirer » s'ouvre sous le doigt : un appui dans la demi-seconde serait pris pour un double appui (ui.js).
-  await paul.page.waitForTimeout(600);
-  await g.repondre(paul, 'Retirer');
+  await paul.page.locator('#face-img').waitFor({ state: 'hidden' });
+  await paul.page.locator('#face-attente', { hasText: 'Touchez Enregistrer pour la retirer.' }).waitFor();
+  await paul.page.click('#my-name-card .setting-cancel');
+  await paul.page.locator('#face-img').waitFor({ state: 'visible' });
+  assert.strictEqual(await paul.page.locator('#face-img').getAttribute('src'), photo, 'Annuler remet la photo');
+  assert.strictEqual((await fiche()).face, photo, 'toujours en base après Annuler');
+  await paul.page.click('#my-name-card .setting-modify');
+  await paul.page.click('#face-remove');
+  await enregistrer(paul, 'my-name-card');
+  await g.toast(paul, 'Photo retirée');
   await paul.page.locator('#face-img').waitFor({ state: 'hidden' });
   await g.attendreBase(async () => !(await fiche()).face, 'photo retirée de la fiche');
   await paul.page.reload();
@@ -249,7 +263,10 @@ test('Prénom vidé (V6) : refusé avec un mot ; prénom changé (V5) : l\'anniv
   const rev2 = (await g.lire(`families/${fid}`)).rev || 0;
   await julie.page.click('#view-agenda .back');
   await profil(julie);
+  await modifier(julie, 'my-name-card');
   await julie.page.setInputFiles('#in-face-gallery', await g.photo({ largeur: 600, hauteur: 600, texte: 'Juju' }));
+  await julie.page.locator('#face-attente').waitFor();
+  await enregistrer(julie, 'my-name-card');
   await g.toast(julie, 'Photo enregistrée');
   await g.attendreBase(async () => ((await g.lire(`families/${fid}`)).rev || 0) > rev2, 'photo : rev');
 });
@@ -363,8 +380,7 @@ test('Photo retirée (V2) : ne revient pas après actualisation ni à la réouve
   await profil(julie);
   if (!(await julie.page.locator('#face-remove').isVisible())) await julie.page.click('#my-name-card .setting-modify');
   await julie.page.click('#face-remove');
-  await julie.page.waitForTimeout(600);
-  await g.repondre(julie, 'Retirer');
+  await enregistrer(julie, 'my-name-card');
   await g.attendreBase(async () => !(await g.lire(`families/${fid}/members/${uid}`)).face, 'photo retirée');
   for (let i = 0; i < 2; i++) {
     await julie.page.reload();

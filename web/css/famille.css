@@ -3277,3 +3277,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 #accueil-card .setting-head, #accueil-value { cursor: pointer; }
 .dialog.dialog-accueil { max-width: 380px; }
 .dialog-accueil .dialog-title { padding-right: 40px; text-align: left; }
+
+/* Photo choisie pas encore enregistrée (Tanguy, 14/12) : une ligne d'indigo sous les boutons, qui arrive en fondu. */
+.photo-attente { margin: 10px 0 0; color: var(--accent); font-weight: 700; animation: fade-in .25s ease-out; }
