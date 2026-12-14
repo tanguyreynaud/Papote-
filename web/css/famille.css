@@ -3295,3 +3295,7 @@ body.abo-arrete #message-text { pointer-events: none; }
 
 /* Photo choisie pas encore enregistrée (Tanguy, 14/12) : une ligne d'indigo sous les boutons, qui arrive en fondu. */
 .photo-attente { margin: 10px 0 0; color: var(--accent); font-weight: 700; animation: fade-in .25s ease-out; }
+/* Photo ronde ouverte en grand (Tanguy, 14/12) : le prénom et « Fermer », rien d'autre. */
+.viewer.viewer-portrait .viewer-auteur-tete, .viewer.viewer-portrait > .viewer-etat, .viewer.viewer-portrait > .viewer-actions,
+.viewer.viewer-portrait .viewer-fleche, .viewer.viewer-portrait > .viewer-caption { display: none; }
+img.avatar-qui { cursor: zoom-in; }

@@ -111,6 +111,17 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   assert.strictEqual(await paul.page.locator('#my-genre-value').innerText(), 'Une femme');
   assert.strictEqual(await paul.page.locator('#my-tel-value').innerText(), '07 11 22 33 44');
   assert.strictEqual(await paul.page.locator('#face-img').getAttribute('src'), photo);
+  // La photo touchée s'ouvre en grand (Tanguy, 14/12) : prénom et « Fermer », ni Supprimer ni Télécharger ; Retour la
+  // ferme et laisse sur le profil, la carte reste fermée.
+  await paul.page.click('#face-img');
+  await paul.page.locator('#viewer').waitFor();
+  assert.strictEqual(await paul.page.locator('#viewer-img').getAttribute('src'), photo);
+  assert.strictEqual(await paul.page.locator('#viewer-qui').innerText(), 'Paulo');
+  assert.ok(await paul.page.locator('#viewer-delete').isHidden() && await paul.page.locator('#viewer-save').isHidden(), 'rien à supprimer');
+  await paul.page.evaluate(() => history.back());
+  await paul.page.locator('#viewer').waitFor({ state: 'hidden' });
+  assert.strictEqual(await g.vue(paul), 'view-profile');
+  assert.ok(await paul.page.locator('#my-name-card .setting-edit').isHidden(), 'la carte ne s\'est pas ouverte');
   // Gardés aussi sur ce téléphone : « Vos informations » reprendrait les nouveaux.
   const local = await paul.page.evaluate(() => ({ p: localStorage.getItem('papote.prenom'), g: localStorage.getItem('papote.genre'),
     t: localStorage.getItem('papote.telephone'), v: localStorage.getItem('papote.visage') }));
