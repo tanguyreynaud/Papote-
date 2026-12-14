@@ -3507,6 +3507,16 @@ async function removePost(post) {
 
 let faces = {}; // uid -> photo
 let myFace = null;
+// Photo choisie ou retirée mais pas encore enregistrée (Tanguy, 14/12 : « ça devrait mettre la nouvelle et valider que
+// s'il y a un clic sur Enregistrer ») : carte (my-name-card, family-name-card) -> { face } (null = retirée). Montrée en
+// aperçu dans la carte ; « Enregistrer » l'écrit avec le reste, « Annuler », la croix ou le Retour remettent l'ancienne.
+const photoEnAttente = new Map();
+const PHOTO_ATTENTE = { photo: 'Touchez Enregistrer pour la garder.', retiree: 'Touchez Enregistrer pour la retirer.' };
+function montrerAttente(id, carte) {
+  const attente = photoEnAttente.get(carte);
+  $(id).hidden = !attente;
+  if (attente) $(id).textContent = attente.face ? PHOTO_ATTENTE.photo : PHOTO_ATTENTE.retiree;
+}
 
 function avatar(src) {
   const img = document.createElement('img');
@@ -3517,11 +3527,13 @@ function avatar(src) {
 }
 
 function renderFace() {
-  $('face-img').hidden = !myFace;
-  $('face-empty').hidden = !!myFace;
-  $('face-changer-texte').textContent = myFace ? 'Changer ma photo' : 'Ajouter ma photo';
-  $('face-remove').hidden = !myFace;
-  if (myFace) $('face-img').src = myFace;
+  const face = photoEnAttente.has('my-name-card') ? photoEnAttente.get('my-name-card').face : myFace;
+  $('face-img').hidden = !face;
+  $('face-empty').hidden = !!face;
+  $('face-changer-texte').textContent = face ? 'Changer ma photo' : 'Ajouter ma photo';
+  $('face-remove').hidden = !face;
+  if (face) $('face-img').src = face;
+  montrerAttente('face-attente', 'my-name-card');
   badgeDu('face-nudge', !myFace);
 }
 
@@ -3560,31 +3572,42 @@ async function visageCarre(file) {
   return petit.toDataURL('image/jpeg', 0.8);
 }
 
-function onFaceChosen(e) { return avecFichiers(e, ([file]) => faceChoisie(file)); }
-async function faceChoisie(file) {
+// Photo choisie : seulement montrée (aperçu dans la carte, petite ligne « Touchez Enregistrer… ») ; rien n'est écrit
+// avant « Enregistrer ».
+async function photoChoisie(carte, file) {
   if (!file) return;
+  let face;
   try {
-    myFace = await visageCarre(file);
-    renderFace();
-    await saveFace(myFace);
-    rememberVisage(myFace);
-    toast('Photo enregistrée');
-    apresPhoto('my-name-card');
+    face = await visageCarre(file);
   } catch (err) {
     console.error(err);
-    notice("La photo n'a pas pu être enregistrée. Vérifiez la connexion.");
+    notice("Cette photo n'a pas pu être ouverte.\nEssayez avec une autre photo.");
+    return;
   }
+  mettreEnAttente(carte, face);
 }
+function mettreEnAttente(carte, face) {
+  const card = $(carte);
+  if (!card.classList.contains('editing')) openSetting(card);
+  photoEnAttente.set(carte, { face });
+  renderFace();
+  renderTabletFace();
+  // La barre du haut reprend sa couleur crème (Chrome en appli Android la laissait noire au retour de l'appareil photo).
+  setTimeout(recolorerBarres, 300);
+}
+function onFaceChosen(e) { return avecFichiers(e, ([file]) => photoChoisie('my-name-card', file)); }
 
 // Photo de la personne qui a la tablette : écrite sur ses fiches (role 'tablette') par un responsable.
 function renderTabletFace() {
-  const face = tabletMembers.map((m) => m.face).find(Boolean) || null;
+  const face = photoEnAttente.has('family-name-card') ? photoEnAttente.get('family-name-card').face
+    : tabletMembers.map((m) => m.face).find(Boolean) || null;
   $('tablet-face-card').hidden = !amFamilyAdmin() || !tabletMembers.length;
   $('tface-img').hidden = !face;
   if (face) $('tface-img').src = face;
   $('tface-empty').hidden = !!face;
   $('tface-changer-texte').textContent = face ? 'Changer la photo' : 'Ajouter une photo';
   $('tface-remove').hidden = !face;
+  montrerAttente('tface-attente', 'family-name-card');
 }
 
 async function saveTabletFace(face) {
@@ -3593,27 +3616,7 @@ async function saveTabletFace(face) {
   await batch.commit();
 }
 
-// Photo enregistrée ou retirée (Tanguy, 23/11) : la fiche se referme et montre la nouvelle photo, sauf si le reste
-// du formulaire (nom, prénom…) a été changé sans être enregistré ; la barre du haut reprend sa couleur crème
-// (Chrome en appli Android la laissait noire au retour de l'appareil photo ou de la galerie).
-function apresPhoto(carte) {
-  const card = $(carte);
-  if (card?.classList.contains('editing') && (!etatsOuverture.has(card) || etatsOuverture.get(card) === etatReglage(card))) closeSetting(card);
-  setTimeout(recolorerBarres, 300);
-}
-
-function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => faceTabletteChoisie(file)); }
-async function faceTabletteChoisie(file) {
-  if (!file) return;
-  try {
-    await saveTabletFace(await visageCarre(file));
-    toast('Photo enregistrée');
-    apresPhoto('family-name-card');
-  } catch (err) {
-    console.error(err);
-    notice("La photo n'a pas pu être enregistrée. Vérifiez la connexion.");
-  }
-}
+function onTabletFaceChosen(e) { return avecFichiers(e, ([file]) => photoChoisie('family-name-card', file)); }
 
 // Changer une photo (Tanguy, 23/11) : « Changer la photo » ouvre la fenêtre Appareil photo / Galerie ; « Retirer » est
 // un bouton à côté. La fenêtre se ferme dans le même toucher qui ouvre l'appareil photo ou la galerie (sinon le
@@ -3626,43 +3629,20 @@ async function menuPhoto(titre, prefixe) {
 }
 const photoTablette = () => tabletMembers.map((m) => m.face).find(Boolean) || null;
 const menuPhotoTablette = () => menuPhoto(`Photo ${deOuD(session.family.name)}${session.family.name}`, 'tface');
-$('tface-remove').addEventListener('click', async () => {
-  if (await askConfirm(`Retirer la photo ${deOuD(session.family.name)}${session.family.name} ?`, 'Retirer')) retirerPhotoTablette();
-});
+// « Retirer » attend aussi « Enregistrer » : la photo disparaît de l'aperçu, « Annuler » la remet (plus de question).
+$('tface-remove').addEventListener('click', () => mettreEnAttente('family-name-card', null));
 $('tface-changer').addEventListener('click', menuPhotoTablette);
 // La photo touchée : la carte s'ouvre (« Modifier ») ; déjà ouverte, le même menu (audit des touchers, 17/11).
 ['tface-img', 'tface-empty'].forEach((id) => $(id).addEventListener('click', () => { if ($('family-name-card').classList.contains('editing')) menuPhotoTablette(); }));
 $('in-tface-camera').addEventListener('change', onTabletFaceChosen);
 $('in-tface-gallery').addEventListener('change', onTabletFaceChosen);
-async function retirerPhotoTablette() {
-  try {
-    await saveTabletFace(null);
-    toast('Photo retirée');
-    apresPhoto('family-name-card');
-  } catch (err) { console.error(err); notice("La photo n'a pas pu être retirée."); }
-}
 
 const menuMaPhoto = () => menuPhoto('Ma photo', 'face');
-$('face-remove').addEventListener('click', async () => {
-  if (await askConfirm('Retirer votre photo ?', 'Retirer')) retirerMaPhoto();
-});
+$('face-remove').addEventListener('click', () => mettreEnAttente('my-name-card', null));
 $('face-changer').addEventListener('click', menuMaPhoto);
 ['face-img', 'face-empty'].forEach((id) => $(id).addEventListener('click', () => { if ($('my-name-card').classList.contains('editing')) menuMaPhoto(); }));
 $('in-face-camera').addEventListener('change', onFaceChosen);
 $('in-face-gallery').addEventListener('change', onFaceChosen);
-async function retirerMaPhoto() {
-  myFace = null;
-  renderFace();
-  rememberVisage(SANS_VISAGE);
-  try {
-    await saveFace(null);
-    toast('Photo retirée');
-    apresPhoto('my-name-card');
-  } catch (err) {
-    console.error(err);
-    notice("La photo n'a pas pu être retirée. Vérifiez la connexion.");
-  }
-}
 // Le Profil s'ouvre sous le doigt : le 2e appui d'un double appui n'y touche rien (sinon « Galerie » s'ouvrait).
 $('face-nudge').addEventListener('click', () => {
   document.documentElement.classList.add('sans-appui');
@@ -7476,8 +7456,8 @@ function renderRemote() {
 
 
 // Ce que contient le formulaire d'un réglage (pour savoir si quelque chose a changé depuis son ouverture).
-const etatReglage = (card) => JSON.stringify(Array.from(card.querySelectorAll('.setting-edit input, .setting-edit select, .setting-edit textarea'))
-  .map((c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.type === 'file' ? '' : c.value)));
+const etatReglage = (card) => JSON.stringify([...Array.from(card.querySelectorAll('.setting-edit input, .setting-edit select, .setting-edit textarea'))
+  .map((c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.type === 'file' ? '' : c.value)), photoEnAttente.has(card.id)]);
 const etatsOuverture = new WeakMap();
 
 // Où était la page avant « Modifier » : « Annuler », « Enregistrer » ou le Retour du téléphone y ramènent (Tanguy,
@@ -7554,6 +7534,8 @@ document.addEventListener('focusin', (e) => {
 
 function closeSetting(card, revenir = true) {
   etatsOuverture.delete(card);
+  // Photo choisie pas enregistrée (Annuler, croix, Retour, autre page) : l'ancienne revient.
+  if (photoEnAttente.delete(card.id)) { renderFace(); renderTabletFace(); }
   const avant = defilementAvantReglage.get(card);
   defilementAvantReglage.delete(card);
   hauteurDouce(card, () => {
@@ -7682,16 +7664,28 @@ SETTINGS['family-name-card'] = {
     const name = $('family-name').value.trim();
     showError($('family-name-error'), name ? nomRefuse(name) : 'Indiquez le nom de la tablette, par exemple « Mamie Emma ».');
     if (!$('family-name-error').hidden) { $('family-name').focus(); return false; }
-    if (name === session.family.name && !session.family.nomAChoisir) return true;
-    // Famille préparée : le serveur enlève aussi le nom d'attente et renomme la fiche de la tablette.
-    if (session.family.nomAChoisir) await nommerFamillePreparee(session.fid, name);
-    else await updateDoc(doc(db, 'families', session.fid), { name });
-    toast('Nom enregistré');
+    // Photo choisie dans la carte : écrite maintenant, sur les fiches de la tablette.
+    const photo = photoEnAttente.get('family-name-card');
+    if (photo) {
+      await saveTabletFace(photo.face);
+      photoEnAttente.delete('family-name-card');
+    }
+    const nomChange = name !== session.family.name || !!session.family.nomAChoisir;
+    if (nomChange) {
+      // Famille préparée : le serveur enlève aussi le nom d'attente et renomme la fiche de la tablette.
+      if (session.family.nomAChoisir) await nommerFamillePreparee(session.fid, name);
+      else await updateDoc(doc(db, 'families', session.fid), { name });
+    }
+    if (photo || nomChange) toast(messagePhoto(photo, nomChange, 'Nom enregistré', 'Photo et nom enregistrés'));
     return true;
   },
 };
 
-// Mon prénom (Profil).
+// Message après « Enregistrer » d'une carte avec photo : ce qui a vraiment changé.
+const messagePhoto = (photo, autreChange, seulAutre, lesDeux) => (photo && autreChange ? lesDeux
+  : photo ? (photo.face ? 'Photo enregistrée' : 'Photo retirée') : seulAutre);
+
+// Ma photo et mon prénom (Profil) : écrits ensemble, en une fois, au toucher de « Enregistrer ».
 SETTINGS['my-name-card'] = {
   fill() { $('my-name').value = session.member.name; showError($('my-name-error'), ''); },
   async save() {
@@ -7699,14 +7693,27 @@ SETTINGS['my-name-card'] = {
     // Vide (ou sans lettre) : refusé avec un mot, le prénom d'avant reste (audit 17/11 : ignoré sans rien dire).
     showError($('my-name-error'), /\p{L}/u.test(name) ? '' : PRENOM_MANQUANT);
     if (!/\p{L}/u.test(name)) return false;
-    if (name === session.member.name) return true;
-    await updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { name });
+    const photo = photoEnAttente.get('my-name-card');
+    const champs = {};
+    if (name !== session.member.name) champs.name = name;
+    if (photo) champs.face = photo.face;
+    if (!Object.keys(champs).length) return true;
+    // La tablette ne relit les proches que si families/{fid}.rev change (audit 17/11, V3).
+    await updateDoc(doc(db, 'families', session.fid, 'members', session.uid), champs);
     bumpFamilyRev();
-    session.member.name = name;
-    renommerMonAnniversaire(name);
-    rememberPrenom(name);
-    $('my-name-value').textContent = name;
-    toast('Prénom enregistré');
+    if (champs.name) {
+      session.member.name = name;
+      renommerMonAnniversaire(name);
+      rememberPrenom(name);
+      $('my-name-value').textContent = name;
+    }
+    if (photo) {
+      photoEnAttente.delete('my-name-card');
+      myFace = photo.face;
+      rememberVisage(photo.face || SANS_VISAGE);
+      renderFace();
+    }
+    toast(messagePhoto(photo, !!champs.name, 'Prénom enregistré', 'Photo et prénom enregistrés'));
     return true;
   },
 };

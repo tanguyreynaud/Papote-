@@ -238,6 +238,9 @@ test('App Android : notifications bloquées → pause → numéro → photo → 
   assert.strictEqual(await g.fenetresOuvertes(julie), 0);
   await julie.page.setInputFiles('#in-face-gallery', await g.photo({ texte: 'Julie' }));
   await julie.page.locator('#face-img').waitFor({ state: 'visible' });
+  // Écrite au toucher de « Enregistrer » (Tanguy, 14/12).
+  await julie.page.click('#my-name-card .setting-edit button[type=submit]');
+  await g.toast(julie, 'Photo enregistrée');
   await g.retourAccueil(julie);
 
   // 6. Le prélèvement, seul, sans compteur ; « Plus tard » en double appui : plus rien, un seul effet.

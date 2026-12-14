@@ -318,12 +318,18 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.click('#family-name-card .setting-modify');
   await julie.page.locator('#tablet-face-card').waitFor({ state: 'visible' });
   await julie.page.setInputFiles('#in-tface-gallery', await g.photo({ largeur: 1000, hauteur: 1400, texte: 'Mamie' }));
+  // Aperçu seulement : rien sur les fiches avant « Enregistrer » (Tanguy, 14/12).
+  await julie.page.locator('#tface-attente', { hasText: 'Touchez Enregistrer pour la garder.' }).waitFor();
+  await julie.page.locator('#tface-img').waitFor({ state: 'visible' });
+  await julie.page.waitForTimeout(800);
+  assert.ok(!(await g.lire(`families/${fid}/members/${tab.tabletUid}`)).face, 'pas encore sur la fiche');
+  await julie.page.click('#family-name-card .setting-edit button[type=submit]');
   await g.toast(julie, 'Photo enregistrée');
   for (const uid of [tab.tabletUid, tab.callsUid]) {
     await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}`)).face, `photo sur la fiche ${uid}`);
   }
 
-  // La photo enregistrée, la fiche se referme et la montre (Tanguy, 23/11).
+  // Enregistrée, la fiche se referme et la montre (Tanguy, 23/11).
   await julie.page.locator('#family-name-card .setting-edit').waitFor({ state: 'hidden' });
   await julie.page.locator('#tface-img').waitFor({ state: 'visible' });
   // Dépannage : « Vérifier la tablette », la tablette répond.

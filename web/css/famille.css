@@ -3251,3 +3251,6 @@ body.abo-arrete #message-text { pointer-events: none; }
 /* Clavier ouvert (iPhone 15 et SE, 13/12) : ces grandes cases poussaient la croix de la fenêtre hors de l'écran,
    au-dessus du champ. Comme avant (l. 589), les cases rapetissent à 22 % de la hauteur le temps de la frappe. */
 .clavier-ouvert .preview, .clavier-ouvert .previews:has(> .preview:nth-child(3)) > .preview { flex-basis: min(calc((100% - 8px) / 2), 22vh); }
+
+/* Photo choisie pas encore enregistrée (Tanguy, 14/12) : une ligne d'indigo sous les boutons, qui arrive en fondu. */
+.photo-attente { margin: 10px 0 0; color: var(--accent); font-weight: 700; animation: fade-in .25s ease-out; }
