@@ -8,7 +8,6 @@ public final class R {
         public static final int arrivee_sonnette = 3;
         public static final int sonnerie_autrefois = 4;
         public static final int sonnerie_horloge = 5;
-        public static final int sonnerie_classique = 6;
         public static final int sonnerie_grave = 7;
     }
 }
