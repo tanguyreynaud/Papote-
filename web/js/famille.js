@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreEcranTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreEcranTablette, fenetreEcranRatee, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -7140,41 +7140,40 @@ document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('c
 // responsable voit ce que la tablette affiche. La tablette prend une photo de son écran (JPEG léger, ≈ 100 Ko : carte
 // SIM de 1 Go) et la met dans l'ordre lui-même ; l'ordre est effacé dès la réponse, la photo n'est gardée nulle part.
 // Réservé aux responsables, comme tout Dépanner (règles : seul un responsable crée l'ordre et le lit).
+// Tanguy (14/12, avant/après) : le bouton garde son nom, et chaque échec s'ouvre dans une fenêtre (pas de ligne en bas).
 const ECRAN_RATE = {
-  veille: 'La tablette est en veille pour la nuit : son écran est éteint. Réessayez au réveil de la tablette.',
-  'pas-devant': 'La tablette n\'a pas pu montrer son écran. Réessayez dans un instant ; si cela continue, redémarrez-la.',
+  veille: { titre: 'La tablette dort pour la nuit', texte: 'Son écran est éteint. Réessayez au réveil de la tablette.', reessayer: false },
+  'pas-devant': { titre: 'L\'écran n\'a pas pu être vu', texte: 'Réessayez dans un instant. Si cela continue, redémarrez la tablette.' },
+  // Muette : « Voir l'écran » est retiré comme « Redémarrer » ; « Vérifier la tablette » dira quand elle est revenue.
+  muette: { titre: 'La tablette ne répond pas', texte: 'Vérifiez sur place qu\'elle est allumée et branchée, puis touchez « Vérifier la tablette ».', reessayer: false },
+  'pas-partie': { titre: 'La demande n\'est pas partie', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.' },
 };
-function boutonEcran(reessayer) {
-  const texte = reessayer ? 'Réessayer' : 'Voir l\'écran de la tablette';
-  if ($('btn-ecran').textContent !== texte) $('btn-ecran').textContent = texte;
+// Fenêtre seulement si Dépanner est encore sous les yeux (réponse tardive, on est parti ailleurs : rien ne surgit).
+const depannerVisible = () => $('remote-card').open && !!$('remote-card').getClientRects().length;
+async function rateEcran(cle) {
+  if (!depannerVisible()) return;
+  const v = ECRAN_RATE[cle] || ECRAN_RATE['pas-devant'];
+  // « Réessayer » repasse par le bouton lui-même : il tourne de nouveau pendant l'attente.
+  if (await fenetreEcranRatee(v.titre, v.texte, v.reessayer !== false) && !$('btn-ecran').hidden) $('btn-ecran').click();
 }
-$('btn-ecran').addEventListener('click', async () => {
+async function voirEcran() {
   if (!targetTablet()) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
   stopCommand?.();
   stopCommand = null;
-  showRemote('On attend la photo de l\'écran…');
-  const montrer = (cmd, { tardive } = {}) => {
+  showRemote('');
+  const montrer = (cmd) => {
     stopCommand = null;
     if (cmd.state === 'done' && typeof cmd.image === 'string' && cmd.image.startsWith('data:image/jpeg;base64,')) {
-      boutonEcran(false);
-      showRemote('');
-      // Réponse arrivée après les 15 s, alors qu'on est parti ailleurs : on ne surgit pas par-dessus.
-      if (tardive && !($('remote-card').open && $('remote-card').getClientRects().length)) return;
-      fenetreEcranTablette(cmd.image, heureFr(new Date()));
+      if (depannerVisible()) fenetreEcranTablette(cmd.image, heureFr(new Date()));
       return;
     }
-    boutonEcran(true);
-    showRemote(ECRAN_RATE[cmd.result] || ECRAN_RATE['pas-devant'], 'warn');
+    rateEcran(cmd.result);
   };
+  // Le bouton tourne tant qu'on attend (15 s au plus) : c'est le seul signe d'attente, rien n'est écrit en bas.
   const r = await ordreTablette('ecran', { tardifMs: TARDIF_MS, arret: (stop) => { stopCommand = stop; }, suite: montrer });
-  if (r.etat === 'pas-partie') {
-    boutonEcran(true);
-    showRemote('La demande n\'est pas partie. Vérifiez la connexion de ce téléphone, puis réessayez.', 'warn');
-  } else if (r.etat === 'muette') {
-    boutonEcran(true);
-    showRemote('');
-  }
-});
+  if (r.etat === 'pas-partie' || r.etat === 'muette') rateEcran(r.etat);
+}
+$('btn-ecran').addEventListener('click', () => voirEcran());
 
 // Journal de la tablette : ses dernières lignes d'erreur, envoyées au plus toutes les heures
 // (et juste après une demande d'état).

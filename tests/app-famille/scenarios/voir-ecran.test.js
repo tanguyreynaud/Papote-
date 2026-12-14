@@ -62,7 +62,8 @@ test('Voir l\'écran : le bouton tourne, la photo s\'ouvre avec l\'heure, puis l
 
   await voir(julie).click();
   await julie.page.locator('#btn-ecran[data-retour]').waitFor();
-  await julie.page.locator('#remote-result', { hasText: 'On attend la photo de l\'écran' }).waitFor();
+  // Le bouton tourne, rien n'est écrit en bas (Tanguy, 14/12).
+  assert.ok(await julie.page.locator('#remote-result-box').isHidden(), 'pas de ligne en bas pendant l\'attente');
   await capture(julie, 'apres-2-attente');
   const o = await ordre(fid);
   assert.strictEqual(o.target, tab.id);
@@ -81,32 +82,49 @@ test('Voir l\'écran : le bouton tourne, la photo s\'ouvre avec l\'heure, puis l
   assert.strictEqual(await voir(julie).innerText(), 'Voir l\'écran de la tablette');
 });
 
-test('Voir l\'écran : veille de nuit, photo impossible, tablette muette : un mot calme et « Réessayer »', async () => {
+test('Voir l\'écran : veille de nuit, photo impossible, tablette muette : une fenêtre calme, « Réessayer » quand ça a un sens', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const tab = await ficheTablette(fid);
   await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: s.Timestamp.now() });
   await ouvrirDepanner(julie);
 
-  // 1. Veille de nuit : écran éteint.
+  const fen = julie.page.locator('.dialog-etat-tablette');
+  const bas = () => julie.page.locator('#remote-result-box').isHidden();
+  // 1. Veille de nuit : une fenêtre, « OK » seul ; le bouton garde son nom.
   await voir(julie).click();
   let o = await ordre(fid);
   await s.db.doc(`families/${fid}/commands/${o.id}`).update({ state: 'failed', result: 'veille', doneAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#remote-result.warn', { hasText: 'en veille pour la nuit' }).waitFor();
-  assert.strictEqual(await voir(julie).innerText(), 'Réessayer');
+  await fen.locator('.dialog-title', { hasText: 'La tablette dort pour la nuit' }).waitFor();
+  assert.deepStrictEqual(await fen.locator('.dialog-buttons button').allInnerTexts(), ['OK']);
+  assert.ok(await bas(), 'rien en bas');
+  assert.strictEqual(await voir(julie).innerText(), 'Voir l\'écran de la tablette');
   await capture(julie, 'apres-4-veille');
+  await fen.locator('button', { hasText: 'OK' }).click();
+  await fen.waitFor({ state: 'detached' });
 
-  // 2. « Réessayer » : la tablette n'a pas pu prendre la photo (autre écran devant).
+  // 2. Photo impossible : « Fermer » et « Réessayer » ; « Réessayer » refait la demande, le bouton tourne de nouveau.
   await voir(julie).click();
   o = await ordre(fid);
   await s.db.doc(`families/${fid}/commands/${o.id}`).update({ state: 'failed', result: 'pas-devant', doneAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#remote-result.warn', { hasText: 'n\'a pas pu montrer son écran' }).waitFor();
-  assert.strictEqual(await voir(julie).innerText(), 'Réessayer');
+  await fen.locator('.dialog-title', { hasText: 'L\'écran n\'a pas pu être vu' }).waitFor();
+  assert.deepStrictEqual(await fen.locator('.dialog-buttons button').allInnerTexts(), ['Fermer', 'Réessayer']);
+  await capture(julie, 'apres-5-rate');
+  await fen.locator('button', { hasText: 'Réessayer' }).click();
+  await fen.waitFor({ state: 'detached' });
+  await julie.page.locator('#btn-ecran[data-retour]').waitFor();
+  o = await ordre(fid);
+  await s.db.doc(`families/${fid}/commands/${o.id}`).update({ state: 'done', result: 'ok', image: await photoEcran(julie), doneAt: s.FieldValue.serverTimestamp() });
+  await julie.page.locator('.dialog-ecran-tablette img.dialog-ecran').waitFor();
+  await julie.page.locator('.dialog-ecran-tablette button', { hasText: 'OK' }).click();
+  await julie.page.locator('.dialog-ecran-tablette').waitFor({ state: 'detached' });
 
-  // 3. Muette 15 s : la ligne du haut le dit, le bouton disparaît comme « Redémarrer » (rien à voir sans elle).
+  // 3. Muette 15 s : une fenêtre qui dit quoi faire ; le bouton est retiré comme « Redémarrer ».
   await voir(julie).click();
   await julie.page.locator('#btn-ecran[data-retour]').waitFor();
-  await julie.page.locator('#remote-tablet', { hasText: 'La tablette ne répond pas pour le moment.' }).waitFor({ timeout: 20_000 });
+  await fen.locator('.dialog-title', { hasText: 'La tablette ne répond pas' }).waitFor({ timeout: 20_000 });
+  assert.ok(await bas(), 'rien en bas');
+  await capture(julie, 'apres-6-muette');
+  await fen.locator('button', { hasText: 'OK' }).click();
   assert.ok(await voir(julie).isHidden(), '« Voir l\'écran » retiré tant qu\'elle ne répond pas');
-  await capture(julie, 'apres-5-muette');
 });

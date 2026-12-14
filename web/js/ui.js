@@ -350,6 +350,17 @@ export function fenetreEcranTablette(image, heure) {
     { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
+/**
+ * « Voir l'écran » qui n'a pas marché : un titre, une phrase, « Fermer » et « Réessayer » côte à côte, même taille
+ * (ou « OK » seul quand réessayer n'a pas de sens). true si « Réessayer » est touché.
+ */
+export function fenetreEcranRatee(titre, texte, reessayer = true) {
+  return dialog(texte, reessayer
+    ? [{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', value: true, cls: 'primary' }]
+    : [{ label: 'OK', value: false, cls: 'primary' }],
+  { title: titre, icone: 'tablette', cls: 'dialog-etat-tablette', croix: true });
+}
+
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
 export function toujoursEnAppel(message) {
   return dialog(message, [
