@@ -1,7 +1,7 @@
 // Vraie commande de bout en bout avec le VRAI Stripe de test : la page de paiement Stripe est ouverte dans un vrai
 // navigateur (Chromium), payée avec la carte de test 4242, puis les vrais événements Stripe vont au webhook des vraies
 // fonctions (émulateurs Firebase), jusqu'à la famille préparée, « Préparer l'envoi », la tablette (simulée) reliée et
-// le payeur invité, puis une casse (130 €, carte) et une perte (140 €, mandat SEPA) prélevées après coup, sans le client.
+// le payeur invité, puis une casse (130 €, carte) et une perte (150 €, mandat SEPA, carte SIM comprise depuis le 09/12) prélevées après coup, sans le client.
 // Ce que le faux Stripe des autres essais ne voit pas : un réglage refusé par Stripe (accroc 1 du 05/12), le texte
 // affiché sur la page (« 36 jours gratuits », accroc 2), une mise à jour d'abonnement refusée, un prélèvement après coup
 // refusé (doute B1 de l'audit argent du 11/11 : PaymentIntent sans adresse de retour).
@@ -163,7 +163,7 @@ if (!CLE) {
   }
 
 
-  test('vrai Stripe : commande sur le site, vraie page de paiement, webhook, préparation, tablette reliée, payeur invité, casse 130 € (carte) et perte 140 € (SEPA) prélevées après coup', async () => {
+  test('vrai Stripe : commande sur le site, vraie page de paiement, webhook, préparation, tablette reliée, payeur invité, casse 130 € (carte) et perte 150 € (SEPA) prélevées après coup', async () => {
     await s.remettreAZero();
     const email = `essai.${Date.now()}@exemple.fr`;
     const payeur = await s.compte('Tanguy', email);
@@ -238,7 +238,7 @@ if (!CLE) {
 
     // 6. Casse (130 €) prélevée APRÈS COUP sur la carte enregistrée à la commande, sans le client (off_session) : le
     //    doute B1 de l'audit argent du 11/11 (Stripe exigerait une adresse de retour) n'avait jamais été levé en vrai.
-    //    Même chemin que les 140 € du matériel non rendu (gestion.js, preleverMateriel).
+    //    Même chemin que les 150 € du matériel non rendu (gestion.js, preleverMateriel).
     const neuve1 = await a.tablettePreparee();
     await a.simSurTablette(neuve1);
     const remplacer = (neuve, raison, motif) => s.appeler('gestionStock', {
@@ -255,7 +255,7 @@ if (!CLE) {
     // Le sujet ne dit pas le montant (« Votre tablette Papote est remplacée ») : on lit le texte de l'e-mail.
     assert.ok(s.boite.some((m) => m.a === email && /130/.test(m.texte || '') && /cassée/i.test(m.texte || '')), 'e-mail du prélèvement de la casse');
 
-    // 7. Perte ou vol (140 €) par prélèvement SEPA : le client a remplacé sa carte par un mandat SEPA (IBAN de test de
+    // 7. Perte ou vol (150 €, carte SIM comprise) par prélèvement SEPA : le client a remplacé sa carte par un mandat SEPA (IBAN de test de
     //    Stripe qui accepte). Le prélèvement part « en cours » (la banque répond plus tard) et n'est jamais refusé.
     const mandat = await api.setupIntents.create({
       customer: session.customer, payment_method_types: ['sepa_debit'], confirm: true, usage: 'off_session',
@@ -268,19 +268,19 @@ if (!CLE) {
     const neuve2 = await a.tablettePreparee();
     await a.simSurTablette(neuve2);
     const perte = await remplacer(neuve2, 'perte', 'perdue');
-    assert.strictEqual(perte.montant, 14000, 'perte : 140 €');
+    assert.strictEqual(perte.montant, 15000, 'perte : 150 €');
     await s.calme();
     c = await commande(id);
     assert.strictEqual(c.remplacement.statut, 'preleve', `perte : ${JSON.stringify(c.remplacement)}`);
-    let pi140 = await api.paymentIntents.retrieve(c.remplacement.paiement, { expand: ['payment_method'] });
-    assert.deepStrictEqual([pi140.amount, pi140.currency, pi140.payment_method.type], [14000, 'eur', 'sepa_debit'], 'perte : 140 € par prélèvement SEPA');
+    let pi150 = await api.paymentIntents.retrieve(c.remplacement.paiement, { expand: ['payment_method'] });
+    assert.deepStrictEqual([pi150.amount, pi150.currency, pi150.payment_method.type], [15000, 'eur', 'sepa_debit'], 'perte : 150 € par prélèvement SEPA');
     // La banque de test répond en quelques secondes ou minutes : on attend 30 secondes au plus, seul un refus compte.
-    for (let i = 0; i < 6 && pi140.status === 'processing'; i += 1) {
+    for (let i = 0; i < 6 && pi150.status === 'processing'; i += 1) {
       await new Promise((ok) => setTimeout(ok, 5000));
-      pi140 = await api.paymentIntents.retrieve(pi140.id);
+      pi150 = await api.paymentIntents.retrieve(pi150.id);
     }
-    assert.ok(['processing', 'succeeded'].includes(pi140.status), `perte : prélèvement SEPA ${pi140.status} (${(pi140.last_payment_error || {}).message || ''})`);
-    console.log(`Prélèvements après coup : 130 € carte ${pi130.status}, 140 € SEPA ${pi140.status}`);
+    assert.ok(['processing', 'succeeded'].includes(pi150.status), `perte : prélèvement SEPA ${pi150.status} (${(pi150.last_payment_error || {}).message || ''})`);
+    console.log(`Prélèvements après coup : 130 € carte ${pi130.status}, 140 € SEPA ${pi150.status}`);
 
     // [accroc 7] et toute autre erreur des fonctions (webhook refusé, logger.error, secret non déclaré).
     await s.calme();
