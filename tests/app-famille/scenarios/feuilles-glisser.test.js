@@ -106,6 +106,24 @@ test('Fenêtres du bas : un glissement vers le bas les ferme en douceur, un peti
   await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
 });
 
+test('Wi-Fi de la tablette : la feuille se ferme aussi en la glissant vers le bas (Tanguy, 14/12)', sansWebkit, async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { s } = banc;
+  const tab = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
+  await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: s.Timestamp.now(), wifi: { ssid: 'Livebox-Emma' } });
+  const p = julie.page;
+  await g.ouvrirTuile(julie, 'settings');
+  await p.click('#wifi-modify');
+  const scan = await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).find((c) => c.type === 'wifiScan'), 'recherche');
+  await s.db.doc(`families/${fid}/commands/${scan.id}`).update({ state: 'done', doneAt: s.Timestamp.now(), reseaux: [{ ssid: 'Livebox-Emma', security: 'wpa2', signal: 4 }] });
+  await p.locator('#wifi-list .wifi-item').first().waitFor();
+  await p.waitForTimeout(400);
+  const h = await poignee(julie, 'sheet-wifi');
+  await glisser(julie, h.x, h.y, h.y + 260);
+  await p.locator('#sheet-wifi').waitFor({ state: 'hidden' });
+});
+
 test('Vidéo qui se prépare : un toucher à côté ne l\'annule pas ; partie sur l\'accueil du téléphone, elle attend puis reprend', async () => {
   // Un téléphone Android (Chromium même sous WebKit) : le WebKit de Playwright (Linux) n'a pas MediaRecorder, la
   // vidéo n'y serait jamais préparée (lot z, 13/12). Le cas vu par Tanguy est sur Android.
