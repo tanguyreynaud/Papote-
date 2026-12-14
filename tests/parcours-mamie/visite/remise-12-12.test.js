@@ -399,14 +399,12 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     await g.ouvrirTuile(tanguy, 'settings');
     await tanguy.page.locator('#rg-tablette').waitFor({ state: 'visible' });
     notes.jeux.reglageRadioDansLAppli = await tanguy.page.locator('#radio-card').count();
-    await tanguy.page.locator('#jeux-value').waitFor({ state: 'visible' });
-    notes.jeux.valeurAvant = (await tanguy.page.locator('#jeux-value').innerText()).trim();
-    await tanguy.page.click('#jeux-card .setting-modify');
-    await tanguy.page.locator('#jeux-card .setting-edit').waitFor({ state: 'visible' });
-    notes.jeux.formulaire = (await tanguy.page.locator('#form-jeux').innerText()).replace(/\s+/g, ' ').trim();
+    // Un seul interrupteur « Jeux » depuis le 14/12 (Tanguy) : un toucher, c'est envoyé.
+    await tanguy.page.locator('#opt-jeux-ligne').waitFor({ state: 'visible' });
+    notes.jeux.valeurAvant = await tanguy.page.isChecked('#opt-jeux') ? 'Allumés' : 'Éteints';
+    notes.jeux.formulaire = (await tanguy.page.locator('#opt-jeux-ligne').innerText()).replace(/\s+/g, ' ').trim();
     await photoEcran('jeux-reglage');
-    for (const id of ['paires', 'mots']) await tanguy.page.locator(`#opt-jeu-${id}`).setChecked(true);
-    await tanguy.page.click('#jeux-card .setting-edit button[type=submit]');
+    await tanguy.page.click('#opt-jeux-ligne .toggle-text');
     const debut = Date.now();
     // Depuis le 09/12 (ul23eh) : « La tablette applique le réglage… » puis « C'est fait : la tablette a pris le réglage. »
     await g.toast(tanguy, 'la tablette a pris le réglage');

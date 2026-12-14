@@ -2074,8 +2074,8 @@ function showIntroTablette() {
       </div>
       <div class="intro-step" data-step="2" hidden>
         <h2>La nuit</h2>
-        <p class="muted">Un toucher, un appel ou un rappel rallume l'écran.</p>
-        <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Éteindre l'écran la nuit</strong></span><input type="checkbox" class="toggle" id="intro-veille" checked></label></div>
+        <p class="muted">Sur la tablette, un toucher, un appel ou un rappel rallume l'écran.</p>
+        <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Éteindre l'écran de la tablette la nuit</strong></span><input type="checkbox" class="toggle" id="intro-veille" checked></label></div>
         <div id="intro-heures" class="sleep-hours">
           <label>De <select id="intro-de">COUCHER</select></label>
           <label>à <select id="intro-a">REVEIL</select></label>
@@ -2085,26 +2085,26 @@ function showIntroTablette() {
         <h2>Le son</h2>
         <div class="intro-son">
           <div class="intro-son-tete"><strong>Sonnerie</strong><span id="intro-sonnerie-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">Les appels qui arrivent</p>
+          <p class="muted small intro-son-aide">Quand la tablette sonne pour un appel</p>
           <input id="intro-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
         </div>
         <div class="intro-son">
-          <div class="intro-son-tete"><strong>Vidéos et messages lus</strong><span id="intro-volume-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">Les vidéos, les messages lus à voix haute</p>
+          <div class="intro-son-tete"><strong>Vidéos et messages lus à voix haute</strong><span id="intro-volume-val" class="setup-son-val"></span></div>
+          <p class="muted small intro-son-aide">Le son des vidéos et la voix qui lit les messages, sur la tablette</p>
           <input id="intro-volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages">
         </div>
         <div class="intro-son">
           <div class="intro-son-tete"><strong>Appels</strong><span id="intro-appel-val" class="setup-son-val"></span></div>
-          <p class="muted small intro-son-aide">La voix du proche, en visio et au téléphone</p>
+          <p class="muted small intro-son-aide">Votre voix sur la tablette, pendant un appel</p>
           <input id="intro-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
         </div>
       </div>
       <div class="intro-step" data-step="4" hidden>
         <h2>Les options</h2>
         <div class="toggle-list">
-          <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>Lit les messages et les rappels</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="intro-lecture"></label>
           <label class="toggle-row"><span class="toggle-text"><strong>SOS famille</strong><span>Prévient la famille par SMS, puis appelle les proches. Ce n\'est pas un service d\'urgence : 15 ou 112.</span></span><input type="checkbox" class="toggle" id="intro-sos"></label>
-          <label class="toggle-row"><span class="toggle-text"><strong>Jeux</strong><span>Les paires et mots mêlés. Sans internet.</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
+          <label class="toggle-row"><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="intro-jeux"></label>
         </div>
       </div>
       <div class="intro-step" data-step="5" hidden>
@@ -7163,8 +7163,9 @@ async function verifierCamera() {
   }
   f = fenetreCamera({
     titre: 'Vérifier la caméra',
-    texte: `La tablette va montrer l'image de sa caméra, avec un rond. Installez ${nom} à sa place habituelle : le rond devient vert quand son visage est bien vu.`,
-    boutons: [{ label: 'Commencer', cls: 'primary', action: () => lancer() }, { label: 'Annuler', value: false, cls: 'secondary' }],
+    // Dit en gros que ça se passe chez Mamie (Tanguy, 14/12 : le petit texte n'est jamais lu).
+    texte: `La caméra de la tablette ${deQuiRaccrocher()} va s'allumer chez elle, et son écran montrera l'image avec un rond. Installez ${nom} à sa place habituelle : le rond devient vert quand son visage est bien vu.`,
+    boutons: [{ label: 'Allumer la caméra', cls: 'primary', action: () => lancer() }, { label: 'Annuler', value: false, cls: 'secondary' }],
   });
   await f.fin;
   // Fenêtre fermée (croix, à côté, « Terminer », « OK ») : plus rien n'attend, et l'écran de la tablette se ferme.
@@ -7231,7 +7232,7 @@ async function sendCommand(type) {
 }
 
 document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('click', async () => {
-  if (btn.dataset.cmd === 'restart' && !await askConfirm('Redémarrer la tablette ? Elle sera indisponible une minute.', 'Redémarrer')) return;
+  if (btn.dataset.cmd === 'restart' && !await askConfirm(`Redémarrer la tablette ${deQuiRaccrocher()} ? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes.`, 'Redémarrer')) return;
   // Attendue jusqu'à la réponse de la tablette (15 s au plus) : le bouton tourne et ne se touche plus pendant ce temps.
   await sendCommand(btn.dataset.cmd);
 }));
@@ -8072,18 +8073,13 @@ SETTINGS['alerte-pas-vue-card'] = {
 
 // Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots } }.
 // La radio a été retirée le 07/12 (Tanguy) : un ancien réglage options.radio est effacé au prochain enregistrement.
-// dureeAffichage (Tanguy, 19/11) : minutes pendant lesquelles un envoi ou un rappel pas encore vu reste à l'écran,
-// caméra allumée ; 1 à 5, 3 sans réglage (mêmes bornes dans firestore.rules, Sync.java et tablette.js).
+// dureeAffichage : plus réglable depuis le 14/12 (Tanguy) ; la tablette garde 5 minutes sans réglage, et une ancienne
+// valeur est effacée au prochain enregistrement des options, comme la radio.
 
 const optionsActuelles = () => session.family.options || {};
-const DUREE_AFFICHAGE_DEFAUT = 5; // Tanguy, 27/11 (avant : 3)
-function dureeAffichage(options) {
-  const m = Math.round(Number(options?.dureeAffichage));
-  return m >= 1 && m <= 5 ? m : DUREE_AFFICHAGE_DEFAUT;
-}
-// Ancienne option des messages vocaux (supprimés) : plus jamais réécrite.
+// Anciennes options (messages vocaux supprimés, radio, durée d'un envoi) : plus jamais réécrites.
 function sansVocal(options) {
-  const { reponseVocale, radio, ...reste } = options || {};
+  const { reponseVocale, radio, dureeAffichage, ...reste } = options || {};
   return reste;
 }
 
@@ -8093,16 +8089,12 @@ function sansVocal(options) {
 function renderOptions() {
   const o = optionsActuelles();
   const admin = amFamilyAdmin();
-  $('duree-card').hidden = !admin;
-  $('jeux-card').hidden = !admin;
   // Écran d'accueil de la tablette (14/12) : « Heure en grand » sans réglage, ou « Proches à appeler ».
   $('accueil-card').hidden = !admin;
   $('accueil-value').textContent = ACCUEILS.find(([id]) => id === accueilChoisi(o))[1];
-  $('jeux-value').textContent = JEUX.filter(([id]) => o.jeux?.[id]).map(([, nom]) => nom).join(', ') || 'Désactivés';
-  const m = dureeAffichage(o);
-  $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''}`;
   // Interrupteurs à effet immédiat : ils suivent la base, sauf pendant leur propre envoi.
-  for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false]]) {
+  for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false],
+    ['opt-jeux', JEUX.some(([j]) => o.jeux?.[j])]]) {
     if (!$(id).disabled) $(id).checked = on;
   }
   // Bouton « Raccrocher » de la tablette (13/12) : allumé sauf si un responsable (ou Papote) l'a enlevé.
@@ -8119,7 +8111,7 @@ const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(opt
 // l'interrupteur allumé, rien n'est envoyé.
 for (const [id, champ, oui, non, question] of [
   ['opt-lecture', 'lecture', 'Lecture à voix haute activée', 'Lecture à voix haute coupée',
-    'Couper la lecture à voix haute ? La tablette ne lira plus les messages ni les rappels.'],
+    'Couper la lecture à voix haute ? La tablette affichera toujours les messages et les rappels, mais ne les lira plus à voix haute.'],
   ['opt-rappels-accueil', 'rappelsAccueil', 'Prochain rappel affiché sur l\'accueil', 'Prochain rappel enlevé de l\'accueil',
     'Enlever le prochain rappel de l\'accueil ? Les rappels arriveront quand même à leur heure sur la tablette.'],
 ]) {
@@ -8190,27 +8182,32 @@ async function ouvrirAccueil() {
 }
 document.querySelectorAll('#accueil-card .setting-head, #accueil-value').forEach((el) => el.addEventListener('click', ouvrirAccueil));
 
-// Jeux de la tablette (07/12) : éteints au départ. La famille choisit lesquels ; dès qu'il y en a un, le bouton
-// « Jeux » apparaît sur l'accueil de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait.
-SETTINGS['jeux-card'] = {
-  fill() {
-    const j = optionsActuelles().jeux || {};
-    for (const [id] of JEUX) $(`opt-jeu-${id}`).checked = !!j[id];
-  },
-  async save() {
-    const jeux = Object.fromEntries(JEUX.map(([id]) => [id, $(`opt-jeu-${id}`).checked]));
-    const un = Object.values(jeux).some(Boolean);
-    await saveOptions({ jeux }, un ? 'Jeux envoyés à la tablette' : 'Jeux enlevés de la tablette');
-    return true;
-  },
-};
-SETTINGS['duree-card'] = {
-  fill() { $('opt-duree-affichage').value = String(dureeAffichage(optionsActuelles())); },
-  async save() {
-    await saveOptions({ dureeAffichage: dureeAffichage({ dureeAffichage: $('opt-duree-affichage').value }) }, 'Durée envoyée à la tablette');
-    return true;
-  },
-};
+// Jeux de la tablette (07/12) : éteints au départ ; dès qu'ils sont allumés, le bouton « Jeux » apparaît sur l'accueil
+// de la tablette. Ils sont dans la tablette : ni Wi-Fi ni forfait. Un seul interrupteur pour les deux jeux (Tanguy,
+// 14/12 : plus de choix jeu par jeu). Comme les autres interrupteurs : un toucher, c'est envoyé ; enlever demande
+// d'abord une confirmation.
+$('opt-jeux').addEventListener('change', async () => {
+  const el = $('opt-jeux');
+  const on = el.checked;
+  el.disabled = true;
+  if (!on && !await askConfirm('Enlever les jeux de la tablette ? Le bouton « Jeux » disparaîtra de son accueil.')) {
+    el.checked = true;
+    el.disabled = false;
+    return;
+  }
+  try {
+    await saveOptions({ jeux: Object.fromEntries(JEUX.map(([id]) => [id, on])) }, on ? 'Jeux ajoutés sur la tablette' : 'Jeux enlevés de la tablette');
+  } catch (err) {
+    console.error(err);
+    el.checked = !on;
+    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
+  } finally {
+    el.disabled = false;
+  }
+});
+// Durée d'un envoi à l'écran et luminosité du jour : plus réglables (Tanguy, 14/12). La tablette garde 5 minutes
+// (options.dureeAffichage absent, une ancienne valeur est effacée au prochain enregistrement des options) et les 70 %
+// posés par le serveur à la création de la famille, adoucis le soir.
 
 // Ordre d'appel du SOS (Tanguy, 18/11) : families/{fid}.sosOrdre = [uid…], choisi par un responsable dans Réglages.
 // La tablette (tablette.js, startSosTelephone) envoie un SMS à tous puis appelle un par un les proches qui ont un
@@ -8459,19 +8456,33 @@ $('volume').addEventListener('input', syncVolumes);
 $('volume-appel').addEventListener('input', syncVolumes);
 // Un appui = une demande : le bouton passe tout de suite à « Écoute… » (plein indigo) le temps du son,
 // et les appuis suivants pendant ce temps ne renvoient rien.
-document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('click', () => {
-  if (b.classList.contains('en-cours')) return;
+// Tanguy (14/12) : « Écouter » ne disait pas assez que ça sonne CHEZ MAMIE (le petit texte n'est jamais lu). Le bouton
+// dit « Sur la tablette », et CHAQUE essai demande d'abord, en gros : « La tablette de Mamie Emma va sonner chez
+// elle » (Tanguy, 14/12 : « je veux quand même la popup »). Pendant l'essai, la tablette affiche elle-même
+// « Julie essaie le son. Ce n'est pas un appel. » (appels.js de la tablette, nouvel APK).
+let essaiQuestion = false;
+const LIBELLE_ESSAI = 'Sur la tablette';
+document.querySelectorAll('.volume-essai').forEach((b) => b.addEventListener('click', async () => {
+  if (b.classList.contains('en-cours') || essaiQuestion) return;
   // Tablette hors ligne (fil « parcours d'un proche », 09/12) : rien ne peut sonner là-bas. On le dit avant, sans
   // « Écoute… » ni demande envoyée (elle aurait sonné toute seule, plus tard, au retour du réseau).
   if (tabletMembers.length && !membresDuCache && !tabletteEnLigne()) {
     toast('La tablette est hors ligne : elle ne peut pas sonner pour le moment. Réessayez quand elle sera en ligne.', 5000);
     return;
   }
+  const sonne = b.dataset.essai === 'sonnerie';
+  essaiQuestion = true;
+  try {
+    const ok = await askConfirm(`La tablette ${deQuiRaccrocher()} va ${sonne ? 'sonner' : 'parler'} chez elle, au volume choisi.`, sonne ? 'Faire sonner' : 'Faire parler');
+    if (!ok) return;
+  } finally {
+    essaiQuestion = false;
+  }
   // Pas d'aria-busy : c'est un son qui joue là-bas, pas un chargement ; Annuler et Enregistrer restent utilisables.
   b.classList.add('en-cours');
   const libelle = b.querySelector('span');
-  libelle.textContent = 'Écoute…';
-  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = 'Écouter'; }, ESSAI_MS);
+  libelle.textContent = sonne ? 'Elle sonne…' : 'Elle parle…';
+  setTimeout(() => { b.classList.remove('en-cours'); libelle.textContent = LIBELLE_ESSAI; }, ESSAI_MS);
   return ecouterVolume(b.dataset.essai);
 }));
 SETTINGS['volume-card'] = {
@@ -8594,48 +8605,6 @@ SETTINGS['sons-card'] = {
     const sonArrivee = sonCoche('arrivee');
     if (sonAppel === sonChoisi('appel') && sonArrivee === sonChoisi('arrivee')) { toast('Sonneries enregistrées'); return true; }
     await saveFamily({ sonAppel, sonArrivee }, 'Sonneries enregistrées');
-    return true;
-  },
-};
-
-// Luminosité de l'écran le jour (Tanguy, 20/11) : families/{fid}.luminosite, entier de 40 à 100 (%), réglé par un
-// responsable (firestore.rules). La tablette l'applique le jour et la limite à 55 % le soir ; sans réglage, elle garde
-// la sienne. 70 % proposé par défaut.
-const LUMINOSITE_DEFAUT = 70;
-function luminositeReglee() {
-  const v = session.family?.luminosite;
-  return typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(40, Math.round(v))) : null;
-}
-function renderLuminosite() {
-  const v = luminositeReglee();
-  $('luminosite-value').textContent = v == null ? 'Pas encore réglée' : `${v} % le jour`;
-}
-// Pas de phrase « pas encore enregistré » sous le curseur (Tanguy, 24/11 : le bouton Enregistrer est juste dessous) ;
-// quitter sans enregistrer reste signalé par le petit message commun à tous les réglages.
-// Comme la tablette (tablette.js, isEvening) : deux heures avant le coucher jusqu'au réveil, ou 21 h – 7 h sans nuit.
-function soirTablette() {
-  const v = veilleActuelle();
-  if (v.active === false) return 'De 21 h à 7 h';
-  const debut = (v.de * 60 + (v.deMin || 0) + 22 * 60) % (24 * 60);
-  return `De ${heureVeille(Math.floor(debut / 60), debut % 60)} à ${heureVeille(v.a, v.aMin)}`;
-}
-const majLuminositeVal = () => {
-  $('luminosite-val').textContent = `${Number($('luminosite').value)} %`;
-};
-$('luminosite').addEventListener('input', majLuminositeVal);
-SETTINGS['luminosite-card'] = {
-  fill() {
-    $('luminosite').value = String(luminositeReglee() ?? LUMINOSITE_DEFAUT);
-    majLuminositeVal();
-    // L'heure du soir suit le réglage « Nuit » (Tanguy, 09/12 : « je sais pas à quelle heure c'est réglé ») : la
-    // tablette adoucit l'écran deux heures avant le coucher, jusqu'au réveil ; nuit coupée : de 21 h à 7 h.
-    $('luminosite-soir').textContent = `Ce réglage sert le jour. ${soirTablette()}, la tablette baisse toute seule son écran pour ne pas éblouir.`;
-  },
-  async save() {
-    const v = Number($('luminosite').value);
-    if (!Number.isInteger(v) || v < 40 || v > 100) return false;
-    if (v === session.family?.luminosite) { toast(`Luminosité : ${v} %`); return true; }
-    await saveFamily({ luminosite: v }, `Luminosité envoyée à la tablette : ${v} %`);
     return true;
   },
 };
@@ -8783,8 +8752,6 @@ function applyFamily() {
   renderVolume();
   $('sons-card').hidden = !amFamilyAdmin();
   renderSons();
-  $('luminosite-card').hidden = !amFamilyAdmin();
-  renderLuminosite();
   renderOptions();
   majReglagesChoix();
   renderSosOrdre();
@@ -9698,7 +9665,7 @@ const GENRE_KEY = 'papote.genre';
 const GENRE_PAR_DEFAUT = 'femme';
 // Deux phrases : la première (le fait) reste en gras, la suite passe en texte normal (faitPuisSuite). En une seule phrase,
 // le message faisait trois lignes rouges en gras sur un téléphone de 360 px (parcours rejoué le 09/12).
-const GENRE_MANQUANT = 'Touchez « Une femme » ou « Un homme ». La tablette choisit ainsi la voix qui lira vos messages.';
+const GENRE_MANQUANT = 'Touchez « Une femme » ou « Un homme ». La tablette choisit ainsi la voix qui lit vos messages à voix haute.';
 const VISAGE_KEY = 'papote.visage';
 function savedVisage() { try { return localStorage.getItem(VISAGE_KEY) || ''; } catch (e) { return ''; } }
 // Photo retirée dans Profil : notée ainsi, pour ne pas la remettre sur ma fiche à l'ouverture suivante (elle revenait).

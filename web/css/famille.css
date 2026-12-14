@@ -1663,6 +1663,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
    grisé et une ligne dit pourquoi (09/12). */
 .setup-essai:disabled { background: var(--surface); color: var(--muted); border-color: var(--line); opacity: .6; }
 .setup-essai:disabled svg { fill: var(--muted); }
+/* Volumes : « Sur la tablette » (Tanguy, 14/12 : « Écouter » ne disait pas que ça sonne chez Mamie), sur une ligne. */
+.volume-essai { width: auto; white-space: nowrap; }
 .ecouter-plus-tard { margin: 0 0 10px; }
 .volume-aide { margin: -4px 0 2px; }
 

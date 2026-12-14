@@ -57,7 +57,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual(await julie.page.isChecked('#opt-lecture'), true, 'lecture activée au départ');
   await julie.page.locator('#opt-lecture-ligne').scrollIntoViewIfNeeded();
   await julie.page.click('#opt-lecture-ligne .toggle-text');
-  assert.match(await g.texteFenetre(julie), /Couper la lecture à voix haute \? La tablette ne lira plus les messages ni les rappels\./);
+  assert.match(await g.texteFenetre(julie), /Couper la lecture à voix haute \? La tablette affichera toujours les messages et les rappels, mais ne les lira plus à voix haute\./);
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(await julie.page.isChecked('#opt-lecture'), true, 'Annuler : la lecture reste allumée');
   assert.strictEqual((await g.lire(`families/${fid}`)).rev || 0, rev0, 'Annuler : rien d\'écrit');
@@ -72,26 +72,26 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.waitForTimeout(600);
   assert.strictEqual((await g.lire(`families/${fid}`)).rev, rev0 + 1, 'double appui : une seule écriture');
   assert.strictEqual(await julie.page.isChecked('#opt-lecture'), false);
-  // Écran : durée d'affichage d'un envoi ou d'un rappel pas encore vu, 5 minutes sans réglage (Tanguy, 27/11), 1 à 5 au choix.
-  await modifier(julie, 'duree-card');
-  assert.strictEqual(await julie.page.inputValue('#opt-duree-affichage'), '5', '5 minutes sans réglage');
-  assert.deepStrictEqual(await julie.page.locator('#opt-duree-affichage option').allInnerTexts(), ['1 minute', '2 minutes', '3 minutes', '4 minutes', '5 minutes']);
-  await julie.page.selectOption('#opt-duree-affichage', '2');
-  await enregistrer(julie, 'duree-card');
-  await g.toast(julie, 'Durée envoyée à la tablette');
-  await julie.page.locator('#duree-value', { hasText: '2 minutes' }).waitFor();
+  // Durée d'un envoi à l'écran et luminosité : plus réglables (Tanguy, 14/12) ; la tablette garde 5 minutes et 70 %.
+  for (const carte of ['duree-card', 'luminosite-card']) {
+    assert.strictEqual(await julie.page.locator(`#${carte}`).count(), 0, `plus de réglage ${carte}`);
+  }
   // Radio retirée le 07/12 (Tanguy) : plus de carte dans les réglages.
   assert.strictEqual(await julie.page.locator('#radio-card').count(), 0, 'plus de réglage Radio');
-  // Jeux (07/12) : éteints au départ ; la famille choisit les deux, la tablette les reçoit dans options.jeux.
+  // Jeux : éteints au départ ; un seul interrupteur pour les deux jeux (Tanguy, 14/12), un toucher et c'est envoyé.
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
-  await julie.page.locator('#jeux-value', { hasText: 'Désactivés' }).waitFor();
-  await modifier(julie, 'jeux-card');
-  await julie.page.locator('#opt-jeu-paires').setChecked(true);
-  await julie.page.locator('#opt-jeu-mots').setChecked(true);
-  assert.strictEqual(await julie.page.locator('#opt-jeu-solitaire').count(), 0, 'plus de Solitaire (retiré le 09/12)');
-  await enregistrer(julie, 'jeux-card');
-  await g.toast(julie, 'Jeux envoyés à la tablette');
-  await julie.page.locator('#jeux-value', { hasText: 'Les paires, Mots mêlés' }).waitFor();
+  assert.strictEqual(await julie.page.isChecked('#opt-jeux'), false, 'jeux éteints au départ');
+  assert.strictEqual(await julie.page.locator('#opt-jeu-paires, #opt-jeu-mots, #opt-jeu-solitaire').count(), 0, 'plus de choix jeu par jeu');
+  await julie.page.click('#opt-jeux-ligne .toggle-text');
+  await g.toast(julie, 'Jeux ajoutés sur la tablette');
+  assert.strictEqual(await julie.page.locator('.dialog-back').count(), 0, 'allumer : aucune fenêtre');
+  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).options.jeux?.mots === true, 'jeux allumés');
+  // Les enlever demande d'abord une confirmation ; Annuler laisse tout comme avant.
+  await julie.page.waitForTimeout(2800);
+  await julie.page.click('#opt-jeux-ligne .toggle-text');
+  assert.match(await g.texteFenetre(julie), /Enlever les jeux de la tablette \?/);
+  await g.repondre(julie, 'Annuler');
+  assert.strictEqual(await julie.page.isChecked('#opt-jeux'), true, 'Annuler : les jeux restent');
   await julie.page.waitForTimeout(2800); // le toast précédent s'en va
   await julie.page.click('#opt-rappels-accueil-ligne .toggle-text');
   assert.match(await g.texteFenetre(julie), /Enlever le prochain rappel de l'accueil \?/);
@@ -133,7 +133,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Chaque réglage n'a changé que le sien : rien n'a été écrasé par un autre.
   fam0 = await g.lire(`families/${fid}`);
   const options = fam0.options;
-  assert.strictEqual(options.dureeAffichage, 2, 'durée d\'affichage enregistrée pour la tablette');
+  assert.strictEqual(options.dureeAffichage, undefined, 'plus de durée d\'affichage écrite');
   assert.strictEqual(options.lecture, false);
   assert.strictEqual(options.sos, true);
   assert.strictEqual(options.meteo, false);
@@ -147,7 +147,8 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const essaisSon = async () => (await g.liste(`families/${fid}/commands`)).filter((d) => d.type === 'son');
   await modifier(julie, 'volume-card');
   assert.strictEqual(await julie.page.inputValue('#volume-appel'), '100', 'appels au plus fort par défaut');
-  await julie.page.locator('#form-volume', { hasText: '« Écouter » fait sonner ou parler la tablette, pas votre téléphone' }).waitFor();
+  // Le bouton dit où ça sonne : « Sur la tablette » (Tanguy, 14/12 : le petit texte n'est jamais lu, il est retiré).
+  assert.deepStrictEqual(await julie.page.locator('#form-volume .volume-essai').allInnerTexts(), ['Sur la tablette', 'Sur la tablette', 'Sur la tablette'], 'plus de « Écouter » dans Volumes');
   // Tablette hors ligne : « Écouter » le dit, sans « Écoute… » ni demande envoyée (09/12). Puis elle revient en ligne.
   await julie.page.locator('#volume-card .volume-essai[data-essai="sonnerie"]').click();
   await g.toast(julie, 'La tablette est hors ligne : elle ne peut pas sonner pour le moment.');
@@ -174,11 +175,23 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.ok(tablettes >= 1, 'une tablette dans la famille');
   const attendus = { sonnerie: [70, 'elle sonne.'], voix: [50, 'elle parle.'], appel: [80, 'elle parle comme pendant un appel.'] };
   let total = 0;
+  // Chaque essai prévient d'abord, en gros, que ça sonne chez la personne (Tanguy, 14/12).
+  // Annuler : rien ne part.
+  await julie.page.click('#volume-card .volume-essai[data-essai="sonnerie"]');
+  assert.match(await g.texteFenetre(julie), /La tablette de .+ va sonner chez elle, au volume choisi\./);
+  await g.repondre(julie, 'Annuler');
+  await julie.page.waitForTimeout(800);
+  assert.strictEqual((await essaisSon()).length, 0, 'Annuler : rien ne sonne');
   for (const [quoi, [volume, mot]] of Object.entries(attendus)) {
     const bouton = `#volume-card .volume-essai[data-essai="${quoi}"]`;
-    assert.strictEqual(await julie.page.locator(bouton).innerText(), 'Écouter');
+    assert.strictEqual(await julie.page.locator(bouton).innerText(), 'Sur la tablette');
     await g.doubleAppui(julie, bouton);
-    await julie.page.locator(`#volume-card .volume-essai.en-cours[data-essai="${quoi}"]`, { hasText: 'Écoute…' }).waitFor();
+    // Chaque essai redemande (Tanguy, 14/12) ; double appui : une seule question.
+    await g.texteFenetre(julie);
+    await julie.page.waitForTimeout(300);
+    assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 1, 'double appui : une seule question');
+    await g.repondre(julie, quoi === 'sonnerie' ? 'Faire sonner' : 'Faire parler');
+    await julie.page.locator(`#volume-card .volume-essai.en-cours[data-essai="${quoi}"]`, { hasText: quoi === 'sonnerie' ? 'Elle sonne…' : 'Elle parle…' }).waitFor();
     await g.toast(julie, `Écoutez la tablette : ${mot}`);
     total += tablettes;
     const c = await g.attendreBase(async () => { const l = await essaisSon(); return l.length >= total && l; }, `essai ${quoi}`);
@@ -189,8 +202,8 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
     if (quoi !== 'sonnerie') assert.match(deCeType[0].parle, /Vous m'entendez bien \?/);
     assert.ok(c.length >= total);
   }
-  // Le son fini, le bouton redevient « Écouter ».
-  await julie.page.locator('#volume-card .volume-essai[data-essai="appel"]:not(.en-cours)', { hasText: 'Écouter' }).waitFor();
+  // Le son fini, le bouton redevient « Sur la tablette ».
+  await julie.page.locator('#volume-card .volume-essai[data-essai="appel"]:not(.en-cours)', { hasText: 'Sur la tablette' }).waitFor();
   await enregistrer(julie, 'volume-card');
   await g.toast(julie, 'Volumes enregistrés');
   // La tablette repart hors ligne pour la suite (dépannage : « ne redémarrera qu'une fois reconnectée »).
@@ -312,7 +325,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const apresMeteo = await g.lire(`families/${fid}`);
   assert.strictEqual(apresMeteo.meteoVille.nom, 'Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson');
   assert.strictEqual(apresMeteo.options.meteo, true);
-  assert.strictEqual(apresMeteo.options.dureeAffichage, 2, 'les autres options gardées');
+  assert.strictEqual(apresMeteo.options.lecture, false, 'les autres options gardées');
 
   // Photo de Mamie (affichée quand elle appelle) : sur les deux fiches de la tablette.
   await julie.page.click('#family-name-card .setting-modify');
@@ -358,7 +371,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await g.repondre(julie, 'Annuler');
   assert.strictEqual((await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), false);
   await julie.page.click('#remote-card [data-cmd="restart"]');
-  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette \? Elle sera indisponible une minute\./);
+  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette de .+ \? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes\./);
   await g.repondre(julie, 'Redémarrer');
   await g.attendreBase(async () => (await g.liste(`families/${fid}/commands`)).some((c) => c.type === 'restart'), 'redémarrage demandé');
   // La tablette répond avec ses mots à elle (secondes, « verrouillée sur Papote ») : la famille lit une phrase simple.
@@ -384,7 +397,7 @@ test('Un proche (pas propriétaire) : réglages de la tablette réservés, profi
   assert.deepStrictEqual(await paul.page.locator('#view-settings [data-reglages-choix]:visible').allInnerTexts(), ['La famille', 'Mon profil']);
   await paul.page.locator('#tablet-owner-note', { hasText: "depuis le téléphone d'un responsable : Julie." }).waitFor();
   await paul.page.locator('#btn-invite-famille').waitFor({ state: 'visible' });
-  for (const carte of ['duree-card', 'jeux-card', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'opt-raccrocher-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
+  for (const carte of ['opt-jeux-ligne', 'sons-card', 'sos-ordre-card', 'opt-lecture-ligne', 'opt-raccrocher-ligne', 'volume-card', 'sleep-card', 'meteo-card', 'family-name-card', 'remote-card']) {
     assert.strictEqual(await paul.page.locator(`#${carte}`).isVisible(), false, `${carte} caché pour un proche`);
   }
   await g.retourAccueil(paul); // Réglages : plus de flèche, la barre du bas (23/11)
@@ -531,22 +544,14 @@ test('Nom de la tablette : jamais un numéro (message sous le champ) ; nuit : he
   await julie.page.locator('#sleep-value', { hasText: 'Écran éteint de 19 h à 7 h' }).waitFor();
 });
 
-// Luminosité de l'écran le jour (Tanguy, 20/11) : families/{fid}.luminosite de 40 à 100, par un responsable ; la tablette
-// la limite à 55 % le soir. Le serveur pose 70 % à la création de la famille (jamais par-dessus un réglage).
-test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul (pas responsable) ne voit pas la carte', async () => {
+// Luminosité : plus réglable depuis l'appli (Tanguy, 14/12) ; le serveur pose 70 % à la création de la famille et la
+// tablette la limite à 55 % le soir. La roue « La tablette applique le réglage… » est vérifiée ici avec les Volumes.
+test('Réglage envoyé à la tablette : roue jusqu\'à sa réponse, mot calme si elle ne répond pas ; Paul (pas responsable) ne voit pas la carte', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirTuile(julie, 'settings');
-  await julie.page.locator('#luminosite-value', { hasText: '70 % le jour' }).waitFor();
-  await julie.page.click('#luminosite-card .setting-modify');
-  assert.strictEqual(await julie.page.locator('#luminosite').inputValue(), '70');
-  assert.strictEqual(await julie.page.locator('#luminosite-val').innerText(), '70 %');
-  await julie.page.locator('#luminosite').fill('85');
-  assert.strictEqual(await julie.page.locator('#luminosite-val').innerText(), '85 %');
-  await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
-  await g.toast(julie, 'Luminosité envoyée à la tablette : 85 %. La tablette est hors ligne : elle prendra ce réglage à son retour.');
-  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).luminosite === 85, 'luminosite 85');
-  await julie.page.locator('#luminosite-value', { hasText: '85 % le jour' }).waitFor();
+  assert.strictEqual((await g.lire(`families/${fid}`)).luminosite, 70, '70 % posé par le serveur');
+  assert.strictEqual(await julie.page.locator('#luminosite-card').count(), 0, 'plus de réglage Luminosité');
 
   // Tablette qui sait répondre (Tanguy, 09/12) : une roue « La tablette applique le réglage… » jusqu'à sa réponse
   // (reglagesVus sur sa fiche), puis « C'est fait ». Plus de « envoyée » qui laisse deviner la suite.
@@ -554,10 +559,9 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   const repond = () => Promise.all(tabs.map((m) => s.db.doc(`families/${fid}/members/${m.id}`).update({ reglagesVus: s.FieldValue.serverTimestamp(), lastOnline: s.FieldValue.serverTimestamp() })));
   await repond();
   await julie.page.waitForTimeout(600);
-  await julie.page.click('#luminosite-card .setting-modify');
-    await julie.page.locator('#luminosite-soir', { hasText: 'Ce réglage sert le jour. De 21 h à 5 h, la tablette baisse toute seule son écran pour ne pas éblouir.' }).waitFor();
-  await julie.page.locator('#luminosite').fill('60');
-  await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
+  await julie.page.click('#volume-card .setting-modify');
+  await julie.page.locator('#volume-sonnerie').fill('60');
+  await julie.page.click('#volume-card .setting-edit button[type=submit]');
   await julie.page.locator('#toast.attente:not([hidden])', { hasText: 'La tablette applique le réglage…' }).waitFor();
   await julie.page.waitForTimeout(3200); // la roue reste tant que la tablette n'a pas répondu (un toast partait en 2,5 s)
   assert.strictEqual(await julie.page.locator('#toast.attente').isVisible(), true);
@@ -565,20 +569,20 @@ test('Luminosité : 70 % posé par le serveur, réglée à 85 % par Julie ; Paul
   await g.toast(julie, 'C\'est fait : la tablette a pris le réglage.');
   assert.strictEqual(await julie.page.locator('#toast.attente').count(), 0, 'plus de roue');
   // Tablette muette (éteinte, sans réseau) : un mot calme au bout de 30 s, le réglage est gardé.
-  await julie.page.click('#luminosite-card .setting-modify');
-  await julie.page.locator('#luminosite').fill('90');
-  await julie.page.click('#luminosite-card .setting-edit button[type=submit]');
+  await julie.page.click('#volume-card .setting-modify');
+  await julie.page.locator('#volume-sonnerie').fill('90');
+  await julie.page.click('#volume-card .setting-edit button[type=submit]');
   await julie.page.locator('#toast.attente:not([hidden])').waitFor();
   // Les vraies 30 s, sans horloge imitée : avec page.clock, Firestore voyait parfois l'heure de la page en 1970
   // (« update time in the future », CI du lot u 10/12, 2 fois sur 4, Chromium et WebKit).
   await julie.page.waitForTimeout(30_500);
   await g.toast(julie, 'La tablette n\'a pas encore répondu. Le réglage est gardé : elle le prendra dès qu\'elle sera en ligne.');
-  assert.strictEqual((await g.lire(`families/${fid}`)).luminosite, 90);
+  assert.strictEqual((await g.lire(`families/${fid}`)).volumeSonnerie, 90);
 
   await g.retourAccueil(julie); // Réglages : plus de flèche, la barre du bas (23/11)
   await g.attendreVue(julie, 'view-home');
   const paul = await banc.telephone('Paul');
   await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
   await g.ouvrirTuile(paul, 'settings');
-  assert.strictEqual(await paul.page.locator('#luminosite-card').isVisible(), false);
+  assert.strictEqual(await paul.page.locator('#volume-card').isVisible(), false);
 });

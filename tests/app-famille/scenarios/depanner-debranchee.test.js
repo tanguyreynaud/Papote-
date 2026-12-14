@@ -111,7 +111,7 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   // 4. « Redémarrer » sur une tablette qui vient d'être débranchée : confirmé, le bouton tourne, 15 s, puis on dit
   // qu'elle n'a pas redémarré, et la demande est retirée (elle ne redémarrera pas plus tard, à l'improviste).
   await redemarrer(julie).click();
-  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette \? Elle sera indisponible une minute\./);
+  assert.match(await g.texteFenetre(julie), /Redémarrer la tablette de .+ \? Elle s'éteint et se rallume chez elle : Papote revient en une à quatre minutes\./);
   await g.repondre(julie, 'Redémarrer');
   const restart = await ordre(fid, 'restart');
   await julie.page.locator('#remote-card [data-cmd="restart"][data-retour]').waitFor();

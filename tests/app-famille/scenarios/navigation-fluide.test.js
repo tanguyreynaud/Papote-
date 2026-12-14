@@ -87,14 +87,14 @@ test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout
   await g.attendreVue(julie, 'view-settings');
   assert.strictEqual(await julie.page.locator('#sleep-card .setting-edit').isVisible(), false, 'Retour referme le réglage');
   // Annuler : la page revient là où elle était avant « Modifier ».
-  await julie.page.evaluate(() => document.querySelector('#duree-card').scrollIntoView({ block: 'center' }));
+  await julie.page.evaluate(() => document.querySelector('#alerte-pas-vue-card').scrollIntoView({ block: 'center' }));
   await julie.page.waitForTimeout(300);
   const avant = await julie.page.evaluate(() => window.scrollY);
-  await julie.page.click('#duree-card h2');
-  await julie.page.locator('#duree-card .setting-edit').waitFor();
+  await julie.page.click('#alerte-pas-vue-card h2');
+  await julie.page.locator('#alerte-pas-vue-card .setting-edit').waitFor();
   await julie.page.waitForTimeout(700);
   assert.ok(await julie.page.evaluate(() => window.scrollY) > avant + 20, 'le réglage ouvert est monté');
-  await julie.page.click('#duree-card .setting-cancel');
+  await julie.page.click('#alerte-pas-vue-card .setting-cancel');
   await julie.page.waitForTimeout(900);
   const apres = await julie.page.evaluate(() => window.scrollY);
   assert.ok(Math.abs(apres - avant) < 6, `Annuler ramène où l'on était (${avant} → ${apres})`);
@@ -102,8 +102,8 @@ test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout
   // « Besoin d'aide ? » (gardé, Tanguy 08/12) pendant une modification : l'Aide s'ouvre ; Retour (flèche ou téléphone)
   // ramène dans Réglages, réglage refermé, à la place d'avant « Modifier ».
   for (const retour of ['fleche', 'telephone']) {
-    await julie.page.click('#duree-card h2');
-    await julie.page.locator('#duree-card .setting-edit').waitFor();
+    await julie.page.click('#alerte-pas-vue-card h2');
+    await julie.page.locator('#alerte-pas-vue-card .setting-edit').waitFor();
     await julie.page.waitForTimeout(700);
     await julie.page.click('#view-settings .aide-pastille');
     await g.attendreVue(julie, 'view-support');
@@ -113,7 +113,7 @@ test('Réglages : le titre du réglage ouvert arrive en haut, aucun clavier tout
     await julie.page.waitForTimeout(500);
     const ici = await julie.page.evaluate(() => window.scrollY);
     assert.ok(Math.abs(ici - avant) < 6, `Retour (${retour}) depuis l'Aide ramène où l'on était (${avant} → ${ici})`);
-    assert.strictEqual(await julie.page.locator('#duree-card .setting-edit').isVisible(), false, 'réglage refermé');
+    assert.strictEqual(await julie.page.locator('#alerte-pas-vue-card .setting-edit').isVisible(), false, 'réglage refermé');
   }
 });
 
