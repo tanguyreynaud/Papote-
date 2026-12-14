@@ -2112,6 +2112,12 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 /* Bandeau du forfait : une ligne qu'on touche, avec sa petite flèche à droite (Tanguy, 14/12). */
 .activity.forfait { padding-right: 40px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .activity.forfait:active { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+/* Petit écran (320-360 px) : « Forfait internet utilisé à 100 % » tient sur une ligne (galerie, 14/12). */
+@media (max-width: 360px) {
+  .activity.forfait { padding-left: 30px; padding-right: 32px; font-size: 14px; }
+  .activity.forfait::before { left: 12px; }
+  .activity.forfait .activity-chev { right: 8px; }
+}
 .activity .activity-chev { position: absolute; right: 12px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dialog p.dialog-msg.seul { font-size: 18px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
 .dialog-buttons button { min-height: 46px; padding: 8px 12px; font-size: 16px; border-radius: 13px; }
@@ -2119,9 +2125,11 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-etat-tablette { text-align: center; }
 .dialog-etat-tablette > p { color: var(--muted); font-size: 16px; margin-bottom: 16px; }
 .dialog-etat { list-style: none; margin: 0 0 20px; padding: 2px 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); text-align: left; }
-.dialog-etat li { display: grid; grid-template-columns: 22px auto 1fr; align-items: center; gap: 10px; padding: 12px 0; font-size: 16px; line-height: 1.3; }
+.dialog-etat li { display: grid; grid-template-columns: 22px auto 1fr; align-items: start; gap: 10px; padding: 12px 0; font-size: 16px; line-height: 1.3; }
 .dialog-etat li + li { border-top: 1px solid var(--line); }
 .dialog-etat .etat-icone { width: 22px; height: 22px; color: var(--accent); }
+/* Valeur sur deux lignes (petit écran, nom de Wi-Fi long) : nom et valeur restent en face, sur la 1re ligne (galerie, 14/12). */
+.dialog-etat .etat-icone { margin-top: -0.5px; }
 .dialog-etat .etat-nom { font-weight: 600; }
 .dialog-etat .etat-valeur { text-align: right; color: var(--text); overflow-wrap: anywhere; }
 .dialog-buttons .primary { min-height: 46px; }
