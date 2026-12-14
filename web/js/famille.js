@@ -8497,7 +8497,7 @@ SETTINGS['volume-card'] = {
 // fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer la carte, quitter l'écran ou l'appli coupe
 // le son. Chaque son a son bouton « Écouter ».
 const SONS_APPEL = [
-  { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine' },
+  { id: 'tablette', nom: 'Défaut', aide: 'La sonnerie d\'origine de la tablette' },
   { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
   { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
   { id: 'classique', nom: 'Classique', aide: 'Quelques notes douces et claires', fichier: 'sons/sonnerie_classique.mp3' },

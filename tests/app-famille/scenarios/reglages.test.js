@@ -205,9 +205,9 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
 
   // Sonnerie d'appel (Tanguy, 23/11 puis 14/12) : cinq sons, celui de la tablette par défaut ; le son des envois
   // est figé (ding-dong), plus de choix ni de sous-titres.
-  await julie.page.locator('#sons-value', { hasText: 'Sonnerie de la tablette' }).waitFor();
+  await julie.page.locator('#sons-value', { hasText: 'Défaut' }).waitFor();
   await modifier(julie, 'sons-card');
-  assert.deepStrictEqual(await julie.page.locator('#sons-appel strong').allInnerTexts(), ['Sonnerie de la tablette', 'Téléphone d\'autrefois', 'Carillon d\'horloge', 'Classique', 'Forte et grave']);
+  assert.deepStrictEqual(await julie.page.locator('#sons-appel strong').allInnerTexts(), ['Défaut', 'Téléphone d\'autrefois', 'Carillon d\'horloge', 'Classique', 'Forte et grave']);
   assert.strictEqual(await julie.page.locator('#sons-arrivee, #form-sons legend').count(), 0, 'plus de choix du son des envois');
   assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true);
   // « Écouter » joue le son SUR LE TÉLÉPHONE (Tanguy, 09/12) : rien n'est demandé à la tablette, la coche ne bouge
