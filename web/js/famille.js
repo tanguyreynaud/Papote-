@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -7083,6 +7083,94 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
   });
 }
 
+// ---------- « Vérifier la caméra » ----------
+// Tanguy, 14/12 : la tablette a été déplacée, le proche est à côté d'elle. Il touche « Vérifier la caméra » : la
+// tablette montre l'image de sa caméra, avec un cadre là où doit se trouver le visage, vert quand il est bien vu.
+// Ce téléphone suit la même chose en direct, dans une seule fenêtre : la tablette écrit sur l'ordre
+// (commands/{id}, type 'camera') state 'running' + vue, puis 'done' ou 'failed' + result (détail : appels.js de la
+// tablette). Fenêtre fermée ici (croix, « Terminer ») : l'ordre est retiré, l'écran de la tablette se ferme aussi.
+// Échecs : tablette muette 15 s (comme Dépanner), occupée, caméra pas ouverte, tablette pas encore à jour.
+const CAMERA_TARDIF_MS = 45_000;
+// La tablette referme son écran au bout de 2 minutes ; sans nouvelle d'elle un peu après, on ne laisse pas tourner.
+const CAMERA_SILENCE_MS = 135_000;
+let cameraOuverte = false;
+async function verifierCamera() {
+  if (cameraOuverte) return;
+  cameraOuverte = true;
+  const nom = session.family?.name || 'votre proche';
+  let stop = null;
+  let garde = null;
+  let tour = 0;
+  let f = null;
+  const fermer = { label: 'Fermer', value: false, cls: 'secondary' };
+  const encore = (label = 'Réessayer') => [{ label, cls: 'primary', action: () => lancer() }, fermer];
+  const VUES = {
+    cherche: ['La caméra s\'ouvre…', 'L\'image arrive sur la tablette.'],
+    personne: ['On ne voit personne', `Installez ${nom} devant la tablette, à sa place habituelle.`],
+    loin: ['Visage trop loin', 'Rapprochez la tablette.'],
+    pres: ['Visage trop près', 'Reculez un peu la tablette.'],
+    haut: ['Visage trop haut dans l\'image', 'Relevez un peu la tablette.'],
+    bas: ['Visage trop bas dans l\'image', 'Baissez un peu la tablette.'],
+    cote: ['Visage sur le bord de l\'image', `Tournez la tablette vers ${nom}.`],
+    bien: ['Visage bien vu', 'Ne bougez plus la tablette…'],
+  };
+  const enDirect = (vue) => {
+    const [titre, texte] = VUES[vue] || VUES.cherche;
+    return { titre, texte, bien: vue === 'bien', attente: !VUES[vue] || vue === 'cherche', boutons: [{ label: 'Terminer', value: false, cls: 'secondary' }] };
+  };
+  const fini = (cmd) => {
+    const r = String(cmd.result || '');
+    if (cmd.state === 'done' && r === 'ok') return { titre: 'Visage bien vu', texte: 'La tablette est bien placée.', bien: true, boutons: [{ label: 'OK', value: true, cls: 'primary' }] };
+    if (r === 'fermee') return { titre: 'Vérification arrêtée', texte: 'L\'écran a été fermé sur la tablette, avant que le visage soit bien vu.', boutons: encore('Recommencer') };
+    if (r === 'duree') return { titre: 'Vérification arrêtée', texte: 'Le visage n\'a pas été bien vu en 2 minutes. La tablette est revenue à son accueil.', boutons: encore('Recommencer') };
+    if (r === 'appel' || r === 'interrompue') return { titre: 'Vérification arrêtée', texte: 'La tablette avait autre chose à montrer. Vous pouvez recommencer.', boutons: encore('Recommencer') };
+    if (r === 'occupee') return { titre: 'La tablette est occupée', texte: 'Un appel est en cours. Réessayez juste après.', boutons: encore() };
+    if (r === 'camera') return { titre: 'La caméra ne s\'est pas ouverte', texte: 'Réessayez dans un instant.', boutons: encore() };
+    if (r === 'ancienne') return { titre: 'La demande est arrivée trop tard', texte: 'La tablette vient seulement de la recevoir. Réessayez.', boutons: encore() };
+    // Tablette d'avant cette nouveauté : elle répond sans rien montrer (« Ordre inconnu. », ou « fait » sans résultat).
+    return { titre: 'Pas encore sur cette tablette', texte: 'Cette vérification arrive avec la prochaine mise à jour de la tablette.', boutons: [{ label: 'OK', value: false, cls: 'primary' }] };
+  };
+  async function lancer() {
+    tour += 1;
+    const moi = tour;
+    stop?.();
+    stop = null;
+    clearTimeout(garde);
+    f.maj({ titre: 'Vérifier la caméra', texte: 'On attend la réponse de la tablette…', attente: true, boutons: [] });
+    const r = await ordreTablette('camera', {
+      tardifMs: CAMERA_TARDIF_MS,
+      arret: (s) => { if (moi === tour && f.ouverte()) stop = s; else s(true); },
+      suite: (cmd) => {
+        if (moi !== tour || !f.ouverte()) return;
+        clearTimeout(garde);
+        if (cmd.state === 'running') {
+          f.maj(enDirect(cmd.vue));
+          garde = setTimeout(() => { if (moi !== tour) return; stop?.(); stop = null; f.maj(fini({ state: 'done', result: 'duree' })); }, window.__papoteCameraSilenceMs || CAMERA_SILENCE_MS);
+          return;
+        }
+        stop = null;
+        f.maj(fini(cmd));
+      },
+    });
+    if (moi !== tour || !f.ouverte()) return;
+    if (r.etat === 'pas-partie') f.maj({ titre: 'La demande n\'est pas partie', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.', boutons: encore() });
+    else if (r.etat === 'muette') f.maj({ titre: 'La tablette ne répond pas pour le moment', texte: SANS_REPONSE, boutons: encore() });
+    else if (r.etat === 'sans-tablette') f.maj({ titre: 'Aucune tablette', texte: 'Aucune tablette n\'est reliée à cette famille.', boutons: [fermer] });
+  }
+  f = fenetreCamera({
+    titre: 'Vérifier la caméra',
+    texte: `La tablette va montrer l'image de sa caméra, avec un rond. Installez ${nom} à sa place habituelle : le rond devient vert quand son visage est bien vu.`,
+    boutons: [{ label: 'Commencer', cls: 'primary', action: () => lancer() }, { label: 'Annuler', value: false, cls: 'secondary' }],
+  });
+  await f.fin;
+  // Fenêtre fermée (croix, à côté, « Terminer », « OK ») : plus rien n'attend, et l'écran de la tablette se ferme.
+  tour += 1;
+  clearTimeout(garde);
+  stop?.();
+  cameraOuverte = false;
+}
+$('btn-verif-camera').addEventListener('click', () => { verifierCamera(); });
+
 // « Vérifier la tablette » devient « Réessayer » tant que la dernière demande est restée sans réponse.
 function boutonVerifier(reessayer) {
   const b = document.querySelector('#remote-card [data-cmd="status"]');
@@ -7445,6 +7533,7 @@ function renderRemote() {
   const tablet = targetTablet();
   $('remote-card').hidden = !admin || !tablet;
   $('wifi-card').hidden = !admin || !tablet;
+  $('btn-verif-camera').hidden = !admin || !tablet;
   renderWifi();
   $('group-tablet').hidden = !admin;
   $('group-connexion').hidden = !tablet;

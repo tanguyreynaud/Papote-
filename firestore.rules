@@ -863,7 +863,8 @@ service cloud.firestore {
           && request.resource.data.state == 'pending';
         allow create: if isFamilyAdmin(fid)
           && request.resource.data.keys().hasOnly(['type', 'target', 'createdBy', 'createdAt', 'ssid', 'security', 'state', 'quoi', 'volume', 'parle', 'son'])
-          && request.resource.data.type in ['wifi', 'restart', 'status', 'wifiScan', 'son']
+          // camera : « Vérifier la caméra » (14/12), la tablette montre l'image de sa caméra et dit ce qu'elle voit (vue).
+          && request.resource.data.type in ['wifi', 'restart', 'status', 'wifiScan', 'son', 'camera']
           // Test du son (« Écouter » des Volumes) : la tablette sonne, parle (voix), ou parle au volume des appels (appel) ;
           // « Écouter » des Sonneries : la sonnerie ou le son d'arrivée essayé (son), pas encore enregistré.
           && (request.resource.data.type != 'son'
@@ -881,7 +882,10 @@ service cloud.firestore {
           && resource.data.target == request.auth.uid
           // reseaux : réponse à wifiScan, [{ ssid, security, signal }] (40 au plus).
           // issue : vrai résultat de l'ordre wifi, lu par l'appli (Connectée, Mot de passe refusé, Réseau introuvable…).
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'result', 'doneAt', 'password', 'reseaux', 'issue'])
+          // vue : ce que la caméra voit pendant « Vérifier la caméra » (ordre camera), suivi en direct par l'appli.
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'result', 'doneAt', 'password', 'reseaux', 'issue', 'vue'])
+          && (!('vue' in request.resource.data)
+            || request.resource.data.vue in ['cherche', 'personne', 'loin', 'pres', 'haut', 'bas', 'cote', 'bien'])
           && (!('reseaux' in request.resource.data) || (request.resource.data.reseaux is list && request.resource.data.reseaux.size() <= 40))
           && (!('issue' in request.resource.data)
             || request.resource.data.issue in ['connectee', 'deja', 'mot-de-passe', 'introuvable', 'sans-internet', 'echec'])

@@ -75,6 +75,7 @@ const MORCEAUX = [
     'clavier-haut.test.js', 'depanner-debranchee.test.js',
     // 13/12 (lot z)
     'feuilles-glisser.test.js', 'notifications-reponse.test.js', 'raccrocher-tablette.test.js', 'retourner-camera.test.js',
+    'verifier-camera.test.js', // 14/12 : « Vérifier la caméra », ~1 min
   ],
 ];
 

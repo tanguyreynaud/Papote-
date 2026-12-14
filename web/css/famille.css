@@ -2078,6 +2078,16 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-icone { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin: 0 0 14px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .dialog-icone.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, transparent); }
 .dialog-icone svg { width: 26px; height: 26px; }
+/* « Vérifier la caméra » : la même fenêtre du début à la fin. Le dessin du haut tourne doucement tant qu'on attend la
+   tablette, passe au vert quand le visage est bien vu ; le texte reste à la même place (hauteur gardée). */
+.dialog-camera { text-align: center; }
+.dialog-camera > p { min-height: 3.9em; margin-bottom: 14px; font-size: 16px; color: var(--muted); }
+.dialog-camera .dialog-icone { position: relative; transition: background-color .3s, color .3s; }
+.dialog-camera.attente .dialog-icone::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+.dialog-camera.bien .dialog-icone { background: #16a34a; color: #fff; }
+.dialog-camera.bien .dialog-title { color: #15803d; }
+.dialog-camera .dialog-buttons:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .dialog-camera.attente .dialog-icone::after { animation-duration: 2.4s; } }
 /* La question et sa suite restent du texte en ligne (le texte lu par un lecteur d'écran ou un essai reste une seule
    phrase) ; chacune occupe sa ligne sans retour à la ligne écrit. */
 .dialog p.dialog-msg { margin: 0 0 20px; line-height: 0; }

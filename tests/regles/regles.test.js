@@ -924,6 +924,27 @@ test('« Écouter » des Volumes : sonnerie, voix ou appel, de 10 à 100, par un
   await assertFails(setDoc(doc(proche('paul'), `families/${FID}/commands/s10`), son('arrivee', { son: 'https://exemple.fr/son.mp3' })));
 });
 
+// Tanguy, 14/12 : « Vérifier la caméra ». Un responsable le demande, la tablette visée dit ce qu'elle voit (vue).
+test('« Vérifier la caméra » : demandé par un responsable, la tablette répond ce que sa caméra voit, parmi les mots connus', async () => {
+  await deuxFamilles();
+  const camera = (par, extra = {}) => ordre(par, { type: 'camera', ...extra });
+  const c = (id) => `families/${FID}/commands/${id}`;
+  await assertSucceeds(setDoc(doc(proche('paul'), c('c1')), camera('paul')));
+  await assertFails(setDoc(doc(proche('lea'), c('c2')), camera('lea')));
+  await assertFails(setDoc(doc(proche('eve'), c('c3')), camera('eve')));
+  await assertFails(setDoc(doc(proche('paul'), c('c4')), camera('paul', { vue: 'bien' })));
+  // La tablette : en direct, puis la fin.
+  const tab = tablette('tab');
+  await assertSucceeds(updateDoc(doc(tab, c('c1')), { state: 'running', vue: 'cherche' }));
+  for (const vue of ['personne', 'loin', 'pres', 'haut', 'bas', 'cote', 'bien']) await assertSucceeds(updateDoc(doc(tab, c('c1')), { state: 'running', vue }));
+  await assertFails(updateDoc(doc(tab, c('c1')), { state: 'running', vue: 'photo-de-la-piece' }));
+  await assertFails(updateDoc(doc(tab, c('c1')), { state: 'running', vue: 'bien', image: 'data:…' }));
+  await assertFails(updateDoc(doc(tablette('tab2'), c('c1')), { state: 'running', vue: 'bien' }));
+  await assertSucceeds(updateDoc(doc(tab, c('c1')), { state: 'done', result: 'ok', vue: 'bien', doneAt: serverTimestamp() }));
+  // Le proche ferme sa fenêtre : l'ordre est retiré (l'écran de la tablette se ferme).
+  await assertSucceeds(deleteDoc(doc(proche('paul'), c('c1'))));
+});
+
 // Tanguy, 23/11 : son de l'appel et des envois (families/{fid}.sonAppel, sonArrivee), parmi les sons de la tablette.
 test('sonneries : trois sons connus par usage, par un responsable seulement', async () => {
   await famille();

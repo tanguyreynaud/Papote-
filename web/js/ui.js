@@ -181,6 +181,8 @@ function dialog(message, buttons, extra = null) {
       },
       fermer: (v) => close(v),
       ouverte: () => !back.classList.contains('closing'),
+      // Une marque sur la fenêtre (« Vérifier la caméra » : en attente, visage bien vu) : le dessin du haut la suit.
+      classe: (nom, oui) => box.classList.toggle(nom, !!oui),
     });
     // Petit dessin en haut de la fenêtre (corbeille rouge pour supprimer, caméra pour appeler…) : on reconnaît la
     // question d'un coup d'œil.
@@ -328,6 +330,36 @@ export function direReponseTablette(texte) {
   if (/^État indisponible/.test(t)) return 'La tablette a répondu, sans pouvoir donner son état. Réessayez dans un instant.';
   if (/^Ordre inconnu/.test(t)) return 'La tablette n\'a pas pu le faire.';
   return t;
+}
+
+/**
+ * « Vérifier la caméra » (Réglages) : une seule fenêtre, qui change en restant ouverte (on prévient, on attend la
+ * tablette, ce que sa caméra voit en direct, comment ça s'est fini).
+ * etat : { titre, texte, boutons, attente, bien } ; boutons : [{ label, value, cls, action }] (action : ne ferme pas).
+ * Renvoie { fin: Promise (croix, fond ou bouton qui ferme), maj(etat), ouverte() }.
+ */
+export function fenetreCamera(etat) {
+  let api = null;
+  let boutons = etat.boutons.map((b) => b.label).join('|');
+  const poser = (e) => { api.classe('attente', e.attente); api.classe('bien', e.bien); };
+  const fin = dialog(etat.texte, etat.boutons, {
+    title: etat.titre, icone: 'camera', stack: true, croix: true, cls: 'dialog-camera', api: (a) => { api = a; },
+  });
+  poser(etat);
+  return {
+    fin,
+    ouverte: () => !!api?.ouverte(),
+    maj(e) {
+      if (!api?.ouverte()) return;
+      api.titre(e.titre);
+      api.texte(e.texte);
+      // Les mêmes boutons (« Terminer » pendant que la tablette donne des nouvelles, une fois par seconde) restent en
+      // place : un toucher posé pendant qu'un bouton est remplacé serait perdu.
+      const cle = (e.boutons || []).map((b) => b.label).join('|');
+      if (cle !== boutons) { boutons = cle; api.boutons(e.boutons || []); }
+      poser(e);
+    },
+  };
 }
 
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
