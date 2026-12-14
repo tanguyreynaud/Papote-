@@ -142,8 +142,6 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
     hugo = await banc.telephone('Hugo');
     gens.hugo = hugo;
     await g.inscrire(hugo, 'hugo@exemple.fr', 'Hugo', { genre: 'homme', suite: `?${lien.suite}` });
-    await g.attendreVue(hugo, 'view-invited');
-    await hugo.page.click('#invitations button[type=submit]');
     await g.attendreVue(hugo, 'view-home', 30_000);
     await g.fermerAccueil(hugo);
     await g.attendreBase(async () => (await membres()).find((m) => m.email === 'hugo@exemple.fr' && m.status === 'active')?.id, 'Hugo dans la famille');

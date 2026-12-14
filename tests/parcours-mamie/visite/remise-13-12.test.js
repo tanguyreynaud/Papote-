@@ -151,8 +151,6 @@ test('Visite : la remise du 13/12 sur le dernier lot (APK par-dessus, route sans
     hugo = await banc.telephone('Hugo');
     gens.hugo = hugo;
     await g.inscrire(hugo, 'hugo@exemple.fr', 'Hugo', { genre: 'homme', suite: `?${lien.suite}` });
-    await g.attendreVue(hugo, 'view-invited');
-    await hugo.page.click('#invitations button[type=submit]');
     await g.attendreVue(hugo, 'view-home', 30_000);
     await g.fermerAccueil(hugo);
     await g.attendreBase(async () => (await membres()).find((m) => m.email === 'hugo@exemple.fr' && m.status === 'active')?.id, 'Hugo dans la famille');
@@ -310,8 +308,6 @@ test('Visite : la remise du 13/12 sur le dernier lot (APK par-dessus, route sans
     maman = await banc.telephone('Maman');
     gens.maman = maman;
     await g.inscrire(maman, 'maman@gmail.com', 'Claire', { genre: 'femme', suite: `?${invites['maman@gmail.com'].lien.suite}` });
-    await g.attendreVue(maman, 'view-invited');
-    await maman.page.click('#invitations button[type=submit]');
     await g.attendreVue(maman, 'view-home', 30_000);
     await g.fermerAccueil(maman);
     await g.attendreBase(async () => (await membres()).find((m) => m.email === 'maman@gmail.com' && m.status === 'active')?.id, 'Maman dans la famille');

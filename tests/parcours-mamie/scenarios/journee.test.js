@@ -199,9 +199,8 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     marc = await banc.telephone('Marc');
     gens.marc = marc;
     await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: `?${lien.suite}` });
-    await g.attendreVue(marc, 'view-invited');
-    assert.match(await marc.page.locator('#invitations').innerText(), /Famille de Mamie Emma/);
-    await marc.page.click('#invitations button[type=submit]');
+    // Le lien de connexion garde la famille du lien d'invitation (14/12) : Marc, invité à cette adresse, entre sans
+    // 2e « Rejoindre la famille ».
     await g.attendreVue(marc, 'view-home', 30_000);
     await g.fermerAccueil(marc);
     marc.uid = await g.attendreBase(async () => (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'marc@exemple.fr' && m.status === 'active')?.id, 'Marc dans la famille');
