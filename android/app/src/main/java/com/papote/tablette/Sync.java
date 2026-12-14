@@ -51,6 +51,13 @@ final class Sync {
         default void onRecharger() { }
         /** Ordre « simPin » : kiosque en pause, réglage du verrou de la carte SIM ouvert. */
         default void onSimPin() { }
+        /**
+         * Ordre « ecran » (Dépanner > « Voir l'écran de la tablette », responsables) : photo de ce que Papote affiche,
+         * en JPEG léger. null si Papote n'est pas devant (autre écran ouvert) ou si la photo n'a pas pu être prise.
+         */
+        default byte[] onCaptureEcran() { return null; }
+        /** Vrai pendant la veille de nuit (écran noir) : la photo ne montrerait que du noir. */
+        default boolean enVeilleDeNuit() { return false; }
     }
 
     private static final String TAG = "PapoteSync";
@@ -2601,6 +2608,9 @@ final class Sync {
                 .put("value", new JSONObject().put("stringValue", value)));
     }
 
+    /** Photo de l'écran : 300 Ko au plus (≈ 400 000 caractères une fois écrite, la limite des règles). */
+    static final int ECRAN_MAX_OCTETS = 290_000;
+
     private void runCommand(JSONObject doc) throws IOException, JSONException {
         JSONObject f = doc.getJSONObject("fields");
         String type = nz(Firebase.str(f, "type"));
@@ -2652,6 +2662,34 @@ final class Sync {
             } else {
                 result = "La tablette redémarre…";
                 reboot = true;
+            }
+        } else if ("ecran".equals(type)) {
+            // « Voir l'écran de la tablette » (Tanguy, 14/12, idée reprise de LiNote) : comprendre « ça marche pas ».
+            // L'image va dans l'ordre lui-même (≈ 100 Ko), que l'appli efface dès qu'elle l'a montrée : rien n'est gardé.
+            if (listener.enVeilleDeNuit()) {
+                ok = false;
+                result = "veille";
+            } else {
+                byte[] jpeg = listener.onCaptureEcran();
+                if (jpeg == null || jpeg.length == 0 || jpeg.length > ECRAN_MAX_OCTETS) {
+                    ok = false;
+                    result = "pas-devant";
+                } else {
+                    String image = "data:image/jpeg;base64," + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+                    JSONObject write = new JSONObject()
+                            .put("update", new JSONObject()
+                                    .put("name", doc.getString("name"))
+                                    .put("fields", new JSONObject()
+                                            .put("state", Firebase.string("done"))
+                                            .put("result", Firebase.string("ok"))
+                                            .put("image", Firebase.string(image))))
+                            .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("state").put("result").put("image")))
+                            .put("updateTransforms", new JSONArray().put(new JSONObject()
+                                    .put("fieldPath", "doneAt").put("setToServerValue", "REQUEST_TIME")));
+                    firebase.commit(new JSONArray().put(write));
+                    Journal.log(context, "Ordre ecran : " + (jpeg.length / 1024) + " Ko");
+                    return;
+                }
             }
         } else if ("status".equals(type)) {
             result = statusText();

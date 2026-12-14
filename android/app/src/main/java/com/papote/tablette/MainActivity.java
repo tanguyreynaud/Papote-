@@ -1107,6 +1107,60 @@ public class MainActivity extends Activity implements Sync.Listener {
         }
     }
 
+    /** Veille de nuit en cours : luminosité au plus bas (setSleep). */
+    @Override public boolean enVeilleDeNuit() {
+        float b = getWindow().getAttributes().screenBrightness;
+        return b >= 0 && b < 0.05f;
+    }
+
+    /**
+     * Ordre « ecran » : photo de la fenêtre de Papote (PixelCopy : ce qui est vraiment à l'écran, vidéos et appel
+     * compris), réduite à 960 px de large au plus et en JPEG léger (≈ 60 à 120 Ko : carte SIM de 1 Go).
+     * Appelé hors du fil principal ; attend la photo 5 s au plus. null si Papote n'est pas devant.
+     */
+    @Override public byte[] onCaptureEcran() {
+        if (!aLEcran) return null;
+        final android.view.View vue = getWindow().getDecorView();
+        final int w = vue.getWidth(), h = vue.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        final android.graphics.Bitmap plein = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        final java.util.concurrent.CountDownLatch fini = new java.util.concurrent.CountDownLatch(1);
+        final boolean[] reussi = { false };
+        handler.post(() -> {
+            try {
+                android.view.PixelCopy.request(getWindow(), plein, (code) -> {
+                    reussi[0] = code == android.view.PixelCopy.SUCCESS;
+                    fini.countDown();
+                }, handler);
+            } catch (Exception e) {
+                Log.w(TAG, "Photo de l'écran", e);
+                fini.countDown();
+            }
+        });
+        try {
+            if (!fini.await(5, java.util.concurrent.TimeUnit.SECONDS) || !reussi[0]) return null;
+            byte[] jpeg = jpegLeger(plein, 960, 55);
+            // Écran très chargé (photo en grand) : plus petit, pour rester léger.
+            return jpeg.length <= 160_000 ? jpeg : jpegLeger(plein, 720, 40);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            plein.recycle();
+        }
+    }
+
+    private static byte[] jpegLeger(android.graphics.Bitmap plein, int largeurMax, int qualite) {
+        int w = plein.getWidth(), h = plein.getHeight();
+        float k = Math.min(1f, largeurMax / (float) Math.max(w, h));
+        android.graphics.Bitmap petit = k < 1f
+                ? android.graphics.Bitmap.createScaledBitmap(plein, Math.round(w * k), Math.round(h * k), true) : plein;
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        petit.compress(android.graphics.Bitmap.CompressFormat.JPEG, qualite, out);
+        if (petit != plein) petit.recycle();
+        return out.toByteArray();
+    }
+
     @Override public void onFamilyLost() { callPage("onFamilyLost", new JSONObject()); }
 
     /** Ordre « recharger » (tableau de bord) : la page repart de zéro, sans redémarrer la tablette. */
@@ -1624,7 +1678,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         if (a != null && a.sync != null) a.sync.incident();
     }
 
-    private boolean aLEcran;
+    private volatile boolean aLEcran;
 
     private boolean kioskPaused() {
         return prefs.getBoolean("kioskPaused", false);
