@@ -3897,7 +3897,7 @@ $('rappels-photos').addEventListener('change', async () => {
   if (!actif) {
     el.disabled = true;
     const qui = session.family.nomAChoisir ? 'votre proche' : session.family.name;
-    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 2 jours.`);
+    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours.`);
     el.disabled = false;
     if (!ok) { el.checked = true; return; }
   }
