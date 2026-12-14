@@ -203,18 +203,17 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#volume-text', { hasText: 'Sonnerie 70 · Vidéos 50 · Appels 80' }).waitFor();
   assert.strictEqual((await essaisSon()).length, total, 'Enregistrer ne fait rien sonner');
 
-  // Sonneries (Tanguy, 23/11) : trois sons pour l'appel, trois pour les envois ; le son d'avant par défaut.
-  await julie.page.locator('#sons-value', { hasText: 'Appel : Classique · Envois : Ding-dong' }).waitFor();
+  // Sonnerie d'appel (Tanguy, 23/11 puis 14/12) : quatre sons de Papote, Classique par défaut ; le son des envois
+  // est figé (ding-dong), plus de choix ni de sous-titres.
+  await julie.page.locator('#sons-value', { hasText: 'Classique' }).waitFor();
   await modifier(julie, 'sons-card');
   assert.deepStrictEqual(await julie.page.locator('#sons-appel strong').allInnerTexts(), ['Classique', 'Téléphone d\'autrefois', 'Carillon d\'horloge', 'Forte et grave']);
-  assert.deepStrictEqual(await julie.page.locator('#sons-arrivee strong').allInnerTexts(), ['Ding-dong', 'Cloche', 'Sonnette']);
+  assert.strictEqual(await julie.page.locator('#sons-arrivee, #form-sons legend').count(), 0, 'plus de choix du son des envois');
   assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=classique]'), true);
-  assert.strictEqual(await julie.page.isChecked('#sons-arrivee input[value=dingdong]'), true);
   // « Écouter » joue le son SUR LE TÉLÉPHONE (Tanguy, 09/12) : rien n'est demandé à la tablette, la coche ne bouge
-  // pas, un seul son à la fois, « Arrêter » ou fermer la carte coupe le son. Chaque son a son « Écouter » (14/12 :
-  // plus de sonnerie de la tablette, remplacée par Classique ; Forte et grave ajoutée).
+  // pas, un seul son à la fois, « Arrêter » ou fermer la carte coupe le son. Chaque son a son « Écouter » (14/12).
   await julie.page.locator('#form-sons', { hasText: '« Écouter » joue le son sur votre téléphone, pas sur la tablette.' }).waitFor();
-  assert.strictEqual(await julie.page.locator('#form-sons .son-essai').count(), 7, 'un « Écouter » par son');
+  assert.strictEqual(await julie.page.locator('#form-sons .son-essai').count(), 4, 'un « Écouter » par son');
   await julie.page.evaluate(() => {
     window.__sons = [];
     const jouer = HTMLMediaElement.prototype.play;
@@ -225,7 +224,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   const sons = () => julie.page.evaluate(() => window.__sons);
   const autrefois = '#sons-appel .son-ligne:nth-child(2) .son-essai';
   const horloge = '#sons-appel .son-ligne:nth-child(3) .son-essai';
-  const cloche = '#sons-arrivee .son-ligne:nth-child(2) .son-essai';
+  const grave = '#sons-appel .son-ligne:nth-child(4) .son-essai';
   await julie.page.locator(autrefois).click();
   await julie.page.locator(`${autrefois}.en-cours`, { hasText: 'Arrêter' }).waitFor();
   assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3']);
@@ -235,20 +234,16 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator(`${horloge}.en-cours`, { hasText: 'Arrêter' }).waitFor();
   await julie.page.locator(`${autrefois}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
   assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3', 'coupe /sons/sonnerie_autrefois.mp3', 'joue /sons/sonnerie_horloge.mp3']);
-  // La sonnerie grave a son fichier.
-  await julie.page.locator('#sons-appel .son-ligne:nth-child(4) .son-essai').click();
-  await g.attendreBase(async () => (await sons()).at(-1) === 'joue /sons/sonnerie_grave.mp3', 'la sonnerie grave joue');
-  await julie.page.locator('#sons-appel .son-ligne:nth-child(4) .son-essai').click();
-  await julie.page.locator(horloge).click();
-  await julie.page.locator(`${horloge}.en-cours`).waitFor();
   // Le même bouton : « Arrêter ».
   await julie.page.locator(horloge).click();
   await julie.page.locator(`${horloge}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
   assert.strictEqual((await sons()).at(-1), 'coupe /sons/sonnerie_horloge.mp3');
-  // Un son d'envoi se tait de lui-même à la fin (2 s).
-  await julie.page.locator(cloche).click();
-  await julie.page.locator(`${cloche}.en-cours`).waitFor();
-  await julie.page.locator(`${cloche}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor({ timeout: 8000 });
+  // Le son passe deux fois (4 s chacun), puis se tait de lui-même (Tanguy, 14/12).
+  await julie.page.evaluate(() => { window.__sons = []; });
+  await julie.page.locator(grave).click();
+  await julie.page.locator(`${grave}.en-cours`).waitFor();
+  await julie.page.locator(`${grave}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor({ timeout: 15000 });
+  assert.deepStrictEqual((await sons()).filter((x) => x.startsWith('joue')), ['joue /sons/sonnerie_grave.mp3', 'joue /sons/sonnerie_grave.mp3']);
   // Fermer la carte pendant un son : il se tait.
   await julie.page.locator(autrefois).click();
   await julie.page.locator(`${autrefois}.en-cours`).waitFor();
@@ -259,13 +254,13 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual((await essaisSon()).length, total, 'aucune demande à la tablette');
   assert.ok((await essaisSon()).every((d) => !('son' in d) && d.quoi !== 'arrivee'));
   await modifier(julie, 'sons-card');
-  await julie.page.locator('#sons-appel .son-ligne:nth-child(2) label').click();
-  await julie.page.locator('#sons-arrivee .son-ligne:nth-child(2) label').click();
+  await julie.page.locator('#sons-appel .son-ligne:nth-child(4) label').click();
   await enregistrer(julie, 'sons-card');
-  await g.toast(julie, 'Sonneries enregistrées');
+  await g.toast(julie, 'Sonnerie enregistrée');
   const famSons = await g.lire(`families/${fid}`);
-  assert.deepStrictEqual([famSons.sonAppel, famSons.sonArrivee], ['autrefois', 'cloche']);
-  await julie.page.locator('#sons-value', { hasText: 'Appel : Téléphone d\'autrefois · Envois : Cloche' }).waitFor();
+  assert.strictEqual(famSons.sonAppel, 'grave');
+  assert.ok(!('sonArrivee' in famSons), 'le son des envois n\'est plus écrit');
+  await julie.page.locator('#sons-value', { hasText: 'Forte et grave' }).waitFor();
 
   // Nuit : le coucher se choisit le soir (19 h à 23 h 30), le réveil le matin (5 h à 10 h), par demi-heure
   // (Tanguy, 17/11) ; puis de 22 h à 6 h 30.

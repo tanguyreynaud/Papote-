@@ -8487,38 +8487,30 @@ SETTINGS['volume-card'] = {
   },
 };
 
-// Sonneries (Tanguy, 23/11) : families/{fid}.sonAppel (appel qui arrive) et sonArrivee (photo, message ou rappel
-// qui arrive), choisis par un responsable parmi les sons embarqués dans la tablette. Rien à régler sur la
-// tablette elle-même. Absent = le premier de chaque liste (Classique, ding-dong de Papote).
-// 14/12 (Tanguy) : la « Sonnerie de la tablette » (celle de la Blackview, qui ne s'écoutait que dans Volumes)
-// est remplacée par « Classique », un son de Papote qui s'écoute ici comme les autres ; une famille restée sur
-// « tablette » entend donc Classique. Nouvelle sonnerie « Forte et grave » pour qui entend mal les aigus.
+// Sonnerie d'appel (Tanguy, 23/11) : families/{fid}.sonAppel, choisie par un responsable parmi les sons embarqués
+// dans la tablette. Rien à régler sur la tablette elle-même. Absent ou inconnu = Classique.
+// 14/12 (Tanguy) : la « Sonnerie de la tablette » (celle de la Blackview, qui ne s'écoutait que dans Volumes) est
+// remplacée par « Classique », un son de Papote qui s'écoute ici comme les autres ; une famille restée sur
+// « tablette » entend donc Classique. Nouvelle « Forte et grave » pour qui entend mal les aigus. Le son des envois
+// (photo, message, rappel) est figé : le ding-dong, plus de choix (sonArrivee n'est plus écrit, la tablette l'ignore).
 // « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
-// (carte Volumes) font sonner la tablette. Avant, chaque « Écouter » partait vers la tablette, qui ne connaissait
-// pas ces sons : elle jouait sa sonnerie d'origine pour les trois sons d'appel et disait une phrase pour les trois
-// sons d'envoi, chez Mamie. Un seul son à la fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer
-// la carte, quitter l'écran ou l'appli coupe le son. La sonnerie d'origine de la tablette n'existe pas dans
-// Chaque son a son bouton « Écouter » (Tanguy, 14/12).
-const SONS = {
-  appel: [
-    { id: 'classique', nom: 'Classique', aide: 'Quelques notes douces et claires', fichier: 'sons/sonnerie_classique.mp3' },
-    { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
-    { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
-    { id: 'grave', nom: 'Forte et grave', aide: 'Pour qui entend mal les sons aigus', fichier: 'sons/sonnerie_grave.mp3' },
-  ],
-  arrivee: [
-    { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine', fichier: 'sons/arrivee_dingdong.mp3' },
-    { id: 'cloche', nom: 'Cloche', aide: 'Deux coups, plus graves', fichier: 'sons/arrivee_cloche.mp3' },
-    { id: 'sonnette', nom: 'Sonnette', aide: 'Comme une sonnette de porte', fichier: 'sons/arrivee_sonnette.mp3' },
-  ],
+// (carte Volumes) font sonner la tablette. Le son passe deux fois puis s'arrête (Tanguy, 14/12). Un seul son à la
+// fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer la carte, quitter l'écran ou l'appli coupe
+// le son. Chaque son a son bouton « Écouter ».
+const SONS_APPEL = [
+  { id: 'classique', nom: 'Classique', aide: 'Quelques notes douces et claires', fichier: 'sons/sonnerie_classique.mp3' },
+  { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
+  { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
+  { id: 'grave', nom: 'Forte et grave', aide: 'Pour qui entend mal les sons aigus', fichier: 'sons/sonnerie_grave.mp3' },
+];
+const ECOUTES = 2; // « Écouter » : le son passe deux fois, puis s'arrête
+const sonChoisi = () => {
+  const v = session.family?.sonAppel;
+  return SONS_APPEL.some((x) => x.id === v) ? v : SONS_APPEL[0].id;
 };
-const sonChoisi = (quoi) => {
-  const v = session.family?.[quoi === 'appel' ? 'sonAppel' : 'sonArrivee'];
-  return SONS[quoi].some((x) => x.id === v) ? v : SONS[quoi][0].id;
-};
-const nomSon = (quoi, id) => SONS[quoi].find((x) => x.id === id)?.nom || SONS[quoi][0].nom;
+const nomSon = (id) => SONS_APPEL.find((x) => x.id === id)?.nom || SONS_APPEL[0].nom;
 function renderSons() {
-  $('sons-value').textContent = `Appel : ${nomSon('appel', sonChoisi('appel'))} · Envois : ${nomSon('arrivee', sonChoisi('arrivee'))}`;
+  $('sons-value').textContent = nomSon(sonChoisi());
 }
 let ecoute = null; // { audio, bouton, veille } : le son qui joue sur ce téléphone
 function arreterEcoute() {
@@ -8541,7 +8533,14 @@ function ecouterSon(bouton, fichier) {
   bouton.classList.add('en-cours');
   bouton.setAttribute('aria-pressed', 'true');
   bouton.querySelector('span').textContent = 'Arrêter';
-  const fini = () => { if (ecoute?.audio === audio) arreterEcoute(); };
+  let passes = 1;
+  const fini = () => {
+    if (ecoute?.audio !== audio) return;
+    if (passes >= ECOUTES) { arreterEcoute(); return; }
+    passes += 1;
+    audio.currentTime = 0;
+    audio.play().catch((err) => { if (err?.name !== 'AbortError') rate(); });
+  };
   audio.addEventListener('ended', fini);
   const rate = () => {
     if (ecoute?.audio !== audio) return;
@@ -8554,50 +8553,43 @@ function ecouterSon(bouton, fichier) {
 // Appli mise de côté ou téléphone verrouillé : le son se tait.
 document.addEventListener('visibilitychange', () => { if (document.hidden) arreterEcoute(); });
 window.addEventListener('pagehide', arreterEcoute);
-for (const quoi of ['appel', 'arrivee']) {
-  $(`sons-${quoi}`).replaceChildren(...SONS[quoi].map((x) => {
-    const ligne = document.createElement('div');
-    ligne.className = 'son-ligne';
-    const label = document.createElement('label');
-    label.className = 'choix-rond';
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = `son-${quoi}`;
-    radio.value = x.id;
-    const texte = document.createElement('span');
-    texte.className = 'son-texte';
-    const nom = document.createElement('strong');
-    nom.textContent = x.nom;
-    const aide = document.createElement('span');
-    aide.className = 'muted small';
-    aide.textContent = x.aide;
-    texte.append(nom, aide);
-    label.append(radio, texte);
-    // Écouter le son n'est pas le choisir (Tanguy, 09/12 : « choisir ou écouter ») : la coche ne bouge pas.
-    if (!x.fichier) { ligne.append(label); return ligne; }
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'setup-essai son-essai';
-    b.setAttribute('aria-label', `Écouter sur ce téléphone : ${x.nom}`);
-    b.innerHTML = '<svg><use href="#i-play"/></svg><span>Écouter</span>';
-    b.addEventListener('click', () => ecouterSon(b, x.fichier));
-    ligne.append(label, b);
-    return ligne;
-  }));
-}
-const sonCoche = (quoi) => document.querySelector(`#sons-${quoi} input:checked`)?.value || SONS[quoi][0].id;
+$('sons-appel').replaceChildren(...SONS_APPEL.map((x) => {
+  const ligne = document.createElement('div');
+  ligne.className = 'son-ligne';
+  const label = document.createElement('label');
+  label.className = 'choix-rond';
+  const radio = document.createElement('input');
+  radio.type = 'radio';
+  radio.name = 'son-appel';
+  radio.value = x.id;
+  const texte = document.createElement('span');
+  texte.className = 'son-texte';
+  const nom = document.createElement('strong');
+  nom.textContent = x.nom;
+  const aide = document.createElement('span');
+  aide.className = 'muted small';
+  aide.textContent = x.aide;
+  texte.append(nom, aide);
+  label.append(radio, texte);
+  // Écouter le son n'est pas le choisir (Tanguy, 09/12 : « choisir ou écouter ») : la coche ne bouge pas.
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'setup-essai son-essai';
+  b.setAttribute('aria-label', `Écouter sur ce téléphone : ${x.nom}`);
+  b.innerHTML = '<svg><use href="#i-play"/></svg><span>Écouter</span>';
+  b.addEventListener('click', () => ecouterSon(b, x.fichier));
+  ligne.append(label, b);
+  return ligne;
+}));
 SETTINGS['sons-card'] = {
   fill() {
-    for (const quoi of ['appel', 'arrivee']) {
-      const id = sonChoisi(quoi);
-      document.querySelectorAll(`#sons-${quoi} input`).forEach((r) => { r.checked = r.value === id; });
-    }
+    const id = sonChoisi();
+    document.querySelectorAll('#sons-appel input').forEach((r) => { r.checked = r.value === id; });
   },
   async save() {
-    const sonAppel = sonCoche('appel');
-    const sonArrivee = sonCoche('arrivee');
-    if (sonAppel === sonChoisi('appel') && sonArrivee === sonChoisi('arrivee')) { toast('Sonneries enregistrées'); return true; }
-    await saveFamily({ sonAppel, sonArrivee }, 'Sonneries enregistrées');
+    const sonAppel = document.querySelector('#sons-appel input:checked')?.value || SONS_APPEL[0].id;
+    if (sonAppel === sonChoisi()) { toast('Sonnerie enregistrée'); return true; }
+    await saveFamily({ sonAppel }, 'Sonnerie enregistrée');
     return true;
   },
 };
