@@ -86,7 +86,7 @@ test('rappel de panier : désinscription ; la commande payée ensuite n\'en port
   s.avancer(2);
   await s.tache('relancesPaniers');
   const rappel = s.boite.find((x) => x.a === email);
-  assert.strictEqual(rappel && rappel.sujet, 'Votre commande Papote vous attend');
+  assert.strictEqual(rappel && rappel.sujet, 'Une question avant de vous décider ?');
   lienDe(rappel);
   // Elle commande et paie : tout ce qui suit est du service.
   const avant = s.boite.length;

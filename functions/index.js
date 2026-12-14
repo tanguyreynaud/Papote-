@@ -2365,7 +2365,9 @@ async function relancesPaniers() {
       const desinscription = contact.exists && contact.get('jeton')
         ? mail.lienDesinscription(contact.id, contact.get('jeton')) : null;
       const lien = `${URL_COMMANDER}?${d.requete}&email=${encodeURIComponent(d.email)}&relance=${p.id}`;
-      await envoyerMail(d.email, mail.relancePanier({ etape, nom: d.nom, formule: d.formule, lien, desinscription }));
+      // Le seul rappel garde le texte court de l'ancien rappel du lendemain (etape 2, « Une question avant de vous
+      // décider ? ») : Tanguy, 14/12 : « l'email est beaucoup trop long, garde l'ancien ».
+      await envoyerMail(d.email, mail.relancePanier({ etape: 2, nom: d.nom, formule: d.formule, lien, desinscription }));
       await p.ref.update({ relances: etape, [`relance${etape}Le`]: FieldValue.serverTimestamp() });
     } catch (e) {
       logger.error(`Relance ${etape} du panier ${p.id} non envoyée`, e.message);
