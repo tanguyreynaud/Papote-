@@ -55,7 +55,7 @@ final class CallAudio {
         String choisi = context.getSharedPreferences("papote", Context.MODE_PRIVATE).getString("sonAppel", null);
         int fichier = Sons.fichierAppel(choisi);
         if (fichier != 0 && jouer(Uri.parse("android.resource://" + context.getPackageName() + "/" + fichier))) return;
-        // Sonnerie de la tablette (choisie, ou secours si le son de Papote ne se lance pas).
+        // Secours : la sonnerie du système, si le son de Papote ne se lance pas.
         if (!jouer(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))) stopRinging();
     }
 

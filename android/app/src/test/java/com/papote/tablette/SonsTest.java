@@ -12,11 +12,11 @@ public class SonsTest {
     public void sonInconnuOuAbsentDonneLeSonDOrigine() {
         assertEquals("tablette", Sons.appel(null));
         assertEquals("tablette", Sons.appel("cloche")); // un son d'arrivée n'est pas une sonnerie d'appel
-        assertEquals("grave", Sons.appel("grave"));
+        assertEquals("titania", Sons.appel("titania"));
         assertEquals("classique", Sons.appel("classique"));
-        assertEquals("horloge", Sons.appel("horloge"));
+        assertEquals("tablette", Sons.appel("horloge")); // retiré le 14/12 : Défaut
         assertEquals("dingdong", Sons.arrivee(""));
-        assertEquals("dingdong", Sons.arrivee("horloge"));
+        assertEquals("dingdong", Sons.arrivee("autrefois"));
         assertEquals("dingdong", Sons.arrivee("sonnette")); // 14/12 : son des envois figé
     }
 
