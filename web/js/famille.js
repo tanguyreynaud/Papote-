@@ -8488,19 +8488,23 @@ SETTINGS['volume-card'] = {
 };
 
 // Sonneries (Tanguy, 23/11) : families/{fid}.sonAppel (appel qui arrive) et sonArrivee (photo, message ou rappel
-// qui arrive), choisis par un responsable parmi trois sons embarqués dans la tablette. Rien à régler sur la
-// tablette elle-même. Absent = le son d'avant (sonnerie de la tablette, ding-dong de Papote).
+// qui arrive), choisis par un responsable parmi les sons embarqués dans la tablette. Rien à régler sur la
+// tablette elle-même. Absent = le premier de chaque liste (Classique, ding-dong de Papote).
+// 14/12 (Tanguy) : la « Sonnerie de la tablette » (celle de la Blackview, qui ne s'écoutait que dans Volumes)
+// est remplacée par « Classique », un son de Papote qui s'écoute ici comme les autres ; une famille restée sur
+// « tablette » entend donc Classique. Nouvelle sonnerie « Forte et grave » pour qui entend mal les aigus.
 // « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
 // (carte Volumes) font sonner la tablette. Avant, chaque « Écouter » partait vers la tablette, qui ne connaissait
 // pas ces sons : elle jouait sa sonnerie d'origine pour les trois sons d'appel et disait une phrase pour les trois
 // sons d'envoi, chez Mamie. Un seul son à la fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer
 // la carte, quitter l'écran ou l'appli coupe le son. La sonnerie d'origine de la tablette n'existe pas dans
-// l'appli : pas de bouton, elle s'écoute par « Écouter » de la barre Sonnerie, dans Volumes.
+// Chaque son a son bouton « Écouter » (Tanguy, 14/12).
 const SONS = {
   appel: [
-    { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine. S\'écoute dans Volumes' },
+    { id: 'classique', nom: 'Classique', aide: 'Quelques notes douces et claires', fichier: 'sons/sonnerie_classique.mp3' },
     { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
     { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
+    { id: 'grave', nom: 'Forte et grave', aide: 'Pour qui entend mal les sons aigus', fichier: 'sons/sonnerie_grave.mp3' },
   ],
   arrivee: [
     { id: 'dingdong', nom: 'Ding-dong', aide: 'Le son d\'origine', fichier: 'sons/arrivee_dingdong.mp3' },

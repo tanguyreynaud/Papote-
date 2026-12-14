@@ -204,18 +204,17 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.strictEqual((await essaisSon()).length, total, 'Enregistrer ne fait rien sonner');
 
   // Sonneries (Tanguy, 23/11) : trois sons pour l'appel, trois pour les envois ; le son d'avant par défaut.
-  await julie.page.locator('#sons-value', { hasText: 'Appel : Sonnerie de la tablette · Envois : Ding-dong' }).waitFor();
+  await julie.page.locator('#sons-value', { hasText: 'Appel : Classique · Envois : Ding-dong' }).waitFor();
   await modifier(julie, 'sons-card');
-  assert.deepStrictEqual(await julie.page.locator('#sons-appel strong').allInnerTexts(), ['Sonnerie de la tablette', 'Téléphone d\'autrefois', 'Carillon d\'horloge']);
+  assert.deepStrictEqual(await julie.page.locator('#sons-appel strong').allInnerTexts(), ['Classique', 'Téléphone d\'autrefois', 'Carillon d\'horloge', 'Forte et grave']);
   assert.deepStrictEqual(await julie.page.locator('#sons-arrivee strong').allInnerTexts(), ['Ding-dong', 'Cloche', 'Sonnette']);
-  assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true);
+  assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=classique]'), true);
   assert.strictEqual(await julie.page.isChecked('#sons-arrivee input[value=dingdong]'), true);
   // « Écouter » joue le son SUR LE TÉLÉPHONE (Tanguy, 09/12) : rien n'est demandé à la tablette, la coche ne bouge
-  // pas, un seul son à la fois, « Arrêter » ou fermer la carte coupe le son. La sonnerie d'origine de la tablette
-  // n'a pas de bouton (elle s'écoute dans Volumes).
+  // pas, un seul son à la fois, « Arrêter » ou fermer la carte coupe le son. Chaque son a son « Écouter » (14/12 :
+  // plus de sonnerie de la tablette, remplacée par Classique ; Forte et grave ajoutée).
   await julie.page.locator('#form-sons', { hasText: '« Écouter » joue le son sur votre téléphone, pas sur la tablette.' }).waitFor();
-  assert.strictEqual(await julie.page.locator('#sons-appel .son-ligne:nth-child(1) .son-essai').count(), 0, 'pas d\'« Écouter » pour la sonnerie de la tablette');
-  assert.strictEqual(await julie.page.locator('#form-sons .son-essai').count(), 5);
+  assert.strictEqual(await julie.page.locator('#form-sons .son-essai').count(), 7, 'un « Écouter » par son');
   await julie.page.evaluate(() => {
     window.__sons = [];
     const jouer = HTMLMediaElement.prototype.play;
@@ -230,12 +229,18 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator(autrefois).click();
   await julie.page.locator(`${autrefois}.en-cours`, { hasText: 'Arrêter' }).waitFor();
   assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3']);
-  assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=tablette]'), true, 'écouter n\'est pas choisir');
+  assert.strictEqual(await julie.page.isChecked('#sons-appel input[value=classique]'), true, 'écouter n\'est pas choisir');
   // Un autre son : le premier se tait.
   await julie.page.locator(horloge).click();
   await julie.page.locator(`${horloge}.en-cours`, { hasText: 'Arrêter' }).waitFor();
   await julie.page.locator(`${autrefois}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
   assert.deepStrictEqual(await sons(), ['joue /sons/sonnerie_autrefois.mp3', 'coupe /sons/sonnerie_autrefois.mp3', 'joue /sons/sonnerie_horloge.mp3']);
+  // La sonnerie grave a son fichier.
+  await julie.page.locator('#sons-appel .son-ligne:nth-child(4) .son-essai').click();
+  await g.attendreBase(async () => (await sons()).at(-1) === 'joue /sons/sonnerie_grave.mp3', 'la sonnerie grave joue');
+  await julie.page.locator('#sons-appel .son-ligne:nth-child(4) .son-essai').click();
+  await julie.page.locator(horloge).click();
+  await julie.page.locator(`${horloge}.en-cours`).waitFor();
   // Le même bouton : « Arrêter ».
   await julie.page.locator(horloge).click();
   await julie.page.locator(`${horloge}:not(.en-cours)`, { hasText: 'Écouter' }).waitFor();
