@@ -4310,7 +4310,7 @@ function leaveCallScreen() {
   $('call-local').srcObject = null;
   $('call-local').classList.remove('dos');
   $('call-retourner').hidden = true;
-  $('call-retourner').setAttribute('aria-label', 'Changer de caméra');
+  $('call-retourner').setAttribute('aria-label', 'Retourner la caméra');
   $('call').classList.remove('force-landscape');
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -5534,7 +5534,7 @@ $('call-retourner').addEventListener('click', async () => {
     if (appel !== currentCall) return;
     const dos = appel.faceCamera() === 'environment';
     $('call-local').classList.toggle('dos', dos);
-    b.setAttribute('aria-label', dos ? 'Revenir à la caméra de face' : 'Changer de caméra');
+    b.setAttribute('aria-label', dos ? 'Revenir à la caméra de face' : 'Retourner la caméra');
     if (!change) {
       // Le téléphone n'a pas ouvert l'autre caméra : on le dit sur l'image, calmement, puis ça s'efface.
       setCallStatus('L\'autre caméra ne s\'est pas ouverte.');
