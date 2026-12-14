@@ -53,8 +53,12 @@ test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmeme
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 90 %' }).waitFor();
   await julie.page.click('#tablet-chip');
   const fenetre = await g.texteFenetre(julie);
-  assert.match(fenetre, /Forfait internet : 900 Mo sur 1 Go depuis le \d+ \S+\./);
-  assert.ok(fenetre.includes(`Il repart le ${fin}.`), fenetre);
+  // Fenêtre de la pastille (Tanguy, 14/12) : un titre, puis une ligne par sujet (nom, valeur), plus de paragraphe entassé.
+  assert.match(fenetre, /La tablette est en ligne/);
+  const lignes = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
+  assert.ok(lignes.includes('Forfait internet : 900 Mo sur 1 Go'), lignes.join(' | '));
+  assert.ok(lignes.includes(`Il repart : le ${fin}`), lignes.join(' | '));
+  assert.strictEqual(await julie.page.locator('.dialog .dialog-msg').count(), 0, 'pas de paragraphe entassé');
 });
 
 test('Forfait « internet coupé » au bout : la date de coupure, puis une tablette muette expliquée sans panique', async () => {

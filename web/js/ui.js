@@ -67,10 +67,16 @@ function dialog(message, buttons, extra = null) {
         const q = document.createElement('span');
         q.className = 'dialog-q';
         poserSansCoupure(q, m[1]);
-        const d = document.createElement('span');
-        d.className = 'dialog-d';
-        poserSansCoupure(d, m[2]);
-        text.replaceChildren(q, ' ', d);
+        // Explication en plusieurs idées (Tanguy, 14/12 : « infos entassées ») : un retour à la ligne dans le message
+        // ouvre un nouveau petit paragraphe, une idée par paragraphe.
+        const suites = m[2].split(/\s*\n\s*/).filter(Boolean).map((morceau) => {
+          const e = document.createElement('span');
+          e.className = 'dialog-d';
+          poserSansCoupure(e, morceau);
+          return e;
+        });
+        const d = suites[0];
+        text.replaceChildren(q, ...suites.flatMap((e) => [' ', e]));
         // Une adresse e-mail dont parle la question : seule sur sa ligne, entre la question et l'explication,
         // entière pour qu'on puisse la relire (une adresse vraiment très longue passe à la ligne).
         if (extra?.adresse) {
@@ -333,7 +339,7 @@ export function direReponseTablette(texte) {
 /** Fenêtre « La tablette va bien » : le titre, une phrase, puis une ligne par sujet. Croix, « OK » ou toucher à côté. */
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
-    { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, cls: 'dialog-etat-tablette' });
+    { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, after: etat.apres, cls: 'dialog-etat-tablette' });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */

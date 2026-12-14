@@ -63,8 +63,9 @@ async function texteFenetre(t) {
   // Safari (WebKit) perd, dans innerText, l'espace entre la question et sa suite (deux blocs en ligne, chacun sur sa
   // ligne) : « moment.Lui ». L'espace est bien dans la page ; on le remet pour lire la phrase telle qu'elle est écrite.
   return d.evaluate((el) => {
-    const t = el.innerText, q = el.querySelector('.dialog-q'), s = el.querySelector('.dialog-d');
-    return q && s ? t.replace(q.textContent + s.textContent, `${q.textContent} ${s.textContent}`) : t;
+    // Explication en plusieurs petits paragraphes (14/12) : rendue en une seule phrase suivie, comme elle est écrite.
+    const t = el.innerText, p = el.querySelector('.dialog-msg'), q = el.querySelector('.dialog-q'), s = [...el.querySelectorAll('.dialog-d')];
+    return p && q && s.length ? t.replace(p.innerText, [q, ...s].map((e) => e.textContent).join(' ')) : t;
   });
 }
 

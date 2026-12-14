@@ -80,7 +80,7 @@ function guetterAppareilPasOuvert(input) {
     if (derriere || performance.now() - debut > 1000) return;
     notePhoto('appareil photo pas ouvert (Android)');
     const ou = a.nav === 'autre' ? 'l\'application où Papote est ouvert' : `« ${a.nav} »`;
-    notice(`L'appareil photo ne s'est pas ouvert. Dans les Paramètres du téléphone, touchez « Applications », puis ${ou}, puis « Autorisations », et autorisez l'appareil photo. Ensuite, réessayez.`);
+    notice(`L'appareil photo ne s'est pas ouvert.\nDans les Paramètres du téléphone, touchez « Applications », puis ${ou}, puis « Autorisations », et autorisez l'appareil photo.\nEnsuite, réessayez.`);
   };
   const delai = setTimeout(fin, 1500);
   document.addEventListener('visibilitychange', cache);
@@ -3976,7 +3976,7 @@ async function supprimerMonCompte() {
   try {
     const raison = pourquoiPasSupprimer();
     if (raison) { await notice(raison); return; }
-    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles. Vos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
+    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles.\nVos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
@@ -5755,7 +5755,7 @@ async function setFamilyAdmin(uid, on) {
 }
 
 async function removeMember(m) {
-  if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien. Pour revenir, il faudra l'inviter de nouveau.`)) return;
+  if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`)) return;
   try {
     await deleteDoc(doc(db, 'families', session.fid, 'members', m.id));
     if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false);
@@ -6157,7 +6157,7 @@ function paused() {
   if (session?.family?.abonnement?.statut === 'resilie') { notice(texteArrete()); return true; }
   notice(amFamilyAdmin()
     ? "Papote est en pause : l'abonnement de la famille doit être réglé. Touchez Réglages en bas de l'écran, puis « Mon profil », puis Abonnement."
-    : `Papote est en pause. Rien n'a été envoyé. ${quiRegle()} Tout repartira tout seul ensuite.`);
+    : `Papote est en pause. Rien n'a été envoyé.\n${quiRegle()}\nTout repartira tout seul ensuite.`);
   return true;
 }
 
@@ -6221,7 +6221,7 @@ function jePaie() {
 }
 function direPasLePayeur() {
   const nom = nomDuPayeur();
-  notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse. Pour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
+  notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
 }
 // Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
 function majBoutonsPortail() {
@@ -6265,7 +6265,7 @@ $('btn-payer-a-la-place').addEventListener('click', async () => {
   if (b.disabled) return;
   const nom = nomDuPayeur();
   const texte = b.textContent;
-  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe. Ensuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal. ${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
+  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe.\nEnsuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal.\n${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
   b.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
   await withAboError(() => payerALaPlace(session.fid));
@@ -6530,7 +6530,7 @@ $('btn-resilier').addEventListener('click', async () => {
   if (!partir) { toast('Merci de rester avec Papote.'); return; }
   await withAboError(async () => {
     const { le } = await resilier(session.fid);
-    notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}. Un e-mail de confirmation part à l'adresse de la commande.`);
+    notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`);
   });
 });
 
@@ -6542,8 +6542,8 @@ $('btn-resilier-deces').addEventListener('click', async () => {
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
-    ? ' La tablette sera à nous renvoyer sans frais, sans vous presser : vous aurez deux mois.' : '';
-  const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif. Les photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
+    ? '\nLa tablette sera à nous renvoyer sans frais, sans vous presser : vous aurez deux mois.' : '';
+  const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.
   const libelle = b.textContent;
@@ -6812,8 +6812,8 @@ $('btn-reprendre').addEventListener('click', async () => {
   const abo = session.family.abonnement || {};
   const formule = 'sim'; // offre unique (29/10/2026)
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
-    ? ` Les ${euros(finInfo.restitution.preleve)} prélevés pour le matériel vous sont remboursés.` : '';
-  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend (25 € par mois, tout compris). Pas de nouvelle mise en service à payer, et plus besoin de nous la renvoyer.${rembourse}`, 'Reprendre')) return;
+    ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés pour le matériel vous sont remboursés.` : '';
+  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend (25 € par mois, tout compris).\nPas de nouvelle mise en service à payer, et plus besoin de nous la renvoyer.${rembourse}`, 'Reprendre')) return;
   await withAboError(() => payer(session.fid, formule, abo.tablette || 'incluse'));
 });
 
@@ -9039,21 +9039,29 @@ function renderTabletChip() {
   chip.hidden = false;
 }
 
+// Fenêtre de la pastille (Tanguy, 14/12 : « pas très lisible », tout était entassé en un paragraphe) : le titre dit si
+// elle est en ligne, puis une ligne par sujet (dessin, nom, valeur), comme « La tablette va bien » de Dépanner.
 $('tablet-chip').addEventListener('click', () => {
   const t = targetTablet();
   if (!t) return;
   const b = t.battery || {};
+  const enLigne = tabletteEnLigne();
+  const parSim = !t.wifi?.ssid && !!t.sim;
   const lignes = [];
-  if (tabletteEnLigne()) lignes.push(t.wifi?.ssid ? `En ligne par le Wi-Fi « ${t.wifi.ssid} ».` : t.sim ? 'En ligne par la carte SIM.' : 'En ligne.');
-  else lignes.push(`Hors ligne depuis ${ago(toDate(t.lastOnline).getTime()).replace('il y a ', '')}.`
-    + (b.charging === true ? ' Le réseau a sans doute coupé : elle se reconnecte toute seule.' : ' Elle est peut-être éteinte : il faut la brancher.'));
-  if (b.charging === true) lignes.push('Branchée sur son chargeur.');
-  else if (b.charging === false) lignes.push('Débranchée.');
-  if (Number.isFinite(b.level)) lignes.push(`Batterie : ${b.level} %.`);
+  if (enLigne) lignes.push({ icone: parSim ? 'signal' : 'wifi', nom: 'Connexion', valeur: t.wifi?.ssid ? `Wi-Fi « ${t.wifi.ssid} »` : t.sim ? 'Carte SIM' : 'En ligne' });
+  else lignes.push({ icone: 'chrono', nom: 'Dernier signe', valeur: ago(toDate(t.lastOnline).getTime()) });
+  if (b.charging === true || b.charging === false) lignes.push({ icone: 'plug', nom: 'Chargeur', valeur: b.charging ? 'Branché' : 'Débranché' });
+  if (Number.isFinite(b.level)) lignes.push({ icone: 'batterie', nom: 'Batterie', valeur: `${b.level} %` });
   const f = forfaitTablette();
-  if (f) lignes.push(`Forfait internet : ${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}${f.depuis ? ` depuis le ${f.depuis}` : ''}.`
-    + (f.fin ? ` Il repart le ${f.fin}${f.coupe ? ' (internet coupé s\'il est épuisé avant)' : ''}.` : ''));
-  notice(lignes.join(' '));
+  if (f) lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
+  if (f?.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
+  fenetreEtatTablette({
+    ok: enLigne,
+    titre: enLigne ? 'La tablette est en ligne' : 'La tablette est hors ligne',
+    texte: enLigne ? '' : b.charging === true ? 'Le réseau a sans doute coupé : elle se reconnecte toute seule.' : 'Elle est peut-être éteinte : il faut la brancher.',
+    lignes,
+    apres: f?.fin && f.coupe ? ['Internet est coupé si le forfait est épuisé avant.'] : null,
+  });
 });
 
 // Fiche contact (vCard 3.0) du numéro de la tablette : « Mamie Emma (Papote) », portable en +33.
