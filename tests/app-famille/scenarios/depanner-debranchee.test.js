@@ -152,7 +152,7 @@ test('Tablette hors ligne depuis des heures : « pas connectée » dit clairemen
   await julie.page.locator('#wifi-modify').waitFor({ state: 'visible' });
 });
 
-test('Wi-Fi, tablette débranchée : la recherche tourne 15 s au plus, mot calme et « Réessayer », le mot de passe ne part pas dans le vide', async () => {
+test('Wi-Fi, tablette débranchée : la recherche tourne 15 s au plus, une fenêtre avec « Réessayer », le mot de passe ne part pas dans le vide', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const tab = await ficheTablette(fid);
@@ -164,14 +164,20 @@ test('Wi-Fi, tablette débranchée : la recherche tourne 15 s au plus, mot calme
   await julie.page.locator('#wifi-scan-info .spinner-inline').waitFor();
   await capture(julie, '7-wifi-cherche');
   const scan = await ordre(fid, 'wifiScan');
-  await julie.page.locator('#wifi-scan-info', { hasText: 'La tablette ne répond pas pour le moment. Vérifiez sur place qu\'elle est allumée et branchée.' }).waitFor({ timeout: 20_000 });
+  // Une fenêtre (Tanguy, 14/12 : « une popup à chaque fois ») : « Fermer » et « Réessayer », rien d'écrit dans la feuille.
+  const fen = julie.page.locator('.dialog-etat-tablette');
+  await fen.locator('.dialog-title', { hasText: 'La tablette ne répond pas' }).waitFor({ timeout: 20_000 });
   const duree = Date.now() - debut;
   assert.ok(duree >= 14_000 && duree < 19_000, `recherche arrêtée à 15 s (${duree} ms)`);
-  assert.strictEqual(await julie.page.locator('#btn-wifi-scan').innerText(), 'Réessayer');
+  assert.match(await fen.innerText(), /Vérifiez sur place qu'elle est allumée et branchée\./);
+  assert.deepStrictEqual(await fen.locator('.dialog-buttons button').allInnerTexts(), ['Fermer', 'Réessayer']);
+  assert.strictEqual((await julie.page.locator('#wifi-scan-info').innerText()).trim(), '');
+  assert.strictEqual(await julie.page.locator('#btn-wifi-scan').innerText(), 'Chercher à nouveau');
   await capture(julie, '8-wifi-ne-repond-pas');
 
   // « Réessayer » : la tablette, rebranchée, répond ; on choisit un réseau, elle est débranchée de nouveau.
-  await julie.page.click('#btn-wifi-scan');
+  await fen.locator('button', { hasText: 'Réessayer' }).click();
+  await fen.waitFor({ state: 'detached' });
   await julie.page.locator('#wifi-scan-info .spinner-inline').waitFor();
   await g.attendreBase(async () => !(await ordres(fid, 'wifiScan')).some((c) => c.id === scan.id), 'première recherche retirée');
   const scan2 = await ordre(fid, 'wifiScan');
@@ -193,6 +199,21 @@ test('Wi-Fi, tablette débranchée : la recherche tourne 15 s au plus, mot calme
   await julie.page.click('#wifi-close');
   await julie.page.locator('#sheet-wifi').waitFor({ state: 'hidden' });
   assert.ok(await julie.page.locator('#wifi-modify').isHidden(), 'Wi-Fi : plus de « Modifier » tant qu\'elle ne répond pas');
+});
+
+test('Wi-Fi, recherche sans réponse : « Fermer » referme aussi la feuille, on revient sur Réglages', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const tab = await ficheTablette(fid);
+  await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: s.Timestamp.now(), wifi: { ssid: 'Livebox-Emma' } });
+  await g.ouvrirTuile(julie, 'settings');
+  await julie.page.click('#wifi-modify');
+  const scan = await ordre(fid, 'wifiScan');
+  await s.db.doc(`families/${fid}/commands/${scan.id}`).update({ state: 'failed', result: 'Aucun réseau wifi trouvé autour de la tablette.', doneAt: s.Timestamp.now() });
+  const fen = julie.page.locator('.dialog-etat-tablette');
+  await fen.locator('.dialog-title', { hasText: 'La tablette n\'a pas pu chercher les réseaux' }).waitFor();
+  await fen.locator('button', { hasText: 'Fermer' }).click();
+  await julie.page.locator('#sheet-wifi').waitFor({ state: 'hidden' });
 });
 
 test('Barre du bas : Accueil, Photos, Aide, et Réglages tout à droite', async () => {

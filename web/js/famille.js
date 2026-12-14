@@ -7413,7 +7413,7 @@ async function chercherReseaux() {
   const encore = $('btn-wifi-scan');
   $('wifi-list').replaceChildren();
   encore.hidden = true;
-  if (!targetTablet()) { info.textContent = "Aucune tablette n'est reliée à cette famille."; return; }
+  if (!targetTablet()) { info.textContent = ''; fenetreDepanner(...AUCUNE_TABLETTE); return; }
   stopScan?.();
   stopScan = null;
   info.innerHTML = '<span class="spinner-inline"></span>La tablette cherche les réseaux autour d\'elle…';
@@ -7429,7 +7429,7 @@ async function chercherReseaux() {
     const reseaux = [...vus.values()]
       .map((r) => ({ ...r, security: ['wpa2', 'wpa3', 'open'].includes(r.security) ? r.security : 'wpa2' }))
       .sort((x, y) => (y.ssid === actuel) - (x.ssid === actuel) || (y.signal || 0) - (x.signal || 0));
-    if (cmd.state !== 'done') { info.textContent = 'La tablette n\'a pas pu chercher les réseaux.'; return; }
+    if (cmd.state !== 'done') { info.textContent = ''; rateScan('La tablette n\'a pas pu chercher les réseaux', 'Réessayez dans un instant.'); return; }
     if (!reseaux.length) { info.textContent = 'Aucun réseau trouvé autour de la tablette.'; return; }
     info.textContent = 'Réseaux autour de la tablette';
     $('wifi-list').replaceChildren(...reseaux.map((r) => ligneReseau(r, r.ssid === actuel)));
@@ -7437,12 +7437,20 @@ async function chercherReseaux() {
   // La recherche elle-même prend quelques secondes sur la tablette : une réponse arrivée juste après les 15 s est encore montrée.
   const r = await ordreTablette('wifiScan', { tardifMs: TARDIF_MS, arret: (stop) => { stopScan = stop; }, suite: montrer });
   if (r.etat === 'pas-partie' || r.etat === 'muette') {
-    info.textContent = r.etat === 'muette'
-      ? `La tablette ne répond pas pour le moment. ${SANS_REPONSE}`
-      : 'La demande n\'est pas partie. Vérifiez la connexion de ce téléphone.';
-    encore.textContent = 'Réessayer';
-    encore.hidden = false;
+    info.textContent = '';
+    if (r.etat === 'muette') rateScan('La tablette ne répond pas', SANS_REPONSE);
+    else rateScan('La demande n\'est pas partie', 'Vérifiez la connexion de ce téléphone, puis réessayez.');
   }
+}
+// Recherche Wi-Fi ratée (Tanguy, 14/12 : « une popup à chaque fois ») : une fenêtre, « Fermer » et « Réessayer » ;
+// le lien garde son nom (« Chercher à nouveau »), rien n'est écrit dans la feuille. « Fermer » referme aussi la feuille
+// Wi-Fi, vide sans réseaux : on revient sur Réglages.
+async function rateScan(titre, texte) {
+  if (!$('sheet-wifi') || $('sheet-wifi').hidden) return;
+  $('btn-wifi-scan').textContent = 'Chercher à nouveau';
+  $('btn-wifi-scan').hidden = false;
+  if (await fenetreDepanner(titre, texte, { reessayer: true })) retoucher($('btn-wifi-scan'));
+  else if (!$('sheet-wifi').hidden && !$('wifi-list').children.length) $('wifi-close')?.click();
 }
 $('btn-wifi-scan').addEventListener('click', chercherReseaux);
 
