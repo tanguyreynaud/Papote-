@@ -351,14 +351,15 @@ export function fenetreEcranTablette(image, heure) {
 }
 
 /**
- * « Voir l'écran » qui n'a pas marché : un titre, une phrase, « Fermer » et « Réessayer » côte à côte, même taille
- * (ou « OK » seul quand réessayer n'a pas de sens). true si « Réessayer » est touché.
+ * Dépanner (Tanguy, 14/12 : « une popup à chaque fois ») : chaque réponse ou échec de la tablette dans une fenêtre,
+ * jamais un texte en bas. Un titre, une phrase ; « Fermer » et « Réessayer » côte à côte, même taille, quand réessayer
+ * a un sens, sinon « OK » seul. true si « Réessayer » est touché.
  */
-export function fenetreEcranRatee(titre, texte, reessayer = true) {
+export function fenetreDepanner(titre, texte, { reessayer = false, ok = false } = {}) {
   return dialog(texte, reessayer
     ? [{ label: 'Fermer', value: false, cls: 'secondary' }, { label: 'Réessayer', value: true, cls: 'primary' }]
     : [{ label: 'OK', value: false, cls: 'primary' }],
-  { title: titre, icone: 'tablette', cls: 'dialog-etat-tablette', croix: true });
+  { title: titre, icone: ok ? 'check' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */

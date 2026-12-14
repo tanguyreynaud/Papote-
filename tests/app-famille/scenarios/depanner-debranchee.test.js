@@ -1,7 +1,7 @@
 // Tablette débranchée (Tanguy, 08/12, essai réel) : « Vérifier la tablette » et le Wi-Fi tournaient sans fin,
 // « Redémarrer » semblait marcher alors que la tablette n'était pas connectée. Maintenant :
 // - le bouton touché tourne tant qu'on attend la tablette ;
-// - 15 s au plus, puis un mot calme et « Réessayer » ;
+// - 15 s au plus, puis une fenêtre calme (Tanguy, 14/12 : « une popup à chaque fois »), le bouton garde son nom ;
 // - tant qu'elle ne répond pas, on ne propose ni « Redémarrer » ni le changement de Wi-Fi ;
 // - un redémarrage resté sans réponse est retiré (il ne partira pas plus tard) ;
 // - « Obtenir le journal » n'est jamais montré à un responsable.
@@ -35,7 +35,7 @@ async function ouvrirDepanner(t) {
   await verifier(t).waitFor({ state: 'visible' });
 }
 
-test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s, mot calme et « Réessayer », plus de « Redémarrer » ni de Wi-Fi', async () => {
+test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s, une fenêtre calme, plus de « Redémarrer » ni de Wi-Fi', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const tab = await ficheTablette(fid);
@@ -52,17 +52,25 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   const debut = Date.now();
   await verifier(julie).click();
   await julie.page.locator('#remote-card [data-cmd="status"][data-retour]').waitFor();
-  await julie.page.locator('#remote-result', { hasText: 'On attend la réponse de la tablette' }).waitFor();
+  // Rien d'écrit sous les boutons pendant l'attente (Tanguy, 14/12) : la roue suffit.
+  assert.ok(await julie.page.locator('#remote-result-box').isHidden(), 'rien sous les boutons');
   await capture(julie, '2-verifier-en-attente');
   const premier = await ordre(fid, 'status');
-  // 15 s au plus : mot calme, « Réessayer ».
+  // 15 s au plus : une fenêtre calme.
   await julie.page.locator('#remote-tablet', { hasText: 'La tablette ne répond pas pour le moment.' }).waitFor({ timeout: 20_000 });
   const duree = Date.now() - debut;
   assert.ok(duree >= 14_000 && duree < 19_000, `réponse attendue 15 s (${duree} ms)`);
-  assert.strictEqual(await verifier(julie).innerText(), 'Réessayer');
+  // Une fenêtre le dit (Tanguy, 14/12 : « une popup à chaque fois ») ; le bouton garde son nom.
+  const fen = julie.page.locator('.dialog-etat-tablette');
+  await fen.locator('.dialog-title', { hasText: 'La tablette ne répond pas' }).waitFor();
+  assert.match(await fen.innerText(), /Vérifiez sur place qu'elle est allumée et branchée\./);
+  assert.deepStrictEqual(await fen.locator('.dialog-buttons button').allInnerTexts(), ['OK']);
+  await capture(julie, '3-ne-repond-pas-fenetre');
+  await fen.locator('button', { hasText: 'OK' }).click();
+  await fen.waitFor({ state: 'detached' });
+  assert.strictEqual(await verifier(julie).innerText(), 'Vérifier la tablette');
   assert.ok(!(await verifier(julie).getAttribute('data-retour')), 'la roue s\'arrête');
-  // Dit une seule fois (pas deux textes à la suite), rien de rouge.
-  assert.ok(await julie.page.locator('#remote-result-box').isHidden(), 'pas de 2e message');
+  assert.ok(await julie.page.locator('#remote-result-box').isHidden(), 'rien sous les boutons');
   const couleur = await julie.page.locator('#remote-tablet').evaluate((e) => getComputedStyle(e).color);
   const [r, v] = couleur.match(/\d+/g).map(Number);
   assert.ok(!(r > 150 && v < 100), `texte pas rouge (${couleur})`);
@@ -74,17 +82,18 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   assert.strictEqual(await julie.page.locator('#tablette-etat').innerText(), 'Ne répond pas pour le moment');
   await capture(julie, '3-ne-repond-pas');
 
-  // 2. « Réessayer » : même attente ; l'ancienne demande est retirée, une seule reste.
+  // 2. On retouche « Vérifier » : même attente ; l'ancienne demande est retirée, une seule reste.
   await verifier(julie).click();
   await julie.page.locator('#remote-card [data-cmd="status"][data-retour]').waitFor();
   await g.attendreBase(async () => !(await ordres(fid, 'status')).some((c) => c.id === premier.id), 'première demande retirée');
   const second = await ordre(fid, 'status');
-  await julie.page.locator('#remote-result', { hasText: 'Elle ne répond toujours pas.' }).waitFor({ timeout: 20_000 });
+  await fen.locator('.dialog-title', { hasText: 'La tablette ne répond pas' }).waitFor({ timeout: 20_000 });
+  await fen.locator('button', { hasText: 'OK' }).click();
+  await fen.waitFor({ state: 'detached' });
 
   // 3. La tablette, lente, répond juste après les 15 s : sa réponse s'affiche, tout revient.
   await s.db.doc(`families/${fid}/commands/${second.id}`).update({ state: 'done', result: 'Wifi « Maison », internet OK, carte SIM présente (réseau 4G, Orange LTE bande 20 -97 dBm). Batterie 87 % (en charge). Version 2.99.135, canal normal.', doneAt: s.FieldValue.serverTimestamp() });
   // Sa réponse arrive en mots de tous les jours, dans une fenêtre (Tanguy, 11/12) : ni bande, ni dBm, ni canal.
-  await julie.page.locator('#remote-result.ok', { hasText: 'La tablette va bien.' }).waitFor();
   const etat = julie.page.locator('.dialog-etat-tablette');
   await etat.locator('.dialog-title', { hasText: 'La tablette va bien' }).waitFor();
   const lu = await etat.innerText();
@@ -106,11 +115,12 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   await g.repondre(julie, 'Redémarrer');
   const restart = await ordre(fid, 'restart');
   await julie.page.locator('#remote-card [data-cmd="restart"][data-retour]').waitFor();
-  await julie.page.locator('#remote-result', { hasText: 'Elle n\'a pas redémarré.' }).waitFor({ timeout: 20_000 });
+  await fen.locator('.dialog-title', { hasText: 'La tablette n\'a pas redémarré' }).waitFor({ timeout: 20_000 });
   await g.attendreBase(async () => !(await ordres(fid, 'restart')).some((c) => c.id === restart.id), 'redémarrage retiré');
   assert.ok(await redemarrer(julie).isHidden(), '« Redémarrer » retiré de nouveau');
-  assert.strictEqual(await verifier(julie).innerText(), 'Réessayer');
   await capture(julie, '5-pas-redemarre');
+  await fen.locator('button', { hasText: 'OK' }).click();
+  assert.strictEqual(await verifier(julie).innerText(), 'Vérifier la tablette');
 });
 
 test('Tablette hors ligne depuis des heures : « pas connectée » dit clairement, seulement « Vérifier la tablette »', async () => {
@@ -132,8 +142,10 @@ test('Tablette hors ligne depuis des heures : « pas connectée » dit clairemen
   // « Vérifier » reste possible (elle est peut-être revenue) : même attente, même mot.
   await verifier(julie).click();
   await julie.page.locator('#remote-card [data-cmd="status"][data-retour]').waitFor();
-  await julie.page.locator('#remote-result', { hasText: 'Elle ne répond toujours pas.' }).waitFor({ timeout: 20_000 });
-  assert.strictEqual(await verifier(julie).innerText(), 'Réessayer');
+  const fen = julie.page.locator('.dialog-etat-tablette');
+  await fen.locator('.dialog-title', { hasText: 'La tablette ne répond pas' }).waitFor({ timeout: 20_000 });
+  await fen.locator('button', { hasText: 'OK' }).click();
+  assert.strictEqual(await verifier(julie).innerText(), 'Vérifier la tablette');
   // Elle revient (rebranchée) : son signe de vie suffit à tout reproposer.
   await s.db.doc(`families/${fid}/members/${tab.id}`).update({ lastOnline: s.Timestamp.fromMillis(Date.now() + 2000) });
   await redemarrer(julie).waitFor({ state: 'visible' });

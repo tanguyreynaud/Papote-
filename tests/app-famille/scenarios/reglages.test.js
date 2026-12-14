@@ -332,13 +332,11 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // Aucun signe de vie de la tablette (aucune vraie tablette ici) : « Redémarrer » n'est pas proposé (Tanguy, 08/12).
   assert.ok(await julie.page.locator('#remote-card [data-cmd="restart"]').isHidden());
   await julie.page.click('#remote-card [data-cmd="status"]');
-  await julie.page.locator('#remote-result', { hasText: 'On attend la réponse de la tablette' }).waitFor();
   const [cmd] = await g.attendreBase(async () => { const l = await g.liste(`families/${fid}/commands`); return l.filter((c) => c.type === 'status').length && l.filter((c) => c.type === 'status'); }, 'commande écrite');
   assert.strictEqual(cmd.state, 'pending');
   assert.ok([tab.tabletUid, tab.callsUid].includes(cmd.target));
   await s.db.doc(`families/${fid}/commands/${cmd.id}`).update({ state: 'done', result: 'Wifi « Maison », internet OK, carte SIM présente (réseau 4G, Orange LTE bande 20 -97 dBm). Batterie 87 % (en charge). Version 2.99.135, canal normal.', doneAt: s.FieldValue.serverTimestamp() });
   // Sa réponse arrive en mots de tous les jours, dans une fenêtre (Tanguy, 11/12) : ni bande, ni dBm, ni canal.
-  await julie.page.locator('#remote-result.ok', { hasText: 'La tablette va bien.' }).waitFor();
   const etat = julie.page.locator('.dialog-etat-tablette');
   await etat.locator('.dialog-title', { hasText: 'La tablette va bien' }).waitFor();
   const lu = await etat.innerText();
@@ -360,8 +358,13 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   // La tablette répond avec ses mots à elle (secondes, « verrouillée sur Papote ») : la famille lit une phrase simple.
   const redem = (await g.liste(`families/${fid}/commands`)).find((c) => c.type === 'restart');
   await s.db.doc(`families/${fid}/commands/${redem.id}`).update({ state: 'done', result: 'La tablette a redémarré : Papote est revenue en 12 s, verrouillée sur Papote.', doneAt: s.FieldValue.serverTimestamp() });
-  await julie.page.locator('#remote-result.ok', { hasText: 'La tablette a redémarré. Papote est de retour.' }).waitFor();
-  assert.doesNotMatch(await julie.page.locator('#remote-result').innerText(), /12 s|verrouillée/);
+  // Dans une fenêtre, jamais en texte sous les boutons (Tanguy, 14/12).
+  const fin = julie.page.locator('.dialog-etat-tablette');
+  await fin.locator('.dialog-title', { hasText: 'La tablette a redémarré' }).waitFor();
+  assert.match(await fin.innerText(), /Papote est de retour\./);
+  assert.doesNotMatch(await fin.innerText(), /12 s|verrouillée/);
+  assert.ok(await julie.page.locator('#remote-result-box').isHidden(), 'rien sous les boutons');
+  await fin.locator('button', { hasText: 'OK' }).click();
 });
 
 test('Un proche (pas propriétaire) : réglages de la tablette réservés, profil, apparence, quitter la famille', async () => {

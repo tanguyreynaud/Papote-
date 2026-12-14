@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreEcranTablette, fenetreEcranRatee, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -7076,41 +7076,45 @@ async function ordreTablette(type, { extra = {}, secret = null, suite = () => {}
   });
 }
 
-// « Vérifier la tablette » devient « Réessayer » tant que la dernière demande est restée sans réponse.
-function boutonVerifier(reessayer) {
-  const b = document.querySelector('#remote-card [data-cmd="status"]');
-  const texte = reessayer ? 'Réessayer' : 'Vérifier la tablette';
-  if (b.textContent !== texte) b.textContent = texte;
+// Dépanner (Tanguy, 14/12 : « une popup à chaque fois ») : les boutons gardent leur nom, tournent pendant l'attente
+// (15 s au plus), puis la réponse ou l'échec s'ouvre dans une fenêtre ; plus aucun texte sous les boutons.
+// Une réponse arrivée quand on est parti ailleurs n'ouvre rien par-dessus (la ligne d'état du haut suffit).
+const depannerVisible = () => $('remote-card').open && !!$('remote-card').getClientRects().length;
+// « La tablette a redémarré. Papote est de retour. » : la 1re phrase en titre, la suite en dessous.
+function fenetreTexte(phrase, opts) {
+  const m = /^(.+?)[.!]\s+(\S[\s\S]*)$/.exec(String(phrase || ''));
+  return fenetreDepanner(m ? m[1] : String(phrase || '').replace(/[.…]$/, ''), m ? m[2] : '', opts);
 }
+// « Réessayer » repasse par le bouton lui-même : il tourne de nouveau pendant l'attente.
+function retoucher(btn) { if (btn && !btn.hidden && btn.isConnected) btn.click(); }
+const AUCUNE_TABLETTE = ['Aucune tablette reliée', 'Aucune tablette n\'est reliée à cette famille pour le moment.'];
 
 let timerRetour = null;
 async function sendCommand(type) {
-  if (!targetTablet()) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
+  const btn = document.querySelector(`#remote-card [data-cmd="${type}"]`);
+  if (!targetTablet()) { fenetreDepanner(...AUCUNE_TABLETTE); return; }
   stopCommand?.();
   stopCommand = null;
   clearTimeout(timerRetour);
-  const dejaAbsente = !tabletteJoignable();
-  showRemote('On attend la réponse de la tablette…');
+  showRemote('');
   const fin = (cmd) => {
     // La tablette redémarre : elle dira elle-même quand Papote est revenue (jusqu'à 4 min).
     if (cmd.state === 'running') {
-      showRemote(cmd.result || 'La tablette redémarre…');
+      if (depannerVisible()) fenetreDepanner('La tablette redémarre', 'Elle revient dans une à quatre minutes.');
       clearTimeout(timerRetour);
-      timerRetour = setTimeout(() => showRemote("La tablette n'est pas encore revenue. Si elle reste éteinte, vérifiez son chargeur.", 'warn'), 240_000);
+      timerRetour = setTimeout(() => {
+        if (depannerVisible()) fenetreDepanner('La tablette n\'est pas encore revenue', 'Si elle reste éteinte, vérifiez son chargeur.');
+      }, 240_000);
       return;
     }
     clearTimeout(timerRetour);
     stopCommand = null;
-    boutonVerifier(false);
-    // « Vérifier la tablette » : sa réponse en mots de tous les jours, dans une fenêtre (Tanguy, 11/12). La fenêtre ne
-    // s'ouvre que si Dépanner est encore sous les yeux (réponse tardive, on est parti ailleurs : la ligne suffit).
+    if (!depannerVisible()) return;
+    // « Vérifier la tablette » : sa réponse en mots de tous les jours, dans une fenêtre (Tanguy, 11/12).
     const etat = type === 'status' && cmd.state === 'done' ? lireEtatTablette(cmd.result) : null;
-    if (etat) {
-      showRemote(`${etat.titre}.`, etat.ok ? 'ok' : 'warn');
-      if ($('remote-card').open && $('remote-card').getClientRects().length) fenetreEtatTablette(etat);
-      return;
-    }
-    showRemote(direReponseTablette(cmd.result) || (cmd.state === 'done' ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.'), cmd.state === 'done' ? 'ok' : 'warn');
+    if (etat) { fenetreEtatTablette(etat); return; }
+    const ok = cmd.state === 'done';
+    fenetreTexte(direReponseTablette(cmd.result) || (ok ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.'), { ok });
   };
   const r = await ordreTablette(type, {
     // Un redémarrage sans réponse est retiré tout de suite ; une vérification peut encore recevoir sa réponse.
@@ -7119,18 +7123,15 @@ async function sendCommand(type) {
     suite: fin,
   });
   if (r.etat === 'pas-partie') {
-    boutonVerifier(true);
-    showRemote('La demande n\'est pas partie. Vérifiez la connexion de ce téléphone, puis réessayez.', 'warn');
+    if (await fenetreDepanner('La demande n\'est pas partie', 'Vérifiez la connexion de ce téléphone, puis réessayez.', { reessayer: true })) retoucher(btn);
   } else if (r.etat === 'muette') {
-    boutonVerifier(true);
-    // La ligne du haut dit déjà qu'elle ne répond pas et quoi faire : ici, seulement ce que ce toucher a donné.
-    showRemote(type === 'restart' ? 'Elle n\'a pas redémarré.' : dejaAbsente ? 'Elle ne répond toujours pas.' : '', 'warn');
+    // Tant qu'elle ne répond pas, « Redémarrer » et « Voir l'écran » sont retirés ; « Vérifier » dira quand elle est revenue.
+    fenetreDepanner(type === 'restart' ? 'La tablette n\'a pas redémarré' : 'La tablette ne répond pas',
+      `${type === 'restart' ? 'Elle ne répond pas pour le moment. ' : ''}${SANS_REPONSE}`);
   }
 }
 
 document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('click', async () => {
-  // Une ancienne réponse ne reste pas affichée derrière la nouvelle question.
-  if (btn.dataset.cmd === 'restart') showRemote('');
   if (btn.dataset.cmd === 'restart' && !await askConfirm('Redémarrer la tablette ? Elle sera indisponible une minute.', 'Redémarrer')) return;
   // Attendue jusqu'à la réponse de la tablette (15 s au plus) : le bouton tourne et ne se touche plus pendant ce temps.
   await sendCommand(btn.dataset.cmd);
@@ -7145,19 +7146,17 @@ const ECRAN_RATE = {
   veille: { titre: 'La tablette dort pour la nuit', texte: 'Son écran est éteint. Réessayez au réveil de la tablette.', reessayer: false },
   'pas-devant': { titre: 'L\'écran n\'a pas pu être vu', texte: 'Réessayez dans un instant. Si cela continue, redémarrez la tablette.' },
   // Muette : « Voir l'écran » est retiré comme « Redémarrer » ; « Vérifier la tablette » dira quand elle est revenue.
-  muette: { titre: 'La tablette ne répond pas', texte: 'Vérifiez sur place qu\'elle est allumée et branchée, puis touchez « Vérifier la tablette ».', reessayer: false },
+  muette: { titre: 'La tablette ne répond pas', texte: SANS_REPONSE, reessayer: false },
   'pas-partie': { titre: 'La demande n\'est pas partie', texte: 'Vérifiez la connexion de ce téléphone, puis réessayez.' },
 };
-// Fenêtre seulement si Dépanner est encore sous les yeux (réponse tardive, on est parti ailleurs : rien ne surgit).
-const depannerVisible = () => $('remote-card').open && !!$('remote-card').getClientRects().length;
 async function rateEcran(cle) {
   if (!depannerVisible()) return;
   const v = ECRAN_RATE[cle] || ECRAN_RATE['pas-devant'];
   // « Réessayer » repasse par le bouton lui-même : il tourne de nouveau pendant l'attente.
-  if (await fenetreEcranRatee(v.titre, v.texte, v.reessayer !== false) && !$('btn-ecran').hidden) $('btn-ecran').click();
+  if (await fenetreDepanner(v.titre, v.texte, { reessayer: v.reessayer !== false })) retoucher($('btn-ecran'));
 }
 async function voirEcran() {
-  if (!targetTablet()) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
+  if (!targetTablet()) { fenetreDepanner(...AUCUNE_TABLETTE); return; }
   stopCommand?.();
   stopCommand = null;
   showRemote('');
