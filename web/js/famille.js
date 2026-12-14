@@ -3872,7 +3872,7 @@ $('phone-pause').addEventListener('click', (e) => {
   else ouvrirReglagePause('reglages');
 });
 
-// « Petits rappels » (Tanguy, 20/11) : « Mamie Emma n'a rien reçu depuis 2 jours », à un seul proche par jour, à tour de rôle (08-09/12 ; serveur,
+// « Petits rappels » (Tanguy, 20/11) : « Mamie Emma n'a rien reçu depuis 7 jours (2 jours avant le 14/12) », à un seul proche par jour, à tour de rôle (08-09/12 ; serveur,
 // relances-photos.js). Allumé au départ ; coupé, c'est noté dans ma fiche privée de cette famille (private/push,
 // lisible de moi seul), là où le serveur lit déjà mes jetons de notification.
 const prefsPush = () => doc(db, 'families', session.fid, 'members', session.uid, 'private', 'push');
@@ -3886,7 +3886,7 @@ async function renderRappelsPhotos() {
   if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 2 jours`
+    ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 7 jours`
     : 'Coupés';
 }
 // Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »

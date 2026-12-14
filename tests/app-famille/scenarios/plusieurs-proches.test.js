@@ -310,7 +310,7 @@ test('Aide : dans la barre du bas (4 boutons), « Besoin d\'aide ? » en haut de
   assert.match(await g.texteFenetre(paul), /contact@mapapote\.fr/);
 });
 
-// « Petits rappels » (Tanguy, 20/11) : le serveur propose une photo au proche qui n'a rien envoyé depuis 7 jours
+// « Petits rappels » (Tanguy, 20/11) : le serveur propose une photo à un proche quand la personne âgée n'a rien reçu depuis 7 jours
 // (functions/relances-photos.js). Ici : l'interrupteur (allumé au départ, coupé = noté dans sa fiche privée) et la
 // notification, qui ouvre l'envoi d'une photo.
 test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au départ ; la notification ouvre l\'envoi d\'une photo', async () => {
@@ -318,7 +318,7 @@ test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au dép
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirProfil(julie);
   await julie.page.locator('#rappels-photos-row').waitFor({ state: 'visible' });
-  await julie.page.locator('#rappels-photos-text', { hasText: 'n\'a rien reçu depuis 2 jours' }).waitFor();
+  await julie.page.locator('#rappels-photos-text', { hasText: 'n\'a rien reçu depuis 7 jours' }).waitFor();
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'allumé au départ');
   // Couper demande une confirmation (Tanguy, 14/12) : « Annuler » le laisse allumé.
   await julie.page.click('#rappels-photos-row');
