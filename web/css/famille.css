@@ -805,14 +805,13 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   font-weight: 700;
 }
 .call-hangup:disabled { opacity: .55; cursor: default; }
-/* « Retourner » (13/12) : à gauche de Raccrocher pendant la vidéo, sobre (gris translucide, comme la croix de la
-   visionneuse), même hauteur. Pâlit le temps que l'autre caméra s'ouvre. Jamais pendant la sonnerie ni en audio. */
+/* « Retourner » (13/12) : petit rond à gauche de Raccrocher pendant la vidéo, icône seule (Tanguy, 14/12), sobre
+   (gris translucide, comme la croix de la visionneuse). Pâlit le temps que l'autre caméra s'ouvre. Jamais pendant la sonnerie ni en audio. */
 .call-retourner {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 14px 24px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: center;
+  width: 54px; height: 54px; padding: 0; border-radius: 50%;
   color: #fff; background: rgba(20, 20, 20, .62);
   border: 1.5px solid rgba(255, 255, 255, .85);
-  font-size: 18px; font-weight: 700;
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   transition: opacity .2s ease;
 }
@@ -830,15 +829,11 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   .call:not(.sonne):not(.audio) .call-actions { bottom: calc(14px + env(safe-area-inset-bottom)); }
   .call:not(.sonne):not(.audio) .call-hangup { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
   .call:not(.sonne):not(.audio) .call-hangup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .call:not(.sonne):not(.audio) .call-retourner { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
-  .call:not(.sonne):not(.audio) .call-retourner span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (orientation: portrait) {
   .call.force-landscape:not(.sonne):not(.audio) .call-actions { bottom: 14px; }
   .call.force-landscape:not(.sonne):not(.audio) .call-hangup { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
   .call.force-landscape:not(.sonne):not(.audio) .call-hangup span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .call.force-landscape:not(.sonne):not(.audio) .call-retourner { width: 60px; height: 60px; padding: 0; border-radius: 50%; }
-  .call.force-landscape:not(.sonne):not(.audio) .call-retourner span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 /* ---------- Barre de navigation ---------- */
