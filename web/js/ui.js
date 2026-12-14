@@ -59,17 +59,25 @@ function dialog(message, buttons, extra = null) {
     const text = document.createElement('p');
     // Sans titre : la première phrase, si elle est courte, est la question (en gras), la suite l'explique (plus
     // discrète). Le texte complet reste dans le même paragraphe, mot pour mot.
+    let numeros = null;
     const poserTexte = (t) => {
       // (29/11) « Résiliation annulée : votre abonnement continue. » : le titre s'arrête aussi à « : ».
-      const m = !extra?.title && /^(.{1,64}?(?:[?!.…]| :))\s+(\S[\s\S]*)$/.exec(t || '');
+      let m = !extra?.title && /^(.{1,64}?(?:[?!.…]| :))\s+(\S[\s\S]*)$/.exec(t || '');
+      // Première phrase trop longue pour la règle, mais message écrit en plusieurs lignes : la première ligne est le titre.
+      if (!m && !extra?.title && /\n/.test(t || '')) m = /^([^\n]+)\n\s*(\S[\s\S]*)$/.exec(t);
       text.className = extra?.title ? '' : 'dialog-msg';
+      numeros?.remove();
+      numeros = null;
       if (!m) { poserSansCoupure(text, t); text.classList.toggle('seul', !extra?.title); } else {
         const q = document.createElement('span');
         q.className = 'dialog-q';
         poserSansCoupure(q, m[1]);
         // Explication en plusieurs idées (Tanguy, 14/12 : « infos entassées ») : un retour à la ligne dans le message
-        // ouvre un nouveau petit paragraphe, une idée par paragraphe.
-        const suites = m[2].split(/\s*\n\s*/).filter(Boolean).map((morceau) => {
+        // ouvre un nouveau petit paragraphe, une idée par paragraphe. Une marche à suivre (lignes « 1. », « 2. »…)
+        // devient une liste d'étapes numérotées sous le texte (« il faut que ce soit 1/2/3 et pas un bloc de texte »).
+        const morceaux = m[2].split(/\s*\n\s*/).filter(Boolean);
+        const pas = morceaux.filter((x) => /^\d+\.\s/.test(x));
+        const suites = morceaux.filter((x) => !/^\d+\.\s/.test(x)).map((morceau) => {
           const e = document.createElement('span');
           e.className = 'dialog-d';
           poserSansCoupure(e, morceau);
@@ -77,9 +85,22 @@ function dialog(message, buttons, extra = null) {
         });
         const d = suites[0];
         text.replaceChildren(q, ...suites.flatMap((e) => [' ', e]));
+        if (pas.length) {
+          numeros = document.createElement('ol');
+          numeros.className = 'dialog-etapes numeros';
+          pas.forEach((x, i) => {
+            const li = document.createElement('li');
+            li.className = 'numero';
+            li.innerHTML = `<span class="etape-num" aria-hidden="true">${i + 1}</span><span class="etape-texte"><strong></strong></span>`;
+            // Un guillemet ne reste jamais seul en bout de ligne.
+            poserSansCoupure(li.querySelector('strong'), x.replace(/^\d+\.\s+/, '').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'));
+            numeros.append(li);
+          });
+          if (text.isConnected) text.after(numeros);
+        }
         // Une adresse e-mail dont parle la question : seule sur sa ligne, entre la question et l'explication,
         // entière pour qu'on puisse la relire (une adresse vraiment très longue passe à la ligne).
-        if (extra?.adresse) {
+        if (extra?.adresse && d) {
           const a = document.createElement('span');
           a.className = 'dialog-adresse';
           a.textContent = extra.adresse;
@@ -204,6 +225,7 @@ function dialog(message, buttons, extra = null) {
       box.classList.add('avec-icone');
     }
     box.append(text);
+    if (numeros) text.after(numeros);
     // Étapes numérotées (« Que faire ? ») : numéro, dessin du sprite de la page, phrase en gras, détail.
     if (extra?.etapes) {
       const ol = document.createElement('ol');
@@ -340,6 +362,17 @@ export function direReponseTablette(texte) {
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
     { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, after: etat.apres, cls: 'dialog-etat-tablette' });
+}
+
+/**
+ * Détail du forfait de la tablette (bandeau de l'accueil, 14/12) : même dessin que « La tablette va bien ». appel : mot
+ * du bouton « Appeler … par téléphone » (facultatif) ; rend 'tel' s'il est touché.
+ */
+export function fenetreForfait(etat, appel = '') {
+  return dialog(etat.texte, [
+    { label: 'OK', value: true, cls: 'primary' },
+    ...(appel ? [{ label: appel, value: 'tel', cls: 'secondary' }] : []),
+  ], { title: etat.titre, icone: 'forfait', etat: etat.lignes, cls: 'dialog-etat-tablette', stack: !!appel });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */

@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreForfait, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -80,7 +80,7 @@ function guetterAppareilPasOuvert(input) {
     if (derriere || performance.now() - debut > 1000) return;
     notePhoto('appareil photo pas ouvert (Android)');
     const ou = a.nav === 'autre' ? 'l\'application où Papote est ouvert' : `« ${a.nav} »`;
-    notice(`L'appareil photo ne s'est pas ouvert.\nDans les Paramètres du téléphone, touchez « Applications », puis ${ou}, puis « Autorisations », et autorisez l'appareil photo.\nEnsuite, réessayez.`);
+    notice(`L'appareil photo ne s'est pas ouvert.\n1. Ouvrez les Paramètres du téléphone.\n2. Touchez « Applications », puis ${ou}.\n3. Touchez « Autorisations » et autorisez l'appareil photo.\n4. Revenez dans Papote et réessayez.`);
   };
   const delai = setTimeout(fin, 1500);
   document.addEventListener('visibilitychange', cache);
@@ -3961,7 +3961,7 @@ function pourquoiPasSupprimer() {
   }
   const proches = allMembers.filter((m) => m.role !== 'tablette' && m.id !== session.uid && (!m.status || m.status === 'active'));
   if (proches.length && !proches.some((m) => estResponsable(m.id))) {
-    return `Vous êtes le seul responsable de la famille${nom}. Dans Réglages, « La famille », touchez un proche puis « Rendre responsable ». Ensuite, supprimez votre compte.`;
+    return `Vous êtes le seul responsable de la famille${nom}.\nNommez d'abord un autre responsable.\n1. Ouvrez Réglages, puis « La famille ».\n2. Touchez un proche, puis « Rendre responsable ».\n3. Revenez supprimer votre compte.`;
   }
   return '';
 }
@@ -6156,7 +6156,7 @@ function paused() {
   // Abonnement arrêté (résiliation voulue, décès, EHPAD) : rien n'est à régler (audit « mauvais jours », 5/11).
   if (session?.family?.abonnement?.statut === 'resilie') { notice(texteArrete()); return true; }
   notice(amFamilyAdmin()
-    ? "Papote est en pause : l'abonnement de la famille doit être réglé. Touchez Réglages en bas de l'écran, puis « Mon profil », puis Abonnement."
+    ? "Papote est en pause : l'abonnement de la famille doit être réglé.\n1. Touchez Réglages, en bas de l'écran.\n2. Touchez « Mon profil ».\n3. Touchez « Abonnement »."
     : `Papote est en pause. Rien n'a été envoyé.\n${quiRegle()}\nTout repartira tout seul ensuite.`);
   return true;
 }
@@ -6812,8 +6812,8 @@ $('btn-reprendre').addEventListener('click', async () => {
   const abo = session.family.abonnement || {};
   const formule = 'sim'; // offre unique (29/10/2026)
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
-    ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés pour le matériel vous sont remboursés.` : '';
-  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend (25 € par mois, tout compris).\nPas de nouvelle mise en service à payer, et plus besoin de nous la renvoyer.${rembourse}`, 'Reprendre')) return;
+    ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés vous sont remboursés.` : '';
+  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend à 25 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`, 'Reprendre')) return;
   await withAboError(() => payer(session.fid, formule, abo.tablette || 'incluse'));
 });
 
@@ -9006,20 +9006,36 @@ function numeroTablette() {
   return t ? telPropre(t.telephone) || telPropre(t.sim?.numero) : '';
 }
 const enGoOuMo = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(mo)} Mo`);
-function texteForfait(f, name) {
-  // Le fait en une ligne (en gras, voir faitPuisSuite), puis ce que ça change (2e épuration, 26/11).
-  const debut = `Forfait de la tablette utilisé à ${Math.min(f.pourCent, 100)} %.`;
-  const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'au renouvellement du forfait';
-  // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
-  // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
-  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
-  // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
-  // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
-  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}. ${texteAttenteVideo(f, 'accueil')}`;
-  if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}. Photos et messages passent toujours.`;
-  const image = f.niveau >= 2 ? 'très réduite' : 'réduite';
-  return `${debut} Appels vidéo en image ${image} ${jusqua}. Photos et messages passent toujours.`;
+// Bandeau du forfait sur l'accueil (Tanguy, 14/12) : une seule ligne, qu'on touche ; le détail s'ouvre dans une fenêtre
+// en lignes, comme « La tablette va bien » (avant : jusqu'à quatre phrases dans le bandeau).
+// Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
+// 95 % (niveau 4) les vidéos attendent aussi le forfait suivant. Une tablette pas encore mise à jour garde ses anciens
+// paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
+const ligneForfait = (f) => `Forfait internet utilisé à ${Math.min(f.pourCent, 100)} %`;
+function etatForfait(f) {
+  const lignes = [
+    { icone: 'video', nom: 'Appels vidéo', valeur: f.niveau >= 3 ? 'Sans image' : f.niveau >= 2 ? 'Image très réduite' : 'Image réduite' },
+  ];
+  if (f.niveau >= 4) lignes.push({ icone: 'play', nom: 'Vidéos', valeur: f.fin ? `Vues le ${f.fin}` : 'Vues plus tard' });
+  lignes.push({ icone: 'photo', nom: 'Photos et messages', valeur: 'Normal' });
+  lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
+  if (f.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
+  return { titre: `Forfait utilisé à ${Math.min(f.pourCent, 100)} %`, texte: 'La tablette ménage son forfait internet.', lignes };
 }
+$('activity').addEventListener('click', async (e) => {
+  const el = $('activity');
+  if (!el.classList.contains('forfait') || e.target.closest('a')) return;
+  const f = forfaitTablette();
+  if (!f) return;
+  const name = session?.family?.name || 'la tablette';
+  const tel = numeroTablette();
+  // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
+  const appel = f.niveau >= 3 && tel ? `Appeler ${name} par téléphone` : '';
+  if (await fenetreForfait(etatForfait(f), appel) === 'tel') location.href = `tel:${tel.replace(/\s/g, '')}`;
+});
+$('activity').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && $('activity').classList.contains('forfait')) { e.preventDefault(); $('activity').click(); }
+});
 
 function renderTabletChip() {
   const chip = $('tablet-chip');
@@ -9255,7 +9271,9 @@ function renderActivity() {
   const name = session.family.name;
   const now = Date.now();
   el.hidden = false;
-  el.classList.remove('warn', 'calme', 'attente');
+  el.classList.remove('warn', 'calme', 'attente', 'forfait');
+  el.removeAttribute('role');
+  el.removeAttribute('tabindex');
   // Batterie : envoyée par la tablette ({ level, charging, unpluggedAt }).
   const battery = tabletMembers.filter((m) => m.battery && m.lastOnline)
     .sort((a, b) => toDate(b.lastOnline) - toDate(a.lastOnline))[0]?.battery;
@@ -9314,18 +9332,12 @@ function renderActivity() {
   } else if (forfaitTablette()?.pourCent >= FORFAIT_ALERTE) {
     // Ton calme (Tanguy, 5/11) : une information, pas une alerte rouge.
     el.classList.add('calme');
-    el.textContent = texteForfait(forfaitTablette(), name);
-    // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
-    const tel = numeroTablette();
-    if (forfaitTablette().niveau >= 3 && tel) {
-      const a = document.createElement('a');
-      a.href = `tel:${tel.replace(/\s/g, '')}`;
-      a.textContent = `Appeler ${name} par téléphone`;
-      // Le lien va dans la suite (texte normal), pas dans la ligne en gras.
-      faitPuisSuite(el);
-      (el.querySelector('.alerte-suite') || el).append(' ', a);
-      el.dataset.suite = el.textContent;
-    }
+    // Une seule ligne, qu'on touche pour le détail (Tanguy, 14/12).
+    el.classList.add('forfait');
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.textContent = ligneForfait(forfaitTablette());
+    el.insertAdjacentHTML('beforeend', '<svg class="activity-chev" aria-hidden="true"><use href="#i-chev"/></svg>');
   } else if (nonVusEnCours(active)) {
     // 3 envois ou rappels de suite pas vus (functions/alertes.js alerteNonVus, qui a aussi prévenu les responsables).
     el.classList.add('warn');
@@ -10210,9 +10222,9 @@ function showLienPourAppli(oui) {
 $('btn-copy-link').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(location.href);
-    notice("Lien copié. Ouvrez Papote depuis l'écran d'accueil, touchez « Recevoir le lien » si besoin, puis collez-le.");
+    notice("Lien copié.\n1. Ouvrez Papote depuis l'écran d'accueil.\n2. Touchez « Recevoir le lien » si besoin.\n3. Collez le lien.");
   } catch (e) {
-    notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
+    notice("Le lien n'a pas pu être copié.\n1. Touchez la barre d'adresse, en haut.\n2. Copiez l'adresse.\n3. Collez-la dans l'appli Papote.");
   }
 });
 // La suite s'écrit à la place de la consigne, sans fenêtre par-dessus : une chose à la fois.
@@ -10222,7 +10234,7 @@ $('btn-copy-appli').addEventListener('click', async () => {
     $('link-appli-titre').textContent = 'Lien copié';
     $('link-appli-texte').textContent = "Ouvrez maintenant Papote depuis l'écran d'accueil et collez le lien.";
   } catch (e) {
-    notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
+    notice("Le lien n'a pas pu être copié.\n1. Touchez la barre d'adresse, en haut.\n2. Copiez l'adresse.\n3. Collez-la dans l'appli Papote.");
   }
 });
 

@@ -35,27 +35,39 @@ test('Forfait de la tablette : rien avant 80 %, puis l\'accueil explique calmeme
   await sim(750, 2);
   await julie.page.locator('#activity').waitFor({ state: 'hidden' });
   // Tablette pas encore mise à jour (anciens paliers) : elle dit encore « image réduite » à 82 %.
+  // Bandeau (Tanguy, 14/12) : une seule ligne, qu'on touche ; le détail est dans une fenêtre en lignes.
+  const bandeau = async (pourCent) => {
+    await julie.page.locator('#activity.calme.forfait', { hasText: `utilisé à ${pourCent} %` }).waitFor();
+    assert.strictEqual((await julie.page.locator('#activity').textContent()).trim(), `Forfait internet utilisé à ${pourCent} %`);
+    assert.ok(!(await julie.page.locator('#activity').evaluate((e) => e.classList.contains('warn'))), 'pas d\'alerte rouge pour le forfait');
+    await julie.page.click('#activity');
+    assert.match(await g.texteFenetre(julie), new RegExp(`Forfait utilisé à ${pourCent} %`));
+    const lignes = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
+    await g.repondre(julie, 'OK');
+    await julie.page.locator('.dialog-back').waitFor({ state: 'detached' });
+    return lignes;
+  };
+  // Tablette pas encore mise à jour (anciens paliers) : elle dit encore « image réduite » à 82 %.
   await sim(820, 1);
-  await julie.page.locator('#activity.calme', { hasText: 'Forfait de la tablette utilisé à 82 %.' }).waitFor();
-  assert.ok(!(await julie.page.locator('#activity').evaluate((e) => e.classList.contains('warn'))), 'pas d\'alerte rouge pour le forfait');
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`image réduite jusqu'au ${fin}. Photos et messages passent toujours.`));
+  let lignes = await bandeau(82);
+  assert.deepStrictEqual(lignes, ['Appels vidéo : Image réduite', 'Photos et messages : Normal', 'Forfait internet : 820 Mo sur 1 Go', `Il repart : le ${fin}`]);
   await sim(900, 2);
-  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 90 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`image très réduite jusqu'au ${fin}. Photos et messages passent toujours.`));
+  lignes = await bandeau(90);
+  assert.ok(lignes.includes('Appels vidéo : Image très réduite'), lignes.join(' | '));
   // Paliers du 04/12 : au-dessus de 80 %, appels sans image ; photos et messages passent ; à 95 % les vidéos attendent.
   await sim(830, 3);
-  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 83 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Forfait de la tablette utilisé à 83 %. Appels sans image jusqu'au ${fin}. Photos et messages passent toujours.`));
+  lignes = await bandeau(83);
+  assert.ok(lignes.includes('Appels vidéo : Sans image') && !lignes.some((l) => l.startsWith('Vidéos')), lignes.join(' | '));
   await sim(960, 4);
-  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 96 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos attendront le ${fin}. Photos et messages passent toujours.`));
+  lignes = await bandeau(96);
+  assert.ok(lignes.includes('Appels vidéo : Sans image') && lignes.includes(`Vidéos : Vues le ${fin}`) && lignes.includes('Photos et messages : Normal'), lignes.join(' | '));
   await sim(900, 2);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 90 %' }).waitFor();
   await julie.page.click('#tablet-chip');
   const fenetre = await g.texteFenetre(julie);
   // Fenêtre de la pastille (Tanguy, 14/12) : un titre, puis une ligne par sujet (nom, valeur), plus de paragraphe entassé.
   assert.match(fenetre, /La tablette est en ligne/);
-  const lignes = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
+  lignes = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
   assert.ok(lignes.includes('Forfait internet : 900 Mo sur 1 Go'), lignes.join(' | '));
   assert.ok(lignes.includes(`Il repart : le ${fin}`), lignes.join(' | '));
   assert.strictEqual(await julie.page.locator('.dialog .dialog-msg').count(), 0, 'pas de paragraphe entassé');
@@ -76,11 +88,15 @@ test('Forfait « internet coupé » au bout : la date de coupure, puis une table
   });
   await sim(820, 1);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 82 %' }).waitFor();
-  // Même alerte courte que pour un forfait sans coupure (Tanguy, 27/11) : pas de phrase en plus.
-  assert.strictEqual(await julie.page.locator('#activity').textContent(), `Forfait de la tablette utilisé à 82 %. Appels vidéo en image réduite jusqu'au ${fin}. Photos et messages passent toujours.`);
+  // Même ligne courte que pour un forfait sans coupure (Tanguy, 27/11 puis 14/12) : pas de phrase en plus.
+  assert.strictEqual((await julie.page.locator('#activity').textContent()).trim(), 'Forfait internet utilisé à 82 %');
   await sim(970, 4);
   await julie.page.locator('#activity.calme', { hasText: 'utilisé à 97 %' }).waitFor();
-  assert.ok((await julie.page.locator('#activity').textContent()).includes(`Appels sans image jusqu'au ${fin}. Les vidéos attendront le ${fin}. Photos et messages passent toujours.`));
+  await julie.page.click('#activity');
+  await g.texteFenetre(julie);
+  const detail = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
+  assert.ok(detail.includes('Appels vidéo : Sans image') && detail.includes(`Vidéos : Vues le ${fin}`) && detail.includes(`Il repart : le ${fin}`), detail.join(' | '));
+  await g.repondre(julie, 'OK');
   // L'opérateur coupe : la tablette ne donne plus de nouvelles depuis 4 h (au-delà des 3 h tolérées la nuit).
   await sim(990, 4, s.Timestamp.fromMillis(Date.now() - 4 * 3600_000));
   await julie.page.locator('#activity.calme', { hasText: 'n\'a sans doute plus internet' }).waitFor();

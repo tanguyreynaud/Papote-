@@ -65,7 +65,12 @@ async function texteFenetre(t) {
   return d.evaluate((el) => {
     // Explication en plusieurs petits paragraphes (14/12) : rendue en une seule phrase suivie, comme elle est écrite.
     const t = el.innerText, p = el.querySelector('.dialog-msg'), q = el.querySelector('.dialog-q'), s = [...el.querySelectorAll('.dialog-d')];
-    return p && q && s.length ? t.replace(p.innerText, [q, ...s].map((e) => e.textContent).join(' ')) : t;
+    // Étapes numérotées (14/12) : rendues « 1. … 2. … » à la suite, comme le message est écrit.
+    const liste = el.querySelector('.dialog-etapes.numeros');
+    const pas = [...el.querySelectorAll('.dialog-etapes.numeros li')].map((li, i) => `${i + 1}. ${li.querySelector('strong').textContent}`);
+    let rendu = p && q ? t.replace(p.innerText, [q, ...s].map((e) => e.textContent).join(' ')) : t;
+    if (liste) rendu = rendu.replace(liste.innerText, pas.join(' '));
+    return rendu;
   });
 }
 

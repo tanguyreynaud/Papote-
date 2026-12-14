@@ -2087,6 +2087,19 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-d { margin-top: 8px; font-size: 16px; line-height: 23px; color: var(--muted); text-wrap: pretty; }
 /* Explication en plusieurs idées : un petit paragraphe par idée, avec de l'air entre eux (Tanguy, 14/12). */
 .dialog-d + .dialog-d { margin-top: 12px; }
+/* Marche à suivre dans une fenêtre simple : étapes numérotées 1, 2, 3 (Tanguy, 14/12), le numéro dans un rond bleu clair. */
+.dialog-etapes.numeros { margin: 0 0 20px; text-align: left; }
+.dialog-etapes.numeros li { grid-template-columns: 32px 1fr; align-items: center; gap: 12px; padding: 0 0 12px; }
+.dialog-etapes.numeros li:last-child { padding-bottom: 0; }
+.dialog-etapes.numeros li:not(:last-child)::before { display: none; }
+.dialog-etapes.numeros .etape-num { display: grid; width: 32px; height: 32px; font-size: 16px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.dialog-etapes.numeros .etape-texte { padding-top: 0; }
+.dialog-etapes.numeros .etape-texte strong { font-size: 16.5px; font-weight: 500; line-height: 1.35; }
+.dialog p.dialog-msg:has(+ .dialog-etapes.numeros) { margin-bottom: 16px; }
+/* Bandeau du forfait : une ligne qu'on touche, avec sa petite flèche à droite (Tanguy, 14/12). */
+.activity.forfait { padding-right: 40px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.activity.forfait:active { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.activity .activity-chev { position: absolute; right: 12px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dialog p.dialog-msg.seul { font-size: 18px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
 .dialog-buttons button { min-height: 46px; padding: 8px 12px; font-size: 16px; border-radius: 13px; }
 .dialog-buttons .secondary { background: transparent; }
