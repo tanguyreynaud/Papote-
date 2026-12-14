@@ -112,7 +112,7 @@ test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', asy
   await g.attendreVue(marc, 'view-join');
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');
-  await julie.page.locator('#pending-banner .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
   await g.repondre(julie, 'Accepter');
   await g.attendreVue(marc, 'view-home', 30_000);
 

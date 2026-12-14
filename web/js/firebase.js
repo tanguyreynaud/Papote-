@@ -234,6 +234,8 @@ export async function familleDuCode(rawCode) {
 }
 
 // suite : rempli pour l'appelant ({ status: 'active' | 'pending' }) quand la fiche vient d'être créée ici.
+// suite.profil ({ genre, face, moi }) : « Vos informations » écrites sur la fiche dès sa création, pour qu'elles suivent
+// le compte pendant l'attente (Tanguy, 14/12). Si la base les refuse (règles d'avant), la fiche est créée sans elles.
 export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
   const code = normalizeCode(rawCode);
   const user = await ensureSignedIn();
@@ -260,18 +262,28 @@ export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
     const base = {
       name, role, code, joinedAt: serverTimestamp(), uid: user.uid, email: (user.email || '').toLowerCase(),
     };
-    try {
-      // Le propriétaire qui revient dans sa famille (ou un invité par e-mail) entre directement…
-      // L'invitation à son adresse est effacée dans la même écriture : la règle Firestore l'exige, elle ne sert qu'une fois.
-      const batch = writeBatch(db);
-      batch.set(memberRef, { ...base, status: 'active' });
-      if (user.email) batch.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
-      await batch.commit();
-      suite.status = 'active';
-    } catch (e) {
-      // … sinon il arrive en attente : un responsable doit l'accepter.
-      await setDoc(memberRef, { ...base, status: 'pending' });
-      suite.status = 'pending';
+    const profil = role === 'famille' && suite.profil && Object.keys(suite.profil).length ? suite.profil : null;
+    const fiches = profil ? [{ ...base, ...profil }, base] : [base];
+    for (let i = 0; i < fiches.length; i++) {
+      try {
+        // Le propriétaire qui revient dans sa famille (ou un invité par e-mail) entre directement…
+        // L'invitation à son adresse est effacée dans la même écriture : la règle Firestore l'exige, elle ne sert qu'une fois.
+        const batch = writeBatch(db);
+        batch.set(memberRef, { ...fiches[i], status: 'active' });
+        if (user.email) batch.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
+        await batch.commit();
+        suite.status = 'active';
+        break;
+      } catch (e) {
+        try {
+          // … sinon il arrive en attente : un responsable doit l'accepter.
+          await setDoc(memberRef, { ...fiches[i], status: 'pending' });
+          suite.status = 'pending';
+          break;
+        } catch (err) {
+          if (i === fiches.length - 1) throw err;
+        }
+      }
     }
   }
   saveFamilyId(fid);

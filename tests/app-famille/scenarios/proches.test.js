@@ -57,7 +57,7 @@ test('Code famille : demande en attente, acceptée par la responsable, l\'app s\
   await g.attendreVue(marc, 'view-pending');
 
   // Julie voit la demande sur l'accueil et l'accepte.
-  const carte = julie.page.locator('#pending-banner .join-card', { hasText: 'Marc' });
+  const carte = julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' });
   await carte.waitFor();
   assert.match(await carte.innerText(), /marc@exemple\.fr/);
   await carte.locator('.join-ok').click();
@@ -81,7 +81,7 @@ test('Code famille : demande refusée, le proche revient à l\'écran pour rejoi
   await inconnu.page.click('#form-join button[type=submit]');
   await g.attendreVue(inconnu, 'view-pending');
 
-  const carte = julie.page.locator('#pending-banner .join-card', { hasText: 'Kevin' });
+  const carte = julie.page.locator('#badges-liste > .join-card', { hasText: 'Kevin' });
   await carte.locator('.join-no').click();
   await g.repondre(julie, 'Refuser');
   await g.toast(julie, 'Demande non acceptée');
@@ -106,7 +106,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
   await paul.page.fill('#join-code', code);
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
-  await julie.page.locator('#pending-banner .join-ok').click();
+  await julie.page.locator('#badges-liste .join-ok').click();
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await g.fermerAccueil(paul);
@@ -245,4 +245,108 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   await g.attendreVue(paul, 'view-invited');
   await paul.page.click('#invitations button[type=submit]');
   await g.attendreVue(paul, 'view-home');
+});
+
+// Tanguy, 14/12 : les demandes s'empilaient en haut de l'accueil (trois demandes = plus de la moitié de l'écran, les
+// cases poussées dessous). Elles sont maintenant dans les cartes « à faire » : une seule à l'écran, on glisse, et
+// « Accepter » fait arriver la suivante.
+test('Trois demandes pour rejoindre : une seule carte à l\'écran, des points, « Accepter » passe à la suivante', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { code } = await g.lire(`families/${fid}`);
+  const casesAvant = await julie.page.locator('#view-home .tiles').boundingBox();
+  for (const [prenom, genre] of [['Marc', 'homme'], ['Claire', 'femme'], ['Hugo', 'homme']]) {
+    const t = await banc.telephone(prenom);
+    await g.inscrire(t, `${prenom.toLowerCase()}@exemple.fr`, prenom, { genre, suite: `?code=${code}` });
+    await g.attendreVue(t, 'view-join');
+    await t.page.click('#form-join button[type=submit]');
+    await g.attendreVue(t, 'view-pending');
+    await julie.page.locator('#badges-liste > .join-card', { hasText: prenom }).waitFor({ state: 'attached' });
+  }
+  const etat = () => julie.page.evaluate(() => {
+    const l = document.getElementById('badges-liste');
+    const L = innerWidth;
+    const cartes = [...l.querySelectorAll(':scope > .join-card:not([hidden])')];
+    const aLEcran = cartes.filter((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= L + 1; });
+    return {
+      demandes: cartes.length,
+      aLEcran: aLEcran.map((c) => c.querySelector('strong').textContent),
+      points: document.getElementById('badges-points').children.length,
+      pointsVus: !document.getElementById('badges-points').hidden,
+      cases: Math.round(document.querySelector('#view-home .tiles').getBoundingClientRect().top),
+      haut: innerHeight,
+    };
+  });
+  await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card:not([hidden])').length === 3);
+  await julie.page.waitForTimeout(600); // la place des cartes finit de glisser
+  let e = await etat();
+  assert.strictEqual(e.aLEcran.length, 1, `une seule demande à l'écran : ${JSON.stringify(e)}`);
+  assert.ok(e.pointsVus && e.points >= 3, `un point par carte : ${JSON.stringify(e)}`);
+  // Les cases restent à l'écran : la place prise est celle d'UNE carte, pas de trois.
+  assert.ok(e.cases < e.haut - 150 && e.cases - casesAvant.y < 200, `les cases restent à l'écran : ${JSON.stringify(e)} (avant ${Math.round(casesAvant.y)})`);
+
+  // « Accepter » la première : elle part, la suivante est à l'écran, seule.
+  const premiere = e.aLEcran[0];
+  await julie.page.locator('#badges-liste > .join-card', { hasText: premiere }).locator('.join-ok').click();
+  await g.repondre(julie, 'Accepter');
+  await g.toast(julie, `${premiere} a rejoint la famille`);
+  await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card:not([hidden])').length === 2, null, { timeout: 10_000 });
+  await julie.page.waitForTimeout(600);
+  e = await etat();
+  assert.strictEqual(e.aLEcran.length, 1, JSON.stringify(e));
+  assert.notStrictEqual(e.aLEcran[0], premiere);
+  // « Refuser » la suivante, puis la dernière acceptée : plus aucune demande.
+  const deuxieme = e.aLEcran[0];
+  await julie.page.locator('#badges-liste > .join-card', { hasText: deuxieme }).locator('.join-no').click();
+  await g.repondre(julie, 'Refuser');
+  await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card:not([hidden])').length === 1, null, { timeout: 10_000 });
+  await julie.page.locator('#badges-liste > .join-card .join-ok').click();
+  await g.repondre(julie, 'Accepter');
+  await julie.page.waitForFunction(() => document.querySelectorAll('#badges-liste > .join-card').length === 0, null, { timeout: 10_000 });
+});
+
+// Essai réel de Tanguy (14/12) : « Vos informations » remplies, code famille, « Demande envoyée » ; il se déconnecte
+// pour accepter avec son compte responsable, puis se reconnecte : tout lui était redemandé. Les informations ne
+// vivaient que sur le téléphone, et la déconnexion les efface. Elles sont maintenant sur la fiche dès la demande.
+test('Déconnecté pendant l\'attente : à la reconnexion, « Demande envoyée » puis la famille, sans rien remplir de nouveau', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { code } = await g.lire(`families/${fid}`);
+  const marc = await banc.telephone('Marc');
+  await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme', suite: `?code=${code}` });
+  await g.attendreVue(marc, 'view-join');
+  await marc.page.click('#form-join button[type=submit]');
+  await g.attendreVue(marc, 'view-pending');
+  // La fiche en attente porte déjà le genre, la photo, le numéro et la date de naissance ; la responsable voit la photo.
+  const fiche = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'marc@exemple.fr');
+  assert.strictEqual(fiche.status, 'pending');
+  assert.strictEqual(fiche.genre, 'homme');
+  assert.ok(fiche.face && fiche.face.startsWith('data:image/'), 'photo sur la fiche');
+  assert.deepStrictEqual({ day: fiche.moi.day, month: fiche.moi.month, year: fiche.moi.year }, { day: 12, month: 5, year: 1985 });
+  assert.ok(fiche.moi.tel, 'numéro gardé');
+  assert.strictEqual(fiche.telephone, undefined, 'le numéro n\'entre dans « telephone » qu\'à l\'arrivée dans la famille');
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' }).locator('.join-avatar img').waitFor();
+
+  const deconnecter = async () => {
+    await marc.page.click('#view-pending [data-action="other-family"]');
+    await g.attendreVue(marc, 'view-join');
+    await marc.page.click('#join-logout');
+    await g.repondre(marc, 'Se déconnecter');
+    await g.attendreVue(marc, 'view-login');
+  };
+  // Reconnecté pendant l'attente : « Demande envoyée », pas « Vos informations ».
+  await deconnecter();
+  await g.seConnecter(marc, 'marc@exemple.fr');
+  await g.attendreVue(marc, 'view-pending');
+
+  // Déconnecté de nouveau ; Julie accepte entre-temps ; il revient : la famille, directement.
+  await deconnecter();
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
+  await g.repondre(julie, 'Accepter');
+  await g.toast(julie, 'Marc a rejoint la famille');
+  await g.seConnecter(marc, 'marc@exemple.fr');
+  await g.attendreVue(marc, 'view-home', 30_000);
+  // Le numéro et l'anniversaire donnés au départ rejoignent la famille.
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'marc@exemple.fr')?.telephone, 'numéro de Marc');
+  await g.attendreBase(async () => (await g.liste(`families/${fid}/birthdays`)).some((b) => b.name === 'Marc'), 'anniversaire de Marc');
 });

@@ -121,12 +121,16 @@ const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'v
 // (badgeDu) ; majBadges montre la plus importante, chacune à sa taille. Une carte faite, ou repoussée par « Plus tard »,
 // part tout de suite ; sa place reste vide, à sa hauteur, tant que le doigt est posé et un instant après (700 ms). Puis
 // la suivante arrive et la place passe en douceur (250 ms) à sa hauteur : les tuiles glissent, jamais sous le doigt.
-// Hors de la file : demandes pour rejoindre, bandeau d'abonnement, nom à donner, tablette en route, « Envoyer une photo ».
+// Hors de la file : bandeau d'abonnement, nom à donner, tablette en route, « Envoyer une photo ».
+// Les demandes pour rejoindre la famille sont DANS la file, en tête, une carte par demande (Tanguy, 14/12 : empilées
+// au-dessus, trois demandes prenaient plus de la moitié de l'écran et poussaient les cases dessous). On glisse de l'une
+// à l'autre ; « Accepter » ou « Refuser » fait partir la carte, la suivante prend sa place.
 // « Installer Papote » (Tanguy, 04/12) : une carte de la liste, la première tant que l'appli n'est pas installée.
 const BADGES = ['btn-install', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
+let demandesDues = []; // ids des cartes « veut rejoindre la famille » (demande-<uid>), dans l'ordre d'arrivée
 // Réglages : le choix sous lequel le fond bleu des trois choix est posé (placerIndicateur), tant qu'on y est.
 let indicateurChoix = null;
 let badgeMontre = ''; // les cartes visibles (leurs noms, dans l'ordre)
@@ -146,6 +150,7 @@ function badgeDu(id, du) {
 // vers la suivante, et un point par carte dit combien il y en a (Tanguy, 03/12, à la place du compteur « 1 / 3 »).
 function poserBadges(dus) {
   for (const id of BADGES) $(id).hidden = !dus.includes(id);
+  for (const carte of document.querySelectorAll('#badges-liste > .join-card')) carte.hidden = !dus.includes(carte.id);
   const liste = $('badges-liste');
   const points = $('badges-points');
   if (dus.join(' ') !== badgesPoses) {
@@ -202,7 +207,8 @@ function majBadges() {
   const slot = $('badges');
   // Sans connexion, pas d'installation possible : la carte « Installer Papote » sort de la liste, son point avec.
   const horsLigne = !$('hors-ligne-bandeau').hidden;
-  const dus = session?.member?.role === 'tablette' ? [] : BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'));
+  const dus = session?.member?.role === 'tablette' ? []
+    : [...demandesDues, ...BADGES.filter((id) => badgesDus.has(id) && !(horsLigne && id === 'btn-install'))];
   const cle = dus.join(' ');
   // Accueil pas à l'écran : on range tout de suite, sans attente ni glissement.
   if ($('view-home').hidden) {
@@ -217,7 +223,7 @@ function majBadges() {
   if (!badgeEnAttente && badgeMontre && cle !== badgeMontre) {
     const doigt = doigtSurBadges || performance.now() - dernierGeste < BADGE_PAUSE_MS;
     if (doigt) {
-      if (badgeMontre.split(' ').every((id) => badgesDus.has(id))) {
+      if (badgeMontre.split(' ').every((id) => badgesDus.has(id) || demandesDues.includes(id))) {
         // Une carte de plus arrive pendant qu'on touche la liste : rien ne change avant que le doigt soit levé.
         if (!badgeTimer) badgeTimer = setTimeout(attendreDoigtLeve, 120);
         return;
@@ -428,7 +434,7 @@ $('form-join').addEventListener('submit', async (e) => {
   const code = normalizeCode($('join-code').value);
   const pour = inviteCode() ? invitePour() : null;
   try {
-    const suite = {};
+    const suite = { profil: profilPourLaFiche() };
     const fidRejoint = await joinFamily(code, savedPrenom(), 'famille', suite);
     // Invité aussi par e-mail : l'invitation est remplie, on l'efface.
     if (myEmail()) deleteDoc(doc(db, 'families', fidRejoint, 'invitations', myEmail())).catch(() => {});
@@ -5782,12 +5788,36 @@ let stopInvitations = null;
 function renderRequests(pending) {
   const admin = amFamilyAdmin();
   $('requests-card').hidden = !admin || !pending.length;
-  $('pending-banner').hidden = !admin || !pending.length;
+  // Accueil : une carte par demande en tête des cartes « à faire », avec Refuser / Accepter. Même chose dans Réglages.
+  poserDemandes(admin ? pending : []);
   if (!admin) return;
-  // Accueil : une carte par demande, bien en vue, avec Refuser / Accepter. Même chose dans Réglages.
-  $('pending-banner').replaceChildren(...pending.map(requestCard));
-  fonduNouveaux($('pending-banner'), pending.map((m) => m.id));
   $('requests').replaceChildren(...pending.map(requestCard));
+}
+
+// Les cartes des demandes dans la file de l'accueil. Une carte déjà là reste la même (on ne la redessine pas sous le
+// doigt) ; une demande réglée part tout de suite, et majBadges fait arriver la suivante comme pour toute carte faite.
+function poserDemandes(pending) {
+  const liste = $('badges-liste');
+  const garde = new Map([...liste.querySelectorAll(':scope > .join-card')].map((c) => [c.id, c]));
+  const ids = [];
+  let avant = liste.firstElementChild;
+  for (const m of pending) {
+    const id = `demande-${m.id}`;
+    ids.push(id);
+    let carte = garde.get(id);
+    garde.delete(id);
+    if (!carte) {
+      carte = requestCard(m);
+      carte.id = id;
+      carte.dataset.badge = '';
+      carte.hidden = true; // montrée par poserBadges, à son tour
+    }
+    else carte.querySelector('.join-ok').disabled = familyFull;
+    if (carte !== avant) liste.insertBefore(carte, avant); else avant = carte.nextElementSibling;
+  }
+  for (const carte of garde.values()) carte.remove();
+  demandesDues = ids;
+  majBadges();
 }
 
 function requestCard(m) {
@@ -9577,13 +9607,18 @@ function connaitMoi(memberships) {
   if (!savedGenre() && genre) rememberGenre(genre);
   const visage = memberships.map((m) => m.member?.face).find(Boolean);
   if (!savedVisage() && visage) rememberVisage(visage);
-  const tel = memberships.map((m) => m.member?.telephone).find((t) => telPropre(t));
+  // Numéro et date de naissance donnés avant une demande encore en attente (fiche.moi, 14/12).
+  const tel = memberships.map((m) => m.member?.telephone || m.member?.moi?.tel).find((t) => telPropre(t));
   if (!savedTel() && tel) rememberTel(telPropre(tel));
+  const moi = memberships.map((m) => m.member?.moi).find((x) => x && x.day && x.month && x.year);
+  if (!savedAnniv()?.year && moi) rememberAnniv({ day: moi.day, month: moi.month, year: moi.year });
   // Déjà dans une famille (fiche acceptée, avec prénom et « Vous êtes ») : « Vos informations » n'est plus redemandé
   // (Tanguy, 03/12). Sur un téléphone vidé (Safari d'iPhone efface tout après 7 jours sans visite, appli de l'écran
   // d'accueil, téléphone neuf), le formulaire revenait à chaque reconnexion, photo obligatoire, pour qui avait choisi
   // « Je n'ai pas de numéro » ou retiré sa photo. Les cartes de l'accueil rappellent le numéro et la photo.
-  const dejaMembre = memberships.some((m) => m.status !== 'pending' && m.member && m.member.role !== 'tablette'
+  // De même pour une demande encore en attente dont la fiche porte déjà le prénom et « Vous êtes » (Tanguy, 14/12 :
+  // déconnecté pendant l'attente, puis reconnecté, il a dû tout remplir de nouveau).
+  const dejaMembre = memberships.some((m) => m.member && m.member.role !== 'tablette'
     && m.member.name && ['femme', 'homme'].includes(m.member.genre));
   if (dejaMembre && savedPrenom() && savedGenre()) {
     if (!savedTel()) rememberTel(SANS_TEL);
@@ -9591,6 +9626,22 @@ function connaitMoi(memberships) {
     return true;
   }
   return !!savedPrenom() && !!savedGenre() && !!savedVisage() && !!savedAnniv()?.year && !!savedTel();
+}
+// « Vos informations » de ce téléphone, pour la fiche créée par une demande (joinFamily) : genre, photo, et « moi »
+// (numéro et date de naissance). Le numéro n'est pas écrit dans « telephone » : il n'y entre qu'à l'arrivée dans la
+// famille, une fois vérifié qu'aucun autre proche ne l'a (telALEntree).
+function profilPourLaFiche() {
+  const p = {};
+  if (['femme', 'homme'].includes(savedGenre())) p.genre = savedGenre();
+  const v = visageGarde();
+  if (v && v.length <= 200000) p.face = v;
+  const moi = {};
+  const tel = telPropre(telGarde());
+  if (tel) moi.tel = tel;
+  const a = savedAnniv();
+  if (a && Number.isInteger(a.day) && Number.isInteger(a.month) && Number.isInteger(a.year)) Object.assign(moi, { day: a.day, month: a.month, year: a.year });
+  if (Object.keys(moi).length) p.moi = moi;
+  return p;
 }
 // propose : prénom de celui qui a payé, tiré du nom donné au paiement (invitation préparée, 09/12) ; il reste modifiable.
 function showMoi(propose = '') {
@@ -9924,7 +9975,7 @@ function stopSession() {
   session = null;
   // Autre compte ou autre famille ensuite : ses invitations seront recalculées.
   badgesDus.clear();
-  majBadges();
+  poserDemandes([]);
 }
 
 function showLoginError(message) {

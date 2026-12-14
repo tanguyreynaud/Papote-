@@ -124,6 +124,20 @@ test('numéro de téléphone du proche : accepté bien formé, refusé sinon', a
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/members/julie`), { telephone: '0612345678' }));
 });
 
+test('demande avec le code famille : « Vos informations » sur la fiche dès sa création (genre, photo, moi), rien d\'autre', async () => {
+  await famille();
+  const demande = (extra) => setDoc(doc(proche('paul'), `families/${FID}/members/paul`), fiche('paul', { status: 'pending', ...extra }));
+  await assertFails(demande({ genre: 'autre' }));
+  await assertFails(demande({ face: 'x'.repeat(200001) }));
+  await assertFails(demande({ moi: { tel: '01 23 45 67 89' } }));
+  await assertFails(demande({ moi: { day: 32, month: 5, year: 1985 } }));
+  await assertFails(demande({ moi: { day: 12, month: 5, year: 1985, autre: 1 } }));
+  await assertFails(demande({ canCall: true, genre: 'homme' }));
+  await assertSucceeds(demande({ genre: 'homme', face: 'data:image/jpeg;base64,AAAA', moi: { tel: '06 12 34 56 78', day: 12, month: 5, year: 1985 } }));
+  // En attente, il ne touche plus à sa fiche.
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/members/paul`), { genre: 'femme' }));
+});
+
 test('un proche arrivé avec le code famille attend l\'accord d\'un responsable', async () => {
   await famille();
   await assertFails(setDoc(doc(proche('paul'), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));

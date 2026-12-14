@@ -121,7 +121,7 @@ test('Textes longs : nom de la tablette, prénoms, e-mails, Wi-Fi, communes pass
   // Accueil (demande pour rejoindre, titre), Inviter (invitation en attente), Profil.
   await g.retourAccueil(julie); // Réglages : plus de flèche, la barre du bas (23/11)
   await g.attendreVue(julie, 'view-home');
-  await julie.page.locator('#pending-banner', { hasText: 'Marie-Léa-Clémentine-Joséphine' }).waitFor();
+  await julie.page.locator('#badges-liste', { hasText: 'Marie-Léa-Clémentine-Joséphine' }).waitFor();
   await julie.page.locator('#family-title, #family-switch').filter({ visible: true, hasText: NOM_TABLETTE }).first().waitFor();
   await debordements(julie, 'Accueil');
   await julie.page.click('#btn-invite');

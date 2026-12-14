@@ -200,14 +200,14 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
     await g.attendreVue(tel, 'view-join');
     await tel.page.click('#form-join button[type=submit]');
     await g.attendreVue(tel, 'view-pending');
-    for (const t of [julie, paul]) await t.page.locator('#pending-banner .join-card', { hasText: prenom }).waitFor();
+    for (const t of [julie, paul]) await t.page.locator('#badges-liste > .join-card', { hasText: prenom }).waitFor();
   };
   const ana = await banc.telephone('Ana');
   await demande(ana, 'ana@exemple.fr', 'Ana');
   // Paul touche « Refuser », la question est ouverte ; Julie accepte ; Paul confirme le refus.
-  await paul.page.locator('#pending-banner .join-card', { hasText: 'Ana' }).locator('.join-no').click();
+  await paul.page.locator('#badges-liste > .join-card', { hasText: 'Ana' }).locator('.join-no').click();
   await paul.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Refuser la demande' }).waitFor();
-  await julie.page.locator('#pending-banner .join-card', { hasText: 'Ana' }).locator('.join-ok').click();
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Ana' }).locator('.join-ok').click();
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.toast(julie, 'Ana a rejoint la famille');
   await g.attendreVue(ana, 'view-home');
@@ -221,8 +221,8 @@ test('Demande acceptée par Julie pendant que Paul la refuse : Ana reste dans la
   // L'inverse : Paul refuse, puis Julie (écran pas encore à jour) accepte.
   const zoe = await banc.telephone('Zoe');
   await demande(zoe, 'zoe@exemple.fr', 'Zoe');
-  await julie.page.evaluate(() => { window.__carteZoe = [...document.querySelectorAll('#pending-banner .join-card')].find((c) => c.textContent.includes('Zoe')); });
-  await paul.page.locator('#pending-banner .join-card', { hasText: 'Zoe' }).locator('.join-no').click();
+  await julie.page.evaluate(() => { window.__carteZoe = [...document.querySelectorAll('#badges-liste > .join-card')].find((c) => c.textContent.includes('Zoe')); });
+  await paul.page.locator('#badges-liste > .join-card', { hasText: 'Zoe' }).locator('.join-no').click();
   await g.repondre(paul, 'Refuser');
   await g.toast(paul, 'Demande non acceptée');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'zoe@exemple.fr'), 'demande de Zoé retirée');
@@ -269,7 +269,7 @@ test('Premier usage (Tanguy, 20/11) : faute de frappe dans l\'adresse corrigée 
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');
   await julie.page.click('#view-invite .page-head .back').catch(() => {});
-  await julie.page.locator('#pending-banner .join-ok').click();
+  await julie.page.locator('#badges-liste .join-ok').click();
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.attendreVue(paul, 'view-home');
   await paul.page.locator('.guide-back').waitFor();
