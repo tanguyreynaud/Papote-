@@ -290,7 +290,7 @@ test('Filmer sur Android, appareil photo pas ouvert par le téléphone : un mot 
   assert.strictEqual(await fc.element().getAttribute('id'), 'in-video-camera');
   await p.evaluate(() => document.getElementById('in-video-camera').dispatchEvent(new Event('cancel', { bubbles: true })));
   await p.locator('.dialog-back:not(.closing) .dialog').waitFor();
-  assert.match(await g.texteFenetre(julie), /L'appareil photo ne s'est pas ouvert\. Dans les Paramètres du téléphone, touchez « Applications », puis « Chrome », puis « Autorisations », et autorisez l'appareil photo\. Ensuite, réessayez\./);
+  assert.match(await g.texteFenetre(julie), /L'appareil photo ne s'est pas ouvert\.\s+1\. Ouvrez les Paramètres du téléphone\. 2\. Touchez «\sApplications\s», puis «\sChrome\s»\. 3\. Touchez «\sAutorisations\s» et autorisez l'appareil photo\. 4\. Revenez dans Papote et réessayez\./);
   await g.repondre(julie, 'OK');
   await g.visible(julie, '#pick-camera').waitFor();
 

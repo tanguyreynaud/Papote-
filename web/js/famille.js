@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -80,7 +80,7 @@ function guetterAppareilPasOuvert(input) {
     if (derriere || performance.now() - debut > 1000) return;
     notePhoto('appareil photo pas ouvert (Android)');
     const ou = a.nav === 'autre' ? 'l\'application où Papote est ouvert' : `« ${a.nav} »`;
-    notice(`L'appareil photo ne s'est pas ouvert. Dans les Paramètres du téléphone, touchez « Applications », puis ${ou}, puis « Autorisations », et autorisez l'appareil photo. Ensuite, réessayez.`);
+    notice(`L'appareil photo ne s'est pas ouvert.\n1. Ouvrez les Paramètres du téléphone.\n2. Touchez « Applications », puis ${ou}.\n3. Touchez « Autorisations » et autorisez l'appareil photo.\n4. Revenez dans Papote et réessayez.`);
   };
   const delai = setTimeout(fin, 1500);
   document.addEventListener('visibilitychange', cache);
@@ -3946,7 +3946,7 @@ function pourquoiPasSupprimer() {
   }
   const proches = allMembers.filter((m) => m.role !== 'tablette' && m.id !== session.uid && (!m.status || m.status === 'active'));
   if (proches.length && !proches.some((m) => estResponsable(m.id))) {
-    return `Vous êtes le seul responsable de la famille${nom}. Dans Réglages, « La famille », touchez un proche puis « Rendre responsable ». Ensuite, supprimez votre compte.`;
+    return `Vous êtes le seul responsable de la famille${nom}.\nNommez d'abord un autre responsable.\n1. Ouvrez Réglages, puis « La famille ».\n2. Touchez un proche, puis « Rendre responsable ».\n3. Revenez supprimer votre compte.`;
   }
   return '';
 }
@@ -3961,7 +3961,7 @@ async function supprimerMonCompte() {
   try {
     const raison = pourquoiPasSupprimer();
     if (raison) { await notice(raison); return; }
-    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles. Vos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
+    if (!await askConfirm('Supprimer votre compte Papote ? Vous quitterez toutes vos familles.\nVos photos et messages déjà envoyés restent sur la tablette.', 'Supprimer')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
     let r = null;
@@ -5735,7 +5735,7 @@ async function setFamilyAdmin(uid, on) {
 }
 
 async function removeMember(m) {
-  if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien. Pour revenir, il faudra l'inviter de nouveau.`)) return;
+  if (!await askConfirm(`Retirer ${m.name} de la famille ? Son téléphone ne recevra plus rien.\nPour revenir, il faudra l'inviter de nouveau.`)) return;
   try {
     await deleteDoc(doc(db, 'families', session.fid, 'members', m.id));
     if ((session.family.admins || []).includes(m.id)) await setFamilyAdmin(m.id, false);
@@ -6136,8 +6136,8 @@ function paused() {
   // Abonnement arrêté (résiliation voulue, décès, EHPAD) : rien n'est à régler (audit « mauvais jours », 5/11).
   if (session?.family?.abonnement?.statut === 'resilie') { notice(texteArrete()); return true; }
   notice(amFamilyAdmin()
-    ? "Papote est en pause : l'abonnement de la famille doit être réglé. Touchez Réglages en bas de l'écran, puis « Mon profil », puis Abonnement."
-    : `Papote est en pause. Rien n'a été envoyé. ${quiRegle()} Tout repartira tout seul ensuite.`);
+    ? "Papote est en pause : l'abonnement de la famille doit être réglé.\n1. Touchez Réglages, en bas de l'écran.\n2. Touchez « Mon profil ».\n3. Touchez « Abonnement »."
+    : `Papote est en pause. Rien n'a été envoyé.\n${quiRegle()}\nTout repartira tout seul ensuite.`);
   return true;
 }
 
@@ -6201,7 +6201,7 @@ function jePaie() {
 }
 function direPasLePayeur() {
   const nom = nomDuPayeur();
-  notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse. Pour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
+  notice(`${nom ? `${nom} paie l'abonnement : seule cette personne` : 'Seule la personne qui paie l\'abonnement'} peut ouvrir la page de paiement, où sont sa carte et son adresse.\nPour payer vous-même, touchez « Payer à la place », plus bas sur la page « Abonnement et paiement ».`);
 }
 // Grisé avec une explication (règle du 09/12) : un autre responsable voit le bouton, le toucher dit pourquoi.
 function majBoutonsPortail() {
@@ -6245,7 +6245,7 @@ $('btn-payer-a-la-place').addEventListener('click', async () => {
   if (b.disabled) return;
   const nom = nomDuPayeur();
   const texte = b.textContent;
-  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe. Ensuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal. ${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
+  if (!await askConfirm(`Payer l'abonnement à la place ${nom ? `${deOuD(nom)}${nom}` : 'de l\'autre responsable'} ? Vous mettez votre moyen de paiement sur la page sécurisée de Stripe.\nEnsuite, l'abonnement est prélevé chez vous, les factures sont à votre nom et vous devenez responsable principal.\n${nom || 'Il'} reste responsable et reçoit un e-mail.`, 'Continuer')) return;
   b.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Ouverture…');
   await withAboError(() => payerALaPlace(session.fid));
@@ -6510,7 +6510,7 @@ $('btn-resilier').addEventListener('click', async () => {
   if (!partir) { toast('Merci de rester avec Papote.'); return; }
   await withAboError(async () => {
     const { le } = await resilier(session.fid);
-    notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}. Un e-mail de confirmation part à l'adresse de la commande.`);
+    notice(`Résiliation enregistrée. Papote s'arrêtera le ${dateLongue(le) || quand || 'dernier jour du mois en cours'}.\nUn e-mail de confirmation part à l'adresse de la commande.`);
   });
 });
 
@@ -6522,8 +6522,8 @@ $('btn-resilier-deces').addEventListener('click', async () => {
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
-    ? ' La tablette sera à nous renvoyer sans frais, sans vous presser : vous aurez deux mois.' : '';
-  const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif. Les photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
+    ? '\nLa tablette sera à nous renvoyer sans frais, sans vous presser : vous aurez deux mois.' : '';
+  const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.
   const libelle = b.textContent;
@@ -6792,8 +6792,8 @@ $('btn-reprendre').addEventListener('click', async () => {
   const abo = session.family.abonnement || {};
   const formule = 'sim'; // offre unique (29/10/2026)
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
-    ? ` Les ${euros(finInfo.restitution.preleve)} prélevés pour le matériel vous sont remboursés.` : '';
-  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend (25 € par mois, tout compris). Pas de nouvelle mise en service à payer, et plus besoin de nous la renvoyer.${rembourse}`, 'Reprendre')) return;
+    ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés vous sont remboursés.` : '';
+  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend à 25 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`, 'Reprendre')) return;
   await withAboError(() => payer(session.fid, formule, abo.tablette || 'incluse'));
 });
 
@@ -9183,20 +9183,36 @@ function numeroTablette() {
   return t ? telPropre(t.telephone) || telPropre(t.sim?.numero) : '';
 }
 const enGoOuMo = (mo) => (mo >= 1000 ? `${(mo / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(mo)} Mo`);
-function texteForfait(f, name) {
-  // Le fait en une ligne (en gras, voir faitPuisSuite), puis ce que ça change (2e épuration, 26/11).
-  const debut = `Forfait de la tablette utilisé à ${Math.min(f.pourCent, 100)} %.`;
-  const jusqua = f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'au renouvellement du forfait';
-  // Même phrase que le forfait soit coupé au bout ou non (Tanguy, 27/11 : « trop long ») ; la coupure se lit dans
-  // la fenêtre de la pastille, et une tablette devenue muette l'explique (coupeeParForfait).
-  // Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
-  // 95 % (niveau 4) les vidéos attendent aussi le Wi-Fi. Une tablette pas encore mise à jour garde ses anciens
-  // paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
-  if (f.niveau >= 4) return `${debut} Appels sans image ${jusqua}. ${texteAttenteVideo(f, 'accueil')}`;
-  if (f.niveau >= 3) return `${debut} Appels sans image ${jusqua}. Photos et messages passent toujours.`;
-  const image = f.niveau >= 2 ? 'très réduite' : 'réduite';
-  return `${debut} Appels vidéo en image ${image} ${jusqua}. Photos et messages passent toujours.`;
+// Bandeau du forfait sur l'accueil (Tanguy, 14/12) : une seule ligne, qu'on touche ; le détail s'ouvre dans une fenêtre
+// en lignes, comme « La tablette va bien » (avant : jusqu'à quatre phrases dans le bandeau).
+// Paliers de la tablette (Forfait.java, Tanguy 04/12) : 65 % image réduite, 70 % très réduite, 80 % son seul,
+// 95 % (niveau 4) les vidéos attendent aussi le forfait suivant. Une tablette pas encore mise à jour garde ses anciens
+// paliers (70, 88, 95 %) : elle peut encore dire « image réduite » au-dessus de 80 %.
+const ligneForfait = (f) => `Forfait internet utilisé à ${Math.min(f.pourCent, 100)} %`;
+function etatForfait(f) {
+  const lignes = [
+    { icone: 'video', nom: 'Appels vidéo', valeur: f.niveau >= 3 ? 'Sans image' : f.niveau >= 2 ? 'Image très réduite' : 'Image réduite' },
+  ];
+  if (f.niveau >= 4) lignes.push({ icone: 'play', nom: 'Vidéos', valeur: f.fin ? `Vues le ${f.fin}` : 'Vues plus tard' });
+  lignes.push({ icone: 'photo', nom: 'Photos et messages', valeur: 'Normal' });
+  lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
+  if (f.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
+  return { titre: `Forfait utilisé à ${Math.min(f.pourCent, 100)} %`, texte: 'La tablette ménage son forfait internet.', lignes };
 }
+$('activity').addEventListener('click', async (e) => {
+  const el = $('activity');
+  if (!el.classList.contains('forfait') || e.target.closest('a')) return;
+  const f = forfaitTablette();
+  if (!f) return;
+  const name = session?.family?.name || 'la tablette';
+  const tel = numeroTablette();
+  // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
+  const appel = f.niveau >= 3 && tel ? `Appeler ${name} par téléphone` : '';
+  if (await fenetreForfait(etatForfait(f), appel) === 'tel') location.href = `tel:${tel.replace(/\s/g, '')}`;
+});
+$('activity').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && $('activity').classList.contains('forfait')) { e.preventDefault(); $('activity').click(); }
+});
 
 function renderTabletChip() {
   const chip = $('tablet-chip');
@@ -9216,21 +9232,29 @@ function renderTabletChip() {
   chip.hidden = false;
 }
 
+// Fenêtre de la pastille (Tanguy, 14/12 : « pas très lisible », tout était entassé en un paragraphe) : le titre dit si
+// elle est en ligne, puis une ligne par sujet (dessin, nom, valeur), comme « La tablette va bien » de Dépanner.
 $('tablet-chip').addEventListener('click', () => {
   const t = targetTablet();
   if (!t) return;
   const b = t.battery || {};
+  const enLigne = tabletteEnLigne();
+  const parSim = !t.wifi?.ssid && !!t.sim;
   const lignes = [];
-  if (tabletteEnLigne()) lignes.push(t.wifi?.ssid ? `En ligne par le Wi-Fi « ${t.wifi.ssid} ».` : t.sim ? 'En ligne par la carte SIM.' : 'En ligne.');
-  else lignes.push(`Hors ligne depuis ${ago(toDate(t.lastOnline).getTime()).replace('il y a ', '')}.`
-    + (b.charging === true ? ' Le réseau a sans doute coupé : elle se reconnecte toute seule.' : ' Elle est peut-être éteinte : il faut la brancher.'));
-  if (b.charging === true) lignes.push('Branchée sur son chargeur.');
-  else if (b.charging === false) lignes.push('Débranchée.');
-  if (Number.isFinite(b.level)) lignes.push(`Batterie : ${b.level} %.`);
+  if (enLigne) lignes.push({ icone: parSim ? 'signal' : 'wifi', nom: 'Connexion', valeur: t.wifi?.ssid ? `Wi-Fi « ${t.wifi.ssid} »` : t.sim ? 'Carte SIM' : 'En ligne' });
+  else lignes.push({ icone: 'chrono', nom: 'Dernier signe', valeur: ago(toDate(t.lastOnline).getTime()) });
+  if (b.charging === true || b.charging === false) lignes.push({ icone: 'plug', nom: 'Chargeur', valeur: b.charging ? 'Branché' : 'Débranché' });
+  if (Number.isFinite(b.level)) lignes.push({ icone: 'batterie', nom: 'Batterie', valeur: `${b.level} %` });
   const f = forfaitTablette();
-  if (f) lignes.push(`Forfait internet : ${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}${f.depuis ? ` depuis le ${f.depuis}` : ''}.`
-    + (f.fin ? ` Il repart le ${f.fin}${f.coupe ? ' (internet coupé s\'il est épuisé avant)' : ''}.` : ''));
-  notice(lignes.join(' '));
+  if (f) lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
+  if (f?.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
+  fenetreEtatTablette({
+    ok: enLigne,
+    titre: enLigne ? 'La tablette est en ligne' : 'La tablette est hors ligne',
+    texte: enLigne ? '' : b.charging === true ? 'Le réseau a sans doute coupé : elle se reconnecte toute seule.' : 'Elle est peut-être éteinte : il faut la brancher.',
+    lignes,
+    apres: f?.fin && f.coupe ? ['Internet est coupé si le forfait est épuisé avant.'] : null,
+  });
 });
 
 // Fiche contact (vCard 3.0) du numéro de la tablette : « Mamie Emma (Papote) », portable en +33.
@@ -9424,7 +9448,9 @@ function renderActivity() {
   const name = session.family.name;
   const now = Date.now();
   el.hidden = false;
-  el.classList.remove('warn', 'calme', 'attente');
+  el.classList.remove('warn', 'calme', 'attente', 'forfait');
+  el.removeAttribute('role');
+  el.removeAttribute('tabindex');
   // Batterie : envoyée par la tablette ({ level, charging, unpluggedAt }).
   const battery = tabletMembers.filter((m) => m.battery && m.lastOnline)
     .sort((a, b) => toDate(b.lastOnline) - toDate(a.lastOnline))[0]?.battery;
@@ -9483,18 +9509,12 @@ function renderActivity() {
   } else if (forfaitTablette()?.pourCent >= FORFAIT_ALERTE) {
     // Ton calme (Tanguy, 5/11) : une information, pas une alerte rouge.
     el.classList.add('calme');
-    el.textContent = texteForfait(forfaitTablette(), name);
-    // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
-    const tel = numeroTablette();
-    if (forfaitTablette().niveau >= 3 && tel) {
-      const a = document.createElement('a');
-      a.href = `tel:${tel.replace(/\s/g, '')}`;
-      a.textContent = `Appeler ${name} par téléphone`;
-      // Le lien va dans la suite (texte normal), pas dans la ligne en gras.
-      faitPuisSuite(el);
-      (el.querySelector('.alerte-suite') || el).append(' ', a);
-      el.dataset.suite = el.textContent;
-    }
+    // Une seule ligne, qu'on touche pour le détail (Tanguy, 14/12).
+    el.classList.add('forfait');
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.textContent = ligneForfait(forfaitTablette());
+    el.insertAdjacentHTML('beforeend', '<svg class="activity-chev" aria-hidden="true"><use href="#i-chev"/></svg>');
   } else if (nonVusEnCours(active)) {
     // 3 envois ou rappels de suite pas vus (functions/alertes.js alerteNonVus, qui a aussi prévenu les responsables).
     el.classList.add('warn');
@@ -10381,9 +10401,9 @@ function showLienPourAppli(oui) {
 $('btn-copy-link').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(location.href);
-    notice("Lien copié. Ouvrez Papote depuis l'écran d'accueil, touchez « Recevoir le lien » si besoin, puis collez-le.");
+    notice("Lien copié.\n1. Ouvrez Papote depuis l'écran d'accueil.\n2. Touchez « Recevoir le lien » si besoin.\n3. Collez le lien.");
   } catch (e) {
-    notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
+    notice("Le lien n'a pas pu être copié.\n1. Touchez la barre d'adresse, en haut.\n2. Copiez l'adresse.\n3. Collez-la dans l'appli Papote.");
   }
 });
 // La suite s'écrit à la place de la consigne, sans fenêtre par-dessus : une chose à la fois.
@@ -10393,7 +10413,7 @@ $('btn-copy-appli').addEventListener('click', async () => {
     $('link-appli-titre').textContent = 'Lien copié';
     $('link-appli-texte').textContent = "Ouvrez maintenant Papote depuis l'écran d'accueil et collez le lien.";
   } catch (e) {
-    notice("Touchez la barre d'adresse en haut, copiez l'adresse, puis collez-la dans l'appli Papote.");
+    notice("Le lien n'a pas pu être copié.\n1. Touchez la barre d'adresse, en haut.\n2. Copiez l'adresse.\n3. Collez-la dans l'appli Papote.");
   }
 });
 
