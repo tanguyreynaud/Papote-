@@ -170,6 +170,14 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
   const adresse = 'christophe.delacroix@exemple.fr';
 
+  // Le clavier traite le champ comme une adresse (Tanguy, 14/12) : ni majuscule, ni correction, ni soulignement ; les
+  // espaces tapés après les points disparaissent et l'adresse repasse en minuscules en quittant le champ.
+  const reglages = await julie.page.locator('#invite-email').evaluate((el) => ['type', 'inputmode', 'autocapitalize', 'autocorrect', 'spellcheck'].map((a) => el.getAttribute(a)).join(' '));
+  assert.strictEqual(reglages, 'email email none off false');
+  await julie.page.locator('#invite-email').pressSequentially('Christophe. Delacroix@exemple. fr');
+  await julie.page.locator('#invite-email').blur();
+  assert.strictEqual(await julie.page.inputValue('#invite-email'), adresse);
+
   // « Annuler » dans la fenêtre : rien ne part, l'adresse reste dans le champ.
   await julie.page.fill('#invite-email', adresse);
   await julie.page.click('#form-invite button[type=submit]');
