@@ -445,10 +445,7 @@ const SCENES = [
   { groupe: 'Réglages', titre: 'Ville de la météo : aucune commune', donnees: () => connecte(), faire: async (p) => {
     await toucher(page('settings'), modifier('meteo-card'))(p); await p.locator('#meteo-ville').fill(''); await p.locator('#meteo-ville').pressSequentially('99999'); await pause(p, 800);
   } },
-  { groupe: 'Réglages', titre: 'Modifier : durée d’un envoi à l’écran', plein: true, donnees: () => connecte(), faire: toucher(page('settings'), modifier('duree-card')) },
-  { groupe: 'Réglages', titre: 'Modifier : jeux de la tablette', plein: true, donnees: () => connecte(), faire: async (p) => {
-    await toucher(page('settings'), modifier('jeux-card'))(p); await p.check('#opt-jeu-paires').catch(() => {}); await pause(p);
-  } },
+  // Durée d'un envoi et luminosité plus réglables, Jeux = un seul interrupteur (Tanguy, 14/12).
   { groupe: 'Réglages', titre: 'Modifier : volumes (sonnerie, vidéos et messages)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('volume-card')) },
   { groupe: 'Réglages', titre: 'Modifier : veille la nuit (23 h - 5 h par défaut)', donnees: () => connecte(), faire: toucher(page('settings'), modifier('sleep-card')) },
   { groupe: 'Réglages', titre: 'Modifier : veille coupée', donnees: () => connecte(), faire: async (p) => {
