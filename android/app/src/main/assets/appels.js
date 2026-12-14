@@ -333,13 +333,13 @@ function suivreLiaison(pc, options) {
           n = donnees.n;
           await relaisDuMoment();
           if (fermee()) return;
-          await pc.setRemoteDescription({ type: 'offer', sdp: donnees.sdp });
+          await pc.setRemoteDescription({ type: 'offer', sdp: sonRecu(donnees.sdp) });
           const reponse = await pc.createAnswer();
           await pc.setLocalDescription(reponse);
           envoyer({ papote: 'reponse', n, sdp: ajuster(reponse.sdp) });
           rajouter();
         } else if (donnees.papote === 'reponse' && offrant && donnees.n === n && pc.signalingState === 'have-local-offer') {
-          await pc.setRemoteDescription({ type: 'answer', sdp: donnees.sdp });
+          await pc.setRemoteDescription({ type: 'answer', sdp: sonRecu(donnees.sdp) });
           rajouter();
         }
       }).catch((e) => console.warn('Appel : message de reprise', e));
@@ -364,6 +364,66 @@ function suivreLiaison(pc, options) {
 const bilanReprise = (liaison, fin, id) => {
   const r = liaison ? liaison.bilan() : null;
   if (r && r.pertes) reportCallIncident('reprise', `pertes=${r.pertes} reprises=${r.reprises} essais=${r.essais} plus-longue=${r.plusLongue}ms fin=${fin}`, id);
+};
+
+// ---------- Bilan de conso de chaque appel (Tanguy, 14/12) ----------
+// L'appel d'Enzo du 11/12 (33 min, carte SIM) a coûté ≈ 4,8 Mo la minute au lieu des ≈ 3,8 du banc d'essai, et rien ne
+// permettait de savoir pourquoi : le serveur efface tout le détail technique en fin d'appel. Désormais, à la fin de
+// chaque appel relié, une ligne dans le journal de la tablette (celui que l'admin affiche) :
+//   « Conso appel : 32,6 min sur la SIM, 155,2 Mo (4,76 Mo/min) ; reçu image 3,10, son 0,28 ; envoyé image 0,95,
+//     son 0,27 Mo/min ; chemin relay/udp-srflx »
+// Relevé toutes les 20 s (getStats est asynchrone et la liaison est fermée tout de suite au raccrocher : on garde le
+// dernier relevé, au plus 20 s de moins). Octets de la liaison (en-têtes IP/UDP en plus, ≈ 5 %, que compte Android).
+const CONSO_TOUR_MS = 20_000;
+function suivreConso(pc) {
+  let premier = null;
+  let dernier = null;
+  let chemin = '';
+  const lire = async () => {
+    try {
+      const stats = await pc.getStats();
+      const m = { t: performance.now(), paire: 0, recuImage: 0, recuSon: 0, envoiImage: 0, envoiSon: 0 };
+      let pair = null;
+      stats.forEach((r) => {
+        if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = r;
+        if (r.type === 'inbound-rtp' && typeof r.bytesReceived === 'number') {
+          if (r.kind === 'video') m.recuImage += r.bytesReceived; else if (r.kind === 'audio') m.recuSon += r.bytesReceived;
+        }
+        if (r.type === 'outbound-rtp' && typeof r.bytesSent === 'number') {
+          if (r.kind === 'video') m.envoiImage += r.bytesSent; else if (r.kind === 'audio') m.envoiSon += r.bytesSent;
+        }
+      });
+      if (!pair) return;
+      m.paire = (pair.bytesSent || 0) + (pair.bytesReceived || 0);
+      const local = stats.get(pair.localCandidateId) || {};
+      const distant = stats.get(pair.remoteCandidateId) || {};
+      chemin = `${local.candidateType || '?'}/${local.protocol || '?'}-${distant.candidateType || '?'}`;
+      if (!premier) premier = m; // relevé de départ, pris dès la liaison faite : on compte à partir de lui
+      dernier = m;
+    } catch (e) { /* liaison fermée : on garde le dernier relevé */ }
+  };
+  lire();
+  const t = setInterval(lire, CONSO_TOUR_MS);
+  return {
+    arreter: () => clearInterval(t),
+    ligne: (reseau) => {
+      if (!premier || !dernier || dernier === premier) return '';
+      const min = (dernier.t - premier.t) / 60_000;
+      if (min < 0.2) return '';
+      const d = (k) => Math.max(0, dernier[k] - premier[k]);
+      const parMin = (k) => (d(k) / 1e6 / min).toFixed(2).replace('.', ',');
+      return `Conso appel : ${min.toFixed(1).replace('.', ',')} min ${reseau === 'wifi' ? 'en Wi-Fi' : 'sur la SIM'}, `
+        + `${(d('paire') / 1e6).toFixed(1).replace('.', ',')} Mo (${parMin('paire')} Mo/min) ; `
+        + `reçu image ${parMin('recuImage')}, son ${parMin('recuSon')} ; `
+        + `envoyé image ${parMin('envoiImage')}, son ${parMin('envoiSon')} Mo/min ; chemin ${chemin}`;
+    },
+  };
+}
+const bilanConso = (conso, reseau) => {
+  if (!conso) return;
+  conso.arreter();
+  const ligne = conso.ligne(reseau);
+  if (ligne) journalVisage(ligne);
 };
 
 const FRESH_MS = 60_000; // un appel plus ancien n'est plus considéré comme en train de sonner
@@ -597,10 +657,38 @@ function sansImage(pc) {
   });
   return true;
 }
-// Débit vidéo que la tablette accepte de recevoir (b=AS, respecté par le téléphone du proche).
+// Son sur la carte SIM (Tanguy, 14/12) : la voix du proche est demandée à 24 kbit/s au plus (au lieu d'environ 32 par
+// défaut, sans différence audible pour une voix), avec les silences allégés (usedtx : quand personne ne parle, un petit
+// paquet toutes les 400 ms au lieu de 50 par seconde). Ce sont des demandes du destinataire, que le téléphone du proche
+// applique à ce qu'il envoie ; ce que la tablette envoie est plafonné de même dans capVideo. Jamais sur le Wi-Fi.
+const SIM_SON_KBPS = 24;
+function limiterSon(sdp) {
+  const lines = sdp.split('\r\n');
+  const ligneOpus = lines.findIndex((l) => /^a=rtpmap:\d+ opus\/48000/i.test(l));
+  if (ligneOpus < 0) return sdp;
+  const pt = /^a=rtpmap:(\d+)/.exec(lines[ligneOpus])[1];
+  const i = lines.findIndex((l) => l.startsWith(`a=fmtp:${pt} `));
+  const ajout = [];
+  if (i >= 0 && /maxaveragebitrate=/i.test(lines[i])) return sdp; // déjà réglé
+  ajout.push(`maxaveragebitrate=${SIM_SON_KBPS * 1000}`);
+  if (i < 0 || !/usedtx=/i.test(lines[i])) ajout.push('usedtx=1');
+  if (i >= 0) lines[i] += `;${ajout.join(';')}`;
+  else lines.splice(ligneOpus + 1, 0, `a=fmtp:${pt} ${ajout.join(';')}`);
+  return lines.join('\r\n');
+}
+// Même demande appliquée à ce que le téléphone a écrit, avant de le donner à la tablette : son encodeur suit alors les
+// mêmes règles (24 kbit/s, silences allégés) pour la voix de Mamie. Seul le réglage du son change, sur la SIM seulement.
+function sonRecu(sdp) {
+  if (!sdp || regime() === 'wifi') return sdp;
+  try { return limiterSon(sdp); } catch (e) { return sdp; }
+}
+// Débit vidéo que la tablette accepte de recevoir (b=AS, respecté par le téléphone du proche), et son (limiterSon).
 function limitReceive(sdp) {
   const r = regime();
   if (r === 'wifi') return sdp;
+  return limiterSon(limiterImage(sdp, r));
+}
+function limiterImage(sdp, r) {
   const kbps = r === 'sim' ? visioSim().reception : r === 'eco' ? ECO_RECEIVE_KBPS : MINI_RECEIVE_KBPS;
   // Ligne « b=AS » juste après la ligne « c= » de la section vidéo.
   const lines = sdp.split('\r\n');
@@ -640,6 +728,15 @@ function capVideo(pc) {
     const mini = r === 'mini' || r === 'audio';
     const envoiSim = r === 'sim' ? visioSim().envoi : 0;
     pc.getSenders().forEach((s) => {
+      if (s.track && s.track.kind === 'audio' && s.getParameters) {
+        // Voix de Mamie sur la SIM : 24 kbit/s au plus (limiterSon) ; sur le Wi-Fi, le réglage par défaut.
+        const p = s.getParameters();
+        if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+        if (sim) p.encodings[0].maxBitrate = SIM_SON_KBPS * 1000;
+        else delete p.encodings[0].maxBitrate;
+        s.setParameters(p).catch(() => {});
+        return;
+      }
       if (!s.track || s.track.kind !== 'video' || !s.getParameters) return;
       const p = s.getParameters();
       if (!p.encodings || !p.encodings.length) p.encodings = [{}];
@@ -1523,13 +1620,13 @@ async function connectAnswer(id, data, callRef, stream) {
     if (!audioSeul) $('call-status').textContent = '';
     // Mamie peut raccrocher (Tanguy, 11/12) : le gros bouton rouge est là dès que l'appel est établi et y reste
     // jusqu'à la fin, image du proche à l'écran ou non. Avant : seule la famille raccrochait, aucun bouton.
-    if (active && active.id === id) $('call-out-hangup').hidden = false;
+    if (active && active.id === id) { $('call-out-hangup').hidden = false; if (!active.conso) active.conso = suivreConso(pc); }
     capVideo(pc);
   };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
   pc.oniceconnectionstatechange = () => { if (['connected', 'completed'].includes(pc.iceConnectionState)) siRelie(); };
 
-  await pc.setRemoteDescription(data.offer);
+  await pc.setRemoteDescription({ type: data.offer.type, sdp: sonRecu(data.offer.sdp) });
   sansImage(pc);
   vp8EnPremier(pc);
   const reply = await pc.createAnswer();
@@ -1570,9 +1667,10 @@ async function connectAnswer(id, data, callRef, stream) {
 
 function hangup(message, remoteEnded) {
   if (!active) return;
-  const { id, pc, stream, stops, liaison } = active;
+  const { id, pc, stream, stops, liaison, conso } = active;
   active = null;
   bilanReprise(liaison, remoteEnded ? 'famille' : 'tablette', id);
+  bilanConso(conso, regime());
   if (liaison) liaison.arreter();
   stops.forEach((stop) => stop());
   pc.close();
@@ -1624,6 +1722,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     if (call) {
       clearTimeout(call.timer);
       bilanReprise(call.liaison, state, call.ref ? call.ref.id : null);
+      bilanConso(call.conso, regime());
       if (call.liaison) call.liaison.arreter();
       call.stops.forEach((stop) => stop());
       if (call.pc) call.pc.close();
@@ -1743,6 +1842,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     const siRelie = () => {
       if (relie || done) return;
       relie = true;
+      if (!call.conso) call.conso = suivreConso(pc);
       // Mise en relation lente (de la réponse du proche à la liaison) : détail et chemin notés.
       if (call.answeredAt) {
         const ms = Math.round(performance.now() - call.answeredAt);
@@ -1801,7 +1901,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
         call.answeredAt = performance.now();
         clearTimeout(call.timer);
         try {
-          await pc.setRemoteDescription({ type: data.answer.type, sdp: data.answer.sdp });
+          await pc.setRemoteDescription({ type: data.answer.type, sdp: sonRecu(data.answer.sdp) });
         } catch (e) {
           finish('failed', 'ended');
           return;
