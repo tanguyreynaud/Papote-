@@ -259,11 +259,17 @@ test('« Une photo pour… ? » : un seul proche relancé par famille et par jou
   await s.calme();
   // Trois jours sans rien recevoir, tablettes en ligne et touchées.
   s.avancer(3);
-  aLHeure(18);
-  await signe(fid, t, { touchee: true });
-  await signe(fidB, tB, { touchee: true });
+  // Chaque famille a son heure du jour, tirée parmi trois (Tanguy, 14/12) : la tâche passe aux trois heures, comme en
+  // ligne, et chaque famille n'a toujours qu'un seul rappel.
+  aLHeure(9);
+  const weekend = ['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date(Date.now())));
   s.notifications.length = 0;
-  await s.tache('relancesPhotos');
+  for (const h of weekend ? [10, 11, 12] : [17, 18, 19]) {
+    aLHeure(h);
+    await signe(fid, t, { touchee: true });
+    await signe(fidB, tB, { touchee: true });
+    await s.tache('relancesPhotos');
+  }
   const relances = notifs((n) => n.relance === 'photo');
   const parFamille = (f) => relances.filter((n) => n.fid === f);
   assert.strictEqual(parFamille(fid).length, 1, 'un seul proche relancé chez Mamie Emma');

@@ -24,7 +24,8 @@ const ANCIEN = {
   gestionCopieVentes: 'every day 06:00', // nouvelle (10/11) : copie des PDF des factures de vente
   alerteSauvegarde: 'every day 09:00', // nouvelle (12/11) : sauvegarde du dimanche de plus de 8 jours
   bilanSurveillance: 'every 60 minutes', // nouvelle (04/12) : ce qui casse, un e-mail à Papote par nouveauté
-  relancesPhotos: 'semaine 18:00, week-end 11:00', // « Une photo pour Mamie ? » (20/11 ; 11 h le week-end, 08/12)
+  // « Une photo pour Mamie ? » (20/11) : chaque famille à son heure, tirée parmi 17-19 h en semaine, 10-12 h le week-end (14/12).
+  relancesPhotos: 'semaine 17,18,19:00, week-end 10,11,12:00',
   gestionRecap: 'every monday 08:00',
   purgeMensuelle: '1 of month 04:00',
   gestionCloture: '0 5 1 * *',
@@ -44,8 +45,8 @@ function tournaitAvant(schedule, ms) {
   const p = paris(ms);
   let m;
   if (/^every (60 minutes|1 hours)$/.test(schedule)) return p.minute === 0;
-  if ((m = /^semaine (\d\d):00, week-end (\d\d):00$/.exec(schedule))) {
-    return p.minute === 0 && p.heure === +(['saturday', 'sunday'].includes(p.semaine) ? m[2] : m[1]);
+  if ((m = /^semaine ([\d,]+):00, week-end ([\d,]+):00$/.exec(schedule))) {
+    return p.minute === 0 && (['saturday', 'sunday'].includes(p.semaine) ? m[2] : m[1]).split(',').map(Number).includes(p.heure);
   }
   if ((m = /^every day (\d\d):(\d\d)$/.exec(schedule))) return p.heure === +m[1] && p.minute === +m[2];
   if ((m = /^every (\w+day) (\d\d):(\d\d)$/.exec(schedule))) return p.semaine === m[1] && p.heure === +m[2] && p.minute === +m[3];
@@ -74,18 +75,22 @@ test('chaque heure pile de 2026 et 2027 (changements d\'heure compris) : les mê
   for (const nom of ['purgeMensuelle', 'gestionCloture']) assert.strictEqual(compte[nom], 24, nom);
 });
 
-test('« Une photo pour Mamie ? » : 18 h du lundi au vendredi, 11 h le samedi et le dimanche, une fois par jour', () => {
+test('« Une photo pour Mamie ? » : 17, 18 et 19 h du lundi au vendredi, 10, 11 h et midi le week-end (chaque famille à une seule de ces heures)', () => {
   const a = (iso) => aLancer(Date.parse(iso)).includes('relancesPhotos');
+  assert.ok(a('2026-12-11T16:00:00Z'), 'vendredi 17 h');
   assert.ok(a('2026-12-11T17:00:00Z'), 'vendredi 18 h');
+  assert.ok(a('2026-12-11T18:00:00Z'), 'vendredi 19 h');
+  assert.ok(!a('2026-12-11T19:00:00Z'), 'vendredi 20 h');
   assert.ok(!a('2026-12-11T10:00:00Z'), 'vendredi 11 h');
-  assert.ok(a('2026-12-12T10:00:00Z'), 'samedi 11 h');
+  assert.ok(a('2026-12-12T09:00:00Z'), 'samedi 10 h');
+  assert.ok(a('2026-12-12T11:00:00Z'), 'samedi midi');
   assert.ok(!a('2026-12-12T17:00:00Z'), 'samedi 18 h');
   assert.ok(a('2026-12-13T10:00:00Z'), 'dimanche 11 h');
   assert.ok(a('2026-12-14T17:00:00Z'), 'lundi 18 h');
   assert.ok(a('2026-07-04T09:00:00Z'), 'samedi 11 h, heure d\'été');
   let n = 0;
   for (let t = Date.parse('2026-12-07T00:00:00Z'); t < Date.parse('2026-12-14T00:00:00Z'); t += 3600e3) if (aLancer(t).includes('relancesPhotos')) n += 1;
-  assert.strictEqual(n, 7);
+  assert.strictEqual(n, 21);
 });
 
 test('table de dates à Paris, dont les changements d\'heure', () => {
@@ -95,13 +100,13 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
     ['2026-03-29T00:00:00Z', 'dim. 29/03 1 h (avant le passage à l\'heure d\'été)', []],
     ['2026-03-29T01:00:00Z', 'dim. 29/03 3 h (2 h n\'existe pas)', []],
     ['2026-03-29T02:00:00Z', 'dim. 29/03 4 h (heure d\'été)', ['gestionAutomatique']],
-    ['2026-03-29T08:00:00Z', 'dim. 29/03 10 h (heure d\'été)', ['rappelsJumelage', 'alerteMatin']],
+    ['2026-03-29T08:00:00Z', 'dim. 29/03 10 h (heure d\'été)', ['rappelsJumelage', 'alerteMatin', 'relancesPhotos']],
     ['2026-03-30T06:00:00Z', 'lun. 30/03 8 h', ['gestionRecap']],
     ['2026-03-30T07:00:00Z', 'lun. 30/03 9 h', ['restitutions', 'alerteSauvegarde']],
     ['2026-10-25T00:00:00Z', 'dim. 25/10 2 h (heure d\'été)', []],
     ['2026-10-25T01:00:00Z', 'dim. 25/10 2 h (heure d\'hiver, deuxième fois)', []],
     ['2026-10-25T03:00:00Z', 'dim. 25/10 4 h (heure d\'hiver)', ['gestionAutomatique']],
-    ['2026-10-25T09:00:00Z', 'dim. 25/10 10 h (heure d\'hiver)', ['rappelsJumelage', 'alerteMatin']],
+    ['2026-10-25T09:00:00Z', 'dim. 25/10 10 h (heure d\'hiver)', ['rappelsJumelage', 'alerteMatin', 'relancesPhotos']],
     ['2026-11-01T03:00:00Z', 'dim. 1/11 4 h', ['gestionAutomatique', 'purgeMensuelle']],
     ['2026-11-01T04:00:00Z', 'dim. 1/11 5 h', ['gestionCloture']],
     ['2026-11-02T07:00:00Z', 'lun. 2/11 8 h', ['gestionRecap']],

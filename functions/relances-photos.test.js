@@ -121,8 +121,8 @@ async function lancer(docs, maintenant = T) {
   db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));
   const envois = [];
   const pousser = async (_db, fid, uids, data) => { envois.push({ fid, uids, data }); return 1; };
-  const n = await relancesPhotos({ db, maintenant, pousser });
-  const suite = async (quand) => { vivante(db, quand); return relancesPhotos({ db, maintenant: quand, pousser }); };
+  const n = await relancesPhotos({ hasard: () => 0, db, maintenant, pousser });
+  const suite = async (quand) => { vivante(db, quand); return relancesPhotos({ hasard: () => 0, db, maintenant: quand, pousser }); };
   return { n, envois, db, suite };
 }
 const post = (id, auteur, il_y_a) => ({ [`families/f1/posts/${id}`]: { type: 'photo', authorUid: auteur, createdAt: new Date(T - il_y_a) } });
@@ -204,7 +204,7 @@ test('tâche : rien si tout le monde a coupé « Petits rappels », si la person
   const db = base(famille());
   const coll = db.collection;
   db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));
-  assert.strictEqual(await relancesPhotos({ db, maintenant: T, pousser: async () => 0, ecrire: async () => 0 }), 0);
+  assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T, pousser: async () => 0, ecrire: async () => 0 }), 0);
   assert.strictEqual(db.d.get('families/f1/members/paul').relancePhotos, undefined, 'rien noté : on réessaiera');
 });
 
@@ -218,7 +218,7 @@ test('tâche : aucun téléphone atteint → la relance part par e-mail, au mêm
     mails.push({ fid, uids, sujet: c.subject, html: c.html });
     return 1;
   };
-  assert.strictEqual(await relancesPhotos({ db, maintenant: T, pousser: async () => 0, ecrire }), 1);
+  assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T, pousser: async () => 0, ecrire }), 1);
   assert.deepStrictEqual(mails.map((m) => [m.fid, m.uids.join()]), [['f1', 'paul']]);
   assert.strictEqual(mails[0].sujet, 'Mamie Emma n\'a rien reçu depuis 2 jours');
   assert.match(mails[0].html, /Envoyez-lui une photo de votre journée/);
@@ -230,10 +230,10 @@ test('tâche : aucun téléphone atteint → la relance part par e-mail, au mêm
   assert.ok(db.d.get('families/f1/members/paul').relancePhotos, 'relance notée : pas d\'autre e-mail avant une semaine');
   // Le lendemain : le suivant du tour (Julie), pas Paul une deuxième fois.
   vivante(db, T + 86400e3);
-  assert.strictEqual(await relancesPhotos({ db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 1);
+  assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T + 86400e3, pousser: async () => 0, ecrire }), 1);
   assert.deepStrictEqual(mails.map((m) => m.uids.join()), ['paul', 'julie']);
   vivante(db, T + 2 * 86400e3);
-  assert.strictEqual(await relancesPhotos({ db, maintenant: T + 2 * 86400e3, pousser: async () => 0, ecrire }), 0);
+  assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T + 2 * 86400e3, pousser: async () => 0, ecrire }), 0);
 });
 
 test('e-mail « première photo » : deux jours après la commande (J+2), une fois, seulement pour une famille préparée (07/12)', () => {
@@ -255,4 +255,52 @@ test('e-mail « première photo » : deux jours après la commande (J+2), une fo
   assert.match(m.subject, /Mamie Emma/);
   assert.match(m.html, /attendra Mamie Emma sur sa tablette/);
   assert.match(require('./mail').premierePhoto({ nom: 'Julie' }).subject, /première photo/);
+});
+
+test('rappel photo : la 2e ligne change au hasard, jamais deux fois la même de suite, toujours neutre (Tanguy, 14/12)', () => {
+  const { variante, TEXTES } = require('./relances-photos');
+  assert.ok(TEXTES.length >= 6);
+  assert.strictEqual(new Set(TEXTES).size, TEXTES.length);
+  for (let precedente = 0; precedente < TEXTES.length; precedente += 1) {
+    for (const h of [0, 0.2, 0.5, 0.99999]) {
+      const v = variante(precedente, () => h);
+      assert.notStrictEqual(v, precedente);
+      assert.ok(v >= 0 && v < TEXTES.length);
+    }
+  }
+  // Sur un vrai tirage, toutes les phrases sortent.
+  const vues = new Set();
+  let v;
+  for (let i = 0; i < 500; i += 1) { v = variante(v); vues.add(v); }
+  assert.strictEqual(vues.size, TEXTES.length);
+  for (const t of TEXTES) {
+    assert.doesNotMatch(t, /\b(la rappeler|la voir|elle a|seule|contente|ravie)\b/i, `neutre : ${t}`);
+    assert.match(t, /tablette|plaisir/);
+  }
+  assert.strictEqual(message('Mamie Emma', 2, 3).texte, TEXTES[3]);
+});
+
+test('rappel photo : chaque famille à une seule heure par jour, qui change d\'un jour et d\'une famille à l\'autre', () => {
+  const { aSonHeure, CRENEAUX } = require('./relances-photos');
+  const H = 3600e3;
+  // Lundi 14/12/2026 et samedi 19/12/2026, minuit à Paris (23 h UTC la veille).
+  const lundi = Date.parse('2026-12-13T23:00:00Z');
+  const samedi = Date.parse('2026-12-18T23:00:00Z');
+  const heures = new Map();
+  for (let f = 0; f < 200; f += 1) {
+    for (const [jour, liste] of [[lundi, CRENEAUX.semaine], [samedi, CRENEAUX.weekend]]) {
+      const oui = liste.filter((h) => aSonHeure(`famille${f}`, jour + h * H, true));
+      assert.strictEqual(oui.length, 1, 'une seule heure par jour');
+      heures.set(`${f}:${jour}`, oui[0]);
+      assert.strictEqual(aSonHeure(`famille${f}`, jour + 15 * H, true), false, 'jamais hors des créneaux');
+    }
+  }
+  const lundis = [...heures].filter(([k]) => k.endsWith(`:${lundi}`)).map(([, h]) => h);
+  for (const h of CRENEAUX.semaine) assert.ok(lundis.filter((x) => x === h).length > 40, `assez de familles à ${h} h`);
+  // Une famille ne tombe pas toujours à la même heure sur deux semaines.
+  const jours = Array.from({ length: 10 }, (_, j) => lundi + j * 86400e3);
+  const sesHeures = new Set(jours.map((j) => [...CRENEAUX.semaine, ...CRENEAUX.weekend].find((h) => aSonHeure('famille1', j + h * H, true))));
+  assert.ok(sesHeures.size >= 3);
+  // Sans créneau (essais, lancement à la main) : toujours.
+  assert.strictEqual(aSonHeure('famille1', lundi + 3 * H, false), true);
 });

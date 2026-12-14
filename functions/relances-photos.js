@@ -104,12 +104,52 @@ function ordreDuTour(candidats) {
 // « Mamie Emma n'a rien reçu depuis 2 jours » : le fait, sans « vous n'avez pas… » (personne n'est visé, c'est toute
 // la famille) ni accord au féminin (Papi Jean : « Envoyez-lui », « elle » = la photo).
 //   jours : jours entiers (de Paris) depuis le dernier envoi reçu ; null : rien reçu depuis plus d'un mois, ou jamais.
-function message(nom, jours = null) {
+//   variante : laquelle des phrases TEXTES (0 par défaut). Le titre reste le fait, la 2e ligne change d'une fois sur
+//   l'autre (Tanguy, 14/12 : « bien aléatoire », jamais le même rappel mécanique).
+// Toutes neutres (un Papi comme une Mamie) : « lui », « sa tablette » ; « elle » ne désigne que la photo ou la vidéo.
+const TEXTES = [
+  'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.',
+  'Votre repas, une balade, le jardin : une photo toute simple s\'affiche tout de suite sur sa tablette.',
+  'Un petit message écrit fait aussi plaisir : il s\'affiche tout de suite sur sa tablette.',
+  'Une courte vidéo pour dire bonjour ? Elle s\'affiche tout de suite sur sa tablette.',
+  'Pas besoin d\'une belle photo : un instant de votre journée suffit à lui faire plaisir.',
+  'Les enfants, un animal, la vue de votre fenêtre : une photo, et c\'est sur sa tablette.',
+];
+function message(nom, jours = null, variante = 0) {
   const depuis = !Number.isInteger(jours) || jours > 30 ? 'depuis longtemps' : `depuis ${Math.max(2, jours)} jours`;
   return {
     titre: `${nom || 'Votre proche'} n'a rien reçu ${depuis}`,
-    texte: 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.',
+    texte: TEXTES[Number.isInteger(variante) && variante >= 0 ? variante % TEXTES.length : 0],
   };
+}
+
+// Une phrase au hasard, jamais la même que la dernière reçue par ce proche (precedente : son numéro, ou undefined).
+function variante(precedente, hasard = Math.random) {
+  const choix = TEXTES.map((_, i) => i).filter((i) => i !== precedente);
+  return choix[Math.min(choix.length - 1, Math.floor(hasard() * choix.length))];
+}
+
+// L'heure du rappel change chaque jour et d'une famille à l'autre (Tanguy, 14/12) : en semaine 17 h, 18 h ou 19 h, le
+// week-end 10 h, 11 h ou midi (taches.js lance la tâche à ces six heures). Le créneau d'une famille pour un jour est
+// tiré de son identifiant et de la date : le même aux trois passages de la journée, donc jamais deux rappels le même
+// jour dans une famille.
+const CRENEAUX = { semaine: [17, 18, 19], weekend: [10, 11, 12] };
+function heureEtJourParis(ms) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { heure: Number(p.hour), weekend: p.weekday === 'Sat' || p.weekday === 'Sun' };
+}
+function creneauDe(fid, jour) {
+  let h = 2166136261; // FNV-1a : rapide, sans dépendance, bien réparti
+  for (const c of `${fid}:${jour}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 3;
+}
+// La famille a-t-elle son rappel à cette heure-ci ? `creneau` faux (essais, lancement à la main) : toujours oui.
+function aSonHeure(fid, maintenant, creneau) {
+  if (!creneau) return true;
+  const { heure, weekend } = heureEtJourParis(maintenant);
+  const k = CRENEAUX[weekend ? 'weekend' : 'semaine'].indexOf(heure);
+  return k >= 0 && creneauDe(fid, jourParis(maintenant)) === k;
 }
 
 // La tablette répond et la personne a été vue récemment : sinon, pas de relance.
@@ -120,12 +160,13 @@ function tabletteRegardee(tablettes, famille, maintenant) {
   return !alertes.alertePasVueDue(tablettes, maintenant, famille.alertePasVueJours);
 }
 
-async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = envoyer, ecrire = sonnerie.ecrire } = {}) {
+async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = envoyer, ecrire = sonnerie.ecrire, creneau = false, hasard = Math.random } = {}) {
   const enPause = await alertes.famillesEnPause(db, maintenant).catch(() => new Set());
   const familles = await db.collection('families').get();
   let envoyees = 0;
   for (const fam of familles.docs) {
     const famille = fam.data();
+    if (!aSonHeure(fam.id, maintenant, creneau)) continue;
     // Tablette déclarée en panne (families/{fid}.fin, 6e passe du 10/12) : plus de « Une photo pour Mamie ? … elle le
     // voit tout de suite sur sa tablette » pendant qu'on attend son retour (écran cassé, son coupé…).
     if (!estActif(famille.abonnement) || enPause.has(fam.id) || (famille.fin && famille.fin.etat === 'panne')) continue;
@@ -171,7 +212,8 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
       for (const { m, d } of ordreDuTour(candidats)) {
         const prefs = await m.ref.collection('private').doc('push').get();
         if (prefs.exists && prefs.get('rappelsPhotos') === false) continue;
-        const texte = message(require('./nom-famille').nomDonne(famille), dernierRecu == null ? null : jourParis(maintenant) - jourParis(dernierRecu));
+        const v = variante((m.get('relancePhotos') || {}).v, hasard);
+        const texte = message(require('./nom-famille').nomDonne(famille), dernierRecu == null ? null : jourParis(maintenant) - jourParis(dernierRecu), v);
         const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance: 'photo', fid: fam.id, ...texte }, 12 * 3600);
         // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : le rappel part par e-mail, au
         // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
@@ -184,7 +226,7 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
           const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: require('./nom-famille').nomDonne(famille), ...texte, lien: `${ici}&envoyer=photo`, reglage: `${ici}&reglages=1` }));
           if (!partis) continue;
         }
-        await m.ref.update({ relancePhotos: { le: new Date(d.etat.le), n: d.etat.n } });
+        await m.ref.update({ relancePhotos: { le: new Date(d.etat.le), n: d.etat.n, v } });
         envoyees += 1;
         break;
       }
@@ -208,4 +250,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, message, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };

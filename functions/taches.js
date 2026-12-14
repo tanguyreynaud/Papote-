@@ -31,8 +31,9 @@ const PLANNING = {
   rappelsJumelage: { heure: 10 }, //           (every day 10:00)
   alerteMatin: { heure: 10 }, //               (alertes.HORAIRE_PAS_VUE : every day 10:00)
   alerteNonVus: TOUTES_LES_HEURES, //          (nouvelle, 21/11 : 3 envois de suite pas vus ; ne fait rien hors 9 h-20 h)
-  // « Une photo pour Mamie ? » (relances-photos.js, 20/11) ; 18 h en semaine, 11 h le week-end (Tanguy, 08/12).
-  relancesPhotos: [{ heure: 18, semaine: true }, { heure: 11, weekend: true }],
+  // « Une photo pour Mamie ? » (relances-photos.js, 20/11). Chaque famille a SON heure du jour, tirée au hasard parmi
+  // 17 h, 18 h, 19 h en semaine et 10 h, 11 h, midi le week-end (Tanguy, 14/12 ; avant : 18 h et 11 h pile).
+  relancesPhotos: [17, 18, 19].map((heure) => ({ heure, semaine: true })).concat([10, 11, 12].map((heure) => ({ heure, weekend: true }))),
   bilanSurveillance: TOUTES_LES_HEURES, //     (nouvelle, 04/12 : ce qui casse, un e-mail à Papote par nouveauté, surveillance.js)
   courrielsAReessayer: TOUTES_LES_HEURES, //   (nouvelle, 12/11 : e-mail important non parti, un seul nouvel essai)
   alerteForfait: TOUTES_LES_HEURES, //         (nouvelle, 5/11 : forfait SIM à 80 et 95 %, forfait-alerte.js)
