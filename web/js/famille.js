@@ -9509,7 +9509,7 @@ function identiteDuCompte(uid) {
 // (thème, guide vu, cartes fermées par famille, jeton de l'app Android) reste.
 // Écrans de la famille vidés : rien d'elle ne reste dans la page, même caché (déconnexion, retrait de la famille).
 function viderEcransFamille() {
-  for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans']) $(id)?.replaceChildren();
+  for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans', 'opt-raccrocher-sous']) $(id)?.replaceChildren();
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
 }
 // Conversation avec l'assistant (bulle d'aide, mapapote.fr/chat-support.js, gardée 7 jours sur le téléphone) : elle
