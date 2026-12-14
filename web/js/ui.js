@@ -483,6 +483,17 @@ export function fenetreSosSuivie(etat) {
   };
 }
 
+/**
+ * Invitation en attente (Tanguy, 14/12 : il manquait « Renvoyer ») : l'adresse entière sur sa ligne, la date du dernier
+ * envoi, puis les deux gestes écrits en entier, l'un sous l'autre, même largeur. Rend 'renvoyer', 'annuler' ou false.
+ */
+export function fenetreInvitation(adresse, quand) {
+  return dialog(`Invitation en attente.\n${quand}`, [
+    { label: 'Renvoyer l’e-mail d’invitation', value: 'renvoyer', cls: 'primary' },
+    { label: 'Annuler l’invitation', value: 'annuler', cls: 'secondary' },
+  ], { icone: 'mail', adresse, stack: true, croix: true, cls: 'dialog-invitation' });
+}
+
 /** Menu d'actions (bouton « ⋯ ») : renvoie la valeur choisie, ou false si annulé. */
 export function chooseAction(title, options, tete = null) {
   return dialog('', [

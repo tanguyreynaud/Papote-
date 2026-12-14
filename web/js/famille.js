@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, fenetreInvitation, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -5886,6 +5886,66 @@ function invitationQuand(inv) {
   return jours <= 0 ? 'Envoyée aujourd’hui' : jours === 1 ? 'Envoyée hier' : `Envoyée il y a ${jours} jours`;
 }
 
+// Dans la fenêtre de l'invitation : le jour ET l'heure du dernier envoi (« Envoyée aujourd'hui à 19 h 37 »).
+function invitationQuandPrecis(inv) {
+  const t = inv.createdAt?.toMillis?.();
+  if (!t) return 'E-mail d’invitation envoyé.';
+  const quand = invitationQuand(inv).replace('Envoyée', 'E-mail d’invitation envoyé');
+  return `${quand}${/aujourd|hier/.test(quand) ? ` à ${heureFr(new Date(t))}` : ''}.`;
+}
+
+// Pas deux e-mails d'invitation à la même adresse à moins de 10 minutes d'écart : un e-mail met parfois quelques
+// minutes à arriver, et une rafale de renvois finit dans les courriers indésirables. Le serveur garde ses 20 par jour.
+const RENVOI_DELAI_MS = 10 * 60 * 1000;
+
+async function menuInvitation(inv, li) {
+  const choix = await fenetreInvitation(inv.email, invitationExpiree(inv) ? 'Elle a expiré : renvoyez l’e-mail pour la remettre en route.' : invitationQuandPrecis(inv));
+  if (choix === 'renvoyer') renvoyerInvitation(inv);
+  else if (choix === 'annuler') annulerInvitation(inv, li);
+}
+
+async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
+  const email = inv.email;
+  const cle = (email || '').toLowerCase();
+  if (envoisEnCours.has(cle)) return;
+  const depuis = Date.now() - (inv.createdAt?.toMillis?.() || 0);
+  if (!sansDelai && !invitationExpiree(inv) && depuis < RENVOI_DELAI_MS) {
+    const reste = Math.max(1, Math.ceil((RENVOI_DELAI_MS - depuis) / 60000));
+    notice(`L’e-mail vient de partir. Vous pourrez le renvoyer dans ${reste} minute${reste > 1 ? 's' : ''}.\nUn e-mail met parfois quelques minutes à arriver. La personne peut aussi regarder dans ses courriers indésirables.`);
+    return;
+  }
+  envoisEnCours.add(cle);
+  dessinerInvitations();
+  let parti = false;
+  let erreur = null;
+  try {
+    await inviterParEmail(session.fid, email);
+    parti = true;
+    // La date de l'invitation devient celle de ce renvoi (« Envoyée aujourd'hui ») et ses 30 jours repartent
+    // (firestore.rules : « update » = renvoyer). Invitation préparée par la commande : la base refuse de la réécrire,
+    // l'e-mail est parti quand même.
+    await inviteByEmail(session.fid, session.family, email, session.member.name).catch(() => {});
+  } catch (err) {
+    console.warn('E-mail d\'invitation non renvoyé', err);
+    erreur = err;
+  } finally {
+    envoisEnCours.delete(cle);
+    if (parti) {
+      invitationsFraiches.set(cle, 'Renvoyée à l’instant');
+      setTimeout(() => { if (invitationsFraiches.delete(cle)) dessinerInvitations(); }, 6000);
+    }
+    dessinerInvitations();
+  }
+  if (parti) { toast(`E-mail renvoyé à ${email}`, 4000); return; }
+  const code = erreur?.code || '';
+  if (code.endsWith('resource-exhausted')) { notice('Trop d’invitations aujourd’hui. Vous pourrez renvoyer l’e-mail demain.'); return; }
+  if (code.endsWith('failed-precondition') && messageServeur(erreur)) { notice(messageServeur(erreur)); return; }
+  fenetreReessayer({
+    titre: 'L’e-mail n’est pas parti',
+    texte: 'Vérifiez la connexion du téléphone, puis réessayez.',
+  }, () => renvoyerInvitation(inv, { sansDelai: true }));
+}
+
 function ligneInvitation(inv) {
   const email = (inv.email || '').toLowerCase();
   const li = document.createElement('li');
@@ -5911,27 +5971,21 @@ function ligneInvitation(inv) {
   }
   const actions = document.createElement('span');
   actions.className = 'invitation-actions';
-  // Plus de 30 jours : elle ne fait plus entrer (firestore.rules). On le dit, avec « Renvoyer » (Tanguy, 20/11).
-  if (expiree) {
-    li.classList.add('invitation-expiree');
-    const renvoyer = document.createElement('button');
-    renvoyer.type = 'button';
-    renvoyer.className = 'link small invitation-renvoyer';
-    renvoyer.textContent = 'Renvoyer';
-    renvoyer.addEventListener('click', async () => {
-      renvoyer.disabled = true;
-      renvoyer.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Envoi…');
-      try { await envoyerInvitation(inv.email, 'Renvoyée à l’instant'); } finally { dessinerInvitations(); }
-    });
-    actions.append(renvoyer);
+  // Un seul bouton par ligne, qui ouvre une fenêtre « Renvoyer l'e-mail d'invitation » / « Annuler l'invitation »
+  // (Tanguy, 14/12 : il manquait un moyen de renvoyer l'e-mail, et « Annuler » seul était le seul geste possible).
+  if (expiree) li.classList.add('invitation-expiree');
+  if (envoisEnCours.has(email)) {
+    // Renvoi en cours : la ligne le dit à la place du bouton.
+    etat.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Envoi de l’e-mail…');
+  } else {
+    const gerer = document.createElement('button');
+    gerer.type = 'button';
+    gerer.className = 'link small invitation-gerer';
+    gerer.textContent = 'Renvoyer ou annuler';
+    gerer.setAttribute('aria-label', `Renvoyer ou annuler l'invitation de ${inv.email}`);
+    gerer.addEventListener('click', () => menuInvitation(inv, li));
+    actions.append(gerer);
   }
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'link small invitation-annuler';
-  cancel.textContent = 'Annuler';
-  cancel.setAttribute('aria-label', `Annuler l'invitation de ${inv.email}`);
-  cancel.addEventListener('click', () => annulerInvitation(inv, li));
-  actions.append(cancel);
   li.append(rond, name, etat, actions);
   return li;
 }
