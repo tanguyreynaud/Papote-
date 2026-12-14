@@ -23,6 +23,26 @@ async function profil(t) {
   await g.attendreVue(t, 'view-profile');
 }
 
+// Tanguy, 14/12 : rien de coché au départ, « pas très beau ». « Une femme » est déjà touché, « Un homme » reste à un toucher.
+test('« Vos informations » : « Une femme » coché d\'office, gardé sans y toucher ; « Un homme » le change d\'un toucher', async () => {
+  const claire = await banc.telephone('Claire');
+  await g.seConnecter(claire, 'claire@exemple.fr');
+  await g.attendreVue(claire, 'view-moi');
+  const coches = () => claire.page.evaluate(() => [...document.querySelectorAll('#form-moi .genre-btn[aria-checked="true"]')].map((b) => b.dataset.genre).join(','));
+  assert.strictEqual(await coches(), 'femme', '« Une femme » coché d\'office, seul');
+  await claire.page.click('#form-moi .genre-btn[data-genre="homme"]');
+  assert.strictEqual(await coches(), 'homme', 'un toucher sur « Un homme » le change');
+  await claire.page.click('#form-moi .genre-btn[data-genre="femme"]');
+  assert.strictEqual(await coches(), 'femme', 'et retour à « Une femme »');
+  // Sans toucher au choix : « Une femme » est écrit sur la fiche.
+  const anne = await banc.telephone('Anne');
+  const { fid } = await g.familleInstallee(anne, { email: 'anne@exemple.fr', prenom: 'Anne', genre: null });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'anne@exemple.fr').id;
+  await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}`)).genre === 'femme', 'genre « femme » sur la fiche');
+  await profil(anne);
+  assert.strictEqual(await anne.page.locator('#my-genre-value').innerText(), 'Une femme');
+});
+
 test('Inscription : prénom, genre, photo, numéro et anniversaire écrits sur la fiche et dans l\'agenda', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
