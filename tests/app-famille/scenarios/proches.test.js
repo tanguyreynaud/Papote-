@@ -26,12 +26,10 @@ test('Invitation par e-mail : le proche invité voit l\'invitation et entre dire
   const lien = g.lienInvitation(mail.texte);
   assert.ok(lien, `lien dans l'e-mail : ${mail.texte}`);
 
-  // Paul ouvre le lien, se connecte avec l'adresse invitée : l'invitation l'attend.
+  // Paul ouvre le lien de sa famille et se connecte avec l'adresse invitée : il entre directement. Le lien de connexion
+  // garde la famille du lien (14/12) : il a déjà dit oui en le touchant, pas de 2e « Rejoindre la famille ».
   const paul = await banc.telephone('Paul');
   await g.inscrire(paul, 'paul@exemple.fr', 'Paul', { genre: 'homme', suite: `?code=${lien.code}&pour=${lien.pour}` });
-  await g.attendreVue(paul, 'view-invited');
-  assert.match(await paul.page.locator('#invitations').innerText(), /Famille de Mamie Emma/);
-  await paul.page.click('#invitations button[type=submit]');
   await g.attendreVue(paul, 'view-home');
   // Le genre et la photo donnés à l'inscription rejoignent sa fiche.
   const fiche = await g.attendreBase(async () => (await g.liste(`families/${fid}/members`))

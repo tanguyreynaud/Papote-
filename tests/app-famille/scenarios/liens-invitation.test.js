@@ -259,3 +259,87 @@ test('E-mail d\'invitation : le bouton connecte et fait entrer une seule fois ; 
   assert.strictEqual((await g.liste(`families/${fid}/members`)).filter((m) => m.role === 'famille').length, 2, 'personne de plus dans la famille');
   await g.verifierLargeur(autre);
 });
+
+// Essai réel de Tanguy (Chrome Android, 4G, 14/12) : lien d'invitation touché, compte créé, bouton de l'e-mail touché
+// dans Gmail, « Vos informations »… puis « Entrez le code famille », le champ vide. Le code ne vivait que dans la
+// mémoire du navigateur où l'invitation avait été ouverte : le bouton de l'e-mail ouvert ailleurs (autre navigateur,
+// invitation ouverte dans WhatsApp ou Messenger, e-mail lu sur un autre appareil) le perdait. Il voyage maintenant
+// dans le lien de connexion.
+async function demanderLeLien(t, email, suite) {
+  await g.ouvrir(t, suite);
+  await g.attendreVue(t, 'view-login');
+  const avant = (await g.codesEmail(email)).length;
+  await t.page.fill('#login-email', email);
+  await t.page.click('#btn-email');
+  await t.page.locator('#email-sent').waitFor({ state: 'visible' });
+  let codes = [];
+  for (let i = 0; i < 50 && codes.length <= avant; i++) {
+    codes = await g.codesEmail(email);
+    if (codes.length <= avant) await new Promise((r) => setTimeout(r, 100));
+  }
+  return g.adresseDuLienMail(codes[codes.length - 1]);
+}
+
+test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert dans un autre : la famille est gardée, aucun code à taper, « Demande envoyée » sans repasser par le chargement', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { code } = await g.lire(`families/${fid}`);
+
+  // Marc touche le lien d'invitation (ouvert dans WhatsApp, par exemple) et demande son lien de connexion.
+  const whatsapp = await banc.telephone('Marc');
+  const lien = await demanderLeLien(whatsapp, 'marc@exemple.fr', lienDe(code));
+  assert.match(await whatsapp.page.locator('#login-phrase').innerText(), /rejoindre la famille de Mamie Emma/);
+  const retour = new URL(lien).searchParams;
+  assert.strictEqual((retour.get('code') || '').replace('-', ''), code.replace('-', ''), `le code voyage dans le lien : ${lien}`);
+  assert.strictEqual(retour.get('pour'), 'Mamie Emma');
+
+  // Le bouton de l'e-mail s'ouvre dans un AUTRE navigateur (Gmail → Chrome) : mémoire vide.
+  const chrome = await banc.telephone('Marc dans Chrome');
+  await chrome.page.goto(lien);
+  chrome.email = 'marc@exemple.fr';
+  await g.remplirMoi(chrome, { prenom: 'Marc', genre: 'homme' });
+  await g.attendreVue(chrome, 'view-join');
+  assert.strictEqual(await chrome.page.locator('#join-title').innerText(), 'Rejoindre la famille de Mamie Emma');
+  assert.strictEqual(await chrome.page.locator('#join-code-wrap').isVisible(), false, 'aucun code à taper');
+
+  // « Rejoindre » : « Demande envoyée » arrive sans repasser par l'écran de chargement de l'appli.
+  await chrome.page.evaluate(() => {
+    window.__chargements = 0;
+    const el = document.getElementById('loading');
+    new MutationObserver(() => { if (!el.hidden) window.__chargements++; }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  await g.doubleAppui(chrome, '#form-join button[type=submit]');
+  await g.attendreVue(chrome, 'view-pending');
+  assert.strictEqual(await chrome.page.evaluate(() => window.__chargements), 0, 'pas d\'écran de chargement entre « Rejoindre » et « Demande envoyée »');
+  assert.strictEqual(await chrome.page.locator('#view-pending .spinner').count(), 0, 'pas de roue qui tourne sans fin');
+  assert.match(await chrome.page.locator('#view-pending').innerText(), /C'est bien parti[\s\S]*Inutile d'attendre ici/);
+  assert.strictEqual(await codeGarde(chrome), null);
+  const demandes = (await g.liste(`families/${fid}/members`)).filter((m) => m.email === 'marc@exemple.fr');
+  assert.strictEqual(demandes.length, 1, 'une seule demande au double appui');
+  assert.strictEqual(demandes[0].status, 'pending');
+
+  // Julie accepte : Papote s'ouvre tout seul chez Marc.
+  await julie.page.locator('#pending-banner .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
+  await g.repondre(julie, 'Accepter');
+  await g.attendreVue(chrome, 'view-home', 30_000);
+});
+
+test('Mauvaise adresse : « Se déconnecter » depuis « Rejoindre la famille » garde l\'invitation pour le compte suivant', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const { code } = await g.lire(`families/${fid}`);
+
+  const marc = await banc.telephone('Marc');
+  await g.inscrire(marc, 'marc.travail@exemple.fr', 'Marc', { genre: 'homme', suite: lienDe(code) });
+  await g.attendreVue(marc, 'view-join');
+  await marc.page.click('#join-logout');
+  await g.repondre(marc, 'Se déconnecter');
+  await g.attendreVue(marc, 'view-login');
+  assert.match(await marc.page.locator('#login-phrase').innerText(), /rejoindre la famille de Mamie Emma/);
+  assert.ok(await codeGarde(marc), 'l\'invitation est gardée');
+
+  await g.inscrire(marc, 'marc@exemple.fr', 'Marc', { genre: 'homme' });
+  await g.attendreVue(marc, 'view-join');
+  assert.strictEqual(await marc.page.locator('#join-title').innerText(), 'Rejoindre la famille de Mamie Emma');
+  assert.strictEqual(await marc.page.locator('#join-code-wrap').isVisible(), false);
+});

@@ -428,10 +428,15 @@ $('form-join').addEventListener('submit', async (e) => {
   const code = normalizeCode($('join-code').value);
   const pour = inviteCode() ? invitePour() : null;
   try {
-    const fidRejoint = await joinFamily(code, savedPrenom());
+    const suite = {};
+    const fidRejoint = await joinFamily(code, savedPrenom(), 'famille', suite);
     // Invité aussi par e-mail : l'invitation est remplie, on l'efface.
     if (myEmail()) deleteDoc(doc(db, 'families', fidRejoint, 'invitations', myEmail())).catch(() => {});
     forgetInviteCode();
+    // Première famille, demande partie : « Demande envoyée » tout de suite (Tanguy, 14/12 : « le chargement est
+    // long »). Avant, tout le démarrage de l'appli était rejoué (compte, base, familles, invitations : plusieurs
+    // allers-retours en 4G) pour arriver à ce même écran, dont on connaît déjà la réponse.
+    if (suite.status === 'pending' && joinSansFamille && authUser) { showPending(fidRejoint); return; }
     // Déjà dans une autre famille : l'accueil s'ouvre sur celle-là et dit que la demande est partie.
     demandeEnvoyee = { fid: fidRejoint, pour };
     await enterApp();
@@ -10257,6 +10262,10 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     if (!await askConfirm('Se déconnecter de Papote sur ce téléphone ?')) return;
     const uid = session?.uid || authUser?.uid;
     const fids = [...new Set([...myFamilies.map((f) => f.fid), session?.fid].filter(Boolean))];
+    // Pas encore de famille et arrivé par un lien d'invitation (mauvaise adresse, on se déconnecte pour en changer) :
+    // l'invitation est celle du téléphone, pas du compte ; elle reste pour la connexion suivante (14/12). Avant, elle
+    // était oubliée avec le compte, et le nouveau compte arrivait sur « Entrez le code famille ».
+    const invitation = !session && inviteCode() ? [inviteCode(), invitePour(), invitePar()] : null;
     stopSession();
     // Un bandeau du compte qui part (« Photo envoyée à Mamie Emma », 4 s) ne reste pas sous les yeux du suivant.
     clearTimeout(toast.timer);
@@ -10272,6 +10281,7 @@ document.querySelectorAll('[data-action=logout]').forEach((btn) => btn.addEventL
     myFamilies = [];
     // Tout ce qui est propre au compte est oublié sur ce téléphone : « Vos informations », famille, copie locale de la base.
     oublierCompte();
+    if (invitation) rememberInviteCode(...invitation);
     menageEnCours = viderCacheLocal().then(() => true, () => true);
     showLogin(false);
   } finally {
@@ -10360,7 +10370,9 @@ function phraseInvitation() {
 const JOIN_AIDE = 'Entrez le code famille reçu. Pas de code ? Demandez à un proche de vous inviter par e-mail.';
 
 // lienInconnu : lien ou QR code d'invitation dont le code ne correspond à aucune famille (code montré, avec le mot).
+let joinSansFamille = false; // « Rejoindre » ouvert pour quelqu'un qui n'a encore aucune famille
 function showJoin(canGoBack, { lienInconnu = false } = {}) {
+  joinSansFamille = !canGoBack;
   showError($('join-error'), '');
   let code = inviteCode();
   const pour = code ? invitePour() : null;

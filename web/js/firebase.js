@@ -233,7 +233,8 @@ export async function familleDuCode(rawCode) {
   }
 }
 
-export async function joinFamily(rawCode, name, role = 'famille') {
+// suite : rempli pour l'appelant ({ status: 'active' | 'pending' }) quand la fiche vient d'être créée ici.
+export async function joinFamily(rawCode, name, role = 'famille', suite = {}) {
   const code = normalizeCode(rawCode);
   const user = await ensureSignedIn();
   let invite;
@@ -266,9 +267,11 @@ export async function joinFamily(rawCode, name, role = 'famille') {
       batch.set(memberRef, { ...base, status: 'active' });
       if (user.email) batch.delete(doc(db, 'families', fid, 'invitations', user.email.toLowerCase()));
       await batch.commit();
+      suite.status = 'active';
     } catch (e) {
       // … sinon il arrive en attente : un responsable doit l'accepter.
       await setDoc(memberRef, { ...base, status: 'pending' });
+      suite.status = 'pending';
     }
   }
   saveFamilyId(fid);

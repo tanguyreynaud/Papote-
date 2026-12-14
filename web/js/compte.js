@@ -80,8 +80,32 @@ export async function finishRedirect() {
 // la page propose alors de le copier pour l'appli au lieu de connecter le navigateur à sa place (famille.js).
 const appliIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
   && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true);
+// Arrivé par un lien ou un QR code d'invitation (« ?code=…&pour=… », gardé sur ce téléphone par famille.js) : le code
+// voyage aussi dans le lien de connexion (Tanguy, 14/12). Avant, il ne restait que dans la mémoire du navigateur où
+// l'invitation avait été ouverte ; le bouton de l'e-mail ouvert ailleurs (Gmail réglé sur un autre navigateur,
+// invitation ouverte dans WhatsApp ou Messenger, e-mail lu sur un autre appareil) arrivait sur « Entrez le code
+// famille », le champ vide. Le serveur refuse une adresse de retour de plus de 300 caractères : le code passe
+// toujours, le nom de la famille et le prénom de celui qui invite seulement s'ils tiennent.
+const INVITE_KEY = 'papote.codeInvite';
+function suiteInvitation(place) {
+  let code; let pour; let de;
+  try {
+    code = localStorage.getItem(INVITE_KEY);
+    pour = localStorage.getItem(`${INVITE_KEY}.pour`);
+    de = localStorage.getItem(`${INVITE_KEY}.de`);
+  } catch (e) { return ''; }
+  if (!code || !/^[A-Za-z0-9-]{4,20}$/.test(code)) return '';
+  let suite = `&code=${encodeURIComponent(code)}`;
+  if (suite.length > place) return '';
+  for (const [cle, valeur] of [['pour', pour], ['de', de]]) {
+    const plus = valeur ? `&${cle}=${encodeURIComponent(valeur)}` : '';
+    if (plus && suite.length + plus.length <= place) suite += plus;
+  }
+  return suite;
+}
 export function retourDuLien(email) {
-  return `${location.origin}/?lien=1&adresse=${encodeURIComponent(email)}${appliIphone() ? '&appli=1' : ''}`;
+  const base = `${location.origin}/?lien=1&adresse=${encodeURIComponent(email)}${appliIphone() ? '&appli=1' : ''}`;
+  return base + suiteInvitation(300 - base.length);
 }
 /** L'adresse portée par un lien de connexion (lien de connexion : adresse= ; e-mail d'invitation : code= et email=). */
 export function adresseDuLien(lien = location.href) {
