@@ -961,7 +961,28 @@
   }
   // Carte d'anniversaire ou « Redémarrer la tablette ? » ouverte.
   function fenetreDessus() {
-    return (!!$('bday-alert') && isShown('bday-alert')) || redemarrerOuvert();
+    return (!!$('bday-alert') && isShown('bday-alert')) || redemarrerOuvert() || verifOuvert();
+  }
+  // « Vérifier la caméra » à l'écran (2 minutes au plus) : un envoi ou un rappel attend sa fermeture, comme sous
+  // « Redémarrer la tablette ? » ; un appel ou un SOS la referme et passe devant.
+  function verifOuvert() { return !!$('verif-camera') && isShown('verif-camera'); }
+  // Demandé par appels.js. Ouverture : false si la tablette a mieux à faire (appel, SOS, « Redémarrer ? », pas encore
+  // dans sa famille) ; sinon ce qui est à l'écran passe de côté et, la nuit, l'écran se rallume. Fermeture : l'accueil.
+  function verifCamera(ouverte) {
+    if (!ouverte) {
+      setTimeout(function () {
+        if (verifOuvert()) return;
+        if (!ecranAppelOuvert() && !sosActif()) showView('view-home');
+        updateSleep();
+        checkReminders();
+      }, 350);
+      return true;
+    }
+    if (ecranAppelOuvert() || sosActif() || sosDecompteEnCours() || redemarrerOuvert() || isShown('view-setup')) return false;
+    closeOverlayForCall();
+    wakeUntil = Date.now() + 150000;
+    setTimeout(updateSleep, 0);
+    return true;
   }
   function redemarrerOuvert() { return !!redemarrerEl && !redemarrerEl.hasAttribute('hidden'); }
 
@@ -1092,6 +1113,8 @@
   // Un appel arrive : la photo ou le message affiché s'efface, sans être compté comme vu ;
   // il revient en tête de file à la fin de l'appel, avec ceux qui attendaient.
   function closeOverlayForCall() {
+    // « Vérifier la caméra » à l'écran (appels.js) : l'appel ou la fenêtre qui arrive passe devant.
+    try { if (window.papoteVerifFermer) window.papoteVerifFermer('interrompue'); } catch (e) { }
     // La voix (lecture d'un envoi ou d'un rappel) se tait aussi : elle continuait sur la sonnerie, et dans l'appel
     // si Mamie décrochait vite (journée de Mamie rejouée, 2e passe, 10/12).
     interrompreBonjour();
@@ -1912,7 +1935,7 @@
     }
     // « Bonjour » à l'écran : le rappel attend sa fin (6 s), il ne sonne pas dessous (5e passe, 10/12).
     if (bonjourOuvert()) return;
-    if (ecranAppelOuvert() || redemarrerOuvert() || window.papotePaused) {
+    if (ecranAppelOuvert() || redemarrerOuvert() || verifOuvert() || window.papotePaused) {
       if (alerting && !alerting.hidden) {
         unwatchSeen('reminder');
         stopSpeaking(); // sa lecture à voix haute se tait aussi
@@ -4216,7 +4239,7 @@
   // file, sans sonner par-dessus (Tanguy, 29/10). L'accueil, « Appeler » et le diaporama sonnent.
   // Redit chaque seconde : Android oublie une fenêtre qu'on ne lui redit plus (page arrêtée).
   function fenetreOuverte() {
-    var ids = ['overlay', 'reminder-alert', 'bday-alert', 'redemarrer'];
+    var ids = ['overlay', 'reminder-alert', 'bday-alert', 'redemarrer', 'verif-camera'];
     for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) return true;
     if (inCall()) return true;
     return !!callScreen && !callScreen.hasAttribute('hidden') && !pickerOpen();
@@ -4229,6 +4252,8 @@
     if (sa !== sosDit) {
       try { if (android() && android().sosEnCours) { android().sosEnCours(sa); sosDit = sa; } } catch (e) { }
     }
+    // Un appel de Mamie, par la carte SIM ou un SOS pendant « Vérifier la caméra » : elle se ferme (appels.js).
+    if (verifOuvert() && (ecranAppelOuvert() || sosActif())) { try { window.papoteVerifFermer('interrompue'); } catch (e) { } }
     // Un appel ou un SOS arrive pendant que la fenêtre est ouverte : elle se ferme.
     if (redemarrerEl && !redemarrerEl.hasAttribute('hidden') && !redemarrerLance && (inCall() || sosActif())) fermerRedemarrage('appel ou SOS');
   }, 1000);
@@ -4701,6 +4726,7 @@
     // Une visio sonne pendant le décompte du SOS (appels.js) : le SOS est annulé, la visio s'affiche (Tanguy 19/11).
     sosAnnuleParVisio: function (name) { if (sosDecompteEnCours()) sosAnnulerParAppel(name || '', 'par internet'); },
     closeOverlayForCall: closeOverlayForCall,
+    verifCamera: verifCamera,
     essaiAppel: essaiAppel,
     appelAbouti: appelAbouti,
     goHome: function () { showView('view-home'); },
@@ -4755,7 +4781,7 @@
   var nuitDeja = false; // déjà passée en veille cette nuit (le fondu ne joue qu'au coucher)
 
   function somethingToShow() {
-    var ids = ['reminder-alert', 'call-ring', 'call-view'];
+    var ids = ['reminder-alert', 'call-ring', 'call-view', 'verif-camera'];
     for (var i = 0; i < ids.length; i++) if ($(ids[i]) && isShown(ids[i])) return true;
     // L'écran d'appel téléphone (.call-out) : sinon, la nuit, l'écran noir de veille le recouvrait.
     if (callScreen && !callScreen.hasAttribute('hidden')) return true;

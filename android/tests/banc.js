@@ -143,7 +143,11 @@ export const FaceDetector = {
         window.__images = (window.__images || 0) + 1;
         if (r && window.__images % (r[0] + r[1]) >= r[0]) return { detections: [] };
         // etat.visageNote : la note que le détecteur donne à ce visage (0,9 par défaut : un vrai visage bien en face).
-        return { detections: window.__etat.visageVu ? [{ boundingBox: { originX: 0, originY: 0, width: image.width * l, height: image.height * l }, categories: [{ score: window.__etat.visageNote || 0.9 }] }] : [] };
+        // etat.visageCentre = [x, y] : où est le milieu du visage, en fractions de l'image (sans lui : collé en haut à gauche).
+        const c = window.__etat.visageCentre;
+        const ox = c ? (c[0] - l / 2) * image.width : 0;
+        const oy = c ? (c[1] - l / 2) * image.height : 0;
+        return { detections: window.__etat.visageVu ? [{ boundingBox: { originX: ox, originY: oy, width: image.width * l, height: image.height * l }, categories: [{ score: window.__etat.visageNote || 0.9 }] }] : [] };
       },
     };
   },
@@ -217,6 +221,7 @@ async function ouvrir(heure = '2026-10-26T10:00:00', etat = {}) {
     // Base Firebase imitée (avec etat.firebase).
     ecrire: (chemin, donnees) => page.evaluate(([c, d]) => window.__fs.ecrire(c, d), [chemin, donnees]),
     lire: (chemin) => page.evaluate((c) => window.__fs.lire(c), chemin),
+    effacer: (chemin) => page.evaluate((c) => window.__fs.effacer(c), chemin),
   };
   await banc.avancer(100);
   return banc;
