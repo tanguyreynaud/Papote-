@@ -341,7 +341,7 @@ body .ps-bouton { bottom: 6.5rem; }
   <!-- Plus de tablette (Tanguy, 10/12) : même liste d'attente que l'accueil (listeAttente, onglet Clients de l'admin). -->
   <form class="etape" id="attente" novalidate>
     <label class="champ">Votre adresse e-mail
-      <input name="email" id="attente-email" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="vous@exemple.fr"></label>
+      <input name="email" id="attente-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" placeholder="vous@exemple.fr"></label>
     <label class="champ"><span>Votre portable <span class="muted">(facultatif, pour que nous vous appelions)</span></span>
       <input name="telephone" id="attente-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="06 12 34 56 78"></label>
     <div class="piege" aria-hidden="true"><label>Adresse (laissez vide)
@@ -403,7 +403,7 @@ body .ps-bouton { bottom: 6.5rem; }
       <small>Comme sur la pièce d'identité présentée au point relais.</small>
     </label>
     <label class="champ" id="qui-mail">Votre e-mail
-      <input id="email" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="vous@exemple.fr">
+      <input id="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" placeholder="vous@exemple.fr">
       <small>Pour la confirmation et le suivi du colis.</small>
     </label>
     <label class="accord" id="qui-accord">
@@ -508,7 +508,7 @@ body .ps-bouton { bottom: 6.5rem; }
       e.preventDefault();
       var bouton = form.querySelector('button[type="submit"]');
       if (bouton.disabled) return;
-      var email = form.email.value.trim();
+      var email = form.email.value.replace(/\s+/g, '').toLowerCase();
       var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
       if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
@@ -796,7 +796,7 @@ body .ps-bouton { bottom: 6.5rem; }
   function lienPaiement() {
     manque.className = 'manque';
     var nom = destinataire.value.trim().replace(/\s+/g, ' ');
-    var mel = champEmail.value.trim();
+    var mel = champEmail.value.replace(/\s+/g, '').toLowerCase();
     var melOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mel);
     var nomOk = nom.split(' ').length >= 2;
     var nomProche = champNomProche.value.trim().replace(/\s+/g, ' ');

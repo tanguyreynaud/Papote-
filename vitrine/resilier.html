@@ -93,7 +93,7 @@ main a:not([class]) { font-weight: 700; }
   <form id="identifier" novalidate>
     <p>Pas besoin de vous connecter. Le numéro de commande figure sur l'e‑mail de confirmation et sur vos factures.</p>
     <label>Adresse e-mail de la commande
-      <input id="email" type="email" autocomplete="email" inputmode="email" required placeholder="vous@exemple.fr">
+      <input id="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="vous@exemple.fr">
     </label>
     <label>Numéro de commande <span>8 lettres et chiffres, par exemple ABCD‑EFGH</span>
       <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required placeholder="ABCD-EFGH">
@@ -178,7 +178,7 @@ main a:not([class]) { font-weight: 700; }
       e.preventDefault();
       var b = $('verifier');
       if (b.disabled) return;
-      var email = $('email').value.trim();
+      var email = $('email').value.replace(/\s+/g, '').toLowerCase();
       var numero = $('code').value.trim();
       if (!email || !numero) { erreur('erreur', 'Indiquez l\'adresse e-mail et le numéro de commande.'); return; }
       erreur('erreur', '');
