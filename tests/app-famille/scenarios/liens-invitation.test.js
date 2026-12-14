@@ -312,7 +312,9 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   await g.attendreVue(chrome, 'view-pending');
   assert.strictEqual(await chrome.page.evaluate(() => window.__chargements), 0, 'pas d\'écran de chargement entre « Rejoindre » et « Demande envoyée »');
   assert.strictEqual(await chrome.page.locator('#view-pending .spinner').count(), 0, 'pas de roue qui tourne sans fin');
-  assert.match(await chrome.page.locator('#view-pending').innerText(), /C'est bien parti[\s\S]*Inutile d'attendre ici/);
+  assert.match(await chrome.page.locator('#view-pending').innerText(), /C'est fait, vous n'avez plus rien à faire\.[\s\S]*Inutile d'attendre ici/);
+  // Une seule sortie, discrète : ni « Supprimer mon compte » ni « Se déconnecter » ici (Tanguy, 14/12).
+  assert.strictEqual(await chrome.page.locator('#view-pending button').count(), 1);
   assert.strictEqual(await codeGarde(chrome), null);
   const demandes = (await g.liste(`families/${fid}/members`)).filter((m) => m.email === 'marc@exemple.fr');
   assert.strictEqual(demandes.length, 1, 'une seule demande au double appui');

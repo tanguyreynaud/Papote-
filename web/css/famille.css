@@ -1147,7 +1147,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 #login-choix:not([hidden]) { animation: fade-in .2s ease both; }
 #email-sent:not([hidden]) ~ #form-paste-link { margin-top: 12px; text-align: left; }
 /* « Demande envoyée » : un mot posé, pas une roue qui tourne sans fin (elle faisait croire à un chargement, 14/12). */
-.pending-etat { display: inline-block; margin: 4px auto 10px; padding: 4px 14px; border-radius: 999px; background: rgba(99, 102, 241, .12); color: var(--accent); font-weight: 600; font-size: .95rem; }
+.pending-fort { font-weight: 700; margin: 10px 0 14px; }
+#view-pending .card .muted { margin: 0 0 10px; }
+#view-pending .card .muted:last-child { margin-bottom: 2px; }
+.pending-sortie { font-size: .9rem; font-weight: 500; }
 
 /* ---------- Plusieurs familles, demandes ---------- */
 
