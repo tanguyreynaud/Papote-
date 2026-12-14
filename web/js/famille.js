@@ -7221,6 +7221,8 @@ async function sendCommand(type) {
     arret: (stop) => { stopCommand = stop; },
     suite: fin,
   });
+  // Parti de Dépanner pendant l'attente (15 s) : pas de fenêtre qui surgit ailleurs, comme pour la réponse (fin).
+  if (!depannerVisible()) return;
   if (r.etat === 'pas-partie') {
     if (await fenetreDepanner('La demande n\'est pas partie', 'Vérifiez la connexion de ce téléphone, puis réessayez.', { reessayer: true })) retoucher(btn);
   } else if (r.etat === 'muette') {
