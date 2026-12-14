@@ -470,7 +470,7 @@ service cloud.firestore {
           // Sonneries de la tablette (Tanguy, 23/11) : son de l'appel et des envois, parmi les sons embarqués.
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sonAppel', 'sonArrivee', 'rev'])
             && isFamilyAdmin(fid)
-            && (!('sonAppel' in request.resource.data) || request.resource.data.sonAppel in ['tablette', 'autrefois', 'horloge', 'grave'])
+            && (!('sonAppel' in request.resource.data) || request.resource.data.sonAppel in ['tablette', 'autrefois', 'horloge', 'classique', 'grave'])
             && (!('sonArrivee' in request.resource.data) || request.resource.data.sonArrivee in ['dingdong', 'cloche', 'sonnette']))
           // Étape du parcours d'installation (la fin, « fini », est écrite par le serveur).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['installation'])
@@ -872,7 +872,7 @@ service cloud.firestore {
           // « Écouter » des Sonneries : la sonnerie ou le son d'arrivée essayé (son), pas encore enregistré.
           && (request.resource.data.type != 'son'
             || (request.resource.data.quoi in ['sonnerie', 'voix', 'appel', 'arrivee']
-              && (!('son' in request.resource.data) || request.resource.data.son in ['tablette', 'autrefois', 'horloge', 'grave', 'dingdong', 'cloche', 'sonnette'])
+              && (!('son' in request.resource.data) || request.resource.data.son in ['tablette', 'autrefois', 'horloge', 'classique', 'grave', 'dingdong', 'cloche', 'sonnette'])
               && request.resource.data.volume is int && request.resource.data.volume >= 10 && request.resource.data.volume <= 100
               && (!('parle' in request.resource.data) || (request.resource.data.parle is string && request.resource.data.parle.size() <= 200))))
           && request.resource.data.target is string

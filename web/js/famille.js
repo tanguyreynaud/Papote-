@@ -8489,8 +8489,8 @@ SETTINGS['volume-card'] = {
 
 // Sonnerie d'appel (Tanguy, 23/11) : families/{fid}.sonAppel, choisie par un responsable parmi les sons embarqués
 // dans la tablette. Rien à régler sur la tablette elle-même. Absent ou inconnu = la sonnerie de la tablette (celle
-// que Mamie connaît : Tanguy 14/12, on la garde par défaut). 14/12 : nouvelle « Forte et grave » pour qui entend mal
-// les aigus. Le son des envois
+// que Mamie connaît : Tanguy 14/12, on la garde par défaut). 14/12 : nouvelles « Classique » et « Forte et grave » (pour qui
+// entend mal les aigus). Le son des envois
 // (photo, message, rappel) est figé : le ding-dong, plus de choix (sonArrivee n'est plus écrit, la tablette l'ignore).
 // « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
 // (carte Volumes) font sonner la tablette. Le son passe deux fois puis s'arrête (Tanguy, 14/12). Un seul son à la
@@ -8500,6 +8500,7 @@ const SONS_APPEL = [
   { id: 'tablette', nom: 'Sonnerie de la tablette', aide: 'Le son d\'origine' },
   { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
   { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
+  { id: 'classique', nom: 'Classique', aide: 'Quelques notes douces et claires', fichier: 'sons/sonnerie_classique.mp3' },
   { id: 'grave', nom: 'Forte et grave', aide: 'Pour qui entend mal les sons aigus', fichier: 'sons/sonnerie_grave.mp3' },
 ];
 const ECOUTES = 2; // « Écouter » : le son passe deux fois, puis s'arrête
