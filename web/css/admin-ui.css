@@ -114,6 +114,16 @@
   font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
 }
 .menu-points-liste > .menu-points-section:first-child { border-top: 0; margin-top: 0; padding-top: 4px; }
+/* Menu à deux étages (11/12) : « Dépannage › » montre ses lignes à la place du menu, « ‹ Retour » y ramène. */
+.menu-points-liste > .menu-points-ailleurs { display: none !important; }
+.admin-body .menu-points-item.menu-points-groupe { position: relative; padding-right: 30px; }
+.admin-body .menu-points-item.menu-points-groupe::after {
+  content: '›'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; font-weight: 400; color: var(--chevron, var(--muted));
+}
+.menu-points-trait { margin: 6px 4px; border-top: 1px solid var(--line); height: 0; }
+.admin-body .menu-points-item.menu-points-retour { color: var(--accent); }
+.admin-body .menu-points-item.menu-points-retour::before { content: '‹'; display: inline-block; margin-right: 8px; font-size: 18px; font-weight: 400; line-height: 1; }
+.menu-points-liste > .menu-points-retour + .menu-points-section { border-top: 0; margin-top: 0; padding-top: 2px; }
 
 /* ---------- Pastilles d'état ---------- */
 
