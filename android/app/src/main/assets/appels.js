@@ -657,10 +657,10 @@ function sansImage(pc) {
   });
   return true;
 }
-// Son sur la carte SIM (Tanguy, 14/12) : la voix du proche est demandée à 24 kbit/s au plus (au lieu d'environ 32 par
-// défaut, sans différence audible pour une voix), avec les silences allégés (usedtx : quand personne ne parle, un petit
-// paquet toutes les 400 ms au lieu de 50 par seconde). Ce sont des demandes du destinataire, que le téléphone du proche
-// applique à ce qu'il envoie ; ce que la tablette envoie est plafonné de même dans capVideo. Jamais sur le Wi-Fi.
+// Son sur la carte SIM (Tanguy, 14/12) : SEULEMENT la voix de Mamie vers le proche, à 24 kbit/s au plus (au lieu
+// d'environ 32 par défaut), avec ses silences allégés (usedtx : quand elle ne parle pas, un petit paquet toutes les
+// 400 ms au lieu de 50 par seconde). La voix du proche, celle que Mamie entend, reste en pleine qualité (Tanguy :
+// « pour Mamie il faut que ce soit le mieux possible ») : rien n'est demandé au téléphone. Jamais sur le Wi-Fi.
 const SIM_SON_KBPS = 24;
 function limiterSon(sdp) {
   const lines = sdp.split('\r\n');
@@ -676,17 +676,17 @@ function limiterSon(sdp) {
   else lines.splice(ligneOpus + 1, 0, `a=fmtp:${pt} ${ajout.join(';')}`);
   return lines.join('\r\n');
 }
-// Même demande appliquée à ce que le téléphone a écrit, avant de le donner à la tablette : son encodeur suit alors les
-// mêmes règles (24 kbit/s, silences allégés) pour la voix de Mamie. Seul le réglage du son change, sur la SIM seulement.
+// Appliqué à ce que le téléphone a écrit, avant de le donner à la tablette : c'est ce que lit son encodeur à elle
+// (24 kbit/s, silences allégés pour la voix de Mamie). Ce que la tablette envoie au téléphone n'est pas touché.
 function sonRecu(sdp) {
   if (!sdp || regime() === 'wifi') return sdp;
   try { return limiterSon(sdp); } catch (e) { return sdp; }
 }
-// Débit vidéo que la tablette accepte de recevoir (b=AS, respecté par le téléphone du proche), et son (limiterSon).
+// Débit vidéo que la tablette accepte de recevoir (b=AS, respecté par le téléphone du proche). Le son du proche : libre.
 function limitReceive(sdp) {
   const r = regime();
   if (r === 'wifi') return sdp;
-  return limiterSon(limiterImage(sdp, r));
+  return limiterImage(sdp, r);
 }
 function limiterImage(sdp, r) {
   const kbps = r === 'sim' ? visioSim().reception : r === 'eco' ? ECO_RECEIVE_KBPS : MINI_RECEIVE_KBPS;

@@ -678,19 +678,23 @@ for (const [conso, kbps] of [[300, 400], [550, 350]]) {
   });
 }
 
-// Son sur la carte SIM (Tanguy, 14/12) : voix du proche demandée à 24 kbit/s, silences allégés ; jamais sur le Wi-Fi.
+// Son sur la carte SIM (Tanguy, 14/12) : seule la voix de Mamie (envoyée par la tablette) passe à 24 kbit/s avec ses
+// silences allégés ; la voix du proche, que Mamie entend, reste en pleine qualité. Jamais sur le Wi-Fi.
 const sonLimite = (sdp) => sdp.split('\r\n').some((l) => /^a=fmtp:\d+ .*maxaveragebitrate=24000/.test(l) && /usedtx=1/.test(l));
-test('appel sur la SIM : le son du proche est demandé à 24 kbit/s avec les silences allégés ; en Wi-Fi rien ne change', async () => {
+test('appel sur la SIM : voix de Mamie à 24 kbit/s, voix du proche en pleine qualité ; en Wi-Fi rien ne change', async () => {
   for (const [reseau, attendu] of [[SUR_SIM, true], [undefined, false]]) {
     const b = await tablette();
     try {
       await b.etat({ ...(reseau ? { reseau } : {}), forfait: { plafondMo: 1000, consoMo: 300, niveau: 0, sim: !!reseau } });
+      await liaisonBonne(b);
       await appelEntrant(b, 'c1');
       await b.toucher('#ring-answer');
       await b.patienter(3000);
       const appel = await b.lire('families/F1/calls/c1');
       assert.strictEqual(appel.state, 'accepted');
-      assert.strictEqual(sonLimite(appel.answer.sdp), attendu, reseau ? 'son plafonné sur la SIM' : 'son libre en Wi-Fi');
+      assert.strictEqual(sonLimite(appel.answer.sdp), false, 'rien n\'est demandé au téléphone : Mamie entend la voix en pleine qualité');
+      const encodeurTablette = await b.page.evaluate(() => window.__pcTablette.remoteDescription.sdp);
+      assert.strictEqual(sonLimite(encodeurTablette), attendu, reseau ? 'voix de Mamie plafonnée sur la SIM' : 'voix de Mamie libre en Wi-Fi');
       if (reseau) assert.ok(appel.answer.sdp.includes('b=AS:400'), 'l\'image reste demandée à 400 kbit/s');
     } finally { await b.fermer(); }
   }
