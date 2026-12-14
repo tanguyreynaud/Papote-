@@ -172,9 +172,13 @@ async function tablettesARegarder(db, maintenant) {
   return parFamille;
 }
 
-exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Europe/Paris' }, async () => {
+// secrets : le mot de passe des e-mails, pour la relance des demandes restées en attente (demande-relance.js).
+exports.alertesTablettes = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Europe/Paris', secrets: [require('./sonnerie-perdue').MAIL_MOT_DE_PASSE] }, async () => {
   const db = base();
   const maintenant = Date.now();
+  // Demande pour rejoindre une famille sans réponse 10 minutes après la notification : e-mail aux responsables.
+  await require('./demande-relance').relancer(db, { maintenant })
+    .catch((e) => logger.error('Relance des demandes en attente en erreur', e && e.message));
   // Battement : le bilan de chaque heure et la page santé voient si cette surveillance s'arrête (surveillance.js).
   await require('./surveillance').battre(db, 'alertesTablettes', { maintenant, logger });
   const [enPause, parFamille, enRetour] = await Promise.all([

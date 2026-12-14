@@ -2983,7 +2983,7 @@ exports.nouveauMembre = onDocumentCreated(
 // Notification : { type: 'demande' } pour l'app web (sw.js) ; l'app Android ne connaît que « alerte ».
 async function prevenirDemande(fid, uid, membre) {
   try {
-    await db.doc(`limites/demande-${fid}-${uid}`).create({ le: FieldValue.serverTimestamp() });
+    await db.doc(`limites/demande-${fid}-${uid}`).create({ le: FieldValue.serverTimestamp(), fid, uid });
   } catch (e) {
     if (e.code === 6) return; // déjà prévenu (événement renvoyé)
     throw e;
@@ -3018,7 +3018,13 @@ async function prevenirDemande(fid, uid, membre) {
   // L'e-mail seulement si la notification n'a atteint aucun téléphone, comme pour les alertes (règle de Tanguy,
   // 03/12 ; passe « qui reçoit quoi », 09/12 : avant, chaque responsable recevait les deux pour la même demande).
   // La demande reste de toute façon affichée dans l'appli jusqu'à la réponse.
-  if (pousses.some((r) => r.status === 'fulfilled' && r.value > 0)) return;
+  // Notification partie : rien ne dit qu'elle a été vue (vieux navigateur, appli jamais rouverte). Si la demande attend
+  // encore dans 10 minutes, l'e-mail part quand même, une fois (demande-relance.js ; Tanguy 14/12, « j'ai rien reçu »).
+  if (pousses.some((r) => r.status === 'fulfilled' && r.value > 0)) {
+    await db.doc(`limites/demande-${fid}-${uid}`).update({ relance: Date.now() + require('./demande-relance').DELAI_MS })
+      .catch((e) => logger.warn(`Demande ${fid}/${uid} : relance par e-mail non notée`, e.message));
+    return;
+  }
   const comptes = await Promise.all(responsables.map((r) => admin.auth().getUser(r).catch(() => null)));
   const contenu = mail.demandeRejoindre({ prenom: membre.name, email: membre.email, famille: require('./nom-famille').nomDonne(fam), lien: `${APPLI_FAMILLE}?famille=${encodeURIComponent(fid)}&voir=membres` });
   (await Promise.allSettled(comptes.filter((c) => c && c.email).map((c) => envoyerMail(c.email, contenu)))).filter((r) => r.status === 'rejected')
