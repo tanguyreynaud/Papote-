@@ -337,6 +337,50 @@ test('image arrêtée mais le son arrive encore : pas raccroché à 2 min (c\'es
   } finally { await b.fermer(); }
 });
 
+// 09/12 au soir (Tanguy, en plein appel sur un réseau qui cafouille) : des données d'image arrivent encore du proche
+// mais aucune image entière ne sort. Ce n'est pas lui qui est parti : rien à l'écran avant 20 s.
+test('réseau qui perd des morceaux (des données arrivent, pas d\'image) : pas de « Momentanément indisponible » avant 20 s', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    await b.page.evaluate(() => {
+      window.__octets = 1000;
+      RTCPeerConnection.prototype.getStats = async () => {
+        window.__octets += 5000;
+        return new Map([['v', { type: 'inbound-rtp', kind: 'video', framesDecoded: window.__images, bytesReceived: window.__octets }]]);
+      };
+    });
+    await b.avancer(14000);
+    assert.ok(!(await b.visible('#call-wait')), '14 s sans image mais des données arrivent : rien à l\'écran');
+    await b.avancer(9000);
+    assert.strictEqual(await b.texte('#call-status'), 'Momentanément indisponible', 'au-delà de 20 s, on le dit quand même');
+    await images(b, 30);
+    await b.avancer(2000);
+    assert.ok(!(await b.visible('#call-wait')), 'image revenue : l\'attente s\'efface');
+  } finally { await b.fermer(); }
+});
+
+// Réseau qui faiblit : l'image perd de la netteté plutôt que de se figer, et le son passe avant l'image.
+test('réglages d\'envoi : fluidité avant netteté, son prioritaire', async () => {
+  const b = await tablette();
+  try {
+    await b.page.evaluate(() => {
+      window.__envoi = {};
+      const vrai = RTCRtpSender.prototype.setParameters;
+      RTCRtpSender.prototype.setParameters = function noter(p) {
+        const e = (p.encodings && p.encodings[0]) || {};
+        if (this.track) window.__envoi[this.track.kind] = { preference: p.degradationPreference, priorite: e.priority, indice: this.track.contentHint };
+        return vrai.apply(this, arguments);
+      };
+    });
+    await enAppel(b, 'c1');
+    const envoi = await b.page.evaluate(() => window.__envoi);
+    assert.strictEqual(envoi.video && envoi.video.preference, 'maintain-framerate', JSON.stringify(envoi));
+    assert.strictEqual(envoi.video.indice, 'motion');
+    assert.strictEqual(envoi.audio && envoi.audio.priorite, 'high', JSON.stringify(envoi));
+  } finally { await b.fermer(); }
+});
+
 test('appel sans image depuis le début : jamais « Momentanément indisponible »', async () => {
   const b = await tablette();
   try {
@@ -633,6 +677,57 @@ for (const [conso, kbps] of [[300, 400], [550, 350]]) {
     } finally { await b.fermer(); }
   });
 }
+
+// Son sur la carte SIM (Tanguy, 14/12) : seule la voix de Mamie (envoyée par la tablette) passe à 24 kbit/s avec ses
+// silences allégés ; la voix du proche, que Mamie entend, reste en pleine qualité. Jamais sur le Wi-Fi.
+const sonLimite = (sdp) => sdp.split('\r\n').some((l) => /^a=fmtp:\d+ .*maxaveragebitrate=24000/.test(l) && /usedtx=1/.test(l));
+test('appel sur la SIM : voix de Mamie à 24 kbit/s, voix du proche en pleine qualité ; en Wi-Fi rien ne change', async () => {
+  for (const [reseau, attendu] of [[SUR_SIM, true], [undefined, false]]) {
+    const b = await tablette();
+    try {
+      await b.etat({ ...(reseau ? { reseau } : {}), forfait: { plafondMo: 1000, consoMo: 300, niveau: 0, sim: !!reseau } });
+      await liaisonBonne(b);
+      await appelEntrant(b, 'c1');
+      await b.toucher('#ring-answer');
+      await b.patienter(3000);
+      const appel = await b.lire('families/F1/calls/c1');
+      assert.strictEqual(appel.state, 'accepted');
+      assert.strictEqual(sonLimite(appel.answer.sdp), false, 'rien n\'est demandé au téléphone : Mamie entend la voix en pleine qualité');
+      const encodeurTablette = await b.page.evaluate(() => window.__pcTablette.remoteDescription.sdp);
+      assert.strictEqual(sonLimite(encodeurTablette), attendu, reseau ? 'voix de Mamie plafonnée sur la SIM' : 'voix de Mamie libre en Wi-Fi');
+      if (reseau) assert.ok(appel.answer.sdp.includes('b=AS:400'), 'l\'image reste demandée à 400 kbit/s');
+    } finally { await b.fermer(); }
+  }
+});
+
+// Bilan de conso (Tanguy, 14/12) : à la fin d'un appel relié, une ligne dans le journal de la tablette.
+test('fin d\'un appel sur la SIM : la conso de l\'appel est notée dans le journal (Mo, Mo par minute, image, son, chemin)', async () => {
+  const b = await tablette();
+  try {
+    await b.etat({ reseau: SUR_SIM, forfait: { plafondMo: 1000, consoMo: 300, niveau: 0, sim: true } });
+    await enAppel(b, 'c1');
+    // Liaison qui avance de 80 000 octets par seconde (4,8 Mo la minute) : 60 000 reçus, 20 000 envoyés.
+    await b.page.evaluate(() => {
+      window.__s = 0;
+      RTCPeerConnection.prototype.getStats = async () => new Map([
+        ['p', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l', remoteCandidateId: 'd', bytesSent: 20_000 * window.__s, bytesReceived: 60_000 * window.__s }],
+        ['l', { type: 'local-candidate', candidateType: 'relay', protocol: 'udp' }],
+        ['d', { type: 'remote-candidate', candidateType: 'srflx' }],
+        ['iv', { type: 'inbound-rtp', kind: 'video', framesDecoded: 10 + window.__s, bytesReceived: 55_000 * window.__s }],
+        ['ia', { type: 'inbound-rtp', kind: 'audio', bytesReceived: 5_000 * window.__s }],
+        ['ov', { type: 'outbound-rtp', kind: 'video', bytesSent: 16_000 * window.__s }],
+        ['oa', { type: 'outbound-rtp', kind: 'audio', bytesSent: 4_000 * window.__s }],
+      ]);
+    });
+    for (let i = 0; i < 121; i += 1) { await b.page.evaluate(() => { window.__s += 1; }); await b.avancer(1000); }
+    await b.toucher('#call-out-hangup');
+    await b.avancer(1000);
+    const lignes = (await b.appels('logAppel')).map((a) => String(a.args[0])).filter((l) => l.startsWith('Conso appel'));
+    assert.strictEqual(lignes.length, 1, 'une ligne de conso');
+    assert.match(lignes[0], /^Conso appel : \d+,\d min sur la SIM, \d+,\d Mo \(4,\d\d Mo\/min\)/);
+    assert.match(lignes[0], /reçu image 3,\d\d, son 0,\d\d ; envoyé image 0,\d\d, son 0,\d\d Mo\/min ; chemin relay\/udp-srflx$/);
+  } finally { await b.fermer(); }
+});
 
 test('forfait SIM à 65 % : la visio continue en qualité Éco, « regime: eco » écrit pour le proche', async () => {
   const b = await tablette();

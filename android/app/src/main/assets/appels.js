@@ -333,13 +333,13 @@ function suivreLiaison(pc, options) {
           n = donnees.n;
           await relaisDuMoment();
           if (fermee()) return;
-          await pc.setRemoteDescription({ type: 'offer', sdp: donnees.sdp });
+          await pc.setRemoteDescription({ type: 'offer', sdp: sonRecu(donnees.sdp) });
           const reponse = await pc.createAnswer();
           await pc.setLocalDescription(reponse);
           envoyer({ papote: 'reponse', n, sdp: ajuster(reponse.sdp) });
           rajouter();
         } else if (donnees.papote === 'reponse' && offrant && donnees.n === n && pc.signalingState === 'have-local-offer') {
-          await pc.setRemoteDescription({ type: 'answer', sdp: donnees.sdp });
+          await pc.setRemoteDescription({ type: 'answer', sdp: sonRecu(donnees.sdp) });
           rajouter();
         }
       }).catch((e) => console.warn('Appel : message de reprise', e));
@@ -364,6 +364,66 @@ function suivreLiaison(pc, options) {
 const bilanReprise = (liaison, fin, id) => {
   const r = liaison ? liaison.bilan() : null;
   if (r && r.pertes) reportCallIncident('reprise', `pertes=${r.pertes} reprises=${r.reprises} essais=${r.essais} plus-longue=${r.plusLongue}ms fin=${fin}`, id);
+};
+
+// ---------- Bilan de conso de chaque appel (Tanguy, 14/12) ----------
+// L'appel d'Enzo du 11/12 (33 min, carte SIM) a coûté ≈ 4,8 Mo la minute au lieu des ≈ 3,8 du banc d'essai, et rien ne
+// permettait de savoir pourquoi : le serveur efface tout le détail technique en fin d'appel. Désormais, à la fin de
+// chaque appel relié, une ligne dans le journal de la tablette (celui que l'admin affiche) :
+//   « Conso appel : 32,6 min sur la SIM, 155,2 Mo (4,76 Mo/min) ; reçu image 3,10, son 0,28 ; envoyé image 0,95,
+//     son 0,27 Mo/min ; chemin relay/udp-srflx »
+// Relevé toutes les 20 s (getStats est asynchrone et la liaison est fermée tout de suite au raccrocher : on garde le
+// dernier relevé, au plus 20 s de moins). Octets de la liaison (en-têtes IP/UDP en plus, ≈ 5 %, que compte Android).
+const CONSO_TOUR_MS = 20_000;
+function suivreConso(pc) {
+  let premier = null;
+  let dernier = null;
+  let chemin = '';
+  const lire = async () => {
+    try {
+      const stats = await pc.getStats();
+      const m = { t: performance.now(), paire: 0, recuImage: 0, recuSon: 0, envoiImage: 0, envoiSon: 0 };
+      let pair = null;
+      stats.forEach((r) => {
+        if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = r;
+        if (r.type === 'inbound-rtp' && typeof r.bytesReceived === 'number') {
+          if (r.kind === 'video') m.recuImage += r.bytesReceived; else if (r.kind === 'audio') m.recuSon += r.bytesReceived;
+        }
+        if (r.type === 'outbound-rtp' && typeof r.bytesSent === 'number') {
+          if (r.kind === 'video') m.envoiImage += r.bytesSent; else if (r.kind === 'audio') m.envoiSon += r.bytesSent;
+        }
+      });
+      if (!pair) return;
+      m.paire = (pair.bytesSent || 0) + (pair.bytesReceived || 0);
+      const local = stats.get(pair.localCandidateId) || {};
+      const distant = stats.get(pair.remoteCandidateId) || {};
+      chemin = `${local.candidateType || '?'}/${local.protocol || '?'}-${distant.candidateType || '?'}`;
+      if (!premier) premier = m; // relevé de départ, pris dès la liaison faite : on compte à partir de lui
+      dernier = m;
+    } catch (e) { /* liaison fermée : on garde le dernier relevé */ }
+  };
+  lire();
+  const t = setInterval(lire, CONSO_TOUR_MS);
+  return {
+    arreter: () => clearInterval(t),
+    ligne: (reseau) => {
+      if (!premier || !dernier || dernier === premier) return '';
+      const min = (dernier.t - premier.t) / 60_000;
+      if (min < 0.2) return '';
+      const d = (k) => Math.max(0, dernier[k] - premier[k]);
+      const parMin = (k) => (d(k) / 1e6 / min).toFixed(2).replace('.', ',');
+      return `Conso appel : ${min.toFixed(1).replace('.', ',')} min ${reseau === 'wifi' ? 'en Wi-Fi' : 'sur la SIM'}, `
+        + `${(d('paire') / 1e6).toFixed(1).replace('.', ',')} Mo (${parMin('paire')} Mo/min) ; `
+        + `reçu image ${parMin('recuImage')}, son ${parMin('recuSon')} ; `
+        + `envoyé image ${parMin('envoiImage')}, son ${parMin('envoiSon')} Mo/min ; chemin ${chemin}`;
+    },
+  };
+}
+const bilanConso = (conso, reseau) => {
+  if (!conso) return;
+  conso.arreter();
+  const ligne = conso.ligne(reseau);
+  if (ligne) journalVisage(ligne);
 };
 
 const FRESH_MS = 60_000; // un appel plus ancien n'est plus considéré comme en train de sonner
@@ -597,10 +657,38 @@ function sansImage(pc) {
   });
   return true;
 }
-// Débit vidéo que la tablette accepte de recevoir (b=AS, respecté par le téléphone du proche).
+// Son sur la carte SIM (Tanguy, 14/12) : SEULEMENT la voix de Mamie vers le proche, à 24 kbit/s au plus (au lieu
+// d'environ 32 par défaut), avec ses silences allégés (usedtx : quand elle ne parle pas, un petit paquet toutes les
+// 400 ms au lieu de 50 par seconde). La voix du proche, celle que Mamie entend, reste en pleine qualité (Tanguy :
+// « pour Mamie il faut que ce soit le mieux possible ») : rien n'est demandé au téléphone. Jamais sur le Wi-Fi.
+const SIM_SON_KBPS = 24;
+function limiterSon(sdp) {
+  const lines = sdp.split('\r\n');
+  const ligneOpus = lines.findIndex((l) => /^a=rtpmap:\d+ opus\/48000/i.test(l));
+  if (ligneOpus < 0) return sdp;
+  const pt = /^a=rtpmap:(\d+)/.exec(lines[ligneOpus])[1];
+  const i = lines.findIndex((l) => l.startsWith(`a=fmtp:${pt} `));
+  const ajout = [];
+  if (i >= 0 && /maxaveragebitrate=/i.test(lines[i])) return sdp; // déjà réglé
+  ajout.push(`maxaveragebitrate=${SIM_SON_KBPS * 1000}`);
+  if (i < 0 || !/usedtx=/i.test(lines[i])) ajout.push('usedtx=1');
+  if (i >= 0) lines[i] += `;${ajout.join(';')}`;
+  else lines.splice(ligneOpus + 1, 0, `a=fmtp:${pt} ${ajout.join(';')}`);
+  return lines.join('\r\n');
+}
+// Appliqué à ce que le téléphone a écrit, avant de le donner à la tablette : c'est ce que lit son encodeur à elle
+// (24 kbit/s, silences allégés pour la voix de Mamie). Ce que la tablette envoie au téléphone n'est pas touché.
+function sonRecu(sdp) {
+  if (!sdp || regime() === 'wifi') return sdp;
+  try { return limiterSon(sdp); } catch (e) { return sdp; }
+}
+// Débit vidéo que la tablette accepte de recevoir (b=AS, respecté par le téléphone du proche). Le son du proche : libre.
 function limitReceive(sdp) {
   const r = regime();
   if (r === 'wifi') return sdp;
+  return limiterImage(sdp, r);
+}
+function limiterImage(sdp, r) {
   const kbps = r === 'sim' ? visioSim().reception : r === 'eco' ? ECO_RECEIVE_KBPS : MINI_RECEIVE_KBPS;
   // Ligne « b=AS » juste après la ligne « c= » de la section vidéo.
   const lines = sdp.split('\r\n');
@@ -632,7 +720,22 @@ function vp8EnPremier(pc) {
   } catch (e) { /* WebView sans choix du codec : comme avant */ }
 }
 
+const PREFERENCE_IMAGE = 'maintain-framerate';
+// Le son passe avant l'image quand le réseau ne suffit plus aux deux.
+function prioriteSon(pc) {
+  try {
+    pc.getSenders().forEach((s) => {
+      if (!s.track || s.track.kind !== 'audio' || !s.getParameters) return;
+      const p = s.getParameters();
+      if (!p.encodings || !p.encodings.length || p.encodings[0].priority === 'high') return;
+      p.encodings[0].priority = 'high';
+      p.encodings[0].networkPriority = 'high';
+      s.setParameters(p).catch(() => {});
+    });
+  } catch (e) { /* moteur trop ancien : le son reste comme avant */ }
+}
 function capVideo(pc) {
+  prioriteSon(pc);
   try {
     const r = regime();
     const sim = r !== 'wifi';
@@ -640,6 +743,15 @@ function capVideo(pc) {
     const mini = r === 'mini' || r === 'audio';
     const envoiSim = r === 'sim' ? visioSim().envoi : 0;
     pc.getSenders().forEach((s) => {
+      if (s.track && s.track.kind === 'audio' && s.getParameters) {
+        // Voix de Mamie sur la SIM : 24 kbit/s au plus (limiterSon) ; sur le Wi-Fi, le réglage par défaut.
+        const p = s.getParameters();
+        if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+        if (sim) p.encodings[0].maxBitrate = SIM_SON_KBPS * 1000;
+        else delete p.encodings[0].maxBitrate;
+        s.setParameters(p).catch(() => {});
+        return;
+      }
       if (!s.track || s.track.kind !== 'video' || !s.getParameters) return;
       const p = s.getParameters();
       if (!p.encodings || !p.encodings.length) p.encodings = [{}];
@@ -647,9 +759,11 @@ function capVideo(pc) {
       p.encodings[0].maxFramerate = mini ? 8 : sim ? 12 : 20;
       // Palier « sans image » franchi pendant l'appel (suivreRegime) : la tablette n'envoie plus d'image.
       p.encodings[0].active = r !== 'audio';
-      // Quand Mamie bouge, l'encodeur perd des images plutôt que de la netteté.
-      p.degradationPreference = 'maintain-resolution';
-      try { s.track.contentHint = 'detail'; } catch (e) { /* ancien navigateur */ }
+      // Réseau qui faiblit : l'image perd de la netteté plutôt que de se figer, comme les grandes applis d'appel
+      // (essai de Tanguy du 09/12 : « un peu de flou et des micro freeze » ; jusque-là c'était l'inverse, la netteté
+      // gardée et des images perdues, d'où les arrêts sur image chez le proche).
+      p.degradationPreference = PREFERENCE_IMAGE;
+      try { s.track.contentHint = 'motion'; } catch (e) { /* ancien navigateur */ }
       if (mini) p.encodings[0].scaleResolutionDownBy = 2; // 640x480 -> 320x240
       else if (sim) p.encodings[0].scaleResolutionDownBy = 1.6; // 640x480 -> environ 400x300 (petit écran en face)
       s.setParameters(p).catch(() => {});
@@ -1322,20 +1436,33 @@ function suivreRegime(pc, callRef, surAudio) {
 // Un appel sans image dès le départ (forfait presque épuisé) n'est pas concerné : il n'y a jamais eu d'image.
 // 8 s depuis le 09/12 (4 avant) : au début d'un appel sur un réseau moyen, l'image peut rester figée quelques
 // secondes sans que le proche ait rien fait ; le message s'affichait 2 s en plein appel normal (essai de Tanguy).
+// 09/12 au soir, encore vu en plein appel sur un réseau qui cafouille : tant que des données d'image ARRIVENT encore
+// du proche (octets qui montent) sans donner d'image entière, ce n'est pas lui qui est parti, c'est le réseau qui
+// perd des morceaux ; on attend alors 20 s avant de le dire. Plus rien du tout pendant 8 s avec une liaison bonne :
+// sa caméra est vraiment coupée, le message s'affiche. (Liaison perdue : « Reconnexion… », par suivreLiaison.)
 const IMAGE_ARRET_MS = 8_000;
+const IMAGE_ARRET_FLUX_MS = 20_000;
 const IMAGE_ABANDON_MS = 180_000;
 function suivreImage(pc, { surArret, surRetour, surAbandon }) {
   let vues = -1;
   let depuis = Date.now();
   let arretee = false;
   let fini = false;
+  let octets = null;
+  let fluxVu = 0; // dernière fois que des données d'image sont arrivées
   const tour = async () => {
     let n = null;
+    let o = null;
     try {
-      (await pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'video') n = r.framesDecoded || 0; });
+      (await pc.getStats()).forEach((r) => {
+        if (r.type !== 'inbound-rtp' || r.kind !== 'video') return;
+        n = r.framesDecoded || 0;
+        if (typeof r.bytesReceived === 'number') o = r.bytesReceived;
+      });
     } catch (e) { return; }
     if (fini || n === null) return;
     const now = Date.now();
+    if (o !== null && o !== octets) { if (octets !== null) fluxVu = now; octets = o; }
     if (n !== vues) {
       const reprise = arretee;
       vues = n; depuis = now; arretee = false;
@@ -1343,7 +1470,8 @@ function suivreImage(pc, { surArret, surRetour, surAbandon }) {
       return;
     }
     if (!n) return;
-    if (!arretee && now - depuis >= IMAGE_ARRET_MS) { arretee = true; surArret(); }
+    const seuil = now - fluxVu < 3000 ? IMAGE_ARRET_FLUX_MS : IMAGE_ARRET_MS;
+    if (!arretee && now - depuis >= seuil) { arretee = true; surArret(); }
     if (arretee && now - depuis >= IMAGE_ABANDON_MS) { fini = true; clearInterval(t); surAbandon(); }
   };
   const t = setInterval(tour, 1000);
@@ -1523,13 +1651,13 @@ async function connectAnswer(id, data, callRef, stream) {
     if (!audioSeul) $('call-status').textContent = '';
     // Mamie peut raccrocher (Tanguy, 11/12) : le gros bouton rouge est là dès que l'appel est établi et y reste
     // jusqu'à la fin, image du proche à l'écran ou non. Avant : seule la famille raccrochait, aucun bouton.
-    if (active && active.id === id) $('call-out-hangup').hidden = false;
+    if (active && active.id === id) { $('call-out-hangup').hidden = false; if (!active.conso) active.conso = suivreConso(pc); }
     capVideo(pc);
   };
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') siRelie(); };
   pc.oniceconnectionstatechange = () => { if (['connected', 'completed'].includes(pc.iceConnectionState)) siRelie(); };
 
-  await pc.setRemoteDescription(data.offer);
+  await pc.setRemoteDescription({ type: data.offer.type, sdp: sonRecu(data.offer.sdp) });
   sansImage(pc);
   vp8EnPremier(pc);
   const reply = await pc.createAnswer();
@@ -1570,9 +1698,10 @@ async function connectAnswer(id, data, callRef, stream) {
 
 function hangup(message, remoteEnded) {
   if (!active) return;
-  const { id, pc, stream, stops, liaison } = active;
+  const { id, pc, stream, stops, liaison, conso } = active;
   active = null;
   bilanReprise(liaison, remoteEnded ? 'famille' : 'tablette', id);
+  bilanConso(conso, regime());
   if (liaison) liaison.arreter();
   stops.forEach((stop) => stop());
   pc.close();
@@ -1624,6 +1753,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     if (call) {
       clearTimeout(call.timer);
       bilanReprise(call.liaison, state, call.ref ? call.ref.id : null);
+      bilanConso(call.conso, regime());
       if (call.liaison) call.liaison.arreter();
       call.stops.forEach((stop) => stop());
       if (call.pc) call.pc.close();
@@ -1743,6 +1873,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     const siRelie = () => {
       if (relie || done) return;
       relie = true;
+      if (!call.conso) call.conso = suivreConso(pc);
       // Mise en relation lente (de la réponse du proche à la liaison) : détail et chemin notés.
       if (call.answeredAt) {
         const ms = Math.round(performance.now() - call.answeredAt);
@@ -1801,7 +1932,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
         call.answeredAt = performance.now();
         clearTimeout(call.timer);
         try {
-          await pc.setRemoteDescription({ type: data.answer.type, sdp: data.answer.sdp });
+          await pc.setRemoteDescription({ type: data.answer.type, sdp: sonRecu(data.answer.sdp) });
         } catch (e) {
           finish('failed', 'ended');
           return;
