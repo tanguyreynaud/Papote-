@@ -3236,18 +3236,7 @@ body.abo-arrete #message-text { pointer-events: none; }
 /* Anniversaire : Jour, Mois et Année à la même hauteur (l'Année, champ texte, dépassait de 2 px ; Tanguy, 11/12). */
 :root .bday-date > label > :is(input, .liste-papote) { box-sizing: border-box; height: 52px; min-height: 0; }
 
-/* Photos choisies dans « Envoyer une photo » : toujours le rendu d'« avec 2 photos » que Tanguy trouve joli (13/12),
-   de grandes cases carrées côte à côte. Une seule photo : une case de la même taille, au milieu (avant : la photo
-   entière, toute petite clavier ouvert, sur une bande beige vide). 3 photos et plus : la même taille, en une rangée
-   qui défile de côté, le bord de la suivante visible pour qu'on voie qu'il y en a d'autres (avant : 3 petites
-   cases par ligne, l'air écrasé). La fenêtre garde la même hauteur quel que soit le nombre de photos. */
-.previews { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; background: none; }
-.previews::-webkit-scrollbar { display: none; }
-.previews:not(:has(> .preview:nth-child(3))) { justify-content: center; }
-.previews:has(> .preview:only-child) { display: flex; justify-content: center; background: none; }
-.preview { flex: 0 0 min(calc((100% - 8px) / 2), 38vh); scroll-snap-align: start; }
-.previews:has(> .preview:nth-child(3)) > .preview { flex-basis: min(43%, 34vh); }
-.preview img, .preview:only-child img, .clavier-ouvert .preview:only-child img { width: 100%; height: auto; max-width: none; max-height: none; min-height: 0; aspect-ratio: 1; object-fit: cover; }
-/* Clavier ouvert (iPhone 15 et SE, 13/12) : ces grandes cases poussaient la croix de la fenêtre hors de l'écran,
-   au-dessus du champ. Comme avant (l. 589), les cases rapetissent à 22 % de la hauteur le temps de la frappe. */
-.clavier-ouvert .preview, .clavier-ouvert .previews:has(> .preview:nth-child(3)) > .preview { flex-basis: min(calc((100% - 8px) / 2), 22vh); }
+/* Clavier ouvert (iPhone 15 et SE, 13/12) : les cases de plusieurs photos poussaient la croix de la fenêtre hors
+   de l'écran, au-dessus du champ. Comme pour une photo seule (l. 589), elles rapetissent à 22 % de la hauteur le
+   temps de la frappe. Disposition des photos choisies remise comme avant le 13/12 (Tanguy, 14/12). */
+.clavier-ouvert .previews:not(:has(> .preview:only-child)) .preview img { max-height: 22vh; }
