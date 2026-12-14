@@ -2169,8 +2169,9 @@ const VERIF_ECRIRE_MS = 1000; // au plus une écriture par seconde vers le tél�
 // (VERIF_OVALE, de la forme d'un visage) est un peu plus étroit : un visage qui le remplit est toujours accepté.
 const VERIF_ZONE = { x0: 0.25, x1: 0.75, y0: 0.14, y1: 0.86 };
 const VERIF_OVALE = { x0: 0.32, x1: 0.68, y0: 0.14, y1: 0.86 };
-// Un peu plus exigeant que le décroché (FACE_MIN_WIDTH) : placée ici, la tablette décrochera sans être à la limite.
-const VERIF_LARGEUR = 0.15;
+// Le même seuil que le décroché (FACE_MIN_WIDTH) : vert ici = la tablette décrochera. Pas plus exigeant : dans son
+// fauteuil, Mamie regarde la tablette à 85 cm (mesure du 14/12), et il ne faut pas lui dire « trop loin ».
+const VERIF_LARGEUR = FACE_MIN_WIDTH;
 const VERIF_TROP_PRES = 0.6;
 const VERIF_TEXTES = {
   cherche: ['La caméra s\'ouvre…', ''],

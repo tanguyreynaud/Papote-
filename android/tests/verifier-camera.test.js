@@ -244,6 +244,9 @@ test('verdict d\'un coup d\'œil : loin, près, haut, bas, côté, bien ; image 
     const v = (vu) => b.page.evaluate((x) => window.papoteVerdictVisage(x), vu);
     assert.strictEqual(await v({ largeur: 0, angle: null, cx: null, cy: null }), 'personne');
     assert.strictEqual(await v({ largeur: 0.1, angle: 0, cx: 0.5, cy: 0.5 }), 'loin');
+    // Le seuil du décroché au visage (12 % de l'image) suffit : pas de « trop loin » pour qui sera décroché.
+    assert.strictEqual(await v({ largeur: 0.115, angle: 0, cx: 0.5, cy: 0.5 }), 'loin');
+    assert.strictEqual(await v({ largeur: 0.12, angle: 0, cx: 0.5, cy: 0.5 }), 'bien');
     assert.strictEqual(await v({ largeur: 0.7, angle: 0, cx: 0.5, cy: 0.5 }), 'pres');
     assert.strictEqual(await v({ largeur: 0.3, angle: 0, cx: 0.5, cy: 0.05 }), 'haut');
     assert.strictEqual(await v({ largeur: 0.3, angle: 0, cx: 0.5, cy: 0.95 }), 'bas');
