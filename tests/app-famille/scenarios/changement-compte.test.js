@@ -149,13 +149,14 @@ async function moiVide(t, page = t.page) {
     photo: !document.querySelector('#moi-photo').hidden,
     jour: document.querySelector('#moi-jour').value,
     annee: document.querySelector('#moi-annee').value,
-    genre: !!document.querySelector('#form-moi .genre-btn[aria-checked="true"]'),
+    genre: [...document.querySelectorAll('#form-moi .genre-btn[aria-checked="true"]')].map((b) => b.dataset.genre).join(','),
   }));
   assert.ok(!/Julie/i.test(v.prenom), `prénom de Julie repris : ${v.prenom}`);
   assert.strictEqual(v.tel, '', 'numéro de Julie repris');
   assert.strictEqual(v.photo, false, 'photo de Julie reprise');
   assert.strictEqual(v.jour + v.annee, '', 'anniversaire de Julie repris');
-  assert.strictEqual(v.genre, false, 'genre de Julie repris');
+  // « Une femme » est coché d'office pour tout compte neuf (Tanguy, 14/12) : seulement celui-là, rien d'autre.
+  assert.strictEqual(v.genre, 'femme', 'genre par défaut attendu');
 }
 
 test('Changer de compte vers un compte neuf : « Vos informations » vides, rien de Julie', async () => {

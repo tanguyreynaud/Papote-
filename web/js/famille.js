@@ -7881,7 +7881,7 @@ const renderGenre = () => { $('my-genre-value').textContent = GENRES[session.mem
 
 SETTINGS['my-genre-card'] = {
   fill() {
-    document.querySelectorAll('input[name="my-genre"]').forEach((r) => { r.checked = r.value === session.member.genre; });
+    document.querySelectorAll('input[name="my-genre"]').forEach((r) => { r.checked = r.value === (session.member.genre || GENRE_PAR_DEFAUT); });
   },
   async save() {
     const genre = document.querySelector('input[name="my-genre"]:checked')?.value;
@@ -9634,6 +9634,8 @@ function savedPrenom() { try { return localStorage.getItem(PRENOM_KEY) || ''; } 
 // Je suis une femme / un homme : demandé avec le prénom (installation, rejoindre une famille),
 // gardé sur ce téléphone puis écrit dans members/{uid}.genre dès que la famille est ouverte.
 const GENRE_KEY = 'papote.genre';
+// « Une femme » déjà touché au départ (Tanguy, 14/12 : rien de coché, « pas très beau ») ; un toucher sur « Un homme » le change.
+const GENRE_PAR_DEFAUT = 'femme';
 // Deux phrases : la première (le fait) reste en gras, la suite passe en texte normal (faitPuisSuite). En une seule phrase,
 // le message faisait trois lignes rouges en gras sur un téléphone de 360 px (parcours rejoué le 09/12).
 const GENRE_MANQUANT = 'Touchez « Une femme » ou « Un homme ». La tablette choisit ainsi la voix qui lira vos messages.';
@@ -9663,7 +9665,7 @@ function identiteDuCompte(uid) {
       try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
     }
     saveFamilyId(null);
-    document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, ''));
+    document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, GENRE_PAR_DEFAUT));
   }
   try { localStorage.setItem(MOI_DE_KEY, uid); } catch (e) { /* rien */ }
 }
@@ -9697,7 +9699,7 @@ function oublierCompte() {
   oublierBrouillonEnvoi();
   $('message-text').value = '';
   saveFamilyId(null);
-  document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, ''));
+  document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, GENRE_PAR_DEFAUT));
   viderEcransFamille();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
   for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'phone-push-text', 'phone-pause-text',
@@ -9730,7 +9732,7 @@ document.addEventListener('click', (e) => {
   marquerGenre(b.closest('.genre-choix'), b.dataset.genre);
   rememberGenre(b.dataset.genre);
 });
-document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, savedGenre()));
+document.querySelectorAll('.genre-choix').forEach((g) => marquerGenre(g, savedGenre() || GENRE_PAR_DEFAUT));
 // « Vos informations » : une fois, juste après l'inscription (ou repris d'une famille déjà rejointe).
 function connaitMoi(memberships) {
   const fiche = memberships.map((m) => m.member).find((m) => m && m.role !== 'tablette' && m.name);
@@ -9757,7 +9759,7 @@ function connaitMoi(memberships) {
 // propose : prénom de celui qui a payé, tiré du nom donné au paiement (invitation préparée, 09/12) ; il reste modifiable.
 function showMoi(propose = '') {
   $('moi-prenom').value = (savedPrenom() || defaultName() || propose).replace(HORS_PRENOM, '').trim().slice(0, 40);
-  marquerGenre($('form-moi'), savedGenre());
+  marquerGenre($('form-moi'), savedGenre() || GENRE_PAR_DEFAUT);
   montrerVisage(visageGarde());
   const a = savedAnniv();
   $('moi-jour').value = a ? String(a.day) : '';

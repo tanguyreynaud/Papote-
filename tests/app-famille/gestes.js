@@ -277,7 +277,7 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
   await attendreVue(t, 'view-moi');
   await t.page.fill('#moi-prenom', prenom);
   await t.page.fill('#moi-tel', tel);
-  await t.page.click(`#form-moi .genre-btn[data-genre="${genre}"]`);
+  if (genre) await t.page.click(`#form-moi .genre-btn[data-genre="${genre}"]`); // null : « Une femme » coché d'office
   await t.page.setInputFiles('#moi-in', await photo({ largeur: 800, hauteur: 800, texte: prenom }));
   await t.page.locator('#moi-photo').waitFor({ state: 'visible' });
   await t.page.selectOption('#moi-jour', jour);
