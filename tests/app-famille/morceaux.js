@@ -77,6 +77,7 @@ const MORCEAUX = [
     'feuilles-glisser.test.js', 'notifications-reponse.test.js', 'raccrocher-tablette.test.js', 'retourner-camera.test.js',
     'verifier-camera.test.js', // 14/12 : « Vérifier la caméra », ~1 min
     'voir-ecran.test.js', // 14/12 : « Voir l'écran de la tablette » dans Dépanner
+    'enregistrer-changements.test.js', // 14/12 : « Enregistrer vos changements ? » en quittant un réglage modifié
   ],
 ];
 

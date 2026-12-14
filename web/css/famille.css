@@ -3295,3 +3295,7 @@ body.abo-arrete #message-text { pointer-events: none; }
 
 /* Photo choisie pas encore enregistrée (Tanguy, 14/12) : une ligne d'indigo sous les boutons, qui arrive en fondu. */
 .photo-attente { margin: 10px 0 0; color: var(--accent); font-weight: 700; animation: fade-in .25s ease-out; }
+/* « Enregistrer vos changements ? » (14/12) : « Ne pas enregistrer » et « Enregistrer » restent côte à côte et de même
+   taille (Tanguy) ; sur un téléphone étroit, « Ne pas enregistrer » passe sur deux lignes au lieu d'empiler les boutons. */
+.dialog-enregistrer .dialog-buttons:not(.stack) { grid-auto-columns: minmax(0, 1fr); }
+.dialog-enregistrer .dialog-buttons:not(.stack) button { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; font-size: 15px; padding-inline: 8px; }
