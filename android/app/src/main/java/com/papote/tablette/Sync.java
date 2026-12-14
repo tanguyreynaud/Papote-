@@ -2611,6 +2611,11 @@ final class Sync {
         if ("wifi".equals(type)) {
             changerWifi(doc, f);
             return;
+        } else if ("camera".equals(type) || "son".equals(type)) {
+            // « Vérifier la caméra » et l'essai du son : c'est la page qui les exécute et qui répond (appels.js), elle
+            // seule a la caméra et le détecteur de visage. Sans ceci, Android répondait « Ordre inconnu. » à sa place
+            // quand il lisait l'ordre le premier.
+            return;
         } else if ("wifiScan".equals(type)) {
             // Réseaux autour de la tablette, pour que la famille choisisse le wifi à distance.
             JSONArray nets = new JSONArray(wifi().scan());

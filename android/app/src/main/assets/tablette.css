@@ -335,6 +335,44 @@ button {
 .cam-left .call-ring { flex-direction: row-reverse; }
 .cam-left #call-local { right: auto; left: 3vmin; }
 
+/* ---------- « Vérifier la caméra » (demandé depuis le téléphone d'un proche) ----------
+   L'image de la caméra sur tout l'écran (en miroir, comme le rond de la sonnerie), un cadre au milieu : blanc tant que
+   le visage n'y est pas, vert dès qu'il est bien vu. Sous tous les écrans d'appel et le SOS (880, 900) : ils passent toujours devant. */
+.verif-camera {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 870;
+  background: #f6efe4; color: #fff; font-family: 'Atkinson Hyperlegible', sans-serif; text-align: center;
+  animation: verif-entre .35s ease-out;
+}
+.verif-camera.sort { opacity: 0; transition: opacity .3s ease-in; }
+@keyframes verif-entre { from { opacity: 0; } }
+#verif-video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0; transition: opacity .4s ease-out; }
+.verif-camera.image #verif-video { opacity: 1; }
+/* Le cadre : posé par appels.js d'après la taille de l'image. Tout ce qui est autour est un peu assombri. */
+.verif-zone {
+  position: absolute; box-sizing: border-box; border: 1vmin solid #fff; border-radius: 50%;
+  box-shadow: 0 0 0 200vmax rgba(30, 20, 40, .45);
+  opacity: 0; transition: opacity .4s ease-out, border-color .3s ease-out, box-shadow .3s ease-out;
+}
+.verif-camera.image .verif-zone { opacity: 1; }
+.verif-camera.bien .verif-zone { border-color: #22c55e; box-shadow: 0 0 0 200vmax rgba(30, 20, 40, .45), 0 0 0 1.2vmin rgba(34, 197, 94, .45); }
+.verif-coche {
+  position: absolute; right: -1vmin; top: 1vmin; width: 11vmin; height: 11vmin; padding: 2vmin; box-sizing: border-box;
+  border-radius: 50%; background: #16a34a; color: #fff; opacity: 0; transform: scale(.6); transition: opacity .3s ease-out, transform .3s ease-out;
+}
+.verif-camera.bien .verif-coche { opacity: 1; transform: none; }
+.verif-haut { position: absolute; top: 0; left: 0; right: 0; padding: 3vmin 5vmin 6vmin; background: linear-gradient(rgba(30, 20, 40, .7), rgba(30, 20, 40, 0)); }
+/* Avant l'image (la caméra s'ouvre) : texte sombre sur le fond crème. */
+.verif-camera:not(.image) .verif-haut { top: 38%; background: none; color: #3f2d4a; }
+.verif-titre { margin: 0; font-size: 7.5vmin; font-weight: bold; line-height: 1.15; text-shadow: 0 .3vmin 1vmin rgba(0, 0, 0, .5); }
+.verif-aide { margin: 1.2vmin 0 0; font-size: 4.6vmin; font-weight: bold; text-shadow: 0 .3vmin 1vmin rgba(0, 0, 0, .5); }
+.verif-camera:not(.image) .verif-titre, .verif-camera:not(.image) .verif-aide { text-shadow: none; }
+.verif-titre:empty, .verif-aide:empty { display: none; }
+.verif-fermer {
+  position: absolute; left: 50%; bottom: 4vmin; transform: translateX(-50%); min-height: 11vmin; padding: 0 9vmin;
+  border-radius: 6vmin; background: #fff; color: #3f2d4a; font-family: 'Atkinson Hyperlegible', sans-serif;
+  font-size: 5vmin; font-weight: bold; box-shadow: 0 1vmin 3vmin rgba(0, 0, 0, .3);
+}
+
 /* ---------- Installation ---------- */
 
 .setup { -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; }

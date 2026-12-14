@@ -792,6 +792,7 @@ function showRing(id, data) {
       if (ringing && ringing.id === id && (!d || d.state !== 'ringing')) { hideRing(); noteEssai(data); }
     }, () => {});
   }
+  fermerVerif('appel'); // « Vérifier la caméra » ouvert : l'appel passe devant, la caméra est pour la sonnerie
   if (window.Papote && window.Papote.closeOverlayForCall) window.Papote.closeOverlayForCall();
   $('ring-name').textContent = data.callerName;
   $('call-ring').hidden = false;
@@ -864,6 +865,7 @@ const FACE_NOTE_SURE = 0.75;
 
 let detectorPromise = null;
 let faceWatch = null; // { stream, timer, since }
+let verif = null;     // « Vérifier la caméra » en cours (plus bas)
 
 function faceDetector() {
   if (!detectorPromise) {
@@ -981,9 +983,21 @@ function makeLooker(video, premier) {
     fctx.restore();
     const { detections } = detector.detectForVideo(frame, heureImage());
     const largeur = detections.reduce((m, d) => (d.boundingBox ? Math.max(m, d.boundingBox.width / side) : m), 0);
+    // Où est le plus grand visage, en fractions de l'image de la caméra telle qu'elle est montrée (0 à 1 ; l'image
+    // tournée pour le détecteur est ramenée dans son sens d'origine) : pour « Vérifier la caméra ».
+    const grand = detections.map((d) => d.boundingBox).filter(Boolean).sort((a, c) => c.width - a.width)[0];
+    let cx = null;
+    let cy = null;
+    if (grand) {
+      const dx = grand.originX + grand.width / 2 - frame.width / 2;
+      const dy = grand.originY + grand.height / 2 - frame.height / 2;
+      const t = (angle * Math.PI) / 180;
+      cx = (dx * Math.cos(t) + dy * Math.sin(t) + fw / 2) / fw;
+      cy = (-dx * Math.sin(t) + dy * Math.cos(t) + fh / 2) / fh;
+    }
     // Note (0 à 1) du visage assez grand le plus sûr ; 0 si aucun.
     const note = detections.reduce((m, d) => (d.boundingBox && d.boundingBox.width / side >= FACE_MIN_WIDTH && d.categories && d.categories[0] ? Math.max(m, d.categories[0].score || 0) : m), 0);
-    look.vu = { largeur, angle, note };
+    look.vu = { largeur, angle, note, cx, cy };
     return largeur >= FACE_MIN_WIDTH;
   };
   // Un seul angle par coup d'œil. Avant, les trois angles passaient à tour de rôle : le bon n'était regardé
@@ -1207,7 +1221,7 @@ setInterval(() => {
 }, PRESENCE_VEILLE_MS);
 
 async function startPresence() {
-  if (presence.stream || presence.starting || ringing || active) return;
+  if (presence.stream || presence.starting || ringing || active || verif) return;
   if (presenceEchec && Date.now() - presenceEchec < PRESENCE_PAUSES_MS[Math.min(presenceEchecs, PRESENCE_PAUSES_MS.length) - 1]) return;
   if (!presenceAttendue()) return;
   presence.starting = true;
@@ -2114,16 +2128,239 @@ const ordresVus = new Set();
 // les autres sont seulement marqués faits (un seul son à la fois).
 const quand = (d) => (d.createdAt && d.createdAt.toMillis ? d.createdAt.toMillis() : heureServeur());
 function traiterOrdres(docs) {
-    const nouveaux = docs.filter((d0) => !ordresVus.has(d0.id));
+    // Seulement les ordres de la page (essai du son, « Vérifier la caméra ») : les autres (état, redémarrage, Wi-Fi…)
+    // sont ceux d'Android (Sync.java), qui écrit leur réponse. Avant le 14/12, tous étaient marqués « faits » ici :
+    // une réponse d'Android arrivée après aurait trouvé l'ordre déjà fermé, sans son texte.
+    const nouveaux = docs.filter((d0) => !ordresVus.has(d0.id) && ['son', 'camera'].includes(d0.data().type));
     nouveaux.forEach((d0) => ordresVus.add(d0.id));
+    const cameras = nouveaux.filter((d0) => d0.data().type === 'camera').sort((a, c) => quand(a.data()) - quand(c.data()));
+    // Un seul écran à la fois : la dernière demande est suivie, une plus ancienne lue en même temps est refermée.
+    cameras.slice(0, -1).forEach((d0) => repondreVerif(d0.ref, 'failed', 'ancienne'));
+    if (cameras.length) verifierCamera(cameras[cameras.length - 1]);
     const essais = nouveaux.map((d0) => d0.data()).filter((d) => essaiDeVolume(d) && heureServeur() - quand(d) < 120_000);
     const dernier = essais.reduce((a, d) => (!a || quand(d) >= quand(a) ? d : a), null);
     if (dernier && !ringing && !active && android() && android().testSon) {
       const d = dernier;
       android().testSon(d.quoi === 'sonnerie' || d.quoi === 'appel' ? d.quoi : 'voix', Number(d.volume) || 80, typeof d.parle === 'string' ? d.parle : '');
     }
-    nouveaux.forEach((d0) => updateDoc(d0.ref, { state: 'done' }).catch((e) => console.warn('Test du son : état', e && e.code)));
+    nouveaux.filter((d0) => d0.data().type === 'son').forEach((d0) => updateDoc(d0.ref, { state: 'done' }).catch((e) => console.warn('Test du son : état', e && e.code)));
 }
+
+// ---------- « Vérifier la caméra » ----------
+// Tanguy, 14/12 : la tablette a été déplacée, un proche est à côté de Mamie. Dans l'appli (Réglages), il touche
+// « Vérifier la caméra » : son téléphone écrit families/{fid}/commands/{id} { type: 'camera', target: ce compte,
+// state: 'pending' }. La tablette montre alors l'image de sa caméra sur tout l'écran, avec un cadre là où doit se
+// trouver le visage ; le cadre passe au vert quand le visage est bien vu (le même détecteur que le décroché au
+// visage, rangé dans la tablette). Elle répond sur l'ordre, que le téléphone suit en direct :
+//   state 'running' + vue : 'cherche' (la caméra s'ouvre), 'personne', 'loin', 'pres', 'haut', 'bas', 'cote', 'bien' ;
+//   state 'done' + result 'ok' (visage bien vu, écran refermé tout seul), 'fermee' (« Fermer » sur la tablette),
+//     'duree' (2 minutes), 'interrompue' (un appel, un rappel, un SOS est passé devant) ;
+//   state 'failed' + result 'occupee' (appel ou SOS en cours), 'camera' (caméra ou détecteur pas ouverts),
+//     'ancienne' (demande de plus d'une minute, ou remplacée par une plus récente).
+// L'ordre effacé par le téléphone (« Terminer », fenêtre fermée) : l'écran se ferme aussi.
+// Aucun écran ne reste : 2 minutes au plus, puis l'accueil ; rien n'est envoyé ni gardé de l'image.
+const VERIF_MAX_MS = 120_000;
+const VERIF_FRAIS_MS = 60_000;
+const VERIF_COUP_MS = 300;
+const VERIF_BIEN_MS = 2500;  // visage bien vu sans interruption : c'est bon
+const VERIF_FIN_MS = 3500;   // « C'est parfait » reste ce temps, puis l'accueil
+const VERIF_ECRIRE_MS = 1000; // au plus une écriture par seconde vers le téléphone
+// En fractions de l'image : le milieu du visage doit se trouver dans VERIF_ZONE ; l'ovale dessiné à l'écran
+// (VERIF_OVALE, de la forme d'un visage) est un peu plus étroit : un visage qui le remplit est toujours accepté.
+const VERIF_ZONE = { x0: 0.25, x1: 0.75, y0: 0.14, y1: 0.86 };
+const VERIF_OVALE = { x0: 0.32, x1: 0.68, y0: 0.14, y1: 0.86 };
+// Un peu plus exigeant que le décroché (FACE_MIN_WIDTH) : placée ici, la tablette décrochera sans être à la limite.
+const VERIF_LARGEUR = 0.15;
+const VERIF_TROP_PRES = 0.6;
+const VERIF_TEXTES = {
+  cherche: ['La caméra s\'ouvre…', ''],
+  personne: ['Installez-vous devant la tablette', 'Votre visage doit apparaître dans le rond.'],
+  loin: ['Vous êtes un peu loin', 'Rapprochez la tablette.'],
+  pres: ['Vous êtes très près', 'Reculez un peu la tablette.'],
+  haut: ['Votre visage est trop haut', 'Relevez un peu la tablette.'],
+  bas: ['Votre visage est trop bas', 'Baissez un peu la tablette.'],
+  cote: ['Votre visage est sur le côté', 'Tournez la tablette vers vous.'],
+  bien: ['On vous voit bien', 'Ne bougez plus…'],
+  parfait: ['C\'est parfait', 'La tablette est bien placée.'],
+};
+
+// Ce que la caméra voit, d'après le dernier coup d'œil (look.vu de makeLooker).
+function verdictVisage(vu) {
+  if (!vu || !(vu.largeur > 0) || vu.cx === null) return 'personne';
+  if (vu.largeur < VERIF_LARGEUR) return 'loin';
+  if (vu.largeur > VERIF_TROP_PRES) return 'pres';
+  const dedansX = vu.cx >= VERIF_ZONE.x0 && vu.cx <= VERIF_ZONE.x1;
+  const dedansY = vu.cy >= VERIF_ZONE.y0 && vu.cy <= VERIF_ZONE.y1;
+  if (dedansX && dedansY) return 'bien';
+  // Image livrée couchée par la caméra (angle 90 ou 270) : haut et bas ne veulent plus rien dire, on reste général.
+  if (!dedansY && vu.angle === 0) return vu.cy < VERIF_ZONE.y0 ? 'haut' : 'bas';
+  return 'cote';
+}
+window.papoteVerdictVisage = verdictVisage; // pour les essais
+
+function repondreVerif(ref, state, result, vue) {
+  const donnees = { state };
+  if (result) donnees.result = result;
+  if (vue) donnees.vue = vue;
+  if (state !== 'running') donnees.doneAt = serverTimestamp();
+  return updateDoc(ref, donnees).catch((e) => console.warn('Vérifier la caméra : réponse', e && e.code));
+}
+
+// L'ovale suit l'image telle qu'elle est montrée (elle remplit l'écran, ses bords dépassent : object-fit cover).
+function placerZoneVerif() {
+  const video = $('verif-video');
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const vw = video.videoWidth || 4;
+  const vh = video.videoHeight || 3;
+  const k = Math.max(W / vw, H / vh);
+  const x = (f) => (W - vw * k) / 2 + f * vw * k;
+  const y = (f) => (H - vh * k) / 2 + f * vh * k;
+  // Jamais sous le texte du haut ni sous « Fermer » : le cadre montré s'arrête aux marges de l'écran.
+  const haut = Math.max(y(VERIF_OVALE.y0), H * 0.2);
+  const bas = Math.min(y(VERIF_OVALE.y1), H * 0.8);
+  const gauche = Math.max(x(VERIF_OVALE.x0), W * 0.06);
+  const droite = Math.min(x(VERIF_OVALE.x1), W * 0.94);
+  const z = $('verif-zone').style;
+  z.left = `${gauche}px`;
+  z.top = `${haut}px`;
+  z.width = `${droite - gauche}px`;
+  z.height = `${bas - haut}px`;
+}
+window.addEventListener('resize', () => { if (verif) placerZoneVerif(); });
+
+function montrerVerif(v, vue) {
+  if (v.montre === vue) return;
+  v.montre = vue;
+  const [titre, aide] = VERIF_TEXTES[vue] || VERIF_TEXTES.personne;
+  $('verif-titre').textContent = titre;
+  $('verif-aide').textContent = aide;
+  $('verif-camera').classList.toggle('bien', vue === 'bien' || vue === 'parfait');
+}
+
+// Vers le téléphone : seulement quand ce qui est vu change, et au plus une fois par seconde.
+function direVerif(v, vue) {
+  v.aDire = vue;
+  if (v.ecriture) return;
+  const ecrire = () => {
+    v.ecriture = null;
+    if (verif !== v || v.aDire === v.dit) return;
+    v.dit = v.aDire;
+    repondreVerif(v.ref, 'running', '', v.dit);
+    v.ecriture = setTimeout(ecrire, VERIF_ECRIRE_MS);
+  };
+  ecrire();
+}
+
+async function verifierCamera(d0) {
+  const d = d0.data();
+  if (heureServeur() - quand(d) > VERIF_FRAIS_MS) { repondreVerif(d0.ref, 'failed', 'ancienne'); return; }
+  // Une vérification déjà à l'écran : la nouvelle demande la remplace (le proche a touché « Réessayer »).
+  if (verif) fermerVerif('ancienne', 'failed');
+  let libre = !ringing && !active && !paused();
+  try { if (libre && window.Papote && window.Papote.verifCamera) libre = window.Papote.verifCamera(true) !== false; } catch (e) { /* page sans cette aide : on continue */ }
+  if (!libre) { repondreVerif(d0.ref, 'failed', 'occupee'); return; }
+  const v = { ref: d0.ref, id: d0.id, stream: null, timer: null, fin: null, stop: null, ecriture: null, dit: '', aDire: '', montre: '', depuis: 0, bien: 0, suite: '', pareil: 0, debut: Date.now(), coups: 0, plusGrand: 0 };
+  verif = v;
+  stopPresence(); // la caméra passe à la vérification
+  const ecran = $('verif-camera');
+  ecran.classList.remove('image', 'bien', 'sort');
+  $('verif-fermer').hidden = true;
+  montrerVerif(v, 'cherche');
+  ecran.hidden = false;
+  direVerif(v, 'cherche');
+  // Quoi qu'il arrive (caméra muette, page figée sur une image) : l'accueil revient au bout de 2 minutes.
+  v.fin = setTimeout(() => fermerVerif('duree'), VERIF_MAX_MS);
+  // Le téléphone retire l'ordre (« Terminer », fenêtre fermée, téléphone parti) : l'écran se ferme.
+  v.stop = onSnapshot(d0.ref, (snap) => { if (verif === v && !snap.exists()) fermerVerif(''); }, () => {});
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA.video });
+  } catch (e) {
+    journalVisage(`Vérifier la caméra : caméra indisponible (${(e && e.name) || ''} ${(e && e.message) || e})`);
+    if (verif === v) fermerVerif('camera', 'failed');
+    return;
+  }
+  if (verif !== v) { stream.getTracks().forEach((t) => t.stop()); return; }
+  v.stream = stream;
+  const video = $('verif-video');
+  video.srcObject = stream;
+  video.play().catch(() => {});
+  const detector = await faceDetector();
+  if (verif !== v) return;
+  if (!detector) {
+    journalVisage('Vérifier la caméra : détecteur pas démarré');
+    fermerVerif('camera', 'failed');
+    return;
+  }
+  const look = makeLooker(video, detector);
+  const tick = () => {
+    if (verif !== v) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      if (!ecran.classList.contains('image')) {
+        placerZoneVerif();
+        ecran.classList.add('image');
+        $('verif-fermer').hidden = false;
+      }
+      try { look(); } catch (e) { console.warn('Vérifier la caméra : détection', e); }
+      v.coups += 1;
+      v.plusGrand = Math.max(v.plusGrand, look.vu.largeur || 0);
+      const vue = verdictVisage(look.vu);
+      // Deux coups d'œil d'accord avant de changer ce qui est dit : le cadre ne clignote pas entre deux avis.
+      if (vue === v.suite) v.pareil += 1; else { v.suite = vue; v.pareil = 1; }
+      if (v.pareil >= 2 || !v.montre || v.montre === 'cherche') {
+        if (vue === 'bien') { if (!v.bien) v.bien = Date.now(); } else v.bien = 0;
+        montrerVerif(v, vue);
+        direVerif(v, vue);
+      }
+      if (v.bien && Date.now() - v.bien >= VERIF_BIEN_MS) {
+        // C'est bon : « C'est parfait » un instant, la caméra déjà éteinte, puis l'accueil.
+        montrerVerif(v, 'parfait');
+        $('verif-fermer').hidden = true;
+        repondreVerif(v.ref, 'done', 'ok', 'bien');
+        v.repondu = true;
+        eteindreVerif(v, true);
+        clearTimeout(v.fin);
+        v.fin = setTimeout(() => fermerVerif('ok'), VERIF_FIN_MS);
+        return;
+      }
+    }
+    v.timer = setTimeout(tick, VERIF_COUP_MS);
+  };
+  tick();
+}
+
+// Caméra éteinte (son voyant aussi) ; `garderImage` : la dernière image reste à l'écran sous « C'est parfait ».
+function eteindreVerif(v, garderImage) {
+  clearTimeout(v.timer);
+  if (v.stream) {
+    if (garderImage) { try { $('verif-video').pause(); } catch (e) { /* rien */ } }
+    v.stream.getTracks().forEach((t) => t.stop());
+    v.stream = null;
+  }
+  if (!garderImage) $('verif-video').srcObject = null;
+}
+
+// Ferme l'écran et répond au téléphone (sauf `result` vide : l'ordre a été retiré par le téléphone, rien à écrire).
+function fermerVerif(result, state = 'done') {
+  const v = verif;
+  if (!v) return;
+  verif = null;
+  clearTimeout(v.fin);
+  clearTimeout(v.ecriture);
+  if (v.stop) v.stop();
+  eteindreVerif(v, false);
+  if (result && !v.repondu) repondreVerif(v.ref, state, result, v.dit && v.dit !== 'cherche' ? v.dit : '');
+  journalVisage(`Vérifier la caméra : ${result || 'retirée par le téléphone'}, ${Math.round((Date.now() - v.debut) / 1000)} s, coups d'œil ${v.coups}, plus grand visage ${Math.round(v.plusGrand * 100)} %`);
+  const ecran = $('verif-camera');
+  ecran.classList.add('sort');
+  setTimeout(() => { if (!verif) { ecran.hidden = true; ecran.classList.remove('sort', 'image', 'bien'); } }, 300);
+  try { if (window.Papote && window.Papote.verifCamera) window.Papote.verifCamera(false); } catch (e) { /* rien */ }
+  setTimeout(startPresence, 500); // la caméra revient aux envois et aux rappels qui attendent d'être vus
+}
+// Pour tablette.js : un appel par la carte SIM, un SOS, un rappel passe devant.
+window.papoteVerifFermer = (pourquoi) => fermerVerif(pourquoi || 'interrompue');
+$('verif-fermer').addEventListener('click', () => fermerVerif('fermee'));
 const ordresEnAttente = () => query(collection(db, 'families', fid, 'commands'), where('target', '==', auth.currentUser.uid), where('state', '==', 'pending'));
 function lireOrdres() {
   if (!fid || !auth.currentUser) return Promise.resolve();
