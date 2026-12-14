@@ -8488,20 +8488,21 @@ SETTINGS['volume-card'] = {
 };
 
 // Sonnerie d'appel (Tanguy, 23/11) : families/{fid}.sonAppel, choisie par un responsable parmi les sons embarqués
-// dans la tablette. Rien à régler sur la tablette elle-même. Absent ou inconnu = la sonnerie de la tablette (celle
-// que Mamie connaît : Tanguy 14/12, on la garde par défaut). 14/12 : nouvelles « Classique » et « Forte et grave » (pour qui
-// entend mal les aigus). Le son des envois
+// dans la tablette. Rien à régler sur la tablette elle-même. Absent ou inconnu = « Défaut » (valeur `tablette`).
+// 14/12 (Tanguy) : Défaut n'est plus la sonnerie du système (elle dépendait de la marque de la tablette) mais
+// Ring_Synth_04 d'Android (Apache 2.0), rangée dans l'appli et l'APK, qui s'écoute ici comme les autres.
+// Nouvelles « Classique » (synthèse Papote) et « Titania » (Android, Apache 2.0). Carillon d'horloge retiré (une
+// famille qui l'avait choisi entend Défaut). Le son des envois
 // (photo, message, rappel) est figé : le ding-dong, plus de choix (sonArrivee n'est plus écrit, la tablette l'ignore).
 // « Écouter » joue le son SUR CE TÉLÉPHONE (Tanguy, 09/12), jamais sur la tablette : seuls les essais de volume
 // (carte Volumes) font sonner la tablette. Le son passe deux fois puis s'arrête (Tanguy, 14/12). Un seul son à la
 // fois : en lancer un autre, retoucher le bouton (« Arrêter »), fermer la carte, quitter l'écran ou l'appli coupe
 // le son. Chaque son a son bouton « Écouter ».
 const SONS_APPEL = [
-  { id: 'tablette', nom: 'Défaut', aide: 'La sonnerie d\'origine de la tablette' },
+  { id: 'tablette', nom: 'Défaut', aide: 'La sonnerie habituelle', fichier: 'sons/sonnerie_defaut.mp3' },
   { id: 'autrefois', nom: 'Téléphone d\'autrefois', aide: 'Sonnerie à cloches, comme avant', fichier: 'sons/sonnerie_autrefois.mp3' },
-  { id: 'horloge', nom: 'Carillon d\'horloge', aide: 'Quatre notes de cloche', fichier: 'sons/sonnerie_horloge.mp3' },
   { id: 'classique', nom: 'Classique', aide: 'Quelques notes douces et claires', fichier: 'sons/sonnerie_classique.mp3' },
-  { id: 'grave', nom: 'Forte et grave', aide: 'Pour qui entend mal les sons aigus', fichier: 'sons/sonnerie_grave.mp3' },
+  { id: 'titania', nom: 'Titania', aide: 'Une mélodie douce', fichier: 'sons/sonnerie_titania.mp3' },
 ];
 const ECOUTES = 2; // « Écouter » : le son passe deux fois, puis s'arrête
 const sonChoisi = () => {

@@ -15,7 +15,7 @@ const PRECACHE = [
   // retour.js manquait (02/12) : après une seule visite, l'appli ne s'ouvrait pas sans réseau (tests/copie-hors-ligne.test.js).
   'js/retour.js', 'js/zip.js', 'js/villes.js', 'js/vieux-navigateur.js',
   // Sonneries à écouter sur le téléphone (Réglages, Sonneries) : gardées, pour un « Écouter » sans attente.
-  ...['sonnerie_autrefois', 'sonnerie_horloge', 'sonnerie_classique', 'sonnerie_grave'].map((n) => `sons/${n}.mp3`),
+  ...['sonnerie_autrefois', 'sonnerie_classique', 'sonnerie_titania', 'sonnerie_defaut'].map((n) => `sons/${n}.mp3`),
   'polices/bricolage.woff2', 'polices/atkinson-400.woff2', 'polices/atkinson-700.woff2',
   ...['app', 'app-check', 'auth', 'firestore', 'functions', 'messaging', 'storage']
     .map((m) => `${FIREBASE}firebase-${m}.js`),
