@@ -15,11 +15,12 @@ test('Réglages de la tablette : enlever puis remettre le bouton « Raccrocher �
   await julie.page.locator('#rg-tablette').waitFor({ state: 'visible' });
   await julie.page.locator('#opt-raccrocher-ligne').scrollIntoViewIfNeeded();
   assert.strictEqual(await julie.page.isChecked('#opt-raccrocher'), true, 'bouton affiché au départ');
+  assert.strictEqual(await julie.page.innerText('#opt-raccrocher-sous'), 'Sur la tablette de Mamie Emma', 'on dit chez qui');
   const rev0 = (await g.lire(`families/${fid}`)).rev || 0;
 
   // Enlever demande une confirmation ; « Annuler » ne change rien.
   await julie.page.click('#opt-raccrocher-ligne .toggle-text');
-  assert.match(await g.texteFenetre(julie), /Enlever le bouton « Raccrocher » de la tablette \? C'est vous qui raccrocherez\./);
+  assert.match(await g.texteFenetre(julie), /Enlever le bouton « Raccrocher » de la tablette de Mamie Emma \? C'est vous qui raccrocherez\./);
   await g.repondre(julie, 'Annuler');
   assert.strictEqual(await julie.page.isChecked('#opt-raccrocher'), true, 'Annuler : le bouton reste');
   assert.strictEqual((await g.lire(`families/${fid}`)).rev || 0, rev0, 'Annuler : rien d\'écrit');

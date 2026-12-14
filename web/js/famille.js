@@ -7933,6 +7933,8 @@ function renderOptions() {
   }
   // Bouton « Raccrocher » de la tablette (13/12) : allumé sauf si un responsable (ou Papote) l'a enlevé.
   if (!$('opt-raccrocher').disabled) $('opt-raccrocher').checked = session.family?.sansRaccrocher !== true;
+  // Dire chez qui (Tanguy, 14/12) : c'est le bouton de la tablette de Mamie, pas celui du téléphone du proche.
+  $('opt-raccrocher-sous').textContent = `Sur la tablette ${deQuiRaccrocher()}`;
 }
 
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
@@ -7971,11 +7973,12 @@ for (const [id, champ, oui, non, question] of [
 // coupe ses appels, un responsable l'enlève d'ici. families/{fid}.sansRaccrocher, un champ à part des options. La
 // tablette cache alors « Raccrocher » partout (appel reçu, appel lancé, SOS) ; « Décrocher » et « Annuler » du SOS
 // restent. Enlever demande une confirmation, remettre non.
+const deQuiRaccrocher = () => (session.family?.nomAChoisir || !session.family?.name ? 'de votre proche' : `${deOuD(session.family.name)}${session.family.name}`);
 $('opt-raccrocher').addEventListener('change', async () => {
   const el = $('opt-raccrocher');
   const on = el.checked;
   el.disabled = true;
-  if (!on && !await askConfirm('Enlever le bouton « Raccrocher » de la tablette ? C\'est vous qui raccrocherez. Un appel sans réponse ou sans image s\'arrête toujours tout seul.')) {
+  if (!on && !await askConfirm(`Enlever le bouton « Raccrocher » de la tablette ${deQuiRaccrocher()} ? C'est vous qui raccrocherez. Un appel sans réponse ou sans image s'arrête toujours tout seul.`)) {
     el.checked = true;
     el.disabled = false;
     return;
