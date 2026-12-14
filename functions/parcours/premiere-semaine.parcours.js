@@ -257,8 +257,8 @@ test('« Une photo pour… ? » : un seul proche relancé par famille et par jou
   const { fid: fidB, t: tB } = await familleAbonnee(lea, 'Papi Jean');
   await a.rejoindre(lea, fid);
   await s.calme();
-  // Trois jours sans rien recevoir, tablettes en ligne et touchées.
-  s.avancer(3);
+  // Huit jours sans rien recevoir (rappel à partir de 7 jours, Tanguy 14/12), tablettes en ligne et touchées.
+  s.avancer(8);
   // Chaque famille a son heure du jour, tirée parmi trois (Tanguy, 14/12) : la tâche passe aux trois heures, comme en
   // ligne, et chaque famille n'a toujours qu'un seul rappel.
   aLHeure(9);
