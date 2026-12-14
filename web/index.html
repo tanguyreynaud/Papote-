@@ -184,6 +184,8 @@
         <h1 class="brand">Papote</h1>
         <p class="muted" id="login-phrase">Les photos et les messages de la famille, en sécurité.</p>
       </div>
+      <!-- Messenger, WhatsApp, Instagram… : leur mini-navigateur oublie la connexion (Tanguy, 14/12). -->
+      <p id="login-autre-appli" class="card small" hidden></p>
       <p id="login-legacy" class="card small" hidden>Pour protéger les photos de la famille, connectez-vous une fois. Vous gardez votre profil et votre famille.</p>
       <div class="card">
         <div id="login-choix">
@@ -258,6 +260,13 @@
           <label>Adresse e-mail
             <input id="link-email" type="email" autocomplete="email" placeholder="prenom@exemple.fr" required>
           </label>
+        </div>
+        <!-- Lien ouvert dans un autre navigateur que celui qui l'a demandé (Messenger → Chrome, 14/12) : un seul toucher.
+             Pas de connexion toute seule ici : les messageries qui ouvrent chaque lien pour le vérifier (Outlook…)
+             l'useraient avant la personne. -->
+        <div id="link-direct" hidden>
+          <h2>Entrer dans Papote</h2>
+          <p id="link-direct-texte"></p>
         </div>
         <!-- iPhone : lien demandé depuis l'appli de l'écran d'accueil, ouvert ici dans le navigateur. Une seule chose
              à faire, un seul bouton (Tanguy, 03/12 : « rien compris au truc de copier le lien »). -->

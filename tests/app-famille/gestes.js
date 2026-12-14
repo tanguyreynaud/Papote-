@@ -160,6 +160,15 @@ function adresseDuLienMail(code) {
   return retour.href;
 }
 
+/** Le bouton d'un e-mail touché dans un navigateur qui n'a pas demandé le lien (autre navigateur, e-mail
+ *  d'invitation, de commande) : la page montre « Entrer dans Papote » avec l'adresse, et ne se connecte qu'au toucher
+ *  de « Se connecter » (14/12 : les messageries qui ouvrent chaque lien pour le vérifier l'useraient sinon). */
+async function toucherLeLien(page, lien) {
+  await page.goto(lien);
+  await page.locator('#link-direct').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.click('#link-entrer');
+}
+
 /** Le lien d'invitation d'un e-mail, tel que l'appli le reçoit : « ?code=…&pour=… ». Depuis le 03/12 le bouton de
  *  l'e-mail est un lien de connexion de Firebase qui porte ce lien dans « continueUrl » ; avant (ou en secours), le
  *  lien est écrit en clair. Renvoie { code, pour, suite } (suite : tout ce qui suit le « ? »), ou null. */
@@ -919,5 +928,5 @@ module.exports = {
   verifierLargeur,
   vue, attendreVue, visible, repondre, texteFenetre, photo, video,
   ouvrir, ouvrirParApp, seConnecter, remplirMoi, inscrire, tabletteAllumee, installer, entrerFamillePreparee, familleRelieeParPapote, fermerAccueil, revenirSurAppli, familleInstallee, rejoindre, dernierMail, toast,
-  ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, sansCode, codeRecu, telDe, pageAtelier,
+  ouvrirTuile, ouvrirProfil, ouvrirFamille, panneau, retourAccueil, lire, liste, attendreBase, codesEmail, adresseDuLienMail, toucherLeLien, sansCode, codeRecu, telDe, pageAtelier,
 };

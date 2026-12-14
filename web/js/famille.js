@@ -10165,6 +10165,19 @@ if (inIosApp()) {
   const ou = $('btn-google').nextElementSibling;
   if (ou && ou.classList.contains('or')) ou.hidden = true;
 }
+// Messenger, Facebook, Instagram… (navigateur intégré à une autre appli) : Google n'y connecte pas. Le bouton n'y est
+// plus montré du tout, seul le lien par e-mail reste (Tanguy, 14/12 : une fenêtre d'explication à la place ne servait
+// à rien). Dans Chrome, Safari et l'appli Papote, rien ne change.
+if (dansUneAutreAppli() && !inNativeApp()) {
+  $('btn-google').hidden = true;
+  const ou = $('btn-google').nextElementSibling;
+  if (ou && ou.classList.contains('or')) ou.hidden = true;
+  // Ce mini-navigateur a sa propre mémoire, séparée de Chrome ou Safari : connecté ici, on ne l'est pas là-bas, et
+  // inversement (Tanguy, 14/12 : « ça me demande une deuxième fois »). On dit comment ouvrir Papote au bon endroit.
+  const nav = isIos() ? 'Safari' : 'Chrome';
+  $('login-autre-appli').textContent = `Papote est ouvert dans une autre appli (Messenger, WhatsApp…), qui ne garde pas la connexion. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans ${nav} ».`;
+  $('login-autre-appli').hidden = false;
+}
 // L'appli iPhone redonne son état au démarrage, puis à chaque changement (jeton, notifications autorisées dans les
 // Réglages) : la carte « Ce téléphone » suit, et le nouveau jeton est rangé.
 appliIosPrete();
@@ -10181,7 +10194,7 @@ $('btn-google').addEventListener('click', async () => {
   if (dansUneAutreAppli() && !inNativeApp()) {
     const nav = isIos() ? 'Safari' : 'Chrome';
     const choix = await etapesInstaller('Cette page est ouverte dans une autre appli : Google ne s\'y connecte pas.', [
-      { icone: 'i-mail', titre: 'Le plus simple : le lien par e\u2011mail', texte: 'Juste sous ce bouton. Il marche ici.' },
+      { icone: 'i-mail', titre: 'Le plus simple : le lien par e\u2011mail', texte: 'Fermez cette fenêtre, tapez votre adresse e\u2011mail dans la case sous « Continuer avec Google », puis touchez « Recevoir le lien ».' },
       { icone: 'i-expand', titre: `Ou copiez le lien, puis ouvrez ${nav}`, texte: 'Collez-le dans la barre d\'adresse : Google s\'y connecte.' },
     ], true, 'Connexion avec Google');
     if (choix !== 'copier') return;
@@ -10424,6 +10437,7 @@ $('form-paste-link').addEventListener('submit', async (e) => {
 // Lien demandé depuis l'appli de l'écran d'accueil d'un iPhone et ouvert dans le navigateur (compte.js, « appli=1 ») :
 // le navigateur ne se connecte pas à la place de l'appli. Une seule chose à faire : copier le lien (un seul bouton).
 function showLienPourAppli(oui) {
+  $('link-direct').hidden = true;
   $('link-appli').hidden = !oui;
   $('link-confirmer').hidden = oui;
   $('link-email').disabled = oui;
@@ -10431,6 +10445,33 @@ function showLienPourAppli(oui) {
   $('link-ios').hidden = oui || !isIos() || launchedFromHomeScreen();
   $('link-error').hidden = true;
   show('view-link-email');
+}
+
+// Lien ouvert dans un autre navigateur que celui qui l'a demandé (demandé dans Messenger, ouvert dans Chrome par
+// l'appli Gmail…), 14/12 : l'adresse est montrée, un seul bouton « Se connecter ». La connexion ne se fait pas toute
+// seule à l'ouverture : les messageries qui ouvrent chaque lien pour le vérifier (Outlook, Hotmail, antivirus…)
+// usaient le lien (il ne sert qu'une fois) avant que la personne le touche, d'où « Ce lien ne fonctionne plus ».
+// Même navigateur que la demande : connexion directe, comme avant (un robot n'a pas la mémoire de ce navigateur).
+function showLienDirect(adresse) {
+  $('link-appli').hidden = true;
+  $('link-confirmer').hidden = true;
+  $('link-ios').hidden = true;
+  $('link-error').hidden = true;
+  $('link-email').disabled = false;
+  $('link-email').value = adresse;
+  const a = document.createElement('strong');
+  a.textContent = adresse;
+  $('link-direct-texte').replaceChildren('Touchez « Se connecter » pour ouvrir Papote avec ', a, '.');
+  $('link-direct').hidden = false;
+  $('link-entrer').hidden = false;
+  show('view-link-email');
+}
+
+// Le lien n'a pas marché : la raison en clair. Déjà servi ou trop vieux, ou pas d'internet à ce moment-là.
+function lienQuiNeMarchePas(err) {
+  const code = String(err?.code || '');
+  if (/network|unavailable|timeout/i.test(code)) return "Pas de connexion internet. Vérifiez-la, puis touchez de nouveau le bouton de l'e\u2011mail.";
+  return 'Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu\'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.';
 }
 
 $('btn-copy-link').addEventListener('click', async () => {
@@ -10461,18 +10502,20 @@ $('form-link-email').addEventListener('submit', async (e) => {
   } catch (err) {
     console.error(err);
     // Une autre adresse que celle qui a reçu le lien : le lien marche toujours, on reste ici pour corriger.
-    if (/invalid-email/.test(String(err?.code || ''))) {
+    if (/invalid-email/.test(String(err?.code || '')) && $('link-direct').hidden) {
       $('link-error').textContent = "Ce n'est pas l'adresse qui a reçu le lien. Vérifiez-la, puis réessayez.";
       $('link-error').hidden = false;
       return;
     }
+    // Déjà connecté dans ce navigateur (lien touché deux fois, page rechargée pendant la connexion) : on entre.
+    if (isRealAccount(await currentUser().catch(() => null))) { history.replaceState(null, '', location.pathname); await enterApp(); return; }
     // Lien déjà utilisé ou trop vieux : retour à la connexion, l'adresse déjà remplie, « Recevoir le lien » sous la
     // phrase (vrai iPhone, 03/12 : « Demandez-en un nouveau » sans aucun bouton pour le faire).
     const adresse = $('link-email').value.trim();
     history.replaceState(null, '', location.pathname);
     showLogin(false);
     if (adresse) $('login-email').value = adresse;
-    showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+    showLoginError(lienQuiNeMarchePas(err));
   }
 });
 
@@ -10997,6 +11040,12 @@ async function start() {
     // Seule exception : lien demandé depuis l'appli de l'écran d'accueil d'un iPhone, à copier pour l'appli.
     if (lienPourAppli() && adresseDuLien() && isIos() && !launchedFromHomeScreen()) { showLienPourAppli(true); return; }
     const adresse = adresseDuLien();
+    // Demandé dans un autre navigateur (ou par personne : robot d'une messagerie) : un toucher avant de se connecter.
+    if (adresse && pendingEmail().toLowerCase() !== adresse.toLowerCase()) {
+      parInvitationDirecte = !!params.get('code');
+      showLienDirect(adresse);
+      return;
+    }
     try {
       const user = await completeEmailLink();
       if (!user) { showLienPourAppli(false); return; }
@@ -11004,10 +11053,12 @@ async function start() {
     } catch (err) {
       console.error(err);
       history.replaceState(null, '', location.pathname);
+      // Déjà connecté malgré l'erreur (page rechargée pendant la connexion) : on entre.
+      if (isRealAccount(await currentUser().catch(() => null))) { await enterApp(); return; }
       showLogin(false);
       // L'adresse du lien est déjà remplie : il reste à toucher « Recevoir le lien ».
       if (adresse && !$('login-email').value) $('login-email').value = adresse;
-      showLoginError('Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+      showLoginError(lienQuiNeMarchePas(err));
       return;
     }
   } else if (params.get('billet') && params.get('code')) {

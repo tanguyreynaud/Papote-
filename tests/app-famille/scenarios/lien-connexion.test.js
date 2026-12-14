@@ -156,13 +156,27 @@ const sansAdresse = (lien) => { const u = new URL(lien); u.searchParams.delete('
 
 // Tanguy, 03/12 : « puisque l'utilisateur vient depuis son mail, on est vraiment obligé de lui redemander ? ». Non :
 // l'adresse voyage dans le lien, il est connecté tout de suite, où que le lien s'ouvre.
-test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouvre Safari, demandé dans Chrome) : connecté tout de suite, sans « Confirmez votre adresse »', async () => {
+// Essai réel de Tanguy (14/12, Messenger sur Android) : lien demandé dans Messenger, touché une minute plus tard dans
+// l'e-mail, « Ce lien ne fonctionne plus ». Les messageries qui ouvrent chaque lien pour le vérifier (Outlook, Hotmail,
+// antivirus) l'usaient : la page se connectait toute seule. Dans un autre navigateur que celui de la demande, il faut
+// maintenant un toucher, l'adresse sous les yeux, et rien d'autre à taper.
+test('lien ouvert dans un autre navigateur que celui qui l\'a demandé (Mail ouvre Safari, demandé dans Chrome) : « Se connecter », l\'adresse déjà là, sans « Confirmez votre adresse »', async () => {
   const chrome = await banc.telephone('Nina (Chrome)');
   const lien = await lienDemande(chrome, 'nina@exemple.fr');
   assert.match(lien, /[?&]adresse=nina%40exemple\.fr/, 'le lien de l\'e-mail porte l\'adresse');
-  // Un autre navigateur du même téléphone : rien de retenu ici.
+  // D'abord le robot de la messagerie : il ouvre le lien, ne touche rien. Personne n'est connecté, le lien reste bon.
+  const robot = await banc.telephone('Robot de la messagerie');
+  await robot.page.goto(lien);
+  await robot.page.locator('#link-direct').waitFor({ state: 'visible' });
+  assert.match(await robot.page.locator('#link-direct').innerText(), /Entrer dans Papote[\s\S]*nina@exemple\.fr/);
+  assert.ok(await robot.page.locator('#link-confirmer').isHidden(), 'aucune adresse à retaper');
+  assert.deepStrictEqual(await robot.page.locator('#form-link-email button:visible').allInnerTexts(), ['Se connecter']);
+  await g.verifierLargeur(robot, 'Entrer dans Papote');
+  await robot.page.waitForTimeout(1500);
+  assert.strictEqual(await g.vue(robot), 'view-link-email', 'le robot n\'est pas connecté');
+  // Un autre navigateur du même téléphone : rien de retenu ici. Le lien marche toujours.
   const safari = await banc.telephone('Nina (Safari)');
-  await safari.page.goto(lien);
+  await g.toucherLeLien(safari.page, lien);
   await g.attendreVue(safari, 'view-moi');
   assert.strictEqual(new URL(safari.page.url()).search, '', 'le lien et l\'adresse sont retirés de la barre d\'adresse');
   // Le navigateur d'origine, lui, n'est pas connecté : il attend toujours sur « Lien envoyé ».
@@ -197,10 +211,10 @@ test('lien dont l\'adresse a été changée à la main : personne n\'est connect
   const lien = new URL(await lienDemande(chrome, 'nina@exemple.fr'));
   lien.searchParams.set('adresse', 'pirate@exemple.fr');
   const autre = await banc.telephone('Quelqu\'un d\'autre');
-  await autre.page.goto(lien.href);
+  await g.toucherLeLien(autre.page, lien.href);
   await g.attendreVue(autre, 'view-login');
   banc.tolerer(autre, /FirebaseError|auth\/|status of 400|INVALID_EMAIL/i);
-  assert.strictEqual(await autre.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+  assert.strictEqual(await autre.page.locator('#login-error').innerText(), "Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.");
   assert.strictEqual(await autre.page.evaluate(() => localStorage.getItem('papote.fid')), null);
 });
 
@@ -352,10 +366,10 @@ test('lien déjà utilisé, ouvert sur un autre téléphone : retour à la conne
   await un.page.goto(lien);
   await g.attendreVue(un, 'view-moi');
   const deux = await banc.telephone('Nina (téléphone 2)');
-  await deux.page.goto(lien);
+  await g.toucherLeLien(deux.page, lien);
   await g.attendreVue(deux, 'view-login');
   banc.tolerer(deux, /FirebaseError|auth\/|status of 400|INVALID_OOB_CODE|EXPIRED/i);
-  assert.strictEqual(await deux.page.locator('#login-error').innerText(), 'Ce lien ne fonctionne plus. Touchez « Recevoir le lien » pour en recevoir un nouveau.');
+  assert.strictEqual(await deux.page.locator('#login-error').innerText(), "Ce lien a déjà servi ou est trop ancien (chaque lien ne marche qu'une fois). Touchez « Recevoir le lien » : un nouveau part tout de suite.");
   assert.strictEqual(await deux.page.inputValue('#login-email'), 'nina@exemple.fr');
   assert.strictEqual(new URL(deux.page.url()).search, '', 'le lien mort est retiré de l\'adresse');
   // Un toucher : le nouveau lien part.
