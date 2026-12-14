@@ -3258,3 +3258,22 @@ body.abo-arrete #message-text { pointer-events: none; }
 .dialog-ecran-tablette { text-align: center; }
 .dialog-ecran-tablette .dialog-ecran { display: block; width: 100%; max-height: 52vh; object-fit: contain; margin: 4px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #000; }
 .dialog-ecran-tablette > p { color: var(--muted); font-size: 15px; margin-bottom: 14px; }
+
+/* Écran d'accueil de la tablette (14/12) : fenêtre avec les deux accueils dessinés, celui choisi entouré de bleu. */
+.ac-choix { display: block; width: 100%; text-align: left; padding: 10px; margin: 0 0 12px; border-radius: 18px; border: 2px solid #e7e1d6; background: #fff; box-shadow: none; position: relative; color: inherit; font: inherit; }
+.ac-choix[aria-checked="true"] { border-color: #4f46e5; box-shadow: 0 0 0 4px rgba(79, 70, 229, .14); }
+.ac-choix svg.ac-dessin { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #efe8dc; stroke: none !important; }
+.ac-choix svg.ac-dessin * { stroke: none; }
+.ac-bas { display: flex; align-items: center; gap: 10px; padding: 10px 4px 2px; }
+.ac-texte strong { display: block; font-size: 17px; }
+.ac-texte span { display: block; color: #6b6577; font-size: 15px; }
+.ac-rond { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #cfc8bb; margin-left: auto; display: flex; align-items: center; justify-content: center; }
+.ac-choix[aria-checked="true"] .ac-rond { border-color: #4f46e5; background: #4f46e5; }
+.ac-choix[aria-checked="true"] .ac-rond::after { content: ""; width: 9px; height: 5px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: rotate(-45deg) translate(1px, -1px); }
+.ac-choix .ac-trait { stroke: #4338ca !important; stroke-width: 1.8; stroke-linecap: round; }
+.ac-liste { margin-top: 6px; }
+.ac-liste .ac-choix:last-child { margin-bottom: 14px; }
+.ac-texte { min-width: 0; }
+#accueil-card .setting-head, #accueil-value { cursor: pointer; }
+.dialog.dialog-accueil { max-width: 380px; }
+.dialog-accueil .dialog-title { padding-right: 40px; text-align: left; }

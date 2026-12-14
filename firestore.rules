@@ -430,7 +430,9 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['options', 'rev'])
             && isFamilyAdmin(fid)
             && request.resource.data.options is map
-            && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage', 'jeux'])
+            && request.resource.data.options.keys().hasOnly(['lecture', 'reponseVocale', 'radio', 'sos', 'meteo', 'rappelsAccueil', 'dureeAffichage', 'jeux', 'accueil'])
+            // Écran d'accueil de la tablette (14/12) : « heure » (celui de toujours) ou « visages » (proches à appeler).
+            && (!('accueil' in request.resource.data.options) || request.resource.data.options.accueil in ['heure', 'visages'])
             // Jeux de la tablette (07/12) : la famille choisit lesquels s'affichent, { paires, mots }.
             // « solitaire » (retiré le 09/12) reste accepté : une famille qui l'avait allumé peut encore enregistrer.
             && (!('jeux' in request.resource.data.options)
