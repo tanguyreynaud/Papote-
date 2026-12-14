@@ -54,13 +54,16 @@ const fermerPar = async (t, libelle) => { await t.page.waitForTimeout(600); awai
 
 test('« Vérifier la caméra » : on prévient, la tablette répond en direct, « Visage bien vu », la demande est retirée', async () => {
   const { julie, fid, tab } = await famille();
-  // Tout en haut des réglages, juste sous le nom de la tablette, visible sans faire défiler (Tanguy, 14/12).
+  // Dans la section « Écran » des réglages de la tablette, en première ligne (Tanguy, 14/12).
   const place = await julie.page.evaluate(() => {
-    const b = document.getElementById('btn-verif-camera').getBoundingClientRect();
-    const n = document.getElementById('family-name-card').getBoundingClientRect();
-    return { sousLeNom: b.top >= n.bottom - 1 && b.top - n.bottom < 4, visible: b.top > 0 && b.bottom < innerHeight, defile: scrollY };
+    const b = document.getElementById('btn-verif-camera');
+    const liste = b.parentElement;
+    const titre = liste.previousElementSibling;
+    return { section: titre.textContent.trim(), premiere: liste.querySelector('button, .card') === b, avantLuminosite: b.nextElementSibling.id };
   });
-  assert.deepStrictEqual(place, { sousLeNom: true, visible: true, defile: 0 });
+  assert.deepStrictEqual(place, { section: 'Écran', premiere: true, avantLuminosite: 'luminosite-card' });
+  await julie.page.evaluate(() => document.getElementById('btn-verif-camera').scrollIntoView({ block: 'center' }));
+  await julie.page.waitForTimeout(300);
   await capture(julie, 'appli-1-reglages');
   await bouton(julie).click();
   // 1. On prévient d'abord : rien n'est encore demandé à la tablette.
