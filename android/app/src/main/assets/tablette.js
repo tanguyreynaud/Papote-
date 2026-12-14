@@ -96,6 +96,8 @@
       show(v, ids[i] === view);
     }
     if (view !== 'view-photos') stopSlideVideo();
+    // Accueil « Proches à appeler » : il revient sur ses deux premiers visages, et le doigt déjà parti n'appelle personne.
+    if (view === 'view-home') { visagesPage = 0; apparu('visages'); majAccueil(); }
     resetIdle();
   }
 
@@ -2185,6 +2187,7 @@
 
   function checkBirthdays() {
     renderBirthdayBanner();
+    majAccueil();
     if (isShown('bday-alert') || asleep || !heureSure() || window.papotePaused) return;
     // Le grand écran d'anniversaire attend 9 h (pas au réveil de la tablette, à 7 h).
     if (new Date().getHours() < 9) return;
@@ -2310,6 +2313,7 @@
       if (gauche) gauche.appendChild(carteSansReseau);
     }
     document.body.classList.toggle('sans-reseau-actif', sans);
+    majAccueil();
   }
   var wifiCard = null;
   var wifiAutoOpened = false;
@@ -2509,7 +2513,8 @@
     return d.getHours() + 'h' + pad(d.getMinutes());
   }
 
-  function afficherEssais() {
+  function afficherEssais() { afficherCarteEssais(); majAccueil(); }
+  function afficherCarteEssais() {
     var now = Date.now();
     var avant = essaisAppel.length;
     // Horloge pas sûre : rien n'expire (une heure fausse effacerait tout) ; la carte reste jusqu'au toucher.
@@ -2564,7 +2569,7 @@
   var callScreen = null;
   var outCall = null;
 
-  function setPeople(list) { people = list || []; majBoutonAppeler(); }
+  function setPeople(list) { people = list || []; majBoutonAppeler(); majAccueil(); }
 
   // « Appeler » : seulement les proches qui ont un portable (appel par la carte SIM ; toute tablette en a
   // une). Plus d'appel par internet depuis cette liste : un proche sans numéro sonnait une minute dans
@@ -2662,6 +2667,7 @@
     if (sosEtat && sosEtat.phase === 'decompte') { clearInterval(sosTimer); sosFini(); }
     if (callScreen) { callScreen.setAttribute('hidden', ''); callScreen.innerHTML = ''; }
     outCall = null;
+    apparu('visages'); // l'accueil revient sous le doigt : un visage touché trop tôt n'appelle personne
     // Un rappel arrivé pendant « Qui voulez-vous appeler ? » ou le décompte du SOS s'affiche tout de suite, pas à la minute suivante.
     setTimeout(checkReminders, 500);
     // SOS lancé depuis l'écran verrouillé : il revient.
@@ -2792,6 +2798,8 @@
   document.addEventListener('pointerdown', function () { pickerIdleMs = PICKER_IDLE_MS; armPickerIdle(); }, true);
   // La liste revenue toute seule après un appel : son compte à rebours démarre sans toucher.
   function showPickerApresAppel() {
+    // Accueil « Proches à appeler » : les visages sont déjà sur l'accueil, pas besoin de la liste par-dessus.
+    if (accueilVisages()) { closeCallScreen(); return; }
     pickerIdleMs = PICKER_APRES_APPEL_MS;
     showPicker();
     // La liste revient seule 4 s après « n'a pas pu répondre » : Mamie, qui touchait cet écran pour en sortir, appelait
@@ -3254,6 +3262,111 @@
     } catch (e) {
       finish('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
     }
+  }
+
+  // ---------- Accueil « Proches à appeler » (14/12) ----------
+  // 2e accueil, choisi par la famille dans l'appli (families/{fid}.options.accueil = 'visages', lu par Sync.java).
+  // Sans ce réglage, rien ne change. À gauche les proches qu'on peut appeler (les mêmes que « Qui voulez-vous
+  // appeler ? », dans l'ordre d'appel), deux à la fois, avec une flèche de chaque côté ; un toucher sur un visage
+  // appelle tout de suite. À droite la photo ; en bas un bandeau avec la météo, l'heure, la date et « Jeux »
+  // (tablette.css, #view-home.visages). Personne à appeler, ou « Je cherche le réseau… » : l'accueil habituel.
+  var VISAGES_PAR_PAGE = 2;
+  var VISAGES_RETOUR_MS = 60000; // la liste revient à ses deux premiers visages après 1 minute sans toucher
+  var visagesPage = 0, visagesVu = '', visagesTimer = null;
+  function accueilVisages() {
+    return !!options && options.accueil === 'visages' && appelables().length > 0 && !document.body.classList.contains('sans-reseau-actif');
+  }
+  function majAccueil() {
+    var home = $('view-home');
+    var left = home && home.querySelector('.home-left');
+    if (!left) return;
+    var box = $('home-visages'), bande = $('home-bande');
+    if (!accueilVisages()) {
+      if (!box && !bande) return;
+      if (box) box.parentNode.removeChild(box);
+      if (bande) bande.parentNode.removeChild(bande);
+      home.classList.remove('visages', 'sans-jeux', 'avec-anniv');
+      visagesVu = ''; visagesPage = 0; accueilVu = '';
+      return;
+    }
+    var tous = appelables();
+    // Ceux qui ont essayé d'appeler aujourd'hui passent devant, comme dans « Qui voulez-vous appeler ? ».
+    var essais = aRappeler(), heures = {};
+    for (var k = essais.length - 1; k >= 0; k--) {
+      tous.splice(tous.indexOf(essais[k].p), 1);
+      tous.unshift(essais[k].p);
+      heures[essais[k].p.uid || essais[k].p.name] = essais[k].a;
+    }
+    var pages = Math.max(1, Math.ceil(tous.length / VISAGES_PAR_PAGE));
+    if (visagesPage >= pages) visagesPage = 0;
+    var jeux = document.querySelector('#view-home .jeux-btn');
+    var anniv = $('bday-banner');
+    home.classList.add('visages');
+    home.classList.toggle('sans-jeux', !jeux || jeux.hasAttribute('hidden'));
+    home.classList.toggle('avec-anniv', !!anniv && !anniv.hasAttribute('hidden'));
+    var list = tous.slice(visagesPage * VISAGES_PAR_PAGE, visagesPage * VISAGES_PAR_PAGE + VISAGES_PAR_PAGE);
+    var sig = visagesPage + '/' + pages + '|' + home.className;
+    for (var i = 0; i < list.length; i++) {
+      var cle = list[i].uid || list[i].name;
+      sig += '|' + cle + ':' + list[i].name + ':' + String(faces[list[i].uid] || '').length + ':' + (heures[cle] || '');
+    }
+    if (box && sig === visagesVu) return;
+    visagesVu = sig;
+    if (!bande) { bande = el2('div', ''); bande.id = 'home-bande'; home.appendChild(bande); }
+    if (!box) {
+      box = el2('div', ''); box.id = 'home-visages';
+      // Sous le SOS, qui garde sa place en haut de la colonne.
+      var sos = $('sos-btn');
+      left.insertBefore(box, sos && sos.parentNode === left ? sos.nextSibling : left.firstChild);
+    }
+    box.innerHTML = '';
+    box.appendChild(el2('p', 'hv-titre', 'Touchez un visage pour appeler'));
+    var rangee = el2('div', 'hv-rangee'), noms = [];
+    if (pages > 1) rangee.appendChild(flecheVisages(-1, visagesPage === 0));
+    for (var n = 0; n < list.length; n++) {
+      (function (p) {
+        var b = el2('button', 'hv-carte');
+        b.appendChild(faceEl(p.uid, p.name, 'hv-photo'));
+        var nom = el2('span', 'hv-nom', p.name);
+        b.appendChild(nom);
+        noms.push(nom);
+        var quand = heures[p.uid || p.name];
+        if (quand) b.appendChild(el2('span', 'hv-essai', heureSure() ? 'vous a appelé à ' + heureEssai(quand) : 'vous a appelé'));
+        on(b, 'click', function () {
+          // Le doigt déjà parti (accueil tout juste revenu sous lui) n'appelle personne : la carte bouge, c'est tout.
+          if (tropTot('visages', b)) return;
+          visagesPage = 0;
+          startCall(p.uid, p.name);
+        });
+        rangee.appendChild(b);
+      })(list[n]);
+    }
+    // Au bout de la liste, la flèche est cachée mais garde sa place : les visages ne bougent pas.
+    if (pages > 1) rangee.appendChild(flecheVisages(1, visagesPage >= pages - 1));
+    box.appendChild(rangee);
+    if (pages > 1) {
+      var points = el2('div', 'hv-points');
+      for (var q = 0; q < pages; q++) points.appendChild(el2('i', q === visagesPage ? 'ici' : ''));
+      box.appendChild(points);
+    }
+    // Un prénom ne se coupe jamais au milieu : il rapetisse jusqu'à tenir, et les deux prennent la même taille.
+    var petite = 0;
+    for (var m = 0; m < noms.length; m++) { var t = ajusterNom(noms[m]); if (t && (!petite || t < petite)) petite = t; }
+    if (petite) for (var r = 0; r < noms.length; r++) noms[r].style.fontSize = petite + 'px';
+    accueilVu = '';
+  }
+  function flecheVisages(sens, cachee) {
+    var b = el2('button', 'hv-fleche' + (cachee ? ' cachee' : ''));
+    b.setAttribute('aria-label', sens < 0 ? 'Personnes précédentes' : 'Personnes suivantes');
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (sens < 0 ? 'M15 4 7 12l8 8' : 'M9 4l8 8-8 8') + '"/></svg>';
+    b.disabled = !!cachee;
+    on(b, 'click', function () {
+      visagesPage += sens;
+      majAccueil();
+      clearTimeout(visagesTimer);
+      visagesTimer = setTimeout(function () { if (visagesPage) { visagesPage = 0; majAccueil(); } }, VISAGES_RETOUR_MS);
+    });
+    return b;
   }
 
   function setupCallButton() {
@@ -3897,7 +4010,7 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
@@ -3915,6 +4028,7 @@
     // Météo et prochain rappel de l'accueil : affichés sauf si la famille les a enlevés.
     if (weatherReady) show($('weather'), options.meteo !== false);
     checkReminders();
+    majAccueil();
   }
 
   // « Écouter » : la tablette lit le message ou le rappel à voix haute.

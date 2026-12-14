@@ -3232,6 +3232,10 @@ final class Sync {
                     }
                     if (jeux.length() > 0) out.put("jeux", jeux);
                 }
+                // Accueil « Proches à appeler » (14/12) : options.accueil = "visages", choisi par la famille. Absent ou
+                // autre chose : l'accueil habituel (l'heure en grand).
+                JSONObject acc = f.optJSONObject("accueil");
+                if (acc != null && "visages".equals(acc.optString("stringValue"))) out.put("accueil", "visages");
             }
             // « Raccrocher » enlevé depuis l'admin (Tanguy, 13/12) : families/{fid}.sansRaccrocher = true, un champ à
             // part que seule l'admin écrit (la famille réécrit « options » en entier, il s'y perdrait). La page le

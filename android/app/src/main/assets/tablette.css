@@ -2351,3 +2351,59 @@ html .photos .photo-caption { max-width: 50vw; padding: 1.6vmin 2.8vmin; border-
 html .photos .photo-who .sign-face { display: none; }
 html .photos .photo-who { font-size: calc(5vmin * var(--ts, 1)); }
 html .photos .photo-text { font-size: calc(4.4vmin * var(--ts, 1)); margin-top: .4vmin; }
+
+/* ---------- Accueil « Proches à appeler » (14/12) ----------
+ * 2e accueil, choisi par la famille (options.accueil = 'visages', tablette.js majAccueil). L'accueil habituel ne
+ * change pas : tout est sous #view-home.visages. Les cartes de « Qui voulez-vous appeler ? », deux à la fois,
+ * flèches gauche/droite ; la photo à droite ; l'heure et la date dans un bandeau en bas. */
+#view-home.visages .home-left { -webkit-flex: none; flex: none; width: 54%; padding: 3vmin 2vmin 16vmin; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; align-items: center; }
+#view-home.visages .home-frame { width: 46%; margin-bottom: 14vmin; }
+#view-home.visages .home-left .sos-btn { margin: 0 0 3vmin; -webkit-flex: none; flex: none; }
+#home-visages { width: 100%; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
+#home-visages .hv-titre { margin: 0 0 2.5vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 4.6vmin; font-weight: 700; color: #524d5f; }
+#home-visages .hv-rangee { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 100%; }
+#home-visages .hv-carte { width: 30vmin; margin: 0 1.4vmin; padding: 2vmin 2vmin 1.6vmin; background: #fff; border-radius: 3vmin; box-shadow: 0 1vmin 3vmin rgba(49, 46, 129, .12); display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; }
+#home-visages .hv-photo { width: 26vmin; height: 26vmin; border-radius: 2vmin; object-fit: cover; display: block; background: #4f46e5; color: #fff; font-size: 12vmin; font-weight: 700; line-height: 26vmin; text-align: center; }
+#home-visages .hv-nom { margin-top: 1.4vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 6vmin; font-weight: 700; color: #312e81; line-height: 1.15; text-align: center; }
+#home-visages .hv-fleche { -webkit-flex: none; flex: none; width: 8.5vmin; height: 8.5vmin; border-radius: 50%; background: #eef2ff; color: #4338ca; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
+#home-visages .hv-fleche svg { width: 4.6vmin; height: 4.6vmin; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#home-visages .hv-fleche.cachee { visibility: hidden; }
+#home-visages .hv-points { display: -webkit-flex; display: flex; margin-top: 2.6vmin; }
+#home-visages .hv-points i { width: 1.5vmin; height: 1.5vmin; border-radius: 50%; background: #d6d3d1; margin: 0 .8vmin; }
+#home-visages .hv-points i.ici { background: #4f46e5; }
+
+/* Le bandeau du bas : même crème que le cadre des photos, pas de barre de couleur. */
+#home-bande { position: absolute; left: 0; right: 0; bottom: 0; height: 14vmin; background: #f6efe4; }
+#view-home.visages .home-time { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 14vmin; padding: 0 4vmin; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; white-space: nowrap; }
+#view-home.visages.sans-jeux .home-time { -webkit-justify-content: flex-end; justify-content: flex-end; }
+#view-home.visages .clock { -webkit-order: 1; order: 1; margin: 0; font-size: 9vmin; line-height: 1; letter-spacing: -0.02em; color: #24212f; }
+#view-home.visages .date { -webkit-order: 2; order: 2; margin: 0 0 0 3.5vmin; padding-left: 3.5vmin; border-left: .4vmin solid #d9cfc0; font-size: 5.6vmin; line-height: 8vmin; color: #524d5f; }
+#view-home.visages .weather { position: absolute; left: 4vmin; top: 0; height: 100%; margin: 0; }
+#view-home.visages .weather-icon { width: 8.5vmin; height: 8.5vmin; margin-right: 1.5vmin; }
+#view-home.visages .weather-temp { font-size: 6.6vmin; margin: 0; }
+#view-home.visages .weather-label { display: none; }
+#view-home.visages .home-actions { position: absolute; z-index: 2; right: 3vmin; bottom: 0; height: 14vmin; margin: 0; -webkit-align-items: center; align-items: center; }
+#view-home.visages .home-actions .call-btn { display: none !important; }
+#view-home.visages .home-actions .big-btn { min-height: 9.5vmin; height: 9.5vmin; font-size: 5vmin; padding: 0 4vmin; }
+#view-home.visages .frame-caption { font-size: 4.4vmin; }
+#view-home.visages .moment, #view-home.visages .essai-appel { display: none !important; }
+html body.essai-appel-actif #view-home.visages #weather:not([hidden]) { display: -webkit-flex !important; display: flex !important; }
+#home-visages .hv-carte { color: inherit; font: inherit; }
+#home-visages .hv-essai { margin-top: .4vmin; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 3.4vmin; font-weight: 700; color: #4f46e5; line-height: 1.15; text-align: center; }
+#home-visages .hv-carte.trop-tot { -webkit-animation: trop-tot .3s; animation: trop-tot .3s; }
+/* Anniversaire du jour : son bandeau se pose au-dessus du bandeau du bas, sous les visages. */
+#view-home.visages .bday-banner { position: absolute; left: 3vmin; bottom: 100%; margin: 0 0 1.5vmin; max-width: 50%; }
+#view-home.visages.avec-anniv .home-left { padding-bottom: 27vmin; }
+#view-home.visages.avec-anniv .hv-photo { width: 22vmin; height: 22vmin; line-height: 22vmin; }
+#view-home.visages.avec-anniv .hv-carte { width: 26vmin; }
+#view-home.visages.avec-anniv .hv-titre { display: none; }
+body.night #home-bande { background: #252238; }
+body.night #view-home.visages .clock { color: #f0eef8; }
+body.night #view-home.visages .date { color: #aaa4c2; border-left-color: #3a3655; }
+body.night #home-visages .hv-titre { color: #aaa4c2; }
+body.night #home-visages .hv-carte { background: #252238; box-shadow: none; }
+body.night #home-visages .hv-nom { color: #c7d2fe; }
+body.night #home-visages .hv-essai { color: #a5b4fc; }
+body.night #home-visages .hv-fleche { background: #2f2a4a; color: #c7d2fe; }
+body.night #home-visages .hv-points i { background: #3a3655; }
+body.night #home-visages .hv-points i.ici { background: #a5b4fc; }
