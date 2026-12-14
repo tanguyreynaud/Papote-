@@ -863,7 +863,8 @@ service cloud.firestore {
           && request.resource.data.state == 'pending';
         allow create: if isFamilyAdmin(fid)
           && request.resource.data.keys().hasOnly(['type', 'target', 'createdBy', 'createdAt', 'ssid', 'security', 'state', 'quoi', 'volume', 'parle', 'son'])
-          && request.resource.data.type in ['wifi', 'restart', 'status', 'wifiScan', 'son']
+          // ecran : « Voir l'écran de la tablette » (14/12), la tablette répond par une photo dans « image ».
+          && request.resource.data.type in ['wifi', 'restart', 'status', 'wifiScan', 'son', 'ecran']
           // Test du son (« Écouter » des Volumes) : la tablette sonne, parle (voix), ou parle au volume des appels (appel) ;
           // « Écouter » des Sonneries : la sonnerie ou le son d'arrivée essayé (son), pas encore enregistré.
           && (request.resource.data.type != 'son'
@@ -881,7 +882,10 @@ service cloud.firestore {
           && resource.data.target == request.auth.uid
           // reseaux : réponse à wifiScan, [{ ssid, security, signal }] (40 au plus).
           // issue : vrai résultat de l'ordre wifi, lu par l'appli (Connectée, Mot de passe refusé, Réseau introuvable…).
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'result', 'doneAt', 'password', 'reseaux', 'issue'])
+          // image : réponse à ecran, une photo JPEG en data URL (≈ 100 Ko, 400 000 caractères au plus).
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'result', 'doneAt', 'password', 'reseaux', 'issue', 'image'])
+          && (!('image' in request.resource.data) || (request.resource.data.type == 'ecran' && request.resource.data.image is string
+            && request.resource.data.image.size() <= 400000 && request.resource.data.image.matches('data:image/jpeg;base64,.*')))
           && (!('reseaux' in request.resource.data) || (request.resource.data.reseaux is list && request.resource.data.reseaux.size() <= 40))
           && (!('issue' in request.resource.data)
             || request.resource.data.issue in ['connectee', 'deja', 'mot-de-passe', 'introuvable', 'sans-internet', 'echec'])

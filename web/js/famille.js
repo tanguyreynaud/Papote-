@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
+import { fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreEcranTablette, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -7136,6 +7136,46 @@ document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('c
   await sendCommand(btn.dataset.cmd);
 }));
 
+// « Voir l'écran de la tablette » (Tanguy, 14/12, idée reprise de LiNote) : quand Mamie dit « ça marche pas », un
+// responsable voit ce que la tablette affiche. La tablette prend une photo de son écran (JPEG léger, ≈ 100 Ko : carte
+// SIM de 1 Go) et la met dans l'ordre lui-même ; l'ordre est effacé dès la réponse, la photo n'est gardée nulle part.
+// Réservé aux responsables, comme tout Dépanner (règles : seul un responsable crée l'ordre et le lit).
+const ECRAN_RATE = {
+  veille: 'La tablette est en veille pour la nuit : son écran est éteint. Réessayez au réveil de la tablette.',
+  'pas-devant': 'La tablette n\'a pas pu montrer son écran. Réessayez dans un instant ; si cela continue, redémarrez-la.',
+};
+function boutonEcran(reessayer) {
+  const texte = reessayer ? 'Réessayer' : 'Voir l\'écran de la tablette';
+  if ($('btn-ecran').textContent !== texte) $('btn-ecran').textContent = texte;
+}
+$('btn-ecran').addEventListener('click', async () => {
+  if (!targetTablet()) { showRemote("Aucune tablette n'est reliée à cette famille.", 'warn'); return; }
+  stopCommand?.();
+  stopCommand = null;
+  showRemote('On attend la photo de l\'écran…');
+  const montrer = (cmd, { tardive } = {}) => {
+    stopCommand = null;
+    if (cmd.state === 'done' && typeof cmd.image === 'string' && cmd.image.startsWith('data:image/jpeg;base64,')) {
+      boutonEcran(false);
+      showRemote('');
+      // Réponse arrivée après les 15 s, alors qu'on est parti ailleurs : on ne surgit pas par-dessus.
+      if (tardive && !($('remote-card').open && $('remote-card').getClientRects().length)) return;
+      fenetreEcranTablette(cmd.image, heureFr(new Date()));
+      return;
+    }
+    boutonEcran(true);
+    showRemote(ECRAN_RATE[cmd.result] || ECRAN_RATE['pas-devant'], 'warn');
+  };
+  const r = await ordreTablette('ecran', { tardifMs: TARDIF_MS, arret: (stop) => { stopCommand = stop; }, suite: montrer });
+  if (r.etat === 'pas-partie') {
+    boutonEcran(true);
+    showRemote('La demande n\'est pas partie. Vérifiez la connexion de ce téléphone, puis réessayez.', 'warn');
+  } else if (r.etat === 'muette') {
+    boutonEcran(true);
+    showRemote('');
+  }
+});
+
 // Journal de la tablette : ses dernières lignes d'erreur, envoyées au plus toutes les heures
 // (et juste après une demande d'état).
 $('btn-logs').addEventListener('click', async () => {
@@ -7452,7 +7492,8 @@ function renderRemote() {
   const redemarrer = document.querySelector('#remote-card [data-cmd="restart"]');
   redemarrer.hidden = !joignable;
   redemarrer.parentElement.classList.toggle('seul', !joignable);
-  $('remote-resume').textContent = joignable ? 'Vérifier, redémarrer' : 'Vérifier';
+  $('btn-ecran').hidden = !joignable;
+  $('remote-resume').textContent = joignable ? 'Vérifier, voir l\'écran, redémarrer' : 'Vérifier';
   renderLogsButton();
   if (tablet) {
     const online = tablet.lastOnline ? toDate(tablet.lastOnline) : null;

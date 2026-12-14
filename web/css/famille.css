@@ -3251,3 +3251,8 @@ body.abo-arrete #message-text { pointer-events: none; }
 /* Clavier ouvert (iPhone 15 et SE, 13/12) : ces grandes cases poussaient la croix de la fenêtre hors de l'écran,
    au-dessus du champ. Comme avant (l. 589), les cases rapetissent à 22 % de la hauteur le temps de la frappe. */
 .clavier-ouvert .preview, .clavier-ouvert .previews:has(> .preview:nth-child(3)) > .preview { flex-basis: min(calc((100% - 8px) / 2), 22vh); }
+
+/* « Voir l'écran de la tablette » (14/12) : la photo entière dans un cadre fin, coins arrondis, l'heure en dessous. */
+.dialog-ecran-tablette { text-align: center; }
+.dialog-ecran-tablette .dialog-ecran { display: block; width: 100%; max-height: 52vh; object-fit: contain; margin: 4px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #000; }
+.dialog-ecran-tablette > p { color: var(--muted); font-size: 15px; margin-bottom: 14px; }

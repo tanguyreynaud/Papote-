@@ -227,6 +227,14 @@ function dialog(message, buttons, extra = null) {
       }
       box.append(ul);
     }
+    // Photo de l'écran de la tablette (Dépanner) : l'image entière, dans un cadre.
+    if (extra?.image) {
+      const img = document.createElement('img');
+      img.className = 'dialog-ecran';
+      img.src = extra.image;
+      img.alt = extra.imageAlt || '';
+      text.before(img); // la photo d'abord, l'heure dessous
+    }
     if (extra?.list) {
       const ul = document.createElement('ul');
       ul.className = 'dialog-list';
@@ -334,6 +342,12 @@ export function direReponseTablette(texte) {
 export function fenetreEtatTablette(etat) {
   return dialog(etat.texte, [{ label: 'OK', value: true, cls: 'primary' }],
     { title: etat.titre, icone: etat.ok ? 'check' : 'tablette', etat: etat.lignes, cls: 'dialog-etat-tablette' });
+}
+
+/** « Voir l'écran de la tablette » : la photo de son écran, l'heure, « OK ». Croix ou toucher à côté ferment aussi. */
+export function fenetreEcranTablette(image, heure) {
+  return dialog(`Photo prise à ${heure}. Elle n'est gardée nulle part.`, [{ label: 'OK', value: true, cls: 'primary' }],
+    { title: 'L\'écran de la tablette', image, imageAlt: 'Ce que la tablette affiche en ce moment', cls: 'dialog-ecran-tablette', croix: true });
 }
 
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */

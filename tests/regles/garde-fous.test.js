@@ -8,7 +8,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, updateDoc, writeBatch, serverTimestamp, Timestamp, setLogLevel, arrayUnion } = require('firebase/firestore');
+const { doc, getDoc, deleteDoc, setDoc, updateDoc, writeBatch, serverTimestamp, Timestamp, setLogLevel, arrayUnion } = require('firebase/firestore');
 
 setLogLevel('silent');
 
@@ -221,6 +221,27 @@ test('envois : « vu » et bisous seulement ; fichier ajouté par l\'auteur de l
   await assertSucceeds(updateDoc(doc(proche('paul'), `families/${FID}/posts/p1`), { hearts: 1, seenAt: serverTimestamp() }));
   await assertFails(setDoc(doc(proche('paul'), `families/${FID}/posts/p1/media/image`), { data: 'x' }));
   await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/posts/p1/media/image`), { data: 'x' }));
+});
+
+test('« Voir l\'écran de la tablette » : demandé par un responsable seulement ; la tablette répond par une photo JPEG, sur cet ordre seulement', async () => {
+  await famille();
+  const ordre = (uid, extra = {}) => ({ type: 'ecran', target: 'tab', createdBy: uid, createdAt: serverTimestamp(), state: 'pending', ...extra });
+  const photo = `data:image/jpeg;base64,${'A'.repeat(1000)}`;
+  // Un proche qui n'est pas responsable ne peut ni la demander ni la lire.
+  await assertFails(setDoc(doc(proche('paul'), `families/${FID}/commands/e0`), ordre('paul')));
+  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/commands/e1`), ordre('julie')));
+  await assertFails(getDoc(doc(proche('paul'), `families/${FID}/commands/e1`)));
+  // Pas de photo glissée dans la demande.
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/commands/e2`), ordre('julie', { image: photo })));
+  // La tablette : une photo JPEG, pas trop lourde ; rien d'autre qu'une image.
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}/commands/e1`), { state: 'done', result: 'ok', image: 'data:text/html;base64,PGI+' }));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}/commands/e1`), { state: 'done', result: 'ok', image: `data:image/jpeg;base64,${'A'.repeat(400_001)}` }));
+  await assertSucceeds(updateDoc(doc(tablette('tab'), `families/${FID}/commands/e1`), { state: 'done', result: 'ok', image: photo }));
+  await assertSucceeds(getDoc(doc(proche('julie'), `families/${FID}/commands/e1`)));
+  await assertSucceeds(deleteDoc(doc(proche('julie'), `families/${FID}/commands/e1`)));
+  // Une photo sur un autre ordre (Vérifier) : non.
+  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/commands/e3`), ordre('julie', { type: 'status' })));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}/commands/e3`), { state: 'done', result: 'ok', image: photo }));
 });
 
 test('ordres à la tablette : créés « en attente » ; la réponse ne porte jamais de mot de passe ; secret au nom de l\'auteur', async () => {
