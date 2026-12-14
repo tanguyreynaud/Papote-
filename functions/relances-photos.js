@@ -2,10 +2,10 @@
 // le téléphone d'un proche. Sans reproche, 18 h en semaine et 11 h le week-end (taches.js), jamais la nuit.
 //
 // À tour de rôle (Tanguy, 08/12) : on part de ce que la personne âgée a reçu, pas de chaque proche.
-//   - elle a reçu quelque chose aujourd'hui ou hier (jours de Paris), de n'importe qui : personne n'est relancé ;
+//   - elle a reçu quelque chose dans les 7 derniers jours (jours de Paris), de n'importe qui : personne n'est relancé ;
 //     photo, vidéo ou message écrit, et aussi un appel décroché d'au moins une minute (09/12) ; pas un rappel
 //     (médicament, rendez-vous), pas un appel manqué ;
-//   - rien depuis 2 jours : UN SEUL proche de la famille reçoit le rappel ce jour-là, celui dont le dernier envoi (ou
+//   - rien depuis 7 jours : UN SEUL proche de la famille reçoit le rappel ce jour-là, celui dont le dernier envoi (ou
 //     l'arrivée, s'il n'a jamais rien envoyé) est le plus ancien. Le lendemain, si toujours rien, c'est le suivant ;
 //   - un même proche : un rappel par semaine au plus ; après 2 rappels restés sans envoi, un par mois. Son compte
 //     repart de zéro dès qu'il envoie quelque chose.
@@ -16,10 +16,10 @@
 //   - abonnement pas actif, ou famille en pause hospitalisation ;
 //   - la tablette ne répond plus, ou « pas vue depuis N jours » (alertes.js) : la famille est déjà prévenue, et une
 //     photo que personne ne regarde ne sert à rien ;
-//   - proche arrivé il y a moins de 2 jours, en attente d'un responsable, ou la tablette elle-même ;
+//   - proche arrivé il y a moins de 7 jours, en attente d'un responsable, ou la tablette elle-même ;
 //   - proche qui a coupé « Petits rappels » (members/{uid}/private/push.rappelsPhotos == false, appli, Réglages) :
 //     il est sauté, le rappel du jour va au suivant.
-// Le texte dit le fait et quoi faire (09/12) : « Mamie Emma n'a rien reçu depuis 2 jours », « Envoyez-lui une photo de
+// Le texte dit le fait et quoi faire (09/12) : « Mamie Emma n'a rien reçu depuis 7 jours », « Envoyez-lui une photo de
 // votre journée ».
 // Ce sont des messages du service, pas des nouvelles de Papote : aucun rapport avec la case « nouvelles » ni avec le
 // flux d'annonces de l'envoyeur (mail.js : pas de lien de désinscription, donc flux de service).
@@ -34,12 +34,13 @@ const alertes = require('./alertes');
 const sonnerie = require('./sonnerie-perdue');
 
 const JOUR = 24 * 3600_000;
-const SANS_ENVOI = 2 * JOUR; // le proche lui-même : rien envoyé (ni arrivé) depuis 2 jours
-const JOURS_SANS_RIEN = 2; // la personne âgée : rien reçu aujourd'hui ni hier
+// 7 jours et non plus 2 (Tanguy, 14/12) : tous les 2 jours, c'était trop souvent pour une famille qui envoie déjà.
+const SANS_ENVOI = 7 * JOUR; // le proche lui-même : rien envoyé (ni arrivé) depuis 7 jours
+const JOURS_SANS_RIEN = 7; // la personne âgée : rien reçu depuis 7 jours (jours de Paris)
 const ENTRE_RELANCES = 7 * JOUR;
 const ENTRE_RELANCES_LONG = 30 * JOUR;
 const RELANCES_AVANT_LONG = 2;
-const FENETRE_APPELS = 3 * JOUR; // les appels relus : seuls ceux d'aujourd'hui et d'hier suspendent le rappel
+const FENETRE_APPELS = (JOURS_SANS_RIEN + 1) * JOUR; // les appels relus : ceux des 7 derniers jours suspendent le rappel
 const APPEL_MINIMUM = 60_000; // du lancement à la fin, sonnerie comprise
 const FENETRE_ENVOIS = 31 * JOUR; // les envois relus pour trouver le dernier de chaque proche
 
@@ -89,7 +90,7 @@ function vraiAppel(appel) {
   return fin;
 }
 
-// La personne âgée n'a rien reçu aujourd'hui ni hier (dernierRecu : ms du dernier envoi de la famille, ou null).
+// La personne âgée n'a rien reçu depuis 7 jours (dernierRecu : ms du dernier envoi de la famille, ou null).
 function rienRecu(dernierRecu, maintenant) {
   return dernierRecu == null || jourParis(maintenant) - jourParis(dernierRecu) >= JOURS_SANS_RIEN;
 }
@@ -101,7 +102,7 @@ function ordreDuTour(candidats) {
 }
 
 // Texte (Tanguy, 09/12 : « ça veut rien dire » → clair et concret) : on dit ce qui se passe, puis quoi faire.
-// « Mamie Emma n'a rien reçu depuis 2 jours » : le fait, sans « vous n'avez pas… » (personne n'est visé, c'est toute
+// « Mamie Emma n'a rien reçu depuis 7 jours » : le fait, sans « vous n'avez pas… » (personne n'est visé, c'est toute
 // la famille) ni accord au féminin (Papi Jean : « Envoyez-lui », « elle » = la photo).
 //   jours : jours entiers (de Paris) depuis le dernier envoi reçu ; null : rien reçu depuis plus d'un mois, ou jamais.
 //   variante : laquelle des phrases TEXTES (0 par défaut). Le titre reste le fait, la 2e ligne change d'une fois sur
@@ -116,7 +117,7 @@ const TEXTES = [
   'Les enfants, un animal, la vue de votre fenêtre : une photo, et c\'est sur sa tablette.',
 ];
 function message(nom, jours = null, variante = 0) {
-  const depuis = !Number.isInteger(jours) || jours > 30 ? 'depuis longtemps' : `depuis ${Math.max(2, jours)} jours`;
+  const depuis = !Number.isInteger(jours) || jours > 30 ? 'depuis longtemps' : `depuis ${Math.max(JOURS_SANS_RIEN, jours)} jours`;
   return {
     titre: `${nom || 'Votre proche'} n'a rien reçu ${depuis}`,
     texte: TEXTES[Number.isInteger(variante) && variante >= 0 ? variante % TEXTES.length : 0],
