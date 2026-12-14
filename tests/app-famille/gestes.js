@@ -64,7 +64,8 @@ async function texteFenetre(t) {
   // ligne) : « moment.Lui ». L'espace est bien dans la page ; on le remet pour lire la phrase telle qu'elle est écrite.
   return d.evaluate((el) => {
     // Explication en plusieurs petits paragraphes (14/12) : rendue en une seule phrase suivie, comme elle est écrite.
-    const t = el.innerText, p = el.querySelector('.dialog-msg'), q = el.querySelector('.dialog-q'), s = [...el.querySelectorAll('.dialog-d')];
+    // L'adresse e-mail montrée seule sur sa ligne (askConfirm(…, adresse)) fait partie du message : gardée (WebKit, 14/12).
+    const t = el.innerText, p = el.querySelector('.dialog-msg'), q = el.querySelector('.dialog-q'), s = [...el.querySelectorAll('.dialog-adresse, .dialog-d')];
     // Étapes numérotées (14/12) : rendues « 1. … 2. … » à la suite, comme le message est écrit.
     const liste = el.querySelector('.dialog-etapes.numeros');
     const pas = [...el.querySelectorAll('.dialog-etapes.numeros li')].map((li, i) => `${i + 1}. ${li.querySelector('strong').textContent}`);
