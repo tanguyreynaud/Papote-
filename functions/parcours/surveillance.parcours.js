@@ -86,6 +86,11 @@ test('alerte « ne répond plus » reçue par aucun téléphone : e-mail de seco
   await s.tache('alertesTablettes');
   await s.calme();
   await s.tache('bilanSurveillance');
+  assert.deepStrictEqual(mailsA(julie.email).filter((x) => /ne répond plus/.test(x)), [], 'pas tout de suite : vers 3 h sans nouvelles (Tanguy, 14/12)');
+  s.avancer(90 / 1440);
+  await s.tache('alertesTablettes');
+  await s.calme();
+  await s.tache('bilanSurveillance');
   assert.deepStrictEqual(mailsA(PAPOTE), [], 'l\'affaire de la famille (Tanguy, 08/12)');
   assert.ok(mailsA(julie.email).some((x) => /ne répond plus/.test(x)), `e-mail de secours à la responsable : ${JSON.stringify(s.boite.map((m) => [m.a, m.sujet]))}`);
   const avant = s.boite.length;

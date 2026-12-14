@@ -81,6 +81,10 @@ test('rappel de panier : désinscription ; la commande payée ensuite n\'en port
   await a.commanderSurLeSite({ email });
   s.avancer(2 * HEURE);
   await s.tache('relancesPaniers');
+  assert.strictEqual(s.boite.find((x) => x.a === email), undefined, 'plus de rappel une heure après (Tanguy, 14/12)');
+  // Un seul rappel, le lendemain à 19 h : 2 jours plus tard, il est parti.
+  s.avancer(2);
+  await s.tache('relancesPaniers');
   const rappel = s.boite.find((x) => x.a === email);
   assert.strictEqual(rappel && rappel.sujet, 'Votre commande Papote vous attend');
   lienDe(rappel);
@@ -100,7 +104,7 @@ test('rappel de panier : désinscription ; la commande payée ensuite n\'en port
 test('stock épuisé : pas de rappel de panier ni d\'« Une tablette est disponible » ; le rappel part au retour du stock', async () => {
   const email = 'patient@exemple.fr';
   await a.commanderSurLeSite({ email });
-  s.avancer(2 * HEURE);
+  s.avancer(2);
   await s.tache('relancesPaniers');
   assert.deepStrictEqual(mailsA(email).filter((m) => /vous attend|avant de vous décider|Dernier rappel/.test(m)), [], 'pas de « Votre commande vous attend » sans tablette');
   await s.requete('listeAttente', { corps: { email: 'attend@exemple.fr', accord: false } });

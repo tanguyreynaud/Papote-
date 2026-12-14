@@ -1,15 +1,13 @@
-// Relance des paniers abandonnés (décision Tanguy, 2026-10-15) : trois e-mails au plus, envoyés
-// seulement si la personne a coché l'accord sur la page de commande et n'a pas payé depuis :
-//   1. une heure après l'ouverture du paiement ;
-//   2. le lendemain soir, à 19 h (heure de Paris) ;
-//   3. une semaine après, à 19 h.
+// Relance des paniers abandonnés : UN SEUL e-mail, le lendemain soir à 19 h (heure de Paris), envoyé seulement si la
+// personne a coché l'accord sur la page de commande et n'a pas payé depuis (Tanguy, 14/12 : « il faut relancer que le
+// lendemain ». Du 15/10 au 14/12 : trois e-mails, une heure après, le lendemain soir et une semaine après).
 // Stripe ne recueille l'accord e-mails qu'aux États-Unis : l'accord et l'e-mail sont donc pris sur
 // commande.html, et les paniers sont notés dans paniers/{session} à l'ouverture du paiement.
 
 const HEURE = 60 * 60 * 1000;
 const JOUR = 24 * HEURE;
 const HEURE_DU_SOIR = 19;
-const RELANCES_MAX = 3;
+const RELANCES_MAX = 1;
 
 // Instant (ms) de hh:00 à Paris, « jours » jours après la date (à Paris) de ms.
 function soirParis(ms, jours, heure = HEURE_DU_SOIR) {
@@ -21,10 +19,10 @@ function soirParis(ms, jours, heure = HEURE_DU_SOIR) {
 }
 
 function echeances(creeMs) {
-  return [creeMs + HEURE, soirParis(creeMs, 1), soirParis(creeMs, 7)];
+  return [soirParis(creeMs, 1)];
 }
 
-// Numéro de la relance à envoyer maintenant (1 à 3), ou null. Une relance en retard au point
+// Numéro de la relance à envoyer maintenant (1, la seule), ou null. Une relance en retard au point
 // que la suivante est déjà due est sautée : on n'envoie jamais deux e-mails d'affilée.
 function relanceDue(creeMs, dejaEnvoyees, maintenant) {
   if (creeMs == null) return null;

@@ -188,7 +188,8 @@ test('alerte reçue par aucun téléphone dans une famille : rien pour Papote, e
     { id: 'a3', genre: 'impaye', fid: 'f3', telephones: 0, le: T0 - 30 * MIN },
     { id: 'a4', genre: 'pas-vue', fid: 'f4', telephones: 2, le: T0 - 30 * MIN },
   ];
-  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN, parSim: true }];
+  // Muette depuis 3 h : notification sans téléphone il y a 1 h 20 (Tanguy, 14/12 : e-mail vers 3 h, pas avant).
+  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 80 * MIN, lastOnline: T0 - 180 * MIN, parSim: true }];
   const envoyes = [];
   const secours = [];
   const opts = {
@@ -208,6 +209,32 @@ test('alerte reçue par aucun téléphone dans une famille : rien pour Papote, e
   assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'notifications'), { sujet: 'notifications', titre: 'Notifications des familles', etat: 'ok', texte: '3 alertes en 24 h. Elles arrivent.' });
   await bilanA(opts, T0 + H);
   assert.strictEqual(secours.length, 1, 'une seule fois par épisode');
+});
+
+test('e-mail de secours pas trop tôt (Tanguy, 14/12) : débranchée vers 4 h, muette vers 3 h, et seulement de 8 h à 20 h', async () => {
+  const secours = [];
+  const essai = async ({ type, depuis, a = T0 }) => {
+    const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
+    const alertes = [{ id: 'a1', genre: type, fid: 'f1', tablette: 't1', telephones: 0, le: a - depuis }];
+    const enAlerte = [{ fid: 'f1', uid: 't1', type, le: a - depuis, lastOnline: a - 5 * H }];
+    secours.length = 0;
+    await bilanA({
+      db, estActif, logger: { error() {}, warn() {} },
+      lectures: lectures(db, { alertes: async () => alertes, tablettesEnAlerte: async () => enAlerte }),
+      prevenir: async () => {}, responsables: async (fid) => [`resp-${fid}`],
+      secourir: async (fid) => { secours.push(fid); return 1; },
+      messageTablette: (t, nom) => ({ titre: `${t} ${nom}`, texte: '…' }),
+    }, a);
+    return secours.length;
+  };
+  // Débranchée : notification à 1 h ; e-mail 3 h plus tard (4 h débranchée), pas avant.
+  assert.strictEqual(await essai({ type: 'debranchee', depuis: 179 * MIN }), 0, 'débranchée depuis 3 h 59 : pas encore');
+  assert.strictEqual(await essai({ type: 'debranchee', depuis: 3 * H }), 1);
+  // Muette : notification à 1 h 40 ; e-mail 1 h 20 plus tard (3 h sans nouvelles).
+  assert.strictEqual(await essai({ type: 'silence', depuis: 79 * MIN }), 0);
+  assert.strictEqual(await essai({ type: 'silence', depuis: 80 * MIN }), 1);
+  // Le soir (22 h à Paris) : rien ; le bilan du matin enverra si c'est toujours le cas.
+  assert.strictEqual(await essai({ type: 'debranchee', depuis: 4 * H, a: Date.parse('2026-12-14T21:00:00Z') }), 0);
 });
 
 test('notifications : beaucoup d\'alertes sans téléphone dans plusieurs familles = panne des notifications, un seul e-mail par jour', async () => {
@@ -326,7 +353,7 @@ test('sauvegarde : plusieurs essais ratés de suite (allumage, midi) = un seul e
 test('e-mail de secours : aucun parti (Brevo en panne) = réessayé l\'heure suivante', async () => {
   const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
   const alertes = [{ id: 'a1', genre: 'silence', fid: 'f1', tablette: 't1', telephones: 0, le: T0 - 20 * MIN }];
-  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 20 * MIN, lastOnline: T0 - 90 * MIN }];
+  const enAlerte = [{ fid: 'f1', uid: 't1', type: 'silence', le: T0 - 80 * MIN, lastOnline: T0 - 180 * MIN }];
   let partis = 0;
   const essais = [];
   const opts = {

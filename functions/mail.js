@@ -377,23 +377,15 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
 }
 
 // Panier abandonné (functions/relances.js) : etape 1 (une heure après), 2 (lendemain soir), 3 (une semaine après).
-function relancePanier({ etape = 1, nom, formule, lien, desinscription }) {
-  const textes = {
-    1: ['Votre commande Papote vous attend', [
-      '<b>Votre commande est gardée de côté.</b> Vous la reprenez en un clic, avec le même point relais.',
-      { fiche: FICHE_OFFRE },
-      RIEN_A_INSTALLER,
-    ]],
-    2: ['Une question avant de vous décider ?', [
-      '<b>Vous avez 30 jours après la réception pour changer d\'avis</b> : rien à payer et les 60 € remboursés.',
-    ]],
-    3: ['Dernier rappel pour votre commande Papote', [
-      '<b>Votre commande est toujours prête.</b> C\'est notre dernier rappel : nous ne vous écrirons plus à ce sujet.',
-      RAPPEL_PRIX,
-    ]],
-  };
-  const [titre, corps] = textes[etape] || textes[1];
-  return message(titre, [bonjour(nom), ...corps], { texte: 'Reprendre ma commande', lien }, {
+// Une seule relance, le lendemain soir (relances.js ; Tanguy, 14/12) : elle dit tout en un e-mail (commande gardée,
+// l'offre avec les 30 jours pour changer d'avis). `etape` reste lu pour un ancien panier, mais n'a plus qu'un texte.
+function relancePanier({ nom, lien, desinscription }) {
+  return message('Votre commande Papote vous attend', [
+    bonjour(nom),
+    '<b>Votre commande est gardée de côté.</b> Vous la reprenez en un clic, avec le même point relais.',
+    { fiche: FICHE_OFFRE },
+    RIEN_A_INSTALLER,
+  ], { texte: 'Reprendre ma commande', lien }, {
     desinscription: desinscription || '',
     pourquoi: 'Vous recevez cet e-mail car vous avez accepté les nouvelles de Papote.',
   });

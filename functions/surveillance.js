@@ -347,6 +347,11 @@ function courrielPapote(nouveaux) {
   return { titre, detail };
 }
 
+// Attente entre la notification d'une alerte de tablette (alertes.js, alerteLe) et l'e-mail de secours à la famille quand
+// aucun téléphone ne l'a reçue (Tanguy, 14/12 : « certains arrivent trop vite ») : débranchée depuis 1 h + 3 h = vers 4 h ;
+// muette depuis 1 h 40 + 1 h 20 = vers 3 h. Avant : au bilan de l'heure qui suivait la notification.
+const ATTENTE_COURRIEL_FAMILLE = { debranchee: 3 * 3600e3, silence: 80 * 60e3 };
+
 // Le bilan de chaque heure. prevenir(titre, detail) : e-mail à Papote (lève une erreur si l'envoi échoue) ;
 // secourir(fid, uids, { titre, texte }) : e-mail de secours aux responsables (sonnerie-perdue.ecrire), rend le nombre
 // d'e-mails partis. Rend { nouveaux, secours, sante }.
@@ -394,6 +399,11 @@ async function bilanSurveillance({ db, prevenir, secourir, responsables, message
     } catch (e) { logger.warn('Surveillance : tablettes illisibles', e.message); }
     for (const s of c.secours) {
       if (courrielsFamille[s.cle] || !enCours.has(`${s.type}:${s.fid}/${s.uid}`)) continue;
+      // Pas trop tôt (Tanguy, 14/12) : la notification part à 1 h (débranchée) ou 1 h 40 (ne répond plus), l'e-mail
+      // seulement vers 4 h et 3 h, si c'est toujours le cas, et en journée (8 h-20 h, heures.js) ; sinon l'heure
+      // suivante regarde de nouveau.
+      const debut = enCours.get(`${s.type}:${s.fid}/${s.uid}`).le || 0;
+      if (maintenant - debut < (ATTENTE_COURRIEL_FAMILLE[s.type] || 0) || !require('./heures').deJour(maintenant)) continue;
       const famille = c.familles.get(s.fid);
       if (!famille) continue;
       try {

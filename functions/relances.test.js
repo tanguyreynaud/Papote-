@@ -13,19 +13,13 @@ test('19 h à Paris, été et hiver', () => {
   assert.strictEqual(soirParis(cree, 17), Date.UTC(2026, 10, 1, 18));
 });
 
-test('trois relances aux bons moments', () => {
-  assert.strictEqual(relanceDue(cree, 0, cree + 30 * 60e3), null);
-  assert.strictEqual(relanceDue(cree, 0, cree + H), 1);
-  assert.strictEqual(relanceDue(cree, 1, cree + 2 * H), null);
-  assert.strictEqual(relanceDue(cree, 1, Date.UTC(2026, 9, 16, 17)), 2);
-  assert.strictEqual(relanceDue(cree, 2, Date.UTC(2026, 9, 20, 17)), null);
-  assert.strictEqual(relanceDue(cree, 2, Date.UTC(2026, 9, 22, 17, 30)), 3);
-  assert.strictEqual(relanceDue(cree, 3, Date.UTC(2026, 9, 30)), null);
-});
-
-test('relance en retard sautée, jamais deux à la suite', () => {
-  // Rien d'envoyé et déjà le lendemain soir : seulement la 2e.
-  assert.strictEqual(relanceDue(cree, 0, Date.UTC(2026, 9, 16, 18)), 2);
+test('une seule relance, le lendemain soir à 19 h (Tanguy, 14/12)', () => {
+  assert.strictEqual(relanceDue(cree, 0, cree + H), null, 'plus de relance une heure après');
+  assert.strictEqual(relanceDue(cree, 0, Date.UTC(2026, 9, 16, 16, 59)), null);
+  assert.strictEqual(relanceDue(cree, 0, Date.UTC(2026, 9, 16, 17)), 1);
+  assert.strictEqual(relanceDue(cree, 1, Date.UTC(2026, 9, 22, 17, 30)), null, 'plus de relance une semaine après');
+  // Ancien panier qui avait déjà reçu la relance d'une heure (avant le 14/12) : plus rien.
+  assert.strictEqual(relanceDue(cree, 1, Date.UTC(2026, 9, 16, 18)), null);
 });
 
 test('portableFrancais : 06/07 seulement, +33 réécrit, vide accepté', () => {

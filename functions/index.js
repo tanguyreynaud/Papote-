@@ -2337,7 +2337,7 @@ exports.listeAttente = onRequest({ cors: [/mapapote\.fr$/, /papote\.web\.app$/],
   }
 });
 
-// Toutes les heures : relances dues (1 h après, lendemain 19 h, une semaine après 19 h),
+// Toutes les heures : la relance due (une seule, le lendemain à 19 h ; Tanguy, 14/12),
 // seulement avec l'accord, sans paiement depuis et sans désinscription.
 async function relancesPaniers() {
   const maintenant = Date.now();
@@ -2350,7 +2350,7 @@ async function relancesPaniers() {
     const etape = relances.relanceDue(d.creeLe.toMillis(), d.relances, maintenant);
     if (!etape) continue;
     // Plus de tablette (10/12) : pas de « Votre commande vous attend » qui mènerait à « Être prévenu ». La relance
-    // attend le retour du stock (la suivante due remplace alors celle qui a été sautée).
+    // attend le retour du stock (9 jours au plus après le panier).
     if (enRupture === undefined) {
       enRupture = await stock.lireEtCompter(db, (q) => q.get(), maintenant).then((n) => !stock.vendable(n)).catch(() => false);
     }
