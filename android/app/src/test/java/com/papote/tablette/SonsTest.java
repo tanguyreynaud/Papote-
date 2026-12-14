@@ -13,6 +13,7 @@ public class SonsTest {
         assertEquals("tablette", Sons.appel(null));
         assertEquals("tablette", Sons.appel("cloche")); // un son d'arrivée n'est pas une sonnerie d'appel
         assertEquals("grave", Sons.appel("grave"));
+        assertEquals("classique", Sons.appel("classique"));
         assertEquals("horloge", Sons.appel("horloge"));
         assertEquals("dingdong", Sons.arrivee(""));
         assertEquals("dingdong", Sons.arrivee("horloge"));

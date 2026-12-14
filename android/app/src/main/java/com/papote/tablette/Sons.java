@@ -4,12 +4,12 @@ package com.papote.tablette;
  * Sonneries choisies par un responsable dans l'app famille (Réglages > Son > Sonneries, Tanguy 23/11) :
  * families/{fid}.sonAppel et sonArrivee, rangés dans les préférences par Sync. Rien ne se règle sur la tablette.
  * Absent ou inconnu (famille d'avant, ou son pas encore connu de cette version) : le premier de la liste.
- * 14/12 (Tanguy) : nouvelle sonnerie « grave » (forte, 330 à 392 Hz) pour qui entend mal les aigus ; la sonnerie
+ * 14/12 (Tanguy) : nouvelles sonneries « classique » et « grave » (forte, 330 à 392 Hz) pour qui entend mal les aigus ; la sonnerie
  * d'origine de la tablette reste la première et le défaut (Mamie la connaît).
  */
 final class Sons {
     /** Appel qui arrive : la sonnerie d'origine de la tablette, puis les sons de Papote (res/raw). */
-    static final String[] APPEL = {"tablette", "autrefois", "horloge", "grave"};
+    static final String[] APPEL = {"tablette", "autrefois", "horloge", "classique", "grave"};
     /** Photo, message ou rappel qui arrive : le ding-dong d'origine, puis les autres. */
     static final String[] ARRIVEE = {"dingdong", "cloche", "sonnette"};
 
@@ -41,6 +41,7 @@ final class Sons {
         switch (appel(son)) {
             case "autrefois": return R.raw.sonnerie_autrefois;
             case "horloge": return R.raw.sonnerie_horloge;
+            case "classique": return R.raw.sonnerie_classique;
             case "grave": return R.raw.sonnerie_grave;
             default: return 0;
         }
