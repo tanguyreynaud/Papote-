@@ -17,7 +17,7 @@ public class SonsTest {
         assertEquals("horloge", Sons.appel("horloge"));
         assertEquals("dingdong", Sons.arrivee(""));
         assertEquals("dingdong", Sons.arrivee("horloge"));
-        assertEquals("sonnette", Sons.arrivee("sonnette"));
+        assertEquals("dingdong", Sons.arrivee("sonnette")); // 14/12 : son des envois figé
     }
 
     @Test

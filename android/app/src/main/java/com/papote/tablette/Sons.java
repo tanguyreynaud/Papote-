@@ -29,9 +29,12 @@ final class Sons {
         return appelConnu(son) ? son : APPEL[0];
     }
 
-    /** Son d'arrivée à jouer : celui donné s'il est connu, sinon le ding-dong. */
+    /**
+     * Son d'arrivée à jouer : toujours le ding-dong (Tanguy, 14/12 : le son des envois est figé, plus de choix dans
+     * l'appli). Une famille qui avait choisi Cloche ou Sonnette revient au ding-dong.
+     */
     static String arrivee(String son) {
-        return arriveeConnue(son) ? son : ARRIVEE[0];
+        return ARRIVEE[0];
     }
 
     /** Fichier de res/raw de la sonnerie (jamais 0 : la sonnerie de la tablette ne sert plus qu'en secours). */
