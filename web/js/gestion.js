@@ -16,7 +16,7 @@ import {
 import { ouvrirParcours, fermerParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
 import {
-  getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
+  getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
@@ -3357,6 +3357,54 @@ function blocReleves(zone, t) {
   });
 }
 
+// Relevé quotidien de la carte SIM (15/12, Tanguy : « comprendre en fin de mois où est passé le forfait ») : la tablette
+// écrit un petit document par jour, members/{uid}/consoSim/{AAAA-MM-JJ} (ConsoJour.java) : total du jour en Ko rangé
+// par appli, les 5 plus grosses applis hors Papote, et le compteur du forfait. Lu une fois à l'ouverture de la page.
+const koLisible = (ko) => (ko == null || ko < 0 ? '—' : ko < 1000 ? `${Math.round(ko)} Ko`
+  : `${(ko / 1024).toLocaleString('fr-FR', { maximumFractionDigits: ko < 10240 ? 1 : 0 })} Mo`);
+const FAMILLES_CONSO = [['papoteKo', 'Papote'], ['googleKo', 'Google'], ['blackviewKo', 'Blackview'], ['systemeKo', 'Android'], ['autresKo', 'Autres']];
+const jourLisible = (j) => new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+// « com.blackview.artorial 6144 » → « artorial 6 Mo » (dernière partie du nom de l'appli, sauf noms en clair).
+const appliLisible = (s) => {
+  const i = String(s).lastIndexOf(' ');
+  const nom = String(s).slice(0, i), ko = Number(String(s).slice(i + 1));
+  const court = nom.includes('.') ? nom.split('.').filter((x) => !['com', 'android', 'google', 'apps'].includes(x)).slice(-1)[0] || nom : nom;
+  return h('span', { title: nom }, `${court} ${koLisible(ko)}`);
+};
+function blocConsoSim(t) {
+  const pli = $('dt-pli-conso');
+  pli.hidden = true;
+  if (!relieeAUneFamille(t)) return;
+  const id = t.id;
+  bdd().then((d) => getDocs(collection(d, 'families', t.fid, 'members', t.tabletUid, 'consoSim'))).then((snap) => {
+    if (tabletteOuverte !== id) return;
+    const jours = snap.docs.map((x) => ({ jour: x.id, ...x.data() })).sort((a, b) => b.jour.localeCompare(a.jour)).slice(0, 31);
+    if (!jours.length) return;
+    pli.hidden = false;
+    // Période du forfait en cours (cycleDebut du jour le plus récent) : total et moyenne par jour.
+    const debut = jours[0].cycleDebut || null;
+    const cycle = debut ? jours.filter((j) => j.jour >= debut) : [];
+    const totalCycle = cycle.reduce((s, j) => s + (j.totalKo || 0), 0);
+    const complets = cycle.filter((j) => j.complet);
+    const moyenne = complets.length ? complets.reduce((s, j) => s + (j.totalKo || 0), 0) / complets.length : null;
+    $('dt-n-conso').textContent = moyenne != null ? `${koLisible(moyenne)} par jour` : pluriel(jours.length, 'jour');
+    const resume = debut ? h('p', { class: 'small' },
+      'Depuis le début du forfait (', jourLisible(debut), ') : ', h('strong', {}, koLisible(totalCycle)),
+      ` en ${pluriel(cycle.length, 'jour')}`, moyenne != null ? [', soit ', h('strong', {}, koLisible(moyenne)), ' par jour complet en moyenne.'] : '.',
+      jours[0].cycleMo >= 0 ? ` Compteur du forfait : ${moOuGo(jours[0].cycleMo)} sur ${moOuGo(jours[0].plafondMo || 1000)}.` : null) : null;
+    const tete = h('tr', {}, h('th', {}, 'Jour'), h('th', {}, 'Total'), ...FAMILLES_CONSO.map(([, n]) => h('th', {}, n)), h('th', {}, 'Plus grosses applis (hors Papote)'));
+    const lignes = jours.map((j) => h('tr', {},
+      h('td', {}, jourLisible(j.jour), j.complet ? null : h('span', { class: 'muted' }, ' (en cours)')),
+      h('td', {}, h('strong', {}, koLisible(j.totalKo))),
+      ...FAMILLES_CONSO.map(([k]) => h('td', {}, koLisible(j[k]))),
+      h('td', { class: 'small' }, ...(j.top || []).flatMap((s, i) => (i ? [' · ', appliLisible(s)] : [appliLisible(s)])))));
+    $('dt-conso').replaceChildren(
+      resume,
+      h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, tete), h('tbody', {}, ...lignes))),
+      h('p', { class: 'muted small' }, 'Données passées par la carte SIM seulement (le Wi-Fi ne compte pas). « Papote » regroupe appels vidéo, photos, vidéos et messages : Android ne les sépare pas. Écrit par la tablette toutes les 6 h environ.'));
+  }).catch((err) => console.warn('Relevé SIM illisible', err));
+}
+
 // Les sous-titres des boutons (version installée, volumes) suivent les relevés.
 function rafraichirSousTitres() {
   const zone = $('dt-agir-menu');
@@ -3696,6 +3744,7 @@ function remplirTablette(id) {
   if ($('dt-agir').dataset.id !== cleAgir) {
     $('dt-agir').dataset.id = cleAgir;
     blocReleves($('dt-releves'), t);
+    blocConsoSim(t);
     blocAgir($('dt-agir'), t);
   }
   afficherBatterie(t);
