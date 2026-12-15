@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Base64;
+import android.telephony.TelephonyManager;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -1557,6 +1558,47 @@ final class Sync {
             Log.w(TAG, "Veille " + field, e);
         }
         if (enLigne) uploadJournal(fid, false);
+        if (enLigne) releverConsoSim(fid);
+    }
+
+    /**
+     * Relevé quotidien de la carte SIM (ConsoJour, 15/12) : au plus toutes les 6 h, juste après « en ligne » (connexion
+     * déjà ouverte), jours complets manqués + aujourd'hui, dans families/{fid}/members/{uid}/consoSim/{jour}.
+     * Écriture à part : un refus (règles pas encore publiées) ne touche jamais « en ligne », et met le relevé en pause 24 h.
+     */
+    private void releverConsoSim(String fid) {
+        long now = System.currentTimeMillis();
+        if (!ConsoJour.aFaire(context, now)) return;
+        try {
+            TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm == null || tm.getSimState() != TelephonyManager.SIM_STATE_READY) return;
+            JSONObject forfait = Forfait.etat(context);
+            String dernier = ConsoJour.prefs(context).getString("jourComplet", null);
+            JSONArray writes = new JSONArray();
+            String dernierComplet = dernier;
+            for (long[] j : ConsoJour.joursAEcrire(dernier, now)) {
+                boolean complet = j[1] < now;
+                JSONObject f = ConsoJour.releve(context, j[0], j[1], complet);
+                if (f == null) return;
+                String jour = ConsoJour.jour(j[0]);
+                f.put("jour", Firebase.string(jour))
+                        .put("cycleMo", ConsoJour.entier(forfait.optLong("consoMo", -1)))
+                        .put("plafondMo", ConsoJour.entier(forfait.optLong("plafondMo", 0)))
+                        .put("cycleDebut", Firebase.string(forfait.optString("cycleDebut")))
+                        .put("majLe", horodatage(now));
+                writes.put(new JSONObject().put("update", new JSONObject()
+                        .put("name", Firebase.docName("families/" + fid + "/members/" + firebase.uid() + "/consoSim/" + jour))
+                        .put("fields", f)));
+                if (complet) dernierComplet = jour;
+            }
+            firebase.commit(writes);
+            ConsoJour.noterEnvoi(context, now, dernierComplet);
+        } catch (Firebase.ApiException e) {
+            Log.w(TAG, "Relevé SIM refusé", e);
+            ConsoJour.noterRefus(context, now);
+        } catch (Exception e) {
+            Log.w(TAG, "Relevé SIM", e);
+        }
     }
 
     private boolean pageMorteNotee;
