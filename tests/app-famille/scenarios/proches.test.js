@@ -162,7 +162,7 @@ test('Code faux, puis responsable désigné, membre retiré, départ d\'un proch
 
 // Tanguy, 20/11 : une invitation par e-mail vaut 30 jours. Passé ce délai, le responsable la voit « expirée »
 // et peut la renvoyer ; le proche ne la voit plus, et ne peut plus entrer avec.
-test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « Annuler » demande confirmation, l\'adresse tient sur une ligne', async () => {
+test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « Renvoyer ou annuler » (renvoi limité, annulation confirmée), l\'adresse tient sur une ligne', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await julie.page.click('#btn-invite');
@@ -192,19 +192,75 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   assert.ok(h.h < h.lh * 1.5, `adresse sur une ligne (${h.h} px pour une ligne de ${h.lh} px)`);
   await g.verifierLargeur(julie, 'invitation en attente');
 
-  // « Annuler » sur la ligne : « Garder » ne change rien, « Oui, annuler » efface l'invitation.
-  await ligne.locator('button', { hasText: 'Annuler' }).click();
+  // « Renvoyer ou annuler » sur la ligne (Tanguy, 14/12) : une fenêtre avec l'adresse, la date du dernier envoi et
+  // les deux gestes écrits en entier.
+  const gerer = () => ligne.locator('button', { hasText: 'Renvoyer ou annuler' }).click();
+  await gerer();
+  const fenetre = await g.texteFenetre(julie);
+  assert.ok(fenetre.includes(adresse), `l'adresse est dans la fenêtre : ${fenetre}`);
+  assert.match(fenetre, /E-mail d’invitation envoyé aujourd’hui à \d+ h/);
+  assert.match(fenetre, /Renvoyer l’e-mail d’invitation/);
+  assert.match(fenetre, /Annuler l’invitation/);
+
+  // Renvoyer juste après l'envoi : rien ne part, on dit calmement quand ce sera possible.
+  const premier = g.dernierMail(adresse);
+  await g.repondre(julie, 'Renvoyer l’e-mail d’invitation');
+  assert.match(await g.texteFenetre(julie), /L’e-mail vient de partir\. Vous pourrez le renvoyer dans \d+ minutes?/);
+  await g.repondre(julie, 'OK');
+  assert.strictEqual(g.dernierMail(adresse), premier, 'pas de 2e e-mail en rafale');
+
+  // 15 minutes plus tard : l'e-mail repart, la ligne dit « Renvoyée à l'instant », la date de l'invitation suit.
+  const invitation = banc.s.db.doc(`families/${fid}/invitations/${adresse}`);
+  await invitation.update({ createdAt: new Date(Date.now() - 15 * 60 * 1000) });
+  await gerer();
+  await g.repondre(julie, 'Renvoyer l’e-mail d’invitation');
+  await g.toast(julie, `E-mail renvoyé à ${adresse}`);
+  await ligne.filter({ hasText: 'Renvoyée à l’instant' }).waitFor();
+  assert.notStrictEqual(g.dernierMail(adresse), premier, 'un nouvel e-mail d\'invitation est parti');
+  await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date du dernier envoi');
+  await g.verifierLargeur(julie, 'invitation renvoyée');
+
+  // Annuler : « Garder » ne change rien, « Oui, annuler » efface l'invitation.
+  await gerer();
+  await g.repondre(julie, 'Annuler l’invitation');
   assert.match(await g.texteFenetre(julie), /Annuler l'invitation \?/);
   await g.repondre(julie, 'Garder');
   assert.strictEqual((await g.liste(`families/${fid}/invitations`)).length, 1);
-  await ligne.locator('button', { hasText: 'Annuler' }).click();
+  await gerer();
+  await g.repondre(julie, 'Annuler l’invitation');
   await g.repondre(julie, 'Oui, annuler');
   await g.toast(julie, 'Invitation annulée');
   await ligne.waitFor({ state: 'detached' });
   assert.strictEqual((await g.liste(`families/${fid}/invitations`)).length, 0);
 });
 
-test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez le responsable, « Renvoyer » la remet en route', async () => {
+test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessayer » le renvoie', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await julie.page.click('#btn-invite');
+  await g.attendreVue(julie, 'view-invite');
+  await julie.page.locator('#invite-email-card').waitFor({ state: 'visible' });
+  await julie.page.fill('#invite-email', 'paul@exemple.fr');
+  await julie.page.click('#form-invite button[type=submit]');
+  await g.repondre(julie, 'Inviter');
+  await g.toast(julie, 'Invitation envoyée à');
+  await banc.s.db.doc(`families/${fid}/invitations/paul@exemple.fr`).update({ createdAt: new Date(Date.now() - 2 * 24 * 3600 * 1000) });
+  const ligne = julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' });
+  await ligne.filter({ hasText: 'Envoyée il y a 2 jours' }).waitFor();
+  const avant = g.dernierMail('paul@exemple.fr');
+  banc.pannes.set('inviterParEmail', { status: 'UNAVAILABLE' });
+  await ligne.locator('button', { hasText: 'Renvoyer ou annuler' }).click();
+  await g.repondre(julie, 'Renvoyer l’e-mail d’invitation');
+  assert.match(await g.texteFenetre(julie), /L’e-mail n’est pas parti/);
+  banc.tolerer(julie, /503.*inviterParEmail/); // la panne voulue, écrite par le navigateur dans la console
+  assert.strictEqual(g.dernierMail('paul@exemple.fr'), avant);
+  banc.pannes.delete('inviterParEmail');
+  await g.repondre(julie, 'Réessayer');
+  await g.toast(julie, 'E-mail renvoyé à paul@exemple.fr');
+  assert.notStrictEqual(g.dernierMail('paul@exemple.fr'), avant, 'l\'e-mail est reparti');
+});
+
+test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez le responsable, « Renvoyer l’e-mail d’invitation » la remet en route', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await julie.page.click('#btn-invite');
@@ -217,7 +273,6 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   const ligne = julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' });
   await ligne.waitFor();
   assert.doesNotMatch(await ligne.innerText(), /expirée/);
-  assert.strictEqual(await ligne.locator('button', { hasText: 'Renvoyer' }).count(), 0);
 
   // 31 jours plus tard.
   const invitation = banc.s.db.doc(`families/${fid}/invitations/paul@exemple.fr`);
@@ -232,10 +287,13 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   assert.strictEqual(await paul.page.locator('#invitations form').count(), 0, 'pas de carte d\'invitation périmée');
   assert.ok(!(await g.liste(`families/${fid}/members`)).some((m) => m.email === 'paul@exemple.fr'), 'Paul n\'est pas entré');
 
-  // Julie touche « Renvoyer » : un nouvel e-mail part, l'invitation repart pour 30 jours.
+  // Julie touche « Renvoyer ou annuler » puis « Renvoyer l'e-mail d'invitation » : un nouvel e-mail part, l'invitation
+  // repart pour 30 jours.
   const avant = g.dernierMail('paul@exemple.fr');
-  await julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' }).locator('button', { hasText: 'Renvoyer' }).click();
-  await g.toast(julie, 'Invitation envoyée à');
+  await julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' }).locator('button', { hasText: 'Renvoyer ou annuler' }).click();
+  assert.match(await g.texteFenetre(julie), /Elle a expiré/);
+  await g.repondre(julie, 'Renvoyer l’e-mail d’invitation');
+  await g.toast(julie, 'E-mail renvoyé à paul@exemple.fr');
   await julie.page.locator('#invitations-sent li.invitation-expiree').waitFor({ state: 'detached' });
   await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date de l\'invitation remise à aujourd\'hui');
   assert.notStrictEqual(g.dernierMail('paul@exemple.fr'), avant, 'un nouvel e-mail d\'invitation est parti');

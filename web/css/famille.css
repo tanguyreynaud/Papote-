@@ -1851,8 +1851,11 @@ a { text-decoration: none; }
    (à côté, « Invitation expirée » passait sur deux lignes). */
 .invitations li.invitation-expiree { grid-template-areas: "rond email email" "rond etat etat" "rond actions actions"; }
 .invitation-expiree .invitation-actions { justify-self: start; margin-top: 6px; }
-.invitation-renvoyer { color: var(--accent); }
-.invitation-annuler { color: var(--accent); }
+.invitation-gerer { color: var(--accent); }
+/* Ligne d'une invitation : adresse, date, puis « Renvoyer ou annuler » sur sa ligne (la date ne passe plus sur 3 lignes). */
+.invitations li.invitation { grid-template-areas: "rond email" "rond etat" "rond actions"; grid-template-columns: 40px minmax(0, 1fr); }
+.invitations li.invitation .invitation-actions { justify-self: start; margin-top: 4px; }
+.invitations li.invitation .invitation-actions .link { margin: -10px 0 -12px; }
 .invitation-actions .spinner-inline { width: 12px; height: 12px; margin-right: 6px; }
 .invitation-expiree .invitation-rond { opacity: .55; }
 /* Le bouton « Inviter » pendant l'envoi : même taille, la roue seule (blanche sur l'indigo). */
