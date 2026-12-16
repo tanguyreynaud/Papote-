@@ -122,7 +122,8 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'essai' }            « Tester la sonnerie » (Réglages, Ce téléphone) : touchée, elle ouvre l'appli avec
 //                                ?reglages=1&sonnerie=ok et l'appli note que ce téléphone sonne (Tanguy, 11/12)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
-const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+// « anniversaire » (16/12) : « C'est l'anniversaire de … » a sa propre place.
+const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire'];
 // Une place par famille (première semaine rejouée, 10/12) : un proche de deux familles (ou Tanguy et sa famille d'essai)
 // perdait « La tablette de Mamie Emma est débranchée » dès qu'arrivait « La tablette de Papi Jean ne répond plus » (même
 // place « alerte-tablette »), et le SOS d'une famille remplaçait celui de l'autre. Dans une même famille, rien ne change.
@@ -266,6 +267,8 @@ async function montrer(event) {
       // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail, 10/12).
       data: { url: data.relance === 'photo' && fid ? `/?famille=${encodeURIComponent(fid)}&envoyer=photo`
         : data.type === 'demande' && fid ? `/?famille=${encodeURIComponent(fid)}&voir=membres`
+          // Un écran précis (« C'est l'anniversaire de … » : l'agenda, 16/12), comme functions/push.js et l'appli Android.
+          : fid && /^[a-z]{1,20}$/.test(String(data.voir || '')) ? `/?famille=${encodeURIComponent(fid)}&voir=${data.voir}`
           : `/${fid ? `?famille=${encodeURIComponent(fid)}${data.abonnement ? '&abonnement=1' : ''}` : data.abonnement ? '?abonnement=1' : ''}` },
     });
   }

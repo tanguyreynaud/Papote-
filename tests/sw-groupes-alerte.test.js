@@ -154,3 +154,10 @@ test('deux familles : chaque alerte et chaque SOS garde sa place ; dans une mêm
   // Famille mal formée : ignorée, place commune.
   assert.strictEqual((await notifier({ type: 'alerte', fid: '../x', titre: 'T' })).options.tag, 'alerte-tablette');
 });
+
+test('« C\'est l\'anniversaire de … » (16/12) : sa propre place, ouvre l\'agenda de la famille', async () => {
+  const vu = await notifier({ type: 'alerte', groupe: 'anniversaire', voir: 'agenda', fid: 'F1', titre: 'C\'est l\'anniversaire de Léo aujourd\'hui', texte: 'x' });
+  assert.strictEqual(vu.options.tag, 'anniversaire-F1');
+  assert.strictEqual(vu.options.data.url, '/?famille=F1&voir=agenda');
+  assert.strictEqual(vu.options.badge, 'icons/badge-96.png');
+});

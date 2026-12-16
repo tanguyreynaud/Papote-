@@ -3346,7 +3346,7 @@ img.avatar-qui { cursor: zoom-in; }
   45% { outline-color: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent); }
 }
 .eclaire-notif { outline: 2px solid transparent; outline-offset: 3px; animation: eclaire-notif 2.6s ease-in-out both; }
-.members li.eclaire-notif, #reminders li.eclaire-notif { border-radius: 12px; }
+.members li.eclaire-notif, #reminders li.eclaire-notif, #birthdays li.eclaire-notif { border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) {
   @keyframes eclaire-notif-doux { 0%, 70% { outline-color: color-mix(in srgb, var(--accent) 60%, transparent); } 100% { outline-color: transparent; } }
   .eclaire-notif { animation: eclaire-notif-doux 2s linear both; }

@@ -19,6 +19,7 @@ let posts = [];
 let calls = [];
 let members = [];
 let reminders = [];
+let anniversaires = []; // agenda.js (16/12 : « X a ajouté l'anniversaire de … »)
 // Notifications vues : l'heure du dernier passage est gardée sur ma fiche (notifsVues, horodatage serveur), et non
 // plus sur le téléphone. Avant, la déconnexion l'effaçait avec le reste du compte et tout revenait en non lu à la
 // reconnexion (Tanguy 20/11) ; elle suit aussi le compte sur un autre téléphone, et un autre compte connecté ensuite
@@ -115,7 +116,9 @@ function events() {
     const text = p.type === 'message'
       ? `${author} ${verb} écrit : « ${p.text} »`
       : `${author} ${verb} envoyé ${p.photos?.length > 1 ? `${p.photos.length} photos` : WHAT[p.type]}${p.text ? ` : « ${p.text} »` : ''}`;
-    add(toDate(p.createdAt), p.type, text, author === 'Vous', false, PAGE[p.type], false, { post: p.id });
+    // Ce que j'ai envoyé moi-même n'est pas une nouvelle pour moi (Tanguy, 16/12 : lignes inutiles retirées) ; seul
+    // « Mamie a vu … que vous avez envoyé » reste.
+    if (author !== 'Vous') add(toDate(p.createdAt), p.type, text, false, false, PAGE[p.type], false, { post: p.id });
     if (p.seenAt) {
       const of = p.authorUid === session.uid
         ? `que vous avez ${p.type === 'message' ? 'envoyé' : 'envoyée'}`
@@ -184,17 +187,17 @@ function events() {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
       if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}${to === 'Vous' ? '' : ` pour ${to}`}`, false, true, PAGE.phone, false, { rappeler: true });
-      else add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} ${to === 'Vous' ? 'vous a appelé' : `a appelé ${to}`}${modeTablette(c)}`, false, false, PAGE.call, true);
+      // Un appel décroché entre Mamie et un autre proche ne me concerne pas (Tanguy, 16/12) : seulement le mien.
+      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true);
     } else {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
       const moi = c.callerUid === session.uid;
       const from = who(c.callerUid, c.callerName);
-      const verb = from === 'Vous' ? 'avez' : 'a';
       const sonSeul = voixSeule(c);
       const appelDe = `${moi ? 'votre appel' : 'l\'appel'}${sonSeul ? '' : ' vidéo'}${moi ? '' : ` ${deOuD(from)}${from}`}`;
       if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true });
       else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true });
-      else if (c.state !== 'ringing') add(date, sonSeul ? 'phone' : 'call', `${from} ${verb} appelé ${grand}${sonSeul ? '' : ' en vidéo'}`, moi, false, PAGE.call, true);
+      // Appel décroché : ni le mien (je le sais), ni celui d'un autre proche (pas mon affaire) (Tanguy, 16/12).
     }
   }
   // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
@@ -204,6 +207,18 @@ function events() {
     if (m.role === 'tablette' || !m.joinedAt) continue;
     if (m.id !== session.uid && monArrivee && toDate(m.joinedAt) < monArrivee) continue;
     add(toDate(m.joinedAt), 'member', m.id === session.uid ? 'Vous avez rejoint la famille' : `${m.name} a rejoint la famille`, m.id === session.uid, false, PAGE.member, false, { membre: m.id });
+  }
+  // Rappel ou anniversaire ajouté, puis modifié, par un autre proche (Tanguy, 16/12) : une simple nouvelle, hors du
+  // chiffre. Pas ceux d'avant le 16/12 (sans auteur), qui reviendraient tous d'un coup.
+  const parUnAutre = (x) => x.auteur && x.auteur !== session.uid;
+  for (const r of reminders) {
+    if (parUnAutre(r) && r.createdBy) addInfo(toDate(r.createdAt), 'agenda', `${r.createdBy} a ajouté le rappel « ${r.title} »`, PAGE.agenda, { rappel: r.id });
+    if (r.modifiePar && r.modifiePar !== session.uid && r.modifieNom) addInfo(toDate(r.modifieLe), 'agenda', `${r.modifieNom} a modifié le rappel « ${r.title} »`, PAGE.agenda, { rappel: r.id });
+  }
+  for (const b of anniversaires) {
+    if (String(b.id).startsWith('membre-')) continue; // l'anniversaire donné en arrivant : « X a rejoint » suffit
+    if (parUnAutre(b) && b.createdBy) addInfo(toDate(b.createdAt), 'agenda', `${b.createdBy} a ajouté l'anniversaire ${deOuD(b.name)}${b.name}`, PAGE.agenda, { anniv: b.id });
+    if (b.modifiePar && b.modifiePar !== session.uid && b.modifieNom) addInfo(toDate(b.modifieLe), 'agenda', `${b.modifieNom} a modifié l'anniversaire ${deOuD(b.name)}${b.name}`, PAGE.agenda, { anniv: b.id });
   }
   for (const r of reminders) {
     if (!r.lastAck) continue;
@@ -258,6 +273,7 @@ function render() {
     if (e.cible?.rappeler) li.dataset.rappeler = '1';
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
+    if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
     li.innerHTML = `<span class="notif-icon"><svg><use href="#i-${{
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg></span>`;
@@ -288,6 +304,7 @@ function render() {
 
 export function setNotifMembers(list) { members = list; render(); }
 export function setNotifReminders(list) { reminders = list; render(); }
+export function setNotifAnniversaires(list) { anniversaires = list; render(); }
 
 export function startNotifs(current) {
   stopNotifs();

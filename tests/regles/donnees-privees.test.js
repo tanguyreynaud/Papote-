@@ -51,8 +51,8 @@ const INTRUS = {
 
 // ---------- Les écritures d'un membre (bien formées : acceptées pour un membre, voir le témoin) ----------
 const envoi = (uid) => ({ type: 'message', text: 'Coucou', authorUid: uid, authorName: 'X', createdAt: serverTimestamp(), seenAt: null, hearts: 0, image: null });
-const rappel = (uid) => ({ title: 'Médecin', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: uid, createdAt: serverTimestamp() });
-const anniversaire = (uid) => ({ name: 'Léa', day: 1, month: 2, year: null, createdBy: uid, createdAt: serverTimestamp() });
+const rappel = (uid) => ({ title: 'Médecin', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
+const anniversaire = (uid) => ({ name: 'Léa', day: 1, month: 2, year: null, createdBy: uid, auteur: uid, createdAt: serverTimestamp() });
 const appel = (uid) => ({ callerUid: uid, callerName: 'X', calleeUid: 'tab', calleeName: 'Mamie', state: 'ringing', createdAt: serverTimestamp() });
 const ordre = (uid) => ({ type: 'restart', target: 'tab', createdBy: uid, createdAt: serverTimestamp(), state: 'pending' });
 const invitation = (email) => ({ email, fid: FID, familyName: 'Mamie Emma', invitedBy: 'X', createdAt: serverTimestamp() });
@@ -130,8 +130,9 @@ async function poser() {
     await setDoc(doc(db, `${f}/posts/de-paul`), { type: 'message', text: 'Bonjour Mamie', authorUid: 'paul', authorName: 'Paul', createdAt: Timestamp.now(), seenAt: null, hearts: 0, image: null });
     await setDoc(doc(db, `${f}/posts/de-paul/media/image`), { data: 'photo de Paul' });
     await setDoc(doc(db, `${f}/compteurs/jour`), { messages: 3 });
-    for (const r of ['r1', 'r2']) await setDoc(doc(db, `${f}/reminders/${r}`), { title: 'Cardiologue', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: 'julie', createdAt: Timestamp.now() });
-    for (const b of ['b1', 'b2']) await setDoc(doc(db, `${f}/birthdays/${b}`), { name: 'Léa', day: 3, month: 5, year: 2015, createdBy: 'julie', createdAt: Timestamp.now() });
+    // r2 et b2 ajoutés par Léa : elle peut les effacer (droits du 16/12 : l'auteur ou un responsable).
+    for (const r of ['r1', 'r2']) await setDoc(doc(db, `${f}/reminders/${r}`), { title: 'Cardiologue', kind: 'rdv', time: '10:00', repeat: 'once', date: '2026-12-20', createdBy: 'julie', auteur: r === 'r2' ? 'lea' : 'julie', createdAt: Timestamp.now() });
+    for (const b of ['b1', 'b2']) await setDoc(doc(db, `${f}/birthdays/${b}`), { name: 'Léa', day: 3, month: 5, year: 2015, createdBy: 'julie', auteur: b === 'b2' ? 'lea' : 'julie', createdAt: Timestamp.now() });
     await setDoc(doc(db, `${f}/commands/o1`), { type: 'wifi', target: 'tab', createdBy: 'julie', createdAt: Timestamp.now(), state: 'pending', ssid: 'Livebox', security: 'wpa2' });
     await setDoc(doc(db, `${f}/commands/o1/secret/wifi`), { password: 'motdepasse-wifi', createdBy: 'julie', expireAt: Timestamp.fromMillis(Date.now() + 3600_000) });
     await setDoc(doc(db, `${f}/logs/tab`), { lines: 'journal', updatedAt: Timestamp.now() });

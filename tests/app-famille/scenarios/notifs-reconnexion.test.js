@@ -180,14 +180,17 @@ test('Cloche : « Mamie a vu », appels décrochés et rappels confirmés ne com
   await s.db.collection(`families/${fid}/reminders`).add({
     title: 'Pharmacie', lastAck: `${ici.getFullYear()}-${pad(ici.getMonth() + 1)}-${pad(ici.getDate())}T${pad(ici.getHours())}:${pad(ici.getMinutes())}`,
   });
-  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'Vous avez appelé Mamie Emma en vidéo',
-    'Mamie Emma a appelé Marc', 'Marc a appelé Mamie Emma', 'a confirmé le rappel « Pharmacie »']);
-  assert.doesNotMatch(await julie.page.locator('#notifs').innerText(), /Marc a appelé Mamie Emma en vidéo|appelé Marc en vidéo/,
-    'appel de Marc en voix seule, appel de Mamie par la voix : pas de « en vidéo »');
+  // Un rappel ajouté par Marc (16/12) : une simple nouvelle pour Julie, hors du chiffre.
+  await s.db.collection(`families/${fid}/reminders`).add({
+    title: 'Kiné', kind: 'rdv', time: '10:00', repeat: 'daily', createdBy: 'Marc', auteur: uMarc, createdAt: maintenant,
+  });
+  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'a confirmé le rappel « Pharmacie »', 'Marc a ajouté le rappel « Kiné »']);
+  // Plus de lignes qui ne m'apprennent rien (Tanguy, 16/12) : mes propres envois, les appels décrochés des autres.
+  assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Mamie Emma a appelé Marc|Vous avez écrit|Vous avez appelé/ }).count(), 0, 'lignes inutiles retirées');
   assert.strictEqual(await badge(julie), null, 'rien qui attend Julie : pas de chiffre');
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home');
-  await notifsArrivees(julie, ['Mamie Emma a appelé Marc']);
+  await notifsArrivees(julie, ['a confirmé le rappel « Pharmacie »']);
   assert.strictEqual(await badge(julie), null, 'toujours rien après rechargement');
 
   // Ce qui attend Julie compte : un message de Marc, une réponse de Mamie, un appel manqué.
