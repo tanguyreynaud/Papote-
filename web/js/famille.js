@@ -744,13 +744,12 @@ $('notifs').addEventListener('click', (e) => {
   const li = e.target.closest('li.notif');
   if (!li?.dataset.page) return;
   const { post, membre, rappeler, sos, rappel } = li.dataset;
+  // Appel manqué, SOS : la fenêtre « Rappeler … ? » (ou celle du SOS) s'ouvre tout de suite par-dessus les
+  // notifications, sans repasser par l'accueil (Tanguy, 16/12 : « la popup doit directement apparaître »).
+  if (sos) { offerCallBack({ quand: Number(sos) || 0 }); return; }
+  if (rappeler) { offerCallBack(); return; }
   if (li.dataset.page === 'home') {
-    const ensuite = sos ? () => offerCallBack({ quand: Number(sos) || 0 }) : rappeler ? () => offerCallBack() : null;
-    if (niveau() > 0) {
-      // La fenêtre « Rappeler ? » s'ouvre une fois revenu sur l'accueil : ouverte avant, le retour en cours la refermait.
-      if (ensuite) window.addEventListener('popstate', () => setTimeout(ensuite, 0), { once: true });
-      history.back();
-    } else { goHome(); ensuite?.(); }
+    if (niveau() > 0) history.back(); else goHome();
     return;
   }
   if (membre) {

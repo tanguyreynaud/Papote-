@@ -236,7 +236,9 @@ function render() {
   $('notifs-empty').hidden = list.length > 0;
   // À l'ouverture de l'app, chaque arrivée (envois, appels, membres, rappels, puis leur version du serveur) redemandait
   // toute la liste : elle n'est redessinée que si elle a changé.
-  const cle = list.map((e) => `${e.date.getTime()}|${e.text}|${isFresh(e)}|${e.missed}`).join('\n');
+  // Photo du proche arrivé (Tanguy, 16/12 : « avec sa photo plutôt qu'une icône ») : sinon l'icône.
+  const visage = (e) => (e.cible?.membre && members.find((m) => m.id === e.cible.membre)?.face) || '';
+  const cle = list.map((e) => `${e.date.getTime()}|${e.text}|${isFresh(e)}|${e.missed}|${visage(e)}`).join('\n');
   if (cle === dessinee) return;
   dessinee = cle;
   $('notifs').replaceChildren(...list.map((e) => {
@@ -251,6 +253,18 @@ function render() {
     li.innerHTML = `<span class="notif-icon"><svg><use href="#i-${{
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg></span>`;
+    const face = visage(e);
+    if (face) {
+      const img = document.createElement('img');
+      img.className = 'notif-visage';
+      img.alt = '';
+      img.src = face;
+      // Photo illisible (retirée entre-temps) : l'icône reste.
+      img.addEventListener('error', () => img.remove(), { once: true });
+      li.firstElementChild.classList.add('avec-visage');
+      img.addEventListener('error', () => li.firstElementChild.classList.remove('avec-visage'), { once: true });
+      li.firstElementChild.append(img);
+    }
     const body = document.createElement('div');
     body.className = 'notif-body';
     const text = document.createElement('p');

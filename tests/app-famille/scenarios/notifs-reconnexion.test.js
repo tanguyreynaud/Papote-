@@ -206,7 +206,7 @@ test('Cloche : « Mamie a vu », appels décrochés et rappels confirmés ne com
   await p.goBack();
   await g.attendreVue(julie, 'view-notifs');
   await p.locator('#notifs li', { hasText: 'Appel manqué de Mamie Emma' }).click();
-  await g.attendreVue(julie, 'view-home');
+  await g.attendreVue(julie, 'view-notifs'); // la fenêtre s'ouvre par-dessus les notifications (Tanguy, 16/12)
   await p.locator('.dialog-back:not(.closing)', { hasText: /Rappeler Mamie Emma|ne peut pas recevoir d'appel|déjà en appel/ }).waitFor({ timeout: 4000 });
 });
 

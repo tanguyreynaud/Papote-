@@ -41,7 +41,7 @@ async function famille() {
 }
 
 test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos de profil, agenda, notifications, réglages', async () => {
-  const { julie } = await famille();
+  const { julie, fid } = await famille();
   const p = julie.page;
 
   // Réglages > La famille > Membres : chaque ligne répond.
@@ -132,6 +132,12 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   await p.click('#btn-bell');
   await g.attendreVue(julie, 'view-notifs');
   // Un proche arrivé : « La famille » (avant : Réglages sur « La tablette »), et sa ligne s'éclaire (Tanguy, 16/12).
+  // … avec sa photo à la place de l'icône (Tanguy, 16/12).
+  const membres = await g.liste(`families/${fid}/members`);
+  const uPaul = membres.find((m) => m.name === 'Paul').id;
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  await s.db.doc(`families/${fid}/members/${uPaul}`).update({ face: PNG });
+  await p.locator('#notifs li', { hasText: 'Paul a rejoint la famille' }).locator('.notif-icon.avec-visage img.notif-visage').waitFor({ timeout: 4000 });
   await p.locator('#notifs li', { hasText: 'Paul a rejoint la famille' }).click();
   await g.attendreVue(julie, 'view-settings');
   await p.locator('[data-reglages-panneau="famille"]:not([hidden]) #members li.eclaire-notif', { hasText: 'Paul' }).waitFor({ timeout: 4000 });
