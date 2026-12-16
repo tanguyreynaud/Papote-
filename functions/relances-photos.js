@@ -156,12 +156,12 @@ function message(nom, jours = null, variante = 0) {
   };
 }
 
-// Le texte du coucou (Tanguy, 15/12 : « il faut que ce soit mignon ») : une invitation, jamais un reproche. Pas de
+// Le texte du coucou (Tanguy, 15-16/12 : « il faut que ce soit mignon », « Donne le sourire à Mamie Emma ») : une invitation, jamais un reproche. Pas de
 // compte de jours, pas de « vous n'avez pas… » ; neutre pour un Papi comme pour une Mamie (« lui », « sa tablette »).
 function messageCoucou(nom) {
   return {
-    titre: `Un petit coucou pour ${nom || 'votre proche'} ?`,
-    texte: 'Une photo de votre journée, même toute simple, lui fera plaisir. Elle s\'affiche tout de suite sur sa tablette.',
+    titre: `Donnez le sourire à ${nom || 'votre proche'}`,
+    texte: 'Une photo de votre journée, même toute simple : elle s\'affiche tout de suite sur sa tablette.',
   };
 }
 
