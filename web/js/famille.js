@@ -8102,7 +8102,8 @@ function renderOptions() {
   $('accueil-value').textContent = ACCUEILS.find(([id]) => id === accueilChoisi(o))[1];
   $('jeux-value').textContent = JEUX.filter(([id]) => o.jeux?.[id]).map(([, nom]) => nom).join(', ') || 'Désactivés';
   const m = dureeAffichage(o);
-  $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''}`;
+  // Dire où et quoi (Tanguy, 15/12 : « 5 minutes » seul ne disait pas si c'était le temps pour le voir ou après).
+  $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''} en grand sur la tablette ${deQuiRaccrocher()}, puis il se ferme`;
   // Interrupteurs à effet immédiat : ils suivent la base, sauf pendant leur propre envoi.
   for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false]]) {
     if (!$(id).disabled) $(id).checked = on;
@@ -8207,7 +8208,10 @@ SETTINGS['jeux-card'] = {
   },
 };
 SETTINGS['duree-card'] = {
-  fill() { $('opt-duree-affichage').value = String(dureeAffichage(optionsActuelles())); },
+  fill() {
+    $('opt-duree-affichage').value = String(dureeAffichage(optionsActuelles()));
+    $('duree-de-qui').textContent = deQuiRaccrocher();
+  },
   async save() {
     await saveOptions({ dureeAffichage: dureeAffichage({ dureeAffichage: $('opt-duree-affichage').value }) }, 'Durée envoyée à la tablette');
     return true;
