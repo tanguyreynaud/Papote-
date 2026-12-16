@@ -510,11 +510,18 @@ const SCENES = [
     await p.locator('#invitations-sent button.invitation-annuler').first().click(); await pause(p, 600);
   } },
   // Deux boutons distincts sur la ligne : « Renvoyer l'e-mail » et « Annuler » (Tanguy, 14/12 puis 16/12).
+  { groupe: 'Réglages', titre: 'Inviter : « Renvoyer l\'e-mail d\'invitation ? »', donnees: () => connecte({ docs: {
+    [`families/${FID}/invitations/christophe.delacroix@exemple.fr`]: { email: 'christophe.delacroix@exemple.fr', fid: FID, familyName: 'Mamie Jeanne', invitedBy: 'Julie', createdAt: ilYa(1) },
+  } }), faire: async (p) => {
+    await toucher('#btn-invite')(p);
+    await p.locator('#invitations-sent button.invitation-renvoyer').first().click(); await pause(p, 600);
+  } },
   { groupe: 'Réglages', titre: 'Inviter : e-mail renvoyé', donnees: () => connecte({ docs: {
     [`families/${FID}/invitations/christophe.delacroix@exemple.fr`]: { email: 'christophe.delacroix@exemple.fr', fid: FID, familyName: 'Mamie Jeanne', invitedBy: 'Julie', createdAt: ilYa(1) },
   }, fonctions: { inviterParEmail: { envoye: true } } }), faire: async (p) => {
     await toucher('#btn-invite')(p);
-    await p.locator('#invitations-sent button.invitation-renvoyer').first().click(); await pause(p, 900);
+    await p.locator('#invitations-sent button.invitation-renvoyer').first().click(); await pause(p, 600);
+    await p.locator('.dialog button', { hasText: 'Renvoyer' }).click(); await pause(p, 900);
   } },
   { groupe: 'Réglages', titre: 'Inviter : famille complète (30 proches)', plein: true, donnees: () => {
     const d = connecte({ nombreux: true });
