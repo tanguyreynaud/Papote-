@@ -1189,6 +1189,14 @@
       <div id="post-extra" hidden>
         <input id="post-text" maxlength="60" autocomplete="off" placeholder="Légende courte (60 caractères)" aria-describedby="post-text-compte">
         <p id="post-text-compte" class="muted small legende-compte" aria-live="polite">0 / 60</p>
+        <!-- Juste pour dire bonjour, ou à garder (retour d'un proche testeur, 14/12) : ce que fait la tablette après. -->
+        <div class="garder-choix" id="garder-choix">
+          <p id="garder-titre">Garder sur la tablette ?</p>
+          <div class="choice choice-ligne choice-deux" role="radiogroup" aria-labelledby="garder-titre">
+            <label><input type="radio" name="garder" value="oui" checked> Oui</label>
+            <label><input type="radio" name="garder" value="non"> Non</label>
+          </div>
+        </div>
         <div class="send-progress" id="send-progress" hidden><span></span></div>
         <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
       </div>

@@ -3326,3 +3326,10 @@ img.avatar-qui { cursor: zoom-in; }
    taille (Tanguy) ; sur un téléphone étroit, « Ne pas enregistrer » passe sur deux lignes au lieu d'empiler les boutons. */
 .dialog-enregistrer .dialog-buttons:not(.stack) { grid-auto-columns: minmax(0, 1fr); }
 .dialog-enregistrer .dialog-buttons:not(.stack) button { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; font-size: 15px; padding-inline: 8px; }
+/* « Garder sur la tablette ? » Oui / Non (14/12, sobre à la demande de Tanguy) : question à gauche,
+   deux petites cases à droite. */
+.garder-choix { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 4px; }
+.garder-choix p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.garder-choix .choice-ligne { margin: 0; flex: none; width: 140px; }
+.garder-choix .choice-ligne label { padding: 8px 6px; min-height: 40px; font-size: 15px; }
+.shot > .shot-bonjour { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; line-height: 1.4; }
