@@ -173,6 +173,7 @@ function renderReminders() {
   ul.replaceChildren();
   for (const r of reminders) {
     const { li, body } = item(`k-${r.kind || 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => openEdit('reminders', r));
+    li.dataset.rappel = r.id; // touché sur la cloche (« Mamie a confirmé le rappel… ») : ce rappel s'éclaire
     const plus = document.createElement('p');
     plus.className = 'muted small';
     plus.textContent = details(r);

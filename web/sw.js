@@ -9,6 +9,9 @@ const CACHE = 'papote-app-1';
 const FIREBASE = 'https://www.gstatic.com/firebasejs/12.19.0/';
 const PRECACHE = [
   '/', 'manifest.webmanifest', 'css/famille.css', 'icons/icon.svg', 'icons/icon-192.png',
+  // Petite icône de la barre du haut d'Android (16/12) : une silhouette blanche sur fond transparent, comme Android
+  // l'exige. Avec l'icône en couleur, il n'affichait qu'un carré blanc à la place du logo.
+  'icons/badge-96.png',
   'js/famille.js', 'js/clavier.js', 'js/firebase.js', 'js/ui.js', 'js/dialogue.js', 'js/guide.js', 'js/listes.js', 'js/appel.js',
   'js/push.js', 'js/video.js', 'js/autorisations.js', 'js/boite-noire.js', 'js/agenda.js', 'js/abonnement.js', 'js/compte.js', 'js/notifs.js',
   'js/parcours.js', 'js/email-correcteur.js', 'js/sim.js', 'js/frequences.js', 'js/gestion-api.js', 'js/silence.js', 'js/impaye.js', 'vendor/qrcode.js',
@@ -195,7 +198,7 @@ async function montrer(event) {
       // sonne, et renotify refait sonner et vibrer le téléphone à chaque fois.
       vibrate: muet ? undefined : [1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000],
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
       actions: [{ action: 'repondre', title: 'Répondre' }],
       data: { url: `/?${famille}appel=${encodeURIComponent(data.cid || '')}` },
     });
@@ -205,7 +208,7 @@ async function montrer(event) {
       tag,
       renotify: false,
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
       actions: [{ action: 'rappeler', title: 'Rappeler' }],
       // « Rappeler » ne vaut que 24 h ; après, la notification ouvre simplement l'app.
       data: { url: `/?${famille}rappeler=1`, rappelJusqua: Date.now() + 24 * 3600_000 },
@@ -219,7 +222,7 @@ async function montrer(event) {
       requireInteraction: true,
       vibrate: [500, 250, 500],
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
       data: { url: '/?reglages=1&sonnerie=ok' },
     });
   } else if (data.type === 'fin') {
@@ -231,7 +234,7 @@ async function montrer(event) {
       renotify: false,
       silent: true,
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
       data: { url: `/${fid ? `?famille=${encodeURIComponent(fid)}` : ''}` },
     });
   } else if (data.type === 'alerte' && data.urgence === 'sos') {
@@ -245,7 +248,7 @@ async function montrer(event) {
       renotify: true,
       requireInteraction: true,
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
       data: { url: `/?${famille}rappeler=1&sos=1&quand=${quand}` },
     });
   } else {
@@ -258,7 +261,7 @@ async function montrer(event) {
       tag: data.relance === 'photo' ? parFamille('relance-photo', fid)
         : data.type === 'alerte' ? parFamille(GROUPES_ALERTE.includes(data.groupe) ? data.groupe : 'alerte-tablette', fid) : undefined,
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
       // fid : l'appli s'ouvre sur la bonne famille ; abonnement : sur son abonnement (paiement en retard, pause).
       // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail, 10/12).
       data: { url: data.relance === 'photo' && fid ? `/?famille=${encodeURIComponent(fid)}&envoyer=photo`
