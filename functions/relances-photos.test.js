@@ -343,7 +343,7 @@ test('coucou : un texte mignon, sans reproche ni compte de jours, neutre pour un
     const x = messageCoucou('Mamie Emma', v);
     assert.ok(x.titre.length <= 48, x.titre);
     assert.ok(`${x.titre} ${x.texte}`.includes('Mamie Emma'), 'le nom est dit');
-    assert.ok(!/pas envoyé|vous n'avez|depuis|jours|oubli|ravie|contente|\belle le\b/i.test(`${x.titre} ${x.texte}`), x.titre);
+    assert.ok(!/pas envoyé|vous n'avez|depuis|\bjours\b|oubli|ravie|contente|\belle le\b/i.test(`${x.titre} ${x.texte}`), x.titre);
   }
   // 1er coucou : la 1re variante ; ensuite jamais deux fois la même de suite.
   assert.strictEqual(varianteCoucou(undefined), 0);
