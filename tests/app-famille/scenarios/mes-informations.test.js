@@ -365,8 +365,10 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
   await enregistrer(julie, 'my-name-card');
   await motSousLeChamp(julie, '#my-name', '#my-name-error', /Indiquez votre prénom/);
 
-  // Agenda : prénom d'un anniversaire.
+  // Agenda : prénom d'un anniversaire. Le prénom effacé n'est pas enregistré : en partant, « Enregistrer vos
+  // changements ? » (14/12), « Ne pas enregistrer ».
   await julie.page.click('.nav-item[data-tab="home"]');
+  await g.repondre(julie, 'Ne pas enregistrer');
   await g.attendreVue(julie, 'view-home');
   await g.ouvrirTuile(julie, 'agenda');
   const avant = (await g.liste(`families/${fid}/birthdays`)).length;

@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -1018,7 +1018,13 @@ window.addEventListener('popstate', (e) => {
   // Un réglage ouvert (« Modifier ») : « retour » vaut « Annuler », la page reste où elle est (Tanguy, 07/12 : avant,
   // le Retour du téléphone ramenait à l'accueil en pleine modification).
   const reglageOuvert = document.querySelector('section[id^="view-"]:not([hidden]) .setting.editing');
-  if (reglageOuvert && session) { closeSetting(reglageOuvert); annulerRetour(); return; }
+  // Quelque chose y a changé : « Enregistrer vos changements ? » d'abord (Tanguy, 14/12), la page reste où elle est.
+  if (reglageOuvert && session) {
+    annulerRetour();
+    if (etatsOuverture.has(reglageOuvert) && etatsOuverture.get(reglageOuvert) !== etatReglage(reglageOuvert)) deciderReglage(reglageOuvert, true);
+    else closeSetting(reglageOuvert);
+    return;
+  }
   // Connexion, installation, rejoindre une famille… : pas de page derrière, l'écran garde sa place.
   const parcours = VUES_PARCOURS.find((v) => !$(v).hidden);
   if (parcours && retourParcours(parcours)) {
@@ -7626,8 +7632,72 @@ function renderRemote() {
 
 // Ce que contient le formulaire d'un réglage (pour savoir si quelque chose a changé depuis son ouverture).
 const etatReglage = (card) => JSON.stringify([...Array.from(card.querySelectorAll('.setting-edit input, .setting-edit select, .setting-edit textarea'))
-  .map((c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.type === 'file' ? '' : c.value)), photoEnAttente.has(card.id)]);
+  .map((c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.type === 'file' ? '' : c.value)), photoEnAttente.has(card.id),
+  SETTINGS[card.id]?.etat?.() ?? null]);
 const etatsOuverture = new WeakMap();
+
+// Le réglage ouvert où quelque chose a changé depuis « Modifier » (null : rien d'ouvert, ou rien de changé).
+function reglageModifie() {
+  return Array.from(document.querySelectorAll('.setting.editing'))
+    .find((c) => etatsOuverture.has(c) && etatsOuverture.get(c) !== etatReglage(c)) || null;
+}
+
+// « Enregistrer » d'un réglage : true s'il est enregistré (false : erreur sous un champ, ou pas de connexion).
+async function enregistrerReglage(card) {
+  const btn = card.querySelector('.setting-edit button[type=submit]');
+  if (btn) btn.disabled = true;
+  try {
+    return await SETTINGS[card.id].save() !== false;
+  } catch (err) {
+    console.error(err);
+    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
+    return false;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// On quitte un réglage modifié sans avoir touché Annuler ni Enregistrer (Retour du téléphone, flèche, barre du bas,
+// un autre réglage…) : « Enregistrer vos changements ? » (Tanguy, 14/12 ; avant, les changements partaient sans un mot).
+// Rien de changé : on ne demande rien, le réglage se referme comme avec Annuler (règle du 07/12).
+// Rend true quand on peut partir (réglage enregistré ou abandonné, et refermé) ; false : on reste dans le réglage
+// (croix de la fenêtre, toucher à côté, Retour du téléphone, ou enregistrement raté, son erreur est sous les yeux).
+// revenir : comme pour closeSetting, la page revient où elle était avant « Modifier » (on reste sur la page).
+let questionEnregistrer = false;
+async function deciderReglage(card, revenir = false) {
+  if (questionEnregistrer) return false;
+  questionEnregistrer = true;
+  try {
+    const titre = card.querySelector('.setting-head h2')?.textContent.trim() || '';
+    const icone = card.querySelector('.setting-head .rg-ico use')?.getAttribute('href')?.replace('#i-', '') || 'gear';
+    const choix = await demanderEnregistrer(titre, icone);
+    if (!card.classList.contains('editing')) return true; // refermé entre-temps (changement de famille…)
+    if (choix === 'non') { closeSetting(card, revenir); return true; }
+    if (choix === 'oui' && await enregistrerReglage(card)) { closeSetting(card, revenir); return true; }
+    return false;
+  } finally {
+    questionEnregistrer = false;
+  }
+}
+
+// Ce qui fait quitter la page ou le réglage : barre du bas, flèche ou boutons du haut de la page, les trois choix de
+// Réglages, un lien. Touché avec un réglage modifié ouvert : on demande d'abord, puis le toucher reprend son cours.
+const SORTIES_REGLAGE = '#nav .nav-item, .page-head button, .page-head a, [data-reglages-choix], .tile[data-page], a[href]';
+let toucherRejoue = false;
+document.addEventListener('click', (e) => {
+  if (toucherRejoue || !session) return;
+  const el = e.target.closest?.(SORTIES_REGLAGE);
+  if (!el || el.closest('.dialog-back, .sheet')) return;
+  const card = reglageModifie();
+  if (!card || card.contains(el)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  deciderReglage(card).then((partir) => {
+    if (!partir || !el.isConnected) return;
+    toucherRejoue = true;
+    try { el.click(); } finally { toucherRejoue = false; }
+  });
+}, true);
 
 // Où était la page avant « Modifier » : « Annuler », « Enregistrer » ou le Retour du téléphone y ramènent (Tanguy,
 // 07/12 : « quand on fait annuler ça renvoie vraiment pas au bon endroit »).
@@ -7649,10 +7719,10 @@ function openSetting(card) {
   // étape 3 : Sylvie a perdu ses volumes en ouvrant « Nuit »). On y revient et on le dit.
   const enCours = Array.from(document.querySelectorAll('.setting.editing')).find((other) => other !== card
     && etatsOuverture.has(other) && etatsOuverture.get(other) !== etatReglage(other));
+  // Depuis le 14/12 : la même fenêtre « Enregistrer vos changements ? » que pour quitter la page, puis le nouveau
+  // réglage s'ouvre (avant : un message en bas, et il fallait revenir toucher Annuler ou Enregistrer).
   if (enCours) {
-    const titre = enCours.querySelector('.setting-head h2')?.textContent.trim();
-    toast(titre ? `« ${titre} » n'est pas encore enregistré : touchez Enregistrer ou Annuler.` : 'Ce réglage n\'est pas encore enregistré : touchez Enregistrer ou Annuler.');
-    enCours.querySelector('.setting-actions')?.scrollIntoView({ block: 'center' });
+    deciderReglage(enCours).then((ok) => { if (ok && !card.classList.contains('editing')) openSetting(card); });
     return;
   }
   // Un seul réglage ouvert à la fois : l'autre se referme (rien n'y avait changé). Le retour se fera là où l'on était
@@ -7737,16 +7807,7 @@ document.querySelectorAll('.setting').forEach((card) => {
   card.querySelector('.setting-cancel').addEventListener('click', () => closeSetting(card));
   card.querySelector('.setting-edit').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = card.querySelector('.setting-edit button[type=submit]');
-    btn.disabled = true;
-    try {
-      if (await SETTINGS[card.id].save() !== false) closeSetting(card);
-    } catch (err) {
-      console.error(err);
-      notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
-    } finally {
-      btn.disabled = false;
-    }
+    if (await enregistrerReglage(card)) closeSetting(card);
   });
 });
 
@@ -8373,6 +8434,8 @@ $('sos-ordre-defaut').addEventListener('click', () => {
 });
 
 SETTINGS['sos-ordre-card'] = {
+  // L'ordre en cours de modification n'est pas dans un champ : il compte aussi pour « quelque chose a changé ».
+  etat: () => sosOrdreEdit.join(','),
   fill() {
     const proches = prochesAppelables();
     $('opt-sos').checked = !!optionsActuelles().sos;

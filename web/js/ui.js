@@ -706,6 +706,19 @@ export function fermerFenetre() {
   return true;
 }
 
+/**
+ * Un réglage modifié qu'on quitte sans toucher Annuler ni Enregistrer (Retour du téléphone, flèche, croix, barre du bas,
+ * un autre réglage) : on demande avant (Tanguy, 14/12). Rend 'non' (Ne pas enregistrer), 'oui' (Enregistrer) ou false
+ * (croix, toucher à côté, Retour du téléphone : on reste dans le réglage, rien n'est perdu).
+ * titre : le nom du réglage (« Nuit ») ; icone : son dessin dans la liste des réglages.
+ */
+export function demanderEnregistrer(titre, icone = 'gear') {
+  return dialog(titre ? `Enregistrer vos changements ?\nVous avez modifié « ${titre} ».` : 'Enregistrer vos changements ?', [
+    { label: 'Ne pas enregistrer', value: 'non', cls: 'secondary' },
+    { label: 'Enregistrer', value: 'oui', cls: 'primary' },
+  ], { icone, cls: 'dialog-enregistrer' });
+}
+
 /** Retour arrière qui fermerait l'app : on demande d'abord. true = quitter. */
 export function demanderQuitter() {
   return dialog('Voulez-vous quitter Papote ?', [

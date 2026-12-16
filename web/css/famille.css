@@ -3308,3 +3308,7 @@ body.abo-arrete #message-text { pointer-events: none; }
 .viewer.viewer-portrait .viewer-auteur-tete, .viewer.viewer-portrait > .viewer-etat, .viewer.viewer-portrait > .viewer-actions,
 .viewer.viewer-portrait .viewer-fleche, .viewer.viewer-portrait > .viewer-caption { display: none; }
 img.avatar-qui { cursor: zoom-in; }
+/* « Enregistrer vos changements ? » (14/12) : « Ne pas enregistrer » et « Enregistrer » restent côte à côte et de même
+   taille (Tanguy) ; sur un téléphone étroit, « Ne pas enregistrer » passe sur deux lignes au lieu d'empiler les boutons. */
+.dialog-enregistrer .dialog-buttons:not(.stack) { grid-auto-columns: minmax(0, 1fr); }
+.dialog-enregistrer .dialog-buttons:not(.stack) button { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; font-size: 15px; padding-inline: 8px; }
