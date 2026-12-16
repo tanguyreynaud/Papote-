@@ -52,3 +52,11 @@ famille | largeurs | * | label > span.duo-papote.heure-papote| | heure d'un rapp
 famille | largeurs | * | #opt-radio-wrap > div.station-row| | radio : la liste des stations prend la place, « Écouter ici » reste petit à côté
 famille | largeurs | * | #ma-photo-card > div.face-buttons| | photo de profil : un petit bouton « Changer ma photo » et « Retirer » en rouge, voulu (Tanguy, 23/11)
 famille | largeurs | * | #call > div.call-actions|Vidéo|Raccrocher | appel audio : « Raccrocher » garde sa taille d'avant, plus large que « Vidéo » (Tanguy, 3/12)
+
+# Lot 14-12c (16/12) : petits écrans de 320 px seulement (vieux iPhone SE), le texte du bandeau ne tient pas sur une
+# ligne sans passer sous 14 px ; il tient sur une ligne à partir de 360 px (Tanguy, 14/12 : une ligne).
+famille | deux-lignes | 320 | #activity|Tablette débranchée depuis N min | bandeau d'une ligne : 2 lignes à 320 px seulement
+famille | deux-lignes | 320 | #activity|Batterie de la tablette faible : N % | bandeau d'une ligne : 2 lignes à 320 px seulement
+famille | deux-lignes | 320 | #activity|Forfait internet de la tablette épuisé | bandeau d'une ligne : 2 lignes à 320 px seulement
+famille | deux-lignes | 320 | div.dialog-buttons.stack > button.primary|Renvoyer l’e-mail d’invitation | boutons empilés à 320 px : « Renvoyer l'e-mail d'invitation » sur deux lignes
+famille | boutons | 320 | div.dialog.dialog-invitation.avec-croix > div.dialog-buttons.stack|Renvoyer l’e-mail d’invi|Annuler l’invitation | boutons empilés à 320 px, l'un sur deux lignes : hauteurs différentes, voulu
