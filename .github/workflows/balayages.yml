@@ -93,9 +93,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # L'outil vit sur main ; les écrans testés sont ceux de cette branche (web/ copié à côté de l'outil).
+      # Une branche de lot claude/X-admin prend l'outil de sa jumelle claude/X-main si elle existe (comme
+      # tests/app-famille/preparer.js) : la galerie du lot suit les écrans du lot (16/12, scènes retirées par le lot).
+      - id: outil
+        working-directory: .
+        run: |
+          b="${GITHUB_REF_NAME%-admin}-main"
+          if [[ "$GITHUB_REF_NAME" == *-admin ]] && git ls-remote --exit-code --heads origin "$b" >/dev/null; then echo "ref=$b" >> "$GITHUB_OUTPUT"; else echo "ref=main" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ steps.outil.outputs.ref }}
           path: outil
           sparse-checkout: outils/galerie
       - run: rm -rf outil/web && cp -r web outil/web
