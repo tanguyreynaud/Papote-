@@ -157,7 +157,7 @@ function message(nom, jours = null, variante = 0) {
 }
 
 // Le texte du coucou (Tanguy, 15-16/12 : « il faut que ce soit mignon », « Donne le sourire à Mamie Emma ») : une invitation, jamais un reproche. Pas de
-// compte de jours, pas de « vous n'avez pas… » ; neutre pour un Papi comme pour une Mamie (« lui », « sa tablette »).
+// compte de jours dans la notification, pas de « vous n'avez pas… » (l'e-mail, lui, dit depuis quand : ligneNouvelle) ; neutre pour un Papi comme pour une Mamie (« lui », « sa tablette »).
 // Cinq variantes (Tanguy, 16/12 : « Et si vous faisiez sourire Mamie Emma ? », « quelques variantes dans le cas où on
 // relance plusieurs fois ») : la 1re au premier coucou, puis une autre au hasard, jamais la même deux fois de suite.
 // Tournures toutes différentes (Tanguy, 16/12 : « tourne la formulation, là c'est 5 fois pareil ») : question,
@@ -173,6 +173,19 @@ function messageCoucou(nom, variante = 0) {
   const [titre, texte] = COUCOUS[Number.isInteger(variante) && variante >= 0 ? variante % COUCOUS.length : 0];
   const qui = nom || 'votre proche';
   return { titre: titre.replace('{nom}', qui), texte: texte.replace('{nom}', qui) };
+}
+// L'e-mail du coucou dit depuis quand le proche n'a pas donné de nouvelles (Tanguy, 16/12 : « Votre dernière nouvelle à
+// Mamie Emma date de 15 jours ») : photo, vidéo, message ou vrai appel. Les envois ne sont relus que sur 31 jours : au-delà,
+// « plus d'un mois ». Jamais rien envoyé depuis une arrivée récente : pas de ligne (ce serait un reproche).
+function ligneNouvelle(nom, dernierEnvoi, arrivee, maintenant) {
+  const qui = nom || 'votre proche';
+  if (dernierEnvoi) {
+    const j = jourParis(maintenant) - jourParis(dernierEnvoi);
+    if (j < 2) return null;
+    return `Votre dernière nouvelle à ${qui} date de ${j} jours.`;
+  }
+  if (!arrivee || maintenant - arrivee > FENETRE_ENVOIS) return `Votre dernière nouvelle à ${qui} date de plus d'un mois.`;
+  return null;
 }
 // Le coucou suivant : la 1re variante si c'est le premier (precedente undefined), sinon une autre au hasard.
 function varianteCoucou(precedente, hasard = Math.random) {
@@ -267,13 +280,13 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
       // écrit. Le bouton « Envoyer une photo » du mail ouvre l'envoi d'une photo, comme la notification (lien direct,
       // 07/12) ; « Ne plus recevoir ces rappels » ouvre « Mon profil », où est le réglage (lien direct, 08/12).
       // Renvoie vrai si le proche a été joint.
-      const joindre = async (m, texte, relance) => {
+      const joindre = async (m, texte, relance, nouvelle = null) => {
         const prefs = await m.ref.collection('private').doc('push').get();
         if (prefs.exists && prefs.get('rappelsPhotos') === false) return false;
         const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance, fid: fam.id, ...texte }, 12 * 3600);
         if (n) return true;
         if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) return false;
-        return !!(await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom, ...texte, lien: `${ici}&envoyer=photo`, reglage: `${ici}&reglages=1` })));
+        return !!(await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom, ...texte, nouvelle, lien: `${ici}&envoyer=photo`, reglage: `${ici}&reglages=1` })));
       };
       const candidats = [];
       for (const m of proches) {
@@ -304,12 +317,12 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
         const tour = tourParti ? null : enMillis((m.get('relancePhotos') || {}).le);
         const c = decisionCoucou({ dernierEnvoi, arrivee, etat, tour, maintenant });
         if (c.etat && !c.coucou) await m.ref.update({ rappelPerso: null });
-        if (c.coucou && !tourParti) coucous.push({ id: m.id, m, d: c, depuis: Math.max(dernierEnvoi || 0, arrivee || 0), le: enMillis((etat || {}).le) });
+        if (c.coucou && !tourParti) coucous.push({ id: m.id, m, d: c, nouvelle: ligneNouvelle(nom, dernierEnvoi, arrivee, maintenant), depuis: Math.max(dernierEnvoi || 0, arrivee || 0), le: enMillis((etat || {}).le) });
       }
-      for (const { m, d } of ordreDuTour(coucous)) {
+      for (const { m, d, nouvelle } of ordreDuTour(coucous)) {
         // Le dernier coucou resté sans effet donne la variante d'avant ; après un envoi (n repart à 1), on recommence par la 1re.
         const v = varianteCoucou(d.etat.n > 1 ? (m.get('rappelPerso') || {}).v : undefined, hasard);
-        if (!(await joindre(m, messageCoucou(nom, v), 'photo'))) continue; // même ouverture : l'envoi d'une photo
+        if (!(await joindre(m, messageCoucou(nom, v), 'photo', nouvelle))) continue; // même ouverture : l'envoi d'une photo
         await m.ref.update({ rappelPerso: { le: new Date(d.etat.le), n: d.etat.n, v } });
         envoyees += 1;
         break;
@@ -334,4 +347,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, decisionCoucou, messageCoucou, varianteCoucou, COUCOUS, COUCOU_ATTENTES, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, decisionCoucou, messageCoucou, ligneNouvelle, varianteCoucou, COUCOUS, COUCOU_ATTENTES, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };

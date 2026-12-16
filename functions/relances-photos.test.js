@@ -2,7 +2,7 @@
 // sur une petite base en mémoire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { decision, decisionCoucou, messageCoucou, varianteCoucou, COUCOUS, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI, JOURS_SANS_RIEN } = require('./relances-photos');
+const { decision, decisionCoucou, messageCoucou, ligneNouvelle, varianteCoucou, COUCOUS, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI, JOURS_SANS_RIEN } = require('./relances-photos');
 
 const JOUR = 24 * 3600_000;
 const T = Date.parse('2026-11-20T17:00:00Z');
@@ -415,4 +415,15 @@ test('tâche : coucou coupé avec « Petits rappels », et par e-mail quand aucu
   assert.strictEqual(mails[0].sujet, 'Et si vous faisiez sourire Mamie Emma ?');
   assert.match(mails[0].html, /même toute simple/);
   assert.match(mails[0].html, /envoyer=photo/);
+  // Tanguy 16/12 : l'e-mail dit depuis quand Paul n'a pas donné de nouvelles (sa photo d'il y a 20 jours).
+  assert.match(mails[0].html, /Votre dernière nouvelle à Mamie Emma date de 20 jours\./);
+});
+
+test('coucou : la ligne « Votre dernière nouvelle date de… » de l\'e-mail', () => {
+  assert.strictEqual(ligneNouvelle('Mamie Emma', T - 15 * JOUR, T - 90 * JOUR, T), 'Votre dernière nouvelle à Mamie Emma date de 15 jours.');
+  // Rien relu sur le dernier mois, arrivé depuis longtemps : « plus d'un mois ».
+  assert.strictEqual(ligneNouvelle('Papi Jean', null, T - 90 * JOUR, T), 'Votre dernière nouvelle à Papi Jean date de plus d\'un mois.');
+  // Jamais rien envoyé depuis une arrivée récente : pas de ligne (ce serait un reproche).
+  assert.strictEqual(ligneNouvelle('Mamie Emma', null, T - 20 * JOUR, T), null);
+  assert.strictEqual(ligneNouvelle(null, T - 15 * JOUR, null, T), 'Votre dernière nouvelle à votre proche date de 15 jours.');
 });

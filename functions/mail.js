@@ -656,9 +656,11 @@ function alerteProche({ titre, texte, lien, prenom }) {
 // titre, texte : ceux de la notification du jour (« X n'a rien reçu depuis N jours », 09/12) ; reglage : lien direct vers « Mon profil »,
 // où se coupe « Petits rappels ». Message du service à un proche de la famille : PAS de options.desinscription (ce
 // n'est pas une nouvelle de Papote, il part dans le flux de service, sans rapport avec la case « nouvelles »).
-function relancePhoto({ prenom, nom, lien, titre, texte, reglage }) {
+// nouvelle : pour le petit coucou, « Votre dernière nouvelle à Mamie Emma date de 15 jours. » (Tanguy 16/12), avant l'invitation.
+function relancePhoto({ prenom, nom, lien, titre, texte, reglage, nouvelle }) {
   return message(titre || `${nom || 'Votre proche'} n'a rien reçu depuis longtemps`, [
     bonjour(prenom),
+    ...(nouvelle ? [echapper(nouvelle)] : []),
     `<b>${echapper(texte || 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.')}</b>`,
     { petit: reglage
       ? `<a href="${echapper(reglage)}" style="color:${C.doux}">Ne plus recevoir ces rappels</a> : coupez « Petits rappels » dans « Mon profil ».`
