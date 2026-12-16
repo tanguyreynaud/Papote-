@@ -2,7 +2,7 @@
 // sur une petite base en mémoire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { decision, decisionCoucou, messageCoucou, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI, JOURS_SANS_RIEN } = require('./relances-photos');
+const { decision, decisionCoucou, messageCoucou, varianteCoucou, COUCOUS, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI, JOURS_SANS_RIEN } = require('./relances-photos');
 
 const JOUR = 24 * 3600_000;
 const T = Date.parse('2026-11-20T17:00:00Z');
@@ -338,10 +338,16 @@ test('coucou : 14 jours sans rien envoyer ni appeler ; puis 14, 14, 30, 30, 60 j
 
 test('coucou : un texte mignon, sans reproche ni compte de jours, neutre pour un Papi', () => {
   const m = messageCoucou('Papi Jean');
-  assert.strictEqual(m.titre, 'Donnez le sourire à Papi Jean');
-  assert.ok(m.titre.length <= 42);
-  assert.ok(!/pas envoyé|vous n'avez|depuis|jours|oubli/i.test(`${m.titre} ${m.texte}`));
-  assert.strictEqual(messageCoucou(null).titre, 'Donnez le sourire à votre proche');
+  assert.strictEqual(m.titre, 'Et si vous faisiez sourire Papi Jean ?');
+  for (let v = 0; v < COUCOUS.length; v += 1) {
+    const x = messageCoucou('Mamie Emma', v);
+    assert.ok(x.titre.length <= 42, x.titre);
+    assert.ok(!/pas envoyé|vous n'avez|depuis|jours|oubli|ravie|contente|\belle le\b/i.test(`${x.titre} ${x.texte}`), x.titre);
+  }
+  // 1er coucou : la 1re variante ; ensuite jamais deux fois la même de suite.
+  assert.strictEqual(varianteCoucou(undefined), 0);
+  for (let p = 0; p < COUCOUS.length; p += 1) for (const h of [0, 0.5, 0.99]) assert.notStrictEqual(varianteCoucou(p, () => h), p);
+  assert.strictEqual(messageCoucou(null).titre, 'Et si vous faisiez sourire votre proche ?');
 });
 
 // Mamie reçoit les photos de Julie chaque jour ; Paul n'a rien envoyé depuis 20 jours : avant, personne ne le lui
@@ -367,6 +373,7 @@ test('tâche : Mamie reçoit des photos de Julie, Paul rien depuis 20 jours → 
     assert.strictEqual(k, j === 14 ? 1 : 0, `jour ${j}`);
   }
   assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['paul', 'paul']);
+  assert.strictEqual(envois[1].data.titre, 'Un petit bonheur pour Mamie Emma ?', 'le 2e coucou change de phrase');
 });
 
 test('tâche : un appel décroché de Paul compte comme un envoi pour le coucou', async () => {
@@ -402,7 +409,7 @@ test('tâche : coucou coupé avec « Petits rappels », et par e-mail quand aucu
   const mails = [];
   const ecrire = async (d, fid, uids, contenuPour) => { const c = contenuPour({ get: () => 'Paul' }); mails.push({ uids, sujet: c.subject, html: c.html }); return 1; };
   assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T, pousser: async () => 0, ecrire }), 1);
-  assert.strictEqual(mails[0].sujet, 'Donnez le sourire à Mamie Emma');
+  assert.strictEqual(mails[0].sujet, 'Et si vous faisiez sourire Mamie Emma ?');
   assert.match(mails[0].html, /même toute simple/);
   assert.match(mails[0].html, /envoyer=photo/);
 });
