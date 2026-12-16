@@ -100,7 +100,7 @@ jobs:
         shell: bash
         run: |
           b="${GITHUB_REF_NAME%-admin}-main"
-          if [[ "$GITHUB_REF_NAME" == *-admin ]] && git ls-remote --exit-code --heads origin "$b" >/dev/null; then echo "ref=$b" >> "$GITHUB_OUTPUT"; else echo "ref=main" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$GITHUB_REF_NAME" == *-admin ]] && git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" "$b" >/dev/null; then echo "ref=$b" >> "$GITHUB_OUTPUT"; else echo "ref=main" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.outil.outputs.ref }}
