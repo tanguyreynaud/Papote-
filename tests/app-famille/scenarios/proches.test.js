@@ -215,7 +215,13 @@ test('Invitation par e-mail : « Inviter cette personne ? » avant l\'envoi, « 
   // 15 minutes plus tard : l'e-mail repart, la ligne dit « Renvoyée à l'instant », la date de l'invitation suit.
   const invitation = banc.s.db.doc(`families/${fid}/invitations/${adresse}`);
   await invitation.update({ createdAt: new Date(Date.now() - 15 * 60 * 1000) });
+  // Fenêtre de confirmation (Tanguy, 16/12) : « Annuler » ne renvoie rien, « Renvoyer » renvoie.
   await renvoyer();
+  assert.match(await g.texteFenetre(julie), /Renvoyer l’e-mail d’invitation \?/);
+  await g.repondre(julie, 'Annuler');
+  assert.strictEqual(g.dernierMail(adresse), premier, 'rien n\'est parti');
+  await renvoyer();
+  await g.repondre(julie, 'Renvoyer');
   await g.toast(julie, `E-mail renvoyé à ${adresse}`);
   await ligne.filter({ hasText: 'Renvoyée à l’instant' }).waitFor();
   assert.notStrictEqual(g.dernierMail(adresse), premier, 'un nouvel e-mail d\'invitation est parti');
@@ -250,6 +256,7 @@ test('Invitation par e-mail : l\'e-mail renvoyé ne part pas (panne), « Réessa
   const avant = g.dernierMail('paul@exemple.fr');
   banc.pannes.set('inviterParEmail', { status: 'UNAVAILABLE' });
   await ligne.locator('button.invitation-renvoyer').click();
+  await g.repondre(julie, 'Renvoyer');
   assert.match(await g.texteFenetre(julie), /L’e-mail n’est pas parti/);
   banc.tolerer(julie, /503.*inviterParEmail/); // la panne voulue, écrite par le navigateur dans la console
   assert.strictEqual(g.dernierMail('paul@exemple.fr'), avant);
@@ -290,6 +297,7 @@ test('Invitation par e-mail de plus de 30 jours : « Invitation expirée » chez
   // repart pour 30 jours.
   const avant = g.dernierMail('paul@exemple.fr');
   await julie.page.locator('#invitations-sent li', { hasText: 'paul@exemple.fr' }).locator('button.invitation-renvoyer').click();
+  await g.repondre(julie, 'Renvoyer');
   await g.toast(julie, 'E-mail renvoyé à paul@exemple.fr');
   await julie.page.locator('#invitations-sent li.invitation-expiree').waitFor({ state: 'detached' });
   await g.attendreBase(async () => Date.now() - (await invitation.get()).get('createdAt').toMillis() < 60_000, 'date de l\'invitation remise à aujourd\'hui');

@@ -6055,6 +6055,9 @@ async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
     notice(`L’e-mail vient de partir. Vous pourrez le renvoyer dans ${reste} minute${reste > 1 ? 's' : ''}.\nUn e-mail met parfois quelques minutes à arriver. La personne peut aussi regarder dans ses courriers indésirables.`);
     return;
   }
+  // Tanguy, 16/12 : une fenêtre de confirmation avant de renvoyer (pas pour « Réessayer » après un échec).
+  if (!sansDelai && !await askConfirm('Renvoyer l’e-mail d’invitation ?', 'Renvoyer', 'Annuler', email)) return;
+  if (envoisEnCours.has(cle)) return;
   envoisEnCours.add(cle);
   dessinerInvitations();
   let parti = false;
