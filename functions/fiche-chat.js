@@ -273,10 +273,11 @@ function resumeFamille(d, qui, maintenant) {
   l.push(...lignesCommande(d.commande && { ...d.commande, sansTablette: !tablette }, maintenant));
 
   l.push(`Famille : ${d.proches} ${d.proches > 1 ? 'proches' : 'proche'} dans l’appli${responsable && d.enAttente ? `, ${d.enAttente} ${d.enAttente > 1 ? 'demandes' : 'demande'} pour rejoindre en attente (appli : Réglages, « Membres »)` : ''}.`);
-  const v = d.veille;
-  if (v && typeof v === 'object') {
-    const h = (x, mn) => `${Number(x) || 0} h${mn ? String(mn).padStart(2, '0') : ''}`;
-    l.push(v.active === false ? 'Écran éteint la nuit : désactivé.' : `Écran éteint la nuit : de ${h(v.de, v.deMin)} à ${h(v.a, v.aMin)}.`);
+  if (d.veille && typeof d.veille === 'object') {
+    // Toujours active (Tanguy, 15/12), heures bornées comme sur la tablette (veilleSure) ; de: 0 = minuit.
+    const v = require('./veille').veilleSure(d.veille);
+    const h = (x, mn) => (!x && !mn ? 'minuit' : `${x} h${mn ? String(mn).padStart(2, '0') : ''}`);
+    l.push(`Écran éteint la nuit : de ${h(v.de, v.deMin)} à ${h(v.a, v.aMin)}.`);
   }
   return l.join('\n');
 }

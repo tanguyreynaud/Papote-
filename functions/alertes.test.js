@@ -54,8 +54,8 @@ test('au réveil, la tolérance de nuit court encore 30 min (premier tour du mat
   assert.strictEqual(etatAlerte({ lastOnline: new Date(plusTard - 130 * MIN) }, plusTard), 'silence');
 });
 
-test('veille désactivée par la famille : règle de jour (1 h 40)', () => {
-  assert.strictEqual(etatAlerte({ lastOnline: laNuitIl(105) }, nuit, { active: false }), 'silence');
+test('ancienne veille « désactivée » (active: false) : la nuit compte quand même (toujours active, Tanguy 15/12)', () => {
+  assert.strictEqual(etatAlerte({ lastOnline: laNuitIl(105) }, nuit, { active: false }), null);
 });
 
 test('réveil hors bornes en base (2 h) : ramené à 5 h, 3 h reste la nuit (tolérance de 2 h)', () => {
@@ -66,7 +66,7 @@ test('en journée, la veille de la famille ne change rien', () => {
   const { enVeille } = require('./alertes');
   assert.strictEqual(enVeille(undefined, maintenant), false);
   assert.strictEqual(enVeille({ active: true, de: 23, a: 7 }, nuit), true);
-  // Coucher à 7 h en base : ramené à 19 h, la plage 19 h-7 h couvre 3 h.
+  // Coucher à 7 h en base : compté après minuit, ramené à minuit ; la plage minuit-7 h couvre 3 h.
   assert.strictEqual(enVeille({ active: true, de: 7, a: 7 }, nuit), true);
 });
 

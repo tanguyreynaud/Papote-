@@ -65,9 +65,9 @@ function minutesParis(ms) {
 }
 
 // Réglage de la famille : { active, de, deMin, a, aMin } (veille.js). Absent : de 23 h à 5 h. Une valeur
-// hors bornes en base (coucher 19 h-23 h 30, réveil 5 h-10 h) est ramenée dans les bornes (veilleSure).
+// hors bornes en base (coucher 19 h-minuit, réveil 5 h-10 h) est ramenée dans les bornes (veilleSure).
 
-// Vrai pendant les heures de veille de la famille (active false = jamais).
+// Vrai pendant les heures de veille de la famille (toujours active depuis le 15/12 : veilleSure rend active: true).
 // Même règle que Veille.inRange sur la tablette : [de, a[, en passant minuit ; de == a : jamais.
 function enVeille(veille, maintenant) {
   const v = veilleSure(veille);
