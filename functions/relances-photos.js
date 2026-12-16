@@ -40,9 +40,41 @@ const JOURS_SANS_RIEN = 7; // la personne âgée : rien reçu depuis 7 jours (jo
 const ENTRE_RELANCES = 7 * JOUR;
 const ENTRE_RELANCES_LONG = 30 * JOUR;
 const RELANCES_AVANT_LONG = 2;
-const FENETRE_APPELS = (JOURS_SANS_RIEN + 1) * JOUR; // les appels relus : ceux des 7 derniers jours suspendent le rappel
+// Les appels relus : ceux des 7 derniers jours suspendent le rappel du tour, ceux du mois comptent pour le coucou.
+const FENETRE_APPELS = 31 * JOUR;
 const APPEL_MINIMUM = 60_000; // du lancement à la fin, sonnerie comprise
 const FENETRE_ENVOIS = 31 * JOUR; // les envois relus pour trouver le dernier de chaque proche
+
+// Le petit coucou personnel (Tanguy, 15/12 : « les gens oublient ») : le tour ne part que si la personne âgée n'a rien
+// reçu de personne. Dans une famille où un seul proche envoie, les autres n'étaient jamais rappelés. Désormais, chaque
+// proche qui n'a rien envoyé (ni appelé) depuis 14 jours reçoit, à lui seul, un petit coucou : notification, sinon
+// e-mail, avec le lien direct « Envoyer une photo ». Au plus un tous les 14 jours ; s'il n'en fait rien, de plus en plus
+// espacé : 14 jours, 14 jours, puis 30, 30, puis 60. Son compte repart de zéro dès qu'il envoie quelque chose.
+// Jamais le même jour que le rappel du tour dans la famille, jamais deux coucous le même jour dans une famille (le
+// plus ancien d'abord, le suivant au prochain passage), et jamais à un proche relancé par le tour depuis moins de
+// 14 jours. Même interrupteur « Petits rappels » que le tour.
+const COUCOU_SANS_ENVOI = 14 * JOUR;
+const COUCOU_ATTENTES = [14, 14, 30, 30, 60].map((j) => j * JOUR); // après le 1er, 2e, 3e, 4e, 5e coucou (et suivants) resté sans effet
+
+// Décision pour le coucou d'un proche, sans dépendance (relances-photos.test.js).
+//   dernierEnvoi : son dernier envoi ou appel (ms) ou null ; arrivee : joinedAt (ms) ; etat : rappelPerso { le, n } ;
+//   tour : le dernier rappel du tour reçu par ce proche (ms) ou null.
+// Renvoie { coucou, etat } : etat = ce qu'il faut écrire sur la fiche (null : rien à changer).
+function decisionCoucou({ dernierEnvoi, arrivee, etat, tour, maintenant }) {
+  const le = etat ? enMillis(etat.le) : null;
+  let n = etat && Number.isInteger(etat.n) ? etat.n : 0;
+  const remise = le != null && dernierEnvoi != null && dernierEnvoi > le;
+  if (remise) n = 0;
+  const rien = { coucou: false, etat: remise ? { le: null, n: 0 } : null };
+  const depuis = Math.max(dernierEnvoi || 0, arrivee || 0);
+  if (!depuis || maintenant - depuis < COUCOU_SANS_ENVOI) return rien;
+  // Une heure de marge : la tâche part à l'heure pile à quelques secondes près.
+  if (tour != null && maintenant - tour < COUCOU_SANS_ENVOI - 3600_000) return rien;
+  const derniere = remise ? null : le;
+  const attente = COUCOU_ATTENTES[Math.min(Math.max(n - 1, 0), COUCOU_ATTENTES.length - 1)];
+  if (derniere != null && maintenant - derniere < attente - 3600_000) return rien;
+  return { coucou: true, etat: { le: maintenant, n: n + 1 } };
+}
 
 function enMillis(date) {
   if (date == null) return null;
@@ -124,6 +156,15 @@ function message(nom, jours = null, variante = 0) {
   };
 }
 
+// Le texte du coucou (Tanguy, 15/12 : « il faut que ce soit mignon ») : une invitation, jamais un reproche. Pas de
+// compte de jours, pas de « vous n'avez pas… » ; neutre pour un Papi comme pour une Mamie (« lui », « sa tablette »).
+function messageCoucou(nom) {
+  return {
+    titre: `Un petit coucou pour ${nom || 'votre proche'} ?`,
+    texte: 'Une photo de votre journée, même toute simple, lui fera plaisir. Elle s\'affiche tout de suite sur sa tablette.',
+  };
+}
+
 // Une phrase au hasard, jamais la même que la dernière reçue par ce proche (precedente : son numéro, ou undefined).
 function variante(precedente, hasard = Math.random) {
   const choix = TEXTES.map((_, i) => i).filter((i) => i !== precedente);
@@ -194,12 +235,30 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
       // Un appel décroché, avec une vraie conversation, compte aussi (09/12) : il suspend le rappel comme un envoi.
       // Un appel manqué, refusé ou raccroché tout de suite ne compte pas. Le texte, lui, ne parle que des envois.
       let dernierContact = dernierRecu;
+      const parle = new Map(); // dernier vrai appel de chaque proche, dans un sens ou dans l'autre (pour le coucou)
       const appels = await fam.ref.collection('calls').where('createdAt', '>=', new Date(maintenant - FENETRE_APPELS)).get();
       for (const a of appels.docs) {
         const fin = vraiAppel(a.data());
-        if (fin && fin > (dernierContact || 0)) dernierContact = fin;
+        if (!fin) continue;
+        if (fin > (dernierContact || 0)) dernierContact = fin;
+        for (const uid of [a.get('callerUid'), a.get('calleeUid')]) if (uid && fin > (parle.get(uid) || 0)) parle.set(uid, fin);
       }
       const aRelancer = rienRecu(dernierContact, maintenant);
+      const nom = require('./nom-famille').nomDonne(famille);
+      const ici = `https://app.mapapote.fr/?famille=${encodeURIComponent(fam.id)}`;
+      // Joindre un proche : notification, sinon e-mail (aucun téléphone atteint : notifications pas autorisées,
+      // téléphone vidé ; Tanguy, 03/12). Pas d'e-mail le jour où « votre téléphone ne sonne plus » vient de lui être
+      // écrit. Le bouton « Envoyer une photo » du mail ouvre l'envoi d'une photo, comme la notification (lien direct,
+      // 07/12) ; « Ne plus recevoir ces rappels » ouvre « Mon profil », où est le réglage (lien direct, 08/12).
+      // Renvoie vrai si le proche a été joint.
+      const joindre = async (m, texte, relance) => {
+        const prefs = await m.ref.collection('private').doc('push').get();
+        if (prefs.exists && prefs.get('rappelsPhotos') === false) return false;
+        const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance, fid: fam.id, ...texte }, 12 * 3600);
+        if (n) return true;
+        if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) return false;
+        return !!(await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom, ...texte, lien: `${ici}&envoyer=photo`, reglage: `${ici}&reglages=1` })));
+      };
       const candidats = [];
       for (const m of proches) {
         const arrivee = enMillis(m.get('joinedAt'));
@@ -210,24 +269,30 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
         if (d.relancer && aRelancer) candidats.push({ id: m.id, m, d, depuis: Math.max(dernierEnvoi || 0, arrivee || 0), le: enMillis((m.get('relancePhotos') || {}).le) });
       }
       // Un seul rappel par famille et par jour : le premier du tour qu'on arrive vraiment à joindre.
+      let tourParti = false;
       for (const { m, d } of ordreDuTour(candidats)) {
-        const prefs = await m.ref.collection('private').doc('push').get();
-        if (prefs.exists && prefs.get('rappelsPhotos') === false) continue;
         const v = variante((m.get('relancePhotos') || {}).v, hasard);
-        const texte = message(require('./nom-famille').nomDonne(famille), dernierRecu == null ? null : jourParis(maintenant) - jourParis(dernierRecu), v);
-        const n = await pousser(db, fam.id, [m.id], { type: 'alerte', relance: 'photo', fid: fam.id, ...texte }, 12 * 3600);
-        // Aucun téléphone atteint (notifications pas autorisées, téléphone vidé) : le rappel part par e-mail, au
-        // même rythme (Tanguy, 03/12). Pas le jour où « votre téléphone ne sonne plus » vient de lui être écrit :
-        // rien de noté pour lui, le rappel du jour va au suivant.
-        // Le bouton « Envoyer une photo » du mail ouvre l'envoi d'une photo, comme la notification (lien direct, 07/12) ;
-        // « Ne plus recevoir ces rappels » ouvre « Mon profil », où est le réglage (lien direct, 08/12).
-        if (!n) {
-          if (await sonnerie.vientDEtrePrevenu(db, fam.id, m.id, maintenant)) continue;
-          const ici = `https://app.mapapote.fr/?famille=${encodeURIComponent(fam.id)}`;
-          const partis = await ecrire(db, fam.id, [m.id], (f) => require('./mail').relancePhoto({ prenom: f.get('name'), nom: require('./nom-famille').nomDonne(famille), ...texte, lien: `${ici}&envoyer=photo`, reglage: `${ici}&reglages=1` }));
-          if (!partis) continue;
-        }
+        const texte = message(nom, dernierRecu == null ? null : jourParis(maintenant) - jourParis(dernierRecu), v);
+        if (!(await joindre(m, texte, 'photo'))) continue;
         await m.ref.update({ relancePhotos: { le: new Date(d.etat.le), n: d.etat.n, v } });
+        envoyees += 1;
+        tourParti = true;
+        break;
+      }
+      // Le petit coucou personnel (COUCOU_SANS_ENVOI) : pas le jour du rappel du tour, un seul par famille et par jour.
+      const coucous = [];
+      for (const m of proches) {
+        const dernierEnvoi = Math.max(dernier.get(m.id) || 0, parle.get(m.id) || 0) || null;
+        const arrivee = enMillis(m.get('joinedAt'));
+        const etat = m.get('rappelPerso');
+        const tour = tourParti ? null : enMillis((m.get('relancePhotos') || {}).le);
+        const c = decisionCoucou({ dernierEnvoi, arrivee, etat, tour, maintenant });
+        if (c.etat && !c.coucou) await m.ref.update({ rappelPerso: null });
+        if (c.coucou && !tourParti) coucous.push({ id: m.id, m, d: c, depuis: Math.max(dernierEnvoi || 0, arrivee || 0), le: enMillis((etat || {}).le) });
+      }
+      for (const { m, d } of ordreDuTour(coucous)) {
+        if (!(await joindre(m, messageCoucou(nom), 'photo'))) continue; // même ouverture : l'envoi d'une photo
+        await m.ref.update({ rappelPerso: { le: new Date(d.etat.le), n: d.etat.n } });
         envoyees += 1;
         break;
       }
@@ -251,4 +316,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, decisionCoucou, messageCoucou, COUCOU_ATTENTES, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };

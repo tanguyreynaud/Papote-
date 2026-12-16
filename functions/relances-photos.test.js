@@ -2,7 +2,7 @@
 // sur une petite base en mémoire.
 const test = require('node:test');
 const assert = require('node:assert');
-const { decision, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI, JOURS_SANS_RIEN } = require('./relances-photos');
+const { decision, decisionCoucou, messageCoucou, message, relancesPhotos, rienRecu, vraiAppel, ordreDuTour, SANS_ENVOI, JOURS_SANS_RIEN } = require('./relances-photos');
 
 const JOUR = 24 * 3600_000;
 const T = Date.parse('2026-11-20T17:00:00Z');
@@ -310,4 +310,99 @@ test('rappel photo : chaque famille à une seule heure par jour, qui change d\'u
   assert.ok(sesHeures.size >= 3);
   // Sans créneau (essais, lancement à la main) : toujours.
   assert.strictEqual(aSonHeure('famille1', lundi + 3 * H, false), true);
+});
+
+// ---------- Le petit coucou personnel (Tanguy, 15/12 : « les gens oublient ») ----------
+
+test('coucou : 14 jours sans rien envoyer ni appeler ; puis 14, 14, 30, 30, 60 jours s\'il n\'en fait rien ; un envoi remet à zéro', () => {
+  const arrivee = T - 90 * JOUR;
+  assert.strictEqual(decisionCoucou({ dernierEnvoi: T - 13 * JOUR, arrivee, maintenant: T }).coucou, false);
+  assert.strictEqual(decisionCoucou({ dernierEnvoi: T - 14 * JOUR, arrivee, maintenant: T }).coucou, true);
+  assert.strictEqual(decisionCoucou({ dernierEnvoi: null, arrivee: T - 13 * JOUR, maintenant: T }).coucou, false, 'arrivé il y a 13 jours');
+  // Relancé par le tour il y a 10 jours : pas de coucou en plus.
+  assert.strictEqual(decisionCoucou({ dernierEnvoi: null, arrivee, tour: T - 10 * JOUR, maintenant: T }).coucou, false);
+  const attentes = [];
+  let etat = null;
+  let t = T;
+  for (let i = 0; i < 6; i += 1) {
+    let j = 0;
+    while (!decisionCoucou({ dernierEnvoi: null, arrivee, etat, maintenant: t + j * JOUR }).coucou) j += 1;
+    t += j * JOUR;
+    if (i) attentes.push(j);
+    etat = decisionCoucou({ dernierEnvoi: null, arrivee, etat, maintenant: t }).etat;
+  }
+  assert.deepStrictEqual(attentes, [14, 14, 30, 30, 60]);
+  // Une photo envoyée après le dernier coucou : le compte repart de zéro.
+  assert.deepStrictEqual(decisionCoucou({ dernierEnvoi: t + JOUR, arrivee, etat, maintenant: t + 2 * JOUR }).etat, { le: null, n: 0 });
+});
+
+test('coucou : un texte mignon, sans reproche ni compte de jours, neutre pour un Papi', () => {
+  const m = messageCoucou('Papi Jean');
+  assert.strictEqual(m.titre, 'Un petit coucou pour Papi Jean ?');
+  assert.ok(m.titre.length <= 42);
+  assert.ok(!/pas envoyé|vous n'avez|depuis|jours|oubli/i.test(`${m.titre} ${m.texte}`));
+  assert.strictEqual(messageCoucou(null).titre, 'Un petit coucou pour votre proche ?');
+});
+
+// Mamie reçoit les photos de Julie chaque jour ; Paul n'a rien envoyé depuis 20 jours : avant, personne ne le lui
+// rappelait jamais (le tour ne part que quand Mamie n'a rien reçu du tout).
+function familleAvecJulie(o = {}) {
+  const docs = famille(o);
+  docs['families/f1/posts/p1'] = { type: 'photo', authorUid: 'julie', createdAt: new Date(T - 5 * 3600_000) };
+  docs['families/f1/posts/p2'] = { type: 'photo', authorUid: 'paul', createdAt: new Date(T - 20 * JOUR) };
+  return docs;
+}
+
+test('tâche : Mamie reçoit des photos de Julie, Paul rien depuis 20 jours → un petit coucou à Paul seul, puis pas avant 14 jours', async () => {
+  const { n, envois, db, suite } = await lancer(familleAvecJulie());
+  assert.strictEqual(n, 1);
+  assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['paul']);
+  assert.deepStrictEqual(envois[0].data, { type: 'alerte', relance: 'photo', fid: 'f1', ...messageCoucou('Mamie Emma') });
+  assert.strictEqual(db.d.get('families/f1/members/paul').rappelPerso.n, 1);
+  assert.strictEqual(db.d.get('families/f1/members/paul').relancePhotos, undefined, 'le tour n\'est pas touché');
+  // Julie continue d'envoyer chaque jour.
+  for (let j = 1; j <= 14; j += 1) {
+    db.d.set(`families/f1/posts/j${j}`, { type: 'photo', authorUid: 'julie', createdAt: new Date(T + j * JOUR - 3600_000) });
+    const k = await suite(T + j * JOUR);
+    assert.strictEqual(k, j === 14 ? 1 : 0, `jour ${j}`);
+  }
+  assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['paul', 'paul']);
+});
+
+test('tâche : un appel décroché de Paul compte comme un envoi pour le coucou', async () => {
+  const docs = familleAvecJulie({ docs: { 'families/f1/calls/c1': { callerUid: 'tab', calleeUid: 'paul', createdAt: new Date(T - 3 * JOUR), endedAt: new Date(T - 3 * JOUR + 10 * 60_000), answer: { type: 'answer' } } } });
+  assert.strictEqual((await lancer(docs)).n, 0);
+});
+
+test('tâche : jamais un coucou le jour du rappel du tour ; deux proches oubliés → un par jour', async () => {
+  // Mamie n'a rien reçu depuis 20 jours : le tour part (Julie, la plus ancienne), pas de coucou en plus ce jour-là.
+  const docs = famille();
+  docs['families/f1/posts/p1'] = { type: 'photo', authorUid: 'julie', createdAt: new Date(T - 21 * JOUR) };
+  docs['families/f1/posts/p2'] = { type: 'photo', authorUid: 'paul', createdAt: new Date(T - 20 * JOUR) };
+  const { n, envois, suite } = await lancer(docs);
+  assert.strictEqual(n, 1);
+  assert.strictEqual(envois[0].data.titre, 'Mamie Emma n\'a rien reçu depuis 20 jours');
+  // Le lendemain : le tour va à Paul ; toujours un seul message par famille et par jour.
+  assert.strictEqual(await suite(T + JOUR), 1);
+  assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['julie', 'paul']);
+  // Deux proches oubliés pendant que Mamie reçoit d'un troisième : un coucou par jour, pas deux.
+  const d2 = familleAvecJulie();
+  d2['families/f1/members/zoe'] = { role: 'famille', name: 'Zoé', joinedAt: new Date(T - 90 * JOUR) };
+  const r = await lancer(d2);
+  assert.strictEqual(r.n, 1);
+  assert.strictEqual(await r.suite(T + JOUR), 1);
+  assert.deepStrictEqual(r.envois.map((e) => e.uids.join()).sort(), ['paul', 'zoe']);
+});
+
+test('tâche : coucou coupé avec « Petits rappels », et par e-mail quand aucun téléphone n\'est atteint', async () => {
+  assert.strictEqual((await lancer(familleAvecJulie({ docs: { 'families/f1/members/paul/private/push': { tokens: ['t'], rappelsPhotos: false } } }))).n, 0);
+  const db = base(familleAvecJulie());
+  const coll = db.collection;
+  db.collection = (nom) => (nom === 'commandes' ? sansPause.collection() : coll(nom));
+  const mails = [];
+  const ecrire = async (d, fid, uids, contenuPour) => { const c = contenuPour({ get: () => 'Paul' }); mails.push({ uids, sujet: c.subject, html: c.html }); return 1; };
+  assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T, pousser: async () => 0, ecrire }), 1);
+  assert.strictEqual(mails[0].sujet, 'Un petit coucou pour Mamie Emma ?');
+  assert.match(mails[0].html, /même toute simple/);
+  assert.match(mails[0].html, /envoyer=photo/);
 });
