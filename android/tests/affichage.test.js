@@ -1,6 +1,6 @@
 // Durée d'affichage d'un envoi ou d'un rappel pas encore vu (Tanguy, 19/11) : affiché, caméra allumée, pendant
 // la durée réglée par la famille (options.dureeAffichage, 1 à 5 minutes, 5 sans réglage depuis le 27/11), puis fermé même sans
-// visage. Un rappel pas vu revient, 3 essais en tout (à l'heure, +15 min, +30 min). Voir banc.js.
+// visage ; il revient une fois 1 heure après, avec le son (16/12). Un rappel pas vu revient une fois, 15 min après. Voir banc.js.
 // Lancement : node --test android/tests/affichage.test.js
 const test = require('node:test');
 const assert = require('node:assert');
@@ -71,6 +71,52 @@ test('envoi fermé sans être vu, puis page rechargée (mise à jour) : il ne re
     await b.android('onPosts', lot([c, a]));
     await b.avancer(1000);
     assert.match(await b.texte('#overlay-text'), /Tout neuf/, 'un nouvel envoi s\'affiche normalement');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('envoi pas vu : il revient une fois 1 heure après, avec le son ; pas vu la 2e fois, plus jamais', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const a = envoi({ text: 'Bisous de Lyon' });
+    await b.android('onPosts', lot([a]));
+    await b.avancer(181000);
+    assert.ok(!(await b.visible('#overlay')), 'fermé à 3 min');
+    await b.avancer(50 * 60000);
+    assert.ok(!(await b.visible('#overlay')), 'pas encore revenu à 50 min');
+    assert.deepStrictEqual(await b.appels('carillonRetour'), []);
+    await b.android('onPosts', lot([a]));
+    await b.avancer(5000);
+    assert.ok(!(await b.visible('#overlay')), 'une nouvelle synchronisation ne le fait pas revenir avant l\'heure');
+    await b.avancer(10 * 60000);
+    assert.ok(await b.visible('#overlay'), 'revenu en grand 1 heure après sa fermeture');
+    assert.match(await b.texte('#overlay-text'), /Bisous de Lyon/);
+    assert.strictEqual((await b.appels('carillonRetour')).length, 1, 'avec le son d\'arrivée');
+    assert.strictEqual(await camera(b), 1, 'caméra allumée pendant le retour');
+    await b.avancer(181000);
+    assert.ok(!(await b.visible('#overlay')), 'refermé à la fin de la durée');
+    assert.deepStrictEqual(await b.appels('markSeen'), []);
+    await b.avancer(3 * 3600000);
+    await b.android('onPosts', lot([a]));
+    await b.avancer(5000);
+    assert.ok(!(await b.visible('#overlay')), 'une seule fois');
+    assert.strictEqual((await b.appels('carillonRetour')).length, 1);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('envoi revenu 1 heure après et vu : « vu » pour la famille, puis plus de retour', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const a = envoi({ text: 'Bisous de Lyon' });
+    await b.android('onPosts', lot([a]));
+    await b.avancer(181000);
+    await b.avancer(61 * 60000);
+    assert.ok(await b.visible('#overlay'), 'revenu en grand');
+    assert.match(await b.texte('#overlay-text'), /Bisous de Lyon/);
+    await visage(b);
+    await b.avancer(1000);
+    assert.strictEqual((await b.appels('markSeen')).length, 1, 'vu au retour');
     await sansErreur(b);
   } finally { await b.fermer(); }
 });

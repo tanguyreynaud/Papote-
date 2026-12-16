@@ -604,6 +604,15 @@ public class MainActivity extends Activity implements Sync.Listener {
             handler.post(MainActivity.this::stopCarillon);
         }
 
+        /**
+         * Un envoi pas vu revient une fois en grand, 1 heure après (Tanguy, 16/12) : le même carillon et l'écran
+         * allumé qu'à son arrivée (rien la nuit, pendant un appel ou sous une fenêtre ouverte).
+         */
+        @JavascriptInterface
+        public void carillonRetour() {
+            onNewArrival();
+        }
+
         /** Le carillon d'arrivée sonne-t-il encore ? La page attend la fin avant de parler. */
         @JavascriptInterface
         public boolean carillonEnCours() {

@@ -27,7 +27,7 @@ function imitation(etat) {
     stopVoice: note('stopVoice'), setSleep: note('setSleep'), setDim: note('setDim'), realtime: note('realtime'),
     changed: note('changed'), morePhotos: note('morePhotos'), touched: note('touched'), seen: note('seen'),
     ackReminder: note('ackReminder'), seenReminder: note('seenReminder'), alert: note('alert'),
-    carillonStop: note('carillonStop'), carillonEnCours: () => false, fenetre: (o) => { window.__fenetre = o; },
+    carillonStop: note('carillonStop'), carillonRetour: note('carillonRetour'), carillonEnCours: () => false, fenetre: (o) => { window.__fenetre = o; },
     getCode: () => window.__etat.code || null,
     identite: () => JSON.stringify(window.__etat.identite || {}),
     // « Éteindre pour le colis » : etat.batterie (64 par défaut), refusé sous 50 % ou si etat.identite.famille.
