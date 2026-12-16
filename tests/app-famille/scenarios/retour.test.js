@@ -62,11 +62,13 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
   await retour(julie, 'view-settings'); // Profil ouvert par « Mon profil » de Réglages (16/12)
   await retour(julie, 'view-home');
 
-  // Photos puis Réglages par la barre du bas : retour = accueil.
+  // Photos puis Réglages par la barre du bas : retour = Photos, puis l'accueil (Tanguy, 16/12 : la barre suit l'onglet
+  // d'avant).
   await julie.page.click('.nav-item[data-page="photos"]');
   await g.attendreVue(julie, 'view-photos');
   await julie.page.click('#nav-reglages');
   await g.attendreVue(julie, 'view-settings');
+  await retour(julie, 'view-photos');
   await retour(julie, 'view-home');
 
   // Profil puis « Accueil » de la barre : l'accueil, et retour ne revient pas sur le Profil.

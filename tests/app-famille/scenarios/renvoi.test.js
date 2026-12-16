@@ -164,8 +164,9 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   await julie.page.locator('#btn-garder').waitFor({ state: 'hidden' });
   await julie.page.locator('#retour-box', { hasText: 'Tablette à nous rendre' }).waitFor();
   assert.strictEqual((await g.lire(`commandes/${tab.commande}`)).restitution.statut, 'attendue');
-  // Retour d'Android : l'accueil, puis le Profil montre toujours le QR code.
-  await julie.page.goBack();
+  // Retour d'Android : écran par écran jusqu'à l'accueil (16/12 : Retour suit chaque écran d'avant), puis le Profil
+  // montre toujours le QR code.
+  for (let i = 0; i < 4 && await g.vue(julie) !== 'view-home'; i++) { await julie.page.goBack(); await julie.page.waitForTimeout(400); }
   await g.attendreVue(julie, 'view-home');
   await profil(julie);
   await julie.page.locator('#retour-qr-box').waitFor({ state: 'visible' });
