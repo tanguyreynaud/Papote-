@@ -338,10 +338,10 @@ test('coucou : 14 jours sans rien envoyer ni appeler ; puis 14, 14, 30, 30, 60 j
 
 test('coucou : un texte mignon, sans reproche ni compte de jours, neutre pour un Papi', () => {
   const m = messageCoucou('Papi Jean');
-  assert.strictEqual(m.titre, 'Un petit coucou pour Papi Jean ?');
+  assert.strictEqual(m.titre, 'Donnez le sourire à Papi Jean');
   assert.ok(m.titre.length <= 42);
   assert.ok(!/pas envoyé|vous n'avez|depuis|jours|oubli/i.test(`${m.titre} ${m.texte}`));
-  assert.strictEqual(messageCoucou(null).titre, 'Un petit coucou pour votre proche ?');
+  assert.strictEqual(messageCoucou(null).titre, 'Donnez le sourire à votre proche');
 });
 
 // Mamie reçoit les photos de Julie chaque jour ; Paul n'a rien envoyé depuis 20 jours : avant, personne ne le lui
@@ -402,7 +402,7 @@ test('tâche : coucou coupé avec « Petits rappels », et par e-mail quand aucu
   const mails = [];
   const ecrire = async (d, fid, uids, contenuPour) => { const c = contenuPour({ get: () => 'Paul' }); mails.push({ uids, sujet: c.subject, html: c.html }); return 1; };
   assert.strictEqual(await relancesPhotos({ hasard: () => 0, db, maintenant: T, pousser: async () => 0, ecrire }), 1);
-  assert.strictEqual(mails[0].sujet, 'Un petit coucou pour Mamie Emma ?');
+  assert.strictEqual(mails[0].sujet, 'Donnez le sourire à Mamie Emma');
   assert.match(mails[0].html, /même toute simple/);
   assert.match(mails[0].html, /envoyer=photo/);
 });
