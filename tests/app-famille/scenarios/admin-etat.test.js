@@ -41,12 +41,12 @@ const battre = () => s.db.doc('interne/surveillance').set({ battements: {
   alertesTablettes: s.Timestamp.fromMillis(Date.now() - 2 * 60e3), tachesHoraires: s.Timestamp.fromMillis(Date.now() - 10 * 60e3),
 } }, { merge: true });
 
-test('admin : « État de Papote » dit « Tout tourne normalement », puis met une sauvegarde ratée en premier, en rouge (un impayé, non)', async () => {
+test('admin : « État de Papote » dit « Tout va bien », puis met une sauvegarde ratée en premier, en rouge (un impayé, non)', async () => {
   await battre();
   const t = await ouvrirAdmin('ordinateur');
   const carte = t.page.locator('#etat-papote');
   await carte.waitFor({ state: 'visible' });
-  assert.match(await carte.innerText(), /État de Papote[\s\S]*Tout tourne normalement\./);
+  assert.match(await carte.innerText(), /État de Papote[\s\S]*Tout va bien\./);
   assert.strictEqual(await carte.locator('.etat-ligne').count(), 0, 'rien à lire quand tout va bien');
   await capture(t, 'etat-ok-pc');
   await carte.getByRole('button', { name: /Voir le détail/ }).click();

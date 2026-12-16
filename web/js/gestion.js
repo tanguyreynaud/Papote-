@@ -3054,7 +3054,7 @@ function blocEtat(zone, etat) {
   const heure = etat.le ? new Date(etat.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ') : '';
   zone.replaceChildren(...[
     h('div', { class: 'carte-tete' }, h('h2', {}, 'État de Papote'), h('span', { class: 'muted small' }, heure ? `vérifié à ${heure}` : '')),
-    aVoir.length ? null : h('p', { class: 'etat-resume' }, h('span', { class: 'etat-point ok', 'aria-hidden': 'true' }), 'Tout tourne normalement.'),
+    aVoir.length ? null : h('p', { class: 'etat-resume' }, h('span', { class: 'etat-point ok', 'aria-hidden': 'true' }), 'Tout va bien.'),
     montrees.length ? h('ul', { class: 'etat-lignes' }, ...montrees.map(ligne)) : null,
     lignes.length > aVoir.length ? h('button', { type: 'button', class: 'link small', onclick: () => { etatDeplie = !etatDeplie; blocEtat(zone, etat); } },
       etatDeplie ? 'Masquer ce qui va bien' : `Voir le détail (${lignes.length - aVoir.length} sans souci)`) : null,
@@ -3398,7 +3398,21 @@ function blocConsoSim(t) {
       h('td', {}, h('strong', {}, koLisible(j.totalKo))),
       ...FAMILLES_CONSO.map(([k]) => h('td', {}, koLisible(j[k]))),
       h('td', { class: 'small' }, ...(j.top || []).flatMap((s, i) => (i ? [' · ', appliLisible(s)] : [appliLisible(s)])))));
+    // « Copier le relevé » (Tanguy, 15/12 : le tableau est illisible sur téléphone, il veut pouvoir l'envoyer) : tout
+    // le relevé en texte, une ligne par jour, à coller dans un message.
+    const texteReleve = () => [
+      resume ? resume.textContent : null,
+      ...jours.map((j) => `${jourLisible(j.jour)}${j.complet ? '' : ' (en cours)'} : ${koLisible(j.totalKo)} (${
+        FAMILLES_CONSO.map(([k, n]) => `${n} ${koLisible(j[k])}`).join(', ')})${(j.top || []).length ? ` ; applis : ${
+        j.top.map((x) => { const i = String(x).lastIndexOf(' '); return `${String(x).slice(0, i)} ${koLisible(Number(String(x).slice(i + 1)))}`; }).join(', ')}` : ''}`),
+    ].filter(Boolean).join('\n');
+    const copier = h('button', { type: 'button', class: 'secondary small' }, 'Copier le relevé');
+    copier.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(texteReleve()); copier.textContent = 'Relevé copié'; } catch (_) { copier.textContent = 'Copie impossible'; }
+      setTimeout(() => { copier.textContent = 'Copier le relevé'; }, 3000);
+    });
     $('dt-conso').replaceChildren(
+      copier,
       resume,
       h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, tete), h('tbody', {}, ...lignes))),
       h('p', { class: 'muted small' }, 'Données passées par la carte SIM seulement (le Wi-Fi ne compte pas). « Papote » regroupe appels vidéo, photos, vidéos et messages : Android ne les sépare pas. Écrit par la tablette toutes les 6 h environ.'));
