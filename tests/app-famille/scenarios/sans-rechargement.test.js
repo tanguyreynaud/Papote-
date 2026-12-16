@@ -63,7 +63,10 @@ test('Retour de « Rejoindre une famille » : l\'écran d\'avant, à la même pl
     assert.ok(Math.abs(await defilement(julie) - place) <= 2, `à la même place (${retour}) : ${await defilement(julie)} au lieu de ${place}`);
     assert.ok(await julie.page.locator('#nav').isVisible(), 'la barre du bas est revenue');
   }
-  // Retour du téléphone ensuite : l'accueil, comme depuis n'importe quel onglet (l'historique n'a pas grossi).
+  // Retour du téléphone ensuite : Réglages (Mon profil y a été ouvert par son choix, 16/12), puis l'accueil
+  // (l'historique n'a pas grossi).
+  await julie.page.goBack();
+  await g.attendreVue(julie, 'view-settings', 2000);
   await julie.page.goBack();
   await g.attendreVue(julie, 'view-home', 2000);
 

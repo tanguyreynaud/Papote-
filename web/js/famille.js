@@ -919,9 +919,28 @@ function montrerPanneauDe(el) {
   const p = el?.closest?.('[data-reglages-panneau]');
   if (p) { reglagesPanneau = p.dataset.reglagesPanneau; majReglagesChoix('view-settings'); }
 }
+// Les trois choix (La tablette, La famille, Mon profil) sont des écrans : chacun a son entrée d'historique, le Retour
+// du téléphone ramène au choix vu juste avant (Tanguy, 16/12).
 document.querySelectorAll('[data-reglages-choix]').forEach((b) => b.addEventListener('click', () => {
-  if (!b.classList.contains('active')) ouvrirReglages(b.dataset.reglagesChoix);
+  if (b.classList.contains('active')) return;
+  const vers = b.dataset.reglagesChoix;
+  const de = $('view-profile').hidden ? panneauReglages() : 'profil';
+  const n0 = niveau();
+  const ancien = { ...history.state, panneau: de };
+  history.replaceState(ancien, '');
+  ouvrirReglages(vers);
+  // Le choix s'est fait sur place ou en remplaçant l'entrée : on remet l'ancienne et on empile la nouvelle.
+  if (niveau() === n0) {
+    const nouveau = { ...history.state };
+    history.replaceState(ancien, '');
+    history.pushState({ ...nouveau, niveau: n0 + 1 }, '');
+  }
+  history.replaceState({ ...history.state, panneau: vers }, '');
 }));
+// Aide : une seule question ouverte à la fois (Tanguy, 16/12).
+document.querySelectorAll('.faq').forEach((faq) => faq.addEventListener('toggle', (e) => {
+  if (e.target.open) faq.querySelectorAll('details[open]').forEach((d) => { if (d !== e.target) d.open = false; });
+}, true));
 
 // Barre du bas : on change d'onglet sans empiler l'historique.
 document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -1006,6 +1025,9 @@ window.addEventListener('popstate', (e) => {
   if (fermerListeOuverte()) { annulerRetour(); return; }
   // Une fenêtre de l'app (question, menu) : « retour » vaut « Annuler », l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
+  // Une question ouverte dans l'Aide : « retour » la referme seulement (Tanguy, 16/12).
+  const question = document.querySelector('section[id^="view-"]:not([hidden]) .faq details[open]');
+  if (question) { question.open = false; annulerRetour(); return; }
   // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
   // (07/12). Une ancienne bulle n'a pas estOuvert : rien ne change.
   try { if (window.papoteChat?.estOuvert?.()) { window.papoteChat.fermer(); annulerRetour(); return; } } catch (err) { /* bulle pas chargée */ }
@@ -1029,13 +1051,8 @@ window.addEventListener('popstate', (e) => {
     annulerRetour(y === null ? null : () => window.scrollTo(0, y));
     return;
   }
-  // Sous l'accueil : on demande avant de quitter (app Android) ; ailleurs (appli installée, navigateur), un mot
-  // discret et le Retour suivant quitte. On reste sur la marche du bas, reposée au prochain toucher.
-  if (e.state?.sortie) {
-    if (dansAppAndroid()) proposerDeQuitter(true);
-    else toast('Appuyez encore une fois sur Retour pour quitter Papote');
-    return;
-  }
+  // Sous l'accueil : « Voulez-vous quitter Papote ? », partout (Tanguy, 16/12).
+  if (e.state?.sortie) { proposerDeQuitter(true); return; }
   // Retour vers un onglet (Profil, depuis « Abonnement et paiement ») : on y revient, à la même carte.
   if (e.state?.vue && session) {
     stopPage?.();
@@ -1047,6 +1064,8 @@ window.addEventListener('popstate', (e) => {
     return;
   }
   const next = e.state?.page;
+  // Retour vers un autre des trois choix de Réglages (« La tablette » après « La famille ») : ce choix-là.
+  if (next === 'settings' && e.state.panneau && e.state.panneau !== 'profil') reglagesPanneau = e.state.panneau;
   if (next && session) { openPage(next, false, !!e.state.onglet); revenirAuDefilement(e.state); }
   else goHome();
 });
@@ -1108,8 +1127,10 @@ function peutFermer() {
 
 function quitterApp(surSortie) {
   if (peutFermer()) { location.href = `intent://quitter${cleApp() ? `?cle=${encodeURIComponent(cleApp())}` : ''}#Intent;scheme=papote;package=fr.mapapote.famille;end`; return; }
-  // Ancienne app Android, qui ne sait pas se fermer : un second retour quitte.
-  if (surSortie) notice('Appuyez encore une fois sur retour pour quitter Papote.');
+  // Appli installée, navigateur, ancienne app Android : une page ne sait pas fermer l'appli. On essaie, puis on reste
+  // sur la marche du bas : le Retour suivant quitte vraiment.
+  try { window.close(); } catch (e) { /* refusé */ }
+  if (surSortie) setTimeout(() => { if (document.visibilityState === 'visible') toast('Appuyez encore une fois sur Retour pour quitter Papote'); }, 300);
 }
 
 // Les derniers envois d'un type, du plus récent au plus ancien.
