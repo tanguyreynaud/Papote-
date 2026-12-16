@@ -63,6 +63,7 @@
     appareil: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.2-1.9h6.2L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.4"/></svg>',
     galerie: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.2"/><circle cx="9" cy="10" r="1.4"/><path d="M4.6 17.2l4.6-4.4 3.3 3 2.6-2.3 4.3 3.9"/></svg>',
     croix: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    ampoule: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg>',
     coche: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   };
 
@@ -118,6 +119,15 @@
     '.ps-decl .ps-d-envoyer{border:0;border-radius:12px;background:var(--ps-indigo);color:#fff;font-weight:700;padding:.7rem;min-height:46px;display:flex;align-items:center;justify-content:center;gap:.5rem}' +
     '.ps-decl .ps-d-envoyer.ps-envoi{opacity:.85;cursor:default}' +
     '.ps-decl .ps-d-envoyer.ps-envoi::before{content:"";width:1rem;height:1rem;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;animation:ps-tourne .8s linear infinite}' +
+    '.ps-decl .ps-erreur{font-size:.95rem;line-height:1.4}' +
+    // Carte « Votre remarque ou idée » : croix en haut à droite, « Annuler » et « Envoyer à l'équipe » côte à côte,
+    // de la même taille (règle des boutons de Tanguy).
+    '.ps-decl .ps-d-fermer{flex:none;width:44px;height:44px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;color:var(--ps-gris);border-radius:10px}' +
+    '.ps-decl .ps-d-fermer:active{background:var(--ps-doux)}' +
+    '.ps-decl .ps-d-deux{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}' +
+    '.ps-decl .ps-d-annuler{border:1px solid var(--ps-ligne);border-radius:12px;background:var(--ps-fond);color:var(--ps-texte);font-weight:700;padding:.7rem .4rem;min-height:46px}' +
+    '.ps-decl .ps-d-annuler:disabled{opacity:.5;cursor:default}' +
+    '.ps-decl .ps-d-deux .ps-d-envoyer{padding:.7rem .4rem;text-align:center;line-height:1.2}' +
     '.ps-decl .ps-erreur{font-size:.95rem;line-height:1.4}' +
     '.ps-decl .ps-erreur small{display:block;margin-top:.15rem;font-size:.95rem;font-weight:400;color:var(--ps-texte)}' +
     '.ps-decl .ps-erreur:empty{display:none}' +
@@ -609,5 +619,191 @@
     fin.focus();
   }
 
-  window.PapoteDeclaration = { proposer: proposer, _motifs: MOTIFS };
+  // ---------- « Votre remarque ou idée » (Tanguy, 15-16/12) ----------
+  // Un toucher (ligne fixe du chat, bouton proposé par l'assistant, ou « Donner mon avis » de l'e-mail d'un mois),
+  // un champ, « Envoyer à l'équipe », un merci. Même envoi que les déclarations (motif « remarque ») : la remarque
+  // arrive dans l'admin (Clients > Remarques) et par e-mail à l'équipe. Pas de photo, pas d'accusé par e-mail.
+  // Le texte en cours est gardé une heure dans l'onglet (bulle fermée puis rouverte, page rechargée) ; « Annuler »
+  // et la croix le jettent. Coupure réseau : le texte reste, « Réessayer » renvoie avec la même clé (jamais en double).
+  var CLE_REMARQUE = 'papote-support-remarque';
+  var remarqueF = null;
+
+  function garderRemarque(r) {
+    try {
+      if (r.fini || r.jete) { sessionStorage.removeItem(CLE_REMARQUE); return; }
+      sessionStorage.setItem(CLE_REMARQUE, JSON.stringify({ t: Date.now(), cle: r.cle, texte: r.champ.value, origine: r.origine }));
+    } catch (e) { /* navigation privée : rien n'est gardé */ }
+  }
+  function brouillonRemarque() {
+    try {
+      var d = JSON.parse(sessionStorage.getItem(CLE_REMARQUE) || 'null');
+      return d && Date.now() - d.t < 3600e3 && typeof d.texte === 'string' ? d : null;
+    } catch (e) { return null; }
+  }
+
+  // outils : { fil, historique(), ajouter(role, texte), sauver() } fournis par chat-support.js.
+  // o : { texte (déjà rempli), origine ('chat' | 'assistant' | 'un-mois'), reprise (réafficher seulement si ouverte) }.
+  function remarque(outils, o) {
+    o = o || {};
+    if (!styleMis) {
+      var s = el('style');
+      s.textContent = css;
+      document.head.appendChild(s);
+      styleMis = true;
+    }
+    var r = remarqueF && !remarqueF.fini && !remarqueF.jete ? remarqueF : null;
+    if (!r && o.reprise) {
+      var b = brouillonRemarque();
+      if (!b) return false;
+      o = { texte: b.texte, origine: b.origine, cle: b.cle };
+    }
+    if (r) {
+      r.outils = outils;
+      if (!o.reprise) {
+        if (o.texte && !r.champ.value.trim()) { r.champ.value = o.texte; garderRemarque(r); }
+        if (o.origine) r.origine = o.origine;
+      }
+    } else {
+      r = remarqueF = creerRemarque(outils, o);
+    }
+    outils.fil.appendChild(r.carte);
+    if (!o.reprise) {
+      versHaut(r);
+      // La personne vient de toucher « Écrire » : le champ prend la main (le clavier s'ouvre, comme « Être rappelé »).
+      setTimeout(function () { try { r.champ.focus({ preventScroll: true }); } catch (e) { r.champ.focus(); } }, 250);
+    } else outils.fil.scrollTop = outils.fil.scrollHeight;
+    return true;
+  }
+  function remarqueOuverte() { return !!(remarqueF && !remarqueF.fini && !remarqueF.jete) || !!brouillonRemarque(); }
+
+  function creerRemarque(outils, o) {
+    var r = { outils: outils, carte: el('div', 'ps-decl ps-remarque-carte'), cle: o.cle || nouvelleCle(), origine: o.origine || 'chat', envoi: false, fini: false };
+    var carte = r.carte;
+    carte.setAttribute('role', 'group');
+    carte.setAttribute('aria-label', 'Votre remarque ou idée pour l’équipe Papote');
+    // Clavier ouvert : un bouton du cadre agit au premier toucher (même garde que la demande guidée).
+    carte.addEventListener('mousedown', function (e) {
+      if (e.target.closest && e.target.closest('button') && /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '')) e.preventDefault();
+    });
+    var tete = el('div', 'ps-d-tete');
+    var nom = el('div');
+    nom.appendChild(el('span', 'ps-d-sur', 'Pour l’équipe Papote'));
+    nom.appendChild(el('h3', '', 'Votre remarque ou idée'));
+    tete.appendChild(nom);
+    var croix = bouton('ps-d-fermer', '', function () { jeter(r); });
+    croix.innerHTML = IMG.croix.replace(/width="14" height="14"/, 'width="18" height="18"');
+    croix.setAttribute('aria-label', 'Fermer sans envoyer');
+    tete.appendChild(croix);
+    r.croix = croix;
+    carte.appendChild(tete);
+    carte.appendChild(el('p', '', 'Ce qui vous plaît, ce qui vous gêne, ce qui manque : tout nous aide. Chaque message est lu par l’équipe.'));
+    var champ = el('label', 'ps-d-champ');
+    champ.appendChild(el('span', '', 'Votre message'));
+    r.champ = el('textarea');
+    r.champ.rows = 4;
+    r.champ.maxLength = 1500;
+    r.champ.placeholder = 'Écrivez ici';
+    r.champ.value = o.texte || '';
+    r.champ.oninput = function () { if (r.erreur.textContent) dire(r, ''); garderRemarque(r); };
+    champ.appendChild(r.champ);
+    carte.appendChild(champ);
+    r.bas = el('div', 'ps-d-bas');
+    r.erreur = el('div', 'ps-erreur');
+    r.erreur.setAttribute('role', 'alert');
+    r.bas.appendChild(r.erreur);
+    var deux = el('div', 'ps-d-deux');
+    r.annuler = bouton('ps-d-annuler', 'Annuler', function () { jeter(r); });
+    r.boutonEnvoyer = bouton('ps-d-envoyer', 'Envoyer à l’équipe', function () { envoyerRemarque(r); });
+    deux.appendChild(r.annuler);
+    deux.appendChild(r.boutonEnvoyer);
+    r.bas.appendChild(deux);
+    carte.appendChild(r.bas);
+    garderRemarque(r);
+    return r;
+  }
+
+  function jeter(r) {
+    if (r.envoi) return;
+    r.jete = true;
+    garderRemarque(r);
+    var carte = r.carte;
+    var fin = function () { if (carte.parentNode) carte.parentNode.removeChild(carte); };
+    // Rien de brusque : la carte s'efface en fondu.
+    if (carte.animate && window.matchMedia && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      carte.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out' }).onfinish = fin;
+    } else fin();
+  }
+
+  function envoyerRemarque(r) {
+    if (r.envoi) return;
+    var texte = r.champ.value.trim();
+    if (!texte) { dire(r, 'Écrivez quelques mots avant d’envoyer.', r.champ.parentNode); r.champ.focus(); return; }
+    r.envoi = true;
+    dire(r, '');
+    r.boutonEnvoyer.classList.add('ps-envoi');
+    r.boutonEnvoyer.setAttribute('aria-disabled', 'true');
+    r.boutonEnvoyer.textContent = 'Envoi…';
+    r.annuler.disabled = true;
+    var corps = {
+      famille: window.papoteFamille ? window.papoteFamille() : null,
+      cle: r.cle,
+      motif: 'remarque',
+      message: texte,
+      origine: r.origine,
+      // La conversation ne part que si l'assistant a proposé l'envoi : elle explique la remarque.
+      conversation: r.origine === 'assistant' ? r.outils.historique().slice(-12) : [],
+    };
+    var minuterie = null;
+    var controle = window.AbortController ? new AbortController() : null;
+    Promise.resolve(window.papoteJeton ? window.papoteJeton() : null)
+      .then(function (jeton) {
+        if (!jeton) return Promise.reject({ erreur: 'Reconnectez-vous à l’appli, puis recommencez. Votre texte est gardé.' });
+        if (controle) minuterie = setTimeout(function () { controle.abort(); }, 45000);
+        return fetch(API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
+          body: JSON.stringify(corps),
+          signal: controle ? controle.signal : undefined,
+        });
+      })
+      .then(function (rep) {
+        return rep.json().catch(function () { return {}; }).then(function (d) { return rep.ok && d.ok ? d : Promise.reject(d); });
+      })
+      .then(function () {
+        clearTimeout(minuterie);
+        remarqueEnvoyee(r, texte);
+      }, function (d) {
+        clearTimeout(minuterie);
+        r.envoi = false;
+        r.boutonEnvoyer.classList.remove('ps-envoi');
+        r.boutonEnvoyer.removeAttribute('aria-disabled');
+        r.boutonEnvoyer.textContent = 'Réessayer';
+        r.annuler.disabled = false;
+        dire(r, (d && d.erreur) || 'Envoi impossible pour l’instant. Vérifiez la connexion internet, puis touchez « Réessayer ». Votre texte est gardé.');
+      });
+  }
+
+  function remarqueEnvoyee(r, texte) {
+    r.fini = true;
+    garderRemarque(r);
+    if (r.carte.parentNode) r.carte.parentNode.removeChild(r.carte);
+    var o = r.outils;
+    var merci = 'Merci ! Votre message est bien arrivé chez l’équipe Papote. Si besoin, nous vous répondrons par e-mail.';
+    var h = o.historique();
+    h.push({ role: 'user', content: texte.slice(0, 1000) });
+    h.push({ role: 'assistant', content: merci });
+    o.sauver();
+    o.ajouter('user', texte.slice(0, 1000));
+    o.ajouter('assistant', merci);
+    o.fil.scrollTop = o.fil.scrollHeight;
+  }
+
+  // Déconnexion (papoteChat.oublier) : le texte en cours quitte ce téléphone.
+  function oublierRemarque() {
+    if (remarqueF) { remarqueF.jete = true; if (remarqueF.carte.parentNode) remarqueF.carte.parentNode.removeChild(remarqueF.carte); }
+    remarqueF = null;
+    try { sessionStorage.removeItem(CLE_REMARQUE); } catch (e) { /* rien */ }
+  }
+
+  window.PapoteDeclaration = { proposer: proposer, remarque: remarque, remarqueOuverte: remarqueOuverte, oublierRemarque: oublierRemarque, _motifs: MOTIFS };
 })();

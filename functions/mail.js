@@ -678,6 +678,20 @@ function premierePhoto({ nom, proche, lien }) {
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
+// Un mois après la mise en service (avis-un-mois.js, Tanguy 15-16/12) : un seul e-mail aux responsables, qui demande
+// leur avis. « Donner mon avis » ouvre l'appli directement sur la carte « Votre remarque ou idée » du chat d'aide
+// (?avis=1) ; répondre à l'e-mail marche aussi (la réponse arrive à contact@). Signé de Tanguy, sans jargon.
+function avisUnMois({ prenom, famille, lien }) {
+  const qui = famille || 'votre proche';
+  return message('Papote, un mois après : votre avis ?', [
+    bonjour(prenom),
+    `<b>Cela fait un mois que ${echapper(qui)} a sa tablette Papote. Comment ça se passe ?</b>`,
+    'Ce qui vous plaît, ce qui vous gêne, ce qui manque : tout m\'aide à améliorer Papote. Je lis chaque message moi-même.',
+    'Touchez « Donner mon avis » : l\'appli Papote s\'ouvre, il n\'y a plus qu\'à écrire. Ou répondez simplement à cet e-mail.',
+    'Merci,<br>Tanguy, de Papote',
+  ], { texte: 'Donner mon avis', lien: lien || `${APPLI}/?avis=1` });
+}
+
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
 // Objets courts (Tanguy 30/11) : un téléphone en montre environ 40 caractères, l'essentiel doit tenir au début.
 // L'heure du SOS et « 15 ou 112 » tout en haut (Tanguy 20/11). le : moment du SOS (ms) ; par défaut maintenant,
@@ -1529,7 +1543,7 @@ module.exports = {
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
+  rappelConfirme, declarationRecue, avisUnMois, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };

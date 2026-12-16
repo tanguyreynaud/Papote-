@@ -127,6 +127,11 @@
     '@media (prefers-reduced-motion:no-preference){.ps-mot{opacity:0;animation:ps-fondu .3s ease-out forwards}.ps-suite{opacity:0;animation:ps-fondu .3s ease-out forwards}}' +
     '.ps-idees{display:flex;flex-wrap:wrap;gap:.4rem}' +
     '.ps-idees button{border:1px solid var(--ps-indigo);background:var(--ps-doux);color:var(--ps-indigo-fonce);border-radius:999px;padding:.45rem .8rem;font:inherit;font-size:.95rem;cursor:pointer}' +
+    // Ligne fixe « Une remarque ou une idée ? » au-dessus du champ (appli seulement, Tanguy 16/12) : toujours visible,
+    // repliée seulement quand le clavier est ouvert et que la place manque (ps-serre).
+    '.ps-remarque{display:flex;align-items:center;gap:.55rem;width:100%;min-height:44px;margin:0;border:0;border-top:1px solid var(--ps-ligne);background:var(--ps-doux);color:var(--ps-indigo-fonce);font:inherit;font-size:.95rem;font-weight:700;line-height:1.3;text-align:left;padding:.55rem 1rem;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    '.ps-remarque svg{flex:none;color:var(--ps-indigo)}.ps-remarque[hidden]{display:none}.ps-remarque:active{background:var(--ps-carte)}' +
+    '.ps-panneau.ps-serre .ps-remarque{display:none}' +
     '.ps-saisie{display:flex;align-items:flex-end;gap:.5rem;padding:.75rem;background:var(--ps-carte);border-top:1px solid var(--ps-ligne)}' +
     '.ps-saisie textarea{flex:1;min-width:0;resize:none;border:1px solid var(--ps-ligne);border-radius:12px;padding:.6rem .7rem;font:inherit;font-size:1.05rem;line-height:1.4;color:var(--ps-texte);background:var(--ps-fond);max-height:8.2rem;transition:border-color .15s,box-shadow .15s}' +
     // Champ en cours : un liseré bleu doux, pas un double cadre foncé (07/12).
@@ -348,8 +353,14 @@
     saisie.appendChild(zone);
     saisie.appendChild(envoyer);
     var note = el('div', 'ps-note', 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.');
+    var ligneRemarque = el('button', 'ps-remarque');
+    ligneRemarque.type = 'button';
+    ligneRemarque.hidden = true;
+    ligneRemarque.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg>';
+    ligneRemarque.appendChild(el('span', '', 'Une remarque ou une idée ? Écrivez à l’équipe Papote'));
     panneau.appendChild(tete);
     panneau.appendChild(fil);
+    panneau.appendChild(ligneRemarque);
     panneau.appendChild(saisie);
     panneau.appendChild(note);
     // « Nouvelle conversation » : la conversation est gardée 7 jours ; ce lien la remet à zéro. Un toucher demande
@@ -650,6 +661,8 @@
         // seule, la personne n'a rien à retaper.
         if (!sansRelance) demander();
       } else if (dernier) suites(dernier);
+      // Carte « Votre remarque ou idée » ouverte (ou texte en cours gardé) : elle revient sous la conversation.
+      if (remarquePossible()) window.PapoteDeclaration.remarque(outilsRemarque(), { reprise: true });
       if (!filPose) fil.scrollTop = fil.scrollHeight;
     }
 
@@ -694,10 +707,34 @@
       });
     }
 
+    // « Votre remarque ou idée » (chat-declaration.js) : appli à jour et connectée seulement.
+    function remarquePossible() { return !!(declarationPossible() && window.PapoteDeclaration.remarque); }
+    function outilsRemarque() {
+      return { fil: fil, ajouter: ajouter, sauver: sauver, historique: function () { return historique; } };
+    }
+    function ouvrirRemarque(texte, origine) {
+      if (!remarquePossible()) return false;
+      return window.PapoteDeclaration.remarque(outilsRemarque(), { texte: texte || '', origine: origine || 'chat' });
+    }
+    ligneRemarque.onclick = function () { ouvrirRemarque('', 'chat'); };
+
     // Un bouton par action proposée, sous la dernière réponse seulement.
     function boutonsAller(actions) {
       (Array.isArray(actions) ? actions : []).slice(0, 2).forEach(function (nom) {
         var b;
+        if (nom === 'remarque') {
+          // Idée ou frustration écrite dans le chat (Tanguy, 16/12) : la carte s'ouvre avec ce que la personne a écrit.
+          if (!remarquePossible()) return;
+          b = el('button', 'ps-aller', 'Envoyer ma remarque à l’équipe');
+          b.type = 'button';
+          b.onclick = function () {
+            var dite = '';
+            for (var i = historique.length - 1; i >= 0; i--) if (historique[i].role === 'user') { dite = historique[i].content; break; }
+            ouvrirRemarque(dite, 'assistant');
+          };
+          fil.appendChild(b);
+          return;
+        }
         if (PAGE === 'appli') {
           if (!Object.prototype.hasOwnProperty.call(ECRANS, nom) || typeof window.papoteAller !== 'function') return;
           b = el('button', 'ps-aller', ECRANS[nom]);
@@ -793,6 +830,7 @@
           if (f && familleGardee && String(f) !== familleGardee && !enAttente) { historique = []; sauver(); }
         } catch (e) { /* appli pas prête */ }
         filPose = false;
+        ligneRemarque.hidden = !remarquePossible();
         afficher();
         figer(true);
         ajuster();
@@ -1048,6 +1086,13 @@
     // L'appli peut ouvrir le chat avec une demande déjà envoyée (« Besoin d'aide ? », Tanguy, 24/11) : la personne
     // n'a pas à retaper ce qu'elle vient de voir. La même demande n'est pas posée deux fois de suite.
     window.papoteChat = { estOuvert: function () { return panneau.classList.contains('ps-ouvert'); }, fermer: function () { ouvrir(false); },
+    // « Donner mon avis » de l'e-mail d'un mois (l'appli, ?avis=1) : la bulle s'ouvre sur la carte « Votre remarque ou
+    // idée ». Renvoie false si la carte ne peut pas s'afficher (appli pas à jour, pas connecté).
+    remarque: function (texte, origine) {
+      if (!remarquePossible()) return false;
+      ouvrir(true);
+      return ouvrirRemarque(texte, origine);
+    },
     ouvrir: function (question) {
       ouvrir(true);
       if (typeof question !== 'string' || !question.trim()) return;
@@ -1071,6 +1116,7 @@
       contact = null;
       suite = null;
       [CLE_CONTACT, CLE_SUITE].forEach(function (c) { try { localStorage.removeItem(c); } catch (e) { /* rien */ } });
+      if (window.PapoteDeclaration && window.PapoteDeclaration.oublierRemarque) window.PapoteDeclaration.oublierRemarque();
       zone.value = '';
       hauteurZone();
       brouillon();
