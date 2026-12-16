@@ -355,7 +355,7 @@ body .ps-bouton { bottom: 6.5rem; }
   <section class="etape" id="etape-proche">
     <h2><span class="n">1</span>Où vit votre proche ?<span class="ok" id="ok1" hidden>✓</span></h2>
     <label class="champ"><span id="adresse-titre">Sa ville</span>
-      <input id="adresse" autocomplete="off" maxlength="200" placeholder="Nom de la ville, ou code postal" aria-describedby="adresse-aide">
+      <input id="adresse" autocomplete="section-proche address-level2" maxlength="200" placeholder="Nom de la ville, ou code postal" aria-describedby="adresse-aide">
       <small id="adresse-aide" hidden></small>
     </label>
     <button class="lien" type="button" id="autre-ville" hidden>Changer de ville</button>
@@ -572,6 +572,9 @@ body .ps-bouton { bottom: 6.5rem; }
     villeProche = v;
     titreAdresse.textContent = v ? 'Son adresse, à ' + v.nom : 'Sa ville';
     champAdresse.placeholder = v ? 'Numéro et rue' : 'Nom de la ville, ou code postal';
+    // Remplissage automatique du téléphone (Tanguy, 16/12 : il mettait l'adresse entière dans « Sa ville ») :
+    // on lui dit ce que le champ attend, la ville puis la rue. « section-proche » : l'adresse du proche, à part.
+    champAdresse.autocomplete = v ? 'section-proche address-line1' : 'section-proche address-level2';
     autreVille.hidden = !v;
     // Sous « Sa ville », plus de phrase (Tanguy, 24/11). Elle ne revient que pour expliquer pourquoi la rue est demandée.
     // 30/11 : « cela dépend des rues » ne disait pas de quoi on parlait ; le mot 4G en gras, puis quoi faire.
@@ -625,12 +628,26 @@ body .ps-bouton { bottom: 6.5rem; }
       }, 250);
       return;
     }
+    // Adresse entière tapée ou collée là où on attend la ville (« 12 rue des Lilas, 07000 Privas », Tanguy 16/12) :
+    // au lieu de ne rien trouver, on cherche l'adresse elle-même. Elle donne la ville ET la rue, et la 4G est lue
+    // à la maison même. Si elle n'est pas reconnue, le code postal qu'elle contient donne les villes.
+    var adresseEntiere = !villeProche && ressembleAdresse(q);
     setTimeout(function () {
       if (ici !== tapeLe) return;
       fetch(GEOCODAGE + '/search?index=address&autocomplete=1&limit=5&q=' + encodeURIComponent(q)
-        + (villeProche ? '&citycode=' + encodeURIComponent(villeProche.insee) : '&type=municipality'), { signal: limite(12000) })
+        + (villeProche ? '&citycode=' + encodeURIComponent(villeProche.insee) : adresseEntiere ? '' : '&type=municipality'), { signal: limite(12000) })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .then(function (d) { if (ici === tapeLe) proposer(d.features || []); })
+        .then(function (d) {
+          if (ici !== tapeLe) return;
+          var trouvees = d.features || [];
+          var codePostal = q.match(/\b\d{5}\b/);
+          if (adresseEntiere && !trouvees.length && codePostal) {
+            champAdresse.value = codePostal[0];
+            champAdresse.dispatchEvent(new Event('input'));
+            return;
+          }
+          proposer(trouvees);
+        })
         .catch(function () {
           if (ici !== tapeLe) return;
           suggestions.hidden = true;
@@ -638,6 +655,12 @@ body .ps-bouton { bottom: 6.5rem; }
         });
     }, 250);
   });
+  // Une adresse plutôt qu'un nom de ville : un numéro au début, un mot de rue suivi d'un nom, ou une virgule avec un
+  // code postal. « 07000 Privas », « Paris 15 » ou la commune de Rue restent des villes.
+  function ressembleAdresse(q) {
+    return /^\d{1,4}\s*(bis|ter|b)?[\s,]+[a-zà-ÿ]/i.test(q) || (/,/.test(q) && /\b\d{5}\b/.test(q))
+      || /(^|[\s,])(rue|avenue|av\.?|bd|boulevard|chemin|impasse|all[ée]e|place|route|quai|cours|lotissement|lieu-dit|hameau|r[ée]sidence|square|sentier|passage|faubourg|mont[ée]e|traverse)\s+\S/i.test(q);
+  }
   // parCodePostal : la liste vient d'un code postal (toutes ses communes), pas d'un nom.
   function proposer(adresses, parCodePostal) {
     suggestions.textContent = '';
@@ -669,7 +692,7 @@ body .ps-bouton { bottom: 6.5rem; }
     }
     // Une faute au milieu du nom (« saint ahreve ») : le service propose d'autres villes, jamais la bonne (essai du 30/11).
     // Le code postal, lui, la trouve toujours : on le dit sous la liste des villes.
-    else if (!villeProche && !parCodePostal) {
+    else if (!villeProche && !parCodePostal && (adresses[0].properties || {}).type === 'municipality') {
       var astuce = document.createElement('p');
       astuce.className = 'muted rien-trouve';
       astuce.textContent = 'Pas dans la liste ? Tapez son code postal.';

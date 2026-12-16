@@ -496,6 +496,48 @@ test('S7. L\'adresse est demandée : la barre du bas dit « l\'adresse », pas �
   await ctx.close();
 });
 
+// Champ « Sa ville » (Tanguy, 16/12) : le téléphone y mettait l'adresse entière. Le champ dit maintenant ce qu'il
+// attend, et une adresse entière tapée ou collée donne la ville ET la rue au lieu de « Aucune ville trouvée ».
+const LYON_RUE = { type: 'FeatureCollection', features: [
+  { geometry: { type: 'Point', coordinates: [4.8340, 45.7600] }, properties: { label: '12 Rue de la République 69002 Lyon', name: '12 Rue de la République', postcode: '69002', city: 'Lyon', citycode: '69382', type: 'housenumber' } },
+] };
+const VIDE = { type: 'FeatureCollection', features: [] };
+test('Ville : le remplissage automatique du téléphone est invité à mettre la ville, puis la rue', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  assert.match(await page.getAttribute('#adresse', 'autocomplete'), /address-level2$/);
+  await page.fill('#adresse', 'lyon');
+  await page.locator('#suggestions .point').nth(1).click();
+  await page.locator('#autre-ville').waitFor({ state: 'visible' });
+  assert.match(await page.evaluate(() => document.getElementById('adresse').autocomplete), /address-line1$/);
+  await ctx.close();
+});
+test('Ville : adresse entière collée dans « Sa ville » : l\'adresse est proposée, la 4G vérifiée à la maison', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  const urls = [];
+  await page.route(/data\.geopf\.fr\/geocodage\/search/, (r) => { urls.push(r.request().url());
+    r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(/type=municipality/.test(r.request().url()) ? VIDE : LYON_RUE) }); });
+  await page.fill('#adresse', '12 rue de la République, 69002 Lyon');
+  await page.locator('#suggestions .point', { hasText: 'Rue de la République' }).click();
+  await page.waitForFunction(() => !document.getElementById('verdict').hidden);
+  assert.ok(!urls.some((u) => /type=municipality/.test(u)), 'cherchée comme une adresse, pas comme une ville');
+  assert.match(await page.locator('#verdict').innerText(), /4G/);
+  assert.strictEqual(await page.inputValue('#adresse'), '12 Rue de la République 69002 Lyon');
+  await capture(page, 'adresse-entiere');
+  await ctx.close();
+});
+test('Ville : adresse entière inconnue : le code postal qu\'elle contient donne les villes', async () => {
+  const { ctx, page } = await ouvrir('commande.html', { commander: 'attend' });
+  await page.route(/data\.geopf\.fr\/geocodage\/search/, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(VIDE) }));
+  const communes = [];
+  await page.route(/geo\.api\.gouv\.fr/, (r) => { communes.push(r.request().url()); r.fulfill({ contentType: 'application/json', headers: CORS,
+    body: JSON.stringify([{ nom: 'Brousse', code: '63056', centre: { coordinates: [3.41, 45.40] } }, { nom: 'Sugères', code: '63423', centre: { coordinates: [3.42, 45.60] } }]) }); });
+  await page.fill('#adresse', '3 chemin introuvable, 63490 Brousse');
+  await page.locator('#suggestions .point', { hasText: 'Sugères' }).waitFor();
+  assert.strictEqual(await page.inputValue('#adresse'), '63490');
+  assert.ok(communes.some((u) => /codePostal=63490/.test(u)));
+  await ctx.close();
+});
+
 test('S8. Petit téléphone (320 px) : le prix de la barre du bas n\'est pas coupé au milieu d\'un mot', async () => {
   const { ctx, page } = await ouvrir('commande.html', { taille: TELEPHONES[0], commander: 'attend' });
   const b = await page.locator('.barre-in b').boundingBox();
