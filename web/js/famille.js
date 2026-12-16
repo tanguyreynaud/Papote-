@@ -3999,7 +3999,7 @@ async function renderRappelsPhotos() {
   if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 7 jours, ou que vous n'avez rien envoyé depuis 14 jours`
+    ? `Après 7 jours sans envoi à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}, ou 14 jours sans envoi de votre part`
     : 'Coupés';
 }
 // Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »
