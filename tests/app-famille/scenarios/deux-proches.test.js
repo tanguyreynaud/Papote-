@@ -20,6 +20,9 @@ async function famille() {
 
 test('Le même rappel modifié par deux proches en même temps : une seule version, les deux écrans d\'accord', async () => {
   const { julie, paul, fid } = await famille();
+  // Paul responsable : depuis le 16/12, seuls l'auteur d'un rappel et les responsables le modifient.
+  const uPaul = (await g.liste(`families/${fid}/members`)).find((m) => m.name === 'Paul').id;
+  await banc.s.db.doc(`families/${fid}`).update({ admins: banc.s.FieldValue.arrayUnion(uPaul) });
   for (const t of [julie, paul]) await g.ouvrirTuile(t, 'agenda');
 
   await julie.page.click('#add-reminder');

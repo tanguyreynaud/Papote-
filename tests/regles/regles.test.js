@@ -434,7 +434,7 @@ test('envois : autorisés pendant l\'installation et avec un abonnement actif, b
 test('anniversaire : photo facultative en JPEG (data URL), rien d\'autre', async () => {
   await famille();
   const db = proche('julie');
-  const anniv = (photo) => ({ name: 'Léo', day: 2, month: 11, year: null, createdBy: 'Julie', createdAt: serverTimestamp(), ...(photo === undefined ? {} : { photo }) });
+  const anniv = (photo) => ({ name: 'Léo', day: 2, month: 11, year: null, createdBy: 'Julie', auteur: 'julie', createdAt: serverTimestamp(), ...(photo === undefined ? {} : { photo }) });
   await assertSucceeds(setDoc(doc(db, `families/${FID}/birthdays/a1`), anniv()));
   await assertSucceeds(setDoc(doc(db, `families/${FID}/birthdays/a2`), anniv('data:image/jpeg;base64,AAAA')));
   await assertSucceeds(setDoc(doc(db, `families/${FID}/birthdays/a3`), anniv(null)));
@@ -710,7 +710,7 @@ async function deuxFamilles() {
 }
 const ordre = (createdBy, extra = {}) => ({ type: 'restart', target: 'tab', createdBy, createdAt: serverTimestamp(), state: 'pending', ...extra });
 const appel = (callerUid) => ({ callerUid, callerName: 'Ève', calleeUid: 'tab', calleeName: 'Tablette', state: 'ringing', offer: null, answer: null, createdAt: serverTimestamp(), endedAt: null });
-const rappel = (createdBy) => ({ title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy, createdAt: serverTimestamp() });
+const rappel = (createdBy) => ({ title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy, auteur: createdBy, createdAt: serverTimestamp() });
 
 test('une autre famille : Ève (responsable chez Rose) ne voit ni n\'écrit rien chez Emma', async () => {
   await deuxFamilles();
@@ -1456,7 +1456,7 @@ test('A12 : messages refusés jusqu\'à minuit une fois la journée pleine ; pho
 test('A12 : rappels — création refusée après les 10 du jour, modifications et « c\'est fait » toujours permis', async () => {
   await famille();
   const julie = proche('julie');
-  const r = { title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Julie', createdAt: serverTimestamp() };
+  const r = { title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Julie', auteur: 'julie', createdAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(julie, `families/${FID}/reminders/r1`), r));
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/compteurs/jour`), {
     jour: '2026-11-12', rappels: 10, rappelsBloquesJusqua: Timestamp.fromMillis(Date.now() + 3600e3),
@@ -1622,9 +1622,9 @@ test('historique des changements de l\'admin : jamais écrit ni effacé depuis u
 test('rappel et anniversaire qui ont leur voix (posée par le serveur) : toujours modifiables, voix intouchable', async () => {
   await famille();
   const julie = proche('julie');
-  const r = { title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Julie', createdAt: serverTimestamp() };
+  const r = { title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Julie', auteur: 'julie', createdAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(julie, `families/${FID}/reminders/r1`), r));
-  const b = { name: 'Léo', day: 2, month: 11, year: 2019, createdBy: 'Julie', createdAt: serverTimestamp() };
+  const b = { name: 'Léo', day: 2, month: 11, year: 2019, createdBy: 'Julie', auteur: 'julie', createdAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(julie, `families/${FID}/birthdays/b1`), b));
   await env.withSecurityRulesDisabled(async (ctx) => {
     await updateDoc(doc(ctx.firestore(), `families/${FID}/reminders/r1`), { voix: { url: 'https://x/v.mp3', texte: 'Cachet', nom: 'Kore' } });
@@ -1635,4 +1635,50 @@ test('rappel et anniversaire qui ont leur voix (posée par le serveur) : toujour
   await assertFails(updateDoc(doc(julie, `families/${FID}/reminders/r1`), { voix: { url: 'https://ailleurs/v.mp3', texte: 'x' } }));
   await assertFails(updateDoc(doc(julie, `families/${FID}/birthdays/b1`), { voix: { url: 'https://ailleurs/a.mp3', texte: 'x' } }));
   await assertFails(setDoc(doc(julie, `families/${FID}/birthdays/b2`), { ...b, voix: { url: 'https://ailleurs/a.mp3', texte: 'x' } }));
+});
+
+// Tanguy, 16/12 : comme les photos et les messages, un rappel ou un anniversaire se modifie, se met en pause et
+// s'efface par celui qui l'a ajouté ou par un responsable ; les autres proches le voient seulement. La tablette note
+// toujours « vu » et « c'est fait ». Ajouté avant (sans auteur) : les responsables seulement.
+test('rappels et anniversaires : l\'auteur ou un responsable les gère, pas les autres proches', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `families/${FID}/members/paul`), fiche('paul', { status: 'active' }));
+    await setDoc(doc(db, `families/${FID}/members/lea`), fiche('lea', { name: 'Léa', status: 'active' }));
+    await setDoc(doc(db, `families/${FID}/reminders/ancien`), { title: 'Ancien', kind: 'autre', time: '09:00', repeat: 'daily', createdBy: 'Paul', createdAt: Timestamp.now() });
+  });
+  const paul = proche('paul');
+  const lea = proche('lea');
+  const julie = proche('julie');
+  const r = { title: 'Cachet', kind: 'medicament', time: '12:00', repeat: 'daily', createdBy: 'Paul', createdAt: serverTimestamp() };
+  // Créer : tout proche, en son nom seulement.
+  await assertFails(setDoc(doc(paul, `families/${FID}/reminders/sans`), r));
+  await assertFails(setDoc(doc(paul, `families/${FID}/reminders/faux`), { ...r, auteur: 'lea' }));
+  await assertSucceeds(setDoc(doc(paul, `families/${FID}/reminders/r1`), { ...r, auteur: 'paul' }));
+  await assertSucceeds(setDoc(doc(paul, `families/${FID}/birthdays/b1`), { name: 'Léo', day: 2, month: 11, year: null, createdBy: 'Paul', auteur: 'paul', createdAt: serverTimestamp() }));
+  // Un autre proche : ni modifier, ni pause, ni effacer, ni se l'approprier.
+  await assertFails(updateDoc(doc(lea, `families/${FID}/reminders/r1`), { title: 'Autre' }));
+  await assertFails(updateDoc(doc(lea, `families/${FID}/reminders/r1`), { enPauseJusquau: '9999-12-31' }));
+  await assertFails(updateDoc(doc(lea, `families/${FID}/reminders/r1`), { auteur: 'lea' }));
+  await assertFails(deleteDoc(doc(lea, `families/${FID}/reminders/r1`)));
+  await assertFails(updateDoc(doc(lea, `families/${FID}/birthdays/b1`), { name: 'Autre' }));
+  await assertFails(deleteDoc(doc(lea, `families/${FID}/birthdays/b1`)));
+  // L'auteur : oui, sans changer d'auteur.
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { title: 'Cachet du midi', enPauseJusquau: '2026-12-20' }));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { auteur: 'lea' }));
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/birthdays/b1`), { name: 'Léon' }));
+  // « Paul a modifié … » (cloche des autres) : seulement en son propre nom, à l'heure du serveur.
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { title: 'Cachet', modifiePar: 'paul', modifieNom: 'Paul', modifieLe: serverTimestamp() }));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { title: 'Cachet', modifiePar: 'lea', modifieNom: 'Léa', modifieLe: serverTimestamp() }));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { title: 'Cachet', modifiePar: 'paul', modifieNom: 'Paul', modifieLe: Timestamp.fromMillis(1) }));
+  // La tablette note « c'est fait » ; un proche aussi peut seulement cocher ces deux champs.
+  await assertSucceeds(updateDoc(doc(tablette('tab'), `families/${FID}/reminders/r1`), { lastAck: '2026-12-16 12:01' }));
+  // Un responsable : oui. Un ancien rappel sans auteur : responsables seulement.
+  await assertSucceeds(updateDoc(doc(julie, `families/${FID}/reminders/r1`), { title: 'Cachet' }));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/reminders/ancien`), { title: 'X' }));
+  await assertFails(deleteDoc(doc(paul, `families/${FID}/reminders/ancien`)));
+  await assertSucceeds(deleteDoc(doc(julie, `families/${FID}/reminders/ancien`)));
+  await assertSucceeds(deleteDoc(doc(paul, `families/${FID}/reminders/r1`)));
+  await assertSucceeds(deleteDoc(doc(julie, `families/${FID}/birthdays/b1`)));
 });

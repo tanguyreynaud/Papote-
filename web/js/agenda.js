@@ -100,6 +100,17 @@ async function pause(r) {
   toastAgenda('Rappel en pause');
 }
 
+// Qui peut modifier, mettre en pause ou supprimer (Tanguy, 16/12, comme les photos et les messages) : celui qui l'a
+// ajouté et les responsables. Les autres le voient seulement. Ajouté avant le 16/12 (sans auteur) : les responsables.
+// Mêmes droits dans firestore.rules (gereAgenda).
+const responsable = () => !!session && (session.family?.createdBy === session.uid || (session.family?.admins || []).includes(session.uid));
+// Son propre anniversaire (membre-<uid>, donné dans « Vos informations ») : toujours à soi.
+const peutGerer = (x) => responsable() || (!!x.auteur && x.auteur === session?.uid) || x.id === `membre-${session?.uid}`;
+function nonAutorise(x, quoi) {
+  const qui = x.auteur && x.createdBy ? `${x.createdBy}, qui l'a ajouté,` : null;
+  notice(`Seuls ${qui ? `${qui} et ` : ''}les responsables de la famille peuvent modifier ${quoi}.`);
+}
+
 function deleteButton(label, onConfirm) {
   const del = document.createElement('button');
   del.type = 'button';
@@ -157,7 +168,8 @@ function item(kindClass, kindLabel, titleText, whenText, onOpen) {
 const empreintes = new WeakMap();
 function inchangee(ul, lignes) {
   let e;
-  try { e = JSON.stringify([todayKey(), session?.family?.name, lignes]); } catch (err) { return false; }
+  // responsable() : les droits changent les boutons (16/12).
+  try { e = JSON.stringify([todayKey(), session?.family?.name, responsable(), lignes]); } catch (err) { return false; }
   if (empreintes.get(ul) === e && ul.children.length === lignes.length) return true;
   empreintes.set(ul, e);
   return false;
@@ -172,7 +184,8 @@ function renderReminders() {
   hauteurDouce(ul, () => {
   ul.replaceChildren();
   for (const r of reminders) {
-    const { li, body } = item(`k-${r.kind || 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => openEdit('reminders', r));
+    const gere = peutGerer(r);
+    const { li, body } = item(`k-${r.kind || 'autre'}`, KINDS[r.kind] || 'Autre', r.title, describe(r), () => (gere ? openEdit('reminders', r) : nonAutorise(r, 'ce rappel')));
     li.dataset.rappel = r.id; // touché sur la cloche (« Mamie a confirmé le rappel… ») : ce rappel s'éclaire
     const plus = document.createElement('p');
     plus.className = 'muted small';
@@ -197,6 +210,7 @@ function renderReminders() {
       seen.textContent = `${session.family.name} a vu le rappel à ${r.lastSeen.slice(11)}`;
       body.append(seen);
     }
+    if (!gere) { ul.append(li); continue; }
     body.append(editButton(`Modifier le rappel « ${r.title} »`, () => openEdit('reminders', r)));
     const bPause = document.createElement('button');
     bPause.type = 'button';
@@ -243,11 +257,14 @@ function renderBirthdays() {
     let when = `${b.day === 1 ? '1er' : b.day} ${MOIS[b.month - 1]}`;
     if (b.year) when += ` · ${b.days === 0 ? 'fête ses' : 'aura'} ${b.nextYear - b.year} ans`;
     const soon = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
-    const { li, body } = item('k-anniv', 'Anniversaire', b.name, when, () => openEdit('birthdays', b));
+    const gere = peutGerer(b);
+    const { li, body } = item('k-anniv', 'Anniversaire', b.name, when, () => (gere ? openEdit('birthdays', b) : nonAutorise(b, 'cet anniversaire')));
+    li.dataset.anniv = b.id; // touché sur la cloche : cet anniversaire s'éclaire
     const s = document.createElement('p');
     s.className = b.days === 0 ? 'seen small' : 'muted small';
     s.textContent = soon;
     body.append(s);
+    if (!gere) { ul.append(li); continue; }
     body.append(editButton(`Modifier l'anniversaire ${deOuD(b.name)}${b.name}`, () => openEdit('birthdays', b)));
     li.append(deleteButton("Supprimer l'anniversaire", async () => {
       if (await askConfirm(`Supprimer l'anniversaire ${deOuD(b.name)}${b.name} ?`)) { const depart = partir(li); await depart.fini; await remove('birthdays', b.id).catch((e) => { depart.revenir(); throw e; }); }
@@ -527,6 +544,7 @@ function reminderData() {
     avanceMin: Number($('rem-avance').value),
     finLe,
     createdBy: session.member.name,
+    auteur: session.uid,
     createdAt: serverTimestamp(),
     lastAck: null,
   };
@@ -597,7 +615,7 @@ function birthdayData() {
   if (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear()) {
     return fail("L'année ne semble pas juste. Écrivez-la en 4 chiffres, par exemple 1950.", $('bday-year'));
   }
-  return { name, day, month, year, photo: bdayPhoto || null, createdBy: session.member.name, createdAt: serverTimestamp() };
+  return { name, day, month, year, photo: bdayPhoto || null, createdBy: session.member.name, auteur: session.uid, createdAt: serverTimestamp() };
 }
 
 $('form-reminder').addEventListener('submit', async (e) => {
@@ -617,7 +635,9 @@ $('form-reminder').addEventListener('submit', async (e) => {
     const batch = writeBatch(db);
     if (editing) {
       // Modification : on garde l'auteur, la date de création et la confirmation du jour.
-      const { createdBy, createdAt, lastAck, ...changes } = data;
+      const { createdBy, createdAt, lastAck, auteur, ...changes } = data;
+      // Qui a modifié, et quand : la cloche des autres le dit (« Paul a modifié le rappel … », 16/12).
+      Object.assign(changes, { modifiePar: session.uid, modifieNom: session.member.name, modifieLe: serverTimestamp() });
       batch.update(doc(db, 'families', session.fid, editing.coll, editing.id), changes);
     } else {
       batch.set(doc(collection(db, 'families', session.fid, seg === 'reminder' ? 'reminders' : 'birthdays')), data);
@@ -655,7 +675,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
   }
 });
 
-export function startAgenda(current, onChange, preparer = null) {
+export function startAgenda(current, onChange, preparer = null, onAnniversaires = null) {
   preparerPhoto = preparer;
   session = current;
   $('rem-date').min = todayKey();
@@ -667,9 +687,11 @@ export function startAgenda(current, onChange, preparer = null) {
     // Rappels « une seule fois » dont le jour est passé : effacés automatiquement (un rappel arrivé à sa date de fin est gardé).
     const today = todayKey();
     const past = all.filter((r) => r.repeat === 'once' && r.date && r.date < today);
-    if (past.length) {
+    // Seuls ceux qui en ont le droit les effacent (règles) : les autres ne les montrent plus, simplement.
+    const aEffacer = past.filter(peutGerer);
+    if (aEffacer.length) {
       const batch = writeBatch(db);
-      past.forEach((r) => batch.delete(doc(db, 'families', session.fid, 'reminders', r.id)));
+      aEffacer.forEach((r) => batch.delete(doc(db, 'families', session.fid, 'reminders', r.id)));
       bumpRev(batch, session.fid);
       batch.commit().catch((err) => console.warn('Rappels passés non effacés', err));
     }
@@ -680,6 +702,7 @@ export function startAgenda(current, onChange, preparer = null) {
   stops.push(onSnapshot(collection(db, 'families', session.fid, 'birthdays'), (snap) => {
     birthdays = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderBirthdays();
+    onAnniversaires?.(birthdays); // la cloche : « Paul a ajouté l'anniversaire de Léo »
   // Proche retiré : l'anniversaire qu'il avait dans la famille est effacé (procheRetire) et sa lecture lui est refusée ;
   // rien à signaler, l'appli le sort de la famille par ailleurs (même cas que « Famille illisible »).
   }, (err) => (err?.code === 'permission-denied' ? console.warn : console.error)('Anniversaires illisibles', err)));

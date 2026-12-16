@@ -811,13 +811,55 @@ service cloud.firestore {
       }
 
       // Rappels et agenda : la famille les gère, la tablette note « c'est fait ».
+      // Qui ajoute un rappel ou un anniversaire peut le modifier, le mettre en pause et le supprimer ; les responsables
+      // aussi ; les autres proches le voient seulement (Tanguy, 16/12 : comme les photos et les messages, un proche ne
+      // peut plus effacer le rappel de médicament qu'un autre a mis en place). auteur : uid de celui qui l'a ajouté
+      // (createdBy n'est que son prénom). Ajoutés avant le 16/12, sans auteur : les responsables seulement.
       match /reminders/{rid} {
         allow read: if isMember(fid);
-        allow create, update: if isMember(fid) && abonnementOk(fid)
+        allow create: if isMember(fid) && abonnementOk(fid)
           // 10 rappels créés par jour et par famille (A12) : le serveur ferme la journée dans le compteur.
-          && (request.method != 'create' || limiteOuverte(fid, 'rappelsBloquesJusqua'))
-          // lastSeen : « AAAA-MM-JJ HH:MM » quand un visage a regardé le rappel sur la tablette.
-          && request.resource.data.keys().hasOnly(['title', 'kind', 'time', 'repeat', 'date', 'days', 'createdBy', 'createdAt', 'lastAck', 'lastSeen', 'avanceMin', 'finLe', 'enPauseJusquau', 'voix'])
+          && limiteOuverte(fid, 'rappelsBloquesJusqua')
+          && request.resource.data.get('auteur', null) == request.auth.uid
+          && rappelValide();
+        allow update: if isMember(fid) && abonnementOk(fid) && rappelValide()
+          && ((gereAgenda(fid) && auteurGarde())
+            // La tablette note « vu » et « c'est fait », pour tous les rappels.
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAck', 'lastSeen']));
+        allow delete: if isMember(fid) && gereAgenda(fid);
+      }
+
+      // Anniversaires de la famille : la tablette les rappelle le jour J. Mêmes droits que les rappels.
+      match /birthdays/{bid} {
+        allow read: if isMember(fid);
+        allow create: if isMember(fid) && abonnementOk(fid)
+          && request.resource.data.get('auteur', null) == request.auth.uid
+          && anniversaireValide();
+        // Son propre anniversaire (membre-<uid>, « Vos informations ») : toujours à soi, même ajouté avant le 16/12.
+        allow update: if isMember(fid) && abonnementOk(fid) && (gereAgenda(fid) || bid == 'membre-' + request.auth.uid)
+          && auteurGarde() && anniversaireValide();
+        allow delete: if isMember(fid) && (gereAgenda(fid) || bid == 'membre-' + request.auth.uid);
+      }
+
+      // Dernière modification (16/12, pour la cloche des autres) : faite en son propre nom.
+      function modifieValide() {
+        return !('modifiePar' in request.resource.data)
+          || (request.method == 'update' && request.resource.data.get('modifiePar', null) == resource.data.get('modifiePar', null)
+            && request.resource.data.get('modifieLe', null) == resource.data.get('modifieLe', null))
+          || (request.resource.data.modifiePar == request.auth.uid && request.resource.data.modifieLe == request.time
+            && texteOuRien(request.resource.data.get('modifieNom', null), 60));
+      }
+      function gereAgenda(fid) {
+        return isFamilyAdmin(fid) || ('auteur' in resource.data && resource.data.auteur == request.auth.uid);
+      }
+      function auteurGarde() {
+        return request.resource.data.get('auteur', null) == resource.data.get('auteur', null);
+      }
+
+      function rappelValide() {
+        // lastSeen : « AAAA-MM-JJ HH:MM » quand un visage a regardé le rappel sur la tablette.
+        return request.resource.data.keys().hasOnly(['title', 'kind', 'time', 'repeat', 'date', 'days', 'createdBy', 'createdAt', 'lastAck', 'lastSeen', 'avanceMin', 'finLe', 'enPauseJusquau', 'voix', 'auteur', 'modifiePar', 'modifieNom', 'modifieLe'])
+          && modifieValide()
           && voixGardee()
           // avanceMin : minutes d'annonce avant l'heure (absent = 15) ; finLe et enPauseJusquau : « AAAA-MM-JJ », jour compris.
           && (!('avanceMin' in request.resource.data) || request.resource.data.avanceMin == null
@@ -834,14 +876,11 @@ service cloud.firestore {
           && request.resource.data.kind in ['rdv', 'medicament', 'autre']
           && request.resource.data.repeat in ['once', 'daily', 'weekly']
           && request.resource.data.time is string;
-        allow delete: if isMember(fid);
       }
 
-      // Anniversaires de la famille : la tablette les rappelle le jour J.
-      match /birthdays/{bid} {
-        allow read: if isMember(fid);
-        allow create, update: if isMember(fid) && abonnementOk(fid)
-          && request.resource.data.keys().hasOnly(['name', 'day', 'month', 'year', 'createdBy', 'createdAt', 'photo', 'voix'])
+      function anniversaireValide() {
+        return request.resource.data.keys().hasOnly(['name', 'day', 'month', 'year', 'createdBy', 'createdAt', 'photo', 'voix', 'auteur', 'modifiePar', 'modifieNom', 'modifieLe'])
+          && modifieValide()
           && voixGardee()
           // Photo facultative : petite image JPEG carrée en data URL (comme les visages), ou null.
           && (!('photo' in request.resource.data) || request.resource.data.photo == null
@@ -856,7 +895,6 @@ service cloud.firestore {
           && request.resource.data.month >= 1 && request.resource.data.month <= 12
           && (request.resource.data.year == null
               || (request.resource.data.year is int && request.resource.data.year >= 1900 && request.resource.data.year <= 2100));
-        allow delete: if isMember(fid);
       }
 
       // Commandes à distance pour la tablette (responsables) : Wi-Fi, redémarrage, état.

@@ -143,8 +143,12 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   await p.locator('[data-reglages-panneau="famille"]:not([hidden]) #members li.eclaire-notif', { hasText: 'Paul' }).waitFor({ timeout: 4000 });
   await p.goBack();
   await g.attendreVue(julie, 'view-notifs');
-  // Une photo : le fil des photos, et CETTE photo s'éclaire.
-  const ligne = p.locator('#notifs li', { hasText: 'envoyé une photo' }).first();
+  // Une photo de Paul (ses propres envois ne sont plus dans la cloche de Julie, 16/12) : le fil des photos, et CETTE
+  // photo s'éclaire.
+  await s.db.collection(`families/${fid}/posts`).add({
+    type: 'photo', authorUid: uPaul, authorName: 'Paul', image: PNG, seenAt: null, hearts: 0, createdAt: s.FieldValue.serverTimestamp(),
+  });
+  const ligne = p.locator('#notifs li', { hasText: 'Paul a envoyé une photo' }).first();
   const pid = await ligne.getAttribute('data-post');
   assert.ok(pid, 'la ligne connaît sa photo');
   await ligne.click();

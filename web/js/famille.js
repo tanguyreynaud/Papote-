@@ -40,7 +40,7 @@ import {
   inviteByEmail, cancelInvitation, invitationExpiree, acceptMember, changeFamilyCode,
 } from './compte.js';
 import {
-  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, pageVue,
+  startNotifs, stopNotifs, markNotifsRead, setNotifMembers, setNotifReminders, setNotifAnniversaires, pageVue,
 } from './notifs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -743,7 +743,7 @@ const VUES_ONGLETS = ['profile', 'support'];
 $('notifs').addEventListener('click', (e) => {
   const li = e.target.closest('li.notif');
   if (!li?.dataset.page) return;
-  const { post, membre, rappeler, sos, rappel } = li.dataset;
+  const { post, membre, rappeler, sos, rappel, anniv } = li.dataset;
   // Appel manqué, SOS : la fenêtre « Rappeler … ? » (ou celle du SOS) s'ouvre tout de suite par-dessus les
   // notifications, sans repasser par l'accueil (Tanguy, 16/12 : « la popup doit directement apparaître »).
   if (sos) { offerCallBack({ quand: Number(sos) || 0 }); return; }
@@ -765,6 +765,7 @@ $('notifs').addEventListener('click', (e) => {
   openPage(li.dataset.page);
   if (post) allerA(() => $(li.dataset.page).querySelector(`li[data-post="${CSS.escape(post)}"]`), li.dataset.page);
   else if (rappel) allerA(() => $('reminders').querySelector(`li[data-rappel="${CSS.escape(rappel)}"]`), li.dataset.page);
+  else if (anniv) allerA(() => $('birthdays').querySelector(`li[data-anniv="${CSS.escape(anniv)}"]`), li.dataset.page);
 });
 
 // Amène à l'écran l'élément que trouve `chercher` (il peut arriver un peu après l'ouverture de la page : fil des photos
@@ -10028,7 +10029,8 @@ async function ajouterMonAnniversaire() {
     const batch = writeBatch(db);
     batch.set(ref, {
       name: (session.member?.name || savedPrenom()).slice(0, 40), day: a.day, month: a.month,
-      ...(a.year ? { year: a.year } : {}), createdBy: session.uid, createdAt: serverTimestamp(),
+      // auteur : droits du 16/12 (lui et les responsables le modifient) ; createdBy : le prénom, comme dans l'agenda.
+      ...(a.year ? { year: a.year } : {}), createdBy: (session.member?.name || savedPrenom()).slice(0, 40), auteur: session.uid, createdAt: serverTimestamp(),
     });
     bumpRev(batch, session.fid); // la tablette recharge l'agenda
     await batch.commit();
@@ -10909,7 +10911,7 @@ async function entrerDansLAppli() {
   etatNotifs = etatAutorisationNotifs();
   renderNotifsNudge();
   warmUpCalls();
-  startAgenda(session, setNotifReminders, visageCarre);
+  startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);
   startNotifs(session);
   const install = renderInstallCard();
   renderAccount();
