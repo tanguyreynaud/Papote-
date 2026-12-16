@@ -1,6 +1,6 @@
 // Mes informations (Tanguy 17/11) : chaque champ, à l'inscription (« Vos informations ») et dans Profil, est vraiment
 // écrit sur ma fiche (relu dans la base) et toujours là après actualisation. Le numéro ajouté (par l'app ou écrit
-// par l'admin) met à jour tout de suite le compteur « La tablette peut appeler… », la tuile « Appeler », la carte
+// par l'admin) met à jour tout de suite le compteur « 2 proches joignables par la tablette », la tuile « Appeler », la carte
 // « Enregistrez le numéro » et Profil, sans actualiser.
 
 const test = require('node:test');
@@ -182,10 +182,10 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'paul@exemple.fr').id;
   assert.ok(!(await g.lire(`families/${fid}/members/${uid}`)).telephone, 'Paul sans numéro');
 
-  const compteur = (t) => t.page.locator('#appels-telephones').textContent();
+  const compteur = (t) => t.page.locator('#appels-telephones').innerText();
   await g.ouvrirFamille(julie);
-  await julie.page.waitForFunction(() => /La tablette peut appeler 1 proche : celui dont le numéro de portable est enregistré\. 1 proche n'a pas encore de numéro\./
-    .test(document.querySelector('#appels-telephones').textContent));
+  await julie.page.waitForFunction(() => /^1 proche joignable par la tablette\n1 proche sans numéro de portable/
+    .test(document.querySelector('#appels-telephones').innerText));
   await paul.page.waitForFunction(() => document.querySelector('#tile-phone').classList.contains('tile-off'));
 
   // 1) Dans l'app : Paul ajoute son numéro dans Profil.
@@ -196,9 +196,9 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await enregistrer(paul, 'my-tel-card');
   await g.toast(paul, 'Numéro enregistré');
   // Chez Julie, sans actualiser.
-  await julie.page.waitForFunction(() => document.querySelector('#appels-telephones').textContent
-    .startsWith('La tablette peut appeler 2 proches : ceux dont le numéro de portable est enregistré.'));
-  assert.ok(!/pas encore de numéro/.test(await compteur(julie)));
+  await julie.page.waitForFunction(() => document.querySelector('#appels-telephones').innerText
+    .startsWith('2 proches joignables par la tablette'));
+  assert.ok(!/sans numéro/.test(await compteur(julie)));
   await g.retourAccueil(paul);
   await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-off'));
   assert.strictEqual(await paul.page.locator('#tile-phone').getAttribute('href'), 'tel:0698765432');
@@ -206,17 +206,17 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
 
   // 2) Par l'admin : le numéro de Paul retiré puis remis, écrit directement sur sa fiche.
   await banc.s.db.doc(`families/${fid}/members/${uid}`).update({ telephone: '' });
-  await julie.page.waitForFunction(() => /La tablette peut appeler 1 proche/.test(document.querySelector('#appels-telephones').textContent));
+  await julie.page.waitForFunction(() => /^1 proche joignable/.test(document.querySelector('#appels-telephones').innerText));
   await paul.page.waitForFunction(() => document.querySelector('#tile-phone').classList.contains('tile-off'));
   await banc.s.db.doc(`families/${fid}/members/${uid}`).update({ telephone: '07 55 44 33 22' });
-  await julie.page.waitForFunction(() => /La tablette peut appeler 2 proches/.test(document.querySelector('#appels-telephones').textContent));
+  await julie.page.waitForFunction(() => /^2 proches joignables/.test(document.querySelector('#appels-telephones').innerText));
   await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-off'));
   await profil(paul);
   await paul.page.locator('#my-tel-value', { hasText: '07 55 44 33 22' }).waitFor();
   // Et la liste des membres chez Paul aussi (compteur).
   await g.retourAccueil(paul);
   await g.ouvrirFamille(paul);
-  await paul.page.waitForFunction(() => /La tablette peut appeler 2 proches/.test(document.querySelector('#appels-telephones').textContent));
+  await paul.page.waitForFunction(() => /^2 proches joignables/.test(document.querySelector('#appels-telephones').innerText));
 });
 
 test('Numéro collé avec des espaces ou en +33 (V4) : gardé en entier, dans « Vos informations » et dans Profil', async () => {

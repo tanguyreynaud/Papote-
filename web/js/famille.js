@@ -2095,8 +2095,7 @@ function showIntroTablette() {
       </div>
       <div class="intro-step" data-step="2" hidden>
         <h2>La nuit</h2>
-        <p class="muted">Sur la tablette, un toucher, un appel ou un rappel rallume l'écran.</p>
-        <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Éteindre l'écran de la tablette la nuit</strong></span><input type="checkbox" class="toggle" id="intro-veille" checked></label></div>
+        <p class="muted">Chaque nuit, l'écran de la tablette s'éteint. Un toucher, un appel ou un rappel le rallume.</p>
         <div id="intro-heures" class="sleep-hours">
           <label>De <select id="intro-de">COUCHER</select></label>
           <label>à <select id="intro-a">REVEIL</select></label>
@@ -2144,8 +2143,6 @@ function showIntroTablette() {
   $i('.guide-dots').innerHTML = steps.map(() => '<span></span>').join('');
   $i('[data-step="0"] p').textContent = 'Une minute. Tout reste modifiable dans Réglages.';
   back.querySelectorAll('.intro-nom').forEach((e) => { e.textContent = nom; });
-  $i('#intro-veille').checked = choix.veille.active !== false;
-  $i('#intro-heures').hidden = !$i('#intro-veille').checked;
   $i('#intro-de').value = valeurHeure(choix.veille.de, choix.veille.deMin);
   $i('#intro-a').value = valeurHeure(choix.veille.a, choix.veille.aMin);
   // Les trois volumes de Réglages (Tanguy, 21/11 : un seul curseur faisait croire que tout le son était réglé).
@@ -2157,13 +2154,11 @@ function showIntroTablette() {
   }
   $i('#intro-lecture').checked = choix.options.lecture;
   $i('#intro-sos').checked = choix.options.sos;
-  $i('#intro-veille').addEventListener('change', () => { $i('#intro-heures').hidden = !$i('#intro-veille').checked; });
 
   // Étape plus haute que la fenêtre (téléphone couché) : un fondu en bas montre qu'il y a une suite à faire défiler.
   const suite = () => steps.forEach((s) => s.classList.toggle('suite', !s.hidden && s.scrollTop + s.clientHeight < s.scrollHeight - 4));
   steps.forEach((s) => s.addEventListener('scroll', suite, { passive: true }));
   addEventListener('resize', suite);
-  $i('#intro-veille').addEventListener('change', () => requestAnimationFrame(suite));
   let i = 0;
   const render = () => {
     steps.forEach((s, k) => { s.hidden = k !== i; });
@@ -2188,7 +2183,7 @@ function showIntroTablette() {
   const close = () => { introVue(); guideVu(); back.remove(); removeEventListener('resize', suite); };
 
   async function enregistrer() {
-    choix.veille = veilleChoisie($i('#intro-veille').checked, $i('#intro-de'), $i('#intro-a'));
+    choix.veille = veilleChoisie($i('#intro-de'), $i('#intro-a'));
     choix.volume = Number($i('#intro-volume').value);
     choix.options = {
       ...sansVocal(session.family.options),
@@ -5625,13 +5620,23 @@ function renderTelephonesAppels(members) {
   const sans = proches.length - n;
   const notifs = proches.filter((m) => m.recoitAppels === true).length;
   const pluriel = (k, un, plusieurs) => (k > 1 ? plusieurs : un);
-  el.textContent = [
-    n ? `La tablette peut appeler ${n} proche${pluriel(n, '', 's')} : ${pluriel(n, 'celui', 'ceux')} dont le numéro de portable est enregistré.`
-      : 'La tablette ne peut encore appeler personne : chacun ajoute son numéro de portable dans Réglages, « Mon profil ».',
-    n && sans ? `${sans} proche${pluriel(sans, " n'a", "s n'ont")} pas encore de numéro.` : '',
-    proches.some((m) => typeof m.recoitAppels === 'boolean')
-      ? `Notifications de Papote activées sur ${notifs} téléphone${pluriel(notifs, '', 's')}.` : '',
-  ].filter(Boolean).join(' ');
+  // Trois lignes courtes, chiffres en gras (Tanguy, 15/12 : la phrase d'avant était trop chargée).
+  const ligne = (nombre, texte) => {
+    const p = document.createElement('span');
+    p.className = 'appels-ligne';
+    if (nombre !== null) { const b = document.createElement('strong'); b.textContent = nombre; p.append(b, ' '); }
+    p.append(texte);
+    return p;
+  };
+  const lignes = [
+    n ? ligne(n, `proche${pluriel(n, '', 's')} joignable${pluriel(n, '', 's')} par la tablette`)
+      : ligne(null, 'Aucun proche joignable par la tablette : chacun ajoute son numéro de portable dans Réglages, « Mon profil »'),
+    n && sans ? ligne(sans, `proche${pluriel(sans, '', 's')} sans numéro de portable`) : null,
+    !proches.some((m) => typeof m.recoitAppels === 'boolean') ? null
+      : notifs ? ligne(notifs, `téléphone${pluriel(notifs, ' reçoit', 's reçoivent')} les notifications de Papote`)
+        : ligne(null, 'Aucun téléphone ne reçoit les notifications de Papote'),
+  ].filter(Boolean);
+  el.replaceChildren(...lignes);
   // Une seule liste d'ordre (Tanguy, 30/11) : « Appeler » et le SOS suivent le même ordre, réglé dans les Réglages ;
   // ce lien y mène depuis la liste de la famille (6 proches sur 9 le cherchaient ici, banc du 30/11).
   // Un vrai petit bouton, pour les responsables seulement (la carte leur est réservée).
@@ -8108,33 +8113,41 @@ SETTINGS['my-genre-card'] = {
 
 // Mise en veille : families/{fid}.veille = { active, de, a } en heures, plus deMin / aMin (30) pour les demi-heures
 // (absents = pile). Par défaut, l'écran s'éteint de 23 h à 5 h (Tanguy, 17/11 ; avant : 21 h à 6 h 30). Le coucher (De) se choisit le soir, de 19 h à
-// 23 h 30, et le réveil (à) le matin, de 5 h à 10 h, par demi-heure (Tanguy, 17/11 : de 0 h 30 à 23 h 30 pour les
+// minuit (de: 0), et le réveil (à) le matin, de 5 h à 10 h, par demi-heure (Tanguy, 17/11 : de 0 h 30 à 23 h 30 pour les
 // deux n'avait pas de sens ; une famille réglée de 21 h à 20 h 30 laissait la tablette en nuit 23 h 30 sur 24).
+// La nuit est TOUJOURS active (Tanguy, 15/12 : plus d'interrupteur, seule l'heure se règle) : « active » est toujours
+// écrit à true, et un ancien « active: false » n'est plus suivi (ni ici, ni par la tablette, ni par le serveur).
 // firestore.rules refuse toute autre valeur.
 const VEILLE_DEFAUT = { active: true, de: 23, a: 5 };
-const heureVeille = (h, m) => (m ? `${h} h ${m}` : `${h} h`);
-const HEURES_COUCHER = { de: 19 * 60, a: 23 * 60 + 30 };
+const heureVeille = (h, m) => (!h && !m ? 'minuit' : m ? `${h} h ${m}` : `${h} h`);
+const HEURES_COUCHER = { de: 19 * 60, a: 24 * 60 }; // 24 h = minuit, gardé de: 0
 const HEURES_REVEIL = { de: 5 * 60, a: 10 * 60 };
 const optionsHeures = ({ de, a }) => {
   const options = [];
-  for (let m = de; m <= a; m += 30) options.push(`<option value="${Math.floor(m / 60)}:${m % 60}">${heureVeille(Math.floor(m / 60), m % 60)}</option>`);
+  for (let m = de; m <= a; m += 30) {
+    const h = Math.floor(m / 60) % 24;
+    options.push(`<option value="${h}:${m % 60}">${heureVeille(h, m % 60)}</option>`);
+  }
   return options.join('');
 };
 const OPTIONS_COUCHER = optionsHeures(HEURES_COUCHER);
 const OPTIONS_REVEIL = optionsHeures(HEURES_REVEIL);
 // Une heure gardée hors des bornes (réglée avant, par exemple 0 h 30 ou 20 h 30) est simplement bornée, comme sur la
-// tablette (Veille.java bornerDebut / bornerFin) et au serveur (veilleSure) : 0 h 30 → 19 h pour le coucher ;
-// 20 h 30 ou 12 h → 10 h pour le réveil. Une heure illisible : celle par défaut. En minutes.
+// tablette (Veille.java bornerDebut / bornerFin) et au serveur (veilleSure) : pour le coucher, une heure du matin compte
+// après minuit (0 h 30 ou 3 h → minuit, 12 h → 19 h) ; 20 h 30 ou 12 h → 10 h pour le réveil. Une heure illisible :
+// celle par défaut. En minutes depuis minuit (minuit = 0).
 function heureSure(h, m, bornes, defaut) {
   if (!Number.isInteger(h) || h < 0 || h > 23) return defaut;
-  return Math.min(bornes.a, Math.max(bornes.de, h * 60 + (m === 30 ? 30 : 0)));
+  let t = h * 60 + (m === 30 ? 30 : 0);
+  if (bornes.a >= 24 * 60 && t < 12 * 60) t += 24 * 60; // coucher : le petit matin compte après minuit
+  return Math.min(bornes.a, Math.max(bornes.de, t)) % (24 * 60);
 }
 // La veille gardée, ramenée dans les bornes : { veille (forme de la base), corrigee (elle était hors bornes) }.
 function veilleSure(v) {
   const brute = v && typeof v === 'object' ? v : VEILLE_DEFAUT;
   const de = heureSure(brute.de, brute.deMin, HEURES_COUCHER, VEILLE_DEFAUT.de * 60);
   const a = heureSure(brute.a, brute.aMin, HEURES_REVEIL, VEILLE_DEFAUT.a * 60);
-  const veille = { active: brute.active !== false, de: Math.floor(de / 60), a: Math.floor(a / 60) };
+  const veille = { active: true, de: Math.floor(de / 60), a: Math.floor(a / 60) };
   if (de % 60) veille.deMin = 30;
   if (a % 60) veille.aMin = 30;
   const corrigee = !!v && (veille.active !== v.active || veille.de !== v.de || veille.a !== v.a
@@ -8144,11 +8157,11 @@ function veilleSure(v) {
 }
 const veilleActuelle = () => veilleSure(session.family.veille).veille;
 const valeurHeure = (h, m) => `${h}:${m === 30 ? 30 : 0}`;
-// Deux listes De / à -> { active, de, a, deMin?, aMin? } (rien pour une heure pile, comme avant).
-function veilleChoisie(active, selDe, selA) {
+// Deux listes De / à -> { active: true, de, a, deMin?, aMin? } (rien pour une heure pile, comme avant).
+function veilleChoisie(selDe, selA) {
   const [de, deMin] = selDe.value.split(':').map(Number);
   const [a, aMin] = selA.value.split(':').map(Number);
-  const veille = { active, de, a };
+  const veille = { active: true, de, a };
   if (deMin) veille.deMin = deMin;
   if (aMin) veille.aMin = aMin;
   return veille;
@@ -8160,7 +8173,7 @@ function veilleChoisie(active, selDe, selA) {
 // 24). Une nuit plus courte hors bornes (écrite par le serveur ou un essai) est seulement affichée ramenée.
 const NUIT_MAX = (24 * 60 - HEURES_COUCHER.de) + HEURES_REVEIL.a;
 function nuitTropLongue(v) {
-  if (!v || v.active === false) return false;
+  if (!v) return false;
   const de = v.de * 60 + (v.deMin || 0);
   const a = v.a * 60 + (v.aMin || 0);
   if (!Number.isFinite(de) || !Number.isFinite(a)) return true;
@@ -8178,27 +8191,22 @@ function corrigerVeille() {
 
 function renderSleep() {
   const v = veilleActuelle();
-  $('sleep-value').textContent = v.active === false ? "L'écran reste allumé la nuit"
-    : `Écran éteint de ${heureVeille(v.de, v.deMin)} à ${heureVeille(v.a, v.aMin)}`;
+  $('sleep-value').textContent = `Écran éteint de ${heureVeille(v.de, v.deMin)} à ${heureVeille(v.a, v.aMin)}`;
   corrigerVeille();
 }
 
 $('sleep-from').innerHTML = OPTIONS_COUCHER;
 $('sleep-to').innerHTML = OPTIONS_REVEIL;
-$('sleep-on').addEventListener('change', () => { $('sleep-hours').hidden = !$('sleep-on').checked; });
 SETTINGS['sleep-card'] = {
   fill() {
     const v = veilleActuelle();
-    $('sleep-on').checked = v.active !== false;
     $('sleep-from').value = valeurHeure(v.de, v.deMin);
     $('sleep-to').value = valeurHeure(v.a, v.aMin);
-    $('sleep-hours').hidden = !$('sleep-on').checked;
   },
   async save() {
-    const veille = veilleChoisie($('sleep-on').checked, $('sleep-from'), $('sleep-to'));
+    const veille = veilleChoisie($('sleep-from'), $('sleep-to'));
     // Les heures dans le message : on relit « de 21 h à 8 h » sans chercher la ligne (tests du 21/11, Paul).
-    await saveFamily({ veille }, veille.active === false ? "Enregistré : l'écran reste allumé la nuit."
-      : `Enregistré : écran éteint de ${heureVeille(veille.de, veille.deMin)} à ${heureVeille(veille.a, veille.aMin)}`);
+    await saveFamily({ veille }, `Enregistré : écran éteint de ${heureVeille(veille.de, veille.deMin)} à ${heureVeille(veille.a, veille.aMin)}`);
     return true;
   },
 };

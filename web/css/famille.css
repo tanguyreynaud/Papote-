@@ -2868,6 +2868,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
 .ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
+.appels-ligne { display: block; }
+.appels-ligne + .appels-ligne { margin-top: 2px; }
+.appels-ligne strong { font-weight: 800; color: var(--text); }
 
 /* Jamais de bouton pendant un chargement (pageQuiCharge, famille.js) : effacés tant que la liste charge, puis fondu. */
 .page > .fab, .page > .chat-bar, .page > .page-head .head-action { transition: opacity .3s ease-out; }

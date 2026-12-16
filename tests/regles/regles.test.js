@@ -1527,7 +1527,7 @@ test('R5 : un proche en attente ne modifie plus sa fiche, mais peut partir', asy
 
 // Tanguy, 17/11 : une famille réglée de 21 h à 20 h 30 laissait la tablette en nuit 23 h 30 sur 24. Le coucher se
 // choisit le soir (19 h à 23 h 30), le réveil le matin (5 h à 10 h), par demi-heure ; rien d'autre n'est écrit.
-test('veille : coucher de 19 h à 23 h 30, réveil de 5 h à 10 h, par demi-heure ; tout le reste refusé', async () => {
+test('veille : coucher de 19 h à minuit, réveil de 5 h à 10 h, par demi-heure ; tout le reste refusé', async () => {
   await famille();
   const julie = proche('julie');
   const veille = (v) => updateDoc(doc(julie, `families/${FID}`), { veille: v, rev: 3 });
@@ -1535,11 +1535,13 @@ test('veille : coucher de 19 h à 23 h 30, réveil de 5 h à 10 h, par demi-heur
     { active: true, de: 21, a: 6, aMin: 30 },
     { active: true, de: 19, a: 5 },
     { active: true, de: 23, deMin: 30, a: 10 },
+    { active: true, de: 0, a: 5 }, // minuit, au plus tard (Tanguy, 15/12)
     { active: false, de: 22, deMin: 30, a: 7, aMin: 30 },
   ]) await assertSucceeds(veille(v));
   for (const v of [
     { active: true, de: 21, a: 20, aMin: 30 }, // le cas réel : nuit presque toute la journée
     { active: true, de: 0, deMin: 30, a: 6 },
+    { active: true, de: 1, a: 6 },
     { active: true, de: 18, deMin: 30, a: 6 },
     { active: true, de: 21, a: 4, aMin: 30 },
     { active: true, de: 21, a: 10, aMin: 30 },
