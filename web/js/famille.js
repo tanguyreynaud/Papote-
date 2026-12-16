@@ -550,7 +550,6 @@ const PAGES = {
 
 // onglet : ouverte depuis la barre du bas (Photos, Messages) : la barre reste, sans flèche retour.
 function openPage(name, push = true, onglet = false) {
-  const dejaOnglet = surUnOnglet();
   // Réglages ouverts (tuile, barre du bas) : toujours sur le premier choix, quel que soit le dernier panneau regardé.
   // (Sauf un autre choix demandé : « La famille » touché depuis « Mon profil », ouvrirReglages.)
   if (name === 'settings' && push && $('view-settings').hidden) reglagesPanneau = panneauDemande || 'tablette';
@@ -562,7 +561,8 @@ function openPage(name, push = true, onglet = false) {
   // Déjà sur cette page (double toucher sur une tuile ou sur « Inviter ») : une seule entrée, sinon le premier
   // « retour » ramenait sur la même page (balayage des retours, 27/11).
   const dejaLa = history.state?.page === name && !history.state.sheet && !history.state.viewer && !$(`view-${name}`).hidden;
-  if (push && (dejaLa || (onglet && dejaOnglet))) remplacer({ page: name, onglet });
+  // Barre du bas (Tanguy, 16/12) : chaque onglet touché est un écran de plus, « retour » ramène à l'onglet d'avant.
+  if (push && dejaLa) remplacer({ page: name, onglet });
   else if (push) empiler({ page: name, onglet });
   show(`view-${name}`, onglet);
 }
@@ -760,8 +760,9 @@ function ouvrirOnglet(nom, depuisBarre = false) {
   // onglet de la barre du bas depuis le 07/12 (Tanguy : « c'est vraiment ça qui peut coûter de l'argent ») : d'un
   // onglet à l'autre, elle remplace l'entrée, comme Photos ou Réglages ; « retour » ramène à l'accueil.
   // Ouverte par « Besoin d'aide ? » (Réglages, Mon profil) : empilée, « retour » ramène à la page d'où l'on vient.
-  if (nom !== 'notifs' && (nom !== 'support' || depuisBarre) && surUnOnglet()) remplacer(etat);
-  else { noterDefilement(); empiler(etat); }
+  // Barre du bas comprise (Tanguy, 16/12) : empilée, « retour » ramène à l'écran d'avant, à la même place.
+  noterDefilement();
+  empiler(etat);
   stopPage?.();
   stopPage = null;
   page = null;
@@ -897,7 +898,7 @@ function ouvrirReglages(choix = 'tablette') {
   const dejaLa = !$('view-settings').hidden;
   const garde = defilementAGarder(); // aussi en venant de « Mon profil » : même haut, même place
   if (!dejaLa) {
-    if (!surUnOnglet()) goHome();
+    noterDefilement();
     // Le bon panneau dès l'ouverture : avant, la page s'ouvrait un instant sur « La tablette » (en bleu) puis
     // passait sur « La famille » (Tanguy, 05/12).
     panneauDemande = choix === 'famille' ? 'famille' : 'tablette';
@@ -947,7 +948,7 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
   btn.addEventListener('click', () => {
     const surOnglet = surUnOnglet();
     if (btn.id === 'nav-reglages') { ouvrirReglages(); return; }
-    if (btn.dataset.page) { if (!surOnglet) goHome(); openPage(btn.dataset.page, true, true); return; }
+    if (btn.dataset.page) { closeSheets(); closeViewer(); noterDefilement(); openPage(btn.dataset.page, true, true); return; }
     // Accueil depuis un onglet : comme « retour », l'entrée de l'onglet est juste au-dessus de l'accueil.
     // Aide ouverte par « Besoin d'aide ? » au-dessus de Réglages (deux entrées) : on redescend d'un coup sur l'accueil.
     if (btn.dataset.tab === 'home') { fermerReglagesOuverts(); if (surOnglet && niveau() <= 1) history.back(); else goHome(); return; }
