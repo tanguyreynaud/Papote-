@@ -97,6 +97,7 @@ jobs:
       # tests/app-famille/preparer.js) : la galerie du lot suit les écrans du lot (16/12, scènes retirées par le lot).
       - id: outil
         working-directory: .
+        shell: bash
         run: |
           b="${GITHUB_REF_NAME%-admin}-main"
           if [[ "$GITHUB_REF_NAME" == *-admin ]] && git ls-remote --exit-code --heads origin "$b" >/dev/null; then echo "ref=$b" >> "$GITHUB_OUTPUT"; else echo "ref=main" >> "$GITHUB_OUTPUT"; fi

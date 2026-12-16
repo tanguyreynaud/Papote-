@@ -587,6 +587,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Clavier ouvert : l'aperçu (photo ou vidéo) se fait petit, la légende et « Envoyer » passent avant. Il reprend
    sa taille dès que le clavier se range. */
 .clavier-ouvert .preview:only-child img { max-height: 22vh; min-height: 64px; }
+/* Petit iPhone, clavier par-dessus (16/12) : la ligne « Garder sur la tablette ? » prend de la place ; l'aperçu se fait
+   encore un peu plus petit pour que le titre et sa croix restent en vue au-dessus du clavier. */
+@media (max-height: 700px) { .clavier-dessus .preview:only-child img { max-height: 15vh; } }
 .clavier-ouvert .video-cadre video { max-height: 28vh; min-height: 96px; }
 /* Sur une si petite image, « Plein écran » passerait sous le bouton de lecture : il revient avec le clavier rangé. */
 .clavier-ouvert .video-plein { display: none; }
