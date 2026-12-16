@@ -3744,6 +3744,7 @@ exports.tachesHoraires = require('./taches').planifier({
   // « Une photo pour Mamie ? » au proche qui n'a rien envoyé depuis 7 jours (relances-photos.js, Tanguy 20/11).
   // creneau : chaque famille seulement à son heure du jour (relances-photos.js, aSonHeure).
   relancesPhotos: () => require('./relances-photos').relancesPhotos({ creneau: true }),
+  anniversaires: () => require('./anniversaires').anniversaires(),
   // Forfait internet de la tablette : la famille à 95 %, Papote seulement si internet est sans doute coupé (forfait-alerte.js).
   alerteForfait: () => require('./forfait-alerte').alerteForfait(envoyerMail, { emailPapote: EMAIL_PAPOTE, auth: admin.auth(), estActif: require('./abonnement').estActif }),
   // E-mails importants non partis : un seul nouvel essai, puis « À faire » (courriels-perdus.js).

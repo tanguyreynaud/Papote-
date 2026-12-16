@@ -147,7 +147,8 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
 // partageaient la place « alerte-tablette » : « Le paiement a échoué » ou « n'a pas vu vos 3 derniers envois »
 // disparaissait du téléphone dès qu'arrivait « La tablette est débranchée » (passe « qui reçoit quoi »).
 // L'appli web lit le même champ (web/sw.js) ; une appli pas encore à jour garde l'ancienne place unique.
-const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait'];
+// « anniversaire » (16/12) : sa propre place, elle ne remplace aucune alerte de la tablette.
+const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire'];
 function groupeAlerte(d) {
   if (!d || d.type !== 'alerte') return '';
   return GROUPES.includes(d.groupe) ? d.groupe : 'alerte-tablette';
@@ -185,6 +186,8 @@ function pourIphone(data) {
   if (photo && famille) lien = `/?${famille}&envoyer=photo`;
   // « X veut rejoindre la famille » : l'écran des proches, là où l'on accepte (comme le bouton de l'e-mail).
   else if (famille && d.type === 'demande') lien = `/?${famille}&voir=membres`;
+  // Un écran précis (« C'est l'anniversaire de … » : l'agenda, 16/12), comme web/sw.js et l'appli Android.
+  else if (famille && /^[a-z]{1,20}$/.test(d.voir || '')) lien = `/?${famille}&voir=${d.voir}`;
   else if (famille) lien = `/?${famille}${d.abonnement ? '&abonnement=1' : ''}`;
   else if (d.abonnement) lien = '/?abonnement=1';
   return {

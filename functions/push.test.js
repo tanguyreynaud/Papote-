@@ -299,3 +299,10 @@ test('deux familles : chaque alerte, relance et SOS garde sa place sur l\'iPhone
   assert.strictEqual(groupe({ fid: '../x' }), 'alerte-tablette');
   assert.strictEqual(push.pourIphone({ type: 'demande', fid: 'F1', titre: 'T' }).groupe, '');
 });
+
+test('iPhone : « C\'est l\'anniversaire de … » ouvre l\'agenda, à sa propre place (16/12)', () => {
+  const n = require('./push').pourIphone({ type: 'alerte', groupe: 'anniversaire', voir: 'agenda', fid: 'F1', titre: 'C\'est l\'anniversaire de Léo aujourd\'hui', texte: 'x' });
+  assert.strictEqual(n.lien, '/?famille=F1&voir=agenda');
+  assert.strictEqual(n.groupe, 'anniversaire-F1');
+  assert.strictEqual(require('./push').pourIphone({ type: 'alerte', voir: '../x', fid: 'F1', titre: 't' }).lien, '/?famille=F1');
+});

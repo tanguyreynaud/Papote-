@@ -198,6 +198,8 @@ public class SosTest {
         assertEquals("https://app.mapapote.fr/?famille=f1&rappeler=1", Appels.urlRappeler("f1"));
         assertEquals("https://app.mapapote.fr/?rappeler=1", Appels.urlRappeler(null));
         assertEquals("relance-photo", Appels.tagAlerte("alerte-nouvelles", "photo"));
+        assertEquals("anniversaire", Appels.tagAlerte("anniversaire", null));
+        assertEquals("https://app.mapapote.fr/?famille=f1&voir=agenda", Appels.urlAlerte("f1", null, null, "agenda"));
         assertEquals("alerte-forfait", Appels.tagAlerte("alerte-forfait", null));
         assertEquals("alerte", Appels.tagAlerte("autre", null));
     }

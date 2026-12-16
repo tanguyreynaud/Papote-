@@ -23,6 +23,7 @@ const ANCIEN = {
   relancesSepa: 'every day 11:00', // nouvelle (10/11) : « passer au prélèvement »
   gestionCopieVentes: 'every day 06:00', // nouvelle (10/11) : copie des PDF des factures de vente
   alerteSauvegarde: 'every day 09:00', // nouvelle (12/11) : sauvegarde du dimanche de plus de 8 jours
+  anniversaires: 'every day 09:00', // nouvelle (16/12) : « C'est l'anniversaire de … aujourd'hui »
   bilanSurveillance: 'every 60 minutes', // nouvelle (04/12) : ce qui casse, un e-mail à Papote par nouveauté
   // « Une photo pour Mamie ? » (20/11) : chaque famille à son heure, tirée parmi 17-19 h en semaine, 10-12 h le week-end (14/12).
   relancesPhotos: 'semaine 17,18,19:00, week-end 10,11,12:00',
@@ -102,7 +103,7 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
     ['2026-03-29T02:00:00Z', 'dim. 29/03 4 h (heure d\'été)', ['gestionAutomatique']],
     ['2026-03-29T08:00:00Z', 'dim. 29/03 10 h (heure d\'été)', ['rappelsJumelage', 'alerteMatin', 'relancesPhotos']],
     ['2026-03-30T06:00:00Z', 'lun. 30/03 8 h', ['gestionRecap']],
-    ['2026-03-30T07:00:00Z', 'lun. 30/03 9 h', ['restitutions', 'alerteSauvegarde']],
+    ['2026-03-30T07:00:00Z', 'lun. 30/03 9 h', ['restitutions', 'alerteSauvegarde', 'anniversaires']],
     ['2026-10-25T00:00:00Z', 'dim. 25/10 2 h (heure d\'été)', []],
     ['2026-10-25T01:00:00Z', 'dim. 25/10 2 h (heure d\'hiver, deuxième fois)', []],
     ['2026-10-25T03:00:00Z', 'dim. 25/10 4 h (heure d\'hiver)', ['gestionAutomatique']],
@@ -110,9 +111,9 @@ test('table de dates à Paris, dont les changements d\'heure', () => {
     ['2026-11-01T03:00:00Z', 'dim. 1/11 4 h', ['gestionAutomatique', 'purgeMensuelle']],
     ['2026-11-01T04:00:00Z', 'dim. 1/11 5 h', ['gestionCloture']],
     ['2026-11-02T07:00:00Z', 'lun. 2/11 8 h', ['gestionRecap']],
-    ['2026-11-02T08:00:00Z', 'lun. 2/11 9 h', ['restitutions', 'alerteSauvegarde']],
+    ['2026-11-02T08:00:00Z', 'lun. 2/11 9 h', ['restitutions', 'alerteSauvegarde', 'anniversaires']],
     ['2026-11-02T09:00:00Z', 'lun. 2/11 10 h', ['rappelsJumelage', 'alerteMatin']],
-    ['2026-11-04T08:00:00Z', 'mer. 4/11 9 h', ['restitutions', 'alerteSauvegarde']],
+    ['2026-11-04T08:00:00Z', 'mer. 4/11 9 h', ['restitutions', 'alerteSauvegarde', 'anniversaires']],
     ['2026-11-04T22:00:00Z', 'mer. 4/11 23 h', []],
     ['2027-02-01T03:00:00Z', 'lun. 1/02 4 h', ['gestionAutomatique', 'purgeMensuelle']],
     ['2027-02-01T04:00:00Z', 'lun. 1/02 5 h', ['gestionCloture']],
@@ -169,9 +170,9 @@ test('une tâche en erreur n\'arrête pas les autres et reste visible (logger.er
   const f = taches.planifier(t);
   // Lundi 2 novembre 2026, 9 h à Paris.
   const bilan = await f.run({ scheduleTime: '2026-11-02T08:00:00.000Z' });
-  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
+  assert.deepStrictEqual(lancees.sort(), ['alerteForfait', 'alerteNonVus', 'anniversaires', 'bilanSurveillance', 'courrielsAReessayer', 'finDeGrace', 'gestionCourrier', 'relancesPaniers', 'restitutions']);
   assert.deepStrictEqual(bilan, {
-    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur',
+    relancesPaniers: 'erreur', finDeGrace: 'ok', gestionCourrier: 'ok', alerteForfait: 'ok', alerteNonVus: 'ok', courrielsAReessayer: 'ok', bilanSurveillance: 'ok', restitutions: 'erreur', alerteSauvegarde: 'erreur', anniversaires: 'ok',
   });
   assert.deepStrictEqual(journal.map((j) => j[0]).sort(), [
     'Tâche planifiée alerteSauvegarde en erreur', 'Tâche planifiée relancesPaniers en erreur', 'Tâche planifiée restitutions en erreur',

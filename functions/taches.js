@@ -30,6 +30,7 @@ const PLANNING = {
   relancesSepa: { heure: 11 }, //              (nouvelle, 10/11 : « passer au prélèvement », index.js)
   rappelsJumelage: { heure: 10 }, //           (every day 10:00)
   alerteMatin: { heure: 10 }, //               (alertes.HORAIRE_PAS_VUE : every day 10:00)
+  anniversaires: { heure: 9 }, //             (nouvelle, 16/12 : « C'est l'anniversaire de … aujourd'hui »)
   alerteNonVus: TOUTES_LES_HEURES, //          (nouvelle, 21/11 : 3 envois de suite pas vus ; ne fait rien hors 9 h-20 h)
   // « Une photo pour Mamie ? » (relances-photos.js, 20/11). Chaque famille a SON heure du jour, tirée au hasard parmi
   // 17 h, 18 h, 19 h en semaine et 10 h, 11 h, midi le week-end (Tanguy, 14/12 ; avant : 18 h et 11 h pile).

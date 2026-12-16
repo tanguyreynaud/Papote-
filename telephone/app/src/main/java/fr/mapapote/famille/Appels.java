@@ -340,7 +340,9 @@ final class Appels {
     /** Place d'une alerte ordinaire : une par sujet (functions/push.js, GROUPES), « alerte » pour tout le reste. */
     static String tagAlerte(String groupe, String relance) {
         if ("photo".equals(relance)) return "relance-photo";
-        if ("alerte-nouvelles".equals(groupe) || "alerte-paiement".equals(groupe) || "alerte-forfait".equals(groupe)) return groupe;
+        // « anniversaire » (16/12) : « C'est l'anniversaire de … » ne remplace pas « La tablette est débranchée ».
+        if ("alerte-nouvelles".equals(groupe) || "alerte-paiement".equals(groupe) || "alerte-forfait".equals(groupe)
+                || "anniversaire".equals(groupe)) return groupe;
         return "alerte";
     }
 
