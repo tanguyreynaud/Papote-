@@ -99,7 +99,45 @@
     });
   }
 
-  var api = { suggestion: suggestion, brancher: brancher, distance: distance };
+  // Adresse e-mail propre (Tanguy, 14/12) : le clavier du téléphone traitait l'adresse comme une phrase (« Francis. Parot@orange. fr »,
+  // majuscule, mot souligné en rouge). Plus aucun espace, tout en minuscules.
+  function nettoyer(valeur) {
+    return String(valeur || '').replace(/[\s\u00a0\u200b]+/g, '').toLowerCase();
+  }
+
+  // Sur TOUS les champs e-mail de la page, même ceux créés plus tard : clavier e-mail, ni majuscule, ni correction, ni
+  // soulignement ; un espace tapé disparaît aussitôt (jamais pendant qu'un mot se compose : le clavier Android se
+  // mélangerait) ; en quittant le champ, l'adresse est remise en minuscules.
+  var REGLAGES = [['inputmode', 'email'], ['autocapitalize', 'none'], ['autocorrect', 'off'], ['spellcheck', 'false']];
+  function estEmail(el) { return el && el.tagName === 'INPUT' && el.type === 'email'; }
+  function preparer(el) {
+    if (!estEmail(el) || el.dataset.melPropre) return;
+    el.dataset.melPropre = '1';
+    REGLAGES.forEach(function (r) { if (!el.hasAttribute(r[0])) el.setAttribute(r[0], r[1]); });
+  }
+  function remplacer(el, propre) {
+    if (el.value === propre) return;
+    var fin = el.value.length - (el.selectionEnd == null ? el.value.length : el.selectionEnd);
+    el.value = propre;
+    try { if (document.activeElement === el) { var pos = Math.max(0, propre.length - fin); el.setSelectionRange(pos, pos); } } catch (e) { /* type email : pas de curseur sur certains navigateurs */ }
+  }
+  if (typeof document === 'object' && document.addEventListener) {
+    var tout = function () { Array.prototype.forEach.call(document.querySelectorAll('input[type=email]'), preparer); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tout); else tout();
+    document.addEventListener('focusin', function (e) { preparer(e.target); }, true);
+    document.addEventListener('input', function (e) {
+      var el = e.target;
+      if (!estEmail(el) || e.isComposing || !/[\s\u00a0\u200b]/.test(el.value)) return;
+      remplacer(el, el.value.replace(/[\s\u00a0\u200b]+/g, ''));
+    }, true);
+    document.addEventListener('focusout', function (e) { if (estEmail(e.target)) remplacer(e.target, nettoyer(e.target.value)); }, true);
+    // Envoi du formulaire : l'adresse part propre, quel que soit le code de la page.
+    document.addEventListener('submit', function (e) {
+      Array.prototype.forEach.call(e.target.querySelectorAll ? e.target.querySelectorAll('input[type=email]') : [], function (el) { remplacer(el, nettoyer(el.value)); });
+    }, true);
+  }
+
+  var api = { suggestion: suggestion, brancher: brancher, distance: distance, nettoyer: nettoyer };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else racine.papoteEmail = api;
 })(this);

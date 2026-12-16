@@ -369,6 +369,8 @@ function showError(el, message) {
 // champ », « Veuillez inclure "@" »), un élément du téléphone, souvent sous le clavier, qui s'efface seule (5e passe
 // clavier, 10/12). La bulle est remplacée par un message Papote sous le champ, qui part dès qu'on écrit. L'envoi reste
 // arrêté, comme avant : rien ne change pour un champ bien rempli.
+// Adresse sans espace et en minuscules (clavier qui ajoute « . » + espace, majuscule : Tanguy, 14/12).
+const melPropre = (v) => (window.papoteEmail?.nettoyer ? window.papoteEmail.nettoyer(v) : String(v || '').replace(/\s+/g, '').toLowerCase());
 const ERREUR_DU_CHAMP = { 'login-email': 'login-error', 'paste-link': 'login-error', 'link-email': 'link-error', 'join-code': 'join-error' };
 function messageInvalide(champ) {
   const vide = !String(champ.value || '').trim();
@@ -6109,7 +6111,7 @@ async function annulerInvitation(inv, li) {
 
 $('form-invite').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const email = $('invite-email').value.trim();
+  const email = melPropre($('invite-email').value);
   if (familyFull) { notice('La famille est complète : 30 proches au maximum.'); return; }
   if (adresseIncomplete(email)) { notice(ADRESSE_INCOMPLETE); return; }
   const bouton = $('form-invite').querySelector('button[type=submit]');
@@ -10510,14 +10512,14 @@ async function demanderLien(email) {
 $('form-email').addEventListener('submit', (e) => {
   e.preventDefault();
   showLoginError('');
-  const email = $('login-email').value.trim();
+  const email = melPropre($('login-email').value);
   // « paul@exemple » (sans « .fr ») : le navigateur l'accepte, le lien partirait vers une adresse qui n'existe pas et le
   // proche attendrait un e-mail qui ne vient jamais (audit du 19/11).
   if (adresseIncomplete(email)) { showLoginError(ADRESSE_INCOMPLETE); return undefined; }
   return demanderLien(email);
 });
 $('email-renvoyer').addEventListener('click', async () => {
-  if (await demanderLien($('login-email').value.trim())) toast('Lien renvoyé');
+  if (await demanderLien(melPropre($('login-email').value))) toast('Lien renvoyé');
 });
 $('email-changer').addEventListener('click', () => {
   oublierCode();
@@ -10612,7 +10614,7 @@ $('form-paste-link').addEventListener('submit', async (e) => {
     return;
   }
   try {
-    const user = await completeEmailLink($('login-email').value.trim(), lien);
+    const user = await completeEmailLink(melPropre($('login-email').value), lien);
     if (!user) { showLoginError("Retapez votre adresse e-mail en haut, puis collez à nouveau le lien."); return; }
     $('form-paste-link').hidden = true;
     $('paste-link').value = '';
@@ -10686,7 +10688,7 @@ $('form-link-email').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('link-error').hidden = true;
   try {
-    await completeEmailLink($('link-email').value.trim());
+    await completeEmailLink(melPropre($('link-email').value));
     await enterApp();
   } catch (err) {
     console.error(err);
@@ -10700,7 +10702,7 @@ $('form-link-email').addEventListener('submit', async (e) => {
     if (isRealAccount(await currentUser().catch(() => null))) { history.replaceState(null, '', location.pathname); await enterApp(); return; }
     // Lien déjà utilisé ou trop vieux : retour à la connexion, l'adresse déjà remplie, « Recevoir le lien » sous la
     // phrase (vrai iPhone, 03/12 : « Demandez-en un nouveau » sans aucun bouton pour le faire).
-    const adresse = $('link-email').value.trim();
+    const adresse = melPropre($('link-email').value);
     history.replaceState(null, '', location.pathname);
     showLogin(false);
     if (adresse) $('login-email').value = adresse;
