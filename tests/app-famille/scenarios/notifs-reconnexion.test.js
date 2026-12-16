@@ -170,12 +170,20 @@ test('Cloche : « Mamie a vu », appels décrochés et rappels confirmés ne com
     callerUid: tab.tabletUid, callerName: 'Mamie Emma', calleeUid: uMarc, calleeName: 'Marc', state: 'ended',
     answer: { uid: uMarc, name: 'Marc' }, createdAt: maintenant, endedAt: maintenant,
   });
+  // « en vidéo » seulement quand c'en était une (Tanguy, 14/12) : forfait de la tablette presque épuisé, l'appel de
+  // Marc est passé par la voix seule.
+  await s.db.collection(`families/${fid}/calls`).add({
+    callerUid: uMarc, callerName: 'Marc', state: 'ended', answer: { uid: tab.tabletUid, regime: 'audio' }, createdAt: maintenant, endedAt: maintenant,
+  });
   const ici = new Date(Date.now() + 60_000);
   const pad = (n) => String(n).padStart(2, '0');
   await s.db.collection(`families/${fid}/reminders`).add({
     title: 'Pharmacie', lastAck: `${ici.getFullYear()}-${pad(ici.getMonth() + 1)}-${pad(ici.getDate())}T${pad(ici.getHours())}:${pad(ici.getMinutes())}`,
   });
-  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'Mamie Emma a appelé Marc', 'a confirmé le rappel « Pharmacie »']);
+  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'Vous avez appelé Mamie Emma en vidéo',
+    'Mamie Emma a appelé Marc', 'Marc a appelé Mamie Emma', 'a confirmé le rappel « Pharmacie »']);
+  assert.doesNotMatch(await julie.page.locator('#notifs').innerText(), /Marc a appelé Mamie Emma en vidéo|appelé Marc en vidéo/,
+    'appel de Marc en voix seule, appel de Mamie par la voix : pas de « en vidéo »');
   assert.strictEqual(await badge(julie), null, 'rien qui attend Julie : pas de chiffre');
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home');

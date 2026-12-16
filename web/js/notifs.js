@@ -160,6 +160,12 @@ function events() {
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille (sans calleeUid, comme les appels des proches vers
   // la tablette : on les reconnaît à l'appelant). Ces appels sont en audio : icône téléphone, pas caméra.
+  // « en vidéo » écrit quand l'appel en était une (Tanguy, 14/12 : « Christine a appelé Mamie Emma » ne disait pas
+  // lequel ; « préciser juste vidéo, l'autre ça découle ») : l'appel de la tablette part par la voix et ne devient
+  // vidéo que si le proche l'a allumée (answer.video, appel.js) ; l'appel d'un proche est en vidéo, sauf forfait
+  // de la tablette presque épuisé (regime 'audio', écrit par la tablette dans sa réponse, Forfait.java).
+  const modeTablette = (c) => (c.answer?.video === true ? ' en vidéo' : '');
+  const voixSeule = (c) => c.answer?.regime === 'audio' || c.offer?.regime === 'audio';
   for (const c of calls) {
     const fromTablet = !!c.calleeUid || tablettes.has(c.callerUid);
     const date = toDate(c.endedAt) || toDate(c.createdAt);
@@ -170,21 +176,23 @@ function events() {
       const moi = c.answer?.uid === session.uid;
       const qui = c.answer?.uid ? who(c.answer.uid, c.answer.name) : null;
       const repondu = qui && (qui === 'Vous' ? 'vous avez répondu' : `${qui} a répondu`);
-      if (repondu) add(date, 'phone', `${grand} a appelé toute la famille : ${repondu}`, moi, false, PAGE.call, true);
+      if (repondu) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé toute la famille${modeTablette(c)} : ${repondu}`, moi, false, PAGE.call, true);
       else if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}`, false, true);
     } else if (fromTablet) {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
       if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}${to === 'Vous' ? '' : ` pour ${to}`}`, false, true);
-      else add(date, 'phone', `${grand} ${to === 'Vous' ? 'vous a appelé' : `a appelé ${to}`}`, false, false, PAGE.call, true);
+      else add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} ${to === 'Vous' ? 'vous a appelé' : `a appelé ${to}`}${modeTablette(c)}`, false, false, PAGE.call, true);
     } else {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
       const moi = c.callerUid === session.uid;
       const from = who(c.callerUid, c.callerName);
       const verb = from === 'Vous' ? 'avez' : 'a';
-      if (c.state === 'missed') add(date, 'call', `${grand} n'a pas répondu à ${moi ? 'votre appel' : `l'appel ${deOuD(from)}${from}`}`, moi, true);
-      else if (c.state === 'declined') add(date, 'call', `${grand} n'a pas pu répondre à ${moi ? 'votre appel' : `l'appel ${deOuD(from)}${from}`}`, moi, true);
-      else if (c.state !== 'ringing') add(date, 'call', `${from} ${verb} appelé ${grand}`, moi, false, PAGE.call, true);
+      const sonSeul = voixSeule(c);
+      const appelDe = `${moi ? 'votre appel' : 'l\'appel'}${sonSeul ? '' : ' vidéo'}${moi ? '' : ` ${deOuD(from)}${from}`}`;
+      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true);
+      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true);
+      else if (c.state !== 'ringing') add(date, sonSeul ? 'phone' : 'call', `${from} ${verb} appelé ${grand}${sonSeul ? '' : ' en vidéo'}`, moi, false, PAGE.call, true);
     }
   }
   // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
