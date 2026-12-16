@@ -59,20 +59,20 @@ test('« Vérifier la caméra » : on prévient, la tablette répond en direct, 
     const b = document.getElementById('btn-verif-camera');
     const liste = b.parentElement;
     const titre = liste.previousElementSibling;
-    return { section: titre.textContent.trim(), premiere: liste.querySelector('button, .card') === b, avantLuminosite: b.nextElementSibling.id };
+    return { section: titre.textContent.trim(), premiere: liste.querySelector('button, .card') === b, avantNuit: b.nextElementSibling.id };
   });
-  assert.deepStrictEqual(place, { section: 'Écran', premiere: true, avantLuminosite: 'luminosite-card' });
+  assert.deepStrictEqual(place, { section: 'Écran', premiere: true, avantNuit: 'sleep-card' });
   await julie.page.evaluate(() => document.getElementById('btn-verif-camera').scrollIntoView({ block: 'center' }));
   await julie.page.waitForTimeout(300);
   await capture(julie, 'appli-1-reglages');
   await bouton(julie).click();
   // 1. On prévient d'abord : rien n'est encore demandé à la tablette.
   await titre(julie, 'Vérifier la caméra');
-  assert.match(await g.texteFenetre(julie), /La tablette va montrer l'image de sa caméra, avec un rond\. Installez Mamie Emma à sa place habituelle : le rond devient vert quand son visage est bien vu\./);
+  assert.match(await g.texteFenetre(julie), /La caméra de la tablette de Mamie Emma va s'allumer chez elle, et son écran montrera l'image avec un rond\. Installez Mamie Emma à sa place habituelle : le rond devient vert quand son visage est bien vu\./);
   assert.strictEqual((await ordres(fid)).length, 0, 'rien de demandé avant « Commencer »');
   await capture(julie, 'appli-2-prevenir');
   // 2. « Commencer » : on attend la tablette, sans bouton (la croix reste).
-  await toucher(julie, 'Commencer');
+  await toucher(julie, 'Allumer la caméra');
   await fenetre(julie).locator('p', { hasText: 'On attend la réponse de la tablette…' }).waitFor();
   const o = await ordre(fid);
   assert.strictEqual(o.target, tab.id);
@@ -122,7 +122,7 @@ test('tablette muette : 15 s, mot calme et « Réessayer » ; « Terminer » ou 
   const { julie, fid } = await famille();
   await bouton(julie).click();
   const debut = Date.now();
-  await toucher(julie, 'Commencer');
+  await toucher(julie, 'Allumer la caméra');
   const premier = await ordre(fid);
   await titre(julie, 'La tablette ne répond pas pour le moment');
   const duree = Date.now() - debut;
@@ -144,7 +144,7 @@ test('tablette muette : 15 s, mot calme et « Réessayer » ; « Terminer » ou 
   await plusDOrdre(fid);
   // La croix pendant l'attente : pareil.
   await bouton(julie).click();
-  await toucher(julie, 'Commencer');
+  await toucher(julie, 'Allumer la caméra');
   await ordre(fid);
   await julie.page.waitForTimeout(600);
   await fenetre(julie).locator('.dialog-croix').click();
@@ -155,7 +155,7 @@ test('tablette muette : 15 s, mot calme et « Réessayer » ; « Terminer » ou 
 test('tablette en appel, écran fermé sur la tablette, tablette pas encore à jour : chaque fin est dite simplement', async () => {
   const { julie, fid } = await famille();
   await bouton(julie).click();
-  await toucher(julie, 'Commencer');
+  await toucher(julie, 'Allumer la caméra');
   let o = await ordre(fid);
   // En appel : la tablette n'ouvre rien.
   await repondre(fid, o.id, { state: 'failed', result: 'occupee', doneAt: s.FieldValue.serverTimestamp() });
@@ -178,7 +178,7 @@ test('tablette en appel, écran fermé sur la tablette, tablette pas encore à j
   assert.match(await g.texteFenetre(julie), /Cette vérification arrive avec la prochaine mise à jour de la tablette\./);
   await fermerPar(julie, 'OK');
   await bouton(julie).click();
-  await toucher(julie, 'Commencer');
+  await toucher(julie, 'Allumer la caméra');
   o = await ordre(fid);
   await repondre(fid, o.id, { state: 'failed', result: 'Ordre inconnu.' });
   await titre(julie, 'Pas encore sur cette tablette');
@@ -190,7 +190,7 @@ test('la tablette ne donne plus de nouvelles pendant la vérification : la fenê
   const { julie, fid } = await famille();
   await julie.page.evaluate(() => { window.__papoteCameraSilenceMs = 3000; });
   await bouton(julie).click();
-  await toucher(julie, 'Commencer');
+  await toucher(julie, 'Allumer la caméra');
   const o = await ordre(fid);
   await repondre(fid, o.id, { state: 'running', vue: 'personne' });
   await titre(julie, 'On ne voit personne');

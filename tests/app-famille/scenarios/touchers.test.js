@@ -157,7 +157,7 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   await verifier(['#tablet-chip']);
   // Réglages : les réglages de la tablette (titre, valeur, Modifier), la ligne d'un membre, « Vérifier la tablette ».
   await g.ouvrirTuile(julie, 'settings');
-  for (const carte of ['family-name-card', 'meteo-card', 'duree-card', 'jeux-card', 'sos-ordre-card', 'volume-card', 'sleep-card']) {
+  for (const carte of ['family-name-card', 'meteo-card', 'sos-ordre-card', 'alerte-pas-vue-card', 'volume-card', 'sleep-card']) {
     for (const cible of carte === 'family-name-card' ? ['h2', '.setting-modify'] : ['h2', '.setting-value', '.setting-modify']) {
       await verifier([`#${carte} ${cible}`]);
       await p.click(`#${carte} .setting-cancel`);
@@ -167,18 +167,22 @@ test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page
   await verifier(['#tface-changer']);
   await p.click('#family-name-card .setting-cancel');
   await verifier(['#remote-card summary', '#remote-card [data-cmd="status"]']);
+  // La tablette du banc ne répond pas : au bout de 15 s, « La tablette ne répond pas » s'ouvre. On l'attend et on la
+  // ferme ici, sinon elle arrive au milieu de la suite (selon le temps des fenêtres de Volumes, 14/12).
+  assert.match(await g.texteFenetre(julie), /La tablette ne répond pas/);
+  await g.repondre(julie, 'OK');
   await g.panneau(julie, 'famille');
   await verifier(['#members li:has-text("Paul") .member-name']);
   await g.panneau(julie, 'tablette');
-  // Volumes : chaque « Écouter » (sonnerie, vidéos et messages, appels) dit en bas que la tablette joue ;
-  // plus de récapitulatif.
+  // Volumes : chaque « Sur la tablette » (sonnerie, vidéos et messages, appels) dit en bas que la tablette joue ;
+  // chacun demande d'abord (fenêtre « va parler chez elle ») ; plus de récapitulatif.
   await p.click('#volume-card .setting-modify');
-  await verifier(['#volume-card .volume-essai[data-essai="voix"]']);
-  await g.toast(julie, 'Écoutez la tablette : elle parle.');
-  await verifier(['#volume-card .volume-essai[data-essai="appel"]']);
-  await g.toast(julie, 'Écoutez la tablette : elle parle comme pendant un appel.');
-  await verifier(['#volume-card .volume-essai[data-essai="sonnerie"]']);
-  await g.toast(julie, 'Écoutez la tablette : elle sonne.');
+  await verifier(['#volume-card .volume-essai[data-essai="voix"]']); // la question, refermée par sa croix : rien ne part
+  for (const [quoi, oui, mot] of [['voix', 'Faire parler', 'elle parle.'], ['appel', 'Faire parler', 'elle parle comme pendant un appel.'], ['sonnerie', 'Faire sonner', 'elle sonne.']]) {
+    await p.click(`#volume-card .volume-essai[data-essai="${quoi}"]`);
+    await g.repondre(julie, oui);
+    await g.toast(julie, `Écoutez la tablette : ${mot}`);
+  }
   await p.click('#volume-card .setting-cancel');
   // Profil.
   await g.retourAccueil(julie); // Réglages : plus de flèche, la barre du bas (23/11)

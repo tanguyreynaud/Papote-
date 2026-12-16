@@ -45,7 +45,7 @@ test('page « Merci » : le bouton ouvre l\'appli déjà connectée, dans la fam
     lignes: [...document.querySelectorAll('.ecouter-plus-tard')].map((p) => [p.hidden, p.textContent]),
   }));
   assert.ok(etat.boutons.length === 3 && etat.boutons.every(Boolean), 'les trois « Écouter » des volumes grisés');
-  assert.deepStrictEqual(etat.lignes, [[false, 'Vous pourrez écouter dès que la tablette sera branchée.']]);
+  assert.deepStrictEqual(etat.lignes, [[false, 'Vous pourrez faire sonner la tablette dès qu\'elle sera branchée.']]);
   // Le même bouton touché une deuxième fois (page Merci gardée ouverte), sur un autre téléphone : il ne connecte plus.
   const autre = await banc.telephone('Autre');
   await autre.page.goto(ici(merci.json.famille));

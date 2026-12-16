@@ -634,12 +634,11 @@
           <h3 class="settings-group">Son</h3>
           <div class="rg-liste">
           <div id="volume-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-son"/></svg></span><h2>Volumes de la tablette</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="volume-text" class="setting-value"></p>
             <form id="form-volume" class="setting-edit" hidden>
-              <p class="muted small ecouter-plus-tard" hidden>Vous pourrez écouter dès que la tablette sera branchée.</p>
-              <p class="muted small">« Écouter » fait sonner ou parler la tablette, pas votre téléphone : vous entendez le vrai niveau chez votre proche.</p>
-              <div class="setup-son-ligne">
+              <p class="muted small ecouter-plus-tard" hidden>Vous pourrez faire sonner la tablette dès qu'elle sera branchée.</p>
+                            <div class="setup-son-ligne">
                 <div class="setup-son-tete">
                   <strong>Sonnerie</strong>
                   <span id="volume-sonnerie-val" class="setup-son-val"></span>
@@ -647,18 +646,18 @@
                 <p class="muted small volume-aide">Quand la tablette sonne pour un appel</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-sonnerie" type="range" min="10" max="100" step="5" aria-label="Volume de la sonnerie">
-                  <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Écouter la sonnerie"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="sonnerie" aria-label="Faire sonner la tablette"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
                 </div>
               </div>
               <div class="setup-son-ligne">
                 <div class="setup-son-tete">
-                  <strong>Vidéos et messages lus</strong>
+                  <strong>Vidéos et messages lus à voix haute</strong>
                   <span id="volume-value" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Le son des vidéos, les messages lus à voix haute</p>
+                <p class="muted small volume-aide">Le son des vidéos et la voix qui lit les messages, sur la tablette</p>
                 <div class="setup-son-ctrl">
                   <input id="volume" type="range" min="10" max="100" step="5" aria-label="Volume des vidéos et des messages">
-                  <button type="button" class="setup-essai volume-essai" data-essai="voix" aria-label="Écouter la voix"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="voix" aria-label="Faire parler la tablette"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
                 </div>
               </div>
               <div class="setup-son-ligne">
@@ -666,10 +665,10 @@
                   <strong>Appels</strong>
                   <span id="volume-appel-val" class="setup-son-val"></span>
                 </div>
-                <p class="muted small volume-aide">Votre voix, une fois l'appel décroché</p>
+                <p class="muted small volume-aide">Votre voix sur la tablette, pendant un appel</p>
                 <div class="setup-son-ctrl">
                   <input id="volume-appel" type="range" min="10" max="100" step="5" aria-label="Volume des appels">
-                  <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Écouter la voix d'un appel"><svg><use href="#i-play"/></svg><span>Écouter</span></button>
+                  <button type="button" class="setup-essai volume-essai" data-essai="appel" aria-label="Faire parler la tablette comme pendant un appel"><svg><use href="#i-play"/></svg><span>Sur la tablette</span></button>
                 </div>
               </div>
               <div class="setting-actions">
@@ -697,40 +696,20 @@
               </div>
             </form>
           </div>
-          <label class="toggle-row rg-ligne" id="opt-lecture-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-voix"/></svg></span><span class="toggle-text"><strong>Lecture à voix haute</strong><span>Lit les messages et les rappels</span></span><input type="checkbox" class="toggle" id="opt-lecture"></label>
+          <label class="toggle-row rg-ligne" id="opt-lecture-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-voix"/></svg></span><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="opt-lecture"></label>
           </div>
           <h3 class="settings-group">Écran</h3>
           <div class="rg-liste">
           <!-- « Vérifier la caméra » (Tanguy, 14/12) : la tablette a été déplacée, le proche est à côté. Dans la section
                « Écran » (Tanguy). La tablette montre l'image de sa caméra et un rond qui devient vert quand le visage
                est bien vu ; ce téléphone le dit aussi. -->
-          <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra</strong><span class="rg-valeur">Pour bien placer la tablette</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-          <div id="luminosite-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-soleil"/></svg></span><h2>Luminosité</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
-            <p id="luminosite-value" class="setting-value"></p>
-            <form id="form-luminosite" class="setting-edit" hidden>
-              <p id="luminosite-soir" class="muted small"></p>
-              <div class="setup-son-ligne">
-                <div class="setup-son-tete">
-                  <strong>Le jour</strong>
-                  <span id="luminosite-val" class="setup-son-val"></span>
-                </div>
-                <div class="setup-son-ctrl">
-                  <input id="luminosite" type="range" min="40" max="100" step="5" aria-label="Luminosité de l'écran le jour">
-                </div>
-              </div>
-              <div class="setting-actions">
-                <button type="button" class="secondary setting-cancel">Annuler</button>
-                <button type="submit" class="primary">Enregistrer</button>
-              </div>
-            </form>
-          </div>
+          <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra de la tablette</strong><span class="rg-valeur">Pour bien placer la tablette devant votre proche</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div id="sleep-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><h2>Nuit</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="sleep-value" class="setting-value"></p>
             <form id="form-sleep" class="setting-edit" hidden>
-              <p class="muted small">Un toucher, un appel ou un rappel rallume l'écran.</p>
-              <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Éteindre l'écran la nuit</strong></span><input type="checkbox" class="toggle" id="sleep-on"></label></div>
+              <p class="muted small">Sur la tablette, un toucher, un appel ou un rappel rallume l'écran.</p>
+              <div class="toggle-list"><label class="toggle-row"><span class="toggle-text"><strong>Éteindre l'écran de la tablette la nuit</strong></span><input type="checkbox" class="toggle" id="sleep-on"></label></div>
               <div id="sleep-hours" class="sleep-hours">
                 <label>L'écran s'éteint à <select id="sleep-from"></select></label>
                 <label>Il se rallume à <select id="sleep-to"></select></label>
@@ -739,27 +718,6 @@
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>
               </div>
-            </form>
-          </div>
-          <div id="duree-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-chrono"/></svg></span><h2>Durée d'un envoi à l'écran</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
-            <p id="duree-value" class="setting-value"></p>
-            <form id="form-duree" class="setting-edit" hidden>
-            <div class="toggle-list"><div class="station">
-                <label for="opt-duree-affichage">Affichage d'une photo, d'un message ou d'un rappel</label>
-                <select id="opt-duree-affichage">
-                  <option value="1">1 minute</option>
-                  <option value="2">2 minutes</option>
-                  <option value="3">3 minutes</option>
-                  <option value="4">4 minutes</option>
-                  <option value="5">5 minutes</option>
-                </select>
-                <span class="station-aide">Ensuite il se ferme tout seul, même s'il n'a pas été vu.</span>
-            </div></div>
-            <div class="setting-actions">
-              <button type="button" class="secondary setting-cancel">Annuler</button>
-              <button type="submit" class="primary">Enregistrer</button>
-            </div>
             </form>
           </div>
           </div>
@@ -786,22 +744,9 @@
               </div>
             </form>
           </div>
-          <label class="toggle-row rg-ligne" id="opt-rappels-accueil-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><span class="toggle-text"><strong>Afficher le prochain rappel</strong></span><input type="checkbox" class="toggle" id="opt-rappels-accueil"></label>
-          <div id="jeux-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><h2>Jeux</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
-            <p id="jeux-value" class="setting-value"></p>
-            <form id="form-jeux" class="setting-edit" hidden>
-            <p class="muted small">Un bouton « Jeux » s'affiche sur l'accueil de la tablette. Les jeux marchent sans internet.</p>
-            <div class="toggle-list">
-            <label class="toggle-row"><span class="toggle-text"><strong>Les paires</strong><span>Avec les photos de la famille</span></span><input type="checkbox" class="toggle" id="opt-jeu-paires"></label>
-            <label class="toggle-row"><span class="toggle-text"><strong>Mots mêlés</strong></span><input type="checkbox" class="toggle" id="opt-jeu-mots"></label>
-            </div>
-            <div class="setting-actions">
-              <button type="button" class="secondary setting-cancel">Annuler</button>
-              <button type="submit" class="primary">Enregistrer</button>
-            </div>
-            </form>
-          </div>
+          <label class="toggle-row rg-ligne" id="opt-rappels-accueil-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><span class="toggle-text"><strong>Prochain rappel sur l'accueil</strong></span><input type="checkbox" class="toggle" id="opt-rappels-accueil"></label>
+          <!-- Jeux (Tanguy, 14/12) : un seul interrupteur pour les deux jeux, plus de choix jeu par jeu. -->
+          <label class="toggle-row rg-ligne" id="opt-jeux-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="opt-jeux"></label>
           </div>
           <h3 class="settings-group">Sécurité</h3>
           <div class="rg-liste">
@@ -1028,7 +973,7 @@
                 <label><input type="radio" name="my-genre" value="femme"> Une femme</label>
                 <label><input type="radio" name="my-genre" value="homme"> Un homme</label>
               </div>
-              <p class="muted small">La tablette lit vos messages avec une voix de femme ou d'homme.</p>
+              <p class="muted small">Quand la tablette lit vos messages à voix haute, elle prend une voix de femme ou d'homme.</p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>
@@ -1153,7 +1098,7 @@
           </details>
           <details>
             <summary>La tablette ne sonne pas quand j'appelle</summary>
-            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Écouter » pour l'entendre sur la tablette. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
+            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Sur la tablette » pour la faire sonner chez votre proche. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
           </details>
           <details>
             <summary>L'appel vidéo ne fonctionne pas</summary>
