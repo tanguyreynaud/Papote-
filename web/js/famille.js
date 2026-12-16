@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, fenetreInvitation, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -6045,12 +6045,6 @@ function invitationQuandPrecis(inv) {
 // minutes à arriver, et une rafale de renvois finit dans les courriers indésirables. Le serveur garde ses 20 par jour.
 const RENVOI_DELAI_MS = 10 * 60 * 1000;
 
-async function menuInvitation(inv, li) {
-  const choix = await fenetreInvitation(inv.email, invitationExpiree(inv) ? 'Elle a expiré : renvoyez l’e-mail pour la remettre en route.' : invitationQuandPrecis(inv));
-  if (choix === 'renvoyer') renvoyerInvitation(inv);
-  else if (choix === 'annuler') annulerInvitation(inv, li);
-}
-
 async function renvoyerInvitation(inv, { sansDelai = false } = {}) {
   const email = inv.email;
   const cle = (email || '').toLowerCase();
@@ -6118,20 +6112,26 @@ function ligneInvitation(inv) {
   }
   const actions = document.createElement('span');
   actions.className = 'invitation-actions';
-  // Un seul bouton par ligne, qui ouvre une fenêtre « Renvoyer l'e-mail d'invitation » / « Annuler l'invitation »
-  // (Tanguy, 14/12 : il manquait un moyen de renvoyer l'e-mail, et « Annuler » seul était le seul geste possible).
+  // Deux boutons distincts sur la ligne, « Renvoyer l'e-mail » et « Annuler » (Tanguy, 16/12 : un seul bouton
+  // « Renvoyer ou annuler » qui ouvre une fenêtre, c'est perturbant). Annuler demande une confirmation.
   if (expiree) li.classList.add('invitation-expiree');
   if (envoisEnCours.has(email)) {
-    // Renvoi en cours : la ligne le dit à la place du bouton.
+    // Renvoi en cours : la ligne le dit à la place des boutons.
     etat.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Envoi de l’e-mail…');
   } else {
-    const gerer = document.createElement('button');
-    gerer.type = 'button';
-    gerer.className = 'link small invitation-gerer';
-    gerer.textContent = 'Renvoyer ou annuler';
-    gerer.setAttribute('aria-label', `Renvoyer ou annuler l'invitation de ${inv.email}`);
-    gerer.addEventListener('click', () => menuInvitation(inv, li));
-    actions.append(gerer);
+    const renvoyer = document.createElement('button');
+    renvoyer.type = 'button';
+    renvoyer.className = 'link small invitation-renvoyer';
+    renvoyer.textContent = 'Renvoyer l’e-mail';
+    renvoyer.setAttribute('aria-label', `Renvoyer l’e-mail d’invitation à ${inv.email}`);
+    renvoyer.addEventListener('click', () => renvoyerInvitation(inv));
+    const annuler = document.createElement('button');
+    annuler.type = 'button';
+    annuler.className = 'link small invitation-annuler';
+    annuler.textContent = 'Annuler';
+    annuler.setAttribute('aria-label', `Annuler l’invitation de ${inv.email}`);
+    annuler.addEventListener('click', () => annulerInvitation(inv, li));
+    actions.append(renvoyer, annuler);
   }
   li.append(rond, name, etat, actions);
   return li;
