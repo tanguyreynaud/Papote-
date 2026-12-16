@@ -1104,7 +1104,49 @@
   var fermesSansVu = (function () {
     try { return JSON.parse(localStorage.getItem('papote.envoisFermes')) || []; } catch (e) { return []; }
   })();
-  function dejaFerme(id) { return fermesSansVu.indexOf(id) >= 0; }
+  // Un envoi fermé sans être vu revient en grand UNE fois, environ 1 heure après, avec le son d'arrivée (Tanguy,
+  // 16/12 : « avec le son sinon ça sert à rien »). Jamais la nuit, pendant un appel ou sous une autre fenêtre : il
+  // attend (la nuit : le matin, s'il a moins de 24 heures). Pas vu cette deuxième fois : fermé pour de bon.
+  // id -> { a: heure du retour (ms), fait: true une fois revenu }. Gardé dans la page (survit à une mise à jour).
+  var RETOUR_APRES_MS = 60 * 60000, RETOUR_MAX_MS = 24 * 3600000;
+  var aRevoir = (function () {
+    try { return JSON.parse(localStorage.getItem('papote.envoisARevoir')) || {}; } catch (e) { return {}; }
+  })();
+  function garderARevoir() {
+    try { localStorage.setItem('papote.envoisARevoir', JSON.stringify(aRevoir)); } catch (e) { }
+  }
+  // Fermé sans être vu : la première fois il est mis de côté pour son retour, la deuxième fois il est fermé pour de bon.
+  function fermerSansVuEnvoi(p) {
+    if (!p || p.seen) return;
+    passes[p.id] = true;
+    if (!aRevoir[p.id]) { aRevoir[p.id] = { a: Date.now() + RETOUR_APRES_MS }; garderARevoir(); return; }
+    noterFerme(p.id);
+    delete aRevoir[p.id];
+    garderARevoir();
+  }
+  // Regardé toutes les 2 secondes : un envoi dont l'heure de retour est passée, rien d'autre à l'écran.
+  function revoirUnEnvoi() {
+    if (overlayPost || overlayQueue.length || envoiAttend() || window.papotePaused) return;
+    var now = Date.now(), change = false;
+    for (var id in aRevoir) {
+      var r = aRevoir[id];
+      if (r.fait) { if (now - r.a > RETOUR_MAX_MS) { noterFerme(id); delete aRevoir[id]; change = true; } continue; }
+      if (now < r.a) continue;
+      var p = null;
+      for (var i = 0; i < posts.length; i++) if (posts[i].id === id) { p = posts[i]; break; }
+      // Effacé par le proche, vu entre-temps (dans le diaporama) ou trop vieux : il ne revient pas.
+      if (!p || p.seen || now - r.a > RETOUR_MAX_MS) { delete aRevoir[id]; if (p && !p.seen) noterFerme(id); change = true; continue; }
+      r.fait = true;
+      garderARevoir();
+      try { if (android() && android().carillonRetour) android().carillonRetour(); } catch (e) { }
+      console.warn('Envoi pas vu : il revient une fois (' + id + ')');
+      overlayQueue.push(p);
+      nextOverlay();
+      return;
+    }
+    if (change) garderARevoir();
+  }
+  function dejaFerme(id) { return fermesSansVu.indexOf(id) >= 0 || !!aRevoir[id]; }
   function noterFerme(id) {
     if (dejaFerme(id)) return;
     fermesSansVu.push(id);
@@ -1135,6 +1177,7 @@
   }
   setInterval(function () {
     if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
+    revoirUnEnvoi();
     couvrirVideoDiaporama();
   }, 2000);
 
@@ -1182,8 +1225,9 @@
       // Une vidéo ou un vocal lancé au doigt n'est pas coupé : on attend la fin.
       if (playing && playing.post === p) { setTimeout(fermerSansVu, 10000); return; }
       // Personne pendant la durée réglée : il se ferme sans être « vu » (la famille le voit « pas encore vu »).
-      // Une photo est déjà dans le diaporama ; une vidéo y entre (comme un envoi sauté).
-      if (!p.seen) { noterFerme(p.id); passes[p.id] = true; }
+      // Une photo est déjà dans le diaporama ; une vidéo y entre (comme un envoi sauté). Il revient une fois, 1 heure
+      // après (fermerSansVuEnvoi).
+      fermerSansVuEnvoi(p);
       nextOverlay();
     }, function () {
       return (playing && playing.post === p) || speech !== 'idle';
