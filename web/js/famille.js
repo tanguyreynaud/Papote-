@@ -745,12 +745,56 @@ const VUES_ONGLETS = ['profile', 'support'];
 
 // Une notification touchée ouvre ce dont elle parle (audit des touchers, 17/11 : rien ne se passait) ; un appel :
 // l'accueil, où sont les tuiles d'appel.
+// Et l'élément précis (Tanguy, 16/12 : « ça fasse scintiller l'élément en question ») : la photo, la vidéo ou le message
+// dans son fil, le proche arrivé dans « La famille » (avant : la page Réglages, sur « La tablette »), s'éclairent un
+// instant ; un appel manqué propose de rappeler (fenêtre de confirmation), un SOS rouvre sa fenêtre.
 $('notifs').addEventListener('click', (e) => {
   const li = e.target.closest('li.notif');
   if (!li?.dataset.page) return;
-  if (li.dataset.page === 'home') { if (niveau() > 0) history.back(); else goHome(); return; }
+  const { post, membre, rappeler, sos, rappel } = li.dataset;
+  // Appel manqué, SOS : la fenêtre « Rappeler … ? » (ou celle du SOS) s'ouvre tout de suite par-dessus les
+  // notifications, sans repasser par l'accueil (Tanguy, 16/12 : « la popup doit directement apparaître »).
+  if (sos) { offerCallBack({ quand: Number(sos) || 0 }); return; }
+  if (rappeler) { offerCallBack(); return; }
+  if (li.dataset.page === 'home') {
+    if (niveau() > 0) history.back(); else goHome();
+    return;
+  }
+  if (membre) {
+    // Directement sur « La famille » (comme ouvrirReglages), mais empilée au-dessus des notifications : « retour » y
+    // ramène (ouvrirReglages, fait pour la barre du bas, aurait remplacé l'onglet Notifications).
+    panneauDemande = 'famille';
+    try { openPage('settings'); } finally { panneauDemande = null; }
+    reglagesPanneau = 'famille';
+    majReglagesChoix('view-settings');
+    allerA(() => $('members').querySelector(`li[data-uid="${CSS.escape(membre)}"]`));
+    return;
+  }
   openPage(li.dataset.page);
+  if (post) allerA(() => $(li.dataset.page).querySelector(`li[data-post="${CSS.escape(post)}"]`), li.dataset.page);
+  else if (rappel) allerA(() => $('reminders').querySelector(`li[data-rappel="${CSS.escape(rappel)}"]`), li.dataset.page);
 });
+
+// Amène à l'écran l'élément que trouve `chercher` (il peut arriver un peu après l'ouverture de la page : fil des photos
+// qui se charge), puis l'éclaire doucement deux fois. Rien s'il n'arrive pas en 4 s (envoi supprimé, trop ancien pour
+// le fil chargé) : on reste simplement sur la page. Une autre page ouverte entre-temps : on s'arrête.
+function allerA(chercher, surPage = page) {
+  const ici = session;
+  let essais = 16;
+  const essayer = () => {
+    if (session !== ici || page !== surPage) return;
+    const el = chercher();
+    if (!el) { if ((essais -= 1) > 0) setTimeout(essayer, 250); return; }
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      el.classList.remove('eclaire-notif');
+      el.offsetWidth; // relance l'animation si on retouche la même ligne
+      el.classList.add('eclaire-notif');
+      el.addEventListener('animationend', () => el.classList.remove('eclaire-notif'), { once: true });
+    });
+  };
+  essayer();
+}
 
 // Sur un onglet de la barre du bas : Photos ou Messages ouverts par la barre, Notifications, Profil, Aide.
 function surUnOnglet() {
@@ -1187,6 +1231,7 @@ async function confirmDelete(post, what, ligne = null) {
 function galleryItem(post, what, onOpen) {
   const li = document.createElement('li');
   li.className = 'shot';
+  li.dataset.post = post.id; // touché sur la cloche : cette photo s'éclaire dans le fil (allerA)
   const frame = document.createElement('button');
   frame.type = 'button';
   frame.className = 'shot-frame';
@@ -1744,6 +1789,7 @@ function renderMessages(posts) {
     const mine = post.authorUid === session.uid;
     const li = document.createElement('li');
     li.className = `bubble ${mine ? 'mine' : 'theirs'}${post.type === 'reply' ? ' reply' : ''}`;
+    li.dataset.post = post.id; // touché sur la cloche : ce message s'éclaire (allerA)
     if (!mine && post.type !== 'reply' && faces[post.authorUid]) {
       li.classList.add('with-face');
       li.append(avatar(faces[post.authorUid]));

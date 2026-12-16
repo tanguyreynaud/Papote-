@@ -202,6 +202,20 @@ test('Cloche : « Mamie a vu », appels décrochés et rappels confirmés ne com
   await notifsArrivees(julie, ['Je passe dimanche', 'Merci ma chérie', 'Appel manqué de Mamie Emma']);
   assert.strictEqual(await badge(julie), '3', 'message de Marc, réponse de Mamie, appel manqué');
   await voirLesNotifs(julie);
+
+  // Toucher une ligne amène sur l'élément précis (Tanguy, 16/12) : le message s'éclaire dans le fil ; l'appel manqué
+  // propose de rappeler (fenêtre de confirmation, ou le mot qui dit pourquoi ce n'est pas possible maintenant).
+  const p = julie.page;
+  await p.click('#btn-bell');
+  await g.attendreVue(julie, 'view-notifs');
+  await p.locator('#notifs li', { hasText: 'Je passe dimanche' }).click();
+  await g.attendreVue(julie, 'view-messages');
+  await p.locator('#messages li.eclaire-notif', { hasText: 'Je passe dimanche' }).waitFor({ timeout: 4000 });
+  await p.goBack();
+  await g.attendreVue(julie, 'view-notifs');
+  await p.locator('#notifs li', { hasText: 'Appel manqué de Mamie Emma' }).click();
+  await g.attendreVue(julie, 'view-notifs'); // la fenêtre s'ouvre par-dessus les notifications (Tanguy, 16/12)
+  await p.locator('.dialog-back:not(.closing)', { hasText: /Rappeler Mamie Emma|ne peut pas recevoir d'appel|déjà en appel/ }).waitFor({ timeout: 4000 });
 });
 
 // Tanguy, 24/11 : « le badge ne doit compter que ce qui n'a pas été vu, où que ce soit ». La réponse de Mamie lue dans

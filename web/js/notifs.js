@@ -98,13 +98,15 @@ function events() {
   // de la cloche. Avant, tout comptait : quelques envois vus par Mamie dans la journée et la cloche affichait « 9+ » à
   // chaque ouverture de l'app, sans rien à lire (Tanguy, 24/11). Le chiffre ne compte plus que ce qui vous attend :
   // réponse de Mamie, envoi d'un autre proche, appel manqué ou SOS, nouveau proche.
-  const add = (date, icon, text, mine = false, missed = false, page = PAGE[icon], info = false) => {
-    if (date) list.push({ date, icon, text, mine, missed, page, info });
+  // cible : l'élément précis dont parle la ligne (Tanguy, 16/12 : toucher une notification amène sur LA photo, LE proche
+  // arrivé, et un appel manqué propose de rappeler) : { post }, { membre }, { rappeler }, { sos }.
+  const add = (date, icon, text, mine = false, missed = false, page = PAGE[icon], info = false, cible = null) => {
+    if (date) list.push({ date, icon, text, mine, missed, page, info, cible });
   };
-  const addInfo = (date, icon, text, page = PAGE[icon]) => add(date, icon, text, false, false, page, true);
+  const addInfo = (date, icon, text, page = PAGE[icon], cible = null) => add(date, icon, text, false, false, page, true, cible);
   for (const p of posts) {
     if (p.type === 'reply') {
-      add(toDate(p.createdAt), 'message', `${grand} a répondu : « ${p.text} »`);
+      add(toDate(p.createdAt), 'message', `${grand} a répondu : « ${p.text} »`, false, false, PAGE.message, false, { post: p.id });
       continue;
     }
     if (!WHAT[p.type]) continue; // anciens messages vocaux : plus montrés
@@ -113,12 +115,12 @@ function events() {
     const text = p.type === 'message'
       ? `${author} ${verb} écrit : « ${p.text} »`
       : `${author} ${verb} envoyé ${p.photos?.length > 1 ? `${p.photos.length} photos` : WHAT[p.type]}${p.text ? ` : « ${p.text} »` : ''}`;
-    add(toDate(p.createdAt), p.type, text, author === 'Vous');
+    add(toDate(p.createdAt), p.type, text, author === 'Vous', false, PAGE[p.type], false, { post: p.id });
     if (p.seenAt) {
       const of = p.authorUid === session.uid
         ? `que vous avez ${p.type === 'message' ? 'envoyé' : 'envoyée'}`
         : `de ${p.authorName}`;
-      addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${WHAT_OF[p.type]} ${of}`, PAGE[p.type]);
+      addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${WHAT_OF[p.type]} ${of}`, PAGE[p.type], { post: p.id });
     }
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille et le SOS (sans calleeUid, comme les appels
@@ -156,7 +158,7 @@ function events() {
         : s.fin === 'arrete' ? 'SOS arrêté sur la tablette'
           // Sans fin connue : rien de plus tant que ça sonne, ou tant qu'aucun essai n'est fini sur un SOS récent.
           : s.sonne || (!s.essais && Date.now() - s.debut < SOS_MEME_MS) ? '' : 'personne n\'a pu répondre';
-    add(new Date(s.debut), 'sos', `${grand} a appuyé sur SOS${suite ? ` : ${suite}` : ''}`, moi, !s.fin);
+    add(new Date(s.debut), 'sos', `${grand} a appuyé sur SOS${suite ? ` : ${suite}` : ''}`, moi, !s.fin, PAGE.sos, false, { sos: s.debut });
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille (sans calleeUid, comme les appels des proches vers
   // la tablette : on les reconnaît à l'appelant). Ces appels sont en audio : icône téléphone, pas caméra.
@@ -177,11 +179,11 @@ function events() {
       const qui = c.answer?.uid ? who(c.answer.uid, c.answer.name) : null;
       const repondu = qui && (qui === 'Vous' ? 'vous avez répondu' : `${qui} a répondu`);
       if (repondu) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé toute la famille${modeTablette(c)} : ${repondu}`, moi, false, PAGE.call, true);
-      else if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}`, false, true);
+      else if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}`, false, true, PAGE.phone, false, { rappeler: true });
     } else if (fromTablet) {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
-      if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}${to === 'Vous' ? '' : ` pour ${to}`}`, false, true);
+      if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}${to === 'Vous' ? '' : ` pour ${to}`}`, false, true, PAGE.phone, false, { rappeler: true });
       else add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} ${to === 'Vous' ? 'vous a appelé' : `a appelé ${to}`}${modeTablette(c)}`, false, false, PAGE.call, true);
     } else {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
@@ -190,8 +192,8 @@ function events() {
       const verb = from === 'Vous' ? 'avez' : 'a';
       const sonSeul = voixSeule(c);
       const appelDe = `${moi ? 'votre appel' : 'l\'appel'}${sonSeul ? '' : ' vidéo'}${moi ? '' : ` ${deOuD(from)}${from}`}`;
-      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true);
-      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true);
+      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true });
+      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true });
       else if (c.state !== 'ringing') add(date, sonSeul ? 'phone' : 'call', `${from} ${verb} appelé ${grand}${sonSeul ? '' : ' en vidéo'}`, moi, false, PAGE.call, true);
     }
   }
@@ -201,12 +203,12 @@ function events() {
   for (const m of members) {
     if (m.role === 'tablette' || !m.joinedAt) continue;
     if (m.id !== session.uid && monArrivee && toDate(m.joinedAt) < monArrivee) continue;
-    add(toDate(m.joinedAt), 'member', m.id === session.uid ? 'Vous avez rejoint la famille' : `${m.name} a rejoint la famille`, m.id === session.uid);
+    add(toDate(m.joinedAt), 'member', m.id === session.uid ? 'Vous avez rejoint la famille' : `${m.name} a rejoint la famille`, m.id === session.uid, false, PAGE.member, false, { membre: m.id });
   }
   for (const r of reminders) {
     if (!r.lastAck) continue;
     const date = new Date(`${r.lastAck.slice(0, 10)}T${r.lastAck.slice(11, 16) || '00:00'}`);
-    if (!Number.isNaN(date.getTime())) addInfo(date, 'agenda', `${grand} a confirmé le rappel « ${r.title} »`);
+    if (!Number.isNaN(date.getTime())) addInfo(date, 'agenda', `${grand} a confirmé le rappel « ${r.title} »`, PAGE.agenda, { rappel: r.id });
   }
   return list.sort((a, b) => b.date - a.date).slice(0, 50);
 }
@@ -242,16 +244,35 @@ function render() {
   $('notifs-empty').hidden = list.length > 0;
   // À l'ouverture de l'app, chaque arrivée (envois, appels, membres, rappels, puis leur version du serveur) redemandait
   // toute la liste : elle n'est redessinée que si elle a changé.
-  const cle = list.map((e) => `${e.date.getTime()}|${e.text}|${isFresh(e)}|${e.missed}`).join('\n');
+  // Photo du proche arrivé (Tanguy, 16/12 : « avec sa photo plutôt qu'une icône ») : sinon l'icône.
+  const visage = (e) => (e.cible?.membre && members.find((m) => m.id === e.cible.membre)?.face) || '';
+  const cle = list.map((e) => `${e.date.getTime()}|${e.text}|${isFresh(e)}|${e.missed}|${visage(e)}`).join('\n');
   if (cle === dessinee) return;
   dessinee = cle;
   $('notifs').replaceChildren(...list.map((e) => {
     const li = document.createElement('li');
     li.className = `notif n-${e.icon}${isFresh(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
     if (e.page) li.dataset.page = e.page;
+    if (e.cible?.post) li.dataset.post = e.cible.post;
+    if (e.cible?.membre) li.dataset.membre = e.cible.membre;
+    if (e.cible?.rappeler) li.dataset.rappeler = '1';
+    if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
+    if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     li.innerHTML = `<span class="notif-icon"><svg><use href="#i-${{
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg></span>`;
+    const face = visage(e);
+    if (face) {
+      const img = document.createElement('img');
+      img.className = 'notif-visage';
+      img.alt = '';
+      img.src = face;
+      // Photo illisible (retirée entre-temps) : l'icône reste.
+      img.addEventListener('error', () => img.remove(), { once: true });
+      li.firstElementChild.classList.add('avec-visage');
+      img.addEventListener('error', () => li.firstElementChild.classList.remove('avec-visage'), { once: true });
+      li.firstElementChild.append(img);
+    }
     const body = document.createElement('div');
     body.className = 'notif-body';
     const text = document.createElement('p');

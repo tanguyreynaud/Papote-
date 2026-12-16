@@ -41,7 +41,7 @@ async function famille() {
 }
 
 test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos de profil, agenda, notifications, réglages', async () => {
-  const { julie } = await famille();
+  const { julie, fid } = await famille();
   const p = julie.page;
 
   // Réglages > La famille > Membres : chaque ligne répond.
@@ -131,12 +131,25 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   // Notifications : chacune ouvre ce dont elle parle, et le retour y ramène.
   await p.click('#btn-bell');
   await g.attendreVue(julie, 'view-notifs');
+  // Un proche arrivé : « La famille » (avant : Réglages sur « La tablette »), et sa ligne s'éclaire (Tanguy, 16/12).
+  // … avec sa photo à la place de l'icône (Tanguy, 16/12).
+  const membres = await g.liste(`families/${fid}/members`);
+  const uPaul = membres.find((m) => m.name === 'Paul').id;
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  await s.db.doc(`families/${fid}/members/${uPaul}`).update({ face: PNG });
+  await p.locator('#notifs li', { hasText: 'Paul a rejoint la famille' }).locator('.notif-icon.avec-visage img.notif-visage').waitFor({ timeout: 4000 });
   await p.locator('#notifs li', { hasText: 'Paul a rejoint la famille' }).click();
   await g.attendreVue(julie, 'view-settings');
+  await p.locator('[data-reglages-panneau="famille"]:not([hidden]) #members li.eclaire-notif', { hasText: 'Paul' }).waitFor({ timeout: 4000 });
   await p.goBack();
   await g.attendreVue(julie, 'view-notifs');
-  await p.locator('#notifs li', { hasText: 'envoyé une photo' }).first().click();
+  // Une photo : le fil des photos, et CETTE photo s'éclaire.
+  const ligne = p.locator('#notifs li', { hasText: 'envoyé une photo' }).first();
+  const pid = await ligne.getAttribute('data-post');
+  assert.ok(pid, 'la ligne connaît sa photo');
+  await ligne.click();
   await g.attendreVue(julie, 'view-photos');
+  await p.locator(`#photos li.eclaire-notif[data-post="${pid}"]`).waitFor({ timeout: 4000 });
 });
 
 test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page', async () => {
