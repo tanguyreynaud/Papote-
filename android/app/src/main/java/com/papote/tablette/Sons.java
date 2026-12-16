@@ -3,11 +3,14 @@ package com.papote.tablette;
 /**
  * Sonneries choisies par un responsable dans l'app famille (Réglages > Son > Sonneries, Tanguy 23/11) :
  * families/{fid}.sonAppel et sonArrivee, rangés dans les préférences par Sync. Rien ne se règle sur la tablette.
- * Absent ou inconnu (famille d'avant, ou son pas encore connu de cette version) : le son d'avant.
+ * Absent ou inconnu (famille d'avant, ou son pas encore connu de cette version) : le premier de la liste.
+ * 14/12 (Tanguy) : « tablette » (affichée « Défaut ») n'est plus la sonnerie du système, qui dépendait de la marque :
+ * c'est Ring_Synth_04 d'Android (Apache 2.0, android/LICENCES-SONS.md), rangée ici. Nouvelles « classique »
+ * (synthèse Papote) et « titania » (Android). Carillon d'horloge retiré : une famille qui l'avait choisi entend Défaut.
  */
 final class Sons {
     /** Appel qui arrive : la sonnerie d'origine de la tablette, puis les sons de Papote (res/raw). */
-    static final String[] APPEL = {"tablette", "autrefois", "horloge"};
+    static final String[] APPEL = {"tablette", "autrefois", "classique", "titania"};
     /** Photo, message ou rappel qui arrive : le ding-dong d'origine, puis les autres. */
     static final String[] ARRIVEE = {"dingdong", "cloche", "sonnette"};
 
@@ -26,17 +29,21 @@ final class Sons {
         return appelConnu(son) ? son : APPEL[0];
     }
 
-    /** Son d'arrivée à jouer : celui donné s'il est connu, sinon le ding-dong. */
+    /**
+     * Son d'arrivée à jouer : toujours le ding-dong (Tanguy, 14/12 : le son des envois est figé, plus de choix dans
+     * l'appli). Une famille qui avait choisi Cloche ou Sonnette revient au ding-dong.
+     */
     static String arrivee(String son) {
-        return arriveeConnue(son) ? son : ARRIVEE[0];
+        return ARRIVEE[0];
     }
 
-    /** Fichier de res/raw de la sonnerie, ou 0 pour celle de la tablette. */
+    /** Fichier de res/raw de la sonnerie (la sonnerie du système ne sert plus qu'en secours, dans CallAudio). */
     static int fichierAppel(String son) {
         switch (appel(son)) {
             case "autrefois": return R.raw.sonnerie_autrefois;
-            case "horloge": return R.raw.sonnerie_horloge;
-            default: return 0;
+            case "classique": return R.raw.sonnerie_classique;
+            case "titania": return R.raw.sonnerie_titania;
+            default: return R.raw.sonnerie_defaut;
         }
     }
 
