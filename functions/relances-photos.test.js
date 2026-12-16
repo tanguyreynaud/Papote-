@@ -341,7 +341,8 @@ test('coucou : un texte mignon, sans reproche ni compte de jours, neutre pour un
   assert.strictEqual(m.titre, 'Et si vous faisiez sourire Papi Jean ?');
   for (let v = 0; v < COUCOUS.length; v += 1) {
     const x = messageCoucou('Mamie Emma', v);
-    assert.ok(x.titre.length <= 42, x.titre);
+    assert.ok(x.titre.length <= 48, x.titre);
+    assert.ok(`${x.titre} ${x.texte}`.includes('Mamie Emma'), 'le nom est dit');
     assert.ok(!/pas envoyé|vous n'avez|depuis|jours|oubli|ravie|contente|\belle le\b/i.test(`${x.titre} ${x.texte}`), x.titre);
   }
   // 1er coucou : la 1re variante ; ensuite jamais deux fois la même de suite.
@@ -373,7 +374,7 @@ test('tâche : Mamie reçoit des photos de Julie, Paul rien depuis 20 jours → 
     assert.strictEqual(k, j === 14 ? 1 : 0, `jour ${j}`);
   }
   assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['paul', 'paul']);
-  assert.strictEqual(envois[1].data.titre, 'Un petit bonheur pour Mamie Emma ?', 'le 2e coucou change de phrase');
+  assert.strictEqual(envois[1].data.titre, 'Racontez votre journée à Mamie Emma', 'le 2e coucou change de phrase');
 });
 
 test('tâche : un appel décroché de Paul compte comme un envoi pour le coucou', async () => {

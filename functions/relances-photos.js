@@ -160,16 +160,19 @@ function message(nom, jours = null, variante = 0) {
 // compte de jours, pas de « vous n'avez pas… » ; neutre pour un Papi comme pour une Mamie (« lui », « sa tablette »).
 // Cinq variantes (Tanguy, 16/12 : « Et si vous faisiez sourire Mamie Emma ? », « quelques variantes dans le cas où on
 // relance plusieurs fois ») : la 1re au premier coucou, puis une autre au hasard, jamais la même deux fois de suite.
+// Tournures toutes différentes (Tanguy, 16/12 : « tourne la formulation, là c'est 5 fois pareil ») : question,
+// invitation, constat, exemple. Neutres pour un Papi (pas de « ravie », « contente »), jamais de reproche.
 const COUCOUS = [
   ['Et si vous faisiez sourire {nom} ?', 'Une photo de votre journée, même toute simple : elle s\'affiche tout de suite sur sa tablette.'],
-  ['Un petit bonheur pour {nom} ?', 'Votre repas, une balade, le ciel de chez vous : une photo, et c\'est tout de suite sur sa tablette.'],
-  ['Un rayon de soleil pour {nom} ?', 'Une courte vidéo pour dire bonjour : elle s\'affiche tout de suite sur sa tablette.'],
-  ['Un coucou de vous pour {nom} ?', 'Quelques mots ou une photo suffisent : ça s\'affiche tout de suite sur sa tablette.'],
-  ['Une photo de vous pour {nom} ?', 'Pas besoin qu\'elle soit belle : un instant de votre journée suffit à lui faire plaisir.'],
+  ['Racontez votre journée à {nom}', 'Une seule photo suffit : elle s\'affiche tout de suite sur sa tablette.'],
+  ['Une photo de vous ferait plaisir à {nom}', 'Pas besoin qu\'elle soit belle : un instant de votre journée suffit. Elle s\'affiche tout de suite sur sa tablette.'],
+  ['Des nouvelles de vous, ça fait toujours plaisir', 'Quelques mots ou une photo pour {nom} : ça s\'affiche tout de suite sur sa tablette.'],
+  ['Un repas, une balade, le ciel de chez vous…', 'Une photo pour {nom}, et c\'est tout de suite sur sa tablette.'],
 ];
 function messageCoucou(nom, variante = 0) {
   const [titre, texte] = COUCOUS[Number.isInteger(variante) && variante >= 0 ? variante % COUCOUS.length : 0];
-  return { titre: titre.replace('{nom}', nom || 'votre proche'), texte };
+  const qui = nom || 'votre proche';
+  return { titre: titre.replace('{nom}', qui), texte: texte.replace('{nom}', qui) };
 }
 // Le coucou suivant : la 1re variante si c'est le premier (precedente undefined), sinon une autre au hasard.
 function varianteCoucou(precedente, hasard = Math.random) {
