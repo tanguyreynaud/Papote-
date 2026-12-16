@@ -565,7 +565,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <form class="attente" id="attente" novalidate>
         <label>Votre adresse e-mail
-          <input name="email" id="attente-email" type="email" autocomplete="email" required maxlength="120" placeholder="vous@exemple.fr"></label>
+          <input name="email" id="attente-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="120" placeholder="vous@exemple.fr"></label>
         <label><span>Votre portable <span class="muted">(facultatif, pour que nous vous appelions)</span></span>
           <input name="telephone" id="attente-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="06 12 34 56 78"></label>
         <div class="attente-piege" aria-hidden="true"><label>Adresse (laissez vide)
@@ -792,7 +792,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     function limite(ms) { if (!window.AbortController) return undefined; var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var email = form.email.value.trim();
+      var email = form.email.value.replace(/\s+/g, '').toLowerCase();
       var tel = form.telephone.value.replace(/[\s.()-]/g, '').replace(/^(\+|00)33/, '0');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { dire('Indiquez votre e-mail.', form.email); if (!TACTILE) form.email.focus(); return; }
       if (tel && !/^0[67]\d{8}$/.test(tel)) { dire('Un numéro de portable français, en 06 ou 07.', form.telephone); if (!TACTILE) form.telephone.focus(); return; }
