@@ -959,6 +959,8 @@ test('sonneries : trois sons connus par usage, par un responsable seulement', as
   await assertSucceeds(updateDoc(doc(julie, `families/${FID}`), { sonAppel: 'autrefois', sonArrivee: 'cloche', rev: increment(1) }));
   await assertSucceeds(updateDoc(doc(julie, `families/${FID}`), { sonAppel: 'tablette', sonArrivee: 'dingdong', rev: increment(1) }));
   await assertSucceeds(updateDoc(doc(julie, `families/${FID}`), { sonAppel: 'horloge', sonArrivee: 'sonnette' }));
+  await assertSucceeds(updateDoc(doc(julie, `families/${FID}`), { sonAppel: 'titania' }));
+  await assertSucceeds(updateDoc(doc(julie, `families/${FID}`), { sonAppel: 'classique' }));
   for (const v of [{ sonAppel: 'cloche' }, { sonArrivee: 'autrefois' }, { sonAppel: 'x' }, { sonAppel: 1 }, { sonAppel: 'autrefois', name: 'X' }]) {
     await assertFails(updateDoc(doc(julie, `families/${FID}`), v)).catch((e) => { throw new Error(`${JSON.stringify(v)} : ${e.message}`); });
   }
