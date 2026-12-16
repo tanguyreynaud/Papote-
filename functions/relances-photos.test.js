@@ -376,7 +376,7 @@ test('tâche : Mamie reçoit des photos de Julie, Paul rien depuis 20 jours → 
     assert.strictEqual(k, j === 14 ? 1 : 0, `jour ${j}`);
   }
   assert.deepStrictEqual(envois.map((e) => e.uids.join()), ['paul', 'paul']);
-  assert.strictEqual(envois[1].data.titre, 'Mamie Emma vous manque ?', 'le 2e coucou change de phrase');
+  assert.strictEqual(envois[1].data.titre, 'Vous manquez à Mamie Emma', 'le 2e coucou change de phrase');
 });
 
 test('tâche : un appel décroché de Paul compte comme un envoi pour le coucou', async () => {

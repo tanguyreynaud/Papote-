@@ -164,7 +164,7 @@ function message(nom, jours = null, variante = 0) {
 // invitation, constat, exemple. Toujours une PHOTO (Tanguy, 16/12 : « il faut des photos, pas des messages »). Neutres pour un Papi (pas de « ravie », « contente »), jamais de reproche.
 const COUCOUS = [
   ['Et si vous faisiez sourire {nom} ?', 'Une photo de votre journée, même toute simple : elle s\'affiche tout de suite sur sa tablette.'],
-  ['{nom} vous manque ?', 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.'],
+  ['Vous manquez à {nom}', 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.'],
   ['Une photo de vous ferait plaisir à {nom}', 'Pas besoin d\'une belle photo : un instant de votre journée suffit, et il s\'affiche tout de suite sur sa tablette.'],
   ['Des nouvelles de vous, ça fait toujours plaisir', 'Une photo pour {nom} : elle s\'affiche tout de suite sur sa tablette.'],
   ['Prendre un instant pour {nom}', 'Votre repas, une balade, le ciel de chez vous : une photo, et c\'est tout de suite sur sa tablette.'],
