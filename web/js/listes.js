@@ -410,4 +410,4 @@ export function habillerLesListes(racine = document) {
 }
 
 /** Ferme la liste ou le calendrier ouvert, s'il y en a un (un appel arrive : rien ne doit rester par-dessus). */
-export function fermerListeOuverte() { if (fermerOuvert) fermerOuvert(false); }
+export function fermerListeOuverte() { if (!fermerOuvert) return false; fermerOuvert(false); return true; }

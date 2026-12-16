@@ -144,3 +144,41 @@ test('App Android : retour depuis l\'accueil demande « Voulez-vous quitter Papo
   // Avec la clé du téléphone (Lien.java) : sans elle, l'app ne ferme rien (un lien d'une autre page, audit A2).
   assert.deepStrictEqual(demandes, ['intent://quitter?cle=c1e5ecrete#Intent;scheme=papote;package=fr.mapapote.famille;end']);
 });
+
+// Tanguy, 16/12 : « le retour quitte l'application au lieu de fermer la popup ». Dans l'appli installée (ou un onglet),
+// une fenêtre ouverte sur l'accueil n'avait aucune étape d'historique dessous : Retour fermait l'appli. Désormais une
+// étape « sortie » est posée sous l'accueil partout : Retour referme ce qui est ouvert, et seul un Retour sur l'accueil
+// vide mène vers la sortie (un mot d'abord, le Retour suivant quitte).
+test('Appli installée : sur l\'accueil, Retour ferme la fenêtre ou l\'assistant ouverts sans quitter Papote', async () => {
+  const zoe = await banc.telephone('Zoé');
+  await g.familleInstallee(zoe, { email: 'zoe.retour@exemple.fr', prenom: 'Zoé' });
+  await zoe.page.click('#view-home .brand', { position: { x: 10, y: 10 } });
+  await zoe.page.evaluate(() => { window.__avantRetour = true; });
+  const toujoursLa = async (quoi) => assert.strictEqual(await zoe.page.evaluate(() => window.__avantRetour === true), true, quoi);
+
+  // L'assistant ouvert sur l'accueil : Retour le referme, l'accueil reste.
+  await zoe.page.evaluate(() => { window.papoteChat = { o: true, ouvrir() { this.o = true; }, estOuvert() { return this.o; }, fermer() { this.o = false; } }; });
+  await zoe.page.goBack();
+  await zoe.page.waitForFunction(() => !window.papoteChat.o);
+  await g.attendreVue(zoe, 'view-home');
+  await toujoursLa('Retour sur l\'assistant ne quitte pas l\'appli');
+  await zoe.page.waitForFunction(() => !history.state?.sortie);
+
+  // Une fenêtre de l'accueil (« Se déconnecter ? » depuis le Profil, puis revenue sur l'accueil n'est pas utile) :
+  // la question du Profil, Retour = Annuler, toujours dans l'appli ; puis Retour ramène à l'accueil.
+  await g.ouvrirProfil(zoe);
+  await zoe.page.click('#view-profile [data-action="logout"]');
+  await zoe.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Se déconnecter' }).waitFor();
+  await zoe.page.goBack();
+  await zoe.page.locator('.dialog-back').waitFor({ state: 'detached' });
+  await g.attendreVue(zoe, 'view-profile');
+  await retour(zoe, 'view-home');
+
+  // Retour sur l'accueil, rien d'ouvert : un mot, on reste ; un toucher repose l'étape.
+  await zoe.page.goBack();
+  await zoe.page.locator('#toast:not([hidden])', { hasText: 'Appuyez encore une fois sur Retour pour quitter Papote' }).waitFor();
+  await g.attendreVue(zoe, 'view-home');
+  await toujoursLa('le premier Retour sur l\'accueil ne quitte pas');
+  await zoe.page.click('#view-home .brand', { position: { x: 10, y: 10 } });
+  assert.strictEqual(await zoe.page.evaluate(() => !!history.state?.accueil), true, 'l\'étape de l\'accueil est reposée');
+});

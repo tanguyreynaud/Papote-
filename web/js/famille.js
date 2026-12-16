@@ -1002,6 +1002,8 @@ window.addEventListener('popstate', (e) => {
     if (apres) requestAnimationFrame(apres);
     return;
   }
+  // Une liste de choix déroulée (jour, heure…) : « retour » la replie seulement (avant : la page partait avec).
+  if (fermerListeOuverte()) { annulerRetour(); return; }
   // Une fenêtre de l'app (question, menu) : « retour » vaut « Annuler », l'écran ne bouge pas.
   if (fermerFenetre()) { annulerRetour(); return; }
   // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
@@ -1027,8 +1029,13 @@ window.addEventListener('popstate', (e) => {
     annulerRetour(y === null ? null : () => window.scrollTo(0, y));
     return;
   }
-  // Sous l'accueil : on demande avant de quitter (app Android).
-  if (e.state?.sortie) { proposerDeQuitter(true); return; }
+  // Sous l'accueil : on demande avant de quitter (app Android) ; ailleurs (appli installée, navigateur), un mot
+  // discret et le Retour suivant quitte. On reste sur la marche du bas, reposée au prochain toucher.
+  if (e.state?.sortie) {
+    if (dansAppAndroid()) proposerDeQuitter(true);
+    else toast('Appuyez encore une fois sur Retour pour quitter Papote');
+    return;
+  }
   // Retour vers un onglet (Profil, depuis « Abonnement et paiement ») : on y revient, à la même carte.
   if (e.state?.vue && session) {
     stopPage?.();
@@ -1049,21 +1056,29 @@ const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi',
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
 function retourParcours(vue) {
-  const bouton = [$('btn-join-back'), $('join-later')].find((b) => !b.hidden && b.offsetParent);
+  // Le bouton de retour visible de l'écran : flèche « Retour » (code à 6 chiffres, confirmer l'adresse, rejoindre),
+  // « Plus tard », ou « Changer d'adresse » quand le lien de connexion vient de partir (retour à l'adresse).
+  const bouton = [...$(vue).querySelectorAll('.back-pill, #join-later, #email-changer')].find((b) => !b.hidden && b.offsetParent);
   if (bouton) { bouton.click(); return true; }
   if (!dansAppAndroid() || !peutFermer()) return false;
   proposerDeQuitter(false);
   return true;
 }
 
-// App Android : une entrée « sortie » sous l'accueil ; y revenir demande « Voulez-vous quitter Papote ? ».
-// Posée au premier toucher, sur l'accueil : Chrome saute au retour une entrée ajoutée sans geste.
-let sortiePosee = false;
+// Une marche « sortie » sous l'accueil, partout (app Android, appli installée, navigateur) : Tanguy, 16/12 : « le
+// retour quitte l'application au lieu de fermer la popup ». Sans elle, une fenêtre, l'assistant, une liste ou un écran
+// de connexion ouverts sur l'accueil n'avaient aucune entrée d'historique en dessous : le Retour du téléphone
+// fermait l'appli au lieu de les refermer. Avec elle, le Retour arrive toujours ici (popstate) et referme d'abord
+// ce qui est ouvert ; seul un Retour sur l'accueil, rien d'ouvert, mène à la sortie.
+// Posée au premier toucher (Chrome saute au retour une entrée ajoutée sans geste), et reposée au toucher suivant
+// quand on est resté sur la marche (« Appuyez encore une fois… » puis l'appli a continué).
 document.addEventListener('click', () => {
-  if (sortiePosee || history.state || !dansAppAndroid()) return;
-  sortiePosee = true;
-  history.replaceState({ sortie: true }, '');
-  history.pushState(null, '');
+  if (history.state && !history.state.sortie) return;
+  // Sur la marche avec la question « Voulez-vous quitter ? » ouverte : « Rester » remonte de lui-même (history.forward).
+  if (history.state?.sortie && (retoursAnnules > 0 || document.querySelector('.dialog-back:not(.closing)'))) return;
+  // L'entrée de l'accueil, au-dessus de la marche, porte « accueil » : un toucher plus tard ne repose pas une marche.
+  if (!history.state) history.replaceState({ sortie: true }, '');
+  history.pushState({ accueil: true }, '');
 }, true);
 
 /** Clé de ce téléphone pour les liens vers l'app Android (vide pour une app d'avant la clé). */
