@@ -10369,6 +10369,7 @@ let sosPending = null; // … ou sur celle d'un SOS resté sans réponse (?sos=1
 let appelerPending = false; // écran d'appel de l'app Android : l'appel vidéo part dès l'arrivée
 let reglagesPending = false; // rouvert par l'app Android après le réglage de mise en pause
 let envoyerPending = false; // notification « Une photo pour Mamie ? » : ouvre l'envoi d'une photo
+let avisPending = false; // « Donner mon avis » de l'e-mail « un mois après » (?avis=1) : la carte « Votre remarque ou idée »
 let abonnementPending = false; // notification d'abonnement (paiement en retard, pause) : ouvre l'abonnement
 // Bouton d'un e-mail qui parle d'un écran précis (?voir=membres : « X veut rejoindre la famille » ; ?voir=photos :
 // « Vos photos seront effacées ») : l'appli s'ouvre sur cet écran, pas sur l'accueil (lien direct, Tanguy 07/12).
@@ -11169,7 +11170,7 @@ async function entrerDansLAppli() {
   let retourPaiement = false;
   try { retourPaiement = localStorage.getItem(ABO_OK_KEY) === '1'; } catch (e) { /* rien */ }
   const parLien = sharedPending || sepaOkPending || payeurOkPending || appelerPending || rappelerPending || reglagesPending
-    || abonnementPending || envoyerPending || !!voirPending || retourPaiement;
+    || abonnementPending || envoyerPending || !!voirPending || avisPending || retourPaiement;
   if (!parLien && !document.querySelector('.dialog-back:not(.closing)')) accueilPremiereFois();
   // Là où l'on en était (04/12) : la feuille d'envoi, le rappel ou le message commencés reviennent à l'écran.
   if (!parLien) reprendreEcran(messageRecent);
@@ -11193,6 +11194,20 @@ async function entrerDansLAppli() {
   else if (abonnementPending) { abonnementPending = false; ouvrirAbonnement(); }
   else if (envoyerPending) { envoyerPending = false; if (!sansAbonnement()) openAdd('photo'); }
   else if (voirPending) { const nom = voirPending; voirPending = null; voirDesQuePossible(nom); }
+  else if (avisPending) { avisPending = false; ouvrirAvis(); }
+}
+
+// « Donner mon avis » (e-mail « Papote, un mois après », Tanguy 16/12) : la page Aide s'ouvre, puis l'assistant sur
+// la carte « Votre remarque ou idée » (mapapote.fr/chat-support.js, chargé à part : on l'attend jusqu'à 10 s).
+// Assistant introuvable : la page Aide reste ouverte et un message donne l'adresse de l'équipe.
+function ouvrirAvis(essai = 0) {
+  if (!session?.family) return;
+  if (essai === 0) ouvrirOnglet('support');
+  let fait = false;
+  try { fait = !!(window.papoteChat && window.papoteChat.remarque && window.papoteChat.remarque('', 'un-mois')); } catch (e) { fait = false; }
+  if (fait) return;
+  if (essai < 20) { setTimeout(() => ouvrirAvis(essai + 1), 500); return; }
+  notice("L'assistant ne répond pas pour l'instant. Pour nous donner votre avis, écrivez-nous à contact@mapapote.fr : nous lisons chaque message.");
 }
 
 // Revenu sur l'appli après une fermeture ou un rechargement : l'écran où l'on écrivait se rouvre. Un seul à la fois,
@@ -11273,6 +11288,15 @@ async function start() {
   abonnementPending = params.get('abonnement') === '1';
   envoyerPending = params.get('envoyer') === 'photo';
   voirPending = voirDe(params);
+  avisPending = params.get('avis') === '1';
+  // Retiré de l'adresse : la carte ne se rouvre pas à chaque rechargement de la page.
+  if (avisPending) {
+    try {
+      const sans = new URLSearchParams(location.search);
+      sans.delete('avis');
+      history.replaceState(history.state, '', location.pathname + (sans.toString() ? `?${sans}` : '') + location.hash);
+    } catch (e) { /* rien */ }
+  }
   // Retour de la page du mandat SEPA : merci, et l'encart reste caché le temps que le serveur note le compte.
   sepaOkPending = params.get('sepa') === 'ok';
   payeurOkPending = params.get('payeur') === 'ok';

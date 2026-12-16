@@ -346,7 +346,7 @@ const PARENTS = { tablette: 'stock', commande: 'commandes', client: 'commandes',
 // Six rubriques (organisation du 20/11) : certaines rassemblent plusieurs pages, reliées par une barre d'onglets-liens
 // en haut (<nav data-sous>). [libellé, adresse, page, onglet] ; l'onglet allumé est celui de l'adresse en cours.
 const SOUS_MENUS = {
-  clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Déclarations', '#clients/declarations', 'clients', 'declarations']],
+  clients: [['Clients', '#commandes', 'commandes'], ['Familles', '#clients/familles', 'clients', 'familles'], ['Déclarations', '#clients/declarations', 'clients', 'declarations'], ['Remarques', '#clients/remarques', 'clients', 'remarques']],
   site: [['Statistiques', '#statistiques', 'statistiques'], ['Contacts', '#clients/liste', 'clients', 'liste'], ['E-mail d\'information', '#clients/email', 'clients', 'email']],
   reglages: [['Automatique', '#outils/automatique', 'outils', 'automatique'], ['Expédition', '#outils/expedition', 'outils', 'expedition'],
     ['Calculs', '#outils/calculs', 'outils', 'calculs'], ['Maintenance', '#outils/maintenance', 'outils', 'maintenance'], ['Validation', '#validation', 'validation']],
@@ -1010,7 +1010,8 @@ function afficherAccueil() {
     // Carte SIM d'une tablette sans réseau depuis plus de 2 h (texte du serveur, sim-hors-service.js), levée au retour.
     ...(donnees.simAFaire || []).map((texte) => [1, texte, '#stock', 'ko']),
     // Déclarations des familles pas encore traitées (texte du serveur, declaration.js) : ouvre Clients > Déclarations.
-    ...(donnees.declarationsAFaire || []).map((texte) => [1, texte, '#clients/declarations', 'ko']),
+    // « Remarque à lire… » (remarques et idées des familles, 16/12) : vers l'onglet Remarques.
+    ...(donnees.declarationsAFaire || []).map((texte) => [1, texte, /^Remarque/.test(texte) ? '#clients/remarques' : '#clients/declarations', 'ko']),
     // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : plus dans « À faire » (Tanguy, 08/12 :
     // l'affaire de la famille, pas la sienne) ; le mot reste sur la page de la famille.
   ].filter(([n]) => n > 0);
