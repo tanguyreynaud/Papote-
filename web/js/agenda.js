@@ -177,7 +177,7 @@ function inchangee(ul, lignes) {
 
 function renderReminders() {
   const ul = $('reminders');
-  reminders.sort((a, b) => a.time.localeCompare(b.time));
+  reminders.sort((a, b) => String(a.time || '').localeCompare(String(b.time || ''))); // un rappel sans heure ne casse plus la liste
   if (inchangee(ul, reminders)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
