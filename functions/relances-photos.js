@@ -158,11 +158,24 @@ function message(nom, jours = null, variante = 0) {
 
 // Le texte du coucou (Tanguy, 15-16/12 : « il faut que ce soit mignon », « Donne le sourire à Mamie Emma ») : une invitation, jamais un reproche. Pas de
 // compte de jours, pas de « vous n'avez pas… » ; neutre pour un Papi comme pour une Mamie (« lui », « sa tablette »).
-function messageCoucou(nom) {
-  return {
-    titre: `Donnez le sourire à ${nom || 'votre proche'}`,
-    texte: 'Une photo de votre journée, même toute simple : elle s\'affiche tout de suite sur sa tablette.',
-  };
+// Cinq variantes (Tanguy, 16/12 : « Et si vous faisiez sourire Mamie Emma ? », « quelques variantes dans le cas où on
+// relance plusieurs fois ») : la 1re au premier coucou, puis une autre au hasard, jamais la même deux fois de suite.
+const COUCOUS = [
+  ['Et si vous faisiez sourire {nom} ?', 'Une photo de votre journée, même toute simple : elle s\'affiche tout de suite sur sa tablette.'],
+  ['Un petit bonheur pour {nom} ?', 'Votre repas, une balade, le ciel de chez vous : une photo, et c\'est tout de suite sur sa tablette.'],
+  ['Un rayon de soleil pour {nom} ?', 'Une courte vidéo pour dire bonjour : elle s\'affiche tout de suite sur sa tablette.'],
+  ['Un coucou de vous pour {nom} ?', 'Quelques mots ou une photo suffisent : ça s\'affiche tout de suite sur sa tablette.'],
+  ['Une photo de vous pour {nom} ?', 'Pas besoin qu\'elle soit belle : un instant de votre journée suffit à lui faire plaisir.'],
+];
+function messageCoucou(nom, variante = 0) {
+  const [titre, texte] = COUCOUS[Number.isInteger(variante) && variante >= 0 ? variante % COUCOUS.length : 0];
+  return { titre: titre.replace('{nom}', nom || 'votre proche'), texte };
+}
+// Le coucou suivant : la 1re variante si c'est le premier (precedente undefined), sinon une autre au hasard.
+function varianteCoucou(precedente, hasard = Math.random) {
+  if (!Number.isInteger(precedente)) return 0;
+  const choix = COUCOUS.map((_, i) => i).filter((i) => i !== precedente);
+  return choix[Math.min(choix.length - 1, Math.floor(hasard() * choix.length))];
 }
 
 // Une phrase au hasard, jamais la même que la dernière reçue par ce proche (precedente : son numéro, ou undefined).
@@ -291,8 +304,10 @@ async function relancesPhotos({ db = base(), maintenant = Date.now(), pousser = 
         if (c.coucou && !tourParti) coucous.push({ id: m.id, m, d: c, depuis: Math.max(dernierEnvoi || 0, arrivee || 0), le: enMillis((etat || {}).le) });
       }
       for (const { m, d } of ordreDuTour(coucous)) {
-        if (!(await joindre(m, messageCoucou(nom), 'photo'))) continue; // même ouverture : l'envoi d'une photo
-        await m.ref.update({ rappelPerso: { le: new Date(d.etat.le), n: d.etat.n } });
+        // Le dernier coucou resté sans effet donne la variante d'avant ; après un envoi (n repart à 1), on recommence par la 1re.
+        const v = varianteCoucou(d.etat.n > 1 ? (m.get('rappelPerso') || {}).v : undefined, hasard);
+        if (!(await joindre(m, messageCoucou(nom, v), 'photo'))) continue; // même ouverture : l'envoi d'une photo
+        await m.ref.update({ rappelPerso: { le: new Date(d.etat.le), n: d.etat.n, v } });
         envoyees += 1;
         break;
       }
@@ -316,4 +331,4 @@ function premierePhotoDue(c, maintenant) {
   return depuis >= 44 * 3600_000 && depuis <= 5 * JOUR;
 }
 
-module.exports = { premierePhotoDue, relancesPhotos, decision, decisionCoucou, messageCoucou, COUCOU_ATTENTES, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
+module.exports = { premierePhotoDue, relancesPhotos, decision, decisionCoucou, messageCoucou, varianteCoucou, COUCOUS, COUCOU_ATTENTES, message, variante, TEXTES, CRENEAUX, creneauDe, aSonHeure, tabletteRegardee, rienRecu, vraiAppel, ordreDuTour, jourParis, JOURS_SANS_RIEN, SANS_ENVOI, ENTRE_RELANCES, ENTRE_RELANCES_LONG };
