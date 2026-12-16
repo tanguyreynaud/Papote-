@@ -8103,7 +8103,7 @@ function renderOptions() {
   $('jeux-value').textContent = JEUX.filter(([id]) => o.jeux?.[id]).map(([, nom]) => nom).join(', ') || 'Désactivés';
   const m = dureeAffichage(o);
   // Dire où et quoi (Tanguy, 15/12 : « 5 minutes » seul ne disait pas si c'était le temps pour le voir ou après).
-  $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''} en grand sur la tablette ${deQuiRaccrocher()}, puis il se ferme`;
+  $('duree-value').textContent = `${m} minute${m > 1 ? 's' : ''} en grand sur la tablette ${deQuiRaccrocher()}`;
   // Interrupteurs à effet immédiat : ils suivent la base, sauf pendant leur propre envoi.
   for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false]]) {
     if (!$(id).disabled) $(id).checked = on;
