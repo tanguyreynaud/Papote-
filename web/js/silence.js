@@ -12,14 +12,16 @@ function minutesParis(ms) {
   return h * 60 + m;
 }
 
-// Réglage borné comme le serveur (veille.js, veilleSure) : coucher 19 h-23 h 30, réveil 5 h-10 h, défaut 23 h-5 h.
+// Réglage borné comme le serveur (veille.js, veilleSure) : coucher 19 h-minuit (le petit matin compte après minuit),
+// réveil 5 h-10 h, défaut 23 h-5 h. Toujours active (Tanguy, 15/12) : un ancien « active: false » ne compte plus.
 function bornesVeille(v) {
   const lire = (h, m, defaut) => (Number.isInteger(h) && h >= 0 && h <= 23 ? h * 60 + (m === 30 ? 30 : 0) : defaut);
   const borner = (t, min, max) => Math.min(max, Math.max(min, t));
+  const apresMinuit = (t) => (t < 12 * 60 ? t + 24 * 60 : t);
   const o = v && typeof v === 'object' ? v : {};
   return {
-    active: o.active !== false,
-    de: borner(lire(o.de, o.deMin, 23 * 60), 19 * 60, 23 * 60 + 30),
+    active: true,
+    de: borner(apresMinuit(lire(o.de, o.deMin, 23 * 60)), 19 * 60, 24 * 60) % (24 * 60),
     a: borner(lire(o.a, o.aMin, 5 * 60), 5 * 60, 10 * 60),
   };
 }

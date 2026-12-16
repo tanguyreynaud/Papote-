@@ -293,12 +293,12 @@ test('A43 : famille préparée : le nom, puis « Réglons la tablette » seuleme
   await intro.locator('[data-step="2"]').waitFor();
   assert.strictEqual(await place(), depart, 'rien ne bouge sous le doigt (étape 2)');
   assert.match(await intro.locator('[data-step="2"]').innerText(), /La nuit/);
-  assert.ok(await intro.locator('#intro-veille').isChecked());
+  assert.strictEqual(await intro.locator('#intro-veille').count(), 0, 'plus d\'interrupteur : la nuit est toujours active (Tanguy, 15/12)');
   assert.strictEqual(await intro.locator('#intro-de').inputValue(), '23:0', 'coucher par défaut : 23 h (Tanguy, 17/11)');
   assert.strictEqual(await intro.locator('#intro-a').inputValue(), '5:0', 'réveil par défaut : 5 h');
-  // Coucher le soir (19 h à 23 h 30), réveil le matin (5 h à 10 h), comme dans Réglages.
+  // Coucher le soir (19 h à minuit), réveil le matin (5 h à 10 h), comme dans Réglages.
   const bornes = (sel) => intro.locator(`${sel} option`).evaluateAll((os) => [os[0].textContent, os[os.length - 1].textContent, os.length]);
-  assert.deepStrictEqual(await bornes('#intro-de'), ['19 h', '23 h 30', 10]);
+  assert.deepStrictEqual(await bornes('#intro-de'), ['19 h', 'minuit', 11]);
   assert.deepStrictEqual(await bornes('#intro-a'), ['5 h', '10 h', 11]);
   await intro.locator('.intro-next').click();
   await intro.locator('[data-step="3"]').waitFor();

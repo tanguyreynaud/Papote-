@@ -518,12 +518,14 @@ test('Nom de la tablette : jamais un numéro (message sous le champ) ; nuit : he
   await julie.page.locator('#sleep-value', { hasText: 'Écran éteint de 19 h à 10 h' }).waitFor();
   await julie.page.waitForTimeout(1500);
   assert.deepStrictEqual((await g.lire(`families/${fid}`)).veille, { active: true, de: 15, a: 18 }, 'pas réécrite');
-  // Coucher à 0 h 30 et réveil à midi, écran jamais éteint : affichés 23 h 30 et 10 h ; les listes ne sont jamais vides.
+  // Ancien « écran jamais éteint » (active: false), coucher à 0 h 30 et réveil à midi : la nuit reste active (Tanguy,
+  // 15/12 : plus d'interrupteur), affichés minuit et 10 h ; les listes ne sont jamais vides.
   await s.db.doc(`families/${fid}`).update({ veille: { active: false, de: 0, deMin: 30, a: 12 } });
-  await julie.page.locator('#sleep-value', { hasText: 'reste allumé la nuit' }).waitFor();
+  await julie.page.locator('#sleep-value', { hasText: 'Écran éteint de minuit à 10 h' }).waitFor();
   await modifier(julie, 'sleep-card');
-  await julie.page.locator('#sleep-on').setChecked(true);
-  assert.deepStrictEqual([await julie.page.inputValue('#sleep-from'), await julie.page.inputValue('#sleep-to')], ['19:0', '10:0']);
+  assert.strictEqual(await julie.page.locator('#sleep-on').count(), 0, 'plus d\'interrupteur');
+  assert.deepStrictEqual([await julie.page.inputValue('#sleep-from'), await julie.page.inputValue('#sleep-to')], ['0:0', '10:0']);
+  await julie.page.selectOption('#sleep-from', '19:0');
   await julie.page.selectOption('#sleep-to', '7:0');
   await enregistrer(julie, 'sleep-card');
   await g.toast(julie, 'Enregistré : écran éteint de 19 h à 7 h');

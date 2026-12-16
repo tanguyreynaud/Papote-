@@ -79,7 +79,7 @@ service cloud.firestore {
         && !n.matches('(?s)(.*[0-9]){4}.*')
         && n.matches("[\\p{L}\\p{M}0-9 '’.,()-]+");
     }
-    // Heures de veille : { active, de, a, deMin?, aMin? }, coucher de 19 h à 23 h 30, réveil de 5 h à 10 h, par demi-heure.
+    // Heures de veille : { active, de, a, deMin?, aMin? }, coucher de 19 h à minuit (de: 0), réveil de 5 h à 10 h, par demi-heure.
     function veilleOk(v) {
       return v is map
         && v.keys().hasAll(['active', 'de', 'a'])
@@ -87,7 +87,7 @@ service cloud.firestore {
         && v.active is bool
         && v.get('deMin', 0) in [0, 30]
         && v.get('aMin', 0) in [0, 30]
-        && v.de is int && v.de >= 19 && v.de <= 23
+        && v.de is int && ((v.de >= 19 && v.de <= 23) || (v.de == 0 && v.get('deMin', 0) == 0))
         && v.a is int && v.a >= 5 && v.a <= 10
         && (v.a < 10 || v.get('aMin', 0) == 0);
     }
