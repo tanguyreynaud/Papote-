@@ -9064,6 +9064,17 @@ renderInstallCard();
 
 let tabletMembers = [];
 
+// Durée courte pour une ligne ou une valeur (« 45 min », « 5 h », « 3 jours ») : au-delà d'un jour, ago() donne la
+// date entière, trop longue pour un bandeau d'une ligne (14/12).
+function dureeCourte(ms) {
+  const min = Math.round((heureServeur() - ms) / 60000);
+  if (min < 2) return '';
+  if (min < 60) return `${min} min`;
+  if (min < 1440) return `${Math.floor(min / 60)} h`;
+  const j = Math.floor(min / 1440);
+  return j > 1 ? `${j} jours` : '1 jour';
+}
+const ilYACourt = (ms) => (dureeCourte(ms) ? `il y a ${dureeCourte(ms)}` : "à l'instant");
 function ago(ms) {
   const min = Math.round((heureServeur() - ms) / 60000);
   if (min < 2) return "à l'instant";
@@ -9234,19 +9245,30 @@ function etatForfait(f) {
   if (f.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });
   return { titre: `Forfait utilisé à ${Math.min(f.pourCent, 100)} %`, texte: 'La tablette ménage son forfait internet.', lignes };
 }
-$('activity').addEventListener('click', async (e) => {
-  const el = $('activity');
-  if (!el.classList.contains('forfait') || e.target.closest('a')) return;
-  const f = forfaitTablette();
-  if (!f) return;
+// Chaque bandeau de l'accueil tient en une ligne qu'on touche (Tanguy, 14/12, après celui du forfait : « Tablette
+// débranchée est sur une ligne, etc. ? ») : poserBandeau écrit la ligne et sa flèche, et garde ce que le toucher ouvre.
+let ouvrirBandeau = null;
+function poserBandeau(el, ligne, ouvrir) {
+  el.classList.add('une-ligne');
+  el.setAttribute('role', 'button');
+  el.tabIndex = 0;
+  el.textContent = ligne;
+  el.insertAdjacentHTML('beforeend', '<svg class="activity-chev" aria-hidden="true"><use href="#i-chev"/></svg>');
+  ouvrirBandeau = ouvrir;
+}
+// Fenêtre d'un bandeau : même dessin que « La tablette va bien », avec « Appeler … par téléphone » si on a son numéro.
+async function fenetreBandeau(etat, proposerAppel) {
   const name = session?.family?.name || 'la tablette';
   const tel = numeroTablette();
-  // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
-  const appel = f.niveau >= 3 && tel ? `Appeler ${name} par téléphone` : '';
-  if (await fenetreForfait(etatForfait(f), appel) === 'tel') location.href = `tel:${tel.replace(/\s/g, '')}`;
+  const appel = proposerAppel && tel ? `Appeler ${name} par téléphone` : '';
+  if (await fenetreForfait(etat, appel) === 'tel') location.href = `tel:${tel.replace(/\s/g, '')}`;
+}
+$('activity').addEventListener('click', (e) => {
+  if (!$('activity').classList.contains('une-ligne') || e.target.closest('a') || !ouvrirBandeau) return;
+  ouvrirBandeau();
 });
 $('activity').addEventListener('keydown', (e) => {
-  if ((e.key === 'Enter' || e.key === ' ') && $('activity').classList.contains('forfait')) { e.preventDefault(); $('activity').click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && $('activity').classList.contains('une-ligne')) { e.preventDefault(); $('activity').click(); }
 });
 
 function renderTabletChip() {
@@ -9483,7 +9505,8 @@ function renderActivity() {
   const name = session.family.name;
   const now = Date.now();
   el.hidden = false;
-  el.classList.remove('warn', 'calme', 'attente', 'forfait');
+  el.classList.remove('warn', 'calme', 'attente', 'forfait', 'une-ligne');
+  ouvrirBandeau = null;
   el.removeAttribute('role');
   el.removeAttribute('tabindex');
   // Batterie : envoyée par la tablette ({ level, charging, unpluggedAt }).
@@ -9506,59 +9529,73 @@ function renderActivity() {
   } else if (now - online > enLigneMs() && coupeeParForfait()) {
     // Forfait « internet coupé » épuisé : pas de panique « ne répond plus », la vraie raison et la date.
     el.classList.add('calme');
-    el.textContent = `La tablette n'a sans doute plus internet. Son forfait est épuisé jusqu'au ${coupeeParForfait().fin} : elle reviendra toute seule ce jour-là.`;
+    const f = coupeeParForfait();
+    poserBandeau(el, 'Forfait internet de la tablette épuisé', () => fenetreBandeau({
+      icone: 'forfait', titre: 'La tablette n\'a sans doute plus internet',
+      texte: 'Son forfait est épuisé : elle reviendra toute seule le jour où il repart.',
+      lignes: [
+        { icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` },
+        { icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` },
+        { icone: 'chrono', nom: 'Dernier signe', valeur: ilYACourt(online) },
+      ],
+    }, true));
   } else if (now - online > enLigneMs()) {
-    // Ce que l'app sait déjà (branchée) est utilisé.
+    // Une ligne en rouge ; la toucher ouvre « Que faire ? » (Tanguy, 20/11 puis 14/12), qui dit depuis quand et les
+    // trois choses à faire.
     el.classList.add('warn');
-    // Court (Tanguy, 20/11 : « le bloc de texte rouge est un peu long ») : le fait en rouge, la piste en dessous en
-    // texte normal ; le détail est dans « Que faire ? ».
-    // (30/11) « depuis le dimanche 25 octobre à 8 h » faisait passer le gras sur 3 lignes : le fait seul en gras,
-    // depuis quand et la piste en dessous, en écriture normale.
-    el.textContent = `La tablette ${deOuD(name)}${name} ne répond plus. `;
-    const piste = document.createElement('span');
-    piste.className = 'activity-piste';
-    piste.textContent = `Depuis ${ago(online).replace('il y a ', '')}. ${battery?.charging === true
-      ? 'Sans doute une coupure d\'internet : elle revient toute seule.'
-      : `Peut-être éteinte : demandez à ${name} de la brancher.`}`;
-    el.append(piste);
-    const quoi = document.createElement('button');
-    quoi.type = 'button';
-    quoi.className = 'que-faire-btn';
-    quoi.innerHTML = '<svg aria-hidden="true"><use href="#i-help"/></svg>';
-    quoi.append('Que faire ?');
-    quoi.addEventListener('click', async () => {
+    poserBandeau(el, 'La tablette ne répond plus', async () => {
       if (await queFaireTablette(name, ago(online).replace('il y a ', '')) === 'depanner' && !papoteAller('depanner')) openPage('settings', false);
     });
-    el.append(' ', quoi);
   } else if (battery && battery.charging === false && battery.unpluggedAt) {
     // Débranchée (tablette 2.50+) : unpluggedAt est posé dès que le chargeur est retiré.
     el.classList.add('warn');
-    const depuis = ago(toDate(battery.unpluggedAt).getTime()).replace('il y a ', '');
-    el.textContent = (depuis === "à l'instant"
-      ? `La tablette ${deOuD(name)}${name} vient d'être débranchée`
-      : `La tablette ${deOuD(name)}${name} est débranchée depuis ${depuis}`)
-      + `${Number.isFinite(battery.level) ? ` (${battery.level} %)` : ''}. Pensez à rebrancher son chargeur.`;
+    const depuis = dureeCourte(toDate(battery.unpluggedAt).getTime());
+    const aLInstant = !depuis;
+    poserBandeau(el, aLInstant ? 'Tablette débranchée à l\'instant' : `Tablette débranchée depuis ${depuis}`, () => fenetreBandeau({
+      icone: 'plug', titre: 'La tablette est débranchée', texte: 'Pensez à rebrancher son chargeur.',
+      lignes: [
+        { icone: 'plug', nom: 'Débranchée', valeur: aLInstant ? 'à l\'instant' : `depuis ${depuis}` },
+        ...(Number.isFinite(battery.level) ? [{ icone: 'batterie', nom: 'Batterie', valeur: `${battery.level} %` }] : []),
+      ],
+    }, true));
   } else if (battery && battery.level < 15 && !battery.charging) {
     el.classList.add('warn');
-    el.textContent = `Batterie faible sur la tablette ${deOuD(name)}${name} (${battery.level} %). Pensez à la brancher.`;
+    poserBandeau(el, `Batterie de la tablette faible : ${battery.level} %`, () => fenetreBandeau({
+      icone: 'batterie', titre: 'La batterie est faible', texte: 'Pensez à brancher la tablette.',
+      lignes: [{ icone: 'batterie', nom: 'Batterie', valeur: `${battery.level} %` }, { icone: 'plug', nom: 'Chargeur', valeur: 'Débranché' }],
+    }, true));
   } else if (forfaitTablette()?.pourCent >= FORFAIT_ALERTE) {
-    // Ton calme (Tanguy, 5/11) : une information, pas une alerte rouge.
-    el.classList.add('calme');
-    // Une seule ligne, qu'on touche pour le détail (Tanguy, 14/12).
-    el.classList.add('forfait');
-    el.setAttribute('role', 'button');
-    el.tabIndex = 0;
-    el.textContent = ligneForfait(forfaitTablette());
-    el.insertAdjacentHTML('beforeend', '<svg class="activity-chev" aria-hidden="true"><use href="#i-chev"/></svg>');
+    // Ton calme (Tanguy, 5/11) : une information, pas une alerte rouge. Une seule ligne, qu'on touche pour le détail.
+    el.classList.add('calme', 'forfait');
+    poserBandeau(el, ligneForfait(forfaitTablette()), () => {
+      const f = forfaitTablette();
+      // Appels sans image (80 %) : mieux vaut l'appeler par téléphone, ça ne coûte rien au forfait.
+      if (f) fenetreBandeau(etatForfait(f), f.niveau >= 3);
+    });
   } else if (nonVusEnCours(active)) {
     // 3 envois ou rappels de suite pas vus (functions/alertes.js alerteNonVus, qui a aussi prévenu les responsables).
     el.classList.add('warn');
-    el.textContent = `${name} n'a pas vu vos ${session.family.alerteNonVus.nombre || 3} derniers envois. Un petit appel ?`;
+    const n = session.family.alerteNonVus.nombre || 3;
+    poserBandeau(el, `${n} envois pas encore vus`, () => fenetreBandeau({
+      icone: 'oeil-barre', titre: `${name} n'a pas vu vos ${n} derniers envois`, texte: 'Un petit appel ?',
+      lignes: [
+        { icone: 'oeil-barre', nom: 'Envois pas vus', valeur: `${n}` },
+        ...(active ? [{ icone: 'chrono', nom: 'Dernier signe', valeur: ilYACourt(active) }] : []),
+      ],
+    }, true));
   } else if (active && now - active >= joursPasVue() * 86400_000) {
     // Aucun signe de vie depuis le nombre de jours réglé (« Tablette pas utilisée », 5 par défaut) : la même règle que
     // l'alerte envoyée aux responsables.
     el.classList.add('warn');
-    el.textContent = `Aucun signe ${deOuD(name)}${name} sur la tablette depuis ${joursTexte(Math.floor((now - active) / 86400_000))}. Un petit appel ?`;
+    const jours = joursTexte(Math.floor((now - active) / 86400_000));
+    poserBandeau(el, `Aucun signe depuis ${jours}`, () => fenetreBandeau({
+      icone: 'chrono', titre: `Aucun signe ${deOuD(name)}${name} depuis ${jours}`,
+      texte: 'Personne n\'a touché la tablette ni n\'est passé devant. Un petit appel ?',
+      lignes: [
+        { icone: 'chrono', nom: 'Dernier signe', valeur: ilYACourt(active) },
+        { icone: 'wifi', nom: 'Tablette', valeur: 'En ligne' },
+      ],
+    }, true));
   } else {
     // Tout va bien : rien à dire (Tanguy, 24/11 : « il vaut mieux aucune info »). Avant : « Tablette en ligne.
     // Mamie était devant la tablette hier à 20:22 », qui inquiétait pour rien.

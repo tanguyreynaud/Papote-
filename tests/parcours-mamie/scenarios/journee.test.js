@@ -470,7 +470,8 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     await accueil(julie);
     await julie.page.locator('#activity', { hasText: /débranchée/ }).waitFor({ timeout: 20_000 });
     mesures.appliDebranchee = await activite(julie);
-    assert.match(mesures.appliDebranchee, /La tablette de Mamie Emma (vient d'être débranchée|est débranchée depuis .+) \(64 %\)\. Pensez à rebrancher son chargeur\./);
+    // Bandeau sur une ligne (Tanguy, 14/12) ; le pourcentage et le conseil sont dans la fenêtre qu'il ouvre.
+    assert.match(mesures.appliDebranchee, /^Tablette débranchée (à l'instant|depuis .+)$/);
     mesures.appliDebrancheeChezMarc = await activite(marc);
     // La page regarde le chargeur toutes les 15 s et attend 1 min de plus : le bandeau vient entre 60 et 90 s après le
     // débranchement. Attendre 90 s tout juste ratait une fois de temps en temps (CI du 30/11) : 150 s.
@@ -585,7 +586,7 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
     assert.strictEqual(alertes.length, 1, `une notification « non vus » (${JSON.stringify(s.notifications.slice(notifsAvant).map((x) => x.titre || x.type))})`);
     assert.strictEqual(alertes[0].titre, 'Mamie Emma n\'a pas vu vos 3 derniers envois');
     assert.deepStrictEqual(alertes[0].uids, [await uidDe('julie@exemple.fr')], 'aux responsables seulement');
-    await julie.page.locator('#activity', { hasText: /n'a pas vu vos 3 derniers envois/ }).waitFor({ timeout: 20_000 });
+    await julie.page.locator('#activity', { hasText: /3 envois pas encore vus/ }).waitFor({ timeout: 20_000 });
     mesures.appliNonVus = await activite(julie);
     await photoEcran('non-vus');
     // Mamie revient : les photos l'attendent à l'écran, elle touche. (Les trois photos ont été écrites droit dans la

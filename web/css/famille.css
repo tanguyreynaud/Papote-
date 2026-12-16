@@ -2110,13 +2110,14 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-etapes.numeros .etape-texte strong { font-size: 16.5px; font-weight: 500; line-height: 1.35; }
 .dialog p.dialog-msg:has(+ .dialog-etapes.numeros) { margin-bottom: 16px; }
 /* Bandeau du forfait : une ligne qu'on touche, avec sa petite flèche à droite (Tanguy, 14/12). */
-.activity.forfait { padding-right: 40px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.activity.forfait:active { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-/* Petit écran (320-360 px) : « Forfait internet utilisé à 100 % » tient sur une ligne (galerie, 14/12). */
+.activity.une-ligne { padding-right: 40px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.activity.une-ligne:active { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.activity.warn .activity-chev { color: var(--danger); }
+/* Petit écran (320-360 px) : un bandeau d'une ligne (« Forfait internet utilisé à 100 % ») tient sur une ligne (galerie, 14/12). */
 @media (max-width: 360px) {
-  .activity.forfait { padding-left: 30px; padding-right: 32px; font-size: 14px; }
-  .activity.forfait::before { left: 12px; }
-  .activity.forfait .activity-chev { right: 8px; }
+  .activity.une-ligne { padding-left: 30px; padding-right: 32px; font-size: 14px; }
+  .activity.une-ligne::before { left: 12px; }
+  .activity.une-ligne .activity-chev { right: 8px; }
 }
 .activity .activity-chev { position: absolute; right: 12px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dialog p.dialog-msg.seul { font-size: 18px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
