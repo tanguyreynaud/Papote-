@@ -167,6 +167,14 @@ service cloud.firestore {
     // Responsables de la famille : le créateur, plus ceux qu'il a désignés (champ admins).
     // Seulement un portable français, « 06 12 34 56 78 » (espaces facultatifs) : la tablette appelle et envoie
     // ses SMS dans le forfait, jamais au-delà. La tablette (role tablette) reçoit son numéro du serveur.
+    // « Vos informations » gardées sur la fiche à sa création : numéro (même forme que « telephone ») et date de naissance.
+    function moiValide(m) {
+      return m is map && m.keys().hasOnly(['tel', 'day', 'month', 'year'])
+        && (!('tel' in m) || (m.tel is string && m.tel.matches('0[67]( ?[0-9]{2}){4}')))
+        && (!('day' in m) || (m.day is int && m.day >= 1 && m.day <= 31))
+        && (!('month' in m) || (m.month is int && m.month >= 1 && m.month <= 12))
+        && (!('year' in m) || (m.year is int && m.year >= 1900 && m.year <= 2100));
+    }
     function telephoneValide(d) {
       return !('telephone' in d) || d.telephone == null
         || (d.telephone is string && d.telephone.matches('0[67]( ?[0-9]{2}){4}'));
@@ -568,8 +576,15 @@ service cloud.firestore {
         allow get: if signedIn() && uid == request.auth.uid;
         allow create: if signedIn()
           && uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['name', 'role', 'code', 'joinedAt', 'canCall', 'uid', 'email', 'status', 'pairing', 'telephone'])
+          && request.resource.data.keys().hasOnly(['name', 'role', 'code', 'joinedAt', 'canCall', 'uid', 'email', 'status', 'pairing', 'telephone', 'genre', 'face', 'moi'])
           && telephoneValide(request.resource.data)
+          // « Vos informations » données avant la demande (Tanguy, 14/12) : elles suivent le compte dès la création de
+          // la fiche, même en attente (qui n'y touche plus ensuite). Avant, elles ne vivaient que sur le téléphone : une
+          // déconnexion pendant l'attente, et tout était redemandé. Genre, photo (mêmes limites que sur ma fiche), et
+          // « moi » : le numéro et la date de naissance donnés, que l'appli reprend à l'entrée dans la famille.
+          && (!('genre' in request.resource.data) || request.resource.data.genre in ['femme', 'homme'])
+          && (!('face' in request.resource.data) || (request.resource.data.face is string && request.resource.data.face.size() <= 200000))
+          && (!('moi' in request.resource.data) || moiValide(request.resource.data.moi))
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 40

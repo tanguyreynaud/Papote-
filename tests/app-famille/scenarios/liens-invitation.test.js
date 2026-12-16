@@ -93,7 +93,7 @@ test('Déjà inscrit ailleurs : « Plus tard » garde sa famille, puis « Rejoin
   assert.strictEqual(await codeGarde(paul), null);
 
   // Julie accepte. Paul a deux familles : le bouton « Pour … » permet de changer.
-  await julie.page.locator('#pending-banner .join-card', { hasText: 'Paul' }).locator('.join-ok').click();
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Paul' }).locator('.join-ok').click();
   await g.repondre(julie, 'Accepter'); // la question « Accepter … dans la famille ? » (23/11)
   await g.toast(julie, 'Paul a rejoint la famille');
   await g.attendreBase(async () => (await g.liste(`families/${emma}/members`))
@@ -321,7 +321,7 @@ test('Lien d\'invitation ouvert dans un navigateur, bouton de l\'e-mail ouvert d
   assert.strictEqual(demandes[0].status, 'pending');
 
   // Julie accepte : Papote s'ouvre tout seul chez Marc.
-  await julie.page.locator('#pending-banner .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
+  await julie.page.locator('#badges-liste > .join-card', { hasText: 'Marc' }).locator('.join-ok').click();
   await g.repondre(julie, 'Accepter');
   await g.attendreVue(chrome, 'view-home', 30_000);
 });

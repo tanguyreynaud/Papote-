@@ -1044,6 +1044,15 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .badges-liste > .sepa-encart .sepa-actions button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 8px; font-size: 14px; line-height: 1.2; white-space: normal; }
 .badges-liste > .sepa-encart .sepa-actions .secondary { background: var(--bg); border-color: var(--line); color: var(--text); }
 .badges-liste > .contact-encart { display: flex; flex-direction: column; justify-content: center; }
+/* Demande pour rejoindre la famille : une carte de la liste comme les autres (même fond, pas de cadre bleu), ses deux
+   boutons côte à côte, de même taille (Tanguy, 14/12). */
+.badges-liste > .join-card { display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; border: 0; border-radius: 20px; }
+.badges-liste > .join-card[hidden] { display: none; }
+.badges-liste > .join-card .join-avatar { width: 48px; height: 48px; }
+.badges-liste > .join-card .join-text strong { font-size: 17px; }
+.badges-liste > .join-card .join-text span { font-size: 14px; }
+.badges-liste > .join-card .join-actions { margin-top: 10px; }
+.badges-liste > .join-card .join-actions button { min-height: 48px; }
 /* Page ouverte par une carte : le 2e appui d'un double appui ne touche rien dessous (famille.js, face-nudge). */
 .sans-appui body { pointer-events: none; }
 .nudge .avatar-empty { width: 48px; height: 48px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
