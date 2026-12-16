@@ -78,13 +78,14 @@ test('Réglage modifié : Retour, barre du bas ou autre réglage demandent « En
   // 5. Un autre réglage touché pendant une modification : la même fenêtre, puis l'autre réglage s'ouvre.
   await p.click('#sleep-card h2');
   await p.locator('#form-sleep').waitFor();
-  await p.click('#sleep-on');
+  // Plus d'interrupteur Nuit (15/12) : on change l'heure du coucher.
+  await p.selectOption('#sleep-from', '21:0');
   await p.waitForTimeout(600);
-  await p.click('#duree-card h2');
+  await p.click('#sons-card h2');
   await p.locator('.dialog-enregistrer').waitFor();
   assert.match(await g.texteFenetre(julie), /« Nuit »/);
   await g.repondre(julie, 'Ne pas enregistrer');
-  await p.locator('#duree-card .setting-edit').waitFor();
+  await p.locator('#sons-card .setting-edit').waitFor();
   assert.strictEqual(await ouvert(julie, 'sleep-card'), false, 'Nuit refermée sans rien enregistrer');
 
   // 6. Les trois choix de Réglages (« La famille ») sans rien changer : pas de question.

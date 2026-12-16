@@ -275,11 +275,11 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   assert.ok(!('sonArrivee' in famSons), 'le son des envois n\'est plus écrit');
   await julie.page.locator('#sons-value', { hasText: 'Titania' }).waitFor();
 
-  // Nuit : le coucher se choisit le soir (19 h à 23 h 30), le réveil le matin (5 h à 10 h), par demi-heure
+  // Nuit : le coucher se choisit le soir (19 h à minuit, Tanguy 15/12), le réveil le matin (5 h à 10 h), par demi-heure
   // (Tanguy, 17/11) ; puis de 22 h à 6 h 30.
   await modifier(julie, 'sleep-card');
   const heures = (sel) => julie.page.locator(`${sel} option`).evaluateAll((os) => os.map((o) => o.textContent));
-  assert.deepStrictEqual(await heures('#sleep-from'), ['19 h', '19 h 30', '20 h', '20 h 30', '21 h', '21 h 30', '22 h', '22 h 30', '23 h', '23 h 30']);
+  assert.deepStrictEqual(await heures('#sleep-from'), ['19 h', '19 h 30', '20 h', '20 h 30', '21 h', '21 h 30', '22 h', '22 h 30', '23 h', '23 h 30', 'minuit']);
   assert.deepStrictEqual(await heures('#sleep-to'), ['5 h', '5 h 30', '6 h', '6 h 30', '7 h', '7 h 30', '8 h', '8 h 30', '9 h', '9 h 30', '10 h']);
   assert.deepStrictEqual([await julie.page.inputValue('#sleep-from'), await julie.page.inputValue('#sleep-to')], ['23:0', '5:0'], 'par défaut 23 h à 5 h (Tanguy, 17/11)');
   // T-003 (17/11) : réveil réglé à « 20 h 30 » dans l'ancienne liste de 0 h à 23 h 30 (8 h 30 voulu ?), la tablette
