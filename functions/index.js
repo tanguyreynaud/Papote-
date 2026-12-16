@@ -3736,9 +3736,11 @@ exports.tachesHoraires = require('./taches').planifier({
   // plus de 90 jours, comptes sans famille depuis 3 mois). Pas de nouvelle tâche planifiée (règle de coûts) ; une
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
-    const [rappels, menage, photos] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos()]);
+    // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
+    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
+    if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);
     if (rappels.status === 'rejected') throw rappels.reason;
   },
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,

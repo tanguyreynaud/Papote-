@@ -51,7 +51,13 @@ const MOTIFS = {
   panne: { libelle: 'Panne après les essais de dépannage', photo: false },
   donnees: { libelle: 'Mes données personnelles', photo: false },
   autre: { libelle: 'Autre demande', photo: false },
+  // « Une remarque ou une idée ? Écrivez à l'équipe » (Tanguy, 15-16/12) : un seul champ, pas de photo, pas d'accusé
+  // de réception par e-mail (le merci s'affiche dans la bulle). Rangée à part dans l'admin (Clients > Remarques).
+  remarque: { libelle: 'Remarque ou idée', photo: false },
 };
+// D'où vient la remarque : la ligne fixe du chat, le bouton proposé par l'assistant (idée ou frustration écrite dans
+// le chat), ou le bouton « Donner mon avis » de l'e-mail envoyé un mois après la mise en service (avis-un-mois.js).
+const ORIGINES_REMARQUE = { chat: 'chat d\u2019aide', assistant: 'proposée par l\u2019assistant', 'un-mois': 'e-mail « un mois après »' };
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_OCTETS = 2 * 1024 * 1024;
 const MAX_REPONSES = 8;
@@ -97,6 +103,12 @@ function lireDemande(corps) {
   if (photos.some((p) => !p)) return { erreur: 'Une photo ne passe pas. Retirez-la et choisissez-en une autre.' };
   if (MOTIFS[motif].photo && !photos.length) return { erreur: 'Ajoutez au moins une photo, elle nous aide à vous répondre vite.' };
   const message = texteLong(c.message, 1500);
+  if (motif === 'remarque') {
+    if (!message) return { erreur: 'Écrivez quelques mots avant d’envoyer.' };
+    if (photos.length) return { erreur: 'Demande incomplète. Fermez le chat et recommencez.' };
+    const origine = Object.prototype.hasOwnProperty.call(ORIGINES_REMARQUE, c.origine) ? c.origine : 'chat';
+    return { motif, cle, reponses: [], message, photos, origine, conversation: conversationPropre(c.conversation) };
+  }
   if (!reponses.length && !message) return { erreur: 'Dites-nous en quelques mots ce qui se passe.' };
   return { motif, cle, reponses, message, photos, conversation: conversationPropre(c.conversation) };
 }
@@ -158,6 +170,7 @@ function resumeTablette(t, maintenant) {
 function mailEquipe(d, maintenant) {
   const e = mail.echapper;
   const a = d.auteur;
+  if (d.motif === 'remarque') return mailRemarque(d, maintenant);
   // Object.assign et pas { ... } : garde la marque « interne » (expéditeur « Papote admin », 4e relecture 10/12).
   return Object.assign(mail.message(`Déclaration : ${MOTIFS[d.motif].libelle} · ${d.famille || 'famille'}`, [
       { fiche: [
@@ -175,6 +188,28 @@ function mailEquipe(d, maintenant) {
       d.conversation.length ? 'Avant, dans le chat :' : null,
       ...d.conversation.map((m) => `<b>${m.role === 'user' ? 'Client' : 'Assistant'} :</b> ${e(m.content).replace(/\n/g, '<br>')}`),
       'À traiter dans l\'admin : Clients, onglet Déclarations.',
+    ], a.email ? { texte: 'Répondre par e-mail', lien: `mailto:${a.email}` } : null, { interne: true }),
+    a.email ? { replyTo: a.email } : {});
+}
+
+// Remarque ou idée : le texte d'abord, en gros, puis qui l'a écrite. « Répondre » écrit directement à la personne.
+function mailRemarque(d, maintenant) {
+  const e = mail.echapper;
+  const a = d.auteur;
+  const qui = a.prenom || a.nom || 'un proche';
+  return Object.assign(mail.message(`Remarque de ${qui} · ${d.famille || 'famille'}`, [
+      `<b>${e(d.message).replace(/\n/g, '<br>')}</b>`,
+      { fiche: [
+        ['Par', e([a.nom, a.role].filter(Boolean).join(', '))],
+        ['Famille', e(d.famille || d.fid)],
+        ['Venue de', e(ORIGINES_REMARQUE[d.origine] || ORIGINES_REMARQUE.chat)],
+        ['E-mail', a.email ? e(a.email) : null],
+        ['Téléphone', a.telephone ? e(a.telephone) : null],
+        ['Tablette', e(resumeTablette(d.tablette, maintenant))],
+      ] },
+      d.conversation.length ? 'Avant, dans le chat :' : null,
+      ...d.conversation.map((m) => `<b>${m.role === 'user' ? 'Client' : 'Assistant'} :</b> ${e(m.content).replace(/\n/g, '<br>')}`),
+      'Aussi dans l\'admin : Clients, onglet Remarques.',
     ], a.email ? { texte: 'Répondre par e-mail', lien: `mailto:${a.email}` } : null, { interne: true }),
     a.email ? { replyTo: a.email } : {});
 }
@@ -265,6 +300,7 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
     },
     tablette: etatTablette(lu.tablette, lu.ref, maintenant),
     abonnement: ABONNEMENTS[lu.famille.abonnement && lu.famille.abonnement.statut] || null,
+    ...(d.origine ? { origine: d.origine } : {}),
     statut: 'nouvelle',
     creeLe: admin.firestore.Timestamp.fromMillis(maintenant),
   };
@@ -284,7 +320,8 @@ async function declarer({ qui, corps, db, stockage, envoyerMail, maintenant = Da
   } catch (e) {
     logger.error('Déclaration : e-mail à l\'équipe non envoyé (la déclaration est dans l\'admin)', e);
   }
-  if (declaration.auteur.email) {
+  // Remarque : pas d'accusé de réception par e-mail, le merci est dans la bulle.
+  if (declaration.auteur.email && d.motif !== 'remarque') {
     try {
       await envoyerMail(declaration.auteur.email, mailAuteur(declaration));
     } catch (e) {
@@ -374,6 +411,11 @@ module.exports.declarer = declarer;
 function lignesAFaire(declarations) {
   return (declarations || []).filter((d) => d && d.statut !== 'traitee').map((d) => {
     const qui = (d.auteur && (d.auteur.prenom || d.auteur.nom)) || 'un proche';
+    // « Remarque » en premier mot : l'admin (gestion.js) en fait un lien vers l'onglet Remarques.
+    if (d.motif === 'remarque') {
+      const t = String(d.message || '').replace(/\s+/g, ' ').trim();
+      return `Remarque à lire, de ${qui}${d.famille ? ` (famille ${d.famille})` : ''} : « ${t.length > 70 ? `${t.slice(0, 70).trim()}…` : t} »`;
+    }
     const motif = (MOTIFS[d.motif] && MOTIFS[d.motif].libelle) || d.libelle || 'demande';
     return `Déclaration à traiter : ${motif.charAt(0).toLowerCase()}${motif.slice(1)}, par ${qui}${d.famille ? ` (famille ${d.famille})` : ''}`;
   });
@@ -387,4 +429,4 @@ async function lireAFaire(db) {
 module.exports.lignesAFaire = lignesAFaire;
 module.exports.lireAFaire = lireAFaire;
 module.exports.purgerDeclarations = purgerDeclarations;
-module.exports._test = { lireDemande, photoValide, conversationPropre, etatTablette, resumeTablette, idDeclaration, mailEquipe, mailAuteur, gerer, MOTIFS, MAX_PHOTOS, QUOTA_PERSONNE };
+module.exports._test = { lireDemande, photoValide, conversationPropre, etatTablette, resumeTablette, idDeclaration, mailEquipe, mailAuteur, gerer, MOTIFS, ORIGINES_REMARQUE, MAX_PHOTOS, QUOTA_PERSONNE };

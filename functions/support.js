@@ -410,18 +410,23 @@ function actionsDuSite(stockDuJour) {
   const { commander, prevenir, ...reste } = ACTIONS.site;
   return stockDuJour === STOCK_EPUISE ? { prevenir, ...reste } : { commander, ...reste };
 }
+// Remarques et idées (Tanguy, 16/12 : « si quelqu'un est frustré de quelque chose, je dois le savoir ») : dans l'appli
+// seulement, l'assistant propose d'envoyer à l'équipe ce que la personne vient d'écrire. Le bouton ouvre la carte
+// « Votre remarque ou idée », texte déjà rempli (chat-declaration.js) ; rien ne part sans « Envoyer à l'équipe ».
+// Pas dans ACTIONS.appli : le site, qui propose les écrans de l'appli, ne doit pas le montrer.
+const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Pas de balise [ALLER:remarque] pour une simple question ou une panne.';
 function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
   if (page === 'site') liste += `. Si la personne est clairement déjà cliente et doit faire quelque chose dans l'appli, tu peux aussi mettre un écran de l'appli (le bouton ouvrira l'appli au bon endroit, avec la conversation) : ${enListe(ACTIONS.appli)}`;
-  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.`;
+  return `Boutons : quand ta réponse envoie la personne vers l'un de ces écrans, ajoute tout à la fin, sur une ligne seule, la balise correspondante (${MAX_ACTIONS} au plus, la plus utile d'abord) : ${liste}. Un bouton s'affichera sous ta réponse pour l'ouvrir ; garde quand même le chemin en toutes lettres dans ta phrase. N'invente aucune autre balise et n'en mets pas si aucun écran ne correspond. Tu ne fais jamais rien à la place de la personne, surtout pour l'argent (payer, résilier, annuler, changer de compte bancaire) : tu indiques l'écran, c'est elle qui appuie.${page === 'appli' ? `\n${CONSIGNE_REMARQUE}` : ''}`;
 }
 
 const PROMESSE_SANS_FORMULAIRE = /\bje\s+(?:lui\s+|leur\s+|les?\s+|la\s+)?(?:transmets|fais\s+suivre|fais\s+remonter)\b|l[\u2019']équipe(?:\s+Papote)?\s+(?:vous\s+(?:répondra|recontactera|rappellera|écrira)|(?:la\s+|le\s+)?recevra|examinera|reviendra\s+vers\s+vous)|l[\u2019']équipe(?:\s+Papote)?\s+(?:va\s+vous\s+(?:recontacter|rappeler|répondre|écrire)|a\s+bien\s+(?:reçu\s+)?votre\s+demande)|(?:demande|question)\s+(?:est|a\s+été)\s+(?:bien\s+)?(?:notée|transmise|enregistrée)|numéro\s+est\s+bien\s+noté/i;
 function lireReponse(texte, page, declaration, etat, stockDuJour) {
   // Balises de bouton : retirées du texte dans tous les cas, gardées seulement si elles sont dans la liste de la page.
   // Sur le site, les écrans de l'appli sont permis aussi : la bulle en fait un bouton « Dans l'appli ».
-  const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : (ACTIONS[page] || {});
+  const permises = page === 'site' ? { ...ACTIONS.site, ...ACTIONS.appli } : page === 'appli' ? { ...ACTIONS.appli, remarque: 'carte « Votre remarque ou idée »' } : (ACTIONS[page] || {});
   const actions = [];
   texte = String(texte).replace(BALISE_ACTION, (_, nom) => {
     nom = nom.toLowerCase();
