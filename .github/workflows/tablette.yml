@@ -79,6 +79,11 @@ jobs:
           if [ -n "$lot" ] && git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" "claude/lot-$lot-admin" >/dev/null; then
             app="claude/lot-$lot-admin"
           fi
+          # Branche de lot claude/X-tablette (16/12) : sa jumelle claude/X-admin si elle existe (sons, R.java des essais).
+          jumelle="${GITHUB_REF_NAME%-tablette}-admin"
+          if [ "$app" = claude/project-thread-dlattc ] && [ "$jumelle" != "$GITHUB_REF_NAME-admin" ] && git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" "$jumelle" >/dev/null; then
+            app="$jumelle"
+          fi
           echo "App famille : $app"
           echo "branche=$app" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
