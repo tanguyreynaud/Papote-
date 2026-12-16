@@ -3872,7 +3872,8 @@ $('phone-pause').addEventListener('click', (e) => {
   else ouvrirReglagePause('reglages');
 });
 
-// « Petits rappels » (Tanguy, 20/11) : « Mamie Emma n'a rien reçu depuis 7 jours (2 jours avant le 14/12) », à un seul proche par jour, à tour de rôle (08-09/12 ; serveur,
+// « Petits rappels » (Tanguy, 20/11) : « Mamie Emma n'a rien reçu depuis 7 jours (2 jours avant le 14/12) », à un seul proche par jour, à tour de rôle (08-09/12),
+// et depuis le 16/12 « Un petit coucou pour Mamie Emma ? » au proche qui n'a rien envoyé depuis 14 jours (serveur,
 // relances-photos.js). Allumé au départ ; coupé, c'est noté dans ma fiche privée de cette famille (private/push,
 // lisible de moi seul), là où le serveur lit déjà mes jetons de notification.
 const prefsPush = () => doc(db, 'families', session.fid, 'members', session.uid, 'private', 'push');
@@ -3886,7 +3887,7 @@ async function renderRappelsPhotos() {
   if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 7 jours`
+    ? `Quand ${session.family.nomAChoisir ? 'votre proche' : session.family.name} n'a rien reçu depuis 7 jours, ou que vous n'avez rien envoyé depuis 14 jours`
     : 'Coupés';
 }
 // Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »
@@ -3897,7 +3898,7 @@ $('rappels-photos').addEventListener('change', async () => {
   if (!actif) {
     el.disabled = true;
     const qui = session.family.nomAChoisir ? 'votre proche' : session.family.name;
-    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours.`);
+    const ok = await askConfirm(`Couper les petits rappels ? Papote ne vous préviendra plus quand ${qui} n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours.`);
     el.disabled = false;
     if (!ok) { el.checked = true; return; }
   }

@@ -322,7 +322,7 @@ test('Petits rappels : interrupteur dans Réglages (Mon profil), allumé au dép
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'allumé au départ');
   // Couper demande une confirmation (Tanguy, 14/12) : « Annuler » le laisse allumé.
   await julie.page.click('#rappels-photos-row');
-  assert.match(await g.texteFenetre(julie), /Couper les petits rappels \? Papote ne vous préviendra plus quand .+ n'a rien reçu depuis 7 jours\./);
+  assert.match(await g.texteFenetre(julie), /Couper les petits rappels \? Papote ne vous préviendra plus quand .+ n'a rien reçu depuis 7 jours, ni quand vous n'avez rien envoyé depuis 14 jours\./);
   await g.repondre(julie, 'Annuler');
   assert.ok(await julie.page.locator('#rappels-photos').isChecked(), 'Annuler : reste allumé');
   await julie.page.click('#rappels-photos-row');
