@@ -23,6 +23,13 @@ function brancher() {
  * Renvoie { tab, commande, mamie } : la tablette est allumée chez Mamie, sur son écran Bienvenue.
  */
 async function commandeLivree({ email, etat = {}, heure = null, fuseau } = {}) {
+  // Nuit toujours active depuis le 16/12 (« active: false » n'est plus suivi par la tablette) : sans heure ni fuseau
+  // choisis, la tablette vit en plein jour (13 h, même minute qu'ici), quelle que soit l'heure du lancement.
+  if (!heure && !fuseau) {
+    const decalage = ((13 - new Date().getUTCHours()) % 24 + 24) % 24;
+    const ecart = decalage > 14 ? decalage - 24 : decalage;
+    fuseau = ecart === 0 ? 'Etc/UTC' : `Etc/GMT${ecart > 0 ? '-' : '+'}${Math.abs(ecart)}`;
+  }
   const tab = await acteurs.tablettePreparee();
   const mamie = await tablette.allumer({ tab, etat, heure, fuseau });
   const { abonnement } = await acteurs.commanderEtPayer({ email });
