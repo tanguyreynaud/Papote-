@@ -31,7 +31,20 @@ public class VeilleTest {
     @Test
     public void coucherHorsBornesSimpleBorne() {
         assertEquals(h(19, 0), Veille.bornerDebut(h(14, 0)));
-        assertEquals("1 h : 19 h, comme le serveur", h(19, 0), Veille.bornerDebut(h(1, 0)));
+        assertEquals("1 h : minuit (compté après minuit), comme le serveur", 0, Veille.bornerDebut(h(1, 0)));
+    }
+
+    @Test
+    public void minuitAuPlusTard() {
+        assertEquals("minuit gardé (Tanguy, 15/12)", 0, Veille.bornerDebut(0));
+        assertEquals(0, Veille.bornerDebut(h(0, 30)));
+        assertEquals(true, Veille.inRange(h(2, 0), Veille.bornerDebut(0), h(5, 0)));
+        assertEquals(false, Veille.inRange(h(23, 30), Veille.bornerDebut(0), h(5, 0)));
+    }
+
+    @Test
+    public void nuitToujoursActive() {
+        assertEquals("plus d'interrupteur (Tanguy, 15/12)", true, Veille.active(null));
     }
 
     @Test

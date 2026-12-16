@@ -4876,7 +4876,7 @@
   function setVeille(v) {
     veilleRecue = true;
     veille = v && typeof v.de === 'number' && typeof v.a === 'number'
-      ? { active: v.active !== false, de: v.de, a: v.a }
+      ? { active: true, de: v.de, a: v.a } // toujours active (Tanguy, 15/12) : un ancien « active: false » ne compte plus
       : VEILLE_DEFAUT;
   }
 

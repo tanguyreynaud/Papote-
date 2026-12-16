@@ -19,7 +19,11 @@ final class Veille {
         return c.getApplicationContext().getSharedPreferences("papote", Context.MODE_PRIVATE);
     }
 
-    static boolean active(Context c) { return prefs(c).getBoolean("veille_active", true); }
+    /**
+     * Toujours vrai (Tanguy, 15/12 : la nuit est toujours en marche, plus d'interrupteur, seule l'heure se règle). Un
+     * ancien « active: false » gardé sur la famille ou dans les préférences n'est plus suivi.
+     */
+    static boolean active(Context c) { return true; }
     /** Début de la veille, en minutes depuis minuit. */
     static int from(Context c) { return prefs(c).getInt("veille_debut", DEFAULT_FROM); }
     /** Fin de la veille, en minutes depuis minuit. */
@@ -45,12 +49,16 @@ final class Veille {
     private static int clamp(int m) { return Math.max(0, Math.min(24 * 60 - 1, m)); }
 
     // Garde-fou (17/11 : réveil enregistré à 20 h 30, la tablette est restée en nuit 23 h 30 sur 24) :
-    // début ramené entre 19 h et 23 h 30, réveil entre 5 h et 10 h, au plus proche.
-    static final int DEBUT_MIN = 19 * 60, DEBUT_MAX = 23 * 60 + 30;
+    // début ramené entre 19 h et minuit (Tanguy, 15/12 ; avant 23 h 30), réveil entre 5 h et 10 h, au plus proche.
+    static final int DEBUT_MIN = 19 * 60, DEBUT_MAX = 24 * 60; // minuit, gardé 0
     static final int FIN_MIN = 5 * 60, FIN_MAX = 10 * 60;
 
-    // Même règle exactement que le serveur (functions/veille.js veilleSure, 17/11) : simple borne.
-    static int bornerDebut(int m) { return Math.min(DEBUT_MAX, Math.max(DEBUT_MIN, m)); }
+    // Même règle exactement que le serveur (functions/veille.js veilleSure) : simple borne ; une heure du petit matin
+    // (avant midi) compte après minuit : 0 h 30 ou 3 h → minuit, 14 h → 19 h. Minuit rendu 0.
+    static int bornerDebut(int m) {
+        int t = m < 12 * 60 ? m + 24 * 60 : m;
+        return Math.min(DEBUT_MAX, Math.max(DEBUT_MIN, t)) % (24 * 60);
+    }
 
     static int bornerFin(int m) { return Math.min(FIN_MAX, Math.max(FIN_MIN, m)); }
 

@@ -151,8 +151,10 @@ test('Papote relancée la nuit (mise à jour) avec « Bonjour » encore à dire 
 // ce temps, l'écran d'attente de l'installation armait sa fermeture (300 ms après les premiers envois), qui tombait
 // ensuite EN PLEIN « Bonjour » : effacé sans être fini, il restait « ouvert » pour toujours et plus aucun envoi ne
 // s'affichait (jusqu'au redémarrage de la page). Le jour, « Bonjour » partait avant que cette fermeture soit armée.
-test('entrée dans la famille la nuit, veille coupée : « Bonjour » jusqu\'au bout (pas effacé par la fin de l\'attente), puis l\'envoi s\'affiche', async () => {
-  const b = await ouvrir('2026-12-12T01:58:00', { telephone: true, push: true, bonjour: true });
+// Depuis le 15/12 (Tanguy), la nuit ne se coupe plus : le cas se rejoue l'après-midi, l'écran allumé, avec un ancien
+// « active: false » sur la famille (plus suivi).
+test('entrée dans la famille, écran allumé : « Bonjour » jusqu\'au bout (pas effacé par la fin de l\'attente), puis l\'envoi s\'affiche', async () => {
+  const b = await ouvrir('2026-12-12T15:58:00', { telephone: true, push: true, bonjour: true });
   const champs = { familyName: 'Emma', veille: { active: false, de: 21 * 60, a: 6 * 60 + 30 } };
   const posts = [];
   try {
@@ -166,7 +168,7 @@ test('entrée dans la famille la nuit, veille coupée : « Bonjour » jusqu\'au 
     await b.avancer(100);
     await b.android('onStatus', { state: 'ok' });
     await b.avancer(100);
-    assert.ok(await bonjourAffiche(b), 'Bonjour à l\'écran : la veille est coupée, l\'écran est allumé');
+    assert.ok(await bonjourAffiche(b), 'Bonjour à l\'écran : l\'après-midi, l\'écran est allumé');
     await b.avancer(5000);
     assert.ok(await bonjourAffiche(b), 'encore là 5 s après : pas effacé par la fin de l\'écran d\'attente');
     await b.avancer(2000);
