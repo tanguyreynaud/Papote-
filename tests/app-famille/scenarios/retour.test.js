@@ -40,6 +40,7 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
   await julie.page.click('#view-profile .aide-pastille');
   await g.attendreVue(julie, 'view-support');
   await retour(julie, 'view-profile');
+  await retour(julie, 'view-settings'); // Profil ouvert par « Mon profil » de Réglages (16/12)
   await retour(julie, 'view-home');
 
   // Abonnement et paiement : retour au Profil.
@@ -58,6 +59,7 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
   await julie.page.locator('.dialog-back').waitFor({ state: 'detached' });
   await g.attendreVue(julie, 'view-profile');
   // L'étape du Profil est toujours là : retour ramène à l'accueil.
+  await retour(julie, 'view-settings'); // Profil ouvert par « Mon profil » de Réglages (16/12)
   await retour(julie, 'view-home');
 
   // Photos puis Réglages par la barre du bas : retour = accueil.
@@ -91,6 +93,7 @@ test('Retour : chaque écran ramène à celui d\'avant, une fenêtre se ferme sa
   await julie.page.click('#view-profile [data-action="other-family"]');
   await g.attendreVue(julie, 'view-join');
   await retour(julie, 'view-profile');
+  await retour(julie, 'view-settings'); // Profil ouvert par « Mon profil » de Réglages (16/12)
   await retour(julie, 'view-home');
   await g.ouvrirTuile(julie, 'settings');
   await retour(julie, 'view-home');
@@ -143,4 +146,75 @@ test('App Android : retour depuis l\'accueil demande « Voulez-vous quitter Papo
   for (let i = 0; i < 50 && !demandes.length; i++) await lea.page.waitForTimeout(100);
   // Avec la clé du téléphone (Lien.java) : sans elle, l'app ne ferme rien (un lien d'une autre page, audit A2).
   assert.deepStrictEqual(demandes, ['intent://quitter?cle=c1e5ecrete#Intent;scheme=papote;package=fr.mapapote.famille;end']);
+});
+
+// Tanguy, 16/12 : « le retour quitte l'application au lieu de fermer la popup ». Dans l'appli installée (ou un onglet),
+// une fenêtre ouverte sur l'accueil n'avait aucune étape d'historique dessous : Retour fermait l'appli. Désormais une
+// étape « sortie » est posée sous l'accueil partout : Retour referme ce qui est ouvert, et seul un Retour sur l'accueil
+// vide mène vers la sortie (« Voulez-vous quitter Papote ? »).
+test('Appli installée : Retour ferme d\'abord ce qui est ouvert (assistant, fenêtre, question de l\'Aide), revient au choix de Réglages d\'avant, demande avant de quitter', async () => {
+  const zoe = await banc.telephone('Zoé');
+  await g.familleInstallee(zoe, { email: 'zoe.retour@exemple.fr', prenom: 'Zoé' });
+  await zoe.page.click('#view-home .brand', { position: { x: 10, y: 10 } });
+  await zoe.page.evaluate(() => { window.__avantRetour = true; });
+  const toujoursLa = async (quoi) => assert.strictEqual(await zoe.page.evaluate(() => window.__avantRetour === true), true, quoi);
+
+  // L'assistant ouvert sur l'accueil : Retour le referme, l'accueil reste.
+  await zoe.page.evaluate(() => { window.papoteChat = { o: true, ouvrir() { this.o = true; }, estOuvert() { return this.o; }, fermer() { this.o = false; } }; });
+  await zoe.page.goBack();
+  await zoe.page.waitForFunction(() => !window.papoteChat.o);
+  await g.attendreVue(zoe, 'view-home');
+  await toujoursLa('Retour sur l\'assistant ne quitte pas l\'appli');
+  await zoe.page.waitForFunction(() => !history.state?.sortie);
+
+  // Une fenêtre de l'accueil (« Se déconnecter ? » depuis le Profil, puis revenue sur l'accueil n'est pas utile) :
+  // la question du Profil, Retour = Annuler, toujours dans l'appli ; puis Retour ramène à l'accueil.
+  await g.ouvrirProfil(zoe);
+  await zoe.page.click('#view-profile [data-action="logout"]');
+  await zoe.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Se déconnecter' }).waitFor();
+  await zoe.page.goBack();
+  await zoe.page.locator('.dialog-back').waitFor({ state: 'detached' });
+  await g.attendreVue(zoe, 'view-profile');
+  await retour(zoe, 'view-settings'); // Profil ouvert par « Mon profil » de Réglages (16/12)
+  await retour(zoe, 'view-home');
+
+  // Retour sur l'accueil, rien d'ouvert : « Voulez-vous quitter Papote ? » partout (Tanguy, 16/12) ; « Rester » garde
+  // l'appli et la question revient au Retour suivant.
+  await zoe.page.goBack();
+  await question(zoe).waitFor();
+  await g.attendreVue(zoe, 'view-home');
+  await g.repondre(zoe, 'Rester');
+  await zoe.page.waitForFunction(() => !history.state?.sortie);
+  await toujoursLa('« Rester » ne quitte pas');
+  await zoe.page.goBack();
+  await question(zoe).waitFor();
+  await g.repondre(zoe, 'Rester');
+  await zoe.page.waitForFunction(() => !history.state?.sortie);
+
+  // Réglages : un choix, puis l'autre, puis « Mon profil » ; Retour revient au choix d'avant, un par un.
+  await g.ouvrirTuile(zoe, 'settings');
+  const actif = () => zoe.page.locator('section[id^="view-"]:not([hidden]) [data-reglages-choix].active').getAttribute('data-reglages-choix');
+  const depart = await actif();
+  const autre = depart === 'tablette' ? 'famille' : 'tablette';
+  await zoe.page.click(`#view-settings [data-reglages-choix="${autre}"]`);
+  assert.strictEqual(await actif(), autre);
+  await zoe.page.click('#view-settings [data-reglages-choix="profil"]');
+  await g.attendreVue(zoe, 'view-profile');
+  await retour(zoe, 'view-settings');
+  assert.strictEqual(await actif(), autre, 'Retour depuis Mon profil : le choix d\'avant');
+  await zoe.page.goBack();
+  await zoe.page.waitForFunction((d) => document.querySelector('#view-settings [data-reglages-choix].active')?.dataset.reglagesChoix === d, depart);
+  await retour(zoe, 'view-home');
+
+  // Aide : une seule question ouverte à la fois ; Retour la referme sans quitter l'Aide.
+  await zoe.page.click('#nav-aide');
+  await g.attendreVue(zoe, 'view-support');
+  const qs = zoe.page.locator('#view-support .faq summary');
+  await qs.nth(0).click();
+  await qs.nth(1).click();
+  await zoe.page.waitForFunction(() => document.querySelectorAll('#view-support .faq details[open]').length === 1); // une seule question ouverte
+  await zoe.page.goBack();
+  await zoe.page.waitForFunction(() => !document.querySelector('#view-support .faq details[open]'));
+  await g.attendreVue(zoe, 'view-support');
+  await retour(zoe, 'view-home');
 });

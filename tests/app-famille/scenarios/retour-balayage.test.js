@@ -52,7 +52,8 @@ test('Retour, balayage : chaque page ou feuille ouverte (même en double toucher
       const ouvert = await etat(julie);
       await julie.page.goBack(); await julie.page.waitForTimeout(900);
       const apres = await etat(julie);
-      // Un onglet (Réglages, Photos, Profil) remplace l'onglet d'avant : retour = accueil.
+      // Un onglet (Réglages, Photos, Profil) remplace l'onglet d'avant : retour = accueil. Sauf les trois choix de
+      // Réglages (La tablette, La famille, Mon profil) : retour = le choix d'avant (16/12), donc apres === avant.
       const ok = apres === avant || (apres === e0 && /view-(settings|photos|profile|support) n1/.test(ouvert) && /n1$/.test(avant));
       if (!ok) ecarts.push(`x${fois} ${origine} ${sel} : ${avant} -> ${ouvert} -> ${apres}`);
     } catch (e) { ecarts.push(`x${fois} ${origine} ${sel} : ${e.message.split('\n')[0]}`); }
