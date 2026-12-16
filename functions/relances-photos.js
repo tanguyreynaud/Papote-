@@ -161,13 +161,13 @@ function message(nom, jours = null, variante = 0) {
 // Cinq variantes (Tanguy, 16/12 : « Et si vous faisiez sourire Mamie Emma ? », « quelques variantes dans le cas où on
 // relance plusieurs fois ») : la 1re au premier coucou, puis une autre au hasard, jamais la même deux fois de suite.
 // Tournures toutes différentes (Tanguy, 16/12 : « tourne la formulation, là c'est 5 fois pareil ») : question,
-// invitation, constat, exemple. Neutres pour un Papi (pas de « ravie », « contente »), jamais de reproche.
+// invitation, constat, exemple. Toujours une PHOTO (Tanguy, 16/12 : « il faut des photos, pas des messages »). Neutres pour un Papi (pas de « ravie », « contente »), jamais de reproche.
 const COUCOUS = [
   ['Et si vous faisiez sourire {nom} ?', 'Une photo de votre journée, même toute simple : elle s\'affiche tout de suite sur sa tablette.'],
-  ['Racontez votre journée à {nom}', 'Une seule photo suffit : elle s\'affiche tout de suite sur sa tablette.'],
-  ['Une photo de vous ferait plaisir à {nom}', 'Pas besoin qu\'elle soit belle : un instant de votre journée suffit. Elle s\'affiche tout de suite sur sa tablette.'],
-  ['Des nouvelles de vous, ça fait toujours plaisir', 'Quelques mots ou une photo pour {nom} : ça s\'affiche tout de suite sur sa tablette.'],
-  ['Un repas, une balade, le ciel de chez vous…', 'Une photo pour {nom}, et c\'est tout de suite sur sa tablette.'],
+  ['{nom} vous manque ?', 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.'],
+  ['Une photo de vous ferait plaisir à {nom}', 'Pas besoin d\'une belle photo : un instant de votre journée suffit, et il s\'affiche tout de suite sur sa tablette.'],
+  ['Des nouvelles de vous, ça fait toujours plaisir', 'Une photo pour {nom} : elle s\'affiche tout de suite sur sa tablette.'],
+  ['Prendre un instant pour {nom}', 'Votre repas, une balade, le ciel de chez vous : une photo, et c\'est tout de suite sur sa tablette.'],
 ];
 function messageCoucou(nom, variante = 0) {
   const [titre, texte] = COUCOUS[Number.isInteger(variante) && variante >= 0 ? variante % COUCOUS.length : 0];
