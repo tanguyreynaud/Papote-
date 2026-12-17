@@ -125,6 +125,8 @@ final class Sync {
         String mime;
         /** false = « juste pour dire bonjour » (14/12) : montré une fois, jamais gardé dans les photos de la tablette. */
         boolean garder = true;
+        /** true = « Sans sonner » (17/12) : photos rangées dans le diaporama, sans carillon ni affichage en grand. */
+        boolean diaporama;
     }
 
     private final SharedPreferences prefs;
@@ -390,6 +392,7 @@ final class Sync {
                 .put("imageUrl", p.imageUrl).put("videoUrl", p.videoUrl)
                 .put("createdAtRaw", p.createdAtRaw).put("createdAt", p.createdAt)
                 .put("seenAt", p.seenAt).put("hearts", p.hearts).put("garder", p.garder)
+                .put("diaporama", p.diaporama)
                 .put("imagePath", p.imagePath).put("audioPath", p.audioPath).put("videoPath", p.videoPath)
                 .put("voiceUrl", p.voiceUrl).put("voicePath", p.voicePath)
                 .put("announceUrl", p.announceUrl).put("announcePath", p.announcePath)
@@ -411,6 +414,7 @@ final class Sync {
         p.seenAt = o.optLong("seenAt");
         p.hearts = o.optLong("hearts");
         p.garder = o.optBoolean("garder", true);
+        p.diaporama = o.optBoolean("diaporama", false);
         p.imagePath = o.optString("imagePath", null);
         p.audioPath = o.optString("audioPath", null);
         p.videoPath = o.optString("videoPath", null);
@@ -894,7 +898,7 @@ final class Sync {
                 if (p.voiceUrl != null && p.voiceUrl.equals(old.voiceUrl)) p.voicePath = old.voicePath;
                 if (p.announceUrl == null) p.announceUrl = old.announceUrl;
                 if (p.announceUrl != null && p.announceUrl.equals(old.announceUrl)) p.announcePath = old.announcePath;
-            } else if (loadedOnce && p.seenAt == 0 && !"reply".equals(p.type)) {
+            } else if (loadedOnce && p.seenAt == 0 && !"reply".equals(p.type) && !p.diaporama) {
                 newArrival = true;
             }
             posts.put(p.id, p);
@@ -932,7 +936,7 @@ final class Sync {
 
     private JSONObject postsQuery(boolean full) throws JSONException {
         JSONArray fields = new JSONArray();
-        for (String f : new String[]{"type", "text", "authorName", "authorUid", "createdAt", "seenAt", "hearts", "duration", "chunks", "mime", "imageUrl", "videoUrl", "photos", "voix"}) {
+        for (String f : new String[]{"type", "text", "authorName", "authorUid", "createdAt", "seenAt", "hearts", "duration", "chunks", "mime", "imageUrl", "videoUrl", "photos", "voix", "garder", "diaporama"}) {
             fields.put(new JSONObject().put("fieldPath", f));
         }
         JSONObject q = new JSONObject()
@@ -999,6 +1003,8 @@ final class Sync {
         p.hearts = Firebase.integer(f, "hearts");
         JSONObject garder = f.optJSONObject("garder");
         p.garder = garder == null || garder.optBoolean("booleanValue", true);
+        JSONObject diaporama = f.optJSONObject("diaporama");
+        p.diaporama = diaporama != null && diaporama.optBoolean("booleanValue", false);
         p.duration = Firebase.integer(f, "duration");
         p.chunks = Firebase.integer(f, "chunks");
         p.mime = Firebase.str(f, "mime");
@@ -2093,6 +2099,7 @@ final class Sync {
                         .put("createdAt", p.createdAt)
                         .put("seen", p.seenAt > 0)
                         .put("garder", p.garder)
+                        .put("diaporama", p.diaporama)
                         .put("hearts", p.hearts)
                         .put("image", p.imagePath == null ? JSONObject.NULL : p.imagePath)
                         .put("images", new JSONArray(p.extraPaths))

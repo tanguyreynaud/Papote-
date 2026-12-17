@@ -921,6 +921,8 @@
     for (var i = posts.length - 1; i >= 0; i--) {
       var p = posts[i];
       // Une photo ou un vocal n'est montré que lorsqu'il est téléchargé.
+      // « Sans sonner » (17/12) : les photos vont directement dans le diaporama, sans s'afficher en grand.
+      if (p.diaporama) continue;
       if (p.seen || shownInOverlay[p.id] || dejaFerme(p.id) || (p.type === 'photo' && !p.image) || (p.type === 'voice' && !p.audio) || (p.type === 'video' && !p.video)) continue;
       shownInOverlay[p.id] = true;
       overlayQueue.push(p);

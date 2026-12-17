@@ -453,3 +453,21 @@ test('rappel coupé par un appel : il revient après l\'appel sans compter un es
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// « Sans sonner » (Tanguy, 16/12) : des photos envoyées avec diaporama: true ne s'affichent pas en grand ; elles sont
+// dans le diaporama, et l'envoi ordinaire qui suit s'affiche normalement.
+test('envoi « Sans sonner » (diaporama) : pas affiché en grand, rangé dans le diaporama ; le suivant s\'affiche', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const d = envoi({ text: 'Les vacances', diaporama: true });
+    await b.android('onPosts', lot([d]));
+    await b.avancer(3000);
+    assert.ok(!(await b.visible('#overlay')), 'un envoi « Sans sonner » ne s\'affiche pas en grand');
+    assert.strictEqual(await camera(b), 0, 'ni caméra allumée');
+    const a = envoi({ text: 'Bisous de Lyon' });
+    await b.android('onPosts', lot([a, d]));
+    await b.avancer(500);
+    assert.match(await b.texte('#overlay-text'), /Bisous de Lyon/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
