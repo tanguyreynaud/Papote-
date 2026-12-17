@@ -49,7 +49,7 @@ async function lancerAppel(t) {
   await t.page.locator('.dialog-back:not(.closing) .dialog button', { hasText: 'Appeler' }).click();
 }
 
-test('Appel vidéo, pas encore autorisé : demandé pendant le toucher, « Autoriser » redemande, puis ça sonne', async () => {
+test('Appel vidéo, pas encore autorisé : demandé pendant le toucher, « Autoriser » redemande une fois, puis la marche à suivre, jamais de boucle', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await tablette.ouvrir(fid, tab);
@@ -68,17 +68,81 @@ test('Appel vidéo, pas encore autorisé : demandé pendant le toucher, « Autor
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
   await capture(julie.page, 'appel-pas-encore-autorise');
 
-  // Encore « non » dans la fenêtre du téléphone : la même fenêtre revient, toujours sans « refusé ».
+  // Encore sans effet après « Autoriser » (17/12, maman de Tanguy : le téléphone bloque la caméra au navigateur dans
+  // ses Paramètres) : la même question ne revient plus en boucle, la fenêtre dit où autoriser. Toujours sans « refusé ».
   await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
   await julie.page.waitForFunction(() => window.__demandes.length === 2);
-  await fenetre(julie).locator('button:not([disabled])', { hasText: 'Autoriser' }).waitFor();
-  assert.strictEqual(await titre(julie), 'Autoriser la caméra et le micro');
+  await fenetre(julie).locator('button:not([disabled])', { hasText: 'Réessayer' }).waitFor();
+  assert.strictEqual(await titre(julie), 'Caméra et micro non autorisés');
+  const bloque = await g.texteFenetre(julie);
+  assert.doesNotMatch(bloque, /refus/i);
+  assert.strictEqual(await fenetre(julie).locator('.dialog-etapes li').count(), 3);
+  if (!banc.WEBKIT) {
+    // Téléphone Android du banc (Chrome) : le chemin des Paramètres du téléphone, avec le vrai navigateur.
+    assert.match(bloque, /Le téléphone bloque la caméra et le micro pour Papote\. Pour les autoriser :/);
+    const etapes = await fenetre(julie).locator('.dialog-etapes').innerText();
+    assert.match(etapes, /Ouvrez les Paramètres du téléphone/);
+    assert.match(etapes, /Touchez «\sApplications\s», puis «\sChrome\s»\./);
+    assert.match(etapes, /Autorisez «\sAppareil photo\s» et «\sMicro\s»\./);
+    assert.match(etapes, /Touchez «\sRéessayer\s»\./);
+  }
+  assert.strictEqual(await julie.page.locator('#call').isHidden(), true);
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'toujours rien chez Mamie');
+  await capture(julie.page, 'appel-bloque-par-le-telephone');
 
-  // « Autoriser » dans la fenêtre du téléphone : l'appel part.
+  // Toujours bloqué : « Réessayer » garde la marche à suivre (jamais de retour à la question « Autoriser »).
+  // Sur iPhone, Papote se recharge à ce moment-là (Safari garde son « non » jusqu'au rechargement) : essai à part,
+  // « iPhone, caméra et micro toujours fermés après Réessayer ».
+  if (!banc.WEBKIT) {
+    await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+    await julie.page.waitForFunction(() => window.__demandes.length >= 3);
+    await fenetre(julie).locator('button:not([disabled])', { hasText: 'Réessayer' }).waitFor();
+    assert.strictEqual(await titre(julie), 'Caméra et micro non autorisés');
+  }
+
+  // Autorisé dans les Paramètres du téléphone : « Réessayer » lance l'appel.
   await telephone(julie, { camera: 'ok', micro: 'ok' });
-  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   await g.attendreBase(async () => (await g.liste(`families/${fid}/calls`)).some((c) => c.state === 'ringing'), 'appel écrit');
+  await julie.page.click('#call-hangup');
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+});
+
+test('Appel vidéo : l\'écran d\'appel ne s\'ouvre pas avant l\'autorisation ; navigateur « autorisé » mais téléphone qui bloque : dit tout de suite', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await tablette.ouvrir(fid, tab);
+  // La question du téléphone reste ouverte 900 ms (réponse lente) : pendant ce temps, l'accueil, pas l'écran d'appel.
+  await telephone(julie, { camera: 'non', micro: 'non' }, { camera: 'prompt', micro: 'prompt' });
+  await julie.page.evaluate(() => {
+    window.__ecranAppelVu = false;
+    new MutationObserver(() => { if (!document.getElementById('call').hidden) window.__ecranAppelVu = true; })
+      .observe(document.getElementById('call'), { attributes: true, attributeFilter: ['hidden'] });
+  });
+  await lancerAppel(julie);
+  await julie.page.locator('#tile-call.tile-attente').waitFor();
+  assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'pas d\'écran d\'appel pendant la question du téléphone');
+  if (process.env.PAPOTE_CAPTURES) { await julie.page.waitForTimeout(450); await julie.page.screenshot({ path: path.join(process.env.PAPOTE_CAPTURES, 'appel-pendant-la-question.png') }); }
+  await fenetre(julie).waitFor();
+  assert.strictEqual(await julie.page.evaluate(() => window.__ecranAppelVu), false, 'l\'écran d\'appel ne s\'est jamais ouvert');
+  assert.strictEqual(await julie.page.locator('#tile-call.tile-attente').count(), 0, 'la tuile est revenue');
+  await g.repondre(julie, 'Annuler');
+
+  // Le navigateur dit « autorisé » pour les deux, la demande est pourtant rejetée : le téléphone bloque. Dit dès la
+  // première fenêtre, sans passer par « Autoriser ».
+  await telephone(julie, { camera: 'bloque', micro: 'bloque' }, { camera: 'granted', micro: 'granted' });
+  await lancerAppel(julie);
+  await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
+  if (!banc.WEBKIT) assert.match(await g.texteFenetre(julie), /Le téléphone bloque la caméra et le micro pour Papote/);
+  assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'l\'écran d\'appel a laissé la place');
+  assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
+  await capture(julie.page, 'appel-telephone-bloque-direct');
+
+  // Autorisé dans les Paramètres : « Réessayer » lance l'appel, l'écran d'appel arrive alors.
+  await telephone(julie, { camera: 'ok', micro: 'ok' }, { camera: 'granted', micro: 'granted' });
+  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   await julie.page.click('#call-hangup');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
 });

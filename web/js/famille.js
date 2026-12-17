@@ -30,7 +30,7 @@ import {
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
-import { demanderMedia, autorisationManquante, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
+import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
 import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
@@ -4462,11 +4462,16 @@ async function cameraAllowed() {
 async function autoriserMedia(err, contraintes, usage, repli = null, garde = null) {
   let manque = err;
   for (;;) {
-    const r = await fenetreAutoriser(messageMedia(manque.media, usage), () => demanderMedia(contraintes, true), repli, garde);
+    const r = await fenetreAutoriser(messageMedia(manque.media, usage, undefined, !!manque.telephone), () => demanderMedia(contraintes, true), repli, garde);
     if (!r) return null;
     if (r === 'repli') return 'repli';
     if (r.flux) return r.flux;
     if (!autorisationManquante(r.err)) throw r.err;
+    // Plus de boucle (maman de Tanguy, 17/12) : « Autoriser » touché dans la fenêtre Papote, la demande du téléphone
+    // encore sans effet, et rien ne prouve un blocage. C'est le téléphone qui bloque dans ses Paramètres : la fenêtre
+    // suivante le dit, avec le chemin, au lieu de reposer la même question sans fin.
+    const prouve = (e) => Object.values(e.media || {}).includes('bloque');
+    if (!prouve(r.err) && (manque.telephone || !prouve(manque))) bloqueParLeTelephone(r.err);
     // iPhone : Safari garde son « non » tant que la page n'est pas rechargée, même une fois le réglage rouvert (vu sur
     // un vrai iPhone le 03/12). « Réessayer » encore sans succès : Papote se recharge, la demande suivante passera.
     const ferme = (e) => Object.values(e.media || {}).includes('bloque');
@@ -5181,15 +5186,21 @@ $('tile-call').addEventListener('click', async () => {
     $('call').hidden = false;
     setCallStatus('Préparation de la caméra…');
   };
-  ecranPreparation();
+  // Règle de Tanguy (04/12, rappelée le 17/12) : rien ne s'ouvre avant l'autorisation. L'écran d'appel n'apparaît
+  // tout de suite que si le navigateur dit déjà « autorisé » pour la caméra ET le micro. Sinon la tuile s'estompe
+  // (le toucher se voit), la question du téléphone se pose sur l'accueil, et l'écran d'appel n'arrive qu'une fois
+  // la caméra donnée. Avant : « APPEL PAPOTE, Préparation de la caméra… » s'affichait derrière la question.
   const allowed = await cameraAllowed();
-  if (abort.signal.aborted) { demande.then(fermerFlux, () => {}); callStarting = false; leaveCallScreen(); return; }
-  if (allowed) enterCallScreen();
+  const tuileAppel = $('tile-call');
+  const attendreTuile = (oui) => { tuileAppel.classList.toggle('tile-attente', oui); if (oui) tuileAppel.setAttribute('aria-busy', 'true'); else tuileAppel.removeAttribute('aria-busy'); };
+  if (allowed) { ecranPreparation(); enterCallScreen(); } else attendreTuile(true);
+  if (abort.signal.aborted) { demande.then(fermerFlux, () => {}); callStarting = false; attendreTuile(false); leaveCallScreen(); return; }
   try {
     let camera;
     try { camera = await demande; } catch (err) {
+      attendreTuile(false);
       if (!autorisationManquante(err) || abort.signal.aborted) throw err;
-      // Pas encore autorisé, ou bloqué : la fenêtre Papote à la place de l'écran d'appel ; autorisé, l'appel repart.
+      // Pas encore autorisé, ou bloqué : la fenêtre Papote, sur l'accueil ; autorisé, l'appel part.
       leaveCallScreen();
       camera = await autoriserMedia(err, MEDIA_APPEL, 'appel');
       if (!camera || abort.signal.aborted) {
@@ -5197,8 +5208,9 @@ $('tile-call').addEventListener('click', async () => {
         callAbort = null;
         return;
       }
-      ecranPreparation();
     }
+    attendreTuile(false);
+    if ($('call').hidden) ecranPreparation();
     currentCall = await startCall(session.fid, { uid: session.uid, name: session.member.name }, {
       camera,
       signal: abort.signal,
@@ -5251,6 +5263,7 @@ $('tile-call').addEventListener('click', async () => {
     }
   } finally {
     callStarting = false;
+    attendreTuile(false);
   }
 });
 
