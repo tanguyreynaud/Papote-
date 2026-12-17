@@ -1965,6 +1965,18 @@ public class MainActivity extends Activity implements Sync.Listener {
                 Log.w(TAG, "Masquage de " + ai.packageName, e);
             }
         }
+        // Applis Google sans usage chez Mamie (17/12, conso SIM) : cachées aussi sur les tablettes déjà installées
+        // (la liste de l'installation ne repasse pas sur elles). Remises par removeDeviceOwner.
+        for (String pkg : Installation.INUTILES_17_12) {
+            try {
+                if (dpm.setApplicationHidden(admin, pkg, true)) {
+                    hidden.add(pkg);
+                    Journal.log(this, "Appli Google masquée (carte SIM) : " + pkg);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Masquage de " + pkg, e);
+            }
+        }
         // Sauvegarde Google des applis : rien à sauvegarder sur la tablette (tout est chez Papote), et elle peut
         // passer par la carte SIM. Coupée ; removeDeviceOwner la laisse coupée (rien à remettre).
         try { dpm.setBackupServiceEnabled(admin, false); } catch (Exception e) { Log.w(TAG, "Sauvegarde Google", e); }
