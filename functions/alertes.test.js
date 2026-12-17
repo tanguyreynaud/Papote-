@@ -212,13 +212,6 @@ test('non vus : 3 envois de suite sans « vu », sur 2 jours, depuis le dernier 
   assert.match(messageNonVus('Mamie', 3).titre, /^Mamie n'a pas vu vos 3 derniers envois$/);
 });
 
-// « Sans sonner » (17/12) : des photos rangées dans le diaporama ne sont jamais montrées en grand, donc jamais « vues ».
-test('non vus : photos envoyées « Sans sonner » (diaporama) : elles ne comptent pas', () => {
-  const r = nonVus({ tablettes: [tabHier()], envois: [envoi('22T18:00', { diaporama: true }), envoi('23T12:00', { diaporama: true }), envoi('23T15:00')], maintenant: a16h });
-  assert.strictEqual(r.due, false);
-  assert.strictEqual(r.nombre, 1);
-});
-
 // Tanguy, 07/12 : forfait à 95 % sur la carte SIM, la tablette ne télécharge plus les vidéos : elles ne comptent pas.
 test('non vus : vidéos retenues par le forfait presque épuisé (sans Wi-Fi) : pas d\'alerte ; photos : alerte', () => {
   const sim = { sim: { niveau: 4 } };

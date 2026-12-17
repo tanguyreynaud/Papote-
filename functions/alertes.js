@@ -419,7 +419,7 @@ function occurrencesRappel(r, debut, fin) {
 }
 
 // Décision, sans base de données (alertes.test.js).
-//   tablettes : fiches des tablettes de la famille ; envois : { createdAt, seenAt, type, authorUid, diaporama } ;
+//   tablettes : fiches des tablettes de la famille ; envois : { createdAt, seenAt, type, authorUid } ;
 //   rappels : documents de l'agenda ; veille : réglage de la famille.
 // Renvoie { due, depuis, nombre } : depuis = dernier signe de vie (ms), nombre = envois et rappels sans réponse
 // depuis.
@@ -433,8 +433,7 @@ function nonVus({ tablettes, envois = [], rappels = [], veille, maintenant }) {
   if (!signe) return rien;
   const debut = Math.max(maintenant - NON_VUS_FENETRE_MS, 0);
   // Un envoi lu ou un rappel vu est aussi un signe de vie.
-  // « Sans sonner » (17/12) : photos rangées dans le diaporama, jamais montrées en grand ni « vues » : elles ne comptent pas.
-  const aMontrer = envois.filter((e) => e.type !== 'reply' && e.diaporama !== true && !uidsTablettes.has(e.authorUid));
+  const aMontrer = envois.filter((e) => e.type !== 'reply' && !uidsTablettes.has(e.authorUid));
   for (const e of aMontrer) signe = Math.max(signe, enMillis(e.seenAt) || 0);
   // Forfait SIM à 95 % sur la carte SIM : la tablette ne télécharge plus les vidéos (Forfait.java). Une vidéo pas vue
   // n'est alors pas un signe d'absence de Mamie : elle ne compte pas (Tanguy, 07/12). La tablette dit depuis quand
