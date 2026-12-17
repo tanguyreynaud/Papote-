@@ -165,7 +165,7 @@ export function oublierCode() {
 export async function completeCode(email, code) {
   const { data } = await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'connexionParCode')({ email, code });
   const { user } = await signInWithCustomToken(auth, data.jeton);
-  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); localStorage.removeItem('papote.lienEnvoye'); } catch (e) { /* rien */ }
   return user;
 }
 
@@ -234,7 +234,8 @@ export async function completeEmailLink(emailTyped, lien = location.href) {
     }
   }
   if (!result) result = (await signInWithEmailLink(auth, email, href)).user;
-  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); } catch (e) { /* rien */ }
+  // Connecté : l'attente de 60 s avant un nouveau lien (famille.js, papote.lienEnvoye) est levée, pour une reconnexion.
+  try { localStorage.removeItem(EMAIL_KEY); localStorage.removeItem(`${EMAIL_KEY}.code`); localStorage.removeItem('papote.lienEnvoye'); } catch (e) { /* rien */ }
   if (href === location.href) history.replaceState(null, '', location.pathname);
   return result;
 }
