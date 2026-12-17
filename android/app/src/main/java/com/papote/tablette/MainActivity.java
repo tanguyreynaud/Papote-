@@ -1951,6 +1951,23 @@ public class MainActivity extends Activity implements Sync.Listener {
                 Log.w(TAG, "Masquage de " + pkg, e);
             }
         }
+        // Conso SIM (Tanguy 15/12, chaque Mo compte) : l'appli Blackview « artorial » (fonds d'écran et contenus
+        // du fabricant) a pris 4 à 10 Mo par jour sur la carte SIM de T-003 (11-12/12). Papote n'en a pas besoin :
+        // masquée comme les autres écrans d'accueil (remise par removeDeviceOwner), quel que soit son nom exact.
+        for (android.content.pm.ApplicationInfo ai : getPackageManager().getInstalledApplications(0)) {
+            if (!ai.packageName.toLowerCase(java.util.Locale.ROOT).contains("artorial")) continue;
+            try {
+                if (dpm.setApplicationHidden(admin, ai.packageName, true)) {
+                    hidden.add(ai.packageName);
+                    Journal.log(this, "Appli Blackview masquée (carte SIM) : " + ai.packageName);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Masquage de " + ai.packageName, e);
+            }
+        }
+        // Sauvegarde Google des applis : rien à sauvegarder sur la tablette (tout est chez Papote), et elle peut
+        // passer par la carte SIM. Coupée ; removeDeviceOwner la laisse coupée (rien à remettre).
+        try { dpm.setBackupServiceEnabled(admin, false); } catch (Exception e) { Log.w(TAG, "Sauvegarde Google", e); }
         // Enregistreur d'appels de Blackview : son bouton « magnéto » s'affichait par-dessus Papote à chaque
         // appel téléphone (Tanguy, T-003, 13/11). Masqué de la même façon, remis par removeDeviceOwner.
         for (String pkg : new String[]{"com.blackview.call.recorder"}) {
