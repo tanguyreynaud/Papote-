@@ -52,4 +52,18 @@ public class ConsoJourTest {
         assertEquals(5, t.length());
         assertEquals("app7 700", t.getJSONObject(0).getString("stringValue"));
     }
+
+    @Test
+    public void heuresDuJour() {
+        long minuit = ConsoJour.minuit(MIDI, 0);
+        List<long[]> h = ConsoJour.heures(minuit, MIDI);
+        assertEquals(13, h.size()); // 0 h à 13 h, la dernière finit à 13 h pile
+        assertEquals(minuit, h.get(0)[0]);
+        assertEquals(MIDI, h.get(12)[1]);
+        assertEquals(24, ConsoJour.heures(ConsoJour.minuit(MIDI, -1), minuit).size());
+        // 25/10/2026, passage à l'heure d'hiver : 25 heures.
+        long d = ConsoJour.minuit(1792926000000L, 0);
+        assertEquals("2026-10-25", ConsoJour.jour(d));
+        assertEquals(25, ConsoJour.heures(d, ConsoJour.minuit(d + 3600_000L * 12, 1)).size());
+    }
 }

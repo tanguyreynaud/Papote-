@@ -122,7 +122,9 @@ final class ConsoJour {
                 long o = b.getRxBytes() + b.getTxBytes();
                 if (o > 0) parUid.merge(b.getUid(), o, Long::sum);
             }
-            return champs(context, parUid, complet);
+            JSONObject f = champs(context, parUid, complet);
+            f.put("heuresKo", new JSONObject().put("arrayValue", new JSONObject().put("values", heuresKo(nsm, abonne, debut, fin))));
+            return f;
         } catch (Exception e) {
             return null;
         } finally {
@@ -176,5 +178,38 @@ final class ConsoJour {
 
     static JSONObject entier(long v) throws JSONException {
         return new JSONObject().put("integerValue", String.valueOf(v));
+    }
+
+    /** Au plus 25 heures dans une journée (jour du passage à l'heure d'hiver). */
+    static final int HEURES_MAX = 25;
+
+    /**
+     * Les heures de la journée, de debut (minuit à Paris) à fin, chacune {début, fin} (la dernière peut être
+     * entamée). Tanguy 15/12 : « je pensais avoir un relevé par heure » ; voir le jour et la nuit séparément.
+     */
+    static List<long[]> heures(long debut, long fin) {
+        List<long[]> l = new ArrayList<>();
+        for (long h = debut; h < fin && l.size() < HEURES_MAX; h += 3600_000L) l.add(new long[] {h, Math.min(fin, h + 3600_000L)});
+        return l;
+    }
+
+    /**
+     * Conso de toute la tablette sur la SIM, heure par heure, en Ko (Android garde le total de l'appareil heure par
+     * heure). Une heure illisible vaut -1.
+     */
+    @SuppressWarnings("MissingPermission")
+    private static JSONArray heuresKo(NetworkStatsManager nsm, String abonne, long debut, long fin) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (long[] h : heures(debut, fin)) {
+            long ko;
+            try {
+                NetworkStats.Bucket b = nsm.querySummaryForDevice(ConnectivityManager.TYPE_MOBILE, abonne, h[0], h[1]);
+                ko = b == null ? 0 : (b.getRxBytes() + b.getTxBytes()) / 1024;
+            } catch (Exception e) {
+                ko = -1;
+            }
+            out.put(entier(ko));
+        }
+        return out;
     }
 }
