@@ -3340,9 +3340,11 @@ img.avatar-qui { cursor: zoom-in; }
 .dialog-enregistrer .dialog-buttons:not(.stack) button { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; font-size: 15px; padding-inline: 8px; }
 /* « Garder sur la tablette ? » Oui / Non (14/12, sobre à la demande de Tanguy) : question à gauche,
    deux petites cases à droite. */
-.garder-choix { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 4px; }
+.garder-choix { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 4px; }
 .garder-choix p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
-.garder-choix .choice-ligne { margin: 0; flex: none; width: 140px; }
+/* « Afficher dans son diaporama ? » tient sur une ligne jusqu'aux petits iPhone (375 px) : boutons Oui / Non resserrés. */
+.garder-choix .choice-ligne { margin: 0; flex: none; width: 116px; }
+@media (max-width: 380px) { .garder-choix p { font-size: 14px; } .garder-choix .choice-ligne { width: 104px; } }
 .garder-choix .choice-ligne label { padding: 8px 6px; min-height: 40px; font-size: 15px; }
 .shot > .shot-bonjour { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; line-height: 1.4; }
 
@@ -3376,8 +3378,10 @@ html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) > * { flex: none; }
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #post-extra { margin-top: auto; }
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #previews { flex: 1 1 0; min-height: 160px; align-items: center; }
-html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child { height: 100%; display: flex; align-items: center; justify-content: center; }
-html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child img { max-height: 100%; min-height: 0; }
+/* La photo à la hauteur de sa zone (100cqh), la croix collée à son coin (la case ne dépasse pas la photo). Vieux
+   navigateur sans cqh : la règle d'avant (46vh) reste. */
+html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #previews { container-type: size; }
+html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child img { max-height: 100cqh; min-height: 0; }
 
 /* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
    suffit dans les Chrome récents, cette règle couvre les plus anciens. */
