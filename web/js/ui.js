@@ -235,11 +235,11 @@ function dialog(message, buttons, extra = null) {
       extra.etapes.forEach((e, i) => {
         const li = document.createElement('li');
         li.innerHTML = `<span class="etape-num">${i + 1}</span><svg class="etape-icone" aria-hidden="true"><use href="#${e.icone}"/></svg>`
-          + '<span class="etape-texte"><strong></strong><span></span></span>';
+          + `<span class="etape-texte"><span class="etape-rang">Étape ${i + 1}</span><strong></strong><span class="etape-detail"></span></span>`;
         // Un guillemet ne reste jamais seul en bout de ligne (« Chrome / » coupé en deux, vu le 03/12).
         const colle = (t) => String(t ?? '').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
         li.querySelector('strong').textContent = colle(e.titre);
-        li.querySelector('.etape-texte span').textContent = colle(e.texte);
+        li.querySelector('.etape-detail').textContent = colle(e.texte);
         ol.append(li);
       });
       box.append(ol);

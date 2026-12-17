@@ -2166,6 +2166,10 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .dialog-etapes .etape-icone { box-sizing: border-box; width: 40px; height: 40px; padding: 9px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .dialog-etapes .etape-texte { padding-top: 1px; font-size: 16px; }
 .dialog-etapes .etape-texte strong { font-size: 17px; }
+/* « Étape 1 », « Étape 2 », « Étape 3 » écrit au-dessus de chaque étape, dans les fenêtres d'autorisation (caméra,
+   micro : Tanguy, 17/12, « il faut que ça dise étape 1, étape 2, étape 3 »). Ailleurs, le dessin seul, comme avant. */
+.dialog-etapes .etape-rang { display: none; }
+.dialog-autoriser .dialog-etapes .etape-rang { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
 
 /* ---------- Feuilles du bas : une poignée, une croix discrète, des cases plus basses ---------- */
 .sheet-body { padding-top: 10px; border-radius: 26px 26px 0 0; }

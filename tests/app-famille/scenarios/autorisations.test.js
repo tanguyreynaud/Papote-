@@ -183,11 +183,12 @@ test('Appel vidéo, caméra bloquée et micro autorisé : la fenêtre dit lequel
 
   await lancerAppel(julie);
   await fenetre(julie).waitFor();
-  // Premier rejet, le navigateur ne dit rien : le doute profite à « pas encore autorisé ».
-  assert.strictEqual(await titre(julie), 'Autoriser la caméra et le micro');
-  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
-  // Demande faite pendant un toucher, rejetée aussitôt : c'est bloqué. Chacun demandé à part : seule la caméra l'est.
+  // Demandé dans le toucher sur « Appeler » et rejeté aussitôt, sans question du téléphone (17/12) : il ne la posera
+  // plus. Pas de fenêtre « Autoriser » qui ne ferait rien : directement les étapes. Chacun demandé à part : seule
+  // la caméra est bloquée.
   await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra non autorisée' }).waitFor();
+  assert.strictEqual(await fenetre(julie).locator('button', { hasText: 'Autoriser' }).count(), 0, 'pas de bouton « Autoriser » sans effet');
+  assert.deepStrictEqual(await fenetre(julie).locator('.dialog-etapes .etape-rang').allInnerTexts().then((l) => l.map((x) => x.toLowerCase())), ['étape 1', 'étape 2', 'étape 3']);
   const texte = await g.texteFenetre(julie);
   assert.match(texte, /Le micro est déjà autorisé\./);
   assert.match(texte, /Pour autoriser la caméra :/);
@@ -645,7 +646,7 @@ test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote
     await telephone(julie, { camera: 'bloque', micro: 'bloque' });
     await julie.page.evaluate(() => { window.__memePage = true; });
     await lancerAppel(julie);
-    await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+    // Rejeté aussitôt pendant le toucher : directement les étapes, sans fenêtre « Autoriser » (17/12).
     await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
     await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
   };

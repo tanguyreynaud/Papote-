@@ -5167,7 +5167,10 @@ $('tile-call').addEventListener('click', async () => {
   if (appelDansApp(`/?appeler=video&famille=${session.fid}`)) { callStarting = false; return; }
   // Caméra et micro demandés tout de suite, pendant le toucher sur « Appeler » (Tanguy, 2/12) : le téléphone affiche
   // sa fenêtre « Autoriser ». Demandés plus tard (après la lecture de la base), l'iPhone répondait non sans rien montrer.
-  const demande = demanderMedia(MEDIA_APPEL);
+  // « pendant un toucher » (17/12) : la demande part dans le toucher sur « Appeler ». Rejetée aussitôt, sans que le
+  // téléphone ait montré sa question : il ne la posera plus (déjà dit non, ou bloqué). La fenêtre Papote passe alors
+  // directement aux étapes, sans proposer un « Autoriser » qui ne ferait rien.
+  const demande = demanderMedia(MEDIA_APPEL, true);
   demande.catch(() => {});
   const abort = new AbortController();
   callAbort = abort;
