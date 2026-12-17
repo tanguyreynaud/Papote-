@@ -45,8 +45,9 @@ test('Demande guidée du chat, clavier ouvert : « Envoyer la demande » part au
   await p.click('#support-assistant');
   await p.locator('.ps-saisie textarea').fill('Autre chose à signaler');
   await p.locator('.ps-saisie textarea').press('Enter');
+  await p.locator('.ps-contacter').click();
   await p.locator('.ps-decl').waitFor({ state: 'visible' });
-  await p.locator('.ps-decl .ps-d-motifs button', { hasText: 'Autre chose' }).click();
+  await p.locator('.ps-decl .ps-d-autre').click();
   const groupes = await p.locator('.ps-decl .ps-d-choix').count();
   for (let i = 0; i < groupes; i++) await p.locator('.ps-decl .ps-d-choix').nth(i).locator('button').first().click();
   const champ = '.ps-decl textarea';

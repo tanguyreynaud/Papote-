@@ -110,8 +110,14 @@ async function ouvrirChat(t, question) {
   await t.page.locator('.ps-panneau textarea').waitFor({ state: 'visible' });
   await t.page.locator('.ps-panneau textarea').fill(question);
   await t.page.locator('.ps-panneau textarea').press('Enter');
+  // Tanguy, 17/12 : le formulaire ne s'ouvre plus tout seul, la personne touche « Contacter l'équipe ».
+  await t.page.locator('.ps-contacter').waitFor({ state: 'visible' });
+  assert.strictEqual(await t.page.locator('.ps-decl').count(), 0, 'rien ne s\'ouvre sans toucher « Contacter l\'équipe »');
+  await t.page.locator('.ps-contacter').click();
   await t.page.locator('.ps-decl').waitFor({ state: 'visible' });
 }
+// Deux étapes (17/12) : la catégorie, puis le détail.
+const CATEGORIE = { 'Écran fissuré ou cassé': 'La tablette', 'Panne, malgré les essais': 'La tablette', 'Chargeur perdu ou abîmé': 'Colis et matériel', 'Colis abîmé ou incomplet': 'Colis et matériel' };
 
 const carte = (t) => t.page.locator('.ps-decl');
 const toucher = (t, texte) => carte(t).getByRole('button', { name: texte, exact: true }).click();
@@ -143,6 +149,7 @@ test('écran fissuré : questions, photos réduites, bulle refermée puis rouver
   await ouvrirChat(julie, 'L\'écran de la tablette est fissuré');
   assert.strictEqual(await julie.page.locator('.ps-rappel').count(), 0, 'plus de « laissez votre téléphone » dans l\'appli');
 
+  await toucher(julie, CATEGORIE['Écran fissuré ou cassé']);
   await toucher(julie, 'Écran fissuré ou cassé');
   await toucher(julie, 'Envoyer la demande');
   assert.match(await erreur(julie), /Touchez une réponse/);
@@ -227,12 +234,15 @@ test('réponse perdue après l\'enregistrement : « Réessayer » ne crée ni 2e
   await ouvrirChat(julie, 'La tablette ne charge plus');
 
   // Chargeur, « Pas encore » essayé un autre : le conseil s'affiche (n'importe quel USB-C).
+  await toucher(julie, CATEGORIE['Chargeur perdu ou abîmé']);
   await toucher(julie, 'Chargeur perdu ou abîmé');
   await toucher(julie, 'Il ne charge plus');
   await toucher(julie, 'Pas encore');
   assert.match(await carte(julie).locator('.ps-d-conseil:visible').innerText(), /n’importe quel chargeur et câble USB-C/);
   // Finalement c'est une panne : on change de motif, les réponses repartent de zéro.
   await toucher(julie, 'Changer de sujet');
+  await toucher(julie, 'Revenir aux catégories');
+  await toucher(julie, 'La tablette');
   await toucher(julie, 'Panne, malgré les essais');
   await toucher(julie, 'Écran noir');
   await toucher(julie, 'Redémarrer depuis l’appli');
@@ -282,6 +292,7 @@ async function jetonDe(uid) {
 test('admin : la déclaration arrive complète (tablette, réponses, photos qui s\'ouvrent) ; « Marquer traitée » en double clic = un appel', { skip: SANS }, async () => {
   const { julie } = await familleAvecTablette('julie.admin@exemple.fr');
   await ouvrirChat(julie, 'Le colis est arrivé abîmé');
+  await toucher(julie, CATEGORIE['Colis abîmé ou incomplet']);
   await toucher(julie, 'Colis abîmé ou incomplet');
   await toucher(julie, 'Le carton est abîmé');
   await toucher(julie, 'Il manque quelque chose');
