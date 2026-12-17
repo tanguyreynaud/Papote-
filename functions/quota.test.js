@@ -9,16 +9,17 @@ test('seuls les fichiers des familles sont comptés', () => {
   assert.strictEqual(familleDuFichier(undefined), null);
 });
 
-test('plafond : 2 Go ou 1 500 fichiers', () => {
-  assert.strictEqual(depasse({ octets: 800 * 1024 ** 2, fichiers: 1100 }), false);
-  assert.strictEqual(depasse({ octets: 2 * 1024 ** 3 + 1, fichiers: 10 }), true);
-  assert.strictEqual(depasse({ octets: 10, fichiers: 1501 }), true);
+test('plafond : 6 Go ou 6 000 fichiers (1 000 envois de photos et 150 vidéos tiennent dessous)', () => {
+  assert.strictEqual(depasse({ octets: 3.5 * 1024 ** 3, fichiers: 5150 }), false);
+  assert.strictEqual(depasse({ octets: 6 * 1024 ** 3 + 1, fichiers: 10 }), true);
+  assert.strictEqual(depasse({ octets: 10, fichiers: 6001 }), true);
 });
 
-test('envois : 300 photos et 60 vidéos au plus, messages libres', () => {
-  assert.strictEqual(envoiEnTrop('photo', 300), false);
-  assert.strictEqual(envoiEnTrop('photo', 301), true);
-  assert.strictEqual(envoiEnTrop('video', 61), true);
+test('envois : 1 200 photos et 200 vidéos au plus (au-dessus des 1 000 et 150 de l\'appli), messages libres', () => {
+  assert.strictEqual(envoiEnTrop('photo', 1200), false);
+  assert.strictEqual(envoiEnTrop('photo', 1201), true);
+  assert.strictEqual(envoiEnTrop('video', 200), false);
+  assert.strictEqual(envoiEnTrop('video', 201), true);
   assert.strictEqual(envoiEnTrop('message', 5000), false);
 });
 

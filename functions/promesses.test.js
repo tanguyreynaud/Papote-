@@ -72,9 +72,9 @@ test('l\'alerte « pas vue » annoncée a le délai du code', () => {
   assert.match(SOURCES['functions/support-connaissances.md'], /3 envois ou rappels de suite/);
 });
 
-test('les CGV et la confidentialité disent que seules les 200 dernières photos et 40 dernières vidéos sont gardées', () => {
+test('les CGV et la confidentialité disent que seules les 1 000 dernières photos et 150 dernières vidéos sont gardées', () => {
   for (const f of ['vitrine/cgv.html', 'vitrine/confidentialite.html']) {
-    assert.match(SOURCES[f], /200 dernières photos et les 40 dernières vidéos/, f);
+    assert.match(SOURCES[f], /1 000 dernières photos et les 150 dernières vidéos/, f);
   }
 });
 
