@@ -6643,7 +6643,11 @@ function papoteAller(nom) {
   if (!attendre) { empiler(ecran.etat); return true; }
   const enCours = { ecran };
   allerEnAttente = enCours;
-  const finir = () => {
+  const debut = Date.now();
+  const finir = (e) => {
+    // Secours sans popstate alors que le retour n'est pas encore arrivé (WebKit lent sur history.go(-2), Mon profil
+    // ouvert depuis Réglages) : on attend encore, jusqu'à 10 s, au lieu d'abandonner l'entrée de l'écran.
+    if (!e && niveau() && Date.now() - debut < 10_000 && allerEnAttente === enCours) { enCours.secours = setTimeout(finir, 500); return; }
     window.removeEventListener('popstate', finir);
     clearTimeout(enCours.secours);
     if (allerEnAttente !== enCours) return;
