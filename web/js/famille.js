@@ -1399,7 +1399,7 @@ function galleryItem(post, what, onOpen) {
     const bonjour = document.createElement('p');
     bonjour.className = 'shot-bonjour';
     // Effacée partout (tablette, appli) environ 30 jours après avoir été vue (Tanguy, 16/12 : envois-non-gardes.js).
-    bonjour.textContent = 'Pas gardée : effacée 30 jours après avoir été vue';
+    bonjour.textContent = 'Pas ajoutée au diaporama : effacée 30 jours après avoir été vue';
     li.append(bonjour);
   }
   return li;
