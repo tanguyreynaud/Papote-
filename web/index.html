@@ -1200,8 +1200,17 @@
             <label><input type="radio" name="garder" value="non"> Non</label>
           </div>
         </div>
+        <!-- Ce que fait l'envoi, en clair, au-dessus du bouton (Tanguy, 16/12 : « tout doit être explicite »). -->
+        <div class="envoi-effet" id="envoi-effet">
+          <svg aria-hidden="true"><use href="#i-tablette"/></svg>
+          <div><p id="envoi-effet-texte"></p><p id="envoi-effet-diaporama" hidden></p></div>
+        </div>
         <div class="send-progress" id="send-progress" hidden><span></span></div>
-        <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
+        <!-- Plusieurs photos : les ajouter au diaporama sans faire sonner la tablette (Tanguy, 16/12). -->
+        <div class="send-boutons" id="send-boutons">
+          <button type="submit" class="secondary" id="btn-diaporama" hidden>Sans sonner</button>
+          <button type="submit" class="primary wide send-btn" id="btn-send">Envoyer</button>
+        </div>
       </div>
       <p id="post-status" class="muted small" hidden></p>
       <!-- Dans la page (invisibles) plutôt que « hidden » : certains iPhone n'ouvrent pas l'appareil photo ou la galerie
