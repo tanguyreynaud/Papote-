@@ -11,7 +11,9 @@
 //     - comptes de connexion (Firebase Auth) qui ne sont membres d'aucune famille et dont la dernière connexion a
 //       plus de 3 mois (A25, rapport données personnelles 12/11 P4) : compte anonyme ou réel, jamais un compte de
 //       tablette, jamais l'administrateur, jamais un compte responsable d'une famille ou dont l'e-mail a une
-//       commande encore en cours.
+//       commande encore en cours ;
+//     - envois « Garder sur la tablette : Non » vus il y a plus de 30 jours, avec leurs fichiers
+//       (envois-non-gardes.js, Tanguy 16/12).
 //
 //   effacerTracesAppel  à la fin de chaque appel (déclencheur appelsManques, appels.js) : description technique de
 //     l'appel (offer.sdp, answer.sdp) et candidats réseau (callerCandidates, calleeCandidates), qui contiennent les
@@ -182,11 +184,18 @@ async function effacerComptesSansFamille(db, auth, maintenant, fin) {
 
 // ---------- Tâche ----------
 
+// Stockage des fichiers des envois (chargé seulement au moment d'effacer : les essais n'en ont pas besoin).
+function bucket() {
+  return require('firebase-admin').storage().bucket(require('./base').BUCKET_STORAGE);
+}
+
 async function menage(db, auth, maintenant = Date.now()) {
   const fin = Date.now() + DUREE_MAX_MS;
   const etapes = {
     ...etapesJournaux(db, maintenant, fin),
     comptes: () => effacerComptesSansFamille(db, auth, maintenant, fin),
+    // Envois « Garder : Non » vus il y a plus de 30 jours (Tanguy, 16/12) : envois-non-gardes.js.
+    nonGardes: () => require('./envois-non-gardes').effacerNonGardes(db, bucket(), maintenant, fin),
   };
   const bilan = {};
   for (const [nom, etape] of Object.entries(etapes)) {
