@@ -925,9 +925,6 @@ service cloud.firestore {
       // de tous les responsables) : il va dans commands/{id}/secret/wifi, plus bas (A36, Tanguy 12/11).
       match /commands/{cid} {
         allow read: if isFamilyAdmin(fid) || (signedIn() && resource.data.target == request.auth.uid);
-        // Code de vérification du numéro (17/12) : le proche qui l'a demandé suit l'envoi par la tablette (envoyé,
-        // en attente, échoué). Écrit par le serveur seul ; le code lui-même est dans secret/, illisible pour lui.
-        allow get: if signedIn() && resource.data.get('type', '') == 'codeTel' && resource.data.get('pour', '') == request.auth.uid;
         // Tableau de bord (page de la tablette) : redémarrer, état, mise à jour, recharger l'écran, canal
         // des versions, remise à zéro, verrouillage et déverrouillage d'une tablette perdue (serie : le n° de série
         // attendu, la tablette refuse si ce n'est pas le sien).

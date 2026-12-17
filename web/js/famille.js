@@ -8172,7 +8172,7 @@ SETTINGS['my-tel-card'] = {
     showError($('my-tel-error'), tel ? '' : $('my-tel').value.trim() ? TEL_INVALIDE : TEL_MANQUANT);
     if (!tel) return false;
     if (tel === telPropre(session.member.telephone) && session.member.telephoneVerifieLe) return true;
-    if (tel === telAVerifier()) { setTimeout(fenetreCodeTel, 300); return true; }
+    if (tel === telAVerifier() && !codeTelADemander()) { setTimeout(fenetreCodeTel, 300); return true; }
     // Un numéro par proche dans la famille (Tanguy, 13/11) : déjà celui d'un autre proche → refusé, rien n'est écrit.
     const pris = await telPrisPar(tel);
     if (pris) { showError($('my-tel-error'), telDouble(pris)); return false; }
@@ -9647,27 +9647,33 @@ $('tile-phone').addEventListener('click', (e) => {
   }
   e.preventDefault();
   // Numéro en attente du code : la fenêtre du code ; pas de numéro du tout : celle du numéro, puis le code (17/12).
-  if (telAVerifier()) fenetreCodeTel(); else fenetreMonNumero();
+  if (!telAVerifier()) { fenetreMonNumero(); return; }
+  // Numéro mis de côté après les 14 jours, aucun code encore demandé : il est demandé maintenant, puis la fenêtre du code.
+  if (codeTelADemander()) {
+    if ($('tile-phone').dataset.occupe) return;
+    $('tile-phone').dataset.occupe = '1';
+    demanderCodeTel(telAVerifier()).then((erreur) => { if (erreur) toast(erreur, 5000); else fenetreCodeTel(); })
+      .finally(() => { $('tile-phone').dataset.occupe = ''; });
+    return;
+  }
+  fenetreCodeTel();
 });
 
-// ---------- Numéro du proche vérifié par un code SMS envoyé par la tablette (Tanguy, 17/12) ----------
+// ---------- Numéro du proche vérifié par un code SMS (Tanguy, 17/12) ----------
 // Une faute de frappe dans le numéro, et la tablette appelait un inconnu au SOS et décrochait ses appels sous le nom du
 // proche. Le serveur garde le numéro tapé « à vérifier » (members/{uid}.telephoneAVerifier, functions/code-telephone.js)
-// et la tablette envoie un code par SMS ; telephone n'est écrit qu'au bon code. Les proches d'avant (telephone sans
-// telephoneVerifieLe) ont 14 jours pour le confirmer.
-const CODE_TEL_KEY = 'papote.codeTel'; // { fid, uid, commande, tablette } : l'ordre envoyé à la tablette, suivi ici
-let ecouteCodeTel = null; // { cle, stop }
-let etatCodeTel = null; // { state, result } de l'ordre « codeTel »
-function lireCodeTel() {
-  try {
-    const v = JSON.parse(localStorage.getItem(CODE_TEL_KEY) || 'null');
-    return v && v.fid === session?.fid && v.uid === session?.uid ? v : null;
-  } catch (e) { return null; }
-}
-function noterCodeTel(v) { try { if (v) localStorage.setItem(CODE_TEL_KEY, JSON.stringify(v)); else localStorage.removeItem(CODE_TEL_KEY); } catch (e) { /* rien */ } }
+// et envoie un code par SMS (Brevo, expéditeur « Papote ») ; telephone n'est écrit qu'au bon code. Les proches d'avant
+// (telephone sans telephoneVerifieLe) gardent leur numéro ; une carte leur demande de le confirmer, sans date limite.
+const ATTENTE_CODE_MS = 60_000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
+let codeEnvoyeLe = 0; // dernier SMS demandé depuis ce téléphone (le serveur tient la même minute de son côté)
 function telAVerifier() {
   const m = session?.member;
   return m && m.role !== 'tablette' ? telPropre(m.telephoneAVerifier) : '';
+}
+// Numéro « à vérifier » pour lequel aucun code n'a encore été demandé (telephoneCodeLe, posé par le serveur à chaque
+// demande) : la carte propose « Recevoir le code » au lieu d'annoncer un code qui n'est pas parti.
+function codeTelADemander() {
+  return !!telAVerifier() && !session.member.telephoneCodeLe;
 }
 function telEnGrace() {
   const m = session?.member;
@@ -9680,17 +9686,18 @@ function texteErreurCodeTel(err) {
   if (code === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
   if (code === 'resource-exhausted') return 'Trop de codes demandés aujourd\'hui. Réessayez demain.';
   if (code === 'invalid-argument') return TEL_INVALIDE;
-  if (code === 'failed-precondition') return 'L\'abonnement Papote est arrêté : la tablette n\'envoie plus de code.';
+  if (code === 'failed-precondition') return 'L\'abonnement Papote est arrêté.';
+  if (code === 'unavailable' && err.details?.secondes) return `Un code vient de partir. Attendez ${err.details.secondes} s avant d'en demander un autre.`;
+  if (code === 'internal') return 'Le SMS n\'a pas pu partir. Réessayez dans un instant.';
   return 'Le code n\'a pas pu être demandé. Vérifiez votre connexion, puis réessayez.';
 }
-// Demande un code pour ce numéro. '' si c'est parti, sinon le message à montrer.
+// Demande un code pour ce numéro. '' si le SMS est parti, sinon le message à montrer.
 async function demanderCodeTel(tel) {
   try {
-    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel })).data || {};
-    noterCodeTel({ fid: session.fid, uid: session.uid, commande: r.commande || null, tablette: !!r.tablette });
+    await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel });
+    codeEnvoyeLe = Date.now();
     session.member.telephoneAVerifier = telPropre(tel);
-    etatCodeTel = null;
-    suivreCodeTel(true);
+    session.member.telephoneCodeLe = true;
     renderTel();
     renderTuileTelephone();
     return '';
@@ -9699,18 +9706,24 @@ async function demanderCodeTel(tel) {
     return texteErreurCodeTel(err);
   }
 }
-// Où en est l'ordre « codeTel » (lisible du seul proche qui l'a demandé, firestore.rules) : envoyé, en attente, échoué.
-function suivreCodeTel(nouveau = false) {
-  const c = lireCodeTel();
-  const cle = c && c.commande ? `${c.fid}/${c.commande}` : '';
-  if (ecouteCodeTel && (ecouteCodeTel.cle === cle) && !nouveau) return;
-  if (ecouteCodeTel) { ecouteCodeTel.stop(); ecouteCodeTel = null; }
-  if (!cle) return;
-  const stop = onSnapshot(doc(db, 'families', c.fid, 'commands', c.commande), (snap) => {
-    etatCodeTel = snap.exists() ? { state: snap.get('state'), result: snap.get('result') } : null;
-    renderTelEncart();
-  }, () => { etatCodeTel = null; });
-  ecouteCodeTel = { cle, stop };
+// « Renvoyer un code » grisé avec les secondes qui restent, pendant la minute qui suit un envoi.
+function attenteRenvoi(bouton) {
+  if (bouton.dataset.attente) return;
+  bouton.dataset.attente = '1';
+  const texte = bouton.textContent;
+  const tour = () => {
+    const reste = Math.ceil((codeEnvoyeLe + ATTENTE_CODE_MS - Date.now()) / 1000);
+    if (reste <= 0 || !bouton.isConnected) {
+      bouton.disabled = false;
+      bouton.textContent = texte;
+      delete bouton.dataset.attente;
+      return;
+    }
+    bouton.disabled = true;
+    bouton.textContent = `Renvoyer (${reste} s)`;
+    setTimeout(tour, 1000);
+  };
+  tour();
 }
 function numeroEnGras(tel) {
   const n = document.createElement('span');
@@ -9718,43 +9731,27 @@ function numeroEnGras(tel) {
   n.textContent = tel;
   return n;
 }
-let codeTelRelance = false;
 function renderTelEncart() {
   if (!$('tel-encart')) return;
   const aVerif = telAVerifier();
   const grace = !aVerif && telEnGrace();
   const voir = !!(session?.fid && session.member && (aVerif || grace) && session.family?.abonnement?.statut !== 'resilie');
   badgeDu('tel-encart', voir);
-  if (!voir) { if (ecouteCodeTel) { ecouteCodeTel.stop(); ecouteCodeTel = null; } return; }
+  if (!voir) return;
   const nom = session.family?.name || 'votre proche';
   const laTablette = `la tablette ${deOuD(nom)}${nom}`;
-  $('form-tel-code').hidden = grace;
-  $('tel-recevoir-actions').hidden = !grace;
-  if (grace) {
+  const aDemander = codeTelADemander();
+  $('form-tel-code').hidden = grace || aDemander;
+  $('tel-recevoir-actions').hidden = !(grace || aDemander);
+  if (grace || aDemander) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
-    $('tel-texte').replaceChildren(`Pour que ${laTablette} continue de vous appeler, confirmez le `, numeroEnGras(telPropre(session.member.telephone)), ' avec un code reçu par SMS.');
+    $('tel-texte').replaceChildren(`Pour que ${laTablette} puisse vous appeler, confirmez le `,
+      numeroEnGras(grace ? telPropre(session.member.telephone) : aVerif), ' avec un code reçu par SMS.');
     return;
   }
-  suivreCodeTel();
   $('tel-titre').textContent = 'Tapez le code reçu par SMS';
-  const c = lireCodeTel();
-  const sansTablette = !tabletMembers.length;
-  // Numéro tapé avant l'arrivée de la tablette (« Vos informations ») : le code est demandé tout seul dès qu'elle est
-  // là, une fois par ouverture de l'appli (le proche n'a rien à toucher).
-  if (!sansTablette && c && !c.commande && !codeTelRelance) {
-    codeTelRelance = true;
-    demanderCodeTel(aVerif).catch(() => {});
-  }
-  const e = etatCodeTel || {};
-  let texte;
-  if (sansTablette) texte = [`Le code partira par SMS au `, numeroEnGras(aVerif), ` dès que ${laTablette} sera installée.`];
-  else if (e.state === 'done') texte = [`Code envoyé par SMS au `, numeroEnGras(aVerif), ` par ${laTablette}.`];
-  else if (e.state === 'failed' && e.result === 'expire') texte = ['Ce code n\'est plus valable. Touchez « Renvoyer un code ».'];
-  else if (e.state === 'failed' && e.result === 'sans-sim') texte = [`${laTablette[0].toUpperCase()}${laTablette.slice(1)} n'a pas encore sa carte SIM : le SMS n'a pas pu partir. Réessayez plus tard avec « Renvoyer un code ».`];
-  else if (e.state === 'failed' && /^(numero|sms)$/.test(e.result || '')) texte = [`${laTablette[0].toUpperCase()}${laTablette.slice(1)} n'a pas pu envoyer le SMS. Touchez « Renvoyer un code ».`];
-  else if (e.state === 'failed') texte = [`${laTablette[0].toUpperCase()}${laTablette.slice(1)} n'est pas encore à jour pour envoyer le code. Réessayez demain avec « Renvoyer un code ».`];
-  else texte = [`${laTablette[0].toUpperCase()}${laTablette.slice(1)} vous envoie un code par SMS au `, numeroEnGras(aVerif), '. Elle est éteinte ? Le code partira dès qu\'elle sera allumée.'];
-  $('tel-texte').replaceChildren(...texte);
+  $('tel-texte').replaceChildren('Code envoyé par SMS au ', numeroEnGras(aVerif), '.');
+  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS) attenteRenvoi($('tel-renvoyer'));
 }
 // Vérifie le code tapé. '' si le numéro est vérifié (fiche, tuile et cartes remises à jour), sinon le message.
 async function verifierCodeTel(saisi) {
@@ -9769,8 +9766,7 @@ async function verifierCodeTel(saisi) {
     session.member.telephone = r.telephone;
     session.member.telephoneVerifieLe = true;
     delete session.member.telephoneAVerifier;
-    noterCodeTel(null);
-    etatCodeTel = null;
+    delete session.member.telephoneCodeLe;
     $('tel-code').value = '';
     rememberTel(r.telephone);
     renderTel();
@@ -9820,7 +9816,7 @@ async function fenetreMonNumero() {
   const nom = session.family?.name || 'votre proche';
   const { corps, champ, err } = champFenetre('fen-tel', 'tel', 'tel', '06 12 34 56 78');
   const r = await fenetreChamp('Votre numéro de portable',
-    `La tablette ${deOuD(nom)}${nom} vous appelle à ce numéro, et n'accepte que les appels des numéros de la famille. Elle vous envoie un code par SMS pour le confirmer.`,
+    `Pour que la tablette ${deOuD(nom)}${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
     corps, [
       { label: 'Recevoir le code par SMS', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
@@ -9833,17 +9829,17 @@ async function fenetreMonNumero() {
         rememberTel(tel);
         api.fermer('code');
       }) },
-      { label: 'Annuler', value: false, cls: 'link' },
     ]);
   if (r === 'code') fenetreCodeTel();
 }
 async function fenetreCodeTel() {
-  const nom = session.family?.name || 'votre proche';
   const aVerif = telAVerifier();
   if (!aVerif) return;
   const { corps, champ, err } = champFenetre('fen-code', 'text', 'numeric', 'Code à 6 chiffres');
-  await fenetreChamp('Tapez le code reçu par SMS',
-    `La tablette ${deOuD(nom)}${nom} vous envoie un code par SMS au ${aVerif}. Elle est éteinte ? Le code partira dès qu'elle sera allumée : vous pourrez aussi le taper plus tard, sur l'accueil.`,
+  let renvoyer = null;
+  const attendre = () => { if (!renvoyer) renvoyer = [...document.querySelectorAll('.dialog-back:not(.closing) .dialog button')].find((x) => x.textContent.startsWith('Renvoyer')); if (renvoyer) attenteRenvoi(renvoyer); };
+  setTimeout(attendre, 0);
+  await fenetreChamp('Tapez le code reçu par SMS', `Code envoyé par SMS au ${aVerif.replace(/ /g, '\u00a0')}.`,
     corps, [
       { label: 'Valider', cls: 'primary', action: (b, api) => occupe(b, 'Vérification…', async () => {
         showError(err, '');
@@ -9853,9 +9849,8 @@ async function fenetreCodeTel() {
       { label: 'Renvoyer un code', cls: 'secondary', action: (b) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
         const erreur = await demanderCodeTel(telAVerifier());
-        if (erreur) showError(err, erreur); else toast('Nouveau code demandé à la tablette.');
-      }) },
-      { label: 'Plus tard', value: false, cls: 'link' },
+        if (erreur) showError(err, erreur); else toast('Nouveau code envoyé par SMS.');
+      }).then(() => attenteRenvoi(b)) },
     ]);
 }
 async function redemanderCodeTel(bouton, tel) {
@@ -9865,10 +9860,11 @@ async function redemanderCodeTel(bouton, tel) {
   if (erreur === undefined) return;
   if (erreur && !$('form-tel-code').hidden) showError($('tel-code-error'), erreur);
   else if (erreur) toast(erreur, 5000);
-  else toast('Nouveau code demandé à la tablette.');
+  else toast('Nouveau code envoyé par SMS.');
+  if (!erreur && bouton.id === 'tel-renvoyer') attenteRenvoi(bouton);
 }
 $('tel-renvoyer').addEventListener('click', () => redemanderCodeTel($('tel-renvoyer'), telAVerifier()));
-$('tel-recevoir').addEventListener('click', () => redemanderCodeTel($('tel-recevoir'), telPropre(session?.member?.telephone)));
+$('tel-recevoir').addEventListener('click', () => redemanderCodeTel($('tel-recevoir'), telPropre(session?.member?.telephone) || telAVerifier()));
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.

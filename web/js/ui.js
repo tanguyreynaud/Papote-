@@ -586,7 +586,7 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
 export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone') {
   let api = null;
   return dialog(texte, boutons.map((b) => (b.action ? { ...b, action: (bouton) => b.action(bouton, api) } : b)), {
-    title: titre, stack: true, icone, corps, api: (a) => { api = a; },
+    title: titre, stack: true, icone, corps, cls: 'dialog-champ', api: (a) => { api = a; },
   });
 }
 

@@ -306,7 +306,7 @@
         <input id="moi-in" type="file" accept="image/*" hidden>
         <p class="genre-titre">Votre numéro de portable</p>
         <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
-        <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS, envoyé par la tablette, pour le confirmer.</p>
+        <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
         <!-- Proche sans portable français (Tanguy 12/11, M5) : la tablette l'appelle par internet, sur l'appli. -->
         <label class="toggle-row moi-sans-tel"><span class="toggle-text"><strong>Je n'ai pas de numéro, ou un numéro étranger</strong><span>La tablette ne pourra pas vous appeler.</span></span><input type="checkbox" class="toggle" id="moi-sans-tel"></label>
         <p class="genre-titre">Votre anniversaire</p>
@@ -461,7 +461,7 @@
           <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
         </button>
         <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro s'affiche, à enregistrer pour décrocher. -->
-        <!-- Numéro vérifié par un code SMS envoyé par la tablette (Tanguy, 17/12) : sans lui, la tablette n'appelle pas ce
+        <!-- Numéro vérifié par un code SMS envoyé par Papote (Tanguy, 17/12) : sans lui, la tablette n'appelle pas ce
              proche et refuse ses appels. -->
         <section id="tel-encart" class="card contact-encart tel-encart" data-badge aria-labelledby="tel-titre" hidden>
           <h2 id="tel-titre"></h2>
@@ -966,7 +966,7 @@
             <form id="form-my-tel" class="setting-edit" hidden>
               <input id="my-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Mon numéro de portable">
               <p id="my-tel-error" class="error" hidden></p>
-              <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS, envoyé par la tablette, pour le confirmer.</p>
+              <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>

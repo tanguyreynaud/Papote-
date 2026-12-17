@@ -3365,3 +3365,6 @@ img.avatar-qui { cursor: zoom-in; }
 .notif-icon { position: relative; }
 .notif-icon.avec-visage { border-radius: 50%; overflow: hidden; } /* une personne : en rond, comme partout */
 .notif-icon .notif-visage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Fenêtres du numéro et du code (17/12) : rond de l'icône centré, comme le titre et le texte. */
+.dialog-champ { text-align: center; }
+.dialog-champ .dialog-icone { display: flex; margin: 0 auto 14px; }

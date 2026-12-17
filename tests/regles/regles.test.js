@@ -136,22 +136,6 @@ test('numéro de téléphone du proche : jamais écrit par le proche, seulement 
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/members/julie`), { telephone: '0612345678' }));
 });
 
-// Code du numéro (17/12) : l'ordre « codeTel » vers la tablette est écrit par le serveur ; le proche qui l'a demandé
-// suit l'envoi (lecture seule), le code (secret/code) n'est lisible que de la tablette.
-test('code du numéro : ordre suivi par le seul proche qui l\'a demandé, code illisible pour lui', async () => {
-  await famille();
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore();
-    await setDoc(doc(db, `families/${FID}/commands/c1`), { type: 'codeTel', target: 'tab', pour: 'paul', tel: '0612345678', state: 'pending', createdBy: 'paul' });
-    await setDoc(doc(db, `families/${FID}/commands/c1/secret/code`), { code: '123456', createdBy: 'serveur', expireAt: Timestamp.fromMillis(Date.now() + 3600000) });
-  });
-  await assertSucceeds(getDoc(doc(proche('paul'), `families/${FID}/commands/c1`)));
-  await assertFails(getDoc(doc(proche('paul'), `families/${FID}/commands/c1/secret/code`)));
-  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/commands/c1`), { state: 'done' }));
-  await assertSucceeds(getDoc(doc(tablette('tab'), `families/${FID}/commands/c1/secret/code`)));
-  await assertFails(setDoc(doc(proche('paul'), `families/${FID}/commands/c2`), { type: 'codeTel', target: 'tab', pour: 'paul', state: 'pending', createdBy: 'paul' }));
-});
-
 test('demande avec le code famille : « Vos informations » sur la fiche dès sa création (genre, photo, moi), rien d\'autre', async () => {
   await famille();
   const demande = (extra) => setDoc(doc(proche('paul'), `families/${FID}/members/paul`), fiche('paul', { status: 'pending', ...extra }));

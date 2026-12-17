@@ -76,6 +76,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   const fenetre = julie.page.locator('.dialog-back:not(.closing) .dialog');
   await fenetre.filter({ hasText: 'Votre numéro de portable' }).waitFor();
   assert.strictEqual(await fenetre.count(), 1, 'une seule fenêtre');
+  await julie.page.evaluate(() => getSelection().removeAllRanges()); // le double toucher du banc sélectionne un mot
   await julie.page.waitForTimeout(700);
   await capture(julie, 'fenetre-numero');
   // Numéro faux : erreur sous le champ, rien n'est envoyé.
@@ -89,10 +90,11 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   assert.strictEqual((await fiche.ref.get()).get('telephone'), '', 'pas gardé avant le code');
   await julie.page.waitForTimeout(700); // fin du fondu entre les deux fenêtres
   await capture(julie, 'fenetre-code');
-  // Le code que la tablette enverrait par SMS.
-  const ordre = await g.attendreBase(async () => (await banc.s.db.collection(`families/${fid}/commands`).get()).docs
-    .find((d) => d.get('type') === 'codeTel' && d.get('pour') === fiche.id && d.get('state') === 'pending'), 'ordre codeTel');
-  const { code } = (await ordre.ref.collection('secret').doc('code').get()).data();
+  // « Renvoyer un code » attend une minute après l'envoi (Tanguy, 17/12).
+  assert.ok(await fenetre.locator('button', { hasText: 'Renvoyer' }).isDisabled(), 'Renvoyer grisé une minute');
+  assert.match(await fenetre.locator('button', { hasText: 'Renvoyer' }).innerText(), /^Renvoyer \(\d+ s\)$/);
+  assert.strictEqual(await fenetre.locator('button', { hasText: 'Plus tard' }).count(), 0);
+  const code = await g.codeEnvoye('0611223344');
   await julie.page.fill('#fen-code', '000000' === code ? '111111' : '000000');
   await fenetre.locator('button', { hasText: 'Valider' }).click();
   await julie.page.locator('#fen-code + .error:not([hidden])').waitFor();
