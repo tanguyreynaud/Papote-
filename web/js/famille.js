@@ -1398,7 +1398,8 @@ function galleryItem(post, what, onOpen) {
   if (post.garder === false) {
     const bonjour = document.createElement('p');
     bonjour.className = 'shot-bonjour';
-    bonjour.textContent = 'Pas gardée sur la tablette';
+    // Effacée partout (tablette, appli) environ 30 jours après avoir été vue (Tanguy, 16/12 : envois-non-gardes.js).
+    bonjour.textContent = 'Pas gardée : effacée 30 jours après avoir été vue';
     li.append(bonjour);
   }
   return li;
