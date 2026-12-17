@@ -120,10 +120,13 @@ function events() {
     // « Mamie a vu … que vous avez envoyé » reste.
     if (author !== 'Vous') add(toDate(p.createdAt), p.type, text, false, false, PAGE[p.type], false, { post: p.id });
     if (p.seenAt) {
+      // Envoi de plusieurs photos : une seule ligne, « a vu les 5 photos de Emmanuel » (Tanguy, 17/12).
+      const plusieurs = p.type === 'photo' && p.photos?.length > 1;
+      const quoi = plusieurs ? `les ${p.photos.length} photos` : WHAT_OF[p.type];
       const of = p.authorUid === session.uid
-        ? `que vous avez ${p.type === 'message' ? 'envoyé' : 'envoyée'}`
-        : `de ${p.authorName}`;
-      addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${WHAT_OF[p.type]} ${of}`, PAGE[p.type], { post: p.id });
+        ? `que vous avez ${plusieurs ? 'envoyées' : p.type === 'message' ? 'envoyé' : 'envoyée'}`
+        : `${deOuD(p.authorName)}${p.authorName}`;
+      addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${quoi} ${of}`, PAGE[p.type], { post: p.id });
     }
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille et le SOS (sans calleeUid, comme les appels
