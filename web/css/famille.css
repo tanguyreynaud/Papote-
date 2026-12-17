@@ -578,9 +578,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .preview { position: relative; min-width: 0; }
 .preview img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 .preview:only-child img { width: auto; height: auto; max-width: 100%; max-height: 46vh; min-height: 120px; aspect-ratio: auto; object-fit: contain; }
-/* La ligne « La tablette … sonnera » (17/12) prend deux lignes : la photo laisse la place pour qu'« Envoyer » reste en
-   vue sans faire défiler (iPhone 15 : 659 px de page). */
-#sheet-post .preview:only-child img { max-height: min(46vh, max(160px, calc(100dvh - 420px))); }
 .preview button {
   position: absolute; top: 6px; right: 6px;
   width: 34px; height: 34px; padding: 0;
@@ -590,11 +587,11 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Clavier ouvert : l'aperçu (photo ou vidéo) se fait petit, la légende et « Envoyer » passent avant. Il reprend
    sa taille dès que le clavier se range. */
 /* 17/12 (Tanguy : la photo devenait minuscule, surtout sur iPhone) : pendant qu'on écrit la légende, la feuille ne
-   garde que le titre, la photo, la légende et « Envoyer » ; « Garder sur la tablette ? » et la ligne qui dit ce que fait
-   l'envoi reviennent dès que le clavier se range. La photo prend toute la hauteur qui reste au-dessus du clavier
+   garde que le titre, la photo, la légende et « Envoyer » ; « Garder sur la tablette ? » et la croix de la photo
+   reviennent dès que le clavier se range. La photo prend toute la hauteur qui reste au-dessus du clavier
    (--vue-haut sur iPhone, la page entière sur Android, qui rétrécit avec le clavier), au lieu d'une part fixe de
    l'écran entier (15 à 22 % : une vignette sur iPhone, dont la moitié est sous le clavier). */
-.clavier-ouvert #post-extra :is(.garder-choix, .envoi-effet) { display: none; }
+.clavier-ouvert #post-extra .garder-choix { display: none; }
 .clavier-ouvert #sheet-post .preview:only-child img { max-height: max(60px, calc(var(--vue-haut, 100dvh) - 235px)); min-height: 64px; }
 /* Pendant qu'on écrit, la croix « Retirer cette photo » ne cache plus une partie de la photo ; elle revient avec le clavier rangé. */
 .clavier-ouvert #sheet-post .preview button { display: none; }
@@ -621,11 +618,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .paire { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .paire .secondary { justify-content: center; min-height: 54px; font-size: 16px; font-weight: 700; }
 .send-btn { margin-top: 12px; }
-/* Ce que fait l'envoi : une ligne lisible (pas un petit gris), l'icône de la tablette en bleu. */
-.envoi-effet { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; font-size: 16px; line-height: 1.35; }
-.envoi-effet svg { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--accent); }
-.envoi-effet p { margin: 0; }
-.envoi-effet p + p { margin-top: 6px; }
 /* Plusieurs photos : « Sans sonner » et « Envoyer » côte à côte, de même taille. */
 .send-boutons.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .send-boutons.deux > button { width: 100%; margin: 0; min-height: 54px; justify-content: center; font-size: 16px; font-weight: 700; }
@@ -3375,3 +3367,17 @@ img.avatar-qui { cursor: zoom-in; }
 .notif-icon { position: relative; }
 .notif-icon.avec-visage { border-radius: 50%; overflow: hidden; } /* une personne : en rond, comme partout */
 .notif-icon .notif-visage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* « Envoyer une photo », photo choisie (Tanguy, 17/12 : « la popup la plus grande possible tout en laissant un petit
+   espace ») : la fenêtre monte presque en haut (un petit espace reste au-dessus, on voit qu'elle se ferme), et toute la
+   hauteur gagnée va à la photo. Plusieurs photos : la fenêtre garde sa hauteur naturelle (pas de vide au milieu).
+   Clavier ouvert : rien de tout ça, la fenêtre suit la partie visible (règles .clavier-ouvert plus haut). */
+html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) {
+  display: flex; flex-direction: column;
+  height: calc(100dvh - 56px); max-height: none;
+}
+html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) > * { flex: none; }
+html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #post-extra { margin-top: auto; }
+html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #previews { flex: 1 1 0; min-height: 160px; align-items: center; }
+html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child { height: 100%; display: flex; align-items: center; justify-content: center; }
+html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child img { max-height: 100%; min-height: 0; }

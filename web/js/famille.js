@@ -2655,22 +2655,13 @@ function syncAddSheet() {
   garderBrouillonEnvoi(true);
 }
 
-// Ce que fait l'envoi, écrit en clair au-dessus du bouton (Tanguy, 16/12 : « tout doit être explicite ») : la tablette
-// sonne et montre en grand. Plusieurs photos : un 2e bouton, « Sans sonner », les ajoute au diaporama de la tablette
-// sans la faire sonner ni les montrer en grand (envoi diaporama: true). Pas pour un envoi « Garder : Non » (il n'est
-// montré qu'une fois, en grand), ni pour une vidéo.
+// Plusieurs photos : un 2e bouton, « Sans sonner », les ajoute au diaporama de la tablette sans la faire sonner ni les
+// montrer en grand (envoi diaporama: true). Pas pour un envoi « Garder : Non » (il n'est montré qu'une fois, en grand),
+// ni pour une vidéo. La phrase qui expliquait chaque bouton a été retirée (Tanguy, 17/12 : « ça prend trop de place »).
 let diaporamaChoisi = false;
 function majEffetEnvoi() {
   const n = addMode === 'photo' ? pendingPhotos.length : 0;
-  const quoi = addMode === 'video' ? 'la vidéo' : n > 1 ? `les ${n} photos` : 'la photo';
-  // (Même nom que « Sur la tablette » des Réglages ; écrit ici car majEffetEnvoi peut tourner avant sa définition.)
-  const nom = session?.family?.nomAChoisir || !session?.family?.name ? null : session.family.name;
-  const tablette = `La tablette ${nom ? `${deOuD(nom)}${nom}` : 'de votre proche'}`;
   const silence = n > 1 && garderChoisi();
-  $('envoi-effet-texte').textContent = silence ? `« Envoyer » : ${tablette.charAt(0).toLowerCase()}${tablette.slice(1)} sonnera et affichera ${quoi} en grand.`
-    : `${tablette} sonnera et affichera ${quoi} en grand.`;
-  $('envoi-effet-diaporama').textContent = silence ? '« Sans sonner » : elles s\'ajoutent en silence au diaporama de la tablette.' : '';
-  $('envoi-effet-diaporama').hidden = !silence;
   $('btn-diaporama').hidden = !silence;
   $('send-boutons').classList.toggle('deux', silence);
 }
