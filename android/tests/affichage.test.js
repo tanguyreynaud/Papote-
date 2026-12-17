@@ -471,3 +471,80 @@ test('envoi « Sans sonner » (diaporama) : pas affiché en grand, rangé dans l
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// « Afficher dans son diaporama : Non » (Tanguy, 17/12) : pas vu en grand, il reste dans le diaporama jusqu'à être
+// vu ; vu (affiché en plein écran dans le diaporama), il n'y est plus. Un envoi « Non » déjà vu n'y entre jamais.
+test('envoi « Non » pas vu : reste dans le diaporama, vu dans le diaporama, il en sort ; jamais s\'il était déjà vu', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const k = envoi({ text: 'Gardée', seen: true, authorName: 'Paul' });
+    const dejaVu = envoi({ text: 'Déjà vue', garder: false, seen: true });
+    const nv = envoi({ text: 'Pas gardée', garder: false });
+    await b.android('onPosts', lot([nv, dejaVu, k]));
+    await b.avancer(500);
+    assert.match(await b.texte('#overlay-text'), /Pas gardée/, 'affiché une fois en grand');
+    await b.avancer(181000);
+    assert.ok(!(await b.visible('#overlay')), 'fermé sans être vu');
+    assert.deepStrictEqual(await b.appels('markSeen'), []);
+    // Le diaporama : l'envoi « Non » pas vu y est (le plus récent, montré en premier), l'envoi « Non » déjà vu non.
+    await b.toucher('#home-frame');
+    await b.avancer(1500);
+    for (let i = 0; i < 3; i++) { await b.toucher('#photo-next'); await b.avancer(1500); }
+    const vus = (await b.appels('markSeen')).map((x) => x.args[0]);
+    assert.deepStrictEqual(vus, [nv.id], 'l\'envoi « Non » pas vu est dans le diaporama (vu en plein écran), pas celui déjà vu');
+    // Android redonne la liste avec l'envoi vu : il sort du diaporama (pas sous ses yeux : une fois passé à la suivante).
+    const vuMaintenant = { ...nv, seen: true };
+    await b.android('onPosts', lot([vuMaintenant, dejaVu, k]));
+    await b.avancer(1500);
+    await b.toucher('#photo-next');
+    await b.avancer(1500);
+    await b.android('onPosts', lot([vuMaintenant, dejaVu, k]));
+    await b.avancer(1500);
+    const devant = () => b.texte('#photo-who');
+    for (let i = 0; i < 3; i++) {
+      await b.toucher('#photo-next');
+      await b.avancer(1500);
+      const src = await devant();
+      assert.match(src, /Paul/, `il ne reste que la photo gardée dans le diaporama (${src})`);
+    }
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+// « Afficher dans son diaporama : Non » (garder: false). Relecture du 17/12 : raté deux fois en grand, l'envoi n'était
+// plus nulle part sur la tablette et Mamie ne le voyait jamais. Il attend maintenant dans le diaporama (pas sur
+// l'accueil) jusqu'à être vu, puis il en sort.
+test('envoi « diaporama : Non » : vu en grand, plus nulle part ; raté en grand, il attend dans le diaporama jusqu\'à être vu', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const gardee = envoi({ text: 'Gardée', seen: true });
+    const bonjour = envoi({ text: 'Juste bonjour', garder: false });
+    const images = () => b.texte('#photo-text'); // la légende de la diapo affichée
+    const tourDuDiaporama = async () => {
+      await b.toucher('#home-frame');
+      await b.avancer(300);
+      let vues = await images();
+      for (let i = 0; i < 2; i++) { await b.toucher('#photo-next'); await b.avancer(1500); vues += ` ${await images()}`; }
+      await b.toucher('#view-photos [data-home]');
+      await b.avancer(500);
+      return vues;
+    };
+    await b.android('onPosts', lot([bonjour, gardee]));
+    await b.avancer(500);
+    assert.match(await b.texte('#overlay-text'), /Juste bonjour/, 'il arrive en grand');
+    await b.avancer(181000);
+    assert.ok(!(await b.visible('#overlay')), 'fermé sans être vu');
+    // Android redonne la liste : l'envoi raté est dans le diaporama, pas dans le cadre de l'accueil.
+    await b.android('onPosts', lot([bonjour, gardee]));
+    await b.avancer(500);
+    assert.ok(!(await b.page.evaluate((id) => document.querySelector('#home-frame').innerHTML.includes(id), bonjour.id)), 'pas sur l\'accueil');
+    const vues = await tourDuDiaporama();
+    assert.ok(vues.includes('Juste bonjour'), `raté en grand : il attend dans le diaporama (${vues})`);
+    assert.ok((await b.appels('markSeen')).some((a) => JSON.stringify(a).includes(bonjour.id)), 'vu dans le diaporama : compté « vu »');
+    // Une fois vu (la tablette le sait), il n'est plus nulle part.
+    await b.android('onPosts', lot([{ ...bonjour, seen: true }, gardee]));
+    await b.avancer(500);
+    assert.ok(!(await tourDuDiaporama()).includes('Juste bonjour'), 'vu : sorti du diaporama');
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
