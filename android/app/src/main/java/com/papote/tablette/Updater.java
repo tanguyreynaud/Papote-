@@ -88,7 +88,9 @@ final class Updater {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
             android.net.Network n = cm == null ? null : cm.getActiveNetwork();
             android.net.NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-            return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+            // 11 = NetworkCapabilities.NET_CAPABILITY_NOT_METERED (écrit en chiffre : le faux Android des parcours de Mamie
+            // ne connaît pas ce nom).
+            return caps != null && caps.hasCapability(11);
         } catch (Exception e) {
             return false;
         }
