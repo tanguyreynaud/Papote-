@@ -1399,7 +1399,7 @@ function galleryItem(post, what, onOpen) {
     const bonjour = document.createElement('p');
     bonjour.className = 'shot-bonjour';
     // Effacée partout (tablette, appli) environ 30 jours après avoir été vue (Tanguy, 16/12 : envois-non-gardes.js).
-    bonjour.textContent = 'Pas ajoutée au diaporama : effacée 30 jours après avoir été vue';
+    bonjour.textContent = 'Pas dans son diaporama : effacée 30 jours après avoir été vue';
     li.append(bonjour);
   }
   return li;
@@ -1634,10 +1634,6 @@ function openVideo(post) { openViewer(post); }
     dessous.hidden = false;
     boite.after(fantome);
   };
-  // L'écart entre les deux pages : la largeur vraie, au pixel près, moins 1 px qui les fait se chevaucher. Avec
-  // clientWidth (arrondi à l'entier), un téléphone à 2,6 pixels par point laissait voir un fil clair entre la photo qui
-  // part et celle qui arrive (Tanguy, 16/12 : « une fine barre blanche »).
-  const pas = () => Math.max(0, boite.getBoundingClientRect().width - 1);
   const glisser = (el, dx, doux) => { el.style.transition = doux ? 'transform .26s ease-out' : 'none'; el.style.transform = dx ? `translateX(${dx}px)` : ''; };
   const poser = (dx, doux) => glisser(boite, dx, doux);
   let enCours = false; // un glissement se termine : on n'en commence pas un autre
@@ -1645,7 +1641,7 @@ function openVideo(post) { openViewer(post); }
     const rang = viewerRang();
     const cible = viewerListe[rang + sens];
     if (enCours || boite.hidden) return;
-    const largeur = pas();
+    const largeur = boite.clientWidth;
     if (rang < 0 || !cible) { poser(0, true); sansFantome(); return; }
     enCours = true;
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1683,12 +1679,12 @@ function openVideo(post) { openViewer(post); }
     const rang = viewerRang();
     const sens = dx < 0 ? 1 : -1;
     const cible = viewerListe[rang + sens];
-    // Au bout de la liste (après la dernière, avant la première) : la page suit le doigt et le fil apparaît dessous ;
-    // lâchée assez loin, elle part et la visionneuse se ferme (Tanguy, 16/12 : avant, elle rebondissait).
-    poser(dx, false);
+    // Au bout de la liste : la photo résiste (elle ne suit qu'au tiers), rien n'arrive derrière.
+    const suivi = cible ? dx : dx / 3;
+    poser(suivi, false);
     if (cible) {
       avecFantome(cible);
-      glisser(fantome, dx + sens * pas(), false);
+      glisser(fantome, suivi + sens * boite.clientWidth, false);
     } else sansFantome();
   });
   const lacher = (e) => {
@@ -1698,18 +1694,9 @@ function openVideo(post) { openViewer(post); }
     depart = null;
     if (!pris) return;
     const sens = dx < 0 ? 1 : -1;
-    const assez = e.type === 'pointerup' && Math.abs(dx) > Math.min(90, boite.clientWidth / 4);
-    if (assez && viewerListe[viewerRang() + sens]) { aller(sens, dx); return; }
-    if (assez && !enCours) {
-      // Plus rien de ce côté : la page finit de partir, puis la visionneuse se ferme (comme « Fermer »).
-      enCours = true;
-      const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      poser(-sens * boite.getBoundingClientRect().width, !calme);
-      setTimeout(() => { enCours = false; if (!boite.hidden) history.back(); }, calme ? 0 : 270);
-      return;
-    }
+    if (e.type === 'pointerup' && Math.abs(dx) > Math.min(90, boite.clientWidth / 4) && viewerListe[viewerRang() + sens]) { aller(sens, dx); return; }
     poser(0, true);
-    if (fantome) { glisser(fantome, sens * pas(), true); setTimeout(() => { if (!enCours && !depart) sansFantome(); }, 270); }
+    if (fantome) { glisser(fantome, sens * boite.clientWidth, true); setTimeout(() => { if (!enCours && !depart) sansFantome(); }, 270); }
   };
   boite.addEventListener('pointerup', lacher);
   boite.addEventListener('pointercancel', lacher);
