@@ -9851,7 +9851,17 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
   enterApp();
 });
 $('moi-code-renvoyer').addEventListener('click', envoyerCodeMoi);
-$('moi-code-modifier').addEventListener('click', () => { showMoi(); requestAnimationFrame(() => $('moi-tel').focus()); });
+// « Modifier mon numéro » : « Vos informations » tout rempli, mais la page arrive directement sur le champ du numéro
+// (Tanguy, 17/12 : pas tout en haut). Le clavier ne s'ouvre pas tout seul (règle du 07/12, clavier.js) : un toucher
+// sur le champ suffit.
+$('moi-code-modifier').addEventListener('click', () => {
+  showMoi();
+  setTimeout(() => {
+    const champ = $('moi-tel');
+    (champ.previousElementSibling || champ).scrollIntoView({ block: 'start', behavior: 'auto' });
+    window.scrollBy({ top: -16, behavior: 'auto' });
+  }, 120);
+});
 $('moi-code-plus-tard').addEventListener('click', () => { if (!$('view-moi-tel').hidden) enterApp(); });
 
 // Bouton occupé pendant une demande au serveur : grisé, son mot change (« Vérification… »), jamais deux fois.
