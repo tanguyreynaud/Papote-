@@ -1084,7 +1084,8 @@ window.addEventListener('popstate', (e) => {
   if (question) { question.open = false; annulerRetour(); return; }
   // L'assistant ouvert en plein écran (bulle chat-support.js) : « retour » le referme, l'écran derrière ne bouge pas
   // (07/12). Une ancienne bulle n'a pas estOuvert : rien ne change.
-  try { if (window.papoteChat?.estOuvert?.()) { window.papoteChat.fermer(); annulerRetour(); return; } } catch (err) { /* bulle pas chargée */ }
+  // Retour (Tanguy, 17/12) : la demande à l'équipe ouverte dans le chat se referme d'abord (retour()), puis le chat.
+  try { if (window.papoteChat?.estOuvert?.()) { if (window.papoteChat.retour) window.papoteChat.retour(); else window.papoteChat.fermer(); annulerRetour(); return; } } catch (err) { /* bulle pas chargée */ }
   // Appel en cours ou qui sonne, guide de départ : « retour » ne fait rien (Raccrocher, Passer…).
   if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) { annulerRetour(); return; }
   // Une feuille ou la visionneuse ouverte se ferme d'abord.
