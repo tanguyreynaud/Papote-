@@ -165,7 +165,8 @@ try {
         Assert-Vrai (-not ($r.Journal -match 'install-multiple')) 'copie pas posée'
         Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') 'retombe sur la connexion Google, carte retirée'
     }
-} finally { Remove-Item (Split-Path $copie) -Recurse -Force -ErrorAction SilentlyContinue }
+# Seulement la fausse copie : le dossier moteur-pages garde les vraies copies de l'atelier quand les essais tournent sur le PC.
+} finally { Remove-Item $copie -Recurse -Force -ErrorAction SilentlyContinue }
 Test-Cas 'moteur des pages : sans carte SIM → connexion Google demandée tout de suite' {
     $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
     $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103' } @() ''
