@@ -46,7 +46,8 @@ public class MajTache extends JobService {
                 DevicePolicyManager dpm = (DevicePolicyManager) app.getSystemService(Context.DEVICE_POLICY_SERVICE);
                 if (dpm != null && dpm.isDeviceOwnerApp(app.getPackageName())) {
                     Journal.log(app, "Mise à jour cherchée par la tâche de fond (écran absent ou en difficulté)");
-                    Updater.check(app);
+                    // Démarrages ratés en cours : le correctif n'attend pas le Wi-Fi. Écran seulement absent : règle habituelle.
+                    if (Secours.enDifficulte(app)) Updater.checkUrgent(app); else Updater.check(app);
                 }
             } catch (Throwable e) {
                 android.util.Log.w("Papote", "Tâche de mise à jour", e);

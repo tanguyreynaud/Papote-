@@ -127,6 +127,15 @@ final class Updater {
         return check(context, occupation, 180, false);
     }
 
+    /**
+     * Papote plante dès l'ouverture (Secours, MajTache) : la version corrigée n'attend pas le Wi-Fi, elle passe tout de
+     * suite par la carte SIM s'il le faut. Sans ça, une tablette sans box resterait jusqu'à 3 jours sur « Papote revient
+     * dans un instant » (relecture du 17/12). Toujours jamais pendant un appel ou un SOS.
+     */
+    static boolean checkUrgent(Context context) {
+        return check(context, MainActivity::occupee, 180, true);
+    }
+
     /** tours : combien de fois 10 s l'installation attend la fin d'un appel (0 : elle n'attend pas, elle est reportée). */
     private static boolean check(Context context, Occupation occupation, int tours, boolean force) {
         if (!enCours.compareAndSet(false, true)) return true;

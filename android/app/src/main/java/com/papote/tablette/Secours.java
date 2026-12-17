@@ -96,7 +96,8 @@ final class Secours {
             new Thread(() -> {
                 try {
                     DevicePolicyManager dpm = (DevicePolicyManager) app.getSystemService(Context.DEVICE_POLICY_SERVICE);
-                    if (dpm != null && dpm.isDeviceOwnerApp(app.getPackageName())) Updater.check(app);
+                    // Sans attendre le Wi-Fi : Papote ne s'ouvre plus, le correctif passe par la carte SIM s'il le faut.
+                    if (dpm != null && dpm.isDeviceOwnerApp(app.getPackageName())) Updater.checkUrgent(app);
                 } catch (Throwable e) {
                     Journal.log(app, "SECOURS : mise à jour impossible : " + e);
                 }
