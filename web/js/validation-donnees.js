@@ -79,7 +79,7 @@ export const FLUX = [
     titre: 'Photos, vidéos et forfait de la carte SIM',
     resume: 'Ce qui se passe quand un proche envoie une photo, et comment la carte SIM de 1 Go tient le mois.',
     etapes: [
-      { qui: 'proche', titre: 'Envoie une photo, une vidéo ou un message', detail: 'Vidéo réduite sur le téléphone avant l\'envoi (30 s, 640 px, environ 1,1 Mbit/s). La famille garde 200 photos et 40 vidéos.', cout: 'Stockage en Europe : quelques centimes par famille et par mois', test: ['auto', 'Tests de l\'app famille (envois) et galerie, envoi bloqué compris'] },
+      { qui: 'proche', titre: 'Envoie une photo, une vidéo ou un message', detail: 'Vidéo réduite sur le téléphone avant l\'envoi (30 s, 640 px, environ 1,1 Mbit/s). La famille garde 1 000 photos et 150 vidéos.', cout: 'Stockage en Europe : quelques centimes par famille et par mois', test: ['auto', 'Tests de l\'app famille (envois) et galerie, envoi bloqué compris'] },
       { qui: 'papote', titre: 'Réveille la tablette', detail: 'Une notification push fait venir l\'envoi tout de suite ; la tablette télécharge chaque fichier une seule fois. La voix lit le message (voix Google, gardée en cache).', cout: 'Push gratuit ; voix dans la part gratuite (1 M caractères par mois)', test: ['main', 'Vidéo non reçue le 28/10 (corrigé) : à revérifier sur T-003'] },
       { qui: 'mamie', titre: 'Regarde, envoie un cœur ou une réponse', detail: 'Le proche voit « vu » et le cœur dans l\'app.', cout: 'Gratuit', test: ['auto', 'Galerie tablette et double clic tablette'] },
       { qui: 'tablette', titre: 'Ménage la carte SIM', detail: '1 Go par mois. À 70 % : mode Éco ; à 88 % : vidéo très réduite ; à 95 % : le son seul, ni vidéo, ni météo, ni mise à jour. En Wi-Fi, rien n\'est limité. La nuit (23 h - 5 h par défaut, réglable par la famille), un signe de vie par heure seulement.', cout: 'Repos mesuré : 85 à 125 Mo par mois sur T-003', test: ['auto', 'Parcours « garde-fou du forfait » ; mesure de 24 h à faire un samedi'] },
@@ -249,7 +249,7 @@ export const DEPENSES = [
     id: 'firebase', poste: 'Firebase (base, stockage, fonctions)', quand: 'Chaque mois',
     parMois: 0.3, sur: 'Audit du 26/10 : 3 à 8 € par mois à 10 familles, 25 à 30 € à 100',
     detail: 'La base « europe » et le stockage en Europe n\'ont pas de part gratuite. Photos et vidéos sont le poste principal ; chaque fichier n\'est téléchargé qu\'une fois par la tablette. Budget : alerte à 30 et 100 €, coupure à 150 €.',
-    optimisation: ['Fait : le recomptage des proches ne tourne plus à chaque signe de vie de la tablette.', 'Fait : 200 photos et 40 vidéos par famille, vidéos réduites avant l\'envoi.', 'Piste : regrouper les signes de vie de la tablette (batterie, SIM) en une seule écriture.'],
+    optimisation: ['Fait : le recomptage des proches ne tourne plus à chaque signe de vie de la tablette.', 'Fait : 1 000 photos et 150 vidéos par famille, vidéos réduites avant l\'envoi.', 'Piste : regrouper les signes de vie de la tablette (batterie, SIM) en une seule écriture.'],
   },
   {
     id: 'ia', poste: 'IA Anthropic (chat d\'aide, lecture des factures)', quand: 'Chaque mois',

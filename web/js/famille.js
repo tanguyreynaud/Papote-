@@ -1398,8 +1398,9 @@ function galleryItem(post, what, onOpen) {
   if (post.garder === false) {
     const bonjour = document.createElement('p');
     bonjour.className = 'shot-bonjour';
-    // Effacée partout (tablette, appli) environ 30 jours après avoir été vue (Tanguy, 16/12 : envois-non-gardes.js).
-    bonjour.textContent = 'Pas dans son diaporama : effacée 30 jours après avoir été vue';
+    // « Afficher dans son diaporama : Non » (Tanguy, 17/12) : montrée une fois en grand, puis plus sur la tablette ;
+    // elle reste ici, comme les autres.
+    bonjour.textContent = 'Pas dans le diaporama';
     li.append(bonjour);
   }
   return li;
@@ -2329,7 +2330,7 @@ function showIntroTablette() {
 }
 
 // ---------- Tout télécharger : photos, vidéos et messages (fichier .zip) ----------
-// Tout ce que la famille a envoyé, pour le garder (au-delà des 200 derniers envois, ou avant l'effacement des
+// Tout ce que la famille a envoyé, pour le garder (au-delà des 1 000 derniers envois de photos, ou avant l'effacement des
 // données trois mois après l'arrêt de l'abonnement). Le .zip est assemblé petit à petit (zip.js) : les vidéos ne
 // sont jamais recopiées en mémoire, un téléphone tient une quarantaine de vidéos. Le bouton montre où on en est.
 
@@ -3805,10 +3806,12 @@ $('face-nudge').addEventListener('click', () => {
 
 // ---------- Nettoyage : rester dans le quota gratuit de Firebase ----------
 // On garde les dernières photos et vidéos ; au-delà, les plus anciennes (plus de 7 jours) sont effacées.
-// Environ 0,5 Mo par photo et 7 Mo au plus par vidéo : moins de 400 Mo sur le Go gratuit.
+// Environ 0,5 Mo par photo et 7 Mo au plus par vidéo. Tanguy, 17/12 : l'appli garde bien plus que la tablette (qui
+// n'a que ses 60 derniers envois) : 1 000 envois de photos et 150 vidéos, ≈ 1,5 à 3,5 Go par famille au plus
+// (quelques centimes par mois ; plafonds du serveur au-dessus : functions/quota.js).
 // Depuis le téléphone d'un responsable seulement : lui seul efface l'envoi d'un autre (règles 2, R4).
 
-const KEEP = { photo: 200, video: 40 };
+const KEEP = { photo: 1000, video: 150 };
 const WEEK = 7 * 86_400_000;
 
 async function pruneOld(type) {
