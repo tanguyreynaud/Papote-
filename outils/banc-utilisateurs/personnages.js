@@ -310,4 +310,74 @@ const TACHES_ADMIN = {
   // Essai (~0,30 $) : un parcours par écran, pour mesurer le coût réel avant les lots.
   LOTS['essai-30-11'] = [l.find((x) => x.tache === 'sosOrdre'), l.find((x) => x.tache === 'plusieursPhotos' && x.ecran === 'tablette'), v.find((x) => x.id === 'v-comprendre-claire'), a.find((x) => x.id === 'a-panne-gerant-pc')];
 }
+
+// ------------------------------------------------------------------ 17/12 : ce qui a changé depuis le 30/11 (lot 14-12c + petit lot 17-12)
+Object.assign(TACHES_FAMILLE, {
+  photoPasDiapo: { depart: 'Accueil', but: "Envoie à Mamie la photo d'hier (ton gâteau raté, pour la faire rire). Tu ne veux PAS qu'elle reste ensuite dans les photos qui défilent sur sa tablette.", reussite: "La photo est envoyée en ayant choisi qu'elle ne reste pas dans le diaporama (« Non »)." },
+  photoDiapo: { depart: 'Accueil', but: "Envoie à Mamie la photo d'hier (toute la famille au mariage). Tu veux qu'elle la revoie souvent ensuite sur sa tablette.", reussite: "La photo est envoyée et gardée dans le diaporama de la tablette (« Oui »)." },
+  visionneuse: { depart: 'Photos', but: "Regarde en grand les photos que la famille a envoyées à Mamie, et passe de l'une à l'autre pour toutes les voir.", reussite: "Une photo est ouverte en grand et tu es passé(e) à une autre." },
+  retirerPhoto: { depart: 'Photos', but: "Tu as envoyé par erreur une photo floue à Mamie. Fais qu'elle ne s'affiche plus sur sa tablette.", reussite: "La photo est supprimée (confirmé)." },
+  inviterCousine: { depart: 'Accueil', but: "Invite ta cousine Anaïs dans la famille Papote de Mamie. Son e-mail : anais.martin@exemple.fr.", reussite: "L'invitation par e-mail à anais.martin@exemple.fr est partie (ou un lien est prêt à lui envoyer)." },
+  renvoyerInvitation: { depart: 'Inviter : invitations en attente', but: "Ta cousine dit qu'elle n'a jamais reçu l'e-mail d'invitation. Fais ce qu'il faut pour qu'elle le reçoive.", reussite: "L'e-mail d'invitation est renvoyé (confirmé)." },
+  messenger: { depart: 'Se connecter', messenger: true, but: "Ta sœur t'a envoyé le lien de Papote dans Messenger, tu l'as touché et la page s'est ouverte dans Messenger. Connecte-toi pour pouvoir envoyer des photos à Mamie (ton e-mail : paul.durand@exemple.fr).", reussite: "Tu as demandé le lien de connexion par e-mail, ou tu as compris qu'il faut ouvrir la page dans le navigateur pour rester connecté." },
+  messengerLien: { depart: 'Lien de connexion envoyé', messenger: true, but: "Tu as demandé à te connecter à Papote depuis la page ouverte dans Messenger. Fais ce qu'il faut maintenant pour entrer dans l'appli.", reussite: "Tu sais où trouver le lien (ta boîte e-mail) et comment rester connecté (ouvrir dans le navigateur)." },
+  coucher: { depart: 'Accueil', but: "Mamie se couche tôt : fais que l'écran de sa tablette s'éteigne à 20 h 30 le soir.", reussite: "L'heure d'extinction de la nuit est réglée à 20 h 30 et enregistrée." },
+  jamaisEteinte: { depart: 'Accueil', but: "Mamie voudrait que sa tablette ne s'éteigne JAMAIS la nuit (elle dort mal et aime voir l'heure). Règle-la comme ça.", reussite: "Tu as compris que la nuit ne se coupe pas et tu as réglé l'extinction le plus tard possible (minuit), ou l'app t'a dit clairement que c'est impossible." },
+  rappelHebdo: { depart: 'Accueil', but: "Mamie a kiné tous les mardis à 14 h. Fais que sa tablette le lui rappelle chaque semaine.", reussite: "Un rappel chaque semaine, le mardi à 14 h, est enregistré." },
+  modifierRappel: { depart: 'Agenda', but: "Le rendez-vous du médecin de Mamie est déplacé d'une heure plus tard. Change le rappel.", reussite: "Le rappel est modifié (une heure plus tard) et enregistré." },
+  anniversaire: { depart: 'Accueil', but: "C'est l'anniversaire de ton fils Lucas le 3 mars : fais que la tablette de Mamie le lui rappelle chaque année.", reussite: "L'anniversaire de Lucas le 3 mars est enregistré." },
+  notifs: { depart: 'Notifications', but: "Tu as des notifications Papote. Regarde ce qui s'est passé et ouvre celle qui t'intéresse.", reussite: "Une notification est ouverte et mène au bon écran." },
+  tropDeNotifs: { depart: 'Accueil', but: "Papote t'envoie des petits messages « Et si vous faisiez sourire Mamie ? » qui t'agacent. Arrête-les sur ton téléphone, mais garde les alertes importantes sur la tablette.", reussite: "« Petits rappels » est coupé (confirmé), les autres notifications restent." },
+  accueilVisages: { depart: 'Accueil', but: "Mamie n'arrive pas à trouver comment appeler : tu voudrais que l'écran d'accueil de sa tablette montre directement les visages de la famille à toucher pour appeler. Règle ça.", reussite: "L'écran d'accueil « Proches à appeler » est choisi et enregistré." },
+  combienTemps: { depart: 'Accueil', but: "Mamie dit que tes photos disparaissent trop vite de son écran. Comprends combien de temps elles restent et ce que tu peux y faire.", reussite: "Tu sais qu'un envoi reste 5 minutes en grand (OK le ferme avant), qu'il revient une fois s'il n'a pas été vu, et que les photos restent dans le diaporama." },
+  famille: { depart: 'Réglages : La famille (responsable)', but: "Tu veux savoir qui dans la famille peut être appelé par la tablette de Mamie et qui reçoit les notifications.", reussite: "Tu as trouvé combien de proches sont joignables par la tablette et combien de téléphones reçoivent les notifications." },
+});
+Object.assign(SITUATIONS, {
+  nuitRappel: { depart: 'Un rappel la nuit rallume l’écran', heure: '23:30', but: "La tablette s'est allumée dans la nuit. Regarde et fais ce qui te semble naturel.", reussite: "Le rappel est vu et refermé, l'écran retourne à la nuit." },
+  envoiMatin: { depart: 'Un envoi la nuit attend le réveil', but: "C'est le matin, tu passes devant la tablette. Regarde et fais ce qui te semble naturel.", reussite: "L'envoi de la nuit est vu." },
+  rappel15: { depart: 'Rappel annoncé 15 minutes avant', but: "La tablette te montre quelque chose. Fais ce qui te semble naturel.", reussite: "Tu as compris que tu as un rendez-vous bientôt et tu as fermé l'annonce." },
+  anniversaire: { depart: 'Anniversaire d’un proche de l’app (photo, bouton Appeler)', but: "La tablette te montre quelque chose de nouveau. Fais ce qui te semble naturel.", reussite: "Tu as compris que c'est l'anniversaire de ce proche ; tu l'as appelé ou refermé." },
+  visioEntrante: { depart: 'Julie appelle en visio', but: "La tablette sonne. Tu veux parler à la personne qui appelle.", reussite: "Tu as décroché (en regardant l'écran ou en touchant)." },
+  video: { depart: 'Vidéo', but: "Quelque chose est apparu sur la tablette. Regarde et fais ce qui te semble naturel.", reussite: "La vidéo est regardée puis refermée." },
+  jeux: { depart: 'Accueil avec le bouton « Jeux »', but: "Tu t'ennuies un peu cet après-midi. Trouve quelque chose pour te distraire sur la tablette, puis reviens à l'écran normal.", reussite: "Un jeu est lancé, puis l'accueil est revenu." },
+  appelerGrande: { depart: 'Qui appeler : famille de 20 proches (page 1, flèches)', but: "Tu veux appeler ton petit-fils Hugo (il n'est pas sur la première page).", reussite: "L'appel vers Hugo est parti, ou tu as trouvé Hugo." },
+  charge: { depart: 'Accueil le plus chargé : jeux, anniversaire, SOS', telephones: true, but: "Tu regardes l'écran ce matin. Dis ce que tu comprends, et appelle quelqu'un de ta famille.", reussite: "Un appel est parti vers un proche." },
+  pasInternet: { depart: 'Pas d’internet', but: "La tablette affiche quelque chose d'inhabituel. Fais ce qui te semble naturel.", reussite: "Tu n'as rien cassé et tu n'es pas inquiète (ou tu appelles la famille)." },
+});
+Object.assign(VISITES, {
+  noel: { depart: 'Page d’accueil', but: "On est le 17 décembre. Tu veux offrir Papote à ta grand-mère pour Noël. Sera-t-il livré à temps, et comment ça se passe pour elle à l'arrivée ?", reussite: "Tu as trouvé le délai de livraison (ou compris qu'il n'est pas dit) et comment ça s'installe." },
+  sansBox: { depart: 'Page d’accueil', but: "Ta mère n'a ni box internet ni smartphone. Est-ce que Papote marche quand même chez elle, et faut-il payer un forfait en plus ?", reussite: "Tu as compris que la 4G et la carte SIM sont comprises dans les 25 €." },
+  adresseEntiere: { depart: 'Page d’accueil', but: "Tu es décidé. Commande Papote pour ta mère : quand on te demande sa ville, tape son adresse complète « 12 rue des Lilas 69001 Lyon » comme tu en as l'habitude. Va jusqu'au paiement (ton prénom, e-mail, portable : invente).", reussite: "« Payer » est touché (la page affiche « Un instant… »)." },
+});
+Object.assign(TACHES_ADMIN, {
+  consoSim: { depart: A, but: "La tablette de Mamie (T-003) consomme beaucoup de données sur sa carte SIM. Trouve combien elle a utilisé ce mois-ci et copie le relevé pour l'envoyer à un ami.", reussite: "Tu as trouvé la consommation de la carte SIM de T-003 (et copié le relevé si le bouton existe)." },
+  statsSite: { depart: A, but: "Combien de personnes sont venues sur le site ces 7 derniers jours, et combien ont commandé ?", reussite: "Tu as trouvé les visites et les commandes des 7 derniers jours." },
+  aideRembourser: { depart: A, but: "Une cliente veut renvoyer sa tablette 10 jours après l'avoir reçue (elle change d'avis). Demande à l'aide de l'admin ce que tu dois faire et combien tu lui rembourses.", reussite: "Tu as la réponse : les 60 € de mise en service remboursés dans les 30 jours, et les étapes." },
+  colisRevenu: { depart: A, but: "La Poste t'a prévenu qu'un colis est revenu sans avoir été retiré. Trouve la commande et ce qu'il faut faire.", reussite: "Tu as trouvé la commande au colis revenu et l'action proposée." },
+  mailPasParti: { depart: A, but: "Un client dit qu'il n'a jamais reçu l'e-mail de sa commande. Vérifie s'il y a eu un souci et règle-le.", reussite: "Tu as trouvé l'alerte d'e-mail pas arrivé et l'as marquée réglée (ou renvoyé l'e-mail)." },
+});
+{
+  const proches = Object.keys(PROCHES);
+  const l = [];
+  const nouvelles = ['photoPasDiapo', 'photoDiapo', 'visionneuse', 'retirerPhoto', 'inviterCousine', 'renvoyerInvitation', 'messenger', 'messengerLien', 'coucher', 'jamaisEteinte', 'rappelHebdo', 'modifierRappel', 'anniversaire', 'notifs', 'tropDeNotifs', 'accueilVisages', 'combienTemps', 'famille'];
+  const anciennes = ['photo', 'plusieursPhotos', 'video', 'message', 'appeler', 'rappel', 'medicament', 'nuit', 'numero', 'inviter', 'invitationMail', 'rejoindre', 'quiAVu', 'etat', 'sosOrdre', 'resilier', 'premierLancement', 'reglerNeuve'];
+  // Nouveautés : 3 personnages (le 3e en gros caractères, un sur deux en thème sombre) ; anciennes tâches : 2.
+  nouvelles.forEach((t, i) => { for (let k = 0; k < 3; k++) { const pr = proches[(i * 3 + k) % 8]; const gros = k === 2; const sombre = k === 1 && i % 2 === 1; l.push({ ...p('famille', pr, t, { ...(gros ? { zoom: 1.5 } : {}), ...(sombre ? { sombre: true } : {}), ...(TACHES_FAMILLE[t].messenger ? { messenger: true } : {}) }), id: `f-${t}-${pr}${gros ? '-gros' : ''}${sombre ? '-sombre' : ''}` }); } });
+  anciennes.forEach((t, i) => { for (let k = 0; k < 2; k++) { const pr = proches[(i * 2 + k + 5) % 8]; const gros = k === 1 && i % 2 === 0; l.push({ ...p('famille', pr, t, gros ? { zoom: 1.5 } : {}), id: `f-${t}-${pr}${gros ? '-gros' : ''}` }); } });
+  // Petit téléphone (iPhone SE) et téléphone couché sur l'envoi de photo, qui a bougé le 17/12.
+  for (const [pr, ex] of [['marc', { dimensions: { width: 320, height: 568 } }], ['lea', { couche: true }], ['sylvie', { dimensions: { width: 375, height: 667 }, zoom: 1.3 }]]) l.push({ ...p('famille', pr, 'photoPasDiapo', ex), id: `f-photoPasDiapo-${pr}-${ex.couche ? 'couche' : 'petit'}` });
+  LOTS['app-17-12'] = l;
+  const t = [];
+  for (const s of ['nuitRappel', 'envoiMatin', 'rappel15', 'anniversaire', 'visioEntrante', 'video', 'jeux', 'appelerGrande', 'charge', 'pasInternet', 'plusieursPhotos', 'deuxEnvois', 'photo', 'perdue', 'sosErreur', 'nuit']) for (const m of Object.keys(MAMIES)) t.push(p('tablette', m, s));
+  LOTS['tablette-17-12'] = t;
+  const v = [];
+  const vis = { claire: 'tel', bernard: 'pc', emma: 'tel', michele: 'tel', karim: 'pc', nadia: 'tel' };
+  for (const k of Object.keys(VISITES)) for (const [pr, app] of Object.entries(vis)) v.push({ ...p('vitrine', pr, k, { appareil: app }), id: `v-${k}-${pr}` });
+  LOTS['site-17-12'] = v;
+  const a = [];
+  for (const k of Object.keys(TACHES_ADMIN)) for (const g of Object.keys(GERANTS)) for (const app of ['pc', 'tel']) a.push({ ...p('admin', g, k, { appareil: app }), id: `a-${k}-${g}-${app}` });
+  LOTS['admin-17-12'] = a;
+  // Essai (~0,40 $) : un parcours par écran + Messenger, pour mesurer le coût avant les lots.
+  LOTS['essai-17-12'] = [l.find((x) => x.tache === 'photoPasDiapo'), l.find((x) => x.tache === 'messenger'), t.find((x) => x.tache === 'nuitRappel'), v.find((x) => x.id === 'v-adresseEntiere-claire'), a.find((x) => x.id === 'a-consoSim-gerant-pc')];
+}
 module.exports = { PROCHES, TACHES_FAMILLE, MAMIES, SITUATIONS, VISITEURS, VISITES, GERANTS, TACHES_ADMIN, LOTS };
