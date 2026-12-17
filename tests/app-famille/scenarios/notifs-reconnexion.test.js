@@ -145,7 +145,7 @@ test('Autre compte sur le même téléphone : ses propres notifications, rien de
 // Tanguy, 24/11 : « 9+ » à chaque retour dans l'app, sans rien de nouveau à lire. Tout comptait dans le chiffre, même
 // « Mamie a vu votre photo », les appels décrochés et les rappels confirmés. Ces nouvelles restent dans la liste, mais
 // le chiffre ne compte plus que ce qui attend le proche : réponse de Mamie, envoi d'un autre proche, appel manqué.
-test('Cloche : « Mamie a vu », appels décrochés et rappels confirmés ne comptent pas dans le chiffre', async () => {
+test('Cloche : « Mamie a vu » et rappels confirmés ne comptent pas dans le chiffre ; les appels décrochés des autres, si', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const marc = await banc.telephone('Marc');
@@ -184,10 +184,13 @@ test('Cloche : « Mamie a vu », appels décrochés et rappels confirmés ne com
   await s.db.collection(`families/${fid}/reminders`).add({
     title: 'Kiné', kind: 'rdv', time: '10:00', repeat: 'daily', createdBy: 'Marc', auteur: uMarc, createdAt: maintenant,
   });
-  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'a confirmé le rappel « Pharmacie »', 'Marc a ajouté le rappel « Kiné »']);
-  // Plus de lignes qui ne m'apprennent rien (Tanguy, 16/12) : mes propres envois, les appels décrochés des autres.
-  assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Mamie Emma a appelé Marc|Vous avez écrit|Vous avez appelé/ }).count(), 0, 'lignes inutiles retirées');
-  assert.strictEqual(await badge(julie), null, 'rien qui attend Julie : pas de chiffre');
+  // Appels décrochés des autres : de nouveau dans la cloche, et comptés (Tanguy, 17/12, revient sur le 16/12), sans durée.
+  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'a confirmé le rappel « Pharmacie »', 'Marc a ajouté le rappel « Kiné »', 'Mamie Emma a appelé Marc', 'Marc a appelé Mamie Emma']);
+  assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Marc a appelé Mamie Emma en vidéo|Mamie Emma a appelé Marc en vidéo/ }).count(), 0, '« en vidéo » seulement pour une vidéo');
+  // Plus de lignes qui ne m'apprennent rien (Tanguy, 16/12) : mes propres envois et mes propres appels.
+  assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Vous avez écrit|Vous avez appelé|Julie a appelé/ }).count(), 0, 'lignes inutiles retirées');
+  assert.strictEqual(await badge(julie), '2', 'seuls les deux appels des autres comptent');
+  await voirLesNotifs(julie);
   await julie.page.reload();
   await g.attendreVue(julie, 'view-home');
   await notifsArrivees(julie, ['a confirmé le rappel « Pharmacie »']);
