@@ -3381,3 +3381,7 @@ html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #previews { flex: 1 1 0; min-height: 160px; align-items: center; }
 html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child { height: 100%; display: flex; align-items: center; justify-content: center; }
 html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child img { max-height: 100%; min-height: 0; }
+
+/* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
+   suffit dans les Chrome récents, cette règle couvre les plus anciens. */
+video::-internal-media-controls-overlay-cast-button { display: none; }
