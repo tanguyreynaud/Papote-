@@ -8172,7 +8172,7 @@ SETTINGS['my-tel-card'] = {
     showError($('my-tel-error'), tel ? '' : $('my-tel').value.trim() ? TEL_INVALIDE : TEL_MANQUANT);
     if (!tel) return false;
     if (tel === telPropre(session.member.telephone) && session.member.telephoneVerifieLe) return true;
-    if (tel === telAVerifier()) return true;
+    if (tel === telAVerifier()) { setTimeout(fenetreCodeTel, 300); return true; }
     // Un numéro par proche dans la famille (Tanguy, 13/11) : déjà celui d'un autre proche → refusé, rien n'est écrit.
     const pris = await telPrisPar(tel);
     if (pris) { showError($('my-tel-error'), telDouble(pris)); return false; }
@@ -9624,8 +9624,8 @@ document.addEventListener('visibilitychange', () => {
 // Dès que la tablette a un numéro (carte SIM), la tuile Photos laisse la place à
 // « Appeler » (par téléphone, à gauche ; Photos reste dans la barre du bas) : six tuiles, jamais cinq.
 // Proche sans numéro (« Je n'ai pas de numéro, ou un numéro étranger ») : la tablette ne décroche que les numéros
-// de la famille, son appel serait refusé. La tuile reste à sa place, grisée ; la toucher mène au numéro dans Profil
-// (Tanguy, 13/11).
+// de la famille, son appel serait refusé. La tuile reste à sa place, jamais grisée ; la toucher ouvre la fenêtre du
+// numéro puis du code SMS (Tanguy, 17/12 ; avant : grisée, menait à Profil).
 function renderTuileTelephone() {
   const tel = numeroTablette();
   // Proche sans numéro vérifié : la tuile n'est plus grisée (Tanguy, 17/12), elle ouvre la fenêtre du numéro.

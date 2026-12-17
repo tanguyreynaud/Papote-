@@ -49,6 +49,9 @@ test('Entrée dans la famille avec le numéro de Julie : refusé avec son préno
   await paul.page.click('#form-moi button[type=submit]');
   await g.attendreVue(paul, 'view-home', 30_000);
   await g.fermerAccueil(paul);
+  // Gardé « à vérifier » jusqu'au code SMS envoyé par la tablette (17/12).
+  await g.attendreBase(async () => (await fichePaul()).telephoneAVerifier === espaces(g.telDe('Paul')), 'numéro de Paul à vérifier');
+  await g.verifierNumero(paul, fid, 'paul@exemple.fr');
   await g.attendreBase(async () => (await fichePaul()).telephone === espaces(g.telDe('Paul')), 'numéro de Paul écrit');
   assert.strictEqual((await g.liste(`families/${fid}/members`)).find((m) => m.name === 'Julie').telephone, espaces(telJulie), 'Julie garde le sien');
 });
@@ -89,7 +92,9 @@ test('Profil : le numéro de Julie refusé, le sien gardé sans refus, double ap
   await modifier(paul, 'my-tel-card');
   await paul.page.fill('#my-tel', '0711223344');
   await g.doubleAppui(paul, '#my-tel-card .setting-edit button[type=submit]');
-  await g.toast(paul, 'Numéro enregistré');
+  // Confirmé par le code SMS envoyé par la tablette (17/12) : une seule fenêtre du code.
+  assert.ok(await paul.page.locator('.dialog-back:not(.closing) .dialog').count() <= 1, 'une seule fenêtre');
+  await g.taperCodeFenetre(paul, fid, uid);
   await g.attendreBase(async () => (await g.lire(`families/${fid}/members/${uid}`)).telephone === '07 11 22 33 44', 'nouveau numéro écrit');
   await paul.page.waitForTimeout(1500);
   await s.calme();

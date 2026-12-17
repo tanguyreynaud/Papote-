@@ -434,16 +434,58 @@ async function fermerAccueil(t) {
  * Famille prête : le proche s'inscrit, commande (même adresse), installe la tablette, ferme le guide.
  * Renvoie { fid, tab }.
  */
-async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme' }) {
+async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true }) {
   await inscrire(t, email, prenom, { genre });
   const tab = await tabletteAllumee({ commande: { email } });
   const fid = await installer(t, tab, { nom });
   await fermerAccueil(t);
+  if (verifier) await verifierNumero(t, fid, email);
   return { fid, tab };
 }
 
+/**
+ * Numéro du proche confirmé par le code SMS (17/12, functions/code-telephone.js) : le code que la tablette enverrait
+ * par SMS est lu dans l'ordre « codeTel » (commands/{id}/secret/code), puis tapé dans la carte « Tapez le code reçu
+ * par SMS » de l'accueil, comme le ferait le proche. Sans ordre (tablette pas encore là à l'entrée) : « Renvoyer un code ».
+ */
+async function verifierNumero(t, fid, email) {
+  const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email && (m.telephoneAVerifier || m.telephone)), 'numéro à vérifier');
+  if (membre.telephone && !membre.telephoneAVerifier) return membre.id;
+  const ordre = async () => (await liste(`families/${fid}/commands`)).find((c) => c.type === 'codeTel' && c.pour === membre.id && c.state === 'pending');
+  let o = null;
+  try { o = await attendreBase(ordre, 'ordre codeTel', 5_000); } catch (e) {
+    await t.page.click('#tel-renvoyer');
+    o = await attendreBase(ordre, 'ordre codeTel après « Renvoyer un code »');
+  }
+  const { code } = await lire(`families/${fid}/commands/${o.id}/secret/code`);
+  await t.page.fill('#tel-code', code);
+  await t.page.click('#tel-valider');
+  await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
+  await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
+  return membre.id;
+}
+
+/**
+ * Fenêtre « Tapez le code reçu par SMS » ouverte (après Profil ou la tuile « Appeler ») : le code que la tablette
+ * enverrait est lu dans l'ordre « codeTel » du membre, tapé, puis « Valider » ; attend le numéro confirmé sur la fiche.
+ */
+/** Le code que la tablette enverrait par SMS : l'ordre « codeTel » en cours est noté par le serveur dans codesTel. */
+async function codeEnvoye(fid, uid) {
+  const id = await attendreBase(async () => (await s.db.doc(`codesTel/${fid}_${uid}`).get()).get('commande'), 'ordre codeTel');
+  return (await lire(`families/${fid}/commands/${id}/secret/code`)).code;
+}
+async function taperCodeFenetre(t, fid, uid) {
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Tapez le code reçu par SMS' });
+  await fenetre.waitFor();
+  const code = await codeEnvoye(fid, uid);
+  await t.page.fill('#fen-code', code);
+  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await fenetre.waitFor({ state: 'detached' });
+  await attendreBase(async () => { const m = await lire(`families/${fid}/members/${uid}`); return !!m.telephone && !m.telephoneAVerifier; }, 'numéro confirmé');
+}
+
 /** Un proche rejoint la famille avec le code famille ; la responsable (t déjà sur l'accueil) accepte. */
-async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme' }) {
+async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme', verifier = true }) {
   const { code } = await lire(`families/${fid}`);
   await inscrire(t, email, prenom, { genre, suite: `?code=${code}` });
   await attendreVue(t, 'view-join');
@@ -455,6 +497,7 @@ async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme' }
   await fermerAccueil(t);
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email), 'membre');
   t.uid = membre.id;
+  if (verifier) await verifierNumero(t, fid, email);
   return membre.id;
 }
 
@@ -918,6 +961,7 @@ async function voitEtEntend(tel, { idVideo = null, idSon }) {
 }
 
 module.exports = {
+  verifierNumero, taperCodeFenetre,
   fermerAppli,
   lienInvitation,
   voitEtEntend,

@@ -89,7 +89,10 @@ test('Profil : prénom, genre, numéro, photo (changée puis retirée) enregistr
   assert.ok(await paul.page.locator('#my-tel').evaluate((e) => e.value && e.selectionStart === 0 && e.selectionEnd === e.value.length), 'ancien numéro sélectionné');
   await paul.page.keyboard.type('0711223344');
   await enregistrer(paul, 'my-tel-card');
-  await g.toast(paul, 'Numéro enregistré');
+  // Plus écrit tout de suite (17/12) : « · à vérifier » dans Profil, puis le code reçu par SMS le confirme.
+  await paul.page.locator('#my-tel-value', { hasText: '07 11 22 33 44 · à vérifier' }).waitFor();
+  assert.notStrictEqual((await fiche()).telephone, '07 11 22 33 44', 'pas gardé avant le code');
+  await g.taperCodeFenetre(paul, fid, uid);
   // Photo choisie : montrée en aperçu, écrite seulement au toucher de « Enregistrer » (Tanguy, 14/12).
   await modifier(paul, 'my-name-card');
   await paul.page.setInputFiles('#in-face-gallery', await g.photo({ largeur: 600, hauteur: 600, texte: 'Paulo' }));
@@ -186,7 +189,7 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await g.ouvrirFamille(julie);
   await julie.page.waitForFunction(() => /^1 proche joignable par la tablette\n1 proche sans numéro de portable/
     .test(document.querySelector('#appels-telephones').innerText));
-  await paul.page.waitForFunction(() => document.querySelector('#tile-phone').classList.contains('tile-off'));
+  await paul.page.waitForFunction(() => document.querySelector('#tile-phone').dataset.sansNumero === '1');
 
   // 1) Dans l'app : Paul ajoute son numéro dans Profil.
   await profil(paul);
@@ -194,23 +197,23 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await modifier(paul, 'my-tel-card');
   await paul.page.fill('#my-tel', '0711223344');
   await enregistrer(paul, 'my-tel-card');
-  await g.toast(paul, 'Numéro enregistré');
+  await g.taperCodeFenetre(paul, fid, uid);
   // Chez Julie, sans actualiser.
   await julie.page.waitForFunction(() => document.querySelector('#appels-telephones').innerText
     .startsWith('2 proches joignables par la tablette'));
   assert.ok(!/sans numéro/.test(await compteur(julie)));
   await g.retourAccueil(paul);
-  await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-off'));
+  await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').dataset.sansNumero);
   assert.strictEqual(await paul.page.locator('#tile-phone').getAttribute('href'), 'tel:0698765432');
   await paul.page.waitForFunction(() => /Mamie Emma vous appelle du/.test(document.querySelector('#contact-titre').textContent));
 
   // 2) Par l'admin : le numéro de Paul retiré puis remis, écrit directement sur sa fiche.
   await banc.s.db.doc(`families/${fid}/members/${uid}`).update({ telephone: '' });
   await julie.page.waitForFunction(() => /^1 proche joignable/.test(document.querySelector('#appels-telephones').innerText));
-  await paul.page.waitForFunction(() => document.querySelector('#tile-phone').classList.contains('tile-off'));
+  await paul.page.waitForFunction(() => document.querySelector('#tile-phone').dataset.sansNumero === '1');
   await banc.s.db.doc(`families/${fid}/members/${uid}`).update({ telephone: '07 55 44 33 22' });
   await julie.page.waitForFunction(() => /^2 proches joignables/.test(document.querySelector('#appels-telephones').innerText));
-  await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-off'));
+  await paul.page.waitForFunction(() => !document.querySelector('#tile-phone').dataset.sansNumero);
   await profil(paul);
   await paul.page.locator('#my-tel-value', { hasText: '07 55 44 33 22' }).waitFor();
   // Et la liste des membres chez Paul aussi (compteur).
@@ -240,7 +243,8 @@ test('Numéro collé avec des espaces ou en +33 (V4) : gardé en entier, dans «
   await julie.page.keyboard.insertText('+33 7 11 22 33 44');
   assert.strictEqual(await julie.page.inputValue('#my-tel'), '+33711223344');
   await enregistrer(julie, 'my-tel-card');
-  await g.toast(julie, 'Numéro enregistré');
+  const uidJulie = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  await g.taperCodeFenetre(julie, fid, uidJulie);
   await g.attendreBase(async () => (await g.liste(`families/${fid}/members`)).some((m) => m.email === 'julie@exemple.fr' && m.telephone === '07 11 22 33 44'),
     'numéro collé enregistré en entier');
 });
