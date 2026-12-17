@@ -28,7 +28,12 @@ function enMs(v) {
 function nonGardeExpire(post, maintenant) {
   if (!post || post.garder !== false) return false;
   const vu = enMs(post.seenAt);
-  return vu != null && maintenant - vu > NON_GARDE_MS;
+  if (vu == null || maintenant - vu <= NON_GARDE_MS) return false;
+  // Garde-fou (relecture du 17/12) : un envoi ne peut pas avoir été vu avant d'exister. « seenAt » peut être écrit par
+  // n'importe quel membre de la famille (règles) : une date ancienne posée par erreur n'efface jamais un envoi de moins
+  // de 30 jours. Date d'envoi illisible : on n'efface pas.
+  const cree = enMs(post.createdAt);
+  return cree != null && maintenant - cree > NON_GARDE_MS;
 }
 
 async function effacerNonGardes(db, bucket, maintenant, fin) {
@@ -37,7 +42,7 @@ async function effacerNonGardes(db, bucket, maintenant, fin) {
   for (const famille of familles.docs) {
     if (Date.now() >= fin) break;
     const snap = await famille.ref.collection('posts').where('garder', '==', false)
-      .select('garder', 'seenAt', 'storagePath', 'photos').get();
+      .select('garder', 'seenAt', 'createdAt', 'storagePath', 'photos').get();
     const vieux = snap.docs.filter((d) => nonGardeExpire(d.data(), maintenant));
     if (!vieux.length) continue;
     for (const d of vieux) {

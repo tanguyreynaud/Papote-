@@ -8,7 +8,7 @@ const vu = (jours) => ({ toMillis: () => T - jours * JOUR });
 
 test('non gardé : effacé environ 30 jours après avoir été vu', () => {
   assert.strictEqual(NON_GARDE_MS, 30 * JOUR);
-  assert.strictEqual(nonGardeExpire({ garder: false, seenAt: vu(31) }, T), true);
+  assert.strictEqual(nonGardeExpire({ garder: false, seenAt: vu(31), createdAt: vu(35) }, T), true);
   assert.strictEqual(nonGardeExpire({ garder: false, seenAt: vu(29) }, T), false);
 });
 
@@ -20,13 +20,19 @@ test('jamais vu, ou gardé : jamais effacé par cette tâche', () => {
   assert.strictEqual(nonGardeExpire(null, T), false);
 });
 
+test('fausse date de vue : un envoi de moins de 30 jours n\'est jamais effacé, ni un envoi sans date', () => {
+  assert.strictEqual(nonGardeExpire({ garder: false, seenAt: vu(4000), createdAt: vu(2) }, T), false);
+  assert.strictEqual(nonGardeExpire({ garder: false, seenAt: vu(40) }, T), false);
+  assert.strictEqual(nonGardeExpire({ garder: false, seenAt: '2020-01-01T00:00:00Z', createdAt: T - 31 * JOUR }, T), true);
+});
+
 test('effacement : envoi, ses fichiers de la famille, et rev + 1 pour la tablette', async () => {
   const effaces = [];
   const fichiers = [];
   const majs = [];
   const post = (id, data) => ({ id, data: () => data, ref: { id } });
   const posts = [
-    post('vieux', { garder: false, seenAt: vu(40), storagePath: 'families/f1/media/a.jpg',
+    post('vieux', { garder: false, seenAt: vu(40), createdAt: vu(45), storagePath: 'families/f1/media/a.jpg',
       photos: [{ storagePath: 'families/f1/media/b.jpg' }, { storagePath: 'families/AUTRE/media/c.jpg' }] }),
     post('recent', { garder: false, seenAt: vu(3), storagePath: 'families/f1/media/d.jpg' }),
   ];
