@@ -91,6 +91,17 @@ final class Sync {
     private int derniereHeureMeteo = -1;
     private static final long REMINDERS_MS = 6 * 3600_000;
     private static final int MAX_POSTS = 60;
+    /**
+     * Envoi « Garder sur la tablette : Non » (Tanguy, 16/12) : une fois vu en grand, il s'efface au bout d'environ
+     * 30 jours. Le serveur l'efface aussi (functions/envois-non-gardes.js) ; la tablette n'attend pas son passage :
+     * elle l'oublie elle-même (fichiers compris) et ne le retélécharge jamais. Jamais vu : il suit le quota normal.
+     */
+    static final long NON_GARDE_MS = 30L * 86_400_000L;
+
+    /** Vrai pour un envoi non gardé vu depuis plus de NON_GARDE_MS : la tablette ne le garde plus. */
+    static boolean nonGardeExpire(boolean garder, long seenAt, long maintenant) {
+        return !garder && seenAt > 0 && maintenant - seenAt > NON_GARDE_MS;
+    }
     // Tablettes déjà reliées avant le choix de la ville : la météo de Saint-Martin-de-Valamas, comme avant.
     private static final String LEGACY_CITY = "Saint-Martin-de-Valamas";
     private static final double LEGACY_LAT = 44.9372;
@@ -887,6 +898,9 @@ final class Sync {
             JSONObject doc = result.getJSONObject(i).optJSONObject("document");
             if (doc == null) continue;
             Post p = parse(doc);
+            // Non gardé, vu il y a plus de 30 jours : absent de seenIds, donc oublié avec ses fichiers au prochain
+            // tour complet (et jamais retéléchargé).
+            if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
             seenIds.add(p.id);
             Post old = posts.get(p.id);
             if (old != null) {
