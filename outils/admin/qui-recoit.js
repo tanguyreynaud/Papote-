@@ -41,4 +41,16 @@ function quiRecoit(tablettes, versions) {
   return { lignes, alerte };
 }
 
-module.exports = { quiRecoit };
+// Chaque tablette a DEUX fiches dans sa famille (voulu) : la fiche principale (écrite par la tablette toutes les
+// 10 min : version, canal, dernière connexion) et celle de son « compte des appels » (visio, Firebase.java
+// « tablette-appels-… »), qui ne remonte jamais de version. Les deux portent le même code de jumelage.
+// On ne compte que les fiches principales : une fiche sans version ni connexion, dont une autre fiche de la même
+// famille porte le même code de jumelage, est le compte des appels. Rend { tablettes, appels }.
+function sansComptesAppels(tablettes) {
+  const principale = (t) => Boolean(t.version || t.vu || t.canal);
+  const appels = tablettes.filter((t) => !principale(t) && t.jumelage
+    && tablettes.some((a) => a !== t && principale(a) && a.fid === t.fid && a.jumelage === t.jumelage));
+  return { tablettes: tablettes.filter((t) => !appels.includes(t)), appels };
+}
+
+module.exports = { quiRecoit, sansComptesAppels };

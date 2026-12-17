@@ -31,3 +31,13 @@ test('aucune tablette en service : alerte quand même pour une version de test',
   assert.strictEqual(quiRecoit([], { stable: 239, test: 240 }).alerte, true);
   assert.strictEqual(quiRecoit([], { stable: 240, test: 240 }).alerte, false);
 });
+
+test('compte des appels de la tablette : pas compté comme une 2e tablette', () => {
+  const { sansComptesAppels } = require('./qui-recoit');
+  const princ = { fid: 'f1', jumelage: 'UNU5', nom: 'Mamie Emma', version: '2.99.141', canal: 'stable', vu: 1 };
+  const appels = { fid: 'f1', jumelage: 'UNU5', nom: 'Mamie Emma', version: null, canal: null, vu: null };
+  const autre = { fid: 'f2', jumelage: 'XYZ', nom: 'Papi', version: null, canal: null, vu: null };
+  const r = sansComptesAppels([princ, appels, autre]);
+  assert.deepStrictEqual(r.tablettes, [princ, autre]);
+  assert.deepStrictEqual(r.appels, [appels]);
+});
