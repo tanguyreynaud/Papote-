@@ -320,6 +320,17 @@ function iconeDe(message) {
 }
 
 /** nonLabel : le mot du bouton qui renonce ; adresse : une adresse e-mail montrée seule sur sa ligne sous la question. */
+/**
+ * « Continuer sans numéro / photo ? » de « Vos informations » (Tanguy, 17/12) : « Ajouter » en bleu, « Continuer » en
+ * blanc. Renvoie 'continuer', 'ajouter', ou false (croix, fond : on reste sur le formulaire, rien ne part).
+ */
+export function fenetreContinuerSans(message) {
+  return dialog(message, [
+    { label: 'Continuer', value: 'continuer', cls: 'secondary' },
+    { label: 'Ajouter', value: 'ajouter', cls: 'primary' },
+  ], { icone: iconeDe(message) });
+}
+
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
   const danger = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
   return dialog(message, [

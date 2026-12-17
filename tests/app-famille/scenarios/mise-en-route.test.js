@@ -38,7 +38,7 @@ test('M5 : proche à l\'étranger : numéro laissé vide, « Continuer sans num�
   await g.repondre(lea, 'Ajouter');
   assert.strictEqual(await g.vue(lea), 'view-moi');
   await lea.page.click('#form-moi button[type=submit]');
-  await g.repondre(lea, 'Continuer sans');
+  await g.repondre(lea, 'Continuer');
   await lea.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });
   assert.strictEqual(await lea.page.evaluate(() => localStorage.getItem('papote.telephone')), 'aucun');
   // Rouverte plus tard : « Vos informations » n'est pas redemandé.
@@ -66,7 +66,7 @@ test('M5 : sans photo ni numéro, une seule fenêtre « Continuer sans numéro n
   assert.match(texte, /La tablette ne pourra pas vous appeler\./);
   assert.match(texte, /Votre proche ne vous reconnaîtra pas sur la tablette\./);
   assert.match(texte, /Vous pourrez les ajouter plus tard dans Réglages\./);
-  await g.repondre(paul, 'Continuer sans');
+  await g.repondre(paul, 'Continuer');
   await paul.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });
   assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.visage')), 'aucune');
 });

@@ -108,7 +108,7 @@ test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', asy
   await marc.page.selectOption('#moi-mois', '4');
   await marc.page.selectOption('#moi-annee', '1990');
   await marc.page.click('#form-moi button[type=submit]');
-  await g.repondre(marc, 'Continuer sans'); // « Continuer sans numéro ? » (17/12)
+  await g.repondre(marc, 'Continuer'); // « Continuer sans numéro ? » (17/12)
   await g.attendreVue(marc, 'view-join');
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');

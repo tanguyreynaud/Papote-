@@ -174,7 +174,7 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await paul.page.selectOption('#moi-mois', '4');
   await paul.page.selectOption('#moi-annee', '1990');
   await paul.page.click('#form-moi button[type=submit]');
-  await g.repondre(paul, 'Continuer sans'); // « Continuer sans numéro ? » (17/12)
+  await g.repondre(paul, 'Continuer'); // « Continuer sans numéro ? » (17/12)
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');

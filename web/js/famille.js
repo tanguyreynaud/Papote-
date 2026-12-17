@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -10453,14 +10453,14 @@ function reprendreBrouillonMoi() {
   } catch (e) { /* rien */ }
 }
 // Numéro et photo facultatifs (Tanguy, 17/12) : laissés vides, « Continuer » demande une fois « Continuer sans… ? ».
-// « Ajouter » ferme la fenêtre et amène au champ en cause (la photo d'abord, plus haut).
+// « Ajouter » (en bleu) ferme la fenêtre et amène au champ en cause (la photo d'abord, plus haut) ; « Continuer » passe.
 function continuerSans(sansPhoto, sansTel) {
   const quoi = sansPhoto && sansTel ? 'numéro ni photo' : sansTel ? 'numéro' : 'photo';
   const lignes = [`Continuer sans ${quoi} ?`];
   if (sansTel) lignes.push('La tablette ne pourra pas vous appeler.');
   if (sansPhoto) lignes.push('Votre proche ne vous reconnaîtra pas sur la tablette.');
   lignes.push(`Vous pourrez ${sansPhoto && sansTel ? 'les ajouter' : "l'ajouter"} plus tard dans Réglages.`);
-  return askConfirm(lignes.join('\n'), 'Continuer sans', 'Ajouter');
+  return fenetreContinuerSans(lignes.join('\n'));
 }
 function allerAuChamp(id) {
   $(id).scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -10490,8 +10490,9 @@ $('form-moi').addEventListener('submit', async (e) => {
   const sansPhoto = !visageGarde();
   if (sansPhoto || sansTel) {
     moiEnCours = true;
-    const ok = await continuerSans(sansPhoto, sansTel).finally(() => { moiEnCours = false; });
-    if (!ok) { allerAuChamp(sansPhoto ? 'moi-photo-titre' : 'moi-tel-titre'); return; }
+    const choix = await continuerSans(sansPhoto, sansTel).finally(() => { moiEnCours = false; });
+    if (choix === 'ajouter') allerAuChamp(sansPhoto ? 'moi-photo-titre' : 'moi-tel-titre');
+    if (choix !== 'continuer') return;
     if ($('view-moi').hidden) return;
   }
   if (sansPhoto) rememberVisage(SANS_VISAGE);
