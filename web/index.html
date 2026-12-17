@@ -304,11 +304,14 @@
           <span class="muted small">Pour que votre proche vous reconnaisse</span>
         </button>
         <input id="moi-in" type="file" accept="image/*" hidden>
-        <p class="genre-titre">Votre numéro de portable</p>
-        <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
-        <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
-        <!-- Proche sans portable français (Tanguy 12/11, M5) : la tablette l'appelle par internet, sur l'appli. -->
+        <p class="genre-titre" id="moi-tel-titre">Votre numéro de portable</p>
+        <!-- Proche sans portable français (Tanguy 12/11, M5) : la tablette l'appelle par internet, sur l'appli. La case est
+             au-dessus du champ (Tanguy 17/12) : cochée, le champ et sa phrase disparaissent en douceur, la case ne bouge pas. -->
         <label class="toggle-row moi-sans-tel"><span class="toggle-text"><strong>Je n'ai pas de numéro, ou un numéro étranger</strong><span>La tablette ne pourra pas vous appeler.</span></span><input type="checkbox" class="toggle" id="moi-sans-tel"></label>
+        <div id="moi-tel-bloc" class="moi-tel-bloc"><div>
+          <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
+          <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
+        </div></div>
         <p class="genre-titre">Votre anniversaire</p>
         <div class="moi-date">
           <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>

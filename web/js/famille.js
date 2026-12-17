@@ -9857,8 +9857,7 @@ $('moi-code-renvoyer').addEventListener('click', envoyerCodeMoi);
 $('moi-code-modifier').addEventListener('click', () => {
   showMoi();
   setTimeout(() => {
-    const champ = $('moi-tel');
-    (champ.previousElementSibling || champ).scrollIntoView({ block: 'start', behavior: 'auto' });
+    $('moi-tel-titre').scrollIntoView({ block: 'start', behavior: 'auto' });
     window.scrollBy({ top: -16, behavior: 'auto' });
   }, 120);
 });
@@ -10237,7 +10236,8 @@ function erreurMoi(texte, sous) {
   // défilement de showError (image suivante), on remonte jusqu'au titre du champ s'il est sorti par le haut.
   if (!cible) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const titre = cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
+    const titre = cible.id === 'moi-tel' ? $('moi-tel-titre')
+      : cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
     if (titre.getBoundingClientRect().top < 8) window.scrollBy({ top: titre.getBoundingClientRect().top - 16, behavior: 'auto' });
   }));
 }
@@ -10541,6 +10541,8 @@ function sansTelAffiche() {
   const coche = $('moi-sans-tel').checked;
   $('moi-tel').disabled = coche;
   if (coche) $('moi-tel').value = '';
+  $('moi-tel-bloc').classList.toggle('replie', coche);
+  $('moi-tel-bloc').inert = coche;
 }
 $('moi-sans-tel').addEventListener('change', () => {
   sansTelAffiche();
