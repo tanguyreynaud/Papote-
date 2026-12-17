@@ -322,6 +322,24 @@
       <button type="button" class="link wide" data-action="supprimer-compte">Supprimer mon compte</button>
     </section>
 
+    <!-- Étape « Confirmez votre numéro » juste après « Vos informations » (Tanguy, 17/12) : code envoyé par SMS par
+         Papote. « Je le ferai plus tard » laisse entrer : la carte de l'accueil reprend alors le code. -->
+    <section id="view-moi-tel" class="page-pad" hidden>
+      <h1 class="brand">Papote</h1>
+      <form id="form-moi-tel" class="card moi-tel" novalidate>
+        <h2>Confirmez votre numéro</h2>
+        <p id="moi-tel-texte" class="muted">Code envoyé par SMS au <span id="moi-tel-numero" class="numero"></span>.</p>
+        <div class="tel-code">
+          <input id="moi-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autocorrect="off" spellcheck="false" placeholder="Code à 6 chiffres" aria-label="Code à 6 chiffres" aria-describedby="moi-code-error">
+          <p id="moi-code-error" class="error" hidden></p>
+        </div>
+        <button type="submit" id="moi-code-valider" class="primary wide">Valider</button>
+        <button type="button" id="moi-code-renvoyer" class="secondary wide">Renvoyer un code</button>
+        <button type="button" id="moi-code-modifier" class="link wide">Modifier mon numéro</button>
+        <button type="button" id="moi-code-plus-tard" class="link wide">Je le ferai plus tard</button>
+      </form>
+    </section>
+
     <section id="view-invited" class="page-pad" hidden>
       <h1 class="brand">Papote</h1>
       <div id="invitations"></div>

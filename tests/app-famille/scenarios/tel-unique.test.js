@@ -47,11 +47,10 @@ test('Entrée dans la famille avec le numéro de Julie : refusé avec son préno
   // Son propre numéro : la famille s'ouvre et le numéro est écrit.
   await paul.page.fill('#moi-tel', g.telDe('Paul'));
   await paul.page.click('#form-moi button[type=submit]');
+  await g.etapeCode(paul); // « Confirmez votre numéro » pour le nouveau numéro (17/12)
   await g.attendreVue(paul, 'view-home', 30_000);
   await g.fermerAccueil(paul);
-  // Gardé « à vérifier » jusqu'au code SMS envoyé par la tablette (17/12).
-  await g.attendreBase(async () => (await fichePaul()).telephoneAVerifier === espaces(g.telDe('Paul')), 'numéro de Paul à vérifier');
-  await g.verifierNumero(paul, fid, 'paul@exemple.fr');
+  // Confirmé par le code SMS à l'étape d'après « Vos informations » (17/12) : posé sur sa fiche à l'entrée.
   await g.attendreBase(async () => (await fichePaul()).telephone === espaces(g.telDe('Paul')), 'numéro de Paul écrit');
   assert.strictEqual((await g.liste(`families/${fid}/members`)).find((m) => m.name === 'Julie').telephone, espaces(telJulie), 'Julie garde le sien');
 });

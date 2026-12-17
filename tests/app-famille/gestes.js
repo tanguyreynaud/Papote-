@@ -289,7 +289,7 @@ function telDe(prenom) {
 }
 
 /** « Vos informations » : prénom, femme/homme, photo, numéro de téléphone, anniversaire. */
-async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour = '12', mois = '5', annee = '1985' }) {
+async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour = '12', mois = '5', annee = '1985', code = 'taper' }) {
   await attendreVue(t, 'view-moi');
   await t.page.fill('#moi-prenom', prenom);
   await t.page.fill('#moi-tel', tel);
@@ -301,6 +301,28 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
   await t.page.selectOption('#moi-annee', annee);
   await t.page.click('#form-moi button[type=submit]');
   t.prenom = prenom;
+  if (tel && code) await etapeCode(t, code);
+}
+
+/**
+ * Étape « Confirmez votre numéro » après « Vos informations » (17/12) : 'taper' tape le code du SMS simulé,
+ * 'plus-tard' touche « Je le ferai plus tard ». Rien si l'étape ne vient pas (numéro refusé, déjà confirmé…).
+ */
+async function etapeCode(t, mode = 'taper') {
+  const depuis = Date.now() - 3_000; // seulement le SMS de cette étape, pas un plus ancien vers le même numéro
+  const vue = t.page.locator('#view-moi-tel:not([hidden])');
+  try { await vue.waitFor({ timeout: 6_000 }); } catch (e) { return false; }
+  if (mode === 'plus-tard') {
+    await t.page.click('#moi-code-plus-tard');
+  } else {
+    const tel = await t.page.locator('#moi-tel-numero').innerText();
+    await t.page.fill('#moi-code', await codeEnvoye(tel, depuis));
+    await t.page.click('#moi-code-valider');
+  }
+  await vue.waitFor({ state: 'hidden', timeout: 20_000 }).catch(async (e) => {
+    throw new Error(`Étape du code restée ouverte : « ${await t.page.locator('#moi-code-error').innerText().catch(() => '')} »`);
+  });
+  return true;
 }
 
 /** Nouveau proche : connexion puis « Vos informations ». */
@@ -434,8 +456,8 @@ async function fermerAccueil(t) {
  * Famille prête : le proche s'inscrit, commande (même adresse), installe la tablette, ferme le guide.
  * Renvoie { fid, tab }.
  */
-async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true }) {
-  await inscrire(t, email, prenom, { genre });
+async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true, code = 'taper' }) {
+  await inscrire(t, email, prenom, { genre, code });
   const tab = await tabletteAllumee({ commande: { email } });
   const fid = await installer(t, tab, { nom });
   await fermerAccueil(t);
@@ -466,8 +488,17 @@ async function verifierNumero(t, fid, email) {
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email && (m.telephoneAVerifier || m.telephone)), 'numéro à vérifier');
   if (membre.telephone && !membre.telephoneAVerifier) return membre.id;
   const code = await codeEnvoye(membre.telephoneAVerifier);
-  await t.page.fill('#tel-code', code);
-  await t.page.click('#tel-valider');
+  // La fenêtre du code s'ouvre seule à l'arrivée (17/12) ; sinon (déjà fermée), la carte de l'accueil.
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Tapez le code reçu par SMS' });
+  await fenetre.waitFor({ timeout: 5_000 }).catch(() => {});
+  if (await fenetre.count()) {
+    await t.page.fill('#fen-code', code);
+    await fenetre.locator('button', { hasText: 'Valider' }).click();
+    await fenetre.waitFor({ state: 'detached' });
+  } else {
+    await t.page.fill('#tel-code', code);
+    await t.page.click('#tel-valider');
+  }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
   await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
   return membre.id;
@@ -478,10 +509,11 @@ async function verifierNumero(t, fid, email) {
  * tapé, puis « Valider » ; attend le numéro confirmé sur la fiche.
  */
 async function taperCodeFenetre(t, fid, uid) {
+  const depuis = Date.now() - 5_000;
   const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Tapez le code reçu par SMS' });
   await fenetre.waitFor();
   const m = await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return x.telephoneAVerifier && x; }, 'numéro à vérifier');
-  const code = await codeEnvoye(m.telephoneAVerifier);
+  const code = await codeEnvoye(m.telephoneAVerifier, depuis);
   await t.page.fill('#fen-code', code);
   await fenetre.locator('button', { hasText: 'Valider' }).click();
   await fenetre.waitFor({ state: 'detached' });
@@ -965,7 +997,7 @@ async function voitEtEntend(tel, { idVideo = null, idSon }) {
 }
 
 module.exports = {
-  verifierNumero, taperCodeFenetre, codeEnvoye,
+  verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
   fermerAppli,
   lienInvitation,
   voitEtEntend,

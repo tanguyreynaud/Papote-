@@ -3368,3 +3368,7 @@ img.avatar-qui { cursor: zoom-in; }
 /* Fenêtres du numéro et du code (17/12) : rond de l'icône centré, comme le titre et le texte. */
 .dialog-champ { text-align: center; }
 .dialog-champ .dialog-icone { display: flex; margin: 0 auto 14px; }
+/* Étape « Confirmez votre numéro » (17/12) */
+.moi-tel .tel-code { margin: 14px 0 6px; }
+.moi-tel button.wide { margin-top: 10px; }
+.moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }

@@ -114,7 +114,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -1130,7 +1130,7 @@ window.addEventListener('popstate', (e) => {
   else goHome();
 });
 
-const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-invited', 'view-pending', 'view-join'];
+const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-moi-tel', 'view-invited', 'view-pending', 'view-join'];
 
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
@@ -9692,12 +9692,21 @@ function texteErreurCodeTel(err) {
   return 'Le code n\'a pas pu être demandé. Vérifiez votre connexion, puis réessayez.';
 }
 // Demande un code pour ce numéro. '' si le SMS est parti, sinon le message à montrer.
-async function demanderCodeTel(tel) {
+async function demanderCodeTel(tel, { entree = false } = {}) {
   try {
-    await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel });
-    codeEnvoyeLe = Date.now();
-    session.member.telephoneAVerifier = telPropre(tel);
-    session.member.telephoneCodeLe = true;
+    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel, entree })).data || {};
+    if (r.deja) {
+      session.member.telephone = r.telephone;
+      session.member.telephoneVerifieLe = true;
+      delete session.member.telephoneAVerifier;
+      delete session.member.telephoneCodeLe;
+      rememberTel(r.telephone);
+      renderContact();
+    } else {
+      if (r.envoye) codeEnvoyeLe = Date.now();
+      session.member.telephoneAVerifier = telPropre(tel);
+      session.member.telephoneCodeLe = true;
+    }
     renderTel();
     renderTuileTelephone();
     return '';
@@ -9710,7 +9719,7 @@ async function demanderCodeTel(tel) {
 function attenteRenvoi(bouton) {
   if (bouton.dataset.attente) return;
   bouton.dataset.attente = '1';
-  const texte = bouton.textContent;
+  const texte = 'Renvoyer un code'; // toujours ce bouton (carte, fenêtre, étape)
   const tour = () => {
     const reste = Math.ceil((codeEnvoyeLe + ATTENTE_CODE_MS - Date.now()) / 1000);
     if (reste <= 0 || !bouton.isConnected) {
@@ -9781,6 +9790,70 @@ async function verifierCodeTel(saisi) {
         : 'Pas de connexion pour vérifier le code. Réessayez.';
   }
 }
+// Étape « Confirmez votre numéro » (view-moi-tel, Tanguy 17/12) : juste après « Vos informations », avant la famille
+// (ou pendant que l'invité attend « Accepter »). Le serveur garde le numéro confirmé (telVerifies) et le pose sur la
+// fiche à l'entrée. Ce téléphone note le numéro confirmé pour ne pas redemander l'étape.
+const TEL_VERIFIE_KEY = 'papote.telVerifie';
+function telVerifieIci() { try { const v = JSON.parse(localStorage.getItem(TEL_VERIFIE_KEY) || 'null'); return v && v.uid === authUser?.uid ? v.tel : ''; } catch (e) { return ''; } }
+function noterTelVerifieIci(tel) { try { localStorage.setItem(TEL_VERIFIE_KEY, JSON.stringify({ uid: authUser?.uid, tel })); } catch (e) { /* rien */ } }
+let moiTel = '';
+async function envoyerCodeMoi() {
+  showError($('moi-code-error'), '');
+  const b = $('moi-code-renvoyer');
+  // Numéro corrigé pendant la minute d'attente : le décompte du numéro d'avant ne bloque pas le nouveau.
+  if (b.dataset.attente && b.dataset.tel !== b.dataset.envoyeA) { b.disabled = false; codeEnvoyeLe = 0; }
+  b.dataset.envoyeA = b.dataset.tel;
+  const erreur = await occupe(b, 'Envoi…', async () => {
+    try {
+      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || null, tel: moiTel });
+      codeEnvoyeLe = Date.now();
+      return '';
+    } catch (err) {
+      console.warn('Code du numéro', err);
+      return texteErreurCodeTel(err);
+    }
+  });
+  if (erreur) showError($('moi-code-error'), erreur);
+  else if (erreur === '') attenteRenvoi($('moi-code-renvoyer'));
+}
+function showMoiTel(tel) {
+  moiTel = tel;
+  $('moi-tel-numero').textContent = tel;
+  $('moi-code').value = '';
+  showError($('moi-code-error'), '');
+  show('view-moi-tel');
+  // Un code déjà parti pour ce numéro il y a moins d'une minute (retour sur l'étape) : pas de nouveau SMS.
+  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS && $('moi-code-renvoyer').dataset.tel === tel) attenteRenvoi($('moi-code-renvoyer'));
+  else { $('moi-code-renvoyer').dataset.tel = tel; envoyerCodeMoi(); }
+}
+$('form-moi-tel').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('view-moi-tel').hidden) return;
+  showError($('moi-code-error'), '');
+  const erreur = await occupe($('moi-code-valider'), 'Vérification…', async () => {
+    const code = $('moi-code').value.replace(/\D/g, '');
+    if (code.length !== 6) return 'Le code a 6 chiffres.';
+    try {
+      const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || null, code })).data || {};
+      if (!r.ok) return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.` : 'Code incorrect. Touchez « Renvoyer un code ».';
+      noterTelVerifieIci(moiTel);
+      return '';
+    } catch (err) {
+      const c = String(err?.code || '').replace('functions/', '');
+      if (c === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
+      return c === 'deadline-exceeded' || c === 'failed-precondition' ? 'Ce code n\'est plus valable. Touchez « Renvoyer un code ».'
+        : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».' : 'Pas de connexion pour vérifier le code. Réessayez.';
+    }
+  });
+  if (erreur === undefined) return;
+  if (erreur) { showError($('moi-code-error'), erreur); return; }
+  toast('Numéro vérifié');
+  enterApp();
+});
+$('moi-code-renvoyer').addEventListener('click', envoyerCodeMoi);
+$('moi-code-modifier').addEventListener('click', () => { showMoi(); requestAnimationFrame(() => $('moi-tel').focus()); });
+$('moi-code-plus-tard').addEventListener('click', () => { if (!$('view-moi-tel').hidden) enterApp(); });
+
 // Bouton occupé pendant une demande au serveur : grisé, son mot change (« Vérification… »), jamais deux fois.
 async function occupe(bouton, mot, faire) {
   if (bouton.disabled) return undefined;
@@ -10129,7 +10202,9 @@ async function telALEntree() {
   }
   if (!pris) {
     // Gardé « à vérifier » par le serveur, code envoyé par SMS par Papote (17/12) : la carte de l'accueil attend le code.
-    demanderCodeTel(tel).then((erreur) => { if (erreur) console.warn('Code du numéro pas demandé', erreur); });
+    // Déjà confirmé à l'étape d'après « Vos informations » : posé tout de suite ; sinon le code encore valable reste
+    // (pas de nouveau SMS) et la carte de l'accueil l'attend.
+    demanderCodeTel(tel, { entree: true }).then((erreur) => { if (erreur) console.warn('Code du numéro pas demandé', erreur); });
     return false;
   }
   // Écran d'appel de l'app Android (sans « Vos informations ») : rien n'est écrit, la famille s'ouvre quand même.
@@ -10398,6 +10473,8 @@ $('form-moi').addEventListener('submit', (e) => {
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
   brouillonEcrire(MOI_BROUILLON_KEY, null);
+  // Numéro donné et pas encore confirmé sur ce téléphone : l'étape du code SMS d'abord (Tanguy, 17/12).
+  if (!sansTel && telVerifieIci() !== telPropre($('moi-tel').value)) return showMoiTel(telPropre($('moi-tel').value));
   return enterApp();
 });
 

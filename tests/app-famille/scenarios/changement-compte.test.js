@@ -243,6 +243,7 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   const nouvellePhoto = await visageAffiche(julie.page);
   await julie.page.fill('#moi-tel', g.telDe('Marc'));
   await julie.page.click('#form-moi button[type=submit]');
+  await g.etapeCode(julie); // « Confirmez votre numéro » pour le nouveau numéro (17/12)
   await g.attendreVue(julie, 'view-home', 30_000);
   await g.fermerAccueil(julie);
   await g.attendreBase(async () => {

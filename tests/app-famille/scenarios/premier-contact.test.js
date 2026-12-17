@@ -79,6 +79,9 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   await c.etape('Vos informations : anniversaire (jour, mois, année)');
   // « Continuer » : il a déjà touché « Rejoindre la famille » dans l'e-mail, pas de 2e « Rejoindre ».
   await p.click('#form-moi button[type=submit]');
+  // Étape « Confirmez votre numéro » (17/12) : le code reçu par SMS, puis « Valider ».
+  await g.etapeCode(paul);
+  await c.etape('Confirmez votre numéro : code tapé, Valider');
   await g.attendreVue(paul, 'view-home');
   await c.etape('Continuer : dans la famille');
   await g.attendreBase(async () => !(await g.liste(`families/${fid}/invitations`)).length, 'invitation utilisée, effacée');
@@ -106,8 +109,8 @@ test('Proche invité par e-mail : de l\'e-mail à la première photo envoyée, t
   // Garde-fou : 27 touchers et 29 caractères le 28/11 ; 21 touchers le 03/12 (le bouton de l'e-mail connecte et fait
   // entrer dans la famille) ; 22 le 14/12 (« Se connecter » touché sur la page du lien : les messageries qui ouvrent
   // chaque lien pour le vérifier l'useraient sinon, essai réel de Tanguy). Un chemin plus long doit être une décision,
-  // pas un accident.
-  assert.ok(total <= 22, `le premier contact s'est allongé : ${total} touchers (22 au plus)`);
+  // pas un accident. 23 le 17/12 : « Valider » du code SMS (étape « Confirmez votre numéro », Tanguy).
+  assert.ok(total <= 23, `le premier contact s'est allongé : ${total} touchers (23 au plus)`);
   // La cloche du nouveau : sa propre arrivée seulement, pas « Julie a rejoint la famille » (elle était là avant lui ;
   // Tanguy, 04/12).
   await p.waitForTimeout(3000); // le petit message « Envoyé » parti
