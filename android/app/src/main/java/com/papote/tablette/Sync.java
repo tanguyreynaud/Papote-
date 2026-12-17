@@ -92,11 +92,13 @@ final class Sync {
     private static final long REMINDERS_MS = 6 * 3600_000;
     private static final int MAX_POSTS = 60;
     /**
-     * Envoi « Garder sur la tablette : Non » (Tanguy, 16/12) : une fois vu en grand, il s'efface au bout d'environ
-     * 30 jours. Le serveur l'efface aussi (functions/envois-non-gardes.js) ; la tablette n'attend pas son passage :
-     * elle l'oublie elle-même (fichiers compris) et ne le retélécharge jamais. Jamais vu : il suit le quota normal.
+     * Envoi « Afficher dans son diaporama : Non » (garder: false, Tanguy 17/12) : montré une fois en grand, il ne doit
+     * plus rester sur la tablette dès que Mamie l'a vu. La page ne le met déjà nulle part ailleurs ; ici, la tablette
+     * l'oublie avec ses fichiers et ne le retélécharge jamais. 10 minutes après « vu » : jamais retiré pendant qu'il est
+     * encore à l'écran (5 min au plus, 1 min après le visage). Il reste dans l'appli des proches. Jamais vu : gardé
+     * (il revient une fois 1 h après, tablette.js).
      */
-    static final long NON_GARDE_MS = 30L * 86_400_000L;
+    static final long NON_GARDE_MS = 10 * 60_000L;
 
     /** Vrai pour un envoi non gardé vu depuis plus de NON_GARDE_MS : la tablette ne le garde plus. */
     static boolean nonGardeExpire(boolean garder, long seenAt, long maintenant) {
@@ -898,8 +900,8 @@ final class Sync {
             JSONObject doc = result.getJSONObject(i).optJSONObject("document");
             if (doc == null) continue;
             Post p = parse(doc);
-            // Non gardé, vu il y a plus de 30 jours : absent de seenIds, donc oublié avec ses fichiers au prochain
-            // tour complet (et jamais retéléchargé).
+            // Non gardé, déjà vu : absent de seenIds, donc oublié avec ses fichiers au prochain tour complet (et
+            // jamais retéléchargé).
             if (nonGardeExpire(p.garder, p.seenAt, now)) continue;
             seenIds.add(p.id);
             Post old = posts.get(p.id);
