@@ -74,7 +74,7 @@ test('Appel vidéo, pas encore autorisé : demandé pendant le toucher, « Autor
   // ses Paramètres) : la même question ne revient plus en boucle, la fenêtre dit où autoriser. Toujours sans « refusé ».
   await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
   await julie.page.waitForFunction(() => window.__demandes.length === 2);
-  await fenetre(julie).locator('button:not([disabled])', { hasText: 'Réessayer' }).waitFor();
+  await fenetre(julie).locator('button:not([disabled])', { hasText: 'C\'est fait' }).waitFor();
   assert.strictEqual(await titre(julie), 'Caméra et micro non autorisés');
   const bloque = await g.texteFenetre(julie);
   assert.doesNotMatch(bloque, /refus/i);
@@ -86,25 +86,25 @@ test('Appel vidéo, pas encore autorisé : demandé pendant le toucher, « Autor
     assert.match(etapes, /Ouvrez les Paramètres du téléphone/);
     assert.match(etapes, /Touchez «\sApplications\s», puis «\sChrome\s»\./);
     assert.match(etapes, /Autorisez «\sAppareil photo\s» et «\sMicro\s»\./);
-    assert.match(etapes, /Touchez «\sRéessayer\s»\./);
+    assert.match(etapes, /Touchez «\sC\'est fait\s»\./);
   }
   assert.strictEqual(await julie.page.locator('#call').isHidden(), true);
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'toujours rien chez Mamie');
   await capture(julie.page, 'appel-bloque-par-le-telephone');
 
-  // Toujours bloqué : « Réessayer » garde la marche à suivre (jamais de retour à la question « Autoriser »).
+  // Toujours bloqué : « C'est fait » garde la marche à suivre (jamais de retour à la question « Autoriser »).
   // Sur iPhone, Papote se recharge à ce moment-là (Safari garde son « non » jusqu'au rechargement) : essai à part,
-  // « iPhone, caméra et micro toujours fermés après Réessayer ».
+  // « iPhone, caméra et micro toujours fermés après C'est fait ».
   if (!banc.WEBKIT) {
-    await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+    await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
     await julie.page.waitForFunction(() => window.__demandes.length >= 3);
-    await fenetre(julie).locator('button:not([disabled])', { hasText: 'Réessayer' }).waitFor();
+    await fenetre(julie).locator('button:not([disabled])', { hasText: 'C\'est fait' }).waitFor();
     assert.strictEqual(await titre(julie), 'Caméra et micro non autorisés');
   }
 
-  // Autorisé dans les Paramètres du téléphone : « Réessayer » lance l'appel.
+  // Autorisé dans les Paramètres du téléphone : « C'est fait » lance l'appel.
   await telephone(julie, { camera: 'ok', micro: 'ok' });
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   await g.attendreBase(async () => (await g.liste(`families/${fid}/calls`)).some((c) => c.state === 'ringing'), 'appel écrit');
   await julie.page.click('#call-hangup');
@@ -141,9 +141,9 @@ test('Appel vidéo : l\'écran d\'appel ne s\'ouvre pas avant l\'autorisation ; 
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
   await capture(julie.page, 'appel-telephone-bloque-direct');
 
-  // Autorisé dans les Paramètres : « Réessayer » lance l'appel, l'écran d'appel arrive alors.
+  // Autorisé dans les Paramètres : « C'est fait » lance l'appel, l'écran d'appel arrive alors.
   await telephone(julie, { camera: 'ok', micro: 'ok' }, { camera: 'granted', micro: 'granted' });
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   await julie.page.click('#call-hangup');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
@@ -196,9 +196,9 @@ test('Appel vidéo, caméra bloquée et micro autorisé : la fenêtre dit lequel
   assert.match(await fenetre(julie).locator('.dialog-etapes').innerText(), /Revenez dans Papote/);
   await capture(julie.page, 'appel-camera-bloquee');
 
-  // Rouverte dans les réglages : « Réessayer » lance l'appel.
+  // Rouverte dans les réglages : « C'est fait » lance l'appel.
   await telephone(julie, { camera: 'ok', micro: 'ok' });
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   await julie.page.click('#call-hangup');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
@@ -272,7 +272,7 @@ test('Mamie appelle, micro pas encore autorisé : la fenêtre le demande, puis l
 // un écran noir, parce que l'iPhone ne l'autorisait pas à Chrome ; la page n'en sait rien et Papote ne disait rien.
 // Chrome, Firefox et Edge d'iPhone : au retour sans photo, une ligne propose l'explication, avec le chemin dans les
 // Réglages pour CE navigateur ; et si le navigateur dit lui-même « non autorisé », l'explication remplace l'écran noir.
-test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'autoriser, « Réessayer » le rouvre ; rien de tout cela sur Safari', async () => {
+test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'autoriser, « C\'est fait » le rouvre ; rien de tout cela sur Safari', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -321,9 +321,9 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   assert.match(texte, /Activez l'interrupteur\./);
   assert.doesNotMatch(texte, /refus|bloqu/i);
   await capture(p, 'photo-appareil-noir-fenetre');
-  // « Réessayer » rouvre l'appareil photo pendant le toucher ; la photo prise, la ligne s'en va.
+  // « C'est fait » rouvre l'appareil photo pendant le toucher ; la photo prise, la ligne s'en va.
   const choix = p.waitForEvent('filechooser');
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await (await choix).setFiles(await g.photo({ texte: 'Enfin', nom: 'enfin.jpg' }));
   await p.locator('#previews img').first().waitFor();
   assert.strictEqual(await ligne.isHidden(), true);
@@ -370,17 +370,17 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
   assert.doesNotMatch(avant, /refus|bloqu|noir/i);
   assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0, 'pas d\'écran noir : l\'appareil photo n\'est pas ouvert');
   await capture(p, 'photo-verification-fenetre');
-  // « Réessayer » sans avoir rien changé : la même fenêtre revient, toujours sans ouvrir l'appareil photo.
+  // « C'est fait » sans avoir rien changé : la même fenêtre revient, toujours sans ouvrir l'appareil photo.
   await p.waitForTimeout(600);
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await p.waitForTimeout(800);
   await fenetre(julie).locator('.dialog-title', { hasText: 'Appareil photo non autorisé' }).waitFor();
   assert.strictEqual(await p.evaluate(() => window.__ouvertures), 0);
-  // Autorisé entre-temps : « Réessayer » vérifie puis ouvre l'appareil photo.
+  // Autorisé entre-temps : « C'est fait » vérifie puis ouvre l'appareil photo.
   await p.evaluate(() => { window.__camera = 'oui'; });
   await p.waitForTimeout(600);
   const apresReglage = p.waitForEvent('filechooser');
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await apresReglage;
   assert.strictEqual(await p.evaluate(() => window.__ouvertures), 1);
   // Une fois vérifiée, plus d'essai de caméra pour cette feuille : le toucher suivant ouvre tout de suite.
@@ -409,7 +409,7 @@ test('Appareil photo resté noir sur Chrome d\'iPhone : Papote explique où l\'a
 // rien : Safari (WebKit) n'a jamais eu le droit à la caméra ni au micro, c'est lui qui rejette, et la vraie API des
 // autorisations répond « prompt ». Puis l'autorisation est donnée comme dans les Réglages de l'iPhone, et l'appel
 // doit vraiment porter l'image et le son de Julie jusqu'à la tablette.
-test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) : fenêtre Papote sans « refusé », réglages de l\'iPhone, puis « Réessayer » : Mamie voit et entend Julie', {
+test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) : fenêtre Papote sans « refusé », réglages de l\'iPhone, puis « C\'est fait » : Mamie voit et entend Julie', {
   skip: banc.WEBKIT ? false : 'Chromium autorise caméra et micro d\'office (--use-fake-ui-for-media-stream) : joué sous WebKit seulement',
 }, async () => {
   const julie = await banc.telephone('Julie', { media: false });
@@ -440,9 +440,9 @@ test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) 
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'toujours rien chez Mamie');
   await capture(julie.page, 'safari-jamais-autorise');
 
-  // Autorisé dans les Réglages, retour dans Papote : « Réessayer » appelle, et Mamie voit et entend vraiment Julie.
+  // Autorisé dans les Réglages, retour dans Papote : « C'est fait » appelle, et Mamie voit et entend vraiment Julie.
   await julie.autoriserMedia();
-  await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+  await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   const appel = await g.attendreBase(async () => (await g.liste(`families/${fid}/calls`)).find((c) => c.state === 'ringing'), 'appel écrit');
   await tablette.decrocher(mamie, appel.id);
@@ -603,7 +603,7 @@ test('Caméra, micro et notifications non autorisés : les étapes nomment le na
     return { nav: a.nav, media: plat(m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', a)), notifs: plat(m.messageNotifications('Mamie Emma', a)) };
   }, ua);
   const attendu = {
-    safariIphone: ['Safari', /petit symbole devant l'adresse du site : Puis « … », puis « Réglages de site web »\. \| Caméra et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « Réessayer »\. Papote se recharge\./],
+    safariIphone: ['Safari', /petit symbole devant l'adresse du site : Puis « … », puis « Réglages de site web »\. \| Caméra et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « C\'est fait »\. Papote se recharge\./],
     safariIphone17: ['Safari', /Touchez « aA » devant l'adresse du site : Puis « Réglages du site web »\. \| Appareil photo et Micro : Choisissez « Autoriser »/],
     chromeIphone: ['Chrome', /« Apps », puis « Chrome »\. \| Appareil photo et Micro : Activez les deux interrupteurs/],
     firefoxIphone: ['Firefox', /« Apps », puis « Firefox »\./],
@@ -622,7 +622,7 @@ test('Caméra, micro et notifications non autorisés : les étapes nomment le na
     a.ios = true; a.android = false; a.installee = true;
     return [a, { ...a, iosAncien: true }].map((x) => m.messageMedia({ camera: 'bloque', micro: 'bloque' }, 'appel', x).etapes.map((e) => `${e.titre} : ${e.texte}`).join(' | '));
   }, UA.safariIphone);
-  assert.match(installee[0], /Réglages de l'iPhone : Touchez « Apps », puis « Safari »\. \| Appareil photo et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « Réessayer »\. Papote se recharge\./);
+  assert.match(installee[0], /Réglages de l'iPhone : Touchez « Apps », puis « Safari »\. \| Appareil photo et Micro : Choisissez « Autoriser »\. \| Revenez dans Papote : Touchez « C\'est fait »\. Papote se recharge\./);
   assert.match(installee[1], /Réglages de l'iPhone : Descendez jusqu'à « Safari » et touchez-le\./);
   for (const [cle, [nav, motif]] of Object.entries(attendu)) {
     const r = await lire(UA[cle]);
@@ -636,9 +636,9 @@ test('Caméra, micro et notifications non autorisés : les étapes nomment le na
 });
 
 // Vu sur un vrai iPhone le 03/12 : une fois le réglage du site rouvert, Safari refuse encore tant que la page n'est
-// pas rechargée. « Réessayer » encore sans succès sur iPhone : Papote se recharge (la demande suivante passe).
+// pas rechargée. « C'est fait » encore sans succès sur iPhone : Papote se recharge (la demande suivante passe).
 // Ailleurs (Android : accordé sans recharger, vérifié sur un Galaxy), la fenêtre reste, rien ne se recharge.
-test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote se recharge ; sur Android la fenêtre reste', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
+test('iPhone, caméra et micro toujours fermés après « C\'est fait » : Papote se recharge ; sur Android la fenêtre reste', { skip: banc.WEBKIT ? 'agent du navigateur changé dans la page : joué sous Chromium' : false }, async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await tablette.ouvrir(fid, tab);
@@ -648,7 +648,7 @@ test('iPhone, caméra et micro toujours fermés après « Réessayer » : Papote
     await lancerAppel(julie);
     // Rejeté aussitôt pendant le toucher : directement les étapes, sans fenêtre « Autoriser » (17/12).
     await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
-    await fenetre(julie).locator('button', { hasText: 'Réessayer' }).click();
+    await fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click();
   };
   // Android : la fenêtre revient, la page est la même.
   await jusquAReessayer();
@@ -701,10 +701,10 @@ test('Chrome d\'iPhone, caméra non autorisée : « Ma photo », le message vid�
   assert.match(texte, /Touchez «\s*Apps\s*», puis «\s*Chrome\s*»\./);
   assert.doesNotMatch(texte, /refus|bloqu|noir/i);
   assert.deepStrictEqual(await ouvertures(), {}, 'l\'appareil photo du téléphone n\'a pas été ouvert');
-  // Autorisé entre-temps : « Réessayer » vérifie puis ouvre l'appareil photo, pour la bonne photo.
+  // Autorisé entre-temps : « C'est fait » vérifie puis ouvre l'appareil photo, pour la bonne photo.
   await p.evaluate(() => { window.__camera = 'oui'; });
   await p.waitForTimeout(600);
-  const [choix] = await Promise.all([p.waitForEvent('filechooser'), fenetre(julie).locator('button', { hasText: 'Réessayer' }).click()]);
+  const [choix] = await Promise.all([p.waitForEvent('filechooser'), fenetre(julie).locator('button', { hasText: 'C\'est fait' }).click()]);
   assert.strictEqual(await choix.element().getAttribute('id'), 'in-face-camera');
   await choix.setFiles([]).catch(() => {});
   await p.click('#my-name-card .setting-cancel');

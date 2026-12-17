@@ -154,7 +154,7 @@ function symboleAdresse(a, suite) {
 function etapes(noms, a = appareil(), recharge = true) {
   const quoi = reglage(noms, a.ios);
   const pluriel = noms.length > 1;
-  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « Réessayer ».' };
+  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « C\'est fait ».' };
   if (a.ios) {
     // L'appli de l'écran d'accueil suit les réglages de Safari. Les autres navigateurs (Chrome, Firefox, Edge, Opera)
     // ont chacun leur ligne dans les Réglages de l'iPhone, avec un interrupteur.
@@ -163,14 +163,14 @@ function etapes(noms, a = appareil(), recharge = true) {
     // iOS 18 et 26 : menu de la page puis « … », « Caméra »). Safari ne tient compte du changement qu'une fois la
     // page rechargée : « Réessayer » recharge donc Papote (famille.js, autoriserMedia).
     // Pendant un appel (« Passer en vidéo »), rien ne se recharge : l'appel serait coupé.
-    const finIos = recharge ? { ...fin, texte: 'Touchez « Réessayer ». Papote se recharge.' } : fin;
+    const finIos = recharge ? { ...fin, texte: 'Touchez « C\'est fait ». Papote se recharge.' } : fin;
     if (a.appli) {
       // L'appli iPhone : sa propre ligne « Papote » dans les Réglages, avec un interrupteur par appareil. iOS relance
       // l'appli quand on change ce réglage : on revient simplement dans Papote.
       return [
         { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: a.iosAncien ? 'Descendez jusqu\'à « Papote » et touchez-le.' : 'Touchez « Apps », puis « Papote ».' },
         { icone: icone(noms), titre: quoi, texte: pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
-        { ...fin, texte: 'Touchez « Réessayer ».' },
+        { ...fin, texte: 'Touchez « C\'est fait ».' },
       ];
     }
     if (a.nav === 'Safari' && !a.installee) {
@@ -276,7 +276,7 @@ function etapesTelephone(noms, a) {
   return [
     { icone: 'i-gear', titre: 'Ouvrez les Paramètres du téléphone', texte: `Touchez « Applications », puis ${ou}.` },
     { icone: icone(noms), titre: 'Touchez « Autorisations »', texte: `Autorisez ${quoi}.` },
-    { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « Réessayer ».' },
+    { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « C\'est fait ».' },
   ];
 }
 
@@ -300,14 +300,14 @@ export function messageMedia(media, usage, a = appareil(), telephone = false) {
         titre,
         texte: `${deja} Le téléphone bloque ${bloques.map((n) => NOMS[n]).join(' et ')} pour Papote. Pour ${bloques.length === 2 ? 'les ' : 'l\''}autoriser :`.trim(),
         etapes: etapesTelephone(bloques, a),
-        bouton: 'Réessayer',
+        bouton: 'C\'est fait',
       };
     }
     return {
       titre,
       texte: `${deja} Pour autoriser ${bloques.map((n) => NOMS[n]).join(' et ')} :`.trim(),
       etapes: etapes(bloques, a, usage !== 'video'),
-      bouton: 'Réessayer',
+      bouton: 'C\'est fait',
     };
   }
   const reste = noms.filter((n) => media[n] !== 'autorise');

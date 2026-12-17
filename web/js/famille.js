@@ -2574,7 +2574,7 @@ async function expliquerCameraNoire() {
   // prise), ou l'appareil photo pas autorisé à ce navigateur dans les Réglages.
   const m = messageMedia({ camera: 'bloque' }, 'photo');
   // « Réessayer » rouvre l'appareil photo, sans recharger Papote (la photo en cours serait perdue).
-  const etapes = m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « Réessayer ».' } : e));
+  const etapes = m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « C\'est fait ».' } : e));
   const v = { ...m, etapes, titre: 'Appareil photo resté noir', texte: 'Vous êtes en appel ? Raccrochez d\'abord. Sinon, pour autoriser l\'appareil photo :' };
   await fenetreAutoriser(v, async () => {
     attendreChoix('appareil photo');
@@ -2864,7 +2864,7 @@ async function cameraPasPrete(err, cible) {
   const m = messageMedia(err.media, cible.usage);
   // « Réessayer » revérifie puis ouvre l'appareil photo, sans recharger Papote.
   const v = m.etapes
-    ? { ...m, titre: 'Appareil photo non autorisé', texte: 'Pour autoriser l\'appareil photo :', etapes: m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « Réessayer ».' } : e)) }
+    ? { ...m, titre: 'Appareil photo non autorisé', texte: 'Pour autoriser l\'appareil photo :', etapes: m.etapes.map((e, i, t) => (i === t.length - 1 ? { ...e, texte: 'Touchez « C\'est fait ».' } : e)) }
     : m;
   const r = await fenetreAutoriser(v, async () => { await verifierPuisOuvrir(cible); return { getTracks: () => [] }; });
   if (r && r.err) await cameraPasPrete(r.err, cible);
@@ -4764,7 +4764,7 @@ async function answerFromTablet(microOuvert = null) {
   closeCallNotification(call.id);
   if (appelDansApp(`/?appel=${call.id}&famille=${session.fid}`)) return;
   // Le micro est demandé tout de suite, pendant le toucher sur « Répondre » (sinon l'iPhone peut dire non sans rien afficher).
-  const micro = microOuvert ? Promise.resolve(microOuvert) : demanderMedia(MEDIA_MICRO);
+  const micro = microOuvert ? Promise.resolve(microOuvert) : demanderMedia(MEDIA_MICRO, true);
   micro.catch(() => {});
   let manque = null;
   callStarting = true;
@@ -4933,7 +4933,7 @@ $('call-video').addEventListener('click', async () => {
   // Comme un appel vidéo lancé depuis l'app : écran à l'horizontale (plein écran et verrouillage,
   // sinon l'écran d'appel tourné en CSS), même si la rotation automatique est bloquée.
   // La caméra est demandée pendant le toucher même.
-  const demande = demanderMedia(MEDIA_CAMERA);
+  const demande = demanderMedia(MEDIA_CAMERA, true);
   demande.catch(() => {});
   enterCallScreen();
   $('call-video').disabled = true;
