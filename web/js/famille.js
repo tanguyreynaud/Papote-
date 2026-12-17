@@ -10486,7 +10486,10 @@ if (dansUneAutreAppli() && !inNativeApp()) {
   // Ce mini-navigateur a sa propre mémoire, séparée de Chrome ou Safari : connecté ici, on ne l'est pas là-bas, et
   // inversement (Tanguy, 14/12 : « ça me demande une deuxième fois »). On dit comment ouvrir Papote au bon endroit.
   // Le menu de Messenger dit « Ouvrir dans le navigateur » (vrai Android, Tanguy 17/12), pas le nom du navigateur.
-  $('login-autre-appli').textContent = `Papote est ouvert dans une autre appli (Messenger, WhatsApp…), qui ne garde pas la connexion. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans le navigateur ».`;
+  // Court (Tanguy, 17/12 : « trop textuel ») : une ligne en gras, puis le geste.
+  const titre = document.createElement('strong');
+  titre.textContent = 'Pour rester connecté';
+  $('login-autre-appli').replaceChildren(titre, document.createElement('br'), 'Touchez ••• en haut à droite, puis « Ouvrir dans le navigateur ».');
   $('login-autre-appli').hidden = false;
 }
 // L'appli iPhone redonne son état au démarrage, puis à chaque changement (jeton, notifications autorisées dans les
