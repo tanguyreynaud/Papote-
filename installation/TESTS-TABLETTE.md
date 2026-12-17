@@ -22,7 +22,8 @@ Les autres listes (commandes, stock, app famille) viendront à côté de celle-c
 
 - 🤖 Tablette autorisée en USB, une seule branchée
 - 👤🤖 Tout en Wi-Fi, la carte SIM seulement à la fin (07/12 : une remise à zéro ou une installation sur la SIM mange ~80 Mo du forfait) ; le script ouvre l'écran Wi-Fi si besoin
-- 👤🤖 Moteur des pages (Android System WebView) mis à jour en Wi-Fi par `maj-moteur-pages.ps1` (lancé par le script) : se connecter avec un compte Google, « Mettre à jour », puis retirer le compte (le script vérifie qu'il n'en reste aucun)
+- 👤🤖 Moteur des pages (Android System WebView) mis à jour en Wi-Fi par `maj-moteur-pages.ps1` (lancé par le script) : carte SIM RETIRÉE (le script refuse sinon), se connecter avec un compte Google, « Mettre à jour », puis retirer le compte (le script vérifie qu'il n'en reste aucun) et remettre la SIM
+- 👤 Après chaque installation : sur myaccount.google.com/phone du compte utilisé, aucun numéro de tablette (sinon le supprimer : un appel vidéo vers la tablette ferait sonner ce compte, 17/12)
 - 🤖 Dernière version publiée téléchargée, empreinte vérifiée, version installée contrôlée
 - 🤖 Mode kiosque (propriétaire de l'appareil) réellement actif
 - 🤖 Redémarrage : Papote revient seule et verrouillée en moins d'une minute

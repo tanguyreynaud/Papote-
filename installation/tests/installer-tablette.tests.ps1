@@ -45,7 +45,7 @@ case "$*" in
   "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
   "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
   "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
-  "dumpsys package com.google.android.webview") echo "versionName=151.0.1";;
+  "dumpsys package com.google.android.webview") echo "versionName=${FAKE_WEBVIEW:-151.0.1}";;
   "dumpsys package com.google.android.gms"|"dumpsys package com.google.android.gsf") echo "userId=10050";;
   "dpm list-owners") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "User 0: admin=com.papote.tablette/.AdminReceiver,DeviceOwner" || echo "no owners";;
   dpm\ set-device-owner*) set_ owner 1; echo "Success: Device owner set";;
@@ -93,7 +93,7 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$script:pathOrigine"
     $env:USERPROFILE = $dossier
@@ -120,6 +120,28 @@ function Assert-Complete($r) {
 }
 
 Write-Host 'installer-tablette.ps1 (faux adb)'
+
+# Moteur des pages trop ancien : jamais de compte Google avec une carte SIM dedans (17/12, numéro de T-003 rattaché au
+# compte de l'installateur : un appel vidéo Google Meet vers la tablette faisait sonner son téléphone).
+Test-Cas 'moteur des pages : carte SIM dedans → retirer la carte, Play Store jamais ouvert' {
+    $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'LOADED' } @() 'passer'
+    Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') "demande de retirer la carte (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match 'pm enable com.android.vending')) 'Play Store pas réactivé'
+    Assert-Vrai (-not ($r.Sortie -match 'connectez-vous avec un compte Google')) 'pas de connexion Google demandée'
+}
+Test-Cas 'moteur des pages : carte SIM bloquée par un code PIN → retirer la carte aussi' {
+    $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'PIN_REQUIRED' } @() 'passer'
+    Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') 'demande de retirer la carte'
+}
+Test-Cas 'moteur des pages : sans carte SIM → connexion Google demandée tout de suite' {
+    $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+    $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103' } @() ''
+    Assert-Vrai ($r.Sortie -notmatch 'Retirez la carte SIM') 'rien à retirer'
+    Assert-Vrai ($r.Journal -match 'pm enable com.android.vending') 'Play Store réactivé le temps de la mise à jour'
+    Assert-Vrai ($r.Journal -match 'pm disable-user --user 0 com.android.vending') 'puis recoupé'
+}
 
 Test-Cas 'installation normale : tout est posé, « Terminé ! », code 0' {
     $r = Installer
