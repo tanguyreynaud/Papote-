@@ -20,6 +20,9 @@ async function ouvrirAdmin(nom, { largeur = 1280, hauteur = 900 } = {}) {
   const t = await banc.telephone(nom, { largeur, hauteur });
   await t.context.route('**/version.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await t.page.clock.install({ time: new Date(Date.now()) });
+  // WebKit : un rechargement de la page coupe la liaison Firestore en cours, qui l'écrit dans la console (vu 3 fois
+  // au lot 14-12c, sans rien de faux à l'écran). Les assertions de la carte, elles, restent.
+  banc.tolerer(t, /Could not reach Cloud Firestore backend/);
   await t.page.goto(`${banc.origine}/admin.html#accueil`);
   await t.page.evaluate(async ({ jeton: j, G }) => {
     const { getApp } = await import(`${G}firebase-app.js`);
