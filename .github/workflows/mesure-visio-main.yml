@@ -1,0 +1,33 @@
+# Mesure ponctuelle (17/12, fil « Réduire la conso SIM ») : visio téléphone tenu à la main, 400 vs 300 kbit/s.
+# À RETIRER avant fusion (écrit sur la branche du fil seulement).
+name: Mesure visio tenue à la main (400 vs 300)
+on:
+  push:
+    branches: [claude/project-thread-5vpeqk]
+    paths: [.github/workflows/mesure-visio-main.yml]
+permissions:
+  contents: write
+jobs:
+  visio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: cd outils/mesure-reseau && npm init -y >/dev/null && npm i -s playwright && npx playwright install --with-deps chromium >/dev/null
+      - name: Vidéos
+        run: |
+          curl -sSf -r 0-560000000 -o /tmp/src.y4m https://media.xiph.org/video/derf/y4m/vidyo1_720p_60fps.y4m || true
+          curl -sSf -r 0-560000000 -o /tmp/mamie.y4m https://media.xiph.org/video/derf/y4m/vidyo4_720p_60fps.y4m || cp /tmp/src.y4m /tmp/mamie.y4m
+          ffmpeg -loglevel error -y -i /tmp/src.y4m -vf "fps=30,scale=1024:576,crop=960:540:'32+22*sin(2*PI*t*0.7)+7*sin(2*PI*t*3.1)':'18+12*sin(2*PI*t*0.5)+5*sin(2*PI*t*2.3)',format=yuv420p" -frames:v 190 /tmp/proche-main.y4m
+          ffmpeg -loglevel error -y -i /tmp/mamie.y4m -vf "fps=30,scale=640:480,format=yuv420p" -frames:v 190 /tmp/mamie640.y4m
+      - run: cd outils/mesure-reseau && Y4M_MAMIE=/tmp/mamie640.y4m DUREE_S=60 REGLAGES=400,350,300 node visio.js /tmp/proche-main.y4m resultats/visio-main-17-12
+      - run: pip install -q numpy pillow && cd outils/mesure-reseau && REGLAGES=400,350,300 python3 planche.py /tmp/proche-main.y4m resultats/visio-main-17-12
+      - name: Pousser les résultats
+        run: |
+          rm -f outils/mesure-reseau/resultats/visio-main-17-12/*.png
+          git config user.name "papote-mesures" && git config user.email "actions@users.noreply.github.com"
+          git add outils/mesure-reseau/resultats/visio-main-17-12 && git commit -qm "Mesures : visio tenue à la main 400/350/300 (run ${{ github.run_id }})"
+          for i in 1 2 3 4; do git pull -q --rebase origin ${{ github.ref_name }} && git push -q origin HEAD:${{ github.ref_name }} && break; sleep 5; done
