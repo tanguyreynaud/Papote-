@@ -3123,11 +3123,14 @@ async function openShared() {
   }
 }
 
-// « Garder sur la tablette ? » Oui / Non (retour d'un proche testeur, 14/12 ; Tanguy : sobre, 3 mots).
+// « Ajouter au diaporama de Mamie ? » Oui / Non (retour d'un proche testeur, 14/12 ; libellé du 17/12, Tanguy).
 // « Oui » est coché à chaque ouverture
 // (c'est ce que faisait Papote jusqu'ici) ; un envoi « bonjour » porte garder: false, la tablette ne le met ni sur
 // l'accueil, ni dans ses photos, ni dans les jeux, une fois vu.
 function textesGarder(kind, garder = true) {
+  // Tanguy, 17/12 : « Garder sur la tablette ? » pas assez clair → « Ajouter au diaporama de Mamie Emma ? ».
+  const nom = session?.family?.nomAChoisir || !session?.family?.name ? null : session.family.name;
+  $('garder-titre').textContent = `Ajouter au diaporama ${nom ? `${deOuD(nom)}${nom}` : 'de votre proche'} ?`;
   document.querySelector(`input[name="garder"][value="${garder ? 'oui' : 'non'}"]`).checked = true;
 }
 function garderChoisi() { return document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
