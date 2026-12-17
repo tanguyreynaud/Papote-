@@ -5142,7 +5142,7 @@ $('tile-call').addEventListener('click', async () => {
   // Grisée : le toucher dit pourquoi (tablette pas encore arrivée, ou qui ne sait pas recevoir d'appel).
   if ($('tile-call').classList.contains('tile-off')) { direAppelImpossible(); return; }
   // Déjà en train d'attendre le serveur (2e toucher pendant l'attente) : une seule demande, une seule fenêtre.
-  if ($('tile-call').classList.contains('tile-attente')) return;
+  if ($('tile-call').classList.contains('tile-attente') || $('tile-call').classList.contains('tile-demande')) return;
   if (appelEnAttente()) {
     // Le toucher se voit (tuile estompée) le temps que le serveur dise si la tablette peut recevoir l'appel.
     const tuile = $('tile-call');
@@ -5195,7 +5195,9 @@ $('tile-call').addEventListener('click', async () => {
   // la caméra donnée. Avant : « APPEL PAPOTE, Préparation de la caméra… » s'affichait derrière la question.
   const allowed = await cameraAllowed();
   const tuileAppel = $('tile-call');
-  const attendreTuile = (oui) => { tuileAppel.classList.toggle('tile-attente', oui); if (oui) tuileAppel.setAttribute('aria-busy', 'true'); else tuileAppel.removeAttribute('aria-busy'); };
+  // Jamais estompée pendant la question d'autorisation (Tanguy, 17/12) : « tile-demande » ne change rien à l'écran,
+  // elle évite seulement un 2e appel si la tuile est touchée deux fois.
+  const attendreTuile = (oui) => { tuileAppel.classList.toggle('tile-demande', oui); if (oui) tuileAppel.setAttribute('aria-busy', 'true'); else tuileAppel.removeAttribute('aria-busy'); };
   if (allowed) { ecranPreparation(); enterCallScreen(); } else attendreTuile(true);
   if (abort.signal.aborted) { demande.then(fermerFlux, () => {}); callStarting = false; attendreTuile(false); leaveCallScreen(); return; }
   try {

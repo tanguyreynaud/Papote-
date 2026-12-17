@@ -123,12 +123,13 @@ test('Appel vidéo : l\'écran d\'appel ne s\'ouvre pas avant l\'autorisation ; 
       .observe(document.getElementById('call'), { attributes: true, attributeFilter: ['hidden'] });
   });
   await lancerAppel(julie);
-  await julie.page.locator('#tile-call.tile-attente').waitFor();
+  await julie.page.locator('#tile-call.tile-demande').waitFor();
   assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'pas d\'écran d\'appel pendant la question du téléphone');
+  assert.strictEqual(await julie.page.locator('#tile-call').evaluate((t) => getComputedStyle(t).opacity), '1', 'la tuile n\'est pas estompée');
   if (process.env.PAPOTE_CAPTURES) { await julie.page.waitForTimeout(450); await julie.page.screenshot({ path: path.join(process.env.PAPOTE_CAPTURES, 'appel-pendant-la-question.png') }); }
   await fenetre(julie).waitFor();
   assert.strictEqual(await julie.page.evaluate(() => window.__ecranAppelVu), false, 'l\'écran d\'appel ne s\'est jamais ouvert');
-  assert.strictEqual(await julie.page.locator('#tile-call.tile-attente').count(), 0, 'la tuile est revenue');
+  assert.strictEqual(await julie.page.locator('#tile-call.tile-demande').count(), 0, 'la tuile est revenue');
   await g.repondre(julie, 'Annuler');
 
   // Le navigateur dit « autorisé » pour les deux, la demande est pourtant rejetée : le téléphone bloque. Dit dès la
@@ -158,7 +159,7 @@ test('Appel vidéo lancé pendant un appel téléphonique (micro déjà pris) : 
     await lancerAppel(julie);
     await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'La caméra est déjà prise, peut-être par un appel en cours. Raccrochez, puis réessayez.' }).waitFor();
     assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'pas d\'écran d\'appel');
-    assert.strictEqual(await julie.page.locator('#tile-call.tile-attente').count(), 0, 'la tuile est revenue');
+    assert.strictEqual(await julie.page.locator('#tile-call.tile-demande').count(), 0, 'la tuile est revenue');
     assert.strictEqual(await fenetre(julie).count(), 0, 'pas de fenêtre d\'autorisation : rien n\'est à autoriser');
     assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
     await capture(julie.page, 'appel-pendant-un-appel-telephone');
