@@ -149,6 +149,13 @@ test('écran fissuré : questions, photos réduites, bulle refermée puis rouver
   await ouvrirChat(julie, 'L\'écran de la tablette est fissuré');
   assert.strictEqual(await julie.page.locator('.ps-rappel').count(), 0, 'plus de « laissez votre téléphone » dans l\'appli');
 
+  // Retour du téléphone (Tanguy, 17/12) : la demande se referme, le chat reste, « Contacter l'équipe » revient.
+  await julie.page.goBack();
+  await julie.page.locator('.ps-contacter').waitFor({ state: 'visible' });
+  assert.strictEqual(await julie.page.locator('.ps-decl').count(), 0, 'Retour referme la demande');
+  assert.ok(await julie.page.locator('.ps-panneau.ps-ouvert').isVisible(), 'le chat reste ouvert');
+  await julie.page.locator('.ps-contacter').click();
+  await julie.page.locator('.ps-decl').waitFor({ state: 'visible' });
   await toucher(julie, CATEGORIE['Écran fissuré ou cassé']);
   await toucher(julie, 'Écran fissuré ou cassé');
   await toucher(julie, 'Envoyer la demande');
