@@ -44,7 +44,7 @@ for (const [nom, cle] of [['Messenger sur iPhone', 'messengerIphone'], ['Instagr
     assert.ok(await t.page.locator('#login-email').isVisible());
     assert.ok(await t.page.locator('#btn-email').isVisible());
     // Leur mini-navigateur oublie la connexion : comment ouvrir Papote dans le vrai navigateur.
-    assert.match(await t.page.locator('#login-autre-appli').innerText(), new RegExp(`ne garde pas la connexion\\. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans ${cle === 'messengerIphone' ? 'Safari' : 'Chrome'} »`));
+    assert.match(await t.page.locator('#login-autre-appli').innerText(), new RegExp(`ne garde pas la connexion\\. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans le navigateur »`));
     await g.verifierLargeur(t, `connexion dans ${nom}`);
   });
 }

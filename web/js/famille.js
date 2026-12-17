@@ -10485,8 +10485,8 @@ if (dansUneAutreAppli() && !inNativeApp()) {
   if (ou && ou.classList.contains('or')) ou.hidden = true;
   // Ce mini-navigateur a sa propre mémoire, séparée de Chrome ou Safari : connecté ici, on ne l'est pas là-bas, et
   // inversement (Tanguy, 14/12 : « ça me demande une deuxième fois »). On dit comment ouvrir Papote au bon endroit.
-  const nav = isIos() ? 'Safari' : 'Chrome';
-  $('login-autre-appli').textContent = `Papote est ouvert dans une autre appli (Messenger, WhatsApp…), qui ne garde pas la connexion. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans ${nav} ».`;
+  // Le menu de Messenger dit « Ouvrir dans le navigateur » (vrai Android, Tanguy 17/12), pas le nom du navigateur.
+  $('login-autre-appli').textContent = `Papote est ouvert dans une autre appli (Messenger, WhatsApp…), qui ne garde pas la connexion. Pour rester connecté, touchez ••• en haut à droite, puis « Ouvrir dans le navigateur ».`;
   $('login-autre-appli').hidden = false;
 }
 // L'appli iPhone redonne son état au démarrage, puis à chaque changement (jeton, notifications autorisées dans les
@@ -10582,10 +10582,51 @@ function montrerLienParti(email, coller) {
   $('email-sent').hidden = false;
   $('form-paste-link').hidden = !coller;
 }
+// Un lien renvoyé à la même adresse au plus toutes les 60 s (Tanguy, 17/12) : le bouton dit « Renvoyer dans 42 s » et
+// compte à rebours, puis redevient lui-même. L'heure du dernier envoi est gardée sur le téléphone : la page rechargée
+// (« Recevoir le lien » avec l'adresse déjà remplie) attend aussi. Une autre adresse n'attend pas.
+const ATTENTE_LIEN = 60_000;
+const CLE_LIEN = 'papote.lienEnvoye';
+function noterLienEnvoye(email) {
+  try { localStorage.setItem(CLE_LIEN, JSON.stringify({ a: email.toLowerCase(), t: Date.now() })); } catch (e) { /* rien */ }
+}
+function resteAvantRenvoi(email) {
+  try {
+    const d = JSON.parse(localStorage.getItem(CLE_LIEN) || 'null');
+    if (!d || !email || d.a !== email.toLowerCase()) return 0;
+    const reste = d.t + ATTENTE_LIEN - Date.now();
+    return reste > 0 && reste <= ATTENTE_LIEN ? reste : 0;
+  } catch (e) { return 0; }
+}
+let minuteurLien = null;
+function majAttenteLien() {
+  const email = melPropre($('login-email').value);
+  const reste = resteAvantRenvoi(email);
+  for (const b of [$('email-renvoyer'), $('btn-email')]) {
+    if (!b.dataset.texte) b.dataset.texte = b.textContent;
+    if (reste) {
+      b.disabled = true;
+      b.classList.add('attente-renvoi');
+      b.textContent = `Renvoyer dans ${Math.ceil(reste / 1000)} s`;
+    } else if (b.classList.contains('attente-renvoi')) {
+      b.disabled = false;
+      b.classList.remove('attente-renvoi');
+      b.textContent = b.dataset.texte;
+    }
+    if (!reste) delete b.dataset.texte;
+  }
+  clearTimeout(minuteurLien);
+  if (reste) minuteurLien = setTimeout(majAttenteLien, Math.min(1000, reste % 1000 || 1000));
+}
+$('login-email').addEventListener('input', majAttenteLien);
+
 async function demanderLien(email) {
   showLoginError('');
+  if (resteAvantRenvoi(email)) { majAttenteLien(); return false; }
   try {
     await sendEmailLink(email);
+    noterLienEnvoye(email);
+    setTimeout(majAttenteLien, 0);
     // Appli installée sur iPhone : elle ne s'ouvre pas par un lien. L'e-mail porte un code à taper, sur sa page à part
     // (Tanguy, 03/12) ; en secours (e-mail sans code), on colle ici le lien reçu.
     if (codeAttendu()) { showCode(email); return true; }
@@ -10934,6 +10975,7 @@ function showLogin(legacy) {
   phraseInvitation();
   showLoginError('');
   show('view-login');
+  majAttenteLien();
 }
 // Arrivé par un lien d'invitation : la connexion dit tout de suite dans quelle famille on entre (vrai iPhone, 03/12 :
 // l'adresse était remplie mais rien ne disait qui invitait ni où). Sinon, la phrase habituelle.
