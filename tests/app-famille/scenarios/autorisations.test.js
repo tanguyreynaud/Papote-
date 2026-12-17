@@ -424,10 +424,10 @@ test('Safari, caméra et micro jamais autorisés (rien de simulé dans la page) 
   assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'l\'écran d\'appel a laissé la place');
   assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
 
-  // « Autoriser » : Safari rejette encore aussitôt, sans fenêtre (c'est ce que fait un iPhone après « Ne pas
-  // autoriser », ou quand c'est fermé dans les Réglages). La fenêtre Papote dit alors où le rouvrir, pour Safari.
-  assert.strictEqual(await titre(julie), 'Autoriser la caméra et le micro', 'premier rejet, Safari ne dit rien : le doute profite à « pas encore autorisé »');
-  await fenetre(julie).locator('button', { hasText: 'Autoriser' }).click();
+  // Safari rejette aussitôt, sans fenêtre, pendant le toucher (c'est ce que fait un iPhone après « Ne pas
+  // autoriser », ou quand c'est fermé dans les Réglages) : depuis le 17/12, Papote va droit aux étapes, pour Safari,
+  // sans fenêtre « Autoriser » qui ne ferait rien.
+  assert.strictEqual(await fenetre(julie).locator('button', { hasText: 'Autoriser' }).count(), 0, 'pas de bouton « Autoriser » sans effet');
   await fenetre(julie).locator('.dialog-title', { hasText: 'Caméra et micro non autorisés' }).waitFor();
   const texte = await g.texteFenetre(julie);
   assert.doesNotMatch(texte, /refus/i, 'jamais « refusé »');
