@@ -3,7 +3,8 @@
 # jamais à jour ensuite : le Play Store est coupé par economie-donnees.ps1 et aucun compte Google n'est gardé.
 # Vu le 06/12 sur T-003 : un plantage du moteur (Papote s'est relancée seule). Décidé le 07/12 : mise à jour à
 # chaque installation, EN WI-FI (≈ 80 à 100 Mo, jamais sur la carte SIM).
-# Il faut un compte Google le temps de la mise à jour : la personne qui installe se connecte, met à jour, puis
+# D'abord la copie faite sur la tablette d'atelier (moteur-pages-atelier.ps1, 17/12) : aucun compte Google.
+# Sans copie, il faut un compte Google le temps de la mise à jour : la personne qui installe se connecte, met à jour, puis
 # retire le compte (sinon le mode kiosque refuse de s'activer). Le script ouvre chaque écran et vérifie.
 # Lancé par installer-tablette.ps1 AVANT economie-donnees.ps1 ; seul : .\maj-moteur-pages.ps1 [-Serial X] [-Oui]
 param(
@@ -57,6 +58,33 @@ if ((Adb shell dpm list-owners) -match 'com\.papote\.tablette.*DeviceOwner') {
     Say 'La tablette est déjà en mode kiosque : la mise à jour du moteur se fait pendant l''installation, avant le kiosque. Rien n''est changé.' 'Yellow'
     return
 }
+# 0. Moteur copié depuis la tablette d'atelier (moteur-pages-atelier.ps1, 17/12) : posé sans compte Google ni
+#    Play Store ni internet. Seulement une copie du même type de processeur, assez récente et plus récente que celui
+#    de la tablette ; Android refuse lui-même un fichier qui ne serait pas signé par Google.
+$abiTablette = "$(Adb shell getprop ro.product.cpu.abi)".Trim()
+$copies = @(Get-ChildItem (Join-Path $PSScriptRoot 'moteur-pages') -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+    $info = Join-Path $_.FullName 'moteur.txt'
+    if (-not (Test-Path $info)) { return }
+    $t = Get-Content $info -Raw
+    $v = [regex]::Match($t, 'version=([0-9.]+)').Groups[1].Value
+    $a = [regex]::Match($t, 'abi=(\S+)').Groups[1].Value
+    $apks = @(Get-ChildItem $_.FullName -Filter *.apk)
+    if ($v -and $apks.Count -and $a -eq $abiTablette -and (Majeure $v) -ge $Minimum) {
+        [pscustomobject]@{ Version = $v; Apks = $apks; Cle = [version]((@($v -split '\.') + @('0', '0', '0'))[0..3] -join '.') }
+    }
+} | Sort-Object Cle -Descending)
+foreach ($copie in $copies) {
+    Say "Moteur des pages copié depuis la tablette d'atelier : $($copie.Version), posé sans compte Google…" 'Cyan'
+    $fichiers = @($copie.Apks | ForEach-Object { $_.FullName })
+    $res = if ($fichiers.Count -gt 1) { Adb install-multiple -r @fichiers } else { Adb install -r $fichiers[0] }
+    $apres = Version
+    if ((Majeure $apres) -ge $Minimum) { Say "Moteur des pages mis à jour : $avant → $apres." 'Green'; return }
+    Say "Copie $($copie.Version) refusée par la tablette ($res)." 'Yellow'
+}
+if (-not $copies.Count) {
+    Say 'Aucune copie du moteur des pages sur ce PC (moteur-pages-atelier.ps1, tablette d''atelier sans carte SIM).' 'DarkGray'
+}
+
 if ($Oui) { Say 'Mode sans question : mise à jour NON faite, à refaire avec .\maj-moteur-pages.ps1 avant l''envoi.' 'Yellow'; return }
 
 # 1. Wi-Fi obligatoire (jamais sur la carte SIM : 80 à 100 Mo).

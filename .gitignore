@@ -34,3 +34,5 @@ outils/*/package-lock.json
 
 # Captures du passage des écrans (installation/passage-ecrans.ps1)
 installation/ecrans-*/
+# Moteur des pages copié depuis la tablette d'atelier (moteur-pages-atelier.ps1) : reste sur le PC
+installation/moteur-pages/
