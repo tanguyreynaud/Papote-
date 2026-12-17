@@ -592,7 +592,11 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
    (--vue-haut sur iPhone, la page entière sur Android, qui rétrécit avec le clavier), au lieu d'une part fixe de
    l'écran entier (15 à 22 % : une vignette sur iPhone, dont la moitié est sous le clavier). */
 .clavier-ouvert #post-extra .garder-choix { display: none; }
-.clavier-ouvert #sheet-post .preview:only-child img { max-height: max(60px, calc(var(--vue-haut, 100dvh) - 235px)); min-height: 64px; }
+.clavier-ouvert #sheet-post .preview:only-child img { max-height: max(60px, calc(var(--vue-haut, 100vh) - 235px)); min-height: 64px; }
+/* Relecture du 17/12 : « dvh » dans le repli de var() n'est pas un repli pour un vieux navigateur (Chrome avant la 108,
+   vieux Samsung Internet) : toute la hauteur maximale sautait et la photo poussait « Envoyer » sous le clavier. 100vh
+   d'abord (sur ces vieux Android la page rétrécit avec le clavier), dvh seulement là où il existe. */
+@supports (height: 1dvh) { .clavier-ouvert #sheet-post .preview:only-child img { max-height: max(60px, calc(var(--vue-haut, 100dvh) - 235px)); } }
 /* Pendant qu'on écrit, la croix « Retirer cette photo » ne cache plus une partie de la photo ; elle revient avec le clavier rangé. */
 .clavier-ouvert #sheet-post .preview button { display: none; }
 .clavier-ouvert .video-cadre video { max-height: 28vh; min-height: 96px; }
@@ -3373,7 +3377,7 @@ img.avatar-qui { cursor: zoom-in; }
    Clavier ouvert : rien de tout ça, la fenêtre suit la partie visible (règles .clavier-ouvert plus haut). */
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) {
   display: flex; flex-direction: column;
-  height: calc(100dvh - 56px); max-height: none;
+  height: calc(100vh - 56px); height: calc(100dvh - 56px); max-height: none;
 }
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) > * { flex: none; }
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #post-extra { margin-top: auto; }
@@ -3381,7 +3385,9 @@ html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-
 /* La photo à la hauteur de sa zone (100cqh), la croix collée à son coin (la case ne dépasse pas la photo). Vieux
    navigateur sans cqh : la règle d'avant (46vh) reste. */
 html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #previews { container-type: size; }
-html:not(.clavier-ouvert) #sheet-post #previews > .preview:only-child img { max-height: 100cqh; min-height: 0; }
+/* Même condition :has() que la zone (relecture du 17/12) : sans elle, un navigateur qui connaît cqh mais pas :has()
+   (Firefox 110 à 120) mesurait 100cqh sur l'écran entier, et la photo débordait de la fenêtre. */
+html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-child) #previews > .preview:only-child img { max-height: 100cqh; min-height: 0; }
 
 /* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
    suffit dans les Chrome récents, cette règle couvre les plus anciens. */
