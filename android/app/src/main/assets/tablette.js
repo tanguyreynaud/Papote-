@@ -929,7 +929,11 @@
     }
     // Pas une file sans fin (absente quelques jours) : les 5 plus récents seulement, les autres
     // restent dans le diaporama (Tanguy, 26/10), vidéos comprises.
-    while (overlayQueue.length > MAX_FILE) passes[overlayQueue.shift().id] = true;
+    while (overlayQueue.length > MAX_FILE) {
+      var saute = overlayQueue.shift();
+      passes[saute.id] = true;
+      if (saute.garder === false) rebatirDiaporama(); // « Non » sauté : il attend dans le diaporama
+    }
     if (!overlayPost && !envoiAttend()) nextOverlay();
   }
 
@@ -1121,6 +1125,7 @@
   function fermerSansVuEnvoi(p) {
     if (!p || p.seen) return;
     passes[p.id] = true;
+    if (p.garder === false) rebatirDiaporama(); // « Non » raté en grand : il attend dans le diaporama
     if (!aRevoir[p.id]) { aRevoir[p.id] = { a: Date.now() + RETOUR_APRES_MS }; garderARevoir(); return; }
     noterFerme(p.id);
     delete aRevoir[p.id];
@@ -1752,7 +1757,16 @@
     if (window.PapoteBienvenue) window.PapoteBienvenue.hide();
   }
 
+  // Dernière liste reçue d'Android : un envoi « Non » raté en grand doit entrer dans le diaporama tout de suite, sans
+  // attendre la prochaine liste (qui ne vient que si quelque chose change).
+  var dernierLot = null, rebatirPrevu = false;
+  function rebatirDiaporama() {
+    if (rebatirPrevu || !dernierLot) return;
+    rebatirPrevu = true;
+    setTimeout(function () { rebatirPrevu = false; if (dernierLot) onPosts(dernierLot); }, 0);
+  }
   function onPosts(payload) {
+    dernierLot = payload;
     hasData = true;
     if (bienvenueAttend) setTimeout(finBienvenue, 300);
     // On garde « vu » localement même si Firebase ne l'a pas encore enregistré.
@@ -1778,9 +1792,14 @@
       if (seenBefore[posts[j].id]) posts[j].seen = true;
       // La voix d'un envoi arrive souvent après lui : on la note dès qu'elle est là.
       noteVoix(overlayText(posts[j]), posts[j].voice, posts[j].announce);
-      // « Juste pour dire bonjour » (14/12) : montré une fois en grand par la file des envois, puis plus nulle part
-      // (ni l'accueil, ni le diaporama, ni les jeux des paires).
-      if (posts[j].garder === false) continue;
+      // « Afficher dans son diaporama : Non » (Tanguy, 17/12) : montré en grand par la file des envois. Raté en grand
+      // (fermé sans être vu, ou sauté, file trop longue) : il attend dans le diaporama seulement (pas sur l'accueil, ni
+      // dans les jeux) jusqu'à être vu (affiché en plein écran : renderPhoto), puis il n'est plus nulle part. Avant d'être
+      // raté, il n'y entre pas : sinon le diaporama le compterait « vu » avant son affichage en grand. La diapo à l'écran
+      // reste jusqu'à la suivante (rien ne saute sous ses yeux). Même choix que la relecture Fable du 17/12.
+      var bonjour = posts[j].garder === false;
+      var aLEcran = affichee && affichee.id === posts[j].id;
+      if (bonjour && !aLEcran && (posts[j].seen || !(passes[posts[j].id] || dejaFerme(posts[j].id)))) continue;
       // Vidéo : dans le diaporama seulement, une fois vue (la première fois, elle arrive en grand).
       if (posts[j].video && !posts[j].image && (posts[j].seen || passes[posts[j].id] || dejaFerme(posts[j].id))) { slides.push(posts[j]); continue; }
       if (!posts[j].image) continue;
@@ -1788,14 +1807,14 @@
       var extra = posts[j].images || [];
       posts[j].part = 1;
       posts[j].parts = extra.length + 1;
-      photos.push(posts[j]);
+      if (!bonjour) photos.push(posts[j]);
       slides.push(posts[j]);
       for (var k = 0; k < extra.length; k++) {
         var copy = {};
         for (var key in posts[j]) if (posts[j].hasOwnProperty(key)) copy[key] = posts[j][key];
         copy.image = extra[k];
         copy.part = k + 2;
-        photos.push(copy);
+        if (!bonjour) photos.push(copy);
         slides.push(copy);
       }
     }
@@ -4342,7 +4361,7 @@
           var out = [], vus = {};
           for (var i = 0; i < photos.length; i++) {
             var u = photos[i] && photos[i].image;
-            if (!u) continue;
+            if (!u || photos[i].garder === false) continue; // pas dans son diaporama : jamais dans les jeux
             var cle = empreintes[u] ? 'e:' + empreintes[u] : 'u:' + u;
             if (vus[cle] || vus['u:' + u]) continue;
             vus[cle] = true; vus['u:' + u] = true;
