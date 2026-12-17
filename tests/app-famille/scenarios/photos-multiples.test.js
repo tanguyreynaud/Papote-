@@ -1,5 +1,5 @@
 // Plusieurs photos dans un seul envoi (Tanguy, 31/10) : transfert coupé en route avec ou sans réseau,
-// double appui sur Envoyer, ordre des photos, et la limite des 200 derniers envois de photos.
+// double appui sur Envoyer, ordre des photos, et la limite des 1 000 derniers envois de photos.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -113,14 +113,14 @@ test('5 photos, réseau coupé net à la 3e : rien n\'est perdu ni envoyé deux 
   banc.tolerer(julie, RESEAU);
 });
 
-test('Limite : au-delà de 200 envois de photos, les plus anciens (plus de 7 jours) sont effacés après un envoi', async () => {
+test('Limite : au-delà de 1 000 envois de photos, les plus anciens (plus de 7 jours) sont effacés après un envoi', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  // 201 vieux envois (il y a 30 jours), par lots.
+  // 1 001 vieux envois (il y a 30 jours), par lots.
   const posts = s.db.collection(`families/${fid}/posts`);
   let lot = s.db.batch();
   let n = 0;
-  for (let i = 0; i < 201; i++) {
+  for (let i = 0; i < 1001; i++) {
     lot.set(posts.doc(), {
       type: 'photo', text: `Vieille ${i}`, image: null, thumb: null, imageUrl: null, authorUid: 'x', authorName: 'Léo',
       createdAt: s.Timestamp.fromMillis(Date.now() - 30 * 86_400_000 + i * 1000), seenAt: null, hearts: 0,
@@ -135,9 +135,9 @@ test('Limite : au-delà de 200 envois de photos, les plus anciens (plus de 7 jou
   await g.visible(julie, '#btn-send').waitFor();
   await julie.page.click('#btn-send');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 30_000 });
-  // 1 (installation) + 201 + 1 = 203, moins les plus vieux au-delà de 200.
-  await g.attendreBase(async () => (await postsDe(fid, 'photo')).length === 200, 'retour à 200 envois de photos');
+  // 1 (installation) + 1 001 + 1 = 1 003, moins les plus vieux au-delà de 1 000.
+  await g.attendreBase(async () => (await postsDe(fid, 'photo')).length === 1000, 'retour à 1 000 envois de photos');
   const restants = await postsDe(fid, 'photo');
   assert.ok(!restants.some((p) => p.text === 'Vieille 0' || p.text === 'Vieille 1' || p.text === 'Vieille 2'), 'les 3 plus vieux effacés');
-  assert.ok(restants.some((p) => p.text === 'Vieille 200'), 'les récents gardés');
+  assert.ok(restants.some((p) => p.text === 'Vieille 1000'), 'les récents gardés');
 });
