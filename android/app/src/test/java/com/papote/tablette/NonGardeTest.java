@@ -5,19 +5,19 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** Envoi « Garder : Non » (Tanguy, 16/12) : oublié par la tablette environ 30 jours après avoir été vu. */
+/** Envoi « Afficher dans son diaporama : Non » (Tanguy, 17/12) : oublié par la tablette dès qu'il a été vu. */
 public class NonGardeTest {
-    private static final long JOUR = 86_400_000L;
+    private static final long MINUTE = 60_000L;
     private static final long MAINTENANT = 1_800_000_000_000L;
 
     @Test
-    public void nonGardeVuIlYAPlusDe30JoursOublie() {
-        assertTrue(Sync.nonGardeExpire(false, MAINTENANT - 31 * JOUR, MAINTENANT));
+    public void nonGardeVuOublie() {
+        assertTrue(Sync.nonGardeExpire(false, MAINTENANT - 11 * MINUTE, MAINTENANT));
     }
 
     @Test
-    public void nonGardeVuRecemmentReste() {
-        assertFalse(Sync.nonGardeExpire(false, MAINTENANT - 29 * JOUR, MAINTENANT));
+    public void nonGardeEncoreALEcranGarde() {
+        assertFalse(Sync.nonGardeExpire(false, MAINTENANT - 2 * MINUTE, MAINTENANT));
     }
 
     @Test
@@ -27,6 +27,6 @@ public class NonGardeTest {
 
     @Test
     public void envoiGardeJamaisOublie() {
-        assertFalse(Sync.nonGardeExpire(true, MAINTENANT - 365 * JOUR, MAINTENANT));
+        assertFalse(Sync.nonGardeExpire(true, MAINTENANT - 365L * 86_400_000L, MAINTENANT));
     }
 }
