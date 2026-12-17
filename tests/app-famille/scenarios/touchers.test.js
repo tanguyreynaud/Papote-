@@ -154,6 +154,15 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   await ligne.click();
   await g.attendreVue(julie, 'view-photos');
   await p.locator(`#photos li.eclaire-notif[data-post="${pid}"]`).waitFor({ timeout: 4000 });
+  // Pas de « flash » à la fin de l'éclat (Tanguy, 17/12) : la photo reste visible du début à la fin, et un peu après.
+  const opacites = await p.evaluate(async (id) => {
+    const li = document.querySelector(`#photos li[data-post="${id}"]`);
+    const vues = [];
+    for (let t = 0; t < 3600; t += 40) { vues.push(Number(getComputedStyle(li).opacity)); await new Promise((r) => setTimeout(r, 40)); }
+    return vues;
+  }, pid);
+  const apres = opacites.slice(10); // après la fin de son arrivée en fondu (0,3 s)
+  assert.ok(Math.min(...apres) > 0.99, `la photo ne doit jamais disparaître (opacité la plus basse : ${Math.min(...apres)})`);
 });
 
 test('Audit : chaque élément qui a l\'air de se toucher réagit, page par page', async () => {

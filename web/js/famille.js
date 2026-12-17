@@ -788,10 +788,15 @@ function allerA(chercher, surPage = page) {
     if (!el) { if ((essais -= 1) > 0) setTimeout(essayer, 250); return; }
     requestAnimationFrame(() => {
       el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      // Deux allumages doux (transitions de .eclaire-pret, famille.css), puis plus rien. Jamais l'animation de la ligne :
+      // la remplacer rejouait son arrivée à la fin (photo qui disparaissait d'un coup, Tanguy 17/12).
+      (el._eclat || []).forEach(clearTimeout);
+      el.classList.add('eclaire-pret');
       el.classList.remove('eclaire-notif');
-      el.offsetWidth; // relance l'animation si on retouche la même ligne
-      el.classList.add('eclaire-notif');
-      el.addEventListener('animationend', () => el.classList.remove('eclaire-notif'), { once: true });
+      el.offsetWidth;
+      const pas = [[0, true], [750, false], [1250, true], [2000, false]];
+      el._eclat = pas.map(([ms, on]) => setTimeout(() => el.classList.toggle('eclaire-notif', on), ms));
+      el._eclat.push(setTimeout(() => el.classList.remove('eclaire-pret'), 2700));
     });
   };
   essayer();
