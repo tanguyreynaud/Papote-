@@ -923,6 +923,9 @@
       // Une photo ou un vocal n'est montré que lorsqu'il est téléchargé.
       // « Sans sonner » (17/12) : les photos vont directement dans le diaporama, sans s'afficher en grand.
       if (p.diaporama) continue;
+      // Envoyé AVANT l'arrivée de la tablette (Tanguy, 17/12) : photos et vidéos seulement dans le diaporama (et le
+      // cadre de l'accueil), jamais en grand, ni son, ni retour 1 h après ; un message écrit ou vocal d'avant : nulle part.
+      if (p.avant) continue;
       if (p.seen || shownInOverlay[p.id] || dejaFerme(p.id) || (p.type === 'photo' && !p.image) || (p.type === 'voice' && !p.audio) || (p.type === 'video' && !p.video)) continue;
       shownInOverlay[p.id] = true;
       overlayQueue.push(p);
@@ -1797,6 +1800,8 @@
       // dans les jeux) jusqu'à être vu (affiché en plein écran : renderPhoto), puis il n'est plus nulle part. Avant d'être
       // raté, il n'y entre pas : sinon le diaporama le compterait « vu » avant son affichage en grand. La diapo à l'écran
       // reste jusqu'à la suivante (rien ne saute sous ses yeux). Même choix que la relecture Fable du 17/12.
+      // Envoyé avant l'arrivée de la tablette : comme un envoi sauté (file trop longue), directement dans le diaporama.
+      if (posts[j].avant && !posts[j].seen) passes[posts[j].id] = true;
       var bonjour = posts[j].garder === false;
       var aLEcran = affichee && affichee.id === posts[j].id;
       if (bonjour && !aLEcran && (posts[j].seen || !(passes[posts[j].id] || dejaFerme(posts[j].id)))) continue;

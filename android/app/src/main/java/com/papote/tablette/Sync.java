@@ -894,6 +894,7 @@ final class Sync {
         status("ok", null);
         flushPending();
 
+        long arrivee = arriveeTablette(fid);
         Set<String> seenIds = new HashSet<>();
         boolean newArrival = false;
         for (int i = 0; i < result.length(); i++) {
@@ -914,7 +915,7 @@ final class Sync {
                 if (p.voiceUrl != null && p.voiceUrl.equals(old.voiceUrl)) p.voicePath = old.voicePath;
                 if (p.announceUrl == null) p.announceUrl = old.announceUrl;
                 if (p.announceUrl != null && p.announceUrl.equals(old.announceUrl)) p.announcePath = old.announcePath;
-            } else if (loadedOnce && p.seenAt == 0 && !"reply".equals(p.type) && !p.diaporama) {
+            } else if (loadedOnce && p.seenAt == 0 && !"reply".equals(p.type) && !p.diaporama && !avantArrivee(p.createdAt, arrivee)) {
                 newArrival = true;
             }
             posts.put(p.id, p);
@@ -2115,6 +2116,7 @@ final class Sync {
                         .put("createdAt", p.createdAt)
                         .put("seen", p.seenAt > 0)
                         .put("garder", p.garder)
+                        .put("avant", avantArrivee(p.createdAt, prefs.getString("fid", "").equals(prefs.getString("arriveeFid", null)) ? prefs.getLong("arriveeLe", 0) : 0))
                         .put("diaporama", p.diaporama)
                         .put("hearts", p.hearts)
                         .put("image", p.imagePath == null ? JSONObject.NULL : p.imagePath)
@@ -3635,6 +3637,32 @@ final class Sync {
             firebase.commit(new JSONArray().put(write));
         } catch (Exception e) {
             Log.w(TAG, "Ville de la météo sur la fiche", e);
+        }
+    }
+
+    /**
+     * Envois faits AVANT l'arrivée de la tablette dans la famille (Tanguy, 17/12) : seulement dans le diaporama, jamais en
+     * grand, ni son, ni retour 1 h après ; un message écrit ou vocal d'avant n'est jamais montré. L'arrivée = joinedAt de
+     * la fiche de la tablette (heure du serveur, comme createdAt des envois), lue une fois par famille et gardée.
+     * 0 = pas encore connue : rien n'est « d'avant » (comportement d'avant ce lot).
+     */
+    static boolean avantArrivee(long createdAt, long arrivee) {
+        return arrivee > 0 && createdAt > 0 && createdAt < arrivee;
+    }
+
+    private long arriveeTablette(String fid) {
+        if (fid.equals(prefs.getString("arriveeFid", null))) return prefs.getLong("arriveeLe", 0);
+        try {
+            JSONObject doc = firebase.get("families/" + fid + "/members/" + firebase.uid(), "joinedAt");
+            JSONObject f = doc == null ? null : doc.optJSONObject("fields");
+            JSONObject j = f == null ? null : f.optJSONObject("joinedAt");
+            long ms = Firebase.parseTimestamp(j == null ? null : j.optString("timestampValue", null));
+            // Gardée même à 0 (fiche sans joinedAt) : une seule lecture par famille, pas une à chaque tour.
+            prefs.edit().putString("arriveeFid", fid).putLong("arriveeLe", ms).apply();
+            return ms;
+        } catch (Exception e) {
+            Log.w(TAG, "Arrivée de la tablette", e);
+            return 0;
         }
     }
 

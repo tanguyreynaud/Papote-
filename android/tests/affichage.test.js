@@ -548,3 +548,42 @@ test('envoi « diaporama : Non » : vu en grand, plus nulle part ; raté en gran
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
+
+// Envois faits AVANT l'arrivée de la tablette (Tanguy, 17/12, Sync.avantArrivee : avant : true) : photos et vidéos
+// seulement dans le diaporama, jamais en grand, ni son, ni retour 1 h après ; un message écrit d'avant n'est montré
+// nulle part. Un envoi fait après l'arrivée arrive en grand comme d'habitude.
+test('envois d\'avant l\'arrivée de la tablette : seulement dans le diaporama ; ceux d\'après en grand', async () => {
+  const b = await ouvrirSansPresence();
+  try {
+    const photoAvant = envoi({ text: 'Photo d\'avant', avant: true });
+    const nonAvant = envoi({ text: 'Non d\'avant', garder: false, avant: true });
+    const messageAvant = envoi({ type: 'message', text: 'Message d\'avant', image: null, avant: true });
+    await b.android('onPosts', lot([messageAvant, nonAvant, photoAvant]));
+    await b.avancer(2000);
+    assert.ok(!(await b.visible('#overlay')), 'rien en grand au premier démarrage');
+    await b.avancer(65 * 60000); // au-delà du retour 1 h après d'un envoi raté
+    await b.android('onPosts', lot([messageAvant, nonAvant, photoAvant]));
+    await b.avancer(5000);
+    assert.ok(!(await b.visible('#overlay')), 'ni 1 heure après');
+    assert.deepStrictEqual(await b.appels('carillonRetour'), [], 'aucun son');
+    // Le diaporama : les deux photos d'avant y sont (« Non » compris), comptées vues en plein écran ; pas le message.
+    await b.toucher('#home-frame');
+    await b.avancer(1500);
+    let legendes = await b.texte('#photo-text');
+    for (let i = 0; i < 3; i++) { await b.toucher('#photo-next'); await b.avancer(1500); legendes += ` ${await b.texte('#photo-text')}`; }
+    assert.match(legendes, /Photo d'avant/);
+    assert.match(legendes, /Non d'avant/);
+    assert.doesNotMatch(legendes, /Message d'avant/);
+    const vus = (await b.appels('markSeen')).map((x) => x.args[0]).sort();
+    assert.deepStrictEqual(vus, [nonAvant.id, photoAvant.id].sort(), 'vues dans le diaporama, pas le message');
+    await b.toucher('#view-photos [data-home]');
+    await b.avancer(500);
+    // Un envoi fait après l'arrivée : en grand, comme d'habitude.
+    const apres = envoi({ text: 'Après l\'arrivée' });
+    await b.android('onPosts', lot([apres, messageAvant, nonAvant, photoAvant]));
+    await b.avancer(1000);
+    assert.ok(await b.visible('#overlay'), 'l\'envoi d\'après arrive en grand');
+    assert.match(await b.texte('#overlay-text'), /Après l'arrivée/);
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
