@@ -113,6 +113,39 @@ test('5 photos, réseau coupé net à la 3e : rien n\'est perdu ni envoyé deux 
   banc.tolerer(julie, RESEAU);
 });
 
+test('5 photos, Storage sans réponse plus de 10 s (4G faible, téléphone en ligne) : jamais coupées en 5 envois, elles partent ensemble au retour', async () => {
+  // Tanguy, 17/12 : un envoi de 5 photos était arrivé en 5 envois (5 cartes, 10 lignes dans la cloche, 5 arrivées
+  // chez Mamie) : le plan B passait par la base, une photo à la fois.
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  let envois = 0;
+  let bloque = false;
+  const coupe = (route) => {
+    if (route.request().method() === 'POST' && ++envois === 3) bloque = true;
+    return bloque ? route.abort('connectionreset') : route.fallback();
+  };
+  await julie.context.route(/\/v0\/b\/[^/]+\/o/, coupe);
+  await choisirCinq(julie);
+  await julie.page.fill('#post-text', 'Réseau faible');
+  const avant = (await postsDe(fid, 'photo')).length;
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+  await g.toast(julie, 'Réseau trop faible : vos 5 photos partiront ensemble');
+  assert.strictEqual((await postsDe(fid, 'photo')).length, avant, 'rien de parti à moitié');
+  // Storage répond de nouveau : l'envoi repart en un seul bloc, avec les 2 photos déjà transférées.
+  await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, coupe);
+  await julie.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const posts = await g.attendreBase(async () => { const l = (await postsDe(fid, 'photo')).filter((p) => p.text === 'Réseau faible'); return l.length && l; }, 'envoi parti', 90_000);
+  await julie.page.waitForTimeout(2000);
+  assert.strictEqual((await postsDe(fid, 'photo')).length, avant + 1, 'un seul envoi de plus');
+  assert.strictEqual(posts.length, 1, `un seul envoi (${posts.length} trouvés)`);
+  assert.strictEqual((posts[0].photos || []).length, 5, 'les 5 photos dans l\'envoi');
+  assert.ok(posts[0].photos.every((p) => /^https:\/\/firebasestorage/.test(p.imageUrl) && p.storagePath), 'toutes dans Storage');
+  assert.deepStrictEqual(await largeurs(julie, posts[0]), LARGEURS, 'dans l\'ordre choisi');
+  assert.strictEqual((await fichiers(fid)).length, 6, 'pas de fichier en trop dans Storage');
+  banc.tolerer(julie, RESEAU);
+});
+
 test('Limite : au-delà de 1 000 envois de photos, les plus anciens (plus de 7 jours) sont effacés après un envoi', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });

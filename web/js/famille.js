@@ -3167,7 +3167,7 @@ $('form-post').addEventListener('submit', async (e) => {
         envoi.then(() => pruneOld(kind)).catch(async (err) => {
           console.warn('Envoi mis en attente', err);
           if (/trop lourde/.test(err.message)) await oublierEnvoi(item);
-          else { item.reseauBloque = !!err.reseauBloque; await queue(item); }
+          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; await queue(item); }
         });
         return;
       }
@@ -3192,7 +3192,7 @@ $('form-post').addEventListener('submit', async (e) => {
       return;
     }
     console.warn('Envoi mis en attente', err);
-    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; await queue(item); }
+    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; await queue(item); }
     fermer();
   } finally {
     if (ici()) setBusy('');
@@ -3384,6 +3384,8 @@ async function queue(item) {
     else id = item.id = await outbox('readwrite', (store) => store.add({ ...item, fid: session.fid }));
     // Vidéo que le réseau ne laisse pas passer (Tanguy, 04/12) : on le dit en clair, elle reste en attente.
     if (item.reseauBloque && !item.silencieux) notice(TEXTE_RESEAU_BLOQUE);
+    // Plusieurs photos sur un réseau trop faible : elles attendent pour partir ensemble, en un seul envoi (17/12).
+    else if (item.photosEnAttente && !item.silencieux) toast(`Réseau trop faible : vos ${item.photos.length} photos partiront ensemble, toutes seules, dès que possible.`, 7000);
     else toast("Pas de réseau : l'envoi partira tout seul.");
   } catch (err) {
     console.error(err);
@@ -3539,9 +3541,13 @@ async function addStoragePost(data, pid) {
 // L'envoi (item) garde ce qui est déjà fait : si le réseau coupe à la 3e photo, la reprise repart de
 // la 3e, sans renvoyer ni laisser traîner les deux premières ; en repli par la base, les photos déjà
 // parties sont retirées de l'envoi, pour ne jamais en envoyer une deux fois.
+// Refus net de Storage (pas une coupure) : seul cas où un envoi de plusieurs photos part en plusieurs morceaux.
+const STORAGE_REFUSE = ['storage/unauthorized', 'storage/unauthenticated', 'storage/quota-exceeded', 'storage/project-not-found', 'storage/bucket-not-found', 'storage/invalid-default-bucket'];
 async function sendPhotos(item) {
   const { photos, text, author } = item;
-  if (photos.length === 1 || !storage) {
+  // storageCoupe : Storage mis de côté pour un réseau qui hésite ; plusieurs photos l'attendent quand même (voir plus bas).
+  const st = photos.length > 1 ? storage || storageCoupe : storage;
+  if (photos.length === 1 || !st) {
     while (photos.length) {
       // La première porte la légende et l'identifiant de l'envoi ; les suivantes (repli sans Storage) ont le leur.
       const premiere = !item.legendeEnvoyee;
@@ -3557,13 +3563,21 @@ async function sendPhotos(item) {
     for (const photo of photos.slice(uploaded.length)) {
       const n = uploaded.length + 1;
       const file = await upload(await (await fetch(photo.full)).blob(), 'jpg',
-        item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part));
+        item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part), st);
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb });
     }
   } catch (err) {
     if (!navigator.onLine) throw err; // les fichiers déjà transférés serviront à la reprise
+    // Réseau qui hésite (Storage sans réponse 10 s, 4G faible) : l'envoi n'est plus coupé en une photo par envoi.
+    // Avant, 5 photos devenaient 5 envois : 5 cartes dans Photos, 10 lignes dans la cloche, 5 arrivées et 5 sons
+    // chez Mamie (Tanguy, 17/12). Les photos déjà transférées sont gardées ; l'envoi attend et repart en un seul
+    // bloc dès que Storage répond (envois en attente, toutes les minutes).
+    if (!STORAGE_REFUSE.includes(err?.code)) {
+      if (err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled') storageSansReponse(err);
+      err.photosEnAttente = true;
+      throw err;
+    }
     console.warn('Storage indisponible, une photo par envoi', err);
-    const st = storage;
     for (const f of uploaded) deleteObject(ref(st, f.storagePath)).catch(() => {});
     item.uploaded = [];
     storageSansReponse(err);
