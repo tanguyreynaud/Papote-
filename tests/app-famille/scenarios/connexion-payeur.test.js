@@ -88,7 +88,7 @@ test('commande annulée avant l\'envoi : plus de « tablette en route », le ban
   await g.remplirMoi(anne, { prenom: 'Anne' });
   await g.attendreVue(anne, 'view-home', 30_000);
   await g.fermerAccueil(anne).catch(() => {});
-  await anne.page.locator('#tablette-en-route', { hasText: 'Nous préparons la tablette de Papi Jean' }).waitFor();
+  await anne.page.locator('#tablette-en-route', { hasText: 'La tablette est en préparation' }).waitFor();
   if (process.env.PAPOTE_CAPTURE) { await anne.page.waitForTimeout(1200); await anne.page.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/annulee-1-avant.png` }); }
   await g.ouvrirProfil(anne);
   await g.attendreVue(anne, 'view-profile');

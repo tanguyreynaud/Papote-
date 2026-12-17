@@ -435,6 +435,18 @@ export function fenetreDepanner(titre, texte, { reessayer = false, ok = false } 
   { title: titre, icone: ok ? 'check' : 'tablette', cls: 'dialog-etat-tablette', croix: true });
 }
 
+/**
+ * Où en est le colis (carte de l'accueil touchée, Tanguy 17/12). En route avec un suivi : « Suivre le colis » ouvre
+ * Mondial Relay dans un nouvel onglet (règle du 05/12), ouvert dans le toucher même (sinon Safari le bloque).
+ */
+export function fenetreColis(titre, texte, lien) {
+  const boutons = lien
+    ? [{ label: 'Fermer', value: false, cls: 'secondary' },
+      { label: 'Suivre le colis', value: true, cls: 'primary', action: () => { window.open(lien, '_blank', 'noopener'); fermerFenetre(); } }]
+    : [{ label: 'OK', value: false, cls: 'primary' }];
+  return dialog(texte, boutons, { title: titre, icone: 'tablette', cls: 'dialog-etat-tablette', croix: true });
+}
+
 /** Appel très long : « Continuer » (principal) ou « Raccrocher ». true = raccrocher ; croix ou Retour = continuer. */
 export function toujoursEnAppel(message) {
   return dialog(message, [

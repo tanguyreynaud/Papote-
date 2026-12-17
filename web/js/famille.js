@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, fenetreColis, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -9099,29 +9099,31 @@ function renderPreparee() {
 // Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
 // functions/colis-famille.js). Avant le 09/12 la carte disait toujours « La tablette est en route », même pas encore
 // partie ou déjà retirée au point relais. Famille d'avant (pas de champ) : la phrase d'avant.
-// Une ligne en gras, puis le texte (règle de Tanguy pour les mots d'état, 17/12 : « pas sur une ligne »).
+// Une seule ligne sur l'accueil ; la toucher ouvre toujours une fenêtre qui dit tout (Tanguy, 17/12).
 const TEXTES_COLIS = {
-  paiement: () => ['Commande enregistrée.', 'La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.'],
-  preparation: (nom) => ['Tablette en préparation.', `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`],
-  'en-route': () => ['La tablette est en route.', 'À son arrivée, branchez-la : elle retrouve la famille toute seule.'],
-  arrivee: () => ['La tablette est arrivée.', 'Branchez-la : elle retrouve la famille toute seule.'],
+  paiement: () => ['Commande enregistrée', 'La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours. Cette carte vous dira quand elle part.'],
+  preparation: (nom) => ['La tablette est en préparation', `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`],
+  'en-route': () => ['La tablette est en route', 'À son arrivée, branchez-la : elle retrouve la famille toute seule.'],
+  arrivee: () => ['La tablette est arrivée', 'Branchez-la : elle retrouve la famille toute seule.'],
 };
+// « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
+function suiviColis(colis) {
+  const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
+  let numero = null;
+  try { numero = lien ? new URL(lien).searchParams.get('numeroExpedition') : null; } catch (e) { /* lien illisible : sans numéro */ }
+  return { lien, numero };
+}
 function renderColis(fam) {
+  const [titre] = (TEXTES_COLIS[fam.colis?.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  $('tablette-en-route').querySelector('.colis-titre').textContent = titre;
+}
+$('tablette-en-route').addEventListener('click', () => {
+  const fam = session?.family || {};
   const colis = fam.colis || {};
   const [titre, texte] = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
-  const carte = $('tablette-en-route');
-  // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
-  const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
-  const cle = `${titre}|${texte}|${lien || ''}`;
-  if (carte.dataset.cle === cle) return;
-  carte.dataset.cle = cle;
-  carte.replaceChildren(Object.assign(document.createElement('strong'), { textContent: titre }), document.createElement('br'), texte);
-  if (lien) {
-    // Lien proposé pendant qu'on fait autre chose : nouvel onglet (règle du 05/12).
-    const a = Object.assign(document.createElement('a'), { href: lien, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
-    carte.append(a);
-  }
-}
+  const { lien, numero } = suiviColis(colis);
+  fenetreColis(titre, numero ? `${texte} Numéro de suivi\u00a0: ${numero}.` : texte, lien);
+});
 
 $('nom-prepare').addEventListener('submit', async (e) => {
   e.preventDefault();

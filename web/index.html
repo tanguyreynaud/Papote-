@@ -431,7 +431,8 @@
         <p id="nom-prepare-error" class="error" hidden></p>
         <button type="submit" class="primary wide" id="nom-prepare-btn">Enregistrer</button>
       </form>
-      <p id="tablette-en-route" class="card small" hidden><strong>La tablette est en route.</strong><br>À son arrivée, branchez-la : elle retrouve la famille toute seule.</p>
+      <!-- Où en est le colis : une seule ligne ; la toucher ouvre une fenêtre qui dit tout (Tanguy, 17/12). -->
+      <button type="button" id="tablette-en-route" class="card colis-carte" hidden><span class="colis-titre">La tablette est en route</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
       <p id="activity" class="activity" hidden></p>
       <p id="outbox" class="outbox" hidden></p>
       <!-- Choses à faire de l'accueil, au-dessus de « Envoyer une photo » (Tanguy 17/11). Depuis le 03/12 : une seule

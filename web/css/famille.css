@@ -3051,7 +3051,8 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 .champ-eclaire { animation: champ-eclaire .7s ease-out; }
 
 /* Carte « où en est le colis » de l'accueil : le lien de suivi, sur sa ligne (passe du 09/12). */
-#tablette-en-route .colis-suivi { display: block; width: fit-content; margin-top: 8px; padding: 4px 0; font-weight: 700; color: var(--accent, #4f46e5); }
+/* Carte du colis : une seule ligne, touchable (elle ouvre une fenêtre). */
+#tablette-en-route { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 16px 18px; text-align: left; color: var(--text); font-size: 16px; font-weight: 700; }
 
 /* Abonnement arrêté : ce qui part vers la tablette reste à sa place, grisé ; le toucher dit pourquoi (ARRETE_GRIS dans
    famille.js, Tanguy, 09/12). */
