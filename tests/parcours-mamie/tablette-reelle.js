@@ -61,7 +61,7 @@ const hote = (v) => process.env[v].replace(/^https?:\/\//, '').replace('localhos
 
 // ---------- Le code Java de la tablette ----------
 
-function lancerJava(dossier) {
+function lancerJava(dossier, fuseauJava = null) {
   return new Promise((pret, echec) => {
     const attentes = new Map();
     let n = 0;
@@ -101,6 +101,9 @@ function lancerJava(dossier) {
         `-Dpont.comptes=${hote('FIREBASE_AUTH_EMULATOR_HOST')}`,
         `-Dpont.fichiers=${hote('FIREBASE_STORAGE_EMULATOR_HOST')}`,
         ...(process.env.PAPOTE_BAVARD ? ['-Dpont.bavard=true'] : []),
+        // Même fuseau que l'écran quand commandeLivree met la tablette en plein jour : Veille.java (nuit toujours active
+        // depuis le 16/12) lit l'heure de la JVM, pas celle de la page.
+        ...(fuseauJava ? [`-Duser.timezone=${fuseauJava}`] : []),
         'com.papote.tablette.PontTablette', String(port), dossier,
       ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, JAVA_TOOL_OPTIONS: '' } });
       java.proc = proc;
@@ -146,9 +149,9 @@ const allumees = [];
  * options : { tab, etat (imitation d'Android : reseau, secteur, telephone, forfait…), heure ('2026-11-12T10:00:00', heure de Paris),
  * fuseau (fuseau horaire de l'écran : une autre heure du jour, l'horloge restant juste) }
  */
-async function allumer({ tab = null, etat = {}, heure = null, fuseau } = {}) {
+async function allumer({ tab = null, etat = {}, heure = null, fuseau, fuseauJava = null } = {}) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'papote-tablette-'));
-  const java = await lancerJava(dossier);
+  const java = await lancerJava(dossier, fuseauJava);
   // Notée tout de suite : si la suite échoue, elle est quand même éteinte à la fin du scénario (sinon l'essai ne finit jamais).
   allumees.push({ java, dossier });
   const t = await banc.telephone('Tablette', { largeur: 1280, hauteur: 800, fuseau, android: true });
