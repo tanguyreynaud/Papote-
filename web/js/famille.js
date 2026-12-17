@@ -10242,7 +10242,7 @@ function erreurMoi(texte, sous) {
   }));
 }
 const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
-const TEL_ETRANGER = 'Pas de portable français ? Cochez « Je n\'ai pas de numéro, ou un numéro étranger ».';
+const TEL_ETRANGER = 'Seuls les portables français sont acceptés. Sinon, laissez vide.';
 // À la frappe : seulement des chiffres, avec « + » possible en tête ; 10 caractères (06…) ou 12 (+33…), rien d'autre.
 // Collé d'une signature d'e-mail ou d'un annuaire : « +33 (0)6 12 34 56 78 » et « 0033 6 12 34 56 78 » donnaient un
 // chiffre de trop, et le dernier était coupé : « Numéro incomplet » (5e passe clavier, 10/12). Ramenés à +33 6….
@@ -10423,8 +10423,6 @@ function showMoi(propose = '') {
   $('moi-mois').value = a ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
   $('moi-tel').value = telGarde().replace(/ /g, '');
-  $('moi-sans-tel').checked = savedTel() === SANS_TEL;
-  sansTelAffiche();
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
   reprendreBrouillonMoi();
@@ -10439,7 +10437,7 @@ function garderBrouillonMoi() {
   if (!authUser?.uid) return;
   brouillonEcrire(MOI_BROUILLON_KEY, {
     uid: authUser.uid, // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
-    prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
+    prenom: $('moi-prenom').value, tel: $('moi-tel').value,
     jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
   });
 }
@@ -10449,17 +10447,30 @@ function reprendreBrouillonMoi() {
     const b = brouillonLire(MOI_BROUILLON_KEY, authUser?.uid);
     if (!b) return;
     if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
-    if (b.sansTel) $('moi-sans-tel').checked = true;
-    else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
-    sansTelAffiche();
+    if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
     for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
     if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
   } catch (e) { /* rien */ }
 }
-$('form-moi').addEventListener('submit', (e) => {
+// Numéro et photo facultatifs (Tanguy, 17/12) : laissés vides, « Continuer » demande une fois « Continuer sans… ? ».
+// « Ajouter » ferme la fenêtre et amène au champ en cause (la photo d'abord, plus haut).
+function continuerSans(sansPhoto, sansTel) {
+  const quoi = sansPhoto && sansTel ? 'numéro ni photo' : sansTel ? 'numéro' : 'photo';
+  const lignes = [`Continuer sans ${quoi} ?`];
+  if (sansTel) lignes.push('La tablette ne pourra pas vous appeler.');
+  if (sansPhoto) lignes.push('Votre proche ne vous reconnaîtra pas sur la tablette.');
+  lignes.push(`Vous pourrez ${sansPhoto && sansTel ? 'les ajouter' : "l'ajouter"} plus tard dans Réglages.`);
+  return askConfirm(lignes.join('\n'), 'Continuer sans', 'Ajouter');
+}
+function allerAuChamp(id) {
+  $(id).scrollIntoView({ block: 'start', behavior: 'smooth' });
+  setTimeout(() => window.scrollBy({ top: -16, behavior: 'auto' }), 400);
+}
+let moiEnCours = false;
+$('form-moi').addEventListener('submit', async (e) => {
   e.preventDefault();
   // Double appui sur « Continuer » : la famille ne s'ouvre qu'une fois (l'écran est déjà parti au premier).
-  if ($('view-moi').hidden) return;
+  if ($('view-moi').hidden || moiEnCours) return;
   const prenom = $('moi-prenom').value.trim();
   // Vide (ou sans lettre) : le mot sous le champ, pas en bas sous « Continuer » où on ne le voyait pas (18/11).
   if (!/\p{L}/u.test(prenom)) {
@@ -10469,14 +10480,21 @@ $('form-moi').addEventListener('submit', (e) => {
     return;
   }
   if (!genreDe($('form-moi'))) { erreurMoi(GENRE_MANQUANT, '#form-moi .genre-choix'); return; }
-  if (!visageGarde()) { erreurMoi('Ajoutez une photo de vous. Votre proche vous reconnaîtra sur la tablette.', '#moi-visage'); return; }
-  const sansTel = $('moi-sans-tel').checked;
-  if (!sansTel && !$('moi-tel').value.trim()) { erreurMoi(`${TEL_MANQUANT} ${TEL_ETRANGER}`, '#moi-tel'); return; }
+  const sansTel = !$('moi-tel').value.trim();
   if (!sansTel && !telPropre($('moi-tel').value)) { erreurMoi(`${TEL_INVALIDE} ${TEL_ETRANGER}`, '#moi-tel'); return; }
   if (!$('moi-jour').value || !$('moi-mois').value || !$('moi-annee').value) {
     erreurMoi('Indiquez votre date de naissance : jour, mois et année.', '#form-moi .moi-date');
     return;
   }
+  $('moi-error').hidden = true;
+  const sansPhoto = !visageGarde();
+  if (sansPhoto || sansTel) {
+    moiEnCours = true;
+    const ok = await continuerSans(sansPhoto, sansTel).finally(() => { moiEnCours = false; });
+    if (!ok) { allerAuChamp(sansPhoto ? 'moi-photo-titre' : 'moi-tel-titre'); return; }
+    if ($('view-moi').hidden) return;
+  }
+  if (sansPhoto) rememberVisage(SANS_VISAGE);
   rememberAnniv({ day: Number($('moi-jour').value), month: Number($('moi-mois').value), year: Number($('moi-annee').value) });
   rememberPrenom(prenom);
   rememberGenre(genreDe($('form-moi')));
@@ -10498,13 +10516,13 @@ $('form-moi').addEventListener('submit', (e) => {
   for (let y = an - 10; y >= an - 100; y--) $('moi-annee').append(opt(y, String(y)));
 })();
 
-// « Continuer » a l'air grisé tant qu'il manque le prénom, le genre, la photo, le numéro ou l'anniversaire ; il reste
+// « Continuer » a l'air grisé tant qu'il manque le prénom, le genre ou l'anniversaire (photo et numéro facultatifs) ; il reste
 // touchable : l'appui dit ce qui manque (audit 17/11, V11 : un bouton éteint ne disait rien).
 function moiComplet() {
   const b = $('form-moi').querySelector('button[type=submit]');
   b.disabled = false;
   b.classList.toggle('incomplet', !($('moi-prenom').value.trim()
-    && genreDe($('form-moi')) && visageGarde() && ($('moi-tel').value.trim() || $('moi-sans-tel').checked) && $('moi-jour').value && $('moi-mois').value && $('moi-annee').value));
+    && genreDe($('form-moi')) && $('moi-jour').value && $('moi-mois').value && $('moi-annee').value));
   // « Changer ma photo » une fois la photo choisie (V12).
   $('moi-visage-titre').textContent = visageGarde() ? 'Changer ma photo' : 'Ajouter ma photo';
 }
@@ -10536,19 +10554,6 @@ for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee'])
 $('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(() => { moiComplet(); garderBrouillonMoi(); }); });
 $('form-moi').addEventListener('input', garderBrouillonMoi);
 $('form-moi').addEventListener('change', garderBrouillonMoi);
-// Case cochée : le champ du numéro est vidé et grisé, l'erreur éventuelle disparaît.
-function sansTelAffiche() {
-  const coche = $('moi-sans-tel').checked;
-  $('moi-tel').disabled = coche;
-  if (coche) $('moi-tel').value = '';
-  $('moi-tel-bloc').classList.toggle('replie', coche);
-  $('moi-tel-bloc').inert = coche;
-}
-$('moi-sans-tel').addEventListener('change', () => {
-  sansTelAffiche();
-  $('moi-error').hidden = true;
-  moiComplet();
-});
 
 function montrerVisage(v) {
   $('moi-photo').hidden = !v;

@@ -162,7 +162,7 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await banc.s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '06 98 76 54 32' });
   const paul = await banc.telephone('Paul');
-  // Paul entre sans numéro (« Je n'ai pas de numéro, ou un numéro étranger »).
+  // Paul entre sans numéro (champ laissé vide).
   const { code } = await g.lire(`families/${fid}`);
   await g.seConnecter(paul, 'paul@exemple.fr', `?code=${code}`);
   await g.attendreVue(paul, 'view-moi');
@@ -170,11 +170,11 @@ test('Numéro ajouté dans l\'app puis par l\'admin : compteur, tuile « Appeler
   await paul.page.click('#form-moi .genre-btn[data-genre="homme"]');
   await paul.page.setInputFiles('#moi-in', await g.photo({ largeur: 600, hauteur: 600, texte: 'Paul' }));
   await paul.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await paul.page.check('#moi-sans-tel', { force: true });
   await paul.page.selectOption('#moi-jour', '3');
   await paul.page.selectOption('#moi-mois', '4');
   await paul.page.selectOption('#moi-annee', '1990');
   await paul.page.click('#form-moi button[type=submit]');
+  await g.repondre(paul, 'Continuer sans'); // « Continuer sans numéro ? » (17/12)
   await g.attendreVue(paul, 'view-join');
   await paul.page.click('#form-join button[type=submit]');
   await g.attendreVue(paul, 'view-pending');

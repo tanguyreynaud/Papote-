@@ -104,11 +104,11 @@ test('Session perdue : « Je n\'ai pas de numéro » n\'est pas redemandé', asy
   await marc.page.click('#form-moi .genre-btn[data-genre="homme"]');
   await marc.page.setInputFiles('#moi-in', await g.photo({ largeur: 600, hauteur: 600, texte: 'Marc' }));
   await marc.page.locator('#moi-photo').waitFor({ state: 'visible' });
-  await marc.page.check('#moi-sans-tel', { force: true });
   await marc.page.selectOption('#moi-jour', '3');
   await marc.page.selectOption('#moi-mois', '4');
   await marc.page.selectOption('#moi-annee', '1990');
   await marc.page.click('#form-moi button[type=submit]');
+  await g.repondre(marc, 'Continuer sans'); // « Continuer sans numéro ? » (17/12)
   await g.attendreVue(marc, 'view-join');
   await marc.page.click('#form-join button[type=submit]');
   await g.attendreVue(marc, 'view-pending');

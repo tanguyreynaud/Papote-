@@ -1904,7 +1904,6 @@ a { text-decoration: none; }
 /* Texte lu par le lecteur d'écran seulement. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* « Je n'ai pas de numéro, ou je vis à l'étranger » dans « Vos informations » (M5). */
-.moi-sans-tel { padding: 12px 0; text-align: left; }
 /* « Enregistrez le numéro de Mamie » sur l'accueil (M8). */
 .contact-encart { padding: 14px 18px; }
 .contact-encart h2 { margin: 0 0 10px; font-size: 16px; }
@@ -3372,8 +3371,3 @@ img.avatar-qui { cursor: zoom-in; }
 .moi-tel .tel-code { margin: 14px 0 6px; }
 .moi-tel button.wide { margin-top: 10px; }
 .moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }
-/* « Je n'ai pas de numéro » coché (17/12) : le champ du numéro et sa phrase se replient en douceur sous la case. */
-.moi-tel-bloc { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .25s ease, opacity .2s ease; }
-.moi-tel-bloc > div { overflow: hidden; min-height: 0; }
-.moi-tel-bloc.replie { grid-template-rows: 0fr; opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .moi-tel-bloc { transition: none; } }
