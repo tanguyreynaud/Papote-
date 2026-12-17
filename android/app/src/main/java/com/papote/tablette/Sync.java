@@ -2719,7 +2719,7 @@ final class Sync {
                 reboot = true;
             }
         } else if ("ecran".equals(type)) {
-            // « Voir l'écran de la tablette » (Tanguy, 14/12, idée reprise de LiNote) : comprendre « ça marche pas ».
+            // « Voir l'écran de la tablette » (Tanguy, 14/12) : comprendre « ça marche pas ».
             // L'image va dans l'ordre lui-même (≈ 100 Ko), que l'appli efface dès qu'elle l'a montrée : rien n'est gardé.
             if (listener.enVeilleDeNuit()) {
                 ok = false;
