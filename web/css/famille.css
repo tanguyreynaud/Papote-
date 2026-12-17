@@ -1145,7 +1145,13 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Lien de connexion parti (08/12, refaite le 09/12) : le dessin et le titre sur une ligne, l'adresse dans son cadre,
    une phrase, puis deux petits boutons de même taille côte à côte, avec une touche de bleu. */
 .mail-parti { animation: arrive .28s ease both; }
-.mail-parti-tete { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+/* Centrée (Tanguy, 17/12) : le dessin au-dessus du titre, tout le texte au milieu, comme le logo et la phrase au-dessus. */
+/* Même chose pour les autres cartes « un message, un bouton » de la connexion : « Entrer dans Papote », « Encore une
+   étape » (lien à copier pour l'appli iPhone), « Entrez votre code », et le mot sur Messenger. Les formulaires à remplir
+   (adresse, « Confirmez votre adresse ») restent alignés à gauche, comme leurs champs. */
+.mail-parti, #link-direct, #link-appli, #form-code, #login-autre-appli { text-align: center; }
+#form-code .error { text-align: center; }
+.mail-parti-tete { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 12px; }
 .mail-parti-icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .mail-parti-icone svg { width: 22px; height: 22px; }
 .mail-parti h2 { margin: 0; }
