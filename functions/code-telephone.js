@@ -54,15 +54,6 @@ const espace = (t) => t.replace(/(\d{2})(?=\d)/g, '$1 ');
 const empreinte = (uid, code) => crypto.createHash('sha256').update(`${uid}:${code}`).digest('hex');
 const jourDe = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-async function membreDe(db, fid, uid) {
-  if (typeof fid !== 'string' || !fid || fid.includes('/')) throw new HttpsError('invalid-argument', 'Famille manquante.');
-  const [famille, membre] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`families/${fid}/members/${uid}`).get()]);
-  if (!famille.exists || !membre.exists) throw new HttpsError('permission-denied', 'Vous ne faites pas partie de cette famille.');
-  const m = membre.data();
-  if (m.role === 'tablette' || (m.status && m.status !== 'active')) throw new HttpsError('permission-denied', 'Vous ne faites pas partie de cette famille.');
-  return { famille: famille.data(), membre: m };
-}
-
 // Prénom de l'autre proche qui a déjà ce numéro, sinon ''. Seul un numéro en service (telephone) compte : un numéro
 // seulement « à vérifier » chez un autre (faute de frappe jamais confirmée) ne doit pas bloquer son vrai titulaire ;
 // le premier qui tape le bon code l'emporte, l'autre est refusé à la vérification.
@@ -72,46 +63,81 @@ async function prisPar(db, fid, uid, t, lire = (q) => q.get()) {
   return autre ? (String(autre.get('name') || '').trim() || 'quelqu\'un d\'autre') : '';
 }
 
-async function demander({ db, uid, fid, tel, envoyerSms, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
-  const { famille } = await membreDe(db, fid, uid);
-  if (famille.abonnement && famille.abonnement.statut === 'resilie') {
-    throw new HttpsError('failed-precondition', 'L\'abonnement Papote est arrêté.');
-  }
+// Membre actif de la famille ? (sans erreur : l'étape après « Vos informations » vient avant l'entrée dans la famille,
+// ou pendant que l'invité attend « Accepter »).
+async function membreActif(db, fid, uid, lire = (r) => r.get()) {
+  if (typeof fid !== 'string' || !fid || fid.includes('/')) return null;
+  const m = await lire(db.doc(`families/${fid}/members/${uid}`));
+  if (!m.exists) return null;
+  const d = m.data();
+  return d.role !== 'tablette' && (!d.status || d.status === 'active') ? d : null;
+}
+
+// { fid } absent ou pas encore membre actif : étape « Confirmez votre numéro » juste après « Vos informations »
+// (Tanguy 17/12) ; le numéro confirmé est gardé dans telVerifies/{uid} (serveur seul) et posé sur la fiche à l'entrée
+// dans la famille, sans nouveau SMS. entree : appel fait à l'entrée dans la famille (telALEntree) : un code encore
+// valable pour ce numéro n'est pas renvoyé.
+async function demander({ db, uid, fid, tel, envoyerSms, entree = false, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
   const t = telNormalise(tel);
   if (!t) throw new HttpsError('invalid-argument', 'Numéro de portable français attendu (06 ou 07).');
-  const pris = await prisPar(db, fid, uid, t);
-  if (pris) throw new HttpsError('already-exists', pris);
-  const refCode = db.doc(`codesTel/${fid}_${uid}`);
+  let nomFamille = '';
+  let actif = false;
+  if (fid) {
+    if (typeof fid !== 'string' || fid.includes('/')) throw new HttpsError('invalid-argument', 'Famille manquante.');
+    const fam = await db.doc(`families/${fid}`).get();
+    if (fam.exists) nomFamille = String(fam.get('name') || '').trim();
+    actif = !!(await membreActif(db, fid, uid));
+    if (actif) {
+      const ab = fam.get('abonnement');
+      if (ab && ab.statut === 'resilie') throw new HttpsError('failed-precondition', 'L\'abonnement Papote est arrêté.');
+      const pris = await prisPar(db, fid, uid, t);
+      if (pris) throw new HttpsError('already-exists', pris);
+    }
+  }
+  const refCode = db.doc(`codesTel/${uid}`);
+  const refVerif = db.doc(`telVerifies/${uid}`);
+  const refMembre = actif ? db.doc(`families/${fid}/members/${uid}`) : null;
   const code = String(tirer()).padStart(6, '0');
   const jour = jourDe(maintenant);
   // Dans une transaction : deux demandes en même temps ne dépassent jamais 5 codes par jour ni un SMS par minute.
-  await db.runTransaction(async (tx) => {
-    const avant = await tx.get(refCode);
+  const r = await db.runTransaction(async (tx) => {
+    const [avant, verif] = await Promise.all([tx.get(refCode), tx.get(refVerif)]);
+    // Déjà confirmé à l'étape d'après « Vos informations » : posé tout de suite sur la fiche.
+    if (refMembre && verif.exists && verif.get('tel') === t) {
+      tx.update(refMembre, { telephone: espace(t), telephoneVerifieLe: verif.get('le') || Timestamp.fromMillis(maintenant),
+        telephoneAVerifier: FieldValue.delete(), telephoneGraceLe: FieldValue.delete(), telephoneCodeLe: FieldValue.delete() });
+      tx.update(db.doc(`families/${fid}`), { rev: FieldValue.increment(1) });
+      return { deja: true, telephone: espace(t) };
+    }
     const a = avant.exists ? avant.data() : {};
+    if (refMembre && entree && a.tel === t && a.expireLe && a.expireLe.toMillis() > maintenant && (a.essais || 0) < ESSAIS) {
+      tx.update(refMembre, { telephoneAVerifier: espace(t), telephoneCodeLe: a.envoyeLe || Timestamp.fromMillis(maintenant) });
+      return { enAttente: true };
+    }
     if (a.envoyeLe && a.envoyeLe.toMillis() + ATTENTE_MS > maintenant) {
       throw new HttpsError('unavailable', 'attendre', { secondes: Math.ceil((a.envoyeLe.toMillis() + ATTENTE_MS - maintenant) / 1000) });
     }
     const n = a.jour === jour ? (a.n || 0) : 0;
     if (n >= CODES_PAR_JOUR) throw new HttpsError('resource-exhausted', 'Trop de codes demandés aujourd\'hui. Réessayez demain.');
-    tx.set(refCode, { fid, uid, tel: t, empreinte: empreinte(uid, code), essais: 0, expireLe: Timestamp.fromMillis(maintenant + VALIDITE_MS),
+    tx.set(refCode, { uid, tel: t, empreinte: empreinte(uid, code), essais: 0, expireLe: Timestamp.fromMillis(maintenant + VALIDITE_MS),
       envoyeLe: Timestamp.fromMillis(maintenant), jour, n: n + 1 });
-    // telephoneCodeLe : un code a vraiment été demandé pour ce numéro (l'appli montre alors le champ du code ; sans
-    // lui, numéro mis de côté après les 14 jours, elle montre « Recevoir le code »).
-    tx.update(db.doc(`families/${fid}/members/${uid}`), { telephoneAVerifier: espace(t), telephoneCodeLe: Timestamp.fromMillis(maintenant) });
+    // telephoneCodeLe : un code a vraiment été demandé pour ce numéro (l'appli montre alors le champ du code).
+    if (refMembre) tx.update(refMembre, { telephoneAVerifier: espace(t), telephoneCodeLe: Timestamp.fromMillis(maintenant) });
+    return { envoye: true };
   });
+  if (!r.envoye) return r;
   try {
-    await envoyerSms(t, texteSms(code, String(famille.name || '').trim()));
+    await envoyerSms(t, texteSms(code, nomFamille));
   } catch (e) {
     // SMS pas parti : la minute d'attente est rendue, le proche peut réessayer tout de suite.
     await refCode.update({ envoyeLe: FieldValue.delete() }).catch(() => {});
     throw new HttpsError('internal', 'sms', { cause: String(e && e.message || e) });
   }
-  return { envoye: true };
+  return r;
 }
 
 async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
-  await membreDe(db, fid, uid);
-  const refCode = db.doc(`codesTel/${fid}_${uid}`);
+  const refCode = db.doc(`codesTel/${uid}`);
   const propre = String(code || '').replace(/\D/g, '');
   // Dans une transaction (relecture 17/12) : des essais envoyés en rafale lisaient tous « 0 essai » avant la première
   // écriture, et la limite de 5 ne tenait plus. Ici chaque essai relit le compteur que le précédent a écrit.
@@ -125,16 +151,22 @@ async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
       tx.update(refCode, { essais: (c.essais || 0) + 1 });
       return { ok: false, restants: Math.max(0, ESSAIS - (c.essais || 0) - 1) };
     }
-    // Pris entre-temps par un autre proche : refusé, rien n'est écrit.
-    const pris = await prisPar(db, fid, uid, c.tel, (q) => tx.get(q));
-    if (pris) throw new HttpsError('already-exists', pris);
+    const actif = await membreActif(db, fid, uid, (r) => tx.get(r));
+    if (actif) {
+      // Pris entre-temps par un autre proche : refusé, rien n'est écrit.
+      const pris = await prisPar(db, fid, uid, c.tel, (q) => tx.get(q));
+      if (pris) throw new HttpsError('already-exists', pris);
+    }
     const telephone = espace(c.tel);
-    tx.update(db.doc(`families/${fid}/members/${uid}`), {
-      telephone, telephoneVerifieLe: Timestamp.fromMillis(maintenant),
-      telephoneAVerifier: FieldValue.delete(), telephoneGraceLe: FieldValue.delete(), telephoneCodeLe: FieldValue.delete(),
-    });
+    tx.set(db.doc(`telVerifies/${uid}`), { tel: c.tel, le: Timestamp.fromMillis(maintenant) });
+    if (actif) {
+      tx.update(db.doc(`families/${fid}/members/${uid}`), {
+        telephone, telephoneVerifieLe: Timestamp.fromMillis(maintenant),
+        telephoneAVerifier: FieldValue.delete(), telephoneGraceLe: FieldValue.delete(), telephoneCodeLe: FieldValue.delete(),
+      });
+      tx.update(db.doc(`families/${fid}`), { rev: FieldValue.increment(1) });
+    }
     tx.delete(refCode);
-    tx.update(db.doc(`families/${fid}`), { rev: FieldValue.increment(1) });
     return { ok: true, telephone };
   });
 }

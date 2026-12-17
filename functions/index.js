@@ -516,8 +516,8 @@ const envoyerSms = (t, texte) => (process.env.FIRESTORE_EMULATOR_HOST
   : require('./code-telephone').envoyeurOvh(OVH_SMS.value())(t, texte));
 exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [OVH_SMS] }, async (request) => {
   const { uid } = compteVerifie(request);
-  const { fid, tel } = request.data || {};
-  return require('./code-telephone').demander({ db, uid, fid, tel, envoyerSms });
+  const { fid, tel, entree } = request.data || {};
+  return require('./code-telephone').demander({ db, uid, fid, tel, envoyerSms, entree: entree === true });
 });
 exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
   const { uid } = compteVerifie(request);

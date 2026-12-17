@@ -93,7 +93,7 @@ test('demander : le numéro attend, le SMS part tout de suite (expéditeur Papot
   assert.strictEqual(db.docs.get('families/F1/members/U1').telephone, undefined, 'pas encore utilisable par la tablette');
   assert.deepStrictEqual(envoyerSms.sms, [{ tel: '0612345678', texte: 'Papote : votre code est 004 829. Il confirme votre numéro pour la tablette de Mamie Emma.' }]);
   assert.ok(![...db.docs.keys()].some((k) => k.includes('/commands/')), 'plus aucun ordre à la tablette');
-  assert.ok(!JSON.stringify(db.docs.get('codesTel/F1_U1')).includes('004829'), 'le code n\'est pas gardé en clair');
+  assert.ok(!JSON.stringify(db.docs.get('codesTel/U1')).includes('004829'), 'le code n\'est pas gardé en clair');
 });
 
 test('demander : un nouveau SMS au plus une fois par minute ; SMS raté = on peut réessayer tout de suite', async () => {
@@ -117,7 +117,7 @@ test('verifier : bon code → telephone écrit, rev + 1 ; mauvais code → essai
   assert.strictEqual(m.telephoneAVerifier, undefined);
   assert.ok(m.telephoneVerifieLe);
   assert.strictEqual(db.docs.get('families/F1').rev, 4);
-  assert.ok(!db.docs.has('codesTel/F1_U1'));
+  assert.ok(!db.docs.has('codesTel/U1'));
 });
 
 test('verifier : 5 essais au plus, code de plus de 24 h refusé', async () => {
@@ -131,12 +131,10 @@ test('verifier : 5 essais au plus, code de plus de 24 h refusé', async () => {
   await assert.rejects(ct.verifier({ db: db2, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 + ct.VALIDITE_MS + 1 }), /expire/);
 });
 
-test('demander : numéro d\'un autre proche, numéro étranger, tablette, 6e code du jour → refusés', async () => {
+test('demander : numéro d\'un autre proche, numéro étranger, 6e code du jour → refusés', async () => {
   const db = base();
   await assert.rejects(dem(db, { uid: 'U1', tel: '06 11 11 11 11', maintenant: T0 }), /Paul/);
   await assert.rejects(dem(db, { uid: 'U1', tel: '+44 7700 900000', maintenant: T0 }), /06 ou 07/);
-  await assert.rejects(dem(db, { uid: 'T1', tel: '0612345678', maintenant: T0 }), /permission|partie/);
-  await assert.rejects(dem(db, { uid: 'X', tel: '0612345678', maintenant: T0 }), /partie/);
   for (let i = 0; i < ct.CODES_PAR_JOUR; i++) await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + i * M });
   await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + 10 * M }), /Trop de codes/);
 });
@@ -199,4 +197,41 @@ test('telephoneCodeLe : posé à la demande, retiré au bon code', async () => {
   assert.ok(db.docs.get('families/F1/members/U1').telephoneCodeLe);
   await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 });
   assert.strictEqual(db.docs.get('families/F1/members/U1').telephoneCodeLe, undefined);
+});
+
+test('étape après « Vos informations » : code confirmé avant d\'entrer, posé sur la fiche à l\'entrée sans nouveau SMS', async () => {
+  const db = base();
+  const envoyerSms = boite();
+  // Ana n'est pas encore dans la famille (ou attend « Accepter ») : le SMS part quand même, sans nom de famille.
+  db.docs.set('families/F1/members/U5', { name: 'Ana', role: 'membre', status: 'pending' });
+  await dem(db, { uid: 'U5', fid: 'F1', tel: '0655555555', maintenant: T0, tirer: () => 123456, envoyerSms });
+  assert.match(envoyerSms.sms[0].texte, /123 456/);
+  assert.strictEqual(db.docs.get('families/F1/members/U5').telephoneAVerifier, undefined, 'fiche pas touchée');
+  assert.deepStrictEqual(await ct.verifier({ db, uid: 'U5', fid: 'F1', code: '123456', maintenant: T0 }), { ok: true, telephone: '06 55 55 55 55' });
+  assert.strictEqual(db.docs.get('families/F1/members/U5').telephone, undefined);
+  assert.strictEqual(db.docs.get('telVerifies/U5').tel, '0655555555');
+  // Acceptée : à l'entrée, le numéro confirmé va sur la fiche, aucun SMS.
+  db.docs.set('families/F1/members/U5', { name: 'Ana', role: 'membre', status: 'active' });
+  const r = await dem(db, { uid: 'U5', fid: 'F1', tel: '06 55 55 55 55', entree: true, maintenant: T0 + 5 * M, envoyerSms });
+  assert.strictEqual(r.deja, true);
+  assert.strictEqual(envoyerSms.sms.length, 1);
+  assert.strictEqual(db.docs.get('families/F1/members/U5').telephone, '06 55 55 55 55');
+  assert.ok(db.docs.get('families/F1/members/U5').telephoneVerifieLe);
+  // Sans fid du tout (créateur avant la famille) : pareil.
+  await dem(db, { uid: 'U6', fid: undefined, tel: '0666666666', maintenant: T0, envoyerSms });
+  assert.strictEqual(envoyerSms.sms.length, 2);
+});
+
+test('« Je le ferai plus tard » : à l\'entrée, le code encore valable n\'est pas renvoyé ; « Renvoyer » en renvoie un', async () => {
+  const db = base();
+  const envoyerSms = boite();
+  await dem(db, { uid: 'U1', fid: undefined, tel: '0612345678', maintenant: T0, tirer: () => 123456, envoyerSms });
+  const r = await dem(db, { uid: 'U1', tel: '0612345678', entree: true, maintenant: T0 + 10_000, envoyerSms });
+  assert.strictEqual(r.enAttente, true);
+  assert.strictEqual(envoyerSms.sms.length, 1);
+  assert.strictEqual(db.docs.get('families/F1/members/U1').telephoneAVerifier, '06 12 34 56 78');
+  assert.ok(db.docs.get('families/F1/members/U1').telephoneCodeLe);
+  // Le même code marche une fois dans la famille, et pose le numéro.
+  assert.strictEqual((await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 + 20_000 })).ok, true);
+  assert.strictEqual(db.docs.get('families/F1/members/U1').telephone, '06 12 34 56 78');
 });
