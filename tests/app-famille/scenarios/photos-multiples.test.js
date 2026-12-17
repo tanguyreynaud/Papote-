@@ -141,27 +141,3 @@ test('Limite : au-delà de 200 envois de photos, les plus anciens (plus de 7 jou
   assert.ok(!restants.some((p) => p.text === 'Vieille 0' || p.text === 'Vieille 1' || p.text === 'Vieille 2'), 'les 3 plus vieux effacés');
   assert.ok(restants.some((p) => p.text === 'Vieille 200'), 'les récents gardés');
 });
-
-// « Sans sonner » (Tanguy, 16/12) : plusieurs photos peuvent rejoindre le diaporama de la tablette sans la faire sonner.
-// Une seule photo, ou « Garder : Non », n'a qu'« Envoyer ».
-test('Plusieurs photos, « Sans sonner » : un envoi diaporama', async () => {
-  const julie = await banc.telephone('Julie');
-  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const p = julie.page;
-  await choisirCinq(julie);
-  assert.ok(await p.locator('#btn-diaporama').isVisible(), '« Sans sonner » absent avec 5 photos');
-  await p.locator('label:has(input[name="garder"][value="non"])').click();
-  assert.ok(!(await p.locator('#btn-diaporama').isVisible()), '« Sans sonner » proposé pour un envoi qui ne reste pas');
-  await p.locator('label:has(input[name="garder"][value="oui"])').click();
-  await p.click('#btn-diaporama');
-  await g.toast(julie, 'Photos ajoutées au diaporama de Mamie Emma, sans sonner');
-  const [post] = await postsDe(fid, 'photo');
-  assert.strictEqual(post.diaporama, true);
-  assert.strictEqual(post.photos.length, 5);
-  // Une seule photo : pas de « Sans sonner ».
-  await p.click('.fab[data-add="photo"]');
-  await p.locator('#sheet-post').waitFor({ state: 'visible' });
-  await p.setInputFiles('#in-photo-gallery', await g.photo({ texte: 'Seule' }));
-  await g.visible(julie, '#btn-send').waitFor();
-  assert.ok(!(await p.locator('#btn-diaporama').isVisible()));
-});

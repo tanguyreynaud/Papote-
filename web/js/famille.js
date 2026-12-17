@@ -2651,22 +2651,9 @@ function syncAddSheet() {
   $('previews').hidden = addMode !== 'photo';
   $('video-review').hidden = addMode !== 'video' || !chosen;
   renderPreviews();
-  majEffetEnvoi();
   garderBrouillonEnvoi(true);
 }
 
-// Plusieurs photos : un 2e bouton, « Sans sonner », les ajoute au diaporama de la tablette sans la faire sonner ni les
-// montrer en grand (envoi diaporama: true). Pas pour un envoi « Garder : Non » (il n'est montré qu'une fois, en grand),
-// ni pour une vidéo. La phrase qui expliquait chaque bouton a été retirée (Tanguy, 17/12 : « ça prend trop de place »).
-let diaporamaChoisi = false;
-function majEffetEnvoi() {
-  const n = addMode === 'photo' ? pendingPhotos.length : 0;
-  const silence = n > 1 && garderChoisi();
-  $('btn-diaporama').hidden = !silence;
-  $('send-boutons').classList.toggle('deux', silence);
-}
-$('btn-diaporama').addEventListener('click', () => { diaporamaChoisi = true; });
-$('btn-send').addEventListener('click', () => { diaporamaChoisi = false; });
 
 function closeSheets() {
   if (!$('sheet-post').hidden) {
@@ -2963,9 +2950,8 @@ function renderPreviews() {
 }
 
 function setBusy(label) {
-  // « Sans sonner » touché : c'est lui qui montre l'attente ; « Envoyer » reste à sa place, grisé.
-  const btn = label && diaporamaChoisi ? $('btn-diaporama') : $('btn-send');
-  for (const id of ['btn-send', 'btn-diaporama', 'post-text', 'pick-camera', 'pick-gallery', 'video-refilmer', 'video-autre']) $(id).disabled = !!label;
+  const btn = $('btn-send');
+  for (const id of ['btn-send', 'post-text', 'pick-camera', 'pick-gallery', 'video-refilmer', 'video-autre']) $(id).disabled = !!label;
   $('form-post').classList.toggle('busy', !!label);
   btn.replaceChildren();
   if (label) {
@@ -2974,8 +2960,6 @@ function setBusy(label) {
     btn.append(spin, label);
   } else {
     btn.textContent = 'Envoyer';
-    $('btn-diaporama').textContent = 'Sans sonner';
-    diaporamaChoisi = false;
     $('send-progress').hidden = true;
     $('send-progress').firstElementChild.style.width = '0';
   }
@@ -3134,7 +3118,7 @@ function textesGarder(kind, garder = true) {
   document.querySelector(`input[name="garder"][value="${garder ? 'oui' : 'non'}"]`).checked = true;
 }
 function garderChoisi() { return document.querySelector('input[name="garder"]:checked')?.value !== 'non'; }
-document.querySelectorAll('input[name="garder"]').forEach((i) => i.addEventListener('change', () => { majEffetEnvoi(); garderBrouillonEnvoi(false); }));
+document.querySelectorAll('input[name="garder"]').forEach((i) => i.addEventListener('change', () => garderBrouillonEnvoi(false)));
 
 $('form-post').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -3142,9 +3126,7 @@ $('form-post').addEventListener('submit', async (e) => {
   const text = $('post-text').value.trim();
   // « Juste pour dire bonjour » : garder: false voyage avec l'auteur jusqu'au document de l'envoi.
   const kind = addMode;
-  // « Sans sonner » (plusieurs photos) : diaporama: true, la tablette les range dans son diaporama sans sonner.
-  const silence = diaporamaChoisi && kind === 'photo' && pendingPhotos.length > 1 && garderChoisi();
-  const author = { authorUid: session.uid, authorName: session.member.name, ...(garderChoisi() ? {} : { garder: false }), ...(silence ? { diaporama: true } : {}) };
+  const author = { authorUid: session.uid, authorName: session.member.name, ...(garderChoisi() ? {} : { garder: false }) };
   setStatus('');
   if (kind === 'video' ? !pendingVideo : !pendingPhotos.length) return;
   // Une photo à la fois : en cas de coupure, seules les photos restantes sont mises en attente.
@@ -3162,7 +3144,7 @@ $('form-post').addEventListener('submit', async (e) => {
   try {
     for (const item of items) {
       if (!navigator.onLine) throw new Error('hors ligne');
-      setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 && !silence ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
+      setBusy(kind === 'video' ? 'Envoi de la vidéo…' : pendingPhotos.length > 1 ? `Envoi des ${pendingPhotos.length} photos…` : 'Envoi…');
       const envoi = envoyerGarde(item);
       // L'envoi est noté sur le téléphone (papote-envois) : c'est lui qui repartira, plus le brouillon de la feuille.
       enVol.get(item.pid)?.then(oublierBrouillonEnvoi);
@@ -3186,7 +3168,6 @@ $('form-post').addEventListener('submit', async (e) => {
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
     const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
-    else if (silence) toast(`Photos ajoutées au diaporama de ${qui}, sans sonner`, 4000);
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {

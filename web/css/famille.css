@@ -618,9 +618,6 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .paire { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .paire .secondary { justify-content: center; min-height: 54px; font-size: 16px; font-weight: 700; }
 .send-btn { margin-top: 12px; }
-/* Plusieurs photos : « Sans sonner » et « Envoyer » côte à côte, de même taille. */
-.send-boutons.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.send-boutons.deux > button { width: 100%; margin: 0; min-height: 54px; justify-content: center; font-size: 16px; font-weight: 700; }
 /* Téléphone couché : la vidéo à gauche, la légende et Envoyer à droite, sans rien à faire défiler.
    « Couché » = large ET bas. Un téléphone tenu debout dont le clavier est ouvert laisse lui aussi une page plus large
    que haute (412 × 377 chez Tanguy, 09/12 : la feuille passait en deux colonnes, le champ et Envoyer écrasés à
