@@ -185,10 +185,11 @@ test('Cloche : « Mamie a vu » et rappels confirmés ne comptent pas dans le ch
     title: 'Kiné', kind: 'rdv', time: '10:00', repeat: 'daily', createdBy: 'Marc', auteur: uMarc, createdAt: maintenant,
   });
   // Appels décrochés des autres : de nouveau dans la cloche, et comptés (Tanguy, 17/12, revient sur le 16/12), sans durée.
-  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'a confirmé le rappel « Pharmacie »', 'Marc a ajouté le rappel « Kiné »', 'Mamie Emma a appelé Marc', 'Marc a appelé Mamie Emma']);
+  // Mes propres appels aussi, pour suivre qui a appelé quand, mais hors du chiffre (Tanguy, 17/12).
+  await notifsArrivees(julie, ['Mamie Emma a vu le message que vous avez envoyé', 'a confirmé le rappel « Pharmacie »', 'Marc a ajouté le rappel « Kiné »', 'Mamie Emma a appelé Marc', 'Marc a appelé Mamie Emma', 'Vous avez appelé Mamie Emma']);
   assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Marc a appelé Mamie Emma en vidéo|Mamie Emma a appelé Marc en vidéo/ }).count(), 0, '« en vidéo » seulement pour une vidéo');
-  // Plus de lignes qui ne m'apprennent rien (Tanguy, 16/12) : mes propres envois et mes propres appels.
-  assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Vous avez écrit|Vous avez appelé|Julie a appelé/ }).count(), 0, 'lignes inutiles retirées');
+  // Plus de lignes qui ne m'apprennent rien (Tanguy, 16/12) : mes propres envois.
+  assert.strictEqual(await julie.page.locator('#notifs li', { hasText: /Vous avez écrit|Julie a appelé/ }).count(), 0, 'lignes inutiles retirées');
   assert.strictEqual(await badge(julie), '2', 'seuls les deux appels des autres comptent');
   await voirLesNotifs(julie);
   await julie.page.reload();

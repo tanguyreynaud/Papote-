@@ -203,8 +203,9 @@ function events() {
       const appelDe = `${moi ? 'votre appel' : 'l\'appel'}${sonSeul ? '' : ' vidéo'}${moi ? '' : ` ${deOuD(from)}${from}`}`;
       if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true });
       else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true });
-      // Appel décroché d'un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12). Le mien : je le sais.
-      else if (c.answer && !moi) add(date, sonSeul ? 'phone' : 'call', `${from} a appelé ${grand}${sonSeul ? '' : ' en vidéo'}`, false, false, PAGE.call, false);
+      // Appel décroché d'un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12). Le mien aussi, pour
+      // suivre qui a appelé quand, mais hors du chiffre (Tanguy, 17/12 : « on peut mettre ses propres appels »).
+      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${sonSeul ? '' : ' en vidéo'}` : `${from} a appelé ${grand}${sonSeul ? '' : ' en vidéo'}`, moi, false, PAGE.call, moi);
     }
   }
   // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
