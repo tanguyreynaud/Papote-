@@ -41,6 +41,11 @@ function Version {
 function Majeure($v) { if ($v -match '^(\d+)') { return [int]$Matches[1] } else { return 0 } }
 function EnWifi { return (Adb shell cmd wifi status) -match 'connected to' }
 function Comptes { return [regex]::Matches((Adb shell dumpsys account), 'Account \{name=').Count }
+# Carte SIM dans la tablette (même bloquée par un code PIN) : un état par emplacement, séparés par des virgules.
+function SimDedans {
+    $etats = @("$(Adb shell getprop gsm.sim.state)" -split ',' | ForEach-Object { $_.Trim() })
+    return [bool]($etats | Where-Object { $_ -match '^(READY|LOADED|PIN_REQUIRED|PUK_REQUIRED|NETWORK_LOCKED)$' })
+}
 
 $avant = Version
 if (-not $avant) { Say 'Moteur des pages (WebView) introuvable : rien à faire.' 'Yellow'; return }
@@ -59,6 +64,18 @@ while (-not (EnWifi)) {
     Adb shell am start -a android.settings.WIFI_SETTINGS | Out-Null
     Say 'La tablette n''est pas en Wi-Fi. Connectez-la au Wi-Fi sur l''écran ouvert, puis appuyez sur Entrée (ou tapez « passer »).' 'Yellow'
     if ((Read-Host) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi.' 'Yellow'; return }
+}
+# 2. JAMAIS de compte Google avec une carte SIM dans la tablette (17/12). Android rattache tout seul le numéro de la
+#    SIM au compte connecté (« Vérifier automatiquement les numéros »), et Google le garde même après le retrait du
+#    compte : le bouton vidéo de l'appli Téléphone d'un proche (Google Meet) faisait alors sonner le téléphone de la
+#    personne qui avait installé la tablette (T-003, 17/12). La carte est retirée le temps de la mise à jour.
+$simRetiree = $false
+while (SimDedans) {
+    $simRetiree = $true
+    Say ('Retirez la carte SIM de la tablette avant de vous connecter avec un compte Google : sinon son numéro reste ' +
+         'rattaché à ce compte, et un appel vidéo vers la tablette ferait sonner votre téléphone. ' +
+         'Appuyez sur Entrée une fois la carte retirée (ou tapez « passer » pour ne pas faire la mise à jour).') 'Yellow'
+    if ((Read-Host) -eq 'passer') { Say 'Mise à jour du moteur passée : à refaire avant l''envoi, carte SIM retirée.' 'Yellow'; return }
 }
 # 2. Play Store réactivé le temps de la mise à jour, toujours recoupé à la fin (même lancé seul, même en cas d'erreur).
 try {
@@ -80,6 +97,10 @@ while ((Comptes) -gt 0) {
     if ((Read-Host) -eq 'passer') { Say 'Compte laissé : le mode kiosque refusera de s''activer tant qu''il est là.' 'Yellow'; break }
 }
 if ((Comptes) -eq 0) { Say 'Aucun compte sur la tablette.' 'Green' }
+if ($simRetiree) {
+    if ((Comptes) -eq 0) { Say 'Vous pouvez remettre la carte SIM dans la tablette.' 'Green' }
+    else { Say 'Ne remettez PAS la carte SIM tant qu''un compte Google est sur la tablette.' 'Red' }
+}
 Adb shell input keyevent KEYCODE_HOME | Out-Null
 } finally {
     # Comme economie-donnees.ps1 : Play Store coupé, pour qu'il ne télécharge rien sur la carte SIM.
