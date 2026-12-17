@@ -30,7 +30,14 @@ async function commandeLivree({ email, etat = {}, heure = null, fuseau } = {}) {
     const decalage = ((13 - new Date().getUTCHours()) % 24 + 24) % 24;
     const ecart = decalage > 14 ? decalage - 24 : decalage;
     fuseau = ecart === 0 ? 'Etc/UTC' : `Etc/GMT${ecart > 0 ? '-' : '+'}${Math.abs(ecart)}`;
-    fuseauJava = fuseau; // le code Java de la tablette aussi (Veille.java)
+  }
+  // Le code Java de la tablette (Veille.java, nuit toujours active) vit à la même heure que l'écran : même fuseau, ou,
+  // avec une heure choisie, le fuseau où il est cette heure-là maintenant (à l'heure près).
+  if (fuseau) fuseauJava = fuseau;
+  else if (heure) {
+    const decalage = ((Number(heure.slice(11, 13)) - new Date().getUTCHours()) % 24 + 24) % 24;
+    const ecart = decalage > 14 ? decalage - 24 : decalage;
+    fuseauJava = ecart === 0 ? 'Etc/UTC' : `Etc/GMT${ecart > 0 ? '-' : '+'}${Math.abs(ecart)}`;
   }
   const tab = await acteurs.tablettePreparee();
   const mamie = await tablette.allumer({ tab, etat, heure, fuseau, fuseauJava });
@@ -83,9 +90,10 @@ async function brancherChezMamie(mamie) {
   }
   try {
     const fid = await g.attendreBase(async () => (await mamie.pont('reglages')).fid, 'la tablette entre dans sa famille', 40_000);
-    // Les essais tournent à toute heure : la famille coupe la veille (sinon, lancés après 21 h, l'écran dort et
-    // recouvre tout). nuit.test.js la règle lui-même.
-    await s.db.doc(`families/${fid}`).update({ veille: { active: false, de: 21, a: 6, aMin: 30 } });
+    // Les essais tournent à toute heure : la famille repousse la veille au plus tard (minuit - 5 h ; elle ne se coupe
+    // plus depuis le 16/12, « active » n'est plus suivi) ; la tablette vit à 13 h ou à l'heure choisie par l'essai.
+    // nuit.test.js la règle lui-même.
+    await s.db.doc(`families/${fid}`).update({ veille: { active: false, de: 0, a: 5 } });
     await mamie.pont('changed').catch(() => {});
     await g.attendreBase(async () => (await mamie.pont('reglages')).veille_active === false, 'la tablette apprend que la veille est coupée', 150_000);
     return fid;

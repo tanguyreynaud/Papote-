@@ -7,7 +7,9 @@ brancher();
 
 const appels = (fid) => g.liste(`families/${fid}/calls`);
 // L'heure qu'il est vraiment, à Paris (novembre : UTC+1), pour une horloge tenue par l'essai, à la bonne heure.
-const maintenantAParis = () => new Date(Date.now() + 3600_000).toISOString().slice(0, 19);
+// Aujourd'hui à 13 h (minute d'ici) : la nuit est toujours active depuis le 16/12, un essai lancé la nuit ne doit pas
+// trouver la tablette endormie.
+const maintenantAParis = () => { const t = new Date(Date.now() + 3600_000).toISOString(); return `${t.slice(0, 11)}13${t.slice(13, 19)}`; };
 
 test('SOS par internet : double appui, « Annuler » rattrape ; relancé, il part après 5 s, Julie décroche, un seul appel', { timeout: 200_000 }, async () => {
   const { julie, mamie, fid } = await familleChezMamie();

@@ -553,7 +553,7 @@ test('Une journée entière chez Mamie, la même famille du matin au lendemain (
 
   // ---------- Les jours suivants : 3 envois pas vus ----------
   await etape('3 envois de suite pas vus sur 2 jours : une notification aux responsables, « Un petit appel ? » sur l\'accueil ; Mamie touche « OK », l\'alerte s\'en va', async () => {
-    await s.db.doc(`families/${fid}`).update({ veille: { active: false, de: 21, a: 6, aMin: 30 } });
+    await s.db.doc(`families/${fid}`).update({ veille: { active: false, de: 0, a: 5 } }); // plus de veille à 21-22 h
     await mamie.pont('changed').catch(() => {});
     await remettreAuCalme();
     const notifsAvant = s.notifications.length;
