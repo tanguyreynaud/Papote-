@@ -29,7 +29,7 @@ Les autres listes (commandes, stock, app famille) viendront à côté de celle-c
 - 🤖 Mode kiosque (propriétaire de l'appareil) réellement actif
 - 🤖 Redémarrage : Papote revient seule et verrouillée en moins d'une minute
 - 🤖 Carte SIM sans code PIN (sinon avertissement rouge)
-- 👤 (Info) Numéro de la nouvelle carte SIM cherché dans WhatsApp sur votre téléphone : un profil = ancien titulaire encore sur WhatsApp. Pas besoin de changer de carte (appels et SMS arrivent bien à la tablette) ; l'appli dit aux proches de ne jamais écrire par WhatsApp à ce numéro (17/12)
+- 👤 (Info) Numéro de la nouvelle carte SIM cherché dans WhatsApp sur votre téléphone : un profil = ancien titulaire encore sur WhatsApp. Pas besoin de changer de carte (appels et SMS arrivent bien à la tablette) (17/12)
 - 🤖 Tablette notée au stock, numéro T-xxx affiché
 - 👤 Écrire le numéro T-xxx sur le carton
 
