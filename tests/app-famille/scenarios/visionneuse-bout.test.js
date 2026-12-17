@@ -23,8 +23,15 @@ test('Visionneuse : glisser entre deux photos, puis après la dernière', async 
   await julie.page.locator('#photos li.shot .shot-frame').first().click();
   await julie.page.locator('#viewer').waitFor({ state: 'visible' });
   await julie.page.waitForTimeout(600);
-  const cdp = await julie.context.newCDPSession(julie.page);
-  const toucher = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  // Chromium : vrais touchers (CDP). WebKit n'a pas de CDP : le même glissement au pointeur (la visionneuse écoute les
+  // événements pointer, toucher ou souris pareil).
+  const cdp = banc.WEBKIT ? null : await julie.context.newCDPSession(julie.page);
+  const toucher = async (type, x, y) => {
+    if (cdp) return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    if (type === 'touchStart') { await julie.page.mouse.move(x, y); return julie.page.mouse.down(); }
+    if (type === 'touchMove') return julie.page.mouse.move(x, y);
+    return julie.page.mouse.up();
+  };
   // 1. Vers la suivante, arrêté au milieu : la jonction des deux pages.
   await toucher('touchStart', 300, 400);
   for (let x = 290; x >= 100; x -= 10) await toucher('touchMove', x, 400);
@@ -61,5 +68,5 @@ test('Visionneuse : glisser entre deux photos, puis après la dernière', async 
   assert.strictEqual(await julie.page.locator('#viewer').isVisible(), false, 'glisser après la dernière ferme la visionneuse');
   const vid = await julie.page.evaluate(() => [...document.querySelectorAll('video')].map((v) => `${v.id}:${v.disableRemotePlayback}`).join(' '));
   assert.ok(!vid.includes(':false'), `aucune vidéo projetable : ${vid}`);
-  await cdp.detach().catch(() => {});
+  if (cdp) await cdp.detach().catch(() => {});
 });
