@@ -120,7 +120,7 @@ self.addEventListener('fetch', (event) => {
 //   { type: 'manque', cid, nom } personne n'a répondu : la sonnerie devient « Appel manqué »
 //   { type: 'alerte', urgence: 'sos', fid, quand } SOS sans réponse : ouvre « Rappeler » (?rappeler=1&sos=1)
 //   { type: 'essai' }            « Tester la sonnerie » (Réglages, Ce téléphone) : touchée, elle ouvre l'appli avec
-//                                ?reglages=1&sonnerie=ok et l'appli note que ce téléphone sonne (Tanguy, 11/12)
+//                                ?sonnerie=ok (l'accueil) et l'appli note que ce téléphone sonne (Tanguy, 11/12)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
 // « anniversaire » (16/12) : « C'est l'anniversaire de … » a sa propre place.
 const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire'];
@@ -224,7 +224,8 @@ async function montrer(event) {
       vibrate: [500, 250, 500],
       icon: 'icons/icon-192.png',
       badge: 'icons/badge-96.png',
-      data: { url: '/?reglages=1&sonnerie=ok' },
+      // L'accueil, pas Réglages : l'essai part aussi tout seul de l'accueil (Tanguy 17/12), où la carte disparaît.
+      data: { url: '/?sonnerie=ok' },
     });
   } else if (data.type === 'fin') {
     // Un autre proche a décroché (functions/appels.js, 10/12) : « X vous appelle » restait affichée jusqu'à ce qu'on

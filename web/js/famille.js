@@ -3919,11 +3919,13 @@ function renderEssaiSonnerie() {
 }
 const demanderEssai = (jeton) => httpsCallable(getFunctions(getApp(), 'europe-west1'), 'essaiSonnerie', { timeout: 20000 })({ fid: session.fid, jeton })
   .then((r) => r.data || {});
-$('phone-essai-btn').addEventListener('click', async () => {
+$('phone-essai-btn').addEventListener('click', () => lancerEssai());
+async function lancerEssai() {
   if (essai.etat === 'envoi' || !session) return;
   clearTimeout(essai.minuterie);
   essai.etat = 'envoi';
   renderEssaiSonnerie();
+  renderPushNudge();
   const ouverte = session;
   let r;
   try {
@@ -3943,7 +3945,7 @@ $('phone-essai-btn').addEventListener('click', async () => {
   if (r.ok) {
     essai.etat = 'attente';
     essai.minuterie = setTimeout(() => {
-      if (essai.etat === 'attente') { essai.etat = 'rien'; renderEssaiSonnerie(); }
+      if (essai.etat === 'attente') { essai.etat = 'rien'; renderEssaiSonnerie(); renderPushNudge(); }
     }, ESSAI_ATTENTE_MS);
   } else if (['rien', 'inconnu', 'refuse'].includes(r.raison)) essai.etat = 'rien'; // jeton refusé par Google : pareil
   else {
@@ -3953,7 +3955,8 @@ $('phone-essai-btn').addEventListener('click', async () => {
       : 'L\'essai n\'a pas pu partir. Vérifiez la connexion, puis touchez Réessayer.';
   }
   renderEssaiSonnerie();
-});
+  renderPushNudge();
+}
 // Notification d'essai touchée (?sonnerie=ok, à l'ouverture ou appli déjà ouverte).
 function sonnerieConfirmee() {
   noterSonnerieVerifiee();
@@ -3961,7 +3964,8 @@ function sonnerieConfirmee() {
   essai.etat = 'repos';
   if (!session) return;
   renderPhoneCard();
-  toast('Vérifié : votre téléphone sonne.');
+  renderPushNudge();
+  toast(`C'est bon : ce téléphone sonne quand ${session.family.name} appelle.`);
 }
 // Chaque toucher sur ces lignes a un effet visible (Tanguy 17/11 : allumées, elles semblaient ne rien faire) :
 // la demande d'autorisation si elle est possible, sinon une phrase qui dit pourquoi et où le régler.
@@ -4993,10 +4997,68 @@ try {
 } catch (e) { /* rien */ }
 
 // Notifications : sans elles, la tablette ne peut faire sonner le téléphone que si l'app est ouverte.
+// Tanguy 17/12 (Pixel 9a, Papote installée) : Chrome disait « autorisées », Android avait coupé les notifications de
+// l'appli, la carte était cachée et rien n'avait jamais été demandé. Une page web ne peut pas lire ce blocage (voir
+// sonnerieAVerifier, push.js) : tant qu'un essai n'a pas été reçu ET touché sur ce téléphone, la carte reste en haut de
+// l'accueil, et l'essai part tout seul à l'ouverture (une fois par jour au plus). Refusées : la carte reste aussi.
+// États : 'demander' (le toucher fait apparaître la question du téléphone), 'essai' (notification d'essai en route),
+// 'pas-parti' (l'essai n'a pas pu partir), 'muet' (refusées, ou essai jamais touché).
+function etatCarteSonnerie() {
+  if (inNativeApp() || inIosApp()) return !pushAllowed() && !pushRefused() ? 'demander' : null;
+  if (pushRefused()) return 'muet';
+  if (!pushAllowed()) return 'demander';
+  if (!sonnerieAVerifier()) return null;
+  if (pushEnCours || essai.etat === 'envoi' || essai.etat === 'attente') return 'essai';
+  if (essai.etat === 'erreur') return 'pas-parti';
+  return 'muet';
+}
 async function renderPushNudge() {
-  badgeDu('push-nudge', !!session && !pushAllowed() && !pushRefused() && await pushSupported());
-  // iPhone : une notification avec un seul son, pas une sonnerie qui dure comme sur Android.
-  if (isIos()) $('push-nudge-text').textContent = 'Une notification vous prévient même app fermée, et si la tablette est débranchée';
+  const etat = session && await pushSupported() ? etatCarteSonnerie() : null;
+  badgeDu('push-nudge', !!etat);
+  if (!etat) return;
+  const nom = session.family.name;
+  const [titre, texte] = {
+    // iPhone : une notification avec un seul son, pas une sonnerie qui dure comme sur Android.
+    demander: ['Faire sonner ce téléphone', `Pour les appels de ${nom}. Touchez ici, puis « Autoriser ».`],
+    essai: ['Essai de sonnerie en cours', 'Touchez la notification en haut de l\'écran.'],
+    'pas-parti': ['Essai de sonnerie pas parti', 'Vérifiez la connexion, puis touchez ici.'],
+    muet: ['Ce téléphone ne sonne pas', `Les appels de ${nom} n'arrivent pas. Touchez ici pour régler.`],
+  }[etat];
+  const carte = $('push-nudge');
+  carte.dataset.etat = etat;
+  carte.querySelector('strong').textContent = titre;
+  $('push-nudge-text').textContent = texte;
+}
+// Essai automatique à l'ouverture : une fois par jour au plus et par téléphone, tant que la sonnerie n'est pas vérifiée.
+const CLE_ESSAI_AUTO = 'papote.essaiAuto';
+let sonnerieOkPending = false; // ouverte par la notification d'essai touchée (appli fermée) : le dire à l'accueil
+function essaiAutomatique() {
+  if (!session || !sonnerieAVerifier() || essai.etat !== 'repos') return;
+  const jour = new Date().toLocaleDateString('fr-CA');
+  try {
+    if (localStorage.getItem(CLE_ESSAI_AUTO) === jour) return;
+    localStorage.setItem(CLE_ESSAI_AUTO, jour);
+  } catch (e) { return; }
+  lancerEssai();
+}
+// Carte touchée : selon son état, la question du téléphone, un rappel de toucher la notification, un nouvel essai ou
+// la marche à suivre pour rallumer les notifications de Papote (avec « Réessayer » qui relance l'essai).
+function toucherCarteSonnerie() {
+  const etat = $('push-nudge').dataset.etat;
+  if (etat === 'essai') { toast('Touchez la notification d\'essai, en haut de l\'écran.'); return; }
+  if (etat === 'pas-parti') { lancerEssai(); return; }
+  if (etat === 'muet' && !pushRefused() && sonnerieAVerifier()) {
+    const nom = session.family.name;
+    const etapes = messageNotifications(nom).etapes.slice(0, -1);
+    etapes.push({ icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Puis touchez « Réessayer ».' });
+    fenetreReessayer({
+      titre: 'Faire sonner ce téléphone',
+      texte: `Les notifications de Papote ne sont pas autorisées sur ce téléphone. Pour qu'il sonne quand ${nom} appelle :`,
+      etapes,
+    }, lancerEssai);
+    return;
+  }
+  activerNotifications();
 }
 let pushEnCours = false;
 let toursPush = 0; // seule la dernière demande (un « Réessayer » pendant qu'une autre attend encore) agit sur l'écran
@@ -5040,7 +5102,8 @@ async function activerNotifications() {
   let ok = false;
   try {
     ok = await enablePush(fidsDuCompte(), session.uid, () => {
-      badgeDu('push-nudge', false);
+      // Navigateur : la carte ne disparaît pas, elle passe à l'essai de sonnerie (sans clignoter, Tanguy 17/12).
+      renderPushNudge();
       fenetrePush?.fermer();
       fenetrePush = null;
     });
@@ -5063,6 +5126,9 @@ async function activerNotifications() {
     fenetrePush?.fermer();
     fenetrePush = null;
     toast(`Notifications activées : ${nom} pourra vous appeler.`);
+    // Autorisées par le navigateur : reste à vérifier que ce téléphone sonne vraiment (Android peut les couper pour
+    // l'appli installée sans que la page le voie, Tanguy 17/12).
+    if (sonnerieAVerifier()) lancerEssai();
     return;
   }
   const raison = raisonEchecPush();
@@ -5080,7 +5146,7 @@ async function activerNotifications() {
     notice($('phone-push-text').textContent);
   } else if (!fenetrePush) sansReponse(); // fenêtre fermée sans choisir, ou question jamais affichée
 }
-$('push-nudge').addEventListener('click', activerNotifications);
+$('push-nudge').addEventListener('click', toucherCarteSonnerie);
 // App Android : tant qu'Android peut la mettre en pause (?pause=1), elle risque de ne plus sonner
 // si on ne l'ouvre pas pendant quelques mois. La carte ouvre le bon réglage par l'app elle-même.
 function renderPauseNudge() {
@@ -11155,6 +11221,11 @@ async function entrerDansLAppli() {
   if (pushAllowed() || inNativeApp()) enablePush(fidsDuCompte(), session.uid);
   etatNotifs = etatAutorisationNotifs();
   renderNotifsNudge();
+  essaiAutomatique();
+  if (sonnerieOkPending) {
+    sonnerieOkPending = false;
+    toast(`C'est bon : ce téléphone sonne quand ${session.family.name} appelle.`);
+  }
   warmUpCalls();
   startAgenda(session, setNotifReminders, visageCarre, setNotifAnniversaires);
   startNotifs(session);
@@ -11285,6 +11356,7 @@ async function start() {
   // Retiré de l'adresse : une page rechargée plus tard (jeton changé entre-temps) ne le redit pas.
   if (params.get('sonnerie') === 'ok') {
     noterSonnerieVerifiee();
+    sonnerieOkPending = true;
     try {
       const sans = new URLSearchParams(location.search);
       sans.delete('sonnerie');

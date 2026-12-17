@@ -296,6 +296,11 @@ test('Navigateur : « Recevoir les appels » → numéro → prélèvement ; dou
   await g.doubleAppui(julie, '#push-nudge');
   assert.strictEqual(await julie.page.locator('#push-nudge').getAttribute('aria-busy'), 'true');
   await g.toast(julie, 'Notifications activées');
+  // Autorisées par le navigateur : la carte reste tant que l'essai de sonnerie n'a pas été touché (Tanguy 17/12).
+  await julie.page.waitForFunction(() => document.getElementById('push-nudge').dataset.etat !== 'demander');
+  await julie.page.locator('#push-nudge').waitFor({ state: 'visible', timeout: 5000 }); // la carte attend l'essai touché
+  // La notification d'essai touchée, appli ouverte : le service worker le dit à l'appli, la carte s'en va.
+  await julie.page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'appel-ouvert', url: '/?sonnerie=ok' } })));
   await remplacee(julie, 'contact-encart', '1 / 2', 'appels → numéro');
   assert.strictEqual(await julie.page.evaluate(() => window.__demandes), 1, 'une seule demande');
 
