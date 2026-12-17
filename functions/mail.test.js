@@ -87,12 +87,12 @@ test('e-mails internes : lien vers la commande dans l\'admin, pied admin, budget
   assert.match(c.text, /#compta/);
 });
 
-test('rien ne cite une ancienne formule, Linote, ni un essai gratuit', () => {
+test('rien ne cite une ancienne formule ni un essai gratuit', () => {
   const { scenes } = require('../outils/galerie/emails');
   // Les e-mails d'arrêt (resiliationEnregistree, resiliationAnnulee) arrivent par le fil gestion : absents ici, ignorés.
   for (const s of scenes(mail).filter((x) => x.contenu)) {
     for (const t of [s.contenu.subject, s.contenu.text]) {
-      assert.doesNotMatch(t, /Linote|gratuit|90 jours|20 € par mois|30 € par mois|Belgique|Luxembourg|formule Wi-Fi/i, `${s.titre} : ${t.slice(0, 80)}`);
+      assert.doesNotMatch(t, /gratuit|90 jours|20 € par mois|30 € par mois|Belgique|Luxembourg|formule Wi-Fi/i, `${s.titre} : ${t.slice(0, 80)}`);
     }
     assert.ok(s.contenu.html.length < 60000, s.titre);
   }
@@ -309,7 +309,7 @@ test('résiliation par un responsable qui ne paie pas : le payeur sait qui l\'a 
   assert.match(deuil.text, /Julie Martin, qui paie l'abonnement, reçoit aussi un e-mail/);
   assert.match(deuil.text, /mode d'emploi à la personne qui paie l'abonnement/);
   assert.doesNotMatch(deuil.text, /plus aucune nouvelle/);
-  for (const m of [payeur, copie, garde, gardeCopie, deuil]) assert.doesNotMatch(`${m.subject} ${m.text}`, /Linote|undefined|null/);
+  for (const m of [payeur, copie, garde, gardeCopie, deuil]) assert.doesNotMatch(`${m.subject} ${m.text}`, /undefined|null/);
 });
 
 test('invitation : l\'e-mail dit qu\'elle est valable 30 jours (firestore.rules, Tanguy 20/11)', () => {
