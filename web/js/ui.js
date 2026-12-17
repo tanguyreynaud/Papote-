@@ -296,7 +296,8 @@ function dialog(message, buttons, extra = null) {
     // Petit écran : la fenêtre, plus haute que l'écran, défile à l'intérieur. Sans preventScroll, le bouton qui prend
     // la main (en bas) faisait défiler jusqu'à lui : on arrivait sur la fin du texte, titre et premières étapes coupés
     // (tests du 21/11, « Que faire ? » : Marc, Nadia, Paul). La fenêtre s'ouvre toujours sur son titre.
-    (extra?.stack ? row.firstChild : row.lastChild).focus({ preventScroll: true }); // rangée ou empilés : le bouton principal est le dernier
+    // Rangée ou empilés : le bouton principal est le dernier, sauf quand il est mis à gauche (« Ajouter », 17/12).
+    (extra?.focusPrincipal ? row.querySelector('.primary') : extra?.stack ? row.firstChild : row.lastChild)?.focus({ preventScroll: true });
     box.scrollTop = 0;
   });
 }
@@ -321,14 +322,14 @@ function iconeDe(message) {
 
 /** nonLabel : le mot du bouton qui renonce ; adresse : une adresse e-mail montrée seule sur sa ligne sous la question. */
 /**
- * « Continuer sans numéro / photo ? » de « Vos informations » (Tanguy, 17/12) : « Ajouter » en bleu, « Continuer » en
- * blanc. Renvoie 'continuer', 'ajouter', ou false (croix, fond : on reste sur le formulaire, rien ne part).
+ * « Continuer sans numéro / photo ? » de « Vos informations » (Tanguy, 17/12) : « Ajouter » en bleu à gauche, « Continuer »
+ * en blanc à droite. Renvoie 'continuer', 'ajouter', ou false (croix, fond : on reste sur le formulaire, rien ne part).
  */
 export function fenetreContinuerSans(message) {
   return dialog(message, [
-    { label: 'Continuer', value: 'continuer', cls: 'secondary' },
     { label: 'Ajouter', value: 'ajouter', cls: 'primary' },
-  ], { icone: iconeDe(message) });
+    { label: 'Continuer', value: 'continuer', cls: 'secondary' },
+  ], { icone: iconeDe(message), focusPrincipal: true });
 }
 
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
