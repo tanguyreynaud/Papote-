@@ -78,8 +78,27 @@ export async function demanderMedia(contraintes, pendantUnToucher = false) {
       for (const n of noms) media[n] = 'bloque';
     }
   }
+  // Le navigateur dit « autorisé » pour tout ce qui est demandé, et la demande est pourtant rejetée (maman de Tanguy,
+  // 17/12, Samsung) : c'est le téléphone qui bloque la caméra ou le micro au navigateur, dans ses Paramètres. La
+  // fenêtre Papote le dit tout de suite, avec le chemin des Paramètres du téléphone (messageMedia, telephone).
+  if (noms.every((n) => su[n] === 'granted')) {
+    for (const n of noms) if (media[n] !== 'autorise') media[n] = 'bloque';
+    premier.err.telephone = true;
+  }
   premier.err.media = media;
   throw premier.err;
+}
+
+/**
+ * Deuxième demande de suite restée sans autorisation, sans preuve d'un blocage (17/12) : le téléphone a montré sa
+ * fenêtre, la personne a touché « Autoriser », et le téléphone refuse quand même, parce qu'il bloque la caméra ou le
+ * micro au navigateur dans ses Paramètres. Avant, la fenêtre « Autoriser » revenait à l'identique, sans fin. Ce qui
+ * n'est pas autorisé est maintenant dit bloqué par le téléphone : la fenêtre suivante montre où l'autoriser.
+ */
+export function bloqueParLeTelephone(err) {
+  for (const n of Object.keys(err.media || {})) if (err.media[n] !== 'autorise') err.media[n] = 'bloque';
+  err.telephone = true;
+  return err;
 }
 
 /**
@@ -135,7 +154,7 @@ function symboleAdresse(a, suite) {
 function etapes(noms, a = appareil(), recharge = true) {
   const quoi = reglage(noms, a.ios);
   const pluriel = noms.length > 1;
-  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « Réessayer ».' };
+  const fin = { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « C\'est fait ».' };
   if (a.ios) {
     // L'appli de l'écran d'accueil suit les réglages de Safari. Les autres navigateurs (Chrome, Firefox, Edge, Opera)
     // ont chacun leur ligne dans les Réglages de l'iPhone, avec un interrupteur.
@@ -144,14 +163,14 @@ function etapes(noms, a = appareil(), recharge = true) {
     // iOS 18 et 26 : menu de la page puis « … », « Caméra »). Safari ne tient compte du changement qu'une fois la
     // page rechargée : « Réessayer » recharge donc Papote (famille.js, autoriserMedia).
     // Pendant un appel (« Passer en vidéo »), rien ne se recharge : l'appel serait coupé.
-    const finIos = recharge ? { ...fin, texte: 'Touchez « Réessayer ». Papote se recharge.' } : fin;
+    const finIos = recharge ? { ...fin, texte: 'Touchez « C\'est fait ». Papote se recharge.' } : fin;
     if (a.appli) {
       // L'appli iPhone : sa propre ligne « Papote » dans les Réglages, avec un interrupteur par appareil. iOS relance
       // l'appli quand on change ce réglage : on revient simplement dans Papote.
       return [
         { icone: 'i-gear', titre: 'Ouvrez les Réglages de l\'iPhone', texte: a.iosAncien ? 'Descendez jusqu\'à « Papote » et touchez-le.' : 'Touchez « Apps », puis « Papote ».' },
         { icone: icone(noms), titre: quoi, texte: pluriel ? 'Activez les deux interrupteurs.' : 'Activez l\'interrupteur.' },
-        { ...fin, texte: 'Touchez « Réessayer ».' },
+        { ...fin, texte: 'Touchez « C\'est fait ».' },
       ];
     }
     if (a.nav === 'Safari' && !a.installee) {
@@ -248,6 +267,19 @@ export function messageNotifications(nom, a = appareil()) {
   return { titre: 'Notifications non autorisées', texte: `Pour que votre téléphone sonne quand ${nom} appelle :`, etapes: pas };
 }
 
+// Le téléphone (Android) bloque la caméra ou le micro au navigateur qui porte Papote : le réglage est dans les
+// Paramètres du téléphone, à la ligne de ce navigateur (une appli installée depuis Chrome ou Samsung Internet suit
+// les autorisations de ce navigateur). Mots d'Android : « Appareil photo » et « Micro ».
+function etapesTelephone(noms, a) {
+  const ou = a.nav === 'autre' ? 'l\'application où Papote est ouvert' : `« ${a.nav} »`;
+  const quoi = noms.map((n) => (n === 'micro' ? '« Micro »' : '« Appareil photo »')).join(' et ');
+  return [
+    { icone: 'i-gear', titre: 'Ouvrez les Paramètres du téléphone', texte: `Touchez « Applications », puis ${ou}.` },
+    { icone: icone(noms), titre: 'Touchez « Autorisations »', texte: `Autorisez ${quoi}.` },
+    { icone: 'i-check', titre: 'Revenez dans Papote', texte: 'Touchez « C\'est fait ».' },
+  ];
+}
+
 const maj = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const USAGES = { appel: 'l\'appel vidéo', video: 'passer en vidéo', micro: 'répondre', film: 'filmer', photo: 'prendre une photo' };
 
@@ -255,18 +287,27 @@ const USAGES = { appel: 'l\'appel vidéo', video: 'passer en vidéo', micro: 'r�
  * La fenêtre à afficher pour une autorisation manquante. media : err.media ; usage : 'appel', 'video', 'micro', 'film'.
  * Renvoie { titre, texte, etapes (ou null), bouton }.
  */
-export function messageMedia(media, usage, a = appareil()) {
+export function messageMedia(media, usage, a = appareil(), telephone = false) {
   const noms = ['camera', 'micro'].filter((n) => media[n]);
   const bloques = noms.filter((n) => media[n] === 'bloque');
   const dejaOk = noms.filter((n) => media[n] === 'autorise');
   const deja = dejaOk.length ? ` ${maj(NOMS[dejaOk[0]])} est déjà ${dejaOk[0] === 'camera' ? 'autorisée' : 'autorisé'}.` : '';
   if (bloques.length) {
     const titre = bloques.length === 2 ? 'Caméra et micro non autorisés' : bloques[0] === 'camera' ? 'Caméra non autorisée' : 'Micro non autorisé';
+    // Bloqué par le téléphone lui-même (Android) : on le dit, avec le chemin de ses Paramètres.
+    if (telephone && a.android) {
+      return {
+        titre,
+        texte: `${deja} Le téléphone bloque ${bloques.map((n) => NOMS[n]).join(' et ')} pour Papote. Pour ${bloques.length === 2 ? 'les ' : 'l\''}autoriser :`.trim(),
+        etapes: etapesTelephone(bloques, a),
+        bouton: 'C\'est fait',
+      };
+    }
     return {
       titre,
       texte: `${deja} Pour autoriser ${bloques.map((n) => NOMS[n]).join(' et ')} :`.trim(),
       etapes: etapes(bloques, a, usage !== 'video'),
-      bouton: 'Réessayer',
+      bouton: 'C\'est fait',
     };
   }
   const reste = noms.filter((n) => media[n] !== 'autorise');
