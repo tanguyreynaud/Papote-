@@ -35,8 +35,7 @@ const app = admin.initializeApp({ credential: admin.credential.cert(require(keyP
       const fid = d.ref.parent.parent.id;
       if (!familles.has(fid)) familles.set(fid, db.doc(`families/${fid}`).get().then((f) => f.get('name') || fid).catch(() => fid));
       const maj = d.get('maj') || {};
-      const vu = d.get('lastOnline');
-      return { nom: await familles.get(fid), version: d.get('appVersion') || null, code: maj.code || null, canal: maj.canal || null, vu: vu && vu.toMillis ? vu.toMillis() : null };
+      return { nom: await familles.get(fid), version: d.get('appVersion') || null, code: maj.code || null, canal: maj.canal || null };
     }));
     const r = quiRecoit(tablettes, { stable: arg('stable'), test: arg('test') });
     console.log('');
