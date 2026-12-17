@@ -1,4 +1,4 @@
-// « Voir l'écran de la tablette » (Tanguy, 14/12, idée reprise de LiNote) : dans Dépanner, un responsable demande à la
+// « Voir l'écran de la tablette » (Tanguy, 14/12) : dans Dépanner, un responsable demande à la
 // tablette une photo de ce qu'elle affiche, pour comprendre quand Mamie dit « ça marche pas ».
 // - le bouton tourne pendant l'attente (15 s au plus), puis la photo s'ouvre dans une fenêtre avec l'heure ;
 // - l'ordre (et donc la photo) est effacé dès qu'elle est montrée : rien n'est gardé ;
