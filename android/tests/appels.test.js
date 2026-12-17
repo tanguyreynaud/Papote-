@@ -680,8 +680,8 @@ test('palier du forfait franchi pendant l\'appel : Éco écrit pour le proche, p
   } finally { await b.fermer(); }
 });
 
-// Pleine qualité sur SIM (Tanguy, 07/12) : 400 kbit/s demandés au proche sous 50 % du forfait, 350 ensuite.
-for (const [conso, kbps] of [[300, 400], [550, 350]]) {
+// Pleine qualité sur SIM (Tanguy, 15/12) : 300 kbit/s demandés au proche de 0 à 65 % du forfait (400 puis 350 avant).
+for (const [conso, kbps] of [[300, 300], [550, 300]]) {
   test(`forfait SIM à ${conso / 10} % : vidéo du proche demandée à ${kbps} kbit/s`, async () => {
     const b = await tablette();
     try {
@@ -713,7 +713,7 @@ test('appel sur la SIM : voix de Mamie à 24 kbit/s, voix du proche en pleine qu
       assert.strictEqual(sonLimite(appel.answer.sdp), false, 'rien n\'est demandé au téléphone : Mamie entend la voix en pleine qualité');
       const encodeurTablette = await b.page.evaluate(() => window.__pcTablette.remoteDescription.sdp);
       assert.strictEqual(sonLimite(encodeurTablette), attendu, reseau ? 'voix de Mamie plafonnée sur la SIM' : 'voix de Mamie libre en Wi-Fi');
-      if (reseau) assert.ok(appel.answer.sdp.includes('b=AS:400'), 'l\'image reste demandée à 400 kbit/s');
+      if (reseau) assert.ok(appel.answer.sdp.includes('b=AS:300'), 'l\'image reste demandée à 300 kbit/s');
     } finally { await b.fermer(); }
   }
 });
