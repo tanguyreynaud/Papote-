@@ -29,6 +29,8 @@ const telephone = (t, etat, sait = null) => t.page.evaluate(([e, s]) => {
     window.__demandes.push({ camera: !!c.video, micro: !!c.audio, toucher: navigator.userActivation ? navigator.userActivation.isActive : null });
     const manque = [c.video && m.camera, c.audio && m.micro].filter((x) => x && x !== 'ok');
     if (!manque.length) return vrai(c);
+    // 'pris' : micro ou caméra tenus par un appel téléphonique en cours (le téléphone répond tout de suite, sans question).
+    if (manque.includes('pris')) throw new DOMException('Could not start audio source', 'NotReadableError');
     if (!manque.includes('bloque')) await new Promise((r) => { setTimeout(r, 900); });
     throw new DOMException('Permission denied', 'NotAllowedError');
   };
@@ -145,6 +147,32 @@ test('Appel vidéo : l\'écran d\'appel ne s\'ouvre pas avant l\'autorisation ; 
   await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
   await julie.page.click('#call-hangup');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+});
+
+test('Appel vidéo lancé pendant un appel téléphonique (micro déjà pris) : un mot clair, pas d\'écran d\'appel, rien ne sonne ; raccroché, l\'appel part', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  await tablette.ouvrir(fid, tab);
+  for (const sait of [null, { camera: 'granted', micro: 'granted' }]) {
+    await telephone(julie, { camera: 'ok', micro: 'pris' }, sait);
+    await lancerAppel(julie);
+    await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'La caméra est déjà prise, peut-être par un appel en cours. Raccrochez, puis réessayez.' }).waitFor();
+    assert.strictEqual(await julie.page.locator('#call').isHidden(), true, 'pas d\'écran d\'appel');
+    assert.strictEqual(await julie.page.locator('#tile-call.tile-attente').count(), 0, 'la tuile est revenue');
+    assert.strictEqual(await fenetre(julie).count(), 0, 'pas de fenêtre d\'autorisation : rien n\'est à autoriser');
+    assert.strictEqual((await g.liste(`families/${fid}/calls`)).length, 0, 'rien ne sonne chez Mamie');
+    await capture(julie.page, 'appel-pendant-un-appel-telephone');
+    await julie.page.locator('.dialog-back:not(.closing) .dialog button').first().click();
+    await julie.page.locator('.dialog-back:not(.closing)').waitFor({ state: 'detached' }).catch(() => {});
+  }
+  // L'appel téléphonique raccroché : l'appel vidéo part normalement.
+  await telephone(julie, { camera: 'ok', micro: 'ok' }, { camera: 'granted', micro: 'granted' });
+  await lancerAppel(julie);
+  await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
+  await julie.page.click('#call-hangup');
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+  // L'appli note l'échec dans sa console (et le relève) : attendu ici.
+  banc.tolerer(julie, /NotReadableError/);
 });
 
 test('Appel vidéo, caméra bloquée et micro autorisé : la fenêtre dit lequel, et où le rouvrir ; « Annuler » ne lance rien', async () => {
