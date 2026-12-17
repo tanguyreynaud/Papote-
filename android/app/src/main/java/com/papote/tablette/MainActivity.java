@@ -329,7 +329,7 @@ public class MainActivity extends Activity implements Sync.Listener {
                     return;
                 }
                 boolean ok = Updater.check(getApplicationContext(), MainActivity.this::occupeePourMaj);
-                handler.postDelayed(this, ok ? 24 * 3600_000L : Updater.attenteMs());
+                handler.postDelayed(this, ok ? Updater.prochaineMs() : Updater.attenteMs());
             }, "papote-maj").start();
         }
     };
