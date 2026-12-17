@@ -70,6 +70,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   assert.ok(await julie.page.locator('#tile-phone .tile-note').isHidden());
   assert.strictEqual(await julie.page.locator('.tiles .tile:visible').count(), 6, 'six tuiles, rien ne bouge');
   assert.ok(await julie.page.locator('#contact-encart').isHidden(), 'la tablette ne l\'appellera pas : pas de « Enregistrez le numéro »');
+  await julie.page.waitForTimeout(1000); // fin du fondu d'arrivée
   await capture(julie, 'appeler-sans-numero');
   // Double toucher : une seule fenêtre, aucun appel.
   await tuile.dblclick();
