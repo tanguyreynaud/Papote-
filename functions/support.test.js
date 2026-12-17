@@ -406,3 +406,11 @@ test('17/12 : [MOTIF:…] lu avant la marque, seulement dans l\'appli avec la de
   const { etatMain } = require('./support')._test;
   assert.strictEqual(etatMain([{ role: 'assistant', content: 'Remplissez la petite demande juste en dessous, avec une photo si vous pouvez.' }]), 'proposee');
 });
+
+test('17/12 : sujet deviné quand l\'assistant ne le donne pas', () => {
+  const { devinerMotif } = require('./support')._test;
+  assert.strictEqual(devinerMotif([{ role: 'user', content: 'Le chargeur ne marche plus' }]), 'chargeur');
+  assert.strictEqual(devinerMotif([{ role: 'user', content: 'J\'ai été prélevé deux fois' }]), 'paiement');
+  assert.strictEqual(devinerMotif([{ role: 'user', content: 'L\'écran est fissuré' }]), 'ecran');
+  assert.strictEqual(devinerMotif([{ role: 'user', content: 'Bonjour, je veux parler à quelqu\'un' }]), null);
+});

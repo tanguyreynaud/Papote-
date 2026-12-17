@@ -314,6 +314,24 @@ const MOTIFS_CHAT = {
   colis: 'colis abîmé ou incomplet', chargeur: 'chargeur perdu ou abîmé', paiement: 'un prélèvement ou une facture',
   arreter: 'arrêter l\u2019abonnement, renvoyer la tablette', connexion: 'impossible de se connecter', donnees: 'mes données personnelles',
 };
+// Sujet deviné d'après les mots de la personne, quand l'assistant n'a pas écrit [MOTIF:…] (Tanguy, 17/12 : une demande
+// de chargeur s'ouvre directement sur le chargeur). Le premier qui correspond, en partant du dernier message.
+const MOTS_MOTIFS = [
+  ['chargeur', /chargeur|c[âa]ble|ne charge plus|recharge/i],
+  ['colis', /colis|carton|livr[ée]/i],
+  ['ecran', /[ée]cran.{0,30}(fissur|cass|bris|f[êe]l)|(fissur|cass|bris)[^ ]*.{0,20}[ée]cran/i],
+  ['vol', /vol[ée]e?|perdu/i],
+  ['paiement', /pr[ée]l[èe]v|factur|rembours|paiement|pay[ée]/i],
+  ['arreter', /r[ée]sili|arr[êe]ter (l'|l\u2019)?abonnement|renvoyer la tablette/i],
+  ['connexion', /connecter|connexion|lien de connexion|code (de connexion|à 6)/i],
+  ['appels', /appel|sonne|visio/i],
+  ['photos', /photo|vid[ée]o|message.{0,20}arriv/i],
+];
+function devinerMotif(messages) {
+  const dits = (messages || []).filter((m) => m && m.role === 'user').map((m) => String(m.content || '')).reverse();
+  for (const t of dits) for (const [motif, mots] of MOTS_MOTIFS) if (mots.test(t)) return motif;
+  return null;
+}
 // Où en est le passage de main dans la conversation : '' (jamais), 'proposee' (formulaire affiché), 'envoyee' (demande partie).
 function etatMain(messages) {
   let etat = '';
@@ -580,6 +598,7 @@ exports.supportChat = onRequest(
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const lu = lireReponse(brut, page, req.body.declaration === true, etatMain(messages), etat);
+      if (lu.contact && !lu.motif && page === 'appli' && req.body.declaration === true) { const m = devinerMotif(messages); if (m) lu.motif = m; }
       if (lu.contact) {
         await base().collection('supportSansReponse').add({
           question: messages[messages.length - 1].content, conversation: messages, page,
@@ -615,4 +634,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };
+exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };

@@ -683,6 +683,15 @@
         enBas();
       }
     }
+    // Demande à l'équipe affichée : on la referme, le bouton « Contacter l'équipe » revient. false si rien d'ouvert.
+    function fermerContact() {
+      var dernier = historique[historique.length - 1];
+      if (!dernier || !dernier.contactOuvert || !fil.querySelector('.ps-decl, .ps-rappel')) return false;
+      dernier.contactOuvert = false;
+      sauver();
+      contenu(false, true);
+      return true;
+    }
     function ouvrirContact(m) {
       if (declarationPossible()) proposerDeclaration(m.motif); else proposerRappel(true);
     }
@@ -819,7 +828,10 @@
     // Appli : c'est elle qui tient son historique ; elle demande papoteChat.estOuvert() puis papoteChat.fermer().
     function marche() { try { return !!(history.state && history.state.psChat); } catch (e) { return false; } }
     window.addEventListener('popstate', function () {
-      if (PAGE === 'site' && panneau.classList.contains('ps-ouvert') && !marche()) ouvrir(false, true);
+      if (PAGE !== 'site' || !panneau.classList.contains('ps-ouvert') || marche()) return;
+      // Formulaire « Être rappelé » ouvert : Retour le referme, la fenêtre du chat reste (sa marche est reposée).
+      if (fermerContact()) { try { history.pushState({ psChat: true }, ''); } catch (e) { /* la croix suffit */ } return; }
+      ouvrir(false, true);
     });
     // parRetour : fermée par le Retour du téléphone, la marche est déjà reprise.
     function ouvrir(oui, parRetour) {
@@ -1099,6 +1111,9 @@
     // L'appli peut ouvrir le chat avec une demande déjà envoyée (« Besoin d'aide ? », Tanguy, 24/11) : la personne
     // n'a pas à retaper ce qu'elle vient de voir. La même demande n'est pas posée deux fois de suite.
     window.papoteChat = { estOuvert: function () { return panneau.classList.contains('ps-ouvert'); }, fermer: function () { ouvrir(false); },
+    // Retour du téléphone (Tanguy, 17/12) : la demande à l'équipe ouverte se referme d'abord (le bouton « Contacter
+    // l'équipe » revient, ce qui était rempli est gardé) ; sinon la fenêtre du chat se ferme.
+    retour: function () { if (!fermerContact()) ouvrir(false); },
     // « Donner mon avis » de l'e-mail d'un mois (l'appli, ?avis=1) : la bulle s'ouvre sur la carte « Votre remarque ou
     // idée ». Renvoie false si la carte ne peut pas s'afficher (appli pas à jour, pas connecté).
     remarque: function (texte, origine) {
