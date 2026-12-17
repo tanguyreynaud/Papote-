@@ -10128,7 +10128,7 @@ async function telALEntree() {
     return false;
   }
   if (!pris) {
-    // Gardé « à vérifier » par le serveur, code envoyé par SMS par la tablette (17/12) : la carte de l'accueil attend le code.
+    // Gardé « à vérifier » par le serveur, code envoyé par SMS par Papote (17/12) : la carte de l'accueil attend le code.
     demanderCodeTel(tel).then((erreur) => { if (erreur) console.warn('Code du numéro pas demandé', erreur); });
     return false;
   }
