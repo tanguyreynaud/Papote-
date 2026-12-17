@@ -9718,6 +9718,7 @@ function numeroEnGras(tel) {
   n.textContent = tel;
   return n;
 }
+let codeTelRelance = false;
 function renderTelEncart() {
   if (!$('tel-encart')) return;
   const aVerif = telAVerifier();
@@ -9737,10 +9738,16 @@ function renderTelEncart() {
   suivreCodeTel();
   $('tel-titre').textContent = 'Tapez le code reçu par SMS';
   const c = lireCodeTel();
-  const sansTablette = !tabletMembers.length || (c && !c.tablette && !c.commande);
+  const sansTablette = !tabletMembers.length;
+  // Numéro tapé avant l'arrivée de la tablette (« Vos informations ») : le code est demandé tout seul dès qu'elle est
+  // là, une fois par ouverture de l'appli (le proche n'a rien à toucher).
+  if (!sansTablette && c && !c.commande && !codeTelRelance) {
+    codeTelRelance = true;
+    demanderCodeTel(aVerif).catch(() => {});
+  }
   const e = etatCodeTel || {};
   let texte;
-  if (sansTablette) texte = [`Le code partira par SMS au `, numeroEnGras(aVerif), ` dès que ${laTablette} sera installée. Touchez alors « Renvoyer un code ».`];
+  if (sansTablette) texte = [`Le code partira par SMS au `, numeroEnGras(aVerif), ` dès que ${laTablette} sera installée.`];
   else if (e.state === 'done') texte = [`Code envoyé par SMS au `, numeroEnGras(aVerif), ` par ${laTablette}.`];
   else if (e.state === 'failed' && e.result === 'expire') texte = ['Ce code n\'est plus valable. Touchez « Renvoyer un code ».'];
   else if (e.state === 'failed' && e.result === 'sans-sim') texte = [`${laTablette[0].toUpperCase()}${laTablette.slice(1)} n'a pas encore sa carte SIM : le SMS n'a pas pu partir. Réessayez plus tard avec « Renvoyer un code ».`];
@@ -9816,6 +9823,7 @@ async function fenetreMonNumero() {
     `La tablette ${deOuD(nom)}${nom} vous appelle à ce numéro, et n'accepte que les appels des numéros de la famille. Elle vous envoie un code par SMS pour le confirmer.`,
     corps, [
       { label: 'Recevoir le code par SMS', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
+        showError(err, '');
         const tel = telPropre(champ.value);
         if (!tel) { showError(err, champ.value.trim() ? TEL_INVALIDE : TEL_MANQUANT); return; }
         const pris = await telPrisPar(tel).catch(() => '');

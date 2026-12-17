@@ -76,6 +76,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   const fenetre = julie.page.locator('.dialog-back:not(.closing) .dialog');
   await fenetre.filter({ hasText: 'Votre numéro de portable' }).waitFor();
   assert.strictEqual(await fenetre.count(), 1, 'une seule fenêtre');
+  await julie.page.waitForTimeout(700);
   await capture(julie, 'fenetre-numero');
   // Numéro faux : erreur sous le champ, rien n'est envoyé.
   await julie.page.fill('#fen-tel', '0612');
@@ -86,6 +87,7 @@ test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro
   await fenetre.filter({ hasText: 'Tapez le code reçu par SMS' }).waitFor();
   assert.ok(await fenetre.filter({ hasText: '06 11 22 33 44' }).isVisible(), 'le numéro tapé est rappelé');
   assert.strictEqual((await fiche.ref.get()).get('telephone'), '', 'pas gardé avant le code');
+  await julie.page.waitForTimeout(700); // fin du fondu entre les deux fenêtres
   await capture(julie, 'fenetre-code');
   // Le code que la tablette enverrait par SMS.
   const ordre = await g.attendreBase(async () => (await banc.s.db.collection(`families/${fid}/commands`).get()).docs
