@@ -577,7 +577,9 @@ service cloud.firestore {
         allow create: if signedIn()
           && uid == request.auth.uid
           && request.resource.data.keys().hasOnly(['name', 'role', 'code', 'joinedAt', 'canCall', 'uid', 'email', 'status', 'pairing', 'telephone', 'genre', 'face', 'moi'])
-          && telephoneValide(request.resource.data)
+          // Le numéro d'un proche n'est écrit que par le serveur, après le code SMS (functions/code-telephone.js, 17/12).
+          && (!('telephone' in request.resource.data) || request.resource.data.telephone == null
+              || (request.resource.data.get('role', '') == 'tablette' && telephoneValide(request.resource.data)))
           // « Vos informations » données avant la demande (Tanguy, 14/12) : elles suivent le compte dès la création de
           // la fiche, même en attente (qui n'y touche plus ensuite). Avant, elles ne vivaient que sur le téléphone : une
           // déconnexion pendant l'attente, et tout était redemandé. Genre, photo (mêmes limites que sur ma fiche), et
@@ -682,7 +684,7 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['canCall'])
               || resource.data.get('role', '') == 'tablette'
               || request.resource.data.canCall == false)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj', 'reglagesVus'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'telephoneAVerifier', 'notifsVues', 'maj', 'reglagesVus'])
           // « La tablette a pris le réglage » (09/12) : écrit par la tablette seule, à l'heure du serveur ; l'appli des
           // proches l'attend pour dire « C'est fait » après un réglage.
           && (!touche('reglagesVus') || (resource.data.get('role', '') == 'tablette' && request.resource.data.reglagesVus == request.time))
@@ -694,7 +696,12 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['notifsVues'])
               || request.resource.data.notifsVues == request.time)
           // Mon numéro de téléphone : la tablette m'appelle par la carte SIM et n'accepte que les numéros de la famille.
-          && (!touche('telephone') || telephoneValide(request.resource.data))
+          // Depuis le 17/12, un proche ne fait que le retirer : le serveur l'écrit après le bon code reçu par SMS
+          // (functions/code-telephone.js), pour qu'une faute de frappe ne fasse jamais appeler un inconnu par la tablette.
+          && (!touche('telephone') || !('telephone' in request.resource.data) || request.resource.data.telephone == null
+              || (resource.data.get('role', '') == 'tablette' && telephoneValide(request.resource.data)))
+          // Numéro en attente du code : posé par le serveur, le proche peut seulement l'effacer.
+          && (!touche('telephoneAVerifier') || !('telephoneAVerifier' in request.resource.data))
           // Je suis une femme / un homme : voix qui lit mes messages sur la tablette.
           && (!touche('genre') || !('genre' in request.resource.data) || request.resource.data.genre in ['femme', 'homme'])
           // lastSeen : dernière fois que la caméra a vu quelqu'un (horodatage serveur).
@@ -918,6 +925,9 @@ service cloud.firestore {
       // de tous les responsables) : il va dans commands/{id}/secret/wifi, plus bas (A36, Tanguy 12/11).
       match /commands/{cid} {
         allow read: if isFamilyAdmin(fid) || (signedIn() && resource.data.target == request.auth.uid);
+        // Code de vérification du numéro (17/12) : le proche qui l'a demandé suit l'envoi par la tablette (envoyé,
+        // en attente, échoué). Écrit par le serveur seul ; le code lui-même est dans secret/, illisible pour lui.
+        allow get: if signedIn() && resource.data.get('type', '') == 'codeTel' && resource.data.get('pour', '') == request.auth.uid;
         // Tableau de bord (page de la tablette) : redémarrer, état, mise à jour, recharger l'écran, canal
         // des versions, remise à zéro, verrouillage et déverrouillage d'une tablette perdue (serie : le n° de série
         // attendu, la tablette refuse si ce n'est pas le sien).

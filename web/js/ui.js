@@ -579,6 +579,17 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
   return fenetre;
 }
 
+/**
+ * Fenêtre avec un champ à remplir (numéro de portable, code reçu par SMS, 17/12) : corps posé entre le texte et les
+ * boutons. boutons : comme dialog ({ label, cls, value } ou { label, cls, action(b, api) }). Rend la valeur de fermeture.
+ */
+export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone') {
+  let api = null;
+  return dialog(texte, boutons.map((b) => (b.action ? { ...b, action: (bouton) => b.action(bouton, api) } : b)), {
+    title: titre, stack: true, icone, corps, api: (a) => { api = a; },
+  });
+}
+
 /** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */
 export function fenetreEtapes(v) {
   return dialog(v.texte, [{ label: 'Compris', value: true, cls: 'primary' }], {
