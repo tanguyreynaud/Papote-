@@ -1,0 +1,47 @@
+# Garde-fou (Tanguy, 17/12) : le nom d'un concurrent ne doit apparaître NULLE PART dans le dépôt public,
+# ni dans le code, ni dans les textes, ni dans un nom de fichier, ni dans le message d'un nouveau commit.
+# Le mot n'est jamais écrit en clair ici : le motif l[i]n[o]te le reconstruit, sans tenir compte de la casse,
+# avec ou sans séparateur (tiret, point, espace). Échoue en rouge : rien ne se fusionne ni ne se publie.
+name: Nom interdit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-dlattc') && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/claude/project-thread-dlattc' }}
+
+jobs:
+  nom-interdit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Le mot n'apparaît nulle part
+        env:
+          AVANT: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          motif='(^|[^[:alnum:]])l[i][-._ ]?n[o]te'
+          rouge=0
+          if git grep -n -i -I -E "$motif" -- .; then
+            echo "::error::Le nom du concurrent est écrit dans les fichiers ci-dessus : le retirer."; rouge=1
+          fi
+          if git ls-files | grep -i -E "$motif"; then
+            echo "::error::Le nom du concurrent est dans un nom de fichier : le renommer."; rouge=1
+          fi
+          # Messages des nouveaux commits seulement (l'historique déjà publié ne se réécrit pas ici).
+          depuis="${BASE:-$AVANT}"
+          if [ -n "$depuis" ] && [ "$depuis" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$depuis^{commit}" 2>/dev/null; then
+            if git log --format='%h %s%n%b' "$depuis..HEAD" | grep -i -E "$motif"; then
+              echo "::error::Le nom du concurrent est dans le message d'un nouveau commit : le reformuler."; rouge=1
+            fi
+          fi
+          exit $rouge

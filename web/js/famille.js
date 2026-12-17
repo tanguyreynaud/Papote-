@@ -7447,7 +7447,7 @@ document.querySelectorAll('[data-cmd]').forEach((btn) => btn.addEventListener('c
   await sendCommand(btn.dataset.cmd);
 }));
 
-// « Voir l'écran de la tablette » (Tanguy, 14/12, idée reprise de LiNote) : quand Mamie dit « ça marche pas », un
+// « Voir l'écran de la tablette » (Tanguy, 14/12) : quand Mamie dit « ça marche pas », un
 // responsable voit ce que la tablette affiche. La tablette prend une photo de son écran (JPEG léger, ≈ 100 Ko : carte
 // SIM de 1 Go) et la met dans l'ordre lui-même ; l'ordre est effacé dès la réponse, la photo n'est gardée nulle part.
 // Réservé aux responsables, comme tout Dépanner (règles : seul un responsable crée l'ordre et le lit).
