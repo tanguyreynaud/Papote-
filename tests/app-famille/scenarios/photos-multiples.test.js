@@ -155,7 +155,9 @@ test('Plusieurs photos, « Sans sonner » : un envoi diaporama', async () => {
   await p.locator('label:has(input[name="garder"][value="oui"])').click();
   await p.click('#btn-diaporama');
   await g.toast(julie, 'Photos ajoutées au diaporama de Mamie Emma, sans sonner');
-  const [post] = await postsDe(fid, 'photo');
+  // Le plus récent : la famille peut garder des envois des essais d'avant dans ce fichier (même compte).
+  const ms = (t) => t?.toMillis?.() ?? (t?.seconds != null ? t.seconds * 1000 : Date.parse(t) || 0);
+  const [post] = (await postsDe(fid, 'photo')).sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
   assert.strictEqual(post.diaporama, true);
   assert.strictEqual(post.photos.length, 5);
   // Une seule photo : pas de « Sans sonner ».
