@@ -69,11 +69,12 @@ test('4e demande dans l\'heure pour la même adresse : message clair, rien ne pa
   await g.attendreVue(paul, 'view-login');
   for (let i = 1; i <= 3; i++) {
     // Le premier part du formulaire ; les suivants de « Renvoyer le lien », sous « Regardez vos e-mails ».
-    if (i === 1) { await paul.page.fill('#login-email', 'paul@exemple.fr'); await paul.page.click('#btn-email'); } else await paul.page.click('#email-renvoyer');
+    if (i === 1) { await paul.page.fill('#login-email', 'paul@exemple.fr'); await paul.page.click('#btn-email'); } else { await passer60s(paul); await paul.page.click('#email-renvoyer'); }
     await attendre(async () => mailsA('paul@exemple.fr').length === i);
     await paul.page.locator('#email-sent').waitFor({ state: 'visible' });
     await attendre(async () => !(await paul.page.locator('#email-renvoyer').getAttribute('aria-busy')));
   }
+  await passer60s(paul);
   await paul.page.click('#email-renvoyer');
   await paul.page.locator('#login-error').waitFor({ state: 'visible' });
   assert.match(await paul.page.locator('#login-error').innerText(), /Trop de demandes de lien en peu de temps\. Attendez une heure, puis réessayez\./);
@@ -152,6 +153,15 @@ async function lienDemande(t, email) {
   return g.adresseDuLienMail(codes[codes.length - 1]);
 }
 // Un lien d'avant le 03/12, encore dans une boîte de réception : il ne porte pas l'adresse.
+// Les 60 s d'attente entre deux envois (Tanguy, 17/12) sautées : l'heure du dernier envoi est reculée sur ce téléphone.
+async function passer60s(t) {
+  await t.page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('papote.lienEnvoye') || 'null');
+    if (d) localStorage.setItem('papote.lienEnvoye', JSON.stringify({ ...d, t: d.t - 61_000 }));
+  });
+  await t.page.locator('#email-renvoyer:not([disabled])').waitFor({ state: 'attached', timeout: 3000 });
+}
+
 const sansAdresse = (lien) => { const u = new URL(lien); u.searchParams.delete('adresse'); return u.href; };
 
 // Tanguy, 03/12 : « puisque l'utilisateur vient depuis son mail, on est vraiment obligé de lui redemander ? ». Non :
@@ -412,12 +422,31 @@ test('serveur lent : la roue tourne sur « Recevoir le lien », puis « Regardez
   await p.locator('#email-sent').waitFor({ state: 'visible' });
   assert.ok(await p.locator('#login-choix').isHidden(), 'le formulaire laisse la place');
   assert.match(await p.locator('#email-sent').innerText(), /Regardez vos e-mails\s+Le lien de connexion est parti à\s+zoe@exemple\.fr\s+Ouvrez l'e-mail sur ce téléphone, puis touchez son bouton\.\s+Rien reçu \? Regardez dans les courriers indésirables\./);
+  // « Renvoyer le lien » : d'abord 60 s d'attente, dites sur le bouton (Tanguy, 17/12), même après un rechargement.
+  assert.match(await p.locator('#email-renvoyer').innerText(), /^Renvoyer dans (60|59) s$/);
+  assert.ok(await p.locator('#email-renvoyer').isDisabled());
+  await p.waitForTimeout(2100);
+  assert.match(await p.locator('#email-renvoyer').innerText(), /^Renvoyer dans 5[78] s$/, 'le compte descend');
+  await g.verifierLargeur(zoe, 'Renvoyer dans 58 s');
+  await p.reload();
+  await g.attendreVue(zoe, 'view-login');
+  assert.match(await p.locator('#btn-email').innerText(), /^Renvoyer dans 5\d s$/, 'page rechargée : on attend toujours');
+  await p.fill('#login-email', 'zoe.autre@exemple.fr');
+  assert.strictEqual(await p.locator('#btn-email').innerText(), 'Recevoir le lien', 'une autre adresse n\'attend pas');
+  await p.fill('#login-email', 'zoe@exemple.fr');
+  await p.click('#btn-email', { force: true }).catch(() => {});
+  await passer60s(zoe);
+  assert.strictEqual(await p.locator('#btn-email').innerText(), 'Recevoir le lien', 'à 0, le bouton redevient lui-même');
+  await p.click('#btn-email');
+  await p.locator('#email-sent').waitFor({ state: 'visible' });
+  await passer60s(zoe);
+  assert.strictEqual(await p.locator('#email-renvoyer').innerText(), 'Renvoyer le lien');
   // « Renvoyer le lien » : la roue aussi, puis un mot.
   await p.click('#email-renvoyer');
   await p.locator('#email-renvoyer[data-retour]').waitFor({ timeout: 1000 });
   await g.toast(zoe, 'Lien renvoyé');
   await s.calme();
-  assert.strictEqual(mailsA('zoe@exemple.fr').length, 2);
+  assert.strictEqual(mailsA('zoe@exemple.fr').length, 3);
   await p.click('#email-changer');
   await p.locator('#btn-email').waitFor({ state: 'visible' });
   assert.ok(await p.locator('#email-sent').isHidden());
