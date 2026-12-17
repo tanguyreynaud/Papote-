@@ -3354,18 +3354,14 @@ img.avatar-qui { cursor: zoom-in; }
 
 /* Notification touchée sur la cloche (Tanguy, 16/12 : « ça fasse scintiller l'élément en question ») : la photo, la
    vidéo, le message, le rappel ou le proche dont elle parle s'éclaire doucement deux fois, puis redevient normal.
-   Un contour (pas de place prise, rien ne bouge autour), jamais de clignotement brusque. */
-@keyframes eclaire-notif {
-  0%, 100% { outline-color: transparent; box-shadow: 0 0 0 0 transparent; }
-  22%, 68% { outline-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent); }
-  45% { outline-color: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent); }
-}
-.eclaire-notif { outline: 2px solid transparent; outline-offset: 3px; animation: eclaire-notif 2.6s ease-in-out both; }
-.members li.eclaire-notif, #reminders li.eclaire-notif, #birthdays li.eclaire-notif { border-radius: 12px; }
-@media (prefers-reduced-motion: reduce) {
-  @keyframes eclaire-notif-doux { 0%, 70% { outline-color: color-mix(in srgb, var(--accent) 60%, transparent); } 100% { outline-color: transparent; } }
-  .eclaire-notif { animation: eclaire-notif-doux 2s linear both; }
-}
+   Un contour (pas de place prise, rien ne bouge autour), jamais de clignotement brusque.
+   Par des transitions, pas par une animation (Tanguy, 17/12 : « un mini flash, comme si la photo disparaissait d'un
+   coup ») : une animation remplaçait celle d'arrivée de la ligne (.arrive, fondu depuis invisible) ; à la fin de
+   l'éclat, l'arrivée se rejouait et la photo repartait de l'invisible. Les allumages sont menés par allerA (famille.js). */
+.eclaire-pret { outline: 2px solid transparent; outline-offset: 3px; transition: outline-color .55s ease-in-out, box-shadow .55s ease-in-out; }
+.eclaire-pret.eclaire-notif { outline-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent); }
+.members li.eclaire-pret, #reminders li.eclaire-pret, #birthdays li.eclaire-pret { border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .eclaire-pret { transition-duration: .2s; } }
 /* Cloche : « Paul a rejoint la famille » avec la photo de Paul, posée sur l'icône (qui reste si la photo manque). */
 .notif-icon { position: relative; }
 .notif-icon.avec-visage { border-radius: 50%; overflow: hidden; } /* une personne : en rond, comme partout */
