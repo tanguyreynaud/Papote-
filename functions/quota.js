@@ -1,12 +1,12 @@
-// Plafonds de stockage appliqués par le serveur : l'app famille garde déjà les 200 dernières photos
-// et 40 vidéos (famille.js, pruneOld), mais une appli modifiée ou un bug pourrait remplir le stockage
+// Plafonds de stockage appliqués par le serveur : l'app famille garde déjà les 1 000 derniers envois de photos
+// et 150 vidéos (famille.js, pruneOld ; Tanguy 17/12, avant 200 et 40), mais une appli modifiée ou un bug pourrait remplir le stockage
 // et faire grimper la facture. Ces plafonds sont bien au-dessus d'un usage normal : ils ne servent
 // qu'en cas d'abus.
 //
 //   quotaFichier         fichier ajouté dans families/{fid}/media/ : compté dans stockage/{fid} ;
-//                        au-delà de 2 Go ou de 1 500 fichiers par famille, le nouveau fichier est effacé
+//                        au-delà de 6 Go ou de 6 000 fichiers par famille, le nouveau fichier est effacé
 //   quotaFichierEfface   fichier effacé : décompté
-//   quotaEnvois          envoi photo ou vidéo créé : au-delà de 300 photos ou 60 vidéos, il est effacé
+//   quotaEnvois          envoi photo ou vidéo créé : au-delà de 1 200 photos ou 200 vidéos, il est effacé
 //
 // stockage/{fid} = { octets, fichiers } n'est lisible par personne côté client (pas de règle).
 
@@ -18,9 +18,11 @@ const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
 const { db: base, BASE_FIRESTORE, REGION_FIRESTORE, BUCKET_STORAGE } = require('./base');
 
-const MAX_OCTETS = 2 * 1024 ** 3;
-const MAX_FICHIERS = 1500;
-const MAX_ENVOIS = { photo: 300, video: 60 };
+// 1 000 envois de photos (jusqu'à 5 photos chacun, ≈ 0,5 Mo la photo) + 150 vidéos (7 Mo au plus) : ≈ 3,5 Go et
+// 5 150 fichiers au pire. Au-dessus, de la marge pour l'appli qui n'efface qu'après 7 jours.
+const MAX_OCTETS = 6 * 1024 ** 3;
+const MAX_FICHIERS = 6000;
+const MAX_ENVOIS = { photo: 1200, video: 200 };
 
 // families/{fid}/media/{fichier} -> fid, sinon null.
 function familleDuFichier(nom) {
