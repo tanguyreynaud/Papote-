@@ -74,7 +74,8 @@ final class Installation {
         for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION,
                 Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE,
-                Manifest.permission.READ_PHONE_NUMBERS, Manifest.permission.SEND_SMS}) {
+                Manifest.permission.READ_PHONE_NUMBERS, Manifest.permission.SEND_SMS,
+                Manifest.permission.RECEIVE_SMS}) {
             try {
                 dpm.setPermissionGrantState(admin, c.getPackageName(), p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             } catch (Exception ex) {

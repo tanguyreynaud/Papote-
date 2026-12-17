@@ -749,6 +749,8 @@ final class Sync {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                // Pour la réponse aux SMS d'un proche (SmsRecu), qui tourne sans Sync.
+                if (familyName != null && !familyName.equals(prefs.getString("nomFamille", null))) prefs.edit().putString("nomFamille", familyName).apply();
                 JSONObject vb = ff.optJSONObject("voixBonjour");
                 JSONObject vbf = vb == null || vb.optJSONObject("mapValue") == null ? null : vb.optJSONObject("mapValue").optJSONObject("fields");
                 bonjourUrl = vbf == null ? null : Firebase.str(vbf, "url");

@@ -1323,6 +1323,12 @@ public class MainActivity extends Activity implements Sync.Listener {
 
     private static final String[] RESTRICTIONS = {
             UserManager.DISALLOW_SAFE_BOOT,
+            // 17/12 : aucun compte (Google ou autre) ajouté après l'installation : Android rattacherait le numéro de
+            // la carte SIM à ce compte (un appel vidéo vers la tablette a fait sonner l'installateur, T-003).
+            UserManager.DISALLOW_MODIFY_ACCOUNTS,
+            // Remise à zéro par les Paramètres bloquée (celle de l'admin, wipeDevice de Papote, reste possible ;
+            // celle des boutons au démarrage ne peut être bloquée par aucune appli).
+            UserManager.DISALLOW_FACTORY_RESET,
     };
 
     // ---------- Son et écran : ni réglables ni éteignables par erreur ----------
@@ -1895,6 +1901,8 @@ public class MainActivity extends Activity implements Sync.Listener {
             // rien ne s'affiche). Envoi autorisé d'office.
             dpm.clearUserRestriction(admin, UserManager.DISALLOW_SMS);
             dpm.setPermissionGrantState(admin, getPackageName(), Manifest.permission.SEND_SMS,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            dpm.setPermissionGrantState(admin, getPackageName(), Manifest.permission.RECEIVE_SMS,
                     DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
             home.addCategory(Intent.CATEGORY_HOME);
