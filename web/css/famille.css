@@ -496,7 +496,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 /* Type de rappel (Médicament, Rendez-vous, Autre) sur une seule ligne, trois cases égales (Tanguy, 20/11) :
    la fenêtre gagne une ligne. Le rond du bouton radio est masqué, la case choisie est pleine. */
 .choice-ligne { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.choice-ligne label { position: relative; justify-content: center; text-align: center; padding: 12px 6px; min-height: 48px; font-size: 16px; font-weight: 600; }
+.choice-ligne label { position: relative; justify-content: center; text-align: center; padding: 12px 6px; min-height: 48px; font-size: 16px; font-weight: 600; border-radius: 14px; } /* comme les champs et les listes (Tanguy, 17/12 : « bcp arrondi ») */
 .choice-ligne input { position: absolute; inset: 0; width: 100% !important; height: 100%; margin: 0; opacity: 0; cursor: pointer; } /* invisible mais couvre la case : un toucher n'importe où la choisit */
 .choice-ligne label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .choice-ligne label.coche { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }

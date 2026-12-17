@@ -9099,22 +9099,23 @@ function renderPreparee() {
 // Où en est vraiment le colis (families/{fid}.colis, recopié par le serveur à chaque étape de la commande,
 // functions/colis-famille.js). Avant le 09/12 la carte disait toujours « La tablette est en route », même pas encore
 // partie ou déjà retirée au point relais. Famille d'avant (pas de champ) : la phrase d'avant.
+// Une ligne en gras, puis le texte (règle de Tanguy pour les mots d'état, 17/12 : « pas sur une ligne »).
 const TEXTES_COLIS = {
-  paiement: () => 'Votre commande est enregistrée. La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.',
-  preparation: (nom) => `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`,
-  'en-route': () => 'La tablette est en route. À son arrivée, branchez-la : elle retrouve la famille toute seule.',
-  arrivee: () => 'La tablette est arrivée. Branchez-la : elle retrouve la famille toute seule.',
+  paiement: () => ['Commande enregistrée.', 'La tablette partira dès que la banque aura confirmé le prélèvement, d\'ici quelques jours.'],
+  preparation: (nom) => ['Tablette en préparation.', `Nous préparons la tablette ${deOuD(nom)}${nom}. Cette carte vous dira quand elle part.`],
+  'en-route': () => ['La tablette est en route.', 'À son arrivée, branchez-la : elle retrouve la famille toute seule.'],
+  arrivee: () => ['La tablette est arrivée.', 'Branchez-la : elle retrouve la famille toute seule.'],
 };
 function renderColis(fam) {
   const colis = fam.colis || {};
-  const texte = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
+  const [titre, texte] = (TEXTES_COLIS[colis.etape] || TEXTES_COLIS['en-route'])(fam.name);
   const carte = $('tablette-en-route');
   // « lien » : un autre site (Mondial Relay), vérifié juste ici ; tests/liens-onglet.test.js reconnaît ce nom.
   const lien = colis.etape === 'en-route' && typeof colis.suivi === 'string' && /^https:\/\/www\.mondialrelay\.fr\//.test(colis.suivi) ? colis.suivi : null;
-  const cle = `${texte}|${lien || ''}`;
+  const cle = `${titre}|${texte}|${lien || ''}`;
   if (carte.dataset.cle === cle) return;
   carte.dataset.cle = cle;
-  carte.replaceChildren(texte);
+  carte.replaceChildren(Object.assign(document.createElement('strong'), { textContent: titre }), document.createElement('br'), texte);
   if (lien) {
     // Lien proposé pendant qu'on fait autre chose : nouvel onglet (règle du 05/12).
     const a = Object.assign(document.createElement('a'), { href: lien, target: '_blank', rel: 'noopener', textContent: 'Suivre le colis', className: 'colis-suivi' });
