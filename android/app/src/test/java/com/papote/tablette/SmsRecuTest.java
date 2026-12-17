@@ -24,4 +24,12 @@ public class SmsRecuTest {
     public void auPlusUneReponseParSemaine() {
         assertEquals(7L * 24 * 3600_000L, SmsRecu.UNE_SEMAINE_MS);
     }
+
+    @Test
+    public void smsDuCodeDeVerification() {
+        assertEquals("Papote : votre code est 482 913. Il confirme votre numéro pour la tablette de Mamie Emma.",
+                Sync.texteCodeTel("482913", "Mamie Emma"));
+        assertEquals("Papote : votre code est 482 913. Il confirme votre numéro pour la tablette Papote.",
+                Sync.texteCodeTel("482913", null));
+    }
 }

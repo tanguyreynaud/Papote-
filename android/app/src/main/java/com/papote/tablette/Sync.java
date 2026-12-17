@@ -2678,6 +2678,9 @@ final class Sync {
         if ("wifi".equals(type)) {
             changerWifi(doc, f);
             return;
+        } else if ("codeTel".equals(type)) {
+            envoyerCodeTel(doc, f);
+            return;
         } else if ("camera".equals(type) || "son".equals(type)) {
             // « Vérifier la caméra » et l'essai du son : c'est la page qui les exécute et qui répond (appels.js), elle
             // seule a la caméra et le détecteur de visage. Sans ceci, Android répondait « Ordre inconnu. » à sa place
@@ -2872,6 +2875,64 @@ final class Sync {
         } catch (Exception e) {
             Log.w(TAG, "Réponse de l'ordre", e);
         }
+    }
+
+    // ---------- Code de vérification du numéro d'un proche (17/12) ----------
+
+    /**
+     * Ordre « codeTel » écrit par le serveur (functions/code-telephone.js) : la tablette envoie par SMS, de son
+     * propre numéro, le code qui prouve que le numéro tapé par un proche est bien le sien. Le code est dans
+     * commands/{id}/secret/code (lisible de cette seule tablette, effacé dès qu'il est lu). Seulement vers un
+     * portable français : jamais de SMS surtaxé ni à l'étranger. Réponse : done « envoye », ou failed avec la raison
+     * (« sans-sim », « numero », « expire », « sms ») que l'appli traduit.
+     */
+    private void envoyerCodeTel(JSONObject doc, JSONObject f) throws IOException, JSONException {
+        String name = doc.getString("name");
+        String chemin = name.substring(name.indexOf("/documents/") + "/documents/".length());
+        String tel = Telephone.composer(nz(Firebase.str(f, "tel")));
+        String code = "";
+        boolean secret = false;
+        try {
+            JSONObject sec = firebase.get(chemin + "/secret/code", "code");
+            JSONObject sf = sec == null ? null : sec.optJSONObject("fields");
+            if (sf != null) { code = nz(Firebase.str(sf, "code")); secret = true; }
+        } catch (Firebase.ApiException e) {
+            Log.w(TAG, "Code du numéro", e); // expiré ou effacé : l'appli propose « Renvoyer un code »
+        }
+        String issue;
+        if (!code.matches("\\d{6}")) issue = "expire";
+        else if (!Telephone.portableFrancais(tel)) issue = "numero";
+        else if (!Telephone.saitTelephoner(context)) issue = "sans-sim";
+        else {
+            try {
+                android.telephony.SmsManager sms = context.getSystemService(android.telephony.SmsManager.class);
+                if (sms == null) sms = android.telephony.SmsManager.getDefault();
+                sms.sendMultipartTextMessage(tel, null, sms.divideMessage(texteCodeTel(code, familyName)), null, null);
+                issue = "envoye";
+            } catch (Exception e) {
+                Log.w(TAG, "SMS du code", e);
+                issue = "sms";
+            }
+        }
+        code = null;
+        JSONArray ecritures = new JSONArray().put(new JSONObject()
+                .put("update", new JSONObject().put("name", name).put("fields", new JSONObject()
+                        .put("state", Firebase.string("envoye".equals(issue) ? "done" : "failed"))
+                        .put("result", Firebase.string(issue))))
+                .put("updateMask", new JSONObject().put("fieldPaths", new JSONArray().put("state").put("result")))
+                .put("updateTransforms", new JSONArray().put(new JSONObject()
+                        .put("fieldPath", "doneAt").put("setToServerValue", "REQUEST_TIME"))));
+        if (secret) ecritures.put(new JSONObject().put("delete", Firebase.docName(chemin + "/secret/code")));
+        firebase.commit(ecritures);
+        Journal.log(context, "Ordre codeTel vers " + Telephone.masquer(tel) + " : " + issue);
+    }
+
+    /** « Papote : votre code est 482 913. Il confirme votre numéro pour la tablette de Mamie Emma. » */
+    static String texteCodeTel(String code, String nomFamille) {
+        String nom = nomFamille == null ? "" : nomFamille.trim();
+        String lisible = code.length() == 6 ? code.substring(0, 3) + " " + code.substring(3) : code;
+        return "Papote : votre code est " + lisible + ". Il confirme votre numéro pour la tablette"
+                + (nom.isEmpty() ? " Papote." : " de " + nom + ".");
     }
 
     // ---------- Changer le wifi depuis l'appli (A36, RM6, Tanguy 12/11) ----------
