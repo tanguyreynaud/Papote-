@@ -854,7 +854,7 @@
 
   <dialog id="d-scan" class="fenetre">
     <div class="fenetre-tete"><h2>Scanner un code-barres</h2><button type="button" class="fermer" aria-label="Fermer">✕</button></div>
-    <video id="scan-video" class="scan-video" playsinline muted></video>
+    <video disableremoteplayback disablepictureinpicture id="scan-video" class="scan-video" playsinline muted></video>
     <p id="scan-msg" class="muted small">Visez le code-barres du numéro de série (étiquette de la boîte ou au dos de la tablette).</p>
     <ul id="scan-lus" class="small"></ul>
     <button type="button" class="primary" id="scan-fin">Terminé</button>
