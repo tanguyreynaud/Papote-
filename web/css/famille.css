@@ -3359,3 +3359,6 @@ img.avatar-qui { cursor: zoom-in; }
 .notif-icon { position: relative; }
 .notif-icon.avec-visage { border-radius: 50%; overflow: hidden; } /* une personne : en rond, comme partout */
 .notif-icon .notif-visage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
+   suffit dans les Chrome récents, cette règle couvre les plus anciens. */
+video::-internal-media-controls-overlay-cast-button { display: none; }

@@ -1177,7 +1177,7 @@
       <div id="video-review" class="video-review" hidden>
         <div class="video-cadre">
           <div class="video-boite">
-            <video id="video-preview" playsinline></video>
+            <video id="video-preview" playsinline disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
             <button type="button" id="video-play" class="video-play" aria-label="Regarder la vidéo"><svg><use href="#i-play"/></svg></button>
             <button type="button" id="video-plein" class="video-plein" aria-label="Plein écran"><svg><use href="#i-expand"/></svg></button>
             <button type="button" class="plein-fermer" data-plein-fermer><svg><use href="#i-close"/></svg>Fermer</button>
@@ -1321,7 +1321,7 @@
     <!-- Vidéo en grand : nos boutons, aux couleurs de Papote, plutôt que ceux du téléphone (Tanguy, 24/11). -->
     <div class="viewer-boite" hidden>
       <div class="viewer-image">
-        <video id="viewer-video" playsinline hidden></video>
+        <video id="viewer-video" playsinline hidden disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
         <button type="button" id="viewer-play" class="video-play" aria-label="Lire la vidéo" hidden><svg><use href="#i-play"/></svg></button>
         <button type="button" class="plein-fermer" data-plein-fermer><svg><use href="#i-close"/></svg>Fermer</button>
       </div>
@@ -1367,9 +1367,9 @@
       <p id="call-name" class="call-name"></p>
       <p id="call-timer" class="call-timer"></p>
     </div>
-    <video id="call-remote-fond" autoplay playsinline muted aria-hidden="true"></video>
-    <video id="call-remote" autoplay playsinline></video>
-    <video id="call-local" autoplay playsinline muted></video>
+    <video id="call-remote-fond" autoplay playsinline muted aria-hidden="true" disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
+    <video id="call-remote" autoplay playsinline disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
+    <video id="call-local" autoplay playsinline muted disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
     <p id="call-status" class="call-status"></p>
     <p id="call-forfait" class="call-forfait" role="status" hidden></p>
     <div class="call-actions">
