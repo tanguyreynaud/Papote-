@@ -10,7 +10,13 @@
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
 const noms = (liste) => liste.map((t) => t.nom || 'sans nom').join(', ');
 
-function quiRecoit(tablettes, versions) {
+// Fiche de tablette sans signe de vie depuis plus de 30 jours (vieille fiche d'essai, tablette rangée) : pas comptée,
+// nommée à part (Tanguy, 17/12 : « l'autre je ne sais pas ce que c'est »). vu = dernier « en ligne » en ms, ou null.
+const ENDORMIE = 30 * 24 * 3600 * 1000;
+
+function quiRecoit(toutes, versions, maintenant = Date.now()) {
+  const endormies = toutes.filter((t) => t.vu != null && maintenant - t.vu > ENDORMIE);
+  const tablettes = toutes.filter((t) => !endormies.includes(t));
   const stable = Number(versions.stable) || 0;
   const test = Number(versions.test) || 0;
   const surTest = tablettes.filter((t) => t.canal === 'test');
@@ -20,6 +26,9 @@ function quiRecoit(tablettes, versions) {
   let alerte = false;
   lignes.push(`Tablettes reliées à une famille : ${tablettes.length} (canal normal : ${normales.length}, canal test : ${surTest.length}`
     + `${inconnues.length ? `, canal non remonté : ${inconnues.length}` : ''}).`);
+  if (endormies.length) {
+    lignes.push(`Pas comptée(s), aucun signe de vie depuis plus de 30 jours : ${endormies.map((t) => `${t.nom || 'sans nom'} (vue le ${new Date(t.vu).toLocaleDateString('fr-FR')})`).join(', ')}.`);
+  }
   if (inconnues.length) {
     lignes.push(`Canal non remonté (version d'avant, comptée sur le canal normal) : ${noms(inconnues)}.`);
   }

@@ -31,3 +31,14 @@ test('aucune tablette en service : alerte quand même pour une version de test',
   assert.strictEqual(quiRecoit([], { stable: 239, test: 240 }).alerte, true);
   assert.strictEqual(quiRecoit([], { stable: 240, test: 240 }).alerte, false);
 });
+
+test('fiche sans signe de vie depuis plus de 30 jours : pas comptée, nommée à part (17/12)', () => {
+  const T = Date.UTC(2026, 11, 17);
+  const r = quiRecoit([
+    { nom: 'Mamie Emma', code: 248, canal: 'stable', vu: T - 3600e3 },
+    { nom: 'Vieil essai', code: null, canal: null, vu: T - 40 * 86400e3 },
+  ], { stable: 248, test: 248 }, T);
+  assert.ok(r.lignes[0].startsWith('Tablettes reliées à une famille : 1 (canal normal : 1, canal test : 0).'));
+  assert.ok(r.lignes.some((l) => /Pas comptée\(s\).*Vieil essai/.test(l)));
+  assert.ok(!r.lignes.some((l) => /Canal non remonté/.test(l)));
+});
