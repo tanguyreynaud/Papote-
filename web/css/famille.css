@@ -3366,10 +3366,32 @@ img.avatar-qui { cursor: zoom-in; }
 .eclaire-pret.eclaire-notif { outline-color: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent); }
 .members li.eclaire-pret, #reminders li.eclaire-pret, #birthdays li.eclaire-pret { border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .eclaire-pret { transition-duration: .2s; } }
-/* Cloche : « Paul a rejoint la famille » avec la photo de Paul, posée sur l'icône (qui reste si la photo manque). */
+/* Cloche : la personne dont parle la ligne (Tanguy, 17/12) : sa photo (ou son initiale) en rond, et ce qui s'est passé
+   en petite pastille de couleur dans le coin, comme les messageries. SOS et personne inconnue : l'icône seule. */
 .notif-icon { position: relative; }
-.notif-icon.avec-visage { border-radius: 50%; overflow: hidden; } /* une personne : en rond, comme partout */
-.notif-icon .notif-visage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.notif-icon.avec-visage { background: none; border-radius: 50%; }
+.notif-rond {
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 17px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.notif-icon .notif-visage { width: 100%; height: 100%; object-fit: cover; display: block; }
+.notif-pastille {
+  position: absolute; right: -5px; bottom: -5px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff;
+  background: var(--c);
+  border: 2px solid var(--bg);
+}
+.notif-icon .notif-pastille svg { width: 12px; height: 12px; }
+.notif.missed .notif-pastille { background: var(--danger); }
+.notif.missed .notif-icon.avec-visage { background: none; }
 
 /* « Envoyer une photo », photo choisie (Tanguy, 17/12 : « la popup la plus grande possible tout en laissant un petit
    espace ») : la fenêtre monte presque en haut (un petit espace reste au-dessus, on voit qu'elle se ferme), et toute la
