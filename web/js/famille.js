@@ -2048,7 +2048,26 @@ function montrerLimiteMessages(fin) {
   $('messages-limite').textContent = fin ? TEXTE_LIMITE_MESSAGES : '';
   $('messages-limite').hidden = !fin;
   clearTimeout(montrerLimiteMessages.minuit);
+  if (!fin) majMessagesAvantTablette();
   if (fin) montrerLimiteMessages.minuit = setTimeout(() => montrerLimiteMessages(null), Math.min(Math.max(0, fin - Date.now()) + 1000, 2 ** 31 - 1));
+}
+// Avant l'arrivée de la tablette (Tanguy, 17/12) : seulement des photos et des vidéos, qui l'attendront dans son
+// diaporama ; pas de message écrit (la tablette ne le montrerait jamais : Sync.avantArrivee). La barre d'écriture
+// laisse place à un mot, comme pour la limite du jour. Fiches du serveur seulement (la copie gardée peut dater d'avant).
+function avantTablette() { return !!session && !membresDuCache && !tabletMembers.length; }
+function majMessagesAvantTablette() {
+  if (finLimiteMessages) return; // la limite du jour a déjà son mot
+  const avant = avantTablette();
+  const nom = session?.family?.nomAChoisir ? 'votre proche' : (session?.family?.name || 'votre proche');
+  $('form-message').classList.toggle('limite', avant);
+  const mot = $('messages-limite');
+  mot.replaceChildren();
+  if (avant) {
+    const titre = document.createElement('strong');
+    titre.textContent = `Messages possibles dès que la tablette de ${nom} sera installée.`;
+    mot.append(titre, document.createElement('br'), "D'ici là, envoyez des photos et des vidéos : elles l'attendront dans son diaporama.");
+  }
+  mot.hidden = !avant;
 }
 // Lit le compteur du jour (une lecture) : true si la journée est pleine.
 async function verifierLimiteMessages() {
@@ -2064,6 +2083,7 @@ const refusParLimite = async (err) => err?.code === 'permission-denied' && verif
 async function envoyerMessage(text) {
   if (paused()) return;
   if (finLimiteMessages && finLimiteMessages > new Date()) { montrerLimiteMessages(finLimiteMessages); return; }
+  if (avantTablette()) { majMessagesAvantTablette(); return; }
   messagesEnRoute++;
   $('btn-message').disabled = true;
   const item = { kind: 'message', text, author: { authorUid: session.uid, authorName: session.member.name } };
@@ -5771,6 +5791,7 @@ function renderMembers(all) {
   $('form-invite').querySelector('button[type=submit]').disabled = familyFull;
   renderRequests(pending);
   tabletMembers = members.filter((m) => m.role === 'tablette');
+  majMessagesAvantTablette();
   majEcouter();
   tabletteAPris();
   renderPreparee();

@@ -510,3 +510,28 @@ test('Photo : la croix pendant « Préparation… » annule ; la photo n\'arrive
   assert.strictEqual(await p.locator('#pickers').isVisible(), true);
   assert.doesNotMatch(await p.locator('#post-status').innerText().catch(() => ''), /Préparation/);
 });
+
+// Avant l'arrivée de la tablette (Tanguy, 17/12) : seulement des photos et des vidéos (elles l'attendront dans son
+// diaporama). La barre d'écriture des messages laisse place à un mot ; la tablette entrée dans la famille, elle revient.
+test('Messages : pas avant l\'arrivée de la tablette, un mot le dit ; la tablette arrivée, on peut écrire', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.inscrire(julie, 'julie.avant@exemple.fr', 'Julie');
+  const tab = await g.tabletteAllumee({ commande: { email: 'julie.avant@exemple.fr' } });
+  await g.entrerFamillePreparee(julie, tab, { accueil: false });
+  await g.fermerAccueil(julie);
+  await g.ouvrirTuile(julie, 'messages');
+  const p = julie.page;
+  const mot = p.locator('#messages-limite');
+  await mot.waitFor({ state: 'visible', timeout: 20_000 });
+  assert.strictEqual(await mot.innerText(), 'Messages possibles dès que la tablette de Mamie Emma sera installée.\nD\'ici là, envoyez des photos et des vidéos : elles l\'attendront dans son diaporama.');
+  assert.ok(await p.locator('#message-text').isHidden(), 'pas de champ pour écrire');
+  assert.ok(await p.locator('#quick-messages').isHidden(), 'pas de messages rapides');
+  await p.waitForTimeout(3000); // le petit message « Nom enregistré » s'en va
+  if (process.env.CAPTURES) await p.screenshot({ path: `${process.env.CAPTURES}/messages-avant-tablette.png` });
+  // La tablette arrive et est branchée : elle entre seule dans la famille.
+  await banc.acteurs.entrerDansLaFamille(tab);
+  await mot.waitFor({ state: 'hidden', timeout: 20_000 });
+  await g.visible(julie, '#message-text').waitFor();
+  await p.waitForTimeout(1000);
+  if (process.env.CAPTURES) await p.screenshot({ path: `${process.env.CAPTURES}/messages-apres-tablette.png` });
+});
