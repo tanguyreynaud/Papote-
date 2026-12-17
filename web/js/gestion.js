@@ -3372,6 +3372,32 @@ const appliLisible = (s) => {
   const court = nom.includes('.') ? nom.split('.').filter((x) => !['com', 'android', 'google', 'apps'].includes(x)).slice(-1)[0] || nom : nom;
   return h('span', { title: nom }, `${court} ${koLisible(ko)}`);
 };
+// Lisible d'un coup d'œil (Tanguy 15/12 : « à vraiment améliorer », illisible sur téléphone) : un résumé en trois lignes,
+// puis une carte par jour : total, jour/nuit, une barre par appli et, quand la tablette l'envoie (heuresKo, 17/12), la
+// conso heure par heure en petits bâtons. Plus de grand tableau.
+const COULEURS_CONSO = { papoteKo: 'var(--accent)', googleKo: '#d97706', blackviewKo: '#6b7280', systemeKo: '#0f766e', autresKo: '#c4b5fd' };
+// Nuit = de 22 h à 7 h (heure de la tablette) ; jour = de 7 h à 22 h. null si la tablette n'envoie pas encore les heures.
+function jourNuit(heures) {
+  if (!Array.isArray(heures) || !heures.length) return null;
+  let jour = 0, nuit = 0;
+  heures.forEach((ko, i) => { const v = Math.max(0, Number(ko) || 0); if (i < 7 || i >= 22) nuit += v; else jour += v; });
+  return { jour, nuit };
+}
+function barreConso(j, max) {
+  const total = Math.max(1, j.totalKo || 0);
+  const largeur = Math.max(2, Math.round(((j.totalKo || 0) / Math.max(1, max)) * 100));
+  return h('div', { class: 'conso-barre', style: `width:${largeur}%`, title: FAMILLES_CONSO.map(([k, n]) => `${n} ${koLisible(j[k])}`).join(', ') },
+    ...FAMILLES_CONSO.filter(([k]) => (j[k] || 0) > 0).map(([k]) => h('span', { style: `flex:${(j[k] / total).toFixed(4)};background:${COULEURS_CONSO[k]}` })));
+}
+function heuresConso(heures) {
+  // Hauteur en racine carrée : une heure d'appel (100 Mo) n'écrase pas les heures calmes (300 Ko), qui restent visibles.
+  const max = Math.sqrt(Math.max(1, ...heures.map((x) => Number(x) || 0)));
+  return h('div', { class: 'conso-heures-bloc' },
+    h('div', { class: 'conso-heures', 'aria-label': 'Conso heure par heure' },
+      ...heures.map((ko, i) => h('span', { class: i < 7 || i >= 22 ? 'nuit' : null, title: `${i} h : ${koLisible(Number(ko))}` },
+        h('i', { style: `height:${Math.max(ko > 0 ? 2 : 0, Math.round((Math.sqrt(Math.max(0, Number(ko) || 0)) / max) * 100))}%` })))),
+    h('div', { class: 'conso-heures-axe muted small' }, h('span', {}, '0 h'), h('span', {}, '6 h'), h('span', {}, '12 h'), h('span', {}, '18 h'), h('span', {}, '23 h')));
+}
 function blocConsoSim(t) {
   const pli = $('dt-pli-conso');
   pli.hidden = true;
@@ -3386,26 +3412,35 @@ function blocConsoSim(t) {
     const debut = jours[0].cycleDebut || null;
     const cycle = debut ? jours.filter((j) => j.jour >= debut) : [];
     const totalCycle = cycle.reduce((s, j) => s + (j.totalKo || 0), 0);
-    const complets = cycle.filter((j) => j.complet);
+    const complets = (cycle.length ? cycle : jours).filter((j) => j.complet);
     const moyenne = complets.length ? complets.reduce((s, j) => s + (j.totalKo || 0), 0) / complets.length : null;
     $('dt-n-conso').textContent = moyenne != null ? `${koLisible(moyenne)} par jour` : pluriel(jours.length, 'jour');
-    const resume = debut ? h('p', { class: 'small' },
-      'Depuis le début du forfait (', jourLisible(debut), ') : ', h('strong', {}, koLisible(totalCycle)),
-      ` en ${pluriel(cycle.length, 'jour')}`, moyenne != null ? [', soit ', h('strong', {}, koLisible(moyenne)), ' par jour complet en moyenne.'] : '.',
-      jours[0].cycleMo >= 0 ? ` Compteur du forfait : ${moOuGo(jours[0].cycleMo)} sur ${moOuGo(jours[0].plafondMo || 1000)}.` : null) : null;
-    const tete = h('tr', {}, h('th', {}, 'Jour'), h('th', {}, 'Total'), ...FAMILLES_CONSO.map(([, n]) => h('th', {}, n)), h('th', {}, 'Plus grosses applis (hors Papote)'));
-    const lignes = jours.map((j) => h('tr', {},
-      h('td', {}, jourLisible(j.jour), j.complet ? null : h('span', { class: 'muted' }, ' (en cours)')),
-      h('td', {}, h('strong', {}, koLisible(j.totalKo))),
-      ...FAMILLES_CONSO.map(([k]) => h('td', {}, koLisible(j[k]))),
-      h('td', { class: 'small' }, ...(j.top || []).flatMap((s, i) => (i ? [' · ', appliLisible(s)] : [appliLisible(s)])))));
-    // « Copier le relevé » (Tanguy, 15/12 : le tableau est illisible sur téléphone, il veut pouvoir l'envoyer) : tout
-    // le relevé en texte, une ligne par jour, à coller dans un message.
+    const plafond = jours[0].plafondMo || 1000;
+    const resume = h('div', { class: 'conso-resume' },
+      jours[0].cycleMo >= 0 ? h('p', {}, h('strong', {}, moOuGo(jours[0].cycleMo)), ` utilisés sur ${moOuGo(plafond)}`,
+        debut ? ` depuis le ${jourLisible(debut)}` : '', ' (compteur du forfait)') : null,
+      moyenne != null ? h('p', {}, h('strong', {}, koLisible(moyenne)), ' par jour en moyenne, soit ', h('strong', {}, `≈ ${moOuGo(Math.round(moyenne * 30 / 1024))}`), ' sur 30 jours') : null,
+      debut ? h('p', { class: 'muted small' }, `Relevé jour par jour depuis le début du forfait : ${koLisible(totalCycle)} en ${pluriel(cycle.length, 'jour')}.`) : null);
+    const legende = h('p', { class: 'conso-legende small' }, ...FAMILLES_CONSO.map(([k, n]) => h('span', {}, h('i', { style: `background:${COULEURS_CONSO[k]}` }), n)));
+    const max = Math.max(...jours.map((j) => j.totalKo || 0));
+    const cartes = jours.map((j) => {
+      const jn = jourNuit(j.heuresKo);
+      return h('li', { class: 'conso-jour' },
+        h('div', { class: 'conso-jour-tete' },
+          h('span', {}, jourLisible(j.jour), j.complet ? null : h('span', { class: 'muted' }, ' (en cours)')),
+          h('strong', {}, koLisible(j.totalKo))),
+        barreConso(j, max),
+        jn ? h('p', { class: 'small' }, 'Jour (7 h-22 h) ', h('strong', {}, koLisible(jn.jour)), ' · Nuit ', h('strong', {}, koLisible(jn.nuit))) : null,
+        jn ? heuresConso(j.heuresKo) : null,
+        (j.top || []).length ? h('p', { class: 'muted small' }, 'Hors Papote : ', ...(j.top || []).flatMap((x, i) => (i ? [' · ', appliLisible(x)] : [appliLisible(x)]))) : null);
+    });
+    // « Copier le relevé » (Tanguy, 15/12 : il veut pouvoir l'envoyer) : tout le relevé en texte, une ligne par jour.
     const texteReleve = () => [
-      resume ? resume.textContent : null,
-      ...jours.map((j) => `${jourLisible(j.jour)}${j.complet ? '' : ' (en cours)'} : ${koLisible(j.totalKo)} (${
-        FAMILLES_CONSO.map(([k, n]) => `${n} ${koLisible(j[k])}`).join(', ')})${(j.top || []).length ? ` ; applis : ${
-        j.top.map((x) => { const i = String(x).lastIndexOf(' '); return `${String(x).slice(0, i)} ${koLisible(Number(String(x).slice(i + 1)))}`; }).join(', ')}` : ''}`),
+      resume.textContent ? [...resume.querySelectorAll('p')].map((p) => p.textContent).join('\n') : null,
+      ...jours.map((j) => { const jn = jourNuit(j.heuresKo); return `${jourLisible(j.jour)}${j.complet ? '' : ' (en cours)'} : ${koLisible(j.totalKo)} (${
+        FAMILLES_CONSO.map(([k, n]) => `${n} ${koLisible(j[k])}`).join(', ')})${jn ? ` ; jour ${koLisible(jn.jour)}, nuit ${koLisible(jn.nuit)}` : ''}${(j.top || []).length ? ` ; applis : ${
+        j.top.map((x) => { const i = String(x).lastIndexOf(' '); return `${String(x).slice(0, i)} ${koLisible(Number(String(x).slice(i + 1)))}`; }).join(', ')}` : ''}${
+        Array.isArray(j.heuresKo) ? `\n  par heure (Ko) : ${j.heuresKo.map((x, i) => `${i} h ${x}`).join(', ')}` : ''}`; }),
     ].filter(Boolean).join('\n');
     const copier = h('button', { type: 'button', class: 'secondary small' }, 'Copier le relevé');
     copier.addEventListener('click', async () => {
@@ -3413,10 +3448,11 @@ function blocConsoSim(t) {
       setTimeout(() => { copier.textContent = 'Copier le relevé'; }, 3000);
     });
     $('dt-conso').replaceChildren(
-      copier,
       resume,
-      h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, tete), h('tbody', {}, ...lignes))),
-      h('p', { class: 'muted small' }, 'Données passées par la carte SIM seulement (le Wi-Fi ne compte pas). « Papote » regroupe appels vidéo, photos, vidéos et messages : Android ne les sépare pas. Écrit par la tablette toutes les 6 h environ.'));
+      legende,
+      h('ul', { class: 'conso-jours' }, ...cartes),
+      copier,
+      h('p', { class: 'muted small' }, 'Seulement ce qui passe par la carte SIM (le Wi-Fi ne compte pas). « Papote » regroupe appels vidéo, photos, vidéos et messages : Android ne les sépare pas. La tablette envoie son relevé toutes les 6 h environ.'));
   }).catch((err) => console.warn('Relevé SIM illisible', err));
 }
 

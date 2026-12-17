@@ -835,3 +835,19 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .histo-avant { text-decoration: line-through; text-decoration-color: rgba(107, 101, 119, .5); color: var(--muted, #6b6577); }
 .histo-apres { font-weight: 600; }
 #famille-fiche .families > li > .historique-fiche { margin: 0; }
+
+/* Conso de la carte SIM, jour par jour (17/12) : résumé, une carte par jour, barre par appli, heures en petits bâtons. */
+.conso-resume p { margin: 0 0 4px; }
+.conso-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0; }
+.conso-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.conso-jours { list-style: none; margin: 0 0 12px; padding: 0; }
+.conso-jour { padding: 10px 0; border-top: 1px solid var(--line, #e5e7eb); }
+.conso-jour p { margin: 6px 0 0; }
+.conso-jour-tete { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.conso-barre { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #f3f4f6; min-width: 4px; }
+.conso-barre span { min-width: 2px; }
+.conso-heures { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 44px; margin-top: 8px; }
+.conso-heures > span { display: flex; align-items: flex-end; height: 100%; background: #f8f8fb; border-radius: 2px; }
+.conso-heures > span.nuit { background: #eef0f6; }
+.conso-heures i { display: block; width: 100%; background: var(--accent); border-radius: 2px; }
+.conso-heures-axe { display: flex; justify-content: space-between; margin-top: 2px; }

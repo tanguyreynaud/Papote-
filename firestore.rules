@@ -564,7 +564,8 @@ service cloud.firestore {
             && jour.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
             && get(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid)).data.role == 'tablette'
             && request.resource.data.keys().hasOnly(['jour', 'totalKo', 'papoteKo', 'googleKo', 'blackviewKo', 'systemeKo', 'autresKo',
-                'top', 'complet', 'cycleMo', 'plafondMo', 'cycleDebut', 'majLe'])
+                'top', 'complet', 'cycleMo', 'plafondMo', 'cycleDebut', 'majLe', 'heuresKo'])
+            && (!('heuresKo' in request.resource.data) || (request.resource.data.heuresKo is list && request.resource.data.heuresKo.size() <= 25))
             && request.resource.data.jour == jour
             && request.resource.data.totalKo is int
             && request.resource.data.top is list && request.resource.data.top.size() <= 5;
