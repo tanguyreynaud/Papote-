@@ -507,6 +507,18 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
 }));
 
 // Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).
+// Numéro de portable d'un proche vérifié par un code SMS envoyé par la tablette (code-telephone.js, Tanguy 17/12).
+exports.demanderCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
+  const { uid } = compteVerifie(request);
+  const { fid, tel } = request.data || {};
+  return require('./code-telephone').demander({ db, uid, fid, tel });
+});
+exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
+  const { uid } = compteVerifie(request);
+  const { fid, code } = request.data || {};
+  return require('./code-telephone').verifier({ db, uid, fid, code });
+});
+
 exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').creerParCode({
   db, logger, auth: {
     getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
@@ -3737,7 +3749,9 @@ exports.tachesHoraires = require('./taches').planifier({
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
-    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
+    // + les numéros jamais vérifiés après 14 jours (code-telephone.js, 17/12).
+    const [rappels, menage, photos, avis, tels] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./code-telephone').grace({ db })]);
+    if (tels.status === 'rejected') logger.error('Numéros à vérifier en erreur', tels.reason);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);
