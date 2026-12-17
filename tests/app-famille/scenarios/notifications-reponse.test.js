@@ -71,7 +71,8 @@ test('Question jamais affichée par le téléphone : au bout de quelques seconde
   await julie.page.waitForTimeout(7000); // la 2e attente se termine sur la fenêtre
   await fenetre(julie).getByRole('button', { name: 'Réessayer' }).click();
   await g.toast(julie, 'Notifications activées');
-  await julie.page.waitForFunction(() => document.getElementById('push-nudge').hidden);
+  // Autorisées : la carte ne redemande plus rien, elle suit l'essai de sonnerie parti tout seul (Tanguy 17/12).
+  await julie.page.waitForFunction(() => ['essai', 'muet', 'pas-parti'].includes(document.getElementById('push-nudge').dataset.etat));
 });
 
 test('Fenêtre du téléphone fermée sans choisir : la marche à suivre s\'affiche aussitôt', async () => {
