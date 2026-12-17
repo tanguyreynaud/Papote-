@@ -49,6 +49,12 @@ const MOTIFS = {
   vol: { libelle: 'Tablette volée ou perdue', photo: false },
   colis: { libelle: 'Colis abîmé ou incomplet', photo: true },
   panne: { libelle: 'Panne après les essais de dépannage', photo: false },
+  // 17/12 (Tanguy) : demande rangée en catégories, cinq sujets de plus.
+  appels: { libelle: 'Les appels ne passent pas', photo: false },
+  photos: { libelle: 'Les photos ou messages n\u2019arrivent pas', photo: false },
+  paiement: { libelle: 'Un prélèvement ou une facture', photo: false },
+  arreter: { libelle: 'Arrêter, renvoyer la tablette', photo: false },
+  connexion: { libelle: 'Je n\u2019arrive pas à me connecter', photo: false },
   donnees: { libelle: 'Mes données personnelles', photo: false },
   autre: { libelle: 'Autre demande', photo: false },
   // « Une remarque ou une idée ? Écrivez à l'équipe » (Tanguy, 15-16/12) : un seul champ, pas de photo, pas d'accusé

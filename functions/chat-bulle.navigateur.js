@@ -332,8 +332,17 @@ for (const nom of NAVIGATEURS) {
         repondre: (req, route) => json(route, { reponse: 'Laissez votre téléphone et votre e-mail juste en dessous, et quelqu’un de l’équipe vous recontactera.', contact: true }),
       });
       await envoyerQuestion(p, 'Je veux parler à quelqu’un');
+      // Tanguy, 17/12 : un bouton « Contacter l'équipe », le formulaire seulement si on le touche.
+      await p.locator('.ps-contacter').waitFor();
+      assert.strictEqual(await p.locator('.ps-rappel').count(), 0, 'le formulaire ne s\'ouvre pas tout seul');
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-contacter').waitFor({ timeout: 3000 });
+      assert.strictEqual(await p.locator('.ps-rappel').count(), 0, 'toujours pas ouvert après rechargement');
+      await p.locator('.ps-contacter').click();
       await p.locator('.ps-rappel').waitFor();
-      assert.strictEqual(await p.getByRole('button', { name: 'Être rappelé', exact: true }).count(), 1, 'le formulaire vient quand l\'assistant passe la main');
+      assert.strictEqual(await p.getByRole('button', { name: 'Être rappelé', exact: true }).count(), 1, 'le formulaire vient au toucher');
+      assert.strictEqual(await p.locator('.ps-contacter').count(), 0, 'le bouton laisse sa place');
       await p.reload();
       await bulle(p);
       await p.locator('.ps-rappel').waitFor({ timeout: 3000 });
@@ -570,6 +579,7 @@ for (const nom of NAVIGATEURS) {
         repondre: (req, route) => json(route, { reponse: 'Laissez vos coordonnées juste en dessous.', contact: true }),
       });
       await envoyerQuestion(p, 'Je veux parler à quelqu’un');
+      await p.locator('.ps-contacter').click();
       await p.locator('.ps-rappel').waitFor();
       const consignes = await p.locator('.ps-rappel input[autocomplete$="-name"]').evaluateAll((l) => l.map((i) => [i.autocomplete, i.getAttribute('autocapitalize'), i.getAttribute('autocorrect'), i.spellcheck]));
       assert.deepStrictEqual(consignes, [['given-name', 'words', 'off', false], ['family-name', 'words', 'off', false]]);

@@ -298,18 +298,29 @@ const ACTIONS = {
   },
 };
 // Phrase de passage de main : dans l'appli équipée de la demande guidée (motif, questions, photos), on y renvoie.
-const PHRASE_RAPPEL = 'Laissez votre téléphone et votre e-mail juste en dessous, et quelqu\u2019un de l\u2019équipe vous recontactera.';
-const PHRASE_DECLARATION = 'Remplissez la petite demande juste en dessous, avec une photo si vous pouvez : l\u2019équipe vous répond sous 48 h.';
+// Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Le passage de main ne montre plus le formulaire :
+// un bouton « Contacter l'équipe », et le formulaire seulement si elle le touche.
+const PHRASE_RAPPEL = 'Si vous voulez que l\u2019équipe vous recontacte, touchez « Contacter l\u2019équipe » juste en dessous.';
+const PHRASE_DECLARATION = 'Si vous voulez que l\u2019équipe s\u2019en occupe, touchez « Contacter l\u2019équipe » juste en dessous : elle vous répond sous 48 h.';
+// Phrases d'avant le 17/12, encore dans les conversations gardées par les téléphones : reconnues comme « proposée ».
+const PHRASES_AVANT = ['Laissez votre téléphone et votre e-mail juste en dessous', 'Remplissez la petite demande juste en dessous'];
 function phraseMain(page, declaration) {
   return page === 'appli' && declaration ? PHRASE_DECLARATION : PHRASE_RAPPEL;
 }
+// Sujets de la demande guidée (chat-declaration.js, functions/declaration.js) que l'assistant peut choisir d'avance.
+const MOTIFS_CHAT = {
+  ecran: 'écran fissuré ou cassé', casse: 'tablette abîmée (coque, socle, bouton)', panne: 'la tablette ne marche plus, même après les essais',
+  vol: 'tablette volée ou perdue', appels: 'les appels ne passent pas', photos: 'les photos ou messages n\u2019arrivent pas',
+  colis: 'colis abîmé ou incomplet', chargeur: 'chargeur perdu ou abîmé', paiement: 'un prélèvement ou une facture',
+  arreter: 'arrêter l\u2019abonnement, renvoyer la tablette', connexion: 'impossible de se connecter', donnees: 'mes données personnelles',
+};
 // Où en est le passage de main dans la conversation : '' (jamais), 'proposee' (formulaire affiché), 'envoyee' (demande partie).
 function etatMain(messages) {
   let etat = '';
   for (const m of messages || []) {
     const c = String((m && m.content) || '');
     if (m.role === 'user' && /^\((Demande|Déclaration)[^)]*envoyée[^)]*\)$/.test(c.trim())) etat = 'envoyee';
-    else if (m.role === 'assistant' && [PHRASE_RAPPEL, PHRASE_DECLARATION].some((p) => c.includes(p.slice(0, 40)))) etat = 'proposee';
+    else if (m.role === 'assistant' && [PHRASE_RAPPEL, PHRASE_DECLARATION, ...PHRASES_AVANT].some((p) => c.includes(p.slice(0, 40)))) etat = 'proposee';
   }
   return etat;
 }
@@ -318,9 +329,10 @@ function consigneMain(page, declaration, etat) {
     return `La personne a DÉJÀ envoyé sa demande à l'équipe dans cette conversation : l'équipe répond sous 48 h. Ne lui propose plus de laisser ses coordonnées et n'écris plus ${MARQUE_CONTACT} pour le même sujet. Réponds simplement à ce qu'elle écrit ; si elle s'inquiète, rassure-la : sa demande est bien partie. N'écris ${MARQUE_CONTACT} que pour un nouveau problème, différent, que tu ne peux pas régler.`;
   }
   if (etat === 'proposee') {
-    return `La main a DÉJÀ été passée dans cette conversation : le formulaire est affiché sous une de tes réponses précédentes. Ne recommence pas : n'écris plus ${MARQUE_CONTACT}, n'invite plus à laisser ses coordonnées, ne redis pas que l'équipe va regarder ou recontacter. Réponds seulement, en une ou deux phrases, à ce que la personne vient d'écrire (un prix, un délai, « et si… ? », une étape du guide). Rien n'est transmis tant qu'elle n'a pas envoyé le formulaire : ne dis jamais que l'équipe est prévenue ou a déjà la demande. Si elle demande ce qu'il faut faire ou qui contacter, dis simplement de remplir le formulaire affiché plus haut : l'équipe répond sous 48 h. Seule exception : si elle demande de nouveau, clairement, à parler à quelqu'un, tu peux terminer par ${MARQUE_CONTACT}.`;
+    return `La main a DÉJÀ été passée dans cette conversation : le bouton « Contacter l'équipe » (ou le formulaire, si la personne l'a touché) est affiché sous une de tes réponses précédentes. Ne recommence pas : n'écris plus ${MARQUE_CONTACT}, n'invite plus à laisser ses coordonnées, ne redis pas que l'équipe va regarder ou recontacter. Réponds seulement, en une ou deux phrases, à ce que la personne vient d'écrire (un prix, un délai, « et si… ? », une étape du guide). Rien n'est transmis tant qu'elle n'a pas envoyé le formulaire : ne dis jamais que l'équipe est prévenue ou a déjà la demande. Si elle demande ce qu'il faut faire ou qui contacter, dis simplement de toucher « Contacter l'équipe » plus haut : l'équipe répond sous 48 h. Seule exception : si elle demande de nouveau, clairement, à parler à quelqu'un, tu peux terminer par ${MARQUE_CONTACT}.`;
   }
-  return `Passage de main : quand tu termines par ${MARQUE_CONTACT}, cette phrase est ajoutée automatiquement à la fin de ta réponse, avec le formulaire : « ${phraseMain(page, declaration)} » Ne l'écris donc jamais toi-même, ni une phrase du même genre, même si tu la vois dans tes réponses précédentes.`
+  return `Passage de main : quand tu termines par ${MARQUE_CONTACT}, cette phrase est ajoutée automatiquement à la fin de ta réponse, avec le bouton « Contacter l'équipe » : « ${phraseMain(page, declaration)} » Ne l'écris donc jamais toi-même, ni une phrase du même genre, même si tu la vois dans tes réponses précédentes.`
+    + (page === 'appli' && declaration ? ` Quand tu passes la main, si le sujet est clairement l'un de ceux-ci, écris juste avant ${MARQUE_CONTACT}, sur une ligne seule, [MOTIF:nom] (la demande s'ouvrira déjà sur ce sujet) : ${Object.entries(MOTIFS_CHAT).map(([k, v]) => `${k} = ${v}`).join(' ; ')}. Sujet pas clair : pas de [MOTIF].` : '')
     + (page === 'appli' && declaration ? ' Ne promets rien sur l\u2019argent (remplacement, montant facturé ou non) : c\u2019est l\u2019équipe qui décide après avoir vu la demande.' : '');
 }
 // Requête envoyée à Anthropic. Ordre fixe, du plus stable au plus changeant, pour que le cache serve :
@@ -414,7 +426,7 @@ function actionsDuSite(stockDuJour) {
 // seulement, l'assistant propose d'envoyer à l'équipe ce que la personne vient d'écrire. Le bouton ouvre la carte
 // « Votre remarque ou idée », texte déjà rempli (chat-declaration.js) ; rien ne part sans « Envoyer à l'équipe ».
 // Pas dans ACTIONS.appli : le site, qui propose les écrans de l'appli, ne doit pas le montrer.
-const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Pas de balise [ALLER:remarque] pour une simple question ou une panne.';
+const CONSIGNE_REMARQUE = 'Remarques et idées : quand la personne exprime une idée, un souhait d\u2019amélioration, une critique, un agacement ou une frustration au sujet de Papote (« ce serait bien que… », « dommage que… », « c\u2019est pénible », « ça m\u2019énerve », « il manque… »), réponds d\u2019abord brièvement et aide-la si tu peux, puis propose-lui en une phrase d\u2019envoyer sa remarque à l\u2019équipe, qui lit chaque message, et ajoute à la fin, sur une ligne seule, la balise [ALLER:remarque] (un bouton « Envoyer ma remarque à l\u2019équipe » s\u2019affichera, avec son texte déjà rempli). Ce n\u2019est pas un passage de main : n\u2019ajoute pas la marque de passage de main pour ça. Ne dis jamais que la remarque est transmise : c\u2019est la personne qui l\u2019envoie. Une gêne de confort sur un réglage que Papote ne propose pas (écran un peu trop lumineux le matin, son, vitesse) est une remarque, pas une panne : bouton remarque, jamais la marque de passage de main. Pas de balise [ALLER:remarque] pour une simple question ou une panne.';
 function consigneActions(page, stockDuJour) {
   const enListe = (o) => Object.entries(o || {}).map(([nom, quoi]) => `[ALLER:${nom}] = ${quoi}`).join(' ; ');
   let liste = enListe(page === 'site' ? actionsDuSite(stockDuJour) : ACTIONS[page]);
@@ -448,6 +460,9 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
   // L'IA dit parfois « je transmets à l'équipe », « l'équipe vous répondra », « c'est noté » sans afficher le formulaire :
   // rien ne part sans lui. Tant que la demande n'est pas envoyée, une telle promesse affiche donc le formulaire.
   if (etat !== 'envoyee' && PROMESSE_SANS_FORMULAIRE.test(texte)) aPhrase = true;
+  // [MOTIF:nom] juste avant la marque : la demande guidée s'ouvrira sur ce sujet (Tanguy, 17/12).
+  let motif = null;
+  texte = texte.replace(/\[MOTIF:([a-z]+)\]\s*/g, (t, nom) => { if (Object.prototype.hasOwnProperty.call(MOTIFS_CHAT, nom)) motif = nom; return ''; });
   const contact = aPhrase || texte.trim().endsWith(MARQUE_CONTACT);
   let reponse = texte.split(MARQUE_CONTACT).join('').replace(/\*\*(.+?)\*\*/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const sansRefus = reponse.replace(REFUS, '').trim();
@@ -455,7 +470,9 @@ function lireReponse(texte, page, declaration, etat, stockDuJour) {
   // Formulaire déjà proposé plus haut : il se réaffiche, mais la phrase n'est pas répétée à chaque message.
   if (contact && (etat !== 'proposee' || !reponse)) reponse = (reponse ? reponse + '\n\n' : '') + phraseMain(page, declaration);
   if (!actions.length) actions.push(...boutonsDeduits(reponse, page));
-  return actions.length ? { reponse, contact, actions } : { reponse, contact };
+  const lu = actions.length ? { reponse, contact, actions } : { reponse, contact };
+  if (contact && motif && page === 'appli' && declaration) lu.motif = motif;
+  return lu;
 }
 
 async function demandeDeRappel(ip, messages, contact) {
@@ -546,7 +563,7 @@ exports.supportChat = onRequest(
     // Plus de questions possibles aujourd'hui, IA en panne ou refus : on propose d'être recontacté.
     const passerLaMain = (reponse) => res.json({ reponse, contact: true });
     if (!(await quotaOk(ip))) {
-      return passerLaMain('Je ne peux plus répondre aujourd’hui. Laissez votre téléphone et votre e-mail, nous vous recontacterons.');
+      return passerLaMain('Je ne peux plus répondre aujourd’hui. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
     }
 
     // La personne s'est corrigée ou a quitté la page avant la réponse : la demande en route est abandonnée chez
@@ -569,7 +586,7 @@ exports.supportChat = onRequest(
           creeLe: admin.firestore.FieldValue.serverTimestamp(),
         }).catch((e) => logger.warn('supportSansReponse', e));
       }
-      if (!lu.reponse) return passerLaMain('Je ne sais pas répondre à cela. Laissez votre téléphone et votre e-mail, nous vous recontacterons.');
+      if (!lu.reponse) return passerLaMain('Je ne sais pas répondre à cela. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
       res.json(lu);
     } catch (e) {
       // Demande abandonnée par la page (correction, page quittée) : personne n'attend plus de réponse.
@@ -577,7 +594,7 @@ exports.supportChat = onRequest(
       logger.error('supportChat', e);
       // Clé refusée (401/403) : alerte à Papote, au plus une fois par 24 h (cle-ia.js). Ne lève jamais d'erreur.
       await require('./cle-ia').signalerCleIA(e, { source: 'le chat du site', db: base });
-      passerLaMain('Je suis indisponible pour le moment. Laissez votre téléphone et votre e-mail, nous vous recontacterons.');
+      passerLaMain('Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
     }
   });
 
@@ -598,4 +615,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };
+exports._test = { requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };

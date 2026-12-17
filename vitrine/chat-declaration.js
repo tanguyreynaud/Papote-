@@ -50,12 +50,47 @@
         { titre: 'Qu’est-ce qui ne marche pas ?', choix: ['Écran noir', 'Elle ne charge plus', 'Les appels', 'Les photos n’arrivent pas', 'Autre chose'] },
         { titre: 'Qu’avez-vous déjà essayé ?', choix: ['Redémarrer depuis l’appli', 'Un autre chargeur', 'Appui long sur le bouton d’allumage', 'Rien encore'], multi: true, seul: 'Rien encore' },
       ] },
+    // 17/12 (Tanguy) : cinq sujets de plus, rangés par catégorie (CATEGORIES ci-dessous).
+    { id: 'appels', libelle: 'Les appels ne passent pas', photo: 'facultative', aide: 'Une photo de l’écran de la tablette ou de votre téléphone peut nous aider.',
+      q: [
+        { titre: 'Quels appels ?', choix: ['Quand j’appelle la tablette', 'Quand la tablette m’appelle', 'Les deux'] },
+        { titre: 'Que se passe-t-il ?', choix: ['Ça ne sonne pas', 'Pas d’image', 'Pas de son', 'Ça coupe', 'Autre chose'], multi: true },
+      ] },
+    { id: 'photos', libelle: 'Les photos ou messages n’arrivent pas', photo: 'facultative', aide: 'Une photo de l’écran de la tablette peut nous aider.',
+      q: [
+        { titre: 'Qu’est-ce qui n’arrive pas ?', choix: ['Les photos', 'Les vidéos', 'Les messages', 'Les rappels'], multi: true },
+        { titre: 'Depuis quand ?', choix: ['Aujourd’hui', 'Quelques jours', 'Plus longtemps'] },
+      ] },
+    { id: 'paiement', libelle: 'Un prélèvement ou une facture', photo: 'non',
+      q: [
+        { titre: 'Il s’agit de…', choix: ['Un prélèvement en trop', 'Un prélèvement refusé', 'Une facture', 'Autre chose'] },
+      ], t: 'Date ou montant (facultatif)' },
+    { id: 'arreter', libelle: 'Arrêter, renvoyer la tablette', photo: 'non',
+      q: [
+        { titre: 'Vous souhaitez…', choix: ['Arrêter l’abonnement', 'Renvoyer la tablette', 'Une question sur le retour'] },
+      ] },
+    { id: 'connexion', libelle: 'Je n’arrive pas à me connecter', photo: 'facultative', aide: 'Une capture de l’écran qui bloque peut nous aider.',
+      q: [
+        { titre: 'Que se passe-t-il ?', choix: ['L’e-mail de connexion n’arrive pas', 'Le lien ne marche pas', 'Je suis déconnecté à chaque fois', 'Autre chose'] },
+      ] },
     { id: 'donnees', libelle: 'Mes données personnelles', photo: 'non',
       q: [
         { titre: 'Vous souhaitez…', choix: ['Recevoir une copie de mes données', 'Corriger mes données', 'Effacer mes données', 'Autre chose'] },
       ] },
-    { id: 'autre', libelle: 'Autre chose', photo: 'facultative', q: [], messageObligatoire: true },
+    { id: 'autre', libelle: 'Autre demande', photo: 'facultative', q: [], messageObligatoire: true },
   ];
+  // Deux étapes (Tanguy, 17/12 : « la liste est un peu longue ») : la catégorie, puis le détail. « Autre demande » en lien.
+  var CATEGORIES = [
+    { id: 'tablette', libelle: 'La tablette', motifs: ['ecran', 'casse', 'panne', 'vol'] },
+    { id: 'appels-photos', libelle: 'Appels et photos', motifs: ['appels', 'photos'] },
+    { id: 'colis', libelle: 'Colis et matériel', motifs: ['colis', 'chargeur'] },
+    { id: 'abonnement', libelle: 'Abonnement et paiement', motifs: ['paiement', 'arreter'] },
+    { id: 'compte', libelle: 'Mon compte', motifs: ['connexion', 'donnees'] },
+  ];
+  function categorieDe(motif) {
+    for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].motifs.indexOf(motif) >= 0) return CATEGORIES[i];
+    return null;
+  }
 
   // Dessin du cadre (Tanguy, 10/12) : aucun emoji ni élément du téléphone, une touche de bleu, rien de brusque.
   // Pictogrammes au trait, dessinés ici (mêmes sur tous les téléphones).
@@ -113,6 +148,7 @@
     '.ps-decl .ps-d-ajout svg,.ps-decl .ps-d-prendre svg{color:var(--ps-indigo)}' +
     '.ps-decl .ps-d-ajout:not(:disabled):active,.ps-decl .ps-d-prendre:not(:disabled):active{background:var(--ps-doux);border-color:var(--ps-indigo)}' +
     '.ps-decl .ps-d-ajout:disabled,.ps-decl .ps-d-prendre:disabled{opacity:.5;cursor:default}' +
+    '.ps-decl .ps-d-autre{display:block;margin:.5rem auto 0;min-height:44px;border:0;background:none;color:var(--ps-indigo-fonce);font-size:.95rem;font-weight:700;text-decoration:underline;text-underline-offset:3px}' +
     '.ps-decl .ps-d-petit{font-size:.85rem;line-height:1.4;color:var(--ps-gris)}' +
     '.ps-decl .ps-d-fin{text-align:center;text-wrap:balance}' +
     '.ps-decl .ps-d-bas{display:flex;flex-direction:column;gap:.5rem}' +
@@ -263,7 +299,8 @@
   var styleMis = false;
 
   // outils : { fil, historique() , ajouter(role, texte), sauver(), fermer() } fournis par chat-support.js.
-  function proposer(outils) {
+  // motif : sujet reconnu par l'assistant (« [MOTIF:chargeur] ») : la demande s'ouvre directement dessus, avec « Changer ».
+  function proposer(outils, motif) {
     if (!styleMis) {
       var s = el('style');
       s.textContent = css;
@@ -276,12 +313,14 @@
       outils.fil.scrollTop = outils.fil.scrollHeight;
       return;
     }
-    formulaire = creer(outils);
+    formulaire = creer(outils, motif);
     outils.fil.appendChild(formulaire.carte);
     outils.fil.scrollTop = outils.fil.scrollHeight;
+    // Sujet déjà choisi : on lit la demande depuis son titre, avec « Changer » à côté.
+    if (formulaire.motif) versHaut(formulaire);
   }
 
-  function creer(outils) {
+  function creer(outils, motif) {
     var f = { outils: outils, carte: el('div', 'ps-decl'), cle: nouvelleCle(), motif: null, reponses: {}, photos: [], enPrepa: 0, envoi: false, fini: false };
     f.carte.setAttribute('role', 'group');
     f.carte.setAttribute('aria-label', 'Demande à l’équipe Papote');
@@ -300,6 +339,10 @@
       f.motif = d.motif; f.reponses = d.reponses || {}; f.texte = d.texte; f.message = d.message; f.photosPerdues = d.photos > 0;
       if (typeof d.cle === 'string') f.cle = d.cle;
       details(f);
+    } else if (motif && MOTIFS.some(function (m) { return m.id === motif; })) {
+      f.motif = motif;
+      garder(f);
+      details(f);
     } else {
       choisirMotif(f);
     }
@@ -313,15 +356,39 @@
     f.carte.appendChild(el('h3', '', 'Que se passe-t-il ?'));
     f.carte.appendChild(el('p', 'ps-d-petit', 'Votre demande arrive à l’équipe avec l’état de la tablette : inutile de tout réexpliquer.'));
     var liste = el('div', 'ps-d-motifs');
-    MOTIFS.forEach(function (m) {
-      liste.appendChild(bouton('', m.libelle, function () {
-        if (f.motif !== m.id) { f.motif = m.id; f.reponses = {}; }
-        garder(f);
-        details(f);
-      }));
+    CATEGORIES.forEach(function (c) {
+      liste.appendChild(bouton('', c.libelle, function () { choisirDetail(f, c); }));
     });
     f.carte.appendChild(liste);
+    f.carte.appendChild(bouton('ps-d-autre', 'Autre demande', function () { prendre(f, 'autre'); }));
     if (deja) { fondu(f); versHaut(f); }
+  }
+  function prendre(f, id) {
+    if (f.motif !== id) { f.motif = id; f.reponses = {}; }
+    garder(f);
+    details(f);
+  }
+  // Étape 2 : le détail de la catégorie, avec « Retour » vers les catégories.
+  function choisirDetail(f, c) {
+    f.carte.textContent = '';
+    f.erreur = f.bas = null;
+    var tete = el('div', 'ps-d-tete');
+    var nom = el('div');
+    nom.appendChild(el('span', 'ps-d-sur', 'Que se passe-t-il ?'));
+    nom.appendChild(el('h3', '', c.libelle));
+    tete.appendChild(nom);
+    var retour = bouton('ps-d-changer', '', function () { choisirMotif(f); });
+    retour.appendChild(el('span', '', 'Retour'));
+    retour.setAttribute('aria-label', 'Revenir aux catégories');
+    tete.appendChild(retour);
+    f.carte.appendChild(tete);
+    var liste = el('div', 'ps-d-motifs');
+    c.motifs.forEach(function (id) {
+      var m = MOTIFS.filter(function (x) { return x.id === id; })[0];
+      liste.appendChild(bouton('', m.libelle, function () { prendre(f, id); }));
+    });
+    f.carte.appendChild(liste);
+    fondu(f); versHaut(f);
   }
 
   function motifDe(f) {
@@ -338,7 +405,7 @@
     nom.appendChild(el('span', 'ps-d-sur', 'Votre demande'));
     nom.appendChild(el('h3', '', m.libelle));
     tete.appendChild(nom);
-    var changer = bouton('ps-d-changer', '', function () { if (!f.envoi) choisirMotif(f); });
+    var changer = bouton('ps-d-changer', '', function () { if (f.envoi) return; var c = categorieDe(f.motif); if (c) choisirDetail(f, c); else choisirMotif(f); });
     changer.appendChild(el('span', '', 'Changer'));
     changer.setAttribute('aria-label', 'Changer de sujet');
     f.boutonChanger = changer;
@@ -805,5 +872,5 @@
     try { sessionStorage.removeItem(CLE_REMARQUE); } catch (e) { /* rien */ }
   }
 
-  window.PapoteDeclaration = { proposer: proposer, remarque: remarque, remarqueOuverte: remarqueOuverte, oublierRemarque: oublierRemarque, _motifs: MOTIFS };
+  window.PapoteDeclaration = { proposer: proposer, remarque: remarque, remarqueOuverte: remarqueOuverte, oublierRemarque: oublierRemarque, _motifs: MOTIFS, _categories: CATEGORIES };
 })();

@@ -672,7 +672,19 @@
     function suites(m) {
       if (m.erreur) { boutonReessayer(); return; }
       boutonsAller(m.actions);
-      if (m.contact) { if (declarationPossible()) proposerDeclaration(); else proposerRappel(); }
+      if (m.contact) {
+        // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Un bouton, et la demande (ou « Être
+        // rappelé » sur le site) seulement si elle le touche ; touché une fois, elle revient ouverte au retour.
+        if (m.contactOuvert) { ouvrirContact(m); return; }
+        var b = el('button', 'ps-aller ps-contacter', 'Contacter l’équipe');
+        b.type = 'button';
+        b.onclick = function () { b.remove(); m.contactOuvert = true; sauver(); ouvrirContact(m); };
+        fil.appendChild(b);
+        enBas();
+      }
+    }
+    function ouvrirContact(m) {
+      if (declarationPossible()) proposerDeclaration(m.motif); else proposerRappel(true);
     }
 
     // Réponse pas arrivée (connexion coupée, panne) : un bouton repose la question, sans rien retaper.
@@ -699,12 +711,12 @@
 
     // Appli à jour (jeton exposé) et chat-declaration.js chargé : demande guidée ; sinon l'ancien « Être rappelé ».
     function declarationPossible() { return PAGE === 'appli' && window.PapoteDeclaration && window.papoteJeton; }
-    function proposerDeclaration() {
+    function proposerDeclaration(motif) {
       window.PapoteDeclaration.proposer({
         fil: fil, ajouter: ajouter, sauver: sauver,
         historique: function () { return historique; },
         fermer: function () { historique = []; sauver(); ouvrir(false); },
-      });
+      }, motif);
     }
 
     // « Votre remarque ou idée » (chat-declaration.js) : appli à jour et connectée seulement.
@@ -987,6 +999,7 @@
           if (d.reponse) {
             entree = { role: 'assistant', content: String(d.reponse), t: Date.now() };
             if (d.contact) entree.contact = true;
+            if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).

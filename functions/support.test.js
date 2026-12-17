@@ -190,9 +190,9 @@ test('passage de main : une fois faite, elle n\'est pas répétée à chaque mes
 });
 
 test('passage de main : phrase selon la page et la bulle', () => {
-  assert.match(consigneMain('site', true), /Laissez votre téléphone et votre e-mail/);
-  assert.match(consigneMain('appli', false), /Laissez votre téléphone et votre e-mail/);
-  assert.match(consigneMain('appli', true), /Remplissez la petite demande/);
+  assert.match(consigneMain('site', true), /vous recontacte, touchez « Contacter l/);
+  assert.match(consigneMain('appli', false), /vous recontacte, touchez « Contacter l/);
+  assert.match(consigneMain('appli', true), /s’en occupe, touchez « Contacter l/);
   assert.match(consigneMain('appli', true), /Ne promets rien sur l’argent/);
   assert.match(consigneActions('site'), /déjà cliente/);
 });
@@ -392,4 +392,17 @@ test('site : le chat renvoie un client vers l\'onglet Aide de l\'appli, où il v
   assert.doesNotMatch(appli, /Ici, tu ne vois rien de son compte/);
   const { CONSIGNES } = require('./support')._test;
   assert.match(CONSIGNES, /qui t'écrit est un homme ou une femme : aucun accord/);
+});
+
+test('17/12 : [MOTIF:…] lu avant la marque, seulement dans l\'appli avec la demande guidée', () => {
+  const { lireReponse } = require('./support')._test;
+  const lu = lireReponse('Le chargeur fourni est remplacé.\n[MOTIF:chargeur]\n[CONTACT]', 'appli', true);
+  assert.strictEqual(lu.motif, 'chargeur');
+  assert.ok(lu.contact);
+  assert.ok(!/MOTIF/.test(lu.reponse));
+  assert.strictEqual(lireReponse('Ok.\n[MOTIF:inconnu]\n[CONTACT]', 'appli', true).motif, undefined);
+  assert.strictEqual(lireReponse('Ok.\n[MOTIF:chargeur]\n[CONTACT]', 'site', true).motif, undefined);
+  // Ancienne phrase dans une conversation gardée : la main est déjà passée.
+  const { etatMain } = require('./support')._test;
+  assert.strictEqual(etatMain([{ role: 'assistant', content: 'Remplissez la petite demande juste en dessous, avec une photo si vous pouvez.' }]), 'proposee');
 });
