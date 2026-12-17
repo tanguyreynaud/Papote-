@@ -101,6 +101,8 @@ test('demander : un nouveau SMS au plus une fois par minute ; SMS raté = on peu
   await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 });
   await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + 30_000 }), (e) => e.message === 'attendre' && e.details.secondes === 30);
   await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + M });
+  // Numéro corrigé : pas d'attente.
+  await dem(db, { uid: 'U1', tel: '0698765432', maintenant: T0 + M + 1000 });
   const db2 = base();
   await assert.rejects(dem(db2, { uid: 'U1', tel: '0612345678', maintenant: T0, envoyerSms: async () => { throw new Error('Brevo SMS 402'); } }), /sms/);
   await dem(db2, { uid: 'U1', tel: '0612345678', maintenant: T0 + 1 });
@@ -137,6 +139,7 @@ test('demander : numéro d\'un autre proche, numéro étranger, 6e code du jour 
   await assert.rejects(dem(db, { uid: 'U1', tel: '+44 7700 900000', maintenant: T0 }), /06 ou 07/);
   for (let i = 0; i < ct.CODES_PAR_JOUR; i++) await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + i * M });
   await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + 10 * M }), /Trop de codes/);
+  await assert.rejects(dem(db, { uid: 'U1', tel: '0698765432', maintenant: T0 + 10 * M }), /Trop de codes/, 'même en changeant de numéro');
 });
 
 test('demander sans tablette dans la famille : le SMS part quand même', async () => {

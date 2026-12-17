@@ -114,7 +114,9 @@ async function demander({ db, uid, fid, tel, envoyerSms, entree = false, mainten
       tx.update(refMembre, { telephoneAVerifier: espace(t), telephoneCodeLe: a.envoyeLe || Timestamp.fromMillis(maintenant) });
       return { enAttente: true };
     }
-    if (a.envoyeLe && a.envoyeLe.toMillis() + ATTENTE_MS > maintenant) {
+    // Une minute entre deux SMS vers le même numéro ; un numéro corrigé (faute de frappe) part tout de suite, les 5 codes
+    // par jour tiennent quand même.
+    if (a.tel === t && a.envoyeLe && a.envoyeLe.toMillis() + ATTENTE_MS > maintenant) {
       throw new HttpsError('unavailable', 'attendre', { secondes: Math.ceil((a.envoyeLe.toMillis() + ATTENTE_MS - maintenant) / 1000) });
     }
     const n = a.jour === jour ? (a.n || 0) : 0;
