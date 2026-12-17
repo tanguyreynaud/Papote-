@@ -506,12 +506,17 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
   reserveEntamee: () => require('./quota-courriels').reserveEntamee(db),
 }));
 
-// Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).
-// Numéro de portable d'un proche vérifié par un code SMS envoyé par la tablette (code-telephone.js, Tanguy 17/12).
-exports.demanderCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
+// Numéro de portable d'un proche vérifié par un code SMS envoyé par Brevo, expéditeur « Papote » (code-telephone.js,
+// Tanguy 17/12). Clé : `firebase functions:secrets:set BREVO_API_KEY --project papote-famille` (Brevo > SMTP & API >
+// Clés API). Sur les émulateurs (essais), aucun SMS ne part : il est rangé dans smsSimules/ pour le banc.
+const BREVO_API_KEY = defineSecret('BREVO_API_KEY');
+const envoyerSms = (t, texte) => (process.env.FIRESTORE_EMULATOR_HOST
+  ? db.collection('smsSimules').add({ tel: t, texte, le: FieldValue.serverTimestamp() })
+  : require('./code-telephone').envoyeurBrevo(BREVO_API_KEY.value())(t, texte));
+exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [BREVO_API_KEY] }, async (request) => {
   const { uid } = compteVerifie(request);
   const { fid, tel } = request.data || {};
-  return require('./code-telephone').demander({ db, uid, fid, tel });
+  return require('./code-telephone').demander({ db, uid, fid, tel, envoyerSms });
 });
 exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
   const { uid } = compteVerifie(request);
@@ -519,6 +524,7 @@ exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
   return require('./code-telephone').verifier({ db, uid, fid, code });
 });
 
+// Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).
 exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').creerParCode({
   db, logger, auth: {
     getUserByEmail: (e) => admin.auth().getUserByEmail(e), createUser: (c) => admin.auth().createUser(c),
@@ -3749,9 +3755,7 @@ exports.tachesHoraires = require('./taches').planifier({
   // erreur du ménage est journalisée sans toucher aux rappels.
   rappelsJumelage: async () => {
     // + l'e-mail « Papote, un mois après : votre avis ? » (avis-un-mois.js, Tanguy 16/12), une fois par famille.
-    // + les numéros jamais vérifiés après 14 jours (code-telephone.js, 17/12).
-    const [rappels, menage, photos, avis, tels] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois(), require('./code-telephone').grace({ db })]);
-    if (tels.status === 'rejected') logger.error('Numéros à vérifier en erreur', tels.reason);
+    const [rappels, menage, photos, avis] = await Promise.allSettled([rappelsJumelage(), require('./menage').menageQuotidien(), premieresPhotos(), require('./avis-un-mois').avisUnMois()]);
     if (menage.status === 'rejected') logger.error('Ménage quotidien en erreur', menage.reason);
     if (photos.status === 'rejected') logger.error('E-mails « première photo » en erreur', photos.reason);
     if (avis.status === 'rejected') logger.error('E-mails « un mois après » en erreur', avis.reason);

@@ -44,8 +44,28 @@ function fausseBase(depart = {}) {
     get: async () => { const d = liste(); return { docs: d, empty: !d.length }; },
     where: (champ, op, v) => requete(() => liste().filter((s) => s.get(champ) === v)),
   });
+  // Transactions : l'une après l'autre (comme Firestore, qui rejoue celle dont une lecture a changé), écritures
+  // posées à la fin seulement, aucune si la fonction lève.
+  let file = Promise.resolve();
+  const runTransaction = (fn) => {
+    const r = file.then(async () => {
+      const ecritures = [];
+      const tx = {
+        get: (x) => x.get(),
+        set: (ref, d) => { ecritures.push(() => ref.set(d)); },
+        update: (ref, d) => { ecritures.push(() => ref.update(d)); },
+        delete: (ref) => { ecritures.push(() => ref.delete()); },
+      };
+      const rendu = await fn(tx);
+      for (const e of ecritures) await e();
+      return rendu;
+    });
+    file = r.catch(() => {});
+    return r;
+  };
   return {
     docs,
+    runTransaction,
     doc: refDe,
     collection: (col) => ({ ...requete(() => enfants(col)), doc: () => refDe(`${col}/auto${++auto}`) }),
     collectionGroup: (nom) => requete(() => [...docs.keys()].filter((k) => { const p = k.split('/'); return p.length % 2 === 0 && p[p.length - 2] === nom; }).map(snap)),
@@ -59,26 +79,36 @@ const base = () => fausseBase({
   'families/F1/members/T1': { name: 'Tablette', role: 'tablette' },
 });
 const T0 = Date.UTC(2026, 11, 17, 16, 0);
+const M = ct.ATTENTE_MS; // une minute entre deux SMS
+// Faux envoi de SMS : note chaque SMS « parti ».
+const boite = () => { const sms = []; const f = async (tel, texte) => { sms.push({ tel, texte }); }; f.sms = sms; return f; };
+const dem = (db, o) => ct.demander({ db, fid: 'F1', envoyerSms: o.envoyerSms || (async () => {}), ...o });
 
-test('demander : le numéro attend, la tablette reçoit l\'ordre et le code (seulement haché côté serveur)', async () => {
+test('demander : le numéro attend, le SMS part tout de suite (expéditeur Papote), le code seulement haché côté serveur', async () => {
   const db = base();
-  const r = await ct.demander({ db, uid: 'U1', fid: 'F1', tel: '+33 6 12 34 56 78', maintenant: T0, tirer: () => 4829 });
-  assert.deepStrictEqual(r.tablette, true);
+  const envoyerSms = boite();
+  const r = await dem(db, { uid: 'U1', tel: '+33 6 12 34 56 78', maintenant: T0, tirer: () => 4829, envoyerSms });
+  assert.deepStrictEqual(r, { envoye: true });
   assert.strictEqual(db.docs.get('families/F1/members/U1').telephoneAVerifier, '06 12 34 56 78');
   assert.strictEqual(db.docs.get('families/F1/members/U1').telephone, undefined, 'pas encore utilisable par la tablette');
-  const ordre = db.docs.get(`families/F1/commands/${r.commande}`);
-  assert.strictEqual(ordre.type, 'codeTel');
-  assert.strictEqual(ordre.target, 'T1');
-  assert.strictEqual(ordre.tel, '0612345678');
-  assert.strictEqual(ordre.state, 'pending');
-  assert.strictEqual(db.docs.get(`families/F1/commands/${r.commande}/secret/code`).code, '004829');
-  const garde = db.docs.get('codesTel/F1_U1');
-  assert.ok(!JSON.stringify(garde).includes('004829'), 'le code n\'est pas gardé en clair');
+  assert.deepStrictEqual(envoyerSms.sms, [{ tel: '0612345678', texte: 'Papote : votre code est 004 829. Il confirme votre numéro pour la tablette de Mamie Emma.' }]);
+  assert.ok(![...db.docs.keys()].some((k) => k.includes('/commands/')), 'plus aucun ordre à la tablette');
+  assert.ok(!JSON.stringify(db.docs.get('codesTel/F1_U1')).includes('004829'), 'le code n\'est pas gardé en clair');
+});
+
+test('demander : un nouveau SMS au plus une fois par minute ; SMS raté = on peut réessayer tout de suite', async () => {
+  const db = base();
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 });
+  await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + 30_000 }), (e) => e.message === 'attendre' && e.details.secondes === 30);
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + M });
+  const db2 = base();
+  await assert.rejects(dem(db2, { uid: 'U1', tel: '0612345678', maintenant: T0, envoyerSms: async () => { throw new Error('Brevo SMS 402'); } }), /sms/);
+  await dem(db2, { uid: 'U1', tel: '0612345678', maintenant: T0 + 1 });
 });
 
 test('verifier : bon code → telephone écrit, rev + 1 ; mauvais code → essais restants', async () => {
   const db = base();
-  await ct.demander({ db, uid: 'U1', fid: 'F1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
   assert.deepStrictEqual(await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '111111', maintenant: T0 }), { ok: false, restants: 4 });
   const r = await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123 456', maintenant: T0 + 60000 });
   assert.deepStrictEqual(r, { ok: true, telephone: '06 12 34 56 78' });
@@ -92,44 +122,74 @@ test('verifier : bon code → telephone écrit, rev + 1 ; mauvais code → essai
 
 test('verifier : 5 essais au plus, code de plus de 24 h refusé', async () => {
   const db = base();
-  await ct.demander({ db, uid: 'U1', fid: 'F1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
   for (let i = 0; i < 5; i++) await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '000000', maintenant: T0 });
   await assert.rejects(ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 }), /trop/);
+  assert.strictEqual(ct.VALIDITE_MS, 24 * 3600 * 1000);
   const db2 = base();
-  await ct.demander({ db: db2, uid: 'U1', fid: 'F1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
+  await dem(db2, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
   await assert.rejects(ct.verifier({ db: db2, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 + ct.VALIDITE_MS + 1 }), /expire/);
 });
 
 test('demander : numéro d\'un autre proche, numéro étranger, tablette, 6e code du jour → refusés', async () => {
   const db = base();
-  await assert.rejects(ct.demander({ db, uid: 'U1', fid: 'F1', tel: '06 11 11 11 11', maintenant: T0 }), /Paul/);
-  await assert.rejects(ct.demander({ db, uid: 'U1', fid: 'F1', tel: '+44 7700 900000', maintenant: T0 }), /06 ou 07/);
-  await assert.rejects(ct.demander({ db, uid: 'T1', fid: 'F1', tel: '0612345678', maintenant: T0 }), /permission|partie/);
-  await assert.rejects(ct.demander({ db, uid: 'X', fid: 'F1', tel: '0612345678', maintenant: T0 }), /partie/);
-  for (let i = 0; i < ct.CODES_PAR_JOUR; i++) await ct.demander({ db, uid: 'U1', fid: 'F1', tel: '0612345678', maintenant: T0 });
-  await assert.rejects(ct.demander({ db, uid: 'U1', fid: 'F1', tel: '0612345678', maintenant: T0 }), /Trop de codes/);
-  // Un seul ordre en attente à la fois : les précédents sont retirés.
-  assert.strictEqual([...db.docs.keys()].filter((k) => /^families\/F1\/commands\/[^/]+$/.test(k)).length, 1);
+  await assert.rejects(dem(db, { uid: 'U1', tel: '06 11 11 11 11', maintenant: T0 }), /Paul/);
+  await assert.rejects(dem(db, { uid: 'U1', tel: '+44 7700 900000', maintenant: T0 }), /06 ou 07/);
+  await assert.rejects(dem(db, { uid: 'T1', tel: '0612345678', maintenant: T0 }), /permission|partie/);
+  await assert.rejects(dem(db, { uid: 'X', tel: '0612345678', maintenant: T0 }), /partie/);
+  for (let i = 0; i < ct.CODES_PAR_JOUR; i++) await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + i * M });
+  await assert.rejects(dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0 + 10 * M }), /Trop de codes/);
 });
 
-test('demander sans tablette dans la famille : le numéro attend, aucun ordre', async () => {
+test('demander sans tablette dans la famille : le SMS part quand même', async () => {
   const db = base();
   db.docs.delete('families/F1/members/T1');
-  const r = await ct.demander({ db, uid: 'U1', fid: 'F1', tel: '0612345678', maintenant: T0 });
-  assert.strictEqual(r.tablette, false);
-  assert.ok(![...db.docs.keys()].some((k) => k.includes('/commands/')));
+  const envoyerSms = boite();
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, envoyerSms });
+  assert.strictEqual(envoyerSms.sms.length, 1);
 });
 
-test('grâce : un numéro jamais vérifié marche 14 jours, puis repasse « à vérifier »', async () => {
+test('verifier : des essais envoyés en rafale ne dépassent jamais 5', async () => {
   const db = base();
-  db.docs.set('families/F1/members/U1', { name: 'Julie', role: 'membre', telephone: '06 12 34 56 78' });
-  assert.strictEqual(await ct.grace({ db, maintenant: T0 }), 0);
-  assert.ok(db.docs.get('families/F1/members/U1').telephoneGraceLe);
-  assert.strictEqual(await ct.grace({ db, maintenant: T0 + ct.GRACE_MS - 1 }), 0);
-  assert.strictEqual(await ct.grace({ db, maintenant: T0 + ct.GRACE_MS + 1 }), 1);
-  const m = db.docs.get('families/F1/members/U1');
-  assert.strictEqual(m.telephone, undefined);
-  assert.strictEqual(m.telephoneAVerifier, '06 12 34 56 78');
-  assert.strictEqual(db.docs.get('families/F1').rev, 4);
-  assert.strictEqual(db.docs.get('families/F1/members/U2').telephone, '06 11 11 11 11', 'numéro vérifié : jamais touché');
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
+  const rafale = await Promise.allSettled(Array.from({ length: 30 }, (_, i) => ct.verifier({ db, uid: 'U1', fid: 'F1', code: String(200000 + i), maintenant: T0 })));
+  assert.strictEqual(rafale.filter((r) => r.status === 'fulfilled').length, 5, '5 essais comptés, les 25 autres refusés');
+  await assert.rejects(ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 }), /trop/);
+});
+
+test('demander : des demandes en rafale = un seul SMS (une minute d\'écart)', async () => {
+  const db = base();
+  const envoyerSms = boite();
+  const rafale = await Promise.allSettled(Array.from({ length: 12 }, () => dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, envoyerSms })));
+  assert.strictEqual(rafale.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.strictEqual(envoyerSms.sms.length, 1);
+});
+
+test('un numéro seulement « à vérifier » chez un autre ne bloque pas son vrai titulaire ; le premier bon code l\'emporte', async () => {
+  const db = base();
+  db.docs.set('families/F1/members/U3', { name: 'Léa', role: 'membre' });
+  await dem(db, { uid: 'U1', tel: '0622222222', maintenant: T0, tirer: () => 111111 });
+  await dem(db, { uid: 'U3', tel: '0622222222', maintenant: T0, tirer: () => 222222 });
+  assert.deepStrictEqual(await ct.verifier({ db, uid: 'U3', fid: 'F1', code: '222222', maintenant: T0 }), { ok: true, telephone: '06 22 22 22 22' });
+  await assert.rejects(ct.verifier({ db, uid: 'U1', fid: 'F1', code: '111111', maintenant: T0 }), /Léa/);
+  assert.strictEqual(db.docs.get('families/F1/members/U1').telephone, undefined);
+});
+
+test('envoyeurBrevo : API SMS de Brevo, expéditeur Papote, numéro international ; erreur si refusé', async () => {
+  const appels = [];
+  const f = async (url, o) => { appels.push({ url, o }); return { ok: appels.length === 1, status: appels.length === 1 ? 201 : 402 }; };
+  const envoyer = ct.envoyeurBrevo('cle', f);
+  await envoyer('0612345678', 'texte');
+  assert.strictEqual(appels[0].url, 'https://api.brevo.com/v3/transactionalSMS/sms');
+  assert.strictEqual(appels[0].o.headers['api-key'], 'cle');
+  assert.deepStrictEqual(JSON.parse(appels[0].o.body), { sender: 'Papote', recipient: '33612345678', content: 'texte', type: 'transactional', tag: 'code-numero' });
+  await assert.rejects(envoyer('0612345678', 'texte'), /402/);
+});
+
+test('telephoneCodeLe : posé à la demande, retiré au bon code', async () => {
+  const db = base();
+  await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
+  assert.ok(db.docs.get('families/F1/members/U1').telephoneCodeLe);
+  await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 });
+  assert.strictEqual(db.docs.get('families/F1/members/U1').telephoneCodeLe, undefined);
 });

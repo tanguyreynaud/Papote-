@@ -3,24 +3,38 @@
 // Avant : le numéro tapé dans « Vos informations » ou Profil allait tel quel sur members/{uid}.telephone. Une faute de
 // frappe, et la tablette appelait un inconnu au SOS, lui envoyait les SMS d'alerte, et décrochait ses appels sous le nom
 // et la photo du proche. Maintenant :
-//   demanderCodeTelephone  onCall { fid, tel } -> { tablette: bool }
-//     Le numéro attend sur members/{uid}.telephoneAVerifier ; un code à 6 chiffres part par SMS DE LA TABLETTE de la
-//     famille (choix de Tanguy : gratuit, et le SMS vient du numéro de Mamie) : ordre families/{fid}/commands « codeTel »,
-//     le code dans commands/{id}/secret/code (lisible de la seule tablette, comme le mot de passe du wifi). Tablette
-//     éteinte : l'ordre attend, il part à son retour (24 h au plus). Pas de tablette encore : rien ne part,
-//     « Renvoyer un code » une fois qu'elle est là.
+//   demanderCodeTelephone  onCall { fid, tel } -> { envoye: true }
+//     Le numéro attend sur members/{uid}.telephoneAVerifier ; un code à 6 chiffres part tout de suite par SMS, envoyé
+//     par Brevo avec l'expéditeur « Papote » (Tanguy 17/12 18 h 59 : un SMS venu de la tablette « ne fait pas pro »).
+//     Valable 24 h ; un nouveau code au plus une fois par minute.
 //   verifierCodeTelephone  onCall { fid, code } -> { ok: true, telephone } | { ok: false, restants }
 //     Bon code : members/{uid}.telephone = le numéro (seul le serveur l'écrit désormais, firestore.rules), puis
 //     families/{fid}.rev + 1 pour que la tablette relise ses proches.
 // Le code n'est gardé que haché, dans codesTel/{fid}_{uid}, que personne ne lit (aucune règle) : le proche ne peut pas
-// le retrouver sans le SMS. 5 essais par code, 5 codes par jour et par proche.
+// le retrouver sans le SMS. 5 essais par code, 5 codes par jour et par proche (comptés dans une transaction).
 
 const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { telNormalise } = require('./tel-unique');
 
-const VALIDITE_MS = 24 * 3600 * 1000;
+const VALIDITE_MS = 24 * 3600 * 1000; // 24 h, 5 essais, 5 codes par jour (Tanguy, 17/12)
+const ATTENTE_MS = 60 * 1000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
+const EXPEDITEUR = 'Papote';
+const texteSms = (code, nomFamille) => `Papote : votre code est ${code.slice(0, 3)} ${code.slice(3)}. Il confirme votre numéro`
+  + `${nomFamille ? ` pour la tablette de ${nomFamille}` : ''}.`;
+
+// Envoi réel par l'API SMS de Brevo (clé BREVO_API_KEY, Secret Manager). « 0612345678 » → « 33612345678 ».
+function envoyeurBrevo(cle, fetchFn = fetch) {
+  return async (t, texte) => {
+    const r = await fetchFn('https://api.brevo.com/v3/transactionalSMS/sms', {
+      method: 'POST',
+      headers: { 'api-key': cle, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: EXPEDITEUR, recipient: `33${t.slice(1)}`, content: texte, type: 'transactional', tag: 'code-numero' }),
+    });
+    if (!r.ok) throw new Error(`Brevo SMS ${r.status}`);
+  };
+}
 const ESSAIS = 5;
 const CODES_PAR_JOUR = 5;
 
@@ -38,15 +52,16 @@ async function membreDe(db, fid, uid) {
   return { famille: famille.data(), membre: m };
 }
 
-// Prénom de l'autre proche qui a déjà ce numéro (vérifié ou en attente), sinon ''.
-async function prisPar(db, fid, uid, t) {
-  const snap = await db.collection(`families/${fid}/members`).get();
-  const autre = snap.docs.find((d) => d.id !== uid && d.get('role') !== 'tablette'
-    && (telNormalise(d.get('telephone')) === t || telNormalise(d.get('telephoneAVerifier')) === t));
+// Prénom de l'autre proche qui a déjà ce numéro, sinon ''. Seul un numéro en service (telephone) compte : un numéro
+// seulement « à vérifier » chez un autre (faute de frappe jamais confirmée) ne doit pas bloquer son vrai titulaire ;
+// le premier qui tape le bon code l'emporte, l'autre est refusé à la vérification.
+async function prisPar(db, fid, uid, t, lire = (q) => q.get()) {
+  const snap = await lire(db.collection(`families/${fid}/members`));
+  const autre = snap.docs.find((d) => d.id !== uid && d.get('role') !== 'tablette' && telNormalise(d.get('telephone')) === t);
   return autre ? (String(autre.get('name') || '').trim() || 'quelqu\'un d\'autre') : '';
 }
 
-async function demander({ db, uid, fid, tel, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
+async function demander({ db, uid, fid, tel, envoyerSms, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
   const { famille } = await membreDe(db, fid, uid);
   if (famille.abonnement && famille.abonnement.statut === 'resilie') {
     throw new HttpsError('failed-precondition', 'L\'abonnement Papote est arrêté.');
@@ -56,79 +71,65 @@ async function demander({ db, uid, fid, tel, maintenant = Date.now(), tirer = ()
   const pris = await prisPar(db, fid, uid, t);
   if (pris) throw new HttpsError('already-exists', pris);
   const refCode = db.doc(`codesTel/${fid}_${uid}`);
-  const avant = await refCode.get();
-  const a = avant.exists ? avant.data() : {};
-  const jour = jourDe(maintenant);
-  const n = a.jour === jour ? (a.n || 0) : 0;
-  if (n >= CODES_PAR_JOUR) throw new HttpsError('resource-exhausted', 'Trop de codes demandés aujourd\'hui. Réessayez demain.');
-  // Un seul code valable à la fois : l'ordre d'avant encore en attente (tablette éteinte) est retiré.
-  if (a.commande) {
-    const ancien = db.doc(`families/${fid}/commands/${a.commande}`);
-    await Promise.all([ancien.delete().catch(() => {}), db.doc(`families/${fid}/commands/${a.commande}/secret/code`).delete().catch(() => {})]);
-  }
-  const tablettes = await db.collection(`families/${fid}/members`).where('role', '==', 'tablette').get();
-  const tablette = tablettes.docs.find((d) => !d.get('status') || d.get('status') === 'active');
   const code = String(tirer()).padStart(6, '0');
-  const expire = Timestamp.fromMillis(maintenant + VALIDITE_MS);
-  let commande = null;
-  if (tablette) {
-    const ref = db.collection(`families/${fid}/commands`).doc();
-    commande = ref.id;
-    await ref.set({ type: 'codeTel', target: tablette.id, tel: t, pour: uid, createdBy: uid, state: 'pending', createdAt: FieldValue.serverTimestamp() });
-    await db.doc(`families/${fid}/commands/${commande}/secret/code`).set({ code, createdBy: 'serveur', expireAt: expire });
+  const jour = jourDe(maintenant);
+  // Dans une transaction : deux demandes en même temps ne dépassent jamais 5 codes par jour ni un SMS par minute.
+  await db.runTransaction(async (tx) => {
+    const avant = await tx.get(refCode);
+    const a = avant.exists ? avant.data() : {};
+    if (a.envoyeLe && a.envoyeLe.toMillis() + ATTENTE_MS > maintenant) {
+      throw new HttpsError('unavailable', 'attendre', { secondes: Math.ceil((a.envoyeLe.toMillis() + ATTENTE_MS - maintenant) / 1000) });
+    }
+    const n = a.jour === jour ? (a.n || 0) : 0;
+    if (n >= CODES_PAR_JOUR) throw new HttpsError('resource-exhausted', 'Trop de codes demandés aujourd\'hui. Réessayez demain.');
+    tx.set(refCode, { fid, uid, tel: t, empreinte: empreinte(uid, code), essais: 0, expireLe: Timestamp.fromMillis(maintenant + VALIDITE_MS),
+      envoyeLe: Timestamp.fromMillis(maintenant), jour, n: n + 1 });
+    // telephoneCodeLe : un code a vraiment été demandé pour ce numéro (l'appli montre alors le champ du code ; sans
+    // lui, numéro mis de côté après les 14 jours, elle montre « Recevoir le code »).
+    tx.update(db.doc(`families/${fid}/members/${uid}`), { telephoneAVerifier: espace(t), telephoneCodeLe: Timestamp.fromMillis(maintenant) });
+  });
+  try {
+    await envoyerSms(t, texteSms(code, String(famille.name || '').trim()));
+  } catch (e) {
+    // SMS pas parti : la minute d'attente est rendue, le proche peut réessayer tout de suite.
+    await refCode.update({ envoyeLe: FieldValue.delete() }).catch(() => {});
+    throw new HttpsError('internal', 'sms', { cause: String(e && e.message || e) });
   }
-  await refCode.set({ fid, uid, tel: t, empreinte: empreinte(uid, code), essais: 0, expireLe: expire, jour, n: n + 1, commande });
-  await db.doc(`families/${fid}/members/${uid}`).update({ telephoneAVerifier: espace(t) });
-  return { tablette: !!tablette, commande };
+  return { envoye: true };
 }
 
 async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
   await membreDe(db, fid, uid);
   const refCode = db.doc(`codesTel/${fid}_${uid}`);
-  const snap = await refCode.get();
-  if (!snap.exists) throw new HttpsError('failed-precondition', 'aucun');
-  const c = snap.data();
-  if (c.expireLe && c.expireLe.toMillis() < maintenant) throw new HttpsError('deadline-exceeded', 'expire');
-  if ((c.essais || 0) >= ESSAIS) throw new HttpsError('resource-exhausted', 'trop');
   const propre = String(code || '').replace(/\D/g, '');
-  if (propre.length !== 6 || empreinte(uid, propre) !== c.empreinte) {
-    await refCode.update({ essais: (c.essais || 0) + 1 });
-    return { ok: false, restants: Math.max(0, ESSAIS - (c.essais || 0) - 1) };
-  }
-  // Pris entre-temps par un autre proche (deux écritures en même temps) : refusé, rien n'est écrit.
-  const pris = await prisPar(db, fid, uid, c.tel);
-  if (pris) throw new HttpsError('already-exists', pris);
-  const telephone = espace(c.tel);
-  await db.doc(`families/${fid}/members/${uid}`).update({
-    telephone, telephoneVerifieLe: Timestamp.fromMillis(maintenant),
-    telephoneAVerifier: FieldValue.delete(), telephoneGraceLe: FieldValue.delete(),
+  // Dans une transaction (relecture 17/12) : des essais envoyés en rafale lisaient tous « 0 essai » avant la première
+  // écriture, et la limite de 5 ne tenait plus. Ici chaque essai relit le compteur que le précédent a écrit.
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(refCode);
+    if (!snap.exists) throw new HttpsError('failed-precondition', 'aucun');
+    const c = snap.data();
+    if (c.expireLe && c.expireLe.toMillis() < maintenant) throw new HttpsError('deadline-exceeded', 'expire');
+    if ((c.essais || 0) >= ESSAIS) throw new HttpsError('resource-exhausted', 'trop');
+    if (propre.length !== 6 || empreinte(uid, propre) !== c.empreinte) {
+      tx.update(refCode, { essais: (c.essais || 0) + 1 });
+      return { ok: false, restants: Math.max(0, ESSAIS - (c.essais || 0) - 1) };
+    }
+    // Pris entre-temps par un autre proche : refusé, rien n'est écrit.
+    const pris = await prisPar(db, fid, uid, c.tel, (q) => tx.get(q));
+    if (pris) throw new HttpsError('already-exists', pris);
+    const telephone = espace(c.tel);
+    tx.update(db.doc(`families/${fid}/members/${uid}`), {
+      telephone, telephoneVerifieLe: Timestamp.fromMillis(maintenant),
+      telephoneAVerifier: FieldValue.delete(), telephoneGraceLe: FieldValue.delete(), telephoneCodeLe: FieldValue.delete(),
+    });
+    tx.delete(refCode);
+    tx.update(db.doc(`families/${fid}`), { rev: FieldValue.increment(1) });
+    return { ok: true, telephone };
   });
-  await refCode.delete();
-  await db.doc(`families/${fid}`).update({ rev: FieldValue.increment(1) });
-  return { ok: true, telephone };
 }
 
-// Proches inscrits avant le 17/12 (numéro jamais vérifié) : 14 jours pour le confirmer (carte « Confirmez votre numéro »
-// dans l'appli), puis le numéro repasse « à vérifier » : la tablette ne les appelle plus et refuse leurs appels tant
-// que le code n'est pas tapé. Chaque jour (index.js, telephonesAVerifier). Renvoie le nombre de numéros mis de côté.
-const GRACE_MS = 14 * 24 * 3600 * 1000;
-async function grace({ db, maintenant = Date.now() }) {
-  const snap = await db.collectionGroup('members').get();
-  const familles = new Set();
-  let retires = 0;
-  for (const d of snap.docs) {
-    const parent = d.ref.parent && d.ref.parent.parent;
-    if (!parent || !parent.parent || parent.parent.id !== 'families') continue;
-    const m = d.data();
-    if (m.role === 'tablette' || !m.telephone || m.telephoneVerifieLe) continue;
-    if (!m.telephoneGraceLe) { await d.ref.update({ telephoneGraceLe: Timestamp.fromMillis(maintenant) }); continue; }
-    if (m.telephoneGraceLe.toMillis() + GRACE_MS > maintenant) continue;
-    await d.ref.update({ telephoneAVerifier: m.telephone, telephone: FieldValue.delete(), telephoneGraceLe: FieldValue.delete() });
-    familles.add(parent.id);
-    retires++;
-  }
-  await Promise.all([...familles].map((fid) => db.doc(`families/${fid}`).update({ rev: FieldValue.increment(1) }).catch(() => {})));
-  return retires;
-}
+// Proches inscrits avant le 17/12 (numéro jamais vérifié) : leur numéro est GARDÉ et marche toujours (Tanguy 17/12 :
+// « il ne faut pas qu'il perde le numéro ») ; l'appli leur montre « Confirmez votre numéro » jusqu'au code, sans
+// date limite (famille.js, telEnGrace). Rien à faire côté serveur.
 
-module.exports = { demander, verifier, grace, GRACE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };
+module.exports = { demander, verifier, envoyeurBrevo, texteSms, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };
