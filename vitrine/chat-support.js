@@ -738,6 +738,14 @@
       return window.PapoteDeclaration.remarque(outilsRemarque(), { texte: texte || '', origine: origine || 'chat' });
     }
     ligneRemarque.onclick = function () { ouvrirRemarque('', 'chat'); };
+    // Tanguy, 17/12 : la ligne « Une remarque ou une idée ? » s'efface pendant qu'une demande à l'équipe (ou une
+    // remarque) se remplit dans le fil ; elle revient quand la carte s'en va (envoyée, Retour, nouvelle conversation).
+    function majLigneRemarque() {
+      var carte = fil.querySelector('.ps-decl, .ps-rappel');
+      var cacher = !remarquePossible() || !!carte;
+      if (ligneRemarque.hidden !== cacher) ligneRemarque.hidden = cacher;
+    }
+    if (window.MutationObserver) new MutationObserver(majLigneRemarque).observe(fil, { childList: true });
 
     // Un bouton par action proposée, sous la dernière réponse seulement.
     function boutonsAller(actions) {
@@ -854,7 +862,7 @@
           if (f && familleGardee && String(f) !== familleGardee && !enAttente) { historique = []; sauver(); }
         } catch (e) { /* appli pas prête */ }
         filPose = false;
-        ligneRemarque.hidden = !remarquePossible();
+        majLigneRemarque();
         afficher();
         figer(true);
         ajuster();
