@@ -175,15 +175,22 @@ test('un numéro seulement « à vérifier » chez un autre ne bloque pas son vr
   assert.strictEqual(db.docs.get('families/F1/members/U1').telephone, undefined);
 });
 
-test('envoyeurBrevo : API SMS de Brevo, expéditeur Papote, numéro international ; erreur si refusé', async () => {
+test('envoyeurOvh : API SMS d\'OVH signée, expéditeur Papote, numéro international ; erreur si refusé', async () => {
   const appels = [];
-  const f = async (url, o) => { appels.push({ url, o }); return { ok: appels.length === 1, status: appels.length === 1 ? 201 : 402 }; };
-  const envoyer = ct.envoyeurBrevo('cle', f);
+  const f = async (url, o) => { appels.push({ url, o }); const ok = appels.length === 1; return { ok, status: ok ? 200 : 403, json: async () => ({ invalidReceivers: [] }) }; };
+  const envoyer = ct.envoyeurOvh(JSON.stringify({ ak: 'AK', as: 'AS', ck: 'CK', compte: 'sms-ab1-1' }), f, () => 1700000000);
   await envoyer('0612345678', 'texte');
-  assert.strictEqual(appels[0].url, 'https://api.brevo.com/v3/transactionalSMS/sms');
-  assert.strictEqual(appels[0].o.headers['api-key'], 'cle');
-  assert.deepStrictEqual(JSON.parse(appels[0].o.body), { sender: 'Papote', recipient: '33612345678', content: 'texte', type: 'transactional', tag: 'code-numero' });
-  await assert.rejects(envoyer('0612345678', 'texte'), /402/);
+  assert.strictEqual(appels[0].url, 'https://eu.api.ovh.com/1.0/sms/sms-ab1-1/jobs');
+  const h = appels[0].o.headers;
+  assert.strictEqual(h['X-Ovh-Application'], 'AK');
+  assert.strictEqual(h['X-Ovh-Timestamp'], '1700000000');
+  const attendu = '$1$' + require('node:crypto').createHash('sha1').update(['AS', 'CK', 'POST', appels[0].url, appels[0].o.body, '1700000000'].join('+')).digest('hex');
+  assert.strictEqual(h['X-Ovh-Signature'], attendu);
+  const corps = JSON.parse(appels[0].o.body);
+  assert.deepStrictEqual(corps.receivers, ['+33612345678']);
+  assert.strictEqual(corps.sender, 'Papote');
+  assert.strictEqual(corps.message, 'texte');
+  await assert.rejects(envoyer('0612345678', 'texte'), /403/);
 });
 
 test('telephoneCodeLe : posé à la demande, retiré au bon code', async () => {

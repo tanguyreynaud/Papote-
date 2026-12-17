@@ -5,7 +5,7 @@
 // et la photo du proche. Maintenant :
 //   demanderCodeTelephone  onCall { fid, tel } -> { envoye: true }
 //     Le numéro attend sur members/{uid}.telephoneAVerifier ; un code à 6 chiffres part tout de suite par SMS, envoyé
-//     par Brevo avec l'expéditeur « Papote » (Tanguy 17/12 18 h 59 : un SMS venu de la tablette « ne fait pas pro »).
+//     par OVH avec l'expéditeur « Papote » (Tanguy 17/12 18 h 59 : un SMS venu de la tablette « ne fait pas pro »).
 //     Valable 24 h ; un nouveau code au plus une fois par minute.
 //   verifierCodeTelephone  onCall { fid, code } -> { ok: true, telephone } | { ok: false, restants }
 //     Bon code : members/{uid}.telephone = le numéro (seul le serveur l'écrit désormais, firestore.rules), puis
@@ -24,15 +24,26 @@ const EXPEDITEUR = 'Papote';
 const texteSms = (code, nomFamille) => `Papote : votre code est ${code.slice(0, 3)} ${code.slice(3)}. Il confirme votre numéro`
   + `${nomFamille ? ` pour la tablette de ${nomFamille}` : ''}.`;
 
-// Envoi réel par l'API SMS de Brevo (clé BREVO_API_KEY, Secret Manager). « 0612345678 » → « 33612345678 ».
-function envoyeurBrevo(cle, fetchFn = fetch) {
+// Envoi réel par l'API SMS d'OVH (choix de Tanguy 17/12, recharge automatique du crédit chez OVH). Clés dans le
+// secret OVH_SMS, un JSON { ak, as, ck, compte } : clé d'application, secret d'application, clé du client, et nom du
+// compte SMS (« sms-ab12345-1 »). Requête signée comme le demande OVH : "$1$" + sha1(as+ck+méthode+url+corps+heure).
+function envoyeurOvh(cles, fetchFn = fetch, heure = () => Math.round(Date.now() / 1000)) {
   return async (t, texte) => {
-    const r = await fetchFn('https://api.brevo.com/v3/transactionalSMS/sms', {
+    const { ak, as, ck, compte } = typeof cles === 'string' ? JSON.parse(cles) : cles;
+    const url = `https://eu.api.ovh.com/1.0/sms/${encodeURIComponent(compte)}/jobs`;
+    const corps = JSON.stringify({ message: texte, receivers: [`+33${t.slice(1)}`], sender: EXPEDITEUR,
+      senderForResponse: false, noStopClause: true, priority: 'high', charset: 'UTF-8', coding: '8bit' });
+    const ts = String(heure());
+    const signature = '$1$' + crypto.createHash('sha1').update([as, ck, 'POST', url, corps, ts].join('+')).digest('hex');
+    const r = await fetchFn(url, {
       method: 'POST',
-      headers: { 'api-key': cle, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: EXPEDITEUR, recipient: `33${t.slice(1)}`, content: texte, type: 'transactional', tag: 'code-numero' }),
+      headers: { 'content-type': 'application/json', 'X-Ovh-Application': ak, 'X-Ovh-Consumer': ck,
+        'X-Ovh-Timestamp': ts, 'X-Ovh-Signature': signature },
+      body: corps,
     });
-    if (!r.ok) throw new Error(`Brevo SMS ${r.status}`);
+    if (!r.ok) throw new Error(`OVH SMS ${r.status}`);
+    const rep = await r.json().catch(() => ({}));
+    if (rep.invalidReceivers && rep.invalidReceivers.length) throw new Error('OVH SMS numéro refusé');
   };
 }
 const ESSAIS = 5;
@@ -132,4 +143,4 @@ async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
 // « il ne faut pas qu'il perde le numéro ») ; l'appli leur montre « Confirmez votre numéro » jusqu'au code, sans
 // date limite (famille.js, telEnGrace). Rien à faire côté serveur.
 
-module.exports = { demander, verifier, envoyeurBrevo, texteSms, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };
+module.exports = { demander, verifier, envoyeurOvh, texteSms, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };

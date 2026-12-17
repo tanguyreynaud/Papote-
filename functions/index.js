@@ -506,14 +506,15 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
   reserveEntamee: () => require('./quota-courriels').reserveEntamee(db),
 }));
 
-// Numéro de portable d'un proche vérifié par un code SMS envoyé par Brevo, expéditeur « Papote » (code-telephone.js,
-// Tanguy 17/12). Clé : `firebase functions:secrets:set BREVO_API_KEY --project papote-famille` (Brevo > SMTP & API >
-// Clés API). Sur les émulateurs (essais), aucun SMS ne part : il est rangé dans smsSimules/ pour le banc.
-const BREVO_API_KEY = defineSecret('BREVO_API_KEY');
+// Numéro de portable d'un proche vérifié par un code SMS envoyé par OVH, expéditeur « Papote » (code-telephone.js,
+// Tanguy 17/12). Clés : `firebase functions:secrets:set OVH_SMS --project papote-famille`, valeur
+// {"ak":"…","as":"…","ck":"…","compte":"sms-…"}. Sur les émulateurs (essais), aucun SMS ne part : il est rangé dans
+// smsSimules/ pour le banc.
+const OVH_SMS = defineSecret('OVH_SMS');
 const envoyerSms = (t, texte) => (process.env.FIRESTORE_EMULATOR_HOST
   ? db.collection('smsSimules').add({ tel: t, texte, le: FieldValue.serverTimestamp() })
-  : require('./code-telephone').envoyeurBrevo(BREVO_API_KEY.value())(t, texte));
-exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [BREVO_API_KEY] }, async (request) => {
+  : require('./code-telephone').envoyeurOvh(OVH_SMS.value())(t, texte));
+exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [OVH_SMS] }, async (request) => {
   const { uid } = compteVerifie(request);
   const { fid, tel } = request.data || {};
   return require('./code-telephone').demander({ db, uid, fid, tel, envoyerSms });
