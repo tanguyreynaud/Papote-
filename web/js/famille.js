@@ -9696,7 +9696,7 @@ function texteErreurCodeTel(err) {
 // Demande un code pour ce numéro. '' si le SMS est parti, sinon le message à montrer.
 async function demanderCodeTel(tel, { entree = false } = {}) {
   try {
-    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel, entree })).data || {};
+    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel, entree, code: inviteCode() || null })).data || {};
     if (r.deja) {
       session.member.telephone = r.telephone;
       session.member.telephoneVerifieLe = true;
@@ -9798,6 +9798,12 @@ const TEL_VERIFIE_KEY = 'papote.telVerifie';
 function telVerifieIci() { try { const v = JSON.parse(localStorage.getItem(TEL_VERIFIE_KEY) || 'null'); return v && v.uid === authUser?.uid ? v.tel : ''; } catch (e) { return ''; } }
 function noterTelVerifieIci(tel) { try { localStorage.setItem(TEL_VERIFIE_KEY, JSON.stringify({ uid: authUser?.uid, tel })); } catch (e) { /* rien */ } }
 let moiTel = '';
+// Un code SMS ne part que pour quelqu'un qui a un lien avec une vraie famille (serveur, lienFamille, 18/12) : déjà dans
+// une famille, arrivé par un lien d'invitation ou un QR code (code famille gardé), ou invité par e-mail. Sans lien
+// (compte ouvert sans aucune invitation), l'étape du code est passée : il sera demandé à l'entrée dans la famille.
+const SANS_FAMILLE = 'sans-famille';
+let inviteParEmail = false;
+const lienFamilleIci = () => !!(session?.fid || inviteCode() || inviteParEmail);
 async function envoyerCodeMoi() {
   showError($('moi-code-error'), '');
   const b = $('moi-code-renvoyer');
@@ -9806,14 +9812,18 @@ async function envoyerCodeMoi() {
   b.dataset.envoyeA = b.dataset.tel;
   const erreur = await occupe(b, 'Envoi…', async () => {
     try {
-      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || null, tel: moiTel });
+      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || null, tel: moiTel, code: inviteCode() || null });
       codeEnvoyeLe = Date.now();
       return '';
     } catch (err) {
       console.warn('Code du numéro', err);
+      // Le serveur ne voit aucun lien avec une famille (lien d'invitation changé entre-temps…) : pas de SMS, l'étape
+      // est passée, le code sera demandé à l'entrée dans la famille.
+      if (String(err?.code || '').replace('functions/', '') === 'permission-denied') return SANS_FAMILLE;
       return texteErreurCodeTel(err);
     }
   });
+  if (erreur === SANS_FAMILLE) { if (!$('view-moi-tel').hidden) enterApp(); return; }
   if (erreur) showError($('moi-code-error'), erreur);
   else if (erreur === '') attenteRenvoi($('moi-code-renvoyer'));
 }
@@ -10517,7 +10527,7 @@ $('form-moi').addEventListener('submit', async (e) => {
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
   brouillonEcrire(MOI_BROUILLON_KEY, null);
   // Numéro donné et pas encore confirmé sur ce téléphone : l'étape du code SMS d'abord (Tanguy, 17/12).
-  if (!sansTel && telVerifieIci() !== telPropre($('moi-tel').value)) return showMoiTel(telPropre($('moi-tel').value));
+  if (!sansTel && lienFamilleIci() && telVerifieIci() !== telPropre($('moi-tel').value)) return showMoiTel(telPropre($('moi-tel').value));
   return enterApp();
 });
 
@@ -11416,6 +11426,7 @@ async function entrerDansLAppli() {
     await retrouverAnniv(memberships);
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
     nomInvitationMoi = invitationsLues.find((inv) => !inv.preparee && inv.familyName)?.familyName || '';
+    inviteParEmail = invitationsLues.length > 0;
     if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
