@@ -1153,7 +1153,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 #form-code .error { text-align: center; }
 /* Le titre « Recevoir un lien de connexion par e-mail » au milieu, comme « Continuer avec Google » au-dessus (Tanguy,
    17/12). L'adresse se tape toujours depuis la gauche ; le message d'erreur sous la carte suit le titre. */
-#login-email-titre { display: block; text-align: center; text-wrap: balance; }
+#login-email-titre { display: block; text-align: center; }
 #login-error { text-align: center; }
 .mail-parti-tete { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 12px; }
 .mail-parti-icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
