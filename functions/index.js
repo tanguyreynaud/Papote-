@@ -36,6 +36,7 @@
 //   inscrireTablette   appel depuis la tablette installée par QR, sans compte : stock et clé App Check (installation-qr.js)
 //   jetonAppCheck      POST depuis la tablette : jeton App Check contre sa clé d'installation (appcheck.js)
 //   quota*             plafonds de stockage par famille appliqués par le serveur (quota.js)
+//   compteurPhotos*    nombre de photos de la famille, pour « 3 / 27 » dans la visionneuse (compteur-photos.js)
 //   gestion*           page de gestion admin : stock, commandes, factures, comptabilité (gestion.js)
 //   brevoWebhook       Brevo prévient ici d'un e-mail perdu (adresse fausse, boîte pleine, bloqué…) : courriels-perdus.js
 //   declarationChat    POST depuis la bulle d'aide de l'appli (connectée) : casse, chargeur, vol, colis, panne, photos jointes (declaration.js)
@@ -3719,6 +3720,7 @@ exports.coupeCircuit = require('./budget').coupeCircuit;
 // Jeton App Check des tablettes (clé posée à l'installation).
 exports.jetonAppCheck = require('./appcheck').jetonAppCheck;
 Object.assign(exports, (({ quotaFichier, quotaFichierEfface, quotaEnvois }) => ({ quotaFichier, quotaFichierEfface, quotaEnvois }))(require('./quota')));
+Object.assign(exports, (({ compteurPhotosAjout, compteurPhotosRetrait }) => ({ compteurPhotosAjout, compteurPhotosRetrait }))(require('./compteur-photos')));
 
 // Alertes sur le téléphone des responsables : tablette débranchée ou qui ne répond plus.
 exports.alertesTablettes = require('./alertes').alertesTablettes;
