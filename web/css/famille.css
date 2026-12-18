@@ -2906,6 +2906,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Menu de simples boutons centrés (« Pourquoi arrêtez-vous Papote ? », Tanguy 18/12) : le titre centré comme eux, la
    place de la croix laissée des deux côtés. */
 .dialog-menu.dialog-menu-boutons > .dialog-title { text-align: center; margin-left: 0; margin-right: 0; padding: 0 40px; }
+.dialog-menu.dialog-menu-boutons > .dialog-icone { display: flex; margin: 0 auto 14px; }
 .dialog:has(> .dialog-title):not(.dialog-menu) > p { text-align: center; text-wrap: pretty; }
 .dialog-autoriser > p { margin: 0 0 20px; font-size: 16px; line-height: 23px; color: var(--text); }
 .dialog-autoriser > p strong { font-weight: 700; }

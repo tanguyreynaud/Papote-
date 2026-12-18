@@ -6737,7 +6737,7 @@ $('btn-resilier').addEventListener('click', async () => {
   const raison = await chooseAction('Pourquoi arrêtez-vous Papote ?', [
     { label: `${quiSansNom} nous a quittés`, value: 'deces' },
     { label: 'Une autre raison', value: 'autre' },
-  ]);
+  ], null, 'help'); // le petit logo rond des autres fenêtres (Tanguy, 18/12)
   if (raison === 'deces') { await resilierDeces(); return; }
   if (raison !== 'autre') return;
   const quand = dateArret(session.family.abonnement);
@@ -6745,7 +6745,7 @@ $('btn-resilier').addEventListener('click', async () => {
   const suite = [quand
     ? `Papote s'arrêtera le ${quand}, à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien.`
     : "Papote s'arrêtera à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien."];
-  if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer, l\'étiquette est offerte.');
+  if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
   const partir = await avantDePartir({
     intro: `En résiliant, ${nom} perdra :`,
     perdu: [
@@ -6770,7 +6770,7 @@ async function resilierDeces() {
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
-    ? '\nMerci de nous renvoyer la tablette dans les deux mois. L\'étiquette est offerte.' : '';
+    ? '\nMerci de nous renvoyer la tablette dans les deux mois. Le retour est offert.' : '';
   const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.

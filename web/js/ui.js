@@ -507,10 +507,10 @@ export function fenetreInvitation(adresse, quand) {
 }
 
 /** Menu d'actions (bouton « ⋯ ») : renvoie la valeur choisie, ou false si annulé. */
-export function chooseAction(title, options, tete = null) {
+export function chooseAction(title, options, tete = null, icone = '') {
   return dialog('', [
     ...options.map((o) => ({ label: o.label, value: o.value, icone: o.icone, cls: o.danger ? 'secondary action-danger' : 'secondary' })),
-  ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons'), tete, croix: true });
+  ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons'), tete, croix: true, icone });
 }
 
 /**
