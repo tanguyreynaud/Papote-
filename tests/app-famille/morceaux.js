@@ -59,8 +59,6 @@ const MORCEAUX = [
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
-    'admin-changements-surs.test.js', // 10/12 (lot v)
-    'deux-fenetres.test.js', // 10/12 : appli installée + onglet Chrome (lot w)
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [
@@ -81,6 +79,7 @@ const MORCEAUX = [
     'notifications-2e-passe.test.js', 'fin-accueil.test.js',
     'raccrocher-tablette.test.js', 'retourner-camera.test.js', 'verifier-camera.test.js', 'voir-ecran.test.js',
     'enregistrer-changements.test.js',
+    'admin-changements-surs.test.js', 'deux-fenetres.test.js', // venus du 5 (24 min 49, run 50307550113)
   ],
 ];
 

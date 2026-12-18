@@ -38,7 +38,7 @@ test('Un état, plusieurs rôles : panne vue par un simple proche, celui qui pai
   await famille.update({ fin: { etat: 'panne' } });
   await paul.page.locator('#activity.calme', { hasText: 'déclarée en panne' }).waitFor();
   const panne = await paul.page.locator('#activity').innerText();
-  assert.match(panne, /partie par e-mail à la personne qui a commandé/);
+  assert.match(panne, /Le bon de retour est parti par e-mail à la personne qui a commandé/);
   assert.doesNotMatch(panne, /reçue par e-mail/);
   await capture(paul, '1-panne-simple-proche');
   await famille.update({ fin: s.FieldValue.delete() });
