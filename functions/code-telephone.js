@@ -26,13 +26,15 @@ const texteSms = (code, nomFamille) => `Papote : votre code est ${code.slice(0, 
 
 // Envoi réel par l'API SMS d'OVH (choix de Tanguy 17/12, recharge automatique du crédit chez OVH). Clés dans le
 // secret OVH_SMS, un JSON { ak, as, ck, compte } : clé d'application, secret d'application, clé du client, et nom du
-// compte SMS (« sms-ab12345-1 »). Requête signée comme le demande OVH : "$1$" + sha1(as+ck+méthode+url+corps+heure).
+// compte SMS (« sms-ab12345-1 »). coding « 7bit » (relecture 18/12) : l'alphabet des SMS, 160 caractères pour 1 crédit ;
+// « 8bit » fait partir le message en 70 caractères par crédit, soit 2 crédits pour ce texte. À VÉRIFIER au premier vrai
+// SMS : la fonction rend le nombre de crédits pris (totalCreditsRemoved). Requête signée comme le demande OVH : "$1$" + sha1(as+ck+méthode+url+corps+heure).
 function envoyeurOvh(cles, fetchFn = fetch, heure = () => Math.round(Date.now() / 1000)) {
   return async (t, texte) => {
     const { ak, as, ck, compte } = typeof cles === 'string' ? JSON.parse(cles) : cles;
     const url = `https://eu.api.ovh.com/1.0/sms/${encodeURIComponent(compte)}/jobs`;
     const corps = JSON.stringify({ message: texte, receivers: [`+33${t.slice(1)}`], sender: EXPEDITEUR,
-      senderForResponse: false, noStopClause: true, priority: 'high', charset: 'UTF-8', coding: '8bit' });
+      senderForResponse: false, noStopClause: true, priority: 'high', charset: 'UTF-8', coding: '7bit' });
     const ts = String(heure());
     const signature = '$1$' + crypto.createHash('sha1').update([as, ck, 'POST', url, corps, ts].join('+')).digest('hex');
     const r = await fetchFn(url, {
@@ -44,10 +46,19 @@ function envoyeurOvh(cles, fetchFn = fetch, heure = () => Math.round(Date.now() 
     if (!r.ok) throw new Error(`OVH SMS ${r.status}`);
     const rep = await r.json().catch(() => ({}));
     if (rep.invalidReceivers && rep.invalidReceivers.length) throw new Error('OVH SMS numéro refusé');
+    return { credits: rep.totalCreditsRemoved };
   };
 }
 const ESSAIS = 5;
 const CODES_PAR_JOUR = 5;
+// Plafonds de dépense (relecture 18/12). Un code se demande AVANT d'être dans une famille : n'importe quel compte
+// Papote (une adresse e-mail suffit) peut faire partir 5 SMS payants par jour vers le numéro de son choix. Avec
+// beaucoup de comptes, et la recharge automatique chez OVH, la facture n'avait pas de plafond. Donc, tous comptes
+// confondus : 5 SMS par jour vers un même numéro, et 100 SMS par jour pour tout Papote (≈ 7 € au pire). Au-delà,
+// rien ne part et Papote est prévenu (alerter).
+const SMS_PAR_NUMERO_JOUR = 5;
+const SMS_PAR_JOUR = 100;
+const hacher = (texte) => crypto.createHash('sha256').update(String(texte)).digest('hex').slice(0, 32);
 
 // « 0612345678 » → « 06 12 34 56 78 » : la forme de members/{uid}.telephone (firestore.rules, telephoneValide).
 const espace = (t) => t.replace(/(\d{2})(?=\d)/g, '$1 ');
@@ -77,15 +88,17 @@ async function membreActif(db, fid, uid, lire = (r) => r.get()) {
 // (Tanguy 17/12) ; le numéro confirmé est gardé dans telVerifies/{uid} (serveur seul) et posé sur la fiche à l'entrée
 // dans la famille, sans nouveau SMS. entree : appel fait à l'entrée dans la famille (telALEntree) : un code encore
 // valable pour ce numéro n'est pas renvoyé.
-async function demander({ db, uid, fid, tel, envoyerSms, entree = false, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
+async function demander({ db, uid, fid, tel, envoyerSms, alerter = () => {}, entree = false, maintenant = Date.now(), tirer = () => crypto.randomInt(0, 1000000) }) {
   const t = telNormalise(tel);
   if (!t) throw new HttpsError('invalid-argument', 'Numéro de portable français attendu (06 ou 07).');
   let nomFamille = '';
   let actif = false;
   if (fid) {
     if (typeof fid !== 'string' || fid.includes('/')) throw new HttpsError('invalid-argument', 'Famille manquante.');
-    const fam = await db.doc(`families/${fid}`).get();
-    if (fam.exists) nomFamille = String(fam.get('name') || '').trim();
+    const [fam, fiche] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`families/${fid}/members/${uid}`).get()]);
+    // Le nom de la famille n'est écrit dans le SMS que pour quelqu'un qui y a sa fiche (active ou en attente) : sinon
+    // un inconnu qui devine un identifiant de famille lisait son nom dans le SMS, ou l'envoyait à qui il veut.
+    if (fam.exists && fiche.exists) nomFamille = String(fam.get('name') || '').trim();
     actif = !!(await membreActif(db, fid, uid));
     if (actif) {
       const ab = fam.get('abonnement');
@@ -100,8 +113,10 @@ async function demander({ db, uid, fid, tel, envoyerSms, entree = false, mainten
   const code = String(tirer()).padStart(6, '0');
   const jour = jourDe(maintenant);
   // Dans une transaction : deux demandes en même temps ne dépassent jamais 5 codes par jour ni un SMS par minute.
+  const refNumero = db.doc(`limites/sms-numero-${hacher(`sms:${t}`)}-${jour}`);
+  const refTotal = db.doc(`limites/sms-jour-${jour}`);
   const r = await db.runTransaction(async (tx) => {
-    const [avant, verif] = await Promise.all([tx.get(refCode), tx.get(refVerif)]);
+    const [avant, verif, numero, total] = await Promise.all([tx.get(refCode), tx.get(refVerif), tx.get(refNumero), tx.get(refTotal)]);
     // Déjà confirmé à l'étape d'après « Vos informations » : posé tout de suite sur la fiche.
     if (refMembre && verif.exists && verif.get('tel') === t) {
       tx.update(refMembre, { telephone: espace(t), telephoneVerifieLe: verif.get('le') || Timestamp.fromMillis(maintenant),
@@ -121,15 +136,27 @@ async function demander({ db, uid, fid, tel, envoyerSms, entree = false, mainten
     }
     const n = a.jour === jour ? (a.n || 0) : 0;
     if (n >= CODES_PAR_JOUR) throw new HttpsError('resource-exhausted', 'Trop de codes demandés aujourd\'hui. Réessayez demain.');
+    const nNumero = (numero.exists && numero.get('n')) || 0;
+    const nTotal = (total.exists && total.get('n')) || 0;
+    if (nNumero >= SMS_PAR_NUMERO_JOUR) return { plafond: 'numero' };
+    if (nTotal >= SMS_PAR_JOUR) return { plafond: 'total' };
+    const expireLe = Timestamp.fromMillis(maintenant + 2 * VALIDITE_MS); // ménage (TTL), comme les autres limites/
+    tx.set(refNumero, { n: nNumero + 1, expireLe });
+    tx.set(refTotal, { n: nTotal + 1, expireLe });
     tx.set(refCode, { uid, tel: t, empreinte: empreinte(uid, code), essais: 0, expireLe: Timestamp.fromMillis(maintenant + VALIDITE_MS),
       envoyeLe: Timestamp.fromMillis(maintenant), jour, n: n + 1 });
     // telephoneCodeLe : un code a vraiment été demandé pour ce numéro (l'appli montre alors le champ du code).
     if (refMembre) tx.update(refMembre, { telephoneAVerifier: espace(t), telephoneCodeLe: Timestamp.fromMillis(maintenant) });
     return { envoye: true };
   });
+  if (r.plafond) {
+    if (r.plafond === 'total') await Promise.resolve(alerter(`Plafond de ${SMS_PAR_JOUR} SMS par jour atteint : plus aucun code ne part jusqu'à demain.`)).catch(() => {});
+    throw new HttpsError('resource-exhausted', 'Trop de codes demandés aujourd\'hui. Réessayez demain.');
+  }
   if (!r.envoye) return r;
   try {
-    await envoyerSms(t, texteSms(code, nomFamille));
+    const parti = await envoyerSms(t, texteSms(code, nomFamille));
+    if (parti && parti.credits > 1) await Promise.resolve(alerter(`Un SMS de code a pris ${parti.credits} crédits OVH au lieu de 1.`)).catch(() => {});
   } catch (e) {
     // SMS pas parti : la minute d'attente est rendue, le proche peut réessayer tout de suite.
     await refCode.update({ envoyeLe: FieldValue.delete() }).catch(() => {});
@@ -177,4 +204,4 @@ async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
 // « il ne faut pas qu'il perde le numéro ») ; l'appli leur montre « Confirmez votre numéro » jusqu'au code, sans
 // date limite (famille.js, telEnGrace). Rien à faire côté serveur.
 
-module.exports = { demander, verifier, envoyeurOvh, texteSms, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };
+module.exports = { demander, verifier, envoyeurOvh, texteSms, SMS_PAR_NUMERO_JOUR, SMS_PAR_JOUR, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };

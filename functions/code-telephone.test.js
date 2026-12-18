@@ -238,3 +238,46 @@ test('« Je le ferai plus tard » : à l\'entrée, le code encore valable n\'est
   assert.strictEqual((await ct.verifier({ db, uid: 'U1', fid: 'F1', code: '123456', maintenant: T0 + 20_000 })).ok, true);
   assert.strictEqual(db.docs.get('families/F1/members/U1').telephone, '06 12 34 56 78');
 });
+
+// Relecture du 18/12 : plafonds de dépense, tous comptes confondus.
+test('plafond : 5 SMS par jour vers un même numéro, quel que soit le compte qui demande', async () => {
+  const db = base();
+  const envoyerSms = boite();
+  for (let i = 0; i < ct.SMS_PAR_NUMERO_JOUR; i++) await ct.demander({ db, uid: `X${i}`, tel: '0612345678', envoyerSms, maintenant: T0 });
+  await assert.rejects(ct.demander({ db, uid: 'X9', tel: '0612345678', envoyerSms, maintenant: T0 }), /Trop de codes/);
+  assert.strictEqual(envoyerSms.sms.length, ct.SMS_PAR_NUMERO_JOUR);
+  // Un autre numéro part encore, et le lendemain le premier aussi.
+  await ct.demander({ db, uid: 'X9', tel: '0698765432', envoyerSms, maintenant: T0 });
+  await ct.demander({ db, uid: 'X9', tel: '0612345678', envoyerSms, maintenant: T0 + 24 * 3600 * 1000 });
+  assert.strictEqual(envoyerSms.sms.length, ct.SMS_PAR_NUMERO_JOUR + 2);
+});
+
+test('plafond : 100 SMS par jour pour tout Papote, puis rien ne part et Papote est prévenu', async () => {
+  const db = base();
+  const envoyerSms = boite();
+  const alertes = [];
+  const num = (i) => `06${String(10000000 + i)}`;
+  for (let i = 0; i < ct.SMS_PAR_JOUR; i++) await ct.demander({ db, uid: `X${i}`, tel: num(i), envoyerSms, maintenant: T0 });
+  await assert.rejects(ct.demander({ db, uid: 'Y', tel: num(999), envoyerSms, alerter: (t) => alertes.push(t), maintenant: T0 }), /Trop de codes/);
+  assert.strictEqual(envoyerSms.sms.length, ct.SMS_PAR_JOUR);
+  assert.strictEqual(alertes.length, 1);
+  assert.ok(!db.docs.has('codesTel/Y'), 'aucun code gardé pour un SMS qui ne part pas');
+});
+
+test('le nom de la famille n\'est dans le SMS que pour quelqu\'un qui y a sa fiche', async () => {
+  const db = base();
+  const envoyerSms = boite();
+  await ct.demander({ db, uid: 'INCONNU', fid: 'F1', tel: '0612345678', envoyerSms, maintenant: T0, tirer: () => 4829 });
+  assert.strictEqual(envoyerSms.sms[0].texte, 'Papote : votre code est 004 829. Il confirme votre numéro.');
+  db.docs.set('families/F1/members/ATT', { name: 'Léa', role: 'membre', status: 'pending' });
+  await ct.demander({ db, uid: 'ATT', fid: 'F1', tel: '0698765432', envoyerSms, maintenant: T0, tirer: () => 4829 });
+  assert.match(envoyerSms.sms[1].texte, /pour la tablette de Mamie Emma\.$/);
+});
+
+test('OVH : message en 7 bits (1 crédit), crédits pris rendus', async () => {
+  let corps;
+  const envoyer = ct.envoyeurOvh({ ak: 'a', as: 'b', ck: 'c', compte: 'sms-x-1' }, async (url, o) => { corps = JSON.parse(o.body); return { ok: true, json: async () => ({ totalCreditsRemoved: 1, invalidReceivers: [] }) }; }, () => 1);
+  assert.deepStrictEqual(await envoyer('0612345678', 'Papote : votre code est 004 829.'), { credits: 1 });
+  assert.strictEqual(corps.coding, '7bit');
+  assert.deepStrictEqual(corps.receivers, ['+33612345678']);
+});
