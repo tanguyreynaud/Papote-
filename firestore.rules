@@ -1023,6 +1023,15 @@ service cloud.firestore {
           && request.resource.data.state in ['ringing', 'accepted', 'declined', 'missed', 'ended']
           && (!(resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || resource.data.state == 'ringing' || request.resource.data.state != 'ringing');
+        // « Je réponds » (ap22, 18/12) : un proche qui touche « Répondre » le marque aussitôt, pour que ses autres écrans
+        // et ceux des autres proches se taisent pendant qu'il décroche. Seulement sur un appel qui sonne, à son nom,
+        // à l'heure du serveur ; rien d'autre ne change (l'appel reste à prendre par runTransaction).
+        allow update: if isMember(fid)
+          && resource.data.state == 'ringing'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['priseEnCours'])
+          && request.resource.data.priseEnCours.keys().hasOnly(['uid', 'a'])
+          && request.resource.data.priseEnCours.uid == request.auth.uid
+          && request.resource.data.priseEnCours.a == request.time;
         // La tablette écrit l'appel tout de suite (sans offre, pour que les téléphones sonnent plus
         // tôt), puis y ajoute son offre une seule fois, avec son réseau (sim ou wifi : qualité de la vidéo)
         // et son régime si son forfait SIM est presque épuisé (eco, mini : image réduite ; audio : sans image).

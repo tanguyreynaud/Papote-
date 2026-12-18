@@ -1034,6 +1034,24 @@ export async function startCall(fid, caller, ui) {
 
 const INCOMING_FRESH_MS = 60_000; // la tablette sonne 60 s
 
+// « Je réponds » (ap22, 18/12) : décrocher prend quelques secondes (micro, relais, offre de la tablette), et jusqu'à
+// 10 s quand l'appli s'ouvre depuis la notification. Pendant ce temps, l'ordinateur (ou le téléphone d'un autre
+// proche) affichait encore « Mamie vous appelle » avec la sonnerie. Dès le toucher sur « Répondre », l'appel porte
+// priseEnCours { uid, a } : les autres écrans se taisent. Si la réponse échoue (micro non autorisé, réseau), la
+// marque vieillit : passé PRISE_MS, l'appel sonne de nouveau ailleurs tant que la tablette sonne.
+const PRISE_MS = 20_000;
+const prisesIci = new Set(); // appels que CET écran est en train de prendre : il ne se tait pas lui-même
+export function annoncerReponse(fid, callId, uid) {
+  prisesIci.add(callId);
+  setTimeout(() => prisesIci.delete(callId), INCOMING_FRESH_MS + PRISE_MS);
+  return updateDoc(doc(db, 'families', fid, 'calls', callId), { priseEnCours: { uid, a: serverTimestamp() } }).catch(() => {});
+}
+function prisAilleurs(c, now) {
+  const p = c.priseEnCours;
+  if (!p || !p.a || prisesIci.has(c.id)) return false;
+  return now - p.a.toMillis() < PRISE_MS;
+}
+
 // En direct : les appels de la tablette qui sonnent pour moi. isTablet(uid) dit si l'appelant
 // est une tablette de la famille (les appels vidéo des proches vers Mamie sont ignorés).
 export function watchIncomingCalls(fid, uid, isTablet, onChange) {
@@ -1043,7 +1061,8 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
     const now = heureServeur();
     const list = calls.filter((c) => c.callerUid !== uid && isTablet(c.callerUid)
       && (!c.calleeUid || c.calleeUid === uid)
-      && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS);
+      && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS
+      && !prisAilleurs(c, now));
     const key = list.map((c) => c.id).join(',');
     if (key !== last) { last = key; onChange(list); }
   };

@@ -303,6 +303,37 @@ test('Mamie appelle toute la famille : Paul répond, la sonnerie s\'arrête chez
   await mamie.arreterRelais();
 });
 
+// « Je réponds » (ap22, 18/12) : décrocher prend quelques secondes ; pendant ce temps, les autres écrans se taisent
+// déjà. Si la réponse n'aboutit pas, la marque vieillit (20 s) et ça sonne de nouveau tant que la tablette sonne.
+test('Mamie appelle toute la famille : un proche touche « Répondre », les autres écrans se taisent aussitôt, puis resonnent si rien ne suit', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const paul = await banc.telephone('Paul');
+  const uidPaul = await g.rejoindre(julie, fid, paul, { email: 'paul@exemple.fr', prenom: 'Paul' });
+  const mamie = await tablette.ouvrir(fid, tab);
+
+  // Réponse de Paul : Julie se tait.
+  const cid = await tablette.appeler(mamie);
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await paul.page.locator('#incoming').waitFor({ state: 'visible' });
+  await paul.page.click('#incoming-answer');
+  // La marque part au toucher ; si la réponse est déjà prise (tablette rapide), la règle la refuse : sans gravité.
+  await g.attendreBase(async () => { const d = (await tablette.ref(mamie, cid).get()).data(); return d.priseEnCours?.uid === uidPaul || d.state === 'accepted'; }, 'je réponds, ou déjà pris');
+  await julie.page.locator('#incoming').waitFor({ state: 'hidden', timeout: 5_000 });
+  await tablette.prendreReponse(mamie, cid);
+  await paul.page.click('#call-hangup');
+  await g.attendreBase(async () => (await tablette.ref(mamie, cid).get()).data().state === 'ended', 'appel terminé');
+  await mamie.arreterRelais();
+
+  // Marque posée, réponse jamais venue (micro non autorisé, réseau) : Julie se tait, puis ça resonne chez elle.
+  const cid2 = await tablette.appeler(mamie);
+  await julie.page.locator('#incoming').waitFor({ state: 'visible' });
+  await s.db.doc(`families/${fid}/calls/${cid2}`).update({ priseEnCours: { uid: uidPaul, a: s.FieldValue.serverTimestamp() } });
+  await julie.page.locator('#incoming').waitFor({ state: 'hidden', timeout: 8_000 });
+  await julie.page.locator('#incoming').waitFor({ state: 'visible', timeout: 30_000 });
+  await mamie.arreterRelais();
+});
+
 test('Mamie au téléphone par la carte SIM : « Appel vidéo » grisé « Déjà en appel », puis de nouveau libre', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });

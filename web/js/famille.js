@@ -29,7 +29,7 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
@@ -4804,6 +4804,7 @@ async function answerFromTablet(microOuvert = null) {
   if (!call) { if (microOuvert) fermerFlux(microOuvert); return; }
   showIncoming(null);
   closeCallNotification(call.id);
+  annoncerReponse(session.fid, call.id, session.uid); // les autres écrans se taisent tout de suite (ap22)
   if (appelDansApp(`/?appel=${call.id}&famille=${session.fid}`)) return;
   // Le micro est demandé tout de suite, pendant le toucher sur « Répondre » (sinon l'iPhone peut dire non sans rien afficher).
   const micro = microOuvert ? Promise.resolve(microOuvert) : demanderMedia(MEDIA_MICRO, true);
@@ -8655,15 +8656,11 @@ function renderSosOrdre() {
     val.replaceChildren(p);
     return;
   }
-  // Une seule ligne : « Activé · Julie, Anne, Thomas » (l'ordre d'appel). Au-delà des 5 premiers, appelés par la
-  // tablette (SOS_APPELS_MAX, Tanguy, 27/11), les suivants ne reçoivent que le SMS : « SMS seulement : … ».
-  const nomDe = (m) => m.name || 'Proche';
+  // Replié, une seule information : « SOS activé » ou « SOS désactivé » (Tanguy, 18/12 : la liste des proches est de
+  // trop ici). L'ordre d'appel et qui ne reçoit que le SMS se voient en dépliant.
   const etat = document.createElement('p');
   etat.className = 'sos-etat';
-  // Une seule liste (Tanguy, 30/11) : l'ordre sert à « Appeler » même quand le SOS est coupé.
-  etat.textContent = actif ? `SOS activé · ${proches.slice(0, SOS_APPELS_MAX).map(nomDe).join(', ')}`
-    + (proches.length > SOS_APPELS_MAX ? ` · SMS seulement : ${proches.slice(SOS_APPELS_MAX).map(nomDe).join(', ')}` : '')
-    : `SOS désactivé · ${proches.map(nomDe).join(', ')}`;
+  etat.textContent = actif ? 'SOS activé' : 'SOS désactivé';
   val.replaceChildren(etat);
 }
 

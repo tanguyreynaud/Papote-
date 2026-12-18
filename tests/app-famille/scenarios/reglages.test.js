@@ -123,7 +123,7 @@ test('Réglages de la tablette : nom, options et jeux, volume, nuit, météo, ph
   await julie.page.locator('#opt-sos').setChecked(false);
   await enregistrer(julie, 'sos-ordre-card');
   await g.toast(julie, 'SOS famille enlevé de la tablette');
-  await julie.page.locator('#sos-ordre-value', { hasText: 'SOS désactivé · ' }).waitFor();
+  await julie.page.locator('#sos-ordre-value', { hasText: /^SOS désactivé$/ }).waitFor();
   let fam0 = await g.lire(`families/${fid}`);
   assert.strictEqual(fam0.sosOrdre, undefined, 'aucun ordre figé en coupant le bouton');
   await modifier(julie, 'sos-ordre-card');

@@ -15,8 +15,8 @@ const CARTE = '#sos-ordre-card';
 const lignes = (t) => t.page.locator('#sos-ordre-liste .sos-ordre-prenom').allInnerTexts();
 // Position du bouton dans la page (pas à l'écran : le doigt fait défiler jusqu'à la flèche).
 const hautDansLaPage = (t, sel) => t.page.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
-// La ligne dit « SOS activé · Julie, Léa, Paul » : l'ordre d'appel (une seule liste pour « Appeler » et le SOS, 30/11).
-const resume = async (t) => { const m = /^SOS activé · (.+)$/.exec((await t.page.locator('#sos-ordre-value').innerText()).trim()); return m ? m[1].split(', ') : []; };
+// Replié, la ligne dit seulement « SOS activé » ou « SOS désactivé » (Tanguy, 18/12) : l'ordre se lit en dépliant.
+const etatReplie = (t, texte) => t.page.locator('#sos-ordre-value p', { hasText: new RegExp(`^${texte}$`) }).waitFor();
 const fleche = (t, prenom, sens) => `#sos-ordre-liste li:has(.sos-ordre-prenom:text-is("${prenom}")) .${sens}`;
 
 async function modifier(t) {
@@ -24,14 +24,19 @@ async function modifier(t) {
   await t.page.locator(`${CARTE} .setting-edit`).waitFor({ state: 'visible' });
 }
 
+// L'ordre d'appel, lu en dépliant la carte (puis repliée sans rien changer).
 async function attendreResume(t, attendu, message) {
+  await etatReplie(t, 'SOS activé');
+  await modifier(t);
   const debut = Date.now();
   let vu = [];
   while (Date.now() - debut < 15_000) {
-    vu = await resume(t);
-    if (JSON.stringify(vu) === JSON.stringify(attendu)) return;
+    vu = await lignes(t);
+    if (JSON.stringify(vu) === JSON.stringify(attendu)) break;
     await t.page.waitForTimeout(150);
   }
+  await t.page.click(`${CARTE} .setting-cancel`);
+  await t.page.locator(`${CARTE} .setting-edit`).waitFor({ state: 'hidden' });
   assert.deepStrictEqual(vu, attendu, message);
 }
 
@@ -51,7 +56,6 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   await julie.page.locator(CARTE).waitFor({ state: 'visible' });
   assert.strictEqual(await julie.page.locator(`${CARTE} h2`).innerText(), 'Ordre d\'appel et SOS');
   await attendreResume(julie, ['Julie', 'Léa', 'Paul'], 'ordre par défaut');
-  await julie.page.locator('#sos-ordre-value', { hasText: 'SOS activé · Julie' }).waitFor();
 
   await modifier(julie);
   assert.deepStrictEqual(await lignes(julie), ['Julie', 'Léa', 'Paul']);
@@ -108,7 +112,6 @@ test('Ordre d\'appel SOS : ↑/↓, double appui, enregistré, relu après actua
   assert.strictEqual(fam.rev, rev + 1, 'une seule écriture');
   await julie.page.locator(`${CARTE} .setting-edit`).waitFor({ state: 'hidden' });
   await attendreResume(julie, ['Paul', 'Julie', 'Léa'], 'résumé après Enregistrer');
-  await julie.page.locator('#sos-ordre-value', { hasText: 'SOS activé · ' }).waitFor();
 
   // Page rechargée : l'ordre enregistré revient, dans le résumé et dans la liste à modifier.
   await julie.page.reload();
@@ -164,7 +167,7 @@ test('Ordre d\'appel SOS : photo ou initiale sur chaque ligne ; deux « Paul » 
   const fin = (tel) => tel.replace(/(\d{2})(?=\d)/g, '$1 ');
 
   await g.ouvrirTuile(julie, 'settings');
-  await julie.page.locator('#sos-ordre-value', { hasText: 'Paul, Paul' }).waitFor();
+  await etatReplie(julie, 'SOS activé');
   await modifier(julie);
   if (process.env.CAPTURE) { await julie.page.waitForTimeout(5000); await julie.page.locator('#sos-ordre-card').screenshot({ path: process.env.CAPTURE }); }
   const vues = await julie.page.locator('#sos-ordre-liste li').evaluateAll((lis) => lis.map((li) => ({
