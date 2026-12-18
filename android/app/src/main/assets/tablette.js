@@ -956,8 +956,16 @@
       unwatchSeen('overlay');
       stopSpeaking();
       overlayPost = null;
-      show($('overlay'), false);
-      if (overlayQueue.length && !envoiAttend()) nextOverlay();
+      // En fondu (Tanguy, 18/12 : jamais une image qui disparaît d'un coup sous les yeux de Mamie). Un nouvel envoi
+      // qui s'ouvre pendant le fondu l'interrompt (nextOverlay retire la classe).
+      var ov = $('overlay');
+      ov.classList.add('sort-doux');
+      setTimeout(function () {
+        if (!ov.classList.contains('sort-doux')) return;
+        ov.classList.remove('sort-doux');
+        if (!overlayPost) show(ov, false);
+        if (!overlayPost && overlayQueue.length && !envoiAttend()) nextOverlay();
+      }, 500);
     }
   }
 
@@ -1194,6 +1202,7 @@
   }
 
   function nextOverlay() {
+    $('overlay').classList.remove('sort-doux'); // fondu de sortie d'un envoi supprimé : interrompu
     arreterPhotosEnvoi();
     unwatchSeen('overlay');
     stopSpeaking();
