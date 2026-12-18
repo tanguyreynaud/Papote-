@@ -173,7 +173,7 @@ function lignesCommande(c, maintenant) {
   const recu = enMillis(c.recuLe);
   const envoyee = enMillis(c.envoyeeLe);
   if (c.expedition === 'annulee') l.push('Commande : annulée.');
-  else if (c.expedition === 'paiement-en-attente') l.push('Commande : enregistrée, la banque n’a pas encore confirmé le premier prélèvement SEPA (quelques jours) ; la tablette part ensuite.');
+  else if (c.expedition === 'paiement-en-attente') l.push('Commande : enregistrée, la banque n’a pas encore confirmé le premier prélèvement sur son compte bancaire (quelques jours) ; la tablette part ensuite.');
   else if (c.expedition === 'a-preparer') l.push('Commande : payée, tablette en préparation, pas encore envoyée.');
   else if (recu) l.push(`Commande : tablette ${c.remise === 'main-propre' ? 'remise en main propre' : 'reçue (colis retiré)'} le ${date(recu)}.`);
   else if (envoyee || c.expedition === 'envoyee') {

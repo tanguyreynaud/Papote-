@@ -808,7 +808,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
     relance
       ? `Il est encore temps de régler l'abonnement Papote${de} par prélèvement plutôt que par carte : une minute suffit.`
       : `L'abonnement Papote${de} est réglé par carte. Une carte expire un jour, et il faut alors penser à la changer.`,
-    { encadre: '<b>Avec le prélèvement sur votre compte (SEPA), plus rien à mettre à jour.</b> Même montant, même date, toujours sans engagement.' },
+    { encadre: '<b>Avec le prélèvement sur votre compte bancaire, plus rien à mettre à jour.</b> Même montant, même date, toujours sans engagement.' },
     { etapes: [
       'Ouvrez l\'appli Papote : la carte « Plus jamais de souci de carte » est en haut de l\'accueil (faites glisser les cartes s\'il y en a plusieurs).',
       'Touchez « Passer au prélèvement » et entrez votre IBAN (il est sur votre RIB).',
@@ -819,7 +819,7 @@ function passerAuSepa({ nom, famille, relance, lien }) {
 // Prélèvement SEPA de la commande refusé par la banque : commande annulée (papote : message pour Papote).
 function sepaRefuse({ nom, email, papote, commande }) {
   if (papote) {
-    return message('Commande annulée : prélèvement SEPA refusé', [
+    return message('Commande annulée : prélèvement refusé par votre banque', [
       { fiche: [['Client', echapper(nom || '?')], ['E-mail', echapper(email || 'sans e-mail')]] },
       '<b>Ne pas envoyer la tablette.</b> La banque a refusé le prélèvement de la mise en service : la commande et l\'abonnement sont annulés.',
     ], commande ? { texte: 'Ouvrir la commande', lien: lienCommandeAdmin(commande) } : null, { interne: true });
@@ -836,7 +836,7 @@ function sepaRefuse({ nom, email, papote, commande }) {
 const CARTON = 'Mettez la tablette (sa carte SIM reste dedans), son support, son chargeur et son câble dans un carton';
 const CARTON_ETAPE = `${CARTON}. Inutile d'effacer la tablette : nous nous en chargeons.`;
 const ETAPES_RETOUR_QR = [
-  'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code prépayé s\'affiche.',
+  'Dans l\'appli Papote : Réglages, « Mon profil », Abonnement, « Je renvoie la tablette ». Un QR code de retour s\'affiche : le retour est offert.',
   CARTON_ETAPE,
   'Déposez le colis dans un point relais Mondial Relay en montrant le QR code. Rien à payer, rien à imprimer.',
 ];
@@ -985,7 +985,7 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
   if (qr) {
     return message('Votre QR code pour nous rendre la tablette', [
       bonjour(nom),
-      '<b>Voici le QR code prépayé : rien à payer, rien à imprimer.</b> Il est aussi dans l\'appli Papote, Réglages, « Mon profil », Abonnement.',
+      '<b>Voici le QR code de retour : le retour est offert, rien à imprimer.</b> Il est aussi dans l\'appli Papote, Réglages, « Mon profil », Abonnement.',
       { etapes: [
         CARTON_ETAPE,
         'Déposez le colis dans un point relais Mondial Relay en montrant ce QR code sur votre téléphone.',
@@ -1026,7 +1026,7 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
     return message('La tablette Papote, un petit rappel', [
       bonjour(nom),
       `Nous n'avons pas encore reçu la tablette prêtée. Vous pouvez la déposer dans un point relais Mondial Relay jusqu'au <b>${dateEnClair(avant)}</b>.`,
-      lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code prépayé :',
+      lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
       lien ? null : { etapes: ETAPES_RETOUR_QR },
       RETOUR_DECES,
       { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
@@ -1035,7 +1035,7 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
   return message('Pensez à nous rendre la tablette Papote', [
     bonjour(nom),
     { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b> : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` },
-    lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code prépayé :',
+    lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code de retour (le retour est offert) :',
     lien ? null : { etapes: ETAPES_RETOUR_QR },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },
   ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
