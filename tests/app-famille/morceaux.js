@@ -36,6 +36,7 @@ const MORCEAUX = [
     'mes-informations.test.js', 'retour-balayage.test.js', 'wifi.test.js',
     'admin-panne-annulee.test.js', // 10/12 (lot v)
     'appels-sim-cloche.test.js', // 18/12 (appels SIM dans la cloche)
+    'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',
