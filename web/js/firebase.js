@@ -22,7 +22,12 @@ const firebaseConfig = {
   // installée : la fenêtre de Google revient et se referme toute seule, comme dans l'admin (admin.js).
   // Seule l'appli Android de Papote (page ouverte par fr.mapapote.famille) garde app.mapapote.fr : la fenêtre n'y
   // existe pas, la connexion y passe par une redirection, qui demande le même domaine que la page.
-  authDomain: location.hostname === 'app.mapapote.fr' && DANS_APPLI_ANDROID ? 'app.mapapote.fr' : 'papote-famille.firebaseapp.com',
+  // Sur les adresses de Papote, la page Google affiche « pour continuer vers connexion.mapapote.fr » au lieu de
+  // l'adresse technique de Firebase (liste à faire ap29, 18/12). connexion.mapapote.fr n'appartient pas non plus à
+  // l'appli installée (son domaine est app.mapapote.fr) : le retour de Google ne s'ouvre pas dans l'appli installée.
+  // Ailleurs (essais, aperçus), l'adresse de Firebase reste.
+  authDomain: location.hostname === 'app.mapapote.fr' && DANS_APPLI_ANDROID ? 'app.mapapote.fr'
+    : /(^|\.)mapapote\.fr$/.test(location.hostname) ? 'connexion.mapapote.fr' : 'papote-famille.firebaseapp.com',
   projectId: 'papote-famille',
   storageBucket: 'papote-famille.firebasestorage.app',
   messagingSenderId: '807031084851',

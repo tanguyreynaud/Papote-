@@ -286,3 +286,37 @@ test('appels : lancés en son nom et « ringing » ; l\'offre ajoutée par l\'ap
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/calls/a1`), { offer: { type: 'offer', sdp: 'v=0' } }));
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/a1`), { offer: { type: 'offer', sdp: 'v=0' } }));
 });
+
+// « Je sonne » (ap23, 18/12) : la tablette appelée note une fois l'heure où elle sonne ; un proche ne le peut pas.
+test('appels : « je sonne » écrit par la tablette seule, une fois, pendant que ça sonne', async () => {
+  await famille();
+  await setDoc(doc(proche('julie'), `families/${FID}/calls/s1`), { callerUid: 'julie', callerName: 'Julie', state: 'ringing', createdAt: serverTimestamp() });
+  const ref = (qui) => doc(qui === 'tab' ? tablette('tab') : proche(qui), `families/${FID}/calls/s1`);
+  await assertFails(updateDoc(ref('paul'), { sonneA: serverTimestamp() }));
+  await assertFails(updateDoc(ref('tab'), { sonneA: Timestamp.now() }));
+  await assertFails(updateDoc(ref('tab'), { sonneA: serverTimestamp(), state: 'accepted' }));
+  await assertSucceeds(updateDoc(ref('tab'), { sonneA: serverTimestamp() }));
+  await assertFails(updateDoc(ref('tab'), { sonneA: serverTimestamp() }));
+});
+
+// « Je réponds » (ap22, 18/12) : marque posée au toucher sur « Répondre », pour taire les autres écrans.
+test('appels : « je réponds » à son nom, à l\'heure du serveur, seulement pendant que ça sonne, rien d\'autre', async () => {
+  await famille();
+  const appel = (extra = {}) => ({ callerUid: 'tab', callerName: 'Mamie', calleeUid: null, calleeName: 'la famille', state: 'ringing', createdAt: serverTimestamp(), ...extra });
+  await assertSucceeds(setDoc(doc(tablette('tab'), `families/${FID}/calls/p1`), appel()));
+  const ref = (qui) => doc(proche(qui), `families/${FID}/calls/p1`);
+  await assertFails(updateDoc(ref('julie'), { priseEnCours: { uid: 'paul', a: serverTimestamp() } }));
+  await assertFails(updateDoc(ref('julie'), { priseEnCours: { uid: 'julie', a: Timestamp.now() } }));
+  await assertFails(updateDoc(ref('julie'), { priseEnCours: { uid: 'julie', a: serverTimestamp(), autre: 1 } }));
+  await assertFails(updateDoc(ref('julie'), { priseEnCours: { uid: 'julie', a: serverTimestamp() }, state: 'ended' }));
+  await assertSucceeds(updateDoc(ref('julie'), { priseEnCours: { uid: 'julie', a: serverTimestamp() } }));
+  // Déjà marqué il y a moins de 20 s : pas de nouvelle marque par-dessus.
+  await assertFails(updateDoc(ref('paul'), { priseEnCours: { uid: 'paul', a: serverTimestamp() } }));
+  // Appel pour Julie seulement : Paul ne peut pas le marquer.
+  await assertSucceeds(setDoc(doc(tablette('tab'), `families/${FID}/calls/p3`), appel({ calleeUid: 'julie', calleeName: 'Julie' })));
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/calls/p3`), { priseEnCours: { uid: 'paul', a: serverTimestamp() } }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/p3`), { priseEnCours: { uid: 'julie', a: serverTimestamp() } }));
+  await assertSucceeds(setDoc(doc(tablette('tab'), `families/${FID}/calls/p2`), appel()));
+  await assertSucceeds(updateDoc(doc(tablette('tab'), `families/${FID}/calls/p2`), { state: 'missed', endedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/p2`), { priseEnCours: { uid: 'julie', a: serverTimestamp() } }));
+});

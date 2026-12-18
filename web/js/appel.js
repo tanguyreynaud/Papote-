@@ -248,6 +248,7 @@ async function loadIceServers() {
 }
 
 const RING_TIMEOUT_MS = 45_000;
+const SONNE_MAX_MS = 25_000; // la tablette n'a pas dit « je sonne » : elle n'a sans doute plus de réseau (ap23)
 
 // Ce que l'app demande au téléphone. famille.js les demande lui-même, pendant le toucher (autorisations.js),
 // puis donne le flux à startCall / answerIncoming / enableVideo.
@@ -922,7 +923,13 @@ export async function startCall(fid, caller, ui) {
     busy.name = 'BusyError';
     throw busy;
   }
-  ui.onState('ringing');
+  // « Ça sonne… » seulement quand la tablette sonne vraiment (ap23, Tanguy 18/12) : elle le dit en écrivant sonneA.
+  // Avant, « Ça sonne… » et la tonalité partaient dès l'appel écrit, même tablette sans réseau depuis quelques
+  // minutes (la tuile ne se grise qu'après un long silence) : le proche croyait que ça sonnait chez Mamie. Entre les
+  // deux, « Appel vers … », sans tonalité. Sans nouvelle au bout de SONNE_MAX_MS : l'appel s'arrête (« injoignable »).
+  // ui.attendreSonnerie faux (tablette d'avant ce changement, qui n'écrit jamais sonneA) : comme avant.
+  let sonne = !ui.attendreSonnerie;
+  ui.onState(sonne ? 'ringing' : 'appel');
 
   let finished = false;
   let bilan = null;
@@ -933,6 +940,7 @@ export async function startCall(fid, caller, ui) {
     if (finished) return;
     finished = true;
     clearTimeout(ringTimer);
+    clearTimeout(sonneTimer);
     clearTimeout(bilan);
     arreterCapture();
     // Liaison refaite en cours d'appel : noté une fois, à la fin (combien de fois, la plus longue coupure).
@@ -951,6 +959,7 @@ export async function startCall(fid, caller, ui) {
   };
 
   const ringTimer = setTimeout(() => finish('missed', 'missed'), RING_TIMEOUT_MS);
+  const sonneTimer = sonne ? null : setTimeout(() => { if (!sonne) finish('injoignable', 'ended'); }, SONNE_MAX_MS);
 
   let connecte = false;
   const siConnecte = () => {
@@ -979,6 +988,11 @@ export async function startCall(fid, caller, ui) {
     if (!data) return;
     noterReseau(pc, data, ui);
     if (tabletteSaitDebout(data)) sent.tabletteDebout(true);
+    if (!sonne && (data.sonneA || data.answer)) {
+      sonne = true;
+      clearTimeout(sonneTimer);
+      if (!data.answer && !finished) ui.onState('ringing');
+    }
     if (data.answer && !answered) {
       answered = true;
       clearTimeout(ringTimer);
@@ -1034,6 +1048,32 @@ export async function startCall(fid, caller, ui) {
 
 const INCOMING_FRESH_MS = 60_000; // la tablette sonne 60 s
 
+// « Je réponds » (ap22, 18/12) : décrocher prend quelques secondes (micro, relais, offre de la tablette), et jusqu'à
+// 10 s quand l'appli s'ouvre depuis la notification. Pendant ce temps, l'ordinateur (ou le téléphone d'un autre
+// proche) affichait encore « Mamie vous appelle » avec la sonnerie. Dès le toucher sur « Répondre », l'appel porte
+// priseEnCours { uid, a } : les autres écrans se taisent. Si la réponse échoue (micro non autorisé, réseau), la
+// marque vieillit : passé PRISE_MS, l'appel sonne de nouveau ailleurs tant que la tablette sonne.
+const PRISE_MS = 20_000;
+const prisesIci = new Set(); // appels que CET écran est en train de prendre : il ne se tait pas lui-même
+export function annoncerReponse(fid, callId, uid) {
+  prisesIci.add(callId);
+  setTimeout(() => prisesIci.delete(callId), INCOMING_FRESH_MS + PRISE_MS);
+  return updateDoc(doc(db, 'families', fid, 'calls', callId), { priseEnCours: { uid, a: serverTimestamp() } }).catch(() => {});
+}
+// Écran ouvert par « Répondre » ailleurs (notification, appli Android) : c'est lui qui prend l'appel, il ne doit pas
+// se taire devant sa propre marque (relecture du 18/12).
+export function marquerPriseIci(callId) {
+  prisesIci.add(callId);
+  setTimeout(() => prisesIci.delete(callId), INCOMING_FRESH_MS + PRISE_MS);
+}
+function prisAilleurs(c, now) {
+  const p = c.priseEnCours;
+  // Un SOS sonne chez tout le monde jusqu'au bout : jamais tu par la marque d'un autre (relecture du 18/12).
+  if (/^SOS\b/.test(c.calleeName || '')) return false;
+  if (!p || !p.a || prisesIci.has(c.id)) return false;
+  return now - p.a.toMillis() < PRISE_MS;
+}
+
 // En direct : les appels de la tablette qui sonnent pour moi. isTablet(uid) dit si l'appelant
 // est une tablette de la famille (les appels vidéo des proches vers Mamie sont ignorés).
 export function watchIncomingCalls(fid, uid, isTablet, onChange) {
@@ -1043,7 +1083,8 @@ export function watchIncomingCalls(fid, uid, isTablet, onChange) {
     const now = heureServeur();
     const list = calls.filter((c) => c.callerUid !== uid && isTablet(c.callerUid)
       && (!c.calleeUid || c.calleeUid === uid)
-      && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS);
+      && c.createdAt && now - c.createdAt.toMillis() < INCOMING_FRESH_MS
+      && !prisAilleurs(c, now));
     const key = list.map((c) => c.id).join(',');
     if (key !== last) { last = key; onChange(list); }
   };

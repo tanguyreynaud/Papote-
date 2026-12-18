@@ -29,7 +29,7 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
@@ -4246,6 +4246,8 @@ function appelDansApp(chemin) {
 }
 
 const CALL_MESSAGES = {
+  // La tablette n'a pas encore dit « je sonne » (ap23, 18/12) : pas de tonalité, pas de « Ça sonne… » mensonger.
+  appel: () => `Appel vers ${session?.family?.name || 'la tablette'}…`,
   ringing: () => 'Ça sonne…', // le nom est déjà écrit en grand juste au-dessus
   accepted: () => 'Connexion…',
   connected: () => '',
@@ -4259,6 +4261,35 @@ const END_MESSAGES = {
   missed: 'Pas de réponse',
   failed: 'La connexion vidéo a échoué',
 };
+
+// La tablette dit « je sonne » (appel.sonneA) depuis l’APK 2.99.142 (ap23, 18/12). Avant, elle ne le dit jamais :
+// attendre sa réponse arrêterait tous les appels. Numéro à ajuster si l'APK sort sous un autre numéro.
+const TABLETTE_SONNE_DES = [2, 99, 142];
+// La version est sur la fiche principale de la tablette, pas sur celle de son compte des appels : on prend toutes les
+// fiches « tablette » qui portent une version.
+function tabletteDitSonne() {
+  // Toutes les tablettes de la famille doivent savoir le dire (une ancienne qui sonnerait serait coupée à tort).
+  const versions = tabletMembers.filter((m) => m.appVersion);
+  return versions.length > 0 && versions.every((m) => {
+    const v = String(m.appVersion || '').split('.').map((n) => parseInt(n, 10));
+    if (!m.appVersion || v.some(Number.isNaN)) return false;
+    for (let i = 0; i < TABLETTE_SONNE_DES.length; i++) {
+      const a = v[i] || 0;
+      if (a !== TABLETTE_SONNE_DES[i]) return a > TABLETTE_SONNE_DES[i];
+    }
+    return true;
+  });
+}
+async function tabletteInjoignable() {
+  stopTonalite();
+  leaveCallScreen();
+  tuileLibre();
+  const nom = session?.family?.name || '';
+  const reessayer = await askConfirm(`La tablette ${deOuD(nom)}${nom} ne répond pas. Elle n'a peut-être plus de réseau.`, 'Réessayer', 'Fermer');
+  if (!reessayer || !session || currentCall || callStarting) return;
+  appelConfirme = true; // « Réessayer » vaut confirmation : pas de 2e question « Appeler … en vidéo ? »
+  $('tile-call').click();
+}
 
 // Fin d'appel (ou appel qui n'a pas pu se faire) : l'écran crème avec la photo, le nom et la raison,
 // sans bouton (il se ferme tout seul), quel que soit l'écran d'avant (vidéo, audio, sonnerie).
@@ -4810,6 +4841,7 @@ async function answerFromTablet(microOuvert = null) {
   if (!call) { if (microOuvert) fermerFlux(microOuvert); return; }
   showIncoming(null);
   closeCallNotification(call.id);
+  annoncerReponse(session.fid, call.id, session.uid); // les autres écrans se taisent tout de suite (ap22)
   if (appelDansApp(`/?appel=${call.id}&famille=${session.fid}`)) return;
   // Le micro est demandé tout de suite, pendant le toucher sur « Répondre » (sinon l'iPhone peut dire non sans rien afficher).
   const micro = microOuvert ? Promise.resolve(microOuvert) : demanderMedia(MEDIA_MICRO, true);
@@ -4946,6 +4978,7 @@ async function verifierAppelAttendu(cid) {
 }
 function answerOnArrival(cid) {
   answerPending = cid;
+  marquerPriseIci(cid); // la marque « je réponds » posée par l'autre écran ne doit pas cacher l'appel ici
   fenetresSousAppel();
   etatNatif('connexion', false);
   bloquerRaccrocher();
@@ -5333,8 +5366,10 @@ $('tile-call').addEventListener('click', async () => {
       remote: $('call-remote'),
       onRegime: regimeAppel,
       onReseau: noterReseauAppel,
+      // Tablette qui sait dire « je sonne » (APK TABLETTE_SONNE_DES et après) : « Ça sonne… » attend sa réponse.
+      attendreSonnerie: tabletteDitSonne(),
       onState: (state) => {
-        if (!allowed && state === 'ringing') enterCallScreen();
+        if (!allowed && (state === 'ringing' || state === 'appel')) enterCallScreen();
         etatNatif(state === 'connected' || state === 'reconnecting' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
         // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
@@ -5345,6 +5380,8 @@ $('tile-call').addEventListener('click', async () => {
       onEnd: (reason) => {
         currentCall = null;
         callAbort = null;
+        // La tablette n'a jamais sonné (ap23, Tanguy 18/12) : on le dit calmement, avec Réessayer et Fermer.
+        if (reason === 'injoignable') { tabletteInjoignable(); return; }
         finDAppel(END_MESSAGES[reason] || 'Appel terminé');
         setTimeout(() => {
           if (currentCall) return;
@@ -8661,15 +8698,11 @@ function renderSosOrdre() {
     val.replaceChildren(p);
     return;
   }
-  // Une seule ligne : « Activé · Julie, Anne, Thomas » (l'ordre d'appel). Au-delà des 5 premiers, appelés par la
-  // tablette (SOS_APPELS_MAX, Tanguy, 27/11), les suivants ne reçoivent que le SMS : « SMS seulement : … ».
-  const nomDe = (m) => m.name || 'Proche';
+  // Replié, une seule information : « SOS activé » ou « SOS désactivé » (Tanguy, 18/12 : la liste des proches est de
+  // trop ici). L'ordre d'appel et qui ne reçoit que le SMS se voient en dépliant.
   const etat = document.createElement('p');
   etat.className = 'sos-etat';
-  // Une seule liste (Tanguy, 30/11) : l'ordre sert à « Appeler » même quand le SOS est coupé.
-  etat.textContent = actif ? `SOS activé · ${proches.slice(0, SOS_APPELS_MAX).map(nomDe).join(', ')}`
-    + (proches.length > SOS_APPELS_MAX ? ` · SMS seulement : ${proches.slice(SOS_APPELS_MAX).map(nomDe).join(', ')}` : '')
-    : `SOS désactivé · ${proches.map(nomDe).join(', ')}`;
+  etat.textContent = actif ? 'SOS activé' : 'SOS désactivé';
   val.replaceChildren(etat);
 }
 
