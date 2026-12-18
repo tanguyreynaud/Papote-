@@ -3508,6 +3508,9 @@ let storageCoupe = null;
 // 2 envois de son frère arrivés photo par photo, dans Photos comme dans la cloche).
 function storageSansReponse(err) {
   const coupure = !STORAGE_REFUSE.includes(err?.code);
+  // Boîte noire (relevé des incidents, « erreur-appli ») : le code de l'erreur de Storage, pour savoir enfin pourquoi
+  // un envoi est passé par le chemin de secours (Tanguy, 18/12 : « on n'a pas la moindre idée de pourquoi »).
+  try { window.__papoteNoter?.(`stockage : ${err?.code || err?.name || 'erreur'} ${String(err?.message || '').slice(0, 120)}`); } catch (e) { /* rien */ }
   if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
   if (!coupure) { storage = null; storageCoupe = null; }
   return coupure;
@@ -3564,6 +3567,7 @@ async function sendPhotos(item) {
   // Sans Storage du tout (refus plus tôt dans la session, ou pas ouvert au lancement) : on le rouvre et on réessaie,
   // plutôt que de couper l'envoi en une photo par envoi. Seul un nouveau refus net le coupe (voir plus bas).
   if (photos.length > 1 && !item.parLaBase && !storage && !storageCoupe) {
+    try { window.__papoteNoter?.('stockage : rouvert avant un envoi de plusieurs photos'); } catch (e) { /* rien */ }
     try { ouvrirStorage(bucketUrl()); } catch (e) { /* toujours indisponible */ }
   }
   const st = item.parLaBase ? null : photos.length > 1 ? storage || storageCoupe : storage;
