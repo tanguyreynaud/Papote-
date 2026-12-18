@@ -1018,7 +1018,18 @@ service cloud.firestore {
           && request.resource.data.state == 'ringing'
           && (!(request.resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || get(memberPath(fid)).data.get('role', '') == 'tablette');
+        // Appel par la carte SIM, noté par la tablette une fois fini (Tanguy, 17/12 : dans la cloche des proches) :
+        // jamais « ringing » (rien ne sonne), jamais un SOS, seulement par une tablette de la famille.
+        allow create: if isMember(fid) && get(memberPath(fid)).data.get('role', '') == 'tablette'
+          && request.resource.data.keys().hasOnly(['sim', 'callerUid', 'callerName', 'calleeUid', 'calleeName', 'state', 'answer', 'createdAt', 'endedAt'])
+          && request.resource.data.sim == true
+          && request.resource.data.state in ['ended', 'missed']
+          && request.resource.data.callerUid is string
+          && (request.resource.data.callerUid == request.auth.uid || request.resource.data.calleeUid == null)
+          && !(request.resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
+          && request.resource.data.createdAt == request.time;
         allow update: if isMember(fid)
+          && resource.data.get('sim', false) != true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'answer', 'endedAt'])
           && request.resource.data.state in ['ringing', 'accepted', 'declined', 'missed', 'ended']
           && (!(resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
