@@ -10027,7 +10027,7 @@ function texteFin(eteinte) {
   if (etat === 'panne') {
     // 6e passe (10/12) : l'étiquette part à l'adresse de la commande seulement. Un simple proche, ou un responsable qui
     // n'a pas commandé, lisait « Renvoyez-la avec l'étiquette reçue par e-mail » sans avoir rien reçu.
-    return eteinte ? 'Tablette déclarée en panne. L\'étiquette de retour est partie par e-mail à la personne qui a commandé : la nouvelle tablette part dès que l\'ancienne nous arrive.' : null;
+    return eteinte ? 'Tablette déclarée en panne. Le bon de retour est parti par e-mail à la personne qui a commandé (retour offert) : la nouvelle tablette part dès que l\'ancienne nous arrive.' : null;
   }
   // Pause hospitalisation notée par Papote, tant que sa date n'est pas passée (4e passe, 10/12) : l'accueil disait
   // « Aucun signe de Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle
