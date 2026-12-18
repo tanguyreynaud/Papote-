@@ -22,8 +22,9 @@ const petite = (n, portrait) => fausseImage(n, portrait ? 300 : 400, portrait ? 
 const visage = (nom, n) => fauxVisage(nom, n);
 
 function membre(uid, name, extra = {}) {
-  // Numéro de téléphone obligatoire depuis le 29/10 (appels de la tablette par la carte SIM).
-  return { uid, name, role: 'famille', status: 'active', email: `${name.toLowerCase()}@exemple.fr`, code: '', joinedAt: ilYa(20), telephone: TELS[name] || '0611223344', ...extra };
+  // Numéro de téléphone obligatoire depuis le 29/10 (appels de la tablette par la carte SIM), confirmé par un code SMS
+  // depuis le 18/12 (telephoneVerifieLe) : sans ça, chaque écran montrait la carte « Confirmez votre numéro ».
+  return { uid, name, role: 'famille', status: 'active', email: `${name.toLowerCase()}@exemple.fr`, code: '', joinedAt: ilYa(20), telephone: TELS[name] || '0611223344', telephoneVerifieLe: ilYa(20), ...extra };
 }
 
 /** Une famille bien remplie, vue par Julie (propriétaire). Les options changent une partie. */
