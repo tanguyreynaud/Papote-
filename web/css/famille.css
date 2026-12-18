@@ -2651,10 +2651,10 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 
 /* Zones à toucher : au moins 44 px sensibles, sans rien changer à l'œil (audit du 26/11, Tanguy 27/11).
    Un voile invisible (::before) déborde du bouton ; le bouton garde sa taille et sa place. */
-#tablet-chip, .setting-modify, .icon-btn.del, #btn-photos-zip, .quick-msg, #btn-resilier, #btn-resilier-deces,
+#tablet-chip, .setting-modify, .icon-btn.del, #btn-photos-zip, .quick-msg, #btn-resilier,
 #btn-retracter, .facture-lien, #abo-banner-btn, #viewer-save, #viewer-delete, #family-switch, #sos-ordre-defaut { position: relative; }
 #tablet-chip::before, .setting-modify::before, .icon-btn.del::before, #btn-photos-zip::before, .quick-msg::before,
-#btn-resilier::before, #btn-resilier-deces::before, #btn-retracter::before, .facture-lien::before, #abo-banner-btn::before,
+#btn-resilier::before::before, #btn-retracter::before, .facture-lien::before, #abo-banner-btn::before,
 #viewer-save::before, #viewer-delete::before, #family-switch::before, #sos-ordre-defaut::before, #btn-invite::before,
 #btn-bell::before { content: ""; position: absolute; inset: 0; }
 #tablet-chip::before { inset: -5px 0; }
@@ -2662,7 +2662,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 .icon-btn.del::before, #btn-bell::before { inset: -2px; }
 #btn-invite::before { inset: -2px 0; }
 #btn-photos-zip::before, .quick-msg::before, .facture-lien::before { inset: -4px 0; }
-#btn-resilier::before, #btn-resilier-deces::before, #btn-retracter::before { inset: -8px 0; }
+#btn-resilier::before::before, #btn-retracter::before { inset: -8px 0; }
 #abo-banner-btn::before { inset: -3px 0; }
 #viewer-save::before, #viewer-delete::before, #sos-ordre-defaut::before { inset: -1px 0; }
 #family-switch::before { inset: -16px 0 -3px; }

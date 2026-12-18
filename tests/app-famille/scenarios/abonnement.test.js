@@ -86,12 +86,15 @@ test('Après 30 jours : résilier (avec l\'étape « Avant de partir »), puis g
 
   // « Garder Papote » : rien ne change.
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   assert.match(await g.texteFenetre(julie), /Avant de partir[\s\S]*Mamie Emma perdra/);
   await g.repondre(julie, 'Garder Papote');
   await g.toast(julie, 'Merci de rester avec Papote');
   assert.ok(!(await famille(fid)).abonnement.resiliationLe);
 
   await julie.page.click('#btn-resilier');
+
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
   assert.match(await g.texteFenetre(julie), /Résiliation enregistrée\. Papote s'arrêtera le/);
   await g.repondre(julie, 'OK');

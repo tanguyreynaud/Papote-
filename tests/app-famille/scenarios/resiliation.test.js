@@ -58,8 +58,13 @@ test('Résilier : double appui, appui long et retour d\'Android n\'ouvrent qu\'u
   const julie = await banc.telephone('Julie');
   const { fid } = await apres30Jours(julie);
 
-  // Double appui sur « Résilier l'abonnement » : une seule fenêtre « Avant de partir ».
+  // Double appui sur « Résilier l'abonnement » : une seule fenêtre « Pourquoi arrêtez-vous Papote ? », puis une
+  // seule « Avant de partir ».
   await g.doubleAppui(julie, '#btn-resilier');
+  await julie.page.waitForTimeout(300);
+  assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'une seule fenêtre');
+  assert.match(await g.texteFenetre(julie), /Pourquoi arrêtez-vous Papote \?[\s\S]*Mamie Emma nous a quittés[\s\S]*Une autre raison/);
+  await g.repondre(julie, 'Une autre raison');
   await avantDePartir(julie).waitFor();
   await julie.page.waitForTimeout(300);
   assert.strictEqual(await g.fenetresOuvertes(julie), 1, 'une seule fenêtre');
@@ -73,13 +78,14 @@ test('Résilier : double appui, appui long et retour d\'Android n\'ouvrent qu\'u
   await g.appuiLong(julie, '#btn-resilier');
   await julie.page.waitForTimeout(400);
   assert.ok(await g.fenetresOuvertes(julie) <= 1, 'pas deux fenêtres après un appui long');
-  if (await g.fenetresOuvertes(julie)) await g.repondre(julie, 'Garder Papote');
+  if (await g.fenetresOuvertes(julie)) await julie.page.click('.dialog-back:not(.closing) .dialog-croix'); // la croix : rien n'est résilié
   assert.strictEqual(g.nbAppels('resilierAbonnement'), 0, 'rien n\'est parti au serveur');
   assert.ok(!(await famille(fid)).abonnement.resiliationLe);
 
   // Clavier ouvert (petite hauteur) : la fenêtre tient dans l'écran, ses deux boutons se touchent.
   await g.clavier(julie, true);
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await avantDePartir(julie).waitFor();
   await julie.page.waitForTimeout(300);
   for (const libelle of ['Garder Papote', 'Résilier quand même']) {
@@ -123,6 +129,7 @@ test('Résilier sans réseau : message clair et rien d\'enregistré ; le réseau
 
   await julie.context.setOffline(true);
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
   await julie.page.locator('#abo-page-error', { hasText: /Réessayez|réseau|connexion/ }).waitFor({ timeout: 20_000 });
   assert.strictEqual(await g.fenetresOuvertes(julie), 0, 'pas de confirmation trompeuse');
@@ -132,6 +139,7 @@ test('Résilier sans réseau : message clair et rien d\'enregistré ; le réseau
 
   await julie.context.setOffline(false);
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
   assert.match(await g.texteFenetre(julie), /Résiliation enregistrée/);
   await g.repondre(julie, 'OK');
@@ -166,6 +174,7 @@ test('Serveur muet puis en panne : la roue tourne, un 2e appui ne relance rien ;
   // Le serveur reçoit la demande mais ne répond pas tout de suite.
   const muet = await g.serveurMuet(julie, 'resilierAbonnement');
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
   await g.attendreRetourVisible(julie, '#btn-resilier');
   // Appuis pendant l'attente : ni nouvelle fenêtre, ni nouvel appel.
@@ -210,6 +219,7 @@ test('Page rechargée pendant la résiliation : ce que le serveur a fait s\'affi
     if (reponse) await route.fulfill({ response: reponse }).catch(() => {});
   });
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
   await partie;
   await rechargerPuisProfil(julie);

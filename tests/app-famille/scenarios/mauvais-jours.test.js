@@ -59,7 +59,7 @@ test('Abonnement arrêté (résilié) : aucun « doit être réglé », ni pour 
   await paul.page.locator('#abo-banner', { hasText: "qui peut régler l'abonnement" }).waitFor();
 });
 
-test('Décès : « Mamie Emma nous a quittés ? » arrête Papote en un geste, sans « Avant de partir » ni « Merci de rester »', async (t) => {
+test('Décès : « Résilier », puis « Mamie Emma nous a quittés », arrête Papote en un geste, sans « Avant de partir » ni « Merci de rester »', async (t) => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   s.avancer(31);
@@ -71,12 +71,15 @@ test('Décès : « Mamie Emma nous a quittés ? » arrête Papote en un geste, s
   await g.attendreVue(julie, 'view-profile');
   await julie.page.click('#btn-abo-page');
   await g.attendreVue(julie, 'view-abonnement');
-  await julie.page.locator('#btn-resilier-deces').waitFor({ state: 'visible' });
-  // Le nom du proche, pas « Votre proche » (Tanguy, 18/12) ; « nous a quittés » s'accorde pour un homme comme une femme.
-  const { name } = await g.lire(`families/${fid}`);
-  assert.strictEqual((await julie.page.locator('#btn-resilier-deces').innerText()).trim(), `${name} nous a quittés ?`);
+  await julie.page.locator('#btn-resilier').waitFor({ state: 'visible' });
   await capture(julie, 'B-page-abonnement-bouton-deces');
-  await julie.page.click('#btn-resilier-deces');
+  // Le décès est un choix de « Résilier l'abonnement » (Tanguy, 18/12), avec le nom du proche ; « nous a quittés »
+  // s'accorde pour un homme comme pour une femme.
+  await julie.page.click('#btn-resilier');
+  const { name } = await g.lire(`families/${fid}`);
+  assert.match(await g.texteFenetre(julie), /Pourquoi arrêtez-vous Papote \?/);
+  await capture(julie, 'B-pourquoi-arreter');
+  await g.repondre(julie, `${name} nous a quittés`);
   const question = await g.texteFenetre(julie);
   await capture(julie, 'B-question-deces');
   assert.match(question, /sincèrement désolés/);
@@ -92,7 +95,7 @@ test('Décès : « Mamie Emma nous a quittés ? » arrête Papote en un geste, s
   await s.calme();
   assert.strictEqual(g.nbAppels('resilierAbonnement'), 1, 'arrêt demandé une seule fois');
   assert.ok((await g.lire(`families/${fid}`)).abonnement.resiliationLe, 'arrêt prévu');
-  await julie.page.locator('#btn-resilier-deces').waitFor({ state: 'hidden' });
+  await julie.page.locator('#btn-resilier').waitFor({ state: 'hidden' });
   // Le motif et les e-mails de deuil viennent des fonctions (correctif décès de main) : vérifiés dès qu'elles le
   // connaissent. Avant, l'arrêt est une résiliation ordinaire côté serveur (l'app, elle, est déjà juste).
   if (decesConnuDesFonctions()) {

@@ -6730,8 +6730,17 @@ function dateArret(abo) {
 }
 
 $('btn-resilier').addEventListener('click', async () => {
-  const quand = dateArret(session.family.abonnement);
   const nom = session.family.name;
+  // Décès du proche : un choix de « Résilier l'abonnement » (Tanguy, 18/12), plus un lien à part sur la page.
+  // La croix ferme sans rien résilier.
+  const quiSansNom = session.family.nomAChoisir || !nom ? 'Votre proche' : nom;
+  const raison = await chooseAction('Pourquoi arrêtez-vous Papote ?', [
+    { label: `${quiSansNom} nous a quittés`, value: 'deces' },
+    { label: 'Une autre raison', value: 'autre' },
+  ]);
+  if (raison === 'deces') { await resilierDeces(); return; }
+  if (raison !== 'autre') return;
+  const quand = dateArret(session.family.abonnement);
   // Une seule étape avant la résiliation (la loi veut une résiliation en ligne simple).
   const suite = [quand
     ? `Papote s'arrêtera le ${quand}, à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien.`
@@ -6755,8 +6764,8 @@ $('btn-resilier').addEventListener('click', async () => {
 
 // Décès du proche (audit « mauvais jours », 5/11) : pas d'« Avant de partir » ni de « Merci de rester », un seul
 // geste, des mots justes ; le serveur envoie des e-mails de deuil et n'écrit plus de nouvelles à cette adresse.
-$('btn-resilier-deces').addEventListener('click', async () => {
-  const b = $('btn-resilier-deces');
+async function resilierDeces() {
+  const b = $('btn-resilier');
   if (b.disabled) return;
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
@@ -6765,7 +6774,7 @@ $('btn-resilier-deces').addEventListener('click', async () => {
   const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.
-  const libelle = [...b.childNodes]; // le nom du proche est dans un span (grand-name-maj), gardé tel quel
+  const libelle = b.textContent;
   b.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
   try {
@@ -6775,9 +6784,9 @@ $('btn-resilier-deces').addEventListener('click', async () => {
     });
   } finally {
     b.disabled = false;
-    b.replaceChildren(...libelle);
+    b.textContent = libelle;
   }
-});
+}
 
 $('btn-garder').addEventListener('click', () => withAboError(async () => {
   await annulerResiliation(session.fid);
@@ -6927,7 +6936,6 @@ async function renderFinDeContrat(abo) {
   const r = finInfo?.retractation;
   $('btn-retracter').hidden = !r;
   $('btn-resilier').hidden = !resilierPossible || !!r;
-  $('btn-resilier-deces').hidden = $('btn-resilier').hidden;
   $('retract-info').hidden = !r;
   if (r) {
     $('retract-info').textContent = r.jusqua
@@ -7121,8 +7129,7 @@ function renderAbonnement() {
     // En pause pour impayé aussi (Tanguy, 07/12 : « oui pour le bouton résilier ») : comme la page Résilier du site.
     resilierPossible = admin && (enCours || statut === 'suspendu') && !abo.resiliationLe && !!abo.stripeSubscriptionId;
     $('btn-resilier').hidden = !resilierPossible || !!finInfo?.retractation;
-    $('btn-resilier-deces').hidden = $('btn-resilier').hidden;
-    // Arrêté par Papote (impayé…) : le client ne peut pas le reprendre seul.
+      // Arrêté par Papote (impayé…) : le client ne peut pas le reprendre seul.
     // Tablette déjà en retour : plus de « Garder » (il faudrait la renvoyer au client).
     $('btn-garder').hidden = !admin || !enCours || !abo.resiliationLe || abo.arretPar === 'papote' || !!finInfo?.restitution;
     // Après un décès déclaré (7e passe, 10/12) : plus de « La tablette est prêtée… 60 € de mise en service » ni de
