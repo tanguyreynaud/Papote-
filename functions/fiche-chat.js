@@ -173,7 +173,7 @@ function lignesCommande(c, maintenant) {
   const recu = enMillis(c.recuLe);
   const envoyee = enMillis(c.envoyeeLe);
   if (c.expedition === 'annulee') l.push('Commande : annulée.');
-  else if (c.expedition === 'paiement-en-attente') l.push('Commande : enregistrée, la banque n’a pas encore confirmé le premier prélèvement SEPA (quelques jours) ; la tablette part ensuite.');
+  else if (c.expedition === 'paiement-en-attente') l.push('Commande : enregistrée, la banque n’a pas encore confirmé le premier prélèvement sur son compte bancaire (quelques jours) ; la tablette part ensuite.');
   else if (c.expedition === 'a-preparer') l.push('Commande : payée, tablette en préparation, pas encore envoyée.');
   else if (recu) l.push(`Commande : tablette ${c.remise === 'main-propre' ? 'remise en main propre' : 'reçue (colis retiré)'} le ${date(recu)}.`);
   else if (envoyee || c.expedition === 'envoyee') {
@@ -183,7 +183,7 @@ function lignesCommande(c, maintenant) {
   // 2e passe « états de transition » (09/12) : le chat ne savait rien d'un deuil ni d'un remplacement en cours, et
   // pouvait proposer d'envoyer une photo ou de dépanner une tablette déjà déclarée en panne.
   if (c.deces) l.push('Arrêt demandé après le décès du proche : réponds avec beaucoup de délicatesse, sans jamais proposer d’envoyer des photos, d’appeler la tablette ni de reprendre l’abonnement. Rien ne presse pour le retour de la tablette.');
-  if (c.remplacement === 'attente-retour') l.push('Tablette déclarée en panne : Papote attend son retour (étiquette prépayée reçue par e-mail) et envoie la nouvelle dès son arrivée. Inutile de la dépanner.');
+  if (c.remplacement === 'attente-retour') l.push('Tablette déclarée en panne : Papote attend son retour (bon de retour reçu par e-mail, retour offert) et envoie la nouvelle dès son arrivée. Inutile de la dépanner.');
   else if (c.remplacement === 'fait' && c.sansTablette) l.push('Tablette de remplacement en route : à son arrivée, il suffit de la brancher, elle retrouve la famille toute seule.');
   const pause = enMillis(c.pauseJusqua);
   // 5e passe (10/12) : une tablette éteinte pendant une pause ou dans son carton de retour n'est pas en panne.

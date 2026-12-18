@@ -506,6 +506,31 @@ exports.lienConnexion = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }
   reserveEntamee: () => require('./quota-courriels').reserveEntamee(db),
 }));
 
+// Numéro de portable d'un proche vérifié par un code SMS envoyé par OVH, expéditeur « Papote » (code-telephone.js,
+// Tanguy 17/12). Clés : `firebase functions:secrets:set OVH_SMS --project papote-famille`, valeur
+// {"ak":"…","as":"…","ck":"…","compte":"sms-…"}. Sur les émulateurs (essais), aucun SMS ne part : il est rangé dans
+// smsSimules/ pour le banc.
+const OVH_SMS = defineSecret('OVH_SMS');
+const envoyerSms = (t, texte) => (process.env.FIRESTORE_EMULATOR_HOST
+  ? db.collection('smsSimules').add({ tel: t, texte, le: FieldValue.serverTimestamp() })
+  : require('./code-telephone').envoyeurOvh(OVH_SMS.value())(t, texte));
+exports.demanderCodeTelephone = onCall({ maxInstances: 2, secrets: [OVH_SMS] }, async (request) => {
+  const { uid, email } = compteVerifie(request);
+  const { fid, tel, entree, code } = request.data || {};
+  return require('./code-telephone').demander({ db, uid, email, fid, codeFamille: code, tel, envoyerSms, entree: entree === true,
+    // Plafond du jour = 500 SMS, ou 3 fois le nombre de familles si c'est plus ; Papote prévenu par e-mail à 80 % et au plafond.
+    compterFamilles: async () => (await db.collection('families').count().get()).data().count,
+    alerter: (titre, detail) => {
+      logger.error(`${titre}. ${detail}`);
+      return envoyerMail(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail })).catch((e) => logger.error('Alerte codes SMS non envoyée', e.message));
+    } });
+});
+exports.verifierCodeTelephone = onCall({ maxInstances: 2 }, async (request) => {
+  const { uid } = compteVerifie(request);
+  const { fid, code } = request.data || {};
+  return require('./code-telephone').verifier({ db, uid, fid, code });
+});
+
 // Code à 6 chiffres reçu par e-mail, tapé dans l'appli installée sur l'écran d'accueil d'un iPhone (connexion.js).
 exports.connexionParCode = onCall({ maxInstances: 2 }, require('./connexion').creerParCode({
   db, logger, auth: {
