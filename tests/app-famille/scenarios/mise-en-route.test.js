@@ -63,8 +63,8 @@ test('M5 : sans photo ni numéro, une seule fenêtre « Continuer sans numéro n
   await paul.page.click('#form-moi button[type=submit]');
   const texte = await g.texteFenetre(paul);
   assert.match(texte, /Continuer sans numéro ni photo \?/);
-  assert.match(texte, /La tablette ne pourra pas vous appeler\./);
-  assert.match(texte, /Votre proche ne vous reconnaîtra pas sur la tablette\./);
+  assert.match(texte, /Votre proche ne pourra pas vous appeler\./);
+  assert.match(texte, /Votre proche ne vous reconnaîtra pas sur sa tablette\./);
   assert.match(texte, /Vous pourrez les ajouter plus tard dans Réglages\./);
   await g.repondre(paul, 'Continuer');
   await paul.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });

@@ -301,14 +301,14 @@
         <button type="button" class="moi-visage" id="moi-visage">
           <span class="moi-rond"><img id="moi-photo" alt="" hidden><svg id="moi-photo-vide"><use href="#i-user"/></svg><span class="moi-badge"><svg><use href="#i-camera"/></svg></span></span>
           <strong id="moi-visage-titre">Ajouter ma photo</strong>
-          <span class="muted small">Pour que votre proche vous reconnaisse</span>
+          <span class="muted small" id="moi-visage-aide">Pour que votre proche vous reconnaisse</span>
         </button>
         <input id="moi-in" type="file" accept="image/*" hidden>
         <p class="genre-titre" id="moi-tel-titre">Votre numéro de portable</p>
         <!-- Numéro facultatif (Tanguy 17/12) : laissé vide, « Continuer » demande « Continuer sans numéro ? ». Proche sans
              portable français : il laisse vide, la tablette l'appelle par internet, sur l'appli. -->
         <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
-        <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
+        <p class="muted small" id="moi-tel-aide">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
         <p class="genre-titre">Votre anniversaire</p>
         <div class="moi-date">
           <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>
@@ -984,7 +984,7 @@
             <form id="form-my-tel" class="setting-edit" hidden>
               <input id="my-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Mon numéro de portable">
               <p id="my-tel-error" class="error" hidden></p>
-              <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
+              <p class="muted small"><span class="grand-name-maj">Votre proche</span> vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>

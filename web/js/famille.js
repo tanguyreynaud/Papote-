@@ -9047,6 +9047,8 @@ function applyFamily() {
     renderFamilySwitch(session.fid);
   }
   document.querySelectorAll('.grand-name').forEach((el) => { el.textContent = name; });
+  // En tête de phrase : « Mamie Emma vous appelle à ce numéro. » (« Votre proche » sans nom).
+  document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
   $('message-text').placeholder = `Écrire à ${name}…`;
   $('family-name-card').hidden = !amFamilyAdmin();
   $('family-name-value').textContent = sansNom ? 'Pas encore choisi' : name;
@@ -9747,14 +9749,13 @@ function renderTelEncart() {
   const voir = !!(session?.fid && session.member && (aVerif || grace) && session.family?.abonnement?.statut !== 'resilie');
   badgeDu('tel-encart', voir);
   if (!voir) return;
-  const nom = session.family?.name || 'votre proche';
-  const laTablette = `la tablette ${deOuD(nom)}${nom}`;
+  const nom = nomDuProche() || 'votre proche';
   const aDemander = codeTelADemander();
   $('form-tel-code').hidden = grace || aDemander;
   $('tel-recevoir-actions').hidden = !(grace || aDemander);
   if (grace || aDemander) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
-    $('tel-texte').replaceChildren(`Pour que ${laTablette} puisse vous appeler, confirmez le `,
+    $('tel-texte').replaceChildren(`Pour que ${nom} puisse vous appeler, confirmez le `,
       numeroEnGras(grace ? telPropre(session.member.telephone) : aVerif), ' avec un code reçu par SMS.');
     return;
   }
@@ -9895,10 +9896,10 @@ function champFenetre(id, type, mode, indice, valeur = '') {
   return { corps, champ, err };
 }
 async function fenetreMonNumero() {
-  const nom = session.family?.name || 'votre proche';
+  const nom = nomDuProche() || 'votre proche';
   const { corps, champ, err } = champFenetre('fen-tel', 'tel', 'tel', '06 12 34 56 78');
   const r = await fenetreChamp('Votre numéro de portable',
-    `Pour que la tablette ${deOuD(nom)}${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
+    `Pour que ${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
     corps, [
       { label: 'Recevoir le code par SMS', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
         showError(err, '');
@@ -10423,6 +10424,9 @@ function showMoi(propose = '') {
   $('moi-mois').value = a ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
   $('moi-tel').value = telGarde().replace(/ /g, '');
+  const qui = nomDuProche();
+  $('moi-visage-aide').textContent = `Pour que ${qui || 'votre proche'} vous reconnaisse`;
+  $('moi-tel-aide').textContent = `${qui || 'Votre proche'} vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.`;
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
   reprendreBrouillonMoi();
@@ -10454,11 +10458,19 @@ function reprendreBrouillonMoi() {
 }
 // Numéro et photo facultatifs (Tanguy, 17/12) : laissés vides, « Continuer » demande une fois « Continuer sans… ? ».
 // « Ajouter » (en bleu) ferme la fenêtre et amène au champ en cause (la photo d'abord, plus haut) ; « Continuer » passe.
+// Nom du proche de la tablette (« Mamie Emma ») dès qu'il est connu : famille ouverte, lien d'invitation, invitation
+// par e-mail. Tanguy, 18/12 : son nom plutôt que « la tablette » ou « votre proche ». '' s'il n'est pas encore connu.
+let nomInvitationMoi = '';
+function nomDuProche() {
+  if (session?.family?.name && !session.family.nomAChoisir) return session.family.name;
+  return invitePour() || nomInvitationMoi || '';
+}
 function continuerSans(sansPhoto, sansTel) {
+  const qui = nomDuProche() || 'Votre proche';
   const quoi = sansPhoto && sansTel ? 'numéro ni photo' : sansTel ? 'numéro' : 'photo';
   const lignes = [`Continuer sans ${quoi} ?`];
-  if (sansTel) lignes.push('La tablette ne pourra pas vous appeler.');
-  if (sansPhoto) lignes.push('Votre proche ne vous reconnaîtra pas sur la tablette.');
+  if (sansTel) lignes.push(`${qui} ne pourra pas vous appeler.`);
+  if (sansPhoto) lignes.push(`${qui} ne vous reconnaîtra pas sur sa tablette.`);
   lignes.push(`Vous pourrez ${sansPhoto && sansTel ? 'les ajouter' : "l'ajouter"} plus tard dans Réglages.`);
   return fenetreContinuerSans(lignes.join('\n'));
 }
@@ -11401,6 +11413,7 @@ async function entrerDansLAppli() {
     const memberships = completee ? await myMemberships() : lues;
     await retrouverAnniv(memberships);
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
+    nomInvitationMoi = invitationsLues.find((inv) => !inv.preparee && inv.familyName)?.familyName || '';
     if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il
