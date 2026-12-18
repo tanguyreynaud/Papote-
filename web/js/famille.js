@@ -10469,8 +10469,10 @@ function continuerSans(sansPhoto, sansTel) {
   const qui = nomDuProche() || 'Votre proche';
   const quoi = sansPhoto && sansTel ? 'numéro ni photo' : sansTel ? 'numéro' : 'photo';
   const lignes = [`Continuer sans ${quoi} ?`];
-  if (sansTel) lignes.push(`${qui} ne pourra pas vous appeler.`);
-  if (sansPhoto) lignes.push(`${qui} ne vous reconnaîtra pas sur sa tablette.`);
+  // Les deux manquent : une seule ligne (Tanguy, 18/12).
+  if (sansTel && sansPhoto) lignes.push(`${qui} ne pourra ni vous appeler ni vous reconnaître sur sa tablette.`);
+  else if (sansTel) lignes.push(`${qui} ne pourra pas vous appeler.`);
+  else lignes.push(`${qui} ne vous reconnaîtra pas sur sa tablette.`);
   lignes.push(`Vous pourrez ${sansPhoto && sansTel ? 'les ajouter' : "l'ajouter"} plus tard dans Réglages.`);
   return fenetreContinuerSans(lignes.join('\n'));
 }
