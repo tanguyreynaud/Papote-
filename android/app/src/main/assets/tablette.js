@@ -3253,6 +3253,7 @@
       // au moins 2 min 15 compte comme une vraie réponse, sinon la chaîne passe au proche suivant.
       var repondu = gsm.enLigne && (!gsm.sos || Date.now() - gsm.enLigneDepuis >= SOS_REPONDU_MS);
       var who = gsm.who;
+      noterAppelSim(gsm, etat, repondu);
       if (repondu) {
         gsmFinish('Appel terminé', '', false, true);
       } else if (!gsm.sortant) {
@@ -3266,6 +3267,16 @@
         gsmFinish(who + ' n’a pas pu répondre', 'Réessayez dans un moment.', true, false);
       }
     }
+  }
+
+  // Appel par la carte SIM fini : noté pour la cloche des proches (appels.js, papoteNoterAppelSim). Pas les appels du
+  // SOS (ligne SOS à part), ni un appel qui n'a pas pu partir (erreur), ni une messagerie directe (= pas répondu).
+  function noterAppelSim(g, etat, repondu) {
+    try {
+      if (!g || g.sos || !g.uid || typeof window.papoteNoterAppelSim !== 'function') return;
+      if (g.sortant && etat && etat.cause === 'erreur') return;
+      window.papoteNoterAppelSim({ sortant: !!g.sortant, uid: g.uid, nom: g.name || etat.name || '', repondu: !!repondu && !g.messagerie });
+    } catch (e) { }
   }
 
   // La page vient de (re)démarrer pendant un appel téléphone : l'écran d'appel revient.

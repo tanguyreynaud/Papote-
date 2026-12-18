@@ -2033,6 +2033,30 @@ window.papoteAppelsForget = () => {
   setTimeout(() => { forgetting = false; start(); }, 5_000);
 };
 
+// Appel par la carte SIM fini (tablette.js, onGsm) : noté dans les appels de la famille, pour la cloche des proches
+// (Tanguy, 17/12 : « les appels SIM doivent aussi apparaître »). Jamais « ringing » : rien ne sonne, aucune fonction
+// du serveur ne réagit (appelsSonnerie, reveilAppel ne lisent que « ringing ») ; effacé avec les vieux appels
+// (menage.js). sortant : Mamie appelle ; uid/nom : le proche ; repondu : la conversation a eu lieu. Les appels du SOS
+// ne passent pas ici (ils ont leur ligne SOS). Hors ligne : l'écriture attend le réseau tant que la page vit.
+window.papoteNoterAppelSim = ({ sortant = false, uid = '', nom = '', repondu = false } = {}) => {
+  const u = auth.currentUser;
+  if (!fid || !u || !uid) return;
+  const mamie = (familyNameCache || 'Mamie').slice(0, 60);
+  const proche = String(nom || '').slice(0, 60);
+  const data = {
+    sim: true,
+    callerUid: sortant ? u.uid : String(uid),
+    callerName: sortant ? mamie : proche,
+    calleeUid: sortant ? String(uid) : null,
+    calleeName: sortant ? proche : null,
+    state: repondu ? 'ended' : 'missed',
+    createdAt: serverTimestamp(),
+    endedAt: serverTimestamp(),
+  };
+  if (repondu) data.answer = sortant ? { uid: String(uid), name: proche } : { uid: u.uid };
+  addDoc(collection(db, 'families', fid, 'calls'), data).catch((e) => console.warn('Appel SIM non noté', e));
+};
+
 // La tablette vient d'entrer dans sa famille (fin de l'installation chez Mamie) ou de retrouver le réseau :
 // on rejoint tout de suite, sans attendre le réessai de la minute. Avant (parcours de Mamie, 11/11), la
 // première photo envoyée juste après l'installation mettait jusqu'à 2 minutes à s'afficher, et un appel
