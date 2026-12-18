@@ -590,13 +590,13 @@ const CAMERA = {
 // Débit de la vidéo envoyée par la tablette, réglé après la négociation (capVideo).
 // Sur la carte SIM (pas de Wi-Fi), mode « économie », réparti selon l'écran (Tanguy, 28/10) : la
 // famille regarde Mamie sur un petit téléphone, Mamie regarde la famille sur la grande tablette.
-// Mamie est filmée en 400x300, 12 i/s, 120 kbit/s (elle bouge peu : on garde la netteté, quitte à
+// Mamie est filmée en 400x300, 12 i/s, 160 kbit/s (120 avant le 18/12, Tanguy : jamais plus bas) (elle bouge peu : on garde la netteté, quitte à
 // perdre des images) ; la vidéo du proche est demandée à 350 kbit/s (500 jusqu'au 07/12 : 4,4 Mo la minute mesurés
 // sur T-003, ≈ 3,5 maintenant). Décision de Tanguy du 29/10 : pleine
 // qualité par défaut, puis les paliers du garde-fou prennent le relais (ci-dessous).
 // Sur Wi-Fi : 640x480, 20 i/s, 700 kbit/s (au-delà, rien de plus en 480p), réception sans plafond.
 const VIDEO_MAX_BITRATE = 700_000;
-const SIM_SEND_BITRATE = 120_000;
+const SIM_SEND_BITRATE = 160_000;
 // 07/12 (fil « Réduire la conso SIM ») : 500 → 350. Mesuré en rejouant l'appel dans deux vrais Chromium avec une
 // vraie visio filmée à la main (outils/mesure-reseau) : image presque identique, ≈ 3,5 Mo la minute au lieu de 4,4.
 // À 250, le visage devient flou : ne pas descendre plus bas en pleine qualité.
@@ -616,7 +616,7 @@ const ECO_RECEIVE_KBPS = 300;
 const MINI_SEND_BITRATE = 60_000;
 const MINI_RECEIVE_KBPS = 150;
 // Essai de qualité sur SIM, réglé par l'admin pour une famille (families/{fid}.forfaitSim.visio =
-// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 300 / 120 en régime « sim »
+// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 325 / 160 en régime « sim »
 // seulement (ni sur le Wi-Fi, ni aux paliers du garde-fou). Absent ou 0 : réglage normal.
 function visioSim() {
   try {
