@@ -3502,12 +3502,26 @@ let coupuresStorage = 0;
 // storageCoupe : Storage mis de côté parce que le réseau ne le laisse pas passer (pas parce qu'il a refusé). Une
 // vidéo trop lourde pour la base continue de l'essayer : elle attend le bon réseau au lieu d'être refusée.
 let storageCoupe = null;
+// Une ligne par téléphone et par jour au plus dans le relevé des incidents de l'admin (Tanguy, 18/12 : « faut pas que
+// ça vienne polluer l'admin »). Jamais dans « À faire », jamais d'e-mail (surveillance.js : erreurs de l'appli).
+function noterStockage(quoi) {
+  try {
+    const jour = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem('papote.stockageNote') === jour) return;
+    localStorage.setItem('papote.stockageNote', jour);
+  } catch (e) { /* sans stockage local : la boîte noire dédoublonne déjà dans la session */ }
+  try { window.__papoteNoter?.(`stockage : ${quoi}`); } catch (e) { /* rien */ }
+}
+
 // Seul un vrai refus du serveur (STORAGE_REFUSE) met Storage de côté pour toute la session. Avant, n'importe quelle
 // autre erreur (storage/unknown, fréquente sur un réseau mobile qui hésite) le faisait aussi, sur une simple photo ou
 // une vidéo : tous les envois de plusieurs photos qui suivaient partaient alors une photo par envoi (Tanguy, 18/12 :
 // 2 envois de son frère arrivés photo par photo, dans Photos comme dans la cloche).
 function storageSansReponse(err) {
   const coupure = !STORAGE_REFUSE.includes(err?.code);
+  // Boîte noire (relevé des incidents, « erreur-appli ») : le code de l'erreur de Storage, pour savoir enfin pourquoi
+  // un envoi est passé par le chemin de secours (Tanguy, 18/12 : « on n'a pas la moindre idée de pourquoi »).
+  noterStockage(`${err?.code || err?.name || 'erreur'} ${String(err?.message || '').slice(0, 120)}`);
   if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
   if (!coupure) { storage = null; storageCoupe = null; }
   return coupure;
@@ -3564,6 +3578,7 @@ async function sendPhotos(item) {
   // Sans Storage du tout (refus plus tôt dans la session, ou pas ouvert au lancement) : on le rouvre et on réessaie,
   // plutôt que de couper l'envoi en une photo par envoi. Seul un nouveau refus net le coupe (voir plus bas).
   if (photos.length > 1 && !item.parLaBase && !storage && !storageCoupe) {
+    noterStockage('rouvert avant un envoi de plusieurs photos');
     try { ouvrirStorage(bucketUrl()); } catch (e) { /* toujours indisponible */ }
   }
   const st = item.parLaBase ? null : photos.length > 1 ? storage || storageCoupe : storage;
