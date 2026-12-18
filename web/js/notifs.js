@@ -178,8 +178,8 @@ function events() {
   // de la tablette presque épuisé (regime 'audio', écrit par la tablette dans sa réponse, Forfait.java).
   const modeTablette = (c) => (c.answer?.video === true ? ' en vidéo' : '');
   const voixSeule = (c) => c.answer?.regime === 'audio' || c.offer?.regime === 'audio';
-  // Appel par la carte SIM, noté par la tablette (sim: true, Tanguy 17/12) : « par téléphone », jamais « en vidéo ».
-  const parTel = (c, texte = ' par téléphone') => (c.sim ? texte : '');
+  // Appel par la carte SIM, noté par la tablette (sim: true, Tanguy 17-18/12) : texte simple, jamais « en vidéo » ;
+  // « par téléphone » refusé (Tanguy 18/12 : « ça fait cheap »), la pastille du téléphone suffit.
   for (const c of calls) {
     const fromTablet = !!c.calleeUid || tablettes.has(c.callerUid);
     const date = toDate(c.endedAt) || toDate(c.createdAt);
@@ -196,20 +196,21 @@ function events() {
     } else if (fromTablet) {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
-      if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}${to === 'Vous' ? '' : ` pour ${to}`}${parTel(c, ' (téléphone)')}`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
-      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}${parTel(c)}`, false, false, PAGE.call, true, null, MAMIE);
+      if (manque) add(date, 'phone', to === 'Vous' ? `Appel manqué ${deOuD(grand)}${grand}` : `${to} n'a pas répondu`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
+      else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true, null, MAMIE);
       // Appel décroché entre Mamie et un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12, revient
       // sur le 16/12 : « on peut afficher les appels des autres »). Sans durée.
-      else if (c.answer) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé ${to}${modeTablette(c)}${parTel(c)}`, false, false, PAGE.call, false, null, MAMIE);
+      else if (c.answer) add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} a appelé ${to}${modeTablette(c)}`, false, false, PAGE.call, false, null, MAMIE);
     } else {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
       const moi = c.callerUid === session.uid;
       const from = who(c.callerUid, c.callerName);
       const sonSeul = c.sim || voixSeule(c);
-      const enVideo = c.sim ? ' par téléphone' : sonSeul ? '' : ' en vidéo';
-      const appelDe = `${moi ? 'votre appel' : 'l\'appel'}${c.sim ? ' téléphonique' : sonSeul ? '' : ' vidéo'}${moi ? '' : ` ${deOuD(from)}${from}`}`;
-      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true }, MAMIE);
-      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true }, MAMIE);
+      const enVideo = sonSeul ? '' : ' en vidéo';
+      // Une notification tient sur une ligne (Tanguy 18/12) : la photo est celle de qui a appelé, le texte dit qui n'a
+      // pas répondu (« Mamie Emma n'a pas répondu ») ; la pastille dit téléphone ou vidéo.
+      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu`, moi, true, PAGE.call, false, { rappeler: true }, c.callerUid);
+      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre`, moi, true, PAGE.call, false, { rappeler: true }, c.callerUid);
       // Appel décroché d'un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12). Le mien aussi, pour
       // suivre qui a appelé quand, mais hors du chiffre (Tanguy, 17/12 : « on peut mettre ses propres appels »).
       else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${enVideo}` : `${from} a appelé ${grand}${enVideo}`, moi, false, PAGE.call, moi, null, c.callerUid);
@@ -323,7 +324,7 @@ function render() {
     const text = document.createElement('p');
     text.textContent = e.text;
     const time = document.createElement('p');
-    time.className = 'muted small';
+    time.className = 'muted small notif-heure';
     time.textContent = when(e.date);
     body.append(text, time);
     li.append(body);

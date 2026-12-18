@@ -1,5 +1,6 @@
 // Tanguy, 17-18/12 : les appels par la carte SIM de la tablette (Mamie appelle un proche, ou un proche appelle
-// Mamie au téléphone) apparaissent aussi dans la cloche. La tablette les note une fois finis (sim: true, appels.js
+// Mamie au téléphone) apparaissent aussi dans la cloche, sans « par téléphone » (Tanguy 18/12) ; seuls les appels
+// Papote disent « en vidéo ». La tablette les note une fois finis (sim: true, appels.js
 // papoteNoterAppelSim). Mêmes règles que les appels Papote : ceux des autres comptent, les miens sont affichés hors
 // du chiffre, un appel manqué compte. Pas de durée. PAPOTE_CAPTURES=<dossier> : captures avant/après de la cloche.
 
@@ -37,7 +38,7 @@ async function capture(t, nom) {
   await g.retourAccueil(t);
 }
 
-test('Cloche : les appels par la carte SIM, « par téléphone », comptés comme les appels Papote', async () => {
+test('Cloche : les appels par la carte SIM, sans « vidéo », comptés comme les appels Papote', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const marc = await banc.telephone('Marc');
@@ -69,12 +70,12 @@ test('Cloche : les appels par la carte SIM, « par téléphone », comptés comm
   await appelSim(2, { callerUid: uJulie, callerName: 'Julie', calleeUid: null, calleeName: null, state: 'ended', answer: { uid: mamie } });
   await appelSim(1, { callerUid: mamie, callerName: 'Mamie Emma', calleeUid: uJulie, calleeName: 'Julie', state: 'ended', answer: { uid: uJulie, name: 'Julie' } });
   await notifsArrivees(julie, [
-    'Marc a appelé Mamie Emma par téléphone',
-    'Mamie Emma a appelé Marc par téléphone',
-    'Mamie Emma n\'a pas répondu à l\'appel téléphonique de Marc',
-    'Appel manqué de Mamie Emma pour Marc (téléphone)',
-    'Vous avez appelé Mamie Emma par téléphone',
-    'Mamie Emma vous a appelé par téléphone',
+    'Marc a appelé Mamie Emma',
+    'Mamie Emma a appelé Marc',
+    'Mamie Emma n\'a pas répondu',
+    'Marc n\'a pas répondu',
+    'Vous avez appelé Mamie Emma',
+    'Mamie Emma vous a appelé',
   ]);
   const tout = await julie.page.locator('#notifs').innerText();
   assert.ok(!/vidéo/.test(tout), `jamais « vidéo » pour un appel SIM : ${tout}`);
