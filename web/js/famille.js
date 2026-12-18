@@ -9650,7 +9650,7 @@ $('tile-phone').addEventListener('click', (e) => {
   e.preventDefault();
   // Numéro en attente du code : la fenêtre du code ; pas de numéro du tout : celle du numéro, puis le code (17/12).
   if (!telAVerifier()) { fenetreMonNumero(); return; }
-  // Numéro mis de côté après les 14 jours, aucun code encore demandé : il est demandé maintenant, puis la fenêtre du code.
+  // Numéro à vérifier pour lequel aucun code n'est encore parti : il est demandé maintenant, puis la fenêtre du code.
   if (codeTelADemander()) {
     if ($('tile-phone').dataset.occupe) return;
     $('tile-phone').dataset.occupe = '1';
@@ -9664,7 +9664,7 @@ $('tile-phone').addEventListener('click', (e) => {
 // ---------- Numéro du proche vérifié par un code SMS (Tanguy, 17/12) ----------
 // Une faute de frappe dans le numéro, et la tablette appelait un inconnu au SOS et décrochait ses appels sous le nom du
 // proche. Le serveur garde le numéro tapé « à vérifier » (members/{uid}.telephoneAVerifier, functions/code-telephone.js)
-// et envoie un code par SMS (Brevo, expéditeur « Papote ») ; telephone n'est écrit qu'au bon code. Les proches d'avant
+// et envoie un code par SMS (OVH SMS, expéditeur « Papote ») ; telephone n'est écrit qu'au bon code. Les proches d'avant
 // (telephone sans telephoneVerifieLe) gardent leur numéro ; une carte leur demande de le confirmer, sans date limite.
 const ATTENTE_CODE_MS = 60_000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
 let codeEnvoyeLe = 0; // dernier SMS demandé depuis ce téléphone (le serveur tient la même minute de son côté)
