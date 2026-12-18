@@ -784,6 +784,9 @@ function showRing(id, data) {
     noteEssai(data);
   }, Math.max(5_000, RING_MAX_MS - (heureServeur() - created)));
   ringing = { id, data, timer, stop: null };
+  // « Je sonne » (ap23, 18/12) : le proche n'affiche « Ça sonne… » (et sa tonalité) qu'à ce moment-là. Sans réseau,
+  // cette écriture ne part pas : le proche voit « La tablette ne répond pas » au lieu d'un faux « Ça sonne… ».
+  updateDoc(doc(db, 'families', fid, 'calls', id), { sonneA: serverTimestamp() }).catch(() => {});
   // Réveil par le serveur : pas d'écoute des appels en permanence, mais le temps de la sonnerie on
   // suit cet appel-là, pour s'arrêter si l'appelant raccroche avant la réponse.
   if (modePush) {

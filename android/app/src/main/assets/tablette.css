@@ -2420,3 +2420,6 @@ body.night #home-visages .hv-points i.ici { background: #a5b4fc; }
 .mot-essai-son[hidden] { display: none; }
 .mot-essai-son p { margin: 0.4vmin 0; }
 .mot-essai-son .mot-essai-titre { font-weight: 700; }
+
+/* Envoi supprimé par le proche pendant qu'il est affiché en grand : il s'en va en fondu (18/12). */
+#overlay.sort-doux { opacity: 0; transition: opacity .5s ease-in; pointer-events: none; }
