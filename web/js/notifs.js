@@ -25,6 +25,9 @@ let anniversaires = []; // agenda.js (16/12 : « X a ajouté l'anniversaire de �
 // reconnexion (Tanguy 20/11) ; elle suit aussi le compte sur un autre téléphone, et un autre compte connecté ensuite
 // sur ce téléphone n'hérite de rien. vuIci : passage de cette session, le temps que la fiche revienne de la base.
 let vuIci = 0;
+// Heure du passage d'avant, tant que la page Notifications reste ouverte : ce qui était nouveau en l'ouvrant reste en
+// gras pendant qu'on la lit (Tanguy 18/12 : « ce qui n'a pas été vu en gras ») ; avant, le gras s'effaçait à l'ouverture.
+let luAvantOuverture = null;
 let envoisLus = false;
 let dessinee = null; // la liste affichée, pour ne pas la redessiner à l'identique
 // Déjà vu ailleurs que sur la cloche (Tanguy, 24/11 : « le badge ne doit compter que ce que je n'ai pas vu, où que ce
@@ -71,6 +74,7 @@ function lastRead() {
 export function markNotifsRead() {
   if (!session) return;
   const avant = lastRead();
+  luAvantOuverture = avant;
   const nouveau = !envoisLus || !avant || events().some((e) => !e.mine && !e.info && e.date.getTime() > avant);
   vuIci = Date.now();
   vuLocal = vuIci;
@@ -178,6 +182,8 @@ function events() {
   // de la tablette presque épuisé (regime 'audio', écrit par la tablette dans sa réponse, Forfait.java).
   const modeTablette = (c) => (c.answer?.video === true ? ' en vidéo' : '');
   const voixSeule = (c) => c.answer?.regime === 'audio' || c.offer?.regime === 'audio';
+  // Appel par la carte SIM, noté par la tablette (sim: true, Tanguy 17-18/12) : texte simple, jamais « en vidéo » ;
+  // « par téléphone » refusé (Tanguy 18/12 : « ça fait cheap »), la pastille du téléphone suffit.
   for (const c of calls) {
     const fromTablet = !!c.calleeUid || tablettes.has(c.callerUid);
     const date = toDate(c.endedAt) || toDate(c.createdAt);
@@ -194,7 +200,7 @@ function events() {
     } else if (fromTablet) {
       if (c.state === 'ringing') continue;
       const to = who(c.calleeUid, c.calleeName);
-      if (manque) add(date, 'phone', `Appel manqué ${deOuD(grand)}${grand}${to === 'Vous' ? '' : ` pour ${to}`}`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
+      if (manque) add(date, 'phone', to === 'Vous' ? `Appel manqué ${deOuD(grand)}${grand}` : `${to} n'a pas répondu`, false, true, PAGE.phone, false, { rappeler: true }, MAMIE);
       else if (to === 'Vous') add(date, c.answer?.video === true ? 'call' : 'phone', `${grand} vous a appelé${modeTablette(c)}`, false, false, PAGE.call, true, null, MAMIE);
       // Appel décroché entre Mamie et un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12, revient
       // sur le 16/12 : « on peut afficher les appels des autres »). Sans durée.
@@ -203,13 +209,15 @@ function events() {
       // Mon propre appel (même sans réponse de la tablette) n'est pas une nouveauté pour moi : hors du chiffre.
       const moi = c.callerUid === session.uid;
       const from = who(c.callerUid, c.callerName);
-      const sonSeul = voixSeule(c);
-      const appelDe = `${moi ? 'votre appel' : 'l\'appel'}${sonSeul ? '' : ' vidéo'}${moi ? '' : ` ${deOuD(from)}${from}`}`;
-      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true }, MAMIE);
-      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre à ${appelDe}`, moi, true, PAGE.call, false, { rappeler: true }, MAMIE);
+      const sonSeul = c.sim || voixSeule(c);
+      const enVideo = sonSeul ? '' : ' en vidéo';
+      // Une notification tient sur une ligne (Tanguy 18/12) : la photo est celle de qui a appelé, le texte dit qui n'a
+      // pas répondu (« Mamie Emma n'a pas répondu ») ; la pastille dit téléphone ou vidéo.
+      if (c.state === 'missed') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas répondu`, moi, true, PAGE.call, false, { rappeler: true }, c.callerUid);
+      else if (c.state === 'declined') add(date, sonSeul ? 'phone' : 'call', `${grand} n'a pas pu répondre`, moi, true, PAGE.call, false, { rappeler: true }, c.callerUid);
       // Appel décroché d'un autre proche : de nouveau dans la cloche, et compté (Tanguy, 17/12). Le mien aussi, pour
       // suivre qui a appelé quand, mais hors du chiffre (Tanguy, 17/12 : « on peut mettre ses propres appels »).
-      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${sonSeul ? '' : ' en vidéo'}` : `${from} a appelé ${grand}${sonSeul ? '' : ' en vidéo'}`, moi, false, PAGE.call, moi, null, c.callerUid);
+      else if (c.answer) add(date, sonSeul ? 'phone' : 'call', moi ? `Vous avez appelé ${grand}${enVideo}` : `${from} a appelé ${grand}${enVideo}`, moi, false, PAGE.call, moi, null, c.callerUid);
     }
   }
   // Un nouveau ne voit pas « Tanguy a rejoint la famille » pour ceux qui étaient là avant lui : seulement sa propre
@@ -266,6 +274,10 @@ function render() {
   const depuis = arrivee ? arrivee.getTime() : 0;
   const isFresh = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(read, vuPages[e.page] || 0, depuis);
   const fresh = list.filter(isFresh).length;
+  // Gras : nouveau au moment d'ouvrir la page (le chiffre, lui, est déjà remis à zéro).
+  const pageOuverte = document.getElementById('view-notifs')?.hidden === false;
+  const lireDepuis = pageOuverte && luAvantOuverture !== null ? luAvantOuverture : read;
+  const enGras = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(lireDepuis, vuPages[e.page] || 0, depuis);
   $('nav-badge').textContent = fresh > 9 ? '9+' : String(fresh);
   $('nav-badge').hidden = fresh === 0;
   $('notifs-empty').hidden = list.length > 0;
@@ -283,12 +295,12 @@ function render() {
     const m = members.find((x) => x.id === e.qui);
     return m ? { face: m.face || '', nom: m.name || '' } : null;
   };
-  const cle = list.map((e) => { const q = personne(e); return `${e.date.getTime()}|${e.text}|${isFresh(e)}|${e.missed}|${q ? `${q.face}|${q.nom}` : ''}`; }).join('\n');
+  const cle = list.map((e) => { const q = personne(e); return `${e.date.getTime()}|${e.text}|${enGras(e)}|${e.missed}|${q ? `${q.face}|${q.nom}` : ''}`; }).join('\n');
   if (cle === dessinee) return;
   dessinee = cle;
   $('notifs').replaceChildren(...list.map((e) => {
     const li = document.createElement('li');
-    li.className = `notif n-${e.icon}${isFresh(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
+    li.className = `notif n-${e.icon}${enGras(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
     if (e.page) li.dataset.page = e.page;
     if (e.cible?.post) li.dataset.post = e.cible.post;
     if (e.cible?.membre) li.dataset.membre = e.cible.membre;
@@ -320,7 +332,7 @@ function render() {
     const text = document.createElement('p');
     text.textContent = e.text;
     const time = document.createElement('p');
-    time.className = 'muted small';
+    time.className = 'muted small notif-heure';
     time.textContent = when(e.date);
     body.append(text, time);
     li.append(body);

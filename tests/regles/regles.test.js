@@ -486,6 +486,30 @@ test('appels : la tablette appelle quand l\'abonnement est actif, pas quand il e
   await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/c2`), appel));
 });
 
+// Tanguy 17/12 : un appel par la carte SIM, une fois fini, est noté par la tablette pour la cloche des proches.
+// Rien ne sonne (jamais « ringing »), seule une tablette l'écrit, et personne ne le modifie ensuite.
+test('appels SIM : la tablette note l\'appel fini, un proche ne peut ni l\'écrire ni le faire sonner', async () => {
+  await famille();
+  const sim = (extra = {}) => ({
+    sim: true, callerUid: 'tab', callerName: 'Mamie Emma', calleeUid: 'julie', calleeName: 'Julie',
+    state: 'ended', answer: { uid: 'julie', name: 'Julie' }, createdAt: serverTimestamp(), endedAt: serverTimestamp(), ...extra,
+  });
+  await assertSucceeds(setDoc(doc(tablette('tab'), `families/${FID}/calls/m1`), sim()));
+  // Appel d'un proche vers Mamie, sans réponse.
+  const manque = sim({ callerUid: 'julie', callerName: 'Julie', calleeUid: null, calleeName: null, state: 'missed' });
+  delete manque.answer;
+  await assertSucceeds(setDoc(doc(tablette('tab'), `families/${FID}/calls/m2`), manque));
+  await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/m3`), sim({ state: 'ringing' })));
+  await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/m4`), sim({ calleeUid: null, calleeName: 'SOS' })));
+  await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/m5`), sim({ offer: null })));
+  await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/m6`), sim({ callerUid: 'julie' })));
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/calls/m7`), sim({ callerUid: 'julie', calleeUid: null, calleeName: null })));
+  // Une fois noté, personne ne le remet à sonner.
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/m2`), { state: 'ringing' }));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}/calls/m1`), { state: 'ringing' }));
+  assert.ok((await getDoc(doc(proche('julie'), `families/${FID}/calls/m1`))).exists());
+});
+
 // A47 (Tanguy 12/11) : le SOS est lancé par la tablette seule. Un proche ne peut ni créer un appel marqué SOS
 // ('SOS', 'SOS 2' : functions/appels.js essaiSos), ni relancer un SOS fini (ringing → missed : l'alerte à toute la famille).
 test('appels SOS : seule la tablette en crée ; un proche ne relance pas un SOS fini', async () => {

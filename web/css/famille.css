@@ -10,6 +10,7 @@
   --accent-text: #ffffff;
   --warm: #4338ca;
   --danger: #dc2626;
+  --manque: #a61e1e;
   --ok: #15803d;
   --shadow: 0 1px 2px rgba(36, 33, 47, .05), 0 6px 20px rgba(120, 90, 50, .08);
   --c-call: #15803d;
@@ -39,6 +40,8 @@
     --accent: #818cf8;
     --accent-text: #1c1917;
     --danger: #f87171;
+  --manque: #f09090;
+    --manque: #f09090;
     --ok: #4ade80;
     --shadow: none;
     --c-call: #4ade80;
@@ -927,12 +930,14 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 }
 
 /* ---------- Notifications ---------- */
+/* Une notification = une ligne (Tanguy 18/12) : le texte, puis l'heure à droite sur la même ligne ; le texte ne passe
+   à la ligne que s'il ne tient pas (petit écran, grande police, long message). */
 
 .notifs { list-style: none; margin: 0; padding: 4px 16px; }
 .notif {
   --c: var(--muted);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   padding: 12px 4px;
   border-bottom: 1px solid var(--line);
@@ -949,7 +954,9 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   background: color-mix(in srgb, var(--c) 14%, transparent);
 }
 .notif-icon svg { width: 20px; height: 20px; }
-.notif-body { flex: 1; min-width: 0; }
+.notif-body { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.notif-body p:first-child { flex: 1; min-width: 0; }
+.notif-body .notif-heure { flex: none; white-space: nowrap; }
 .notif-body p { margin: 0; overflow-wrap: anywhere; }
 .notif.fresh .notif-body p:first-child { font-weight: 700; }
 .n-photo { --c: var(--c-photo); }
@@ -1648,8 +1655,9 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .join-no { color: var(--danger); }
 
 /* Appels manqués en rouge dans les notifications */
-.notif.missed .notif-body p:first-child { color: var(--danger); font-weight: 600; }
-.notif.missed .notif-icon { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--surface)); }
+/* Appel manqué : rouge #a61e1e, moins vif que celui des erreurs (Tanguy 18/12 : « moins flashy », « rouge foncé », puis « Rouge 2 » entre les deux). */
+.notif.missed .notif-body p:first-child { color: var(--manque); }
+.notif.missed .notif-icon { color: var(--manque); background: color-mix(in srgb, var(--manque) 14%, var(--surface)); }
 
 /* Membres : bouton « ⋮ » et menu d'actions. */
 .member-more { margin-left: auto; width: 44px; height: 44px; font-size: 26px; line-height: 1; color: var(--muted); border-radius: 50%; }
@@ -3400,7 +3408,7 @@ img.avatar-qui { cursor: zoom-in; }
   border: 2px solid var(--bg);
 }
 .notif-icon .notif-pastille svg { width: 12px; height: 12px; }
-.notif.missed .notif-pastille { background: var(--danger); }
+.notif.missed .notif-pastille { background: var(--manque); }
 .notif.missed .notif-icon.avec-visage { background: none; }
 
 /* « Envoyer une photo », photo choisie (Tanguy, 17/12 : « la popup la plus grande possible tout en laissant un petit

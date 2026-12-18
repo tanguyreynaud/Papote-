@@ -302,7 +302,7 @@ test('Cloche : un SOS = une ligne avec sa fin et son icône ; mon appel sans ré
   await s.db.collection(`families/${fid}/calls`).add({
     callerUid: uJulie, callerName: 'Julie', state: 'missed', answer: null, createdAt: s.FieldValue.serverTimestamp(), endedAt: s.FieldValue.serverTimestamp(),
   });
-  await notifsArrivees(julie, ['Mamie Emma n\'a pas répondu à votre appel']);
+  await notifsArrivees(julie, ['Mamie Emma n\'a pas répondu']);
   assert.strictEqual(await badge(julie), null, 'mon appel ne compte pas');
 
   // SOS d'il y a 40 min, réglé au téléphone par Marc : aucun appel dans l'app, seulement la fiche de la tablette.
