@@ -309,7 +309,9 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
  * 'plus-tard' touche « Je le ferai plus tard ». Rien si l'étape ne vient pas (numéro refusé, déjà confirmé…).
  */
 async function etapeCode(t, mode = 'taper') {
-  const depuis = Date.now() - 3_000; // seulement le SMS de cette étape, pas un plus ancien vers le même numéro
+  // Seulement le SMS de cette étape, pas un plus ancien vers le même numéro. Heure vraie : Date.now() est avancé par
+  // s.avancer (31 jours…), l'heure du SMS rangé par l'émulateur ne l'est pas.
+  const depuis = performance.timeOrigin + performance.now() - 3_000;
   const vue = t.page.locator('#view-moi-tel:not([hidden])');
   try { await vue.waitFor({ timeout: 6_000 }); } catch (e) { return false; }
   if (mode === 'plus-tard') {
@@ -509,7 +511,7 @@ async function verifierNumero(t, fid, email) {
  * tapé, puis « Valider » ; attend le numéro confirmé sur la fiche.
  */
 async function taperCodeFenetre(t, fid, uid) {
-  const depuis = Date.now() - 5_000;
+  const depuis = performance.timeOrigin + performance.now() - 5_000; // heure vraie (voir etapeCode)
   const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Tapez le code reçu par SMS' });
   await fenetre.waitFor();
   const m = await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return x.telephoneAVerifier && x; }, 'numéro à vérifier');
