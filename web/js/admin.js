@@ -45,7 +45,8 @@ fetch('/version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : nul
 
 const app = initializeApp({
   apiKey: 'AIzaSyAvoivJR8p-u2VxUWzlyHzTgP20-5ZG_-E',
-  authDomain: 'papote-famille.firebaseapp.com',
+  // Page Google : « pour continuer vers connexion.mapapote.fr » sur les adresses de Papote (ap29, 18/12), comme l'appli.
+  authDomain: /(^|\.)mapapote\.fr$/.test(location.hostname) ? 'connexion.mapapote.fr' : 'papote-famille.firebaseapp.com',
   projectId: 'papote-famille',
   storageBucket: 'papote-famille.firebasestorage.app',
   messagingSenderId: '807031084851',
