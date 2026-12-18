@@ -1,4 +1,4 @@
-# Copie du moteur des pages (Android System WebView) depuis une tablette d'ATELIER, pour l'installer ensuite sur
+﻿# Copie du moteur des pages (Android System WebView) depuis une tablette d'ATELIER, pour l'installer ensuite sur
 # chaque nouvelle tablette SANS compte Google (17/12 : un compte Google connecté avec la carte SIM dedans rattache
 # le numéro de la SIM à ce compte, et un appel vidéo vers la tablette fait sonner son propriétaire).
 # Tous les 2 à 3 mois : sur la tablette d'atelier, SANS carte SIM, connectez-vous au Play Store, mettez à jour
