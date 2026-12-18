@@ -299,26 +299,45 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
   await t.page.selectOption('#moi-jour', jour);
   await t.page.selectOption('#moi-mois', mois);
   await t.page.selectOption('#moi-annee', annee);
+  // Un même prénom = un même numéro (telDe) d'un essai à l'autre : le plafond de 5 SMS par numéro et par jour
+  // (functions/code-telephone.js) serait vite atteint sur une seule journée d'essais. Chaque inscription repart à zéro.
+  const avant = tel && code ? await effacerPlafondsSms() : null;
   await t.page.click('#form-moi button[type=submit]');
   t.prenom = prenom;
-  if (tel && code) await etapeCode(t, code);
+  if (tel && code) await etapeCode(t, code, avant);
 }
 
 /**
  * Étape « Confirmez votre numéro » après « Vos informations » (17/12) : 'taper' tape le code du SMS simulé,
  * 'plus-tard' touche « Je le ferai plus tard ». Rien si l'étape ne vient pas (numéro refusé, déjà confirmé…).
  */
-async function etapeCode(t, mode = 'taper') {
-  // Seulement le SMS de cette étape, pas un plus ancien vers le même numéro. Heure vraie : Date.now() est avancé par
-  // s.avancer (31 jours…), l'heure du SMS rangé par l'émulateur ne l'est pas.
+async function etapeCode(t, mode = 'taper', avant = null) {
+  // Seulement le SMS de cette étape, pas un plus ancien vers le même numéro (un autre compte du même prénom a le même
+  // numéro) : ceux déjà rangés avant « Continuer » (`avant`, voir remplirMoi) sont écartés ; sans eux, ceux d'avant
+  // les 3 dernières secondes. Heure vraie : Date.now() est avancé par s.avancer (31 jours…), l'heure du SMS rangé par
+  // l'émulateur ne l'est pas.
   const depuis = performance.timeOrigin + performance.now() - 3_000;
   const vue = t.page.locator('#view-moi-tel:not([hidden])');
-  try { await vue.waitFor({ timeout: 6_000 }); } catch (e) { return false; }
+  // L'étape vient, ou l'appli est déjà passée ailleurs (pas de lien famille, numéro déjà confirmé…) : pas 6 s d'attente
+  // pour rien à chaque inscription (la suite complète en prenait des minutes).
+  const venue = await t.page.waitForFunction(() => {
+    const ici = (id) => { const v = document.getElementById(id); return v && !v.hidden; };
+    return ici('view-moi-tel') ? 'etape' : !ici('view-moi') ? 'ailleurs' : '';
+  }, null, { timeout: 6_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => '');
+  if (venue !== 'etape') return false;
   if (mode === 'plus-tard') {
     await t.page.click('#moi-code-plus-tard');
   } else {
     const tel = await t.page.locator('#moi-tel-numero').innerText();
-    await t.page.fill('#moi-code', await codeEnvoye(tel, depuis));
+    // Le serveur peut refuser le SMS (aucun lien avec une vraie famille, code de lien inconnu) : l'appli passe alors
+    // l'étape toute seule, sans SMS à attendre.
+    let code = null;
+    for (const debut = Date.now(); !code; await new Promise((r) => setTimeout(r, 150))) {
+      code = await codeEnvoye(tel, avant ? 0 : depuis, avant, 0).catch(() => null);
+      if (!code && await t.page.locator('#view-moi-tel').isHidden()) return false;
+      if (!code && Date.now() - debut > 15_000) throw new Error(`Base : SMS vers ${tel}`);
+    }
+    await t.page.fill('#moi-code', code);
     await t.page.click('#moi-code-valider');
   }
   await vue.waitFor({ state: 'hidden', timeout: 20_000 }).catch(async (e) => {
@@ -467,18 +486,25 @@ async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 
   return { fid, tab };
 }
 
+/** Compteurs « SMS par numéro et par jour » remis à zéro (essais seulement, voir remplirMoi). */
+async function effacerPlafondsSms() {
+  const l = await s.db.collection('limites').get();
+  await Promise.all(l.docs.filter((d) => d.id.startsWith('sms-numero-')).map((d) => d.ref.delete()));
+  return new Set((await s.db.collection('smsSimules').get()).docs.map((d) => d.id)); // les SMS déjà là (etapeCode)
+}
+
 /**
  * Le code reçu par SMS (17/12) : sur les émulateurs, le serveur ne l'envoie pas, il range le SMS dans smsSimules/
  * (functions/index.js). Le dernier SMS parti vers ce numéro, envoyé après `depuis` (ms) si donné.
  */
-async function codeEnvoye(tel, depuis = 0) {
+async function codeEnvoye(tel, depuis = 0, avant = null, delai = 15_000) {
   const t = String(tel).replace(/\D/g, '');
   const sms = await attendreBase(async () => {
-    const l = (await s.db.collection('smsSimules').get()).docs.map((d) => d.data())
+    const l = (await s.db.collection('smsSimules').get()).docs.filter((d) => !avant?.has(d.id)).map((d) => d.data())
       .filter((m) => m.tel === t && (m.le?.toMillis?.() || 0) >= depuis)
       .sort((a, b) => (b.le?.toMillis?.() || 0) - (a.le?.toMillis?.() || 0));
     return l[0];
-  }, `SMS vers ${tel}`);
+  }, `SMS vers ${tel}`, delai);
   return sms.texte.match(/(\d{3}) (\d{3})/).slice(1).join('');
 }
 

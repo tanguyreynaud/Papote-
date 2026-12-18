@@ -117,7 +117,8 @@ test('Sans réseau à chaque étape de la première connexion : un mot clair à 
   // 3. « Vos informations » validées sans réseau : rien ne bloque (tout est gardé sur le téléphone).
   await p.waitForTimeout(1500);
   await g.reseau(paul, true);
-  await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme' });
+  // Le SMS du code ne peut pas partir sans réseau (« Confirmez votre numéro », 17/12) : « Je le ferai plus tard ».
+  await g.remplirMoi(paul, { prenom: 'Paul', genre: 'homme', code: 'plus-tard' });
   await g.attendreVue(paul, 'view-join');
   // 4. « Rejoindre » sans réseau.
   await p.click('#form-join button[type=submit]');
