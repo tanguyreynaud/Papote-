@@ -966,14 +966,30 @@ public class MainActivity extends Activity implements Sync.Listener {
             return Telephone.numeros(MainActivity.this).toString();
         }
 
-        /** SMS du SOS aux numéros donnés (séparés par des virgules). */
+        /** SMS du SOS aux numéros donnés (séparés par des virgules). true = confié au téléphone, pas encore parti. */
         @JavascriptInterface
         public boolean sendSms(String numeros, String texte) {
+            return smsVers(numeros, texte, false);
+        }
+
+        /** SMS d'alerte du SOS : son accusé d'envoi est suivi (smsSosEtat), 18/12. */
+        @JavascriptInterface
+        public boolean sendSmsSos(String numeros, String texte) {
+            return smsVers(numeros, texte, true);
+        }
+
+        /** SMS d'alerte du SOS : « attente », « parti » (pris par le réseau) ou « echec ». */
+        @JavascriptInterface
+        public String smsSosEtat() {
+            return SmsEnvoi.etatSos();
+        }
+
+        private boolean smsVers(String numeros, String texte, boolean sos) {
             if (numeros == null || numeros.trim().isEmpty() || texte == null || texte.isEmpty()) return false;
             if (!wifi.hasSim()) return false;
             String n = numeros.replaceAll("[^0-9+,]", "");
             String t = texte.length() > 300 ? texte.substring(0, 300) : texte;
-            return SmsAlert.envoyer(MainActivity.this, n, t);
+            return SmsAlert.envoyer(MainActivity.this, n, t, sos);
         }
     }
 
@@ -1329,6 +1345,12 @@ public class MainActivity extends Activity implements Sync.Listener {
             // Remise à zéro par les Paramètres bloquée (celle de l'admin, wipeDevice de Papote, reste possible ;
             // celle des boutons au démarrage ne peut être bloquée par aucune appli).
             UserManager.DISALLOW_FACTORY_RESET,
+            // 18/12 (faille 9, oui de Tanguy) : ni appairage Bluetooth (fenêtre d'un inconnu à côté) ni accès aux fichiers
+            // depuis un PC. Le câble charge toujours, et le débogage USB (scripts de Tanguy) est un réglage à part.
+            // Bluetooth à rouvrir le jour d'un bracelet SOS.
+            UserManager.DISALLOW_BLUETOOTH,
+            UserManager.DISALLOW_CONFIG_BLUETOOTH,
+            UserManager.DISALLOW_USB_FILE_TRANSFER,
     };
 
     // ---------- Son et écran : ni réglables ni éteignables par erreur ----------

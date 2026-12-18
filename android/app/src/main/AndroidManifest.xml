@@ -186,6 +186,11 @@
             </intent-filter>
         </service>
 
+        <!-- Accusé d'envoi des SMS (SOS, alertes) : parti ou pas, nouvel essai (18/12). -->
+        <receiver
+            android:name=".SmsEnvoi"
+            android:exported="false" />
+
         <!-- SMS reçus par la carte SIM : un proche apprend que la tablette ne les lit pas (17/12). -->
         <receiver
             android:name=".SmsRecu"

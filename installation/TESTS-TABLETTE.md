@@ -42,6 +42,9 @@ Les autres listes (commandes, stock, app famille) viendront à côté de celle-c
 - 👤 « Écouter » lit le message à voix haute
 - 👤 Appeler la tablette depuis l'app famille, puis appeler depuis la tablette
 - 👤 SOS (si activé) : toute la famille sonne, « Annuler » marche
+- 👤 SOS avec la carte SIM : le SMS d'alerte arrive, et la ligne « SMS de SOS : parti à 1 sur 1 » est dans le journal de la tablette (18/12)
+- 👤 Répondeur coupé : appeler le numéro de la tablette depuis un téléphone qui N'EST PAS de la famille (numéro masqué ou inconnu). Attendu : occupé ou coupé, jamais la messagerie de l'opérateur. Messagerie entendue : refaire « Installer la carte SIM » (18/12)
+- 👤 Bluetooth et accès aux fichiers depuis un PC bloqués : dans les Paramètres, le Bluetooth est grisé ; branchée à un PC, aucun dossier de la tablette n'apparaît (le câble charge et adb marche toujours) (18/12)
 - 👤 Couper le wifi 2 min : carte « Pas d'internet », puis retour seul
 - 👤 Débrancher le chargeur : la famille est prévenue
 - 👤 Remettre sur « Bienvenue » (`--ez bienvenue true`) avant la mise en carton
