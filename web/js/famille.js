@@ -526,6 +526,8 @@ function pageQuiCharge(nom, mot, rendre, ouvrir) {
   return () => { fin(); stop?.(); };
 }
 
+// La visionneuse arrive au bout des envois chargés : elle demande les 10 suivants, comme le défilement de la page.
+const chargerPlusDEnvois = {}; // par type : photo, video
 function watchFeed(type, render) {
   feedLimit = FEED_STEP;
   let stop = null;
@@ -534,6 +536,11 @@ function watchFeed(type, render) {
     stop = watchType([type], feedLimit, (posts) => { feedCount = posts.length; render(posts); });
   };
   subscribe();
+  chargerPlusDEnvois[type] = () => {
+    if (feedCount < feedLimit) return; // tout est déjà là
+    feedLimit += FEED_STEP;
+    subscribe();
+  };
   const sentinel = $(`${type === 'photo' ? 'photos' : 'videos'}-more`);
   const observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && feedCount >= feedLimit) {
@@ -542,7 +549,7 @@ function watchFeed(type, render) {
     }
   }, { rootMargin: '600px' });
   observer.observe(sentinel);
-  return () => { observer.disconnect(); stop?.(); };
+  return () => { observer.disconnect(); stop?.(); delete chargerPlusDEnvois[type]; };
 }
 
 const PAGES = {
@@ -1485,7 +1492,12 @@ function viewerHabiller(post, racine = document) {
   q('viewer-caption').hidden = !post.text;
   viewerVu(post, q('viewer-vu'));
   const rang = viewerListe.findIndex((e) => viewerMeme(e, post));
-  q('viewer-rang').textContent = viewerListe.length > 1 && rang >= 0 ? `${rang + 1} / ${viewerListe.length}` : '';
+  // Total vrai (Tanguy, 18/12) : l'onglet ne charge les envois que 10 par 10, et le chiffre comptait seulement ceux déjà
+  // chargés (« 1 / 10 » puis « 1 / 20 » pour la même photo). Le serveur tient le nombre de photos et de vidéos de la
+  // famille (functions/compteur-photos.js) ; tant qu'il n'est pas lu, ou s'il est en retard, la liste chargée compte.
+  const total = Math.max(viewerListe.length, (post.type === 'video' ? totalMedias.videos : totalMedias.photos) || 0);
+  q('viewer-rang').textContent = total > 1 && rang >= 0 ? `${rang + 1} / ${total}` : '';
+  if (rang >= 0 && rang >= viewerListe.length - 3 && total > viewerListe.length) chargerPlusDEnvois[post.type === 'video' ? 'video' : 'photo']?.();
   q('viewer-avant').hidden = rang <= 0;
   q('viewer-apres').hidden = rang < 0 || rang >= viewerListe.length - 1;
   q('viewer-delete').hidden = !canDelete(post);
@@ -1526,8 +1538,20 @@ function ouvrirPortrait(src, nom) {
   empiler({ page, viewer: true });
 }
 
+// Nombre de photos et de vidéos de la famille (serveur), relu à chaque ouverture de la visionneuse (une lecture).
+const totalMedias = { photos: 0, videos: 0 };
+function lireTotalMedias() {
+  if (!session?.fid) return;
+  getDoc(doc(db, 'families', session.fid, 'compteurs', 'photos')).then((snap) => {
+    totalMedias.photos = Number(snap.get('photos')) || 0;
+    totalMedias.videos = Number(snap.get('videos')) || 0;
+    if (!$('viewer').hidden && viewerPost && !viewerPost.portrait) viewerHabiller(viewerPost);
+  }).catch(() => { /* pas de compteur : la liste chargée compte */ });
+}
+
 function openViewer(post) {
   if (!$('viewer').hidden) return; // déjà ouvert (double toucher) : une seule entrée d'historique
+  lireTotalMedias();
   viewerPost = post;
   viewerListe = viewerEntrees(post.type === 'video' ? dernieresVideos : dernieresPhotos);
   if (!viewerListe.some((e) => viewerMeme(e, post))) viewerListe = [post];
