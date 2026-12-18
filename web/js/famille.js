@@ -6770,7 +6770,7 @@ async function resilierDeces() {
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
-    ? '\nLa tablette sera à nous renvoyer sans frais, sans vous presser : vous aurez deux mois.' : '';
+    ? '\nMerci de nous renvoyer la tablette dans les deux mois. L\'étiquette est offerte.' : '';
   const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.

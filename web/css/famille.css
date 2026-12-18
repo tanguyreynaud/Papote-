@@ -2903,6 +2903,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
    la croix). */
 .dialog-title { text-align: center; text-wrap: balance; }
 .dialog-menu .dialog-title, .dialog-tete .dialog-title { text-align: left; text-wrap: wrap; }
+/* Menu de simples boutons centrés (« Pourquoi arrêtez-vous Papote ? », Tanguy 18/12) : le titre centré comme eux, la
+   place de la croix laissée des deux côtés. */
+.dialog-menu.dialog-menu-boutons > .dialog-title { text-align: center; margin-left: 0; margin-right: 0; padding: 0 40px; }
 .dialog:has(> .dialog-title):not(.dialog-menu) > p { text-align: center; text-wrap: pretty; }
 .dialog-autoriser > p { margin: 0 0 20px; font-size: 16px; line-height: 23px; color: var(--text); }
 .dialog-autoriser > p strong { font-weight: 700; }
