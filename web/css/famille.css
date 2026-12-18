@@ -10,7 +10,7 @@
   --accent-text: #ffffff;
   --warm: #4338ca;
   --danger: #dc2626;
-  --manque: #800000;
+  --manque: #a61e1e;
   --ok: #15803d;
   --shadow: 0 1px 2px rgba(36, 33, 47, .05), 0 6px 20px rgba(120, 90, 50, .08);
   --c-call: #15803d;
@@ -1655,7 +1655,7 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 .join-no { color: var(--danger); }
 
 /* Appels manqués en rouge dans les notifications */
-/* Appel manqué : rouge foncé #800000, moins vif que celui des erreurs (Tanguy 18/12 : « moins flashy », « rouge foncé »). */
+/* Appel manqué : rouge #a61e1e, moins vif que celui des erreurs (Tanguy 18/12 : « moins flashy », « rouge foncé », puis « Rouge 2 » entre les deux). */
 .notif.missed .notif-body p:first-child { color: var(--manque); }
 .notif.missed .notif-icon { color: var(--manque); background: color-mix(in srgb, var(--manque) 14%, var(--surface)); }
 
