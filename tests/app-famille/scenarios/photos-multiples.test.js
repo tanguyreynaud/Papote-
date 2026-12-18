@@ -146,6 +146,72 @@ test('5 photos, Storage sans réponse plus de 10 s (4G faible, téléphone en li
   banc.tolerer(julie, RESEAU);
 });
 
+test('Un envoi raté plus tôt (erreur inconnue de Storage) ne fait plus partir les envois suivants photo par photo', async () => {
+  // Tanguy, 18/12 : deux envois de plusieurs photos du frère de Tanguy étaient arrivés photo par photo. Une seule
+  // erreur de Storage qui n'était ni une coupure ni un refus (storage/unknown) l'abandonnait pour toute la session.
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  let rate = false;
+  const erreur = (route) => {
+    if (!rate && route.request().method() === 'POST') { rate = true; return route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":{"code":400,"message":"Bad Request"}}' }); }
+    return route.fallback();
+  };
+  await julie.context.route(/\/v0\/b\/[^/]+\/o/, erreur);
+  const avant = (await postsDe(fid, 'photo')).length;
+  // Une photo seule : Storage répond par une erreur inconnue, elle part quand même (par la base).
+  await g.ouvrirTuile(julie, 'photos');
+  await julie.page.click('.fab[data-add="photo"]');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'visible' });
+  await julie.page.setInputFiles('#in-photo-gallery', [await g.photo({ largeur: 640, hauteur: 480, texte: 'Seule', nom: 'seule.jpg' })]);
+  await julie.page.locator('#previews img').first().waitFor({ timeout: 20_000 });
+  await julie.page.waitForFunction(() => !document.getElementById('post-status') || document.getElementById('post-status').hidden, null, { timeout: 20_000 });
+  await julie.page.fill('#post-text', 'Photo seule');
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+  await g.attendreBase(async () => (await postsDe(fid, 'photo')).some((p) => p.text === 'Photo seule'), 'photo seule partie', 60_000);
+  assert.ok(rate, 'Storage a bien répondu par une erreur');
+  await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, erreur);
+  // Puis 5 photos : un seul envoi, par Storage.
+  await choisirCinq(julie);
+  await julie.page.fill('#post-text', 'Cinq ensemble');
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+  const posts = await g.attendreBase(async () => { const l = (await postsDe(fid, 'photo')).filter((p) => p.text === 'Cinq ensemble'); return l.length && l; }, 'envoi parti', 60_000);
+  await julie.page.waitForTimeout(2000);
+  assert.strictEqual((await postsDe(fid, 'photo')).length, avant + 2, 'la photo seule, puis un seul envoi de 5');
+  assert.strictEqual((posts[0].photos || []).length, 5, 'les 5 photos dans l\'envoi');
+  assert.ok(posts[0].photos.every((p) => /^https:\/\/firebasestorage/.test(p.imageUrl) && p.storagePath), 'toutes dans Storage');
+  banc.tolerer(julie, new RegExp(`${RESEAU.source}|status of 400`));
+});
+
+test('5 photos, Storage refuse une fois (iPhone : appli quittée pendant l\'envoi, connexion périmée) : l\'envoi attend et part en un seul bloc', async () => {
+  // Tanguy, 18/12 : envois de son frère (iPhone) arrivés photo par photo. Un refus passager de Storage coupait l'envoi
+  // en une photo par envoi tout de suite ; il attend maintenant et repart entier (coupé seulement après 3 refus).
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  let envois = 0;
+  const refuse = (route) => {
+    if (route.request().method() === 'POST' && ++envois === 3) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":401,"message":"Unauthenticated"}}' });
+    return route.fallback();
+  };
+  await julie.context.route(/\/v0\/b\/[^/]+\/o/, refuse);
+  await choisirCinq(julie);
+  await julie.page.fill('#post-text', 'Refus passager');
+  const avant = (await postsDe(fid, 'photo')).length;
+  await julie.page.click('#btn-send');
+  await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual((await postsDe(fid, 'photo')).length, avant, 'rien de parti en morceaux');
+  await julie.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const posts = await g.attendreBase(async () => { const l = (await postsDe(fid, 'photo')).filter((p) => p.text === 'Refus passager'); return l.length && l; }, 'envoi parti', 90_000);
+  await julie.page.waitForTimeout(2000);
+  assert.strictEqual((await postsDe(fid, 'photo')).length, avant + 1, 'un seul envoi de plus');
+  assert.strictEqual((posts[0].photos || []).length, 5, 'les 5 photos dans l\'envoi');
+  assert.deepStrictEqual(await largeurs(julie, posts[0]), LARGEURS, 'dans l\'ordre choisi');
+  await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, refuse);
+  banc.tolerer(julie, new RegExp(`${RESEAU.source}|status of 401|unauthenticated`));
+});
+
 test('Limite : au-delà de 1 000 envois de photos, les plus anciens (plus de 7 jours) sont effacés après un envoi', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
