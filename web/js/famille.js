@@ -1621,6 +1621,12 @@ function openVideo(post) { openViewer(post); }
     fantome = boite.cloneNode(true);
     fantome.cible = cible;
     fantome.classList.add('viewer-fantome');
+    // La copie ne rejoue pas le fondu d'ouverture de la visionneuse (classe « entre » recopiée avec le reste) : elle
+    // arrivait à moitié transparente, et le fond clair du thème passait au travers, une bande claire sur le bord de la
+    // page d'à côté (Tanguy, 16 et 18/12, sur son Android).
+    fantome.classList.remove('entre');
+    fantome.style.animation = 'none';
+    fantome.style.opacity = '1';
     fantome.classList.toggle('est-video', cible.type === 'video');
     fantome.setAttribute('aria-hidden', 'true');
     fantome.inert = true;

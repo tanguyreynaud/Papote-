@@ -34,7 +34,18 @@ test('Visionneuse : glisser entre deux photos, puis après la dernière', async 
   };
   // 1. Vers la suivante, arrêté au milieu : la jonction des deux pages.
   await toucher('touchStart', 300, 400);
-  for (let x = 290; x >= 100; x -= 10) await toucher('touchMove', x, 400);
+  await toucher('touchMove', 290, 400);
+  await toucher('touchMove', 270, 400);
+  // Dès son arrivée, la page d'à côté est opaque (avant : le fondu d'ouverture se rejouait sur la copie, 18/12).
+  const opacite = await julie.page.evaluate(() => {
+    const f = document.querySelector('.viewer-fantome');
+    return f ? getComputedStyle(f).opacity : null;
+  });
+  await toucher('touchMove', 250, 400);
+  await julie.page.screenshot({ path: `${DOSSIER}/0-arrivee-de-la-voisine.png` });
+  console.log('opacite', opacite);
+  assert.strictEqual(opacite, '1', 'la page d\'à côté arrive opaque, sans fondu');
+  for (let x = 240; x >= 100; x -= 10) await toucher('touchMove', x, 400);
   await julie.page.waitForTimeout(150);
   await julie.page.screenshot({ path: `${DOSSIER}/1-entre-deux-photos.png` });
   const jonction = await julie.page.evaluate(() => {
