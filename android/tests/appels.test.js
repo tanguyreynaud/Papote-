@@ -680,7 +680,7 @@ test('palier du forfait franchi pendant l\'appel : Éco écrit pour le proche, p
   } finally { await b.fermer(); }
 });
 
-// Pleine qualité sur SIM (Tanguy, 15/12) : 300 kbit/s demandés au proche de 0 à 65 % du forfait (400 puis 350 avant).
+// Pleine qualité sur SIM (Tanguy, 15/12) : 325 kbit/s demandés au proche de 0 à 65 % du forfait (400, 350 puis 300 avant ; 325 choisi le 18/12).
 for (const [conso, kbps] of [[300, 300], [550, 300]]) {
   test(`forfait SIM à ${conso / 10} % : vidéo du proche demandée à ${kbps} kbit/s`, async () => {
     const b = await tablette();
@@ -713,7 +713,7 @@ test('appel sur la SIM : voix de Mamie à 24 kbit/s, voix du proche en pleine qu
       assert.strictEqual(sonLimite(appel.answer.sdp), false, 'rien n\'est demandé au téléphone : Mamie entend la voix en pleine qualité');
       const encodeurTablette = await b.page.evaluate(() => window.__pcTablette.remoteDescription.sdp);
       assert.strictEqual(sonLimite(encodeurTablette), attendu, reseau ? 'voix de Mamie plafonnée sur la SIM' : 'voix de Mamie libre en Wi-Fi');
-      if (reseau) assert.ok(appel.answer.sdp.includes('b=AS:300'), 'l\'image reste demandée à 300 kbit/s');
+      if (reseau) assert.ok(appel.answer.sdp.includes('b=AS:325'), 'l\'image reste demandée à 325 kbit/s');
     } finally { await b.fermer(); }
   }
 });
@@ -758,7 +758,7 @@ test('forfait SIM à 65 % : la visio continue en qualité Éco, « regime: eco �
     assert.strictEqual(appel.state, 'accepted');
     assert.strictEqual(appel.answer.reseau, 'sim');
     assert.strictEqual(appel.answer.regime, 'eco');
-    assert.ok(appel.answer.sdp.includes('b=AS:300'), 'vidéo du proche demandée à 300 kbit/s');
+    assert.ok(appel.answer.sdp.includes('b=AS:325'), 'vidéo du proche demandée à 325 kbit/s');
     assert.ok(!appel.answer.sdp.includes('b=AS:500'));
     const lignes = appel.answer.sdp.split('\r\n');
     const video = lignes.findIndex((l) => l.startsWith('m=video'));

@@ -603,8 +603,8 @@ const SIM_SEND_BITRATE = 120_000;
 // Puis (Tanguy, 07/12) : 400 tant que le forfait du mois est sous 50 % (≈ 3,8 Mo la minute), 350 de 50 à 65 %.
 // Puis (Tanguy, 15/12, objectif 3 h 30 d'appel sur 1 Go) : 300 du début à 65 % (« très bonne qualité quand l'image ne
 // bouge pas » ; pas 250, flou). ≈ 3,2 Mo la minute au banc au lieu de 3,8.
-const SIM_RECEIVE_KBPS = 300;
-const SIM_RECEIVE_DEBUT_KBPS = 300;
+const SIM_RECEIVE_KBPS = 325;
+const SIM_RECEIVE_DEBUT_KBPS = 325;
 const SIM_DEBUT_POURCENT = 50;
 // Garde-fou du forfait (Forfait.java, pont simBudget), jamais sur le Wi-Fi :
 //   palier 1 (65 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
@@ -1683,7 +1683,7 @@ async function connectAnswer(id, data, callRef, stream) {
   await pc.setLocalDescription(reply);
   capVideo(pc);
   // « reseau » : le téléphone règle sa vidéo selon le réseau de la tablette (SIM : plafond b=AS
-  // de limitReceive, 300 kbit/s ; l'app famille a son propre réglage « sim », à aligner).
+  // de limitReceive, 325 kbit/s ; l'app famille a son propre réglage « sim », à aligner).
   // « regime » (eco | audio) : le forfait de la tablette est presque épuisé, l'app famille l'explique.
   const r = regime();
   // « debout » : cette tablette sait montrer une image debout sur fond crème (09/12) ; l'appli du proche envoie
