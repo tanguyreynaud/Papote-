@@ -3597,7 +3597,13 @@ async function sendPhotos(item) {
     // frère, iPhone, arrivés photo par photo). L'envoi attend donc aussi, et Storage est rouvert au prochain essai ;
     // il n'est coupé en une photo par envoi qu'après 3 refus de suite, à une minute d'écart au moins.
     const refus = STORAGE_REFUSE.includes(err?.code);
-    if (refus) item.refusStorage = (item.refusStorage || 0) + 1;
+    // Un refus n'est compté qu'une fois par minute : au retour sur l'appli, trois essais peuvent se suivre en quelques
+    // secondes (retour à l'écran, réseau revenu, minute échue pendant que le téléphone dormait), avant que la
+    // connexion n'ait eu le temps de se renouveler (relecture du 18/12).
+    if (refus && Date.now() - (item.dernierRefus || 0) > 50_000) {
+      item.refusStorage = (item.refusStorage || 0) + 1;
+      item.dernierRefus = Date.now();
+    }
     if (!refus || item.refusStorage < 3) {
       storageSansReponse(err);
       err.photosEnAttente = true;
