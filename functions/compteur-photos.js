@@ -2,9 +2,9 @@
 // les envois que 10 par 10, et le total affiché comptait seulement ceux déjà chargés (Tanguy, 18/12 : « 1 / 10 »
 // puis « 1 / 20 » pour la même photo). Le vrai total est gardé ici, lisible par les membres :
 //
-//   families/{fid}/compteurs/photos = { photos, envois, le }
+//   families/{fid}/compteurs/photos = { photos, envois, videos, le }
 //
-// Un envoi de plusieurs photos compte pour autant de photos. Création : +n ; suppression : −n. Première fois (document
+// Un envoi de plusieurs photos compte pour autant de photos (envois : les envois de photos ; videos : les vidéos). Création : +n ; suppression : −n. Première fois (document
 // absent) : on compte tout l'onglet d'un coup, ce qui rattrape aussi les familles d'avant ce compteur.
 
 const { onDocumentCreated, onDocumentDeleted } = require('./base').declencheurs;
@@ -21,12 +21,15 @@ function photosDe(post) {
 
 /** Tout l'onglet Photos, compté depuis la base (seulement les champs utiles). */
 async function compterTout(db, fid) {
-  const snap = await db.collection(`families/${fid}/posts`).where('type', '==', 'photo').select('type', 'photos').get();
-  return { photos: snap.docs.reduce((t, d) => t + photosDe(d.data()), 0), envois: snap.size };
+  const posts = db.collection(`families/${fid}/posts`);
+  const snap = await posts.where('type', '==', 'photo').select('type', 'photos').get();
+  const videos = await posts.where('type', '==', 'video').select('type').get();
+  return { photos: snap.docs.reduce((t, d) => t + photosDe(d.data()), 0), envois: snap.size, videos: videos.size };
 }
 
 async function ajuster(db, fid, signe, post) {
-  const n = photosDe(post);
+  const video = post && post.type === 'video';
+  const n = video ? 1 : photosDe(post);
   if (!n) return;
   const fiche = db.doc(`families/${fid}/compteurs/photos`);
   await db.runTransaction(async (t) => {
@@ -36,11 +39,13 @@ async function ajuster(db, fid, signe, post) {
       t.set(fiche, { ...(await compterTout(db, fid)), le: FieldValue.serverTimestamp() });
       return;
     }
-    t.update(fiche, {
-      photos: Math.max(0, (snap.get('photos') || 0) + signe * n),
-      envois: Math.max(0, (snap.get('envois') || 0) + signe),
-      le: FieldValue.serverTimestamp(),
-    });
+    t.update(fiche, video
+      ? { videos: Math.max(0, (snap.get('videos') || 0) + signe), le: FieldValue.serverTimestamp() }
+      : {
+        photos: Math.max(0, (snap.get('photos') || 0) + signe * n),
+        envois: Math.max(0, (snap.get('envois') || 0) + signe),
+        le: FieldValue.serverTimestamp(),
+      });
   });
 }
 

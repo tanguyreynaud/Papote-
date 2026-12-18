@@ -40,8 +40,12 @@ test('première fois : tout l\'onglet est compté (familles d\'avant le compteur
   assert.strictEqual(db.etat.compteur.envois, 3);
   await ajuster(db, 'F', -1, { type: 'photo' });
   assert.strictEqual(db.etat.compteur.photos, 7);
-  await ajuster(db, 'F', 1, { type: 'video' }); // une vidéo ne change rien
+  assert.strictEqual(db.etat.compteur.videos, 1);
+  await ajuster(db, 'F', 1, { type: 'video' }); // une vidéo : compteur des vidéos seulement
   assert.strictEqual(db.etat.compteur.photos, 7);
+  assert.strictEqual(db.etat.compteur.videos, 2);
+  await ajuster(db, 'F', 1, { type: 'message' });
+  assert.strictEqual(db.etat.compteur.envois, 2);
 });
 
 test('jamais en dessous de zéro', async () => {
