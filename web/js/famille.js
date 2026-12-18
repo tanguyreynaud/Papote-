@@ -9939,7 +9939,10 @@ function renderTelEncart() {
   if (!voir) return;
   const nom = nomDuProche() || 'votre proche';
   const aDemander = codeTelADemander();
-  $('form-tel-code').hidden = grace || aDemander;
+  // Le champ du code arrive en fondu quand le SMS vient de partir (rien ne surgit, balayage « fluide » du 18/12).
+  const formCode = $('form-tel-code');
+  if (formCode.hidden && !(grace || aDemander)) { formCode.classList.remove('arrive'); formCode.offsetWidth; formCode.classList.add('arrive'); }
+  formCode.hidden = grace || aDemander;
   $('tel-recevoir-actions').hidden = !(grace || aDemander);
   if (grace || aDemander) {
     $('tel-titre').textContent = 'Confirmez votre numéro';
