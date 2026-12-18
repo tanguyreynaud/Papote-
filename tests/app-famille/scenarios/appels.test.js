@@ -251,7 +251,9 @@ test('Appel vidéo vers une tablette récente : « Ça sonne » et la tonalité 
   await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'ne répond pas' }).waitFor({ timeout: 40_000 });
   assert.match(await g.texteFenetre(julie), /La tablette de Mamie Emma ne répond pas\. Elle n'a peut-être plus de réseau\./);
   assert.strictEqual(await julie.page.evaluate(() => window.__notes440), 0, 'aucune tonalité');
-  assert.strictEqual((await s.db.doc(`families/${fid}/calls/${deuxieme.id}`).get()).data().state, 'ended');
+  // La fenêtre s'ouvre tout de suite ; l'écriture « ended » part en même temps (sans l'attendre, comme Raccrocher) :
+  // on attend qu'elle arrive dans la base au lieu de la lire à l'instant (CI 18/12 : lue encore « ringing »).
+  await g.attendreBase(async () => (await s.db.doc(`families/${fid}/calls/${deuxieme.id}`).get()).data().state === 'ended', 'appel arrêté dans la base');
   await g.repondre(julie, 'Fermer');
   await julie.page.locator('#call').waitFor({ state: 'hidden' });
 });

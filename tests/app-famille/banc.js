@@ -563,6 +563,8 @@ function brancher() {
     for (const a of appels) {
       if (a.nom !== 'incidentAppel' || a.data?.raison !== 'erreur-appli') continue;
       if (incidentsPrevus && incidentsPrevus.test(String(a.data.detail))) continue;
+      // « stockage : … » : code d'erreur de Storage noté exprès (pourquoi un envoi a pris le chemin de secours, 18/12).
+      if (/^stockage : /.test(String(a.data.detail))) continue;
       erreursPages.push(`relevé d'incident inattendu : ${a.data.detail}`);
     }
     // Dernier écran de chaque téléphone, dans captures/ : pour comprendre un échec sans relancer.
