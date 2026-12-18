@@ -189,7 +189,8 @@ final class Telephone {
             if (dpm == null || !dpm.isDeviceOwnerApp(c.getPackageName())) return;
             ComponentName admin = new ComponentName(c, AdminReceiver.class);
             for (String p : new String[]{Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE,
-                    Manifest.permission.READ_PHONE_NUMBERS, Manifest.permission.SEND_SMS}) {
+                    Manifest.permission.READ_PHONE_NUMBERS, Manifest.permission.SEND_SMS,
+                Manifest.permission.RECEIVE_SMS}) {
                 dpm.setPermissionGrantState(admin, c.getPackageName(), p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             }
             if (Build.VERSION.SDK_INT >= 34 && saitTelephoner(c) && !estAppliTelephone(c)) {

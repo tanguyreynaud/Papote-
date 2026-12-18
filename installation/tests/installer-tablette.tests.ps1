@@ -29,6 +29,8 @@ esac
 # Câble débranché juste avant la commande qui contient FAKE_DEBRANCHE (une seule fois) : rebranché par wait-for-device.
 if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/deja ]; then touch $D/deja $D/debranche; fi
 if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
+# Moteur des pages copié depuis la tablette d'atelier (maj-moteur-pages.ps1) : la version installée devient celle de la copie.
+if [[ "$1" == install* ]] && [[ "$*" == *moteur-pages* ]]; then set_ webview "${FAKE_WEBVIEW_COPIE:-151.0.1}"; echo Success; exit 0; fi
 if [ "$1" = install ]; then
   [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-242}
   echo Success; exit 0
@@ -45,7 +47,8 @@ case "$*" in
   "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
   "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
   "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
-  "dumpsys package com.google.android.webview") echo "versionName=${FAKE_WEBVIEW:-151.0.1}";;
+  "dumpsys package com.google.android.webview") echo "versionName=$(get webview ${FAKE_WEBVIEW:-151.0.1})";;
+  "getprop ro.product.cpu.abi") echo arm64-v8a;;
   "dumpsys package com.google.android.gms"|"dumpsys package com.google.android.gsf") echo "userId=10050";;
   "dpm list-owners") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "User 0: admin=com.papote.tablette/.AdminReceiver,DeviceOwner" || echo "no owners";;
   dpm\ set-device-owner*) set_ owner 1; echo "Success: Device owner set";;
@@ -135,6 +138,35 @@ Test-Cas 'moteur des pages : carte SIM bloquée par un code PIN → retirer la c
     $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'PIN_REQUIRED' } @() 'passer'
     Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') 'demande de retirer la carte'
 }
+# Copie du moteur faite sur la tablette d'atelier (moteur-pages-atelier.ps1) : posée sans compte Google.
+$copie = Join-Path $PSScriptRoot '..\moteur-pages\151.0.7000.1'
+function Poser-Copie($abi) {
+    New-Item -ItemType Directory -Force -Path $copie | Out-Null
+    'x' | Set-Content (Join-Path $copie 'base.apk')
+    'x' | Set-Content (Join-Path $copie 'split_config.arm64_v8a.apk')
+    "version=151.0.7000.1`
+abi=$abi`
+sdk=35" | Set-Content (Join-Path $copie 'moteur.txt')
+}
+try {
+    Test-Cas 'moteur des pages : copie de l''atelier → posée sans compte Google, même avec la carte SIM' {
+        Poser-Copie 'arm64-v8a'
+        $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+        $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'LOADED'; FAKE_WEBVIEW_COPIE = '151.0.7000.1' } @() ''
+        Assert-Vrai ($r.Sortie -match '127\.0\.6533\.103 → 151\.0\.7000\.1') "mis à jour depuis la copie (sortie : $($r.Sortie))"
+        Assert-Vrai ($r.Journal -match 'install-multiple -r .*base\.apk') 'les deux fichiers posés ensemble'
+        Assert-Vrai (-not ($r.Journal -match 'pm enable com.android.vending')) 'Play Store jamais ouvert'
+        Assert-Vrai ($r.Sortie -notmatch 'Retirez la carte SIM|compte Google \(le vôtre') 'aucune connexion Google'
+    }
+    Test-Cas 'moteur des pages : copie d''un autre processeur → ignorée, ancienne façon (SIM retirée)' {
+        Poser-Copie 'armeabi-v7a'
+        $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
+        $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103'; FAKE_SIM = 'LOADED' } @() 'passer'
+        Assert-Vrai (-not ($r.Journal -match 'install-multiple')) 'copie pas posée'
+        Assert-Vrai ($r.Sortie -match 'Retirez la carte SIM') 'retombe sur la connexion Google, carte retirée'
+    }
+# Seulement la fausse copie : le dossier moteur-pages garde les vraies copies de l'atelier quand les essais tournent sur le PC.
+} finally { Remove-Item $copie -Recurse -Force -ErrorAction SilentlyContinue }
 Test-Cas 'moteur des pages : sans carte SIM → connexion Google demandée tout de suite' {
     $installeur = Join-Path $PSScriptRoot '..\maj-moteur-pages.ps1'
     $r = Installer @{ FAKE_WEBVIEW = '127.0.6533.103' } @() ''

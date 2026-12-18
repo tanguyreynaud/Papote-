@@ -3655,6 +3655,37 @@
     if (sosEtat.phase === 'tel') sosNoter({ pris: qui.name || 'Un proche' });
   }
 
+  // État du SMS d'alerte du SOS : « attente », « parti » (pris par le réseau) ou « echec » (18/12).
+  function smsSosEtat() {
+    try { return (android() && android().smsSosEtat) ? String(android().smsSosEtat()) : 'parti'; } catch (e) { return 'attente'; }
+  }
+  // Attend l'accusé du réseau (2 min au plus) : « La famille a reçu votre SOS » seulement une fois le SMS parti. Les
+  // nouveaux essais (10 s, puis chaque minute) sont faits par la tablette ; s'il part plus tard, l'écran le dira.
+  // Un seul SMS parti suffit (Tanguy, 18/12 : « si une personne l'a reçu ») ; les autres sont retentés par la tablette.
+  var sosSmsSuivi = null;
+  function sosSmsVu() {
+    if (smsSosEtat() !== 'parti') return false;
+    clearInterval(sosSmsSuivi);
+    sosSmsParti = true;
+    if (sosEtat) sosNoter({ sms: true });
+    var s = sosSuiviLu();
+    if (s && !s.sms) { s.sms = true; sosSuiviNoter(s); }
+    // Écran du SOS déjà affiché : la phrase arrive sous le titre, sans tout redessiner.
+    if (callScreen && /\bsos\b/.test(callScreen.className) && !callScreen.querySelector('.call-sub')) {
+      var titre = callScreen.querySelector('.call-title');
+      if (titre) titre.insertAdjacentElement('afterend', el2('p', 'call-sub', 'La famille a reçu votre SOS par SMS.'));
+    }
+    return true;
+  }
+  function sosSmsSuivre() {
+    clearInterval(sosSmsSuivi);
+    if (sosSmsVu()) return;
+    var fin = Date.now() + 120000;
+    sosSmsSuivi = setInterval(function () {
+      if (!sosSmsVu() && Date.now() > fin) clearInterval(sosSmsSuivi);
+    }, 2000);
+  }
+
   function smsSosRecent() {
     var t = 0;
     try { t = Number(localStorage.getItem(SOS_SMS_CLE)) || 0; } catch (e) { t = 0; }
@@ -3957,14 +3988,22 @@
     }
     // Ne jamais dire « la famille a reçu votre SOS » si le SMS n'est pas parti (audit Fable, 5/11).
     // Un SMS de SOS déjà parti il y a moins de 10 min (appuis répétés) : pas de deuxième, la famille l'a.
+    // 18/12 : « parti » seulement quand le réseau l'a pris (accusé d'envoi d'Android, SmsEnvoi.java), pas quand il
+    // est confié au téléphone. Pas parti : les appels partent quand même, la tablette refait l'envoi toute seule.
     if (smsSosRecent()) {
-      sosSmsParti = true;
+      sosSmsParti = smsSosEtat() === 'parti';
+      if (!sosSmsParti) sosSmsSuivre();
     } else {
       sosSmsParti = false;
+      var confie = false;
+      var texteSos = 'SOS Papote : ' + (familyName || 'votre proche') + ' a appuyé sur le bouton SOS de sa tablette. Appelez vite.';
       try {
-        sosSmsParti = android().sendSms(tels.join(','), 'SOS Papote : ' + (familyName || 'votre proche') + ' a appuyé sur le bouton SOS de sa tablette. Appelez vite.') === true;
-      } catch (e) { sosSmsParti = false; }
-      if (sosSmsParti) { try { localStorage.setItem(SOS_SMS_CLE, String(Date.now())); } catch (e) { } }
+        confie = (android().sendSmsSos ? android().sendSmsSos(tels.join(','), texteSos) : android().sendSms(tels.join(','), texteSos)) === true;
+      } catch (e) { confie = false; }
+      if (confie) {
+        try { localStorage.setItem(SOS_SMS_CLE, String(Date.now())); } catch (e) { }
+        sosSmsSuivre();
+      }
     }
     var appeles = liste.slice(0, SOS_APPELS_MAX);
     sosNoter({ phase: 'tel', liste: appeles, tous: liste, index: -1, sms: sosSmsParti, attendreGsm: false, enLigneDepuis: 0, tour: 1 });

@@ -22,12 +22,14 @@ Les autres listes (commandes, stock, app famille) viendront à côté de celle-c
 
 - 🤖 Tablette autorisée en USB, une seule branchée
 - 👤🤖 Tout en Wi-Fi, la carte SIM seulement à la fin (07/12 : une remise à zéro ou une installation sur la SIM mange ~80 Mo du forfait) ; le script ouvre l'écran Wi-Fi si besoin
-- 👤🤖 Moteur des pages (Android System WebView) mis à jour en Wi-Fi par `maj-moteur-pages.ps1` (lancé par le script) : carte SIM RETIRÉE (le script refuse sinon), se connecter avec un compte Google, « Mettre à jour », puis retirer le compte (le script vérifie qu'il n'en reste aucun) et remettre la SIM
+- 🤖 Moteur des pages (Android System WebView) posé SANS compte Google par `maj-moteur-pages.ps1` depuis la copie de la tablette d'atelier (`moteur-pages-atelier.ps1`, à refaire tous les 2-3 mois sur une tablette d'atelier SANS carte SIM)
+- 👤🤖 Seulement s'il n'y a pas de copie : mis à jour en Wi-Fi par le Play Store, carte SIM RETIRÉE (le script refuse sinon), se connecter avec un compte Google, « Mettre à jour », puis retirer le compte (le script vérifie qu'il n'en reste aucun) et remettre la SIM
 - 👤 Après chaque installation : sur myaccount.google.com/phone du compte utilisé, aucun numéro de tablette (sinon le supprimer : un appel vidéo vers la tablette ferait sonner ce compte, 17/12)
 - 🤖 Dernière version publiée téléchargée, empreinte vérifiée, version installée contrôlée
 - 🤖 Mode kiosque (propriétaire de l'appareil) réellement actif
 - 🤖 Redémarrage : Papote revient seule et verrouillée en moins d'une minute
 - 🤖 Carte SIM sans code PIN (sinon avertissement rouge)
+- 👤 (Info) Numéro de la nouvelle carte SIM cherché dans WhatsApp sur votre téléphone : un profil = ancien titulaire encore sur WhatsApp. Pas besoin de changer de carte (appels et SMS arrivent bien à la tablette) (17/12)
 - 🤖 Tablette notée au stock, numéro T-xxx affiché
 - 👤 Écrire le numéro T-xxx sur le carton
 
@@ -40,6 +42,9 @@ Les autres listes (commandes, stock, app famille) viendront à côté de celle-c
 - 👤 « Écouter » lit le message à voix haute
 - 👤 Appeler la tablette depuis l'app famille, puis appeler depuis la tablette
 - 👤 SOS (si activé) : toute la famille sonne, « Annuler » marche
+- 👤 SOS avec la carte SIM : le SMS d'alerte arrive, et la ligne « SMS de SOS : parti à 1 sur 1 » est dans le journal de la tablette (18/12)
+- 👤 Répondeur coupé : appeler le numéro de la tablette depuis un téléphone qui N'EST PAS de la famille (numéro masqué ou inconnu). Attendu : occupé ou coupé, jamais la messagerie de l'opérateur. Messagerie entendue : refaire « Installer la carte SIM » (18/12)
+- 👤 Bluetooth et accès aux fichiers depuis un PC bloqués : dans les Paramètres, le Bluetooth est grisé ; branchée à un PC, aucun dossier de la tablette n'apparaît (le câble charge et adb marche toujours) (18/12)
 - 👤 Couper le wifi 2 min : carte « Pas d'internet », puis retour seul
 - 👤 Débrancher le chargeur : la famille est prévenue
 - 👤 Remettre sur « Bienvenue » (`--ez bienvenue true`) avant la mise en carton

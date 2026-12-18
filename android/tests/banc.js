@@ -84,6 +84,10 @@ function imitation(etat) {
     phoneCall: (...args) => { window.__appels.push({ nom: 'phoneCall', args }); return !window.__etat.telephoneKo; },
     sosDemarre: note('sosDemarre'),
     phoneAnswer: note('phoneAnswer'), phoneHangup: (...args) => { window.__appels.push({ nom: 'phoneHangup', args }); return !window.__etat.raccrocherKo; }, sendSms: (...args) => { window.__appels.push({ nom: 'sendSms', args }); return !window.__etat.smsKo; },
+    // SMS d'alerte du SOS (18/12) : compté comme « sendSms » ; son accusé vient de __etat.smsEtat (« attente »,
+    // « parti », « echec »), sinon « parti », ou « echec » si smsKo.
+    sendSmsSos: (...args) => { window.__appels.push({ nom: 'sendSms', args, sos: true }); return !window.__etat.smsKo; },
+    smsSosEtat: () => window.__etat.smsEtat || (window.__etat.smsKo ? 'echec' : 'parti'),
     phoneState: () => JSON.stringify(window.__etat.appelGsm || {}), phoneNumbers: () => '[]',
     qrCode: () => 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
     // Chien de garde (Gardien.java) et garde-fous de la page.

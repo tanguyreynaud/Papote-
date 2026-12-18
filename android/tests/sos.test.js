@@ -237,6 +237,21 @@ test('SOS : SMS parti, l’écran le dit', async () => {
   } finally { await b.fermer(); }
 });
 
+// 18/12 : « parti » = pris par le réseau (accusé d'Android), pas seulement confié au téléphone. Tant que l'accusé
+// n'est pas là, rien n'est dit ; dès qu'un SMS est parti, la phrase arrive sur l'écran du SOS.
+test('SOS : SMS confié mais pas encore parti, rien n\'est dit ; parti ensuite, la phrase arrive', async () => {
+  const b = await tablette({ smsEtat: 'attente' });
+  try {
+    await b.toucher('#sos-btn');
+    await b.avancer(5500);
+    assert.strictEqual((await b.appels('sendSms')).length, 1);
+    assert.doesNotMatch(await ecran(b), /reçu/i, 'pas de « reçu » sans accusé');
+    await b.page.evaluate(() => { window.__etat.smsEtat = 'parti'; });
+    await b.avancer(2500);
+    assert.match(await ecran(b), /reçu votre SOS par SMS/);
+  } finally { await b.fermer(); }
+});
+
 // Ordre d'appel du SOS choisi dans l'app (families/{fid}.sosOrdre, Tanguy 18/11).
 test('SOS : ordre choisi dans l\'app (Marc puis Julie) : Marc appelé en premier, puis Julie, puis Paul', async () => {
   const b = await tablette();

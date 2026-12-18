@@ -762,6 +762,8 @@ final class Sync {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                // Pour la réponse aux SMS d'un proche (SmsRecu), qui tourne sans Sync.
+                if (familyName != null && !familyName.equals(prefs.getString("nomFamille", null))) prefs.edit().putString("nomFamille", familyName).apply();
                 JSONObject vb = ff.optJSONObject("voixBonjour");
                 JSONObject vbf = vb == null || vb.optJSONObject("mapValue") == null ? null : vb.optJSONObject("mapValue").optJSONObject("fields");
                 bonjourUrl = vbf == null ? null : Firebase.str(vbf, "url");
@@ -2861,8 +2863,17 @@ final class Sync {
                 try {
                     android.app.admin.DevicePolicyManager dpm = (android.app.admin.DevicePolicyManager)
                             context.getSystemService(Context.DEVICE_POLICY_SERVICE);
-                    if (effacer) effacerTablette(dpm);
-                    else dpm.reboot(new android.content.ComponentName(context, AdminReceiver.class));
+                    if (effacer) {
+                        // Le verrou « pas de remise à zéro par les Paramètres » (17/12) est levé juste avant : la remise
+                        // à zéro demandée par Papote ne doit jamais buter dessus, quel que soit le fabricant.
+                        try {
+                            dpm.clearUserRestriction(new android.content.ComponentName(context, AdminReceiver.class),
+                                    android.os.UserManager.DISALLOW_FACTORY_RESET);
+                        } catch (Exception e) {
+                            Log.w(TAG, "Verrou de remise à zéro", e);
+                        }
+                        effacerTablette(dpm);
+                    } else dpm.reboot(new android.content.ComponentName(context, AdminReceiver.class));
                 } catch (Exception e) {
                     Log.w(TAG, effacer ? "Remise à zéro" : "Redémarrage", e);
                     oublierOrdreRedemarrage();
