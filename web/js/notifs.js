@@ -25,6 +25,9 @@ let anniversaires = []; // agenda.js (16/12 : « X a ajouté l'anniversaire de �
 // reconnexion (Tanguy 20/11) ; elle suit aussi le compte sur un autre téléphone, et un autre compte connecté ensuite
 // sur ce téléphone n'hérite de rien. vuIci : passage de cette session, le temps que la fiche revienne de la base.
 let vuIci = 0;
+// Heure du passage d'avant, tant que la page Notifications reste ouverte : ce qui était nouveau en l'ouvrant reste en
+// gras pendant qu'on la lit (Tanguy 18/12 : « ce qui n'a pas été vu en gras ») ; avant, le gras s'effaçait à l'ouverture.
+let luAvantOuverture = null;
 let envoisLus = false;
 let dessinee = null; // la liste affichée, pour ne pas la redessiner à l'identique
 // Déjà vu ailleurs que sur la cloche (Tanguy, 24/11 : « le badge ne doit compter que ce que je n'ai pas vu, où que ce
@@ -71,6 +74,7 @@ function lastRead() {
 export function markNotifsRead() {
   if (!session) return;
   const avant = lastRead();
+  luAvantOuverture = avant;
   const nouveau = !envoisLus || !avant || events().some((e) => !e.mine && !e.info && e.date.getTime() > avant);
   vuIci = Date.now();
   vuLocal = vuIci;
@@ -270,6 +274,10 @@ function render() {
   const depuis = arrivee ? arrivee.getTime() : 0;
   const isFresh = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(read, vuPages[e.page] || 0, depuis);
   const fresh = list.filter(isFresh).length;
+  // Gras : nouveau au moment d'ouvrir la page (le chiffre, lui, est déjà remis à zéro).
+  const pageOuverte = document.getElementById('view-notifs')?.hidden === false;
+  const lireDepuis = pageOuverte && luAvantOuverture !== null ? luAvantOuverture : read;
+  const enGras = (e) => !e.mine && !e.info && e.date.getTime() > Math.max(lireDepuis, vuPages[e.page] || 0, depuis);
   $('nav-badge').textContent = fresh > 9 ? '9+' : String(fresh);
   $('nav-badge').hidden = fresh === 0;
   $('notifs-empty').hidden = list.length > 0;
@@ -287,12 +295,12 @@ function render() {
     const m = members.find((x) => x.id === e.qui);
     return m ? { face: m.face || '', nom: m.name || '' } : null;
   };
-  const cle = list.map((e) => { const q = personne(e); return `${e.date.getTime()}|${e.text}|${isFresh(e)}|${e.missed}|${q ? `${q.face}|${q.nom}` : ''}`; }).join('\n');
+  const cle = list.map((e) => { const q = personne(e); return `${e.date.getTime()}|${e.text}|${enGras(e)}|${e.missed}|${q ? `${q.face}|${q.nom}` : ''}`; }).join('\n');
   if (cle === dessinee) return;
   dessinee = cle;
   $('notifs').replaceChildren(...list.map((e) => {
     const li = document.createElement('li');
-    li.className = `notif n-${e.icon}${isFresh(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
+    li.className = `notif n-${e.icon}${enGras(e) ? ' fresh' : ''}${e.missed ? ' missed' : ''}`;
     if (e.page) li.dataset.page = e.page;
     if (e.cible?.post) li.dataset.post = e.cible.post;
     if (e.cible?.membre) li.dataset.membre = e.cible.membre;

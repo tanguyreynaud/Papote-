@@ -82,6 +82,20 @@ test('Cloche : les appels par la carte SIM, sans « vidéo », comptés comme le
   // Comptent : les 4 appels entre Mamie et Marc (2 décrochés, 2 manqués). Pas ceux de Julie (son appel, et celui de
   // Mamie auquel elle a répondu elle-même), comme pour les appels Papote.
   assert.strictEqual(await badge(julie), '4', 'appels des autres comptés, pas les miens');
+  // Ce qui était nouveau reste en gras pendant qu'on lit la page (Tanguy 18/12), même si le chiffre est remis à zéro ;
+  // à la visite suivante, plus rien en gras.
+  const enGras = () => julie.page.locator('#notifs li.fresh').count();
+  await julie.page.click('#btn-bell');
+  await g.attendreVue(julie, 'view-notifs');
+  await julie.page.waitForTimeout(1500);
+  assert.strictEqual(await badge(julie), null, 'chiffre remis à zéro');
+  assert.strictEqual(await enGras(), 4, 'les 4 nouveaux en gras pendant la lecture');
+  if (process.env.PAPOTE_CAPTURES) await julie.page.screenshot({ path: path.join(process.env.PAPOTE_CAPTURES, 'apres-nouveaux.png') });
+  await g.retourAccueil(julie);
   await capture(julie, 'apres');
+  await julie.page.click('#btn-bell');
+  await g.attendreVue(julie, 'view-notifs');
+  await julie.page.waitForTimeout(800);
+  assert.strictEqual(await enGras(), 0, 'déjà vus : plus en gras');
   banc.tolerer(julie, /Firestore|ERR_FAILED|net::|WebChannel|Notifications vues/);
 });
