@@ -11078,7 +11078,8 @@ function showLogin(legacy) {
   if (attendu && codeAttendu()) { showCode(attendu); return; }
   $('form-paste-link').hidden = !attendu;
   // Appli installée sur iPhone : on y reçoit un code, pas un lien.
-  $('login-email-titre').textContent = codePossible() ? 'Recevoir un code par e‑mail' : 'Recevoir un lien de connexion par e‑mail';
+  // Sur une seule ligne, même sur un petit téléphone (Tanguy, 18/12 : deux lignes « font un peu tache »).
+  $('login-email-titre').textContent = codePossible() ? 'Recevoir un code par e‑mail' : 'Recevoir un lien par e‑mail';
   $('btn-email').textContent = codePossible() ? 'Recevoir le code' : 'Recevoir le lien';
   if (attendu) $('login-email').value = attendu;
   else if (adresseInvitee && !$('login-email').value) $('login-email').value = adresseInvitee;
