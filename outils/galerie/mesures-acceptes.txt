@@ -58,3 +58,5 @@ famille | largeurs | * | #call > div.call-actions|Vidéo|Raccrocher | appel audi
 famille | deux-lignes | 320 | #activity|Tablette débranchée depuis N min | bandeau d'une ligne : 2 lignes à 320 px seulement
 famille | deux-lignes | 320 | #activity|Batterie de la tablette faible : N % | bandeau d'une ligne : 2 lignes à 320 px seulement
 famille | deux-lignes | 320 | #activity|Forfait internet de la tablette épuisé | bandeau d'une ligne : 2 lignes à 320 px seulement
+famille | boutons | 320 | div.dialog.dialog-menu.dialog-menu-croix > div.dialog-buttons.stack|Mamie Jeanne nous a quit|Une autre raison | menu « Pourquoi arrêtez-vous Papote ? » : sur le plus petit écran (320 px), le nom du proche fait passer le choix sur 2 lignes ; liste de choix alignés à gauche, pas une rangée de boutons (18/12)
+famille | deux-lignes | 320 | div.dialog-buttons.stack > button.secondary|Mamie Jeanne nous a quittés | menu « Pourquoi arrêtez-vous Papote ? » : sur le plus petit écran (320 px), le nom du proche fait passer le choix sur 2 lignes (18/12)
