@@ -46,7 +46,9 @@ $Inutiles = @(
     'com.blackview.userfeedback', 'com.blackview.apkupgrade',
     # Enregistreurs : bouton flottant « magnétophone » pendant un appel téléphone, par-dessus Papote
     # (vu le 29/10 sur T-003). Aucun enregistrement de voix sur la tablette (règle de Tanguy).
-    'com.blackview.call.recorder', 'com.android.soundrecorder'
+    'com.blackview.call.recorder', 'com.android.soundrecorder',
+    # 17/12 (Tanguy, conso SIM) : applis Google sans usage chez Mamie.
+    'com.google.android.apps.maps', 'com.google.android.gm', 'com.google.android.googlequicksearchbox', 'com.google.android.apps.docs', 'com.google.android.apps.photos', 'com.google.android.apps.tachyon', 'com.google.android.apps.meetings', 'com.google.android.videos'
 )
 
 $installes = (Adb shell pm list packages) -split "`n" | ForEach-Object { $_ -replace '^package:', '' }
@@ -54,6 +56,8 @@ $installes = (Adb shell pm list packages) -split "`n" | ForEach-Object { $_ -rep
 if ($Annuler) {
     Say 'Économie de données : retour aux réglages d''Android…' 'Cyan'
     Adb shell cmd netpolicy set restrict-background false | Out-Null
+    Adb shell settings put global wifi_scan_always_enabled 1 | Out-Null
+    Adb shell settings put global ble_scan_always_enabled 1 | Out-Null
     foreach ($p in $Inutiles) { if ($installes -contains $p) { Adb shell pm enable $p | Out-Null } }
     Say 'Applis remises et économiseur de données coupé.' 'Green'
     return
@@ -71,6 +75,10 @@ foreach ($g in 'com.google.android.gms', 'com.google.android.gsf') {
     if ($gu) { Adb shell cmd netpolicy add restrict-background-whitelist $gu | Out-Null }
 }
 Adb shell cmd netpolicy set restrict-background true | Out-Null
+# 17/12 : recherche Wi-Fi et Bluetooth en arrière-plan coupées (Google s'en sert pour situer la tablette et envoie
+# ce qu'il voit). La localisation reste allumée : Papote lit l'antenne de la carte SIM (Antennes.java).
+Adb shell settings put global wifi_scan_always_enabled 0 | Out-Null
+Adb shell settings put global ble_scan_always_enabled 0 | Out-Null
 # 2. Applis inutiles désactivées pour l'utilisateur (réversible, pas désinstallées).
 $faites = 0
 foreach ($p in $Inutiles) {

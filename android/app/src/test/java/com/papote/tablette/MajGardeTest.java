@@ -152,4 +152,40 @@ public class MajGardeTest {
         org.json.JSONArray m = Sync.sans(new org.json.JSONArray().put("appVersion").put("maj").put("sim"), "maj");
         assertEquals("[\"appVersion\",\"sim\"]", m.toString());
     }
+
+    // ---------- Mises à jour en Wi-Fi (15/12) ----------
+
+    private static final long JOUR = 24 * 3600_000L;
+
+    @Test
+    public void versionAttendLeWifiTroisJoursPuisPasseParLaSim() {
+        long t0 = 1_800_000_000_000L;
+        String a = MajGarde.noterVue(null, 250, t0);
+        assertEquals(250, MajGarde.codeAttente(a));
+        assertEquals(t0, MajGarde.vueLe(a));
+        assertTrue(!MajGarde.simPermise(MajGarde.vueLe(a), t0 + 2 * JOUR));
+        assertTrue(MajGarde.simPermise(MajGarde.vueLe(a), t0 + 3 * JOUR));
+    }
+
+    @Test
+    public void nouvellePublicationNeRepoussePasLesTroisJours() {
+        long t0 = 1_800_000_000_000L;
+        String a = MajGarde.noterVue(null, 250, t0);
+        assertEquals(a, MajGarde.noterVue(a, 250, t0 + JOUR));
+        String b = MajGarde.noterVue(a, 251, t0 + 2 * JOUR);
+        assertEquals(251, MajGarde.codeAttente(b));
+        assertEquals(t0, MajGarde.vueLe(b));
+        // Retour en arrière (numéro plus petit) ou réglage abîmé : l'attente repart.
+        assertEquals(t0 + JOUR, MajGarde.vueLe(MajGarde.noterVue(b, 249, t0 + JOUR)));
+        assertEquals(t0 + JOUR, MajGarde.vueLe(MajGarde.noterVue("n'importe quoi", 250, t0 + JOUR)));
+        // Horloge revenue en arrière (date dans le futur) : l'attente repart aussi, jamais bloquée.
+        assertEquals(t0, MajGarde.vueLe(MajGarde.noterVue("250:" + (t0 + 9 * JOUR), 250, t0)));
+    }
+
+    @Test
+    public void reglageIllisibleNePermetPasLaSim() {
+        assertEquals(-1, MajGarde.codeAttente(null));
+        assertEquals(0, MajGarde.vueLe("250"));
+        assertTrue(!MajGarde.simPermise(0, 1_800_000_000_000L));
+    }
 }

@@ -601,8 +601,10 @@ const SIM_SEND_BITRATE = 120_000;
 // vraie visio filmée à la main (outils/mesure-reseau) : image presque identique, ≈ 3,5 Mo la minute au lieu de 4,4.
 // À 250, le visage devient flou : ne pas descendre plus bas en pleine qualité.
 // Puis (Tanguy, 07/12) : 400 tant que le forfait du mois est sous 50 % (≈ 3,8 Mo la minute), 350 de 50 à 65 %.
-const SIM_RECEIVE_KBPS = 350;
-const SIM_RECEIVE_DEBUT_KBPS = 400;
+// Puis (Tanguy, 15/12, objectif 3 h 30 d'appel sur 1 Go) : 300 du début à 65 % (« très bonne qualité quand l'image ne
+// bouge pas » ; pas 250, flou). ≈ 3,2 Mo la minute au banc au lieu de 3,8.
+const SIM_RECEIVE_KBPS = 300;
+const SIM_RECEIVE_DEBUT_KBPS = 300;
 const SIM_DEBUT_POURCENT = 50;
 // Garde-fou du forfait (Forfait.java, pont simBudget), jamais sur le Wi-Fi :
 //   palier 1 (65 %) « eco »   : Mamie à 100 kbit/s, le proche demandé à 300 : 2,8 Mo la minute (mesuré
@@ -614,7 +616,7 @@ const ECO_RECEIVE_KBPS = 300;
 const MINI_SEND_BITRATE = 60_000;
 const MINI_RECEIVE_KBPS = 150;
 // Essai de qualité sur SIM, réglé par l'admin pour une famille (families/{fid}.forfaitSim.visio =
-// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 400 ou 350 / 120 en régime « sim »
+// { reception, envoi } en kbit/s, outils/admin/visio-sim.bat) : remplace 300 / 120 en régime « sim »
 // seulement (ni sur le Wi-Fi, ni aux paliers du garde-fou). Absent ou 0 : réglage normal.
 function visioSim() {
   try {

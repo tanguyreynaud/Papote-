@@ -117,4 +117,51 @@ final class MajGarde {
     static boolean refusDefinitif(int statut) {
         return statut == 4 || statut == 5 || statut == 7;
     }
+
+    // ---------- Mises à jour en Wi-Fi (Tanguy 15/12 : chaque Mo de la carte SIM compte pour les appels) ----------
+
+    /** Réglage gardé sur la tablette : « numéro de version:première fois vue (ms) ». */
+    static final String CLE_ATTENTE_WIFI = "majAttenteWifi";
+    /** Sans Wi-Fi pendant 3 jours depuis la première fois qu'une version a été vue, elle passe par la carte SIM. */
+    static final long SIM_APRES_MS = 3 * 24 * 3600_000L;
+    /** Pendant l'attente, coup d'œil au réseau toutes les heures (sans rien télécharger tant que c'est la SIM). */
+    static final long REGARD_WIFI_MS = 3600_000L;
+
+    /** Numéro de la version qui attend le Wi-Fi ; -1 si aucune. */
+    static int codeAttente(String attente) {
+        if (attente == null || attente.indexOf(':') <= 0) return -1;
+        try {
+            return Integer.parseInt(attente.substring(0, attente.indexOf(':')));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Première fois vue (ms) d'après le réglage gardé ; 0 si illisible. */
+    static long vueLe(String attente) {
+        if (attente == null) return 0;
+        int i = attente.indexOf(':');
+        try {
+            return i < 0 ? 0 : Long.parseLong(attente.substring(i + 1));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Réglage mis à jour quand la version « code » est vue : la date de la première attente est GARDÉE si une version
+     * plus récente arrive entre-temps (sinon chaque publication repousserait les 3 jours et une tablette sans Wi-Fi
+     * ne serait jamais mise à jour) ; elle repart seulement pour une version plus ancienne ou un réglage illisible.
+     */
+    static String noterVue(String attente, int code, long now) {
+        long debut = vueLe(attente);
+        int ancien = codeAttente(attente);
+        if (debut <= 0 || debut > now || ancien < 0 || ancien > code) return code + ":" + now;
+        return ancien == code ? attente : code + ":" + debut;
+    }
+
+    /** La carte SIM peut-elle servir au téléchargement ? Oui après 3 jours d'attente du Wi-Fi. */
+    static boolean simPermise(long vueLe, long now) {
+        return vueLe > 0 && now - vueLe >= SIM_APRES_MS;
+    }
 }

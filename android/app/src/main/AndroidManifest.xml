@@ -36,6 +36,11 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.papote.charge.RELANCER" />
+    <!-- Voir toutes les applis de la tablette (17/12) : sans ça, Android cache leur nom à Papote, le relevé de conso SIM
+         écrivait « système 10160 » au lieu du nom de l'appli Blackview, et Papote ne pouvait pas la masquer.
+         APK installé hors Play Store par le propriétaire de l'appareil : pas de règle du Play Store ici. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <!-- Lecture à voix haute (Android 11+ : le moteur de synthèse doit être déclaré visible) -->
     <queries>
         <intent>
@@ -55,6 +60,9 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar.Fullscreen">
+        <!-- Conso SIM (17/12) : les pages de Papote sont dans l'appli ou chez Firebase, la « navigation sécurisée »
+             de Google ne protège rien ici et fait parler les services Google sur la carte SIM. -->
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
 
         <!-- L'activité est aussi l'écran d'accueil (HOME) : la tablette démarre directement dessus. -->
         <activity

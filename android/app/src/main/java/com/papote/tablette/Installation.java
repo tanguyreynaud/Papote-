@@ -45,6 +45,13 @@ final class Installation {
             "com.google.android.healthconnect.controller", "com.blackview.weather", "com.blackview.filetrans",
             "com.blackview.easytrans", "com.blackview.appsedge", "com.blackview.userfeedback",
             "com.blackview.apkupgrade", "com.blackview.call.recorder", "com.android.soundrecorder",
+            // 17/12 (Tanguy, conso SIM) : applis Google sans usage chez Mamie.
+            "com.google.android.apps.maps", "com.google.android.gm", "com.google.android.googlequicksearchbox", "com.google.android.apps.docs", "com.google.android.apps.photos", "com.google.android.apps.tachyon", "com.google.android.apps.meetings", "com.google.android.videos",
+    };
+
+    /** Applis Google ajoutées le 17/12 : cachées aussi sur les tablettes déjà installées (MainActivity, à chaque démarrage). */
+    static final String[] INUTILES_17_12 = {
+            "com.google.android.apps.maps", "com.google.android.gm", "com.google.android.googlequicksearchbox", "com.google.android.apps.docs", "com.google.android.apps.photos", "com.google.android.apps.tachyon", "com.google.android.apps.meetings", "com.google.android.videos",
     };
 
     private Installation() { }

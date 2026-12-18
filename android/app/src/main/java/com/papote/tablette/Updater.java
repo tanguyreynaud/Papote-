@@ -43,6 +43,8 @@ final class Updater {
     private static final String FEED_SECOURS_TEST = "https://maj.mapapote.fr/version-test.json";
 
     private static int echecs;
+    /** La dernière vérification a trouvé une version qui attend le Wi-Fi (MajGarde.simPermise) : nouveau coup d'œil dans 1 h. */
+    private static volatile boolean attenteWifi;
     /** La dernière vérification a trouvé une version mais ne l'a pas installée : un appel ou un SOS était en cours. */
     private static volatile boolean reportee;
 
@@ -70,6 +72,28 @@ final class Updater {
     /** Délai avant la prochaine vérification après un échec : 5 min si un appel l'a reportée, sinon de plus en plus long. */
     static long attenteMs() {
         return reportee ? 5 * 60_000L : MajGarde.attenteApresEchec(echecs);
+    }
+
+    /** Prochaine vérification après un succès : 1 h si une version attend le Wi-Fi (sans réseau tant qu'il n'est pas là), sinon 24 h. */
+    static long prochaineMs() {
+        return attenteWifi ? MajGarde.REGARD_WIFI_MS : 24 * 3600_000L;
+    }
+
+    /**
+     * La tablette est-elle sur un réseau sans compteur (Wi-Fi de la maison) ? false sur la carte SIM, sur le
+     * partage de connexion d'un téléphone (Android le compte comme limité) ou sans réseau.
+     */
+    static boolean sansCompteur(Context context) {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.Network n = cm == null ? null : cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
+            // 11 = NetworkCapabilities.NET_CAPABILITY_NOT_METERED (écrit en chiffre : le faux Android des parcours de Mamie
+            // ne connaît pas ce nom).
+            return caps != null && caps.hasCapability(11);
+        } catch (Exception e) {
+            return false;
+        }
     }
     /** Une seule vérification à la fois (une annonce peut arriver pendant un téléchargement). */
     private static final AtomicBoolean enCours = new AtomicBoolean(false);
@@ -100,15 +124,16 @@ final class Updater {
 
     /** Même chose ; « occupation » retient l'installation tant qu'un appel ou un SOS est en cours. */
     static boolean check(Context context, Occupation occupation) {
-        return check(context, occupation, 180);
+        return check(context, occupation, 180, false);
     }
 
     /** tours : combien de fois 10 s l'installation attend la fin d'un appel (0 : elle n'attend pas, elle est reportée). */
-    private static boolean check(Context context, Occupation occupation, int tours) {
+    private static boolean check(Context context, Occupation occupation, int tours, boolean force) {
         if (!enCours.compareAndSet(false, true)) return true;
         try {
             reportee = false;
-            return verifier(context, occupation, tours);
+            attenteWifi = false;
+            return verifier(context, occupation, tours, force);
         } finally {
             enCours.set(false);
         }
@@ -132,7 +157,8 @@ final class Updater {
             // Appel ou SOS en cours : rien n'est téléchargé ni installé maintenant (l'installation ferme Papote), et
             // le fil de la synchronisation n'attend pas la fin de l'appel.
             if (MainActivity.occupee()) return "Impossible pour l'instant : un appel est en cours sur la tablette. Redemandez dans quelques minutes.";
-            boolean fait = check(context, MainActivity::occupee, 0);
+            // Ordre de l'administrateur : téléchargée tout de suite, même sur la carte SIM (environ 8 Mo).
+            boolean fait = check(context, MainActivity::occupee, 0, true);
             if (!fait && reportee) return "Impossible pour l'instant : un appel est en cours sur la tablette. Redemandez dans quelques minutes.";
             if (!fait) return "Impossible de mettre à jour pour l'instant (téléchargement raté), la tablette réessaiera toute seule.";
             return "Mise à jour vers la version " + nom + " lancée : Papote se relance toute seule dans une minute.";
@@ -141,13 +167,25 @@ final class Updater {
         }
     }
 
-    private static boolean verifier(Context context, Occupation occupation, int tours) {
+    private static boolean verifier(Context context, Occupation occupation, int tours, boolean force) {
         try {
-            boolean test = "test".equals(context.getSharedPreferences("papote", Context.MODE_PRIVATE).getString("canal", ""));
+            android.content.SharedPreferences p = context.getSharedPreferences("papote", Context.MODE_PRIVATE);
+            boolean test = "test".equals(p.getString("canal", ""));
+            // Mises à jour en Wi-Fi (Tanguy 15/12, forfait SIM) : une version déjà repérée qui attend le Wi-Fi
+            // n'est même pas redemandée tant que la tablette est sur la carte SIM (aucun octet).
+            boolean wifi = sansCompteur(context);
+            long now = System.currentTimeMillis();
+            String attente = p.getString(MajGarde.CLE_ATTENTE_WIFI, null);
+            if (!force && !wifi && MajGarde.codeAttente(attente) > currentVersion(context)
+                    && !MajGarde.simPermise(MajGarde.vueLe(attente), now)) {
+                attenteWifi = true;
+                return true;
+            }
             JSONObject feed = choisir(context, lireVersions(test));
             int latest = feed.getInt("versionCode");
             long current = currentVersion(context);
             if (latest <= current) {
+                p.edit().remove(MajGarde.CLE_ATTENTE_WIFI).apply();
                 echecs = 0;
                 noter(context, "À jour : version " + latest + " du canal " + MajGarde.canal(test ? "test" : "") + " déjà installée");
                 return true;
@@ -167,6 +205,22 @@ final class Updater {
                 noter(context, "Version " + latest + " ignorée : " + refus);
                 echecs = 0;
                 return true;
+            }
+            // Sur la carte SIM, une nouvelle version attend le Wi-Fi ; sans Wi-Fi pendant 3 jours, elle passe par la
+            // carte SIM (une tablette sans box doit quand même recevoir les correctifs). Plusieurs publications
+            // pendant l'attente ne coûtent qu'un téléchargement, la plus récente. L'ordre de l'admin passe toujours.
+            String vue = MajGarde.noterVue(attente, latest, now);
+            if (!vue.equals(attente)) p.edit().putString(MajGarde.CLE_ATTENTE_WIFI, vue).apply();
+            if (!force && !wifi) {
+                long vueLe = MajGarde.vueLe(vue);
+                if (!MajGarde.simPermise(vueLe, now)) {
+                    attenteWifi = true;
+                    noter(context, "Version " + latest + " disponible : téléchargement en Wi-Fi, ou par la carte SIM le "
+                            + new java.text.SimpleDateFormat("dd/MM", java.util.Locale.FRANCE).format(new java.util.Date(vueLe + MajGarde.SIM_APRES_MS))
+                            + " sans Wi-Fi d'ici là");
+                    return true;
+                }
+                if (echecs == 0) Journal.log(context, "Mise à jour par la carte SIM : pas de Wi-Fi depuis 3 jours");
             }
             // Au plus 3 essais par jour pour un même APK, et chaque essai reprend là où le précédent s'est arrêté
             // (RM5, Tanguy 12/11 : Range sur raw.githubusercontent.com, vérifié 206 ; empreinte SHA-256 ensuite).
