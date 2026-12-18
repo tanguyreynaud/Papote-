@@ -3502,8 +3502,12 @@ let coupuresStorage = 0;
 // storageCoupe : Storage mis de côté parce que le réseau ne le laisse pas passer (pas parce qu'il a refusé). Une
 // vidéo trop lourde pour la base continue de l'essayer : elle attend le bon réseau au lieu d'être refusée.
 let storageCoupe = null;
+// Seul un vrai refus du serveur (STORAGE_REFUSE) met Storage de côté pour toute la session. Avant, n'importe quelle
+// autre erreur (storage/unknown, fréquente sur un réseau mobile qui hésite) le faisait aussi, sur une simple photo ou
+// une vidéo : tous les envois de plusieurs photos qui suivaient partaient alors une photo par envoi (Tanguy, 18/12 :
+// 2 envois de son frère arrivés photo par photo, dans Photos comme dans la cloche).
 function storageSansReponse(err) {
-  const coupure = err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled';
+  const coupure = !STORAGE_REFUSE.includes(err?.code);
   if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
   if (!coupure) { storage = null; storageCoupe = null; }
   return coupure;
@@ -3557,7 +3561,12 @@ const STORAGE_REFUSE = ['storage/unauthorized', 'storage/unauthenticated', 'stor
 async function sendPhotos(item) {
   const { photos, text, author } = item;
   // storageCoupe : Storage mis de côté pour un réseau qui hésite ; plusieurs photos l'attendent quand même (voir plus bas).
-  const st = photos.length > 1 ? storage || storageCoupe : storage;
+  // Sans Storage du tout (refus plus tôt dans la session, ou pas ouvert au lancement) : on le rouvre et on réessaie,
+  // plutôt que de couper l'envoi en une photo par envoi. Seul un nouveau refus net le coupe (voir plus bas).
+  if (photos.length > 1 && !item.parLaBase && !storage && !storageCoupe) {
+    try { ouvrirStorage(bucketUrl()); } catch (e) { /* toujours indisponible */ }
+  }
+  const st = item.parLaBase ? null : photos.length > 1 ? storage || storageCoupe : storage;
   if (photos.length === 1 || !st) {
     while (photos.length) {
       // La première porte la légende et l'identifiant de l'envoi ; les suivantes (repli sans Storage) ont le leur.
@@ -3583,8 +3592,14 @@ async function sendPhotos(item) {
     // Avant, 5 photos devenaient 5 envois : 5 cartes dans Photos, 10 lignes dans la cloche, 5 arrivées et 5 sons
     // chez Mamie (Tanguy, 17/12). Les photos déjà transférées sont gardées ; l'envoi attend et repart en un seul
     // bloc dès que Storage répond (envois en attente, toutes les minutes).
-    if (!STORAGE_REFUSE.includes(err?.code)) {
-      if (err?.code === 'storage/retry-limit-exceeded' || err?.code === 'storage/canceled') storageSansReponse(err);
+    // Un refus peut n'être que passager : sur iPhone, l'appli quittée pendant l'envoi revient avec une connexion
+    // périmée (storage/unauthenticated, unauthorized) le temps qu'elle se renouvelle (Tanguy, 18/12 : envois de son
+    // frère, iPhone, arrivés photo par photo). L'envoi attend donc aussi, et Storage est rouvert au prochain essai ;
+    // il n'est coupé en une photo par envoi qu'après 3 refus de suite, à une minute d'écart au moins.
+    const refus = STORAGE_REFUSE.includes(err?.code);
+    if (refus) item.refusStorage = (item.refusStorage || 0) + 1;
+    if (!refus || item.refusStorage < 3) {
+      storageSansReponse(err);
       err.photosEnAttente = true;
       throw err;
     }
@@ -3592,9 +3607,8 @@ async function sendPhotos(item) {
     for (const f of uploaded) deleteObject(ref(st, f.storagePath)).catch(() => {});
     item.uploaded = [];
     storageSansReponse(err);
-    const ensuite = storage; // simple coupure : les envois suivants réessaieront Storage
-    storage = null; // cet envoi-ci finit par la base, une photo à la fois
-    try { return await sendPhotos(item); } finally { storage = ensuite; }
+    item.parLaBase = true; // cet envoi-ci finit par la base, une photo à la fois
+    return sendPhotos(item);
   }
   await addStoragePost({
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
