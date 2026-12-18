@@ -93,7 +93,7 @@ jobs:
       # Aucun scénario oublié ni lancé deux fois, et autant de tâches que de morceaux.
       - name: Chaque scénario dans exactement un morceau
         env:
-          MORCEAUX_CI: 6
+          MORCEAUX_CI: 7
         run: |
           node morceaux.js verifier
           n=$(node morceaux.js nombre)
