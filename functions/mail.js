@@ -994,31 +994,31 @@ function etiquetteRetour({ nom, lien, qr, avant, fin, retractation, montant, pre
         : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : ''}` } : (rembourse || null),
     ], { texte: 'Afficher le QR code', lien });
   }
-  return message(fin ? 'Comment nous rendre la tablette Papote' : 'Votre étiquette de retour Papote', [
+  return message(fin ? 'Comment nous rendre la tablette Papote' : 'Votre bon de retour Papote', [
     bonjour(nom),
     fin ? (retractation != null
       ? '<b>Votre commande est annulée.</b> Il reste à nous renvoyer la tablette.'
       : deces ? 'L\'abonnement Papote est arrêté. Quand vous le pourrez, la tablette prêtée est à nous renvoyer.'
         : 'Votre abonnement est terminé, merci de votre confiance. <b>Il reste à nous renvoyer la tablette prêtée.</b>') : null,
-    `${fin ? 'L\'étiquette est prépayée : rien à payer.' : `<b>Voici l'étiquette prépayée pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-la avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
+    `${fin ? 'Le retour est offert : rien à payer.' : `<b>Voici le bon de retour pour nous renvoyer ${panne ? 'la tablette' : cassee ? 'l\'ancienne tablette, celle qui est cassée' : 'l\'élément à remplacer'} : rien à payer.</b>`} Imprimez-le avec le bouton ci-dessous ; un point relais peut aussi l'imprimer si vous montrez cet e-mail.`,
     { etapes: fin ? [
       CARTON_ETAPE,
-      'Collez l\'étiquette dessus et déposez le colis dans un point relais Mondial Relay.',
+      'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
     ] : panne ? [
       CARTON_ETAPE,
-      'Collez l\'étiquette dessus et déposez le colis dans un point relais Mondial Relay.',
+      'Collez le bon de retour dessus et déposez le colis dans un point relais Mondial Relay.',
       'Dès que la tablette en panne nous parvient, nous vous envoyons la nouvelle.',
     ] : cassee ? [
-      'Mettez la tablette cassée dans un carton et collez l\'étiquette dessus.',
+      'Mettez la tablette cassée dans un carton et collez le bon de retour dessus.',
       'Déposez le colis dans un point relais Mondial Relay.',
     ] : [
-      'Mettez l\'élément à remplacer dans un carton et collez l\'étiquette dessus.',
+      'Mettez l\'élément à remplacer dans un carton et collez le bon de retour dessus.',
       'Déposez le colis dans un point relais Mondial Relay.',
       'Gardez la tablette : elle continue de fonctionner.',
     ] },
     fin && avant && !preleve ? { encadre: deces ? `Vous avez jusqu'au <b>${dateEnClair(avant)}</b>. ${RETOUR_DECES}` : `Date limite : <b>${dateEnClair(avant)}</b>.${rembourse ? ` ${rembourse}` : (montant ? ` Sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` : '')}` } : (rembourse || null),
     fin && !rembourse && montant ? (deces ? { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. ${MANQUANTS}` } : MANQUANTS) : null,
-  ], { texte: 'Imprimer l\'étiquette', lien });
+  ], { texte: 'Imprimer le bon de retour', lien });
 }
 
 function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
@@ -1026,19 +1026,19 @@ function rappelRestitution({ nom, avant, lien, qr, montant, deces }) {
     return message('La tablette Papote, un petit rappel', [
       bonjour(nom),
       `Nous n'avons pas encore reçu la tablette prêtée. Vous pouvez la déposer dans un point relais Mondial Relay jusqu'au <b>${dateEnClair(avant)}</b>.`,
-      lien ? `Votre ${qr ? 'QR code' : 'étiquette'} prépayé${qr ? '' : 'e'} est disponible avec le bouton ci-dessous.` : 'Pour obtenir le QR code prépayé :',
+      lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code prépayé :',
       lien ? null : { etapes: ETAPES_RETOUR_QR },
       RETOUR_DECES,
       { petit: `Sans retour à cette date, le matériel prêté (${euros(montant)}) serait facturé. Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.` },
-    ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer l\'étiquette', lien } : APPLI_RETOUR);
+    ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
   }
   return message('Pensez à nous rendre la tablette Papote', [
     bonjour(nom),
     { encadre: `<b>Nous n'avons pas encore reçu la tablette.</b> Déposez-la dans un point relais Mondial Relay avant le <b>${dateEnClair(avant)}</b> : sans retour à cette date, ${euros(montant)} seront prélevés sur votre compte.` },
-    lien ? `Votre ${qr ? 'QR code' : 'étiquette'} prépayé${qr ? '' : 'e'} est disponible avec le bouton ci-dessous.` : 'Pour obtenir le QR code prépayé :',
+    lien ? `Votre ${qr ? 'QR code' : 'bon'} de retour est disponible avec le bouton ci-dessous. Le retour est offert.` : 'Pour obtenir le QR code prépayé :',
     lien ? null : { etapes: ETAPES_RETOUR_QR },
     { petit: 'Si vous avez déjà déposé le colis, ne tenez pas compte de ce message.' },
-  ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer l\'étiquette', lien } : APPLI_RETOUR);
+  ], lien ? { texte: qr ? 'Afficher le QR code' : 'Imprimer le bon de retour', lien } : APPLI_RETOUR);
 }
 
 // Famille arrêtée depuis bientôt 3 mois (purge.js) : les photos seront effacées le … ; un mois pour les garder.
@@ -1162,7 +1162,7 @@ function panneAnnulee({ nom }) {
   return message('Gardez votre tablette Papote', [
     bonjour(nom),
     '<b>Bonne nouvelle : la tablette remarche, inutile de nous la renvoyer.</b>',
-    'L\'étiquette ou le QR code de retour reçu par e-mail n\'est plus à utiliser. Rien à payer, rien à faire.',
+    'Le bon de retour ou le QR code reçu par e-mail n\'est plus à utiliser. Rien à payer, rien à faire.',
     'Si elle refait des siennes, le chat d\'aide de l\'appli Papote est là.',
   ]);
 }
