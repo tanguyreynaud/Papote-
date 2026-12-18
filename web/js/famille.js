@@ -6765,7 +6765,7 @@ $('btn-resilier-deces').addEventListener('click', async () => {
   const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.
-  const libelle = b.textContent;
+  const libelle = [...b.childNodes]; // le nom du proche est dans un span (grand-name-maj), gardé tel quel
   b.disabled = true;
   b.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner-inline' }), 'Un instant…');
   try {
@@ -6775,7 +6775,7 @@ $('btn-resilier-deces').addEventListener('click', async () => {
     });
   } finally {
     b.disabled = false;
-    b.textContent = libelle;
+    b.replaceChildren(...libelle);
   }
 });
 
@@ -9803,6 +9803,7 @@ let moiTel = '';
 // (compte ouvert sans aucune invitation), l'étape du code est passée : il sera demandé à l'entrée dans la famille.
 const SANS_FAMILLE = 'sans-famille';
 let inviteParEmail = false;
+let fidFicheMoi = ''; // famille où ce compte a déjà sa fiche (même en attente), sans y être encore entré
 const lienFamilleIci = () => !!(session?.fid || inviteCode() || inviteParEmail);
 async function envoyerCodeMoi() {
   showError($('moi-code-error'), '');
@@ -9812,7 +9813,7 @@ async function envoyerCodeMoi() {
   b.dataset.envoyeA = b.dataset.tel;
   const erreur = await occupe(b, 'Envoi…', async () => {
     try {
-      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || null, tel: moiTel, code: inviteCode() || null });
+      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || fidFicheMoi || null, tel: moiTel, code: inviteCode() || null });
       codeEnvoyeLe = Date.now();
       return '';
     } catch (err) {
@@ -9845,7 +9846,7 @@ $('form-moi-tel').addEventListener('submit', async (e) => {
     const code = $('moi-code').value.replace(/\D/g, '');
     if (code.length !== 6) return 'Le code a 6 chiffres.';
     try {
-      const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || null, code })).data || {};
+      const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || fidFicheMoi || null, code })).data || {};
       if (!r.ok) return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.` : 'Code incorrect. Touchez « Renvoyer un code ».';
       noterTelVerifieIci(moiTel);
       return '';
@@ -10194,7 +10195,7 @@ const TEL_MANQUANT = 'Indiquez votre numéro de portable.';
 // (Profil, et juste après l'entrée dans la famille) ; l'admin montre un doublon resté (functions/tel-unique.js).
 // Le message dit quoi faire (Tanguy 17/11) : son propre numéro, ou, dans « Vos informations », la case sans numéro.
 const telDouble = (prenom, caseSansTel = false) => `Ce numéro est déjà celui ${deOuD(prenom)}${prenom} dans la famille. Indiquez votre propre numéro de portable${
-  caseSansTel ? ", ou cochez « Je n'ai pas de numéro, ou un numéro étranger »" : ''}.`;
+  caseSansTel ? ', ou laissez le champ vide' : ''}.`;
 // Prénom de l'autre proche (pas la tablette, pas moi) qui a déjà ce numéro, sinon ''.
 function telPrisDans(membres, tel, uid) {
   const t = telPropre(tel);
@@ -10351,7 +10352,7 @@ function oublierCompte() {
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
   for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'phone-push-text', 'phone-pause-text',
     'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
-  document.querySelectorAll('.grand-name').forEach((e) => { e.textContent = ''; });
+  document.querySelectorAll('.grand-name, .grand-name-maj').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
   for (const id of ['moi-prenom', 'moi-tel', 'my-name', 'my-tel', 'family-name']) if ($(id)) $(id).value = '';
   authUser = null;
@@ -11424,9 +11425,12 @@ async function entrerDansLAppli() {
     // Fiche d'avant tout juste complétée (uid ajouté) : elle n'était pas encore dans la liste.
     const memberships = completee ? await myMemberships() : lues;
     await retrouverAnniv(memberships);
-    // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
     nomInvitationMoi = invitationsLues.find((inv) => !inv.preparee && inv.familyName)?.familyName || '';
-    inviteParEmail = invitationsLues.length > 0;
+    // Lien avec une famille pour le code SMS : une invitation, ou une fiche même en attente (« Rejoindre » refusé pour
+    // un numéro déjà pris : la fiche existe, l'invitation est effacée ; serveur, lienFamille).
+    fidFicheMoi = memberships.find((m) => m.member && m.member.role !== 'tablette')?.fid || '';
+    inviteParEmail = invitationsLues.length > 0 || !!fidFicheMoi;
+    // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
     if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));
     // Arrivé par le bouton « Rejoindre la famille » de l'e-mail d'invitation, qui vient de le connecter (03/12) : il

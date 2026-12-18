@@ -59,7 +59,7 @@ test('Abonnement arrêté (résilié) : aucun « doit être réglé », ni pour 
   await paul.page.locator('#abo-banner', { hasText: "qui peut régler l'abonnement" }).waitFor();
 });
 
-test('Décès : « Votre proche est décédé ? » arrête Papote en un geste, sans « Avant de partir » ni « Merci de rester »', async (t) => {
+test('Décès : « Mamie Emma nous a quittés ? » arrête Papote en un geste, sans « Avant de partir » ni « Merci de rester »', async (t) => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   s.avancer(31);
@@ -72,6 +72,9 @@ test('Décès : « Votre proche est décédé ? » arrête Papote en un geste, s
   await julie.page.click('#btn-abo-page');
   await g.attendreVue(julie, 'view-abonnement');
   await julie.page.locator('#btn-resilier-deces').waitFor({ state: 'visible' });
+  // Le nom du proche, pas « Votre proche » (Tanguy, 18/12) ; « nous a quittés » s'accorde pour un homme comme une femme.
+  const { name } = await g.lire(`families/${fid}`);
+  assert.strictEqual((await julie.page.locator('#btn-resilier-deces').innerText()).trim(), `${name} nous a quittés ?`);
   await capture(julie, 'B-page-abonnement-bouton-deces');
   await julie.page.click('#btn-resilier-deces');
   const question = await g.texteFenetre(julie);
