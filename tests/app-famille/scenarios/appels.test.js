@@ -217,6 +217,45 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   await mamie.arreterRelais();
 });
 
+// « Ça sonne… » seulement quand la tablette sonne vraiment (ap23, Tanguy 18/12) : une tablette récente (2.99.142 et
+// après) écrit sonneA en se mettant à sonner. Avant ça : « Appel vers Mamie Emma… », sans tonalité. Rien au bout de
+// 15 s : l'appel s'arrête, « La tablette … ne répond pas », Réessayer / Fermer.
+test('Appel vidéo vers une tablette récente : « Ça sonne » et la tonalité attendent qu\'elle sonne ; sinon « ne répond pas »', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const uid = (await g.liste(`families/${fid}/members`)).find((m) => m.email === 'julie@exemple.fr').id;
+  await s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ appVersion: '2.99.142' });
+  await julie.page.reload(); // la fiche de la tablette relue avec sa version
+  await g.attendreVue(julie, 'view-home', 30_000);
+
+  // La tablette sonne au bout de 3 s.
+  await ecouterTonalite(julie);
+  await lancerAppel(julie);
+  await julie.page.locator('#call-status', { hasText: 'Appel vers Mamie Emma…' }).waitFor();
+  const [appel] = await g.attendreBase(async () => { const l = await appelsDe(fid, uid); return l.length && l; }, 'appel écrit');
+  await julie.page.waitForTimeout(3000);
+  assert.strictEqual(await julie.page.evaluate(() => window.__notes440), 0, 'pas de tonalité avant que la tablette sonne');
+  assert.doesNotMatch(await julie.page.locator('#call-status').innerText(), /Ça sonne/);
+  await s.db.doc(`families/${fid}/calls/${appel.id}`).update({ sonneA: s.FieldValue.serverTimestamp() });
+  await julie.page.locator('#call-status', { hasText: 'Ça sonne' }).waitFor();
+  await julie.page.waitForFunction(() => window.__notes440 >= 1, null, { timeout: 6_000 });
+  await julie.page.click('#call-hangup');
+  await g.attendreBase(async () => (await s.db.doc(`families/${fid}/calls/${appel.id}`).get()).data().state === 'ended', 'appel raccroché');
+  await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
+
+  // La tablette ne dit rien (plus de réseau) : au bout de 15 s, l'appel s'arrête et c'est dit calmement.
+  await julie.page.evaluate(() => { window.__notes440 = 0; });
+  await lancerAppel(julie);
+  await julie.page.locator('#call-status', { hasText: 'Appel vers Mamie Emma…' }).waitFor();
+  const deuxieme = await g.attendreBase(async () => (await appelsDe(fid, uid)).find((c) => c.id !== appel.id), 'deuxième appel écrit');
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'ne répond pas' }).waitFor({ timeout: 25_000 });
+  assert.match(await g.texteFenetre(julie), /La tablette de Mamie Emma ne répond pas\. Elle n'a peut-être plus de réseau\./);
+  assert.strictEqual(await julie.page.evaluate(() => window.__notes440), 0, 'aucune tonalité');
+  assert.strictEqual((await s.db.doc(`families/${fid}/calls/${deuxieme.id}`).get()).data().state, 'ended');
+  await g.repondre(julie, 'Fermer');
+  await julie.page.locator('#call').waitFor({ state: 'hidden' });
+});
+
 test('Appel refusé par la tablette : proposition de laisser un message vidéo ; raccrocher pendant la sonnerie', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });

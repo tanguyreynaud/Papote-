@@ -4240,6 +4240,8 @@ function appelDansApp(chemin) {
 }
 
 const CALL_MESSAGES = {
+  // La tablette n'a pas encore dit « je sonne » (ap23, 18/12) : pas de tonalité, pas de « Ça sonne… » mensonger.
+  appel: () => `Appel vers ${session?.family?.name || 'la tablette'}…`,
   ringing: () => 'Ça sonne…', // le nom est déjà écrit en grand juste au-dessus
   accepted: () => 'Connexion…',
   connected: () => '',
@@ -4253,6 +4255,33 @@ const END_MESSAGES = {
   missed: 'Pas de réponse',
   failed: 'La connexion vidéo a échoué',
 };
+
+// La tablette dit « je sonne » (appel.sonneA) depuis l’APK 2.99.142 (ap23, 18/12). Avant, elle ne le dit jamais :
+// attendre sa réponse arrêterait tous les appels. Numéro à ajuster si l'APK sort sous un autre numéro.
+const TABLETTE_SONNE_DES = [2, 99, 142];
+// La version est sur la fiche principale de la tablette, pas sur celle de son compte des appels : on prend la plus
+// récente des fiches « tablette » de la famille.
+function tabletteDitSonne() {
+  return tabletMembers.some((m) => {
+    const v = String(m.appVersion || '').split('.').map((n) => parseInt(n, 10));
+    if (!m.appVersion || v.some(Number.isNaN)) return false;
+    for (let i = 0; i < TABLETTE_SONNE_DES.length; i++) {
+      const a = v[i] || 0;
+      if (a !== TABLETTE_SONNE_DES[i]) return a > TABLETTE_SONNE_DES[i];
+    }
+    return true;
+  });
+}
+async function tabletteInjoignable() {
+  stopTonalite();
+  leaveCallScreen();
+  tuileLibre();
+  const nom = session?.family?.name || '';
+  const reessayer = await askConfirm(`La tablette ${deOuD(nom)}${nom} ne répond pas. Elle n'a peut-être plus de réseau.`, 'Réessayer', 'Fermer');
+  if (!reessayer || !session || currentCall || callStarting) return;
+  appelConfirme = true; // « Réessayer » vaut confirmation : pas de 2e question « Appeler … en vidéo ? »
+  $('tile-call').click();
+}
 
 // Fin d'appel (ou appel qui n'a pas pu se faire) : l'écran crème avec la photo, le nom et la raison,
 // sans bouton (il se ferme tout seul), quel que soit l'écran d'avant (vidéo, audio, sonnerie).
@@ -5328,8 +5357,10 @@ $('tile-call').addEventListener('click', async () => {
       remote: $('call-remote'),
       onRegime: regimeAppel,
       onReseau: noterReseauAppel,
+      // Tablette qui sait dire « je sonne » (APK TABLETTE_SONNE_DES et après) : « Ça sonne… » attend sa réponse.
+      attendreSonnerie: tabletteDitSonne(),
       onState: (state) => {
-        if (!allowed && state === 'ringing') enterCallScreen();
+        if (!allowed && (state === 'ringing' || state === 'appel')) enterCallScreen();
         etatNatif(state === 'connected' || state === 'reconnecting' ? 'en_cours' : state === 'ringing' ? 'sonne' : 'connexion', true);
         // L'écran crème reste jusqu'à la première image de Mamie (voir « playing » plus bas) : pas d'écran noir.
         // « Reconnexion… » s'écrit par-dessus la dernière image, sans revenir à l'écran crème.
@@ -5340,6 +5371,8 @@ $('tile-call').addEventListener('click', async () => {
       onEnd: (reason) => {
         currentCall = null;
         callAbort = null;
+        // La tablette n'a jamais sonné (ap23, Tanguy 18/12) : on le dit calmement, avec Réessayer et Fermer.
+        if (reason === 'injoignable') { tabletteInjoignable(); return; }
         finDAppel(END_MESSAGES[reason] || 'Appel terminé');
         setTimeout(() => {
           if (currentCall) return;

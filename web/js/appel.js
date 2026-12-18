@@ -248,6 +248,7 @@ async function loadIceServers() {
 }
 
 const RING_TIMEOUT_MS = 45_000;
+const SONNE_MAX_MS = 15_000; // la tablette n'a pas dit « je sonne » : elle n'a sans doute plus de réseau (ap23)
 
 // Ce que l'app demande au téléphone. famille.js les demande lui-même, pendant le toucher (autorisations.js),
 // puis donne le flux à startCall / answerIncoming / enableVideo.
@@ -922,7 +923,13 @@ export async function startCall(fid, caller, ui) {
     busy.name = 'BusyError';
     throw busy;
   }
-  ui.onState('ringing');
+  // « Ça sonne… » seulement quand la tablette sonne vraiment (ap23, Tanguy 18/12) : elle le dit en écrivant sonneA.
+  // Avant, « Ça sonne… » et la tonalité partaient dès l'appel écrit, même tablette sans réseau depuis quelques
+  // minutes (la tuile ne se grise qu'après un long silence) : le proche croyait que ça sonnait chez Mamie. Entre les
+  // deux, « Appel vers … », sans tonalité. Sans nouvelle au bout de SONNE_MAX_MS : l'appel s'arrête (« injoignable »).
+  // ui.attendreSonnerie faux (tablette d'avant ce changement, qui n'écrit jamais sonneA) : comme avant.
+  let sonne = !ui.attendreSonnerie;
+  ui.onState(sonne ? 'ringing' : 'appel');
 
   let finished = false;
   let bilan = null;
@@ -933,6 +940,7 @@ export async function startCall(fid, caller, ui) {
     if (finished) return;
     finished = true;
     clearTimeout(ringTimer);
+    clearTimeout(sonneTimer);
     clearTimeout(bilan);
     arreterCapture();
     // Liaison refaite en cours d'appel : noté une fois, à la fin (combien de fois, la plus longue coupure).
@@ -951,6 +959,7 @@ export async function startCall(fid, caller, ui) {
   };
 
   const ringTimer = setTimeout(() => finish('missed', 'missed'), RING_TIMEOUT_MS);
+  const sonneTimer = sonne ? null : setTimeout(() => { if (!sonne) finish('injoignable', 'ended'); }, SONNE_MAX_MS);
 
   let connecte = false;
   const siConnecte = () => {
@@ -979,6 +988,11 @@ export async function startCall(fid, caller, ui) {
     if (!data) return;
     noterReseau(pc, data, ui);
     if (tabletteSaitDebout(data)) sent.tabletteDebout(true);
+    if (!sonne && (data.sonneA || data.answer)) {
+      sonne = true;
+      clearTimeout(sonneTimer);
+      if (!data.answer && !finished) ui.onState('ringing');
+    }
     if (data.answer && !answered) {
       answered = true;
       clearTimeout(ringTimer);

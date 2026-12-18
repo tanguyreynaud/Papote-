@@ -1032,6 +1032,14 @@ service cloud.firestore {
           && request.resource.data.priseEnCours.keys().hasOnly(['uid', 'a'])
           && request.resource.data.priseEnCours.uid == request.auth.uid
           && request.resource.data.priseEnCours.a == request.time;
+        // « Je sonne » (ap23, 18/12) : la tablette appelée note, une fois, l'heure où elle se met à sonner. Le proche
+        // n'affiche « Ça sonne… » qu'à ce moment-là.
+        allow update: if isMember(fid)
+          && get(memberPath(fid)).data.get('role', '') == 'tablette'
+          && resource.data.state == 'ringing'
+          && resource.data.get('sonneA', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sonneA'])
+          && request.resource.data.sonneA == request.time;
         // La tablette écrit l'appel tout de suite (sans offre, pour que les téléphones sonnent plus
         // tôt), puis y ajoute son offre une seule fois, avec son réseau (sim ou wifi : qualité de la vidéo)
         // et son régime si son forfait SIM est presque épuisé (eco, mini : image réduite ; audio : sans image).

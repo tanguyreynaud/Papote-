@@ -287,6 +287,18 @@ test('appels : lancés en son nom et « ringing » ; l\'offre ajoutée par l\'ap
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/a1`), { offer: { type: 'offer', sdp: 'v=0' } }));
 });
 
+// « Je sonne » (ap23, 18/12) : la tablette appelée note une fois l'heure où elle sonne ; un proche ne le peut pas.
+test('appels : « je sonne » écrit par la tablette seule, une fois, pendant que ça sonne', async () => {
+  await famille();
+  await setDoc(doc(proche('julie'), `families/${FID}/calls/s1`), { callerUid: 'julie', callerName: 'Julie', state: 'ringing', createdAt: serverTimestamp() });
+  const ref = (qui) => doc(qui === 'tab' ? tablette('tab') : proche(qui), `families/${FID}/calls/s1`);
+  await assertFails(updateDoc(ref('paul'), { sonneA: serverTimestamp() }));
+  await assertFails(updateDoc(ref('tab'), { sonneA: Timestamp.now() }));
+  await assertFails(updateDoc(ref('tab'), { sonneA: serverTimestamp(), state: 'accepted' }));
+  await assertSucceeds(updateDoc(ref('tab'), { sonneA: serverTimestamp() }));
+  await assertFails(updateDoc(ref('tab'), { sonneA: serverTimestamp() }));
+});
+
 // « Je réponds » (ap22, 18/12) : marque posée au toucher sur « Répondre », pour taire les autres écrans.
 test('appels : « je réponds » à son nom, à l\'heure du serveur, seulement pendant que ça sonne, rien d\'autre', async () => {
   await famille();
