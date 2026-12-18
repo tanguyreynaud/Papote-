@@ -296,7 +296,8 @@ function dialog(message, buttons, extra = null) {
     // Petit écran : la fenêtre, plus haute que l'écran, défile à l'intérieur. Sans preventScroll, le bouton qui prend
     // la main (en bas) faisait défiler jusqu'à lui : on arrivait sur la fin du texte, titre et premières étapes coupés
     // (tests du 21/11, « Que faire ? » : Marc, Nadia, Paul). La fenêtre s'ouvre toujours sur son titre.
-    (extra?.stack ? row.firstChild : row.lastChild).focus({ preventScroll: true }); // rangée ou empilés : le bouton principal est le dernier
+    // Rangée ou empilés : le bouton principal est le dernier, sauf quand il est mis à gauche (« Ajouter », 17/12).
+    (extra?.focusPrincipal ? row.querySelector('.primary') : extra?.stack ? row.firstChild : row.lastChild)?.focus({ preventScroll: true });
     box.scrollTop = 0;
   });
 }
@@ -320,6 +321,17 @@ function iconeDe(message) {
 }
 
 /** nonLabel : le mot du bouton qui renonce ; adresse : une adresse e-mail montrée seule sur sa ligne sous la question. */
+/**
+ * « Continuer sans numéro / photo ? » de « Vos informations » (Tanguy, 17/12) : « Ajouter » en bleu à gauche, « Continuer »
+ * en blanc à droite. Renvoie 'continuer', 'ajouter', ou false (croix, fond : on reste sur le formulaire, rien ne part).
+ */
+export function fenetreContinuerSans(message) {
+  return dialog(message, [
+    { label: 'Ajouter', value: 'ajouter', cls: 'primary' },
+    { label: 'Continuer', value: 'continuer', cls: 'secondary' },
+  ], { icone: iconeDe(message), focusPrincipal: true });
+}
+
 export function askConfirm(message, okLabel = actionLabel(message), nonLabel = 'Annuler', adresse = null) {
   const danger = /^(Supprimer|Quitter|Retirer|Refuser|Se déconnecter|Changer|Annuler l'invitation)/.test(message);
   return dialog(message, [
@@ -495,10 +507,10 @@ export function fenetreInvitation(adresse, quand) {
 }
 
 /** Menu d'actions (bouton « ⋯ ») : renvoie la valeur choisie, ou false si annulé. */
-export function chooseAction(title, options, tete = null) {
+export function chooseAction(title, options, tete = null, icone = '') {
   return dialog('', [
     ...options.map((o) => ({ label: o.label, value: o.value, icone: o.icone, cls: o.danger ? 'secondary action-danger' : 'secondary' })),
-  ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons'), tete, croix: true });
+  ], { title, stack: true, cls: 'dialog-menu dialog-menu-croix' + (options.some((o) => o.icone) ? '' : ' dialog-menu-boutons'), tete, croix: true, icone });
 }
 
 /**
@@ -577,6 +589,17 @@ export function fenetreAutoriser(v, demander, repli = null, garde = null) {
   }
   garde?.(() => api.fermer(false));
   return fenetre;
+}
+
+/**
+ * Fenêtre avec un champ à remplir (numéro de portable, code reçu par SMS, 17/12) : corps posé entre le texte et les
+ * boutons. boutons : comme dialog ({ label, cls, value } ou { label, cls, action(b, api) }). Rend la valeur de fermeture.
+ */
+export function fenetreChamp(titre, texte, corps, boutons, icone = 'phone') {
+  let api = null;
+  return dialog(texte, boutons.map((b) => (b.action ? { ...b, action: (bouton) => b.action(bouton, api) } : b)), {
+    title: titre, stack: true, icone, corps, cls: 'dialog-champ', api: (a) => { api = a; },
+  });
 }
 
 /** Marche à suivre en étapes (notifications à rouvrir…) : même dessin que « Que faire ? ». v : { titre, texte, etapes }. */

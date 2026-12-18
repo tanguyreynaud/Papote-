@@ -60,7 +60,7 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   await rechargerPuisProfil(marie);
   await marie.page.locator('#abo-status', { hasText: 'Actif' }).waitFor();
   await marie.page.locator('#abo-readonly', { hasText: 'Géré par les responsables de la famille.' }).waitFor();
-  for (const id of ['#btn-abo-page', '#btn-portail', '#btn-garder', '#btn-resilier', '#btn-resilier-deces']) {
+  for (const id of ['#btn-abo-page', '#btn-portail', '#btn-garder', '#btn-resilier']) {
     assert.strictEqual(await marie.page.locator(id).isVisible(), false, `${id} caché pour un simple proche`);
   }
 
@@ -86,6 +86,7 @@ test('Un responsable qui ne paie pas voit et utilise « Résilier l\'abonnement 
   // « Résilier l'abonnement » : une fenêtre de l'app (jamais celle du navigateur), « Résilier quand même » touché deux fois.
   await paul.page.locator('#btn-resilier', { hasText: 'Résilier l\'abonnement' }).waitFor({ state: 'visible' });
   await paul.page.click('#btn-resilier');
+  await g.repondre(paul, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await avantDePartir(paul).waitFor();
   await g.doubleAppui(paul, '.dialog-back:not(.closing) .dialog button:has-text("Résilier quand même")');
   assert.match(await g.texteFenetre(paul), /Résiliation enregistrée\. Papote s'arrêtera le .*Un e-mail de confirmation part à l'adresse de la commande\./);

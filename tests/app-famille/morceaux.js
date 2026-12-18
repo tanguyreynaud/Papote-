@@ -27,7 +27,7 @@ const MORCEAUX = [
     'admin-colis-en-route.test.js', 'admin-etat.test.js', 'admin-remplacement.test.js', 'admin-sim-installation.test.js',
     'changement-compte.test.js', 'deux-proches.test.js', 'envois.test.js', 'limites.test.js', 'natif.test.js',
     'proches.test.js', 'reglages.test.js', 'reseau.test.js', 'sos-ordre.test.js', 'sos-rappel.test.js',
-    'sos.test.js', 'tel-unique.test.js', 'webkit-liste.test.js', 'visionneuse-bout.test.js',
+    'sos.test.js', 'visionneuse-bout.test.js',
   ],
   [
     'accueil.test.js', 'admin-hors-forfait.test.js', 'admin-journee.test.js', 'agenda.test.js',
@@ -49,9 +49,6 @@ const MORCEAUX = [
     'resiliation-responsables.test.js', 'resiliation.test.js',
     'photos-multiples.test.js', 'renvoi.test.js', 'reseau-parcours.test.js', 'boite-noire-touchers.test.js',
     'installer-navigateurs.test.js', 'premiere-visite.test.js',
-    'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js',
-    'admin-payeur.test.js', // 09/12 (lot u)
-    'notifications-2e-passe.test.js', 'fin-accueil.test.js', // 10/12 (lot v)
   ],
   // 04/12 soir : 5e morceau (WebKit iPhone 15, morceau 3 coupé à 25 min tout vert, 84 essais verts, après les essais
   // d'interruptions et de réseau faible ; les quatre autres morceaux finissaient entre 19 et 20 min).
@@ -63,8 +60,6 @@ const MORCEAUX = [
     'payer-a-la-place.test.js', // 09/12 (lot u)
     'vieux-navigateur.test.js', // 10/12, Chromium seulement, ~1 min
     'vieux-safari.test.js', // 10/12, vieux Safari, vieux Samsung, petite mémoire, ~1 min
-    'admin-changements-surs.test.js', // 10/12 (lot v)
-    'deux-fenetres.test.js', // 10/12 : appli installée + onglet Chrome (lot w)
   ],
   // 6e morceau (lot v, 10/12) : les 5 autres touchaient les 25 min sous WebKit (iPhone 15, morceau 3 coupé à 25 min).
   [
@@ -75,10 +70,17 @@ const MORCEAUX = [
     // Venus du morceau 3 (iPhone 15 coupé à 25 min tout vert, 79 essais en 23 min, le 10/12 au soir ; le 6e finissait en 12 min).
     'clavier-haut.test.js', 'depanner-debranchee.test.js',
     // 13/12 (lot z)
-    'feuilles-glisser.test.js', 'notifications-reponse.test.js', 'raccrocher-tablette.test.js', 'retourner-camera.test.js',
-    'verifier-camera.test.js', // 14/12 : « Vérifier la caméra », ~1 min
-    'voir-ecran.test.js', // 14/12 : « Voir l'écran de la tablette » dans Dépanner
-    'enregistrer-changements.test.js', // 14/12 : « Enregistrer vos changements ? » en quittant un réglage modifié
+    'feuilles-glisser.test.js', 'notifications-reponse.test.js',
+  ],
+  // 7e morceau (18/12) : l'étape « Confirmez votre numéro » (code SMS) rallonge chaque inscription ; morceaux 4 et 6
+  // coupés à 25 min tout verts (run 50303148089), le 1 à 24 min. Les derniers de ces trois morceaux passent ici.
+  [
+    'tel-unique.test.js', 'webkit-liste.test.js',
+    'horloge.test.js', 'notification-appel.test.js', 'session-effacee.test.js', 'admin-payeur.test.js',
+    'notifications-2e-passe.test.js', 'fin-accueil.test.js',
+    'raccrocher-tablette.test.js', 'retourner-camera.test.js', 'verifier-camera.test.js', 'voir-ecran.test.js',
+    'enregistrer-changements.test.js',
+    'admin-changements-surs.test.js', 'deux-fenetres.test.js', // venus du 5 (24 min 49, run 50307550113)
   ],
 ];
 

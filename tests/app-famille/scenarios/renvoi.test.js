@@ -126,6 +126,7 @@ test('Arrêt programmé : renvoyer la tablette tout de suite ; réseau coupé, s
   await julie.page.click('#btn-abo-page');
   await g.attendreVue(julie, 'view-abonnement');
   await julie.page.click('#btn-resilier');
+  await g.repondre(julie, 'Une autre raison'); // « Pourquoi arrêtez-vous Papote ? » (18/12)
   await g.repondre(julie, 'Résilier quand même');
   await g.texteFenetre(julie);
   await g.repondre(julie, 'OK');

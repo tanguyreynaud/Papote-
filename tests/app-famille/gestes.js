@@ -289,7 +289,7 @@ function telDe(prenom) {
 }
 
 /** « Vos informations » : prénom, femme/homme, photo, numéro de téléphone, anniversaire. */
-async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour = '12', mois = '5', annee = '1985' }) {
+async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jour = '12', mois = '5', annee = '1985', code = 'taper' }) {
   await attendreVue(t, 'view-moi');
   await t.page.fill('#moi-prenom', prenom);
   await t.page.fill('#moi-tel', tel);
@@ -299,8 +299,51 @@ async function remplirMoi(t, { prenom, genre = 'femme', tel = telDe(prenom), jou
   await t.page.selectOption('#moi-jour', jour);
   await t.page.selectOption('#moi-mois', mois);
   await t.page.selectOption('#moi-annee', annee);
+  // Un même prénom = un même numéro (telDe) d'un essai à l'autre : le plafond de 5 SMS par numéro et par jour
+  // (functions/code-telephone.js) serait vite atteint sur une seule journée d'essais. Chaque inscription repart à zéro.
+  const avant = tel && code ? await effacerPlafondsSms() : null;
   await t.page.click('#form-moi button[type=submit]');
   t.prenom = prenom;
+  if (tel && code) await etapeCode(t, code, avant);
+}
+
+/**
+ * Étape « Confirmez votre numéro » après « Vos informations » (17/12) : 'taper' tape le code du SMS simulé,
+ * 'plus-tard' touche « Je le ferai plus tard ». Rien si l'étape ne vient pas (numéro refusé, déjà confirmé…).
+ */
+async function etapeCode(t, mode = 'taper', avant = null) {
+  // Seulement le SMS de cette étape, pas un plus ancien vers le même numéro (un autre compte du même prénom a le même
+  // numéro) : ceux déjà rangés avant « Continuer » (`avant`, voir remplirMoi) sont écartés ; sans eux, ceux d'avant
+  // les 3 dernières secondes. Heure vraie : Date.now() est avancé par s.avancer (31 jours…), l'heure du SMS rangé par
+  // l'émulateur ne l'est pas.
+  const depuis = performance.timeOrigin + performance.now() - 3_000;
+  const vue = t.page.locator('#view-moi-tel:not([hidden])');
+  // L'étape vient, ou l'appli est déjà passée ailleurs (pas de lien famille, numéro déjà confirmé…) : pas 6 s d'attente
+  // pour rien à chaque inscription (la suite complète en prenait des minutes).
+  const venue = await t.page.waitForFunction(() => {
+    const ici = (id) => { const v = document.getElementById(id); return v && !v.hidden; };
+    return ici('view-moi-tel') ? 'etape' : !ici('view-moi') ? 'ailleurs' : '';
+  }, null, { timeout: 6_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => '');
+  if (venue !== 'etape') return false;
+  if (mode === 'plus-tard') {
+    await t.page.click('#moi-code-plus-tard');
+  } else {
+    const tel = await t.page.locator('#moi-tel-numero').innerText();
+    // Le serveur peut refuser le SMS (aucun lien avec une vraie famille, code de lien inconnu) : l'appli passe alors
+    // l'étape toute seule, sans SMS à attendre.
+    let code = null;
+    for (const debut = Date.now(); !code; await new Promise((r) => setTimeout(r, 150))) {
+      code = await codeEnvoye(tel, avant ? 0 : depuis, avant, 0).catch(() => null);
+      if (!code && await t.page.locator('#view-moi-tel').isHidden()) return false;
+      if (!code && Date.now() - debut > 15_000) throw new Error(`Base : SMS vers ${tel}`);
+    }
+    await t.page.fill('#moi-code', code);
+    await t.page.click('#moi-code-valider');
+  }
+  await vue.waitFor({ state: 'hidden', timeout: 20_000 }).catch(async (e) => {
+    throw new Error(`Étape du code restée ouverte : « ${await t.page.locator('#moi-code-error').innerText().catch(() => '')} »`);
+  });
+  return true;
 }
 
 /** Nouveau proche : connexion puis « Vos informations ». */
@@ -434,16 +477,79 @@ async function fermerAccueil(t) {
  * Famille prête : le proche s'inscrit, commande (même adresse), installe la tablette, ferme le guide.
  * Renvoie { fid, tab }.
  */
-async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme' }) {
-  await inscrire(t, email, prenom, { genre });
+async function familleInstallee(t, { email, prenom, nom = 'Mamie Emma', genre = 'femme', verifier = true, code = 'taper' }) {
+  await inscrire(t, email, prenom, { genre, code });
   const tab = await tabletteAllumee({ commande: { email } });
   const fid = await installer(t, tab, { nom });
   await fermerAccueil(t);
+  if (verifier) await verifierNumero(t, fid, email);
   return { fid, tab };
 }
 
+/** Compteurs « SMS par numéro et par jour » remis à zéro (essais seulement, voir remplirMoi). */
+async function effacerPlafondsSms() {
+  const l = await s.db.collection('limites').get();
+  await Promise.all(l.docs.filter((d) => d.id.startsWith('sms-numero-')).map((d) => d.ref.delete()));
+  return new Set((await s.db.collection('smsSimules').get()).docs.map((d) => d.id)); // les SMS déjà là (etapeCode)
+}
+
+/**
+ * Le code reçu par SMS (17/12) : sur les émulateurs, le serveur ne l'envoie pas, il range le SMS dans smsSimules/
+ * (functions/index.js). Le dernier SMS parti vers ce numéro, envoyé après `depuis` (ms) si donné.
+ */
+async function codeEnvoye(tel, depuis = 0, avant = null, delai = 15_000) {
+  const t = String(tel).replace(/\D/g, '');
+  const sms = await attendreBase(async () => {
+    const l = (await s.db.collection('smsSimules').get()).docs.filter((d) => !avant?.has(d.id)).map((d) => d.data())
+      .filter((m) => m.tel === t && (m.le?.toMillis?.() || 0) >= depuis)
+      .sort((a, b) => (b.le?.toMillis?.() || 0) - (a.le?.toMillis?.() || 0));
+    return l[0];
+  }, `SMS vers ${tel}`, delai);
+  return sms.texte.match(/(\d{3}) (\d{3})/).slice(1).join('');
+}
+
+/**
+ * Numéro du proche confirmé par le code SMS (17/12, functions/code-telephone.js) : le code est lu dans le SMS simulé,
+ * puis tapé dans la carte « Tapez le code reçu par SMS » de l'accueil, comme le ferait le proche.
+ */
+async function verifierNumero(t, fid, email) {
+  const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email && (m.telephoneAVerifier || m.telephone)), 'numéro à vérifier');
+  if (membre.telephone && !membre.telephoneAVerifier) return membre.id;
+  const code = await codeEnvoye(membre.telephoneAVerifier);
+  // La fenêtre du code s'ouvre seule à l'arrivée (17/12) ; sinon (déjà fermée), la carte de l'accueil.
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Tapez le code reçu par SMS' });
+  await fenetre.waitFor({ timeout: 5_000 }).catch(() => {});
+  if (await fenetre.count()) {
+    await t.page.fill('#fen-code', code);
+    await fenetre.locator('button', { hasText: 'Valider' }).click();
+    await fenetre.waitFor({ state: 'detached' });
+  } else {
+    await t.page.fill('#tel-code', code);
+    await t.page.click('#tel-valider');
+  }
+  await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
+  await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
+  return membre.id;
+}
+
+/**
+ * Fenêtre « Tapez le code reçu par SMS » ouverte (après Profil ou la tuile « Appeler ») : le code du SMS simulé est
+ * tapé, puis « Valider » ; attend le numéro confirmé sur la fiche.
+ */
+async function taperCodeFenetre(t, fid, uid) {
+  const depuis = performance.timeOrigin + performance.now() - 5_000; // heure vraie (voir etapeCode)
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Tapez le code reçu par SMS' });
+  await fenetre.waitFor();
+  const m = await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return x.telephoneAVerifier && x; }, 'numéro à vérifier');
+  const code = await codeEnvoye(m.telephoneAVerifier, depuis);
+  await t.page.fill('#fen-code', code);
+  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await fenetre.waitFor({ state: 'detached' });
+  await attendreBase(async () => { const x = await lire(`families/${fid}/members/${uid}`); return !!x.telephone && !x.telephoneAVerifier; }, 'numéro confirmé');
+}
+
 /** Un proche rejoint la famille avec le code famille ; la responsable (t déjà sur l'accueil) accepte. */
-async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme' }) {
+async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme', verifier = true }) {
   const { code } = await lire(`families/${fid}`);
   await inscrire(t, email, prenom, { genre, suite: `?code=${code}` });
   await attendreVue(t, 'view-join');
@@ -455,6 +561,7 @@ async function rejoindre(responsable, fid, t, { email, prenom, genre = 'homme' }
   await fermerAccueil(t);
   const membre = await attendreBase(async () => (await liste(`families/${fid}/members`)).find((m) => m.email === email), 'membre');
   t.uid = membre.id;
+  if (verifier) await verifierNumero(t, fid, email);
   return membre.id;
 }
 
@@ -918,6 +1025,7 @@ async function voitEtEntend(tel, { idVideo = null, idSon }) {
 }
 
 module.exports = {
+  verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
   fermerAppli,
   lienInvitation,
   voitEtEntend,

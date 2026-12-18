@@ -1931,7 +1931,6 @@ a { text-decoration: none; }
 /* Texte lu par le lecteur d'écran seulement. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* « Je n'ai pas de numéro, ou je vis à l'étranger » dans « Vos informations » (M5). */
-.moi-sans-tel { padding: 12px 0; text-align: left; }
 /* « Enregistrez le numéro de Mamie » sur l'accueil (M8). */
 .contact-encart { padding: 14px 18px; }
 .contact-encart h2 { margin: 0 0 10px; font-size: 16px; }
@@ -1940,6 +1939,12 @@ a { text-decoration: none; }
 .contact-actions button { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; font-size: 14px; font-weight: 700; padding: 6px 8px; white-space: nowrap; }
 .contact-actions #contact-oui { color: var(--accent); }
 /* Android, après « Enregistrer » : quoi toucher ensuite, sous les boutons (pas de fenêtre en plus, 05/12). */
+/* Code de vérification du numéro (17/12) : même carte que « Enregistrez le numéro », un champ et deux boutons. */
+.tel-texte { margin: 0 0 10px; font-size: 15px; line-height: 1.45; }
+.tel-texte .numero { white-space: nowrap; font-weight: 700; }
+.tel-code input { width: 100%; font-size: 20px; letter-spacing: 3px; text-align: center; margin-bottom: 10px; }
+.tel-code .error { margin: -4px 0 10px; }
+#tel-valider, #tel-recevoir { color: var(--accent); }
 .contact-suite { margin: 12px 0 0; font-size: 15px; line-height: 1.45; color: var(--text); }
 
 /* Audit des touchers (Tanguy, 17/11) : ce qui se touche réagit tout de suite, ce qui ne se touche pas n'en a pas l'air. */
@@ -2677,10 +2682,10 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 
 /* Zones à toucher : au moins 44 px sensibles, sans rien changer à l'œil (audit du 26/11, Tanguy 27/11).
    Un voile invisible (::before) déborde du bouton ; le bouton garde sa taille et sa place. */
-#tablet-chip, .setting-modify, .icon-btn.del, #btn-photos-zip, .quick-msg, #btn-resilier, #btn-resilier-deces,
+#tablet-chip, .setting-modify, .icon-btn.del, #btn-photos-zip, .quick-msg, #btn-resilier,
 #btn-retracter, .facture-lien, #abo-banner-btn, #viewer-save, #viewer-delete, #family-switch, #sos-ordre-defaut { position: relative; }
 #tablet-chip::before, .setting-modify::before, .icon-btn.del::before, #btn-photos-zip::before, .quick-msg::before,
-#btn-resilier::before, #btn-resilier-deces::before, #btn-retracter::before, .facture-lien::before, #abo-banner-btn::before,
+#btn-resilier::before::before, #btn-retracter::before, .facture-lien::before, #abo-banner-btn::before,
 #viewer-save::before, #viewer-delete::before, #family-switch::before, #sos-ordre-defaut::before, #btn-invite::before,
 #btn-bell::before { content: ""; position: absolute; inset: 0; }
 #tablet-chip::before { inset: -5px 0; }
@@ -2688,7 +2693,7 @@ details.rg[open] > :not(summary), .faq details[open] > :not(summary) { animation
 .icon-btn.del::before, #btn-bell::before { inset: -2px; }
 #btn-invite::before { inset: -2px 0; }
 #btn-photos-zip::before, .quick-msg::before, .facture-lien::before { inset: -4px 0; }
-#btn-resilier::before, #btn-resilier-deces::before, #btn-retracter::before { inset: -8px 0; }
+#btn-resilier::before::before, #btn-retracter::before { inset: -8px 0; }
 #abo-banner-btn::before { inset: -3px 0; }
 #viewer-save::before, #viewer-delete::before, #sos-ordre-defaut::before { inset: -1px 0; }
 #family-switch::before { inset: -16px 0 -3px; }
@@ -2929,6 +2934,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
    la croix). */
 .dialog-title { text-align: center; text-wrap: balance; }
 .dialog-menu .dialog-title, .dialog-tete .dialog-title { text-align: left; text-wrap: wrap; }
+/* Menu de simples boutons centrés (« Pourquoi arrêtez-vous Papote ? », Tanguy 18/12) : le titre centré comme eux, la
+   place de la croix laissée des deux côtés. */
+.dialog-menu.dialog-menu-boutons > .dialog-title { text-align: center; margin-left: 0; margin-right: 0; padding: 0 40px; }
+.dialog-menu.dialog-menu-boutons > .dialog-icone { display: flex; margin: 0 auto 14px; }
 .dialog:has(> .dialog-title):not(.dialog-menu) > p { text-align: center; text-wrap: pretty; }
 .dialog-autoriser > p { margin: 0 0 20px; font-size: 16px; line-height: 23px; color: var(--text); }
 .dialog-autoriser > p strong { font-weight: 700; }
@@ -3432,3 +3441,11 @@ html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-
 /* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
    suffit dans les Chrome récents, cette règle couvre les plus anciens. */
 video::-internal-media-controls-overlay-cast-button { display: none; }
+
+/* Fenêtres du numéro et du code (17/12) : rond de l'icône centré, comme le titre et le texte. */
+.dialog-champ { text-align: center; }
+.dialog-champ .dialog-icone { display: flex; margin: 0 auto 14px; }
+/* Étape « Confirmez votre numéro » (17/12) */
+.moi-tel .tel-code { margin: 14px 0 6px; }
+.moi-tel button.wide { margin-top: 10px; }
+.moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }

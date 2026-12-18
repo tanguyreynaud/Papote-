@@ -233,7 +233,7 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   await julie.page.click('#invitations button[type=submit]');
   await g.attendreVue(julie, 'view-moi', 30_000);
   const erreur = await julie.page.locator('#moi-error').innerText();
-  assert.match(erreur, /Ce numéro est déjà celui de Julie dans la famille\. Indiquez votre propre numéro de portable, ou cochez « Je n'ai pas de numéro, ou un numéro étranger »\./);
+  assert.match(erreur, /Ce numéro est déjà celui de Julie dans la famille\. Indiquez votre propre numéro de portable, ou laissez le champ vide\./);
   assert.strictEqual(await julie.page.locator('#moi-photo').isVisible(), true, 'sa photo est toujours là');
   const marc = await fiche(fid, 'marc.google@exemple.fr');
   assert.ok(marc && !marc.telephone, 'rien d\'écrit');
@@ -243,6 +243,7 @@ test('Tanguy 17/11 : 2e compte Google invité dans la famille, même numéro, pu
   const nouvellePhoto = await visageAffiche(julie.page);
   await julie.page.fill('#moi-tel', g.telDe('Marc'));
   await julie.page.click('#form-moi button[type=submit]');
+  await g.etapeCode(julie); // « Confirmez votre numéro » pour le nouveau numéro (17/12)
   await g.attendreVue(julie, 'view-home', 30_000);
   await g.fermerAccueil(julie);
   await g.attendreBase(async () => {

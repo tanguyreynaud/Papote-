@@ -11,12 +11,13 @@ banc.brancher();
 
 const { s, acteurs } = banc;
 
-// M5. Un proche qui vit à l'étranger, ou sans portable, entre dans l'appli en cochant la case ; un numéro étranger
-// tapé sans la cocher est refusé avec la case indiquée. Rien n'est écrit dans le numéro de sa fiche.
-test('M5 : proche à l\'étranger : la case « pas de numéro, ou à l\'étranger » le laisse entrer', async () => {
+// M5. Un proche qui vit à l'étranger, ou sans portable, laisse le numéro vide (Tanguy, 17/12 : plus de case) ; un
+// numéro étranger tapé est refusé avec « laissez vide ». « Continuer » demande « Continuer sans numéro ? ».
+test('M5 : proche à l\'étranger : numéro laissé vide, « Continuer sans numéro ? » le laisse entrer', async () => {
   const lea = await banc.telephone('Léa');
   await g.seConnecter(lea, 'lea@exemple.be');
   await g.attendreVue(lea, 'view-moi');
+  assert.strictEqual(await lea.page.locator('#moi-sans-tel').count(), 0, 'plus de case');
   await lea.page.fill('#moi-prenom', 'Léa');
   await lea.page.fill('#moi-tel', '+32470123456');
   await lea.page.click('#form-moi .genre-btn[data-genre="femme"]');
@@ -27,15 +28,17 @@ test('M5 : proche à l\'étranger : la case « pas de numéro, ou à l\'étrange
   await lea.page.selectOption('#moi-annee', '1995');
   await lea.page.click('#form-moi button[type=submit]');
   await lea.page.locator('#moi-error').waitFor({ state: 'visible' });
-  assert.match(await lea.page.locator('#moi-error').innerText(), /Cochez « Je n'ai pas de numéro, ou un numéro étranger »/);
+  assert.match(await lea.page.locator('#moi-error').innerText(), /Seuls les portables français sont acceptés\. Sinon, laissez vide\./);
   assert.strictEqual(await g.vue(lea), 'view-moi');
-  // La case : le numéro est vidé et grisé, l'erreur part, « Continuer » reste possible.
-  await lea.page.click('label.moi-sans-tel');
-  assert.ok(await lea.page.locator('#moi-tel').isDisabled());
-  assert.strictEqual(await lea.page.locator('#moi-tel').inputValue(), '');
-  assert.ok(await lea.page.locator('#moi-error').isHidden());
-  assert.ok(await lea.page.locator('#form-moi button[type=submit]').isEnabled());
+  await lea.page.fill('#moi-tel', '');
   await lea.page.click('#form-moi button[type=submit]');
+  assert.match(await g.texteFenetre(lea), /Continuer sans numéro \?/);
+  assert.doesNotMatch(await g.texteFenetre(lea), /photo/);
+  // « Ajouter » : la fenêtre se ferme, on reste sur « Vos informations ».
+  await g.repondre(lea, 'Ajouter');
+  assert.strictEqual(await g.vue(lea), 'view-moi');
+  await lea.page.click('#form-moi button[type=submit]');
+  await g.repondre(lea, 'Continuer');
   await lea.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });
   assert.strictEqual(await lea.page.evaluate(() => localStorage.getItem('papote.telephone')), 'aucun');
   // Rouverte plus tard : « Vos informations » n'est pas redemandé.
@@ -44,29 +47,27 @@ test('M5 : proche à l\'étranger : la case « pas de numéro, ou à l\'étrange
   assert.notStrictEqual(await g.vue(lea), 'view-moi');
 });
 
-// M5 (suite). Sans la case, le portable reste obligatoire.
-test('M5 : sans la case, « Continuer » a l\'air grisé tant que le portable manque, et l\'appui dit ce qui manque', async () => {
+// M5 (suite). Photo et numéro facultatifs : « Continuer » n'a plus l'air grisé pour eux, une seule fenêtre dit les deux.
+test('M5 : sans photo ni numéro, une seule fenêtre « Continuer sans numéro ni photo ? »', async () => {
   const paul = await banc.telephone('Paul');
   await g.seConnecter(paul, 'paul@exemple.fr');
   await g.attendreVue(paul, 'view-moi');
   await paul.page.fill('#moi-prenom', 'Paul');
   await paul.page.click('#form-moi .genre-btn[data-genre="homme"]');
-  await paul.page.setInputFiles('#moi-in', await g.photo({ largeur: 800, hauteur: 800, texte: 'Paul' }));
-  await paul.page.locator('#moi-photo').waitFor({ state: 'visible' });
+  const grise = () => paul.page.locator('#form-moi button[type=submit]').evaluate((b) => b.classList.contains('incomplet'));
+  assert.ok(await grise(), 'anniversaire manquant');
   await paul.page.selectOption('#moi-jour', '3');
   await paul.page.selectOption('#moi-mois', '2');
   await paul.page.selectOption('#moi-annee', '1980');
-  const grise = () => paul.page.locator('#form-moi button[type=submit]').evaluate((b) => b.classList.contains('incomplet'));
-  assert.ok(await grise(), 'portable manquant');
-  // Grisé mais touchable (audit 17/11, V11) : l'appui dit ce qui manque, rien ne part.
+  assert.ok(!(await grise()), 'photo et numéro facultatifs');
   await paul.page.click('#form-moi button[type=submit]');
-  await paul.page.locator('#moi-error', { hasText: 'Indiquez votre numéro de portable.' }).waitFor();
-  assert.strictEqual(await g.vue(paul), 'view-moi');
-  await paul.page.click('label.moi-sans-tel');
-  assert.ok(!(await grise()));
-  await paul.page.click('label.moi-sans-tel');
-  assert.ok(!(await paul.page.locator('#moi-tel').isDisabled()), 'décochée : le champ revient');
-  assert.ok(await grise());
+  const texte = await g.texteFenetre(paul);
+  assert.match(texte, /Continuer sans numéro ni photo \?/);
+  assert.match(texte, /Votre proche ne pourra ni vous appeler ni vous reconnaître sur sa tablette\./);
+  assert.match(texte, /Vous pourrez les ajouter plus tard dans Réglages\./);
+  await g.repondre(paul, 'Continuer');
+  await paul.page.waitForFunction(() => document.querySelector('#view-moi').hidden, null, { timeout: 15_000 });
+  assert.strictEqual(await paul.page.evaluate(() => localStorage.getItem('papote.visage')), 'aucune');
 });
 
 // M8. La tablette appelle par sa carte SIM : son numéro s'affiche sur le téléphone du proche. Une carte sur l'accueil

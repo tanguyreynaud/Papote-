@@ -19,7 +19,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
-import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait } from './ui.js';
+import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
 import { chercherVilles, sorteDeRecherche, detailVille } from './villes.js';
@@ -114,7 +114,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -126,7 +126,7 @@ const VIEWS = ['view-moi', 'view-sans-abo', 'view-invite', 'view-abonnement', 'v
 // au-dessus, trois demandes prenaient plus de la moitié de l'écran et poussaient les cases dessous). On glisse de l'une
 // à l'autre ; « Accepter » ou « Refuser » fait partir la carte, la suivante prend sa place.
 // « Installer Papote » (Tanguy, 04/12) : une carte de la liste, la première tant que l'appli n'est pas installée.
-const BADGES = ['btn-install', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
+const BADGES = ['btn-install', 'tel-encart', 'notifs-nudge', 'push-nudge', 'pause-nudge', 'contact-encart', 'face-nudge', 'sepa-encart'];
 const BADGE_PAUSE_MS = 700;
 const BADGE_GLISSE_MS = 250;
 const badgesDus = new Set();
@@ -1136,7 +1136,7 @@ window.addEventListener('popstate', (e) => {
   else goHome();
 });
 
-const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-invited', 'view-pending', 'view-join'];
+const VUES_PARCOURS = ['view-login', 'view-code', 'view-link-email', 'view-moi', 'view-moi-tel', 'view-invited', 'view-pending', 'view-join'];
 
 // « Retour » sur un écran de parcours : son propre bouton Retour s'il en a un, sinon « Voulez-vous quitter ? »
 // (app Android). false : rien de prévu, l'historique suit son cours.
@@ -6915,13 +6915,22 @@ function dateArret(abo) {
 }
 
 $('btn-resilier').addEventListener('click', async () => {
-  const quand = dateArret(session.family.abonnement);
   const nom = session.family.name;
+  // Décès du proche : un choix de « Résilier l'abonnement » (Tanguy, 18/12), plus un lien à part sur la page.
+  // La croix ferme sans rien résilier.
+  const quiSansNom = session.family.nomAChoisir || !nom ? 'Votre proche' : nom;
+  const raison = await chooseAction('Pourquoi arrêtez-vous Papote ?', [
+    { label: `${quiSansNom} nous a quittés`, value: 'deces' },
+    { label: 'Une autre raison', value: 'autre' },
+  ], null, 'help'); // le petit logo rond des autres fenêtres (Tanguy, 18/12)
+  if (raison === 'deces') { await resilierDeces(); return; }
+  if (raison !== 'autre') return;
+  const quand = dateArret(session.family.abonnement);
   // Une seule étape avant la résiliation (la loi veut une résiliation en ligne simple).
   const suite = [quand
     ? `Papote s'arrêtera le ${quand}, à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien.`
     : "Papote s'arrêtera à la fin du mois en cours. Ce dernier mois est prélevé à l'arrêt, puis plus rien."];
-  if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer, l\'étiquette est offerte.');
+  if (session.family.abonnement?.tablette !== 'achetee') suite.push('La tablette sera à nous renvoyer. Le retour est offert.');
   const partir = await avantDePartir({
     intro: `En résiliant, ${nom} perdra :`,
     perdu: [
@@ -6940,13 +6949,13 @@ $('btn-resilier').addEventListener('click', async () => {
 
 // Décès du proche (audit « mauvais jours », 5/11) : pas d'« Avant de partir » ni de « Merci de rester », un seul
 // geste, des mots justes ; le serveur envoie des e-mails de deuil et n'écrit plus de nouvelles à cette adresse.
-$('btn-resilier-deces').addEventListener('click', async () => {
-  const b = $('btn-resilier-deces');
+async function resilierDeces() {
+  const b = $('btn-resilier');
   if (b.disabled) return;
   const quand = dateArret(session.family.abonnement);
   // Tablette prêtée : 60 jours pour la rendre après un décès (Tanguy, 5/11), au lieu de 30.
   const tablette = session.family.abonnement?.tablette !== 'achetee'
-    ? '\nLa tablette sera à nous renvoyer sans frais, sans vous presser : vous aurez deux mois.' : '';
+    ? '\nMerci de nous renvoyer la tablette dans les deux mois. Le retour est offert.' : '';
   const ok = await askConfirm(`Nous sommes sincèrement désolés. Papote s'arrêtera ${quand ? `le ${quand}` : 'à la fin du mois en cours'}, sans autre démarche ni justificatif.\nLes photos, les vidéos et les messages restent dans l'appli trois mois : vous pourrez tout garder avec « Tout télécharger », sur la page Photos.${tablette}`, 'Arrêter Papote');
   if (!ok || b.disabled) return;
   // Le temps de l'appel au serveur : bouton « Un instant… », un second appui ne fait rien.
@@ -6962,7 +6971,7 @@ $('btn-resilier-deces').addEventListener('click', async () => {
     b.disabled = false;
     b.textContent = libelle;
   }
-});
+}
 
 $('btn-garder').addEventListener('click', () => withAboError(async () => {
   await annulerResiliation(session.fid);
@@ -7112,7 +7121,6 @@ async function renderFinDeContrat(abo) {
   const r = finInfo?.retractation;
   $('btn-retracter').hidden = !r;
   $('btn-resilier').hidden = !resilierPossible || !!r;
-  $('btn-resilier-deces').hidden = $('btn-resilier').hidden;
   $('retract-info').hidden = !r;
   if (r) {
     $('retract-info').textContent = r.jusqua
@@ -7306,8 +7314,7 @@ function renderAbonnement() {
     // En pause pour impayé aussi (Tanguy, 07/12 : « oui pour le bouton résilier ») : comme la page Résilier du site.
     resilierPossible = admin && (enCours || statut === 'suspendu') && !abo.resiliationLe && !!abo.stripeSubscriptionId;
     $('btn-resilier').hidden = !resilierPossible || !!finInfo?.retractation;
-    $('btn-resilier-deces').hidden = $('btn-resilier').hidden;
-    // Arrêté par Papote (impayé…) : le client ne peut pas le reprendre seul.
+      // Arrêté par Papote (impayé…) : le client ne peut pas le reprendre seul.
     // Tablette déjà en retour : plus de « Garder » (il faudrait la renvoyer au client).
     $('btn-garder').hidden = !admin || !enCours || !abo.resiliationLe || abo.arretPar === 'papote' || !!finInfo?.restitution;
     // Après un décès déclaré (7e passe, 10/12) : plus de « La tablette est prêtée… 60 € de mise en service » ni de
@@ -8339,7 +8346,13 @@ SETTINGS['my-name-card'] = {
 };
 
 // Mon numéro de téléphone (Profil) : members/{uid}.telephone, pour les appels de la tablette par la carte SIM.
-const renderTel = () => { if (session?.member) $('my-tel-value').textContent = telPropre(session.member.telephone) || 'Non renseigné'; };
+const renderTel = () => {
+  if (!session?.member) return;
+  // Numéro tapé mais pas encore confirmé par le code SMS : la tablette ne l'utilise pas encore (17/12).
+  const aVerif = telAVerifier();
+  $('my-tel-value').textContent = aVerif ? `${aVerif} · à vérifier` : telPropre(session.member.telephone) || 'Non renseigné';
+  renderTelEncart();
+};
 
 SETTINGS['my-tel-card'] = {
   fill() {
@@ -8350,18 +8363,16 @@ SETTINGS['my-tel-card'] = {
     const tel = telPropre($('my-tel').value);
     showError($('my-tel-error'), tel ? '' : $('my-tel').value.trim() ? TEL_INVALIDE : TEL_MANQUANT);
     if (!tel) return false;
-    if (tel === telPropre(session.member.telephone)) return true;
+    if (tel === telPropre(session.member.telephone) && session.member.telephoneVerifieLe) return true;
+    if (tel === telAVerifier() && !codeTelADemander()) { setTimeout(fenetreCodeTel, 300); return true; }
     // Un numéro par proche dans la famille (Tanguy, 13/11) : déjà celui d'un autre proche → refusé, rien n'est écrit.
     const pris = await telPrisPar(tel);
     if (pris) { showError($('my-tel-error'), telDouble(pris)); return false; }
-    await updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { telephone: tel });
-    session.member.telephone = tel;
-    renderTuileTelephone();
-    renderContact();
+    // Plus écrit tel quel (17/12) : le serveur le garde « à vérifier » et la tablette envoie un code par SMS.
+    const erreur = await demanderCodeTel(tel);
+    if (erreur) { showError($('my-tel-error'), erreur); return false; }
     rememberTel(tel);
-    await bumpFamilyRev();
-    renderTel();
-    toast('Numéro enregistré');
+    setTimeout(fenetreCodeTel, 300); // la carte du réglage se referme d'abord
     return true;
   },
 };
@@ -9224,6 +9235,8 @@ function applyFamily() {
     renderFamilySwitch(session.fid);
   }
   document.querySelectorAll('.grand-name').forEach((el) => { el.textContent = name; });
+  // En tête de phrase : « Mamie Emma vous appelle à ce numéro. » (« Votre proche » sans nom).
+  document.querySelectorAll('.grand-name-maj').forEach((el) => { el.textContent = name[0].toUpperCase() + name.slice(1); });
   $('message-text').placeholder = `Écrire à ${name}…`;
   $('family-name-card').hidden = !amFamilyAdmin();
   $('family-name-value').textContent = sansNom ? 'Pas encore choisi' : name;
@@ -9801,31 +9814,339 @@ document.addEventListener('visibilitychange', () => {
 // Dès que la tablette a un numéro (carte SIM), la tuile Photos laisse la place à
 // « Appeler » (par téléphone, à gauche ; Photos reste dans la barre du bas) : six tuiles, jamais cinq.
 // Proche sans numéro (« Je n'ai pas de numéro, ou un numéro étranger ») : la tablette ne décroche que les numéros
-// de la famille, son appel serait refusé. La tuile reste à sa place, grisée ; la toucher mène au numéro dans Profil
-// (Tanguy, 13/11).
+// de la famille, son appel serait refusé. La tuile reste à sa place, jamais grisée ; la toucher ouvre la fenêtre du
+// numéro puis du code SMS (Tanguy, 17/12 ; avant : grisée, menait à Profil).
 function renderTuileTelephone() {
   const tel = numeroTablette();
+  // Proche sans numéro vérifié : la tuile n'est plus grisée (Tanguy, 17/12), elle ouvre la fenêtre du numéro.
   const sansMonNumero = !!tel && !!session?.member && !telPropre(session.member.telephone);
   const tuile = $('tile-phone');
   tuile.href = tel && !sansMonNumero ? `tel:${tel.replace(/\s/g, '')}` : 'tel:';
   tuile.hidden = !tel;
-  tuile.classList.toggle('tile-off', sansMonNumero);
-  if (sansMonNumero) tuile.querySelector('.tile-note').textContent = 'Ajoutez votre numéro';
-  tuile.querySelector('.tile-note').hidden = !sansMonNumero;
+  tuile.classList.remove('tile-off');
+  tuile.dataset.sansNumero = sansMonNumero ? '1' : '';
+  tuile.querySelector('.tile-note').hidden = true;
   $('tile-photo').hidden = !!tel;
   renderCallTile(); // « Déjà en appel » (Mamie déjà en communication)
 }
 $('tile-phone').addEventListener('click', (e) => {
-  if (!$('tile-phone').classList.contains('tile-off')) {
+  if (!$('tile-phone').dataset.sansNumero) {
     // Mamie déjà en appel : le téléphone ne compose rien, un mot calme le dit (vrai essai du 05/12).
     if (tabletteOccupee()) { e.preventDefault(); direOccupee(); }
     return;
   }
   e.preventDefault();
-  toast(`Ajoutez votre numéro de portable : la tablette ${deOuD(session?.family?.name || 'votre proche')}${session?.family?.name || 'votre proche'} ne répond qu'aux numéros de la famille.`);
-  ouvrirReglages('profil');
-  setTimeout(() => { const carte = $('my-tel-card'); if (carte && !carte.classList.contains('editing')) openSetting(carte); }, 300);
+  // Numéro en attente du code : la fenêtre du code ; pas de numéro du tout : celle du numéro, puis le code (17/12).
+  if (!telAVerifier()) { fenetreMonNumero(); return; }
+  // Numéro à vérifier pour lequel aucun code n'est encore parti : il est demandé maintenant, puis la fenêtre du code.
+  if (codeTelADemander()) {
+    if ($('tile-phone').dataset.occupe) return;
+    $('tile-phone').dataset.occupe = '1';
+    demanderCodeTel(telAVerifier()).then((erreur) => { if (erreur) toast(erreur, 5000); else fenetreCodeTel(); })
+      .finally(() => { $('tile-phone').dataset.occupe = ''; });
+    return;
+  }
+  fenetreCodeTel();
 });
+
+// ---------- Numéro du proche vérifié par un code SMS (Tanguy, 17/12) ----------
+// Une faute de frappe dans le numéro, et la tablette appelait un inconnu au SOS et décrochait ses appels sous le nom du
+// proche. Le serveur garde le numéro tapé « à vérifier » (members/{uid}.telephoneAVerifier, functions/code-telephone.js)
+// et envoie un code par SMS (OVH SMS, expéditeur « Papote ») ; telephone n'est écrit qu'au bon code. Les proches d'avant
+// (telephone sans telephoneVerifieLe) gardent leur numéro ; une carte leur demande de le confirmer, sans date limite.
+const ATTENTE_CODE_MS = 60_000; // « Renvoyer un code » : au moins une minute entre deux SMS (Tanguy, 17/12)
+let codeEnvoyeLe = 0; // dernier SMS demandé depuis ce téléphone (le serveur tient la même minute de son côté)
+function telAVerifier() {
+  const m = session?.member;
+  return m && m.role !== 'tablette' ? telPropre(m.telephoneAVerifier) : '';
+}
+// Numéro « à vérifier » pour lequel aucun code n'a encore été demandé (telephoneCodeLe, posé par le serveur à chaque
+// demande) : la carte propose « Recevoir le code » au lieu d'annoncer un code qui n'est pas parti.
+function codeTelADemander() {
+  return !!telAVerifier() && !session.member.telephoneCodeLe;
+}
+function telEnGrace() {
+  const m = session?.member;
+  return !!m && m.role !== 'tablette' && !!telPropre(m.telephone) && !m.telephoneVerifieLe;
+}
+const fonctionCodeTel = (nom, data) => httpsCallable(getFunctions(getApp(), 'europe-west1'), nom, { timeout: 20000 })(data);
+// Le message d'une erreur du serveur, en mots simples.
+function texteErreurCodeTel(err) {
+  const code = String(err?.code || '').replace('functions/', '');
+  if (code === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
+  if (code === 'resource-exhausted') return 'Trop de codes demandés aujourd\'hui. Réessayez demain.';
+  if (code === 'invalid-argument') return TEL_INVALIDE;
+  if (code === 'failed-precondition') return 'L\'abonnement Papote est arrêté.';
+  if (code === 'unavailable' && err.details?.secondes) return `Un code vient de partir. Attendez ${err.details.secondes} s avant d'en demander un autre.`;
+  if (code === 'internal') return 'Le SMS n\'a pas pu partir. Réessayez dans un instant.';
+  return 'Le code n\'a pas pu être demandé. Vérifiez votre connexion, puis réessayez.';
+}
+// Demande un code pour ce numéro. '' si le SMS est parti, sinon le message à montrer.
+async function demanderCodeTel(tel, { entree = false } = {}) {
+  try {
+    const r = (await fonctionCodeTel('demanderCodeTelephone', { fid: session.fid, tel, entree, code: inviteCode() || null })).data || {};
+    if (r.deja) {
+      session.member.telephone = r.telephone;
+      session.member.telephoneVerifieLe = true;
+      delete session.member.telephoneAVerifier;
+      delete session.member.telephoneCodeLe;
+      rememberTel(r.telephone);
+      renderContact();
+    } else {
+      if (r.envoye) codeEnvoyeLe = Date.now();
+      session.member.telephoneAVerifier = telPropre(tel);
+      session.member.telephoneCodeLe = true;
+    }
+    renderTel();
+    renderTuileTelephone();
+    return '';
+  } catch (err) {
+    console.warn('Code du numéro', err);
+    return texteErreurCodeTel(err);
+  }
+}
+// « Renvoyer un code » grisé avec les secondes qui restent, pendant la minute qui suit un envoi.
+function attenteRenvoi(bouton) {
+  if (bouton.dataset.attente) return;
+  bouton.dataset.attente = '1';
+  const texte = 'Renvoyer un code'; // toujours ce bouton (carte, fenêtre, étape)
+  const tour = () => {
+    const reste = Math.ceil((codeEnvoyeLe + ATTENTE_CODE_MS - Date.now()) / 1000);
+    if (reste <= 0 || !bouton.isConnected) {
+      bouton.disabled = false;
+      bouton.textContent = texte;
+      delete bouton.dataset.attente;
+      return;
+    }
+    bouton.disabled = true;
+    bouton.textContent = `Renvoyer (${reste} s)`;
+    setTimeout(tour, 1000);
+  };
+  tour();
+}
+function numeroEnGras(tel) {
+  const n = document.createElement('span');
+  n.className = 'numero';
+  n.textContent = tel;
+  return n;
+}
+function renderTelEncart() {
+  if (!$('tel-encart')) return;
+  const aVerif = telAVerifier();
+  const grace = !aVerif && telEnGrace();
+  const voir = !!(session?.fid && session.member && (aVerif || grace) && session.family?.abonnement?.statut !== 'resilie');
+  badgeDu('tel-encart', voir);
+  if (!voir) return;
+  const nom = nomDuProche() || 'votre proche';
+  const aDemander = codeTelADemander();
+  $('form-tel-code').hidden = grace || aDemander;
+  $('tel-recevoir-actions').hidden = !(grace || aDemander);
+  if (grace || aDemander) {
+    $('tel-titre').textContent = 'Confirmez votre numéro';
+    $('tel-texte').replaceChildren(`Pour que ${nom} puisse vous appeler, confirmez le `,
+      numeroEnGras(grace ? telPropre(session.member.telephone) : aVerif), ' avec un code reçu par SMS.');
+    return;
+  }
+  $('tel-titre').textContent = 'Tapez le code reçu par SMS';
+  $('tel-texte').replaceChildren('Code envoyé par SMS au ', numeroEnGras(aVerif), '.');
+  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS) attenteRenvoi($('tel-renvoyer'));
+}
+// Vérifie le code tapé. '' si le numéro est vérifié (fiche, tuile et cartes remises à jour), sinon le message.
+async function verifierCodeTel(saisi) {
+  const code = String(saisi || '').replace(/\D/g, '');
+  if (code.length !== 6) return 'Le code a 6 chiffres.';
+  try {
+    const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session.fid, code })).data || {};
+    if (!r.ok) {
+      return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.`
+        : 'Code incorrect. Touchez « Renvoyer un code ».';
+    }
+    session.member.telephone = r.telephone;
+    session.member.telephoneVerifieLe = true;
+    delete session.member.telephoneAVerifier;
+    delete session.member.telephoneCodeLe;
+    $('tel-code').value = '';
+    rememberTel(r.telephone);
+    renderTel();
+    renderTuileTelephone();
+    renderContact();
+    toast('Numéro vérifié');
+    return '';
+  } catch (err) {
+    const c = String(err?.code || '').replace('functions/', '');
+    return c === 'deadline-exceeded' || c === 'failed-precondition' ? 'Ce code n\'est plus valable. Touchez « Renvoyer un code ».'
+      : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».'
+        : 'Pas de connexion pour vérifier le code. Réessayez.';
+  }
+}
+// Étape « Confirmez votre numéro » (view-moi-tel, Tanguy 17/12) : juste après « Vos informations », avant la famille
+// (ou pendant que l'invité attend « Accepter »). Le serveur garde le numéro confirmé (telVerifies) et le pose sur la
+// fiche à l'entrée. Ce téléphone note le numéro confirmé pour ne pas redemander l'étape.
+const TEL_VERIFIE_KEY = 'papote.telVerifie';
+function telVerifieIci() { try { const v = JSON.parse(localStorage.getItem(TEL_VERIFIE_KEY) || 'null'); return v && v.uid === authUser?.uid ? v.tel : ''; } catch (e) { return ''; } }
+function noterTelVerifieIci(tel) { try { localStorage.setItem(TEL_VERIFIE_KEY, JSON.stringify({ uid: authUser?.uid, tel })); } catch (e) { /* rien */ } }
+let moiTel = '';
+// Un code SMS ne part que pour quelqu'un qui a un lien avec une vraie famille (serveur, lienFamille, 18/12) : déjà dans
+// une famille, arrivé par un lien d'invitation ou un QR code (code famille gardé), ou invité par e-mail. Sans lien
+// (compte ouvert sans aucune invitation), l'étape du code est passée : il sera demandé à l'entrée dans la famille.
+const SANS_FAMILLE = 'sans-famille';
+let inviteParEmail = false;
+let fidFicheMoi = ''; // famille où ce compte a déjà sa fiche (même en attente), sans y être encore entré
+const lienFamilleIci = () => !!(session?.fid || inviteCode() || inviteParEmail);
+async function envoyerCodeMoi() {
+  showError($('moi-code-error'), '');
+  const b = $('moi-code-renvoyer');
+  // Numéro corrigé pendant la minute d'attente : le décompte du numéro d'avant ne bloque pas le nouveau.
+  if (b.dataset.attente && b.dataset.tel !== b.dataset.envoyeA) { b.disabled = false; codeEnvoyeLe = 0; }
+  b.dataset.envoyeA = b.dataset.tel;
+  const erreur = await occupe(b, 'Envoi…', async () => {
+    try {
+      await fonctionCodeTel('demanderCodeTelephone', { fid: session?.fid || fidFicheMoi || null, tel: moiTel, code: inviteCode() || null });
+      codeEnvoyeLe = Date.now();
+      return '';
+    } catch (err) {
+      console.warn('Code du numéro', err);
+      // Le serveur ne voit aucun lien avec une famille (lien d'invitation changé entre-temps…) : pas de SMS, l'étape
+      // est passée, le code sera demandé à l'entrée dans la famille.
+      if (String(err?.code || '').replace('functions/', '') === 'permission-denied') return SANS_FAMILLE;
+      return texteErreurCodeTel(err);
+    }
+  });
+  if (erreur === SANS_FAMILLE) { if (!$('view-moi-tel').hidden) enterApp(); return; }
+  if (erreur) showError($('moi-code-error'), erreur);
+  else if (erreur === '') attenteRenvoi($('moi-code-renvoyer'));
+}
+function showMoiTel(tel) {
+  moiTel = tel;
+  $('moi-tel-numero').textContent = tel;
+  $('moi-code').value = '';
+  showError($('moi-code-error'), '');
+  show('view-moi-tel');
+  // Un code déjà parti pour ce numéro il y a moins d'une minute (retour sur l'étape) : pas de nouveau SMS.
+  if (Date.now() < codeEnvoyeLe + ATTENTE_CODE_MS && $('moi-code-renvoyer').dataset.tel === tel) attenteRenvoi($('moi-code-renvoyer'));
+  else { $('moi-code-renvoyer').dataset.tel = tel; envoyerCodeMoi(); }
+}
+$('form-moi-tel').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('view-moi-tel').hidden) return;
+  showError($('moi-code-error'), '');
+  const erreur = await occupe($('moi-code-valider'), 'Vérification…', async () => {
+    const code = $('moi-code').value.replace(/\D/g, '');
+    if (code.length !== 6) return 'Le code a 6 chiffres.';
+    try {
+      const r = (await fonctionCodeTel('verifierCodeTelephone', { fid: session?.fid || fidFicheMoi || null, code })).data || {};
+      if (!r.ok) return r.restants > 0 ? `Code incorrect. Encore ${r.restants} essai${r.restants > 1 ? 's' : ''}.` : 'Code incorrect. Touchez « Renvoyer un code ».';
+      noterTelVerifieIci(moiTel);
+      return '';
+    } catch (err) {
+      const c = String(err?.code || '').replace('functions/', '');
+      if (c === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
+      return c === 'deadline-exceeded' || c === 'failed-precondition' ? 'Ce code n\'est plus valable. Touchez « Renvoyer un code ».'
+        : c === 'resource-exhausted' ? 'Trop d\'essais. Touchez « Renvoyer un code ».' : 'Pas de connexion pour vérifier le code. Réessayez.';
+    }
+  });
+  if (erreur === undefined) return;
+  if (erreur) { showError($('moi-code-error'), erreur); return; }
+  toast('Numéro vérifié');
+  enterApp();
+});
+$('moi-code-renvoyer').addEventListener('click', envoyerCodeMoi);
+// « Modifier mon numéro » : « Vos informations » tout rempli, mais la page arrive directement sur le champ du numéro
+// (Tanguy, 17/12 : pas tout en haut). Le clavier ne s'ouvre pas tout seul (règle du 07/12, clavier.js) : un toucher
+// sur le champ suffit.
+$('moi-code-modifier').addEventListener('click', () => {
+  showMoi();
+  setTimeout(() => {
+    $('moi-tel-titre').scrollIntoView({ block: 'start', behavior: 'auto' });
+    window.scrollBy({ top: -16, behavior: 'auto' });
+  }, 120);
+});
+$('moi-code-plus-tard').addEventListener('click', () => { if (!$('view-moi-tel').hidden) enterApp(); });
+
+// Bouton occupé pendant une demande au serveur : grisé, son mot change (« Vérification… »), jamais deux fois.
+async function occupe(bouton, mot, faire) {
+  if (bouton.disabled) return undefined;
+  const texte = bouton.textContent;
+  bouton.disabled = true;
+  bouton.textContent = mot;
+  try { return await faire(); } finally { bouton.disabled = false; bouton.textContent = texte; }
+}
+$('form-tel-code').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showError($('tel-code-error'), '');
+  const erreur = await occupe($('tel-valider'), 'Vérification…', () => verifierCodeTel($('tel-code').value));
+  if (erreur) showError($('tel-code-error'), erreur);
+});
+
+// Fenêtres du numéro (Tanguy, 17/12 : la tuile « Appeler » n'est plus grisée, elle ouvre ces fenêtres) : le numéro,
+// puis le code reçu par SMS. Les mêmes que la carte de l'accueil, pour qui touche « Appeler » ou enregistre dans Profil.
+function champFenetre(id, type, mode, indice, valeur = '') {
+  const corps = document.createElement('div');
+  corps.className = 'tel-code';
+  const champ = document.createElement('input');
+  Object.assign(champ, { id, type, inputMode: mode, placeholder: indice, value: valeur, spellcheck: false });
+  champ.setAttribute('autocorrect', 'off');
+  champ.setAttribute('aria-label', indice);
+  if (id === 'fen-code') { champ.autocomplete = 'one-time-code'; champ.maxLength = 7; } else champ.autocomplete = 'tel';
+  const err = document.createElement('p');
+  err.className = 'error';
+  err.hidden = true;
+  corps.append(champ, err);
+  return { corps, champ, err };
+}
+async function fenetreMonNumero() {
+  const nom = nomDuProche() || 'votre proche';
+  const { corps, champ, err } = champFenetre('fen-tel', 'tel', 'tel', '06 12 34 56 78');
+  const r = await fenetreChamp('Votre numéro de portable',
+    `Pour que ${nom} puisse vous appeler. Vous recevrez un code par SMS.`,
+    corps, [
+      { label: 'Recevoir le code par SMS', cls: 'primary', action: (b, api) => occupe(b, 'Envoi…', async () => {
+        showError(err, '');
+        const tel = telPropre(champ.value);
+        if (!tel) { showError(err, champ.value.trim() ? TEL_INVALIDE : TEL_MANQUANT); return; }
+        const pris = await telPrisPar(tel).catch(() => '');
+        if (pris) { showError(err, telDouble(pris)); return; }
+        const erreur = await demanderCodeTel(tel);
+        if (erreur) { showError(err, erreur); return; }
+        rememberTel(tel);
+        api.fermer('code');
+      }) },
+    ]);
+  if (r === 'code') fenetreCodeTel();
+}
+async function fenetreCodeTel() {
+  const aVerif = telAVerifier();
+  if (!aVerif) return;
+  const { corps, champ, err } = champFenetre('fen-code', 'text', 'numeric', 'Code à 6 chiffres');
+  let renvoyer = null;
+  const attendre = () => { if (!renvoyer) renvoyer = [...document.querySelectorAll('.dialog-back:not(.closing) .dialog button')].find((x) => x.textContent.startsWith('Renvoyer')); if (renvoyer) attenteRenvoi(renvoyer); };
+  setTimeout(attendre, 0);
+  await fenetreChamp('Tapez le code reçu par SMS', `Code envoyé par SMS au ${aVerif.replace(/ /g, '\u00a0')}.`,
+    corps, [
+      { label: 'Valider', cls: 'primary', action: (b, api) => occupe(b, 'Vérification…', async () => {
+        showError(err, '');
+        const erreur = await verifierCodeTel(champ.value);
+        if (erreur) showError(err, erreur); else api.fermer(true);
+      }) },
+      { label: 'Renvoyer un code', cls: 'secondary', action: (b) => occupe(b, 'Envoi…', async () => {
+        showError(err, '');
+        const erreur = await demanderCodeTel(telAVerifier());
+        if (erreur) showError(err, erreur); else toast('Nouveau code envoyé par SMS.');
+      }).then(() => attenteRenvoi(b)) },
+    ]);
+}
+async function redemanderCodeTel(bouton, tel) {
+  if (!tel) return;
+  showError($('tel-code-error'), '');
+  const erreur = await occupe(bouton, 'Envoi…', () => demanderCodeTel(tel));
+  if (erreur === undefined) return;
+  if (erreur && !$('form-tel-code').hidden) showError($('tel-code-error'), erreur);
+  else if (erreur) toast(erreur, 5000);
+  else toast('Nouveau code envoyé par SMS.');
+  if (!erreur && bouton.id === 'tel-renvoyer') attenteRenvoi(bouton);
+}
+$('tel-renvoyer').addEventListener('click', () => redemanderCodeTel($('tel-renvoyer'), telAVerifier()));
+$('tel-recevoir').addEventListener('click', () => redemanderCodeTel($('tel-recevoir'), telPropre(session?.member?.telephone) || telAVerifier()));
 
 // « Enregistrez le numéro de Mamie Emma » sur l'accueil (M8, Tanguy 12/11) : ses appels arrivent du numéro de la
 // carte SIM, que beaucoup ne décrochent pas s'il est inconnu. Fermé une fois sur ce téléphone, revient si le numéro change.
@@ -9887,7 +10208,7 @@ function texteFin(eteinte) {
   if (etat === 'panne') {
     // 6e passe (10/12) : l'étiquette part à l'adresse de la commande seulement. Un simple proche, ou un responsable qui
     // n'a pas commandé, lisait « Renvoyez-la avec l'étiquette reçue par e-mail » sans avoir rien reçu.
-    return eteinte ? 'Tablette déclarée en panne. L\'étiquette de retour est partie par e-mail à la personne qui a commandé : la nouvelle tablette part dès que l\'ancienne nous arrive.' : null;
+    return eteinte ? 'Tablette déclarée en panne. Le bon de retour est parti par e-mail à la personne qui a commandé (retour offert) : la nouvelle tablette part dès que l\'ancienne nous arrive.' : null;
   }
   // Pause hospitalisation notée par Papote, tant que sa date n'est pas passée (4e passe, 10/12) : l'accueil disait
   // « Aucun signe de Mamie depuis 5 jours. Un petit appel ? » ou « demandez à Mamie de la brancher » pendant qu'elle
@@ -10062,7 +10383,7 @@ const TEL_MANQUANT = 'Indiquez votre numéro de portable.';
 // (Profil, et juste après l'entrée dans la famille) ; l'admin montre un doublon resté (functions/tel-unique.js).
 // Le message dit quoi faire (Tanguy 17/11) : son propre numéro, ou, dans « Vos informations », la case sans numéro.
 const telDouble = (prenom, caseSansTel = false) => `Ce numéro est déjà celui ${deOuD(prenom)}${prenom} dans la famille. Indiquez votre propre numéro de portable${
-  caseSansTel ? ", ou cochez « Je n'ai pas de numéro, ou un numéro étranger »" : ''}.`;
+  caseSansTel ? ', ou laissez le champ vide' : ''}.`;
 // Prénom de l'autre proche (pas la tablette, pas moi) qui a déjà ce numéro, sinon ''.
 function telPrisDans(membres, tel, uid) {
   const t = telPropre(tel);
@@ -10080,7 +10401,7 @@ async function telPrisPar(tel) {
 // « Je n'ai pas de numéro »). true si c'est le cas : l'ouverture de la famille s'arrête là.
 async function telALEntree() {
   const tel = telGarde();
-  if (!session?.member || session.member.role === 'tablette' || telPropre(session.member.telephone) || !tel) return false;
+  if (!session?.member || session.member.role === 'tablette' || telPropre(session.member.telephone) || telAVerifier() || !tel) return false;
   let pris;
   try {
     pris = await telPrisPar(tel);
@@ -10089,9 +10410,10 @@ async function telALEntree() {
     return false;
   }
   if (!pris) {
-    session.member.telephone = tel;
-    updateDoc(doc(db, 'families', session.fid, 'members', session.uid), { telephone: tel })
-      .then(() => bumpFamilyRev()).catch((err) => console.warn('Numéro non enregistré', err));
+    // Gardé « à vérifier » par le serveur, code envoyé par SMS par Papote (17/12) : la carte de l'accueil attend le code.
+    // Déjà confirmé à l'étape d'après « Vos informations » : posé tout de suite ; sinon le code encore valable reste
+    // (pas de nouveau SMS) et la carte de l'accueil l'attend.
+    demanderCodeTel(tel, { entree: true }).then((erreur) => { if (erreur) console.warn('Code du numéro pas demandé', erreur); });
     return false;
   }
   // Écran d'appel de l'app Android (sans « Vos informations ») : rien n'est écrit, la famille s'ouvre quand même.
@@ -10114,12 +10436,13 @@ function erreurMoi(texte, sous) {
   // défilement de showError (image suivante), on remonte jusqu'au titre du champ s'il est sorti par le haut.
   if (!cible) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const titre = cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
+    const titre = cible.id === 'moi-tel' ? $('moi-tel-titre')
+      : cible.previousElementSibling?.classList.contains('genre-titre') ? cible.previousElementSibling : cible;
     if (titre.getBoundingClientRect().top < 8) window.scrollBy({ top: titre.getBoundingClientRect().top - 16, behavior: 'auto' });
   }));
 }
 const TEL_INVALIDE = 'Numéro incomplet. Il faut 10 chiffres (06 ou 07), ou +33 et 9 chiffres.';
-const TEL_ETRANGER = 'Pas de portable français ? Cochez « Je n\'ai pas de numéro, ou un numéro étranger ».';
+const TEL_ETRANGER = 'Seuls les portables français sont acceptés. Sinon, laissez vide.';
 // À la frappe : seulement des chiffres, avec « + » possible en tête ; 10 caractères (06…) ou 12 (+33…), rien d'autre.
 // Collé d'une signature d'e-mail ou d'un annuaire : « +33 (0)6 12 34 56 78 » et « 0033 6 12 34 56 78 » donnaient un
 // chiffre de trop, et le dernier était coupé : « Numéro incomplet » (5e passe clavier, 10/12). Ramenés à +33 6….
@@ -10217,7 +10540,7 @@ function oublierCompte() {
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
   for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'phone-push-text', 'phone-pause-text',
     'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
-  document.querySelectorAll('.grand-name').forEach((e) => { e.textContent = ''; });
+  document.querySelectorAll('.grand-name, .grand-name-maj').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
   for (const id of ['moi-prenom', 'moi-tel', 'my-name', 'my-tel', 'family-name']) if ($(id)) $(id).value = '';
   authUser = null;
@@ -10300,8 +10623,9 @@ function showMoi(propose = '') {
   $('moi-mois').value = a ? String(a.month) : '';
   $('moi-annee').value = a?.year ? String(a.year) : '';
   $('moi-tel').value = telGarde().replace(/ /g, '');
-  $('moi-sans-tel').checked = savedTel() === SANS_TEL;
-  sansTelAffiche();
+  const qui = nomDuProche();
+  $('moi-visage-aide').textContent = `Pour que ${qui || 'votre proche'} vous reconnaisse`;
+  $('moi-tel-aide').textContent = `${qui || 'Votre proche'} vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.`;
   $('moi-error').hidden = true;
   $('moi-prenom-error').hidden = true;
   reprendreBrouillonMoi();
@@ -10316,7 +10640,7 @@ function garderBrouillonMoi() {
   if (!authUser?.uid) return;
   brouillonEcrire(MOI_BROUILLON_KEY, {
     uid: authUser.uid, // le brouillon d'un compte ne revient jamais chez un autre (déconnexion, autre compte)
-    prenom: $('moi-prenom').value, tel: $('moi-tel').value, sansTel: $('moi-sans-tel').checked,
+    prenom: $('moi-prenom').value, tel: $('moi-tel').value,
     jour: $('moi-jour').value, mois: $('moi-mois').value, annee: $('moi-annee').value, genre: genreDe($('form-moi')) || '',
   });
 }
@@ -10326,17 +10650,40 @@ function reprendreBrouillonMoi() {
     const b = brouillonLire(MOI_BROUILLON_KEY, authUser?.uid);
     if (!b) return;
     if (b.prenom) $('moi-prenom').value = String(b.prenom).replace(HORS_PRENOM, '').slice(0, 40);
-    if (b.sansTel) $('moi-sans-tel').checked = true;
-    else if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
-    sansTelAffiche();
+    if (b.tel) $('moi-tel').value = String(b.tel).slice(0, 20);
     for (const [id, v] of [['moi-jour', b.jour], ['moi-mois', b.mois], ['moi-annee', b.annee]]) if (v) $(id).value = String(v);
     if (['femme', 'homme'].includes(b.genre)) marquerGenre($('form-moi'), b.genre);
   } catch (e) { /* rien */ }
 }
-$('form-moi').addEventListener('submit', (e) => {
+// Numéro et photo facultatifs (Tanguy, 17/12) : laissés vides, « Continuer » demande une fois « Continuer sans… ? ».
+// « Ajouter » (en bleu) ferme la fenêtre et amène au champ en cause (la photo d'abord, plus haut) ; « Continuer » passe.
+// Nom du proche de la tablette (« Mamie Emma ») dès qu'il est connu : famille ouverte, lien d'invitation, invitation
+// par e-mail. Tanguy, 18/12 : son nom plutôt que « la tablette » ou « votre proche ». '' s'il n'est pas encore connu.
+let nomInvitationMoi = '';
+function nomDuProche() {
+  if (session?.family?.name && !session.family.nomAChoisir) return session.family.name;
+  return invitePour() || nomInvitationMoi || '';
+}
+function continuerSans(sansPhoto, sansTel) {
+  const qui = nomDuProche() || 'Votre proche';
+  const quoi = sansPhoto && sansTel ? 'numéro ni photo' : sansTel ? 'numéro' : 'photo';
+  const lignes = [`Continuer sans ${quoi} ?`];
+  // Les deux manquent : une seule ligne (Tanguy, 18/12).
+  if (sansTel && sansPhoto) lignes.push(`${qui} ne pourra ni vous appeler ni vous reconnaître sur sa tablette.`);
+  else if (sansTel) lignes.push(`${qui} ne pourra pas vous appeler.`);
+  else lignes.push(`${qui} ne vous reconnaîtra pas sur sa tablette.`);
+  lignes.push(`Vous pourrez ${sansPhoto && sansTel ? 'les ajouter' : "l'ajouter"} plus tard dans Réglages.`);
+  return fenetreContinuerSans(lignes.join('\n'));
+}
+function allerAuChamp(id) {
+  $(id).scrollIntoView({ block: 'start', behavior: 'smooth' });
+  setTimeout(() => window.scrollBy({ top: -16, behavior: 'auto' }), 400);
+}
+let moiEnCours = false;
+$('form-moi').addEventListener('submit', async (e) => {
   e.preventDefault();
   // Double appui sur « Continuer » : la famille ne s'ouvre qu'une fois (l'écran est déjà parti au premier).
-  if ($('view-moi').hidden) return;
+  if ($('view-moi').hidden || moiEnCours) return;
   const prenom = $('moi-prenom').value.trim();
   // Vide (ou sans lettre) : le mot sous le champ, pas en bas sous « Continuer » où on ne le voyait pas (18/11).
   if (!/\p{L}/u.test(prenom)) {
@@ -10346,20 +10693,30 @@ $('form-moi').addEventListener('submit', (e) => {
     return;
   }
   if (!genreDe($('form-moi'))) { erreurMoi(GENRE_MANQUANT, '#form-moi .genre-choix'); return; }
-  if (!visageGarde()) { erreurMoi('Ajoutez une photo de vous. Votre proche vous reconnaîtra sur la tablette.', '#moi-visage'); return; }
-  const sansTel = $('moi-sans-tel').checked;
-  if (!sansTel && !$('moi-tel').value.trim()) { erreurMoi(`${TEL_MANQUANT} ${TEL_ETRANGER}`, '#moi-tel'); return; }
+  const sansTel = !$('moi-tel').value.trim();
   if (!sansTel && !telPropre($('moi-tel').value)) { erreurMoi(`${TEL_INVALIDE} ${TEL_ETRANGER}`, '#moi-tel'); return; }
   if (!$('moi-jour').value || !$('moi-mois').value || !$('moi-annee').value) {
     erreurMoi('Indiquez votre date de naissance : jour, mois et année.', '#form-moi .moi-date');
     return;
   }
+  $('moi-error').hidden = true;
+  const sansPhoto = !visageGarde();
+  if (sansPhoto || sansTel) {
+    moiEnCours = true;
+    const choix = await continuerSans(sansPhoto, sansTel).finally(() => { moiEnCours = false; });
+    if (choix === 'ajouter') allerAuChamp(sansPhoto ? 'moi-photo-titre' : 'moi-tel-titre');
+    if (choix !== 'continuer') return;
+    if ($('view-moi').hidden) return;
+  }
+  if (sansPhoto) rememberVisage(SANS_VISAGE);
   rememberAnniv({ day: Number($('moi-jour').value), month: Number($('moi-mois').value), year: Number($('moi-annee').value) });
   rememberPrenom(prenom);
   rememberGenre(genreDe($('form-moi')));
   rememberTel(sansTel ? SANS_TEL : telPropre($('moi-tel').value));
   try { localStorage.setItem(MOI_A_ECRIRE_KEY, '1'); } catch (e) { /* rien */ }
   brouillonEcrire(MOI_BROUILLON_KEY, null);
+  // Numéro donné et pas encore confirmé sur ce téléphone : l'étape du code SMS d'abord (Tanguy, 17/12).
+  if (!sansTel && lienFamilleIci() && telVerifieIci() !== telPropre($('moi-tel').value)) return showMoiTel(telPropre($('moi-tel').value));
   return enterApp();
 });
 
@@ -10373,13 +10730,13 @@ $('form-moi').addEventListener('submit', (e) => {
   for (let y = an - 10; y >= an - 100; y--) $('moi-annee').append(opt(y, String(y)));
 })();
 
-// « Continuer » a l'air grisé tant qu'il manque le prénom, le genre, la photo, le numéro ou l'anniversaire ; il reste
+// « Continuer » a l'air grisé tant qu'il manque le prénom, le genre ou l'anniversaire (photo et numéro facultatifs) ; il reste
 // touchable : l'appui dit ce qui manque (audit 17/11, V11 : un bouton éteint ne disait rien).
 function moiComplet() {
   const b = $('form-moi').querySelector('button[type=submit]');
   b.disabled = false;
   b.classList.toggle('incomplet', !($('moi-prenom').value.trim()
-    && genreDe($('form-moi')) && visageGarde() && ($('moi-tel').value.trim() || $('moi-sans-tel').checked) && $('moi-jour').value && $('moi-mois').value && $('moi-annee').value));
+    && genreDe($('form-moi')) && $('moi-jour').value && $('moi-mois').value && $('moi-annee').value));
   // « Changer ma photo » une fois la photo choisie (V12).
   $('moi-visage-titre').textContent = visageGarde() ? 'Changer ma photo' : 'Ajouter ma photo';
 }
@@ -10411,17 +10768,6 @@ for (const id of ['moi-prenom', 'moi-tel', 'moi-jour', 'moi-mois', 'moi-annee'])
 $('form-moi').addEventListener('click', (e) => { if (e.target.closest('.genre-btn')) requestAnimationFrame(() => { moiComplet(); garderBrouillonMoi(); }); });
 $('form-moi').addEventListener('input', garderBrouillonMoi);
 $('form-moi').addEventListener('change', garderBrouillonMoi);
-// Case cochée : le champ du numéro est vidé et grisé, l'erreur éventuelle disparaît.
-function sansTelAffiche() {
-  const coche = $('moi-sans-tel').checked;
-  $('moi-tel').disabled = coche;
-  if (coche) $('moi-tel').value = '';
-}
-$('moi-sans-tel').addEventListener('change', () => {
-  sansTelAffiche();
-  $('moi-error').hidden = true;
-  moiComplet();
-});
 
 function montrerVisage(v) {
   $('moi-photo').hidden = !v;
@@ -11313,6 +11659,11 @@ async function entrerDansLAppli() {
     // Fiche d'avant tout juste complétée (uid ajouté) : elle n'était pas encore dans la liste.
     const memberships = completee ? await myMemberships() : lues;
     await retrouverAnniv(memberships);
+    nomInvitationMoi = invitationsLues.find((inv) => !inv.preparee && inv.familyName)?.familyName || '';
+    // Lien avec une famille pour le code SMS : une invitation, ou une fiche même en attente (« Rejoindre » refusé pour
+    // un numéro déjà pris : la fiche existe, l'invitation est effacée ; serveur, lienFamille).
+    fidFicheMoi = memberships.find((m) => m.member && m.member.role !== 'tablette')?.fid || '';
+    inviteParEmail = invitationsLues.length > 0 || !!fidFicheMoi;
     // Écran d'appel de l'app Android (WebView neuve, sans la fiche « Moi » du téléphone) : seulement l'appel.
     if (!window.PapoteNatif && !connaitMoi(memberships)) { showMoi(invitationsLues.find((inv) => inv.preparee && inv.prenom)?.prenom || ''); return; }
     const invitations = invitationsLues.filter((inv) => !memberships.some((m) => m.fid === inv.fid));

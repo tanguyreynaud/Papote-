@@ -49,8 +49,9 @@ test('Accueil : « Envoyer une photo » en haut ; tuile Photos remplacée par «
 });
 
 // Proche sans numéro (« Je n'ai pas de numéro, ou un numéro étranger ») : la tablette refuserait son appel.
-// « Appeler » reste à sa place mais grisée ; la toucher n'appelle pas et mène au numéro dans Profil (Tanguy, 13/11).
-test('Accueil : proche sans numéro : « Appeler » grisée, la toucher mène au numéro, puis elle redevient normale', async () => {
+// « Appeler » reste à sa place, NON grisée (Tanguy, 17/12) : la toucher n'appelle pas, elle ouvre « Votre numéro de
+// portable », puis « Tapez le code reçu par SMS » (code envoyé par la tablette) ; le numéro n'est gardé qu'après le code.
+test('Accueil : proche sans numéro : « Appeler » ouvre la fenêtre du numéro puis du code, puis appelle', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie2@exemple.fr', prenom: 'Julie' });
   await banc.s.db.doc(`families/${fid}/members/${tab.tabletUid}`).update({ telephone: '06 98 76 54 32' });
@@ -63,21 +64,45 @@ test('Accueil : proche sans numéro : « Appeler » grisée, la toucher mène au
   await g.attendreVue(julie, 'view-home');
   const tuile = julie.page.locator('#tile-phone');
   await tuile.waitFor({ state: 'visible' });
-  await julie.page.waitForFunction(() => document.querySelector('#tile-phone').classList.contains('tile-off'));
+  await julie.page.waitForFunction(() => document.querySelector('#tile-phone').dataset.sansNumero === '1');
+  assert.ok(!(await tuile.evaluate((e) => e.classList.contains('tile-off'))), 'jamais grisée');
   assert.strictEqual(await tuile.getAttribute('href'), 'tel:', 'aucun numéro composé');
-  assert.ok(await julie.page.locator('#tile-phone .tile-note').isVisible());
+  assert.ok(await julie.page.locator('#tile-phone .tile-note').isHidden());
   assert.strictEqual(await julie.page.locator('.tiles .tile:visible').count(), 6, 'six tuiles, rien ne bouge');
   assert.ok(await julie.page.locator('#contact-encart').isHidden(), 'la tablette ne l\'appellera pas : pas de « Enregistrez le numéro »');
-  await capture(julie, 'appeler-grisee');
-  // Double toucher : une seule ouverture du numéro, aucun appel.
+  await julie.page.waitForTimeout(1000); // fin du fondu d'arrivée
+  await capture(julie, 'appeler-sans-numero');
+  // Double toucher : une seule fenêtre, aucun appel.
   await tuile.dblclick();
-  await julie.page.locator('#my-tel-card.editing').waitFor({ state: 'visible' });
-  assert.ok(await julie.page.locator('#my-tel').isVisible());
-  await julie.page.fill('#my-tel', '0611223344');
-  await julie.page.locator('#form-my-tel button[type=submit]').click();
-  await julie.page.locator('#my-tel-card:not(.editing)').waitFor();
-  await g.retourAccueil(julie);
-  await julie.page.waitForFunction(() => !document.querySelector('#tile-phone').classList.contains('tile-off'));
-  assert.strictEqual(await tuile.getAttribute('href'), 'tel:0698765432');
+  const fenetre = julie.page.locator('.dialog-back:not(.closing) .dialog');
+  await fenetre.filter({ hasText: 'Votre numéro de portable' }).waitFor();
+  assert.strictEqual(await fenetre.count(), 1, 'une seule fenêtre');
+  await julie.page.evaluate(() => getSelection().removeAllRanges()); // le double toucher du banc sélectionne un mot
+  await julie.page.waitForTimeout(700);
+  await capture(julie, 'fenetre-numero');
+  // Numéro faux : erreur sous le champ, rien n'est envoyé.
+  await julie.page.fill('#fen-tel', '0612');
+  await fenetre.locator('button', { hasText: 'Recevoir le code par SMS' }).click();
+  await julie.page.locator('#fen-tel + .error:not([hidden])').waitFor();
+  await julie.page.fill('#fen-tel', '0611223344');
+  await fenetre.locator('button', { hasText: 'Recevoir le code par SMS' }).click();
+  await fenetre.filter({ hasText: 'Tapez le code reçu par SMS' }).waitFor();
+  assert.ok(await fenetre.filter({ hasText: '06 11 22 33 44' }).isVisible(), 'le numéro tapé est rappelé');
+  assert.strictEqual((await fiche.ref.get()).get('telephone'), '', 'pas gardé avant le code');
+  await julie.page.waitForTimeout(700); // fin du fondu entre les deux fenêtres
+  await capture(julie, 'fenetre-code');
+  // « Renvoyer un code » attend une minute après l'envoi (Tanguy, 17/12).
+  assert.ok(await fenetre.locator('button', { hasText: 'Renvoyer' }).isDisabled(), 'Renvoyer grisé une minute');
+  assert.match(await fenetre.locator('button', { hasText: 'Renvoyer' }).innerText(), /^Renvoyer \(\d+ s\)$/);
+  assert.strictEqual(await fenetre.locator('button', { hasText: 'Plus tard' }).count(), 0);
+  const code = await g.codeEnvoye('0611223344');
+  await julie.page.fill('#fen-code', '000000' === code ? '111111' : '000000');
+  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await julie.page.locator('#fen-code + .error:not([hidden])').waitFor();
+  await julie.page.fill('#fen-code', code);
+  await fenetre.locator('button', { hasText: 'Valider' }).click();
+  await julie.page.locator('.dialog-back').first().waitFor({ state: 'detached' });
+  await julie.page.waitForFunction(() => document.querySelector('#tile-phone').getAttribute('href') === 'tel:0698765432');
+  assert.strictEqual((await fiche.ref.get()).get('telephone'), '06 11 22 33 44');
   assert.ok(await julie.page.locator('#tile-phone .tile-note').isHidden());
 });

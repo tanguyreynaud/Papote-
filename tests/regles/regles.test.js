@@ -103,16 +103,28 @@ test('profil : une ancienne valeur hors règle ne bloque pas les autres champs, 
   // Le champ fautif, lui, reste contrôlé dès qu'on y touche.
   await assertFails(updateDoc(moi, { telephone: '+33712345678' }));
   await assertFails(updateDoc(moi, { genre: 'neutre' }));
-  await assertSucceeds(updateDoc(moi, { telephone: '06 12 34 56 78' }));
+  // Depuis le 17/12, le proche ne fait que retirer son numéro : le serveur l'écrit après le code SMS.
+  await assertSucceeds(updateDoc(moi, { telephone: null }));
   await assertSucceeds(updateDoc(moi, { genre: 'homme' }));
 });
 
-// Mon numéro de téléphone (chantier téléphone 29/10) : écrit par le proche sur sa fiche, à l'inscription ou après.
-test('numéro de téléphone du proche : accepté bien formé, refusé sinon', async () => {
+// Mon numéro de téléphone : depuis le 17/12, écrit par le SERVEUR seul après le code reçu par SMS
+// (functions/code-telephone.js) ; le proche peut seulement le retirer, et effacer le numéro « à vérifier ».
+test('numéro de téléphone du proche : jamais écrit par le proche, seulement retiré', async () => {
   await famille();
-  await assertSucceeds(setDoc(doc(proche('paul'), `families/${FID}/members/paul`), fiche('paul', { status: 'pending', telephone: '06 12 34 56 78' })));
-  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: '0712345678' }));
+  await assertFails(setDoc(doc(proche('paul'), `families/${FID}/members/paul`), fiche('paul', { status: 'pending', telephone: '06 12 34 56 78' })));
+  await assertSucceeds(setDoc(doc(proche('paul'), `families/${FID}/members/paul`), fiche('paul', { status: 'pending' })));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: '0712345678' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: '06 12 34 56 78' }));
   await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: null }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: deleteField() }));
+  // Numéro en attente du code : posé par le serveur, effacé seulement par le proche.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), `families/${FID}/members/julie`), { telephoneAVerifier: '06 12 34 56 78' });
+  });
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephoneAVerifier: '07 12 34 56 78' }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephoneAVerifier: deleteField() }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephoneVerifieLe: serverTimestamp() }));
   // Jamais hors forfait : étranger, fixe, « +33 » brut (l'app le réécrit en 06) sont refusés.
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: '+33612345678' }));
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { telephone: '+32 470 12 34 56' }));
@@ -1539,7 +1551,7 @@ test('R5 : un proche en attente ne modifie plus sa fiche, mais peut partir', asy
   const marc = proche('marc');
   await assertSucceeds(setDoc(doc(marc, `families/${FID}/members/marc`), fiche('marc', { status: 'pending' })));
   await assertSucceeds(getDoc(doc(marc, `families/${FID}/members/marc`)));
-  for (const champs of [{ name: 'Marco' }, { telephone: '06 12 34 56 78' }, { genre: 'homme' }, { face: null }, { lastActive: serverTimestamp() }]) {
+  for (const champs of [{ name: 'Marco' }, { telephone: null }, { genre: 'homme' }, { face: null }, { lastActive: serverTimestamp() }]) {
     await assertFails(updateDoc(doc(marc, `families/${FID}/members/marc`), champs), JSON.stringify(champs));
   }
   await assertSucceeds(deleteDoc(doc(marc, `families/${FID}/members/marc`)));

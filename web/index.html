@@ -297,18 +297,18 @@
         </label>
         <p id="moi-prenom-error" class="error" hidden></p>
         <p class="genre-titre">Vous êtes</p><div class="genre-choix" role="radiogroup" aria-label="Vous êtes"><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="femme">Une femme</button><button type="button" class="genre-btn" role="radio" aria-checked="false" data-genre="homme">Un homme</button></div>
-                <p class="genre-titre">Votre photo</p>
+        <p class="genre-titre" id="moi-photo-titre">Votre photo</p>
         <button type="button" class="moi-visage" id="moi-visage">
           <span class="moi-rond"><img id="moi-photo" alt="" hidden><svg id="moi-photo-vide"><use href="#i-user"/></svg><span class="moi-badge"><svg><use href="#i-camera"/></svg></span></span>
           <strong id="moi-visage-titre">Ajouter ma photo</strong>
-          <span class="muted small">Pour que votre proche vous reconnaisse</span>
+          <span class="muted small" id="moi-visage-aide">Pour que votre proche vous reconnaisse</span>
         </button>
         <input id="moi-in" type="file" accept="image/*" hidden>
-        <p class="genre-titre">Votre numéro de portable</p>
+        <p class="genre-titre" id="moi-tel-titre">Votre numéro de portable</p>
+        <!-- Numéro facultatif (Tanguy 17/12) : laissé vide, « Continuer » demande « Continuer sans numéro ? ». Proche sans
+             portable français : il laisse vide, la tablette l'appelle par internet, sur l'appli. -->
         <input id="moi-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Votre numéro de portable">
-        <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit.</p>
-        <!-- Proche sans portable français (Tanguy 12/11, M5) : la tablette l'appelle par internet, sur l'appli. -->
-        <label class="toggle-row moi-sans-tel"><span class="toggle-text"><strong>Je n'ai pas de numéro, ou un numéro étranger</strong><span>La tablette ne pourra pas vous appeler.</span></span><input type="checkbox" class="toggle" id="moi-sans-tel"></label>
+        <p class="muted small" id="moi-tel-aide">Votre proche vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
         <p class="genre-titre">Votre anniversaire</p>
         <div class="moi-date">
           <select id="moi-jour" aria-label="Jour"><option value="">Jour</option></select>
@@ -320,6 +320,24 @@
       </form>
       <button type="button" class="link wide" data-action="logout">Se déconnecter</button>
       <button type="button" class="link wide" data-action="supprimer-compte">Supprimer mon compte</button>
+    </section>
+
+    <!-- Étape « Confirmez votre numéro » juste après « Vos informations » (Tanguy, 17/12) : code envoyé par SMS par
+         Papote. « Je le ferai plus tard » laisse entrer : la carte de l'accueil reprend alors le code. -->
+    <section id="view-moi-tel" class="page-pad" hidden>
+      <h1 class="brand">Papote</h1>
+      <form id="form-moi-tel" class="card moi-tel" novalidate>
+        <h2>Confirmez votre numéro</h2>
+        <p id="moi-tel-texte" class="muted">Code envoyé par SMS au <span id="moi-tel-numero" class="numero"></span>.</p>
+        <div class="tel-code">
+          <input id="moi-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autocorrect="off" spellcheck="false" placeholder="Code à 6 chiffres" aria-label="Code à 6 chiffres" aria-describedby="moi-code-error">
+          <p id="moi-code-error" class="error" hidden></p>
+        </div>
+        <button type="submit" id="moi-code-valider" class="primary wide">Valider</button>
+        <button type="button" id="moi-code-renvoyer" class="secondary wide">Renvoyer un code</button>
+        <button type="button" id="moi-code-modifier" class="link wide">Modifier mon numéro</button>
+        <button type="button" id="moi-code-plus-tard" class="link wide">Je le ferai plus tard</button>
+      </form>
     </section>
 
     <section id="view-invited" class="page-pad" hidden>
@@ -363,7 +381,7 @@
       </div>
       <div class="card" id="sans-abo-panel-prendre" hidden>
         <h2>Prendre un abonnement</h2>
-        <p class="muted small">60 € de mise en service, puis chaque mois est payé une fois écoulé, sans engagement. Paiement par prélèvement SEPA, sur la page sécurisée de Stripe.</p>
+        <p class="muted small">60 € de mise en service, puis chaque mois est payé une fois écoulé, sans engagement. Paiement par prélèvement sur votre compte bancaire, sur la page sécurisée de Stripe.</p>
         <div id="sans-abo-formules" class="abo-formules"></div>
         <p id="sans-abo-error" class="error" hidden></p>
       </div>
@@ -461,6 +479,23 @@
           <span><strong>Ne manquer aucun appel de <span class="grand-name"></span></strong><br><span class="muted small">Touchez ici, puis désactivez « Suspendre l'activité… ».</span></span>
         </button>
         <!-- Mamie appelle par la carte SIM (Tanguy 12/11, M8) : son numéro s'affiche, à enregistrer pour décrocher. -->
+        <!-- Numéro vérifié par un code SMS envoyé par Papote (Tanguy, 17/12) : sans lui, la tablette n'appelle pas ce
+             proche et refuse ses appels. -->
+        <section id="tel-encart" class="card contact-encart tel-encart" data-badge aria-labelledby="tel-titre" hidden>
+          <h2 id="tel-titre"></h2>
+          <p id="tel-texte" class="tel-texte"></p>
+          <form id="form-tel-code" class="tel-code" novalidate>
+            <input id="tel-code" type="text" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="7" placeholder="Code à 6 chiffres" aria-label="Code reçu par SMS">
+            <p id="tel-code-error" class="error" hidden></p>
+            <div class="contact-actions">
+              <button type="button" id="tel-renvoyer" class="secondary">Renvoyer un code</button>
+              <button type="submit" id="tel-valider" class="secondary">Valider</button>
+            </div>
+          </form>
+          <div id="tel-recevoir-actions" class="contact-actions" hidden>
+            <button type="button" id="tel-recevoir" class="secondary">Recevoir le code</button>
+          </div>
+        </section>
         <section id="contact-encart" class="card contact-encart" data-badge aria-labelledby="contact-titre" hidden>
           <h2 id="contact-titre"></h2>
           <div class="contact-actions">
@@ -695,7 +730,7 @@
           <!-- « Vérifier la caméra » (Tanguy, 14/12) : la tablette a été déplacée, le proche est à côté. Dans la section
                « Écran » (Tanguy). La tablette montre l'image de sa caméra et un rond qui devient vert quand le visage
                est bien vu ; ce téléphone le dit aussi. -->
-          <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra de la tablette</strong><span class="rg-valeur">Pour bien placer la tablette devant votre proche</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra de la tablette</strong><span class="rg-valeur">Pour bien placer la tablette devant <span class="grand-name">votre proche</span></span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div id="sleep-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-lune"/></svg></span><h2>Nuit</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="sleep-value" class="setting-value"></p>
@@ -901,7 +936,6 @@
         <p id="retract-info" class="muted abo-sortie-info" hidden></p>
         <button type="button" id="btn-retracter" class="link abo-sortie" hidden>Annuler ma commande</button>
         <button type="button" id="btn-resilier" class="link abo-sortie" hidden>Résilier l'abonnement</button>
-        <button type="button" id="btn-resilier-deces" class="link abo-sortie" hidden>Votre proche est décédé ?</button>
       </div>
     </section>
 
@@ -949,7 +983,7 @@
             <form id="form-my-tel" class="setting-edit" hidden>
               <input id="my-tel" type="tel" inputmode="tel" autocorrect="off" spellcheck="false" autocomplete="tel" placeholder="06 12 34 56 78" aria-label="Mon numéro de portable">
               <p id="my-tel-error" class="error" hidden></p>
-              <p class="muted small">Votre proche vous appelle à ce numéro. Seule la famille le voit.</p>
+              <p class="muted small"><span class="grand-name-maj">Votre proche</span> vous appelle à ce numéro. Seule la famille le voit. Vous recevrez un code par SMS pour le confirmer.</p>
               <div class="setting-actions">
                 <button type="button" class="secondary setting-cancel">Annuler</button>
                 <button type="submit" class="primary">Enregistrer</button>
@@ -982,7 +1016,7 @@
           <button type="button" id="btn-garder" class="secondary wide" hidden>Garder mon abonnement</button>
           <div id="retour-box" class="abo-retour" hidden>
             <p id="retour-text" class="abo-retour-title"></p>
-            <p id="retour-aide" class="muted small" hidden>Colis prêt ? Ce bouton affiche un QR code prépayé, à montrer au point relais Mondial Relay.</p>
+            <p id="retour-aide" class="muted small" hidden>Colis prêt ? Ce bouton affiche un QR code de retour (le retour est offert), à montrer au point relais Mondial Relay.</p>
             <div id="retour-adresse" hidden>
               <p class="muted small">Mondial Relay demande votre adresse pour le QR code de retour.</p>
               <label>Numéro et rue
@@ -1000,12 +1034,12 @@
               <img id="retour-qr" alt="QR code de retour à montrer au point relais">
               <p class="muted small">Au point relais Mondial Relay, montrez ce QR code avec le colis. Il est aussi dans votre e-mail.</p>
             </div>
-            <a id="retour-etiquette" class="primary wide" target="_blank" rel="noopener" hidden>Imprimer l'étiquette</a>
+            <a id="retour-etiquette" class="primary wide" target="_blank" rel="noopener" hidden>Imprimer le bon de retour</a>
             <p id="retour-info" class="muted small" hidden></p>
             <button type="button" id="btn-reprendre" class="secondary wide" hidden>Garder la tablette</button>
           </div>
           <div id="abo-choices" hidden>
-            <p class="muted small">La tablette est prêtée et reste à Papote. 60 € de mise en service à la commande, puis l'abonnement commence à la réception et chaque mois est payé une fois écoulé, sans engagement. 30 jours après la réception pour changer d'avis : rien à payer et les 60 € remboursés. Paiement par prélèvement SEPA, sur la page sécurisée de Stripe.</p>
+            <p class="muted small">La tablette est prêtée et reste à Papote. 60 € de mise en service à la commande, puis l'abonnement commence à la réception et chaque mois est payé une fois écoulé, sans engagement. 30 jours après la réception pour changer d'avis : rien à payer et les 60 € remboursés. Paiement par prélèvement sur votre compte bancaire, sur la page sécurisée de Stripe.</p>
             <div id="abo-formules" class="abo-formules"></div>
             <p class="muted small">Déjà payé sur le site ? Entrez le code de commande, ou laissez vide pour chercher avec votre adresse e-mail.</p>
             <form class="order-link" data-order-form>
@@ -1040,7 +1074,7 @@
           <button type="button" class="rg-ligne rg-bouton" data-action="other-family"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-user-plus"/></svg></span><span class="rg-titre">Rejoindre une autre famille</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <details class="card data-card rg">
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-bouclier"/></svg></span><span class="rg-titre">Vos données</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
-            <p class="muted"><strong>Ce qui est gardé</strong> : les prénoms, adresses e-mail, numéros de portable et dates de naissance des membres, leur photo de profil, les photos, vidéos et messages envoyés, les rappels et les anniversaires, l'historique des appels, et l'heure à laquelle la tablette a vu ou senti votre proche pour la dernière fois.</p>
+            <p class="muted"><strong>Ce qui est gardé</strong> : les prénoms, adresses e-mail, numéros de portable et dates de naissance des membres, leur photo de profil, les photos, vidéos et messages envoyés, les rappels et les anniversaires, l'historique des appels, et l'heure à laquelle la tablette a vu ou senti <span class="grand-name">votre proche</span> pour la dernière fois.</p>
             <p class="muted"><strong>Qui les voit</strong> : les membres de la famille et la tablette. Papote n'y accède que pour vous dépanner. Aucune publicité, rien n'est revendu.</p>
             <p class="muted"><strong>Combien de temps</strong> : les 1 000 dernières photos et les 150 dernières vidéos ; les plus anciennes s'effacent toutes seules. Un envoi supprimé disparaît aussi de la tablette.</p>
             <p class="muted"><strong>Où</strong> : sur les serveurs Google Firebase.</p>
@@ -1084,12 +1118,12 @@
             <p>Vérifiez que la tablette est branchée. Si elle utilise le Wi-Fi de la maison, vérifiez que la box est allumée ; sinon, vérifiez qu'elle est posée à un endroit où un téléphone capte. Si le problème continue et que la tablette est connectée, un responsable peut la redémarrer depuis Réglages, « La tablette », « Dépanner ». Sur place, on peut aussi rester appuyé 10 secondes sur le bouton volume bas de la tablette, puis toucher « Oui ».</p>
           </details>
           <details>
-            <summary>Qui est appelé quand votre proche appuie sur SOS ?</summary>
+            <summary>Qui est appelé quand <span class="grand-name">votre proche</span> appuie sur SOS ?</summary>
             <p>Tous les proches qui ont donné leur portable reçoivent un SMS. Puis la tablette appelle les 5 premiers de l'ordre d'appel, un par un, jusqu'à ce que l'un d'eux réponde. Un responsable règle cet ordre dans Réglages, « La tablette », « Ordre d'appel et SOS ». Ce n'est pas un service d'urgence : en cas d'urgence, appelez le 15 ou le 112.</p>
           </details>
           <details>
             <summary>La tablette ne sonne pas quand j'appelle</summary>
-            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Sur la tablette » pour la faire sonner chez votre proche. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
+            <p>Un responsable monte la barre « Sonnerie » dans Réglages, « La tablette », « Volumes » : touchez « Sur la tablette » pour la faire sonner chez <span class="grand-name">votre proche</span>. La tablette sonne aussi la nuit. Si elle est hors ligne, voyez « La tablette ne répond plus ».</p>
           </details>
           <details>
             <summary>L'appel vidéo ne fonctionne pas</summary>
