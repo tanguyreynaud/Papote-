@@ -1028,6 +1028,9 @@ service cloud.firestore {
         // à l'heure du serveur ; rien d'autre ne change (l'appel reste à prendre par runTransaction).
         allow update: if isMember(fid)
           && resource.data.state == 'ringing'
+          && (resource.data.get('calleeUid', null) == null || resource.data.calleeUid == request.auth.uid)
+          && (resource.data.get('priseEnCours', null) == null
+            || resource.data.priseEnCours.a < request.time - duration.value(20, 's'))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['priseEnCours'])
           && request.resource.data.priseEnCours.keys().hasOnly(['uid', 'a'])
           && request.resource.data.priseEnCours.uid == request.auth.uid

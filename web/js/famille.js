@@ -29,7 +29,7 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
@@ -4259,10 +4259,12 @@ const END_MESSAGES = {
 // La tablette dit « je sonne » (appel.sonneA) depuis l’APK 2.99.142 (ap23, 18/12). Avant, elle ne le dit jamais :
 // attendre sa réponse arrêterait tous les appels. Numéro à ajuster si l'APK sort sous un autre numéro.
 const TABLETTE_SONNE_DES = [2, 99, 142];
-// La version est sur la fiche principale de la tablette, pas sur celle de son compte des appels : on prend la plus
-// récente des fiches « tablette » de la famille.
+// La version est sur la fiche principale de la tablette, pas sur celle de son compte des appels : on prend toutes les
+// fiches « tablette » qui portent une version.
 function tabletteDitSonne() {
-  return tabletMembers.some((m) => {
+  // Toutes les tablettes de la famille doivent savoir le dire (une ancienne qui sonnerait serait coupée à tort).
+  const versions = tabletMembers.filter((m) => m.appVersion);
+  return versions.length > 0 && versions.every((m) => {
     const v = String(m.appVersion || '').split('.').map((n) => parseInt(n, 10));
     if (!m.appVersion || v.some(Number.isNaN)) return false;
     for (let i = 0; i < TABLETTE_SONNE_DES.length; i++) {
@@ -4970,6 +4972,7 @@ async function verifierAppelAttendu(cid) {
 }
 function answerOnArrival(cid) {
   answerPending = cid;
+  marquerPriseIci(cid); // la marque « je réponds » posée par l'autre écran ne doit pas cacher l'appel ici
   fenetresSousAppel();
   etatNatif('connexion', false);
   bloquerRaccrocher();

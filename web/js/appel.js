@@ -248,7 +248,7 @@ async function loadIceServers() {
 }
 
 const RING_TIMEOUT_MS = 45_000;
-const SONNE_MAX_MS = 15_000; // la tablette n'a pas dit « je sonne » : elle n'a sans doute plus de réseau (ap23)
+const SONNE_MAX_MS = 25_000; // la tablette n'a pas dit « je sonne » : elle n'a sans doute plus de réseau (ap23)
 
 // Ce que l'app demande au téléphone. famille.js les demande lui-même, pendant le toucher (autorisations.js),
 // puis donne le flux à startCall / answerIncoming / enableVideo.
@@ -1060,8 +1060,16 @@ export function annoncerReponse(fid, callId, uid) {
   setTimeout(() => prisesIci.delete(callId), INCOMING_FRESH_MS + PRISE_MS);
   return updateDoc(doc(db, 'families', fid, 'calls', callId), { priseEnCours: { uid, a: serverTimestamp() } }).catch(() => {});
 }
+// Écran ouvert par « Répondre » ailleurs (notification, appli Android) : c'est lui qui prend l'appel, il ne doit pas
+// se taire devant sa propre marque (relecture du 18/12).
+export function marquerPriseIci(callId) {
+  prisesIci.add(callId);
+  setTimeout(() => prisesIci.delete(callId), INCOMING_FRESH_MS + PRISE_MS);
+}
 function prisAilleurs(c, now) {
   const p = c.priseEnCours;
+  // Un SOS sonne chez tout le monde jusqu'au bout : jamais tu par la marque d'un autre (relecture du 18/12).
+  if (/^SOS\b/.test(c.calleeName || '')) return false;
   if (!p || !p.a || prisesIci.has(c.id)) return false;
   return now - p.a.toMillis() < PRISE_MS;
 }

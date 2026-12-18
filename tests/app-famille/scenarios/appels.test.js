@@ -219,7 +219,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
 
 // « Ça sonne… » seulement quand la tablette sonne vraiment (ap23, Tanguy 18/12) : une tablette récente (2.99.142 et
 // après) écrit sonneA en se mettant à sonner. Avant ça : « Appel vers Mamie Emma… », sans tonalité. Rien au bout de
-// 15 s : l'appel s'arrête, « La tablette … ne répond pas », Réessayer / Fermer.
+// 25 s : l'appel s'arrête, « La tablette … ne répond pas », Réessayer / Fermer.
 test('Appel vidéo vers une tablette récente : « Ça sonne » et la tonalité attendent qu\'elle sonne ; sinon « ne répond pas »', async () => {
   const julie = await banc.telephone('Julie');
   const { fid, tab } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
@@ -243,12 +243,12 @@ test('Appel vidéo vers une tablette récente : « Ça sonne » et la tonalité 
   await g.attendreBase(async () => (await s.db.doc(`families/${fid}/calls/${appel.id}`).get()).data().state === 'ended', 'appel raccroché');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });
 
-  // La tablette ne dit rien (plus de réseau) : au bout de 15 s, l'appel s'arrête et c'est dit calmement.
+  // La tablette ne dit rien (plus de réseau) : au bout de 25 s, l'appel s'arrête et c'est dit calmement.
   await julie.page.evaluate(() => { window.__notes440 = 0; });
   await lancerAppel(julie);
   await julie.page.locator('#call-status', { hasText: 'Appel vers Mamie Emma…' }).waitFor();
   const deuxieme = await g.attendreBase(async () => (await appelsDe(fid, uid)).find((c) => c.id !== appel.id), 'deuxième appel écrit');
-  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'ne répond pas' }).waitFor({ timeout: 25_000 });
+  await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'ne répond pas' }).waitFor({ timeout: 40_000 });
   assert.match(await g.texteFenetre(julie), /La tablette de Mamie Emma ne répond pas\. Elle n'a peut-être plus de réseau\./);
   assert.strictEqual(await julie.page.evaluate(() => window.__notes440), 0, 'aucune tonalité');
   assert.strictEqual((await s.db.doc(`families/${fid}/calls/${deuxieme.id}`).get()).data().state, 'ended');
