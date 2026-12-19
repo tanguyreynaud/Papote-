@@ -11,17 +11,17 @@ banc.brancher();
 
 test('Nouvelle version publiée : rechargement au retour à l\'écran, pas pendant une feuille d\'envoi ouverte', async () => {
   const julie = await banc.telephone('Julie');
-  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  const p = julie.page;
   // Le code qui tourne porte la version « aaaaaaa » (écrite à la publication) ; le serveur annonce « bbbbbbb ».
+  // Les routes sont posées AVANT le premier chargement : WebKit garde sinon famille.js en mémoire au rechargement.
   let serveur = 'aaaaaaa';
-  await julie.context.route('**/js/famille.js', async (route) => {
+  await julie.context.route('**/js/famille.js*', async (route) => {
     const rep = await route.fetch();
     const corps = (await rep.text()).replace("const VERSION_APPLI = 'dev';", "const VERSION_APPLI = 'aaaaaaa 2026-12-19T10:00';");
-    await route.fulfill({ response: rep, body: corps });
+    await route.fulfill({ response: rep, body: corps, headers: { ...rep.headers(), 'cache-control': 'no-store' } });
   });
   await julie.context.route('**/version.json*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sha: serveur, date: '2026-12-19T10:00:00Z' }) }));
-  await p.reload();
+  await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const p = julie.page;
   await g.attendreVue(julie, 'view-home');
   assert.strictEqual(await p.evaluate(() => window.__papoteVersion), 'aaaaaaa 2026-12-19T10:00');
   const retourALEcran = () => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
