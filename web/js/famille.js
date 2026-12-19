@@ -5450,6 +5450,9 @@ $('tile-call').addEventListener('click', async () => {
         if (state !== 'connected' && state !== 'reconnecting' && !$('call').classList.contains('audio')) $('call').classList.add('sonne');
         setCallStatus((CALL_MESSAGES[state] || CALL_MESSAGES.connected)());
         if (state === 'ringing') startTonalite(); else stopTonalite();
+        // Appel sans image (forfait presque épuisé) : aucune image de Mamie n'arrivera, le bouton micro et
+        // « Toujours là ? » partent dès que l'appel est établi (relecture lot 5).
+        if (state === 'connected' && $('call').classList.contains('audio')) veillerAppel();
       },
       onEnd: (reason) => {
         currentCall = null;
