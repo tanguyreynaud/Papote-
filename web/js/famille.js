@@ -6864,6 +6864,7 @@ const ECRANS_ALLER = {
   profil: ALLER_ONGLET('profile'),
   notifications: ALLER_ONGLET('notifs'),
   photos: ALLER_PAGE('photos'),
+  videos: ALLER_PAGE('videos'), // « Mamie a vu votre vidéo » (19/12)
   messages: ALLER_PAGE('messages'),
   agenda: ALLER_PAGE('agenda'),
 };
