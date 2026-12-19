@@ -318,11 +318,12 @@ test('SOS : décompte de 5 s, deux essais, puis « La famille est prévenue »',
     assert.match(await b.texte('.call-out'), /La famille est prévenue/);
     // Audit promesses (05/11) : rien ne garantit un rappel, on ne le promet pas à Mamie.
     assert.doesNotMatch(await b.texte('.call-out'), /va vous rappeler/);
-    // Tanguy, 27/11 : personne n'a répondu, l'écran dit quoi faire et reste 20 s (avant : 8 s).
+    // Tanguy, 27/11 : personne n'a répondu, l'écran dit quoi faire. Ap16 (18/12) : il reste jusqu'à « Fermer »
+    // (sans carte SIM, comme ici : pas de bouton du 15, la phrase reste).
     assert.match(await b.texte('.call-out'), /Si c’est grave, appelez le 15\./);
-    await b.avancer(9000);
-    assert.ok(await b.visible('.call-out'), 'encore à l\'écran après 9 s');
-    await b.avancer(12000);
+    await b.avancer(21000);
+    assert.ok(await b.visible('.call-out'), 'encore à l\'écran après 21 s');
+    await b.toucher('.urgence-fermer');
     assert.ok(!(await b.visible('.call-out')), 'retour à l\'accueil');
     await sansErreur(b);
   } finally { await b.fermer(); }

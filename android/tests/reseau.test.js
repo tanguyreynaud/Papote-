@@ -102,10 +102,12 @@ for (const [nom, cas] of Object.entries(RESEAUX)) {
         await b.avancer(2000);
         const ecran = (await b.texte('.call-out')).replace(/\s+/g, ' ');
         assert.match(ecran, /Pas de réseau pour le moment/, 'l\'écran dit ce qui se passe');
-        assert.match(ecran, /Si c’est grave, appelez le 15\./);
+        assert.match(ecran, /Appeler le 15/, 'le 15 en un toucher (ap16)');
         assert.doesNotMatch(ecran, /L’appel part dans|On réessaie/, 'pas d\'écran figé');
         await b.avancer(20000);
-        assert.ok(!(await b.visible('.call-out')), 'retour à l\'accueil après 20 s');
+        assert.ok(await b.visible('.call-out'), 'l\'écran reste jusqu\'à ce que Mamie le ferme (ap16)');
+        await b.toucher('.urgence-fermer');
+        assert.ok(!(await b.visible('.call-out')), 'Fermer : retour à l\'accueil');
         assert.deepStrictEqual(sms, []);
         assert.strictEqual((await sosGarde(b)).phase, 'attente-gsm', 'le SOS attend le réseau téléphonique');
         assert.deepStrictEqual(await b.appels('gardeFou'), [], 'pas besoin du garde-fou des 3 minutes');

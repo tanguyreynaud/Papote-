@@ -224,6 +224,34 @@ final class Telephone {
         }
     }
 
+    /** Le SAMU. Seul numéro court que la tablette appelle (composer() n'accepte que les portables français). */
+    static final String URGENCE = "15";
+
+    /**
+     * Appelle le 15 par la carte SIM. Papote, application Téléphone de la tablette, peut composer un numéro
+     * d'urgence directement (une autre appli ouvrirait le clavier d'Android). Le réseau n'est pas demandé :
+     * en « urgences seulement » ou forfait épuisé, l'appel d'urgence passe quand même.
+     */
+    static boolean appelerUrgence(Context c) {
+        if (!pret(c)) return false;
+        if (c.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            Journal.log(c, "Appel du 15 impossible : droit d'appel absent");
+            return false;
+        }
+        try {
+            TelecomManager tel = (TelecomManager) c.getSystemService(Context.TELECOM_SERVICE);
+            Bundle extras = new Bundle();
+            extras.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
+            tel.placeCall(Uri.fromParts("tel", URGENCE, null), extras);
+            Journal.log(c, "SOS : appel du 15");
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Appel du 15", e);
+            Journal.log(c, "Appel du 15 impossible : " + e);
+            return false;
+        }
+    }
+
     /** Dans le journal, seulement la fin du numéro. */
     static String masquer(String numero) {
         String n = numero == null ? "" : numero;

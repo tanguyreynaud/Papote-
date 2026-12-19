@@ -2422,21 +2422,61 @@
       wifiCard.innerHTML = '<svg class="power-plug" viewBox="0 0 24 24" aria-hidden="true">' +
         '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M3 3l18 18" fill="none" ' +
         'stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
-        '<span>Pas d’internet</span>';
+        '<span>Pas de connexion</span>' +
+        '<svg class="net-fleche" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8" fill="none" ' +
+        'stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       on(wifiCard, 'click', function (e) {
         e.stopPropagation();
-        if (wifiCard.papoteWifi && window.PapoteBienvenue) window.PapoteBienvenue.openWifi();
+        // Tablette à carte SIM : « Que faire ? » (la carte SIM d'abord, le Wi-Fi en secours, Tanguy 19/12).
+        // Tablette sans carte SIM : l'écran du Wi-Fi, comme avant.
+        if (wifiCard.papoteSim) ouvrirSansConnexion();
+        else if (window.PapoteBienvenue) window.PapoteBienvenue.openWifi();
       });
       $('view-home').appendChild(wifiCard);
     }
-    if (showIt) wifiCard.papoteWifi = !(st.sim && !st.wifi);
+    if (showIt) wifiCard.papoteSim = !!st.sim;
+    if (!showIt) fermerSansConnexion();
     // Carte SIM bloquée par un code (le kiosque cache la demande d'Android) : dit simplement, pour le
     // proche qui passe ; Papote et la famille sont prévenus par la fiche de la tablette (T-003, 13/11).
-    var texteNet = st.simBloquee ? 'Pas d’internet : carte SIM à vérifier' : 'Pas d’internet';
+    var texteNet = st.simBloquee ? 'Pas de connexion : carte SIM à vérifier' : 'Pas de connexion';
     var span = wifiCard.querySelector('span');
     if (span && span.textContent !== texteNet) span.textContent = texteNet;
     show(wifiCard, !!showIt);
     placerBandeaux();
+  }
+
+  // Bulle « Pas de connexion » touchée (ap15, Tanguy 19/12) : ce qu'elle peut faire, sans technique. La carte SIM est
+  // le cas normal : près d'une fenêtre, elle capte mieux ; le Wi-Fi n'est qu'un secours, en petit, pour un proche
+  // de passage. Se ferme seule quand la connexion revient, ou au bout de 2 minutes sans toucher.
+  var sansConnexion = null, sansConnexionTimer = null;
+  var SANS_CONNEXION_MS = 2 * 60000;
+  function ouvrirSansConnexion() {
+    fermerSansConnexion();
+    sansConnexion = document.createElement('div');
+    sansConnexion.className = 'sans-connexion';
+    sansConnexion.innerHTML = '<div class="sc-boite" role="dialog">' +
+      '<svg class="sc-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0' +
+      'M8.5 15.5a5 5 0 0 1 7 0M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+      '<h1 class="sc-titre">Pas de connexion</h1>' +
+      '<p class="sc-texte">Les photos et les appels de la famille arriveront dès que la connexion revient.</p>' +
+      '<p class="sc-conseil">Posez la tablette près d’une fenêtre.</p>' +
+      '<p class="sc-texte">Elle cherche toute seule, vous n’avez rien d’autre à faire.</p>' +
+      '<button class="sc-fermer">Fermer</button>' +
+      '<button class="sc-wifi">En secours : se connecter à un Wi-Fi</button></div>';
+    on(sansConnexion.querySelector('.sc-fermer'), 'click', function (e) { e.stopPropagation(); fermerSansConnexion(); });
+    on(sansConnexion.querySelector('.sc-wifi'), 'click', function (e) {
+      e.stopPropagation();
+      fermerSansConnexion();
+      if (window.PapoteBienvenue) window.PapoteBienvenue.openWifi();
+    });
+    on(sansConnexion, 'click', function (e) { e.stopPropagation(); });
+    document.body.appendChild(sansConnexion);
+    sansConnexionTimer = setTimeout(fermerSansConnexion, SANS_CONNEXION_MS);
+  }
+  function fermerSansConnexion() {
+    clearTimeout(sansConnexionTimer);
+    if (sansConnexion && sansConnexion.parentNode) sansConnexion.parentNode.removeChild(sansConnexion);
+    sansConnexion = null;
   }
 
   // « Pas d'internet » se pose sous « Tablette débranchée », quelle que soit la taille de celle-ci : la
@@ -2908,9 +2948,12 @@
     callScreen.removeAttribute('hidden');
     callScreen.className = 'call-out state-' + state;
     if (state === 'ringing') startRingback(); else stopRingback();
-    var face = uid || name || faceUrl ? faceEl(uid, name, 'call-face', faceUrl) : famillePhotos();
-    if (!uid && !name && !faceUrl && !/faces/.test(face.className)) face.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>';
-    callScreen.appendChild(face);
+    // Appel du 15 : pas de photo (ni de la famille, ni d'initiale), seulement le texte.
+    var urgence = !!(gsm && gsm.urgence) && state !== 'ended';
+    if (urgence) callScreen.className += ' urgence';
+    var face = urgence ? null : uid || name || faceUrl ? faceEl(uid, name, 'call-face', faceUrl) : famillePhotos();
+    if (face && !uid && !name && !faceUrl && !/faces/.test(face.className)) face.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>';
+    if (face) callScreen.appendChild(face);
     callScreen.appendChild(el2('h1', 'call-title', title));
     if (sub) callScreen.appendChild(el2('p', 'call-sub', sub));
     if (state === 'ringing' || state === 'connected' || state === 'starting') {
@@ -2923,6 +2966,7 @@
         // qui appuie deux fois) ne doit pas couper l'appel tout juste pris ou lancé (banc d'utilisateurs, Tanguy 19/11).
         if (Date.now() - decrocheA < DECROCHE_GARDE_MS) return;
         // Pendant un SOS, « Raccrocher » arrête tout : l'appel en cours et les proches suivants (Tanguy, 19/11).
+        if (gsm && gsm.urgence) { gsmHangup(true); return; } // le 15 : seulement cet appel, le SOS en attente continue
         if (sosEtat || (gsm && gsm.sos)) { sosRaccrocher(); return; }
         if (gsm) { gsmHangup(true); return; }
         if (outCall && outCall.hangup) { try { outCall.hangup(); } catch (e) { } }
@@ -3224,18 +3268,18 @@
       if (reprendreAppelSos(etat)) return;
       gsm = { uid: etat.uid || null, name: etat.name || '', sortant: !!etat.sortant, enLigne: false, timer: null, who: etat.name || 'votre proche' };
     }
-    if (e === 'fin' && gsm.sortant && gsm.tel && etat.numero && !memeNumero(etat.numero, gsm.tel)) {
+    if (e === 'fin' && gsm.sortant && gsm.tel && etat.numero && !gsm.urgence && !memeNumero(etat.numero, gsm.tel)) {
       // Android répète la fin de l'appel d'avant (DISCONNECTED puis onCallRemoved) : pas celle de celui-ci
       // (SOS : l'appel suivant est déjà parti).
       return;
     }
     if (e === 'appel') {
       if (gsm.sos) renderSos('ringing', 'SOS : ça sonne chez ' + gsm.who + '…', gsm.uid, gsm.name);
-      else renderCall('ringing', 'Ça sonne…', 'Chez ' + gsm.who, gsm.uid, gsm.name);
+      else renderCall('ringing', 'Ça sonne…', gsm.urgence ? 'Le 15 (SAMU)' : 'Chez ' + gsm.who, gsm.uid, gsm.name);
       gsmSurveiller();
     } else if (e === 'enLigne') {
       if (gsm.messagerie) return; // déjà reconnue comme messagerie directe : on attend la fin de l'appel
-      if (gsm.sortant && !gsm.enLigne && gsm.depart && appelMessagerieMs > 0 && Date.now() - gsm.depart < appelMessagerieMs) {
+      if (gsm.sortant && !gsm.urgence && !gsm.enLigne && gsm.depart && appelMessagerieMs > 0 && Date.now() - gsm.depart < appelMessagerieMs) {
         // Décroché avant même d'avoir pu sonner : messagerie d'un téléphone éteint ou sans réseau.
         clearTimeout(gsm.timer);
         gsm.messagerie = true;
@@ -3524,7 +3568,49 @@
   var SOS_INTERNET_MS = 15000;
   // Personne n'a répondu (Tanguy, 27/11) : l'écran de fin lui dit quoi faire, et reste plus longtemps.
   var SOS_SI_GRAVE = 'Si c’est grave, appelez le 15.';
-  var SOS_FIN_SEULE_MS = 20000;
+  // Personne n'a répondu au SOS (ap16, Tanguy 18/12) : « Appeler le 15 » en grand et en rouge en haut, « Fermer » en bas,
+  // sans confirmation ; l'écran ne se ferme plus tout seul. Le 15 (SAMU) plutôt que le 18 : malaise, chute, douleur.
+  // Sans carte SIM, pas de bouton : la phrase « Si c'est grave, appelez le 15. » reste.
+  var URGENCE_GARDE_MS = 800; // un doigt resté posé sur l'écran d'avant ne touche pas « Appeler le 15 »
+  function sosEcranUrgence(title, sub) {
+    var sim = simPresente() && !!(android() && android().phoneEmergency);
+    renderCall('ended', title, sim ? sub : sub + ' ' + SOS_SI_GRAVE);
+    callScreen.className += ' sos-urgence';
+    var montre = Date.now();
+    var boutons = el2('div', 'urgence-boutons');
+    if (sim) {
+      var b15 = el2('button', 'urgence-15');
+      b15.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg><span>Appeler le 15</span>';
+      on(b15, 'click', function () { if (Date.now() - montre >= URGENCE_GARDE_MS) appelerUrgence(); });
+      boutons.appendChild(b15);
+    }
+    var fermer = el2('button', 'urgence-fermer', 'Fermer');
+    on(fermer, 'click', function () { if (Date.now() - montre >= URGENCE_GARDE_MS) closeCallScreen(); });
+    boutons.appendChild(fermer);
+    callScreen.appendChild(boutons);
+  }
+
+  // Le 15 par la carte SIM (Papote est l'application Téléphone : Android le laisse partir sans écran à lui, même
+  // forfait épuisé ou réseau « urgences seulement »). Jamais raccroché tout seul : ni délai sans réponse, ni
+  // « messagerie » (un message d'accueil enregistré décroche vite), ni pause de l'abonnement.
+  function appelerUrgence() {
+    if (gsm) return;
+    var parti = false;
+    try { parti = !!(android() && android().phoneEmergency && android().phoneEmergency()); } catch (e) { parti = false; }
+    noterAppel('SOS : Mamie appelle le 15' + (parti ? '' : ', appel pas parti'));
+    if (!parti) { sosEcranUrgence('L’appel n’a pas pu partir', 'Réessayez.'); return; }
+    gsm = { uid: null, name: '', tel: '15', sortant: true, urgence: true, enLigne: false, timer: null, onEnd: finUrgence,
+      who: 'le 15', sos: false, depart: Date.now() };
+    decrocheA = Date.now();
+    renderCall('starting', 'Appel du 15…', 'Le 15 (SAMU)');
+    gsmSurveiller();
+  }
+
+  function finUrgence(repondu) {
+    if (!repondu) { sosEcranUrgence('Le 15 n’a pas répondu', 'Vous pouvez réessayer.'); return; }
+    renderCall('ended', 'Appel terminé', '');
+    setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, 4000);
+  }
   var SOS_ATTENTE_GSM_MS = 10 * 60000;
   var SOS_VEILLE_GSM_MS = 3000;
   var sosEtat = null;
@@ -3889,9 +3975,11 @@
             startSos(2);
           } else if (state === 'missed') {
             // La famille a reçu l'alerte du serveur ; sans réseau téléphonique, la carte SIM appellera dès son retour.
-            if (attendreGsm) { finish('La famille est prévenue', 'Votre SOS lui a été envoyé. ' + SOS_SI_GRAVE, SOS_FIN_SEULE_MS); sosAttendreGsm(); return; }
-            sosFini();
-            finish('La famille est prévenue', 'Votre SOS lui a été envoyé. ' + SOS_SI_GRAVE, SOS_FIN_SEULE_MS);
+            finished = true;
+            arreter();
+            if (!attendreGsm) sosFini();
+            sosEcranUrgence('La famille est prévenue', 'Votre SOS lui a été envoyé.');
+            if (attendreGsm) sosAttendreGsm();
           } else if (state === 'busy') {
             sosFini();
             finish('Occupé', 'Réessayez dans un moment.');
@@ -3915,8 +4003,7 @@
   // ou « On réessaie… » jusqu'au garde-fou des 3 minutes. Il dit ce qui se passe, 20 s, puis l'accueil ; le SOS
   // continue d'attendre le réseau derrière (sosAttendreGsm).
   function sosEcranSansReseau() {
-    renderCall('ended', 'Pas de réseau pour le moment', 'La tablette réessaie toute seule. ' + SOS_SI_GRAVE);
-    setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, SOS_FIN_SEULE_MS);
+    sosEcranUrgence('Pas de réseau pour le moment', 'La tablette réessaie toute seule.');
   }
 
   // Pas de réseau téléphonique, internet n'a rien donné : dès que le réseau téléphonique revient
@@ -4012,9 +4099,8 @@
         // Personne n'a décroché : la famille est prévenue par le serveur (appel internet, 2e essai).
         if (callApiReady()) { startSos(2); return; }
         sosFini();
-        renderCall('ended', sosSmsParti ? 'La famille a reçu votre SOS' : 'Personne n’a pu répondre',
-          (sosSmsParti ? 'Elle a reçu un message. ' : 'Réessayez dans un moment. ') + SOS_SI_GRAVE);
-        setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, SOS_FIN_SEULE_MS);
+        sosEcranUrgence(sosSmsParti ? 'La famille a reçu votre SOS' : 'Personne n’a pu répondre',
+          sosSmsParti ? 'Elle a reçu un message.' : 'Réessayez dans un moment.');
         return;
       }
       sosNoter({ phase: 'tel', index: n, enLigneDepuis: 0, depart: 0 });
@@ -4782,6 +4868,8 @@
   function gardeFouEcrans() {
     var cle = cleEcrans();
     if (!cle || conversationEnCours()) { gardeFou.cle = ''; return; }
+    // « Appeler le 15 » / « Fermer » après un SOS sans réponse : reste jusqu'à ce que Mamie touche (ap16, Tanguy 18/12).
+    if (callScreen && /\bsos-urgence\b/.test(callScreen.className) && !callScreen.hasAttribute('hidden')) { gardeFou.cle = ''; return; }
     var now = Date.now();
     if (cle !== gardeFou.cle) { gardeFou.cle = cle; gardeFou.depuis = now; return; }
     if (now - gardeFou.depuis < GARDE_FOU_MS) return;

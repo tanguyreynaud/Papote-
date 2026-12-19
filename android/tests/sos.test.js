@@ -444,6 +444,7 @@ test('après un SOS : Mamie appelle Julie (téléphone), fini à 30 s : pas de �
     assert.deepStrictEqual(await internet(b), [2]);
     await b.page.evaluate(() => window.__dernier.onState('missed', {})); // personne dans l'app non plus : SOS fini
     await b.avancer(5 * 60000);
+    await b.toucher('.urgence-fermer'); // ap16 : l'écran « Appeler le 15 » attend « Fermer »
     assert.ok(!(await b.visible('.call-out')), 'retour à l’accueil');
     const avant = (await b.appels('sendSms')).length;
     const finsAvant = (await b.appels('sosSignaler')).length;

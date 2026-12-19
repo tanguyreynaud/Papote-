@@ -936,6 +936,16 @@ public class MainActivity extends Activity implements Sync.Listener {
             return Telephone.appeler(MainActivity.this, numero);
         }
 
+        /**
+         * Le 15, depuis l'écran « Personne n'a répondu » du SOS (ap16, Tanguy 18/12). Pas de numéro venu de la page :
+         * le seul numéro court que la tablette compose. Passe même en pause d'abonnement ou tablette perdue.
+         */
+        @JavascriptInterface
+        public boolean phoneEmergency() {
+            if (AppelGsm.enCours()) return false;
+            return Telephone.appelerUrgence(MainActivity.this);
+        }
+
         /** Mamie a appuyé sur SOS : la pause de l'abonnement est levée 30 min (jamais si la tablette est verrouillée). */
         @JavascriptInterface
         public void sosDemarre() {
