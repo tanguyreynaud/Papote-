@@ -363,6 +363,7 @@ test('non vus : rappel terminé, en pause, ou créé après son heure : pas comp
   assert.strictEqual(n(base), 4, 'témoin : les 20, 21, 22 et 23 à midi');
   assert.strictEqual(n({ ...base, finLe: '2026-11-20' }), 1, 'fini le 20 au soir : seul le 20 compte');
   assert.strictEqual(n({ ...base, enPauseJusquau: '2026-11-22' }), 1, 'en pause jusqu\'au 22 compris : seul le 23 compte');
+  assert.strictEqual(n({ ...base, enPauseJusquau: '2026-11-23', pauseUneFois: true }), 3, 'sauté une seule fois le 23 : les 20, 21 et 22 comptent encore');
   assert.strictEqual(n({ ...base, createdAt: new Date(nov('23T13:00')) }), 0, 'créé le 23 à 13 h : midi était déjà passé');
 });
 

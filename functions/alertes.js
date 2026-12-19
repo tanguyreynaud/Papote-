@@ -392,7 +392,9 @@ function jourEtSemaineParis(ms) {
 // Même règle que happensOn sur la tablette (tablette.js).
 function rappelCeJour(r, jour, semaine) {
   if (r.finLe && jour > r.finLe) return false;
-  if (r.enPauseJusquau && jour <= r.enPauseJusquau) return false;
+  // « Seulement la prochaine fois » (pauseUneFois, 19/12) : seul ce jour-là est sauté ; une sonnerie passée plus tôt
+  // dans la journée compte encore pour « pas vu » (relecture Fable).
+  if (r.enPauseJusquau && (r.pauseUneFois === true ? jour === r.enPauseJusquau : jour <= r.enPauseJusquau)) return false;
   if (r.repeat === 'daily') return true;
   if (r.repeat === 'weekly') return Array.isArray(r.days) && r.days.includes(semaine);
   return r.date === jour;
