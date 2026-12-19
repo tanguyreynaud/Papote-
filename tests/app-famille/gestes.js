@@ -529,6 +529,9 @@ async function verifierNumero(t, fid, email) {
   }
   await attendreBase(async () => !!(await lire(`families/${fid}/members/${membre.id}`)).telephoneVerifieLe, 'numéro vérifié');
   await t.page.locator('#tel-encart').waitFor({ state: 'hidden' });
+  // Le message « Numéro vérifié » (2,5 s) parti, comme on attend qu'il s'efface avant de toucher ailleurs : sur un
+  // petit écran (iPhone SE), il recouvrait le toucher suivant (chat-aller, feuilles-glisser, 19/12).
+  await t.page.locator('#toast', { hasText: 'Numéro vérifié' }).waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
   return membre.id;
 }
 
