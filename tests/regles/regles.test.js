@@ -11,6 +11,7 @@ const path = require('node:path');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
 const { doc, setDoc, updateDoc, deleteDoc, getDoc, getDocs, collection, collectionGroup, query, where, writeBatch, serverTimestamp, deleteField, increment, Timestamp, setLogLevel } = require('firebase/firestore');
 const { ref, uploadString, getBytes, deleteObject } = require('firebase/storage');
+const { badgeDe } = require('./badge');
 
 // Les refus attendus (assertFails) ne sont pas des erreurs : pas de journal.
 setLogLevel('silent');
@@ -1226,30 +1227,31 @@ test('code de tablette de remplacement : refusé après 7 jours, et un vieux cod
 // ---------- Storage : photos et vidéos des familles ----------
 
 const stockage = (ctx) => ctx.storage('gs://demo-papote.appspot.com');
-const procheStockage = (uid) => stockage(env.authenticatedContext(uid, { email: `${uid}@exemple.fr`, email_verified: true, firebase: { sign_in_provider: 'google.com' } }));
+// Le jeton porte le badge « stockage » que le serveur aurait posé (badge.js, functions/badge-calcul.js).
+const procheStockage = async (uid) => stockage(env.authenticatedContext(uid, { email: `${uid}@exemple.fr`, email_verified: true, firebase: { sign_in_provider: 'google.com' }, stk: await badgeDe(env, uid) }));
 const adminStockage = () => stockage(env.authenticatedContext('tanguy', { email: 'tanguy@exemple.fr', email_verified: true, admin: true, firebase: { sign_in_provider: 'google.com' } }));
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 test('photos (Storage) : les membres de la famille seulement, pas une autre famille ni un proche en attente', async () => {
   await deuxFamilles();
   await env.withSecurityRulesDisabled((ctx) => uploadString(ref(stockage(ctx), `families/${FID}/media/a.png`), PNG, 'data_url', { contentType: 'image/png' }));
-  await assertSucceeds(getBytes(ref(procheStockage('lea'), `families/${FID}/media/a.png`)));
+  await assertSucceeds(getBytes(ref(await procheStockage('lea'), `families/${FID}/media/a.png`)));
   await assertSucceeds(getBytes(ref(adminStockage(), `families/${FID}/media/a.png`)));
-  await assertFails(getBytes(ref(procheStockage('eve'), `families/${FID}/media/a.png`)));
-  await assertFails(getBytes(ref(procheStockage('marc'), `families/${FID}/media/a.png`)));
-  await assertFails(getBytes(ref(procheStockage('inconnu'), `families/${FID}/media/a.png`)));
-  await assertSucceeds(uploadString(ref(procheStockage('lea'), `families/${FID}/media/b.png`), PNG, 'data_url', { contentType: 'image/png' }));
-  await assertFails(uploadString(ref(procheStockage('eve'), `families/${FID}/media/c.png`), PNG, 'data_url', { contentType: 'image/png' }));
-  await assertFails(uploadString(ref(procheStockage('marc'), `families/${FID}/media/d.png`), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertFails(getBytes(ref(await procheStockage('eve'), `families/${FID}/media/a.png`)));
+  await assertFails(getBytes(ref(await procheStockage('marc'), `families/${FID}/media/a.png`)));
+  await assertFails(getBytes(ref(await procheStockage('inconnu'), `families/${FID}/media/a.png`)));
+  await assertSucceeds(uploadString(ref(await procheStockage('lea'), `families/${FID}/media/b.png`), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertFails(uploadString(ref(await procheStockage('eve'), `families/${FID}/media/c.png`), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertFails(uploadString(ref(await procheStockage('marc'), `families/${FID}/media/d.png`), PNG, 'data_url', { contentType: 'image/png' }));
   // Seulement des images, vidéos et sons ; effacé par un responsable, pas par un simple proche ni un étranger (R4).
   // (Le remplacement d'un fichier existant, interdit par « allow update: if false », n'est pas vérifiable ici :
   // l'émulateur Storage le traite comme une création.)
-  await assertFails(uploadString(ref(procheStockage('lea'), `families/${FID}/media/e.txt`), 'coucou', 'raw', { contentType: 'text/plain' }));
-  await assertFails(deleteObject(ref(procheStockage('eve'), `families/${FID}/media/a.png`)));
-  await assertFails(deleteObject(ref(procheStockage('lea'), `families/${FID}/media/a.png`)));
-  await assertSucceeds(deleteObject(ref(procheStockage('paul'), `families/${FID}/media/a.png`)));
+  await assertFails(uploadString(ref(await procheStockage('lea'), `families/${FID}/media/e.txt`), 'coucou', 'raw', { contentType: 'text/plain' }));
+  await assertFails(deleteObject(ref(await procheStockage('eve'), `families/${FID}/media/a.png`)));
+  await assertFails(deleteObject(ref(await procheStockage('lea'), `families/${FID}/media/a.png`)));
+  await assertSucceeds(deleteObject(ref(await procheStockage('paul'), `families/${FID}/media/a.png`)));
   // En dehors du dossier des familles : rien pour personne.
-  await assertFails(uploadString(ref(procheStockage('lea'), 'autre/x.png'), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertFails(uploadString(ref(await procheStockage('lea'), 'autre/x.png'), PNG, 'data_url', { contentType: 'image/png' }));
 });
 
 test('règles publiées : base « europe » pour les familles, ancienne base et ancien bucket fermés (audit 8, N3)', () => {
@@ -1261,8 +1263,12 @@ test('règles publiées : base « europe » pour les familles, ancienne base et 
   const ancien = fs.readFileSync(path.join(__dirname, '../../storage.rules'), 'utf8').replace(/^\/\/.*\n/gm, '');
   assert.match(ancien, /allow read, write: if false;/);
   assert.doesNotMatch(ancien, /if (?!false)/);
-  // Le bucket Europe ne lit que la base « europe ».
-  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../../storage-eu.rules'), 'utf8'), /databases\/\(default\)/);
+  // Le bucket Europe ne lit aucune base : les règles de Storage ne savent lire que la base (default), et les
+  // familles sont dans « europe » (19/12 : tout proche était refusé). Membre, dépôt, responsable : badge du jeton.
+  const eu = fs.readFileSync(path.join(__dirname, '../../storage-eu.rules'), 'utf8').replace(/^\s*\/\/.*\n/gm, '');
+  assert.doesNotMatch(eu, /databases\/\(default\)/);
+  assert.doesNotMatch(eu, /firestore\.(get|exists)/);
+  assert.match(eu, /request\.auth\.token\.get\('stk'/);
 });
 
 // ---------- Audit 8 (11/11) ----------
@@ -1271,22 +1277,22 @@ test('S4 : famille résiliée, suspendue ou jamais abonnée : plus aucun dépôt
   for (const statut of ['resilie', 'suspendu', 'aucun']) {
     await env.clearFirestore();
     await famille({ statut });
-    await assertFails(uploadString(ref(procheStockage('julie'), `families/${FID}/media/${statut}.png`), PNG, 'data_url', { contentType: 'image/png' }));
+    await assertFails(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/${statut}.png`), PNG, 'data_url', { contentType: 'image/png' }));
   }
   await env.clearFirestore();
   await famille({ statut: 'aucun', etape: 'photo' });
-  await assertFails(uploadString(ref(procheStockage('julie'), `families/${FID}/media/b.png`), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertFails(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/b.png`), PNG, 'data_url', { contentType: 'image/png' }));
   await env.clearFirestore();
   await famille({ statut: 'installation', etape: 'photo' });
-  await assertSucceeds(uploadString(ref(procheStockage('julie'), `families/${FID}/media/c.png`), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertSucceeds(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/c.png`), PNG, 'data_url', { contentType: 'image/png' }));
   await env.clearFirestore();
   await famille();
-  await assertSucceeds(uploadString(ref(procheStockage('julie'), `families/${FID}/media/d.mp4`), 'x'.repeat(29 * 1024 * 1024), 'raw', { contentType: 'video/mp4' }));
-  await assertFails(uploadString(ref(procheStockage('julie'), `families/${FID}/media/e.mp4`), 'x'.repeat(31 * 1024 * 1024), 'raw', { contentType: 'video/mp4' }));
+  await assertSucceeds(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/d.mp4`), 'x'.repeat(29 * 1024 * 1024), 'raw', { contentType: 'video/mp4' }));
+  await assertFails(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/e.mp4`), 'x'.repeat(31 * 1024 * 1024), 'raw', { contentType: 'video/mp4' }));
   // Image : 5 Mo au plus (Tanguy, 20/11 ; l'appli n'envoie jamais plus de 3,2 Mo).
-  await assertSucceeds(uploadString(ref(procheStockage('julie'), `families/${FID}/media/f.jpg`), 'x'.repeat(4 * 1024 * 1024), 'raw', { contentType: 'image/jpeg' }));
-  await assertFails(uploadString(ref(procheStockage('julie'), `families/${FID}/media/g.jpg`), 'x'.repeat(6 * 1024 * 1024), 'raw', { contentType: 'image/jpeg' }));
-  await assertSucceeds(uploadString(ref(procheStockage('julie'), `families/${FID}/media/h.m4a`), 'x'.repeat(6 * 1024 * 1024), 'raw', { contentType: 'audio/mp4' }));
+  await assertSucceeds(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/f.jpg`), 'x'.repeat(4 * 1024 * 1024), 'raw', { contentType: 'image/jpeg' }));
+  await assertFails(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/g.jpg`), 'x'.repeat(6 * 1024 * 1024), 'raw', { contentType: 'image/jpeg' }));
+  await assertSucceeds(uploadString(ref(await procheStockage('julie'), `families/${FID}/media/h.m4a`), 'x'.repeat(6 * 1024 * 1024), 'raw', { contentType: 'audio/mp4' }));
 });
 
 test('R-F2 : installation jamais finie passée « aucun » par le serveur : plus d\'envoi ni d\'appel', async () => {
@@ -1446,7 +1452,7 @@ test('R4 : un envoi (et ses fichiers) s\'efface par un responsable ou son auteur
   await assertSucceeds(deleteDoc(doc(proche('paul'), `families/${FID}/posts/v2`)));
 
   // Storage : le fichier porte son auteur (métadonnée « auteur », posée par l'appli).
-  const photo = (uid, nom, auteur = uid) => uploadString(ref(procheStockage(uid), `families/${FID}/media/${nom}`), PNG, 'data_url',
+  const photo = async (uid, nom, auteur = uid) => uploadString(ref(await procheStockage(uid), `families/${FID}/media/${nom}`), PNG, 'data_url',
     { contentType: 'image/png', customMetadata: { auteur } });
   await assertSucceeds(photo('lea', 'lea.png'));
   await assertSucceeds(photo('julie', 'julie.png'));
@@ -1454,14 +1460,14 @@ test('R4 : un envoi (et ses fichiers) s\'efface par un responsable ou son auteur
   // On ne se fait pas passer pour un autre auteur.
   await assertFails(photo('lea', 'faux.png', 'julie'));
   // Sans métadonnée (réponse vocale de la tablette, ancien fichier) : un responsable seulement.
-  await assertSucceeds(uploadString(ref(procheStockage('lea'), `families/${FID}/media/sans.png`), PNG, 'data_url', { contentType: 'image/png' }));
-  await assertFails(deleteObject(ref(procheStockage('lea'), `families/${FID}/media/julie.png`)));
-  await assertFails(deleteObject(ref(procheStockage('lea'), `families/${FID}/media/sans.png`)));
-  await assertFails(deleteObject(ref(procheStockage('marc'), `families/${FID}/media/lea.png`)));
-  await assertSucceeds(deleteObject(ref(procheStockage('lea'), `families/${FID}/media/lea.png`)));
-  await assertSucceeds(deleteObject(ref(procheStockage('julie'), `families/${FID}/media/julie.png`)));
-  await assertSucceeds(deleteObject(ref(procheStockage('paul'), `families/${FID}/media/julie2.png`)));
-  await assertSucceeds(deleteObject(ref(procheStockage('paul'), `families/${FID}/media/sans.png`)));
+  await assertSucceeds(uploadString(ref(await procheStockage('lea'), `families/${FID}/media/sans.png`), PNG, 'data_url', { contentType: 'image/png' }));
+  await assertFails(deleteObject(ref(await procheStockage('lea'), `families/${FID}/media/julie.png`)));
+  await assertFails(deleteObject(ref(await procheStockage('lea'), `families/${FID}/media/sans.png`)));
+  await assertFails(deleteObject(ref(await procheStockage('marc'), `families/${FID}/media/lea.png`)));
+  await assertSucceeds(deleteObject(ref(await procheStockage('lea'), `families/${FID}/media/lea.png`)));
+  await assertSucceeds(deleteObject(ref(await procheStockage('julie'), `families/${FID}/media/julie.png`)));
+  await assertSucceeds(deleteObject(ref(await procheStockage('paul'), `families/${FID}/media/julie2.png`)));
+  await assertSucceeds(deleteObject(ref(await procheStockage('paul'), `families/${FID}/media/sans.png`)));
 });
 
 test('R8 : un jumelage n\'est lu que par sa tablette (e-mail de réservation caché), effacé seulement en attente', async () => {

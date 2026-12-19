@@ -21,6 +21,7 @@ const {
   writeBatch, serverTimestamp, Timestamp, setLogLevel,
 } = require('firebase/firestore');
 const { ref, uploadString, getBytes, deleteObject, listAll, getMetadata } = require('firebase/storage');
+const { badgeDe } = require('./badge');
 
 setLogLevel('silent');
 
@@ -35,10 +36,10 @@ const seau = (ctx) => ctx.storage('gs://demo-papote.appspot.com');
 
 // Ceux qui n'ont rien à faire chez Emma. ctx() : le compte tel que les règles le voient.
 const INTRUS = {
-  'Ève, responsable d\'une autre famille': { uid: 'eve', ctx: () => env.authenticatedContext('eve', GOOGLE('eve')) },
+  'Ève, responsable d\'une autre famille': { uid: 'eve', ctx: (stk) => env.authenticatedContext('eve', { ...GOOGLE('eve'), stk }) },
   'la tablette d\'une autre famille': { uid: 'tab2', ctx: () => env.authenticatedContext('tab2', { email: 'tablette-x@tablette.papote', email_verified: false, firebase: { sign_in_provider: 'password' } }) },
-  'Marc, proche en attente (pas encore accepté)': { uid: 'marc', ctx: () => env.authenticatedContext('marc', GOOGLE('marc')), enAttente: true },
-  'un inconnu au compte vérifié': { uid: 'inconnu', ctx: () => env.authenticatedContext('inconnu', GOOGLE('inconnu')) },
+  'Marc, proche en attente (pas encore accepté)': { uid: 'marc', ctx: (stk) => env.authenticatedContext('marc', { ...GOOGLE('marc'), stk }), enAttente: true },
+  'un inconnu au compte vérifié': { uid: 'inconnu', ctx: (stk) => env.authenticatedContext('inconnu', { ...GOOGLE('inconnu'), stk }) },
   'un compte anonyme': { uid: 'anonyme', ctx: () => env.authenticatedContext('anonyme', { firebase: { sign_in_provider: 'anonymous' } }) },
   // Compte ouvert avec un mot de passe à l'adresse de Julie, jamais vérifiée : il ne doit rien obtenir d'elle.
   'un compte à mot de passe qui se dit julie@exemple.fr': { uid: 'faux-julie', ctx: () => env.authenticatedContext('faux-julie', { email: 'julie@exemple.fr', email_verified: false, firebase: { sign_in_provider: 'password' } }) },
@@ -46,7 +47,7 @@ const INTRUS = {
   'un compte au faux badge admin': { uid: 'faux-admin', ctx: () => env.authenticatedContext('faux-admin', { ...GOOGLE('faux-admin'), admin: 'true', role: 'admin' }) },
   'quelqu\'un de non connecté': { uid: 'personne', ctx: () => env.unauthenticatedContext() },
   // Paul était responsable ; Julie l'a retiré. Son nom traîne encore dans la liste des responsables.
-  'Paul, ancien responsable retiré de la famille': { uid: 'paul', ctx: () => env.authenticatedContext('paul', GOOGLE('paul')), retire: true },
+  'Paul, ancien responsable retiré de la famille': { uid: 'paul', ctx: (stk) => env.authenticatedContext('paul', { ...GOOGLE('paul'), stk }), retire: true },
 };
 
 // ---------- Les écritures d'un membre (bien formées : acceptées pour un membre, voir le témoin) ----------
@@ -177,7 +178,7 @@ test.beforeEach(async () => { await env.clearFirestore(); await env.clearStorage
 // ---------- Témoin ----------
 
 test('témoin : les mêmes gestes passent pour un vrai membre (Léa, proche) et pour une responsable (Julie)', async () => {
-  const lea = env.authenticatedContext('lea', GOOGLE('lea'));
+  const lea = env.authenticatedContext('lea', { ...GOOGLE('lea'), stk: await badgeDe(env, 'lea') });
   for (const chemin of DOCS.filter((d) => !/private|invitations|commands|logs|members\/marc/.test(d))) {
     await accepte(getDoc(doc(lea.firestore(), chemin)), `Léa lit ${chemin}`);
   }
@@ -200,7 +201,8 @@ for (const [nom, intrus] of Object.entries(INTRUS)) {
       await poserPaul();
       await accepte(deleteDoc(doc(env.authenticatedContext('julie', GOOGLE('julie')).firestore(), `families/${FID}/members/paul`)), 'Julie retire Paul');
     }
-    const ctx = intrus.ctx();
+    // Chacun avec le badge « stockage » que le serveur lui donnerait (aucune famille d'Emma pour un intrus).
+    const ctx = intrus.ctx(await badgeDe(env, intrus.uid));
     const db = ctx.firestore();
     const uid = intrus.uid;
     const f = `families/${FID}`;
@@ -270,7 +272,7 @@ for (const [nom, intrus] of Object.entries(INTRUS)) {
 
 test('proche retiré : tout marchait la seconde d\'avant, plus rien la seconde d\'après (même ses propres envois et photos)', async () => {
   await poserPaul();
-  const ctx = env.authenticatedContext('paul', GOOGLE('paul'));
+  const ctx = env.authenticatedContext('paul', { ...GOOGLE('paul'), stk: await badgeDe(env, 'paul') });
   const paul = ctx.firestore();
   const f = `families/${FID}`;
   // Avant : Paul, responsable, lit, écrit, voit les photos.
@@ -287,14 +289,17 @@ test('proche retiré : tout marchait la seconde d\'avant, plus rien la seconde d
   await refuse(getDoc(doc(paul, `${f}/posts/avant`)), 'après : son propre message');
   await refuse(getDoc(doc(paul, `${f}/posts/p1/media/image`)), 'après : une photo en taille réelle');
   await refuse(getDocs(collection(paul, `${f}/members`)), 'après : les proches');
-  await refuse(getBytes(ref(seau(ctx), `${f}/media/a.png`)), 'après : une photo (Storage)');
-  await refuse(getBytes(ref(seau(ctx), `${f}/media/de-paul.png`)), 'après : sa propre photo (Storage)');
+  // Storage lit le badge du jeton (19/12) : le serveur le retire dès le départ, il disparaît du téléphone au
+  // renouvellement de la connexion (une heure au plus, accepté). Ici, la connexion renouvelée.
+  const stockageApres = env.authenticatedContext('paul', { ...GOOGLE('paul'), stk: await badgeDe(env, 'paul') });
+  await refuse(getBytes(ref(seau(stockageApres), `${f}/media/a.png`)), 'après : une photo (Storage)');
+  await refuse(getBytes(ref(seau(stockageApres), `${f}/media/de-paul.png`)), 'après : sa propre photo (Storage)');
   await refuse(setDoc(doc(paul, `${f}/posts/apres`), envoi('paul')), 'après : envoyer');
   await refuse(setDoc(doc(paul, `${f}/calls/apres`), appel('paul')), 'après : appeler la tablette');
   // Ses anciens envois et ses anciennes photos : il ne les efface plus (ajouté le 04/12).
   await refuse(deleteDoc(doc(paul, `${f}/posts/de-paul`)), 'après : effacer son ancien envoi');
   await refuse(deleteDoc(doc(paul, `${f}/posts/de-paul/media/image`)), 'après : effacer la photo de son ancien envoi');
-  await refuse(deleteObject(ref(seau(ctx), `${f}/media/de-paul.png`)), 'après : effacer sa photo dans Storage');
+  await refuse(deleteObject(ref(seau(stockageApres), `${f}/media/de-paul.png`)), 'après : effacer sa photo dans Storage');
   // Encore dans la liste des responsables, il ne s'en sert pas : ni inviter, ni se rendre la place, ni lire le journal.
   await refuse(setDoc(doc(paul, `${f}/invitations/complice@exemple.fr`), invitation('complice@exemple.fr')), 'après : inviter');
   await refuse(setDoc(doc(paul, `${f}/members/paul`), fiche('paul', { status: 'active' })), 'après : revenir tout seul, actif');
@@ -307,7 +312,7 @@ test('proche retiré : tout marchait la seconde d\'avant, plus rien la seconde d
   // Il peut seulement redemander à entrer avec le code, et attend alors un responsable sans rien voir.
   await accepte(setDoc(doc(paul, `${f}/members/paul`), fiche('paul', { status: 'pending' })), 'redemander avec le code');
   await refuse(getDocs(collection(paul, `${f}/posts`)), 'en attente : toujours rien');
-  await refuse(getBytes(ref(seau(ctx), `${f}/media/a.png`)), 'en attente : toujours aucune photo');
+  await refuse(getBytes(ref(seau(env.authenticatedContext('paul', { ...GOOGLE('paul'), stk: await badgeDe(env, 'paul') })), `${f}/media/a.png`)), 'en attente : toujours aucune photo');
 });
 
 test('proche retiré, appli restée ouverte : ce qui arrive ensuite dans la famille ne lui parvient plus', async () => {
