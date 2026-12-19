@@ -36,7 +36,7 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   assert.match(plage.imageUrl, /^https:\/\/firebasestorage\.googleapis\.com\//, 'photo dans Storage');
   assert.match(plage.storagePath, new RegExp(`^families/${fid}/media/.+\\.jpg$`));
   assert.ok(plage.thumb.startsWith('data:image/jpeg'), 'aperçu léger dans le document');
-  // Copie légère 1 280 px pour la tablette sur carte SIM (ap42, 19/12) : photo de 3 000 px, donc une copie.
+  // Copie légère 1 280 px pour la tablette sur carte SIM (ap42, 19/12) : photo de 3 000 px (plus de 1 600), donc une copie.
   assert.match(plage.legerUrl, /^https:\/\/firebasestorage\.googleapis\.com\//, 'copie légère dans Storage');
   assert.match(plage.legerPath, new RegExp(`^families/${fid}/media/.+\\.jpg$`));
   assert.notStrictEqual(plage.legerPath, plage.storagePath);

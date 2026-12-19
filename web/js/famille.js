@@ -2520,15 +2520,16 @@ function fullSize(img, forBase = false) {
 // Copie légère (ap42, Tanguy 19/12) : la même photo en 1 280 px, téléchargée par la tablette seulement quand elle
 // passe par sa carte SIM (en Wi-Fi, elle garde la 2 048). L'écran de la tablette fait 1 280 × 800 et Mamie ne zoome
 // pas : à l'écran, la différence ne se voit pas, et la photo pèse 2,5 fois moins sur le forfait (plus de minutes
-// d'appel). Les proches voient toujours la 2 048. Rien n'est affiché nulle part. Pas de copie pour une photo qui fait
-// déjà 1 280 px ou moins.
+// d'appel). Les proches voient toujours la 2 048. Rien n'est affiché nulle part. Pas de copie pour une photo de
+// 1 600 px ou moins : la copie pèserait presque autant (double envoi pour un gain nul, relecture Fable du 19/12).
 const LEGER_COTE = 1280;
+const LEGER_A_PARTIR_DE = 1600;
 
 async function compressPhoto(file) {
   const img = await loadImage(file);
   // small : aperçu léger quand la photo fait partie d'un envoi de plusieurs photos.
   const versions = { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
-  if (Math.max(img.naturalWidth, img.naturalHeight) > LEGER_COTE) versions.leger = resize(img, LEGER_COTE, 0.88);
+  if (Math.max(img.naturalWidth, img.naturalHeight) > LEGER_A_PARTIR_DE) versions.leger = resize(img, LEGER_COTE, 0.88);
   img.removeAttribute('src'); // l'image de 12 Mpx décodée est rendue tout de suite (même raison que resize)
   return versions;
 }
@@ -3588,11 +3589,14 @@ function avancementEnvoi(quoi, part) {
 }
 
 // Copie légère d'une photo (voir LEGER_COTE) : jamais bloquante. Ratée (réseau qui hésite), l'envoi part sans
-// elle et la tablette prend la grande, comme avant. Pas d'avancement affiché : elle pèse ≈ 150 à 250 Ko.
+// elle et la tablette prend la grande, comme avant. Pas d'avancement affiché (elle pèse ≈ 150 à 250 Ko), mais son
+// transfert compte comme un progrès : sur une 4G faible, la fenêtre ne se ferme pas avec « partira tout seul dans un
+// instant » pendant qu'elle monte (voir serveurMuet, relecture Fable du 19/12).
 async function uploadLeger(photo, st = storage) {
   if (!photo.leger || !st) return {};
+  dernierProgres = Date.now();
   try {
-    const f = await upload(await (await fetch(photo.leger)).blob(), 'jpg', null, st);
+    const f = await upload(await (await fetch(photo.leger)).blob(), 'jpg', (part) => { if (part > 0) dernierProgres = Date.now(); }, st);
     return { legerUrl: f.url, legerPath: f.path };
   } catch (err) {
     console.warn('Copie légère non envoyée', err);
