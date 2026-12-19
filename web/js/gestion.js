@@ -7,7 +7,7 @@ import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
-import { proposerAnnuler, retirerAnnuler, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, enrichir, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -3220,9 +3220,9 @@ async function confirmerCanal(t, canal) {
     await prevenir(`${nomTablette(t).replace(/^./, (c) => c.toUpperCase())} est déjà sur le canal ${nom}. Rien n'est envoyé.`);
     return null;
   }
-  const ok = await demander(`Passer ${nomTablette(t)} sur le canal ${nom} ?\n\n${canal === 'test'
-    ? 'Elle recevra en premier les versions de test. Jamais chez un client.'
-    : 'Elle recevra les mêmes versions que les tablettes des clients.'}\n\nElle cherche tout de suite la version de ce canal : si elle en installe une, Papote se relance sur la tablette et un appel en cours serait coupé.`,
+  const ok = await demander(`Passer ${nomTablette(t)} en ${nom} ?\n\n${canal === 'test'
+    ? '**Test** : reçoit les nouvelles versions en premier. Jamais chez un client.'
+    : '**Normal** : les mêmes versions que les tablettes des clients.'}\n\n**Attention** : si une version s'installe, un appel en cours est coupé.`,
   { oui: `Passer en ${nom}` });
   return ok ? { canal } : null;
 }
@@ -3501,11 +3501,13 @@ function blocAgir(zone, t) {
   const choix = h('div', { class: 'choix-ordre', hidden: true });
   const boutons = new Map();
   const occuper = (actif) => boutons.forEach((b) => { b.disabled = actif; });
+  let suivi = null; // fenêtre qui suit l'action en cours (suivreAction), tant qu'elle est ouverte
   const montrer = (texte, classe) => {
+    if (suivi) suivi.maj(texte, classe === 'ok' || classe === 'ko' ? classe : 'en-attente');
     zone.hidden = false;
     retour.hidden = false;
     retour.className = `retour-ordre ${classe || ''}`;
-    texteRetour.textContent = texte;
+    enrichir(texteRetour, texte);
   };
   fermerRetour.addEventListener('click', () => { retour.hidden = true; detail.hidden = true; if (choix.hidden) zone.hidden = true; });
   // Menu allégé (11/12, « il y a trop d'actions ») : ce qui sert souvent en vue, dans l'ordre d'usage ; le dépannage
@@ -3570,6 +3572,7 @@ function blocAgir(zone, t) {
     if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
     occuper(true);
     boutonCharge(b, true);
+    suivi = suivreAction(`Tout couper · ${nomTablette(t)}`, '');
     montrer(`Un instant… coupure de ${nomTablette(t)} demandée à ${heure()}.`, 'en-attente');
     try {
       const r = await appeler('tabletteVolee', { serie: t.serieAndroid, effacer: effacer === true });
@@ -3594,8 +3597,9 @@ function blocAgir(zone, t) {
     occuper(true);
     boutonCharge(b, true);
     const demandeA = heure();
-    const quoi = o.type === 'canal' ? `Passer sur le canal ${extra.canal === 'test' ? 'Test' : 'Normal'}` : o.titre;
-    montrer(`Un instant… « ${quoi} » envoyé à ${nomTablette(t)} à ${demandeA}. Elle se réveille, sa réponse s'affichera ici.`, 'en-attente');
+    const quoi = o.type === 'canal' ? `Passer en ${extra.canal === 'test' ? 'Test' : 'Normal'}` : o.titre;
+    suivi = suivreAction(`${quoi} · ${nomTablette(t)}`, '');
+    montrer(`**Un instant…** (demandé à ${demandeA})\nLa tablette se réveille, jusqu'à ${Math.round((o.attente || 120_000) / 60_000)} min.`, 'en-attente');
     let ref = null;
     try {
       const d = await bdd();
@@ -3627,7 +3631,7 @@ function blocAgir(zone, t) {
       const ok = c.state === 'done';
       let texte = c.result || (ok ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.');
       if (o.type === 'journal' && ok) texte = await montrerJournal(texte);
-      fini(`${ok ? '✓' : '✗'} ${heure()} · ${texte}`, ok ? 'ok' : 'ko');
+      fini(`**${ok ? '✓ C\'est fait' : '✗ Pas fait'}** (${heure()})\n${texte}`, ok ? 'ok' : 'ko');
       deleteDoc(ref).catch(() => null); // résultat affiché : l'ordre n'a plus besoin d'être gardé
     }, (err) => fini(`Résultat illisible (${messageErreur(err)}).`, 'ko'));
   }

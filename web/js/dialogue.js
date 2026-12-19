@@ -13,6 +13,18 @@ export function decouper(texte) {
   return [titre, ...(reste ? [reste] : []), ...alineas.slice(1)];
 }
 
+// Texte avec des passages en gras écrits **ainsi** (Tanguy 19/12 : « ajouter de la distinction quand il y a du texte ») :
+// le reste en écriture normale. Jamais de HTML : chaque morceau passe par textContent.
+export function enrichir(el, texte) {
+  const morceaux = String(texte == null ? '' : texte).split(/\*\*(.+?)\*\*/);
+  el.replaceChildren(...morceaux.map((m, i) => {
+    if (i % 2 === 0) return document.createTextNode(m);
+    const b = document.createElement('strong');
+    b.textContent = m;
+    return b;
+  }));
+}
+
 function boite({ texte, oui, non, danger, saisie, lien }) {
   return new Promise((resoudre) => {
     const d = document.createElement('dialog');
@@ -27,7 +39,7 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     for (const alinea of suite) {
       const p = document.createElement('p');
       p.className = 'dialogue-texte';
-      p.textContent = alinea;
+      enrichir(p, alinea);
       d.append(p);
     }
     let champ = null;
@@ -128,6 +140,59 @@ export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ 
 // Une information : un seul bouton.
 // lien : { href, texte } en option, un lien direct à côté de « D'accord » (nouvel onglet).
 export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });
+
+// Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12, ad02 : « ça devrait charger à l'écran dans la popup »).
+// Ouverte avec « Un instant… » et une roue, puis maj(texte, 'ok'|'ko') montre la réponse et le bouton « OK ».
+// Pendant l'attente, « Fermer » laisse l'action continuer : la réponse s'affiche alors dans le bandeau de la fiche.
+// Rend { maj(texte, etat), ouverte() }.
+export function suivreAction(titre, texte) {
+  const d = document.createElement('dialog');
+  d.className = 'dialogue-papote dialogue-suivi';
+  const t = document.createElement('p');
+  t.className = 'dialogue-titre';
+  t.textContent = titre;
+  const ligne = document.createElement('p');
+  ligne.className = 'dialogue-texte suivi-ligne en-attente';
+  const roue = document.createElement('span');
+  roue.className = 'suivi-roue';
+  roue.setAttribute('aria-hidden', 'true');
+  const mots = document.createElement('span');
+  enrichir(mots, texte);
+  ligne.append(roue, mots);
+  ligne.setAttribute('role', 'status');
+  const boutons = document.createElement('div');
+  boutons.className = 'actions';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'secondary';
+  b.textContent = 'Fermer';
+  let ouverte = true;
+  const fermer = () => { if (!ouverte) return; ouverte = false; d.close(); d.remove(); };
+  b.addEventListener('click', fermer);
+  d.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
+  boutons.append(b);
+  const aide = document.createElement('p');
+  aide.className = 'suivi-aide';
+  aide.textContent = 'Vous pouvez fermer : la réponse s\'affichera aussi en haut de la fiche.';
+  d.append(t, ligne, aide, boutons);
+  document.body.append(d);
+  d.showModal();
+  b.focus();
+  return {
+    ouverte: () => ouverte,
+    maj(nouveau, etat) {
+      if (!ouverte) return;
+      enrichir(mots, nouveau);
+      ligne.className = `dialogue-texte suivi-ligne ${etat || 'en-attente'}`;
+      if (etat === 'ok' || etat === 'ko') {
+        aide.remove();
+        b.className = 'primary';
+        b.textContent = 'OK';
+        b.focus();
+      }
+    },
+  };
+}
 
 // Petite confirmation en bas de l'écran (« Enregistré ✓ ») qui disparaît toute seule.
 // options.annuler : fonction qui défait le changement ; la bulle porte alors un bouton « Annuler » et reste
