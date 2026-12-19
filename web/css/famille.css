@@ -807,7 +807,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   animation: fade-in .3s ease;
 }
 .call-forfait[hidden] { display: none; }
-.call-forfait-ico { display: block; stroke: none; width: 36px; height: 36px; margin: 0 auto 8px; color: #d97706; }
+.call-forfait-ico { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin: 0 auto 10px; border-radius: 50%; color: #c2620a; background: #fdecd6; }
+.call-forfait-ico svg { width: 24px; height: 24px; }
 .call-forfait p { margin: 0 0 16px; white-space: pre-line; }
 .call-forfait button { width: 100%; }
 .call.sonne .call-forfait, .call.audio .call-forfait { display: none; }
