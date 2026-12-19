@@ -1211,7 +1211,7 @@ final class Sync {
             if (file == null && photo && p.imageUrl != null) {
                 // Nouveau format : la photo est sur Firebase Storage, adresse https publique.
                 try {
-                    file = downloadToFile(adressePhoto(p.imageUrl, p.legerUrl, sim), p.id, "jpg");
+                    file = telechargerPhoto(p.imageUrl, p.legerUrl, sim, p.id);
                 } catch (Exception e) {
                     // La photo est sur le stockage, pas dans la base : pas de lecture de l'ancien format pour rien.
                     Log.w(TAG, "Photo " + p.id, e);
@@ -1265,7 +1265,7 @@ final class Sync {
                 if (!f.exists()) {
                     try {
                         String leger = i < p.extraLegers.size() ? p.extraLegers.get(i) : null;
-                        f = downloadToFile(adressePhoto(p.extraUrls.get(i), leger, sim), p.id + "_" + (i + 1), "jpg");
+                        f = telechargerPhoto(p.extraUrls.get(i), leger, sim, p.id + "_" + (i + 1));
                     } catch (Exception e) {
                         Log.w(TAG, "Photo " + p.id + " n°" + (i + 2), e);
                         echecMedia(p);
@@ -1425,6 +1425,27 @@ final class Sync {
      */
     static String adressePhoto(String grande, String legere, boolean surSim) {
         return surSim && legere != null && !legere.isEmpty() ? legere : grande;
+    }
+
+    /**
+     * Photo téléchargée (copie légère sur la SIM, voir adressePhoto). Copie légère introuvable ou refusée par le
+     * serveur (effacée, relecture Fable du 19/12) : la grande tout de suite, plutôt qu'une photo jamais montrée. Une
+     * coupure réseau, elle, attend le prochain essai comme avant.
+     */
+    private File telechargerPhoto(String grande, String legere, boolean sim, String id) throws Exception {
+        String adresse = adressePhoto(grande, legere, sim);
+        try {
+            return downloadToFile(adresse, id, "jpg");
+        } catch (IOException e) {
+            if (adresse.equals(grande) || !copieIntrouvable(e.getMessage())) throw e;
+            Journal.log(context, "Photo " + id + " : copie légère introuvable (" + e.getMessage() + "), photo en grand");
+            return downloadToFile(grande, id, "jpg");
+        }
+    }
+
+    /** Refus net du serveur pour un fichier (absent ou effacé), pas une coupure. */
+    static boolean copieIntrouvable(String message) {
+        return "HTTP 404".equals(message) || "HTTP 403".equals(message);
     }
 
     private File downloadToFile(String url, String id, String ext) throws Exception {

@@ -1,6 +1,8 @@
 package com.papote.tablette;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -26,5 +28,14 @@ public class PhotoLegereTest {
     public void sansCopieLaGrandeMemeSurSim() {
         assertEquals(GRANDE, Sync.adressePhoto(GRANDE, null, true));
         assertEquals(GRANDE, Sync.adressePhoto(GRANDE, "", true)); // photo 2 à 5 sans copie dans un envoi multiple
+    }
+
+    @Test
+    public void copieIntrouvableSeulementSurRefusNet() {
+        assertTrue(Sync.copieIntrouvable("HTTP 404"));
+        assertTrue(Sync.copieIntrouvable("HTTP 403"));
+        assertFalse(Sync.copieIntrouvable("HTTP 500"));
+        assertFalse(Sync.copieIntrouvable("timeout"));
+        assertFalse(Sync.copieIntrouvable(null));
     }
 }
