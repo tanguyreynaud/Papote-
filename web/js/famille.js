@@ -29,7 +29,7 @@ import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
   finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
-import { startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
+import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
@@ -4533,6 +4533,8 @@ async function demanderToujoursLa() {
   if (raccrocher || q.sansReponse) { $('call-hangup').click(); return; }
   questionSuivante = Date.now() + dureeToujoursLa();
 }
+// ap05 : le bandeau reste jusqu'au toucher du proche.
+$('call-forfait').addEventListener('click', () => { $('call-forfait').hidden = true; });
 function noterReseauAppel(reseau) {
   visio.reseau = reseau;
 }
@@ -4541,15 +4543,21 @@ function debutVisio() {
   veillerAppel();
   visio.debut = Date.now();
   visio.timer = setInterval(() => {
-    const minutes = Math.floor((Date.now() - visio.debut) / 60_000);
+    const minutes = Math.floor((Date.now() - visio.debut) / (window.__papoteMinuteAppelMs || 60_000));
     const palier = Math.floor(minutes / FORFAIT_TOUTES_MIN) * FORFAIT_TOUTES_MIN;
     if (visio.reseau !== 'sim' || palier < FORFAIT_TOUTES_MIN || palier <= visio.deja) return;
     visio.deja = palier;
-    const nom = (session && session.family && session.family.name) || 'la tablette';
-    $('call-forfait').textContent = `Déjà ${palier} minutes de visio sur le forfait ${deOuD(nom)}${nom}`;
+    // ap05 (Tanguy 19/12) : seulement passé la moitié du forfait ; reste jusqu'à ce que le proche le touche (le suivant
+    // le remplace 10 minutes plus tard). Avant la moitié : rien.
+    const f = forfaitTablette();
+    // Minutes de cet appel pas encore comptées par la tablette (elle écrit sa conso toutes les 20 min, sim.vuLe).
+    const vuLe = targetTablet()?.sim?.vuLe ? toDate(targetTablet().sim.vuLe).getTime() : 0;
+    const nonComptees = Math.floor((Date.now() - Math.max(visio.debut, vuLe)) / (window.__papoteMinuteAppelMs || 60_000));
+    const reste = minutesVisioRestantes(Math.max(0, nonComptees));
+    if (!f || f.pourCent < 50 || reste === null) return;
+    $('call-forfait').textContent = `${palier} min d'appel. Il reste environ ${dureeMinutes(reste)} ce mois-ci.`;
+    $('call-forfait').classList.add('touchable');
     $('call-forfait').hidden = false;
-    clearTimeout(visio.cache);
-    visio.cache = setTimeout(() => { $('call-forfait').hidden = true; }, 10_000);
   }, 5_000);
 }
 function finVisio() {
@@ -5365,7 +5373,8 @@ $('tile-call').addEventListener('click', async () => {
   // Pas d'appel par erreur : on confirme avant de faire sonner la tablette.
   const dejaConfirme = appelConfirme;
   appelConfirme = false;
-  if (!dejaConfirme && !await askConfirm(`Appeler ${session.family.name} en vidéo ?`, 'Appeler')) { callStarting = false; return; }
+  const minutes = ligneMinutesAppel(); // ap04 : seulement quand il reste peu (Tanguy 19/12)
+  if (!dejaConfirme && !await askConfirm(`Appeler ${session.family.name} en vidéo ?${minutes ? `\n${minutes}` : ''}`, 'Appeler')) { callStarting = false; return; }
   if (appelDansApp(`/?appeler=video&famille=${session.fid}`)) { callStarting = false; return; }
   // Caméra et micro demandés tout de suite, pendant le toucher sur « Appeler » (Tanguy, 2/12) : le téléphone affiche
   // sa fenêtre « Autoriser ». Demandés plus tard (après la lecture de la base), l'iPhone répondait non sans rien montrer.
@@ -8563,6 +8572,93 @@ SETTINGS['alerte-pas-vue-card'] = {
   },
 };
 
+// Qualité de l'image en appel sur la carte SIM (ap03, Tanguy 19/12) : families/{fid}.forfaitSim.visio = { reception, envoi }
+// en kbit/s, lu par la tablette (appels.js visioSim) et par ce téléphone (appel.js, image envoyée à la tablette).
+// Nette = pas de champ (325 / 160, réglage normal). Les durées du mois et les Mo par minute sont des estimations
+// (banc + 10 % pour le réel, place gardée pour les photos et vidéos du mois) : à recaler sur un vrai appel.
+// Seuls les responsables changent ce réglage (firestore.rules), il vaut pour toute la famille.
+const QUALITES_VISIO = {
+  tresNette: { nom: 'Très nette', reception: 400, envoi: 160, moMin: 4.9, duree: '2 h 30' },
+  nette: { nom: 'Nette', reception: 325, envoi: 160, moMin: 4.1, duree: '3 h' },
+  econome: { nom: 'Économe', reception: 275, envoi: 120, moMin: 3.5, duree: '3 h 30' },
+};
+function qualiteVisio() {
+  const v = session?.family?.forfaitSim?.visio;
+  if (!v) return 'nette';
+  const cle = Object.keys(QUALITES_VISIO).find((k) => QUALITES_VISIO[k].reception === v.reception && QUALITES_VISIO[k].envoi === v.envoi);
+  return cle || 'essai'; // réglage d'essai posé par Papote (outils/admin/visio-sim)
+}
+function receptionSim() {
+  const v = session?.family?.forfaitSim?.visio;
+  return (v && v.reception) || QUALITES_VISIO.nette.reception;
+}
+function renderQualiteVisio() {
+  const q = qualiteVisio();
+  $('qualite-visio-value').textContent = q === 'essai' ? 'Réglage d\'essai de Papote'
+    : `${QUALITES_VISIO[q].nom} : environ ${QUALITES_VISIO[q].duree} d'appel vidéo par mois`;
+  reglerReceptionSim(receptionSim());
+}
+let qualiteVisioEnCours = false;
+SETTINGS['qualite-visio-card'] = {
+  fill() {
+    const q = qualiteVisio();
+    document.querySelectorAll('input[name="qualite-visio"]').forEach((r) => { r.checked = r.value === q; });
+  },
+  async save() {
+    if (qualiteVisioEnCours) return false;
+    const choisi = document.querySelector('input[name="qualite-visio"]:checked')?.value;
+    if (!QUALITES_VISIO[choisi]) return false;
+    const message = `Image des appels : ${QUALITES_VISIO[choisi].nom}`;
+    if (choisi === qualiteVisio()) { toast(message); return true; }
+    const q = QUALITES_VISIO[choisi];
+    qualiteVisioEnCours = true;
+    try {
+      // Chemin pointé : le reste de forfaitSim (réglé par Papote) n'est pas touché.
+      await saveFamily({ 'forfaitSim.visio': choisi === 'nette' ? deleteField() : { reception: q.reception, envoi: q.envoi } }, message);
+    } finally {
+      qualiteVisioEnCours = false;
+    }
+    return true;
+  },
+};
+// Minutes d'appel vidéo encore possibles ce mois-ci sur la carte SIM (ap04, ap05) : jusqu'à 80 % du forfait (la tablette
+// passe alors en voix seule), à la vitesse du réglage choisi jusqu'à 65 %, puis image réduite (65-70 %) et très réduite
+// (70-80 %). null : pas de forfait connu. dejaMin : minutes de l'appel en cours, pas encore comptées par la tablette.
+const MO_MIN_REDUIT = { eco: 3.6, mini: 2.4 };
+function minutesVisioRestantes(dejaMin = 0) {
+  const f = forfaitTablette();
+  if (!f) return null;
+  const moMin = (QUALITES_VISIO[qualiteVisio()] || QUALITES_VISIO.nette).moMin;
+  const conso = f.conso + dejaMin * moMin;
+  const paliers = [[0.65, moMin], [0.70, MO_MIN_REDUIT.eco], [0.80, MO_MIN_REDUIT.mini]];
+  let min = 0;
+  let bas = 0;
+  for (const [haut, vitesse] of paliers) {
+    const debut = Math.max(conso, bas * f.plafond);
+    const fin = haut * f.plafond;
+    if (fin > debut) min += (fin - debut) / vitesse;
+    bas = haut;
+  }
+  return Math.max(0, Math.floor(min));
+}
+// « 45 min », « 1 h 20 » ; arrondi aux 5 minutes.
+function dureeMinutes(min) {
+  const m = Math.max(5, Math.round(min / 5) * 5);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`;
+}
+// Ligne sous « Appeler … en vidéo ? » (ap04) : seulement quand il reste moins d'1 h, ou que l'image est déjà coupée.
+function ligneMinutesAppel() {
+  const f = forfaitTablette();
+  if (!f || targetTablet()?.wifi?.ssid) return ''; // tablette en Wi-Fi : l'appel ne touche pas au forfait
+  if (f.niveau >= 3) return `Forfait presque épuisé : l'appel se fera sans image ${f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'au prochain forfait'}.`;
+  const min = minutesVisioRestantes();
+  if (min === null || min >= 60) return '';
+  if (min < 10) return 'Il reste moins de 10 min d\'appel vidéo ce mois-ci.';
+  return `Il reste environ ${dureeMinutes(min)} d'appel vidéo ce mois-ci.`;
+}
+
 // Options de la tablette : families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux { paires, mots } }.
 // La radio a été retirée le 07/12 (Tanguy) : un ancien réglage options.radio est effacé au prochain enregistrement.
 // dureeAffichage : plus réglable depuis le 14/12 (Tanguy) ; la tablette garde 5 minutes sans réglage, et une ancienne
@@ -9236,6 +9332,8 @@ function applyFamily() {
   renderSleep();
   $('alerte-pas-vue-card').hidden = !amFamilyAdmin();
   renderAlertePasVue();
+  $('qualite-visio-card').hidden = !amFamilyAdmin() || !tabletMembers.length;
+  renderQualiteVisio();
   $('volume-card').hidden = !amFamilyAdmin();
   renderVolume();
   $('sons-card').hidden = !amFamilyAdmin();

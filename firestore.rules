@@ -426,6 +426,15 @@ service cloud.firestore {
             && request.resource.data.alertePasVueJours is int
             && request.resource.data.alertePasVueJours >= 1
             && request.resource.data.alertePasVueJours <= 5)
+          // Qualité de l'image en appel sur la carte SIM (Réglages, Tanguy 19/12) : un responsable ne touche qu'à
+          // forfaitSim.visio, et seulement pour l'un des 3 choix (Très nette 400/160, Économe 275/120 ; Nette = pas de champ).
+          // Le reste de forfaitSim (fin de forfait, jourReel…) reste réglé par Papote seule.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['forfaitSim', 'rev'])
+            && isFamilyAdmin(fid)
+            && request.resource.data.get('forfaitSim', {}).diff(resource.data.get('forfaitSim', {})).affectedKeys().hasOnly(['visio'])
+            && (!('visio' in request.resource.data.get('forfaitSim', {}))
+              || request.resource.data.forfaitSim.visio == { 'reception': 400, 'envoi': 160 }
+              || request.resource.data.forfaitSim.visio == { 'reception': 275, 'envoi': 120 }))
           // Bouton « Raccrocher » de la tablette enlevé ou remis par un responsable (Réglages, 13/12).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
             && isFamilyAdmin(fid)

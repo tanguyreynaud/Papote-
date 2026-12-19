@@ -210,6 +210,32 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   assert.deepStrictEqual(await dernierDebit(julie, 1_200_000), { maxBitrate: 1_200_000, maxFramerate: 20, scaleResolutionDownBy: 1 }, 'tablette en Wi-Fi : pleine qualité');
   await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim' });
   assert.deepStrictEqual(await dernierDebit(julie, 325_000), { maxBitrate: 325_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 }, 'tablette sur SIM : économe');
+  // Qualité « Économe » choisie par un responsable (Réglages, Tanguy 19/12) : 275 kbit/s envoyés à la tablette sur SIM.
+  await s.db.doc(`families/${fid}`).update({ forfaitSim: { visio: { reception: 275, envoi: 120 } } });
+  await julie.page.waitForTimeout(1500);
+  await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'wifi' });
+  await dernierDebit(julie, 1_200_000);
+  await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim' });
+  assert.strictEqual((await dernierDebit(julie, 275_000)).maxBitrate, 275_000, 'Économe : 275 kbit/s');
+
+  // ap05 (Tanguy 19/12) : toutes les 10 min d'appel sur SIM, un petit bandeau seulement passé la moitié du forfait,
+  // qui reste jusqu'au toucher. Une « minute » d'appel dure ici 300 ms.
+  const ficheTab = s.db.doc(`families/${fid}/members/${(await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id}`);
+  const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
+  await forfait(300);
+  await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 300; });
+  await julie.page.waitForTimeout(6500);
+  assert.strictEqual(await julie.page.locator('#call-forfait').isVisible(), false, 'rien avant la moitié du forfait');
+  await forfait(550);
+  const bandeauForfait = julie.page.locator('#call-forfait');
+
+  await bandeauForfait.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.match(await bandeauForfait.innerText(), /^\d+ min d'appel\. Il reste environ \d+( h)?( \d+)?( min)? ce mois-ci\.$/);
+  await julie.page.waitForTimeout(1500);
+  assert.ok(await bandeauForfait.isVisible(), 'reste affiché tant qu\'on n\'y touche pas');
+  await bandeauForfait.click();
+  await bandeauForfait.waitFor({ state: 'hidden' });
+  await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 0; });
 
   await julie.page.click('#call-hangup');
   await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé');

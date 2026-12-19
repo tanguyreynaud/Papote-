@@ -3432,3 +3432,9 @@ html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-
 /* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
    suffit dans les Chrome récents, cette règle couvre les plus anciens. */
 video::-internal-media-controls-overlay-cast-button { display: none; }
+
+/* Qualité de l'image en appel (ap03, Tanguy 19/12) : trois cases, la durée du mois sous chaque nom. */
+.qualite-visio label span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.qualite-visio label small { font-size: 13px; font-weight: 500; opacity: .85; }
+/* Minutes d'appel pendant la visio (ap05) : reste jusqu'au toucher. */
+.call-forfait.touchable { cursor: pointer; pointer-events: auto; }

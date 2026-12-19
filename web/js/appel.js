@@ -79,6 +79,12 @@ const REGLAGES_VIDEO = {
   eco: { maxBitrate: 300_000, maxFramerate: 12, scaleResolutionDownBy: 1.5 },
   mini: { maxBitrate: 150_000, maxFramerate: 10, scaleResolutionDownBy: 2 },
 };
+// Image reçue par la tablette sur sa carte SIM, choisie par les responsables (Réglages > Qualité de l'image en appel,
+// families/{fid}.forfaitSim.visio.reception, en kbit/s ; Tanguy 19/12) : 400, 325 (normal) ou 275.
+export function reglerReceptionSim(kbits) {
+  const k = Number(kbits);
+  REGLAGES_VIDEO.sim.maxBitrate = (k >= 100 && k <= 1200 ? k : 325) * 1000;
+}
 const reseauTablette = new WeakMap(); // pc -> 'sim' | 'wifi'
 // Garde-fou du forfait de la tablette (Forfait.java) : 'eco' (65 %), 'mini' (70 %), 'audio' (80 %, sans image).
 const regimeTablette = new WeakMap(); // pc -> 'eco' | 'mini' | 'audio'

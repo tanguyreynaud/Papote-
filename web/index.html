@@ -787,6 +787,23 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-wifi"/></svg></span><h2>Wi-Fi</h2><button type="button" id="wifi-modify" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="wifi-current" class="setting-value"></p>
           </div>
+          <div id="qualite-visio-card" class="card setting rg" hidden>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-video"/></svg></span><h2>Qualité de l'image en appel</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <p id="qualite-visio-value" class="setting-value"></p>
+            <form id="form-qualite-visio" class="setting-edit" hidden>
+              <p class="choice-titre">Quand la tablette est sur sa carte SIM :</p>
+              <div class="choice choice-ligne qualite-visio" role="radiogroup" aria-label="Qualité de l'image en appel">
+                <label><input type="radio" name="qualite-visio" value="tresNette"><span>Très nette<small>≈ 2 h 30 par mois</small></span></label>
+                <label><input type="radio" name="qualite-visio" value="nette"><span>Nette<small>≈ 3 h par mois</small></span></label>
+                <label><input type="radio" name="qualite-visio" value="econome"><span>Économe<small>≈ 3 h 30 par mois</small></span></label>
+              </div>
+              <p class="muted small">Durée d'appel vidéo possible avec le forfait de la tablette. En Wi-Fi, l'image reste toujours nette.</p>
+              <div class="setting-actions">
+                <button type="button" class="secondary setting-cancel">Annuler</button>
+                <button type="submit" class="primary">Enregistrer</button>
+              </div>
+            </form>
+          </div>
           <details id="remote-card" class="card rg" hidden>
             <summary class="rg-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-outil"/></svg></span><span class="rg-texte"><strong class="rg-titre">Dépanner</strong><span class="rg-valeur" id="remote-resume">Vérifier, voir l'écran, redémarrer</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
             <div class="rg-corps">
