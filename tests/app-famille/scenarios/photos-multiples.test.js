@@ -202,6 +202,8 @@ test('5 photos, Storage refuse une fois (iPhone : appli quittée pendant l\'envo
   const avant = (await postsDe(fid, 'photo')).length;
   await julie.page.click('#btn-send');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
+  // Un refus n'est pas le réseau : rien sur la connexion (19/12).
+  await g.toast(julie, 'Vos 5 photos partiront automatiquement dans un instant.');
   await julie.page.waitForTimeout(1500);
   assert.strictEqual((await postsDe(fid, 'photo')).length, avant, 'rien de parti en morceaux');
   await julie.page.evaluate(() => window.dispatchEvent(new Event('online')));
