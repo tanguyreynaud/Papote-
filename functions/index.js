@@ -37,6 +37,8 @@
 //   jetonAppCheck      POST depuis la tablette : jeton App Check contre sa clé d'installation (appcheck.js)
 //   quota*             plafonds de stockage par famille appliqués par le serveur (quota.js)
 //   compteurPhotos*    nombre de photos de la famille, pour « 3 / 27 » dans la visionneuse (compteur-photos.js)
+//   badge*             badge « stockage » (familles, dépôt, responsable) sur le compte, lu par storage-eu.rules (badge-stockage.js)
+//   menageEnvoiSupprime fichiers Storage d'un envoi supprimé, effacés par le serveur (menage-fichiers.js)
 //   gestion*           page de gestion admin : stock, commandes, factures, comptabilité (gestion.js)
 //   brevoWebhook       Brevo prévient ici d'un e-mail perdu (adresse fausse, boîte pleine, bloqué…) : courriels-perdus.js
 //   declarationChat    POST depuis la bulle d'aide de l'appli (connectée) : casse, chargeur, vol, colis, panne, photos jointes (declaration.js)
@@ -3746,6 +3748,10 @@ exports.coupeCircuit = require('./budget').coupeCircuit;
 exports.jetonAppCheck = require('./appcheck').jetonAppCheck;
 Object.assign(exports, (({ quotaFichier, quotaFichierEfface, quotaEnvois }) => ({ quotaFichier, quotaFichierEfface, quotaEnvois }))(require('./quota')));
 Object.assign(exports, (({ compteurPhotosAjout, compteurPhotosRetrait }) => ({ compteurPhotosAjout, compteurPhotosRetrait }))(require('./compteur-photos')));
+// Badge « stockage » sur le compte (les règles de Storage ne lisent pas la base « europe ») : badge-stockage.js.
+Object.assign(exports, (({ badgeMembre, badgeFamille, badgeStockage }) => ({ badgeMembre, badgeFamille, badgeStockage }))(require('./badge-stockage')));
+// Fichiers d'un envoi supprimé effacés par le serveur : menage-fichiers.js.
+exports.menageEnvoiSupprime = require('./menage-fichiers').menageEnvoiSupprime;
 
 // Alertes sur le téléphone des responsables : tablette débranchée ou qui ne répond plus.
 exports.alertesTablettes = require('./alertes').alertesTablettes;
