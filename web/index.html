@@ -1389,6 +1389,7 @@
     <video id="call-local" autoplay playsinline muted disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
     <p id="call-status" class="call-status"></p>
     <div id="call-forfait" class="call-forfait" role="status" hidden><span class="call-forfait-ico" aria-hidden="true"><svg><use href="#i-chrono"/></svg></span><p id="call-forfait-texte"></p><button type="button" class="primary">OK</button></div>
+    <p id="call-micro-etat" class="call-micro-etat" hidden>Votre micro est coupé</p>
     <div class="call-actions">
       <!-- « Retourner » : caméra de face ↔ caméra du dos pendant un appel vidéo (Tanguy, 13/12). Seulement si le
            téléphone a deux caméras et que sa caméra part vers la tablette. Petit rond, icône seule (Tanguy, 14/12 :
@@ -1399,6 +1400,11 @@
       <button type="button" id="call-video" class="call-video" aria-label="Passer en vidéo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>
         <span>Vidéo</span>
+      </button>
+      <!-- « Couper le micro » (ap12, Tanguy 19/12) : même petit rond que « Retourner » ; barré quand il est coupé, et la
+           tablette affiche « Julie a coupé son micro ». -->
+      <button type="button" id="call-micro" class="call-micro" aria-label="Couper le micro" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-micro"/><path class="barre" d="M4 4l16 16"/></svg>
       </button>
       <button id="call-hangup" class="call-hangup"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85a1 1 0 0 1-1.41-.02L.29 13.08a1 1 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.47a1 1 0 0 1-1.41.02c-.79-.73-1.69-1.36-2.67-1.85a1 1 0 0 1-.56-.9v-3.1A15 15 0 0 0 12 9z"/></svg><span>Raccrocher</span></button>
     </div>

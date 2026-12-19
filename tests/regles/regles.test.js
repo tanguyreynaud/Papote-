@@ -486,6 +486,26 @@ test('appels : la tablette appelle quand l\'abonnement est actif, pas quand il e
   await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/c2`), appel));
 });
 
+// ap12 (Tanguy 19/12) : « Couper le micro » noté sur l'appel en cours, par celui qui appelle ou celui qui a répondu.
+test('micro coupé : noté pendant l\'appel par l\'appelant ou celui qui a répondu, booléen seul', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
+  const appel = (etat, extra = {}) => ({ callerUid: 'tab', callerName: 'Mamie Emma', calleeUid: null, calleeName: null, state: etat,
+    offer: null, answer: etat === 'accepted' ? { type: 'answer', sdp: 'x', uid: 'julie', name: 'Julie' } : null, createdAt: serverTimestamp(), endedAt: null, ...extra });
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `families/${FID}/calls/a`), appel('accepted'));
+    await setDoc(doc(ctx.firestore(), `families/${FID}/calls/r`), appel('ringing'));
+    await setDoc(doc(ctx.firestore(), `families/${FID}/calls/j`), { ...appel('accepted'), callerUid: 'julie', answer: { type: 'answer', sdp: 'x' } });
+  });
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: true }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: false }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/j`), { microCoupe: true })); // c'est elle qui appelle
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/calls/a`), { microCoupe: true })); // pas dans l'appel
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/r`), { microCoupe: true })); // ça sonne encore
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: 'oui' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: true, state: 'ended' }));
+});
+
 // Tanguy 17/12 : un appel par la carte SIM, une fois fini, est noté par la tablette pour la cloche des proches.
 // Rien ne sonne (jamais « ringing »), seule une tablette l'écrit, et personne ne le modifie ensuite.
 test('appels SIM : la tablette note l\'appel fini, un proche ne peut ni l\'écrire ni le faire sonner', async () => {

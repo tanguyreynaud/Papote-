@@ -1044,6 +1044,15 @@ service cloud.firestore {
           && request.resource.data.state in ['ringing', 'accepted', 'declined', 'missed', 'ended']
           && (!(resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || resource.data.state == 'ringing' || request.resource.data.state != 'ringing');
+        // « Couper le micro » (ap12, Tanguy 19/12) : un proche note qu'il a coupé ou remis son micro, pendant l'appel
+        // (accepté), sur un appel qui n'est pas un appel SIM. La tablette affiche « Julie a coupé son micro ».
+        allow update: if isMember(fid)
+          && resource.data.get('sim', false) != true
+          && resource.data.state == 'accepted'
+          && (resource.data.get('callerUid', '') == request.auth.uid
+            || resource.data.get('answer', {}).get('uid', '') == request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['microCoupe'])
+          && request.resource.data.microCoupe is bool;
         // « Je réponds » (ap22, 18/12) : un proche qui touche « Répondre » le marque aussitôt, pour que ses autres écrans
         // et ceux des autres proches se taisent pendant qu'il décroche. Seulement sur un appel qui sonne, à son nom,
         // à l'heure du serveur ; rien d'autre ne change (l'appel reste à prendre par runTransaction).

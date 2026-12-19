@@ -233,6 +233,17 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   await bandeauForfait.waitFor({ state: 'hidden' });
   await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 0; });
 
+  // ap12 (Tanguy 19/12) : « Couper le micro » coupe le son envoyé et le note sur l'appel (la tablette l'affiche).
+  const micro = julie.page.locator('#call-micro');
+  await micro.waitFor({ state: 'visible' });
+  await micro.click();
+  await julie.page.locator('#call-micro-etat', { hasText: 'Votre micro est coupé' }).waitFor();
+  assert.strictEqual(await micro.getAttribute('aria-pressed'), 'true');
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().microCoupe === true, 'micro coupé noté');
+  await micro.click();
+  await julie.page.locator('#call-micro-etat').waitFor({ state: 'hidden' });
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().microCoupe === false, 'micro remis noté');
+
   await julie.page.click('#call-hangup');
   await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé');
   await julie.page.locator('#call').waitFor({ state: 'hidden', timeout: 10_000 });

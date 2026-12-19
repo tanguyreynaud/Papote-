@@ -839,6 +839,22 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   transition: opacity .2s ease;
 }
 .call-retourner[hidden], .call.sonne .call-retourner, .call.audio .call-retourner { display: none; }
+/* « Couper le micro » (ap12) : le même rond ; coupé = fond blanc, micro barré. */
+.call-micro {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: center;
+  width: 54px; height: 54px; padding: 0; border-radius: 50%;
+  color: #fff; background: rgba(20, 20, 20, .62);
+  border: 1.5px solid rgba(255, 255, 255, .85);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.call-micro[hidden], .call.sonne .call-micro { display: none; }
+.call-micro svg { width: 24px; height: 24px; }
+.call-micro .barre { display: none; }
+.call-micro[aria-pressed="true"] { color: #24212f; background: #fff; }
+.call-micro[aria-pressed="true"] .barre { display: inline; }
+.call-micro-etat { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(104px + env(safe-area-inset-bottom));
+  margin: 0; padding: 6px 14px; border-radius: 999px; background: rgba(20, 20, 20, .62); color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.call-micro-etat[hidden] { display: none; }
 .call-retourner svg { width: 24px; height: 24px; }
 .call-retourner:active { background: rgba(255, 255, 255, .25); }
 .call-retourner[aria-busy="true"] { opacity: .55; }

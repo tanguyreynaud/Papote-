@@ -4504,6 +4504,7 @@ let veilleAppel = null;
 // Lancée dès que l'appel est établi (image de Mamie reçue, ou appel de Mamie décroché) ; une seule par appel.
 function veillerAppel() {
   if (veilleAppel) return;
+  montrerMicro(true);
   const debut = Date.now();
   questionSuivante = 0;
   veilleAppel = setInterval(() => {
@@ -4590,6 +4591,7 @@ function leaveCallScreen() {
   $('call-local').classList.remove('dos');
   $('call-retourner').hidden = true;
   $('call-retourner').setAttribute('aria-label', 'Retourner la caméra');
+  montrerMicro(false);
   $('call').classList.remove('force-landscape');
   try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* rien */ }
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -5786,6 +5788,21 @@ function hangupCall() {
 window.addEventListener('pagehide', hangupCall);
 
 // C'est moi qui raccroche : l'écran se ferme tout de suite (pas de « Appel terminé » à attendre).
+// « Couper le micro » (ap12, Tanguy 19/12) : un toucher coupe, un autre remet. Visible dès que l'appel est établi.
+function montrerMicro(visible) {
+  $('call-micro').hidden = !visible;
+  $('call-micro').setAttribute('aria-pressed', 'false');
+  $('call-micro').setAttribute('aria-label', 'Couper le micro');
+  $('call-micro-etat').hidden = true;
+}
+$('call-micro').addEventListener('click', () => {
+  if (!currentCall || !currentCall.micro) return;
+  const coupe = $('call-micro').getAttribute('aria-pressed') !== 'true';
+  $('call-micro').setAttribute('aria-pressed', String(coupe));
+  $('call-micro').setAttribute('aria-label', coupe ? 'Remettre le micro' : 'Couper le micro');
+  $('call-micro-etat').hidden = !coupe;
+  currentCall.micro(coupe);
+});
 $('call-hangup').addEventListener('click', () => {
   // Réponse à Mamie encore en route (pas d'appel à annuler) : elle sera raccrochée dès qu'elle est prise.
   if (callStarting && !currentCall && !callAbort) reponseAbandonnee = true;
