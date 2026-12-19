@@ -491,7 +491,7 @@ test('Vidéo : la croix pendant la préparation annule tout ; plein écran avec 
   await p.waitForFunction(() => !document.fullscreenElement);
 });
 
-test('Photo : la croix pendant « Préparation… » annule ; la photo n\'arrive pas dans la feuille rouverte', async () => {
+test('Photo : la croix pendant la préparation annule ; la photo n\'arrive pas dans la feuille rouverte', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
@@ -500,7 +500,8 @@ test('Photo : la croix pendant « Préparation… » annule ; la photo n\'arrive
   banc.prevoirIncidents(/feuille fermée pendant la préparation/); // la boîte noire le note, c'est voulu
   // Grande photo : sa préparation laisse le temps de fermer.
   const grande = await g.photo({ largeur: 6000, hauteur: 4500, texte: 'Grande' });
-  await p.evaluate(() => { window.__fermeTot = new MutationObserver(() => { const st = document.getElementById('post-status'); if (st && !st.hidden && /Préparation/.test(st.textContent)) { window.__fermeTot.disconnect(); document.getElementById('post-close').click(); } }); window.__fermeTot.observe(document.getElementById('post-status'), { attributes: true, childList: true, characterData: true, subtree: true }); });
+  // Pendant la préparation, une case qui respire tient la place de la photo (19/12) : la croix est touchée à ce moment.
+  await p.evaluate(() => { window.__fermeTot = new MutationObserver(() => { if (document.querySelector('#previews .preview-attente')) { window.__fermeTot.disconnect(); document.getElementById('post-close').click(); } }); window.__fermeTot.observe(document.getElementById('previews'), { childList: true, subtree: true }); });
   await p.setInputFiles('#in-photo-gallery', grande);
   await p.locator('#sheet-post').waitFor({ state: 'hidden' });
   await p.click('#photo-nudge');
@@ -508,5 +509,5 @@ test('Photo : la croix pendant « Préparation… » annule ; la photo n\'arrive
   await p.waitForTimeout(4_000);
   assert.strictEqual(await p.locator('#previews .preview').count(), 0, 'la photo annulée n\'arrive pas dans la feuille rouverte');
   assert.strictEqual(await p.locator('#pickers').isVisible(), true);
-  assert.doesNotMatch(await p.locator('#post-status').innerText().catch(() => ''), /Préparation/);
+  assert.strictEqual(await p.locator('#previews .preview-attente').count(), 0, 'plus de case en préparation');
 });

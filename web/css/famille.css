@@ -581,6 +581,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 .preview { position: relative; min-width: 0; }
 .preview img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 .preview:only-child img { width: auto; height: auto; max-width: 100%; max-height: 46vh; min-height: 120px; aspect-ratio: auto; object-fit: contain; }
+/* Photo encore en préparation : case qui respire à sa place (19/12), comme une carte qui charge dans le fil Photos. */
+.preview-attente { aspect-ratio: 1; border-radius: 10px; background: var(--line); animation: cadre-respire 1.4s ease-in-out infinite; }
+.preview-attente:only-child { width: min(46vw, 240px); }
+@media (prefers-reduced-motion: reduce) { .preview-attente { animation: none; } }
 .preview button {
   position: absolute; top: 6px; right: 6px;
   width: 34px; height: 34px; padding: 0;
@@ -1242,9 +1246,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 :root[data-theme="dark"] .danger-btn { color: var(--accent-text); }
 .data-card p { margin: 10px 0; } .data-card summary { font-size: 19px; }
 
-/* Envoi de plusieurs photos : défilement horizontal, une photo à la fois */
+/* Envoi de plusieurs photos : défilement horizontal, une photo à la fois. Fond de la page (crème) autour d'une photo
+   moins haute que la plus haute de l'envoi, plus de bandes noires (Tanguy, 19/12, choix A). */
 .shot-multi { position: relative; }
-.shot-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: center; background: #000; }
+.shot-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: center; background: var(--bg); }
 .shot-strip::-webkit-scrollbar { display: none; }
 .shot-strip .shot-frame { flex: 0 0 100%; scroll-snap-align: center; }
 .shot-strip img { max-height: 75vh; object-fit: contain; }

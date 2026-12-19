@@ -35,6 +35,7 @@ test('une erreur de l\'appli sur le téléphone part au relevé des incidents : 
   assert.match(un.data.detail, /essai de la boîte noire/);
   assert.strictEqual(un.data.cote, 'famille');
   assert.match(un.data.navigateur, /Mozilla/, 'le navigateur est noté (iPhone, Chrome…)');
+  assert.match(un.data.navigateur, /^appli dev · /, 'la version du code qui tourne est notée en tête (19/12)');
   assert.ok(un.uid, 'rattachée au compte');
 
   // Une promesse rejetée que personne ne rattrape.
