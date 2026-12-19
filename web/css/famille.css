@@ -3432,3 +3432,6 @@ html:not(.clavier-ouvert) #sheet-post .sheet-body:has(#previews > .preview:only-
 /* Aucune icône « projeter sur un écran » sur nos vidéos (Tanguy, 16/12 : inutile) : l'attribut disableremoteplayback
    suffit dans les Chrome récents, cette règle couvre les plus anciens. */
 video::-internal-media-controls-overlay-cast-button { display: none; }
+
+/* Phrase grise sous le titre d'un menu : pourquoi un choix manque (rappels, 19/12). */
+.dialog-menu-note > p { color: var(--muted); font-size: .92em; margin: 0 0 4px; }

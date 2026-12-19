@@ -96,6 +96,17 @@ function paris(decalageJours = 0) {
 const minutes = (hhmm) => { const [h, m] = String(hhmm || '').split(':').map(Number); return h * 60 + m; };
 const tombeLe = (r, cle, semaine) => !(r.finLe && cle > r.finLe) && (r.repeat === 'daily' || (r.repeat === 'weekly' && (r.days || []).includes(semaine)));
 
+// Sonnerie d'aujourd'hui passée depuis moins d'une heure et pas confirmée : la tablette la montre encore. Rend l'heure
+// (« 12:44 ») à partir de laquelle on pourra sauter la prochaine fois, sinon null.
+function encoreAffiche(r) {
+  if (r.repeat !== 'daily' && r.repeat !== 'weekly') return null;
+  const auj = paris(0);
+  const ecart = minutes(auj.heure) - minutes(r.time);
+  if (!tombeLe(r, auj.cle, auj.semaine) || ecart < 0 || ecart >= 60 || (r.lastAck && r.lastAck.startsWith(auj.cle))) return null;
+  const fin = minutes(r.time) + 60;
+  return `${String(Math.floor(fin / 60) % 24).padStart(2, '0')}:${String(fin % 60).padStart(2, '0')}`;
+}
+
 // Jour (« AAAA-MM-JJ ») de la prochaine sonnerie d'un rappel répété, ou null. Aujourd'hui compte si l'heure n'est pas
 // encore passée. Même règle que la tablette (happensOn) : jours de la semaine, date de fin.
 // null aussi pendant l'heure qui suit la sonnerie d'aujourd'hui, si Mamie ne l'a pas confirmée : la tablette le montre
@@ -103,8 +114,7 @@ const tombeLe = (r, cle, semaine) => !(r.finLe && cle > r.finLe) && (r.repeat ==
 function prochaineFois(r) {
   if (r.repeat !== 'daily' && r.repeat !== 'weekly') return null;
   const auj = paris(0);
-  if (tombeLe(r, auj.cle, auj.semaine) && r.time <= auj.heure && minutes(auj.heure) - minutes(r.time) < 60
-    && !(r.lastAck && r.lastAck.startsWith(auj.cle))) return null;
+  if (encoreAffiche(r)) return null;
   for (let i = 0; i < 8; i++) {
     const j = paris(i);
     if (r.finLe && j.cle > r.finLe) return null;
@@ -132,12 +142,15 @@ async function pause(r) {
   const premier = r.repeat === 'once'
     ? [{ label: 'Aujourd\'hui seulement', value: jour(0) }]
     : prochaine ? [{ label: `Seulement la prochaine fois : ${jourLong(prochaine)} à ${heureFr(r.time)}`, value: `une-fois:${prochaine}` }] : [];
+  // Tanguy (19/12, « une ligne grise qui explique ») : le choix manquant est dit, avec l'heure où il revient.
+  const attente = encoreAffiche(r);
+  const note = attente ? `Sauter seulement la prochaine fois : possible à partir de ${heureFr(attente)} (le rappel est encore affiché sur la tablette).` : '';
   const choix = await chooseAction(`Mettre « ${r.title} » en pause`, [
     ...premier,
     { label: 'Pendant une semaine', value: jour(6) },
     { label: 'Pendant un mois', value: jour(29) },
     { label: 'Jusqu\'à ce que je le reprenne', value: POUR_TOUJOURS },
-  ]);
+  ], null, note);
   if (!choix) return;
   if (choix.startsWith('une-fois:')) {
     const j = choix.slice(9);
