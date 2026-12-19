@@ -93,7 +93,11 @@ function telephoneEnDonneesMobiles() {
   return !!c && c.type === 'cellular';
 }
 function reglagesVideo(pc) {
-  if (regimeTablette.has(pc)) return regimeTablette.get(pc) === 'eco' ? REGLAGES_VIDEO.eco : REGLAGES_VIDEO.mini;
+  // Régime du forfait, sans jamais dépasser la qualité choisie par la famille (Économe 275 < eco 300).
+  if (regimeTablette.has(pc)) {
+    const r = regimeTablette.get(pc) === 'eco' ? REGLAGES_VIDEO.eco : REGLAGES_VIDEO.mini;
+    return { ...r, maxBitrate: Math.min(r.maxBitrate, REGLAGES_VIDEO.sim.maxBitrate) };
+  }
   const reseau = reseauTablette.get(pc);
   if (reseau === 'sim') return REGLAGES_VIDEO.sim;
   if (reseau === 'wifi') return telephoneEnDonneesMobiles() ? REGLAGES_VIDEO.telephone4g : REGLAGES_VIDEO.wifi;

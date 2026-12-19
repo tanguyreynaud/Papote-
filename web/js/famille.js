@@ -4554,8 +4554,10 @@ function debutVisio() {
     const vuLe = targetTablet()?.sim?.vuLe ? toDate(targetTablet().sim.vuLe).getTime() : 0;
     const nonComptees = Math.floor((Date.now() - Math.max(visio.debut, vuLe)) / (window.__papoteMinuteAppelMs || 60_000));
     const reste = minutesVisioRestantes(Math.max(0, nonComptees));
-    if (!f || f.pourCent < 50 || reste === null) return;
-    $('call-forfait').textContent = `${palier} min d'appel. Il reste environ ${dureeMinutes(reste)} ce mois-ci.`;
+    if (!f || f.pourCent < 50 || reste === null || (f.depuis && !f.fin)) return;
+    $('call-forfait').textContent = reste < 10 || f.pourCent >= 80
+      ? `${palier} min d'appel. Bientôt l'appel continuera sans image, jusqu'au prochain forfait.`
+      : `${palier} min d'appel. Il reste environ ${dureeMinutes(reste)} ce mois-ci.`;
     $('call-forfait').classList.add('touchable');
     $('call-forfait').hidden = false;
   }, 5_000);
@@ -8630,7 +8632,7 @@ function minutesVisioRestantes(dejaMin = 0) {
   if (!f) return null;
   const moMin = (QUALITES_VISIO[qualiteVisio()] || QUALITES_VISIO.nette).moMin;
   const conso = f.conso + dejaMin * moMin;
-  const paliers = [[0.65, moMin], [0.70, MO_MIN_REDUIT.eco], [0.80, MO_MIN_REDUIT.mini]];
+  const paliers = [[0.65, moMin], [0.70, Math.min(MO_MIN_REDUIT.eco, moMin)], [0.80, Math.min(MO_MIN_REDUIT.mini, moMin)]];
   let min = 0;
   let bas = 0;
   for (const [haut, vitesse] of paliers) {
@@ -8652,9 +8654,10 @@ function dureeMinutes(min) {
 function ligneMinutesAppel() {
   const f = forfaitTablette();
   if (!f || targetTablet()?.wifi?.ssid) return ''; // tablette en Wi-Fi : l'appel ne touche pas au forfait
-  if (f.niveau >= 3) return `Forfait presque épuisé : l'appel se fera sans image ${f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'au prochain forfait'}.`;
+  if (f.depuis && !f.fin) return ''; // forfait déjà reparti, la tablette n'a pas encore envoyé le nouveau compte
+  if (f.niveau >= 3 || f.pourCent >= 80) return `Forfait presque épuisé : l'appel se fera sans image ${f.fin ? `jusqu'au ${f.fin}` : 'jusqu\'au prochain forfait'}.`;
   const min = minutesVisioRestantes();
-  if (min === null || min >= 60) return '';
+  if (min === null || min >= 58) return ''; // 58-59 s'arrondiraient à « 1 h »
   if (min < 10) return 'Il reste moins de 10 min d\'appel vidéo ce mois-ci.';
   return `Il reste environ ${dureeMinutes(min)} d'appel vidéo ce mois-ci.`;
 }
@@ -9332,7 +9335,7 @@ function applyFamily() {
   renderSleep();
   $('alerte-pas-vue-card').hidden = !amFamilyAdmin();
   renderAlertePasVue();
-  $('qualite-visio-card').hidden = !amFamilyAdmin() || !tabletMembers.length;
+  $('qualite-visio-card').hidden = !amFamilyAdmin();
   renderQualiteVisio();
   $('volume-card').hidden = !amFamilyAdmin();
   renderVolume();

@@ -221,7 +221,7 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   // ap05 (Tanguy 19/12) : toutes les 10 min d'appel sur SIM, un petit bandeau seulement passé la moitié du forfait,
   // qui reste jusqu'au toucher. Une « minute » d'appel dure ici 300 ms.
   const ficheTab = s.db.doc(`families/${fid}/members/${(await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id}`);
-  const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
+  const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { vuLe: s.Timestamp.now(), dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
   await forfait(300);
   await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 300; });
   await julie.page.waitForTimeout(6500);
