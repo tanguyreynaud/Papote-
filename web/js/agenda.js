@@ -76,26 +76,60 @@ function details(r) {
 }
 
 // Mettre en pause sans supprimer : la tablette n'affiche plus le rappel jusqu'à la date choisie (comprise).
-async function changerPause(r, valeur) {
+// uneFois : « Seulement la prochaine fois » (ap13, Tanguy 19/12) : la pause va jusqu'au jour de la prochaine sonnerie,
+// et la liste dit « Ne sonnera pas sur la tablette jeudi 24 décembre (une seule fois) ». La tablette n'a rien de neuf
+// à savoir : elle suit déjà enPauseJusquau (happensOn), comme l'alerte du serveur (rappelCeJour).
+async function changerPause(r, valeur, uneFois = false) {
   const batch = writeBatch(db);
-  batch.update(doc(db, 'families', session.fid, 'reminders', r.id), { enPauseJusquau: valeur });
+  batch.update(doc(db, 'families', session.fid, 'reminders', r.id), { enPauseJusquau: valeur, pauseUneFois: uneFois ? true : deleteField() });
   bumpRev(batch, session.fid);
   await batch.commit();
 }
+// Jour (« AAAA-MM-JJ ») de la prochaine sonnerie d'un rappel répété, ou null (terminé). Aujourd'hui compte si
+// l'heure n'est pas encore passée. Même règle que la tablette (happensOn) : jours de la semaine, date de fin.
+function prochaineFois(r) {
+  if (r.repeat !== 'daily' && r.repeat !== 'weekly') return null;
+  const maintenant = new Date();
+  const heure = `${String(maintenant.getHours()).padStart(2, '0')}:${String(maintenant.getMinutes()).padStart(2, '0')}`;
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() + i);
+    const cle = d.toLocaleDateString('sv-SE');
+    if (r.finLe && cle > r.finLe) return null;
+    if (i === 0 && String(r.time || '') <= heure) continue;
+    if (r.repeat === 'daily' || (r.days || []).includes(d.getDay())) return cle;
+  }
+  return null;
+}
+const jourLong = (j) => new Date(`${j}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
+const unJourSaute = (r) => enPause(r) && r.pauseUneFois === true;
+
 async function pause(r) {
   if (enPause(r)) {
+    const saute = unJourSaute(r);
     await changerPause(r, deleteField());
-    toastAgenda('Rappel repris');
+    toastAgenda(saute ? `Le rappel sonnera bien ${jourLong(r.enPauseJusquau)}` : 'Rappel repris');
     return;
   }
   const jour = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+  // Rappel répété : « Seulement la prochaine fois » remplace « Aujourd'hui seulement », qui ne servait à rien quand
+  // le rappel était déjà passé ou ne tombait pas aujourd'hui (Tanguy, 19/12). Rappel d'une seule fois : inchangé.
+  const prochaine = prochaineFois(r);
+  const premier = r.repeat === 'once'
+    ? [{ label: 'Aujourd\'hui seulement', value: jour(0) }]
+    : prochaine ? [{ label: `Seulement la prochaine fois : ${jourLong(prochaine)} à ${heureFr(r.time)}`, value: `une-fois:${prochaine}` }] : [];
   const choix = await chooseAction(`Mettre « ${r.title} » en pause`, [
-    { label: 'Aujourd\'hui seulement', value: jour(0) },
+    ...premier,
     { label: 'Pendant une semaine', value: jour(6) },
     { label: 'Pendant un mois', value: jour(29) },
     { label: 'Jusqu\'à ce que je le reprenne', value: POUR_TOUJOURS },
   ]);
   if (!choix) return;
+  if (choix.startsWith('une-fois:')) {
+    const j = choix.slice(9);
+    await changerPause(r, j, true);
+    toastAgenda(`Le rappel ne sonnera pas ${jourLong(j)}`);
+    return;
+  }
   await changerPause(r, choix);
   toastAgenda('Rappel en pause');
 }
@@ -195,7 +229,8 @@ function renderReminders() {
       li.classList.add('en-pause');
       const p = document.createElement('p');
       p.className = 'small pause-note';
-      p.textContent = r.enPauseJusquau === POUR_TOUJOURS ? 'En pause' : `En pause jusqu'au ${dateCourte(r.enPauseJusquau)} inclus`;
+      p.textContent = unJourSaute(r) ? `Ne sonnera pas sur la tablette ${jourLong(r.enPauseJusquau)} (une seule fois)`
+        : r.enPauseJusquau === POUR_TOUJOURS ? 'En pause' : `En pause jusqu'au ${dateCourte(r.enPauseJusquau)} inclus`;
       body.append(p);
     }
     if (r.lastAck && r.lastAck.startsWith(todayKey())) {
@@ -215,7 +250,7 @@ function renderReminders() {
     const bPause = document.createElement('button');
     bPause.type = 'button';
     bPause.className = 'link small agenda-edit';
-    bPause.textContent = enPause(r) ? 'Reprendre' : 'Mettre en pause';
+    bPause.textContent = unJourSaute(r) ? 'Remettre ce jour-là' : enPause(r) ? 'Reprendre' : 'Mettre en pause';
     bPause.addEventListener('click', () => pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); }));
     body.append(bPause);
     li.append(deleteButton('Supprimer ce rappel', async () => {
@@ -638,6 +673,13 @@ $('form-reminder').addEventListener('submit', async (e) => {
       const { createdBy, createdAt, lastAck, auteur, ...changes } = data;
       // Qui a modifié, et quand : la cloche des autres le dit (« Paul a modifié le rappel … », 16/12).
       Object.assign(changes, { modifiePar: session.uid, modifieNom: session.member.name, modifieLe: serverTimestamp() });
+      // Jour sauté « une seule fois » puis heure ou jours changés : ce jour-là n'est peut-être plus une sonnerie, le
+      // saut est retiré plutôt que de cacher une autre sonnerie (ap13, 19/12).
+      const avant = editing.coll === 'reminders' ? reminders.find((x) => x.id === editing.id) : null;
+      if (avant && unJourSaute(avant) && (avant.time !== changes.time || avant.repeat !== changes.repeat
+        || [...(avant.days || [])].sort().join() !== [...(changes.days || [])].sort().join())) {
+        Object.assign(changes, { enPauseJusquau: deleteField(), pauseUneFois: deleteField() });
+      }
       batch.update(doc(db, 'families', session.fid, editing.coll, editing.id), changes);
     } else {
       batch.set(doc(collection(db, 'families', session.fid, seg === 'reminder' ? 'reminders' : 'birthdays')), data);

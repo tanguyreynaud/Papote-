@@ -97,6 +97,36 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   await g.toast(julie, 'Rappel repris');
   await doliprane.locator('.pause-note').waitFor({ state: 'detached' });
 
+  // Sauter seulement la prochaine fois (ap13, 19/12) : le Kiné (mardi et vendredi 14 h 30) ne sonnera pas au prochain
+  // mardi ou vendredi, puis sonne à nouveau. La tablette suit enPauseJusquau, rien d'autre.
+  const prochain = (() => {
+    const n = new Date();
+    for (let i = 0; i < 8; i++) {
+      const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i);
+      if (i === 0 && `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` >= '14:30') continue;
+      if ([2, 5].includes(d.getDay())) return d;
+    }
+    return null;
+  })();
+  const jourDit = prochain.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
+  await kine.locator('button', { hasText: 'Mettre en pause' }).click();
+  await julie.page.locator('button', { hasText: 'Aujourd\'hui seulement' }).waitFor({ state: 'detached' });
+  await g.repondre(julie, `Seulement la prochaine fois : ${jourDit} à 14 h 30`);
+  await g.toast(julie, `Le rappel ne sonnera pas ${jourDit}`);
+  await kine.locator('.pause-note', { hasText: `Ne sonnera pas sur la tablette ${jourDit} (une seule fois)` }).waitFor();
+  const kineId = k.id;
+  await g.attendreBase(async () => {
+    const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
+    return d.enPauseJusquau === prochain.toLocaleDateString('sv-SE') && d.pauseUneFois === true;
+  }, 'jour sauté une seule fois');
+  await kine.locator('button', { hasText: 'Remettre ce jour-là' }).click();
+  await g.toast(julie, `Le rappel sonnera bien ${jourDit}`);
+  await kine.locator('.pause-note').waitFor({ state: 'detached' });
+  await g.attendreBase(async () => {
+    const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
+    return !('enPauseJusquau' in d) && !('pauseUneFois' in d);
+  }, 'jour sauté retiré');
+
   // Mamie confirme sur la tablette.
   const id = rappels.find((r) => r.title === 'Prendre le Doliprane').id;
   await s.db.doc(`families/${fid}/reminders/${id}`).update({ lastAck: `${jour(0)}T10:32` });

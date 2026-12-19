@@ -875,7 +875,7 @@ service cloud.firestore {
 
       function rappelValide() {
         // lastSeen : « AAAA-MM-JJ HH:MM » quand un visage a regardé le rappel sur la tablette.
-        return request.resource.data.keys().hasOnly(['title', 'kind', 'time', 'repeat', 'date', 'days', 'createdBy', 'createdAt', 'lastAck', 'lastSeen', 'avanceMin', 'finLe', 'enPauseJusquau', 'voix', 'auteur', 'modifiePar', 'modifieNom', 'modifieLe'])
+        return request.resource.data.keys().hasOnly(['title', 'kind', 'time', 'repeat', 'date', 'days', 'createdBy', 'createdAt', 'lastAck', 'lastSeen', 'avanceMin', 'finLe', 'enPauseJusquau', 'pauseUneFois', 'voix', 'auteur', 'modifiePar', 'modifieNom', 'modifieLe'])
           && modifieValide()
           && voixGardee()
           // avanceMin : minutes d'annonce avant l'heure (absent = 15) ; finLe et enPauseJusquau : « AAAA-MM-JJ », jour compris.
@@ -885,6 +885,8 @@ service cloud.firestore {
               || (request.resource.data.finLe is string && request.resource.data.finLe.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
           && (!('enPauseJusquau' in request.resource.data) || request.resource.data.enPauseJusquau == null
               || (request.resource.data.enPauseJusquau is string && request.resource.data.enPauseJusquau.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          // pauseUneFois : la pause ne saute que la prochaine sonnerie (« Seulement la prochaine fois », 19/12).
+          && (!('pauseUneFois' in request.resource.data) || request.resource.data.pauseUneFois == true)
           && (!('lastSeen' in request.resource.data) || request.resource.data.lastSeen == null
               || (request.resource.data.lastSeen is string && request.resource.data.lastSeen.size() <= 20))
           && request.resource.data.title is string
