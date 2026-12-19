@@ -1687,9 +1687,9 @@ async function retourEnMain(c, main) {
 }
 
 async function annulerCommande(c) {
-  if (!await demander(`Annuler la commande ${codeCommande(c.code)} de ${c.nom || c.email || 'ce client'} ?\n\n${c.offerte
-    ? 'La tablette n\'est pas encore partie : la commande est annulée et la tablette mise de côté revient au stock.'
-    : 'La tablette n\'est pas encore partie : l\'abonnement s\'arrête, tout ce qui a été payé est remboursé, la tablette mise de côté revient au stock et le client reçoit un e-mail.'}`, { oui: 'Annuler la commande', non: 'Garder la commande', danger: true })) throw 'non';
+  if (!await demander(`Annuler la commande de ${c.nom || c.email || 'ce client'} ?\n\n${c.offerte
+    ? 'La tablette mise de côté revient en stock.'
+    : 'Tout est remboursé et la tablette revient en stock. Le client reçoit un e-mail.'}`, { oui: 'Annuler la commande', non: 'Garder', danger: true })) throw 'non';
   const r = await patienter('Annulation de la commande…', () => appeler('gestionAnnulerCommande', { commande: c.id }));
   return [`Commande annulée.`, r.stripeIntrouvable ? 'Stripe ne connaissait pas son abonnement (commande de test ?) : rien à rembourser, pas d\'e-mail au client.' : null,
     r.rembourse ? `${euros(r.rembourse)} remboursés.` : null,
@@ -1700,7 +1700,7 @@ async function annulerCommande(c) {
 // dans « À préparer » ; la tablette peut être rallumée sans entrer dans la famille (gestionReprendreColis).
 async function reprendreColis(c) {
   const enMain = c.remise === 'main-propre';
-  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande ${codeCommande(c.code)} revient dans « À préparer ». Vous pouvez rallumer la tablette : elle n'entrera pas dans la famille.\n\nQuand ${enMain ? 'elle est vraiment remise, touchez de nouveau « Tablette remise »' : 'le colis part vraiment, touchez de nouveau « Colis déposé »'}.`,
+  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande revient dans « À préparer ». Vous pouvez rallumer la tablette : elle n'entrera pas dans la famille.`,
     { oui: 'Reprendre le colis', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
   return ['Colis repris : la commande est de nouveau dans « À préparer ».',
@@ -1711,7 +1711,7 @@ async function reprendreColis(c) {
 // commande revient dans « À préparer », le parcours d'envoi repart du choix de la tablette (nouvelle étiquette). Le
 // client reçoit le nouveau numéro de suivi au dépôt, comme pour un premier envoi. Rien n'est remboursé ni prélevé.
 async function colisPerdu(c) {
-  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu par Mondial Relay ?\n\nLa tablette partie passe « Perdue » (elle n'entrera jamais dans une famille) et sa carte SIM « suspendue ». La commande ${codeCommande(c.code)} revient dans « À préparer » : refaites « Préparer l'envoi » avec une autre tablette et une autre carte SIM. Le client est prévenu tout de suite par un e-mail court, puis recevra le nouveau numéro de suivi au départ. Rien ne lui est facturé.`,
+  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu ?\n\nLa tablette et sa carte SIM sont bloquées. La commande revient dans « À préparer », avec une autre tablette.\nLe client reçoit un e-mail. Rien ne lui est facturé.`,
     { oui: 'Envoyer une autre tablette', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Colis perdu…', () => appeler('gestionReprendreColis', { commande: c.id, perdu: true }));
   return [`${r.tablette ? `${r.tablette} notée perdue. ` : ''}La commande est de nouveau dans « À préparer ».`,
@@ -1722,7 +1722,7 @@ async function colisPerdu(c) {
 // Panne déclarée par erreur, ou la tablette remarche (5e passe « états de transition », 10/12) : avant, rien ne
 // permettait de revenir en arrière (alertes coupées, appli qui la disait en panne, étiquette de retour valable).
 async function annulerPanne(c) {
-  if (!await demander(`La tablette de ${c.famille || c.nom || 'ce client'} remarche ?\n\nLa panne est annulée : l'étiquette de retour, si le colis n'est pas encore déposé, est annulée chez Sendcloud, la tablette redevient « chez le client » et ${c.email ? `${c.email} reçoit un e-mail « Gardez votre tablette »` : 'le client n\'a pas d\'e-mail : prévenez-le'}.`,
+  if (!await demander(`La tablette de ${c.famille || c.nom || 'ce client'} remarche ?\n\nLa panne et le retour sont annulés. ${c.email ? 'Le client reçoit un e-mail « Gardez votre tablette ».' : 'Le client n\'a pas d\'e-mail : prévenez-le.'}`,
     { oui: 'Annuler la panne', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Annulation de la panne…', () => appeler('gestionStock', { action: 'annulerPanne', commande: c.id }));
   return ['Panne annulée : la tablette reste chez le client.',
@@ -3557,8 +3557,8 @@ function blocAgir(zone, t) {
   async function couperTablette(b) {
     detail.hidden = true;
     if (!t.serieAndroid) { prevenir('Impossible de la couper à distance. Le n° de série Android de cette tablette n\'est pas noté sur sa fiche.'); return; }
-    const effacer = await demander(`Effacer aussi tout le contenu de ${nomTablette(t)} ?\n\nTablette volée ou perdue pour de bon : la remise à zéro efface tout. Si on compte la retrouver, la verrouiller suffit.`, { oui: 'Remettre à zéro', non: 'Verrouiller seulement', danger: true });
-    const saisi = await saisir(`Tout couper sur ${nomTablette(t)} ?\n\nElle reçoit l'ordre de ${effacer ? 'tout effacer (remise à zéro)' : 'se verrouiller'}, sort de sa famille (plus aucune photo ni message), ses comptes sont désactivés et la fiche passe en « Perdue ». Pour la remettre en service, il faudra la réinstaller.\n\nPour confirmer, retapez son numéro :`, '', { oui: 'Tout couper' });
+    const effacer = await demander(`Effacer aussi tout le contenu de ${nomTablette(t)} ?\n\nSi vous comptez la retrouver, la verrouiller suffit.`, { oui: 'Tout effacer', non: 'Verrouiller seulement', danger: true });
+    const saisi = await saisir(`Tout couper sur ${nomTablette(t)} ?\n\nElle ${effacer ? 'est effacée' : 'se verrouille'} et sort de sa famille. Il faudra la réinstaller.\nPour confirmer, tapez ${t.ref || t.serieAndroid}.`, '', { oui: 'Tout couper' });
     if (saisi == null) return;
     if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
     occuper(true);
@@ -3651,8 +3651,8 @@ function blocAgir(zone, t) {
     const f = familleTablette || {};
     const enleve = f.sansRaccrocher === true;
     const ok = await demander(enleve
-      ? `Remettre le bouton « Raccrocher » sur ${nomTablette(t)} ?\n\nIl revient pendant les appels, comme avant.`
-      : `Enlever le bouton « Raccrocher » de ${nomTablette(t)} ?\n\nLa personne ne pourra plus couper un appel en touchant l'écran : c'est le proche qui raccroche. Un appel sans réponse ou sans image s'arrête toujours tout seul. « Décrocher » et « Annuler » du SOS restent.`,
+      ? `Remettre « Raccrocher » sur ${nomTablette(t)} ?\n\nLe bouton revient pendant les appels.`
+      : `Enlever « Raccrocher » de ${nomTablette(t)} ?\n\nSeul le proche pourra couper un appel. Un appel sans réponse s'arrête toujours seul.`,
     { oui: enleve ? 'Remettre' : 'Enlever' });
     if (!ok) return;
     boutonCharge(b, true);
@@ -4573,7 +4573,7 @@ async function arreterDepense(d) {
 }
 
 async function supprimerDepense(d) {
-  if (!await demander(`Supprimer cette dépense ?\n\n« ${d.libelle} », ${euros(d.montant)}. Ses justificatifs sont supprimés aussi.`, { oui: 'Supprimer', danger: true })) return;
+  if (!await demander(`Supprimer la dépense « ${d.libelle} » ?\n\n${euros(d.montant)}. Ses justificatifs partent avec elle.`, { oui: 'Supprimer', danger: true })) return;
   try {
     await patienter('Suppression de la dépense…', () => appeler('gestionDepense', { action: 'supprimer', id: d.id }));
     signalerChangement();
