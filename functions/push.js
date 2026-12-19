@@ -148,7 +148,8 @@ async function envoyer(db, fid, uids, data, ttlSecondes, { natifsSeulement = fal
 // disparaissait du téléphone dès qu'arrivait « La tablette est débranchée » (passe « qui reçoit quoi »).
 // L'appli web lit le même champ (web/sw.js) ; une appli pas encore à jour garde l'ancienne place unique.
 // « anniversaire » (16/12) : sa propre place, elle ne remplace aucune alerte de la tablette.
-const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire'];
+// « vu » (19/12) : « Mamie a vu vos 5 photos », sa propre place aussi.
+const GROUPES = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire', 'vu'];
 function groupeAlerte(d) {
   if (!d || d.type !== 'alerte') return '';
   return GROUPES.includes(d.groupe) ? d.groupe : 'alerte-tablette';

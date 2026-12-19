@@ -15,7 +15,7 @@ const declencheurs = Object.entries(fonctions).filter(([, f]) => f && f.__endpoi
 
 test('liste des déclencheurs Firestore : tous connus (un nouveau doit être ajouté ici, et il passe par base.declencheurs)', () => {
   assert.deepStrictEqual(declencheurs.map(([n]) => n).sort(), [
-    'appelsManques', 'appelsSonnerie', 'commandeModifiee', 'compterProches', 'compteurPhotosAjout', 'compteurPhotosRetrait', 'gestionJumelage', 'jetonUnique', 'journalTablette', 'jumelageAutomatique',
+    'appelsManques', 'appelsSonnerie', 'commandeModifiee', 'compterProches', 'compteurPhotosAjout', 'compteurPhotosRetrait', 'envoiVu', 'gestionJumelage', 'jetonUnique', 'journalTablette', 'jumelageAutomatique',
     'membreAccepte', 'nouveauMembre', 'nouvelleFamille', 'procheRetire', 'quotaEnvois', 'reveilAppel', 'reveilFamille', 'reveilMembres', 'reveilOrdre',
     'reveilPing', 'reveilVersion', 'simInstallation', 'tabletteVoleeSuite', 'telephoneAppels', 'voixAnniversaire', 'voixBonjour', 'voixEnvoi', 'voixRappel',
   ]);
