@@ -114,7 +114,7 @@ test('admin : « Le client a reçu le colis » demande d\'abord, et « Annuler �
   const p = t.page;
   await p.waitForFunction(() => /Paul Martin/.test(document.querySelector('#shipped').textContent), null, { timeout: 10_000 });
   const bouton = p.locator('#shipped button', { hasText: 'Le client a reçu le colis' });
-  const fenetre = p.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
   const recus = () => banc.appels.filter((x) => x.nom === 'gestionParcours' && x.data && x.data.type === 'recu').length;
 
   await bouton.click();
@@ -145,9 +145,10 @@ test('admin : « Reprendre le colis » demande d\'abord, puis la commande revien
   const p = t.page;
   const capture = async (nom) => { if (process.env.PAPOTE_CAPTURE) await p.waitForTimeout(600); if (process.env.PAPOTE_CAPTURE) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/${nom}.png` }); };
   await p.locator('#dc-corps', { hasText: 'Paul Martin' }).waitFor();
-  const fenetre = p.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
   const reprises = () => banc.appels.filter((x) => x.nom === 'gestionReprendreColis').length;
   const ouvrirMenu = async () => {
+    await p.locator('.dialog-back').waitFor({ state: 'detached' }); // la fenêtre d'avant a fini de s'effacer
     await p.locator('[title^="Actions pour la commande"]').first().click();
     return p.locator('.menu-points-liste:not([hidden])');
   };

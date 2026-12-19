@@ -91,7 +91,7 @@ async function accueil(t) {
 
 const parcours = (t) => t.page.locator('dialog.parcours[open]');
 const titreEtape = (t) => t.page.locator('.pc-corps h3').innerText();
-const fenetre = (t) => t.page.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog');
 const nbAppels = (nom) => banc.appels.filter((x) => x.nom === nom && !(x.data && x.data.action === 'reveil')).length;
 
 /** Coche toutes les cases de l'étape. */
@@ -411,7 +411,7 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
     const crayons = await p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length && !b.disabled
       && /^(modifier|changer)/i.test((b.getAttribute('aria-label') || b.textContent || '').trim())).length);
     for (let k = 0; k < Math.min(crayons, 4); k++) {
-      await p.evaluate((h) => { document.querySelectorAll('dialog[open]').forEach((d) => { d.close(); d.remove(); }); location.hash = '#'; location.hash = h; }, page);
+      await p.evaluate((h) => { document.querySelectorAll('dialog[open]').forEach((d) => { d.close(); d.remove(); }); document.querySelectorAll('.dialog-back').forEach((d) => d.remove()); location.hash = '#'; location.hash = h; }, page);
       await p.waitForTimeout(900);
       const nom = await p.evaluate((n) => {
         const b = [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length && !x.disabled

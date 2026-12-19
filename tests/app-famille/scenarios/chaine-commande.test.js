@@ -570,7 +570,7 @@ test('colis revenu au dépôt (jamais retiré) : commande annulée et remboursé
   await tg.page.locator('#dc-corps', { hasText: 'Marie Dupont' }).waitFor();
   await tg.page.locator('[title^="Actions pour la commande"]').first().click();
   await tg.page.locator('.menu-points-liste:not([hidden])').getByText(/Colis revenu/).click();
-  const fen = tg.page.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const fen = tg.page.locator('.dialog-back:not(.closing) .dialog');
   await fen.waitFor();
   assert.match(await fen.innerText(), /annulée, tout ce qui a été payé est remboursé/);
   await fen.locator('button.primary').click();
@@ -605,7 +605,7 @@ test('colis perdu par Mondial Relay : « Colis perdu » dans le ⋮, une autre t
   const menu = tg.page.locator('.menu-points-liste:not([hidden])');
   await capture(tg, 'perdu-menu');
   await menu.getByText('Colis perdu : envoyer une autre tablette').click();
-  const fen = tg.page.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const fen = tg.page.locator('.dialog-back:not(.closing) .dialog');
   await fen.waitFor();
   assert.match(await fen.innerText(), /Rien ne lui est facturé/);
   await capture(tg, 'perdu-question');
@@ -703,9 +703,9 @@ test('« Préparer l\'envoi » fermé au milieu (croix, puis page rechargée) : 
   // La croix.
   await tg.page.locator('dialog.parcours[open] button.fermer').first().click();
   await tg.page.waitForTimeout(800);
-  if (await tg.page.locator('dialog.dialogue-papote[open]').count()) {
-    console.log(`# Fermer au milieu : question « ${(await tg.page.locator('dialog.dialogue-papote[open]').innerText()).replace(/\n+/g, ' | ')} »`);
-    await tg.page.locator('dialog.dialogue-papote[open] button.primary').click();
+  if (await tg.page.locator('.dialog-back:not(.closing) .dialog').count()) {
+    console.log(`# Fermer au milieu : question « ${(await tg.page.locator('.dialog-back:not(.closing) .dialog').innerText()).replace(/\n+/g, ' | ')} »`);
+    await tg.page.locator('.dialog-back:not(.closing) .dialog button.primary').click();
   }
   await tg.page.reload();
   await tg.page.locator('#dc-corps').waitFor();

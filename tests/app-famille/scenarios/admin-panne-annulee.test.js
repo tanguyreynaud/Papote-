@@ -45,9 +45,10 @@ test('admin : « La tablette remarche » demande d\'abord, puis la panne est ann
   const capture = async (nom) => { if (process.env.PAPOTE_CAPTURE) { await p.waitForTimeout(600); await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/${nom}.png` }); } };
   await p.locator('#dc-corps', { hasText: 'Paul Martin' }).waitFor();
   assert.match(await p.locator('#dc-corps').innerText(), /si elle remarche, ⋮ « La tablette remarche »/);
-  const fenetre = p.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+  const fenetre = p.locator('.dialog-back:not(.closing) .dialog');
   const annulations = () => banc.appels.filter((x) => x.nom === 'gestionStock' && x.data && x.data.action === 'annulerPanne').length;
   const ouvrirMenu = async () => {
+    await p.locator('.dialog-back').waitFor({ state: 'detached' }); // la fenêtre d'avant a fini de s'effacer
     const direct = p.locator('#dc-corps .menu-points-direct button', { hasText: 'La tablette remarche' });
     if (await direct.count()) return direct.first();
     await p.locator('[title^="Actions pour la commande"]').first().click();

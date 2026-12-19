@@ -30,7 +30,7 @@ async function ouvrirAdmin(nom, hash) {
   return t;
 }
 
-const fenetre = (t) => t.page.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog');
 async function oui(t, libelle) {
   await fenetre(t).locator('button', { hasText: libelle }).click();
   await fenetre(t).waitFor({ state: 'detached' });

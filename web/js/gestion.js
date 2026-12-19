@@ -258,17 +258,8 @@ const GENRES_PIECE = { photo: 'Photo', garantie: 'Bon de garantie', facture: 'Fa
 
 // Choix du type de fichier avant de le prendre : null si annulé.
 function choisirGenre() {
-  return new Promise((resoudre) => {
-    const d = h('dialog', { class: 'dialogue-papote' });
-    const fin = (v) => { d.close(); d.remove(); resoudre(v); };
-    d.append(h('p', {}, 'Quel fichier ajoutez-vous ?'),
-      h('div', { class: 'actions choix-genre' }, ...Object.entries(GENRES_PIECE).map(([k, v]) =>
-        h('button', { type: 'button', class: 'secondary', onclick: () => fin(k) }, v))),
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', onclick: () => fin(null) }, 'Annuler')));
-    d.addEventListener('cancel', (e) => { e.preventDefault(); fin(null); });
-    document.body.append(d);
-    d.showModal();
-  });
+  return choisirDansListe('Quel fichier ajoutez-vous ?', Object.entries(GENRES_PIECE).map(([valeur, titre]) => ({ valeur, titre })))
+    .then((v) => v ?? null);
 }
 
 // Fenêtre de choix de fichiers (PDF ou photo) : liste vide si rien n'est choisi.

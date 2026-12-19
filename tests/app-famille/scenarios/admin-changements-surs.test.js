@@ -36,7 +36,7 @@ async function modifier(p, libelle, valeur) {
   await champ.fill(valeur);
   await p.locator('.saisie-champ button.ok').click();
 }
-const fenetre = (p) => p.locator('dialog[open]').last();
+const fenetre = (p) => p.locator('.dialog-back:not(.closing) .dialog').last();
 const bulle = (p) => p.locator('.bulle-annonce.visible');
 const ecritures = (champ) => banc.appels.filter((x) => x.nom === 'gestionSim' && x.data && x.data.action === 'modifier' && x.data.champs && champ in x.data.champs).length;
 
@@ -66,7 +66,7 @@ test('admin, carte SIM chez un client : « Changer » demandé, Annuler ne chang
   await fenetre(p).waitFor();
   assert.match(await fenetre(p).innerText(), /Changer « Numéro de ligne » \?/);
   assert.match(await fenetre(p).innerText(), new RegExp(`Cette carte est dans la tablette ${tablette.ref} de Claire Dupont\\.`));
-  const boutons = await fenetre(p).locator('button').allInnerTexts();
+  const boutons = await fenetre(p).locator('.dialog-buttons button').allInnerTexts();
   assert.deepStrictEqual(boutons.map((x) => x.trim()).sort(), ['Annuler', 'Changer']);
   await fenetre(p).getByRole('button', { name: 'Annuler' }).click();
   await p.waitForTimeout(400);
@@ -103,7 +103,7 @@ test('admin, carte SIM chez un client : « Changer » demandé, Annuler ne chang
   // 5. Le prix ne touche pas le client : pas de fenêtre, mais « Annuler » reste proposé.
   await modifier(p, 'Prix par mois', '9,99');
   await bulle(p).getByRole('button', { name: 'Annuler' }).waitFor({ timeout: 15_000 });
-  assert.strictEqual(await p.locator('dialog[open]').count(), 0, 'pas de fenêtre pour le prix');
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'pas de fenêtre pour le prix');
   assert.strictEqual((await s.lire(`sims/${simId}`)).prix, 999);
   // La bulle s'en va seule (8 s) : plus d'« Annuler » à toucher ensuite.
   await bulle(p).waitFor({ state: 'detached', timeout: 12_000 }).catch(() => null);
@@ -125,7 +125,7 @@ test('admin, carte SIM en stock : pas de fenêtre, « Annuler » proposé ; Acti
   await p.getByRole('button', { name: 'Modifier : Opérateur' }).waitFor({ timeout: 20_000 });
   await modifier(p, 'Opérateur', 'Bouygues');
   await bulle(p).getByRole('button', { name: 'Annuler' }).waitFor({ timeout: 15_000 });
-  assert.strictEqual(await p.locator('dialog[open]').count(), 0, 'carte en stock : un seul geste');
+  assert.strictEqual(await p.locator('.dialog-back:not(.closing) .dialog').count(), 0, 'carte en stock : un seul geste');
   assert.strictEqual((await s.lire(`sims/${ligne.id}`)).operateur, 'Bouygues');
   await bulle(p).getByRole('button', { name: 'Annuler' }).click();
   await p.waitForFunction(() => /Changement annulé/.test(document.querySelector('.bulle-annonce.visible')?.textContent || ''), null, { timeout: 15_000 });

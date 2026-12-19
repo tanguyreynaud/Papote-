@@ -168,7 +168,7 @@ test('admin : lienOnglet, la boîte « prevenir » et les erreurs du serveur mè
   assert.match(corps, /\.rel = 'noopener'/);
   assert.match(api.slice(...fonction(api, 'afficherErreur')), /lienOnglet\(/);
   const dialogue = lire('js/dialogue.js');
-  assert.match(dialogue.slice(...fonction(dialogue, 'boite')), /a\.target = '_blank'/);
+  assert.match(dialogue.slice(...fonction(dialogue, 'boite')), /a\.target = '_blank'|window\.open\([^)]*'_blank', 'noopener'\)/);
   // Les messages d'erreur des parcours et du test de la carte SIM gardent le lien du serveur.
   assert.match(lire('js/parcours.js'), /afficherErreur\(erreur, err\)/);
   assert.match(lire('js/admin.js'), /afficherErreur\(info, err, err\.message\)/);
