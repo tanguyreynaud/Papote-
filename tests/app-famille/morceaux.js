@@ -38,6 +38,8 @@ const MORCEAUX = [
     'appels-sim-cloche.test.js', // 18/12 (appels SIM dans la cloche)
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
+    'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
+    'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
   ],
   [
     'abonnement.test.js', 'admin-sim-bloquee.test.js', 'appel-android.test.js', 'declaration.test.js',

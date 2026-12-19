@@ -3224,7 +3224,7 @@ $('form-post').addEventListener('submit', async (e) => {
         envoi.then(() => pruneOld(kind)).catch(async (err) => {
           console.warn('Envoi mis en attente', err);
           if (/trop lourde/.test(err.message)) await oublierEnvoi(item);
-          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; await queue(item); }
+          else { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; await queue(item); }
         });
         return;
       }
@@ -3249,7 +3249,7 @@ $('form-post').addEventListener('submit', async (e) => {
       return;
     }
     console.warn('Envoi mis en attente', err);
-    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; await queue(item); }
+    for (const item of items.slice(sent)) { item.reseauBloque = !!err.reseauBloque; item.photosEnAttente = !!err.photosEnAttente; item.photosRefusees = !!err.photosRefusees; await queue(item); }
     fermer();
   } finally {
     if (ici()) setBusy('');
@@ -3442,6 +3442,9 @@ async function queue(item) {
     // Vidéo que le réseau ne laisse pas passer (Tanguy, 04/12) : on le dit en clair, elle reste en attente.
     if (item.reseauBloque && !item.silencieux) notice(TEXTE_RESEAU_BLOQUE);
     // Plusieurs photos sur un réseau trop faible : elles attendent pour partir ensemble, en un seul envoi (17/12).
+    // Refusées par Storage (pas un souci de réseau) : rien sur la connexion, qui n'y est pour rien (Tanguy, 19/12 : son
+    // frère voyait « réseau trop faible » alors que Storage refusait).
+    else if (item.photosEnAttente && item.photosRefusees && !item.silencieux) toast(`Vos ${item.photos.length} photos partiront automatiquement dans un instant.`, 7000);
     else if (item.photosEnAttente && !item.silencieux) toast(`Connexion instable. Vos ${item.photos.length} photos seront envoyées automatiquement dès que possible.`, 7000);
     else toast("Pas de réseau. L'envoi partira automatiquement dès son retour.");
   } catch (err) {
@@ -3614,6 +3617,41 @@ try {
   ouvrirStorage(bucketUrl());
 } catch (e) { /* Storage indisponible */ }
 
+// Badge « stockage » du compte (19/12) : les règles de Storage ne savent pas lire la base « europe » ; elles lisent
+// dans le jeton les familles posées par le serveur (functions/badge-stockage.js : stk.m membre, stk.e dépôt, stk.r
+// responsable). Avant, tout proche était refusé (storage/unauthorized) et ses photos partaient par la base, une par
+// envoi. Un jeton qui n'a pas encore le badge de la famille ouverte (compte d'avant le badge, famille rejointe à
+// l'instant) le demande au serveur puis se renouvelle. Une demande à la fois, une toutes les 30 s au plus.
+let badgeEnCours = null;
+let badgeDemandeLe = 0;
+async function badgeDuJeton(liste) {
+  try {
+    const c = (await auth.currentUser.getIdTokenResult()).claims || {};
+    return c.admin === true || (Array.isArray(c.stk?.[liste]) && c.stk[liste].includes(session.fid));
+  } catch (e) {
+    return false;
+  }
+}
+async function assurerBadge(liste = 'e', forcer = false) {
+  if (!auth.currentUser || !session.fid) return;
+  if (!forcer && await badgeDuJeton(liste)) return;
+  if (!badgeEnCours) {
+    if (Date.now() - badgeDemandeLe < 30_000) return;
+    badgeDemandeLe = Date.now();
+    badgeEnCours = (async () => {
+      try {
+        await httpsCallable(getFunctions(getApp(), 'europe-west1'), 'badgeStockage', { timeout: 15000 })({});
+        await auth.currentUser?.getIdToken(true);
+      } catch (e) {
+        console.warn('Badge stockage non reçu', e);
+      } finally {
+        badgeEnCours = null;
+      }
+    })();
+  }
+  await badgeEnCours;
+}
+
 // Storage n'a pas répondu (coupure, 4G trop faible, téléphone verrouillé en plein transfert) : ce n'est pas un refus.
 // Une coupure passagère ne condamne plus Storage pour toute la session (passe réseau du 04/12 : après UN transfert
 // raté, toutes les photos suivantes passaient par la base, en plus petit, et une vidéo de plus de 50 s était refusée
@@ -3642,7 +3680,8 @@ function storageSansReponse(err) {
   const coupure = !STORAGE_REFUSE.includes(err?.code);
   // Boîte noire (relevé des incidents, « erreur-appli ») : le code de l'erreur de Storage, pour savoir enfin pourquoi
   // un envoi est passé par le chemin de secours (Tanguy, 18/12 : « on n'a pas la moindre idée de pourquoi »).
-  noterStockage(`${err?.code || err?.name || 'erreur'} ${String(err?.message || '').slice(0, 120)}`);
+  // Le bucket visé, en clair : la preuve directe d'un téléphone resté sur l'ancien (19/12).
+  noterStockage(`${err?.code || err?.name || 'erreur'} [${bucketUrl() || 'bucket d\'origine'}] ${String(err?.message || '').slice(0, 120)}`);
   if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
   if (!coupure) { storage = null; storageCoupe = null; }
   return coupure;
@@ -3655,7 +3694,8 @@ function reglerEssais(st) {
 
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
-async function upload(blob, ext, avancement, st = storage, longtemps = false) {
+async function upload(blob, ext, avancement, st = storage, longtemps = false, rejoue = false) {
+  await assurerBadge('e', rejoue);
   const path = `families/${session.fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
   const fileRef = ref(st, path);
   const meta = { contentType: blob.type, customMetadata: { auteur: session.uid } };
@@ -3682,6 +3722,9 @@ async function upload(blob, ext, avancement, st = storage, longtemps = false) {
     // Arrêté par nous à la perte du réseau : à traiter comme « hors ligne » même si le réseau est déjà revenu quand
     // l'erreur arrive (sinon : compté comme une panne de Storage, photo seule repartie en petit par la base).
     if (arrete && err && typeof err === 'object') err.horsLigne = true;
+    // Refus : le jeton n'avait peut-être pas encore le bon badge (retiré puis rendu, abonnement repris). Une seule
+    // nouvelle demande au serveur, puis un seul nouvel essai.
+    if (!rejoue && err?.code === 'storage/unauthorized') return upload(blob, ext, avancement, st, longtemps, true);
     throw err;
   } finally {
     stop?.();
@@ -3768,6 +3811,7 @@ async function sendPhotos(item) {
     if (!refus || item.refusStorage < 3) {
       storageSansReponse(err);
       err.photosEnAttente = true;
+      err.photosRefusees = refus; // refus (pas le réseau) : le message ne parle pas de connexion (Tanguy, 19/12)
       throw err;
     }
     console.warn('Storage indisponible, une photo par envoi', err);
@@ -3840,6 +3884,9 @@ async function sendVideo(video, text, author, silencieux, pid) {
 
 async function removePost(post) {
   const paths = new Set([post.storagePath, ...(post.photos || []).map((p) => p.storagePath)].filter(Boolean));
+  // Le serveur efface aussi les fichiers d'un envoi supprimé (functions/menage-fichiers.js) : ceci n'est qu'un
+  // premier essai, sans conséquence s'il est refusé.
+  if (storage && paths.size) await assurerBadge('m');
   if (storage) {
     for (const path of paths) {
       try { await deleteObject(ref(storage, path)); } catch (err) { console.warn('Fichier déjà absent', err); }

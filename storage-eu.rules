@@ -1,5 +1,5 @@
 rules_version = '2';
-// Règles du bucket papote-famille-eu (bascule en Europe) : membres lus dans la base « europe ».
+// Règles du bucket papote-famille-eu (bascule en Europe) : membres lus dans le badge « stockage » du compte.
 
 // Photos et vidéos des familles : families/{fid}/media/{fichier}.
 // Seuls les membres de la famille lisent et ajoutent. La tablette lit par l'adresse de téléchargement.
@@ -8,31 +8,27 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /families/{fid}/media/{file} {
-      function isMember() {
+      // Badge « stockage » posé sur le compte par le serveur (functions/badge-stockage.js), lu dans le jeton :
+      //   stk.m familles dont il est membre actif, stk.e celles où il peut déposer (abonnement en cours),
+      //   stk.r celles où il est responsable.
+      // Avant (jusqu'au 19/12) : firestore.exists(/databases/europe/…). Les règles de Storage ne lisent que la base
+      // (default) : la base « europe » ne répondait jamais, tout proche était refusé (storage/unauthorized), seul
+      // l'admin passait (Tanguy, 19/12 : seuls ses envois avaient un imageUrl).
+      function badge(liste) {
         return request.auth != null
-          && firestore.exists(/databases/europe/documents/families/$(fid)/members/$(request.auth.uid))
-          && firestore.get(/databases/europe/documents/families/$(fid)/members/$(request.auth.uid)).data.get('status', 'active') != 'pending';
+          && fid in request.auth.token.get('stk', {}).get(liste, []);
       }
+      function isMember() { return badge('m'); }
       function isAdmin() {
         return request.auth != null
           && request.auth.token.get('admin', false) == true;
       }
       // Responsable : le propriétaire (createdBy) ou un responsable désigné (admins), membre actif.
-      function isResponsable() {
-        let fam = firestore.get(/databases/europe/documents/families/$(fid)).data;
-        return isMember()
-          && (fam.get('createdBy', '') == request.auth.uid || request.auth.uid in fam.get('admins', []));
-      }
+      function isResponsable() { return badge('r') && isMember(); }
       allow read: if isMember() || isAdmin();
-      // Abonnement en cours (comme abonnementOk de firestore.rules) : une famille résiliée, suspendue ou jamais
-      // abonnée ne dépose plus rien (audit 8, S4).
-      function abonnementOk() {
-        let fam = firestore.get(/databases/europe/documents/families/$(fid)).data;
-        let abo = fam.get('abonnement', null);
-        return abo == null || abo.get('statut', '') in ['offert', 'actif', 'impaye', 'installation']
-          || (fam.get('installation', {}).get('etape', 'fini') != 'fini'
-            && !(abo.get('statut', '') in ['aucun', 'suspendu', 'resilie']));
-      }
+      // Abonnement en cours (comme abonnementOk de firestore.rules, calculé par le serveur dans stk.e) : une famille
+      // résiliée, suspendue ou jamais abonnée ne dépose plus rien (audit 8, S4).
+      function abonnementOk() { return badge('e'); }
       // 30 Mo au plus : l'app réduit les vidéos bien en dessous (fil tablette, 11/11).
       // Image : 5 Mo au plus (Tanguy, 20/11). L'appli réduit chaque photo à 2048 px, JPEG 0,88 : 0,5 à 1,3 Mo en
       // vrai, 3,2 Mo au pire mesuré (image carrée de pur bruit). Si l'appli envoie un jour plus grand, monter ici.
@@ -46,7 +42,7 @@ service firebase.storage {
           || request.resource.metadata.get('auteur', request.auth.uid) == request.auth.uid);
       allow update: if false;
       // L'auteur doit encore être membre : retiré de la famille, il n'efface plus ses anciennes photos (04/12).
-      allow delete: if isResponsable()
+      allow delete: if isAdmin() || isResponsable()
         || (isMember() && resource.metadata != null
           && resource.metadata.get('auteur', '') == request.auth.uid);
     }
