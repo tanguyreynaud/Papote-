@@ -243,11 +243,37 @@ final class Telephone {
             Bundle extras = new Bundle();
             extras.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true);
             tel.placeCall(Uri.fromParts("tel", URGENCE, null), extras);
+            prefs(c).edit().putLong(URGENCE_A, System.currentTimeMillis()).apply();
             Journal.log(c, "SOS : appel du 15");
             return true;
         } catch (Exception e) {
             Log.w(TAG, "Appel du 15", e);
             Journal.log(c, "Appel du 15 impossible : " + e);
+            return false;
+        }
+    }
+
+    /** Heure du dernier appel du 15 (prefs) : le SAMU peut rappeler, d'un numéro inconnu ou masqué. */
+    static final String URGENCE_A = "urgenceA";
+    static final long RAPPEL_URGENCE_MS = 60L * 60000L;
+
+    /** Dans l'heure qui suit un appel du 15, tout appel entrant passe (BlockCalls), masqué compris. */
+    static boolean rappelUrgencePermis(Context c) {
+        long a = prefs(c).getLong(URGENCE_A, 0);
+        long ecart = System.currentTimeMillis() - a;
+        return a > 0 && ecart >= 0 && ecart < RAPPEL_URGENCE_MS;
+    }
+
+    /** Numéro d'urgence (15, 112, ou ce qu'Android classe comme tel) : l'appel de Mamie vers le SAMU. */
+    @SuppressWarnings("deprecation")
+    static boolean estUrgence(Context c, String numero) {
+        String n = numero == null ? "" : numero.replaceAll("[^0-9+]", "");
+        if (n.equals(URGENCE) || n.equals("112")) return true;
+        if (n.isEmpty() || Build.VERSION.SDK_INT < 29) return false;
+        try {
+            TelephonyManager tm = (TelephonyManager) c.getSystemService(Context.TELEPHONY_SERVICE);
+            return tm != null && tm.isEmergencyNumber(n);
+        } catch (Exception e) {
             return false;
         }
     }

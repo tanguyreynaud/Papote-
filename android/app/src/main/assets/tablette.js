@@ -2469,7 +2469,8 @@
       fermerSansConnexion();
       if (window.PapoteBienvenue) window.PapoteBienvenue.openWifi();
     });
-    on(sansConnexion, 'click', function (e) { e.stopPropagation(); });
+    // Toucher à côté de la fenêtre la ferme : le bouton SOS de l'accueil n'est jamais caché longtemps.
+    on(sansConnexion, 'click', function (e) { e.stopPropagation(); if (e.target === sansConnexion) fermerSansConnexion(); });
     document.body.appendChild(sansConnexion);
     sansConnexionTimer = setTimeout(fermerSansConnexion, SANS_CONNEXION_MS);
   }
@@ -3264,9 +3265,14 @@
     if (!gsm) {
       // Appel lancé sans nous (page rechargée pendant l'appel) : on reprend l'écran.
       if (e === 'fin') return;
+      // Appel du 15 en cours avant la relance (Android le dit, AppelGsm.publier) : il reste un appel du 15.
+      if (etat.urgence) {
+        gsm = { uid: null, name: '', tel: '15', sortant: true, urgence: true, enLigne: false, timer: null, onEnd: finUrgence,
+          who: 'le 15', sos: false, depart: 0 };
+      }
       // Appel SIM d'un SOS en cours avant la relance : il reste un appel de SOS (A47).
-      if (reprendreAppelSos(etat)) return;
-      gsm = { uid: etat.uid || null, name: etat.name || '', sortant: !!etat.sortant, enLigne: false, timer: null, who: etat.name || 'votre proche' };
+      else if (reprendreAppelSos(etat)) return;
+      if (!gsm) gsm = { uid: etat.uid || null, name: etat.name || '', sortant: !!etat.sortant, enLigne: false, timer: null, who: etat.name || 'votre proche' };
     }
     if (e === 'fin' && gsm.sortant && gsm.tel && etat.numero && !gsm.urgence && !memeNumero(etat.numero, gsm.tel)) {
       // Android répète la fin de l'appel d'avant (DISCONNECTED puis onCallRemoved) : pas celle de celui-ci
@@ -3581,7 +3587,7 @@
     if (sim) {
       var b15 = el2('button', 'urgence-15');
       b15.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg><span>Appeler le 15</span>';
-      on(b15, 'click', function () { if (Date.now() - montre >= URGENCE_GARDE_MS) appelerUrgence(); });
+      on(b15, 'click', function () { if (Date.now() - montre >= URGENCE_GARDE_MS) appelerUrgence(0); });
       boutons.appendChild(b15);
     }
     var fermer = el2('button', 'urgence-fermer', 'Fermer');
@@ -3593,10 +3599,18 @@
   // Le 15 par la carte SIM (Papote est l'application Téléphone : Android le laisse partir sans écran à lui, même
   // forfait épuisé ou réseau « urgences seulement »). Jamais raccroché tout seul : ni délai sans réponse, ni
   // « messagerie » (un message d'accueil enregistré décroche vite), ni pause de l'abonnement.
-  function appelerUrgence() {
+  // L'appel d'avant se termine encore côté Android (onCallRemoved) : quelques essais, 500 ms d'écart.
+  var URGENCE_ESSAIS = 10;
+  function appelerUrgence(essai) {
     if (gsm) return;
+    essai = essai || 0;
     var parti = false;
     try { parti = !!(android() && android().phoneEmergency && android().phoneEmergency()); } catch (e) { parti = false; }
+    if (!parti && essai < URGENCE_ESSAIS) {
+      if (!essai) renderCall('starting', 'Appel du 15…', 'Le 15 (SAMU)');
+      setTimeout(function () { appelerUrgence(essai + 1); }, 500);
+      return;
+    }
     noterAppel('SOS : Mamie appelle le 15' + (parti ? '' : ', appel pas parti'));
     if (!parti) { sosEcranUrgence('L’appel n’a pas pu partir', 'Réessayez.'); return; }
     gsm = { uid: null, name: '', tel: '15', sortant: true, urgence: true, enLigne: false, timer: null, onEnd: finUrgence,
@@ -3608,6 +3622,8 @@
 
   function finUrgence(repondu) {
     if (!repondu) { sosEcranUrgence('Le 15 n’a pas répondu', 'Vous pouvez réessayer.'); return; }
+    // Le 15 a répondu : le SOS qui attendait le réseau ne relance pas la chaîne (la ligne reste libre pour son rappel).
+    if (sosEtat) { noterAppel('SOS : le 15 a répondu, plus d’appel aux proches'); sosFini(); }
     renderCall('ended', 'Appel terminé', '');
     setTimeout(function () { if (!gsm && /state-ended/.test(callScreen.className)) closeCallScreen(); }, 4000);
   }
@@ -3912,8 +3928,7 @@
       if (attendreGsm) { sosEcranSansReseau(); sosAttendreGsm(); return; }
       if (sosRelancer(attempt)) return;
       sosFini();
-      renderCall('failed', 'L’appel n’est pas encore disponible', 'Réessayez dans un moment.');
-      setTimeout(closeCallScreen, 4000);
+      sosEcranUrgence('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
       return;
     }
     renderCall('starting', attempt === 1 ? 'Appel de toute la famille…' : 'On réessaie…', '');
@@ -3982,12 +3997,16 @@
             if (attendreGsm) sosAttendreGsm();
           } else if (state === 'busy') {
             sosFini();
-            finish('Occupé', 'Réessayez dans un moment.');
+            finished = true;
+            arreter();
+            sosEcranUrgence('Occupé', 'Réessayez dans un moment.');
           } else if (state === 'failed') {
             if (attendreGsm) { passerALaCarteSim(); return; }
             if (sosRelancer(attempt)) { finished = true; arreter(); outCall = null; return; }
             sosFini();
-            finish('L’appel n’a pas pu partir', 'Vérifiez qu’il y a internet, puis réessayez.');
+            finished = true;
+            arreter();
+            sosEcranUrgence('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
           }
         }
       });
@@ -3995,7 +4014,9 @@
     } catch (e) {
       if (attendreGsm) { passerALaCarteSim(); return; }
       sosFini();
-      finish('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
+      finished = true;
+      arreter();
+      sosEcranUrgence('L’appel n’a pas pu partir', 'Réessayez dans un moment.');
     }
   }
 
@@ -4032,6 +4053,8 @@
   var SOS_TOURS = 2, SOS_ENTRE_TOURS_MS = 5000;
   var sosEntreTours = null;
   function startSosTelephone() {
+    // L'écran « Appeler le 15 » était là : un doigt qui le visait ne touche pas le « Raccrocher » qui arrive.
+    if (callScreen && /\bsos-urgence\b/.test(callScreen.className)) decrocheA = Date.now();
     clearTimeout(sosEntreTours);
     sosEntreTours = null;
     var gens = phonePeople();
@@ -4154,6 +4177,7 @@
     try { appel = JSON.parse((android() && android().phoneState) ? (android().phoneState() || '{}') : '{}'); } catch (x) { appel = null; }
     var enCours = appel && appel.etat && appel.etat !== 'fin';
     if (enCours && appel.sortant && e.phase === 'tel') return reprendreAppelSos(appel);
+    if (enCours && appel.urgence) return false; // Mamie est au 15 : le SOS gardé n'est pas effacé
     if (enCours) {
       // Un proche rappelle (ou un appel sans rapport) : il est repris tel quel, le SOS a eu sa réponse.
       sosFini();

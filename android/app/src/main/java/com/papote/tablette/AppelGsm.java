@@ -289,6 +289,8 @@ public class AppelGsm extends InCallService {
                 finPubliee = true;
             }
             etat.put("etat", nom).put("sortant", sortant).put("numero", numero);
+            // Appel du 15 : la page le reconnaît même après une relance (jamais raccroché tout seul).
+            if (sortant && Telephone.estUrgence(getApplicationContext(), numero)) etat.put("urgence", true);
             JSONObject proche = Telephone.proche(getApplicationContext(), numero);
             if (proche != null) etat.put("uid", proche.optString("uid")).put("name", proche.optString("name"));
             if (nom.equals("fin")) {

@@ -112,6 +112,9 @@ test('Le 15 ne répond pas, ou Mamie raccroche avant : l’écran « Appeler le 
     await b.avancer(1000);
     await b.etat({ telephoneKo: true });
     await b.toucher('.urgence-15');
+    assert.match(await ecran(b), /Appel du 15/, 'Android finit encore l’appel d’avant : on réessaie sans rien dire');
+    await b.avancer(6000);
+    assert.strictEqual((await b.appels('phoneEmergency')).length, 1 + 11, '10 essais de plus, 500 ms d’écart');
     assert.match(await ecran(b), /L’appel n’a pas pu partir/);
     assert.ok(await b.visible('.urgence-15'));
     await sansErreur(b);
@@ -149,10 +152,28 @@ test('Bulle « Pas de connexion » touchée : « Que faire ? », Fermer, Wi-Fi e
     await b.toucher('.sc-fermer');
     assert.ok(!(await b.visible('.sans-connexion')), 'Fermer');
     await b.toucher('.net-banner');
+    await b.toucher('.sans-connexion'); // à côté de la fenêtre
+    assert.ok(!(await b.visible('.sans-connexion')), 'toucher à côté ferme aussi (le bouton SOS n’est pas caché)');
+    await b.toucher('.net-banner');
     await b.etat({ reseau: SIM });
     await b.avancer(4000);
     assert.ok(!(await b.visible('.sans-connexion')), 'connexion revenue : fermée seule');
     assert.ok(!(await b.visible('.net-banner')));
+    await sansErreur(b);
+  } finally { await b.fermer(); }
+});
+
+test('Page relancée pendant l’appel du 15 : il reste un appel du 15 (jamais raccroché, l’écran du 15 revient à la fin)', async () => {
+  const b = await tablette();
+  try {
+    await b.etat({ appelGsm: { etat: 'enLigne', sortant: true, numero: '15', urgence: true } });
+    await b.android('onGsm', { etat: 'enLigne', sortant: true, numero: '15', urgence: true });
+    assert.match(await ecran(b), /En ligne avec le 15/);
+    await b.avancer(10 * 60000);
+    assert.deepStrictEqual(await b.appels('phoneHangup'), []);
+    await b.page.evaluate(() => { window.__etat.appelGsm = {}; });
+    await b.android('onGsm', { etat: 'fin', cause: 'raccroche', sortant: true, numero: '15', urgence: true });
+    assert.match(await ecran(b), /Appel terminé/);
     await sansErreur(b);
   } finally { await b.fermer(); }
 });
