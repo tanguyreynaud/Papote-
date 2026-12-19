@@ -141,14 +141,14 @@ async function pause(r) {
   const prochaine = prochaineFois(r);
   const premier = r.repeat === 'once'
     ? [{ label: 'Aujourd\'hui seulement', value: jour(0) }]
-    : prochaine ? [{ label: `Seulement la prochaine fois : ${jourLong(prochaine)} à ${heureFr(r.time)}`, value: `une-fois:${prochaine}` }] : [];
+    : prochaine ? [{ label: `Seulement ${jourLong(prochaine)}`, value: `une-fois:${prochaine}` }] : [];
   // Tanguy (19/12, « une ligne grise qui explique ») : le choix manquant est dit, avec l'heure où il revient.
   const attente = encoreAffiche(r);
-  const note = attente ? `Sauter seulement la prochaine fois : possible à partir de ${heureFr(attente)} (le rappel est encore affiché sur la tablette).` : '';
-  const choix = await chooseAction(`Mettre « ${r.title} » en pause`, [
+  const note = attente ? `« Seulement une fois » : possible à partir de ${heureFr(attente)} (le rappel est encore affiché sur la tablette).` : '';
+  const choix = await chooseAction('Mettre en pause', [
     ...premier,
-    { label: 'Pendant une semaine', value: jour(6) },
-    { label: 'Pendant un mois', value: jour(29) },
+    { label: '1 semaine', value: jour(6) },
+    { label: '1 mois', value: jour(29) },
     { label: 'Jusqu\'à ce que je le reprenne', value: POUR_TOUJOURS },
   ], null, note);
   if (!choix) return;
@@ -254,10 +254,11 @@ function renderReminders() {
     plus.textContent = details(r);
     body.append(plus);
     if (enPause(r)) {
-      li.classList.add('en-pause');
+      // Jour sauté une seule fois : le rappel n'est pas grisé, il sonne les autres jours (Tanguy, 19/12, image 7).
+      li.classList.add(unJourSaute(r) ? 'saute-une-fois' : 'en-pause');
       const p = document.createElement('p');
       p.className = 'small pause-note';
-      p.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'N\'a pas sonné sur la tablette aujourd\'hui (une seule fois)' : `Ne sonnera pas sur la tablette ${jourLong(r.enPauseJusquau)} (une seule fois)`)
+      p.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'Aujourd\'hui : n\'a pas sonné sur la tablette' : `${jourLong(r.enPauseJusquau).replace(/^./, (c) => c.toUpperCase())} : ne sonnera pas sur la tablette`)
         : r.enPauseJusquau === POUR_TOUJOURS ? 'En pause' : `En pause jusqu'au ${dateCourte(r.enPauseJusquau)} inclus`;
       body.append(p);
     }
@@ -278,7 +279,7 @@ function renderReminders() {
     const bPause = document.createElement('button');
     bPause.type = 'button';
     bPause.className = 'link small agenda-edit';
-    bPause.textContent = unJourSaute(r) ? 'Remettre ce jour-là' : enPause(r) ? 'Reprendre' : 'Mettre en pause';
+    bPause.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'Reprendre' : `Le laisser sonner ${jourLong(r.enPauseJusquau).split(' ')[0]}`) : enPause(r) ? 'Reprendre' : 'Mettre en pause';
     bPause.addEventListener('click', () => pause(r).catch((err) => { console.error(err); notice('La modification a échoué. Vérifiez la connexion.'); }));
     body.append(bPause);
     li.append(deleteButton('Supprimer ce rappel', async () => {

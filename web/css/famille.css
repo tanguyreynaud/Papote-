@@ -3435,3 +3435,6 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 
 /* Phrase grise sous le titre d'un menu : pourquoi un choix manque (rappels, 19/12). */
 .dialog-menu-note > p { color: var(--muted); font-size: .92em; margin: 0 0 4px; }
+
+/* Jour sauté une seule fois : ligne en noir, pas en bleu (Tanguy, 19/12 : « trop d'écriture bleue »). */
+.reminder.saute-une-fois .pause-note { color: var(--text); }

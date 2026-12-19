@@ -90,7 +90,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
 
   // Pause d'une semaine, puis reprise.
   await doliprane.locator('button', { hasText: 'Mettre en pause' }).click();
-  await g.repondre(julie, 'Pendant une semaine');
+  await g.repondre(julie, '1 semaine');
   await g.toast(julie, 'Rappel en pause');
   await doliprane.locator('.pause-note', { hasText: 'En pause jusqu\'au' }).waitFor();
   await doliprane.locator('button', { hasText: 'Reprendre' }).click();
@@ -113,15 +113,15 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const jourDit = new Date(`${prochain}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
   await kine.locator('button', { hasText: 'Mettre en pause' }).click();
   await julie.page.locator('button', { hasText: 'Aujourd\'hui seulement' }).waitFor({ state: 'detached' });
-  await g.repondre(julie, `Seulement la prochaine fois : ${jourDit} à 14 h 30`);
+  await g.repondre(julie, `Seulement ${jourDit}`);
   await g.toast(julie, `Le rappel ne sonnera pas ${jourDit}`);
-  await kine.locator('.pause-note', { hasText: `Ne sonnera pas sur la tablette ${jourDit} (une seule fois)` }).waitFor();
+  await kine.locator('.pause-note', { hasText: `${jourDit.replace(/^./, (c) => c.toUpperCase())} : ne sonnera pas sur la tablette` }).waitFor();
   const kineId = k.id;
   await g.attendreBase(async () => {
     const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
     return d.enPauseJusquau === prochain && d.pauseUneFois === true;
   }, 'jour sauté une seule fois');
-  await kine.locator('button', { hasText: 'Remettre ce jour-là' }).click();
+  await kine.locator('button', { hasText: `Le laisser sonner ${jourDit.split(' ')[0]}` }).click();
   await g.toast(julie, `Le rappel sonnera bien ${jourDit}`);
   await kine.locator('.pause-note').waitFor({ state: 'detached' });
   await g.attendreBase(async () => {
