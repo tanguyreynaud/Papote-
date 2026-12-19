@@ -68,7 +68,7 @@ test('Appli fermée pendant « Envoi… » d\'une photo : elle part à la procha
   await fermerPuisRouvrir(julie);
   const [post] = await g.attendreBase(async () => { const l = await envois(fid, 'Fermé trop tôt'); return l.length && l; }, 'photo partie après la réouverture', 30_000);
   assert.match(post.imageUrl, /^https:\/\/firebasestorage\.googleapis\.com\//, 'la photo est dans Storage');
-  await g.toast(julie, 'Envoi en attente parti');
+  await g.toast(julie, 'bien été envoyée');
   await julie.page.locator('#outbox').waitFor({ state: 'hidden' });
   await pause(2500);
   assert.strictEqual((await envois(fid, 'Fermé trop tôt')).length, 1, 'une seule fois');
@@ -129,7 +129,7 @@ test('Appli fermée juste après l\'arrivée de la photo (avant que le télépho
   await julie.page.locator('#outbox').waitFor({ state: 'hidden', timeout: 15_000 });
   await pause(2500);
   assert.strictEqual((await envois(fid, 'Arrivée de justesse')).length, 1, 'pas renvoyée');
-  assert.ok(!(await julie.page.evaluate(() => window.__toastsVus.map((x) => x.texte))).some((x) => /en attente parti/.test(x)), 'aucun « Envoi en attente parti » : rien n\'est reparti');
+  assert.ok(!(await julie.page.evaluate(() => window.__toastsVus.map((x) => x.texte))).some((x) => /bien été envoyé|envois sont partis/.test(x)), 'aucun « bien été envoyée » : rien n\'est reparti');
   banc.tolerer(julie, RESEAU);
 });
 

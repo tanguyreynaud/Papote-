@@ -15,7 +15,7 @@ async function envoyerHorsLigne(t) {
   await g.ouvrirTuile(t, 'messages');
   await t.page.fill('#message-text', 'Écrit dans le métro');
   await t.page.click('#btn-message');
-  await g.toast(t, 'Pas de réseau : l\'envoi partira tout seul');
+  await g.toast(t, 'Pas de réseau. L\'envoi partira automatiquement');
   assert.strictEqual(await t.page.inputValue('#message-text'), '', 'le champ est vidé');
   // Le message n'a pas l'air perdu : la page Messages le dit.
   await t.page.locator('#view-messages .outbox', { hasText: '1 envoi en attente de réseau' }).waitFor();
@@ -54,7 +54,7 @@ test('Hors ligne : message et photos mis en attente, partis dès le retour du r�
   await envoyerHorsLigne(julie);
 
   await g.reseau(julie, false);
-  await g.toast(julie, 'Envois en attente partis');
+  await g.toast(julie, 'Tous vos envois sont partis');
   await julie.page.locator('#outbox').waitFor({ state: 'hidden' });
   await verifierPartis(fid);
   banc.tolerer(julie, RESEAU);
@@ -70,7 +70,7 @@ test('Hors ligne puis app fermée : les envois partent à la prochaine ouverture
   await g.reseau(julie, false);
   await julie.page.goto(banc.origine);
   await g.attendreVue(julie, 'view-home');
-  await g.toast(julie, 'Envois en attente partis');
+  await g.toast(julie, 'Tous vos envois sont partis');
   await verifierPartis(fid);
 });
 
@@ -83,7 +83,7 @@ test('Sans réseau, mon message en attente se supprime (19/11) : il ne part pas 
   for (const texte of ['À garder', 'À retirer']) {
     await julie.page.fill('#message-text', texte);
     await julie.page.click('#btn-message');
-    await g.toast(julie, 'Pas de réseau : l\'envoi partira tout seul');
+    await g.toast(julie, 'Pas de réseau. L\'envoi partira automatiquement');
   }
   const bulle = julie.page.locator('#messages li.bubble.mine.en-route', { hasText: 'À retirer' });
   await bulle.locator('.bubble-foot', { hasText: 'En attente de réseau' }).waitFor();
@@ -97,7 +97,7 @@ test('Sans réseau, mon message en attente se supprime (19/11) : il ne part pas 
   await julie.page.locator('#view-messages .outbox', { hasText: '1 envoi en attente de réseau' }).waitFor();
 
   await g.reseau(julie, false);
-  await g.toast(julie, 'Envoi en attente parti');
+  await g.toast(julie, 'Votre message a bien été envoyé');
   const textes = await g.attendreBase(async () => {
     const l = (await g.liste(`families/${fid}/posts`)).filter((p) => p.type === 'message').map((p) => p.text);
     return l.includes('À garder') && l;

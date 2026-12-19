@@ -127,10 +127,12 @@ test('5 photos, Storage sans réponse plus de 10 s (4G faible, téléphone en li
   await julie.context.route(/\/v0\/b\/[^/]+\/o/, coupe);
   await choisirCinq(julie);
   await julie.page.fill('#post-text', 'Réseau faible');
+  // Nouveaux essais de Storage : 2 minutes en vrai (19/12), 10 s ici.
+  await julie.page.evaluate(() => { window.__papoteEssaisStorageMs = 10_000; });
   const avant = (await postsDe(fid, 'photo')).length;
   await julie.page.click('#btn-send');
   await julie.page.locator('#sheet-post').waitFor({ state: 'hidden', timeout: 60_000 });
-  await g.toast(julie, 'Réseau trop faible : vos 5 photos partiront ensemble');
+  await g.toast(julie, 'Connexion instable. Vos 5 photos seront envoyées automatiquement');
   assert.strictEqual((await postsDe(fid, 'photo')).length, avant, 'rien de parti à moitié');
   // Storage répond de nouveau : l'envoi repart en un seul bloc, avec les 2 photos déjà transférées.
   await julie.context.unroute(/\/v0\/b\/[^/]+\/o/, coupe);

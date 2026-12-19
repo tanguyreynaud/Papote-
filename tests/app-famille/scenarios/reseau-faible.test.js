@@ -79,7 +79,7 @@ test('4G faible : une photo qui met plus de 20 s à partir garde sa fenêtre ouv
   assert.ok(lent.morceaux >= 2, `la photo doit partir en 2 morceaux au moins pour durer (ici ${lent.morceaux})`);
   assert.ok(fermeeA > 20_000, `la fenêtre s'est refermée après ${fermeeA} ms, avant la fin du transfert`);
   assert.ok([...vus].some((v) => v > 0 && v < 100), `l'avancement doit se voir pendant le transfert (vus : ${[...vus].join(', ')})`);
-  assert.ok(!toasts.some((x) => /partira tout seul/.test(String(x))), 'pas de « partira tout seul » pendant un transfert qui avance');
+  assert.ok(!toasts.some((x) => /termine automatiquement/.test(String(x))), 'pas de « se termine automatiquement » pendant un transfert qui avance');
   await g.toast(julie, 'Photo envoyée');
   const posts = await g.attendreBase(async () => { const l = await postsDe(fid, 'Quatre G faible'); return l.length && l; }, 'photo partie');
   assert.strictEqual(posts.length, 1, 'une seule photo');
@@ -123,7 +123,7 @@ test('Envois en attente, réseau revenu mais base muette, appli fermée puis rou
   await g.ouvrirTuile(julie, 'messages');
   await julie.page.fill('#message-text', 'Écrit dans le tunnel');
   await julie.page.click('#btn-message');
-  await g.toast(julie, 'Pas de réseau : l\'envoi partira tout seul');
+  await g.toast(julie, 'Pas de réseau. L\'envoi partira automatiquement');
   await julie.page.click('#view-messages .back');
   await g.attendreVue(julie, 'view-home');
   await choisirPhoto(julie, await g.photo({ texte: 'T', nom: 't.jpg' }), 'Photo du tunnel');
