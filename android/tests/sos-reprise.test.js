@@ -347,8 +347,10 @@ test('A47-4 : personne sur internet, toujours pas de réseau : la famille est pr
     await b.avancer(5500 + 15500);
     await b.page.evaluate(() => window.__fin('missed')); // 2e essai sans réponse : alerte du serveur
     assert.match(await ecran(b), /La famille est prévenue/);
-    assert.match(await ecran(b), /Si c’est grave, appelez le 15\./, 'personne n’a répondu : quoi faire (Tanguy, 27/11)');
+    assert.match(await ecran(b), /Appeler le 15/, 'personne n’a répondu : le 15 en un toucher (ap16, Tanguy 18/12)');
     await b.avancer(21000);
+    assert.ok(await b.visible('.call-out'), 'l’écran ne se ferme plus tout seul');
+    await b.toucher('.urgence-fermer');
     assert.ok(!(await b.visible('.call-out')), 'retour à l’accueil');
     await relancer(b);
     assert.strictEqual((await sos(b)).phase, 'attente-gsm', 'toujours en attente du réseau téléphonique');

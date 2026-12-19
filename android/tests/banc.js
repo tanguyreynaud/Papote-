@@ -82,6 +82,8 @@ function imitation(etat) {
     // phoneHangup avec etat.raccrocherKo (plus d'appel côté Android) ; phoneState lit etat.appelGsm.
     phoneReady: () => !!window.__etat.telephone,
     phoneCall: (...args) => { window.__appels.push({ nom: 'phoneCall', args }); return !window.__etat.telephoneKo; },
+    // Le 15 (ap16) : même réglage que phoneCall.
+    phoneEmergency: (...args) => { window.__appels.push({ nom: 'phoneEmergency', args }); return !window.__etat.telephoneKo; },
     sosDemarre: note('sosDemarre'),
     phoneAnswer: note('phoneAnswer'), phoneHangup: (...args) => { window.__appels.push({ nom: 'phoneHangup', args }); return !window.__etat.raccrocherKo; }, sendSms: (...args) => { window.__appels.push({ nom: 'sendSms', args }); return !window.__etat.smsKo; },
     // SMS d'alerte du SOS (18/12) : compté comme « sendSms » ; son accusé vient de __etat.smsEtat (« attente »,

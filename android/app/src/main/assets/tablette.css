@@ -2423,3 +2423,44 @@ body.night #home-visages .hv-points i.ici { background: #a5b4fc; }
 
 /* Envoi supprimé par le proche pendant qu'il est affiché en grand : il s'en va en fondu (18/12). */
 #overlay.sort-doux { opacity: 0; transition: opacity .5s ease-in; pointer-events: none; }
+
+/* SOS sans réponse (ap16, Tanguy 18/12) : « Appeler le 15 » en grand et en rouge en haut, « Fermer » en bas, plus
+   discret, bien séparés (l'un au-dessus de l'autre : on voit tout de suite lequel compte). */
+html .call-out .urgence-boutons {
+  grid-column: 1; grid-row: 6; z-index: 1; justify-self: center; margin: 0 0 6vmin;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center;
+}
+html .call-out .urgence-15 {
+  min-height: 15vmin; padding: 0 7vmin; border: 0; border-radius: 99vmin; background: #dc2626; color: #fff; white-space: nowrap;
+  font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 6.5vmin; font-weight: 800;
+  box-shadow: 0 1vmin 2.5vmin rgba(220, 38, 38, .3);
+}
+html .call-out .urgence-15 .icon { width: 1.1em; height: 1.1em; margin-right: 2.5vmin; vertical-align: -0.15em; }
+html .call-out .urgence-fermer {
+  margin-top: 6vmin; min-height: 11vmin; padding: 0 9vmin; border: 0.6vmin solid #c7c3e8; border-radius: 99vmin;
+  background: #fff; color: #312e81; font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5.5vmin; font-weight: 700;
+}
+html .call-out .urgence-15:only-child, html .call-out .urgence-fermer:only-child { margin-top: 0; }
+/* Appel du 15 : pas de photo, le texte reste dans la carte. */
+html .call-out.urgence .call-title { grid-row: 3; }
+
+/* Bulle « Pas de connexion » : une flèche dit qu'elle se touche (Tanguy 19/12). */
+html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin; -webkit-flex: none; flex: none; }
+/* Touchée : « Que faire ? » (ap15). Sous l'écran d'appel (880) : un appel ou un SOS passe devant. */
+.sans-connexion {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 870; background: rgba(20, 18, 40, .55);
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+}
+.sans-connexion .sc-boite {
+  width: 70vw; box-sizing: border-box; padding: 5vmin 6vmin 3vmin; border-radius: 4vmin; background: #fdfaf5;
+  color: #1f1d3a; text-align: center; font-family: 'Atkinson Hyperlegible', sans-serif; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, .3);
+}
+.sans-connexion .sc-icone { width: 9vmin; height: 9vmin; padding: 2vmin; border-radius: 50%; color: #3730a3; background: #ebe9fb; }
+.sans-connexion .sc-titre { margin: 2vmin 0 2.5vmin; font-size: calc(6vmin * var(--ts, 1)); font-weight: 800; }
+.sans-connexion .sc-texte { margin: 0 0 2.5vmin; font-size: calc(3.6vmin * var(--ts, 1)); line-height: 1.35; color: #3d3a55; }
+.sans-connexion .sc-conseil { margin: 1vmin 0 2.5vmin; font-size: calc(4.6vmin * var(--ts, 1)); font-weight: 800; }
+.sans-connexion .sc-fermer {
+  display: block; margin: 4vmin auto 2vmin; min-width: 40vw; padding: 2.8vmin 6vmin; border: 0; border-radius: 3vmin;
+  background: #4f46e5; color: #fff; font-family: inherit; font-size: 4.4vmin; font-weight: 700;
+}
+.sans-connexion .sc-wifi { padding: 1.5vmin; border: 0; background: none; color: #4f46e5; font-family: inherit; font-size: 3.2vmin; text-decoration: underline; }

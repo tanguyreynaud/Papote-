@@ -23,6 +23,12 @@ public class BlockCalls extends CallScreeningService {
         }
         Uri handle = details.getHandle();
         String numero = handle == null ? "" : handle.getSchemeSpecificPart();
+        if (Telephone.rappelUrgencePermis(this)) {
+            // Mamie a appelé le 15 il y a moins d'une heure : le SAMU peut rappeler, d'un numéro inconnu ou masqué.
+            Journal.log(this, "Appel téléphone accepté : rappel possible du 15 (" + (numero.isEmpty() ? "masqué" : Telephone.masquer(numero)) + ")");
+            respondToCall(details, new CallResponse.Builder().build());
+            return;
+        }
         JSONObject proche = Telephone.proche(this, numero);
         if (proche != null) {
             respondToCall(details, new CallResponse.Builder().build());
