@@ -4,7 +4,7 @@
 // qu'en cas d'abus.
 //
 //   quotaFichier         fichier ajouté dans families/{fid}/media/ : compté dans stockage/{fid} ;
-//                        au-delà de 6 Go ou de 6 000 fichiers par famille, le nouveau fichier est effacé
+//                        au-delà de 6 Go ou de 11 000 fichiers par famille, le nouveau fichier est effacé
 //   quotaFichierEfface   fichier effacé : décompté
 //   quotaEnvois          envoi photo ou vidéo créé : au-delà de 1 200 photos ou 200 vidéos, il est effacé
 //
@@ -18,10 +18,11 @@ const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
 const { db: base, BASE_FIRESTORE, REGION_FIRESTORE, BUCKET_STORAGE } = require('./base');
 
-// 1 000 envois de photos (jusqu'à 5 photos chacun, ≈ 0,5 Mo la photo) + 150 vidéos (7 Mo au plus) : ≈ 3,5 Go et
-// 5 150 fichiers au pire. Au-dessus, de la marge pour l'appli qui n'efface qu'après 7 jours.
+// 1 000 envois de photos (jusqu'à 5 photos chacun, ≈ 0,5 Mo la photo, + sa copie légère de 1 280 px pour la tablette
+// sur carte SIM, ≈ 0,2 Mo, ap42 19/12) + 150 vidéos (7 Mo au plus) : ≈ 4,5 Go et 10 150 fichiers au pire. Au-dessus,
+// de la marge pour l'appli qui n'efface qu'après 7 jours.
 const MAX_OCTETS = 6 * 1024 ** 3;
-const MAX_FICHIERS = 6000;
+const MAX_FICHIERS = 11000;
 const MAX_ENVOIS = { photo: 1200, video: 200 };
 
 // families/{fid}/media/{fichier} -> fid, sinon null.
@@ -87,8 +88,10 @@ const quotaFichierEfface = onObjectDeleted({ bucket: BUCKET_STORAGE, maxInstance
 // Fichiers d'un envoi en trop, à effacer avec lui : seulement ceux de CETTE famille. storagePath est écrit par
 // l'appli : un envoi qui nommerait le fichier d'une autre famille ne doit jamais le faire effacer (audit du 19/11 :
 // aucun essai ne tenait cette condition).
+// Copies légères comprises (legerPath, ap42).
 function fichiersDeLEnvoi(post, fid) {
-  return new Set([post.storagePath, ...(Array.isArray(post.photos) ? post.photos : []).map((p) => p && p.storagePath)]
+  const photos = Array.isArray(post.photos) ? post.photos : [];
+  return new Set([post.storagePath, post.legerPath, ...photos.map((p) => p && p.storagePath), ...photos.map((p) => p && p.legerPath)]
     .filter((c) => typeof fid === 'string' && fid && familleDuFichier(c) === fid));
 }
 
