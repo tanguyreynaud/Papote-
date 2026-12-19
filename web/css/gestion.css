@@ -385,12 +385,14 @@ details summary { cursor: pointer; margin-top: 12px; }
 .dialogue-papote p.dialogue-texte:has(+ .actions), .dialogue-papote p.dialogue-texte:has(+ input) { margin-bottom: 18px; }
 .dialogue-papote input { width: 100%; box-sizing: border-box; margin: 0 0 18px; }
 .dialogue-papote .actions { justify-content: flex-end; }
-.dialogue-suivi .suivi-ligne { display: flex; gap: 10px; align-items: flex-start; }
-.dialogue-suivi .suivi-ligne.ok strong { color: var(--ok); }
-.dialogue-suivi .suivi-ligne.ko strong { color: var(--danger); }
-.dialogue-suivi .suivi-roue { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: tourner 0.9s linear infinite; }
-.dialogue-suivi .suivi-ligne:not(.en-attente) .suivi-roue { display: none; }
-.dialogue-suivi p.suivi-aide { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+.dialog-admin { text-align: center; }
+.dialog-suivi > p { color: var(--text); }
+.dialog-suivi .dialog-icone { position: relative; transition: background-color .3s, color .3s; }
+.dialog-suivi.en-cours .dialog-icone::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent); animation: tourner 1s linear infinite; }
+.dialog-suivi.bien .dialog-icone { background: #16a34a; color: #fff; }
+.dialog-suivi.bien .dialog-title { color: #15803d; }
+.dialog-suivi.mal .dialog-icone { background: color-mix(in srgb, var(--danger) 11%, transparent); color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .dialog-suivi.en-cours .dialog-icone::after { animation-duration: 2.4s; } }
 .dialogue-papote button.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 #famille-fiche .families > li { margin: 0; }
 .titre-commande { color: var(--accent); text-decoration: none; }

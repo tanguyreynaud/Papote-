@@ -49,7 +49,8 @@ function adresseTouchable(el) {
   }
 }
 
-function dialog(message, buttons, extra = null) {
+// Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
+export function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'dialog-back';

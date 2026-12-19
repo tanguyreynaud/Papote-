@@ -1,3 +1,5 @@
+import { dialog } from './ui.js';
+
 // Questions et messages dans la page, à la place des fenêtres du navigateur (confirm, alert, prompt).
 // Une seule boîte à la fois ; Échap ou « Annuler » répond non.
 
@@ -141,55 +143,38 @@ export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ 
 // lien : { href, texte } en option, un lien direct à côté de « D'accord » (nouvel onglet).
 export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });
 
-// Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12, ad02 : « ça devrait charger à l'écran dans la popup »).
-// Ouverte avec « Un instant… » et une roue, puis maj(texte, 'ok'|'ko') montre la réponse et le bouton « OK ».
-// Pendant l'attente, « Fermer » laisse l'action continuer : la réponse rouvre une fenêtre quand elle arrive.
-// Rend { maj(texte, etat), ouverte() }.
+// Fenêtres de l'admin dessinées comme celles de l'appli des proches (Tanguy 19/12 : « pense à l'UI de l'app mobile, on
+// va vraiment la copier pour la mettre sur l'admin ») : dessin rond en haut, titre en gras, une phrase courte, deux
+// boutons de même largeur, croix. ui.js (dialog) est le même fichier que l'appli.
+//
+// Une question : rend true (bouton d'action) ou false (Annuler, croix, fond, Échap).
+export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette', danger = false } = {}) {
+  return dialog(texte, [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: oui, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
+  ], { title: titre, icone, danger, cls: 'dialog-admin' }).then((v) => v === true);
+}
+
+// Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
+// Pendant l'attente : le dessin tourne, « Fermer » laisse l'action continuer. maj({ titre, texte }, 'ok'|'ko') montre
+// la réponse avec « OK » ; une réponse arrivée après « Fermer » rouvre une fenêtre (le code qui appelle s'en charge).
+// Rend { maj(contenu, etat), ouverte() }.
 export function suivreAction(titre, texte) {
-  const d = document.createElement('dialog');
-  d.className = 'dialogue-papote dialogue-suivi';
-  const t = document.createElement('p');
-  t.className = 'dialogue-titre';
-  t.textContent = titre;
-  const ligne = document.createElement('p');
-  ligne.className = 'dialogue-texte suivi-ligne en-attente';
-  const roue = document.createElement('span');
-  roue.className = 'suivi-roue';
-  roue.setAttribute('aria-hidden', 'true');
-  const mots = document.createElement('span');
-  enrichir(mots, texte);
-  ligne.append(roue, mots);
-  ligne.setAttribute('role', 'status');
-  const boutons = document.createElement('div');
-  boutons.className = 'actions';
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'secondary';
-  b.textContent = 'Fermer';
-  let ouverte = true;
-  const fermer = () => { if (!ouverte) return; ouverte = false; d.close(); d.remove(); };
-  b.addEventListener('click', fermer);
-  d.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
-  boutons.append(b);
-  const aide = document.createElement('p');
-  aide.className = 'suivi-aide';
-  enrichir(aide, '**Vous pouvez fermer** : la réponse s\'ouvrira dès qu\'elle arrive.');
-  d.append(t, ligne, aide, boutons);
-  document.body.append(d);
-  d.showModal();
-  b.focus();
+  let api = null;
+  dialog(texte, [{ label: 'Fermer', value: false, cls: 'secondary' }], {
+    title: titre, icone: 'tablette', cls: 'dialog-admin dialog-suivi en-cours', api: (a) => { api = a; },
+  });
   return {
-    ouverte: () => ouverte,
-    maj(nouveau, etat) {
-      if (!ouverte) return;
-      enrichir(mots, nouveau);
-      ligne.className = `dialogue-texte suivi-ligne ${etat || 'en-attente'}`;
-      if (etat === 'ok' || etat === 'ko') {
-        aide.remove();
-        b.className = 'primary';
-        b.textContent = 'OK';
-        b.focus();
-      }
+    ouverte: () => !!api?.ouverte(),
+    maj({ titre: t, texte: x }, etat) {
+      if (!api?.ouverte()) return;
+      if (t) api.titre(t);
+      api.texte(x || '');
+      const fini = etat === 'ok' || etat === 'ko';
+      api.classe('en-cours', !fini);
+      api.classe('bien', etat === 'ok');
+      api.classe('mal', etat === 'ko');
+      if (fini) api.boutons([{ label: 'OK', value: true, cls: 'primary' }]);
     },
   };
 }

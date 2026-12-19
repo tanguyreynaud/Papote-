@@ -7,7 +7,7 @@ import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, enrichir, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -3166,13 +3166,13 @@ const relieeAUneFamille = (t) => !!(t && t.fid && t.tabletUid);
 // Ordres disponibles : { type, titre, sous(t), attente (ms avant « pas de réponse »), confirmer(t) → extra ou null }.
 const ORDRES = [
   { type: 'restart', titre: 'Redémarrer', sous: () => 'Elle dit quand Papote est revenue', attente: 240_000,
-    confirmer: (t) => demander(`Redémarrer ${nomTablette(t)} ? Elle sera indisponible une minute, puis dira si Papote est bien revenue verrouillée.`, { oui: 'Redémarrer' }).then((ok) => (ok ? {} : null)) },
+    confirmer: (t) => demanderApp(`Redémarrer ${nomTablette(t)} ?`, 'Elle est indisponible une minute. Un appel en cours serait coupé.', { oui: 'Redémarrer' }).then((ok) => (ok ? {} : null)) },
   { type: 'status', titre: 'État complet maintenant', sous: () => 'Wifi, internet, carte SIM, batterie, version', attente: 120_000 },
   { type: 'journal', titre: 'Lire le journal', sous: () => 'Ses 200 dernières lignes, à l\'instant', attente: 120_000 },
   // Passe « erreurs de manip » (04/12) : ces deux ordres relancent Papote sur la tablette ; un appui par erreur pendant
   // un appel le couperait. Une question d'abord, comme pour « Redémarrer ».
   { type: 'maj', titre: 'Mettre à jour maintenant', sous: (t, m) => (m && m.appVersion ? `Version ${versionEtCanal(m)} installée` : 'Vérifie la version publiée'), attente: 120_000,
-    confirmer: (t) => demander(`Mettre à jour ${nomTablette(t)} maintenant ?\n\nSi une version plus récente est publiée, Papote se relance sur la tablette : un appel en cours serait coupé.`, { oui: 'Mettre à jour' }).then((ok) => (ok ? {} : null)) },
+    confirmer: (t) => demanderApp(`Mettre à jour ${nomTablette(t)} ?`, 'Si une version plus récente existe, Papote se relance. Un appel en cours serait coupé.', { oui: 'Mettre à jour' }).then((ok) => (ok ? {} : null)) },
   // Canal des versions (08/12) : la tablette cherche aussitôt la version de son nouveau canal. Une tablette de test
   // reçoit les versions publiées avec « publier-mise-a-jour.ps1 -Test » ; chez un client, toujours « normal ».
   { type: 'canal', titre: 'Canal des versions', sous: (t, m) => sousCanal(m), attente: 120_000,
@@ -3181,12 +3181,12 @@ const ORDRES = [
       { valeur: 'test', titre: 'Test', detail: 'Reçoit en premier les versions de test. Jamais chez un client.' },
     ], { actuel: canalDe(membreTablette) }).then((canal) => confirmerCanal(t, canal)) },
   { type: 'recharger', titre: 'Recharger l\'écran', sous: () => 'Si l\'écran semble figé, sans redémarrer', attente: 120_000,
-    confirmer: (t) => demander(`Recharger l'écran de ${nomTablette(t)} ?\n\nPapote se réaffiche en quelques secondes : un appel en cours serait coupé.`, { oui: 'Recharger' }).then((ok) => (ok ? {} : null)) },
+    confirmer: (t) => demanderApp(`Recharger l'écran de ${nomTablette(t)} ?`, 'Papote se réaffiche en quelques secondes. Un appel en cours serait coupé.', { oui: 'Recharger' }).then((ok) => (ok ? {} : null)) },
   // Remise en main propre (10/12) : une tablette entrée dans sa famille avant la 2.99.135 (T-003) n'a jamais dit
   // « Bonjour ». À toucher devant la personne : l'écran « Bonjour Emma » et les visages de la famille, 6 s, puis
   // l'accueil. Jamais par-dessus un appel ; une demande de plus de 10 min n'est pas affichée.
   { type: 'bonjour', titre: 'Redire « Bonjour »', sous: () => 'Écran de bienvenue 6 s, pour la remise en main propre', attente: 120_000,
-    confirmer: (t) => demander(`Afficher « Bonjour » sur l'écran de ${nomTablette(t)} ?\n\nL'écran de bienvenue et les visages de la famille restent 6 secondes, puis l'accueil revient.`, { oui: 'Afficher « Bonjour »' }).then((ok) => (ok ? {} : null)) },
+    confirmer: (t) => demanderApp(`Afficher « Bonjour » sur ${nomTablette(t)} ?`, 'L\'écran de bienvenue reste 6 secondes, puis l\'accueil revient.', { oui: 'Afficher' }).then((ok) => (ok ? {} : null)) },
   { type: 'volumes', titre: 'Volumes', sous: (t, m, f) => (f ? `Général ${f.volume ?? 'auto'} · appel ${f.volumeAppel ?? 100} · sonnerie ${f.volumeSonnerie ?? 100}` : 'Général, appel, sonnerie'), choix: true },
   // « Raccrocher » enlevé (Tanguy, 13/12) : pour une personne qui touche l'écran n'importe comment et coupe ses appels.
   // families/{fid}.sansRaccrocher, écrit par l'admin seulement ; la tablette cache ses boutons « Raccrocher » (appel
@@ -3220,10 +3220,9 @@ async function confirmerCanal(t, canal) {
     await prevenir(`${nomTablette(t).replace(/^./, (c) => c.toUpperCase())} est déjà sur le canal ${nom}. Rien n'est envoyé.`);
     return null;
   }
-  const ok = await demander(`Passer ${nomTablette(t)} en ${nom} ?\n\n${canal === 'test'
-    ? '**Test** : reçoit les nouvelles versions en premier. Jamais chez un client.'
-    : '**Normal** : les mêmes versions que les tablettes des clients.'}\n\n**Attention** : si une version s'installe, un appel en cours est coupé.`,
-  { oui: `Passer en ${nom}` });
+  const ok = await demanderApp(`Passer ${nomTablette(t)} en ${nom} ?`, canal === 'test'
+    ? 'Elle reçoit les versions de test en premier. Un appel en cours serait coupé.'
+    : 'Elle reçoit les mêmes versions que les clients. Un appel en cours serait coupé.', { oui: `Passer en ${nom}` });
   return ok ? { canal } : null;
 }
 
@@ -3500,10 +3499,15 @@ function blocAgir(zone, t) {
   const occuper = (actif) => boutons.forEach((b) => { b.disabled = actif; });
   let suivi = null; // fenêtre qui suit l'action en cours (suivreAction)
   let titreSuivi = `Tablette ${t.ref || ''}`.trim();
+  // texte : « **Titre** (heure) suite » ; en attente, tout devient la phrase sous le titre de l'action.
   const montrer = (texte, classe) => {
     const etat = classe === 'ok' || classe === 'ko' ? classe : 'en-attente';
+    const m = /^\*\*(.+?)\*\*\s*(?:\([^)]*\))?\s*([\s\S]*)$/.exec(texte) || [null, '', texte];
+    const contenu = etat === 'en-attente'
+      ? { texte: `${m[1]} ${m[2]}`.replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ').trim() }
+      : { titre: m[1].replace(/^[✓✗]\s*/, ''), texte: m[2].replace(/\*\*/g, '').trim() };
     if (!suivi || !suivi.ouverte()) suivi = suivreAction(titreSuivi, '');
-    suivi.maj(texte, etat);
+    suivi.maj(contenu, etat);
   };
   const ouvrirSuivi = (titre) => { titreSuivi = titre; suivi = suivreAction(titre, ''); };
   // Menu allégé (11/12, « il y a trop d'actions ») : ce qui sert souvent en vue, dans l'ordre d'usage ; le dépannage
@@ -3568,7 +3572,7 @@ function blocAgir(zone, t) {
     if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
     occuper(true);
     boutonCharge(b, true);
-    ouvrirSuivi(`Tout couper · ${nomTablette(t)}`);
+    ouvrirSuivi('Tout couper');
     montrer(`**Un instant…** (demandé à ${heure()})`, 'en-attente');
     try {
       const r = await appeler('tabletteVolee', { serie: t.serieAndroid, effacer: effacer === true });
@@ -3594,8 +3598,8 @@ function blocAgir(zone, t) {
     boutonCharge(b, true);
     const demandeA = heure();
     const quoi = o.type === 'canal' ? `Passer en ${extra.canal === 'test' ? 'Test' : 'Normal'}` : o.titre;
-    ouvrirSuivi(`${quoi} · ${nomTablette(t)}`);
-    montrer(`**Un instant…** (demandé à ${demandeA})\nLa tablette se réveille, jusqu'à ${Math.round((o.attente || 120_000) / 60_000)} min.`, 'en-attente');
+    ouvrirSuivi(quoi);
+    montrer(`**Un instant…** (${demandeA}) la tablette se réveille. Jusqu'à ${Math.round((o.attente || 120_000) / 60_000)} min.`, 'en-attente');
     let ref = null;
     try {
       const d = await bdd();
