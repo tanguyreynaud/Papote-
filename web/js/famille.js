@@ -6869,11 +6869,15 @@ function papoteAller(nom) {
   allerEnAttente = enCours;
   const debut = Date.now();
   const finir = (e) => {
+    // WebKit (iPhone) peut rendre history.go(-2) en deux popstate : empiler au premier faisait effacer l'entrée de
+    // l'écran par le second (retour = rien, 19/12, iPhone SE). On attend que l'historique soit calme 300 ms.
+    if (e) { clearTimeout(enCours.calme); enCours.calme = setTimeout(finir, 300); return; }
     // Secours sans popstate alors que le retour n'est pas encore arrivé (WebKit lent sur history.go(-2), Mon profil
     // ouvert depuis Réglages) : on attend encore, jusqu'à 10 s, au lieu d'abandonner l'entrée de l'écran.
     if (!e && niveau() && Date.now() - debut < 10_000 && allerEnAttente === enCours) { enCours.secours = setTimeout(finir, 500); return; }
     window.removeEventListener('popstate', finir);
     clearTimeout(enCours.secours);
+    clearTimeout(enCours.calme);
     if (allerEnAttente !== enCours) return;
     allerEnAttente = null;
     if (niveau()) return;
