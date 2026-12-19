@@ -49,7 +49,8 @@ function adresseTouchable(el) {
   }
 }
 
-function dialog(message, buttons, extra = null) {
+// Exportée pour l'admin (19/12) : ses fenêtres reprennent celles de l'appli des proches (dialogue.js, fenetreApp).
+export function dialog(message, buttons, extra = null) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'dialog-back';
@@ -284,7 +285,10 @@ function dialog(message, buttons, extra = null) {
     if (extra?.corps) box.append(extra.corps);
     box.append(row);
     back.append(box);
-    document.body.append(back);
+    // Admin : une question posée pendant un parcours (<dialog> ouverte par showModal, au premier plan, le reste de la
+    // page inerte) va DANS ce parcours, sinon elle serait dessous, ni visible ni touchable (relecture 19/12).
+    const modale = /\bdialog-admin\b/.test(extra?.cls || '') && [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal') && !d.classList.contains('attente-papote')).pop();
+    (modale || document.body).append(back);
     ouvertes.push(close);
     // Deux boutons côte à côte font la même largeur (Tanguy, 3/12). Si le mot le plus long ne tient pas dans une moitié
     // (« Annuler ma commande »), ils passent l'un sous l'autre, en pleine largeur : même taille aussi, le bouton

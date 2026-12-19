@@ -259,6 +259,17 @@ test('mise à jour : la tablette remonte son canal, son numéro de version et o�
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { maj: { canal: 'test', code: 1 } }));
 });
 
+test('espace libre : la tablette remonte deux nombres en Mo, avec la batterie ; personne d\'autre (ap10)', async () => {
+  await famille();
+  const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
+  await assertSucceeds(updateDoc(fiche, { appVersion: '2.99.144', battery: { level: 80, charging: true }, stockage: { libreMo: 40960, totalMo: 118000 } }));
+  await assertFails(updateDoc(fiche, { stockage: { libreMo: '40960', totalMo: 118000 } }));
+  await assertFails(updateDoc(fiche, { stockage: { libreMo: 1, totalMo: 0 } }));
+  await assertFails(updateDoc(fiche, { stockage: { libreMo: 1, totalMo: 2, autre: 3 } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { stockage: { libreMo: 1, totalMo: 2 } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { stockage: { libreMo: 1, totalMo: 2 } }));
+});
+
 test('« la tablette a pris le réglage » : la tablette l\'écrit sur sa fiche à l\'heure du serveur ; personne d\'autre', async () => {
   await famille();
   const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
@@ -599,6 +610,17 @@ test('SOS sur la fiche de la tablette (members/{uid}.sos) : la tablette seule, s
 const admin = (uid = 'tanguy') => env.authenticatedContext(uid, {
   email: `${uid}@exemple.fr`, email_verified: true, admin: true, firebase: { sign_in_provider: 'google.com' },
 }).firestore();
+
+test('erreurs signalées par les applis : l\'admin les lit une par une ; ni un proche ni la tablette, et personne n\'écrit', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'incidentsAppels/i1'), { uid: 'julie', cote: 'famille', raison: 'erreur-appli', detail: 'stockage : x', le: Timestamp.now() }));
+  await assertSucceeds(getDoc(doc(admin(), 'incidentsAppels/i1')));
+  await assertSucceeds(getDocs(collection(admin(), 'incidentsAppels')));
+  await assertFails(getDoc(doc(proche('julie'), 'incidentsAppels/i1')));
+  await assertFails(getDoc(doc(tablette('tab'), 'incidentsAppels/i1')));
+  await assertFails(setDoc(doc(admin(), 'incidentsAppels/i2'), { uid: 'tanguy' }));
+  await assertFails(setDoc(doc(proche('julie'), 'incidentsAppels/i3'), { uid: 'julie' }));
+});
 
 test('tableau de bord : ordres à la tablette (redémarrer, état, mise à jour, canal, remise à zéro)', async () => {
   await famille();

@@ -28,7 +28,7 @@ async function ouvrirAdmin(nom, hash) {
   await t.page.locator('#dashboard').waitFor({ state: 'visible' });
   return t;
 }
-const fenetre = (t) => t.page.locator('dialog.dialogue-papote[open]:not(.attente-papote)');
+const fenetre = (t) => t.page.locator('.dialog-back:not(.closing) .dialog');
 const ligne = (t, prenom) => t.page.locator('.membre-ligne', { hasText: prenom });
 const capture = async (t, nom) => { if (CAPTURES) await t.page.waitForTimeout(700); if (CAPTURES) await t.page.screenshot({ path: path.join(CAPTURES, nom) }); };
 

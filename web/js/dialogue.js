@@ -1,124 +1,126 @@
+import { dialog } from './ui.js';
+
 // Questions et messages dans la page, à la place des fenêtres du navigateur (confirm, alert, prompt).
 // Une seule boîte à la fois ; Échap ou « Annuler » répond non.
 
-// Titre d'une fenêtre : la première phrase du premier alinéa (jusqu'à « ? », « ! », « . » ou « … » suivi d'un espace).
-// Une première phrase longue qui annonce sa suite par « : » est coupée là. Rend [titre, alinéa, alinéa…].
-export function decouper(texte) {
-  const alineas = String(texte == null ? '' : texte).split(/\n\s*\n/).map((a) => a.trim()).filter(Boolean);
-  if (!alineas.length) return [''];
-  const m = alineas[0].match(/^(.{3,}?[?!.…])\s+(\S[\s\S]*)$/);
-  const [titre, reste] = m ? [m[1], m[2]] : [alineas[0], ''];
-  const c = titre.length > 70 && titre.match(/^(.{3,70}?\S) : (\S[\s\S]*)$/);
-  if (c) return [`${c[1]} :`, [c[2], reste].filter(Boolean).join(' '), ...alineas.slice(1)];
-  return [titre, ...(reste ? [reste] : []), ...alineas.slice(1)];
+// Dessin rond en haut de la fenêtre, d'après le premier mot (comme l'appli des proches, ui.js iconeDe).
+function iconeAdmin(texte, { danger = false, info = false } = {}) {
+  const t = String(texte || '');
+  if (/^(Supprimer|Effacer|Retirer)/.test(t)) return 'trash';
+  if (info && /impossible|n'a pas pu|n'ont pas pu|échoué|pas enregistré|ne répond pas|illisible|non autorisé/i.test(t)) return 'outil';
+  if (/^(Envoyer|Renvoyer).*(e-mail|mail|code)/i.test(t)) return 'mail';
+  if (/tablette/i.test(t)) return 'tablette';
+  return danger ? 'outil' : 'help';
 }
 
+// Morceaux entre ** ** d'un texte déjà posé (textContent) : en <strong>, sans jamais lire de HTML.
+function mettreEnGras(racine) {
+  if (!racine) return;
+  const marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  const noeuds = [];
+  while (marche.nextNode()) if (marche.currentNode.nodeValue.includes('**')) noeuds.push(marche.currentNode);
+  for (const n of noeuds) {
+    const bouts = n.nodeValue.split('**');
+    if (bouts.length < 3) { n.nodeValue = bouts.join(''); continue; }
+    const frag = document.createDocumentFragment();
+    bouts.forEach((b, i) => {
+      if (!b) return;
+      if (i % 2) { const g = document.createElement('strong'); g.textContent = b; frag.append(g); } else frag.append(b);
+    });
+    n.replaceWith(frag);
+  }
+}
+
+// Échap ferme la fenêtre de l'admin ouverte (l'ancienne <dialog> le faisait), sans fermer le parcours qui la contient.
+function echapFerme(api, valeur) {
+  const ecoute = (e) => {
+    const a = api();
+    if (!a || !a.ouverte()) { document.removeEventListener('keydown', ecoute, true); return; }
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    document.removeEventListener('keydown', ecoute, true);
+    a.fermer(valeur());
+  };
+  document.addEventListener('keydown', ecoute, true);
+}
+
+// Toutes les fenêtres de l'admin passent par la fenêtre de l'appli des proches (ui.js dialog, Tanguy 19/12 : « on va
+// vraiment la copier pour la mettre sur l'admin ») : dessin rond, première phrase en gras, une idée par alinéa, boutons
+// de même largeur côte à côte, croix. Rend true/false (question), la saisie ou null (texte à saisir), undefined (info).
 function boite({ texte, oui, non, danger, saisie, lien }) {
-  return new Promise((resoudre) => {
-    const d = document.createElement('dialog');
-    d.className = 'dialogue-papote';
-    // Passe « fenêtres claires » (29/11) : la première phrase est le titre, en gras ; la suite en écriture normale,
-    // en noir, un paragraphe par alinéa. Le texte lu reste le même, mot pour mot.
-    const [titre, ...suite] = decouper(texte);
-    const t = document.createElement('p');
-    t.className = 'dialogue-titre';
-    t.textContent = titre;
-    d.append(t);
-    for (const alinea of suite) {
-      const p = document.createElement('p');
-      p.className = 'dialogue-texte';
-      p.textContent = alinea;
-      d.append(p);
-    }
-    let champ = null;
-    if (saisie != null) {
-      champ = document.createElement('input');
-      champ.value = saisie;
-      // Ce qu'on retape pour confirmer (nom d'une famille, numéro T-003) doit rester tel quel : pas de majuscule
-      // ajoutée ni de mot changé par le correcteur, pas de suggestions de la saisie automatique (6e passe clavier).
-      for (const [a, v] of [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) champ.setAttribute(a, v);
-      champ.setAttribute('aria-label', texte);
-      d.append(champ);
-    }
-    const boutons = document.createElement('div');
-    boutons.className = 'actions';
-    const fin = (valeur) => { d.close(); d.remove(); resoudre(valeur); };
-    if (non) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'secondary';
-      b.textContent = non;
-      b.addEventListener('click', () => fin(champ ? null : false));
-      boutons.append(b);
-    }
-    // Lien direct vers l'écran dont parle le message (lienErreur de gestion-api.js) : nouvel onglet, la boîte et la
-    // page restent où elles en sont (Tanguy, 05/12).
-    if (lien && lien.href) {
-      const a = document.createElement('a');
-      a.className = 'secondary';
-      a.href = lien.href;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = lien.texte;
-      boutons.append(a);
-    }
-    const ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = danger ? 'primary danger' : 'primary';
-    ok.textContent = oui;
-    ok.addEventListener('click', () => fin(champ ? champ.value : true));
-    boutons.append(ok);
-    d.append(boutons);
-    if (champ) champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
-    d.addEventListener('cancel', (e) => { e.preventDefault(); fin(champ ? null : non ? false : undefined); });
-    document.body.append(d);
-    d.showModal();
-    (champ || ok).focus();
+  // Alinéas séparés par une ligne vide (« \n\n ») : un seul retour suffit à la fenêtre de l'appli.
+  const message = String(texte == null ? '' : texte).replace(/\s*\n\s*\n\s*/g, '\n').trim();
+  let champ = null;
+  let corps = null;
+  if (saisie != null) {
+    champ = document.createElement('input');
+    champ.value = saisie;
+    champ.className = 'dialog-champ';
+    // Ce qu'on retape pour confirmer (nom d'une famille, numéro T-003) doit rester tel quel : pas de majuscule
+    // ajoutée ni de mot changé par le correcteur, pas de suggestions de la saisie automatique (6e passe clavier).
+    for (const [a, v] of [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) champ.setAttribute(a, v);
+    champ.setAttribute('aria-label', message.replace(/\*\*/g, ''));
+    corps = champ;
+  }
+  let api = null;
+  const boutons = [];
+  if (non) boutons.push({ label: non, value: champ ? null : 'non', cls: 'secondary' });
+  // Lien direct vers l'écran dont parle le message (lienErreur de gestion-api.js) : nouvel onglet (Tanguy, 05/12).
+  if (lien && lien.href) boutons.push({ label: lien.texte, cls: 'secondary', action: () => { window.open(lien.href, '_blank', 'noopener'); } });
+  boutons.push(champ
+    ? { label: oui, cls: 'primary', action: () => api.fermer(champ.value) }
+    : { label: oui, value: non ? true : undefined, cls: danger ? 'primary danger-btn' : 'primary' });
+  const fin = dialog(message, boutons, {
+    icone: iconeAdmin(message, { danger, info: !non }), danger, corps, cls: 'dialog-admin', stack: !!lien,
+    api: (a) => { api = a; },
+  }).then((v) => {
+    // Croix, fond, Échap : « non » (null pour une saisie, undefined pour une simple info).
+    if (champ) return typeof v === 'string' ? v : null;
+    if (!non) return undefined;
+    // « non » touché : false ; croix, fond ou Échap : null (annuler). Les deux sont « faux » pour un simple
+    // if (!await demander(…)) ; une question à deux vrais choix (questionMateriel, couperTablette) teste === null.
+    return v === true ? true : v === 'non' ? false : null;
   });
+  echapFerme(() => api, () => (champ ? null : undefined));
+  // **mot** dans le texte : en gras (Tanguy 19/12 : « ajouter du gras si nécessaire »), le reste en texte simple.
+  const derniere = [...document.querySelectorAll('.dialog-back:not(.closing)')].pop();
+  if (derniere) mettreEnGras(derniere.querySelector('.dialog'));
+  if (champ) {
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); api.fermer(champ.value); } });
+    setTimeout(() => champ.focus(), 0);
+  }
+  return fin;
 }
 
 // Un choix dans une liste lisible, à la place d'un <select> aux lignes trop longues (Tanguy 27/11, « Choisir l'achat ») :
 // choix = [{ valeur, titre, droite, detail }] ; le titre et « droite » (le montant) en noir et gras, le détail en petit.
 // Rend la valeur choisie, ou undefined si on annule.
 export function choisirDansListe(titre, choix, { actuel = null } = {}) {
-  return new Promise((resoudre) => {
-    const d = document.createElement('dialog');
-    d.className = 'dialogue-papote dialogue-choix';
-    const t = document.createElement('p');
-    t.className = 'choix-titre';
-    t.textContent = titre;
-    const liste = document.createElement('div');
-    liste.className = 'choix-liste';
-    const fin = (valeur) => { d.close(); d.remove(); resoudre(valeur); };
-    for (const c of choix) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'choix-ligne';
-      if (c.valeur === actuel) b.setAttribute('aria-current', 'true');
-      const haut = document.createElement('span');
-      haut.className = 'choix-haut';
-      const nom = document.createElement('b');
-      nom.textContent = c.titre;
-      haut.append(nom);
-      if (c.droite) { const m = document.createElement('b'); m.className = 'choix-droite'; m.textContent = c.droite; haut.append(m); }
-      b.append(haut);
-      if (c.detail) { const petit = document.createElement('small'); petit.textContent = c.detail; b.append(petit); }
-      b.addEventListener('click', () => fin(c.valeur));
-      liste.append(b);
-    }
-    const boutons = document.createElement('div');
-    boutons.className = 'actions';
-    const non = document.createElement('button');
-    non.type = 'button';
-    non.className = 'secondary';
-    non.textContent = 'Annuler';
-    non.addEventListener('click', () => fin(undefined));
-    boutons.append(non);
-    d.append(t, liste, boutons);
-    d.addEventListener('cancel', (e) => { e.preventDefault(); fin(undefined); });
-    document.body.append(d);
-    d.showModal();
-  });
+  let api = null;
+  const liste = document.createElement('div');
+  liste.className = 'choix-liste';
+  for (const c of choix) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choix-ligne';
+    if (c.valeur === actuel) b.setAttribute('aria-current', 'true');
+    const haut = document.createElement('span');
+    haut.className = 'choix-haut';
+    const nom = document.createElement('b');
+    nom.textContent = c.titre;
+    haut.append(nom);
+    if (c.droite) { const m = document.createElement('b'); m.className = 'choix-droite'; m.textContent = c.droite; haut.append(m); }
+    b.append(haut);
+    if (c.detail) { const petit = document.createElement('small'); petit.textContent = c.detail; b.append(petit); }
+    b.addEventListener('click', () => api.fermer({ valeur: c.valeur }));
+    liste.append(b);
+  }
+  const fin = dialog('', [{ label: 'Annuler', value: false, cls: 'secondary' }], {
+    title: titre, corps: liste, cls: 'dialog-admin dialog-choix', croix: true, api: (a) => { api = a; },
+  }).then((v) => (v && typeof v === 'object' ? v.valeur : undefined));
+  echapFerme(() => api, () => false);
+  return fin;
 }
 
 // Oui ou non : « oui » est le libellé du bouton qui fait l'action.
@@ -128,6 +130,60 @@ export const saisir = (texte, valeur = '', { oui = 'Valider' } = {}) => boite({ 
 // Une information : un seul bouton.
 // lien : { href, texte } en option, un lien direct à côté de « D'accord » (nouvel onglet).
 export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\'accord', lien });
+
+// Fenêtres de l'admin dessinées comme celles de l'appli des proches (Tanguy 19/12 : « pense à l'UI de l'app mobile, on
+// va vraiment la copier pour la mettre sur l'admin ») : dessin rond en haut, titre en gras, une phrase courte, deux
+// boutons de même largeur, croix. ui.js (dialog) est le même fichier que l'appli.
+//
+// Une question : rend true (bouton d'action) ou false (Annuler, croix, fond, Échap).
+// Une liste à lire (erreurs signalées…) dans la fenêtre de l'appli : titre, contenu, « Fermer ». Large, alignée à gauche.
+export function montrerListe(titre, corps) {
+  let api = null;
+  const fin = dialog('', [{ label: 'Fermer', value: false, cls: 'secondary' }], {
+    title: titre, corps, cls: 'dialog-admin dialog-choix dialog-liste', croix: true, api: (a) => { api = a; },
+  });
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
+export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette', danger = false } = {}) {
+  let api = null;
+  const fin = dialog(texte, [
+    { label: 'Annuler', value: false, cls: 'secondary' },
+    { label: oui, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
+  ], { title: titre, icone, danger, cls: 'dialog-admin', api: (a) => { api = a; } }).then((v) => v === true);
+  echapFerme(() => api, () => false);
+  mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
+  return fin;
+}
+
+// Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
+// Pendant l'attente : le dessin tourne, « Fermer » laisse l'action continuer. maj({ titre, texte }, 'ok'|'ko') montre
+// la réponse avec « OK » ; une réponse arrivée après « Fermer » rouvre une fenêtre (le code qui appelle s'en charge).
+// Rend { maj(contenu, etat), ouverte() }.
+export function suivreAction(titre, texte) {
+  let api = null;
+  dialog(texte, [{ label: 'Fermer', value: false, cls: 'secondary' }], {
+    title: titre, icone: 'tablette', cls: 'dialog-admin dialog-suivi en-cours', api: (a) => { api = a; },
+  });
+  const fenetre = [...document.querySelectorAll('.dialog-back:not(.closing)')].pop();
+  mettreEnGras(fenetre);
+  echapFerme(() => api, () => false);
+  return {
+    ouverte: () => !!api?.ouverte(),
+    maj({ titre: t, texte: x }, etat) {
+      if (!api?.ouverte()) return;
+      if (t) api.titre(t);
+      api.texte(x || '');
+      mettreEnGras(fenetre);
+      const fini = etat === 'ok' || etat === 'ko';
+      api.classe('en-cours', !fini);
+      api.classe('bien', etat === 'ok');
+      api.classe('mal', etat === 'ko');
+      if (fini) api.boutons([{ label: 'OK', value: true, cls: 'primary' }]);
+    },
+  };
+}
 
 // Petite confirmation en bas de l'écran (« Enregistré ✓ ») qui disparaît toute seule.
 // options.annuler : fonction qui défait le changement ; la bulle porte alors un bouton « Annuler » et reste
