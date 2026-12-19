@@ -1823,7 +1823,6 @@ final class Sync {
         }
     }
 
-    /** Batterie et chargeur (champ « battery » de la fiche), ou null si illisible. */
     // Place libre et totale de la mémoire interne, en Mo arrondis à 256 Mo près : la valeur ne change pas à chaque
     // photo, donc pas de notification de changement inutile pour les téléphones de la famille.
     private JSONObject stockageValue() {
@@ -1841,6 +1840,7 @@ final class Sync {
         }
     }
 
+    /** Batterie et chargeur (champ « battery » de la fiche), ou null si illisible. */
     private JSONObject batteryValue() {
         try {
             android.os.BatteryManager bm =
