@@ -4547,17 +4547,19 @@ function debutVisio() {
     const palier = Math.floor(minutes / FORFAIT_TOUTES_MIN) * FORFAIT_TOUTES_MIN;
     if (visio.reseau !== 'sim' || palier < FORFAIT_TOUTES_MIN || palier <= visio.deja) return;
     visio.deja = palier;
-    // ap05 (Tanguy 19/12) : seulement passé la moitié du forfait ; reste jusqu'à ce que le proche le touche (le suivant
-    // le remplace 10 minutes plus tard). Avant la moitié : rien.
+    // ap05 (Tanguy 19/12) : reste jusqu'à ce que le proche le touche (le suivant le remplace 10 minutes plus tard).
     const f = forfaitTablette();
     // Minutes de cet appel pas encore comptées par la tablette (elle écrit sa conso toutes les 20 min, sim.vuLe).
     const vuLe = targetTablet()?.sim?.vuLe ? toDate(targetTablet().sim.vuLe).getTime() : 0;
     const nonComptees = Math.floor((Date.now() - Math.max(visio.debut, vuLe)) / (window.__papoteMinuteAppelMs || 60_000));
     const reste = minutesVisioRestantes(Math.max(0, nonComptees));
-    if (!f || f.pourCent < 50 || reste === null || (f.depuis && !f.fin)) return;
-    $('call-forfait-texte').textContent = reste < 10 || f.pourCent >= 80
-      ? `${palier} min d'appel.\nBientôt l'appel continuera sans image, jusqu'au prochain forfait.`
-      : `${palier} min d'appel.\nIl reste environ ${dureeMinutes(reste)} ce mois-ci.`;
+    // Dès le début, à chaque appel sur SIM (Tanguy 19/12 : « il faut les aider à gérer leur temps de vidéo »).
+    // Forfait inconnu ou déjà reparti (compte pas encore remis à zéro) : sans estimation.
+    const sansReste = !f || reste === null || (f.depuis && !f.fin);
+    $('call-forfait-texte').textContent = sansReste ? `Déjà ${palier} min d'appel sur le forfait de la tablette.`
+      : reste < 10 || f.pourCent >= 80
+      ? `Déjà ${palier} min d'appel.\nBientôt l'appel continuera sans image, jusqu'au prochain forfait.`
+      : `Déjà ${palier} min d'appel.\nIl reste environ ${dureeMinutes(reste)} ce mois-ci.`;
     $('call-forfait').classList.add('touchable');
     $('call-forfait').hidden = false;
   }, 5_000);

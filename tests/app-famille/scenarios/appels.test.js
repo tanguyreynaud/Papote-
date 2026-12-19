@@ -218,19 +218,15 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim' });
   assert.strictEqual((await dernierDebit(julie, 275_000)).maxBitrate, 275_000, 'Économe : 275 kbit/s');
 
-  // ap05 (Tanguy 19/12) : toutes les 10 min d'appel sur SIM, un petit bandeau seulement passé la moitié du forfait,
-  // qui reste jusqu'au toucher. Une « minute » d'appel dure ici 300 ms.
+  // ap05 (Tanguy 19/12) : toutes les 10 min d'appel sur SIM, dès le début, un message au milieu qui reste jusqu'à OK. Une « minute » d'appel dure ici 300 ms.
   const ficheTab = s.db.doc(`families/${fid}/members/${(await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id}`);
   const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { vuLe: s.Timestamp.now(), dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
-  await forfait(300);
+  await forfait(300); // dès le début du forfait (Tanguy 19/12)
   await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 300; });
-  await julie.page.waitForTimeout(6500);
-  assert.strictEqual(await julie.page.locator('#call-forfait').isVisible(), false, 'rien avant la moitié du forfait');
-  await forfait(550);
   const bandeauForfait = julie.page.locator('#call-forfait');
 
   await bandeauForfait.waitFor({ state: 'visible', timeout: 10_000 });
-  assert.match(await julie.page.locator('#call-forfait-texte').innerText(), /^\d+ min d'appel\.\nIl reste environ \d+[\s\S]* ce mois-ci\.$/);
+  assert.match(await julie.page.locator('#call-forfait-texte').innerText(), /^Déjà \d+ min d'appel\.\nIl reste environ \d+[\s\S]* ce mois-ci\.$/);
   await julie.page.waitForTimeout(1500);
   assert.ok(await bandeauForfait.isVisible(), 'reste affiché tant qu\'on n\'y touche pas');
   await julie.page.click('#call-forfait button');

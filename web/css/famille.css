@@ -807,6 +807,7 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   animation: fade-in .3s ease;
 }
 .call-forfait[hidden] { display: none; }
+.call-forfait-ico { display: block; stroke: none; width: 36px; height: 36px; margin: 0 auto 8px; color: #d97706; }
 .call-forfait p { margin: 0 0 16px; white-space: pre-line; }
 .call-forfait button { width: 100%; }
 .call.sonne .call-forfait, .call.audio .call-forfait { display: none; }
