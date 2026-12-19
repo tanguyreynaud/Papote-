@@ -95,7 +95,9 @@ test('Boutons du chat : chaque nom ouvre son écran depuis l\'accueil, une page,
       await aller0(julie, fid);
       assert.strictEqual(await aller(julie, nom), true, `${nom} depuis ${depart}`);
       await verifierEcran(julie, nom);
-      await julie.page.waitForFunction(() => (history.state?.niveau || 0) === 1, null, { timeout: 5_000 }).catch(async () => {
+      // WebKit peut mettre plusieurs secondes à finir history.go(-2) (Mon profil ouvert depuis Réglages) : l'appli attend
+      // jusqu'à 10 s avant d'empiler l'écran (papoteAller, secours) ; l'essai lui laisse ce temps (iPhone SE en CI, 19/12).
+      await julie.page.waitForFunction(() => (history.state?.niveau || 0) === 1, null, { timeout: 12_000 }).catch(async () => {
         throw new Error(`${nom} depuis ${depart} : une seule entrée au-dessus de l'accueil attendue, niveau ${await niveau(julie)}`);
       });
       await retourAccueil(julie);
