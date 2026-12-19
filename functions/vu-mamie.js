@@ -49,12 +49,18 @@ function message(post, nom, maintenant) {
   };
 }
 
+// L'auteur est encore dans la famille ? (un proche retiré garde ses jetons de notification : on ne le prévient pas)
+async function toujoursLa(db, fid, uid) {
+  const m = await db.doc(`families/${fid}/members/${uid}`).get();
+  return m.exists && (m.get('status') || 'active') === 'active';
+}
+
 // La tablette vient de marquer l'envoi vu : notification tout de suite, ou à 8 h si c'est la nuit.
 async function envoiVu({ db = base(), fid, pid, avant, apres, maintenant = Date.now(), pousser = envoyer }) {
   if (!apres || (avant && avant.seenAt) || !apres.seenAt) return 'rien';
   const fam = await db.doc(`families/${fid}`).get();
   const m = message(apres, fam.exists ? fam.get('name') : '', maintenant);
-  if (!m) return 'rien';
+  if (!m || !(await toujoursLa(db, fid, apres.authorUid))) return 'rien';
   if (laNuit(maintenant)) {
     await db.doc(`vusEnAttente/${fid}_${pid}`).set({ fid, pid, uid: apres.authorUid, le: maintenant });
     return 'attente';
@@ -73,9 +79,10 @@ async function vusDuMatin({ db = base(), maintenant = Date.now(), pousser = envo
       if (fid && pid && uid) {
         const [fam, post] = await Promise.all([db.doc(`families/${fid}`).get(), db.doc(`families/${fid}/posts/${pid}`).get()]);
         const m = post.exists ? message(post.data(), fam.exists ? fam.get('name') : '', maintenant) : null;
-        if (m) { await pousser(db, fid, [uid], { type: 'alerte', groupe: 'vu', fid, ...m }, 12 * 3600); n += 1; }
-      }
-      await d.ref.delete();
+        // Effacé AVANT l'envoi : un raté d'effacement ne renvoie pas la même notification le lendemain.
+        await d.ref.delete();
+        if (m && (await toujoursLa(db, fid, uid))) { await pousser(db, fid, [uid], { type: 'alerte', groupe: 'vu', fid, ...m }, 12 * 3600); n += 1; }
+      } else await d.ref.delete();
     } catch (e) {
       logger.error(`Vu ${d.id} : notification du matin pas partie`, e.message);
     }

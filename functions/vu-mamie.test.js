@@ -33,7 +33,7 @@ test('textes : 5 photos, une photo, vidéo, message ; jamais une réponse de la 
 });
 
 test('vu le jour : une notification à l\'auteur seul, une seule fois ; vu la nuit : attend 8 h', async () => {
-  const db = base({ 'families/F': { name: 'Mamie Emma' }, 'families/F/posts/p': { type: 'photo', authorUid: 'emmanuel', photos: [1, 2], createdAt: cree } });
+  const db = base({ 'families/F': { name: 'Mamie Emma' }, 'families/F/members/emmanuel': { status: 'active' }, 'families/F/posts/p': { type: 'photo', authorUid: 'emmanuel', photos: [1, 2], createdAt: cree } });
   const envois = [];
   const pousser = async (_db, fid, uids, data) => { envois.push({ fid, uids, data }); return 1; };
   const post = { type: 'photo', authorUid: 'emmanuel', photos: [1, 2], createdAt: cree };
@@ -51,4 +51,15 @@ test('vu le jour : une notification à l\'auteur seul, une seule fois ; vu la nu
   assert.strictEqual(await vusDuMatin({ db, maintenant: Date.parse('2026-12-20T07:00:00Z'), pousser }), 1);
   assert.strictEqual(envois[1].data.texte, 'Envoyées hier à 10 h 05');
   assert.ok(!db.docs['vusEnAttente/F_p']);
+});
+
+test('auteur retiré de la famille : personne n\'est prévenu, ni le jour ni le matin', async () => {
+  const post = { type: 'photo', authorUid: 'parti', createdAt: cree };
+  const db = base({ 'families/F': { name: 'Mamie Emma' }, 'families/F/posts/p': post, 'vusEnAttente/F_p': { fid: 'F', pid: 'p', uid: 'parti' } });
+  const envois = [];
+  const pousser = async () => { envois.push(1); return 1; };
+  assert.strictEqual(await envoiVu({ db, fid: 'F', pid: 'p', avant: post, apres: { ...post, seenAt: 1 }, maintenant: JOUR, pousser }), 'rien');
+  assert.strictEqual(await vusDuMatin({ db, maintenant: JOUR, pousser }), 0);
+  assert.strictEqual(envois.length, 0);
+  assert.ok(!db.docs['vusEnAttente/F_p'], 'file vidée quand même');
 });
