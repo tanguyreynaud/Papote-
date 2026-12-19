@@ -3,6 +3,11 @@ import './retour.js';
 import './vieux-navigateur.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
+// Version du code qui tourne sur CE téléphone, écrite à la publication par outils/web/version.mjs (« dev » ailleurs).
+// Notée dans chaque erreur relevée (Tanguy, 19/12 : on ne savait pas si son frère avait déjà le correctif des photos).
+// À ne pas confondre avec version.json (Aide), lu sur le serveur : la dernière version publiée, pas celle qui tourne.
+const VERSION_APPLI = 'dev';
+window.__papoteVersion = VERSION_APPLI;
 import {
   query, where, orderBy, limit, getDocs, getCountFromServer, arrayUnion, arrayRemove, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';

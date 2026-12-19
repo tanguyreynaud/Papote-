@@ -1326,7 +1326,8 @@ export function reportCallIncident(raison, detail = '', cid = null) {
       detail: String(detail || '').slice(0, 300),
       cid,
       relais: !!(iceCache && iceCache.value.iceServers.length > STUN.length),
-      navigateur: navigator.userAgent.slice(0, 200),
+      // Version du code qui tourne sur ce téléphone (js/famille.js), en tête (Tanguy, 19/12).
+      navigateur: `appli ${window.__papoteVersion || '?'} · ${navigator.userAgent}`.slice(0, 200),
     });
   })().catch(() => {});
 }

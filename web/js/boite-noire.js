@@ -40,7 +40,8 @@ export function noter(raison, detail) {
       detail: `${pageAffichee()} : ${texte}`.slice(0, 300),
       cid: null,
       relais: false,
-      navigateur: `${navigator.userAgent.slice(0, 170)}${navigator.onLine ? '' : ' (hors ligne)'}`,
+      // Version du code qui tourne sur ce téléphone (js/famille.js), en tête (Tanguy, 19/12).
+      navigateur: `appli ${window.__papoteVersion || '?'} · ${navigator.userAgent.slice(0, 140)}${navigator.onLine ? '' : ' (hors ligne)'}`,
     };
     (async () => {
       if (!fonction) {
