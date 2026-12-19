@@ -130,8 +130,14 @@ final class Sync {
         /** Annonce « Julie vous écrit : » (même voix), jouée avant le texte. */
         String announceUrl;
         String announcePath;
-        /** Envoi de plusieurs photos : adresses et fichiers des photos 2 à 5. */
+        /**
+         * Copie légère de la photo (1 280 px, ap42, Tanguy 19/12) : prise à la place de imageUrl quand la tablette passe
+         * par sa carte SIM. Absente pour une photo envoyée avant, ou déjà petite : la grande est prise, comme avant.
+         */
+        String legerUrl;
+        /** Envoi de plusieurs photos : adresses et fichiers des photos 2 à 5 (copie légère, ou "" sans elle). */
         List<String> extraUrls = new ArrayList<>();
+        List<String> extraLegers = new ArrayList<>();
         List<String> extraPaths = new ArrayList<>();
         long duration;
         long chunks;
@@ -402,7 +408,7 @@ final class Sync {
     private static JSONObject postToCache(Post p) throws JSONException {
         return new JSONObject().put("id", p.id).put("type", p.type).put("text", p.text)
                 .put("authorName", p.authorName).put("authorUid", p.authorUid)
-                .put("imageUrl", p.imageUrl).put("videoUrl", p.videoUrl)
+                .put("imageUrl", p.imageUrl).put("legerUrl", p.legerUrl).put("videoUrl", p.videoUrl)
                 .put("createdAtRaw", p.createdAtRaw).put("createdAt", p.createdAt)
                 .put("seenAt", p.seenAt).put("hearts", p.hearts).put("garder", p.garder)
                 .put("diaporama", p.diaporama)
@@ -410,6 +416,7 @@ final class Sync {
                 .put("voiceUrl", p.voiceUrl).put("voicePath", p.voicePath)
                 .put("announceUrl", p.announceUrl).put("announcePath", p.announcePath)
                 .put("extraUrls", new JSONArray(p.extraUrls)).put("extraPaths", new JSONArray(p.extraPaths))
+                .put("extraLegers", new JSONArray(p.extraLegers))
                 .put("duration", p.duration).put("chunks", p.chunks).put("mime", p.mime);
     }
 
@@ -421,6 +428,7 @@ final class Sync {
         p.authorName = o.optString("authorName", null);
         p.authorUid = o.optString("authorUid", null);
         p.imageUrl = o.optString("imageUrl", null);
+        p.legerUrl = o.optString("legerUrl", null);
         p.videoUrl = o.optString("videoUrl", null);
         p.createdAtRaw = o.optString("createdAtRaw", null);
         p.createdAt = o.optLong("createdAt");
@@ -439,6 +447,8 @@ final class Sync {
         JSONArray ep = o.optJSONArray("extraPaths");
         for (int i = 0; eu != null && i < eu.length(); i++) p.extraUrls.add(eu.optString(i));
         for (int i = 0; ep != null && i < ep.length(); i++) p.extraPaths.add(ep.optString(i));
+        JSONArray el = o.optJSONArray("extraLegers");
+        for (int i = 0; el != null && i < el.length(); i++) p.extraLegers.add(el.optString(i, ""));
         p.duration = o.optLong("duration");
         p.chunks = o.optLong("chunks");
         p.mime = o.optString("mime", null);
@@ -952,7 +962,7 @@ final class Sync {
 
     private JSONObject postsQuery(boolean full) throws JSONException {
         JSONArray fields = new JSONArray();
-        for (String f : new String[]{"type", "text", "authorName", "authorUid", "createdAt", "seenAt", "hearts", "duration", "chunks", "mime", "imageUrl", "videoUrl", "photos", "voix", "garder", "diaporama"}) {
+        for (String f : new String[]{"type", "text", "authorName", "authorUid", "createdAt", "seenAt", "hearts", "duration", "chunks", "mime", "imageUrl", "legerUrl", "videoUrl", "photos", "voix", "garder", "diaporama"}) {
             fields.put(new JSONObject().put("fieldPath", f));
         }
         JSONObject q = new JSONObject()
@@ -999,6 +1009,7 @@ final class Sync {
         p.authorName = Firebase.str(f, "authorName");
         p.authorUid = Firebase.str(f, "authorUid");
         p.imageUrl = Firebase.str(f, "imageUrl");
+        p.legerUrl = Firebase.str(f, "legerUrl");
         p.videoUrl = Firebase.str(f, "videoUrl");
         // photos : [{ imageUrl, storagePath, thumb }, …], la 1re étant aussi dans imageUrl.
         JSONObject photosValue = f.optJSONObject("photos");
@@ -1009,7 +1020,11 @@ final class Sync {
                 JSONObject map = items.optJSONObject(i) == null ? null : items.optJSONObject(i).optJSONObject("mapValue");
                 JSONObject mf = map == null ? null : map.optJSONObject("fields");
                 String url = mf == null ? null : Firebase.str(mf, "imageUrl");
-                if (url != null) p.extraUrls.add(url);
+                if (url != null) {
+                    p.extraUrls.add(url);
+                    String leger = Firebase.str(mf, "legerUrl");
+                    p.extraLegers.add(leger == null ? "" : leger);
+                }
             }
         }
         JSONObject created = f.optJSONObject("createdAt");
@@ -1184,6 +1199,8 @@ final class Sync {
     private void downloadMedia(String fid) {
         // Photos : seulement les plus récentes (6 au départ, 5 de plus à chaque demande du diaporama).
         Set<String> allowed = photosPermises();
+        // Sur la carte SIM : la copie légère des photos (1 280 px) quand l'envoi en a une (ap42).
+        boolean sim = Forfait.surSim(context);
         for (Post p : posts.values()) {
             boolean photo = "photo".equals(p.type) && p.imagePath == null
                     && (existing(p.id) != null || (allowed.contains(p.id) && !abandonne(p))); // déjà sur la tablette : gratuit
@@ -1194,7 +1211,7 @@ final class Sync {
             if (file == null && photo && p.imageUrl != null) {
                 // Nouveau format : la photo est sur Firebase Storage, adresse https publique.
                 try {
-                    file = downloadToFile(p.imageUrl, p.id, "jpg");
+                    file = downloadToFile(adressePhoto(p.imageUrl, p.legerUrl, sim), p.id, "jpg");
                 } catch (Exception e) {
                     // La photo est sur le stockage, pas dans la base : pas de lecture de l'ancien format pour rien.
                     Log.w(TAG, "Photo " + p.id, e);
@@ -1247,7 +1264,8 @@ final class Sync {
                 File f = new File(imageDir, p.id + "_" + (i + 1) + ".jpg");
                 if (!f.exists()) {
                     try {
-                        f = downloadToFile(p.extraUrls.get(i), p.id + "_" + (i + 1), "jpg");
+                        String leger = i < p.extraLegers.size() ? p.extraLegers.get(i) : null;
+                        f = downloadToFile(adressePhoto(p.extraUrls.get(i), leger, sim), p.id + "_" + (i + 1), "jpg");
                     } catch (Exception e) {
                         Log.w(TAG, "Photo " + p.id + " n°" + (i + 2), e);
                         echecMedia(p);
@@ -1399,6 +1417,15 @@ final class Sync {
     // L'app envoie des vidéos d'environ 9 Mo au plus (60 s, 1,1 Mbit/s) : 30 Mo laisse de la marge sans
     // qu'un fichier glissé hors de l'app vide le forfait de 1 Go (audit du 11/11).
     private static final long MAX_PHOTO = 20L << 20, MAX_VIDEO = 30L << 20;
+
+    /**
+     * Adresse de la photo à télécharger (ap42, Tanguy 19/12) : sur la carte SIM, la copie légère en 1 280 px si l'envoi
+     * en a une (l'écran fait 1 280 × 800 et Mamie ne zoome pas : la différence ne se voit pas, et elle pèse 2,5 fois
+     * moins sur le forfait) ; en Wi-Fi, la photo en 2 048 px. Une photo reçue en léger n'est pas retéléchargée en Wi-Fi.
+     */
+    static String adressePhoto(String grande, String legere, boolean surSim) {
+        return surSim && legere != null && !legere.isEmpty() ? legere : grande;
+    }
 
     private File downloadToFile(String url, String id, String ext) throws Exception {
         // Seulement le stockage Firebase (audit du 23/10) : pas d'adresse quelconque glissée dans un envoi.
