@@ -1534,6 +1534,9 @@ final class Sync {
                 if (battery != null) { fields.put("battery", battery); mask.put("battery"); }
                 JSONObject sim = simValue();
                 if (sim != null) { fields.put("sim", sim); mask.put("sim"); }
+                // Espace libre (mini lot 7, ap10) : l'admin prévient quand la tablette est presque pleine.
+                JSONObject stockage = stockageValue();
+                if (stockage != null) { fields.put("stockage", stockage); mask.put("stockage"); }
                 // Fuseau horaire de la tablette : l'admin le voit (la veille et les rappels en dépendent).
                 fields.put("fuseau", Firebase.string(java.util.TimeZone.getDefault().getID()));
                 mask.put("fuseau");
@@ -1821,6 +1824,23 @@ final class Sync {
     }
 
     /** Batterie et chargeur (champ « battery » de la fiche), ou null si illisible. */
+    // Place libre et totale de la mémoire interne, en Mo arrondis à 256 Mo près : la valeur ne change pas à chaque
+    // photo, donc pas de notification de changement inutile pour les téléphones de la famille.
+    private JSONObject stockageValue() {
+        try {
+            android.os.StatFs st = new android.os.StatFs(context.getFilesDir().getAbsolutePath());
+            long libre = st.getAvailableBytes() / (1024L * 1024L);
+            long total = st.getTotalBytes() / (1024L * 1024L);
+            if (total <= 0) return null;
+            libre = (libre / 256L) * 256L;
+            return new JSONObject().put("mapValue", new JSONObject().put("fields", new JSONObject()
+                    .put("libreMo", new JSONObject().put("integerValue", String.valueOf(libre)))
+                    .put("totalMo", new JSONObject().put("integerValue", String.valueOf(total)))));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private JSONObject batteryValue() {
         try {
             android.os.BatteryManager bm =
