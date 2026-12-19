@@ -1237,12 +1237,15 @@ async function questionMateriel(commandes) {
   if (!partie) return {};
   const recupere = await demander(`La tablette et ses accessoires sont déjà récupérés ?\n\nSi oui, la tablette revient en stock, à vérifier. Sinon, la commande reste « matériel à récupérer ».`,
     { oui: 'Oui, récupérés', non: 'Pas encore' });
+  // Croix, fond ou Échap : on annule tout (pas « Pas encore »).
+  if (recupere === null) return { annule: true };
   return { partie, recupere };
 }
 
 async function supprimerFamille(f, li, btn, commandes = []) {
   // Matériel pas encore noté (service offert jamais arrêté) : la question est posée ici.
-  const { partie, recupere } = await questionMateriel(commandes);
+  const { partie, recupere, annule } = await questionMateriel(commandes);
+  if (annule) return;
   const nom = await saisir(`Supprimer la famille « ${f.name} » pour toujours ?\n\nMessages, photos, vidéos, rappels et membres : **rien ne pourra être récupéré**.\nPour confirmer, tapez le nom de la famille.`);
   if (nom == null) return;
   const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -1428,7 +1431,8 @@ function menuFamille(f, tete, commandes) {
         ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se met en pause. La tablette et ses accessoires sont à récupérer. Les photos et messages restent.`
         : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
       { oui: offerte ? 'Ne plus offrir' : 'Offrir le service' })) return;
-      const { partie, recupere } = offerte ? await questionMateriel(commandes) : {};
+      const { partie, recupere, annule } = offerte ? await questionMateriel(commandes) : {};
+      if (annule) return;
       b.disabled = true;
       try {
         await patienter(offerte ? 'Arrêt du service offert…' : 'Mise en place du service offert…',
@@ -1593,7 +1597,7 @@ async function migratePost(fid, snap) {
 }
 
 $('btn-migrate').addEventListener('click', async () => {
-  if (!await demander('Ranger les anciennes photos et vidéos ?\n\nElles passent dans le nouveau stockage. Rien n\'est effacé.', { oui: 'Transférer' })) return;
+  if (!await demander('Ranger les anciennes photos et vidéos ?\n\nElles passent dans le nouveau stockage. Les photos restent, seules les anciennes copies sont retirées.', { oui: 'Ranger' })) return;
   $('btn-migrate').disabled = true;
   $('migrate-log').textContent = '';
   let done = 0;

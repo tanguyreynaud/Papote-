@@ -487,6 +487,7 @@ function afficherPage() {
 // Page tablette : relevés en direct (déclarés ici, afficherFiche les coupe dès le premier affichage).
 let stopReleves = null;
 let stopOrdre = null;
+let minuterieOrdre = null; // « Pas de réponse » de l'ordre en cours : arrêtée avec lui quand on change de tablette
 let membreTablette = null; // dernière fiche de membre lue (version, batterie, SIM, en ligne)
 let familleTablette = null; // volumes de la famille
 
@@ -3486,6 +3487,7 @@ function rafraichirSousTitres() {
 // Boutons d'action, chacun avec son retour visible : « Un instant… » puis le résultat daté (ou « pas de réponse »).
 function blocAgir(zone, t) {
   if (stopOrdre) { stopOrdre(); stopOrdre = null; }
+  clearTimeout(minuterieOrdre);
   // Les ordres à distance sont rangés dans le menu « Actions » en haut de la page ; cette carte n'apparaît que
   // pour montrer leur réponse (ou la saisie des volumes, ou le journal).
   zone.hidden = true;
@@ -3567,6 +3569,7 @@ function blocAgir(zone, t) {
     detail.hidden = true;
     if (!t.serieAndroid) { prevenir(`Il manque le n° de série de ${nomTablette(t)}.\n\nNotez-le sur sa fiche : la tablette l'exige pour tout couper.`); return; }
     const effacer = await demander(`Effacer aussi tout le contenu de ${nomTablette(t)} ?\n\nSi vous comptez la retrouver, la verrouiller suffit.`, { oui: 'Tout effacer', non: 'Verrouiller seulement', danger: true });
+    if (effacer === null) return; // croix, fond ou Échap : rien
     const saisi = await saisir(`Tout couper sur ${nomTablette(t)} ?\n\nElle ${effacer ? 'est effacée' : 'se verrouille'} et sort de sa famille. **Il faudra la réinstaller.**\nPour confirmer, tapez **${t.ref || t.serieAndroid}**.`, '', { oui: 'Tout couper' });
     if (saisi == null) return;
     if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Ce n\'est pas le bon numéro.\n\nRien n\'a été fait.'); return; }
@@ -3616,12 +3619,13 @@ function blocAgir(zone, t) {
     }
     const fini = (texte, classe) => {
       if (stopOrdre) { stopOrdre(); stopOrdre = null; }
-      clearTimeout(minuterie);
+      clearTimeout(minuterieOrdre);
       occuper(false);
       boutonCharge(b, false);
       montrer(texte, classe);
     };
-    let minuterie = setTimeout(() => {
+    clearTimeout(minuterieOrdre);
+    minuterieOrdre = setTimeout(() => {
       fini(`**Pas de réponse après ${Math.round((o.attente || 120_000) / 60_000)} min**\nLa tablette est peut-être éteinte ou sans réseau. Elle le fera dès qu'elle se reconnecte.`, 'ko');
     }, o.attente || 120_000);
     stopOrdre = onSnapshot(ref, async (snap) => {

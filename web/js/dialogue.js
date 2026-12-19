@@ -31,6 +31,20 @@ function mettreEnGras(racine) {
   }
 }
 
+// Échap ferme la fenêtre de l'admin ouverte (l'ancienne <dialog> le faisait), sans fermer le parcours qui la contient.
+function echapFerme(api, valeur) {
+  const ecoute = (e) => {
+    const a = api();
+    if (!a || !a.ouverte()) { document.removeEventListener('keydown', ecoute, true); return; }
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    document.removeEventListener('keydown', ecoute, true);
+    a.fermer(valeur());
+  };
+  document.addEventListener('keydown', ecoute, true);
+}
+
 // Toutes les fenêtres de l'admin passent par la fenêtre de l'appli des proches (ui.js dialog, Tanguy 19/12 : « on va
 // vraiment la copier pour la mettre sur l'admin ») : dessin rond, première phrase en gras, une idée par alinéa, boutons
 // de même largeur côte à côte, croix. Rend true/false (question), la saisie ou null (texte à saisir), undefined (info).
@@ -51,7 +65,7 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
   }
   let api = null;
   const boutons = [];
-  if (non) boutons.push({ label: non, value: champ ? null : false, cls: 'secondary' });
+  if (non) boutons.push({ label: non, value: champ ? null : 'non', cls: 'secondary' });
   // Lien direct vers l'écran dont parle le message (lienErreur de gestion-api.js) : nouvel onglet (Tanguy, 05/12).
   if (lien && lien.href) boutons.push({ label: lien.texte, cls: 'secondary', action: () => { window.open(lien.href, '_blank', 'noopener'); } });
   boutons.push(champ
@@ -64,10 +78,13 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     // Croix, fond, Échap : « non » (null pour une saisie, undefined pour une simple info).
     if (champ) return typeof v === 'string' ? v : null;
     if (!non) return undefined;
-    return v === true;
+    // « non » touché : false ; croix, fond ou Échap : null (annuler). Les deux sont « faux » pour un simple
+    // if (!await demander(…)) ; une question à deux vrais choix (questionMateriel, couperTablette) teste === null.
+    return v === true ? true : v === 'non' ? false : null;
   });
+  echapFerme(() => api, () => (champ ? null : undefined));
   // **mot** dans le texte : en gras (Tanguy 19/12 : « ajouter du gras si nécessaire »), le reste en texte simple.
-  const derniere = [...document.querySelectorAll('.dialog-back')].pop();
+  const derniere = [...document.querySelectorAll('.dialog-back:not(.closing)')].pop();
   if (derniere) mettreEnGras(derniere.querySelector('.dialog'));
   if (champ) {
     champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); api.fermer(champ.value); } });
@@ -99,9 +116,11 @@ export function choisirDansListe(titre, choix, { actuel = null } = {}) {
     b.addEventListener('click', () => api.fermer({ valeur: c.valeur }));
     liste.append(b);
   }
-  return dialog('', [{ label: 'Annuler', value: false, cls: 'secondary' }], {
+  const fin = dialog('', [{ label: 'Annuler', value: false, cls: 'secondary' }], {
     title: titre, corps: liste, cls: 'dialog-admin dialog-choix', croix: true, api: (a) => { api = a; },
   }).then((v) => (v && typeof v === 'object' ? v.valeur : undefined));
+  echapFerme(() => api, () => false);
+  return fin;
 }
 
 // Oui ou non : « oui » est le libellé du bouton qui fait l'action.
@@ -118,11 +137,13 @@ export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\
 //
 // Une question : rend true (bouton d'action) ou false (Annuler, croix, fond, Échap).
 export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette', danger = false } = {}) {
+  let api = null;
   const fin = dialog(texte, [
     { label: 'Annuler', value: false, cls: 'secondary' },
     { label: oui, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
-  ], { title: titre, icone, danger, cls: 'dialog-admin' }).then((v) => v === true);
-  mettreEnGras([...document.querySelectorAll('.dialog-back')].pop());
+  ], { title: titre, icone, danger, cls: 'dialog-admin', api: (a) => { api = a; } }).then((v) => v === true);
+  echapFerme(() => api, () => false);
+  mettreEnGras([...document.querySelectorAll('.dialog-back:not(.closing)')].pop());
   return fin;
 }
 
@@ -135,8 +156,9 @@ export function suivreAction(titre, texte) {
   dialog(texte, [{ label: 'Fermer', value: false, cls: 'secondary' }], {
     title: titre, icone: 'tablette', cls: 'dialog-admin dialog-suivi en-cours', api: (a) => { api = a; },
   });
-  const fenetre = [...document.querySelectorAll('.dialog-back')].pop();
+  const fenetre = [...document.querySelectorAll('.dialog-back:not(.closing)')].pop();
   mettreEnGras(fenetre);
+  echapFerme(() => api, () => false);
   return {
     ouverte: () => !!api?.ouverte(),
     maj({ titre: t, texte: x }, etat) {
