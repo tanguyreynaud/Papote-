@@ -307,7 +307,7 @@ const fichiersGardes = []; // chemins enregistrés dans Storage (copies des fact
 const faussePoubelle = {
   deleteFiles: async ({ prefix }) => { fichiersEffaces.push(prefix); },
   getFiles: async () => [[]],
-  file: (nom) => ({ delete: async () => { fichiersEffaces.push(nom); }, save: async () => { fichiersGardes.push(nom); }, getSignedUrl: async () => ['https://simulation'] }),
+  file: (nom) => ({ name: nom, getMetadata: async () => [{}], delete: async () => { fichiersEffaces.push(nom); }, save: async () => { fichiersGardes.push(nom); }, getSignedUrl: async () => ['https://simulation'] }),
 };
 Object.defineProperty(admin, 'storage', { value: () => ({ bucket: () => faussePoubelle }), configurable: true });
 
@@ -361,12 +361,12 @@ const { FieldValue, Timestamp } = require('firebase-admin/firestore');
 
 // ---------- Déclencheurs Firestore rejoués ----------
 const DECLENCHEURS = [
-  { chemin: 'families/{fid}', creation: ['nouvelleFamille'], ecriture: ['voixBonjour'] },
+  { chemin: 'families/{fid}', creation: ['nouvelleFamille'], modification: ['badgeFamille'], ecriture: ['voixBonjour'] },
   // suppression : procheRetire (anniversaire du proche parti, e-mail s'il a été retiré). L'auteur de la suppression
   // n'est pas connu ici (pas d'authId) : jamais d'e-mail « retiré de la famille » en simulation (retrait-proche.test.js).
-  { chemin: 'families/{fid}/members/{uid}', creation: ['nouveauMembre'], modification: ['membreAccepte'], ecriture: ['compterProches'], suppression: ['procheRetire'] },
+  { chemin: 'families/{fid}/members/{uid}', creation: ['nouveauMembre'], modification: ['membreAccepte'], ecriture: ['compterProches', 'badgeMembre'], suppression: ['procheRetire'] },
   { chemin: 'families/{fid}/members/{uid}/private/push', ecriture: ['telephoneAppels', 'jetonUnique'] },
-  { chemin: 'families/{fid}/posts/{pid}', creation: ['quotaEnvois'], ecriture: ['voixEnvoi'] },
+  { chemin: 'families/{fid}/posts/{pid}', creation: ['quotaEnvois'], ecriture: ['voixEnvoi'], suppression: ['menageEnvoiSupprime'] },
   { chemin: 'families/{fid}/reminders/{rid}', ecriture: ['voixRappel'] },
   { chemin: 'families/{fid}/birthdays/{bid}', ecriture: ['voixAnniversaire'] },
   { chemin: 'families/{fid}/calls/{cid}', creation: ['appelsSonnerie'], modification: ['appelsManques'] },
