@@ -599,6 +599,17 @@ const admin = (uid = 'tanguy') => env.authenticatedContext(uid, {
   email: `${uid}@exemple.fr`, email_verified: true, admin: true, firebase: { sign_in_provider: 'google.com' },
 }).firestore();
 
+test('erreurs signalées par les applis : l\'admin les lit une par une ; ni un proche ni la tablette, et personne n\'écrit', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'incidentsAppels/i1'), { uid: 'julie', cote: 'famille', raison: 'erreur-appli', detail: 'stockage : x', le: Timestamp.now() }));
+  await assertSucceeds(getDoc(doc(admin(), 'incidentsAppels/i1')));
+  await assertSucceeds(getDocs(collection(admin(), 'incidentsAppels')));
+  await assertFails(getDoc(doc(proche('julie'), 'incidentsAppels/i1')));
+  await assertFails(getDoc(doc(tablette('tab'), 'incidentsAppels/i1')));
+  await assertFails(setDoc(doc(admin(), 'incidentsAppels/i2'), { uid: 'tanguy' }));
+  await assertFails(setDoc(doc(proche('julie'), 'incidentsAppels/i3'), { uid: 'julie' }));
+});
+
 test('tableau de bord : ordres à la tablette (redémarrer, état, mise à jour, canal, remise à zéro)', async () => {
   await famille();
   const ordre = (extra) => ({ type: 'restart', target: 'tab', createdBy: 'tanguy', createdAt: serverTimestamp(), state: 'pending', ...extra });

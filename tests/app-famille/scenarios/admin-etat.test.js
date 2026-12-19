@@ -82,3 +82,37 @@ test('admin : « État de Papote » dit « Tout va bien », puis met une sauvega
   // au lot 14-12c, sans rien de faux à l'écran). Les assertions de la carte, elles, restent.
   for (const x of [t, tel]) banc.tolerer(x, /Could not reach Cloud Firestore backend/);
 });
+
+test('admin : « Voir les 50 dernières » lit chaque erreur en clair (prénom, heure, texte) avec un filtre Photos', async () => {
+  await battre();
+  const julie = await s.compte('Julie', 'julie@exemple.fr');
+  const tablette = await a.tablettePreparee();
+  await a.afficherCode(tablette);
+  await a.installer(julie, tablette, { nom: 'Mamie Rose' });
+  const ua = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  const lot = s.db.batch();
+  for (let k = 0; k < 55; k++) {
+    lot.set(s.db.collection('incidentsAppels').doc(), {
+      uid: julie.uid, cote: 'famille', raison: k === 0 ? 'erreur-appli' : 'reprise', detail: k === 0 ? 'stockage : storage/retry-limit-exceeded essai' : `pertes=${k}`,
+      cid: k === 0 ? null : `c${k}`, relais: true, navigateur: ua, le: s.Timestamp.fromMillis(Date.now() - k * 60e3),
+    });
+  }
+  await lot.commit();
+  const t = await ouvrirAdmin('ordinateur-erreurs');
+  const carte = t.page.locator('#etat-papote');
+  await carte.waitFor({ state: 'visible' });
+  if (!(await carte.locator('.etat-voir').count())) await carte.getByRole('button', { name: /Voir le détail/ }).click();
+  await carte.locator('.etat-voir').click();
+  const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog-liste');
+  await t.page.locator('.dialog-back:not(.closing) .dialog:not(.attente-papote)').last().waitFor({ state: 'visible' });
+  assert.ok(await fenetre.count(), await t.page.locator('.dialog-back:not(.closing) .dialog').last().innerText());
+  assert.strictEqual(await fenetre.locator('.incident').count(), 50, 'les 50 dernières seulement');
+  const premiere = await fenetre.locator('.incident').first().innerText();
+  assert.match(premiere, /Julie[\s\S]*Mamie Rose[\s\S]*Photo ou vidéo : envoi raté[\s\S]*storage\/retry-limit-exceeded[\s\S]*Chrome sur Android/);
+  assert.doesNotMatch(await fenetre.innerText(), /undefined|null|NaN/);
+  await fenetre.getByRole('button', { name: /Photos/ }).click();
+  assert.strictEqual(await fenetre.locator('.incident').count(), 1);
+  await capture(t, 'erreurs-pc');
+  await fenetre.locator('.dialog-buttons button', { hasText: 'Fermer' }).click();
+  await fenetre.waitFor({ state: 'detached' });
+});

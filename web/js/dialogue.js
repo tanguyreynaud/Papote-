@@ -136,6 +136,16 @@ export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\
 // boutons de même largeur, croix. ui.js (dialog) est le même fichier que l'appli.
 //
 // Une question : rend true (bouton d'action) ou false (Annuler, croix, fond, Échap).
+// Une liste à lire (erreurs signalées…) dans la fenêtre de l'appli : titre, contenu, « Fermer ». Large, alignée à gauche.
+export function montrerListe(titre, corps) {
+  let api = null;
+  const fin = dialog('', [{ label: 'Fermer', value: false, cls: 'secondary' }], {
+    title: titre, corps, cls: 'dialog-admin dialog-choix dialog-liste', croix: true, api: (a) => { api = a; },
+  });
+  echapFerme(() => api, () => false);
+  return fin;
+}
+
 export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette', danger = false } = {}) {
   let api = null;
   const fin = dialog(texte, [

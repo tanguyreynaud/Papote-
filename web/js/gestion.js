@@ -8,7 +8,7 @@ import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
-import { proposerAnnuler, retirerAnnuler, suivreAction, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
+import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
@@ -18,6 +18,7 @@ import { ouvrirParcours, fermerParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
 import {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, increment,
+  query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
@@ -3043,7 +3044,9 @@ function blocEtat(zone, etat) {
   const ligne = (l) => h('li', { class: `etat-ligne ${l.etat}` },
     h('span', { class: 'etat-point', 'aria-hidden': 'true' }),
     h('span', { class: 'etat-texte' }, h('span', { class: 'etat-titre' }, l.titre),
-      h('span', { class: 'etat-detail' }, `${l.etat === 'panne' ? 'À regarder : ' : l.etat === 'attention' ? 'À suivre : ' : ''}${l.texte}`)));
+      h('span', { class: 'etat-detail' }, `${l.etat === 'panne' ? 'À regarder : ' : l.etat === 'attention' ? 'À suivre : ' : ''}${l.texte}`),
+      // Les erreurs une par une, en clair (Tanguy 19/12 : le nombre seul ne dit pas quoi réparer).
+      l.sujet === 'incidents' ? h('button', { type: 'button', class: 'link small etat-voir', onclick: () => voirIncidents() }, 'Voir les 50 dernières') : null));
   const montrees = etatDeplie ? lignes : aVoir;
   const heure = etat.le ? new Date(etat.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ') : '';
   zone.replaceChildren(...[
@@ -3053,6 +3056,114 @@ function blocEtat(zone, etat) {
     lignes.length > aVoir.length ? h('button', { type: 'button', class: 'link small', onclick: () => { etatDeplie = !etatDeplie; blocEtat(zone, etat); } },
       etatDeplie ? 'Masquer ce qui va bien' : `Voir le détail (${lignes.length - aVoir.length} sans souci)`) : null,
   ].filter(Boolean));
+}
+
+// ---------- Erreurs signalées par les applis (incidentsAppels) ----------
+// Les 50 dernières, de la plus récente à la plus ancienne : qui (prénom du proche ou la tablette, et sa famille),
+// quand, ce qui s'est passé en mots simples, sur quel téléphone. Filtre « Photos » (envois, stockage) et « Appels ».
+const RAISONS_INCIDENT = {
+  'appli-selecteur': 'Le choix de photo ne s\'est pas ouvert', 'appli-toucher-couvert': 'Un bouton était caché',
+  'appli-camera-restee-ouverte': 'Caméra restée ouverte avant une photo',
+  reprise: 'Appel coupé puis repris', 'liaison-video': 'Appel : image jamais arrivée', 'video-coupee': 'Appel : image coupée',
+  'liaison-audio': 'Appel : son jamais arrivé', 'audio-coupe': 'Appel : son coupé', lent: 'Appel : liaison lente',
+  'depart-lent': 'Appel : départ lent', 'retour-camera': 'Appel : caméra pas revenue', retourner: 'Appel : caméra pas retournée',
+  'reponse-audio': 'Appel : décroché sans succès', reponse: 'Appel : décroché sans succès', 'camera-audio': 'Appel : caméra ou micro indisponible',
+  camera: 'Appel : caméra indisponible', 'camera-sortant': 'Appel : caméra indisponible', 'depart-video': 'Appel vidéo : départ raté',
+  'depart-audio': 'Appel : départ raté', 'appel-fige': 'Appel figé', 'image-arretee': 'Appel : image arrêtée', visage: 'Appel : visage pas trouvé',
+  'visio-bilan': 'Appel : bilan de l\'image', ice: 'Appel : liaison jamais établie', 'ice-failed': 'Appel : liaison perdue', timeout: 'Appel : pas de réponse',
+};
+// Erreur de l'appli : le début du texte dit d'où elle vient (famille.js, retour.js, index.html).
+const DEBUTS_ERREUR = [
+  [/^stockage : /, 'Photo ou vidéo : envoi raté'], [/^photo : /, 'Photo ou vidéo : envoi bloqué'],
+  [/^bouton [^:]+ : /, 'Un bouton n\'a pas abouti'], [/^entrée dans l'appli : /, 'Entrée dans l\'appli ratée'],
+];
+const estAppli = (r) => r === 'erreur-appli' || /^appli-/.test(r);
+function sorteIncident(i) {
+  const r = String(i.raison || '').replace(/ sans-relais$/, '');
+  if (r === 'appli-selecteur' || r === 'appli-camera-restee-ouverte' || (r === 'erreur-appli' && /^(stockage|photo) : /.test(String(i.detail || '')))) return 'photos';
+  return estAppli(r) ? 'autre' : 'appels';
+}
+function telephoneDe(ua) {
+  const u = String(ua || '');
+  if (!u) return '';
+  const os = /iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : '';
+  const nav = /SamsungBrowser/.test(u) ? 'Samsung Internet' : /FBAN|FBAV|FB_IAB|Messenger/.test(u) ? 'Messenger' : /Firefox|FxiOS/.test(u) ? 'Firefox'
+    : /Edg/.test(u) ? 'Edge' : /; wv\)/.test(u) ? 'appli' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : '';
+  return [nav, os].filter(Boolean).join(' sur ') + (/\(hors ligne\)$/.test(u) ? ', hors ligne' : '');
+}
+// Boîte noire : « vue-photos+feuille-envoi : texte » → l'écran à part, le reste tel quel (c'est ce qu'il faut pour réparer).
+function texteIncident(i) {
+  const r = String(i.raison || '');
+  const sansRelais = / sans-relais$/.test(r);
+  const raison = r.replace(/ sans-relais$/, '');
+  const brut = String(i.detail || '');
+  const m = /^([\w+?-]+) : ([\s\S]*)$/.exec(brut);
+  const page = m && estAppli(raison) && raison !== 'erreur-appli' ? m[1] : '';
+  const texte = page ? m[2] : brut;
+  let titre = RAISONS_INCIDENT[raison];
+  let reste = texte;
+  if (!titre && raison === 'erreur-appli') {
+    const debut = DEBUTS_ERREUR.find(([re]) => re.test(texte));
+    titre = debut ? debut[1] : 'Erreur de l\'appli';
+    if (debut) reste = texte.replace(debut[0], '');
+  }
+  return { titre: `${titre || raison || 'Erreur'}${sansRelais ? ' (sans relais)' : ''}`, texte: reste, page };
+}
+// « 14 h 05 », « hier 21 h 40 », « 12/12 9 h 03 ».
+function quandIncident(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const heure = `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+  const jour = (x) => new Date(x).toDateString();
+  if (jour(ms) === jour(Date.now())) return heure;
+  if (jour(ms) === jour(Date.now() - 86400000)) return `hier ${heure}`;
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${heure}`;
+}
+async function lireIncidents() {
+  const d = await bdd();
+  const snap = await getDocs(query(collection(d, 'incidentsAppels'), orderBy('le', 'desc'), limit(50)));
+  const liste = snap.docs.map((x) => { const v = x.data(); return { ...v, le: v.le && v.le.toMillis ? v.le.toMillis() : null }; });
+  // Prénom et famille de chaque compte (fiches de membre, que l'admin peut lire), 30 comptes par lecture.
+  const uids = [...new Set(liste.map((i) => i.uid).filter(Boolean))];
+  const qui = new Map();
+  for (let k = 0; k < uids.length; k += 30) {
+    const s = await getDocs(query(collectionGroup(d, 'members'), where('uid', 'in', uids.slice(k, k + 30))));
+    for (const m of s.docs) {
+      const fid = m.ref.parent.parent ? m.ref.parent.parent.id : null;
+      if (!qui.has(m.get('uid')) || m.get('role') !== 'tablette') qui.set(m.get('uid'), { nom: m.get('role') === 'tablette' ? 'La tablette' : m.get('name') || 'Un proche', famille: fid ? nomFamille(fid) : '' });
+    }
+  }
+  return liste.map((i) => ({ ...i, qui: qui.get(i.uid) || { nom: i.cote === 'tablette' ? 'La tablette' : 'Compte inconnu', famille: '' }, sorte: sorteIncident(i) }));
+}
+async function voirIncidents() {
+  let liste;
+  try {
+    liste = await patienter('Lecture des erreurs…', lireIncidents);
+  } catch (e) {
+    prevenir(`Les erreurs n'ont pas pu être lues.\n\n${messageErreur(e)}`);
+    return;
+  }
+  let filtre = 'tout';
+  const corps = h('div', { class: 'incidents' });
+  const dessiner = () => {
+    const vues = liste.filter((i) => filtre === 'tout' || i.sorte === filtre);
+    const n = (f) => liste.filter((i) => f === 'tout' || i.sorte === f).length;
+    corps.replaceChildren(
+      h('div', { class: 'filtres incidents-filtres', role: 'group' }, ...[['tout', 'Tout'], ['photos', 'Photos'], ['appels', 'Appels']].map(([f, nom]) => h('button', {
+        type: 'button', 'aria-pressed': String(filtre === f), class: filtre === f ? 'actif' : '', onclick: () => { filtre = f; dessiner(); },
+      }, nom, h('span', { class: 'n' }, String(n(f)))))),
+      vues.length ? h('ul', { class: 'incidents-liste' }, ...vues.map((i) => {
+        const t = texteIncident(i);
+        const quand = quandIncident(i.le);
+        return h('li', { class: 'incident' },
+          h('div', { class: 'incident-tete' }, h('b', {}, i.qui.nom), i.qui.famille ? h('span', { class: 'muted' }, ` · ${i.qui.famille}`) : null, h('span', { class: 'incident-quand' }, quand)),
+          h('div', { class: 'incident-titre' }, t.titre),
+          t.texte ? h('div', { class: 'incident-texte' }, t.texte) : null,
+          h('div', { class: 'incident-pied muted' }, [telephoneDe(i.navigateur), t.page ? `écran « ${t.page} »` : ''].filter(Boolean).join(' · ')));
+      })) : h('p', { class: 'muted' }, filtre === 'tout' ? 'Aucune erreur signalée.' : 'Aucune erreur de ce genre.'));
+  };
+  dessiner();
+  await montrerListe('Erreurs signalées par les applis', corps);
 }
 
 // Alertes envoyées aux proches (journal du serveur, 90 derniers jours) : un chiffre par sorte d'alerte, qui ouvre

@@ -1223,3 +1223,15 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .grille label.depot .choix-fichier .choix-fichier-nom { display: inline; margin: 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
 /* Bandeau « e-mail pas arrivé » : « Réglé » sous le texte, à gauche (09/12). */
 .admin-body .alerte-mail .actions-alerte { margin-top: 8px; display: flex; }
+/* Erreurs signalées par les applis (19/12) : une carte par erreur, qui, quand, quoi, sur quel téléphone. */
+.admin-body .dialog-liste { max-width: 560px; }
+.admin-body .dialog-liste .incidents-filtres { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.admin-body .dialog-liste .incidents-liste { list-style: none; margin: 0 0 14px; padding: 0; max-height: 58vh; overflow-y: auto; }
+.admin-body .dialog-liste .incident { padding: 12px 2px; border-top: 1px solid var(--line, #ece7dd); }
+.admin-body .dialog-liste .incident:first-child { border-top: 0; }
+.admin-body .dialog-liste .incident-tete { display: flex; align-items: baseline; gap: 4px; font-size: 15px; }
+.admin-body .dialog-liste .incident-quand { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; padding-left: 8px; }
+.admin-body .dialog-liste .incident-titre { font-weight: 700; font-size: 15px; margin-top: 4px; }
+.admin-body .dialog-liste .incident-texte { font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.admin-body .dialog-liste .incident-pied { font-size: 13px; margin-top: 4px; }
+.admin-body .etat-voir { display: block; margin-top: 6px; padding: 0; text-align: left; color: var(--accent, #3b5bdb); font-weight: 600; }

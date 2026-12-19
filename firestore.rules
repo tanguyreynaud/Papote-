@@ -130,6 +130,12 @@ service cloud.firestore {
         && request.auth.token.get('admin', false) == true;
     }
 
+    // Erreurs signalées par les applis (functions/appels.js incidentAppel, écrites par le serveur seul) : l'admin les lit
+    // une par une dans « État de Papote » (19/12). Personne d'autre, aucune écriture depuis une appli.
+    match /incidentsAppels/{id} {
+      allow read: if isAdmin();
+    }
+
     // Mes familles : chaque fiche membre porte mon uid ; l'administrateur voit toutes les tablettes.
     match /{path=**}/members/{uid} {
       allow read: if isAdmin();
