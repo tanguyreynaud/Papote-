@@ -683,13 +683,20 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['canCall'])
               || resource.data.get('role', '') == 'tablette'
               || request.resource.data.canCall == false)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj', 'reglagesVus'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'notifsVues', 'maj', 'reglagesVus', 'stockage'])
           // « La tablette a pris le réglage » (09/12) : écrit par la tablette seule, à l'heure du serveur ; l'appli des
           // proches l'attend pour dire « C'est fait » après un réglage.
           && (!touche('reglagesVus') || (resource.data.get('role', '') == 'tablette' && request.resource.data.reglagesVus == request.time))
           // Canal de versions, numéro installé et où en est la mise à jour, remontés par la tablette seule (08/12) :
           // le serveur prévient Papote quand une tablette n'a pas pris la version publiée (functions/maj-tablettes.js).
           && (!touche('maj') || (resource.data.get('role', '') == 'tablette' && majTabletteOk(request.resource.data.maj)))
+          // Espace libre de la tablette (mini lot 7, ap10) : écrit par la tablette seule, deux nombres en Mo.
+          && (!touche('stockage') || (resource.data.get('role', '') == 'tablette'
+              && request.resource.data.stockage is map
+              && request.resource.data.stockage.keys().hasOnly(['libreMo', 'totalMo'])
+              && request.resource.data.stockage.libreMo is int && request.resource.data.stockage.totalMo is int
+              && request.resource.data.stockage.libreMo >= 0 && request.resource.data.stockage.totalMo > 0
+              && request.resource.data.stockage.totalMo < 10000000))
           // Dernier passage sur la page Notifications (badge de la barre du bas) : gardé sur ma fiche pour qu'il
           // survive à une déconnexion et suive le compte sur un autre téléphone. Horodatage serveur seulement.
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['notifsVues'])

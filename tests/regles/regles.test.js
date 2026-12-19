@@ -247,6 +247,17 @@ test('mise à jour : la tablette remonte son canal, son numéro de version et o�
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { maj: { canal: 'test', code: 1 } }));
 });
 
+test('espace libre : la tablette remonte deux nombres en Mo, avec la batterie ; personne d\'autre (ap10)', async () => {
+  await famille();
+  const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
+  await assertSucceeds(updateDoc(fiche, { appVersion: '2.99.144', battery: { level: 80, charging: true }, stockage: { libreMo: 40960, totalMo: 118000 } }));
+  await assertFails(updateDoc(fiche, { stockage: { libreMo: '40960', totalMo: 118000 } }));
+  await assertFails(updateDoc(fiche, { stockage: { libreMo: 1, totalMo: 0 } }));
+  await assertFails(updateDoc(fiche, { stockage: { libreMo: 1, totalMo: 2, autre: 3 } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { stockage: { libreMo: 1, totalMo: 2 } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { stockage: { libreMo: 1, totalMo: 2 } }));
+});
+
 test('« la tablette a pris le réglage » : la tablette l\'écrit sur sa fiche à l\'heure du serveur ; personne d\'autre', async () => {
   await famille();
   const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);

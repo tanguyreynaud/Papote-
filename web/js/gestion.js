@@ -3328,7 +3328,14 @@ function blocReleves(zone, t) {
     const souci = alerte ? h('div', { class: 'reseau-mobile alerte-reseau' }, alerte) : null;
     const etatCarte = reseau ? h('div', { class: 'reseau-mobile etat-reseau' }, ...[...reseau.children].filter((x) => x.tagName === 'P' && !x.classList.contains('muted'))) : null;
     const retard = enLigne && Date.now() - enLigne > silenceTolereMs(familleTablette && familleTablette.veille);
+    // Espace libre remonté par la tablette (ap10, mini lot 7) : une ligne, et une alerte en haut quand c'est presque plein.
+    const place = stockageTablette(m.stockage);
+    const plein = place && place.plein
+      ? h('div', { class: 'reseau-mobile alerte-reseau' }, h('p', { class: 'error' }, h('strong', {}, 'Stockage presque plein'),
+        ` : plus que ${place.libre} libres. Les nouvelles photos et vidéos risquent de ne plus arriver sur la tablette.`))
+      : null;
     zone.replaceChildren(...[
+      plein,
       souci,
       h('h2', { class: 'sr-only' }, 'En ce moment'),
       h('div', { class: 'card' }, h('div', { class: 'stats tuiles quatre' },
@@ -3340,6 +3347,7 @@ function blocReleves(zone, t) {
           : stat(m.appVersion || '—', 'version de Papote', canalDe(m) ? `canal ${canalDe(m) === 'test' ? 'test' : 'normal'}` : null, canalDe(m) === 'test' ? 'warn' : null)),
       sim && mo != null ? h('p', { class: 'muted small ligne-version' }, `Version de Papote : ${versionEtCanal(m)}`) : null,
       // Où en est la mise à jour, dit par la tablette (téléchargement raté, installation refusée…).
+      place ? h('p', { class: `muted small ligne-version${place.plein ? ' warn' : ''}` }, `Stockage : ${place.libre} libres sur ${place.total}`) : null,
       m.maj && m.maj.etat ? h('p', { class: 'muted small ligne-version' }, `Mise à jour : ${m.maj.etat}${ms(m.maj.etatLe) ? ` (${ilYA(ms(m.maj.etatLe))})` : ''}`) : null,
       etatCarte && etatCarte.children.length ? etatCarte : null,
       lignePush(modePush(sim))),
@@ -4074,6 +4082,15 @@ $('f-tablette').addEventListener('submit', async (e) => {
   });
   if (ok) f.hidden = true;
 });
+
+// Espace de stockage de la tablette (fiche de membre, stockage { libreMo, totalMo }, ap10) : « 3,2 Go » ; presque plein
+// sous SEUIL_STOCKAGE_MO libres.
+const SEUIL_STOCKAGE_MO = 5120; // 5 Go (Tanguy 19/12)
+function stockageTablette(st) {
+  if (!st || !Number.isFinite(st.libreMo) || !Number.isFinite(st.totalMo) || st.totalMo <= 0) return null;
+  const go = (mo) => (mo >= 1024 ? `${(mo / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(mo)} Mo`);
+  return { libre: go(st.libreMo), total: go(st.totalMo), plein: st.libreMo < SEUIL_STOCKAGE_MO };
+}
 
 // Actions de la tablette selon où elle en est : l'étape suivante en bouton, le reste dans le ⋮.
 function actionsTablette(t, c) {

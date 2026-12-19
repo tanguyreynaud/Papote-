@@ -869,3 +869,4 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .dialog-admin .dialog-d strong, .dialog-admin p strong { color: var(--text); font-weight: 700; }
 /* Fenêtre avec titre (suivi d'un ordre, question à la tablette) : une idée par ligne (ad03, 19/12). */
 .dialog-admin > p:not(.dialog-msg) { white-space: pre-line; }
+.admin-body .ligne-version.warn { color: #b91c1c; font-weight: 600; }
