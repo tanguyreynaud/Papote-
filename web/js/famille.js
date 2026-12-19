@@ -3642,7 +3642,8 @@ function storageSansReponse(err) {
   const coupure = !STORAGE_REFUSE.includes(err?.code);
   // Boîte noire (relevé des incidents, « erreur-appli ») : le code de l'erreur de Storage, pour savoir enfin pourquoi
   // un envoi est passé par le chemin de secours (Tanguy, 18/12 : « on n'a pas la moindre idée de pourquoi »).
-  noterStockage(`${err?.code || err?.name || 'erreur'} ${String(err?.message || '').slice(0, 120)}`);
+  // Le bucket visé, en clair : la preuve directe d'un téléphone resté sur l'ancien (19/12).
+  noterStockage(`${err?.code || err?.name || 'erreur'} [${bucketUrl() || 'bucket d\'origine'}] ${String(err?.message || '').slice(0, 120)}`);
   if (coupure && ++coupuresStorage >= 2 && storage) { storageCoupe = storage; storage = null; }
   if (!coupure) { storage = null; storageCoupe = null; }
   return coupure;

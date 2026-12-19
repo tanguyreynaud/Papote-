@@ -5,7 +5,7 @@ import {
   getAuth, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
+  initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp, writeBatch, increment, deleteField,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
@@ -103,7 +103,23 @@ export function bucketUrl() {
 
 /** Après la connexion, avant toute lecture : suit config/base si la bascule a eu lieu. */
 export async function choisirBase() {
-  if (base.database !== '(default)') return;
+  if (base.database !== '(default)' && base.bucket) return;
+  // Base déjà choisie mais sans bucket : le téléphone a gardé un réglage lu sans lui (bascule faite en deux temps) et ne
+  // le relisait jamais. Ses photos partaient alors vers l'ancien bucket américain, fermé à tout : « storage/unauthorized »
+  // à chaque envoi (iPhone du frère de Tanguy, 19/12). On relit config/base dans la base d'origine.
+  if (base.database !== '(default)') {
+    try {
+      const snap = await getDoc(doc(getFirestore(app), 'config', 'base'));
+      const c = snap.exists() ? snap.data() : null;
+      if (c && typeof c.bucket === 'string' && c.bucket) {
+        base = { ...base, bucket: c.bucket };
+        try { localStorage.setItem(BASE_KEY, JSON.stringify(base)); } catch (e) { /* rien */ }
+      }
+    } catch (err) {
+      console.warn('config/base illisible, bucket inchangé', err);
+    }
+    return;
+  }
   try {
     const snap = await getDoc(doc(db, 'config', 'base'));
     const c = snap.exists() ? snap.data() : null;
