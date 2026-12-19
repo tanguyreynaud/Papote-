@@ -1532,18 +1532,18 @@ function menuCommande(c, zoneRemplacement, etiquette) {
     // ne permettait de le noter sans valider une réception). La date limite ne bouge pas : la confirmation le dit.
     c.restitution && c.restitution.statut === 'attendue' && !c.restitution.mainPropreLe
       ? { libelle: 'Retour prévu en main propre…', faire: () => lancer(async () => {
-        const limite = c.restitution.avant && !c.offerte ? `\n\nLa date limite reste le ${jour(c.restitution.avant)} : passé ce jour, le matériel est prélevé. « Laisser plus de temps » dans ce menu la repousse de 15 jours.` : '';
-        if (!await demander(`Noter un retour prévu en main propre ?\n\n${c.nom || 'Le client'} vous rendra la tablette en main. Le jour où vous l'avez, touchez « Matériel reçu ». Le client n'est pas prévenu.${limite}`, { oui: 'Noter le retour prévu' })) throw 'non';
+        const limite = c.restitution.avant && !c.offerte ? `\nLa date limite reste le **${jour(c.restitution.avant)}**.` : '';
+        if (!await demander(`${c.nom || 'Le client'} vous rendra la tablette en main ?\n\nLe jour où vous l'avez, touchez « Matériel reçu ». Le client n'est pas prévenu.${limite}`, { oui: 'Noter le retour en main' })) throw 'non';
         return retourEnMain(c, true);
       }) } : null,
     // Retour prévu en main propre : on peut encore revenir à Mondial Relay.
     c.restitution && ['attendue', 'echec'].includes(c.restitution.statut) && c.restitution.mainPropreLe
       ? { libelle: 'Retour par Mondial Relay', faire: () => lancer(async () => {
-        if (!await demander(`Repasser le retour par Mondial Relay ?\n\n${c.nom || 'Le client'} renverra la tablette en point relais avec le QR code de son appli.`, { oui: 'Confirmer' })) throw 'non';
+        if (!await demander(`Repasser le retour par Mondial Relay ?\n\n${c.nom || 'Le client'} renverra la tablette en point relais, avec le QR code de son appli.`, { oui: 'Passer par Mondial Relay' })) throw 'non';
         return retourEnMain(c, false);
       }) } : null,
     etiquette ? { libelle: 'Créer l\'étiquette de retour', faire: () => lancer(async () => {
-      if (!await demander(`Créer l'étiquette de retour ?\n\nUne étiquette Mondial Relay est envoyée à ${c.email || 'ce client'}.`, { oui: 'Créer et envoyer' })) throw 'non';
+      if (!await demander(`Envoyer l'étiquette de retour au client ?\n\nUne étiquette Mondial Relay part à ${c.email || 'son adresse'}.`, { oui: 'Envoyer l\'étiquette' })) throw 'non';
       const r = await patienter('Création de l\'étiquette de retour…', () => appeler('gestionEtiquette', { commande: c.id, sens: 'retour' }));
       return r.envoyee ? 'Étiquette de retour créée et envoyée au client.' : 'Étiquette de retour créée (pas d\'e-mail client connu).';
     }) } : null,
@@ -1610,7 +1610,7 @@ function blocMailErreur(c) {
     } catch (err) {
       b.disabled = false;
       boutonCharge(b, false);
-      prevenir(`Le bandeau n'a pas pu être retiré (${messageErreur(err)}).`);
+      prevenir(`Le bandeau n'a pas pu être retiré.\n\n${messageErreur(err)}`);
     }
   };
   return h('div', { class: 'alerte-doublon alerte-mail', role: 'alert' },
@@ -1689,7 +1689,7 @@ async function retourEnMain(c, main) {
 async function annulerCommande(c) {
   if (!await demander(`Annuler la commande de ${c.nom || c.email || 'ce client'} ?\n\n${c.offerte
     ? 'La tablette mise de côté revient en stock.'
-    : 'Tout est remboursé et la tablette revient en stock. Le client reçoit un e-mail.'}`, { oui: 'Annuler la commande', non: 'Garder', danger: true })) throw 'non';
+    : '**Tout est remboursé** et la tablette revient en stock. Le client reçoit un e-mail.'}`, { oui: 'Annuler la commande', non: 'Garder', danger: true })) throw 'non';
   const r = await patienter('Annulation de la commande…', () => appeler('gestionAnnulerCommande', { commande: c.id }));
   return [`Commande annulée.`, r.stripeIntrouvable ? 'Stripe ne connaissait pas son abonnement (commande de test ?) : rien à rembourser, pas d\'e-mail au client.' : null,
     r.rembourse ? `${euros(r.rembourse)} remboursés.` : null,
@@ -1711,7 +1711,7 @@ async function reprendreColis(c) {
 // commande revient dans « À préparer », le parcours d'envoi repart du choix de la tablette (nouvelle étiquette). Le
 // client reçoit le nouveau numéro de suivi au dépôt, comme pour un premier envoi. Rien n'est remboursé ni prélevé.
 async function colisPerdu(c) {
-  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu ?\n\nLa tablette et sa carte SIM sont bloquées. La commande revient dans « À préparer », avec une autre tablette.\nLe client reçoit un e-mail. Rien ne lui est facturé.`,
+  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est perdu ?\n\nLa tablette et sa carte SIM sont bloquées. La commande revient dans « À préparer », avec une autre tablette.\nLe client reçoit un e-mail. **Rien ne lui est facturé.**`,
     { oui: 'Envoyer une autre tablette', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Colis perdu…', () => appeler('gestionReprendreColis', { commande: c.id, perdu: true }));
   return [`${r.tablette ? `${r.tablette} notée perdue. ` : ''}La commande est de nouveau dans « À préparer ».`,
@@ -1733,8 +1733,8 @@ async function annulerPanne(c) {
 
 // Colis jamais retiré au relais et revenu chez Papote (A3) : la commande est annulée et remboursée, la tablette revient.
 async function colisRevenu(c) {
-  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est revenu sans avoir été retiré ?\n\nLa commande ${codeCommande(c.code)} est annulée, tout ce qui a été payé est remboursé, et la tablette passe « Revenue, à vérifier ».`,
-    { oui: 'Colis revenu : annuler', non: 'Garder la commande', danger: true })) throw 'non';
+  if (!await demander(`Le colis de ${c.nom || c.email || 'ce client'} est revenu sans être retiré ?\n\nLa commande est annulée et **tout est remboursé**. La tablette est à vérifier.`,
+    { oui: 'Annuler la commande', non: 'Garder', danger: true })) throw 'non';
   const r = await patienter('Annulation de la commande…', () => appeler('gestionAnnulerCommande', { commande: c.id, colisRevenu: true }));
   return ['Commande annulée, colis revenu.', r.rembourse ? `${euros(r.rembourse)} remboursés.` : null,
     r.mailEnvoye ? 'Le client a reçu un e-mail.' : null].filter(Boolean).join(' ');
@@ -1750,8 +1750,8 @@ function limiteAnnulation(c) {
 const annulableApresEnvoi = (c) => c.expedition === 'envoyee' && !c.retractation && !c.restitution && Date.now() <= limiteAnnulation(c);
 
 async function annulerApresEnvoi(c) {
-  if (!await demander(`Annuler la commande ${codeCommande(c.code)} de ${c.nom || c.email || 'ce client'} ?\n\nLa tablette est chez le client depuis moins de 30 jours (jusqu'au ${jour(limiteAnnulation(c))}) : l'abonnement s'arrête tout de suite, rien n'est prélevé, et tout ce qui a été payé (60 € compris) est remboursé dès que la tablette revient. Le client reçoit l'étiquette de retour par e-mail.`,
-    { oui: 'Annuler la commande', non: 'Garder la commande', danger: true })) throw 'non';
+  if (!await demander(`Annuler la commande de ${c.nom || c.email || 'ce client'} ?\n\nL'abonnement s'arrête tout de suite. **Tout est remboursé**, 60 € compris, dès que la tablette revient.\nLe client reçoit l'étiquette de retour par e-mail.`,
+    { oui: 'Annuler la commande', non: 'Garder', danger: true })) throw 'non';
   // La commande ouverte est transmise (commande: c.id) : une famille peut avoir deux commandes, le serveur ne doit pas
   // deviner laquelle d'après « l'abonnement de la famille » (audit du 30/10, cas 8X9K-EB7T / EJ4N-DVBA).
   const r = await patienter('Annulation de la commande…', () => appeler('retracter', { fid: c.fid, commande: c.id }));
@@ -1772,8 +1772,8 @@ function dateReprise(t) {
 async function pauseHospitalisation(c) {
   // Règle de Tanguy (12/11, A8) : un mois pendant lequel la tablette est en pause hospitalisation plus de 2 semaines
   // n'est pas prélevé, le dernier mois à l'arrêt compris. Le serveur fait le calcul (pauseHospitalisation).
-  const prochain = c.prochainPrelevement && c.prochainPrelevement > Date.now() ? `\nProchain prélèvement prévu : ${jour(c.prochainPrelevement)}.` : '';
-  const saisie = await saisir(`Pause pour hospitalisation de ${c.famille || c.nom || 'ce client'} (justificatif reçu).\n\nUn mois qui compte plus de 2 semaines d'hospitalisation n'est pas prélevé (le dernier mois à l'arrêt compris). Papote fait le calcul ; la tablette continue de marcher.${prochain}\n\nDate de sortie prévue (JJ/MM/AAAA) :`, '', { oui: 'Mettre en pause' });
+  const prochain = c.prochainPrelevement && c.prochainPrelevement > Date.now() ? ` Prochain prélèvement : **${jour(c.prochainPrelevement)}**.` : '';
+  const saisie = await saisir(`Mettre ${c.famille || c.nom || 'ce client'} en pause hospitalisation ?\n\nUn mois avec plus de 2 semaines à l'hôpital n'est pas prélevé. La tablette continue de marcher.${prochain}\nDate de sortie prévue (JJ/MM/AAAA) :`, '', { oui: 'Mettre en pause' });
   if (saisie == null || saisie === false) throw 'non';
   const jusqua = dateReprise(saisie);
   if (!jusqua) throw new Error('Date illisible : écrivez par exemple 15/12/2026.');
@@ -1783,34 +1783,34 @@ async function pauseHospitalisation(c) {
 
 // A7 : 15 jours de plus pour rendre la tablette. La date vue est envoyée : un double appui ne repousse qu'une fois.
 async function plusDeTemps(c) {
-  if (!await demander(`Laisser 15 jours de plus à ${c.nom || c.email || 'ce client'} pour renvoyer la tablette ?\n\nDate limite actuelle : ${jour(c.restitution.avant)}. Le matériel non rendu ne sera prélevé qu'après la nouvelle date ; le rappel repart 7 jours avant.`, { oui: 'Laisser 15 jours de plus' })) throw 'non';
+  if (!await demander(`Laisser 15 jours de plus à ${c.nom || c.email || 'ce client'} ?\n\nLa date limite du retour passe du ${jour(c.restitution.avant)} au **${jour(c.restitution.avant + 15 * 864e5)}**. Rien n'est prélevé avant.`, { oui: 'Laisser 15 jours de plus' })) throw 'non';
   const r = await patienter('Nouvelle date limite…', () => appeler('gestionCommande', { commande: c.id, action: 'plusDeTemps', avant: c.restitution.avant }));
   return `Nouvelle date limite du retour : ${jour(r.avant)}.`;
 }
 
 // A9 : 25 € remboursés sur le dernier mois payé (une seule fois par mois payé, même en double appui).
 async function rembourserMois(c) {
-  if (!await demander(`Rembourser un mois (25 €) à ${c.nom || c.email || 'ce client'} ?\n\nLe remboursement est fait sur son dernier mois payé, par Stripe, sur le même moyen de paiement.`, { oui: 'Rembourser 25 €' })) throw 'non';
+  if (!await demander(`Rembourser 25 € à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé, sur le même moyen de paiement.`, { oui: 'Rembourser 25 €' })) throw 'non';
   const r = await patienter('Remboursement en cours…', () => appeler('gestionCommande', { commande: c.id, action: 'rembourserMois' }));
   return r.deja ? `Ce mois était déjà remboursé (${euros(r.montant)}) : rien de plus.` : `${euros(r.montant)} remboursés sur le dernier mois payé.`;
 }
 
 async function reprendrePrelevements(c) {
-  if (!await demander(`Fin de l'hospitalisation de ${c.famille || c.nom || 'ce client'} aujourd'hui ?\n\nLes jours déjà passés à l'hôpital comptent encore pour le mois en cours.`, { oui: 'Reprendre' })) throw 'non';
+  if (!await demander(`${c.famille || c.nom || 'Ce client'} sort de l'hôpital aujourd'hui ?\n\nLes prélèvements reprennent. Les jours passés à l'hôpital comptent encore pour ce mois.`, { oui: 'Reprendre les prélèvements' })) throw 'non';
   await patienter('Reprise des prélèvements…', () => appeler('pauseHospitalisation', { commande: c.id, jusqua: null }));
   return 'Hospitalisation finie : les prélèvements reprennent.';
 }
 
 async function arreterAbonnement(c) {
-  if (!await demander(`Arrêter l'abonnement de ${c.nom || c.email || 'ce client'} ?\n\nComme si le client résiliait lui-même dans l'appli : l'abonnement prend fin à la fin du mois en cours, prélevé à l'arrêt.`, { oui: 'Arrêter l\'abonnement', non: 'Garder', danger: true })) throw 'non';
+  if (!await demander(`Arrêter l'abonnement de ${c.nom || c.email || 'ce client'} ?\n\nComme s'il résiliait dans l'appli : l'abonnement s'arrête à la fin du mois, ce mois-ci est prélevé.`, { oui: 'Arrêter l\'abonnement', non: 'Garder', danger: true })) throw 'non';
   // L'abonnement de cette commande, même si la famille en a un autre (Tanguy, 30/10).
   const r = await patienter('Arrêt de l\'abonnement…', () => appeler('resilierAbonnement', { fid: c.fid, commande: c.id, par: 'papote' }));
   return `Abonnement arrêté : il prend fin le ${jour(r.le)}.`;
 }
 
 async function reprendreAbonnement(c) {
-  const retour = c.restitution ? '\n\nLe retour de la tablette demandé par le client est annulé aussi (son QR code de retour, s\'il n\'est pas encore déposé).' : '';
-  if (!await demander(`Reprendre l'abonnement de ${c.nom || c.email || 'ce client'} ?\n\nL'arrêt prévu le ${jour(c.resiliationLe)} est annulé : l'abonnement continue comme avant et le client reçoit un e-mail.${retour}`, { oui: 'Reprendre' })) throw 'non';
+  const retour = c.restitution ? '\nLe retour de la tablette est annulé aussi.' : '';
+  if (!await demander(`Reprendre l'abonnement de ${c.nom || c.email || 'ce client'} ?\n\nL'arrêt du **${jour(c.resiliationLe)}** est annulé. Le client reçoit un e-mail.${retour}`, { oui: 'Reprendre l\'abonnement' })) throw 'non';
   await patienter('Reprise de l\'abonnement…', () => appeler('annulerResiliation', { fid: c.fid, commande: c.id }));
   return 'Abonnement repris : il continue comme avant.';
 }
@@ -1867,11 +1867,11 @@ function zoneMaterielRecu(c, t) {
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
     // le dit, pour qu'une case cochée par erreur se voie avant (passe « erreurs de manip », 04/12).
     const perte = t && manquants.includes('tablette')
-      ? `\n\nLa tablette ${t.ref || ''} passera « Perdue » : elle sort de sa famille et ne reçoit plus rien.`.replace('  ', ' ') : '';
+      ? `\n\nLa tablette ${t.ref || ''} sera notée perdue : elle sort de sa famille.`.replace('  ', ' ') : '';
     if (!await demander((total
-      ? `Prélever ${total} € à ${c.email || 'ce client'} pour le matériel manquant (${noms}) ?`
-      : manquants.length ? `Noter comme manquant : ${noms} ?` : 'Tout le matériel est bien revenu ?') + perte,
-    { oui: 'Enregistrer', danger: !!perte })) return;
+      ? `Prélever ${total} € pour le matériel manquant ?\n\nManquant : **${noms}**. Le prélèvement part sur le moyen de paiement du client.`
+      : manquants.length ? `Noter le matériel manquant ?\n\nManquant : **${noms}**.` : 'Tout le matériel est revenu ?') + perte,
+    { oui: total ? `Prélever ${total} €` : 'Enregistrer le retour', danger: !!perte })) return;
     valider.disabled = true;
     msg.hidden = true;
     try {
@@ -1912,7 +1912,7 @@ function boutonEtiquetteRetour(c, plein) {
   const msg = h('p', { class: 'small muted', hidden: true });
   const bouton = h('button', { type: 'button', class: `${plein ? 'primary' : 'secondary'} small-btn` }, 'Étiquette de retour au client');
   bouton.addEventListener('click', async () => {
-    if (!await demander(`Créer l'étiquette de retour ?\n\nUne étiquette Mondial Relay est envoyée à ${c.email || 'ce client'}.`, { oui: 'Créer et envoyer' })) return;
+    if (!await demander(`Envoyer l'étiquette de retour au client ?\n\nUne étiquette Mondial Relay part à ${c.email || 'son adresse'}.`, { oui: 'Envoyer l\'étiquette' })) return;
     const fenetre = window.open('', '_blank');
     bouton.disabled = true;
     msg.hidden = false;
@@ -2043,7 +2043,7 @@ function formulaireRemplacement(c, t) {
     }
     enCours = true;
     bouton.disabled = true;
-    if (tablette && !gratuit(raison.value) && !await demander(`Prélever ${RAISONS[raison.value]} € à ${c.email || 'ce client'} (${raison.value === 'casse' ? 'tablette cassée' : 'tablette perdue ou volée'}), puis envoyer la nouvelle tablette ?\n\nSi la banque ne l'autorise pas, rien n'est remplacé.`, { oui: `Prélever ${RAISONS[raison.value]} €` })) {
+    if (tablette && !gratuit(raison.value) && !await demander(`Prélever ${RAISONS[raison.value]} € pour la tablette ${raison.value === 'casse' ? 'cassée' : 'perdue ou volée'} ?\n\nLa nouvelle tablette part ensuite. Si la banque refuse le paiement, rien n'est remplacé.`, { oui: `Prélever ${RAISONS[raison.value]} €` })) {
       enCours = false;
       bouton.disabled = false;
       return;
@@ -2070,7 +2070,7 @@ function formulaireRemplacement(c, t) {
           const r = await patienter('Création des étiquettes…', () => appeler('gestionEtiquette', { commande: c.id, sens: s }));
           faites.push([s, r.url]);
         } catch (err) {
-          prevenir(`Étiquette ${s === 'aller' ? 'd\'envoi' : 'de retour'} impossible : ${messageErreur(err)}. Faites-la depuis la commande.`, { lien: lienErreur(err) });
+          prevenir(`L'étiquette ${s === 'aller' ? 'd\'envoi' : 'de retour'} n'a pas pu être créée.\n\n${messageErreur(err)}\nFaites-la depuis la commande.`, { lien: lienErreur(err) });
         }
       }
       const aller = faites.find(([s]) => s === 'aller');
@@ -2437,8 +2437,8 @@ function remplirPageSim(id) {
   const alertes = [...alertesSim(l), ...(vue ? vue.alertes : [])];
   // Actions selon l'état de la ligne ; chaque information se modifie seule avec son crayon.
   // Ce que l'action change, remis comme avant par « Annuler » (sauf la résiliation : une ligne résiliée ne revient pas).
-  const changer = (champs, question, fait) => async () => {
-    if (question && !await demander(question, { oui: 'Confirmer' })) return;
+  const changer = (champs, question, fait, bouton = {}) => async () => {
+    if (question && !await demander(question, { oui: 'Confirmer', ...bouton })) return;
     retirerAnnuler();
     const avant = Object.fromEntries(Object.keys(champs).map((k) => [k, l[k] ?? null]));
     // Une ligne activée ne repasse pas « en stock », une ligne résiliée ne revient pas : pas d'« Annuler » pour elles.
@@ -2447,11 +2447,11 @@ function remplirPageSim(id) {
     }
   };
   const actions = [
-    l.statut === 'stock' ? { libelle: 'Activer la ligne', faire: changer({ statut: 'active', ...(l.activation ? {} : { activation: Date.now() }) }, 'La ligne est activée chez l\'opérateur ? Elle passe « Active » (date d\'activation : aujourd\'hui).') } : null,
-    l.statut === 'suspendue' ? { libelle: 'Réactiver la ligne', faire: changer({ statut: 'active' }, 'La ligne est réactivée chez l\'opérateur ?') } : null,
-    l.statut === 'active' ? { libelle: 'Suspendre la ligne', faire: changer({ statut: 'suspendue' }, 'La ligne est suspendue chez l\'opérateur ?') } : null,
-    l.tablette ? { libelle: 'Retirer de la tablette', faire: changer({ tablette: null }, 'Retirer cette carte de sa tablette ? La tablette n\'aura plus de carte SIM notée.') } : null,
-    ['active', 'suspendue', 'stock'].includes(l.statut) ? { libelle: 'Résilier la ligne', danger: true, faire: changer({ statut: 'resiliee' }, 'La ligne est résiliée chez l\'opérateur ? Elle sort de sa tablette.') } : null,
+    l.statut === 'stock' ? { libelle: 'Activer la ligne', faire: changer({ statut: 'active', ...(l.activation ? {} : { activation: Date.now() }) }, 'La ligne est activée chez l\'opérateur ?\n\nElle passe « Active », activée aujourd\'hui.', undefined, { oui: 'Activer la ligne' }) } : null,
+    l.statut === 'suspendue' ? { libelle: 'Réactiver la ligne', faire: changer({ statut: 'active' }, 'La ligne est réactivée chez l\'opérateur ?\n\nElle repasse « Active ».', undefined, { oui: 'Réactiver la ligne' }) } : null,
+    l.statut === 'active' ? { libelle: 'Suspendre la ligne', faire: changer({ statut: 'suspendue' }, 'La ligne est suspendue chez l\'opérateur ?\n\nElle passe « Suspendue ».', undefined, { oui: 'Suspendre la ligne' }) } : null,
+    l.tablette ? { libelle: 'Retirer de la tablette', faire: changer({ tablette: null }, 'Retirer cette carte de sa tablette ?\n\nLa tablette n\'aura plus de carte SIM notée.', undefined, { oui: 'Retirer la carte' }) } : null,
+    ['active', 'suspendue', 'stock'].includes(l.statut) ? { libelle: 'Résilier la ligne', danger: true, faire: changer({ statut: 'resiliee' }, 'La ligne est résiliée chez l\'opérateur ?\n\nElle sort de sa tablette. **Une ligne résiliée ne revient pas.**', undefined, { oui: 'Résilier la ligne', danger: true }) } : null,
     { libelle: 'Supprimer la carte (erreur de saisie)', danger: true, faire: () => supprimerSim(l.id) },
   ];
   // Le numéro ne se coupe jamais en deux lignes (« 07 45 12 34 » puis « 56 »).
@@ -2720,7 +2720,7 @@ async function noterRecharge(l) {
   let montant;
   try {
     montant = convertirEuros(v);
-    if (!montant) throw new Error('Montant manquant (ex. 4,99).');
+    if (!montant) throw new Error('Il manque le montant.\n\nPar exemple : 4,99.');
   } catch (e) {
     prevenir(e.message);
     return;
@@ -2759,7 +2759,7 @@ async function modifierChampsSim(id, champs, fait, attente) {
 const saisieEnCours = (zone) => !!zone.querySelector('.saisie-champ:not([data-envoi])');
 
 async function supprimerSim(id) {
-  if (!await demander('Supprimer cette carte du registre ?\n\nSeulement pour une erreur de saisie. Pour une ligne arrêtée, mettez plutôt le statut « Résiliée ».', { oui: 'Supprimer', danger: true })) return;
+  if (!await demander('Supprimer cette carte SIM ?\n\nSeulement si elle a été ajoutée par erreur. Pour une ligne arrêtée, choisissez plutôt « Résiliée ».', { oui: 'Supprimer', danger: true })) return;
   try {
     await patienter('Suppression de la carte…', async () => {
       await appeler('gestionSim', { action: 'supprimer', id });
@@ -3189,9 +3189,9 @@ const ORDRES = [
 ];
 // Ordres qui exigent le n° de série de la tablette (elle refuse sinon) : l'admin le retape pour confirmer.
 const AVEC_SERIE = {
-  usine: (t) => `Remettre ${nomTablette(t)} à zéro, à distance ? TOUT est effacé sur la tablette (Papote, photos, réglages) : elle revient comme neuve, à réinstaller.`,
-  verrouiller: (t) => `Verrouiller ${nomTablette(t)}, à distance ? Elle affichera « Cette tablette est verrouillée » avec notre adresse, plus rien ne répondra (ni appels, ni SOS). Les photos et données de la famille restent sur le serveur. Réversible avec « Déverrouiller ».`,
-  deverrouiller: (t) => `Déverrouiller ${nomTablette(t)} ? Papote revient tel quel.`,
+  usine: (t) => `Remettre ${nomTablette(t)} à zéro ?\n\n**Tout est effacé** sur la tablette. Elle revient comme neuve, à réinstaller.`,
+  verrouiller: (t) => `Verrouiller ${nomTablette(t)} ?\n\nElle affiche « Cette tablette est verrouillée » et ne répond plus, **ni appels ni SOS**. Les photos de la famille restent gardées.`,
+  deverrouiller: (t) => `Déverrouiller ${nomTablette(t)} ?\n\nPapote revient tel quel.`,
 };
 // Canal de versions remonté par la tablette (fiche de membre, maj.canal) : 'stable', 'test', ou null (version d'avant,
 // qui ne le dit pas encore).
@@ -3251,7 +3251,7 @@ async function courrielsRegles(ids) {
     annoncer('Réglé');
     chargerDonnees().catch(() => null);
   } catch (e) {
-    prevenir(`La ligne n'a pas pu être notée comme réglée (${messageErreur(e)}).`);
+    prevenir(`Ce n'est pas noté comme réglé.\n\n${messageErreur(e)}`);
   }
 }
 
@@ -3263,7 +3263,7 @@ async function marquerReseauVu(fid, uid, r, bouton = null) {
     noterReseauVu(fid, vu);
     annoncer('Alerte vue');
   } catch (e) {
-    prevenir(`L'alerte n'a pas pu être notée comme vue (${messageErreur(e)}).`);
+    prevenir(`L'alerte n'est pas notée comme vue.\n\n${messageErreur(e)}`);
   } finally {
     if (bouton) { bouton.disabled = false; boutonCharge(bouton, false); }
   }
@@ -3542,10 +3542,10 @@ function blocAgir(zone, t) {
     }
     if (AVEC_SERIE[o.type]) {
       const serie = t.numero || t.serieAndroid;
-      if (!serie) { prevenir(`Impossible de « ${o.titre} » à distance. Le n° de série de cette tablette n\'est pas noté sur sa fiche, et la tablette l\'exige.`); return; }
-      const saisi = await saisir(`${AVEC_SERIE[o.type](t)}\n\nPour confirmer, retapez son numéro :`, '', { oui: o.titre });
+      if (!serie) { prevenir(`Il manque le n° de série de ${nomTablette(t)}.\n\nNotez-le sur sa fiche : la tablette l\'exige pour « ${o.titre} ».`); return; }
+      const saisi = await saisir(`${AVEC_SERIE[o.type](t)}\nPour confirmer, tapez **${t.ref || serie}**.`, '', { oui: o.titre });
       if (saisi == null) return;
-      if ((saisi || '').trim().toUpperCase() !== String(t.ref || serie).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
+      if ((saisi || '').trim().toUpperCase() !== String(t.ref || serie).toUpperCase()) { prevenir('Ce n\'est pas le bon numéro.\n\nRien n\'a été fait.'); return; }
       extra = { serie };
     }
     await envoyer(o, b, o.type === 'journal' ? 'status' : o.type, extra);
@@ -3556,11 +3556,11 @@ function blocAgir(zone, t) {
   // désactivé dès qu'elle a exécuté l'ordre. Le serveur cherche la tablette par son n° de série Android.
   async function couperTablette(b) {
     detail.hidden = true;
-    if (!t.serieAndroid) { prevenir('Impossible de la couper à distance. Le n° de série Android de cette tablette n\'est pas noté sur sa fiche.'); return; }
+    if (!t.serieAndroid) { prevenir(`Il manque le n° de série de ${nomTablette(t)}.\n\nNotez-le sur sa fiche : la tablette l'exige pour tout couper.`); return; }
     const effacer = await demander(`Effacer aussi tout le contenu de ${nomTablette(t)} ?\n\nSi vous comptez la retrouver, la verrouiller suffit.`, { oui: 'Tout effacer', non: 'Verrouiller seulement', danger: true });
-    const saisi = await saisir(`Tout couper sur ${nomTablette(t)} ?\n\nElle ${effacer ? 'est effacée' : 'se verrouille'} et sort de sa famille. Il faudra la réinstaller.\nPour confirmer, tapez ${t.ref || t.serieAndroid}.`, '', { oui: 'Tout couper' });
+    const saisi = await saisir(`Tout couper sur ${nomTablette(t)} ?\n\nElle ${effacer ? 'est effacée' : 'se verrouille'} et sort de sa famille. **Il faudra la réinstaller.**\nPour confirmer, tapez **${t.ref || t.serieAndroid}**.`, '', { oui: 'Tout couper' });
     if (saisi == null) return;
-    if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
+    if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Ce n\'est pas le bon numéro.\n\nRien n\'a été fait.'); return; }
     occuper(true);
     boutonCharge(b, true);
     ouvrirSuivi('Tout couper');
@@ -3839,6 +3839,10 @@ function ligneVente(t) {
   const bouton = h('button', { type: 'button', class: 'secondary small-btn', onclick: async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;
+    const nom = t.ref || t.numero || 'cette tablette';
+    if (!await demander(enVente
+      ? `Retirer ${nom} de la vente ?\n\nLe site ne la proposera plus aux clients.`
+      : `Mettre ${nom} en vente ?\n\nLe site pourra la vendre dès la prochaine commande.`, { oui: enVente ? 'Retirer de la vente' : 'Mettre en vente' })) return;
     b.disabled = true;
     boutonCharge(b, true);
     try {
@@ -3863,6 +3867,7 @@ function ligneInstallation(t) {
   const garder = t.horsCriteres ? h('button', { type: 'button', class: 'secondary small-btn', onclick: async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;
+    if (!await demander(`Garder ${t.ref || 'cette tablette'} quand même ?\n\nElle ne remplit pas tous les critères. Elle repart en vente comme les autres.`, { oui: 'Garder la tablette' })) return;
     b.disabled = true;
     boutonCharge(b, true);
     try {
@@ -4033,7 +4038,7 @@ async function enregistrerTablette(action, annonce, texte) {
 }
 
 async function detacherAchat() {
-  if (!await demander('Cet achat a été rattaché à la mauvaise tablette ? Le prix, la date et la facture quittent cette fiche et passent sur une nouvelle tablette « En stock » (celle qui arrivera). Rien n\'est supprimé : la dépense reste dans la comptabilité.', { oui: 'Détacher l\'achat' })) return;
+  if (!await demander('Cet achat est sur la mauvaise tablette ?\n\nLe prix, la date et la facture passent sur une nouvelle fiche « En stock ». La dépense reste dans la comptabilité.', { oui: 'Détacher l\'achat' })) return;
   await enregistrerTablette(async () => {
     const r = await appeler('gestionStock', { action: 'detacherAchat', id: tabletteOuverte });
     $('f-tablette').dataset.charge = '';
@@ -4069,8 +4074,8 @@ $('f-tablette').addEventListener('submit', async (e) => {
 
 // Actions de la tablette selon où elle en est : l'étape suivante en bouton, le reste dans le ⋮.
 function actionsTablette(t, c) {
-  const changer = (etat, question, champs = {}) => async () => {
-    if (question && !await demander(question, { oui: 'Confirmer' })) return;
+  const changer = (etat, question, champs = {}, bouton = {}) => async () => {
+    if (question && !await demander(question, { oui: 'Confirmer', ...bouton })) return;
     await enregistrerTablette(() => appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat, ...champs } }), 'Tablette mise à jour', 'Changement d\'état…');
   };
   const nom = t.ref || t.numero || 'cette tablette';
@@ -4088,7 +4093,7 @@ function actionsTablette(t, c) {
     // Retour déjà enregistré sur la commande, mais la fiche n'a pas suivi (coupure pendant « Enregistrer le retour ») :
     // de quoi la remettre d'accord sans passer par la base. Les manquants ne sont pas lus ici (gestionDonnees ne les
     // donne pas) : la question rappelle « Déclarer perdue » si la tablette n'est pas revenue (relecture du 04/12).
-    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez Papote ?\n\nLe retour est déjà enregistré sur la commande. Elle passe « Revenue », à vérifier avant de repartir.\n\nSi elle n'était pas dans le colis retour, annulez et choisissez plutôt ⋮ puis « Déclarer perdue ».`)];
+    principal = ['Revenue, à vérifier', changer('revenue', `${nom} est bien revenue chez vous ?\n\nElle passe « Revenue », à vérifier avant de repartir.\nPas dans le colis ? Choisissez plutôt ⋮ « Déclarer perdue ».`, {}, { oui: 'Elle est revenue' })];
   } else if (['en-stock', 'preparee'].includes(t.etat) && c && c.expedition === 'envoyee'
     && !donnees.stock.some((x) => x.id !== t.id && x.commande === c.id && !['en-stock', 'preparee'].includes(x.etat))) {
     // Départ noté (« Colis déposé », « Tablette remise ») mais la sortie du stock a échoué et le parcours a été fermé
@@ -4096,7 +4101,7 @@ function actionsTablette(t, c) {
     // Seulement si aucune autre tablette de la commande n'est déjà partie (remplacement, tablette changée en route).
     const sim = !t.simId && c.preparation && c.preparation.sim;
     principal = ['Finir le départ', async () => {
-      if (!await demander(`${nom} est bien partie chez le client ?\n\nLe départ est déjà noté sur la commande. Elle sort du stock avec ses accessoires.`, { oui: 'Confirmer' })) return;
+      if (!await demander(`${nom} est bien partie chez le client ?\n\nElle sort du stock avec ses accessoires.`, { oui: 'Elle est partie' })) return;
       await enregistrerTablette(async () => {
         if (sim) await appeler('gestionSim', { action: 'modifier', id: sim, champs: { tablette: t.id } });
         await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: 'envoyee', commande: c.id } });
@@ -4104,19 +4109,19 @@ function actionsTablette(t, c) {
     }];
   } else if (t.etat === 'revenue') {
     // Jamais de retour au stock sans remise à zéro (audit du départ, 11/11) : le serveur la refuse sans cette confirmation.
-    principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nRéglages d'usine faits et tablette prête à repartir. Sans remise à zéro, les photos de l'ancienne famille restent dessus.\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
+    principal = ['Remise à zéro faite, remettre en stock', changer('en-stock', `${nom} est remise à zéro ?\n\nSans remise à zéro, **les photos de l'ancienne famille restent dessus**.\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   } else if (t.etat === 'a-reparer') {
-    principal = ['Réparée, remettre en stock', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nRéglages d'usine faits. Elle redevient libre dans le stock.`, { commande: null, remiseAZero: true })];
+    principal = ['Réparée, remettre en stock', changer('en-stock', `${nom} est réparée et remise à zéro ?\n\nElle redevient libre dans le stock.`, { commande: null, remiseAZero: true }, { oui: 'Remettre en stock' })];
   }
   const jamaisServi = t.etat === 'en-stock' && !t.commande && (t.historique || []).length <= 1;
   const peut = (etat) => t.etat !== etat && transitionPermise(t.etat, etat);
   const menu = menuPoints([
     { libelle: 'Ajouter un fichier', faire: () => ajouterFichierTablette(t) },
     t.depense ? { libelle: 'Détacher l\'achat (mauvaise tablette)', faire: detacherAchat } : null,
-    t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ? Elle passe « Revenue », à vérifier avant de repartir.`) } : null,
-    peut('a-reparer') ? { libelle: 'Mettre à réparer', faire: changer('a-reparer', `Mettre ${nom} à réparer ? Elle ne repart plus tant qu'elle n'est pas réparée.`) } : null,
-    peut('hors-service') ? { libelle: 'Déclarer hors service', danger: true, faire: changer('hors-service', `${nom} est hors service ? Elle sort du parc et ne pourra plus être jumelée.`) } : null,
-    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ? Elle sort du parc et ne pourra plus être jumelée.`) } : null,
+    t.etat === 'perdue' ? { libelle: 'Retrouvée', faire: changer('revenue', `${nom} est retrouvée ?\n\nElle passe « Revenue », à vérifier avant de repartir.`, {}, { oui: 'Elle est retrouvée' }) } : null,
+    peut('a-reparer') ? { libelle: 'Mettre à réparer', faire: changer('a-reparer', `Mettre ${nom} à réparer ?\n\nElle ne repart pas tant qu'elle n'est pas réparée.`, {}, { oui: 'Mettre à réparer' }) } : null,
+    peut('hors-service') ? { libelle: 'Déclarer hors service', danger: true, faire: changer('hors-service', `${nom} est hors service ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Hors service', danger: true }) } : null,
+    peut('perdue') ? { libelle: 'Déclarer perdue', danger: true, faire: changer('perdue', `${nom} est perdue ?\n\nElle sort du parc pour de bon.`, {}, { oui: 'Déclarer perdue', danger: true }) } : null,
     jamaisServi ? { libelle: 'Supprimer la fiche (créée par erreur)', danger: true, faire: supprimerFicheTablette } : null,
   ], `Actions pour ${nom}`);
   // L'étape suivante se place dans la frise « Où est-elle ? », le reste dans le ⋮ en haut.
@@ -4130,7 +4135,7 @@ $('dt-annuler').addEventListener('click', () => {
 });
 
 async function supprimerFicheTablette() {
-  if (!await demander('Supprimer cette fiche du stock ? À faire seulement si la tablette n\'existe pas.', { oui: 'Supprimer la fiche', danger: true })) return;
+  if (!await demander('Supprimer la fiche de cette tablette ?\n\nSeulement si elle a été créée par erreur.', { oui: 'Supprimer la fiche', danger: true })) return;
   const ok = await enregistrerTablette(async () => {
     await appeler('gestionStock', { action: 'supprimer', id: tabletteOuverte });
   }, 'Fiche supprimée', 'Suppression de la fiche…');
@@ -4138,7 +4143,7 @@ async function supprimerFicheTablette() {
 }
 
 async function retirerPiece(collection, id, piece) {
-  if (!await demander(`Retirer « ${piece.nom} » ?`, { oui: 'Retirer', danger: true })) return;
+  if (!await demander(`Retirer le fichier « ${piece.nom} » ?`, { oui: 'Retirer', danger: true })) return;
   try {
     await patienter('Retrait du fichier…', async () => {
       await appeler('gestionPiece', { action: 'retirer', collection, id, chemin: piece.chemin });
@@ -4500,6 +4505,7 @@ function boutonPasLaFacture(d) {
   b.addEventListener('click', async (e) => {
     e.stopPropagation();
     if (b.disabled) return;
+    if (!await demander('Ce fichier n\'est pas la facture ?\n\nL\'achat repasse en « facture attendue ». La vraie facture le rejoindra à son arrivée.', { oui: 'Ce n\'est pas la facture' })) return;
     b.disabled = true;
     boutonCharge(b, true);
     try {
@@ -4550,7 +4556,7 @@ async function modifierDepense(d, champs) {
     for (const m of (r && r.moisClos) || []) {
       const [a, n] = m.split('-').map(Number);
       const nom = new Date(a, n - 1, 15).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-      if (await demander(`Refaire la clôture de ${nom} ?\n\n${nom[0].toUpperCase()}${nom.slice(1)} est déjà clôturé : le livre des achats envoyé ne contient pas cette correction. De nouveaux fichiers partent par e-mail.`, { oui: 'Refaire la clôture', non: 'Plus tard' })) {
+      if (await demander(`Refaire la clôture de ${nom} ?\n\nLe mois est déjà clôturé, sans cette correction. Les nouveaux fichiers partent par e-mail.`, { oui: 'Refaire la clôture', non: 'Plus tard' })) {
         await patienter('Clôture en cours…', () => appeler('gestionCloturer', { mois: m }));
         annoncer(`Clôture de ${nom} refaite`);
       }
@@ -4563,7 +4569,7 @@ async function modifierDepense(d, champs) {
 }
 
 async function arreterDepense(d) {
-  if (!await demander(`Ne plus ajouter « ${d.libelle} » chaque mois ? Les dépenses déjà inscrites restent.`, { oui: 'Arrêter' })) return;
+  if (!await demander(`Ne plus ajouter « ${d.libelle} » chaque mois ?\n\nLes dépenses déjà inscrites restent.`, { oui: 'Arrêter chaque mois' })) return;
   try {
     await patienter('Enregistrement…', () => appeler('gestionDepense', { action: 'arreter', id: d.id }));
     signalerChangement();
@@ -4573,7 +4579,7 @@ async function arreterDepense(d) {
 }
 
 async function supprimerDepense(d) {
-  if (!await demander(`Supprimer la dépense « ${d.libelle} » ?\n\n${euros(d.montant)}. Ses justificatifs partent avec elle.`, { oui: 'Supprimer', danger: true })) return;
+  if (!await demander(`Supprimer la dépense « ${d.libelle} » ?\n\n**${euros(d.montant)}**. Ses justificatifs partent avec elle.`, { oui: 'Supprimer', danger: true })) return;
   try {
     await patienter('Suppression de la dépense…', () => appeler('gestionDepense', { action: 'supprimer', id: d.id }));
     signalerChangement();
@@ -4957,6 +4963,8 @@ function afficherAutomatique() {
 
 $('btn-automatiser').addEventListener('click', async () => {
   const b = $('btn-automatiser');
+  if (b.disabled) return;
+  if (!await demander('Lancer les tâches de la nuit maintenant ?\n\nFactures, avoirs et colis reçus sont traités tout de suite, comme chaque nuit.', { oui: 'Lancer maintenant' })) return;
   b.disabled = true;
   $('automatique').textContent = 'En cours…';
   try {
@@ -5471,7 +5479,7 @@ $('btn-recap').addEventListener('click', async () => {
   b.disabled = true;
   try {
     const r = await appeler('gestionRecapMaintenant');
-    prevenir(`Récap envoyé à contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` ${pluriel(r.aFaire, 'point')} à faire.` : ''}`);
+    prevenir(`Récap envoyé.\n\nÀ contact@mapapote.fr.${Number.isFinite(r && r.aFaire) ? ` **${pluriel(r.aFaire, 'point')} à faire.**` : ''}`);
   } catch (e) {
     prevenir(messageErreur(e), { lien: lienErreur(e) });
   } finally {
@@ -5834,8 +5842,8 @@ async function changerAccord(c) {
   const accepte = c.consentement && !c.desinscrit;
   const question = accepte
     ? `Retirer son accord ?\n\n${c.nom || c.email} ne recevra plus les e-mails d'information.`
-    : `Noter son accord ?\n\n${c.nom || c.email} a accepté de recevoir les e-mails d'information de Papote, de vive voix ou par écrit.${c.desinscrit ? '\n\nAttention : cette personne s\'était désinscrite.' : ''}`;
-  if (!await demander(question, { oui: accepte ? 'Retirer l\'accord' : 'Oui, il ou elle a accepté' })) return;
+    : `${c.nom || c.email} accepte les e-mails d'information ?\n\nNotez-le seulement s'il l'a dit, de vive voix ou par écrit.${c.desinscrit ? '\nAttention : cette personne s\'était désinscrite.' : ''}`;
+  if (!await demander(question, { oui: accepte ? 'Retirer l\'accord' : 'Noter l\'accord' })) return;
   try {
     await appeler('gestionConsentement', { email: c.email, consentement: !accepte });
     clientAffiche = null;
@@ -5860,7 +5868,7 @@ async function envoyerCampagne(test) {
   const message = form.message.value.trim();
   if (!objet || !message) { form.reportValidity(); return; }
   const emails = clientsAffiches().filter((c) => c.consentement && !c.desinscrit).map((c) => c.email);
-  if (!test && !await demander(`Envoyer « ${objet} » à ${pluriel(emails.length, 'personne')} ? Pensez à vous envoyer un essai d'abord.`, { oui: 'Envoyer' })) return;
+  if (!test && !await demander(`Envoyer « ${objet} » à ${pluriel(emails.length, 'personne')} ?\n\nPensez à vous envoyer un essai d'abord.`, { oui: 'Envoyer' })) return;
   const boutons = form.querySelectorAll('button');
   boutons.forEach((b) => { b.disabled = true; });
   msg.hidden = false;
@@ -5930,8 +5938,8 @@ function etapesReceptionTablette() {
         const abimee = h('button', { type: 'button', class: 'link small danger' }, 'La tablette est abîmée');
         choix.addEventListener('change', () => { e.id = choix.value || null; maj(); });
         abimee.addEventListener('click', async () => {
-          if (!e.id) { prevenir('Enregistrez d\'abord sa facture. Ajoutez l\'achat, puis notez la tablette « À réparer ».'); return; }
-          if (!await demander('Noter cette tablette « À réparer » ? Contactez ensuite le vendeur pour l\'échanger.', { oui: 'À réparer' })) return;
+          if (!e.id) { prevenir('Ajoutez d\'abord l\'achat de cette tablette.\n\nAvec sa facture, vous pourrez ensuite la noter « À réparer ».'); return; }
+          if (!await demander('Noter cette tablette « À réparer » ?\n\nContactez ensuite le vendeur pour l\'échanger.', { oui: 'Mettre à réparer' })) return;
           await appeler('gestionStock', { action: 'modifier', id: e.id, champs: { etat: 'a-reparer' } });
           signalerChangement();
           fermerParcours();

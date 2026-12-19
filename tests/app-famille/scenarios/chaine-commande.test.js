@@ -572,7 +572,7 @@ test('colis revenu au dépôt (jamais retiré) : commande annulée et remboursé
   await tg.page.locator('.menu-points-liste:not([hidden])').getByText(/Colis revenu/).click();
   const fen = tg.page.locator('.dialog-back:not(.closing) .dialog');
   await fen.waitFor();
-  assert.match(await fen.innerText(), /annulée, tout ce qui a été payé est remboursé/);
+  assert.match(await fen.innerText(), /annulée et tout est remboursé/);
   await fen.locator('button.primary').click();
   await tg.page.locator('#dc-corps .annonce').waitFor({ timeout: 15_000 });
   await capture(tg, 'revenu-apres');

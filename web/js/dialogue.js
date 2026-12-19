@@ -13,6 +13,24 @@ function iconeAdmin(texte, { danger = false, info = false } = {}) {
   return danger ? 'outil' : 'help';
 }
 
+// Morceaux entre ** ** d'un texte déjà posé (textContent) : en <strong>, sans jamais lire de HTML.
+function mettreEnGras(racine) {
+  if (!racine) return;
+  const marche = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT);
+  const noeuds = [];
+  while (marche.nextNode()) if (marche.currentNode.nodeValue.includes('**')) noeuds.push(marche.currentNode);
+  for (const n of noeuds) {
+    const bouts = n.nodeValue.split('**');
+    if (bouts.length < 3) { n.nodeValue = bouts.join(''); continue; }
+    const frag = document.createDocumentFragment();
+    bouts.forEach((b, i) => {
+      if (!b) return;
+      if (i % 2) { const g = document.createElement('strong'); g.textContent = b; frag.append(g); } else frag.append(b);
+    });
+    n.replaceWith(frag);
+  }
+}
+
 // Toutes les fenêtres de l'admin passent par la fenêtre de l'appli des proches (ui.js dialog, Tanguy 19/12 : « on va
 // vraiment la copier pour la mettre sur l'admin ») : dessin rond, première phrase en gras, une idée par alinéa, boutons
 // de même largeur côte à côte, croix. Rend true/false (question), la saisie ou null (texte à saisir), undefined (info).
@@ -28,7 +46,7 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     // Ce qu'on retape pour confirmer (nom d'une famille, numéro T-003) doit rester tel quel : pas de majuscule
     // ajoutée ni de mot changé par le correcteur, pas de suggestions de la saisie automatique (6e passe clavier).
     for (const [a, v] of [['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) champ.setAttribute(a, v);
-    champ.setAttribute('aria-label', message);
+    champ.setAttribute('aria-label', message.replace(/\*\*/g, ''));
     corps = champ;
   }
   let api = null;
@@ -48,6 +66,9 @@ function boite({ texte, oui, non, danger, saisie, lien }) {
     if (!non) return undefined;
     return v === true;
   });
+  // **mot** dans le texte : en gras (Tanguy 19/12 : « ajouter du gras si nécessaire »), le reste en texte simple.
+  const derniere = [...document.querySelectorAll('.dialog-back')].pop();
+  if (derniere) mettreEnGras(derniere.querySelector('.dialog'));
   if (champ) {
     champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); api.fermer(champ.value); } });
     setTimeout(() => champ.focus(), 0);
@@ -97,10 +118,12 @@ export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\
 //
 // Une question : rend true (bouton d'action) ou false (Annuler, croix, fond, Échap).
 export function demanderApp(titre, texte, { oui = 'Confirmer', icone = 'tablette', danger = false } = {}) {
-  return dialog(texte, [
+  const fin = dialog(texte, [
     { label: 'Annuler', value: false, cls: 'secondary' },
     { label: oui, value: true, cls: danger ? 'primary danger-btn' : 'primary' },
   ], { title: titre, icone, danger, cls: 'dialog-admin' }).then((v) => v === true);
+  mettreEnGras([...document.querySelectorAll('.dialog-back')].pop());
+  return fin;
 }
 
 // Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12 : « ça devrait charger à l'écran dans la popup »).
@@ -112,12 +135,15 @@ export function suivreAction(titre, texte) {
   dialog(texte, [{ label: 'Fermer', value: false, cls: 'secondary' }], {
     title: titre, icone: 'tablette', cls: 'dialog-admin dialog-suivi en-cours', api: (a) => { api = a; },
   });
+  const fenetre = [...document.querySelectorAll('.dialog-back')].pop();
+  mettreEnGras(fenetre);
   return {
     ouverte: () => !!api?.ouverte(),
     maj({ titre: t, texte: x }, etat) {
       if (!api?.ouverte()) return;
       if (t) api.titre(t);
       api.texte(x || '');
+      mettreEnGras(fenetre);
       const fini = etat === 'ok' || etat === 'ko';
       api.classe('en-cours', !fini);
       api.classe('bien', etat === 'ok');

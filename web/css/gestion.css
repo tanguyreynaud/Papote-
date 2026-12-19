@@ -866,3 +866,4 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .conso-heures > span.nuit { background: #eef0f6; }
 .conso-heures i { display: block; width: 100%; background: var(--accent); border-radius: 2px; }
 .conso-heures-axe { display: flex; justify-content: space-between; margin-top: 2px; }
+.dialog-admin .dialog-d strong, .dialog-admin p strong { color: var(--text); font-weight: 700; }

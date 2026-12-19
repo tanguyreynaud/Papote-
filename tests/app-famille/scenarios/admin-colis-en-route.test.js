@@ -127,7 +127,7 @@ test('admin : « Le client a reçu le colis » demande d\'abord, et « Annuler �
   assert.ok(!(await s.lire(`commandes/${id}`)).preparation?.recuLe);
 
   await bouton.click();
-  await fenetre.getByRole('button', { name: /Oui, il l.a reçu/ }).click();
+  await fenetre.getByRole('button', { name: 'Colis reçu' }).click();
   await bouton.waitFor({ state: 'detached' });
   await s.calme();
   assert.strictEqual(recus(), 1);

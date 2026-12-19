@@ -267,7 +267,7 @@ test('admin, l\'après-midi : abonnement fini, la tablette revient complète («
   // Double appui sur « Enregistrer le retour » : une seule question, un seul retour.
   await p.getByRole('button', { name: 'Enregistrer le retour' }).dblclick();
   assert.strictEqual(await fenetre(t).count(), 1);
-  assert.match(await fenetre(t).innerText(), /Tout le matériel est bien revenu/);
+  assert.match(await fenetre(t).innerText(), /Tout le matériel est revenu/);
   await fenetre(t).locator('button.primary').click();
   await p.locator('#dc-corps .annonce').waitFor();
   assert.match(await p.locator('#dc-corps .annonce').innerText(), /Retour enregistré/);
@@ -350,7 +350,7 @@ test('admin : « Colis déposé » en panne puis parcours fermé, « Finir le d�
   const finir = p.getByRole('button', { name: /Finir le départ/ });
   await finir.waitFor({ timeout: 15_000 });
   await finir.click();
-  await fenetre(t).getByRole('button', { name: 'Confirmer' }).click();
+  await fenetre(t).getByRole('button', { name: 'Elle est partie' }).click();
   await finir.waitFor({ state: 'detached', timeout: 15_000 });
   await s.calme();
   assert.strictEqual(nbAppels('tabletteEnvoyee'), 1, 'le départ n\'est pas renvoyé');

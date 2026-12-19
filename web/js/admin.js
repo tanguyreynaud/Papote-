@@ -21,7 +21,7 @@ import {
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js';
 import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
-import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet } from './gestion-api.js';
+import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet, messageErreur } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
@@ -614,7 +614,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           try {
             afficher(await appeler('gestionStock', { action: 'avantColis', stock: e.tablette, commande: c.id }));
           } catch (err) {
-            afficher({ ok: false, message: `Vérification impossible (${err.message}). Réessayez.` });
+            afficher({ ok: false, message: `La vérification n'a pas pu se faire. ${messageErreur(err)}` });
           }
           bouton.disabled = false;
           boutonCharge(bouton, false);
@@ -721,20 +721,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
             if (fenetre) fenetre.location = r.url;
           } catch (err) {
             if (fenetre) fenetre.close();
-            prevenir(`Étiquette impossible : ${err.message}`, { lien: lienErreur(err) });
+            prevenir(`L'étiquette n'a pas pu être créée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
           }
           bouton.disabled = false;
           boutonCharge(bouton, false);
           afficher();
         });
         annuler.addEventListener('click', async () => {
-          if (!await demander('Annuler cette étiquette chez Sendcloud ? Vous pourrez en créer une nouvelle.', { oui: 'Annuler l\'étiquette', non: 'Garder', danger: true })) return;
+          if (!await demander('Annuler cette étiquette ?\n\nVous pourrez en créer une nouvelle.', { oui: 'Annuler l\'étiquette', non: 'Garder', danger: true })) return;
           annuler.disabled = true;
           try {
             await patienter('Annulation de l\'étiquette…', () => appeler('gestionAnnulerEtiquette', { commande: c.id, sens: 'aller' }));
             delete c.etiquettes.aller;
           } catch (err) {
-            prevenir(`Annulation impossible : ${err.message}`);
+            prevenir(`L'étiquette n'a pas pu être annulée.\n\n${messageErreur(err)}`);
           }
           annuler.disabled = false;
           afficher();
@@ -821,7 +821,7 @@ async function preparerEnvoi(c, bouton) {
   try {
     ctx = await donnees(true);
   } catch (err) {
-    prevenir(`Lecture du stock impossible : ${err.message}`);
+    prevenir(`Le stock n'a pas pu être lu.\n\n${messageErreur(err)}`);
     bouton.disabled = false;
     bouton.textContent = texte;
     return;
@@ -887,7 +887,7 @@ async function loadShipped() {
         b.addEventListener('click', async () => {
           // Passe « erreurs de manip » (04/12) : ce bouton fait partir les 30 jours pour changer d'avis et le premier
           // prélèvement, et rien dans l'admin ne permet de l'annuler. Un appui par erreur ne doit pas suffire.
-          if (!await demander(`${c.nom || 'Le client'} a bien reçu le colis ?\n\nSes 30 jours pour changer d'avis et son premier prélèvement partent d'aujourd'hui. Ce n'est plus modifiable ensuite.\n\nSans rien toucher, la date se note toute seule d'après le suivi du colis ou quand la tablette entre dans la famille.`, { oui: 'Oui, il l\'a reçu' })) return;
+          if (!await demander(`${c.nom || 'Le client'} a bien reçu le colis ?\n\nSes 30 jours pour changer d'avis et son premier prélèvement partent d'**aujourd'hui**. Ce n'est plus modifiable ensuite.\nSans rien toucher, la date se note seule d'après le suivi du colis.`, { oui: 'Colis reçu' })) return;
           b.disabled = true;
           boutonCharge(b, true);
           try {
@@ -897,7 +897,7 @@ async function loadShipped() {
             b.remove();
             annoncer('Réception notée');
           } catch (err) {
-            prevenir(`Enregistrement impossible : ${err.message}`);
+            prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
             b.disabled = false;
             boutonCharge(b, false);
           }
@@ -1048,13 +1048,13 @@ async function showPending(f, li) {
         row.replaceChildren(el('span', 'membre-nom', asOwner ? `${m.name} est maintenant propriétaire.` : `${m.name} a été accepté.`));
       } catch (err) {
         console.error(err);
-        prevenir("L'opération n'a pas pu se faire. Vérifiez la connexion, puis réessayez.");
+        prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez.");
       }
     };
     // L'action est attendue (await) : le bouton garde sa roue pendant l'enregistrement et un double appui ne repart pas.
-    ok.addEventListener('click', async () => { if (await demander(`Accepter ${m.name} dans la famille de ${f.name} ?`, { oui: 'Accepter' })) await accept(false); });
+    ok.addEventListener('click', async () => { if (await demander(`Accepter ${m.name} dans la famille de ${f.name} ?\n\n${m.name} verra les photos et les messages de la famille.`, { oui: 'Accepter' })) await accept(false); });
     row.append(nom, ok, menuPoints([
-      { libelle: 'Accepter comme propriétaire', faire: async () => { if (await demander(`Accepter ${m.name} et en faire le propriétaire de la famille de ${f.name} ?`)) await accept(true); } },
+      { libelle: 'Accepter comme propriétaire', faire: async () => { if (await demander(`Accepter ${m.name} comme propriétaire ?\n\n${m.name} entre dans la famille de ${f.name} et en devient le **propriétaire**.`, { oui: 'Accepter comme propriétaire' })) await accept(true); } },
     ], `Actions pour ${m.name}`));
     box.append(row);
   }
@@ -1084,7 +1084,7 @@ async function toggleMembers(f, li) {
   const admins = new Set(data.admins || []);
   const rerender = () => { out.hidden = true; toggleMembers(f, li); };
   const act = async (fn) => {
-    try { await patienter('Enregistrement…', fn); annoncer('Enregistré'); rerender(); } catch (err) { console.error(err); prevenir("L'opération n'a pas pu se faire. Vérifiez la connexion, puis réessayez."); }
+    try { await patienter('Enregistrement…', fn); annoncer('Enregistré'); rerender(); } catch (err) { console.error(err); prevenir("Ce n'est pas enregistré.\n\nVérifiez la connexion, puis réessayez."); }
   };
   const famRef = doc(db, 'families', f.id);
   const rows = snap.docs.filter((d) => d.data().status !== 'pending').map((d) => {
@@ -1098,7 +1098,7 @@ async function toggleMembers(f, li) {
     if (isOwner) return row;
     row.append(menuPoints([
       { libelle: isResp ? 'Ne plus le rendre responsable' : 'Rendre responsable', faire: async () => {
-        if (!await demander(isResp ? `${m.name} ne sera plus responsable de la famille de ${f.name}.` : `Rendre ${m.name} responsable de la famille de ${f.name} ?`)) return;
+        if (!await demander(isResp ? `${m.name} n'est plus responsable ?\n\n${m.name} reste dans la famille de ${f.name}, sans les réglages des responsables.` : `Rendre ${m.name} responsable ?\n\n${m.name} pourra changer les réglages de la famille de ${f.name}.`, { oui: isResp ? 'Retirer le rôle' : 'Rendre responsable' })) return;
         await act(async () => {
           const next = new Set(admins);
           if (isResp) next.delete(d.id); else next.add(d.id);
@@ -1110,16 +1110,16 @@ async function toggleMembers(f, li) {
       // principal. Le serveur (gestionChangerPayeur) change ensemble la famille, la commande et la fiche du client chez
       // Stripe ; l'ancien payeur reste simple responsable, et peut ensuite être retiré.
       { libelle: 'Changer le payeur', faire: async () => {
-        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name}.\n\nLes factures et les e-mails de paiement partiront à ${m.email || 'son adresse'}. ${m.name} pourra mettre sa carte dans l'appli, « Abonnement et paiement ». L'ancien payeur reste responsable.\n\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
+        const nomFactures = await saisir(`${m.name} paiera pour la famille de ${f.name} ?\n\nFactures et e-mails de paiement partiront à **${m.email || 'son adresse'}**. L'ancien payeur reste responsable.\nNom complet pour les factures :`, m.name || '', { oui: 'Changer le payeur' });
         if (nomFactures === null) return;
         let r = null;
         await act(async () => { r = await appeler('gestionChangerPayeur', { fid: f.id, uid: d.id, nom: nomFactures.trim() }); });
         // La commande a changé de nom et d'adresse : le cadre « Commande, client et tablette » se relit.
         if (r) signalerChangement();
-        if (r && r.stripe === 'echec') prevenir(`${m.name} est bien le nouveau payeur, mais Stripe n'a pas pris sa nouvelle adresse. Corrigez l'adresse e-mail sur la fiche du client dans Stripe.`);
+        if (r && r.stripe === 'echec') prevenir(`${m.name} est bien le nouveau payeur.\n\nMais Stripe n'a pas pris sa nouvelle adresse : corrigez-la sur la fiche du client dans Stripe.`);
       } },
       { libelle: 'Retirer de la famille', danger: true, faire: async () => {
-        if (!await demander(`Retirer ${m.name} de la famille de ${f.name} ?`, { oui: 'Retirer', danger: true })) return;
+        if (!await demander(`Retirer ${m.name} de la famille de ${f.name} ?\n\n${m.name} ne verra plus les photos ni les messages.`, { oui: 'Retirer', danger: true })) return;
         await act(async () => {
           if (admins.has(d.id)) { const next = new Set(admins); next.delete(d.id); await updateDoc(famRef, { admins: [...next] }); }
           await deleteDoc(d.ref);
@@ -1144,16 +1144,16 @@ async function prepareReplacement(f, li) {
     etat = await patienter('Lecture du code de remplacement…', () => appeler('gestionCodeRemplacement', { fid: f.id, action: 'lire' }));
   } catch (err) {
     console.error(err);
-    prevenir(`Le code de remplacement n'a pas pu être lu : ${err.message}`);
+    prevenir(`Le code de remplacement n'a pas pu être lu.\n\nVérifiez la connexion, puis réessayez.`);
     return;
   }
   // Pas encore de code : on le prépare tout de suite. Code en cours, déjà servi ou expiré : on l'affiche.
   if (!etat || !etat.code) {
-    if (!await demander(`Préparer un code de remplacement ?\n\nTablette cassée ou perdue : ce code installe une nouvelle tablette directement dans la famille de ${f.name}, sans rien refaire.\n\nIl sert pour une seule tablette, pendant 7 jours.`, { oui: 'Préparer' })) return;
+    if (!await demander(`Préparer un code de remplacement ?\n\nIl installe une nouvelle tablette directement dans la famille de ${f.name}.\nValable pour **une seule tablette**, pendant **7 jours**.`, { oui: 'Préparer le code' })) return;
     etat = await nouveauCode(f);
     if (!etat) return;
   }
-  if (!etat.code) { prevenir("Le code n'a pas pu être créé."); return; }
+  if (!etat.code) { prevenir("Le code n'a pas pu être créé.\n\nVérifiez la connexion, puis réessayez."); return; }
   afficherCode(f, out, etat);
 }
 
@@ -1167,7 +1167,7 @@ async function nouveauCode(f, btn) {
     return await patienter('Création du code…', () => appeler('gestionCodeRemplacement', { fid: f.id, action: 'nouveau' }));
   } catch (err) {
     console.error(err);
-    prevenir(`Le code n'a pas pu être créé : ${err.message}`);
+    prevenir(`Le code n'a pas pu être créé.\n\nVérifiez la connexion, puis réessayez.`);
     return null;
   } finally {
     codeEnCreation = false;
@@ -1193,11 +1193,11 @@ function afficherCode(f, out, etat) {
     if (enCours) return; // double clic : une seule confirmation, un seul appel
     enCours = true;
     try {
-      if (etat.etat === 'valable' && !await demander(`Faire un nouveau code pour la famille de ${f.name} ?\n\nLe code ${codeLisible(etat.code)} ne marchera plus.`, { oui: 'Nouveau code' })) return;
+      if (etat.etat === 'valable' && !await demander(`Faire un nouveau code pour ${f.name} ?\n\nL'ancien code **${codeLisible(etat.code)}** ne marchera plus.`, { oui: 'Nouveau code' })) return;
     } finally { enCours = false; }
     const r = await nouveauCode(f, nouveau);
     if (!r) return;
-    if (!r.code) { prevenir("Le code n'a pas pu être créé."); return; }
+    if (!r.code) { prevenir("Le code n'a pas pu être créé.\n\nVérifiez la connexion, puis réessayez."); return; }
     afficherCode(f, out, r);
     annoncer(r.deja ? 'Code déjà créé à l\'instant' : 'Nouveau code créé');
   });
@@ -1215,15 +1215,15 @@ async function removeOldTablets(f, btn) {
   // On garde les fiches de la tablette la plus récente (ses deux comptes, inscrits à la même installation).
   const newest = toDate(list[0]?.joinedAt)?.getTime() || 0;
   const old = list.filter((t) => newest - (toDate(t.joinedAt)?.getTime() || 0) > 10 * 60_000);
-  if (!old.length) { prevenir("Aucune ancienne tablette à retirer : installez d'abord la nouvelle."); return; }
-  if (!await demander(`Retirer ${old.length} fiche(s) d'ancienne tablette de la famille de ${f.name} ?`)) return;
+  if (!old.length) { prevenir("Aucune ancienne tablette à retirer.\n\nInstallez d'abord la nouvelle."); return; }
+  if (!await demander(`Retirer l'ancienne tablette de ${f.name} ?\n\n${old.length > 1 ? `**${old.length} fiches**` : 'Sa fiche'} quitte${old.length > 1 ? 'nt' : ''} la famille. La nouvelle tablette reste.`, { oui: 'Retirer', danger: true })) return;
   btn.disabled = true;
   try {
     for (const t of old) await deleteDoc(t.ref);
     btn.textContent = 'Ancienne tablette retirée';
   } catch (err) {
     console.error(err);
-    prevenir('Le retrait a échoué.');
+    prevenir('L\'ancienne tablette n\'a pas pu être retirée.\n\nVérifiez la connexion, puis réessayez.');
     btn.disabled = false;
   }
 }
@@ -1235,7 +1235,7 @@ async function questionMateriel(commandes) {
   const partie = commandes.find((c) => c.offerte && c.expedition !== 'annulee' && !c.restitution
     && !['a-preparer', 'paiement-en-attente'].includes(c.expedition));
   if (!partie) return {};
-  const recupere = await demander(`La tablette et les accessoires de la commande offerte ${partie.code ? `${partie.code.slice(0, 4)}-${partie.code.slice(4)} ` : ''}sont-ils déjà récupérés ?\n\nOui : la tablette revient au stock, à vérifier. Pas encore : la commande reste notée « matériel à récupérer ».`,
+  const recupere = await demander(`La tablette et ses accessoires sont déjà récupérés ?\n\nSi oui, la tablette revient en stock, à vérifier. Sinon, la commande reste « matériel à récupérer ».`,
     { oui: 'Oui, récupérés', non: 'Pas encore' });
   return { partie, recupere };
 }
@@ -1243,10 +1243,10 @@ async function questionMateriel(commandes) {
 async function supprimerFamille(f, li, btn, commandes = []) {
   // Matériel pas encore noté (service offert jamais arrêté) : la question est posée ici.
   const { partie, recupere } = await questionMateriel(commandes);
-  const nom = await saisir(`Supprimer DÉFINITIVEMENT la famille « ${f.name} » ?\n\nMessages, photos, vidéos, rappels, anniversaires, membres et journal : rien ne pourra être récupéré.\n\nPour confirmer, retapez le nom de la famille :`);
+  const nom = await saisir(`Supprimer la famille « ${f.name} » pour toujours ?\n\nMessages, photos, vidéos, rappels et membres : **rien ne pourra être récupéré**.\nPour confirmer, tapez le nom de la famille.`);
   if (nom == null) return;
   const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
-  if (!simple(nom) || simple(nom) !== simple(f.name)) { prevenir('Le nom ne correspond pas : rien n\'a été supprimé.'); return; }
+  if (!simple(nom) || simple(nom) !== simple(f.name)) { prevenir('Ce n\'est pas le bon nom.\n\nRien n\'a été supprimé.'); return; }
   btn.disabled = true;
   try {
     await patienter('Suppression de la famille…', () => appeler('gestionSupprimerFamille', { fid: f.id, nom, ...(partie ? { recupere } : {}) }));
@@ -1255,9 +1255,9 @@ async function supprimerFamille(f, li, btn, commandes = []) {
     li.remove();
     location.hash = '#clients/familles';
     render();
-    prevenir(`La famille « ${f.name} » et toutes ses données sont supprimées.`);
+    prevenir(`La famille « ${f.name} » est supprimée.\n\nToutes ses données sont effacées.`);
   } catch (err) {
-    prevenir(`Suppression impossible : ${err.message}`, { lien: lienErreur(err) });
+    prevenir(`La famille n'a pas pu être supprimée.\n\n${messageErreur(err)}`, { lien: lienErreur(err) });
     btn.disabled = false;
   }
 }
@@ -1372,7 +1372,7 @@ function carteFamille(f) {
     confirmer: (v) => `Renommer la famille « ${f.name} » en « ${String(v).trim()} » ?\n\nLe nouveau nom s'affiche chez tous ses proches.`,
     enregistrer: async (v) => {
     const nom = v.trim();
-    if (!nom || nom.length > 40) { prevenir('Le nom doit faire entre 1 et 40 caractères.'); return false; }
+    if (!nom || nom.length > 40) { prevenir(nom ? 'Ce nom est trop long.\n\n40 caractères au plus.' : 'Il faut un nom.\n\nTapez le nom de la famille.'); return false; }
     try {
       if (nom !== f.name) {
         const avant = f.name;
@@ -1385,7 +1385,7 @@ function carteFamille(f) {
       annoncer('Nom changé');
       return true;
     } catch (err) {
-      prevenir(`Impossible : ${err.message}`);
+      prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
       return false;
     }
   } }));
@@ -1425,8 +1425,8 @@ function menuFamille(f, tete, commandes) {
     // Offrir : seulement une famille sans abonnement (jamais pour une famille qui paie ou qui a résilié).
     offerte || statut === 'aucun' ? { libelle: offerte ? 'Ne plus offrir le service' : 'Offrir le service', faire: async (b) => {
       if (!await demander(offerte
-        ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se mettra en pause et la commande offerte se termine : la tablette et ses accessoires sont à récupérer. Les photos et messages restent (pour tout effacer : « Supprimer la famille »).`
-        : `Offrir le service à « ${f.name} » ?\n\nLa famille ne paiera rien et sa tablette ne sera jamais mise en pause.`,
+        ? `Ne plus offrir le service à « ${f.name} » ?\n\nSa tablette se met en pause. La tablette et ses accessoires sont à récupérer. Les photos et messages restent.`
+        : `Offrir le service à « ${f.name} » ?\n\nLa famille **ne paiera rien** et sa tablette ne sera jamais mise en pause.`,
       { oui: offerte ? 'Ne plus offrir' : 'Offrir le service' })) return;
       const { partie, recupere } = offerte ? await questionMateriel(commandes) : {};
       b.disabled = true;
@@ -1438,7 +1438,7 @@ function menuFamille(f, tete, commandes) {
         render();
         annoncer(offerte ? 'Service plus offert' : 'Service offert');
       } catch (err) {
-        prevenir(`Impossible : ${err.message}`);
+        prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(err)}`);
         b.disabled = false;
       }
     } } : null,
@@ -1593,7 +1593,7 @@ async function migratePost(fid, snap) {
 }
 
 $('btn-migrate').addEventListener('click', async () => {
-  if (!await demander('Transférer toutes les anciennes photos et vidéos vers Storage ?', { oui: 'Transférer' })) return;
+  if (!await demander('Ranger les anciennes photos et vidéos ?\n\nElles passent dans le nouveau stockage. Rien n\'est effacé.', { oui: 'Transférer' })) return;
   $('btn-migrate').disabled = true;
   $('migrate-log').textContent = '';
   let done = 0;
