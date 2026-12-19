@@ -20,7 +20,7 @@ test('Nouvelle version publiée : rechargement au retour à l\'écran, pas penda
     const corps = (await rep.text()).replace("const VERSION_APPLI = 'dev';", "const VERSION_APPLI = 'aaaaaaa 2026-12-19T10:00';");
     await route.fulfill({ response: rep, body: corps });
   });
-  await julie.context.route('**/version.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sha: serveur, date: '2026-12-19T10:00:00Z' }) }));
+  await julie.context.route('**/version.json*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sha: serveur, date: '2026-12-19T10:00:00Z' }) }));
   await p.reload();
   await g.attendreVue(julie, 'view-home');
   assert.strictEqual(await p.evaluate(() => window.__papoteVersion), 'aaaaaaa 2026-12-19T10:00');

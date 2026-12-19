@@ -3549,17 +3549,30 @@ async function verifierMiseAJour() {
     if (Date.now() - majVerifieeLe < 60_000) return;
     majVerifieeLe = Date.now();
     try {
-      const r = await fetch('version.json', { cache: 'no-store' });
+      // ?verif : sw.js laisse passer sans sa copie gardée. Sinon, sur un réseau qui hésite, il rendait un vieux
+      // version.json gardé (celui d'avant la dernière publication) : version « différente », donc un rechargement
+      // pour rien, puis un autre toutes les 10 minutes (relecture du 19/12).
+      const r = await fetch('version.json?verif=maj', { cache: 'no-store' });
       const v = r.ok ? await r.json() : null;
       if (!v?.sha || VERSION_APPLI.split(' ')[0] === String(v.sha)) return;
       majAttendue = true;
     } catch { return; /* pas de réseau : au prochain retour */ }
   }
-  rechargerSiLibre();
+  // Pas à l'instant du retour à l'écran : une notification touchée (« Mamie vous appelle », SOS, « Envoyer une
+  // photo ») arrive juste après et doit être vue d'abord (voir majPasAvant).
+  clearTimeout(majMinuterie);
+  majMinuterie = setTimeout(rechargerSiLibre, 1500);
 }
+// Notification touchée, appli déjà ouverte : ce qu'elle demande (répondre à l'appel, rappeler après un SOS, ouvrir
+// l'envoi) n'est écrit nulle part, un rechargement à cet instant le perdrait. Pas de rechargement dans la minute.
+let majPasAvant = 0;
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'appel-ouvert') majPasAvant = Date.now() + 60_000; });
 function rienEnCours() {
-  return !!session?.family && $('loading').hidden && $('call').hidden && $('incoming').hidden && $('sheet-post').hidden
-    && $('sheet-reminder').hidden && !document.querySelector('.dialog-back:not(.closing), .guide-back')
+  // + photo ou vidéo en grand (vidéo en cours de lecture), fenêtre Wi-Fi, réglage ouvert en modification (changements
+  // pas encore enregistrés, même sans le doigt dans un champ) : relecture du 19/12.
+  return !!session?.family && Date.now() >= majPasAvant && $('loading').hidden && $('call').hidden && $('incoming').hidden
+    && $('sheet-post').hidden && $('sheet-reminder').hidden && $('sheet-wifi').hidden && $('viewer').hidden
+    && !document.querySelector('.dialog-back:not(.closing), .guide-back, .editing')
     && !enVol.size && !flushing && !preparationPhoto
     && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 }
@@ -3633,24 +3646,47 @@ function storageSansReponse(err) {
   return coupure;
 }
 
+let transfertsLongs = 0; // envois de plusieurs photos en route (voir upload)
+function reglerEssais(st) {
+  st.maxUploadRetryTime = st.maxOperationRetryTime = transfertsLongs > 0 ? (window.__papoteEssaisStorageMs || ESSAIS_PLUSIEURS_MS) : 10_000;
+}
+
 // avancement(0..1) : appelé pendant le transfert pour l'afficher (« Photo 1 sur 2 · 40 % »).
 // « auteur » : l'auteur peut effacer son fichier, comme un responsable (storage-eu.rules, règles 2, R4).
 async function upload(blob, ext, avancement, st = storage, longtemps = false) {
   const path = `families/${session.fid}/media/${doc(collection(db, 'families')).id}.${ext}`;
   const fileRef = ref(st, path);
   const meta = { contentType: blob.type, customMetadata: { auteur: session.uid } };
-  // Durée des nouveaux essais pour ce transfert (essais du banc : window.__papoteEssaisStorageMs, plus courte).
-  st.maxUploadRetryTime = st.maxOperationRetryTime = longtemps ? (window.__papoteEssaisStorageMs || ESSAIS_PLUSIEURS_MS) : 10_000;
+  // Durée des nouveaux essais (essais du banc : window.__papoteEssaisStorageMs, plus courte). Le réglage est sur
+  // l'instance Storage, partagée, et la librairie le relit à CHAQUE requête (chaque morceau de 256 Ko), pas une fois
+  // par transfert : une photo seule ou une vidéo lancée pendant un envoi de plusieurs photos (feuille refermée au bout
+  // de 15 s, envoi de fond) le remettait à 10 s pour la suite de cet envoi. Il reste donc long tant qu'un envoi de
+  // plusieurs photos est en route, et ne revient à 10 s qu'après le dernier (relecture du 19/12).
+  if (longtemps) transfertsLongs++;
+  reglerEssais(st);
   // Toujours un transfert qu'on peut arrêter : le téléphone qui perd le réseau n'attend pas la fin des 2 minutes de
   // nouveaux essais, l'envoi passe tout de suite « en attente de réseau » (19/12).
   const tache = uploadBytesResumable(fileRef, blob, meta);
   const stop = avancement ? tache.on('state_changed', (etat) => avancement(etat.totalBytes ? etat.bytesTransferred / etat.totalBytes : 0)) : null;
-  const horsLigne = () => tache.cancel();
+  let arrete = false;
+  const horsLigne = () => { arrete = true; tache.cancel(); };
   addEventListener('offline', horsLigne);
-  try { await tache; } finally { stop?.(); removeEventListener('offline', horsLigne); }
-  coupuresStorage = 0;
-  if (!storage && st === storageCoupe) { storage = st; storageCoupe = null; } // le réseau le laisse de nouveau passer
-  return { path, url: await getDownloadURL(fileRef) };
+  try {
+    await tache;
+    coupuresStorage = 0;
+    if (!storage && st === storageCoupe) { storage = st; storageCoupe = null; } // le réseau le laisse de nouveau passer
+    return { path, url: await getDownloadURL(fileRef) };
+  } catch (err) {
+    // Arrêté par nous à la perte du réseau : à traiter comme « hors ligne » même si le réseau est déjà revenu quand
+    // l'erreur arrive (sinon : compté comme une panne de Storage, photo seule repartie en petit par la base).
+    if (arrete && err && typeof err === 'object') err.horsLigne = true;
+    throw err;
+  } finally {
+    stop?.();
+    removeEventListener('offline', horsLigne);
+    if (longtemps) transfertsLongs--;
+    reglerEssais(st);
+  }
 }
 
 // Avancement de l'envoi (bouton + barre) : « Photo 1 sur 2 · 40 % », « Vidéo · 70 % ».
@@ -3710,7 +3746,7 @@ async function sendPhotos(item) {
       uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb });
     }
   } catch (err) {
-    if (!navigator.onLine) throw err; // les fichiers déjà transférés serviront à la reprise
+    if (!navigator.onLine || err?.horsLigne) throw err; // les fichiers déjà transférés serviront à la reprise
     // Réseau qui hésite (Storage sans réponse 10 s, 4G faible) : l'envoi n'est plus coupé en une photo par envoi.
     // Avant, 5 photos devenaient 5 envois : 5 cartes dans Photos, 10 lignes dans la cloche, 5 arrivées et 5 sons
     // chez Mamie (Tanguy, 17/12). Les photos déjà transférées sont gardées ; l'envoi attend et repart en un seul
@@ -3753,7 +3789,7 @@ async function sendPhoto(photo, text, author, silencieux, pid) {
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
-      if (!navigator.onLine) throw err;
+      if (!navigator.onLine || err?.horsLigne) throw err;
       storageSansReponse(err); // refus, ou 2e coupure de suite : sans Storage pour les envois suivants de cette session
     }
   }
@@ -3786,7 +3822,7 @@ async function sendVideo(video, text, author, silencieux, pid) {
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
-      if (!navigator.onLine) throw err;
+      if (!navigator.onLine || err?.horsLigne) throw err;
       // Le réseau n'a pas laissé passer la vidéo et elle est trop lourde pour la base : elle attend et repartira
       // par Storage (avant : « trop longue… gardez-la sous 30 secondes », alors que seul le réseau était en cause).
       // reseauBloque : on le dit en clair (voir queue).
