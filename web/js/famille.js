@@ -3569,8 +3569,10 @@ let majPasAvant = 0;
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'appel-ouvert') majPasAvant = Date.now() + 60_000; });
 function rienEnCours() {
   // + photo ou vidéo en grand (vidéo en cours de lecture), fenêtre Wi-Fi, réglage ouvert en modification (changements
-  // pas encore enregistrés, même sans le doigt dans un champ) : relecture du 19/12.
-  return !!session?.family && Date.now() >= majPasAvant && $('loading').hidden && $('call').hidden && $('incoming').hidden
+  // pas encore enregistrés, même sans le doigt dans un champ) : relecture du 19/12. Seulement sur l'accueil : le
+  // rechargement ramène à l'accueil, il ne doit pas sortir quelqu'un de Photos, des Messages ou de l'Aide ; il attend
+  // qu'il y revienne (vérifié toutes les 15 s).
+  return !!session?.family && !$('view-home').hidden && Date.now() >= majPasAvant && $('loading').hidden && $('call').hidden && $('incoming').hidden
     && $('sheet-post').hidden && $('sheet-reminder').hidden && $('sheet-wifi').hidden && $('viewer').hidden
     && !document.querySelector('.dialog-back:not(.closing), .guide-back, .editing')
     && !enVol.size && !flushing && !preparationPhoto
