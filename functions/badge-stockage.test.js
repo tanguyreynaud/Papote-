@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { calculer, appliquer, abonnementOk } = require('./badge-stockage');
-const { fichiersAEffacer } = require('./menage-fichiers');
+const { calculer, appliquer, mettreAJour, abonnementOk } = require('./badge-stockage');
+const { fichiersAEffacer, effacer } = require('./menage-fichiers');
 
 // Base factice : familles { fid: { data, membres: { uid: fiche } } }.
 function base(familles) {
@@ -80,4 +80,37 @@ test('ménage : fichiers de l\'envoi et copies légères de CETTE famille seulem
     ['families/F/media/a-leger.jpg', 'families/F/media/a.jpg', 'families/F/media/b-leger.jpg', 'families/F/media/b.jpg']);
   assert.deepStrictEqual(fichiersAEffacer({ type: 'message' }, 'F'), []);
   assert.deepStrictEqual(fichiersAEffacer(null, 'F'), []);
+});
+
+test('appliquer : badge trop gros pour Firebase (1 000 octets), retiré plutôt que laissé périmé', async () => {
+  const fids = Array.from({ length: 20 }, (_, i) => `famille${String(i).padStart(13, '0')}`);
+  const a = auth({ admin: true, stk: { m: ['A'], e: ['A'], r: [] } });
+  assert.strictEqual(await appliquer(a, 'u1', { m: fids, e: fids, r: fids }), true);
+  assert.deepStrictEqual(a.etat.claims, { admin: true });
+  assert.strictEqual(await appliquer(a, 'u1', { m: fids, e: fids, r: fids }), false, 'pas réécrit à chaque fois');
+});
+
+test('mettreAJour : la base bouge pendant l\'écriture (deux déclencheurs à la fois), le badge final est le bon', async () => {
+  const familles = { A: { data: { createdBy: 'x' }, membres: { u1: { uid: 'u1' } } } };
+  const db = base(familles);
+  const a = auth(undefined);
+  const ecrire = a.setCustomUserClaims;
+  // Le proche est retiré juste après la lecture, avant l'écriture du badge.
+  a.setCustomUserClaims = async (uid, c) => { delete familles.A.membres.u1; return ecrire(uid, c); };
+  await mettreAJour(db, a, 'u1');
+  assert.deepStrictEqual(a.etat.claims, {}, 'badge retiré au 2e tour');
+});
+
+test('ménage : le fichier déposé par un autre proche n\'est pas effacé', async () => {
+  const faits = [];
+  const fichier = (auteur, code) => ({
+    name: 'f',
+    getMetadata: async () => { if (code) { const e = new Error('x'); e.code = code; throw e; } return [{ metadata: auteur ? { auteur } : undefined }]; },
+    delete: async () => { faits.push(auteur || 'sans'); },
+  });
+  assert.strictEqual(await effacer(fichier('u1'), { authorUid: 'u1' }), true);
+  assert.strictEqual(await effacer(fichier('u2'), { authorUid: 'u1' }), false);
+  assert.strictEqual(await effacer(fichier(null), { authorUid: 'u1' }), true);
+  assert.strictEqual(await effacer(fichier('u1', 404), { authorUid: 'u1' }), false);
+  assert.deepStrictEqual(faits, ['u1', 'sans']);
 });

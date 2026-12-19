@@ -307,7 +307,7 @@ const fichiersGardes = []; // chemins enregistrés dans Storage (copies des fact
 const faussePoubelle = {
   deleteFiles: async ({ prefix }) => { fichiersEffaces.push(prefix); },
   getFiles: async () => [[]],
-  file: (nom) => ({ delete: async () => { fichiersEffaces.push(nom); }, save: async () => { fichiersGardes.push(nom); }, getSignedUrl: async () => ['https://simulation'] }),
+  file: (nom) => ({ name: nom, getMetadata: async () => [{}], delete: async () => { fichiersEffaces.push(nom); }, save: async () => { fichiersGardes.push(nom); }, getSignedUrl: async () => ['https://simulation'] }),
 };
 Object.defineProperty(admin, 'storage', { value: () => ({ bucket: () => faussePoubelle }), configurable: true });
 

@@ -21,6 +21,28 @@ function fichiersAEffacer(post, fid) {
   return [...chemins];
 }
 
+// storagePath est écrit par l'appli : un proche pouvait créer un envoi qui nomme le fichier d'un AUTRE proche de
+// sa famille, puis supprimer son propre envoi, et le serveur effaçait la photo de l'autre (la règle de Storage,
+// elle, ne laisse effacer que l'auteur ou un responsable). Le fichier porte son auteur (métadonnée « auteur »,
+// posée à l'envoi et vérifiée par storage-eu.rules) : s'il n'est pas celui de l'envoi, on n'y touche pas
+// (relecture du 19/12). Sans auteur (fichiers rangés par l'admin, anciens fichiers) : effacé.
+async function effacer(fichier, post) {
+  let auteur = null;
+  try {
+    const [meta] = await fichier.getMetadata();
+    auteur = (meta && meta.metadata && meta.metadata.auteur) || null;
+  } catch (e) {
+    if (e && e.code === 404) return false; // déjà effacé par l'appli
+    throw e;
+  }
+  if (auteur && post.authorUid && auteur !== post.authorUid) {
+    logger.warn(`Fichier ${fichier.name} gardé : déposé par un autre que l'auteur de l'envoi supprimé`);
+    return false;
+  }
+  await fichier.delete({ ignoreNotFound: true });
+  return true;
+}
+
 const menageEnvoiSupprime = onDocumentDeleted(
   { document: 'families/{fid}/posts/{pid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
   async (event) => {
@@ -28,9 +50,8 @@ const menageEnvoiSupprime = onDocumentDeleted(
     const chemins = fichiersAEffacer(post, event.params.fid);
     if (!chemins.length) return;
     const bucket = admin.storage().bucket(BUCKET_STORAGE);
-    // Déjà effacé par l'appli (admin, ou règle d'effacement qui passe) : ignoreNotFound.
-    await Promise.all(chemins.map((c) => bucket.file(c).delete({ ignoreNotFound: true })
+    await Promise.all(chemins.map((c) => effacer(bucket.file(c), post)
       .catch((e) => logger.warn(`Fichier ${c} non effacé`, e.message))));
   });
 
-module.exports = { menageEnvoiSupprime, fichiersAEffacer };
+module.exports = { menageEnvoiSupprime, fichiersAEffacer, effacer };

@@ -24,71 +24,8 @@ const { logger } = require('firebase-functions/v2');
 const { onDocumentWritten, onDocumentUpdated } = require('./base').declencheurs;
 const { db: base, BASE_FIRESTORE, REGION_FIRESTORE } = require('./base');
 
-// Même liste que abonnementOk (firestore.rules et storage-eu.rules).
-const STATUTS_OK = ['offert', 'actif', 'impaye', 'installation'];
-const STATUTS_FERMES = ['aucun', 'suspendu', 'resilie'];
-
-function abonnementOk(fam) {
-  const abo = fam && fam.abonnement != null ? fam.abonnement : null;
-  if (abo == null) return true;
-  const statut = typeof abo.statut === 'string' ? abo.statut : '';
-  if (STATUTS_OK.includes(statut)) return true;
-  const etape = fam.installation && typeof fam.installation.etape === 'string' ? fam.installation.etape : 'fini';
-  return etape !== 'fini' && !STATUTS_FERMES.includes(statut);
-}
-
-function responsable(fam, uid) {
-  return !!fam && (fam.createdBy === uid || (Array.isArray(fam.admins) && fam.admins.includes(uid)));
-}
-
-/** Badge d'un compte, calculé depuis ses fiches membres (toutes familles) et les familles elles-mêmes. */
-async function calculer(db, uid) {
-  const fiches = await db.collectionGroup('members').where('uid', '==', uid).get();
-  const badge = { m: [], e: [], r: [] };
-  for (const fiche of fiches.docs) {
-    // Seulement families/{fid}/members/{uid} (pas une autre sous-collection « members » ailleurs).
-    const famRef = fiche.ref.parent.parent;
-    if (!famRef || fiche.ref.id !== uid || famRef.parent.id !== 'families') continue;
-    const membre = fiche.data() || {};
-    if ((membre.status || 'active') === 'pending') continue;
-    const famSnap = await famRef.get();
-    if (!famSnap.exists) continue;
-    const fam = famSnap.data();
-    const fid = famRef.id;
-    badge.m.push(fid);
-    if (abonnementOk(fam)) badge.e.push(fid);
-    if (responsable(fam, uid)) badge.r.push(fid);
-  }
-  for (const k of Object.keys(badge)) badge[k].sort();
-  return badge;
-}
-
-const meme = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
-
-/** Écrit le badge sur le compte, sans toucher aux autres badges. Rend true s'il a changé. */
-async function appliquer(auth, uid, badge) {
-  let user;
-  try {
-    user = await auth.getUser(uid);
-  } catch (e) {
-    if (e && e.code === 'auth/user-not-found') return false; // compte effacé : rien à faire
-    throw e;
-  }
-  const claims = { ...(user.customClaims || {}) };
-  const vide = !badge.m.length;
-  if (vide ? !('stk' in claims) : meme(claims.stk, badge)) return false;
-  if (vide) delete claims.stk;
-  else claims.stk = badge;
-  await auth.setCustomUserClaims(uid, claims);
-  return true;
-}
-
-async function mettreAJour(db, auth, uid) {
-  const badge = await calculer(db, uid);
-  const change = await appliquer(auth, uid, badge);
-  if (change) logger.info(`Badge stockage de ${uid} : membre ${badge.m.length}, dépôt ${badge.e.length}, responsable ${badge.r.length}`);
-  return badge;
-}
+const { abonnementOk, responsable, calculer, appliquer, mettreAJour: mettreAJourSans, meme } = require('./badge-calcul');
+const mettreAJour = (db, auth, uid) => mettreAJourSans(db, auth, uid, logger);
 
 const badgeMembre = onDocumentWritten(
   { document: 'families/{fid}/members/{uid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
@@ -101,16 +38,29 @@ const badgeMembre = onDocumentWritten(
     await mettreAJour(base(), admin.auth(), uid);
   });
 
-const CHAMPS_FAMILLE = ['abonnement', 'installation', 'createdBy', 'admins'];
+// Ce qui compte pour le badge, pas les champs entiers : abonnement.majLe (chaque passage de Stripe) ou les étapes
+// de l'installation ne recalculent plus toute la famille pour rien (relecture du 19/12).
+const effet = (fam) => [abonnementOk(fam), fam.createdBy || '', Array.isArray(fam.admins) ? [...fam.admins].sort() : []];
 const badgeFamille = onDocumentUpdated(
   { document: 'families/{fid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
   async (event) => {
     const avant = event.data.before.data() || {};
     const apres = event.data.after.data() || {};
-    if (CHAMPS_FAMILLE.every((k) => meme(avant[k], apres[k]))) return;
+    if (meme(effet(avant), effet(apres))) return;
     const db = base();
     const membres = await db.collection(`families/${event.params.fid}/members`).select('uid').get();
-    for (const m of membres.docs) await mettreAJour(db, admin.auth(), m.get('uid') || m.id);
+    // Un compte en échec ne prive pas les suivants de leur mise à jour ; l'erreur ressort à la fin (nouvel essai
+    // du déclencheur s'il est réglé pour, et trace dans le journal).
+    let echec = null;
+    for (const m of membres.docs) {
+      try {
+        await mettreAJour(db, admin.auth(), m.get('uid') || m.id);
+      } catch (e) {
+        logger.error(`Badge stockage de ${m.id} non mis à jour`, e && e.message);
+        echec = e;
+      }
+    }
+    if (echec) throw echec;
   });
 
 const badgeStockage = onCall({ maxInstances: 3 }, async (request) => {
@@ -119,4 +69,4 @@ const badgeStockage = onCall({ maxInstances: 3 }, async (request) => {
   return { badge };
 });
 
-module.exports = { badgeMembre, badgeFamille, badgeStockage, calculer, appliquer, abonnementOk, responsable };
+module.exports = { badgeMembre, badgeFamille, badgeStockage, calculer, appliquer, mettreAJour, abonnementOk, responsable };
