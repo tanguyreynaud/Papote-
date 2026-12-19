@@ -1242,9 +1242,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 :root[data-theme="dark"] .danger-btn { color: var(--accent-text); }
 .data-card p { margin: 10px 0; } .data-card summary { font-size: 19px; }
 
-/* Envoi de plusieurs photos : défilement horizontal, une photo à la fois */
+/* Envoi de plusieurs photos : défilement horizontal, une photo à la fois. Fond de la page (crème) autour d'une photo
+   moins haute que la plus haute de l'envoi, plus de bandes noires (Tanguy, 19/12, choix A). */
 .shot-multi { position: relative; }
-.shot-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: center; background: #000; }
+.shot-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; align-items: center; background: var(--bg); }
 .shot-strip::-webkit-scrollbar { display: none; }
 .shot-strip .shot-frame { flex: 0 0 100%; scroll-snap-align: center; }
 .shot-strip img { max-height: 75vh; object-fit: contain; }
