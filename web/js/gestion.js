@@ -3492,24 +3492,20 @@ function blocAgir(zone, t) {
   zone.hidden = true;
   $('dt-agir-menu').replaceChildren();
   if (!relieeAUneFamille(t)) return;
-  // Bandeau juste sous le titre de la fiche (Tanguy 19/12, ad02) : « Un instant… » puis le résultat, toujours à l'écran,
-  // avec une croix pour le fermer. Une réponse qui arrive après la croix le rouvre.
-  const texteRetour = h('span', { class: 'retour-texte' });
-  const fermerRetour = h('button', { type: 'button', class: 'fermer', 'aria-label': 'Fermer ce message' }, '✕');
-  const retour = h('div', { class: 'retour-ordre', hidden: true, role: 'status' }, texteRetour, fermerRetour);
+  // Réponse d'une action : toujours dans une fenêtre (Tanguy 19/12, ad02 : « ça devrait charger à l'écran dans la popup »,
+  // « enlève les bandeaux »). Fenêtre fermée pendant l'attente : la réponse en rouvre une dès qu'elle arrive.
   const detail = h('div', { hidden: true });
   const choix = h('div', { class: 'choix-ordre', hidden: true });
   const boutons = new Map();
   const occuper = (actif) => boutons.forEach((b) => { b.disabled = actif; });
-  let suivi = null; // fenêtre qui suit l'action en cours (suivreAction), tant qu'elle est ouverte
+  let suivi = null; // fenêtre qui suit l'action en cours (suivreAction)
+  let titreSuivi = `Tablette ${t.ref || ''}`.trim();
   const montrer = (texte, classe) => {
-    if (suivi) suivi.maj(texte, classe === 'ok' || classe === 'ko' ? classe : 'en-attente');
-    zone.hidden = false;
-    retour.hidden = false;
-    retour.className = `retour-ordre ${classe || ''}`;
-    enrichir(texteRetour, texte);
+    const etat = classe === 'ok' || classe === 'ko' ? classe : 'en-attente';
+    if (!suivi || !suivi.ouverte()) suivi = suivreAction(titreSuivi, '');
+    suivi.maj(texte, etat);
   };
-  fermerRetour.addEventListener('click', () => { retour.hidden = true; detail.hidden = true; if (choix.hidden) zone.hidden = true; });
+  const ouvrirSuivi = (titre) => { titreSuivi = titre; suivi = suivreAction(titre, ''); };
   // Menu allégé (11/12, « il y a trop d'actions ») : ce qui sert souvent en vue, dans l'ordre d'usage ; le dépannage
   // et le dangereux derrière une ligne chacun (dialogue.js, data-groupe).
   const COURANTS = ['maj', 'canal', 'bonjour', 'restart'];
@@ -3538,7 +3534,7 @@ function blocAgir(zone, t) {
     h('div', { 'data-groupe': 'Perdue ou volée', 'data-detail': 'Verrouiller, remettre à zéro, tout couper', 'data-danger': '' }, ...ordres(PERDUE), volee));
   $('dt-agir-menu').append(menu);
   menusDansLaPage($('dt-agir-menu'));
-  zone.replaceChildren(retour, choix, detail);
+  zone.replaceChildren(choix, detail);
 
   async function lancerOrdre(o, b) {
     detail.hidden = true;
@@ -3572,8 +3568,8 @@ function blocAgir(zone, t) {
     if ((saisi || '').trim().toUpperCase() !== String(t.ref || t.serieAndroid).toUpperCase()) { prevenir('Numéro différent : rien n\'a été fait.'); return; }
     occuper(true);
     boutonCharge(b, true);
-    suivi = suivreAction(`Tout couper · ${nomTablette(t)}`, '');
-    montrer(`Un instant… coupure de ${nomTablette(t)} demandée à ${heure()}.`, 'en-attente');
+    ouvrirSuivi(`Tout couper · ${nomTablette(t)}`);
+    montrer(`**Un instant…** (demandé à ${heure()})`, 'en-attente');
     try {
       const r = await appeler('tabletteVolee', { serie: t.serieAndroid, effacer: effacer === true });
       const morceaux = [
@@ -3584,12 +3580,12 @@ function blocAgir(zone, t) {
         'fiche passée en « Perdue »',
       ];
       boutonCharge(b, false);
-      montrer(`✓ ${heure()} · ${morceaux.join(', ')}.${r.attente ? ` ${r.attente}` : ''}${(r.erreurs || []).length ? ` À vérifier : ${r.erreurs.join(' ; ')}` : ''} Pensez à suspendre la carte SIM (Lyca).`, 'ok');
+      montrer(`**✓ C'est fait** (${heure()})\n${morceaux.map((m) => `• ${m.replace(/^./, (x) => x.toUpperCase())}`).join('\n')}${r.attente ? `\n${r.attente}` : ''}${(r.erreurs || []).length ? `\n**À vérifier** : ${r.erreurs.join(' ; ')}` : ''}\n**À faire** : suspendre la carte SIM (Lyca).`, 'ok');
       signalerChangement();
     } catch (err) {
       occuper(false);
       boutonCharge(b, false);
-      montrer(`La tablette n'a pas pu être coupée (${messageErreur(err)}).`, 'ko');
+      montrer(`**✗ Pas coupée**\n${messageErreur(err)}`, 'ko');
     }
   }
 
@@ -3598,7 +3594,7 @@ function blocAgir(zone, t) {
     boutonCharge(b, true);
     const demandeA = heure();
     const quoi = o.type === 'canal' ? `Passer en ${extra.canal === 'test' ? 'Test' : 'Normal'}` : o.titre;
-    suivi = suivreAction(`${quoi} · ${nomTablette(t)}`, '');
+    ouvrirSuivi(`${quoi} · ${nomTablette(t)}`);
     montrer(`**Un instant…** (demandé à ${demandeA})\nLa tablette se réveille, jusqu'à ${Math.round((o.attente || 120_000) / 60_000)} min.`, 'en-attente');
     let ref = null;
     try {
@@ -3611,7 +3607,7 @@ function blocAgir(zone, t) {
     } catch (err) {
       occuper(false);
       boutonCharge(b, false);
-      montrer(`L'ordre n'a pas pu être envoyé (${messageErreur(err)}).`, 'ko');
+      montrer(`**✗ Pas envoyé à la tablette**\n${messageErreur(err)}`, 'ko');
       return;
     }
     const fini = (texte, classe) => {
@@ -3622,18 +3618,18 @@ function blocAgir(zone, t) {
       montrer(texte, classe);
     };
     let minuterie = setTimeout(() => {
-      fini(`Pas de réponse après ${Math.round((o.attente || 120_000) / 60_000)} min : la tablette est peut-être éteinte ou sans réseau. Elle fera « ${o.titre} » dès qu'elle se reconnectera.`, 'ko');
+      fini(`**Pas de réponse après ${Math.round((o.attente || 120_000) / 60_000)} min**\nLa tablette est peut-être éteinte ou sans réseau. Elle le fera dès qu'elle se reconnecte.`, 'ko');
     }, o.attente || 120_000);
     stopOrdre = onSnapshot(ref, async (snap) => {
       const c = snap.data();
       if (!c || c.state === 'pending') return;
-      if (c.state === 'running') { montrer(`${heure()} · ${c.result || 'La tablette redémarre…'} Papote dira quand elle est revenue.`, 'en-attente'); return; }
+      if (c.state === 'running') { montrer(`**La tablette redémarre…** (${heure()})\nLa réponse s'affiche quand Papote est revenue.`, 'en-attente'); return; }
       const ok = c.state === 'done';
       let texte = c.result || (ok ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.');
       if (o.type === 'journal' && ok) texte = await montrerJournal(texte);
       fini(`**${ok ? '✓ C\'est fait' : '✗ Pas fait'}** (${heure()})\n${texte}`, ok ? 'ok' : 'ko');
       deleteDoc(ref).catch(() => null); // résultat affiché : l'ordre n'a plus besoin d'être gardé
-    }, (err) => fini(`Résultat illisible (${messageErreur(err)}).`, 'ko'));
+    }, (err) => fini(`**✗ Réponse illisible**\n${messageErreur(err)}`, 'ko'));
   }
 
   // Journal : la tablette vient de l'envoyer avec son état (ordre « status »), on le lit dans families/{fid}/logs.
@@ -3670,11 +3666,9 @@ function blocAgir(zone, t) {
       await updateDoc(doc(d, 'families', t.fid), { sansRaccrocher: !enleve, rev: increment(1) });
       familleTablette = { ...f, sansRaccrocher: !enleve };
       rafraichirSousTitres();
-      zone.hidden = false;
-      montrer(`✓ ${heure()} · Bouton « Raccrocher » ${enleve ? 'remis' : 'enlevé'} : la tablette l'applique à son réveil (notification envoyée).`, 'ok');
+      montrer(`**✓ C'est fait** (${heure()})\nBouton « Raccrocher » ${enleve ? 'remis' : 'enlevé'}. La tablette l'applique dans un instant.`, 'ok');
     } catch (err) {
-      zone.hidden = false;
-      montrer(`Réglage non enregistré (${messageErreur(err)}).`, 'ko');
+      montrer(`**✗ Pas enregistré**\n${messageErreur(err)}`, 'ko');
     } finally {
       boutonCharge(b, false);
     }
@@ -3696,7 +3690,7 @@ function blocAgir(zone, t) {
       for (const [cle, input] of [['volume', ig], ['volumeAppel', ia], ['volumeSonnerie', is]]) {
         if (input.value === '') continue;
         const v = Number(input.value);
-        if (!Number.isInteger(v) || v < 10 || v > 100) { montrer('Chaque volume va de 10 à 100.', 'ko'); return; }
+        if (!Number.isInteger(v) || v < 10 || v > 100) { montrer('**✗ Pas enregistré**\nChaque volume va de 10 à 100.', 'ko'); return; }
         champs[cle] = v;
       }
       boutonCharge(appliquer, true);
@@ -3705,15 +3699,15 @@ function blocAgir(zone, t) {
         await updateDoc(doc(d, 'families', t.fid), champs);
         familleTablette = { ...f, ...champs, rev: undefined };
         rafraichirSousTitres();
-        montrer(`✓ ${heure()} · Volumes enregistrés : la tablette les applique à son réveil (notification envoyée).`, 'ok');
+        montrer(`**✓ C'est fait** (${heure()})\nVolumes enregistrés. La tablette les applique dans un instant.`, 'ok');
         choix.hidden = true;
       } catch (err) {
-        montrer(`Volumes non enregistrés (${messageErreur(err)}).`, 'ko');
+        montrer(`**✗ Volumes pas enregistrés**\n${messageErreur(err)}`, 'ko');
       } finally {
         boutonCharge(appliquer, false);
       }
     });
-    const annuler = h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { choix.hidden = true; if (retour.hidden) zone.hidden = true; } }, 'Annuler');
+    const annuler = h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { choix.hidden = true; if (detail.hidden) zone.hidden = true; } }, 'Annuler');
     choix.hidden = false;
     zone.hidden = false;
     choix.replaceChildren(h('strong', {}, 'Volumes'), lg, la, ls, h('span', { class: 'choix-boutons' }, appliquer, annuler));

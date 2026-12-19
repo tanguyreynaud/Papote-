@@ -143,7 +143,7 @@ export const prevenir = (texte, { lien = null } = {}) => boite({ texte, oui: 'D\
 
 // Fenêtre qui suit une action jusqu'à sa réponse (Tanguy 19/12, ad02 : « ça devrait charger à l'écran dans la popup »).
 // Ouverte avec « Un instant… » et une roue, puis maj(texte, 'ok'|'ko') montre la réponse et le bouton « OK ».
-// Pendant l'attente, « Fermer » laisse l'action continuer : la réponse s'affiche alors dans le bandeau de la fiche.
+// Pendant l'attente, « Fermer » laisse l'action continuer : la réponse rouvre une fenêtre quand elle arrive.
 // Rend { maj(texte, etat), ouverte() }.
 export function suivreAction(titre, texte) {
   const d = document.createElement('dialog');
@@ -173,7 +173,7 @@ export function suivreAction(titre, texte) {
   boutons.append(b);
   const aide = document.createElement('p');
   aide.className = 'suivi-aide';
-  aide.textContent = 'Vous pouvez fermer : la réponse s\'affichera aussi en haut de la fiche.';
+  enrichir(aide, '**Vous pouvez fermer** : la réponse s\'ouvrira dès qu\'elle arrive.');
   d.append(t, ligne, aide, boutons);
   document.body.append(d);
   d.showModal();
