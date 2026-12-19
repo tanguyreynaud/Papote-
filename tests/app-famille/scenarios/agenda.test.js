@@ -99,16 +99,18 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
 
   // Sauter seulement la prochaine fois (ap13, 19/12) : le Kiné (mardi et vendredi 14 h 30) ne sonnera pas au prochain
   // mardi ou vendredi, puis sonne à nouveau. La tablette suit enPauseJusquau, rien d'autre.
+  // À l'heure de Paris, comme la page.
   const prochain = (() => {
-    const n = new Date();
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).map((x) => [x.type, x.value]));
     for (let i = 0; i < 8; i++) {
-      const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + i);
-      if (i === 0 && `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` >= '14:30') continue;
-      if ([2, 5].includes(d.getDay())) return d;
+      const d = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + i));
+      if (i === 0 && `${p.hour}:${p.minute}` >= '14:30') continue;
+      if ([2, 5].includes(d.getUTCDay())) return d.toISOString().slice(0, 10);
     }
     return null;
   })();
-  const jourDit = prochain.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
+  const jourDit = new Date(`${prochain}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
   await kine.locator('button', { hasText: 'Mettre en pause' }).click();
   await julie.page.locator('button', { hasText: 'Aujourd\'hui seulement' }).waitFor({ state: 'detached' });
   await g.repondre(julie, `Seulement la prochaine fois : ${jourDit} à 14 h 30`);
@@ -117,7 +119,7 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
   const kineId = k.id;
   await g.attendreBase(async () => {
     const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
-    return d.enPauseJusquau === prochain.toLocaleDateString('sv-SE') && d.pauseUneFois === true;
+    return d.enPauseJusquau === prochain && d.pauseUneFois === true;
   }, 'jour sauté une seule fois');
   await kine.locator('button', { hasText: 'Remettre ce jour-là' }).click();
   await g.toast(julie, `Le rappel sonnera bien ${jourDit}`);

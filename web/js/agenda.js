@@ -85,29 +85,44 @@ async function changerPause(r, valeur, uneFois = false) {
   bumpRev(batch, session.fid);
   await batch.commit();
 }
-// Jour (« AAAA-MM-JJ ») de la prochaine sonnerie d'un rappel répété, ou null (terminé). Aujourd'hui compte si
-// l'heure n'est pas encore passée. Même règle que la tablette (happensOn) : jours de la semaine, date de fin.
+// Jour et heure à Paris : la tablette et le serveur comptent à l'heure de Paris, même pour un proche à l'étranger
+// (relecture Fable, 19/12).
+function paris(decalageJours = 0) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const d = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + decalageJours));
+  return { cle: d.toISOString().slice(0, 10), semaine: d.getUTCDay(), heure: `${p.hour}:${p.minute}` };
+}
+const minutes = (hhmm) => { const [h, m] = String(hhmm || '').split(':').map(Number); return h * 60 + m; };
+const tombeLe = (r, cle, semaine) => !(r.finLe && cle > r.finLe) && (r.repeat === 'daily' || (r.repeat === 'weekly' && (r.days || []).includes(semaine)));
+
+// Jour (« AAAA-MM-JJ ») de la prochaine sonnerie d'un rappel répété, ou null. Aujourd'hui compte si l'heure n'est pas
+// encore passée. Même règle que la tablette (happensOn) : jours de la semaine, date de fin.
+// null aussi pendant l'heure qui suit la sonnerie d'aujourd'hui, si Mamie ne l'a pas confirmée : la tablette le montre
+// encore, et la pause (qui commence aujourd'hui) le fermerait tout de suite (relecture Fable, 19/12).
 function prochaineFois(r) {
   if (r.repeat !== 'daily' && r.repeat !== 'weekly') return null;
-  const maintenant = new Date();
-  const heure = `${String(maintenant.getHours()).padStart(2, '0')}:${String(maintenant.getMinutes()).padStart(2, '0')}`;
+  const auj = paris(0);
+  if (tombeLe(r, auj.cle, auj.semaine) && r.time <= auj.heure && minutes(auj.heure) - minutes(r.time) < 60
+    && !(r.lastAck && r.lastAck.startsWith(auj.cle))) return null;
   for (let i = 0; i < 8; i++) {
-    const d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() + i);
-    const cle = d.toLocaleDateString('sv-SE');
-    if (r.finLe && cle > r.finLe) return null;
-    if (i === 0 && String(r.time || '') <= heure) continue;
-    if (r.repeat === 'daily' || (r.days || []).includes(d.getDay())) return cle;
+    const j = paris(i);
+    if (r.finLe && j.cle > r.finLe) return null;
+    if (i === 0 && String(r.time || '') <= j.heure) continue;
+    if (tombeLe(r, j.cle, j.semaine)) return j.cle;
   }
   return null;
 }
 const jourLong = (j) => new Date(`${j}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
 const unJourSaute = (r) => enPause(r) && r.pauseUneFois === true;
+// Le jour sauté est aujourd'hui et l'heure est passée : il « n'a pas sonné », il ne « sonnera » plus.
+const dejaPasse = (r) => { const auj = paris(0); return r.enPauseJusquau === auj.cle && String(r.time || '') <= auj.heure; };
 
 async function pause(r) {
   if (enPause(r)) {
     const saute = unJourSaute(r);
     await changerPause(r, deleteField());
-    toastAgenda(saute ? `Le rappel sonnera bien ${jourLong(r.enPauseJusquau)}` : 'Rappel repris');
+    toastAgenda(saute && !dejaPasse(r) ? `Le rappel sonnera bien ${jourLong(r.enPauseJusquau)}` : 'Rappel repris');
     return;
   }
   const jour = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
@@ -229,7 +244,7 @@ function renderReminders() {
       li.classList.add('en-pause');
       const p = document.createElement('p');
       p.className = 'small pause-note';
-      p.textContent = unJourSaute(r) ? `Ne sonnera pas sur la tablette ${jourLong(r.enPauseJusquau)} (une seule fois)`
+      p.textContent = unJourSaute(r) ? (dejaPasse(r) ? 'N\'a pas sonné sur la tablette aujourd\'hui (une seule fois)' : `Ne sonnera pas sur la tablette ${jourLong(r.enPauseJusquau)} (une seule fois)`)
         : r.enPauseJusquau === POUR_TOUJOURS ? 'En pause' : `En pause jusqu'au ${dateCourte(r.enPauseJusquau)} inclus`;
       body.append(p);
     }
