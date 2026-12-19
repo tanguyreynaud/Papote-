@@ -42,9 +42,9 @@ test('Box coupée : « OK » touché sans réseau, tablette rallumée sans rése
   assert.ok(photo.largeur > 100, `la photo du cadre est toujours là sans réseau (${JSON.stringify(photo)})\n${await diagnostic(mamie)}`);
   await mamie.page.waitForTimeout(2000);
   assert.strictEqual(await mamie.visible('#overlay'), false, 'B, déjà vue, ne revient pas en grand au redémarrage');
-  // « Pas d'internet » sur l'accueil (10 s après un démarrage sans réseau).
+  // « Pas de connexion » sur l'accueil (« Pas d'internet » avant le lot 3 de la tablette, 19/12) (10 s après un démarrage sans réseau).
   await chezMamie(mamie, '.net-banner', 40_000);
-  assert.match(await mamie.texte('.net-banner'), /Pas d’internet/);
+  assert.match(await mamie.texte('.net-banner'), /Pas de connexion/);
   // Mamie peut toujours feuilleter ses photos.
   await mamie.toucher('#home-frame');
   await chezMamie(mamie, '#view-photos', 10_000);
@@ -67,7 +67,7 @@ test('Box coupée : « OK » touché sans réseau, tablette rallumée sans rése
   await mamie.toucher('#overlay-close');
   await g.attendreBase(async () => (await posts(fid)).every((p) => p.seenAt), 'C vue', 60_000);
   await mamie.page.locator('.net-banner').waitFor({ state: 'hidden', timeout: 90_000 })
-    .catch(async () => assert.fail(`« Pas d'internet » reste affiché après le retour du réseau.\n${await diagnostic(mamie)}`));
+    .catch(async () => assert.fail(`« Pas de connexion » reste affiché après le retour du réseau.\n${await diagnostic(mamie)}`));
   // Ce que le navigateur de la tablette a écrit pendant la coupure est attendu.
   banc.tolerer(mamie, /ERR_INTERNET_DISCONNECTED|Could not reach Cloud Firestore backend|net::ERR_/);
 });
