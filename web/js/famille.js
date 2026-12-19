@@ -4533,7 +4533,7 @@ async function demanderToujoursLa() {
   if (raccrocher || q.sansReponse) { $('call-hangup').click(); return; }
   questionSuivante = Date.now() + dureeToujoursLa();
 }
-// ap05 : le bandeau reste jusqu'au toucher du proche.
+// ap05 : le message reste au milieu de l'écran jusqu'au toucher du proche (« OK » ou n'importe où dessus).
 $('call-forfait').addEventListener('click', () => { $('call-forfait').hidden = true; });
 function noterReseauAppel(reseau) {
   visio.reseau = reseau;
@@ -4555,9 +4555,9 @@ function debutVisio() {
     const nonComptees = Math.floor((Date.now() - Math.max(visio.debut, vuLe)) / (window.__papoteMinuteAppelMs || 60_000));
     const reste = minutesVisioRestantes(Math.max(0, nonComptees));
     if (!f || f.pourCent < 50 || reste === null || (f.depuis && !f.fin)) return;
-    $('call-forfait').textContent = reste < 10 || f.pourCent >= 80
-      ? `${palier} min d'appel. Bientôt l'appel continuera sans image, jusqu'au prochain forfait.`
-      : `${palier} min d'appel. Il reste environ ${dureeMinutes(reste)} ce mois-ci.`;
+    $('call-forfait-texte').textContent = reste < 10 || f.pourCent >= 80
+      ? `${palier} min d'appel.\nBientôt l'appel continuera sans image, jusqu'au prochain forfait.`
+      : `${palier} min d'appel.\nIl reste environ ${dureeMinutes(reste)} ce mois-ci.`;
     $('call-forfait').classList.add('touchable');
     $('call-forfait').hidden = false;
   }, 5_000);
@@ -8006,10 +8006,10 @@ function renderWifi() {
   $('wifi-modify').hidden = !joignable;
   $('wifi-current').textContent = joignable
     // Tablette sur sa carte SIM (le cas de toutes les familles au départ) : pas « pas encore connu », elle n'en a pas.
-    ? (wifiCourant() || (targetTablet()?.sim ? 'Aucun : la tablette passe par sa carte SIM' : 'Réseau actuel pas encore connu'))
-    // Même diagnostic que le bandeau de l'accueil (banc du 19/11 : les deux messages se contredisaient).
-    : tabletteEnLigne() ? 'La tablette ne répond pas : le Wi-Fi se règle sur la tablette.'
-      : 'Tablette hors ligne : le Wi-Fi se règle sur la tablette.';
+    ? (wifiCourant() || (targetTablet()?.sim ? 'Aucun' : 'Réseau actuel pas encore connu'))
+    // Hors ligne ou sans réponse (Tanguy 19/12 : « on peut juste mettre aucun ») : le dernier connu, sinon « Aucun ».
+    // L'état de la tablette est déjà dit en haut de la page (« Hors ligne »).
+    : (wifiCourant() || 'Aucun');
 }
 
 
@@ -8550,7 +8550,7 @@ function joursPasVue() {
 }
 const joursTexte = (n) => (n === 1 ? '1 jour' : `${n} jours`);
 function renderAlertePasVue() {
-  $('alerte-pas-vue-value').textContent = `Alerte aux responsables après ${joursTexte(joursPasVue())}`;
+  $('alerte-pas-vue-value').textContent = `Si pas touchée pendant ${joursTexte(joursPasVue())}`;
 }
 let alertePasVueEnCours = false;
 SETTINGS['alerte-pas-vue-card'] = {
@@ -8646,9 +8646,10 @@ function minutesVisioRestantes(dejaMin = 0) {
 // « 45 min », « 1 h 20 » ; arrondi aux 5 minutes.
 function dureeMinutes(min) {
   const m = Math.max(5, Math.round(min / 5) * 5);
-  if (m < 60) return `${m} min`;
+  // Espaces insécables : « 1 h 10 » ne se coupe jamais en fin de ligne.
+  if (m < 60) return `${m}\u00a0min`;
   const h = Math.floor(m / 60), r = m % 60;
-  return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`;
+  return r ? `${h}\u00a0h\u00a0${String(r).padStart(2, '0')}` : `${h}\u00a0h`;
 }
 // Ligne sous « Appeler … en vidéo ? » (ap04) : seulement quand il reste moins d'1 h, ou que l'image est déjà coupée.
 function ligneMinutesAppel() {
@@ -8691,7 +8692,8 @@ function renderOptions() {
   // Bouton « Raccrocher » de la tablette (13/12) : allumé sauf si un responsable (ou Papote) l'a enlevé.
   if (!$('opt-raccrocher').disabled) $('opt-raccrocher').checked = session.family?.sansRaccrocher !== true;
   // Dire chez qui (Tanguy, 14/12) : c'est le bouton de la tablette de Mamie, pas celui du téléphone du proche.
-  $('opt-raccrocher-sous').textContent = `Sur la tablette ${deQuiRaccrocher()}`;
+  // Textes courts, sur une ligne (Tanguy 19/12) : la page dit déjà « La tablette ».
+  $('verif-camera-sous').textContent = session.family?.nomAChoisir || !session.family?.name ? 'Pour bien cadrer votre proche' : `Pour bien cadrer ${session.family.name}`;
 }
 
 const accueilChoisi = (o) => (o?.accueil === 'visages' ? 'visages' : 'heure');

@@ -15,7 +15,7 @@ test('Réglages de la tablette : enlever puis remettre le bouton « Raccrocher �
   await julie.page.locator('#rg-tablette').waitFor({ state: 'visible' });
   await julie.page.locator('#opt-raccrocher-ligne').scrollIntoViewIfNeeded();
   assert.strictEqual(await julie.page.isChecked('#opt-raccrocher'), true, 'bouton affiché au départ');
-  assert.strictEqual(await julie.page.innerText('#opt-raccrocher-sous'), 'Sur la tablette de Mamie Emma', 'on dit chez qui');
+  assert.strictEqual(await julie.page.innerText('#opt-raccrocher-sous'), 'Pendant les appels');
   const rev0 = (await g.lire(`families/${fid}`)).rev || 0;
 
   // Enlever demande une confirmation ; « Annuler » ne change rien.

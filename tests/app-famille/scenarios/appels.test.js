@@ -230,10 +230,10 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   const bandeauForfait = julie.page.locator('#call-forfait');
 
   await bandeauForfait.waitFor({ state: 'visible', timeout: 10_000 });
-  assert.match(await bandeauForfait.innerText(), /^\d+ min d'appel\. Il reste environ \d+( h)?( \d+)?( min)? ce mois-ci\.$/);
+  assert.match(await julie.page.locator('#call-forfait-texte').innerText(), /^\d+ min d'appel\.\nIl reste environ \d+[\s\S]* ce mois-ci\.$/);
   await julie.page.waitForTimeout(1500);
   assert.ok(await bandeauForfait.isVisible(), 'reste affiché tant qu\'on n\'y touche pas');
-  await bandeauForfait.click();
+  await julie.page.click('#call-forfait button');
   await bandeauForfait.waitFor({ state: 'hidden' });
   await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 0; });
 

@@ -69,7 +69,7 @@ test('« Appeler … en vidéo ? » : rien avec beaucoup de forfait, puis minute
   assert.doesNotMatch(await question(), /Il reste/);
   await sim(700); // 65-70 % passé : (800 - 700) / 2,4 ≈ 41 min, arrondi à 40
   await julie.page.waitForTimeout(800);
-  assert.match(await question(), /Il reste environ 40 min d'appel vidéo ce mois-ci\./);
+  assert.match(await question(), /Il reste environ 40\smin d'appel vidéo ce mois-ci\./);
   await sim(785, 2);
   await julie.page.waitForTimeout(800);
   assert.match(await question(), /Il reste moins de 10 min d'appel vidéo ce mois-ci\./);

@@ -688,14 +688,14 @@
               </div>
             </form>
           </div>
-          <label class="toggle-row rg-ligne" id="opt-lecture-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-voix"/></svg></span><span class="toggle-text"><strong>Lecture à voix haute</strong><span>La tablette lit à voix haute les messages et les rappels, en plus de les afficher</span></span><input type="checkbox" class="toggle" id="opt-lecture"></label>
+          <label class="toggle-row rg-ligne" id="opt-lecture-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-voix"/></svg></span><span class="toggle-text"><strong>Lecture à voix haute</strong><span>Messages et rappels lus</span></span><input type="checkbox" class="toggle" id="opt-lecture"></label>
           </div>
           <h3 class="settings-group">Écran</h3>
           <div class="rg-liste">
           <!-- « Vérifier la caméra » (Tanguy, 14/12) : la tablette a été déplacée, le proche est à côté. Dans la section
                « Écran » (Tanguy). La tablette montre l'image de sa caméra et un rond qui devient vert quand le visage
                est bien vu ; ce téléphone le dit aussi. -->
-          <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra</strong><span class="rg-valeur">Pour bien placer la tablette devant votre proche</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button type="button" class="rg-ligne rg-bouton" id="btn-verif-camera" hidden><span class="rg-ico" aria-hidden="true"><svg><use href="#i-camera"/></svg></span><span class="rg-texte"><strong class="rg-titre">Vérifier la caméra</strong><span class="rg-valeur" id="verif-camera-sous">Pour bien cadrer votre proche</span></span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div id="qualite-visio-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-video"/></svg></span><h2>Qualité des appels vidéo</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="qualite-visio-value" class="setting-value"></p>
@@ -752,13 +752,13 @@
               </div>
             </form>
           </div>
-          <label class="toggle-row rg-ligne" id="opt-rappels-accueil-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><span class="toggle-text"><strong>Prochain rappel sur l'accueil</strong></span><input type="checkbox" class="toggle" id="opt-rappels-accueil"></label>
+          <label class="toggle-row rg-ligne" id="opt-rappels-accueil-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><span class="toggle-text"><strong>Prochain rappel</strong></span><input type="checkbox" class="toggle" id="opt-rappels-accueil"></label>
           <!-- Jeux (Tanguy, 14/12) : un seul interrupteur pour les deux jeux, plus de choix jeu par jeu. -->
-          <label class="toggle-row rg-ligne" id="opt-jeux-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><span class="toggle-text"><strong>Jeux sur la tablette</strong><span>Un bouton « Jeux » sur son accueil : les paires et les mots mêlés</span></span><input type="checkbox" class="toggle" id="opt-jeux"></label>
+          <label class="toggle-row rg-ligne" id="opt-jeux-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-jeux"/></svg></span><span class="toggle-text"><strong>Jeux</strong><span>Paires et mots mêlés</span></span><input type="checkbox" class="toggle" id="opt-jeux"></label>
           </div>
           <h3 class="settings-group">Sécurité</h3>
           <div class="rg-liste">
-          <label class="toggle-row rg-ligne" id="opt-raccrocher-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><span class="toggle-text"><strong>Bouton « Raccrocher »</strong><span id="opt-raccrocher-sous">Sur la tablette, pendant les appels</span></span><input type="checkbox" class="toggle" id="opt-raccrocher"></label>
+          <label class="toggle-row rg-ligne" id="opt-raccrocher-ligne"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span><span class="toggle-text"><strong>Bouton « Raccrocher »</strong><span id="opt-raccrocher-sous">Pendant les appels</span></span><input type="checkbox" class="toggle" id="opt-raccrocher"></label>
           <div id="sos-ordre-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-sos"/></svg></span><h2>Ordre d'appel et SOS</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <div id="sos-ordre-value" class="setting-value sos-ordre-value"></div>
@@ -779,7 +779,7 @@
             </form>
           </div>
           <div id="alerte-pas-vue-card" class="card setting rg" hidden>
-            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-oeil-barre"/></svg></span><h2>Tablette pas utilisée</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-oeil-barre"/></svg></span><h2>Alerte d'inactivité</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="alerte-pas-vue-value" class="setting-value"></p>
             <form id="form-alerte-pas-vue" class="setting-edit" hidden>
               <label class="choice-titre" for="alerte-pas-vue-liste">Prévenir les responsables si la tablette n'est pas utilisée depuis :</label>
@@ -1388,7 +1388,7 @@
     <video id="call-remote" autoplay playsinline disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
     <video id="call-local" autoplay playsinline muted disableremoteplayback x-webkit-airplay="deny" controlslist="noremoteplayback nodownload nofullscreen"></video>
     <p id="call-status" class="call-status"></p>
-    <p id="call-forfait" class="call-forfait" role="status" hidden></p>
+    <div id="call-forfait" class="call-forfait" role="status" hidden><p id="call-forfait-texte"></p><button type="button" class="primary">OK</button></div>
     <div class="call-actions">
       <!-- « Retourner » : caméra de face ↔ caméra du dos pendant un appel vidéo (Tanguy, 13/12). Seulement si le
            téléphone a deux caméras et que sa caméra part vers la tablette. Petit rond, icône seule (Tanguy, 14/12 :
