@@ -88,7 +88,9 @@ jobs:
         morceau: ${{ fromJSON(needs.preparation.outputs.morceaux) }}
     runs-on: ubuntu-24.04
     # ~10 à 12 min attendues par morceau : le double (une app sans morceaux.js, d'un bloc : ~30 min, coupée).
-    timeout-minutes: ${{ needs.preparation.outputs.morceaux == '[0]' && 45 || 25 }}
+    # 19/12 : 35 min comme app-famille.yml. L'étape « Confirmez votre numéro » rallonge chaque inscription : les morceaux
+    # 1, 4 et 5 prennent 26-27 min en Chromium et étaient coupés à 25 (le bouton Publier refusait la publication).
+    timeout-minutes: ${{ needs.preparation.outputs.morceaux == '[0]' && 45 || 35 }}
     # Image officielle de Playwright, même version que le package.json de l'app testée : navigateurs et paquets
     # système déjà dedans, plus d'apt pendant le run (3 à 4 min, jusqu'à 20 les mauvais jours).
     container:
