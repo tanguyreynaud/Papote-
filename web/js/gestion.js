@@ -7,6 +7,7 @@ import './retour.js';
 import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
+import { reponseTablette } from './reponse-tablette.js';
 import { proposerAnnuler, retirerAnnuler, suivreAction, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -3496,7 +3497,7 @@ function blocAgir(zone, t) {
     const m = /^\*\*(.+?)\*\*\s*(?:\([^)]*\))?\s*([\s\S]*)$/.exec(texte) || [null, '', texte];
     const contenu = etat === 'en-attente'
       ? { texte: `${m[1]} ${m[2]}`.replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ').trim() }
-      : { titre: m[1].replace(/^[✓✗]\s*/, ''), texte: m[2].replace(/\*\*/g, '').trim() };
+      : { titre: m[1].replace(/^[✓✗]\s*/, ''), texte: m[2].trim() }; // **mot** gardé : en gras dans la fenêtre
     if (!suivi || !suivi.ouverte()) suivi = suivreAction(titreSuivi, '');
     suivi.maj(contenu, etat);
   };
@@ -3620,9 +3621,11 @@ function blocAgir(zone, t) {
       if (!c || c.state === 'pending') return;
       if (c.state === 'running') { montrer(`**La tablette redémarre…** (${heure()})\nLa réponse s'affiche quand Papote est revenue.`, 'en-attente'); return; }
       const ok = c.state === 'done';
-      let texte = c.result || (ok ? 'C\'est fait.' : 'La tablette n\'a pas pu le faire.');
+      // Réponse de la tablette redite simplement (ad03, Tanguy 19/12 : plus de message brut).
+      const r = reponseTablette(o.type, c.result, ok);
+      let texte = r.texte;
       if (o.type === 'journal' && ok) texte = await montrerJournal(texte);
-      fini(`**${ok ? '✓ C\'est fait' : '✗ Pas fait'}** (${heure()})\n${texte}`, ok ? 'ok' : 'ko');
+      fini(`**${r.titre}** (${heure()})\n${texte}`, ok ? 'ok' : 'ko');
       deleteDoc(ref).catch(() => null); // résultat affiché : l'ordre n'a plus besoin d'être gardé
     }, (err) => fini(`**✗ Réponse illisible**\n${messageErreur(err)}`, 'ko'));
   }
@@ -3639,9 +3642,9 @@ function blocAgir(zone, t) {
       detail.replaceChildren(
         h('p', { class: 'small muted' }, `Journal de la tablette${quand ? ` (envoyé le ${quand.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })})` : ''} · ${lignes ? lignes.split('\n').length : 0} lignes, la plus récente en bas.`),
         h('pre', { class: 'journal-tablette' }, lignes || 'Journal vide.'));
-      return `${etat} Journal reçu, ci-dessous.`;
+      return `${etat}\nLe journal est affiché sous le titre de la fiche.`;
     } catch (err) {
-      return `${etat} Journal illisible (${messageErreur(err)}).`;
+      return `${etat}\nLe journal n'a pas pu être lu. ${messageErreur(err)}`;
     }
   }
 

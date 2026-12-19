@@ -867,3 +867,5 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .conso-heures i { display: block; width: 100%; background: var(--accent); border-radius: 2px; }
 .conso-heures-axe { display: flex; justify-content: space-between; margin-top: 2px; }
 .dialog-admin .dialog-d strong, .dialog-admin p strong { color: var(--text); font-weight: 700; }
+/* Fenêtre avec titre (suivi d'un ordre, question à la tablette) : une idée par ligne (ad03, 19/12). */
+.dialog-admin > p:not(.dialog-msg) { white-space: pre-line; }
