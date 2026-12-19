@@ -21,7 +21,7 @@ test('Qualité de l\'image en appel : Nette par défaut, Économe puis Très net
   await s.db.doc(`families/${fid}`).update({ forfaitSim: { finForfait: 'reduit' } });
   await g.ouvrirTuile(julie, 'settings');
   const valeur = julie.page.locator('#qualite-visio-value');
-  await valeur.filter({ hasText: 'Nette : environ 3 h d\'appel vidéo par mois' }).waitFor();
+  await valeur.filter({ hasText: 'Nette : environ 3 h par mois' }).waitFor();
   const choisir = async (v, texte) => {
     await julie.page.click(`#${CARTE} .setting-modify`);
     await julie.page.locator(`#${CARTE} .setting-edit`).waitFor({ state: 'visible' });

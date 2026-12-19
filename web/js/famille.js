@@ -8597,7 +8597,7 @@ function receptionSim() {
 function renderQualiteVisio() {
   const q = qualiteVisio();
   $('qualite-visio-value').textContent = q === 'essai' ? 'Réglage d\'essai de Papote'
-    : `${QUALITES_VISIO[q].nom} : environ ${QUALITES_VISIO[q].duree} d'appel vidéo par mois`;
+    : `${QUALITES_VISIO[q].nom} : environ ${QUALITES_VISIO[q].duree} par mois`;
   reglerReceptionSim(receptionSim());
 }
 let qualiteVisioEnCours = false;
