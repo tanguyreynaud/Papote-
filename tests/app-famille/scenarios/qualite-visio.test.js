@@ -1,4 +1,4 @@
-// Lot 4 (Tanguy 19/12) : Réglages > La tablette, « Qualité de l'image en appel » (responsables, toute la famille :
+// Lot 4 (Tanguy 19/12) : Réglages > Écran, « Image des appels vidéo de la tablette » (responsables, toute la famille :
 // families/{fid}.forfaitSim.visio), et la ligne des minutes restantes sous « Appeler … en vidéo ? » (seulement quand il
 // reste moins d'1 h de forfait SIM, ou que l'image est coupée).
 
