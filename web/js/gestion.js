@@ -3179,13 +3179,14 @@ const ORDRES = [
     confirmer: (t) => choisirDansListe(`Canal des versions de ${nomTablette(t)}`, [
       { valeur: 'stable', titre: 'Normal', detail: 'Comme chez les clients : les versions données à toutes les tablettes.' },
       { valeur: 'test', titre: 'Test', detail: 'Reçoit en premier les versions de test. Jamais chez un client.' },
-    ], { actuel: canalDe(membreTablette) }).then((canal) => (canal ? { canal } : null)) },
+    ], { actuel: canalDe(membreTablette) }).then((canal) => confirmerCanal(t, canal)) },
   { type: 'recharger', titre: 'Recharger l\'écran', sous: () => 'Si l\'écran semble figé, sans redémarrer', attente: 120_000,
     confirmer: (t) => demander(`Recharger l'écran de ${nomTablette(t)} ?\n\nPapote se réaffiche en quelques secondes : un appel en cours serait coupé.`, { oui: 'Recharger' }).then((ok) => (ok ? {} : null)) },
   // Remise en main propre (10/12) : une tablette entrée dans sa famille avant la 2.99.135 (T-003) n'a jamais dit
   // « Bonjour ». À toucher devant la personne : l'écran « Bonjour Emma » et les visages de la famille, 6 s, puis
   // l'accueil. Jamais par-dessus un appel ; une demande de plus de 10 min n'est pas affichée.
-  { type: 'bonjour', titre: 'Redire « Bonjour »', sous: () => 'Écran de bienvenue 6 s, pour la remise en main propre', attente: 120_000 },
+  { type: 'bonjour', titre: 'Redire « Bonjour »', sous: () => 'Écran de bienvenue 6 s, pour la remise en main propre', attente: 120_000,
+    confirmer: (t) => demander(`Afficher « Bonjour » sur l'écran de ${nomTablette(t)} ?\n\nL'écran de bienvenue et les visages de la famille restent 6 secondes, puis l'accueil revient.`, { oui: 'Afficher « Bonjour »' }).then((ok) => (ok ? {} : null)) },
   { type: 'volumes', titre: 'Volumes', sous: (t, m, f) => (f ? `Général ${f.volume ?? 'auto'} · appel ${f.volumeAppel ?? 100} · sonnerie ${f.volumeSonnerie ?? 100}` : 'Général, appel, sonnerie'), choix: true },
   // « Raccrocher » enlevé (Tanguy, 13/12) : pour une personne qui touche l'écran n'importe comment et coupe ses appels.
   // families/{fid}.sansRaccrocher, écrit par l'admin seulement ; la tablette cache ses boutons « Raccrocher » (appel
@@ -3208,7 +3209,23 @@ const sousCanal = (m) => (canalDe(m) === 'test' ? 'Test : reçoit les versions d
   : canalDe(m) === 'stable' ? 'Normal, comme chez les clients' : 'Normal ou test');
 // « 2.99.133, canal normal » ; sans canal remonté, la version seule.
 const versionEtCanal = (m) => `${(m && m.appVersion) || 'inconnue'}${canalDe(m) ? `, canal ${canalDe(m) === 'test' ? 'test' : 'normal'}` : ''}`;
-const nomTablette = (t) => (t.ref ? `la tablette ${t.ref}` : 'cette tablette');
+// Trait d'union insécable : « T-001 » ne se coupe jamais en fin de ligne dans une fenêtre.
+const nomTablette = (t) => (t.ref ? `la tablette ${String(t.ref).replace(/-/g, '\u2011')}` : 'cette tablette');
+// Canal choisi dans la liste : une question de plus avant de l'envoyer (Tanguy 19/12, ad02 : « toute action de l'admin :
+// fenêtre de confirmation »). Le même canal que l'actuel n'envoie rien.
+async function confirmerCanal(t, canal) {
+  if (!canal) return null;
+  const nom = canal === 'test' ? 'Test' : 'Normal';
+  if (canal === canalDe(membreTablette)) {
+    await prevenir(`${nomTablette(t).replace(/^./, (c) => c.toUpperCase())} est déjà sur le canal ${nom}. Rien n'est envoyé.`);
+    return null;
+  }
+  const ok = await demander(`Passer ${nomTablette(t)} sur le canal ${nom} ?\n\n${canal === 'test'
+    ? 'Elle recevra en premier les versions de test. Jamais chez un client.'
+    : 'Elle recevra les mêmes versions que les tablettes des clients.'}\n\nElle cherche tout de suite la version de ce canal : si elle en installe une, Papote se relance sur la tablette et un appel en cours serait coupé.`,
+  { oui: `Passer en ${nom}` });
+  return ok ? { canal } : null;
+}
 
 // « Vu » sur l'alerte réseau d'une tablette : gardé sur sa fiche de membre (reseauVu, firestore.rules), l'alerte quitte
 // l'accueil et ne revient que si le réseau empire (sim.js, reseauAVoir). Depuis l'accueil (menu ⋮) ou sa page.
@@ -3475,7 +3492,11 @@ function blocAgir(zone, t) {
   zone.hidden = true;
   $('dt-agir-menu').replaceChildren();
   if (!relieeAUneFamille(t)) return;
-  const retour = h('div', { class: 'retour-ordre', hidden: true, role: 'status' });
+  // Bandeau juste sous le titre de la fiche (Tanguy 19/12, ad02) : « Un instant… » puis le résultat, toujours à l'écran,
+  // avec une croix pour le fermer. Une réponse qui arrive après la croix le rouvre.
+  const texteRetour = h('span', { class: 'retour-texte' });
+  const fermerRetour = h('button', { type: 'button', class: 'fermer', 'aria-label': 'Fermer ce message' }, '✕');
+  const retour = h('div', { class: 'retour-ordre', hidden: true, role: 'status' }, texteRetour, fermerRetour);
   const detail = h('div', { hidden: true });
   const choix = h('div', { class: 'choix-ordre', hidden: true });
   const boutons = new Map();
@@ -3484,8 +3505,9 @@ function blocAgir(zone, t) {
     zone.hidden = false;
     retour.hidden = false;
     retour.className = `retour-ordre ${classe || ''}`;
-    retour.textContent = texte;
+    texteRetour.textContent = texte;
   };
+  fermerRetour.addEventListener('click', () => { retour.hidden = true; detail.hidden = true; if (choix.hidden) zone.hidden = true; });
   // Menu allégé (11/12, « il y a trop d'actions ») : ce qui sert souvent en vue, dans l'ordre d'usage ; le dépannage
   // et le dangereux derrière une ligne chacun (dialogue.js, data-groupe).
   const COURANTS = ['maj', 'canal', 'bonjour', 'restart'];
@@ -3514,7 +3536,7 @@ function blocAgir(zone, t) {
     h('div', { 'data-groupe': 'Perdue ou volée', 'data-detail': 'Verrouiller, remettre à zéro, tout couper', 'data-danger': '' }, ...ordres(PERDUE), volee));
   $('dt-agir-menu').append(menu);
   menusDansLaPage($('dt-agir-menu'));
-  zone.replaceChildren(h('h2', {}, 'Action à distance'), choix, retour, detail);
+  zone.replaceChildren(retour, choix, detail);
 
   async function lancerOrdre(o, b) {
     detail.hidden = true;
@@ -3572,7 +3594,8 @@ function blocAgir(zone, t) {
     occuper(true);
     boutonCharge(b, true);
     const demandeA = heure();
-    montrer(`Un instant… « ${o.titre} » demandé à ${demandeA}, la tablette se réveille.`, 'en-attente');
+    const quoi = o.type === 'canal' ? `Passer sur le canal ${extra.canal === 'test' ? 'Test' : 'Normal'}` : o.titre;
+    montrer(`Un instant… « ${quoi} » envoyé à ${nomTablette(t)} à ${demandeA}. Elle se réveille, sa réponse s'affichera ici.`, 'en-attente');
     let ref = null;
     try {
       const d = await bdd();

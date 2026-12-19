@@ -705,6 +705,13 @@ button.secondary.charge::after, button.link.charge::after { border-color: rgba(7
 .retour-ordre.ok { color: var(--ok); border-left-color: var(--ok); }
 .retour-ordre.ko { color: var(--danger); border-left-color: var(--danger); }
 .retour-ordre.en-attente { border-left-color: var(--accent); }
+/* Bandeau du résultat d'une action, juste sous le titre de la fiche (ad02, 19/12) : texte à gauche, croix à droite. */
+.bandeau-action { padding: 0; margin: 0 0 14px; border: 0; background: none; box-shadow: none; }
+.bandeau-action .retour-ordre { margin-top: 0; display: flex; align-items: flex-start; gap: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.bandeau-action .retour-texte { flex: 1; min-width: 0; padding-top: 2px; }
+.bandeau-action .fermer { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
+.bandeau-action .fermer:hover { background: var(--bg); }
+.bandeau-action .choix-ordre, .bandeau-action > div:not(.retour-ordre) { margin-top: 10px; }
 .journal-tablette { max-height: 360px; overflow: auto; font-size: 12px; line-height: 1.4; white-space: pre-wrap; background: var(--bg); padding: 10px 12px; border-radius: 12px; }
 
 /* « Que faire si… » (#aide) : un cas par carte, repliée ; trois étapes numérotées, un bouton par écran utile. */
