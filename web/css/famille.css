@@ -2370,7 +2370,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .rg-qui .avatar-qui { width: 52px; height: 52px; }
 }
 
-/* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ==========
+/* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ===
 /* « Réglons la tablette » : la fenêtre a la hauteur de son contenu, mais son bas reste à la même place d'une page à
    l'autre (elle grandit vers le haut) : « Retour » et « Suivant » ne bougent pas sous le doigt (règle V8, double appui). */
 .guide-back.intro-back { align-items: flex-end; padding-bottom: clamp(24px, calc(100vh - 668px), calc(50vh - 250px)); padding-bottom: clamp(24px, calc(100dvh - 668px), calc(50dvh - 250px)); }
@@ -3454,3 +3454,9 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .moi-tel .tel-code { margin: 14px 0 6px; }
 .moi-tel button.wide { margin-top: 10px; }
 .moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }
+=======
+/* Phrase grise sous le titre d'un menu : pourquoi un choix manque (rappels, 19/12). */
+.dialog-menu-note > p { color: var(--muted); font-size: .92em; margin: 0 0 4px; }
+
+/* Jour sauté une seule fois : ligne en noir, pas en bleu (Tanguy, 19/12 : « trop d'écriture bleue »). */
+.reminder.saute-une-fois .pause-note { color: var(--text); }

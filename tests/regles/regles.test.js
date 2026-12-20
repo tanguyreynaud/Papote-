@@ -1757,6 +1757,10 @@ test('rappels et anniversaires : l\'auteur ou un responsable les gère, pas les 
   await assertFails(deleteDoc(doc(lea, `families/${FID}/birthdays/b1`)));
   // L'auteur : oui, sans changer d'auteur.
   await assertSucceeds(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { title: 'Cachet du midi', enPauseJusquau: '2026-12-20' }));
+  // « Seulement la prochaine fois » (19/12) : pauseUneFois vaut true ou n'existe pas ; un autre proche n'y touche pas.
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { enPauseJusquau: '2026-12-22', pauseUneFois: true }));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { pauseUneFois: 'oui' }));
+  await assertFails(updateDoc(doc(lea, `families/${FID}/reminders/r1`), { enPauseJusquau: '2026-12-25', pauseUneFois: true }));
   await assertFails(updateDoc(doc(paul, `families/${FID}/reminders/r1`), { auteur: 'lea' }));
   await assertSucceeds(updateDoc(doc(paul, `families/${FID}/birthdays/b1`), { name: 'Léon' }));
   // « Paul a modifié … » (cloche des autres) : seulement en son propre nom, à l'heure du serveur.

@@ -90,12 +90,44 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
 
   // Pause d'une semaine, puis reprise.
   await doliprane.locator('button', { hasText: 'Mettre en pause' }).click();
-  await g.repondre(julie, 'Pendant une semaine');
+  await g.repondre(julie, '1 semaine');
   await g.toast(julie, 'Rappel en pause');
   await doliprane.locator('.pause-note', { hasText: 'En pause jusqu\'au' }).waitFor();
   await doliprane.locator('button', { hasText: 'Reprendre' }).click();
   await g.toast(julie, 'Rappel repris');
   await doliprane.locator('.pause-note').waitFor({ state: 'detached' });
+
+  // Sauter seulement la prochaine fois (ap13, 19/12) : le Kiné (mardi et vendredi 14 h 30) ne sonnera pas au prochain
+  // mardi ou vendredi, puis sonne à nouveau. La tablette suit enPauseJusquau, rien d'autre.
+  // À l'heure de Paris, comme la page.
+  const prochain = (() => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).map((x) => [x.type, x.value]));
+    for (let i = 0; i < 8; i++) {
+      const d = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + i));
+      if (i === 0 && `${p.hour}:${p.minute}` >= '14:30') continue;
+      if ([2, 5].includes(d.getUTCDay())) return d.toISOString().slice(0, 10);
+    }
+    return null;
+  })();
+  const jourDit = new Date(`${prochain}T00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/ 1 /, ' 1er ');
+  await kine.locator('button', { hasText: 'Mettre en pause' }).click();
+  await julie.page.locator('button', { hasText: 'Aujourd\'hui seulement' }).waitFor({ state: 'detached' });
+  await g.repondre(julie, `Seulement ${jourDit}`);
+  await g.toast(julie, `Le rappel ne sonnera pas ${jourDit}`);
+  await kine.locator('.pause-note', { hasText: `${jourDit.replace(/^./, (c) => c.toUpperCase())} : ne sonnera pas sur la tablette` }).waitFor();
+  const kineId = k.id;
+  await g.attendreBase(async () => {
+    const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
+    return d.enPauseJusquau === prochain && d.pauseUneFois === true;
+  }, 'jour sauté une seule fois');
+  await kine.locator('button', { hasText: `Le laisser sonner ${jourDit.split(' ')[0]}` }).click();
+  await g.toast(julie, `Le rappel sonnera bien ${jourDit}`);
+  await kine.locator('.pause-note').waitFor({ state: 'detached' });
+  await g.attendreBase(async () => {
+    const d = (await s.db.doc(`families/${fid}/reminders/${kineId}`).get()).data();
+    return !('enPauseJusquau' in d) && !('pauseUneFois' in d);
+  }, 'jour sauté retiré');
 
   // Mamie confirme sur la tablette.
   const id = rappels.find((r) => r.title === 'Prendre le Doliprane').id;
