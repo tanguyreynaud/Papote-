@@ -80,6 +80,7 @@ async function demander(deps, fid, tablette) {
         ? { repondu: true, phrase: d.result.slice(0, 400), secondes: Math.max(1, Math.round((maintenant() - debut) / 1000)) }
         : { repondu: false });
     }, () => finir({ repondu: false }));
+    if (fini) arret(); // réponse déjà là au premier instantané : l'écoute se ferme aussi
   });
   // Réponse lue (ou attente finie) : l'ordre n'a plus besoin d'être gardé, la tablette ne le traitera pas plus tard.
   await ref.delete().catch(() => {});
