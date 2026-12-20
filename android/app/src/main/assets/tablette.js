@@ -1868,7 +1868,7 @@
       noteVoix(overlayText(posts[j]), posts[j].voice, posts[j].announce);
       // « Afficher dans son diaporama : Non » (Tanguy, 17/12) : montré en grand par la file des envois. Raté en grand
       // (fermé sans être vu, ou sauté, file trop longue) : il attend dans le diaporama seulement (pas sur l'accueil, ni
-      // dans les jeux) jusqu'à être vu (affiché en plein écran : renderPhoto), puis il n'est plus nulle part. Avant d'être
+      // dans les jeux) jusqu'à être vu (touché dans le diaporama, ou visage vu pendant qu'il y passe : guetterVu), puis il n'est plus nulle part. Avant d'être
       // raté, il n'y entre pas : sinon le diaporama le compterait « vu » avant son affichage en grand. La diapo à l'écran
       // reste jusqu'à la suivante (rien ne saute sous ses yeux). Même choix que la relecture Fable du 17/12.
       var bonjour = posts[j].garder === false;
