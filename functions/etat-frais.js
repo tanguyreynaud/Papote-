@@ -1,0 +1,94 @@
+// État FRAIS de la tablette pour le chat d'aide (Tanguy, 20/12 : « demander le dernier état » au lieu du dernier connu).
+//
+// Quand un proche écrit depuis l'appli au sujet de la tablette, la bulle le signale (etatFrais: true) : le serveur
+// pose l'ordre « status » que « Vérifier la tablette » (Dépanner) pose déjà, la tablette est réveillée par push
+// (reveil.js, reveilOrdre), répond sa phrase (Sync.java statusText()), et l'ordre est effacé. Rien ne change sur la
+// tablette (pas d'APK). Attente : 10 s au plus. Sans réponse, l'IA le sait et le dit calmement.
+//
+// Une seule demande par famille toutes les 2 minutes (la réponse est gardée, dans cette instance) : une conversation
+// de plusieurs questions ne réveille pas la tablette à chaque fois (carte SIM). Lecture seule : un statut ne
+// change rien chez Mamie.
+
+const ATTENTE_MS = 10_000;
+const GARDE_MS = 2 * 60_000;
+const recents = new Map(); // fid → { lu, resultat }
+
+// Phrase de la tablette (« Wifi « Maison », internet OK, carte SIM présente (réseau 4G, Orange LTE bande 20 -97 dBm).
+// Batterie 65 % (en charge). Version 2.99.139, canal normal. ») → mots simples pour l'IA, comme lireEtatTablette
+// (web/js/ui.js) les montre à la famille. null si la phrase n'est pas reconnue.
+function lirePhrase(texte) {
+  const t = String(texte || '');
+  const bat = t.match(/Batterie (\d+) ?%( \(en charge\))?/);
+  if (!bat) return null;
+  const wifi = (t.match(/Wi-?fi « (.{1,40}?) »/i) || [])[1] || '';
+  const sim = /carte SIM présente/.test(t);
+  const dbm = Number((t.match(/(-\d+) dBm/) || [])[1]);
+  const internet = !/pas d'internet/.test(t);
+  const version = (t.match(/Version ([\d.]{1,15}\d)/) || [])[1] || '';
+  const morceaux = [];
+  if (wifi) morceaux.push(`sur le Wi-Fi « ${wifi.replace(/[\n\r]/g, ' ')} »`);
+  else if (sim) morceaux.push('sur la carte SIM');
+  morceaux.push(internet ? 'internet fonctionne' : 'PAS d\u2019internet en ce moment');
+  if (sim) {
+    const reseau = !dbm ? 'carte SIM en place' : dbm >= -100 ? 'bon réseau mobile' : dbm >= -110 ? 'réseau mobile moyen' : 'réseau mobile faible';
+    morceaux.push(reseau);
+  }
+  morceaux.push(`batterie ${Number(bat[1])} %${bat[2] ? ', en charge' : ', pas en charge'}`);
+  if (version) morceaux.push(`version ${version}`);
+  return morceaux.join(' ; ');
+}
+
+// Bloc ajouté à la fiche du compte. r : { repondu, phrase, secondes } ou { repondu: false }.
+function blocEtat(r) {
+  if (!r) return '';
+  if (r.repondu) {
+    const mots = lirePhrase(r.phrase);
+    if (!mots) return '';
+    return `# Nouvelles de la tablette demandées à l’instant\n\nLa tablette vient de répondre (en ${r.secondes} s) : ${mots}. `
+      + 'C’est plus récent que la ligne « Tablette » de la fiche : fie-toi à ceci. Dis-le simplement, sans chiffre de réseau.';
+  }
+  return '# Nouvelles de la tablette demandées à l’instant\n\nLa tablette n’a pas répondu en 10 secondes. Elle est peut-être '
+    + 'éteinte, débranchée, sans connexion, ou en train de redémarrer. Dis-le calmement, sans inquiéter, et propose de '
+    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer).';
+}
+
+// Pose l'ordre et attend la réponse. deps : { db (Firestore), maintenant(), horodatage(), attenteMs }.
+// Jamais d'exception : une écriture ratée rend null (le chat répond avec la fiche habituelle).
+async function demander(deps, fid, tablette) {
+  const { db } = deps;
+  const maintenant = deps.maintenant || Date.now;
+  const deja = recents.get(fid);
+  if (deja && maintenant() - deja.lu < GARDE_MS) return deja.resultat;
+  if (!tablette) return null;
+  let ref;
+  try {
+    ref = db.collection(`families/${fid}/commands`).doc();
+    await ref.set({ type: 'status', target: tablette, createdBy: 'chat', createdAt: deps.horodatage(), state: 'pending' });
+  } catch (e) {
+    return null;
+  }
+  const debut = maintenant();
+  const resultat = await new Promise((resolve) => {
+    let fini = false;
+    let arret = () => {};
+    const finir = (r) => { if (fini) return; fini = true; clearTimeout(delai); arret(); resolve(r); };
+    const delai = setTimeout(() => finir({ repondu: false }), deps.attenteMs || ATTENTE_MS);
+    arret = ref.onSnapshot((snap) => {
+      const d = snap.exists ? snap.data() : null;
+      if (!d || d.state === 'pending') return;
+      finir(d.state === 'done' && typeof d.result === 'string'
+        ? { repondu: true, phrase: d.result.slice(0, 400), secondes: Math.max(1, Math.round((maintenant() - debut) / 1000)) }
+        : { repondu: false });
+    }, () => finir({ repondu: false }));
+    if (fini) arret(); // réponse déjà là au premier instantané : l'écoute se ferme aussi
+  });
+  // Réponse lue (ou attente finie) : l'ordre n'a plus besoin d'être gardé, la tablette ne le traitera pas plus tard.
+  await ref.delete().catch(() => {});
+  recents.set(fid, { lu: maintenant(), resultat });
+  return resultat;
+}
+
+// Questions qui parlent de la tablette elle-même (même liste que la bulle, vitrine/chat-support.js FRAIS).
+const SUJET_TABLETTE = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
+
+module.exports = { demander, blocEtat, lirePhrase, SUJET_TABLETTE, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };
