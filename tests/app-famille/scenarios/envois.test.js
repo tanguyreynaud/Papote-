@@ -97,16 +97,16 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   await s.db.doc(`families/${fid}/posts/${plage.id}`).update({ seenAt: s.FieldValue.serverTimestamp(), hearts: 1 });
   await julie.page.locator('#photos li.shot', { hasText: 'À la plage' }).locator('.read-badge.read').waitFor();
 
-  // Tout télécharger : un fichier .zip avec chaque photo (1 + 1 + 4).
-  const [telechargement] = await Promise.all([
-    julie.page.waitForEvent('download', { timeout: 30_000 }),
-    julie.page.click('#btn-photos-zip'),
-  ]);
-  assert.match(telechargement.suggestedFilename(), /\.zip$/);
+  // Tout télécharger (mois par mois, 20/12) : un fichier .zip pour ce mois, avec chaque photo (1 + 1 + 4).
+  const [telechargement] = await g.toutTelecharger(julie);
+  assert.match(telechargement.nom, /^Papote - .+ - \S+ \d{4}\.zip$/, `nom : ${telechargement.nom}`);
   const JSZip = require('jszip');
-  const zip = await JSZip.loadAsync(require('node:fs').readFileSync(await telechargement.path()));
+  const zip = await JSZip.loadAsync(require('node:fs').readFileSync(telechargement.chemin));
   const fichiers = Object.keys(zip.files).filter((n) => n.endsWith('.jpg'));
   assert.strictEqual(fichiers.length, 6, `photos dans le zip : ${fichiers.join(', ')}`);
+  await julie.page.locator('#zip-mois .zip-btn.zip-fait').waitFor();
+  await julie.page.click('#zip-close');
+  await julie.page.locator('#sheet-zip').waitFor({ state: 'hidden' });
 
   // Suppression de l'envoi de 4 photos : le document et ses fichiers disparaissent.
   const avant = (await postsDe(fid, 'photo')).length;
@@ -152,13 +152,16 @@ test('Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans l
   await s.db.collection(`families/${fid}/posts`).add({ type: 'reply', text: 'Merci ma chérie', createdAt: s.FieldValue.serverTimestamp() });
   await julie.page.click('#view-videos .back');
   await g.ouvrirTuile(julie, 'photos');
-  const [telechargement] = await Promise.all([
-    julie.page.waitForEvent('download', { timeout: 30_000 }),
-    g.doubleAppui(julie, '#btn-photos-zip'),
-  ]);
-  await g.toast(julie, 'Téléchargé : 1 photo, 1 vidéo et les messages.');
+  // Double appui : la fenêtre ne s'ouvre qu'une fois (un seul pas dans l'historique).
+  await g.doubleAppui(julie, '#btn-photos-zip');
+  await julie.page.locator('#sheet-zip').waitFor({ state: 'visible' });
+  await julie.page.locator('#zip-mois .zip-ligne').first().waitFor();
+  assert.strictEqual(await julie.page.locator('#zip-mois .zip-ligne').count(), 1);
+  assert.strictEqual(await julie.page.locator('#zip-mois .zip-contenu').innerText(), '1 photo · 1 vidéo · messages');
+  const [telechargement] = await g.toutTelecharger(julie);
+  await g.toast(julie, ': téléchargé.');
   const JSZip = require('jszip');
-  const zip = await JSZip.loadAsync(require('node:fs').readFileSync(await telechargement.path()), { checkCRC32: true });
+  const zip = await JSZip.loadAsync(require('node:fs').readFileSync(telechargement.chemin), { checkCRC32: true });
   const noms = Object.keys(zip.files);
   const video = noms.find((n) => /^Vidéos\/.*\.(webm|mp4)$/.test(n));
   assert.ok(video, `vidéo dans le zip : ${noms.join(', ')}`);
@@ -169,6 +172,10 @@ test('Vidéo : préparée dans le téléphone, envoyée dans Storage, lue dans l
   assert.match(texte, /: Merci ma chérie/);
   assert.deepStrictEqual(noms.map((n) => n.split('/')[0]).sort(), ['Messages.txt', 'Photos', 'Vidéos'], `la photo de l'installation, la vidéo, les messages : ${noms.join(', ')}`);
   assert.strictEqual(await julie.page.locator('#btn-photos-zip').innerText(), 'Tout télécharger');
+  // Le Retour du téléphone ferme la fenêtre, la page Photos reste.
+  await julie.page.goBack();
+  await julie.page.locator('#sheet-zip').waitFor({ state: 'hidden' });
+  await julie.page.locator('#view-photos').waitFor({ state: 'visible' });
 });
 
 // Captures des écrans de cette partie, si PAPOTE_CAPTURES donne un dossier (pour les montrer à Tanguy).

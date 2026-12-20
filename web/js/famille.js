@@ -1106,7 +1106,7 @@ window.addEventListener('popstate', (e) => {
   // Appel en cours ou qui sonne, guide de départ : « retour » ne fait rien (Raccrocher, Passer…).
   if (!$('call').hidden || !$('incoming').hidden || document.querySelector('.guide-back')) { annulerRetour(); return; }
   // Une feuille ou la visionneuse ouverte se ferme d'abord.
-  if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden) {
+  if (!$('viewer').hidden || !$('sheet-post').hidden || !$('sheet-reminder').hidden || !$('sheet-wifi').hidden || !$('sheet-zip').hidden) {
     closeSheets();
     closeViewer();
     return;
@@ -2372,8 +2372,8 @@ function showIntroTablette() {
 
 // ---------- Tout télécharger : photos, vidéos et messages (fichier .zip) ----------
 // Tout ce que la famille a envoyé, pour le garder (au-delà des 1 000 derniers envois de photos, ou avant l'effacement des
-// données trois mois après l'arrêt de l'abonnement). Le .zip est assemblé petit à petit (zip.js) : les vidéos ne
-// sont jamais recopiées en mémoire, un téléphone tient une quarantaine de vidéos. Le bouton montre où on en est.
+// données trois mois après l'arrêt de l'abonnement). Chaque .zip est assemblé petit à petit (zip.js) : les vidéos ne
+// sont jamais recopiées en mémoire.
 
 const sansCaracteresInterdits = (t) => String(t || '').replace(/[\/\\:*?"<>|]/g, '').trim();
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
@@ -2389,79 +2389,418 @@ function messagesEnTexte(posts) {
   return `Messages de la famille ${deOuD(grand)}${grand} sur Papote\r\n\r\n${lignes.join('\r\n')}\r\n`;
 }
 
-$('btn-photos-zip').addEventListener('click', async () => {
-  const btn = $('btn-photos-zip');
-  if (btn.disabled) return;
-  btn.disabled = true;
-  btn.lastChild.textContent = 'Un instant…';
+// Tout télécharger mois par mois (ap41, Tanguy 20/12 : « robuste avec 1 000 photos et 150 vidéos, surtout sur
+// iPhone »). Avant : un seul .zip de tout (jusqu'à 2 Go), que le téléphone devait garder entier avant de l'enregistrer,
+// sans reprise : un iPhone perdait tout à la moindre coupure ou au passage dans une autre appli. Maintenant :
+// - un fichier par mois (coupé en « (1) », « (2) »… au-delà de 300 Mo, ce qu'un iPhone enregistre sans peine) ;
+// - chaque fichier récupéré est réessayé trois fois ; appli passée derrière : on attend son retour, sans rien compter ;
+// - connexion perdue : le mois s'arrête où il en est (« Réessayer » repart de là, rien n'est refait) ;
+// - les mois déjà téléchargés restent marqués sur ce téléphone (« Téléchargé ») : on reprend où on en était ;
+// - iPhone : le fichier prêt s'enregistre d'un toucher (« Enregistrer »), l'iPhone n'enregistre bien qu'au toucher.
+// window.__papoteZipMax : plus petit pour les essais (découpage en parties sans 300 Mo de photos).
+// iPhone : 150 Mo, Safari garde en mémoire le fichier enregistré pendant que le suivant se remplit.
+const zipMax = () => window.__papoteZipMax || (isIos() ? 150 : 300) * 1024 * 1024;
+const ZIP_FAITS_KEY = 'papote.zipFaits';
+// tour : change à chaque arrêt (déconnexion, autre famille) ; un téléchargement d'un tour passé s'arrête sans rien toucher.
+const zip$ = { fid: null, mois: [], file: [], actif: null, charge: false, verrou: null, ouvertLe: 0, tour: 0, bougeLe: 0 };
+const zipPause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+function zipFaits() {
   try {
-    const [{ creerZip }, snap] = await Promise.all([
-      import('./zip.js'),
-      getDocs(query(collection(db, 'families', session.fid, 'posts'), where('type', 'in', ['photo', 'video', 'message', 'reply']))),
-    ]);
-    const posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (toDate(a.createdAt)?.getTime() || 0) - (toDate(b.createdAt)?.getTime() || 0));
-    const sources = [];
-    for (const p of posts) {
-      if (p.type !== 'photo' && p.type !== 'video') continue;
-      const quand = toDate(p.createdAt) || new Date();
-      const base = `${quand.toISOString().slice(0, 10)} ${sansCaracteresInterdits(p.authorName) || 'Papote'}`;
-      if (p.type === 'video') {
-        const ext = String(p.mime || '').includes('webm') ? 'webm' : 'mp4';
-        sources.push({ nom: `Vidéos/${base} ${p.id.slice(0, 4)}.${ext}`, url: p.videoUrl, post: p, video: true, quand });
-        continue;
-      }
+    const o = JSON.parse(localStorage.getItem(ZIP_FAITS_KEY) || 'null');
+    return o && o.uid === session.uid ? (o.familles || {})[session.fid] || {} : {};
+  } catch (e) { return {}; }
+}
+function zipNoterFait(m) {
+  try {
+    let o = JSON.parse(localStorage.getItem(ZIP_FAITS_KEY) || 'null');
+    if (!o || o.uid !== session.uid) o = { uid: session.uid, familles: {} };
+    o.familles[session.fid] = { ...(o.familles[session.fid] || {}), [m.cle]: m.signature };
+    localStorage.setItem(ZIP_FAITS_KEY, JSON.stringify(o));
+  } catch (e) { /* téléphone plein ou navigation privée : le mois sera seulement proposé de nouveau */ }
+}
+
+// Les envois de la famille rangés par mois (le plus récent en haut).
+function zipRanger(posts) {
+  const parMois = new Map();
+  const faits = zipFaits();
+  for (const p of posts) {
+    const quand = toDate(p.createdAt) || new Date();
+    const cle = `${quand.getFullYear()}-${String(quand.getMonth() + 1).padStart(2, '0')}`;
+    if (!parMois.has(cle)) {
+      const titre = quand.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      parMois.set(cle, { cle, titre: titre.charAt(0).toUpperCase() + titre.slice(1), sources: [], messages: [], photos: 0, videos: 0 });
+    }
+    const m = parMois.get(cle);
+    const base = `${quand.toISOString().slice(0, 10)} ${sansCaracteresInterdits(p.authorName) || 'Papote'}`;
+    if (p.type === 'video') {
+      const ext = String(p.mime || '').includes('webm') ? 'webm' : 'mp4';
+      m.sources.push({ nom: `Vidéos/${base} ${p.id.slice(0, 4)}.${ext}`, url: p.videoUrl, post: p, video: true, quand });
+      m.videos += 1;
+    } else if (p.type === 'photo') {
       const urls = (p.photos || []).map((x) => x.imageUrl).filter(Boolean);
       if (!urls.length && p.imageUrl) urls.push(p.imageUrl);
-      if (urls.length) urls.forEach((u, i) => sources.push({ nom: `Photos/${base} ${p.id.slice(0, 4)}-${i + 1}.jpg`, url: u, quand }));
-      else sources.push({ nom: `Photos/${base} ${p.id.slice(0, 4)}.jpg`, post: p, quand });
+      if (urls.length) urls.forEach((u, i) => m.sources.push({ nom: `Photos/${base} ${p.id.slice(0, 4)}-${i + 1}.jpg`, url: u, quand }));
+      else m.sources.push({ nom: `Photos/${base} ${p.id.slice(0, 4)}.jpg`, post: p, quand });
+      m.photos += urls.length || 1;
+    } else if (p.text) m.messages.push(p);
+  }
+  return [...parMois.values()].filter((m) => m.sources.length || m.messages.length)
+    .sort((a, b) => (a.cle < b.cle ? 1 : -1))
+    .map((m) => {
+      m.signature = m.sources.length + m.messages.length;
+      return Object.assign(m, { etat: faits[m.cle] === m.signature ? 'fait' : 'a_faire', index: 0, partie: 0, zip: null, faits: 0, manquants: 0 });
+    });
+}
+
+function zipContenu(m) {
+  const t = [];
+  if (m.photos) t.push(pluriel(m.photos, 'photo'));
+  if (m.videos) t.push(pluriel(m.videos, 'vidéo'));
+  if (m.messages.length) t.push('messages');
+  return t.join(' · ');
+}
+
+// Une ligne par mois. La ligne est gardée d'un dessin à l'autre : le bouton ne change jamais sous le doigt.
+function zipDessiner() {
+  const liste = $('zip-mois');
+  const vues = new Map([...liste.children].map((li) => [li.dataset.cle, li]));
+  zip$.mois.forEach((m, i) => {
+    let li = vues.get(m.cle);
+    if (!li) {
+      li = document.createElement('li');
+      li.className = 'zip-ligne';
+      li.dataset.cle = m.cle;
+      li.innerHTML = '<div class="zip-txt"><b class="zip-titre"></b><span class="zip-contenu"></span><span class="zip-note" hidden></span></div>'
+        + '<button type="button" class="zip-btn"></button><div class="zip-barre" hidden><i></i></div>';
+      li.querySelector('.zip-btn').addEventListener('click', () => zipToucher(m.cle));
     }
-    const messages = posts.filter((p) => (p.type === 'message' || p.type === 'reply') && p.text);
-    if (!sources.length && !messages.length) { notice("Il n'y a encore rien à télécharger."); return; }
-    const zip = creerZip();
-    let n = 0;
-    let photos = 0;
-    let videos = 0;
-    let manquants = 0;
-    for (const src of sources) {
-      n += 1;
-      btn.lastChild.textContent = `${n} / ${sources.length}`;
-      try {
-        const url = src.url || await loadMedia(session.fid, src.post, src.video ? 'video' : 'image');
-        if (!url) { manquants += 1; continue; }
-        const r = await fetch(url);
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        await zip.ajouter(src.nom, await r.blob(), src.quand);
-        if (src.video) videos += 1; else photos += 1;
-      } catch (err) {
-        console.warn('Fichier non récupéré', src.nom, err);
-        manquants += 1;
-      }
-    }
-    if (!photos && !videos && !messages.length) throw new Error('Aucun fichier récupéré');
-    if (messages.length) await zip.ajouter('Messages.txt', new Blob([messagesEnTexte(messages)], { type: 'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(zip.fermer());
-    a.download = `Papote - ${sansCaracteresInterdits(session.family.name) || 'famille'}.zip`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 120_000);
-    const parties = [];
-    if (photos) parties.push(pluriel(photos, 'photo'));
-    if (videos) parties.push(pluriel(videos, 'vidéo'));
-    if (messages.length) parties.push('les messages');
-    const fait = `Téléchargé : ${parties.join(', ').replace(/, ([^,]*)$/, ' et $1')}.`;
-    if (manquants) notice(`${fait} ${pluriel(manquants, 'fichier')} n'${manquants > 1 ? 'ont' : 'a'} pas pu être récupéré${manquants > 1 ? 's' : ''} : réessayez plus tard pour ${manquants > 1 ? 'les' : 'le'} avoir.`);
-    else toast(fait);
+    if (liste.children[i] !== li) liste.insertBefore(li, liste.children[i] || null);
+    li.querySelector('.zip-titre').textContent = m.titre;
+    li.querySelector('.zip-contenu').textContent = zipContenu(m);
+    const note = li.querySelector('.zip-note');
+    const btn = li.querySelector('.zip-btn');
+    const total = m.sources.length || 1;
+    const textes = {
+      a_faire: ['Télécharger', ''],
+      attente: ['En attente', ''],
+      encours: [`${Math.min(m.index, total)} / ${total}`, ''],
+      pret: ['Enregistrer', 'Prêt : touchez « Enregistrer ».'],
+      fait: ['Téléchargé', ''],
+      partiel: ['Réessayer', `${pluriel(m.manquants, 'fichier')} n'${m.manquants > 1 ? 'ont' : 'a'} pas pu être récupéré${m.manquants > 1 ? 's' : ''}.`],
+      echec: ['Réessayer', 'Interrompu : la connexion a été perdue.'],
+    }[m.etat];
+    btn.textContent = textes[0];
+    if (m.etat === 'fait') btn.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true"><use href="#i-check"/></svg>');
+    btn.className = `zip-btn zip-${m.etat}`;
+    note.textContent = textes[1];
+    note.hidden = !textes[1];
+    const barre = li.querySelector('.zip-barre');
+    barre.hidden = m.etat !== 'encours';
+    barre.firstChild.style.width = `${Math.round((Math.min(m.index, total) / total) * 100)}%`;
+  });
+  for (const [cle, li] of vues) if (!zip$.mois.some((m) => m.cle === cle)) li.remove();
+  const restants = zip$.mois.filter((m) => m.etat === 'a_faire' || m.etat === 'echec' || m.etat === 'partiel').length;
+  $('zip-tout').hidden = restants < 2;
+  $('zip-tout').textContent = restants === zip$.mois.length ? 'Télécharger tous les mois' : `Télécharger les ${restants} mois restants`;
+  $('zip-garder').hidden = !zip$.actif;
+  $('zip-info').textContent = zip$.mois.length ? 'Un fichier par mois, avec ses photos, ses vidéos et ses messages.' : "Il n'y a encore rien à télécharger.";
+  // Le bouton de la page Photos dit où on en est, fenêtre fermée ; un toucher la rouvre.
+  const head = $('btn-photos-zip');
+  const actif = zip$.mois.find((m) => m.cle === zip$.actif);
+  const aReprendre = zip$.fid === session?.fid && zip$.mois.some((x) => x.etat === 'echec' || x.etat === 'partiel');
+  head.lastChild.textContent = actif ? (actif.etat === 'pret' ? 'Prêt à enregistrer' : `${Math.min(actif.index, actif.sources.length)} / ${actif.sources.length}`)
+    : aReprendre ? 'À reprendre' : 'Tout télécharger';
+}
+
+async function zipCharger() {
+  $('zip-attente').hidden = false;
+  $('zip-mois').hidden = true;
+  $('zip-tout').hidden = true;
+  $('zip-info').hidden = true;
+  try {
+    const fid = session.fid;
+    const snap = await getDocs(query(collection(db, 'families', fid, 'posts'), where('type', 'in', ['photo', 'video', 'message', 'reply'])));
+    if (session?.fid !== fid || $('sheet-zip').hidden) return;
+    // Un téléchargement est parti entre-temps (fenêtre fermée puis rouverte) : sa liste reste.
+    if (zip$.fid === fid && (zip$.actif || zip$.file.length)) { $('zip-attente').hidden = true; $('zip-mois').hidden = false; $('zip-info').hidden = false; zipDessiner(); return; }
+    const posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (toDate(a.createdAt)?.getTime() || 0) - (toDate(b.createdAt)?.getTime() || 0));
+    zip$.fid = fid;
+    zip$.mois = zipRanger(posts);
+    zip$.charge = true;
   } catch (err) {
     console.error(err);
-    notice("Le téléchargement n'a pas pu se faire. Vérifiez la connexion et réessayez.");
-  } finally {
-    btn.disabled = false;
-    btn.lastChild.textContent = 'Tout télécharger';
+    if ($('sheet-zip').hidden) return;
+    $('zip-attente').hidden = true;
+    if (await fenetreDepanner('Liste pas chargée', 'Vérifiez la connexion, puis réessayez.', { reessayer: true })) { if (!$('sheet-zip').hidden) zipCharger(); }
+    else if (!$('sheet-zip').hidden) history.back();
+    return;
   }
+  $('zip-attente').hidden = true;
+  $('zip-mois').hidden = false;
+  $('zip-info').hidden = false;
+  zipDessiner();
+}
+
+function ouvrirZip() {
+  if (!$('sheet-zip').hidden) return;
+  zip$.ouvertLe = Date.now();
+  $('sheet-zip').hidden = false;
+  empiler({ page: 'photos', sheet: true });
+  if (zip$.fid !== session.fid) zipArreter();
+  // Un téléchargement en cours, prêt ou à reprendre garde sa liste (« Réessayer » repart où il s'était arrêté) ;
+  // sinon elle est relue (nouveaux envois depuis).
+  const aGarder = zip$.actif || zip$.file.length || zip$.mois.some((m) => m.etat === 'echec' || m.etat === 'partiel' || m.pret);
+  if (zip$.fid === session.fid && aGarder) {
+    $('zip-attente').hidden = true; $('zip-mois').hidden = false; $('zip-info').hidden = false;
+    zipDessiner();
+  } else { zip$.charge = false; zipCharger(); }
+}
+$('btn-photos-zip').addEventListener('click', ouvrirZip);
+$('zip-close').addEventListener('click', () => history.back());
+$('sheet-zip').addEventListener('click', (e) => { if (aCoteDeLaFeuille(e) && Date.now() - zip$.ouvertLe > 500) history.back(); });
+$('zip-tout').addEventListener('click', () => {
+  for (const m of zip$.mois) if (['a_faire', 'echec', 'partiel'].includes(m.etat)) zipMettreEnFile(m);
+  zipDessiner();
+  zipSuite();
 });
+
+async function zipToucher(cle) {
+  const m = zip$.mois.find((x) => x.cle === cle);
+  if (!m) return;
+  if (m.etat === 'encours') { toast('Téléchargement en cours…'); return; }
+  if (m.etat === 'attente') { toast('Il partira juste après le mois en cours.'); return; }
+  if (m.etat === 'pret') { zipEnregistrer(m); return; }
+  if (m.etat === 'fait' && !(await askConfirm(`${m.titre} est déjà téléchargé. Le télécharger de nouveau ?`, 'Télécharger'))) return;
+  if (m.etat === 'fait' || m.etat === 'partiel') Object.assign(m, { index: 0, partie: 0, zip: null, faits: 0, manquants: 0 });
+  zipMettreEnFile(m);
+  zipDessiner();
+  zipSuite();
+}
+
+function zipMettreEnFile(m) {
+  if (zip$.actif === m.cle || zip$.file.includes(m.cle)) return;
+  if (m.etat === 'partiel') Object.assign(m, { index: 0, partie: 0, zip: null, faits: 0, manquants: 0 });
+  m.etat = 'attente';
+  zip$.file.push(m.cle);
+}
+
+// Écran gardé allumé pendant le téléchargement : un iPhone qui se verrouille met la page en pause.
+async function zipEcran(allume) {
+  try {
+    if (allume && !zip$.verrou && navigator.wakeLock && document.visibilityState === 'visible') {
+      zip$.verrou = await navigator.wakeLock.request('screen');
+      zip$.verrou.addEventListener?.('release', () => { zip$.verrou = null; });
+    } else if (!allume && zip$.verrou) {
+      const v = zip$.verrou;
+      zip$.verrou = null;
+      await v.release();
+    }
+  } catch (e) { zip$.verrou = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  zip$.bougeLe = Date.now();
+  if (!zip$.actif) return;
+  zipEcran(true);
+  // Revenu dans l'appli avec un fichier prêt, fenêtre fermée : on le redit.
+  const pret = zip$.mois.find((m) => m.pret);
+  if (pret && document.visibilityState === 'visible' && $('sheet-zip').hidden) zipDirePret(pret);
+});
+
+// L'appli passée derrière (autre appli, écran verrouillé) : on attend qu'elle revienne.
+function zipVisible() {
+  if (document.visibilityState === 'visible') return Promise.resolve();
+  return new Promise((r) => {
+    const f = () => { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', f); r(); } };
+    document.addEventListener('visibilitychange', f);
+  });
+}
+
+// Un fichier : trois essais. null = il n'existe plus (envoi effacé entre-temps), rien à faire.
+async function zipRecuperer(src) {
+  for (let essai = 1; ; essai++) {
+    await zipVisible();
+    const debut = Date.now();
+    try {
+      const url = src.url || await loadMedia(session.fid, src.post, src.video ? 'video' : 'image');
+      if (!url) return null;
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const t = setTimeout(() => ctl?.abort(), src.video ? 300_000 : 90_000);
+      try {
+        const r = await fetch(url, ctl ? { signal: ctl.signal } : {});
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.blob();
+      } finally { clearTimeout(t); }
+    } catch (err) {
+      // Coupé parce que l'appli est passée derrière : ça ne compte pas comme un essai. Un iPhone gèle la page et ne
+      // rend l'erreur qu'au retour : un passage derrière pendant cet essai compte aussi.
+      if (document.visibilityState !== 'visible' || zip$.bougeLe >= debut) { essai -= 1; await zipPause(1000); continue; }
+      if (essai >= 3) throw err;
+      await zipPause(essai === 1 ? 1500 : 4000);
+    }
+  }
+}
+
+function zipNomFichier(m, derniere) {
+  const famille = sansCaracteresInterdits(session.family.name) || 'famille';
+  const partie = m.partie > 1 || !derniere ? ` (${m.partie})` : '';
+  // Sans accents : le Chromium des essais (et peut-être de vieux navigateurs) remplace un nom accentué par « download ».
+  return `Papote - ${famille} - ${m.titre}${partie}.zip`.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+let zipAttendreToucher = null;
+// Le fichier d'un mois (ou d'une partie) est prêt : il part dans les téléchargements. Sur iPhone, d'un toucher.
+async function zipLivrer(m, derniere) {
+  const blob = m.zip.fermer();
+  const nom = zipNomFichier(m, derniere);
+  m.zip = null;
+  // Un fichier ne part tout seul que juste après un toucher : sinon Chrome demande « télécharger plusieurs fichiers »
+  // et jette les suivants si on refuse, et l'iPhone n'enregistre bien qu'au toucher. Sinon : « Enregistrer ».
+  if (isIos() || !navigator.userActivation?.isActive) {
+    m.pret = { blob, nom };
+    m.etat = 'pret';
+    zipDessiner();
+    if ($('sheet-zip').hidden) zipDirePret(m);
+    await new Promise((r) => { zipAttendreToucher = r; });
+    m.etat = 'encours';
+    return true;
+  }
+  zipTelecharger(blob, nom);
+  return true;
+}
+function zipDirePret(m) {
+  toast(!$('view-photos').hidden ? `${m.titre} est prêt : touchez « Prêt à enregistrer ».` : `${m.titre} est prêt : enregistrez-le depuis Photos, « Tout télécharger ».`, 5000);
+}
+function zipTelecharger(blob, nom) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nom;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 120_000);
+}
+function zipEnregistrer(m) {
+  if (!m.pret) return;
+  zipTelecharger(m.pret.blob, m.pret.nom);
+  m.pret = null;
+  const r = zipAttendreToucher;
+  zipAttendreToucher = null;
+  r?.();
+}
+
+async function zipMois(m) {
+  const tour = zip$.tour;
+  const stop = () => tour !== zip$.tour || session?.fid !== zip$.fid;
+  const { creerZip } = await import('./zip.js');
+  const total = m.sources.length;
+  if (!m.zip) {
+    m.zip = creerZip();
+    m.partie += 1;
+    if (m.partie === 1 && m.messages.length) {
+      await m.zip.ajouter('Messages.txt', new Blob([messagesEnTexte(m.messages)], { type: 'text/plain;charset=utf-8' }));
+    }
+  }
+  // Les deux fichiers suivants arrivent pendant qu'on range le premier : 1 000 photos ne se suivent pas une à une.
+  const avance = new Map();
+  const lancer = (i) => {
+    if (i < total && !avance.has(i)) avance.set(i, zipRecuperer(m.sources[i]).then((b) => ({ b }), (e) => ({ e })));
+  };
+  let ratesDeSuite = 0;
+  for (; m.index < total; m.index++) {
+    if (stop()) return 'arret';
+    lancer(m.index); lancer(m.index + 1); lancer(m.index + 2);
+    const r = await avance.get(m.index);
+    avance.delete(m.index);
+    if (stop()) return 'arret';
+    if (r.e) {
+      console.warn('Fichier non récupéré', m.sources[m.index].nom, r.e);
+      // Plus de réseau, ou trois fichiers ratés d'affilée : la connexion est perdue, le mois s'arrête ici.
+      // Les ratés juste avant sont repris aussi à « Réessayer » (ils ne sont plus comptés comme manquants).
+      ratesDeSuite += 1;
+      if (navigator.onLine === false || ratesDeSuite >= 3) {
+        m.index -= ratesDeSuite - 1;
+        m.manquants -= ratesDeSuite - 1;
+        return 'echec';
+      }
+      m.manquants += 1;
+      zipDessiner();
+      continue;
+    }
+    ratesDeSuite = 0;
+    if (r.b) {
+      if (m.zip.nombre && m.zip.taille + r.b.size > zipMax()) {
+        await zipLivrer(m, false);
+        if (stop()) return 'arret';
+        m.zip = creerZip();
+        m.partie += 1;
+      }
+      await m.zip.ajouter(m.sources[m.index].nom, r.b, m.sources[m.index].quand);
+      m.faits += 1;
+    }
+    zipDessiner();
+  }
+  if (m.zip.nombre) await zipLivrer(m, true);
+  if (stop()) return 'arret';
+  m.zip = null;
+  return m.manquants ? 'partiel' : 'fait';
+}
+
+async function zipSuite() {
+  if (zip$.actif) return;
+  const tour = zip$.tour;
+  zipEcran(true);
+  while (zip$.file.length) {
+    const cle = zip$.file.shift();
+    const m = zip$.mois.find((x) => x.cle === cle);
+    if (!m) continue;
+    zip$.actif = cle;
+    m.etat = 'encours';
+    zipDessiner();
+    let fin;
+    try { fin = await zipMois(m); } catch (err) { console.error(err); fin = 'echec'; }
+    // Arrêté (déconnexion, autre famille) : un autre tour a peut-être déjà la main, on ne touche plus à rien.
+    if (fin === 'arret' || tour !== zip$.tour) return;
+    m.etat = fin;
+    if (fin === 'fait') {
+      zipNoterFait(m);
+      toast(`${m.titre} : téléchargé.`);
+    }
+    if (fin === 'echec') {
+      // Connexion perdue : les mois en attente restent à faire, rien ne repart tout seul.
+      for (const c of zip$.file) { const x = zip$.mois.find((y) => y.cle === c); if (x) x.etat = 'a_faire'; }
+      zip$.file = [];
+    }
+    if ((fin === 'echec' || fin === 'partiel') && $('sheet-zip').hidden) {
+      toast(`${m.titre} : pas terminé. Touchez « À reprendre » sur la page Photos pour réessayer.`, 6000);
+    }
+    zip$.actif = null;
+    zipDessiner();
+  }
+  zip$.actif = null;
+  zipEcran(false);
+  zipDessiner();
+}
+// Tout ce qui se télécharge s'arrête (déconnexion, autre famille).
+function zipArreter() {
+  zip$.tour += 1;
+  zip$.file = [];
+  zip$.actif = null;
+  for (const m of zip$.mois) { m.zip = null; m.pret = null; }
+  const r = zipAttendreToucher;
+  zipAttendreToucher = null;
+  r?.();
+  zipEcran(false);
+}
+// Déconnexion, autre famille : ce qui se téléchargeait s'arrête, rien de la famille ne reste dans la fenêtre.
+function zipOublier() {
+  zipArreter();
+  zip$.mois = [];
+  zip$.fid = null;
+  $('zip-mois').replaceChildren();
+}
 
 // Messages rapides : un toucher envoie le message tel quel.
 // Un message rapide part même si le précédent est encore en route : il appelle l'envoi directement,
@@ -2744,6 +3083,7 @@ function closeSheets() {
   if (!$('sheet-reminder').hidden) oublierAgendaCommence();
   $('sheet-reminder').hidden = true;
   $('sheet-wifi').hidden = true;
+  $('sheet-zip').hidden = true;
   stopScan?.();
   stopScan = null;
   arreterSuiviWifi();
@@ -10898,6 +11238,7 @@ function identiteDuCompte(uid) {
 function viderEcransFamille() {
   for (const id of ['members', 'invitations', 'photos', 'videos', 'messages', 'notifs', 'birthdays', 'reminders', 'invitations-sent', 'factures-liste', 'sos-ordre-value', 'sos-ordre-liste', 'sos-ordre-annonce', 'sos-ordre-sans', 'opt-raccrocher-sous']) $(id)?.replaceChildren();
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
+  zipOublier();
 }
 // Conversation avec l'assistant (bulle d'aide, mapapote.fr/chat-support.js, gardée 7 jours sur le téléphone) : elle
 // parle de la tablette et de l'abonnement de la famille. Elle part à la déconnexion et au retrait de la famille, comme
@@ -10912,8 +11253,9 @@ function oublierChat() {
 }
 function oublierCompte() {
   oublierChat();
+  zipOublier();
   for (const cle of [PRENOM_KEY, GENRE_KEY, VISAGE_KEY, ANNIV_KEY, TEL_KEY, MOI_A_ECRIRE_KEY, MOI_DE_KEY,
-    'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`]) {
+    'papote.codeCommande', 'papote.retourPaiement', 'papote.notifsLues', INVITE_CODE_KEY, `${INVITE_CODE_KEY}.pour`, ZIP_FAITS_KEY]) {
     try { localStorage.removeItem(cle); } catch (e) { /* rien */ }
   }
   // Ce qui était commencé (message, « Vos informations », photo choisie, rappel) ne reste pas pour le compte suivant.
@@ -12420,6 +12762,7 @@ function barreDefilement(el) {
 }
 ['wifi-list', 'logs', 'form-post', 'form-reminder'].forEach((id) => barreDefilement($(id)));
 barreDefilement(document.querySelector('#sheet-wifi .sheet-body'));
+barreDefilement(document.querySelector('#sheet-zip .sheet-body'));
 
 // Gros caractères du téléphone (revue du 28/11) : si un mot des cases de l'accueil ne tient plus à côté de son icône
 // (« Messages » sortait de l'écran dès +30 % sur un petit Android), l'icône passe au-dessus du mot. Rien ne change

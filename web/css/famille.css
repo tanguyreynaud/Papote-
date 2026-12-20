@@ -3489,3 +3489,22 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .qualite-visio label small { font-size: 14px; font-weight: 500; opacity: .85; white-space: nowrap; }
 /* Minutes d'appel pendant la visio (ap05) : reste jusqu'au toucher. */
 .call-forfait.touchable { cursor: pointer; pointer-events: auto; }
+
+/* Tout télécharger, mois par mois (ap41, 20/12) : une ligne par mois, le mois en gras, son contenu en dessous, le
+   bouton à droite ; pendant le téléchargement, une fine barre sous la ligne. Une seule touche de bleu : le bouton. */
+.zip-info { margin: 0 0 12px; color: var(--muted); }
+.zip-attente { margin: 18px 0; }
+.zip-mois { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.zip-ligne { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.zip-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.zip-titre { font-size: 17px; }
+.zip-contenu { color: var(--muted); font-size: 14px; }
+.zip-note { font-size: 14px; font-weight: 600; color: var(--text); }
+.zip-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font: inherit; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.zip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.zip-btn.zip-pret { background: var(--accent); color: #fff; }
+.zip-btn.zip-attente, .zip-btn.zip-encours, .zip-btn.zip-fait { background: transparent; color: var(--muted); padding-inline: 6px; }
+.zip-barre { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); }
+.zip-barre i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease-out; }
+.zip-garder { margin: 12px 0 0; text-align: center; }
+#zip-tout { margin-top: 4px; }

@@ -65,8 +65,9 @@ export function creerZip() {
     /** Ajoute un fichier (Blob). date : celle de l'envoi. */
     async ajouter(nom, blob, date = new Date()) {
       if (position + blob.size + 30 + nom.length * 3 > LIMITE) throw new Error('Fichier .zip trop gros (4 Go)');
-      const octetsNom = enc.encode(nomUnique(nom));
+      // La lecture d'abord : si elle échoue, le nom n'est pas pris (sinon « nom (2) » et une entrée de trop au fichier).
       const crc = await crc32(blob);
+      const octetsNom = enc.encode(nomUnique(nom));
       const { heure, jour } = dateDos(date);
       const entete = new DataView(new ArrayBuffer(30));
       entete.setUint32(0, 0x04034b50, true);
@@ -98,6 +99,8 @@ export function creerZip() {
       position += 30 + octetsNom.length + blob.size;
     },
     get nombre() { return noms.size; },
+    /** Taille du .zip jusqu'ici (sans la table de fin, quelques Ko). */
+    get taille() { return position; },
     /** Le .zip complet, prêt à enregistrer. */
     fermer() {
       const tailleCentrale = centrale.reduce((t, m) => t + m.byteLength, 0);
