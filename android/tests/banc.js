@@ -103,11 +103,12 @@ function imitation(etat) {
   };
   // Caméra : window.__visage() fait « voir » un visage à toutes les surveillances en cours.
   window.__surveillances = new Set();
-  // etat.cameraEnvoisSeule : le coup d'œil de l'accueil (lookForPresence, 30 s toutes les 15 minutes) n'est pas
-  // compté, pour mesurer la caméra des envois et des rappels seule (affichage.test.js, endurance.test.js).
+  // etat.cameraEnvoisSeule : le coup d'œil de l'accueil (lookForPresence, 30 s toutes les 15 minutes) et le guet d'une
+  // photo jamais vue sur l'accueil ou dans le diaporama (guetterVu, 20/12, essayé dans visage-diaporama.test.js) ne sont
+  // pas comptés, pour mesurer la caméra des envois et des rappels seule (affichage.test.js, endurance.test.js).
   // Sauf avec etat.visage = 'faux' : la vraie surveillance d'appels.js, et rien avant qu'il soit chargé (comme sur la tablette).
   if (etat.visage !== 'faux') window.papoteWatchPresence = (onSeen) => {
-    if (etat.cameraEnvoisSeule && /lookForPresence/.test(new Error().stack)) return () => {};
+    if (etat.cameraEnvoisSeule && /lookForPresence|guetterVu/.test(new Error().stack)) return () => {};
     const w = { onSeen };
     window.__surveillances.add(w);
     return () => window.__surveillances.delete(w);
