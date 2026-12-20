@@ -180,3 +180,18 @@ test('coût : une tablette en retard qui ne bouge pas ne fait pas réécrire le 
   assert.strictEqual(m.passages(revenue.doc.suivis['fam/mamie'], revenue.t), 6);
   assert.strictEqual(revenue.c.problemes.length, 1);
 });
+
+test('20/12 : tablette sans Wi-Fi qui attend 3 jours avant la carte SIM → pas d\'e-mail pendant l\'attente, e-mail ensuite', () => {
+  const etat = 'Version 2.99.143 disponible : téléchargement en Wi-Fi, ou par la carte SIM le 23 décembre sans Wi-Fi d\'ici là';
+  const t003 = [nouvelle('fam/t003', 249, 'stable', 'en-ligne', etat)];
+  // 10 heures en ligne sans la version : elle attend le Wi-Fi, c'est voulu.
+  let r = heures(10, t003, flux(250, 250));
+  assert.deepStrictEqual(r.c.problemes, []);
+  // 3 jours et 7 heures plus tard, toujours pas prise : là, c'est un vrai souci.
+  r = heures(3 * 24 + 7, t003, flux(250, 250));
+  assert.strictEqual(r.c.problemes.length, 1);
+  assert.match(r.c.problemes[0].titre, /pas à jour : version 2\.99\.142 au lieu de 2\.99\.143/);
+  // Sans cette phrase (autre raison), l'e-mail part toujours au bout de 6 heures.
+  r = heures(7, [nouvelle('fam/t003', 249, 'stable', 'en-ligne', 'Téléchargement impossible')], flux(250, 250));
+  assert.strictEqual(r.c.problemes.length, 1);
+});

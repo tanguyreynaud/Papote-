@@ -34,6 +34,12 @@ const PASSAGES = 6; // heures en ligne sans prendre la version, avant l'e-mail
 const DELAI_TEST = 6 * HEURE; // version de test que personne n'a prise
 const EN_LIGNE = 30 * MINUTE; // signe « en ligne » toutes les 10 min
 const FLUX_EN_PANNE = 3; // lectures ratées d'affilée (une par heure)
+// Sans Wi-Fi, la tablette attend 3 jours avant de télécharger par la carte SIM (MajGarde, lot conso du 17/12) et le
+// dit (« … téléchargement en Wi-Fi, ou par la carte SIM le … ») : pas d'e-mail pendant cette attente voulue (Tanguy,
+// 20/12 : e-mail reçu pour T-003, qui attendait). Après 3 jours et 6 heures, l'e-mail part comme avant.
+const ATTENTE_WIFI = 3 * 24 * HEURE;
+const attendLeWifi = (s, maintenant) => /t[ée]l[ée]chargement en Wi-?Fi/i.test((s && s.etat) || '')
+  && !!ms(s.depuis) && maintenant - ms(s.depuis) < ATTENTE_WIFI + PASSAGES * HEURE;
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : null);
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
@@ -214,7 +220,7 @@ function constatMaj(doc, maintenant) {
       detail: `Depuis le ${heureParis(ms(d.echecDepuis))}, le serveur n'arrive plus à vérifier que les tablettes prennent leur version (${d.echecErreur || 'raison inconnue'}). Les mises à jour elles-mêmes ne sont pas touchées, mais une tablette en retard ne serait plus signalée. Donner ce message à Claude.` });
   }
 
-  const enRetard = suivis.filter(([, s]) => passages(s, maintenant) >= PASSAGES);
+  const enRetard = suivis.filter(([, s]) => passages(s, maintenant) >= PASSAGES && !attendLeWifi(s, maintenant));
   for (const [cle, s] of enRetard) {
     problemes.push({ cle: `maj:${cle}:${s.cible}`,
       titre: `Tablette de la famille ${s.famille || 'sans nom'} pas à jour : version ${s.version || 'inconnue'} au lieu de ${s.cibleNom}`,
