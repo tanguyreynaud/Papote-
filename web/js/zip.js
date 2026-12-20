@@ -98,6 +98,8 @@ export function creerZip() {
       position += 30 + octetsNom.length + blob.size;
     },
     get nombre() { return noms.size; },
+    /** Taille du .zip jusqu'ici (sans la table de fin, quelques Ko). */
+    get taille() { return position; },
     /** Le .zip complet, prêt à enregistrer. */
     fermer() {
       const tailleCentrale = centrale.reduce((t, m) => t + m.byteLength, 0);

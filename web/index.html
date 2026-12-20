@@ -1180,6 +1180,22 @@
     </div>
   </div>
 
+  <!-- Tout télécharger, mois par mois (ap41, 20/12) : un fichier .zip par mois, jamais un seul énorme fichier qu'un
+       iPhone n'arrive pas à garder. Chaque mois dit où il en est ; « Téléchargé » est retenu sur le téléphone. -->
+  <div id="sheet-zip" class="sheet" hidden>
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2>Tout télécharger</h2>
+        <button type="button" class="icon-btn" id="zip-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <p id="zip-info" class="zip-info">Un fichier par mois, avec ses photos, ses vidéos et ses messages.</p>
+      <p id="zip-attente" class="muted small zip-attente" hidden>Un instant…</p>
+      <ul id="zip-mois" class="zip-mois"></ul>
+      <button type="button" id="zip-tout" class="primary wide" hidden>Télécharger tous les mois</button>
+      <p id="zip-garder" class="muted small zip-garder" hidden>Gardez Papote ouvert pendant le téléchargement.</p>
+    </div>
+  </div>
+
   <!-- Envoyer une photo ou une vidéo -->
   <div id="sheet-post" class="sheet" hidden>
     <form id="form-post" class="sheet-body">

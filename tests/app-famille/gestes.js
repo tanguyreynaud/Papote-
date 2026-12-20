@@ -1027,7 +1027,36 @@ async function voitEtEntend(tel, { idVideo = null, idSon }) {
   else assert.ok(r.son > 0.001, `${tel.nom} : le son reçu s'entend (${JSON.stringify(r)})`);
 }
 
+
+/**
+ * « Tout télécharger » de la page Photos (mois par mois, 20/12) : ouvre la fenêtre, touche le mois voulu (le plus
+ * récent par défaut) et rend les fichiers .zip téléchargés. iPhone : chaque fichier prêt s'enregistre d'un toucher sur
+ * « Enregistrer », comme le ferait la personne.
+ */
+async function toutTelecharger(t, { ligne = 0, bouton = null, parties = 1 } = {}) {
+  const p = t.page;
+  if (await p.locator('#sheet-zip').isHidden()) {
+    await p.click('#btn-photos-zip');
+    await p.locator('#sheet-zip').waitFor({ state: 'visible' });
+  }
+  await p.locator('#zip-mois .zip-ligne').first().waitFor();
+  const fichiers = [];
+  const noter = (d) => fichiers.push(d);
+  p.on('download', noter);
+  await p.locator(bouton || `#zip-mois .zip-ligne >> nth=${ligne} >> .zip-btn`).click();
+  const fin = Date.now() + 90_000;
+  while (fichiers.length < parties) {
+    if (Date.now() > fin) throw new Error(`[${t.nom}] ${fichiers.length} fichier(s) .zip sur ${parties}`);
+    const pret = p.locator('#zip-mois .zip-btn.zip-pret').first();
+    if (await pret.count()) await pret.click().catch(() => {});
+    await p.waitForTimeout(150);
+  }
+  p.off('download', noter);
+  return Promise.all(fichiers.map(async (d) => ({ nom: d.suggestedFilename(), chemin: await d.path() })));
+}
+
 module.exports = {
+  toutTelecharger,
   verifierNumero, taperCodeFenetre, codeEnvoye, etapeCode,
   fermerAppli,
   lienInvitation,
