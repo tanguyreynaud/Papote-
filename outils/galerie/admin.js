@@ -545,7 +545,12 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Achat : « Ce n\'est pas la facture » touché', page: '#depense/D-S5', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDepense: { ok: true } } }), faire: async (p) => {
     await p.click('#dd-pas-la-facture');
     // Lot 7 admin (ad02) : une question avant l'action ; on répond « Ce n'est pas la facture ».
-    await p.locator('.dialog-back:not(.closing) .dialog-buttons button', { hasText: 'Ce n\'est pas la facture' }).last().click({ timeout: 5000 });
+    // Fenêtre arrivée et posée (fin de son entrée) avant de répondre : sous WebKit (iPhone SE), un toucher pendant
+    // l'entrée ne la fermait pas.
+    const oui = p.locator('.dialog-back:not(.closing) .dialog-buttons button', { hasText: 'Ce n\'est pas la facture' }).last();
+    await oui.waitFor({ state: 'visible', timeout: 5000 });
+    await p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
+    await oui.click({ timeout: 5000 });
     // La fenêtre s'efface avant l'annonce : plus lent sous WebKit (iPhone SE).
     await p.waitForSelector('.bulle-annonce.visible', { timeout: 10000 });
   } },
