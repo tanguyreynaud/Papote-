@@ -85,7 +85,8 @@ const MORCEAUX = [
     'notifications-2e-passe.test.js', 'fin-accueil.test.js',
     'raccrocher-tablette.test.js', 'retourner-camera.test.js', 'verifier-camera.test.js', 'voir-ecran.test.js',
     'enregistrer-changements.test.js',
-    'admin-changements-surs.test.js', 'deux-fenetres.test.js', // venus du 5 (24 min 49, run 50307550113)
+    'admin-changements-surs.test.js', 'deux-fenetres.test.js', 'qualite-visio.test.js', // 20/12 (lot 4, qualité des appels vidéo)
+    // venus du 5 (24 min 49, run 50307550113)
   ],
 ];
 
