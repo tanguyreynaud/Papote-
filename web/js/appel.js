@@ -79,6 +79,12 @@ const REGLAGES_VIDEO = {
   eco: { maxBitrate: 300_000, maxFramerate: 12, scaleResolutionDownBy: 1.5 },
   mini: { maxBitrate: 150_000, maxFramerate: 10, scaleResolutionDownBy: 2 },
 };
+// Image reçue par la tablette sur sa carte SIM, choisie par les responsables (Réglages > Qualité de l'image en appel,
+// families/{fid}.forfaitSim.visio.reception, en kbit/s ; Tanguy 19/12) : 400, 325 (normal) ou 275.
+export function reglerReceptionSim(kbits) {
+  const k = Number(kbits);
+  REGLAGES_VIDEO.sim.maxBitrate = (k >= 100 && k <= 1200 ? k : 325) * 1000;
+}
 const reseauTablette = new WeakMap(); // pc -> 'sim' | 'wifi'
 // Garde-fou du forfait de la tablette (Forfait.java) : 'eco' (65 %), 'mini' (70 %), 'audio' (80 %, sans image).
 const regimeTablette = new WeakMap(); // pc -> 'eco' | 'mini' | 'audio'
@@ -87,7 +93,11 @@ function telephoneEnDonneesMobiles() {
   return !!c && c.type === 'cellular';
 }
 function reglagesVideo(pc) {
-  if (regimeTablette.has(pc)) return regimeTablette.get(pc) === 'eco' ? REGLAGES_VIDEO.eco : REGLAGES_VIDEO.mini;
+  // Régime du forfait, sans jamais dépasser la qualité choisie par la famille (Économe 275 < eco 300).
+  if (regimeTablette.has(pc)) {
+    const r = regimeTablette.get(pc) === 'eco' ? REGLAGES_VIDEO.eco : REGLAGES_VIDEO.mini;
+    return { ...r, maxBitrate: Math.min(r.maxBitrate, REGLAGES_VIDEO.sim.maxBitrate) };
+  }
   const reseau = reseauTablette.get(pc);
   if (reseau === 'sim') return REGLAGES_VIDEO.sim;
   if (reseau === 'wifi') return telephoneEnDonneesMobiles() ? REGLAGES_VIDEO.telephone4g : REGLAGES_VIDEO.wifi;
@@ -889,6 +899,7 @@ export async function startCall(fid, caller, ui) {
         }
         const micro = neuve.getAudioTracks()[0];
         const envoiSon = pc.getSenders().find((x) => x.kind === 'audio' || (x.track && x.track.kind === 'audio'));
+        if (micro) micro.enabled = !microsCoupes.has(pc);
         if (micro && envoiSon) await envoiSon.replaceTrack(micro);
       } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, callRef.id); }
     },
@@ -1038,9 +1049,19 @@ export async function startCall(fid, caller, ui) {
     hangup: () => finish('ended', 'ended'),
     retourner: () => (finished ? Promise.resolve(false) : retournerCamera(pc, sent)),
     faceCamera: () => sent.face(),
+    micro: (coupe) => (finished ? Promise.resolve() : couperMicro(pc, callRef, coupe)),
   };
 }
 
+
+// « Couper le micro » (ap12, Tanguy 19/12) : le son du proche ne part plus (piste coupée, la liaison reste), et
+// l'appel le note (calls/{cid}.microCoupe) pour que la tablette affiche « Julie a coupé son micro ».
+const microsCoupes = new WeakSet(); // pc dont le proche a coupé le micro : une piste remise (retour d'arrière-plan) reste coupée
+function couperMicro(pc, ref, coupe) {
+  if (coupe) microsCoupes.add(pc); else microsCoupes.delete(pc);
+  pc.getSenders().forEach((s) => { if (s.track && s.track.kind === 'audio') s.track.enabled = !coupe; });
+  return updateDoc(ref, { microCoupe: !!coupe }).catch(() => {});
+}
 
 // ---------- Mamie appelle la famille (audio seulement) ----------
 // La tablette crée l'appel avec calleeUid = un proche, ou null pour toute la famille.
@@ -1235,6 +1256,7 @@ export async function answerIncoming(fid, callId, me, ui) {
         if (stream.getTracks().some((t) => t.readyState === 'ended' || t.muted)) {
           const neuf = await navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
           if (finished) { arreter(neuf); return; }
+          if (neuf.getAudioTracks()[0]) neuf.getAudioTracks()[0].enabled = !microsCoupes.has(pc);
           if (envoiSon) await envoiSon.replaceTrack(neuf.getAudioTracks()[0]);
           arreter(stream);
           stream = neuf;
@@ -1281,6 +1303,7 @@ export async function answerIncoming(fid, callId, me, ui) {
     // « Retourner » : seulement une fois la vidéo allumée (« Passer en vidéo »).
     retourner: () => (finished || !cam ? Promise.resolve(false) : retournerCamera(pc, cam)),
     faceCamera: () => (cam ? cam.face() : 'user'),
+    micro: (coupe) => (finished ? Promise.resolve() : couperMicro(pc, ref, coupe)),
     // Allume la caméra du téléphone et l'envoie à la tablette ; renvoie l'image envoyée.
     // cameraOuverte : la caméra déjà ouverte (demandée pendant le toucher), sinon elle est demandée ici.
     enableVideo: async (cameraOuverte = null) => {

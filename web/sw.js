@@ -123,7 +123,7 @@ self.addEventListener('fetch', (event) => {
 //                                ?sonnerie=ok (l'accueil) et l'appli note que ce téléphone sonne (Tanguy, 11/12)
 // Places des alertes sur le téléphone (les mêmes que functions/push.js, GROUPES).
 // « anniversaire » (16/12) : « C'est l'anniversaire de … » a sa propre place.
-const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire'];
+const GROUPES_ALERTE = ['alerte-tablette', 'alerte-nouvelles', 'alerte-paiement', 'alerte-forfait', 'anniversaire', 'vu'];
 // Une place par famille (première semaine rejouée, 10/12) : un proche de deux familles (ou Tanguy et sa famille d'essai)
 // perdait « La tablette de Mamie Emma est débranchée » dès qu'arrivait « La tablette de Papi Jean ne répond plus » (même
 // place « alerte-tablette »), et le SOS d'une famille remplaçait celui de l'autre. Dans une même famille, rien ne change.

@@ -801,16 +801,20 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
 }
 /* Visio sur le forfait de la tablette : petit bandeau crème en haut, qui s'efface tout seul. */
 .call-forfait {
-  position: absolute; z-index: 1;
-  /* En haut à gauche : la vignette de sa propre caméra est en haut à droite. */
-  top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left));
-  max-width: min(420px, calc(100% - 32px - 30vw)); margin: 0;
-  padding: 8px 16px; border-radius: 999px;
-  background: rgba(253, 250, 245, .92); color: #312e81;
-  font-size: 15px; font-weight: 600; text-align: center;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .2);
-  animation: fade-in .4s ease;
+  /* Au milieu de l'écran, bien visible (Tanguy 19/12) ; reste jusqu'à « OK ». */
+  position: absolute; z-index: 3; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(340px, calc(100% - 48px)); margin: 0;
+  padding: 22px 22px 18px; border-radius: 20px;
+  background: #fdfaf5; color: #24212f;
+  font-size: 17px; font-weight: 600; line-height: 1.4; text-align: center;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  animation: fade-in .3s ease;
 }
+.call-forfait[hidden] { display: none; }
+.call-forfait-ico { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin: 0 auto 10px; border-radius: 50%; color: #c2620a; background: #fdecd6; }
+.call-forfait-ico svg { width: 24px; height: 24px; }
+.call-forfait p { margin: 0 0 16px; white-space: pre-line; }
+.call-forfait button { width: 100%; }
 .call.sonne .call-forfait, .call.audio .call-forfait { display: none; }
 /* Les boutons de l'appel, en bas au centre (pendant la vidéo : Raccrocher seul). */
 .call-actions {
@@ -839,6 +843,22 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   transition: opacity .2s ease;
 }
 .call-retourner[hidden], .call.sonne .call-retourner, .call.audio .call-retourner { display: none; }
+/* « Couper le micro » (ap12) : le même rond ; coupé = fond blanc, micro barré. */
+.call-micro {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: center;
+  width: 54px; height: 54px; padding: 0; border-radius: 50%;
+  color: #fff; background: rgba(20, 20, 20, .62);
+  border: 1.5px solid rgba(255, 255, 255, .85);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.call-micro[hidden], .call.sonne .call-micro { display: none; }
+.call-micro svg { width: 24px; height: 24px; }
+.call-micro .barre { display: none; }
+.call-micro[aria-pressed="true"] { color: #24212f; background: #fff; }
+.call-micro[aria-pressed="true"] .barre { display: inline; }
+.call-micro-etat { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(104px + env(safe-area-inset-bottom));
+  margin: 0; padding: 6px 14px; border-radius: 999px; background: rgba(20, 20, 20, .62); color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.call-micro-etat[hidden] { display: none; }
 .call-retourner svg { width: 24px; height: 24px; }
 .call-retourner:active { background: rgba(255, 255, 255, .25); }
 .call-retourner[aria-busy="true"] { opacity: .55; }
@@ -2370,7 +2390,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
   .rg-qui .avatar-qui { width: 52px; height: 52px; }
 }
 
-/* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ===
+/* ================= Fenêtres et pages, revue du 20/11 (fil « Sublimer les fenêtres et pages ») ==========
 /* « Réglons la tablette » : la fenêtre a la hauteur de son contenu, mais son bas reste à la même place d'une page à
    l'autre (elle grandit vers le haut) : « Retour » et « Suivant » ne bougent pas sous le doigt (règle V8, double appui). */
 .guide-back.intro-back { align-items: flex-end; padding-bottom: clamp(24px, calc(100vh - 668px), calc(50vh - 250px)); padding-bottom: clamp(24px, calc(100dvh - 668px), calc(50dvh - 250px)); }
@@ -3454,9 +3474,18 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .moi-tel .tel-code { margin: 14px 0 6px; }
 .moi-tel button.wide { margin-top: 10px; }
 .moi-tel .numero { font-weight: 700; color: var(--ink, inherit); white-space: nowrap; }
-=======
 /* Phrase grise sous le titre d'un menu : pourquoi un choix manque (rappels, 19/12). */
 .dialog-menu-note > p { color: var(--muted); font-size: .92em; margin: 0 0 4px; }
 
 /* Jour sauté une seule fois : ligne en noir, pas en bleu (Tanguy, 19/12 : « trop d'écriture bleue »). */
 .reminder.saute-une-fois .pause-note { color: var(--text); }
+/* Qualité de l'image en appel (ap03, Tanguy 19/12) : trois cases, la durée du mois sous chaque nom. */
+/* Une ligne par choix (3 cases côte à côte : la durée passait sur 3 lignes) : le nom à gauche, la durée à droite. */
+.choice-ligne.qualite-visio { grid-template-columns: 1fr; grid-auto-rows: auto; row-gap: 6px; align-content: start; }
+.setting-edit .qualite-visio label { margin: 0; }
+.qualite-visio label { border-radius: 14px; padding: 10px 16px; min-height: 44px; text-align: left; justify-content: stretch; }
+.qualite-visio-aide { font-size: 15px; line-height: 1.45; margin: 4px 0 14px; }
+.qualite-visio label span { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
+.qualite-visio label small { font-size: 14px; font-weight: 500; opacity: .85; white-space: nowrap; }
+/* Minutes d'appel pendant la visio (ap05) : reste jusqu'au toucher. */
+.call-forfait.touchable { cursor: pointer; pointer-events: auto; }

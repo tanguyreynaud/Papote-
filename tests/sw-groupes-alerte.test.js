@@ -161,3 +161,9 @@ test('« C\'est l\'anniversaire de … » (16/12) : sa propre place, ouvre l\'ag
   assert.strictEqual(vu.options.data.url, '/?famille=F1&voir=agenda');
   assert.strictEqual(vu.options.badge, 'icons/badge-96.png');
 });
+
+test('« Mamie a vu vos photos » (19/12) : sa propre place, ouvre la bonne page', async () => {
+  const vu = await notifier({ type: 'alerte', groupe: 'vu', voir: 'videos', fid: 'F1', titre: 'Mamie Emma a vu votre vidéo', texte: 'x' });
+  assert.strictEqual(vu.options.tag, 'vu-F1');
+  assert.strictEqual(vu.options.data.url, '/?famille=F1&voir=videos');
+});

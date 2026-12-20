@@ -210,6 +210,39 @@ test('Appel vidéo vers la tablette : ça sonne, la tablette décroche, image re
   assert.deepStrictEqual(await dernierDebit(julie, 1_200_000), { maxBitrate: 1_200_000, maxFramerate: 20, scaleResolutionDownBy: 1 }, 'tablette en Wi-Fi : pleine qualité');
   await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim' });
   assert.deepStrictEqual(await dernierDebit(julie, 325_000), { maxBitrate: 325_000, maxFramerate: 15, scaleResolutionDownBy: 1.5 }, 'tablette sur SIM : économe');
+  // Qualité « Économe » choisie par un responsable (Réglages, Tanguy 19/12) : 275 kbit/s envoyés à la tablette sur SIM.
+  await s.db.doc(`families/${fid}`).update({ forfaitSim: { visio: { reception: 275, envoi: 120 } } });
+  await julie.page.waitForTimeout(1500);
+  await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'wifi' });
+  await dernierDebit(julie, 1_200_000);
+  await tablette.ref(mamie, appel.id).update({ 'answer.reseau': 'sim' });
+  assert.strictEqual((await dernierDebit(julie, 275_000)).maxBitrate, 275_000, 'Économe : 275 kbit/s');
+
+  // ap05 (Tanguy 19/12) : toutes les 10 min d'appel sur SIM, dès le début, un message au milieu qui reste jusqu'à OK. Une « minute » d'appel dure ici 300 ms.
+  const ficheTab = s.db.doc(`families/${fid}/members/${(await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette').id}`);
+  const forfait = (conso) => ficheTab.update({ lastOnline: s.Timestamp.now(), sim: { vuLe: s.Timestamp.now(), dataCycleMo: conso, dataMoisMo: conso, plafondMo: 1000, niveau: 0, cycleDebut: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) } });
+  await forfait(300); // dès le début du forfait (Tanguy 19/12)
+  await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 300; });
+  const bandeauForfait = julie.page.locator('#call-forfait');
+
+  await bandeauForfait.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.match(await julie.page.locator('#call-forfait-texte').innerText(), /^Déjà \d+ min d'appel\.\nIl reste environ \d+[\s\S]* ce mois-ci\.$/);
+  await julie.page.waitForTimeout(1500);
+  assert.ok(await bandeauForfait.isVisible(), 'reste affiché tant qu\'on n\'y touche pas');
+  await julie.page.click('#call-forfait button');
+  await bandeauForfait.waitFor({ state: 'hidden' });
+  await julie.page.evaluate(() => { window.__papoteMinuteAppelMs = 0; });
+
+  // ap12 (Tanguy 19/12) : « Couper le micro » coupe le son envoyé et le note sur l'appel (la tablette l'affiche).
+  const micro = julie.page.locator('#call-micro');
+  await micro.waitFor({ state: 'visible' });
+  await micro.click();
+  await julie.page.locator('#call-micro-etat', { hasText: 'Votre micro est coupé' }).waitFor();
+  assert.strictEqual(await micro.getAttribute('aria-pressed'), 'true');
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().microCoupe === true, 'micro coupé noté');
+  await micro.click();
+  await julie.page.locator('#call-micro-etat').waitFor({ state: 'hidden' });
+  await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().microCoupe === false, 'micro remis noté');
 
   await julie.page.click('#call-hangup');
   await g.attendreBase(async () => (await tablette.ref(mamie, appel.id).get()).data().state === 'ended', 'appel terminé');

@@ -433,6 +433,15 @@ service cloud.firestore {
             && request.resource.data.alertePasVueJours is int
             && request.resource.data.alertePasVueJours >= 1
             && request.resource.data.alertePasVueJours <= 5)
+          // Qualité de l'image en appel sur la carte SIM (Réglages, Tanguy 19/12) : un responsable ne touche qu'à
+          // forfaitSim.visio, et seulement pour l'un des 3 choix (Très nette 400/160, Économe 275/120 ; Nette = pas de champ).
+          // Le reste de forfaitSim (fin de forfait, jourReel…) reste réglé par Papote seule.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['forfaitSim', 'rev'])
+            && isFamilyAdmin(fid)
+            && request.resource.data.get('forfaitSim', {}).diff(resource.data.get('forfaitSim', {})).affectedKeys().hasOnly(['visio'])
+            && (!('visio' in request.resource.data.get('forfaitSim', {}))
+              || request.resource.data.forfaitSim.visio == { 'reception': 400, 'envoi': 160 }
+              || request.resource.data.forfaitSim.visio == { 'reception': 275, 'envoi': 120 }))
           // Bouton « Raccrocher » de la tablette enlevé ou remis par un responsable (Réglages, 13/12).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
             && isFamilyAdmin(fid)
@@ -1061,6 +1070,15 @@ service cloud.firestore {
           && request.resource.data.state in ['ringing', 'accepted', 'declined', 'missed', 'ended']
           && (!(resource.data.get('calleeName', null) in ['SOS', 'SOS 2'])
             || resource.data.state == 'ringing' || request.resource.data.state != 'ringing');
+        // « Couper le micro » (ap12, Tanguy 19/12) : un proche note qu'il a coupé ou remis son micro, pendant l'appel
+        // (accepté), sur un appel qui n'est pas un appel SIM. La tablette affiche « Julie a coupé son micro ».
+        allow update: if isMember(fid)
+          && resource.data.get('sim', false) != true
+          && resource.data.state == 'accepted'
+          && (resource.data.get('callerUid', '') == request.auth.uid
+            || resource.data.get('answer', {}).get('uid', '') == request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['microCoupe'])
+          && request.resource.data.microCoupe is bool;
         // « Je réponds » (ap22, 18/12) : un proche qui touche « Répondre » le marque aussitôt, pour que ses autres écrans
         // et ceux des autres proches se taisent pendant qu'il décroche. Seulement sur un appel qui sonne, à son nom,
         // à l'heure du serveur ; rien d'autre ne change (l'appel reste à prendre par runTransaction).

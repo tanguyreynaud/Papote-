@@ -519,6 +519,26 @@ test('appels : la tablette appelle quand l\'abonnement est actif, pas quand il e
   await assertFails(setDoc(doc(tablette('tab'), `families/${FID}/calls/c2`), appel));
 });
 
+// ap12 (Tanguy 19/12) : « Couper le micro » noté sur l'appel en cours, par celui qui appelle ou celui qui a répondu.
+test('micro coupé : noté pendant l\'appel par l\'appelant ou celui qui a répondu, booléen seul', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
+  const appel = (etat, extra = {}) => ({ callerUid: 'tab', callerName: 'Mamie Emma', calleeUid: null, calleeName: null, state: etat,
+    offer: null, answer: etat === 'accepted' ? { type: 'answer', sdp: 'x', uid: 'julie', name: 'Julie' } : null, createdAt: serverTimestamp(), endedAt: null, ...extra });
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `families/${FID}/calls/a`), appel('accepted'));
+    await setDoc(doc(ctx.firestore(), `families/${FID}/calls/r`), appel('ringing'));
+    await setDoc(doc(ctx.firestore(), `families/${FID}/calls/j`), { ...appel('accepted'), callerUid: 'julie', answer: { type: 'answer', sdp: 'x' } });
+  });
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: true }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: false }));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/calls/j`), { microCoupe: true })); // c'est elle qui appelle
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}/calls/a`), { microCoupe: true })); // pas dans l'appel
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/r`), { microCoupe: true })); // ça sonne encore
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: 'oui' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/calls/a`), { microCoupe: true, state: 'ended' }));
+});
+
 // Tanguy 17/12 : un appel par la carte SIM, une fois fini, est noté par la tablette pour la cloche des proches.
 // Rien ne sonne (jamais « ringing »), seule une tablette l'écrit, et personne ne le modifie ensuite.
 test('appels SIM : la tablette note l\'appel fini, un proche ne peut ni l\'écrire ni le faire sonner', async () => {
@@ -1655,6 +1675,30 @@ test('délai de l\'alerte « pas vue » : entier de 1 à 5, par un responsable ;
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
   await assertFails(updateDoc(doc(proche('paul'), `families/${FID}`), { alertePasVueJours: 4 }));
   await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}`), { alertePasVueJours: 4 }));
+});
+
+// Tanguy, 19/12 : la qualité de l'image en appel sur la carte SIM (forfaitSim.visio) se règle par un responsable, 3 choix
+// seulement ; le reste de forfaitSim (fin de forfait) reste réglé par Papote.
+test('qualité de l\'image en appel : forfaitSim.visio, 3 choix, par un responsable ; le reste de forfaitSim intouchable', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}`), { forfaitSim: { finForfait: 'reduit', jourReel: 31 } }));
+  const julie = proche('julie');
+  const regler = (v, extra = {}) => updateDoc(doc(julie, `families/${FID}`), { 'forfaitSim.visio': v, rev: increment(1), ...extra });
+  await assertSucceeds(regler({ reception: 400, envoi: 160 }));
+  await assertSucceeds(regler({ reception: 275, envoi: 120 }));
+  await assertSucceeds(regler(deleteField()));
+  for (const v of [{ reception: 1000, envoi: 160 }, { reception: 325, envoi: 160 }, { reception: 400 }, { reception: 400, envoi: 160, x: 1 }, 400, 'nette', null])
+    await assertFails(regler(v));
+  await assertFails(regler({ reception: 400, envoi: 160 }, { name: 'Mamie Rose' }));
+  await assertFails(updateDoc(doc(julie, `families/${FID}`), { 'forfaitSim.finForfait': 'bloque' }));
+  await assertFails(updateDoc(doc(julie, `families/${FID}`), { 'forfaitSim.visio': { reception: 400, envoi: 160 }, 'forfaitSim.jourReel': 1 }));
+  await assertFails(updateDoc(doc(julie, `families/${FID}`), { forfaitSim: { visio: { reception: 400, envoi: 160 } } })); // efface finForfait
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/members/paul`), fiche('paul', { status: 'active' })));
+  await assertFails(updateDoc(doc(proche('paul'), `families/${FID}`), { 'forfaitSim.visio': { reception: 400, envoi: 160 } }));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}`), { 'forfaitSim.visio': { reception: 400, envoi: 160 } }));
+  let apres;
+  await env.withSecurityRulesDisabled(async (ctx) => { apres = (await getDoc(doc(ctx.firestore(), `families/${FID}`))).data(); });
+  assert.deepEqual(apres.forfaitSim, { finForfait: 'reduit', jourReel: 31 });
 });
 
 // Tanguy, 17/11 : le nom de la tablette acceptait un numéro de téléphone, des émojis et des balises (V6). Une lettre

@@ -77,7 +77,7 @@ test('Tablette débranchée mais vue il y a un instant : le bouton tourne, 15 s,
   // Ce qui n'a pas de sens sans la tablette n'est plus proposé.
   assert.ok(await redemarrer(julie).isHidden(), '« Redémarrer » retiré');
   assert.ok(await julie.page.locator('#wifi-modify').isHidden(), 'Wi-Fi : plus de « Modifier »');
-  assert.match(await julie.page.locator('#wifi-current').innerText(), /La tablette ne répond pas : le Wi-Fi se règle sur la tablette\./);
+  assert.doesNotMatch(await julie.page.locator('#wifi-current').innerText(), /se règle/); // « Aucun » ou le dernier réseau connu (Tanguy 19/12)
   assert.match(await julie.page.locator('#remote-tablet').innerText(), /La tablette ne répond pas pour le moment\.\s+Vérifiez sur place qu'elle est allumée et branchée\./);
   assert.strictEqual(await julie.page.locator('#tablette-etat').innerText(), 'Ne répond pas pour le moment');
   await capture(julie, '3-ne-repond-pas');
