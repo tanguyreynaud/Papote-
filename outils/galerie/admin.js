@@ -544,6 +544,8 @@ const SCENES = [
   { groupe: 'Comptabilité', titre: 'Achat lu par e-mail : « Ce n\'est pas la facture »', page: '#depense/D-S5', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Achat : « Ce n\'est pas la facture » touché', page: '#depense/D-S5', tailles: ['pc'], donnees: () => donnees({ fonctions: { gestionDepense: { ok: true } } }), faire: async (p) => {
     await p.click('#dd-pas-la-facture');
+    // Lot 7 admin (ad02) : une question avant l'action ; on répond « Ce n'est pas la facture ».
+    await p.locator('.dialog-back:not(.closing) .dialog-buttons button', { hasText: 'Ce n\'est pas la facture' }).last().click({ timeout: 5000 });
     await p.waitForSelector('.bulle-annonce.visible', { timeout: 5000 });
   } },
   { groupe: 'Comptabilité', titre: 'Achat : facture d\'un autre montant que la commande, à vérifier', page: '#depense/D-S6', tailles: ['pc'], plein: true, donnees: () => donnees() },
