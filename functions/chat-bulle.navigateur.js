@@ -71,7 +71,7 @@ for (const nom of NAVIGATEURS) {
         repondre: async (req, route) => { await attente; route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ reponse: 'Votre tablette est en ligne.' }) }); },
       });
       await p.locator('.ps-saisie textarea').fill('Ma tablette est-elle en ligne ?');
-      const envoyer = p.locator('.ps-saisie button');
+      const envoyer = p.locator('.ps-saisie button[type=submit]');
       // Double toucher et Entrée presque en même temps.
       await envoyer.dblclick();
       // Pendant l'attente, la personne retape et appuie sur Entrée : rien ne part en double.
@@ -136,7 +136,7 @@ for (const nom of NAVIGATEURS) {
       await p.locator('.ps-saisie textarea').fill('Bonjour');
       await p.locator('.ps-saisie textarea').press('Enter');
       await p.getByText(/la connexion semble coupée/).waitFor();
-      assert.ok(!(await p.locator('.ps-saisie button').isDisabled()), 'Envoyer revient');
+      assert.ok(!(await p.locator('.ps-saisie button[type=submit]').isDisabled()), 'Envoyer revient');
       coupe = false;
       await p.locator('.ps-saisie textarea').fill('Vous êtes là ?');
       await p.locator('.ps-saisie textarea').press('Enter');
@@ -165,7 +165,7 @@ for (const nom of NAVIGATEURS) {
       await p.clock.fastForward(6_000);
       await p.getByText(/la connexion semble coupée/).waitFor({ timeout: 5000 });
       assert.strictEqual(await p.locator('.ps-attente').count(), 0, 'plus de trois points');
-      assert.ok(!(await p.locator('.ps-saisie button').isDisabled()), 'Envoyer revient');
+      assert.ok(!(await p.locator('.ps-saisie button[type=submit]').isDisabled()), 'Envoyer revient');
       muet = false;
       await p.locator('.ps-saisie textarea').fill('Vous êtes là ?');
       await p.locator('.ps-saisie textarea').press('Enter');
@@ -221,7 +221,7 @@ for (const nom of NAVIGATEURS) {
       });
       await envoyerQuestion(p, 'Combien coûte la tablette ?');
       await p.locator('.ps-attente').waitFor({ timeout: 2000 });
-      const envoyer = p.locator('.ps-saisie button');
+      const envoyer = p.locator('.ps-saisie button[type=submit]');
       assert.ok(await envoyer.isDisabled(), '« Envoyer » ne sert à rien tant que rien n\'est écrit');
       // Elle se corrige sans attendre : « Envoyer » revient dès qu'elle écrit, et le message part.
       await p.locator('.ps-saisie textarea').fill('pardon, je voulais dire l’abonnement');
