@@ -3786,6 +3786,8 @@ exports.tachesHoraires = require('./taches').planifier({
   // creneau : chaque famille seulement à son heure du jour (relances-photos.js, aSonHeure).
   relancesPhotos: () => require('./relances-photos').relancesPhotos({ creneau: true }),
   anniversaires: () => require('./anniversaires').anniversaires(),
+  // « Mamie a vu vos 5 photos » vus pendant la nuit : annoncés à 8 h (vu-mamie.js, 19/12).
+  vusDuMatin: () => require('./vu-mamie').vusDuMatin(),
   // Forfait internet de la tablette : la famille à 95 %, Papote seulement si internet est sans doute coupé (forfait-alerte.js).
   alerteForfait: () => require('./forfait-alerte').alerteForfait(envoyerMail, { emailPapote: EMAIL_PAPOTE, auth: admin.auth(), estActif: require('./abonnement').estActif }),
   // E-mails importants non partis : un seul nouvel essai, puis « À faire » (courriels-perdus.js).
@@ -3823,6 +3825,20 @@ exports.tachesHoraires = require('./taches').planifier({
 // 256 Mio comme « accueil » : tout index.js se charge au démarrage, 128 Mio risquait de manquer (faux « en panne »).
 // 3 instances : la vérification Google appelle depuis plusieurs régions en même temps.
 exports.sante = onRequest({ maxInstances: 3, memory: '256MiB' }, require('./surveillance').pageSante(db));
+
+// « Mamie Emma a vu vos 5 photos » : une notification à l'auteur quand la tablette marque l'envoi vu (vu-mamie.js, 19/12).
+exports.envoiVu = onDocumentUpdated(
+  { document: 'families/{fid}/posts/{pid}', database: BASE_FIRESTORE, region: REGION_FIRESTORE, maxInstances: 3 },
+  async (event) => {
+    const avant = event.data && event.data.before && event.data.before.data();
+    const apres = event.data && event.data.after && event.data.after.data();
+    if (!apres || (avant && avant.seenAt) || !apres.seenAt) return;
+    try {
+      await require('./vu-mamie').envoiVu({ db, fid: event.params.fid, pid: event.params.pid, avant, apres });
+    } catch (e) {
+      logger.error(`Envoi vu ${event.params.fid}/${event.params.pid} : notification pas partie`, e.message);
+    }
+  });
 
 // Voix des messages et des rappels sur la tablette : son créé une fois, rejoué autant qu'il faut (voix.js).
 // Limites contre les abus (limites.js, A12) : comptées à la création seulement, sans lecture de plus ensuite.
