@@ -114,3 +114,11 @@ test('ménage : le fichier déposé par un autre proche n\'est pas effacé', asy
   assert.strictEqual(await effacer(fichier('u1', 404), { authorUid: 'u1' }), false);
   assert.deepStrictEqual(faits, ['u1', 'sans']);
 });
+
+test('appliquer : compte effacé entre la lecture et l\'écriture (Supprimer mon compte), rien à faire', async () => {
+  const a = {
+    getUser: async () => ({ customClaims: {} }),
+    setCustomUserClaims: async () => { const e = new Error('There is no user record corresponding to the provided identifier.'); e.code = 'auth/user-not-found'; throw e; },
+  };
+  assert.strictEqual(await appliquer(a, 'u1', { m: ['A'], e: ['A'], r: [] }), false);
+});

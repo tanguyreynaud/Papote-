@@ -65,7 +65,14 @@ async function appliquer(auth, uid, badge, logger = console) {
     if (!('stk' in (user.customClaims || {}))) return false;
     delete claims.stk;
   }
-  await auth.setCustomUserClaims(uid, claims);
+  try {
+    await auth.setCustomUserClaims(uid, claims);
+  } catch (e) {
+    // Compte effacé entre la lecture et l'écriture (« Supprimer mon compte » : le compte part, puis ses fiches
+    // membres, qui relancent badgeMembre) : plus rien à faire.
+    if (e && e.code === 'auth/user-not-found') return false;
+    throw e;
+  }
   return true;
 }
 
