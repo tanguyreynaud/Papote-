@@ -24,6 +24,13 @@
     decl.defer = true;
     document.head.appendChild(decl);
   }
+  // Question sur la tablette, dans l'appli : le serveur lui demande de ses nouvelles (10 s au plus, Tanguy 20/12) ;
+  // pendant ce temps la bulle le dit. Même liste que functions/etat-frais.js (SUJET_TABLETTE).
+  var FRAIS = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
+  // Image jointe (capture d'écran, photo) : réduite ici à 1 568 px de côté au plus, puis envoyée avec la question
+  // seulement ; la conversation gardée n'en garde qu'une vignette. Le serveur lit la mention au début du message.
+  var MENTION_IMAGE = '(image jointe)';
+  var IMAGE_COTE = 1568, VIGNETTE_COTE = 240;
   var SUGGESTIONS = PAGE === 'appli' ? ['La tablette ne répond plus', 'Comment inviter un proche ?', 'Régler le volume de la tablette'] : ['Combien ça coûte ?', 'Faut-il une box internet ?', 'Comment se passe l’installation ?'];
 
   // Boutons que l'assistant peut proposer sous sa réponse (le serveur renvoie actions: ['depanner']).
@@ -132,6 +139,17 @@
     '.ps-remarque{display:flex;align-items:center;gap:.55rem;width:100%;min-height:44px;margin:0;border:0;border-top:1px solid var(--ps-ligne);background:var(--ps-doux);color:var(--ps-indigo-fonce);font:inherit;font-size:.95rem;font-weight:700;line-height:1.3;text-align:left;padding:.55rem 1rem;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
     '.ps-remarque svg{flex:none;color:var(--ps-indigo)}.ps-remarque[hidden]{display:none}.ps-remarque:active{background:var(--ps-carte)}' +
     '.ps-panneau.ps-serre .ps-remarque{display:none}' +
+    // Image jointe (20/12) : petit rond « image » à gauche du champ, aperçu au-dessus avec sa croix, vignette dans la
+    // bulle de la question.
+    '.ps-panneau .ps-saisie button.ps-joindre,.ps-panneau .ps-saisie.ps-attend button.ps-joindre{order:-1;background:var(--ps-doux);color:var(--ps-indigo-fonce);opacity:1;pointer-events:auto}' +
+    '.ps-apercu{display:flex;align-items:center;gap:.7rem;padding:.6rem .75rem 0;background:var(--ps-carte);border-top:1px solid var(--ps-ligne)}' +
+    '.ps-apercu[hidden]{display:none}.ps-apercu+.ps-saisie{border-top:0}' +
+    '.ps-vignette{position:relative;width:3.6rem;height:3.6rem;flex:none;border-radius:10px;background:var(--ps-doux) center/cover no-repeat;border:1px solid var(--ps-ligne)}' +
+    '.ps-vignette.ps-prepare::after{content:"";position:absolute;inset:0;margin:auto;width:1.2rem;height:1.2rem;border-radius:50%;border:2px solid var(--ps-doux);border-top-color:var(--ps-indigo);animation:ps-tourne .8s linear infinite}' +
+    '.ps-apercu button{flex:none;border:1px solid var(--ps-indigo);background:var(--ps-doux);color:var(--ps-indigo-fonce);border-radius:999px;font:inherit;font-size:.95rem;font-weight:700;cursor:pointer;min-height:44px;padding:0 .9rem}' +
+    '.ps-apercu span{flex:1;font-size:.95rem;color:var(--ps-gris);line-height:1.3}' +
+    '.ps-apercu span b{display:block;color:var(--ps-texte)}.ps-apercu span.ps-rate b{color:#b91c1c}' +
+    '.ps-msg img.ps-img{display:block;max-width:9rem;max-height:11rem;width:auto;height:auto;border-radius:10px;margin:.1rem 0 .4rem;background:#fff}.ps-msg.ps-seule img.ps-img{margin-bottom:.1rem}' +
     '.ps-saisie{display:flex;align-items:flex-end;gap:.5rem;padding:.75rem;background:var(--ps-carte);border-top:1px solid var(--ps-ligne)}' +
     '.ps-saisie textarea{flex:1;min-width:0;resize:none;border:1px solid var(--ps-ligne);border-radius:12px;padding:.6rem .7rem;font:inherit;font-size:1.05rem;line-height:1.4;color:var(--ps-texte);background:var(--ps-fond);max-height:8.2rem;transition:border-color .15s,box-shadow .15s}' +
     // Champ en cours : un liseré bleu doux, pas un double cadre foncé (07/12).
@@ -203,7 +221,7 @@
         familleGardee = typeof d.f === 'string' ? d.f : null;
       }
       return (liste || []).filter(function (m) {
-        return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content;
+        return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && (m.content || typeof m.image === 'string');
       });
     } catch (e) { return []; }
   }
@@ -350,8 +368,17 @@
     envoyer.setAttribute('aria-label', 'Envoyer');
     envoyer.title = 'Envoyer';
     envoyer.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
+    var joindre = el('button', 'ps-joindre');
+    joindre.type = 'button';
+    joindre.setAttribute('aria-label', 'Joindre une image');
+    joindre.title = 'Joindre une image';
+    joindre.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 16-4.5-4.5L7 19.5"/></svg>';
+    // Après « Envoyer » dans la page (les essais et l'appli visent « .ps-saisie button » = Envoyer), à gauche à l'écran.
     saisie.appendChild(zone);
     saisie.appendChild(envoyer);
+    saisie.appendChild(joindre);
+    var apercu = el('div', 'ps-apercu');
+    apercu.hidden = true;
     var note = el('div', 'ps-note', 'Réponses données par une IA. Si besoin, l\u2019équipe prend le relais.');
     var ligneRemarque = el('button', 'ps-remarque');
     ligneRemarque.type = 'button';
@@ -361,6 +388,7 @@
     panneau.appendChild(tete);
     panneau.appendChild(fil);
     panneau.appendChild(ligneRemarque);
+    panneau.appendChild(apercu);
     panneau.appendChild(saisie);
     panneau.appendChild(note);
     // « Nouvelle conversation » : la conversation est gardée 7 jours ; ce lien la remet à zéro. Un toucher demande
@@ -379,6 +407,8 @@
         numero++; // la réponse d'une demande encore en route ne s'affichera pas
         if (enAttente) { enAttente.attente.remove(); if (enAttente.controle) enAttente.controle.abort(); enAttente = null; }
         historique = [];
+        imageEnRoute = null;
+        retirerImage();
         sauver();
         bonjourVu = false; // le bonjour revient comme à la première ouverture
         filPose = false;
@@ -414,8 +444,15 @@
     // Mise en forme (07/12) : **gras** en vrai gras, « - » de début de ligne en puce, titres « # » sans dièse, et
     // toute adresse (https://…, e-mail de Papote) cliquable, dans un nouvel onglet. Tout passe par textContent.
     var MORCEAUX = /(\*\*[^*\n]+\*\*|https?:\/\/[^\s<>"]+|contact@mapapote\.fr)/;
-    function ajouter(role, texte, cls, ecrit) {
-      var bulle = el('div', 'ps-msg ' + (role === 'user' ? 'ps-moi' : 'ps-ia') + (cls ? ' ' + cls : ''));
+    function ajouter(role, texte, cls, ecrit, vignette) {
+      var bulle = el('div', 'ps-msg ' + (role === 'user' ? 'ps-moi' : 'ps-ia') + (cls ? ' ' + cls : '') + (vignette && !texte ? ' ps-seule' : ''));
+      // Image jointe à la question : sa vignette en haut de la bulle (une adresse data: faite ici, jamais venue d'ailleurs).
+      if (role === 'user' && typeof vignette === 'string' && vignette.indexOf('data:image/jpeg;base64,') === 0) {
+        var img = el('img', 'ps-img');
+        img.src = vignette;
+        img.alt = 'Image envoyée';
+        bulle.appendChild(img);
+      }
       if (role !== 'user') texte = texte.replace(/^[ \t]*[-*•][ \t]+/gm, '• ').replace(/^[ \t]*#{1,4}[ \t]+/gm, '');
       var mots = ecrit ? texte.split(/\s+/).filter(Boolean).length : 0;
       // 45 ms par mot, 1,6 s au plus pour une longue réponse.
@@ -452,12 +489,14 @@
     }
 
     // Bulle d'attente : trois points qui montent et descendent, et « Papote est en train d'écrire… » (Tanguy, 28/10 et 1/12).
-    function enTrainDEcrire() {
+    // Texte de l'attente selon ce qui se passe : nouvelles demandées à la tablette, image regardée, ou réponse écrite.
+    function enTrainDEcrire(texte) {
+      texte = texte || 'Papote est en train d’écrire…';
       var attente = ajouter('assistant', '', 'ps-attente');
       attente.setAttribute('role', 'status');
-      attente.setAttribute('aria-label', 'Papote est en train d’écrire');
+      attente.setAttribute('aria-label', texte.replace(/…$/, ''));
       for (var i = 0; i < 3; i++) attente.appendChild(el('span'));
-      attente.appendChild(el('i', '', 'Papote est en train d’écrire…'));
+      attente.appendChild(el('i', '', texte));
       enBas();
       return attente;
     }
@@ -648,7 +687,7 @@
       var autreJour = historique.some(function (m) { return m.t && jourDe(m.t) !== jourDe(Date.now()); });
       historique.forEach(function (m) {
         if (autreJour && m.t && jourDe(m.t) !== jourVu) { jourVu = jourDe(m.t); fil.appendChild(el('div', 'ps-jour', nomJour(m.t))); }
-        ajouter(m.role, m.content);
+        ajouter(m.role, m.content, '', false, m.image);
       });
       majNeuf(false);
       var dernier = historique[historique.length - 1];
@@ -712,7 +751,7 @@
 
     // « Envoyer » : effacé pendant l'attente tant que rien n'est écrit, présent dès que la personne écrit.
     function majSaisie() {
-      var ecrit = !!zone.value.trim();
+      var ecrit = !!zone.value.trim() || !!(imageJointe && imageJointe.data);
       saisie.classList.toggle('ps-attend', !!enAttente || bonjourEnRoute);
       saisie.classList.toggle('ps-ecrit', ecrit);
       envoyer.disabled = !!enAttente && !ecrit;
@@ -900,10 +939,14 @@
       historique.forEach(function (m) {
         if (m.erreur) return;
         var d = liste[liste.length - 1];
-        if (d && d.role === m.role) d.content = (d.content + '\n' + m.content).slice(-1000);
-        else liste.push({ role: m.role, content: m.content });
+        if (d && d.role === m.role) { d.content = (d.content + '\n' + m.content).replace(/^\n+/, ''); d.image = d.image || !!m.image; }
+        else liste.push({ role: m.role, content: m.content || '', image: !!m.image });
       });
-      return liste.slice(-12);
+      // Question avec une image : la mention en tête (le serveur ne joint l'image qu'à un message qui la porte).
+      return liste.slice(-12).map(function (m) {
+        var c = m.image ? (MENTION_IMAGE + ' ' + m.content).trim().slice(0, 1000) : m.content.slice(-1000);
+        return { role: m.role, content: c };
+      });
     }
 
     var enAttente = null; // demande en route : { attente: la bulle « … », controle: pour l'abandonner }
@@ -911,6 +954,10 @@
 
     function poser(question) {
       question = question.trim();
+      // Image en préparation (quelques dixièmes de seconde) : on attend qu'elle soit prête, son rond tourne déjà.
+      if (imageJointe && !imageJointe.data && !imageJointe.rate) return;
+      var image = imageJointe && imageJointe.data ? imageJointe : null;
+      if (image) return poserAvecImage(question, image);
       // « Envoyer » touché sans rien d'écrit : sur ordinateur, le champ prend la main ; sur téléphone, le champ
       // s'éclaire un instant (un effet visible, sans ouvrir le clavier tout seul : Tanguy, 07/12).
       if (!question) {
@@ -947,6 +994,116 @@
       demander();
     }
 
+    // Question avec une image : même chemin, l'image part avec elle (gardée jusqu'à la réponse, pour « Réessayer »).
+    function poserAvecImage(question, image) {
+      var idees = fil.querySelector('.ps-idees');
+      if (idees) idees.remove();
+      ['.ps-rappel', '.ps-decl', '.ps-reessayer', '.ps-rouvrir'].forEach(function (c) { var n = fil.querySelector(c); if (n) n.remove(); });
+      Array.prototype.forEach.call(fil.querySelectorAll('.ps-aller'), function (n) { n.remove(); });
+      var avant = null;
+      for (var k = historique.length - 1; k >= 0 && !avant; k--) if (historique[k].t) avant = historique[k].t;
+      if (avant && jourDe(avant) !== jourDe(Date.now())) fil.appendChild(el('div', 'ps-jour', 'Aujourd’hui'));
+      var entree = { role: 'user', content: question, t: Date.now(), image: image.vignette };
+      historique.push(entree);
+      imageEnRoute = { t: entree.t, type: 'image/jpeg', data: image.data };
+      retirerImage();
+      sauver();
+      ajouter('user', question, '', false, image.vignette);
+      if (TACTILE && document.activeElement === zone) zone.blur();
+      zone.value = '';
+      hauteurZone();
+      brouillon();
+      demander();
+    }
+
+    // ---------- Image jointe ----------
+    var imageJointe = null; // { data, vignette } prête, { rate: true }, ou {} en préparation
+    var imageEnRoute = null; // { t, type, data } : l'image de la question en attente de réponse
+    var tourImage = 0;
+    function ouvrirImage(fichier) {
+      if (window.createImageBitmap) {
+        return createImageBitmap(fichier, { imageOrientation: 'from-image' }).catch(function () { return parBalise(fichier); });
+      }
+      return parBalise(fichier);
+    }
+    function parBalise(fichier) {
+      return new Promise(function (ok, ko) {
+        var url = URL.createObjectURL(fichier);
+        var img = new Image();
+        img.onload = function () { ok(img); setTimeout(function () { URL.revokeObjectURL(url); }, 1000); };
+        img.onerror = function () { URL.revokeObjectURL(url); ko(new Error('illisible')); };
+        img.src = url;
+      });
+    }
+    function enJpeg(image, cote, qualite) {
+      var l = image.width, h = image.height;
+      if (!l || !h) throw new Error('illisible');
+      var k = Math.min(1, cote / Math.max(l, h));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(l * k));
+      c.height = Math.max(1, Math.round(h * k));
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(image, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', qualite);
+    }
+    function reduireImage(fichier) {
+      return ouvrirImage(fichier).then(function (image) {
+        var grande = enJpeg(image, IMAGE_COTE, 0.85);
+        var vignette = enJpeg(image, VIGNETTE_COTE, 0.7);
+        if (image.close) image.close();
+        if (grande.indexOf('data:image/jpeg;base64,') !== 0) throw new Error('illisible');
+        return { data: grande.split(',')[1], vignette: vignette };
+      });
+    }
+    function dessinerApercu() {
+      apercu.textContent = '';
+      apercu.hidden = !imageJointe;
+      if (!imageJointe) { majSaisie(); return; }
+      var v = el('div', 'ps-vignette' + (imageJointe.data || imageJointe.rate ? '' : ' ps-prepare'));
+      if (imageJointe.vignette) v.style.backgroundImage = 'url("' + imageJointe.vignette + '")';
+      var mot = el('span', imageJointe.rate ? 'ps-rate' : '');
+      if (imageJointe.rate) { mot.appendChild(el('b', '', 'Cette image ne s’ouvre pas.')); mot.appendChild(document.createTextNode('Choisissez-en une autre.')); }
+      else if (imageJointe.data) { mot.appendChild(el('b', '', 'Image prête')); mot.appendChild(document.createTextNode('Ajoutez un mot si vous voulez, puis envoyez.')); }
+      else mot.appendChild(el('b', '', 'Préparation de l’image…'));
+      var retirer = el('button', '', imageJointe.rate ? 'Choisir' : 'Retirer');
+      retirer.type = 'button';
+      retirer.onclick = imageJointe.rate ? function () { choisirImage(); } : function () { retirerImage(); };
+      apercu.appendChild(v);
+      apercu.appendChild(mot);
+      apercu.appendChild(retirer);
+      majSaisie();
+      enBas();
+    }
+    function retirerImage() { tourImage++; imageJointe = null; dessinerApercu(); }
+    function choisirImage() {
+      var champ = el('input');
+      champ.type = 'file';
+      champ.accept = 'image/*';
+      champ.style.display = 'none';
+      champ.onchange = function () {
+        var fichier = champ.files && champ.files[0];
+        champ.remove();
+        if (!fichier) return;
+        var moi = ++tourImage;
+        imageJointe = {};
+        dessinerApercu();
+        reduireImage(fichier).then(function (p) {
+          if (moi !== tourImage) return;
+          imageJointe = p;
+          dessinerApercu();
+        }, function () {
+          if (moi !== tourImage) return;
+          imageJointe = { rate: true };
+          dessinerApercu();
+        });
+      };
+      document.body.appendChild(champ);
+      champ.click();
+    }
+    joindre.onclick = function () { choisirImage(); };
+
     // Demande la réponse à la conversation telle qu'elle est. Si une demande est déjà en route (la personne vient
     // d'ajouter un message pour se corriger), elle est abandonnée : une seule réponse, qui tient compte de tout.
     function demander() {
@@ -958,10 +1115,14 @@
       }
       // Bulle « … » : trois points qui montent et descendent tant que la réponse se prépare (quelques secondes),
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
-      var attente = enTrainDEcrire();
+      var derniere = historique[historique.length - 1] || {};
+      var avecImage = !!(imageEnRoute && derniere.role === 'user' && derniere.t === imageEnRoute.t);
+      var tablette = PAGE === 'appli' && typeof window.papoteJeton === 'function' && FRAIS.test(derniere.content || '');
+      var attente = enTrainDEcrire(tablette ? 'Je demande des nouvelles à la tablette…' : avecImage ? 'Papote regarde votre image…' : '');
       var moi = enAttente = { attente: attente, controle: null };
       majSaisie();
       var corps = { messages: pourServeur(), page: PAGE, declaration: !!window.PapoteDeclaration };
+      if (avecImage) corps.image = { type: imageEnRoute.type, data: imageEnRoute.data };
       // Appli ouverte depuis l'écran d'accueil : les étapes données par le chat (autorisations, installation) ne sont
       // pas les mêmes que dans le navigateur. Le navigateur lui-même est lu par le serveur dans la demande.
       try {
@@ -1017,6 +1178,7 @@
           attente.remove();
           var entree;
           if (d.reponse) {
+            if (avecImage) imageEnRoute = null; // l'image a été lue : elle ne repart plus
             entree = { role: 'assistant', content: String(d.reponse), t: Date.now() };
             if (d.contact) entree.contact = true;
             if (d.contact && typeof d.motif === 'string') entree.motif = d.motif;
@@ -1148,6 +1310,8 @@
         enAttente = null;
       }
       historique = [];
+      imageEnRoute = null;
+      retirerImage();
       sauver();
       contact = null;
       suite = null;

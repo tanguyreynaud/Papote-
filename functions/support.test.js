@@ -414,3 +414,32 @@ test('17/12 : sujet deviné quand l\'assistant ne le donne pas', () => {
   assert.strictEqual(devinerMotif([{ role: 'user', content: 'L\'écran est fissuré' }]), 'ecran');
   assert.strictEqual(devinerMotif([{ role: 'user', content: 'Bonjour, je veux parler à quelqu\'un' }]), null);
 });
+
+// ---------- Image jointe (20/12) ----------
+test('image : jointe à la dernière question seulement, avec sa consigne ; rien ne change sans image', () => {
+  const { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE } = require('./support')._test;
+  const messages = [{ role: 'user', content: 'Bonjour' }, { role: 'assistant', content: 'Bonjour !' }, { role: 'user', content: `${MENTION_IMAGE} Que veut dire ce message ?` }];
+  const image = imageValide({ type: 'image/jpeg', data: 'QUJD' }, messages);
+  assert.deepStrictEqual(image, { type: 'image/jpeg', data: 'QUJD' });
+  const r = req({ messages, image });
+  const derniere = r.messages[r.messages.length - 1];
+  assert.deepStrictEqual(derniere.content[0], { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } });
+  assert.strictEqual(derniere.content[1].text, messages[2].content);
+  assert.deepStrictEqual(r.messages.slice(0, 2), messages.slice(0, 2));
+  assert.strictEqual(r.system[r.system.length - 1].text, CONSIGNE_IMAGE);
+  // Question suivante : l'image ne repart pas, la consigne reste (la mention est dans la conversation).
+  const ensuite = req({ messages: [...messages, { role: 'assistant', content: 'C’est…' }, { role: 'user', content: 'Merci' }] });
+  assert.ok(ensuite.messages.every((m) => typeof m.content === 'string'));
+  assert.strictEqual(ensuite.system[ensuite.system.length - 1].text, CONSIGNE_IMAGE);
+  assert.ok(!req({}).system.some((b) => b.text === CONSIGNE_IMAGE));
+});
+
+test('image : refusée si type, taille ou mention ne vont pas', () => {
+  const { imageValide, MENTION_IMAGE } = require('./support')._test;
+  const avec = [{ role: 'user', content: `${MENTION_IMAGE} x` }];
+  assert.strictEqual(imageValide({ type: 'image/gif', data: 'QUJD' }, avec), null);
+  assert.strictEqual(imageValide({ type: 'image/jpeg', data: 'pas du base64 !' }, avec), null);
+  assert.strictEqual(imageValide({ type: 'image/jpeg', data: 'A'.repeat(2_000_001) }, avec), null);
+  assert.strictEqual(imageValide({ type: 'image/jpeg', data: 'QUJD' }, [{ role: 'user', content: 'sans mention' }]), null);
+  assert.strictEqual(imageValide(null, avec), null);
+});
