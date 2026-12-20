@@ -2393,9 +2393,11 @@ function messagesEnTexte(posts) {
 // - les mois déjà téléchargés restent marqués sur ce téléphone (« Téléchargé ») : on reprend où on en était ;
 // - iPhone : le fichier prêt s'enregistre d'un toucher (« Enregistrer »), l'iPhone n'enregistre bien qu'au toucher.
 // window.__papoteZipMax : plus petit pour les essais (découpage en parties sans 300 Mo de photos).
-const zipMax = () => window.__papoteZipMax || 300 * 1024 * 1024;
+// iPhone : 150 Mo, Safari garde en mémoire le fichier enregistré pendant que le suivant se remplit.
+const zipMax = () => window.__papoteZipMax || (isIos() ? 150 : 300) * 1024 * 1024;
 const ZIP_FAITS_KEY = 'papote.zipFaits';
-const zip$ = { fid: null, mois: [], file: [], actif: null, charge: false, verrou: null, ouvertLe: 0 };
+// tour : change à chaque arrêt (déconnexion, autre famille) ; un téléchargement d'un tour passé s'arrête sans rien toucher.
+const zip$ = { fid: null, mois: [], file: [], actif: null, charge: false, verrou: null, ouvertLe: 0, tour: 0, bougeLe: 0 };
 const zipPause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 function zipFaits() {
@@ -2501,7 +2503,9 @@ function zipDessiner() {
   // Le bouton de la page Photos dit où on en est, fenêtre fermée ; un toucher la rouvre.
   const head = $('btn-photos-zip');
   const actif = zip$.mois.find((m) => m.cle === zip$.actif);
-  head.lastChild.textContent = !actif ? 'Tout télécharger' : actif.etat === 'pret' ? 'Prêt à enregistrer' : `${Math.min(actif.index, actif.sources.length)} / ${actif.sources.length}`;
+  const aReprendre = zip$.fid === session?.fid && zip$.mois.some((x) => x.etat === 'echec' || x.etat === 'partiel');
+  head.lastChild.textContent = actif ? (actif.etat === 'pret' ? 'Prêt à enregistrer' : `${Math.min(actif.index, actif.sources.length)} / ${actif.sources.length}`)
+    : aReprendre ? 'À reprendre' : 'Tout télécharger';
 }
 
 async function zipCharger() {
@@ -2513,6 +2517,8 @@ async function zipCharger() {
     const fid = session.fid;
     const snap = await getDocs(query(collection(db, 'families', fid, 'posts'), where('type', 'in', ['photo', 'video', 'message', 'reply'])));
     if (session?.fid !== fid || $('sheet-zip').hidden) return;
+    // Un téléchargement est parti entre-temps (fenêtre fermée puis rouverte) : sa liste reste.
+    if (zip$.fid === fid && (zip$.actif || zip$.file.length)) { $('zip-attente').hidden = true; $('zip-mois').hidden = false; $('zip-info').hidden = false; zipDessiner(); return; }
     const posts = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (toDate(a.createdAt)?.getTime() || 0) - (toDate(b.createdAt)?.getTime() || 0));
     zip$.fid = fid;
@@ -2537,9 +2543,14 @@ function ouvrirZip() {
   zip$.ouvertLe = Date.now();
   $('sheet-zip').hidden = false;
   empiler({ page: 'photos', sheet: true });
-  // Un téléchargement en cours garde sa liste ; sinon elle est relue (nouveaux envois depuis).
-  if (zip$.fid === session.fid && (zip$.actif || zip$.file.length)) zipDessiner();
-  else { zip$.charge = false; zipCharger(); }
+  if (zip$.fid !== session.fid) zipArreter();
+  // Un téléchargement en cours, prêt ou à reprendre garde sa liste (« Réessayer » repart où il s'était arrêté) ;
+  // sinon elle est relue (nouveaux envois depuis).
+  const aGarder = zip$.actif || zip$.file.length || zip$.mois.some((m) => m.etat === 'echec' || m.etat === 'partiel' || m.pret);
+  if (zip$.fid === session.fid && aGarder) {
+    $('zip-attente').hidden = true; $('zip-mois').hidden = false; $('zip-info').hidden = false;
+    zipDessiner();
+  } else { zip$.charge = false; zipCharger(); }
 }
 $('btn-photos-zip').addEventListener('click', ouvrirZip);
 $('zip-close').addEventListener('click', () => history.back());
@@ -2583,7 +2594,14 @@ async function zipEcran(allume) {
     }
   } catch (e) { zip$.verrou = null; }
 }
-document.addEventListener('visibilitychange', () => { if (zip$.actif) zipEcran(true); });
+document.addEventListener('visibilitychange', () => {
+  zip$.bougeLe = Date.now();
+  if (!zip$.actif) return;
+  zipEcran(true);
+  // Revenu dans l'appli avec un fichier prêt, fenêtre fermée : on le redit.
+  const pret = zip$.mois.find((m) => m.pret);
+  if (pret && document.visibilityState === 'visible' && $('sheet-zip').hidden) zipDirePret(pret);
+});
 
 // L'appli passée derrière (autre appli, écran verrouillé) : on attend qu'elle revienne.
 function zipVisible() {
@@ -2598,6 +2616,7 @@ function zipVisible() {
 async function zipRecuperer(src) {
   for (let essai = 1; ; essai++) {
     await zipVisible();
+    const debut = Date.now();
     try {
       const url = src.url || await loadMedia(session.fid, src.post, src.video ? 'video' : 'image');
       if (!url) return null;
@@ -2610,8 +2629,9 @@ async function zipRecuperer(src) {
         return await r.blob();
       } finally { clearTimeout(t); }
     } catch (err) {
-      // Coupé parce que l'appli est passée derrière : ça ne compte pas comme un essai.
-      if (document.visibilityState !== 'visible') { essai -= 1; continue; }
+      // Coupé parce que l'appli est passée derrière : ça ne compte pas comme un essai. Un iPhone gèle la page et ne
+      // rend l'erreur qu'au retour : un passage derrière pendant cet essai compte aussi.
+      if (document.visibilityState !== 'visible' || zip$.bougeLe >= debut) { essai -= 1; await zipPause(1000); continue; }
       if (essai >= 3) throw err;
       await zipPause(essai === 1 ? 1500 : 4000);
     }
@@ -2631,16 +2651,22 @@ async function zipLivrer(m, derniere) {
   const blob = m.zip.fermer();
   const nom = zipNomFichier(m, derniere);
   m.zip = null;
-  if (isIos()) {
+  // Un fichier ne part tout seul que juste après un toucher : sinon Chrome demande « télécharger plusieurs fichiers »
+  // et jette les suivants si on refuse, et l'iPhone n'enregistre bien qu'au toucher. Sinon : « Enregistrer ».
+  if (isIos() || !navigator.userActivation?.isActive) {
     m.pret = { blob, nom };
     m.etat = 'pret';
     zipDessiner();
-    if ($('sheet-zip').hidden) toast(`${m.titre} est prêt : touchez « Prêt à enregistrer ».`, 4000);
+    if ($('sheet-zip').hidden) zipDirePret(m);
     await new Promise((r) => { zipAttendreToucher = r; });
     m.etat = 'encours';
-    return;
+    return true;
   }
   zipTelecharger(blob, nom);
+  return true;
+}
+function zipDirePret(m) {
+  toast(!$('view-photos').hidden ? `${m.titre} est prêt : touchez « Prêt à enregistrer ».` : `${m.titre} est prêt : enregistrez-le depuis Photos, « Tout télécharger ».`, 5000);
 }
 function zipTelecharger(blob, nom) {
   const a = document.createElement('a');
@@ -2661,6 +2687,8 @@ function zipEnregistrer(m) {
 }
 
 async function zipMois(m) {
+  const tour = zip$.tour;
+  const stop = () => tour !== zip$.tour || session?.fid !== zip$.fid;
   const { creerZip } = await import('./zip.js');
   const total = m.sources.length;
   if (!m.zip) {
@@ -2677,11 +2705,11 @@ async function zipMois(m) {
   };
   let ratesDeSuite = 0;
   for (; m.index < total; m.index++) {
-    if (session?.fid !== zip$.fid) return 'arret';
+    if (stop()) return 'arret';
     lancer(m.index); lancer(m.index + 1); lancer(m.index + 2);
     const r = await avance.get(m.index);
     avance.delete(m.index);
-    if (session?.fid !== zip$.fid) return 'arret';
+    if (stop()) return 'arret';
     if (r.e) {
       console.warn('Fichier non récupéré', m.sources[m.index].nom, r.e);
       // Plus de réseau, ou trois fichiers ratés d'affilée : la connexion est perdue, le mois s'arrête ici.
@@ -2700,6 +2728,7 @@ async function zipMois(m) {
     if (r.b) {
       if (m.zip.nombre && m.zip.taille + r.b.size > zipMax()) {
         await zipLivrer(m, false);
+        if (stop()) return 'arret';
         m.zip = creerZip();
         m.partie += 1;
       }
@@ -2709,12 +2738,14 @@ async function zipMois(m) {
     zipDessiner();
   }
   if (m.zip.nombre) await zipLivrer(m, true);
+  if (stop()) return 'arret';
   m.zip = null;
   return m.manquants ? 'partiel' : 'fait';
 }
 
 async function zipSuite() {
   if (zip$.actif) return;
+  const tour = zip$.tour;
   zipEcran(true);
   while (zip$.file.length) {
     const cle = zip$.file.shift();
@@ -2725,16 +2756,20 @@ async function zipSuite() {
     zipDessiner();
     let fin;
     try { fin = await zipMois(m); } catch (err) { console.error(err); fin = 'echec'; }
-    if (fin === 'arret') { zip$.actif = null; zip$.file = []; break; }
+    // Arrêté (déconnexion, autre famille) : un autre tour a peut-être déjà la main, on ne touche plus à rien.
+    if (fin === 'arret' || tour !== zip$.tour) return;
     m.etat = fin;
     if (fin === 'fait') {
       zipNoterFait(m);
-      if (!isIos()) toast(`${m.titre} : téléchargé.`);
+      toast(`${m.titre} : téléchargé.`);
     }
     if (fin === 'echec') {
       // Connexion perdue : les mois en attente restent à faire, rien ne repart tout seul.
       for (const c of zip$.file) { const x = zip$.mois.find((y) => y.cle === c); if (x) x.etat = 'a_faire'; }
       zip$.file = [];
+    }
+    if ((fin === 'echec' || fin === 'partiel') && $('sheet-zip').hidden) {
+      toast(`${m.titre} : pas terminé. Touchez « À reprendre » sur la page Photos pour réessayer.`, 6000);
     }
     zip$.actif = null;
     zipDessiner();
@@ -2743,15 +2778,23 @@ async function zipSuite() {
   zipEcran(false);
   zipDessiner();
 }
-// Déconnexion, autre famille : ce qui se téléchargeait s'arrête, rien de la famille ne reste dans la fenêtre.
-function zipOublier() {
+// Tout ce qui se télécharge s'arrête (déconnexion, autre famille).
+function zipArreter() {
+  zip$.tour += 1;
   zip$.file = [];
-  zip$.mois = [];
-  zip$.fid = null;
-  $('zip-mois').replaceChildren();
+  zip$.actif = null;
+  for (const m of zip$.mois) { m.zip = null; m.pret = null; }
   const r = zipAttendreToucher;
   zipAttendreToucher = null;
   r?.();
+  zipEcran(false);
+}
+// Déconnexion, autre famille : ce qui se téléchargeait s'arrête, rien de la famille ne reste dans la fenêtre.
+function zipOublier() {
+  zipArreter();
+  zip$.mois = [];
+  zip$.fid = null;
+  $('zip-mois').replaceChildren();
 }
 
 // Messages rapides : un toucher envoie le message tel quel.

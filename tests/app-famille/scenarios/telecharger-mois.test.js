@@ -94,7 +94,12 @@ test('Tout télécharger : un fichier par mois, fichier qui ne vient pas, connex
   await ligne0.locator('.zip-btn').click();
   await ligne0.locator('.zip-btn', { hasText: 'Réessayer' }).waitFor({ timeout: 60_000 });
   assert.strictEqual(await ligne0.locator('.zip-note').innerText(), 'Interrompu : la connexion a été perdue.');
-  assert.strictEqual(await p.locator('#btn-photos-zip').innerText(), 'Tout télécharger');
+  // Le bouton de la page Photos le dit aussi, fenêtre fermée ; fermée puis rouverte, la fenêtre garde où on en était.
+  assert.strictEqual(await p.locator('#btn-photos-zip').innerText(), 'À reprendre');
+  await p.click('#zip-close');
+  await p.locator('#sheet-zip').waitFor({ state: 'hidden' });
+  await p.click('#btn-photos-zip');
+  await ligne0.locator('.zip-btn', { hasText: 'Réessayer' }).waitFor();
   // La connexion revient : « Réessayer » repart où il s'était arrêté (la 1re photo n'est pas relue).
   etat.coupe = false;
   await julie.context.setOffline(false);
