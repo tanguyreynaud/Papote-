@@ -33,16 +33,28 @@ function envoyeurOvh(cles, fetchFn = fetch, heure = () => Math.round(Date.now() 
   return async (t, texte) => {
     const { ak, as, ck, compte } = typeof cles === 'string' ? JSON.parse(cles) : cles;
     const url = `https://eu.api.ovh.com/1.0/sms/${encodeURIComponent(compte)}/jobs`;
-    const corps = JSON.stringify({ message: texte, receivers: [`+33${t.slice(1)}`], sender: EXPEDITEUR,
-      senderForResponse: false, noStopClause: true, priority: 'high', charset: 'UTF-8', coding: '7bit' });
-    const ts = String(heure());
-    const signature = '$1$' + crypto.createHash('sha1').update([as, ck, 'POST', url, corps, ts].join('+')).digest('hex');
-    const r = await fetchFn(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'X-Ovh-Application': ak, 'X-Ovh-Consumer': ck,
-        'X-Ovh-Timestamp': ts, 'X-Ovh-Signature': signature },
-      body: corps,
-    });
+    const poster = async (avecNom) => {
+      // Sans nom d'expéditeur, OVH envoie depuis un de ses numéros courts (senderForResponse: true).
+      const corps = JSON.stringify({ message: texte, receivers: [`+33${t.slice(1)}`],
+        ...(avecNom ? { sender: EXPEDITEUR, senderForResponse: false } : { senderForResponse: true }),
+        noStopClause: true, priority: 'high', charset: 'UTF-8', coding: '7bit' });
+      const ts = String(heure());
+      const signature = '$1$' + crypto.createHash('sha1').update([as, ck, 'POST', url, corps, ts].join('+')).digest('hex');
+      return fetchFn(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'X-Ovh-Application': ak, 'X-Ovh-Consumer': ck,
+          'X-Ovh-Timestamp': ts, 'X-Ovh-Signature': signature },
+        body: corps,
+      });
+    };
+    let r = await poster(true);
+    // Expéditeur « Papote » pas encore validé par OVH (« Validation en cours », 20/12) : OVH refuse le SMS en citant
+    // l'expéditeur. Le code part alors depuis un numéro court d'OVH ; dès la validation, « Papote » reprend seul.
+    if (!r.ok) {
+      const raison = await (r.text ? r.text() : Promise.resolve('')).catch(() => '');
+      if (/sender|exp[ée]diteur/i.test(raison)) r = await poster(false);
+      else throw new Error(`OVH SMS ${r.status}${raison ? ' ' + String(raison).slice(0, 200) : ''}`);
+    }
     if (!r.ok) throw new Error(`OVH SMS ${r.status}`);
     const rep = await r.json().catch(() => ({}));
     if (rep.invalidReceivers && rep.invalidReceivers.length) throw new Error('OVH SMS numéro refusé');

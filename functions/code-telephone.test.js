@@ -199,6 +199,26 @@ test('envoyeurOvh : API SMS d\'OVH signée, expéditeur Papote, numéro internat
   await assert.rejects(envoyer('0612345678', 'texte'), /403/);
 });
 
+test('envoyeurOvh : expéditeur « Papote » refusé par OVH (pas encore validé) → le code part depuis un numéro court', async () => {
+  const corps = [];
+  const f = async (url, o) => {
+    const c = JSON.parse(o.body); corps.push(c);
+    if (c.sender) return { ok: false, status: 400, text: async () => '{"message":"The sender Papote does not exists"}' };
+    return { ok: true, status: 200, json: async () => ({ totalCreditsRemoved: 1, invalidReceivers: [] }) };
+  };
+  const envoyer = ct.envoyeurOvh({ ak: 'a', as: 'b', ck: 'c', compte: 'sms-x-1' }, f, () => 1);
+  assert.deepStrictEqual(await envoyer('0612345678', 'texte'), { credits: 1 });
+  assert.strictEqual(corps.length, 2);
+  assert.strictEqual(corps[0].sender, 'Papote');
+  assert.strictEqual(corps[1].sender, undefined);
+  assert.strictEqual(corps[1].senderForResponse, true);
+  // Autre refus (crédits, clé) : pas de 2e essai, l'erreur remonte avec sa raison.
+  const autres = [];
+  const g = async (url, o) => { autres.push(o); return { ok: false, status: 403, text: async () => 'This call has not been granted' }; };
+  await assert.rejects(ct.envoyeurOvh({ ak: 'a', as: 'b', ck: 'c', compte: 'sms-x-1' }, g, () => 1)('0612345678', 'texte'), /403 This call has not been granted/);
+  assert.strictEqual(autres.length, 1);
+});
+
 test('telephoneCodeLe : posé à la demande, retiré au bon code', async () => {
   const db = base();
   await dem(db, { uid: 'U1', tel: '0612345678', maintenant: T0, tirer: () => 123456 });
