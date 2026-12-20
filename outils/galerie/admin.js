@@ -546,7 +546,8 @@ const SCENES = [
     await p.click('#dd-pas-la-facture');
     // Lot 7 admin (ad02) : une question avant l'action ; on répond « Ce n'est pas la facture ».
     await p.locator('.dialog-back:not(.closing) .dialog-buttons button', { hasText: 'Ce n\'est pas la facture' }).last().click({ timeout: 5000 });
-    await p.waitForSelector('.bulle-annonce.visible', { timeout: 5000 });
+    // La fenêtre s'efface avant l'annonce : plus lent sous WebKit (iPhone SE).
+    await p.waitForSelector('.bulle-annonce.visible', { timeout: 10000 });
   } },
   { groupe: 'Comptabilité', titre: 'Achat : facture d\'un autre montant que la commande, à vérifier', page: '#depense/D-S6', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Comptabilité', titre: 'Impôts et TVA', page: '#compta/impots', tailles: ['pc'], plein: true, donnees: () => donnees() },
