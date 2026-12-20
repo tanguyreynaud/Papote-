@@ -14,7 +14,8 @@ rules_version = '2';
 //                                      absent ou 'active' : membre (les fiches d'avant n'ont pas de status)
 //   families/{fid}/invitations/{email} -> { email, fid, familyName, invitedBy, createdAt }
 //   families/{fid}/posts/{pid}      -> { type, text, image, authorUid, authorName, createdAt, seenAt, hearts }
-//   (photo ou vidéo dans Storage : imageUrl ou videoUrl + storagePath families/{fid}/media/{id}.jpg|mp4|webm)
+//   (photo ou vidéo dans Storage : imageUrl ou videoUrl + storagePath families/{fid}/media/{id}.jpg|mp4|webm ;
+//    photo : legerUrl + legerPath, copie 1 280 px pour la tablette sur carte SIM, aussi dans photos[])
 //   families/{fid}/birthdays/{bid}  -> { name, day, month, year|null, createdBy, createdAt }
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -789,12 +790,15 @@ service cloud.firestore {
         // Transfert des anciennes photos et vidéos vers Storage, depuis le tableau de bord.
         allow read, update: if isAdmin();
         allow create: if isMember(fid) && abonnementOk(fid)
-          && request.resource.data.keys().hasOnly(['type', 'text', 'image', 'thumb', 'hasMedia', 'audio', 'duration', 'chunks', 'mime', 'replyTo', 'authorUid', 'authorName', 'createdAt', 'seenAt', 'hearts', 'imageUrl', 'videoUrl', 'storagePath', 'photos', 'audioUrl', 'garder'])
+          && request.resource.data.keys().hasOnly(['type', 'text', 'image', 'thumb', 'hasMedia', 'audio', 'duration', 'chunks', 'mime', 'replyTo', 'authorUid', 'authorName', 'createdAt', 'seenAt', 'hearts', 'imageUrl', 'videoUrl', 'storagePath', 'photos', 'audioUrl', 'garder', 'legerUrl', 'legerPath'])
           && (!('garder' in request.resource.data) || request.resource.data.garder == false)
           // Réponse vocale de la tablette : adresse du fichier son dans Storage.
           && (!('audioUrl' in request.resource.data) || (request.resource.data.audioUrl is string && request.resource.data.audioUrl.size() <= 1000 && request.resource.data.audioUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
           // Adresses des photos et vidéos : seulement des fichiers Storage (jamais « javascript: »).
           && (!('imageUrl' in request.resource.data) || request.resource.data.imageUrl == null || (request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 1000 && request.resource.data.imageUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
+          // Copie légère de la photo pour la tablette sur carte SIM (1 280 px, ap42, 19/12) : un fichier Storage aussi.
+          && (!('legerUrl' in request.resource.data) || (request.resource.data.legerUrl is string && request.resource.data.legerUrl.size() <= 1000 && request.resource.data.legerUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
+          && (!('legerPath' in request.resource.data) || (request.resource.data.legerPath is string && request.resource.data.legerPath.size() <= 300))
           && (!('videoUrl' in request.resource.data) || request.resource.data.videoUrl == null || (request.resource.data.videoUrl is string && request.resource.data.videoUrl.size() <= 1000 && request.resource.data.videoUrl.matches('https://firebasestorage[.]googleapis[.]com/.*')))
           // Plusieurs photos dans un envoi : 5 au plus.
           && (!('photos' in request.resource.data) || (request.resource.data.photos is list && request.resource.data.photos.size() <= 5))

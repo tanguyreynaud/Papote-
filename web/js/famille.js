@@ -2523,10 +2523,19 @@ function fullSize(img, forBase = false) {
   }
 }
 
+// Copie légère (ap42, Tanguy 19/12) : la même photo en 1 280 px, téléchargée par la tablette seulement quand elle
+// passe par sa carte SIM (en Wi-Fi, elle garde la 2 048). L'écran de la tablette fait 1 280 × 800 et Mamie ne zoome
+// pas : à l'écran, la différence ne se voit pas, et la photo pèse 2,5 fois moins sur le forfait (plus de minutes
+// d'appel). Les proches voient toujours la 2 048. Rien n'est affiché nulle part. Pas de copie pour une photo de
+// 1 600 px ou moins : la copie pèserait presque autant (double envoi pour un gain nul, relecture Fable du 19/12).
+const LEGER_COTE = 1280;
+const LEGER_A_PARTIR_DE = 1600;
+
 async function compressPhoto(file) {
   const img = await loadImage(file);
   // small : aperçu léger quand la photo fait partie d'un envoi de plusieurs photos.
   const versions = { full: fullSize(img), thumb: resize(img, 800, 0.72), small: resize(img, 480, 0.65) };
+  if (Math.max(img.naturalWidth, img.naturalHeight) > LEGER_A_PARTIR_DE) versions.leger = resize(img, LEGER_COTE, 0.88);
   img.removeAttribute('src'); // l'image de 12 Mpx décodée est rendue tout de suite (même raison que resize)
   return versions;
 }
@@ -3744,7 +3753,27 @@ function avancementEnvoi(quoi, part) {
   $('send-progress').firstElementChild.style.width = `${pct}%`;
 }
 
-async function addStoragePost(data, pid) {
+// Copie légère d'une photo (voir LEGER_COTE) : jamais bloquante. Ratée (réseau qui hésite), l'envoi part sans
+// elle et la tablette prend la grande, comme avant. Pas d'avancement affiché (elle pèse ≈ 150 à 250 Ko), mais son
+// transfert compte comme un progrès : sur une 4G faible, la fenêtre ne se ferme pas avec « partira tout seul dans un
+// instant » pendant qu'elle monte (voir serveurMuet, relecture Fable du 19/12).
+async function uploadLeger(photo, st = storage) {
+  if (!photo.leger || !st) return {};
+  dernierProgres = Date.now();
+  try {
+    const f = await upload(await (await fetch(photo.leger)).blob(), 'jpg', (part) => { if (part > 0) dernierProgres = Date.now(); }, st);
+    return { legerUrl: f.url, legerPath: f.path };
+  } catch (err) {
+    console.warn('Copie légère non envoyée', err);
+    return {};
+  }
+}
+
+function cheminsLegers(data) {
+  return [data.legerPath, ...(Array.isArray(data.photos) ? data.photos : []).map((p) => p && p.legerPath)].filter(Boolean);
+}
+
+async function ecrireStoragePost(data, pid) {
   const batch = writeBatch(db);
   const posts = collection(db, 'families', session.fid, 'posts');
   batch.set(pid ? doc(posts, pid) : doc(posts), {
@@ -3752,6 +3781,20 @@ async function addStoragePost(data, pid) {
   });
   bumpRev(batch, session.fid);
   await batch.commit();
+}
+
+async function addStoragePost(data, pid) {
+  try {
+    await ecrireStoragePost(data, pid);
+  } catch (err) {
+    // Règles du serveur pas encore à jour (copie légère inconnue) : l'envoi part sans elle plutôt que d'échouer.
+    const legers = cheminsLegers(data);
+    if (err?.code !== 'permission-denied' || !legers.length) throw err;
+    const { legerUrl, legerPath, ...reste } = data;
+    if (Array.isArray(reste.photos)) reste.photos = reste.photos.map(({ legerUrl: u, legerPath: c, ...ph }) => ph);
+    await ecrireStoragePost(reste, pid);
+    if (storage) for (const c of legers) deleteObject(ref(storage, c)).catch(() => {});
+  }
 }
 
 // Jusqu'à 5 photos dans un seul envoi : la première reste dans imageUrl/thumb (les anciennes
@@ -3788,7 +3831,8 @@ async function sendPhotos(item) {
       const n = uploaded.length + 1;
       const file = await upload(await (await fetch(photo.full)).blob(), 'jpg',
         item.silencieux ? null : (part) => avancementEnvoi(`Photo ${n} sur ${total}`, part), st, true);
-      uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb });
+      const leger = await uploadLeger(photo, st);
+      uploaded.push({ imageUrl: file.url, storagePath: file.path, thumb: photo.small || photo.thumb, ...leger });
     }
   } catch (err) {
     if (!navigator.onLine || err?.horsLigne) throw err; // les fichiers déjà transférés serviront à la reprise
@@ -3815,7 +3859,7 @@ async function sendPhotos(item) {
       throw err;
     }
     console.warn('Storage indisponible, une photo par envoi', err);
-    for (const f of uploaded) deleteObject(ref(st, f.storagePath)).catch(() => {});
+    for (const f of uploaded) for (const c of [f.storagePath, f.legerPath].filter(Boolean)) deleteObject(ref(st, c)).catch(() => {});
     item.uploaded = [];
     storageSansReponse(err);
     item.parLaBase = true; // cet envoi-ci finit par la base, une photo à la fois
@@ -3824,6 +3868,7 @@ async function sendPhotos(item) {
   await addStoragePost({
     type: 'photo', text, thumb: photos[0].thumb, imageUrl: uploaded[0].imageUrl,
     storagePath: uploaded[0].storagePath, photos: uploaded, ...author,
+    ...(uploaded[0].legerUrl ? { legerUrl: uploaded[0].legerUrl, legerPath: uploaded[0].legerPath } : {}),
   }, item.pid);
 }
 
@@ -3831,7 +3876,8 @@ async function sendPhoto(photo, text, author, silencieux, pid) {
   if (storage) {
     try {
       const file = await upload(await (await fetch(photo.full)).blob(), 'jpg', silencieux ? null : (part) => avancementEnvoi('Photo', part));
-      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...author }, pid);
+      const leger = await uploadLeger(photo);
+      await addStoragePost({ type: 'photo', text, thumb: photo.thumb, imageUrl: file.url, storagePath: file.path, ...leger, ...author }, pid);
       return;
     } catch (err) {
       console.warn('Storage indisponible, envoi par la base', err);
@@ -3883,7 +3929,7 @@ async function sendVideo(video, text, author, silencieux, pid) {
 }
 
 async function removePost(post) {
-  const paths = new Set([post.storagePath, ...(post.photos || []).map((p) => p.storagePath)].filter(Boolean));
+  const paths = new Set([post.storagePath, ...(post.photos || []).map((p) => p.storagePath), ...cheminsLegers(post)].filter(Boolean));
   // Le serveur efface aussi les fichiers d'un envoi supprimé (functions/menage-fichiers.js) : ceci n'est qu'un
   // premier essai, sans conséquence s'il est refusé.
   if (storage && paths.size) await assurerBadge('m');

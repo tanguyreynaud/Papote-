@@ -36,6 +36,10 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   assert.match(plage.imageUrl, /^https:\/\/firebasestorage\.googleapis\.com\//, 'photo dans Storage');
   assert.match(plage.storagePath, new RegExp(`^families/${fid}/media/.+\\.jpg$`));
   assert.ok(plage.thumb.startsWith('data:image/jpeg'), 'aperçu léger dans le document');
+  // Copie légère 1 280 px pour la tablette sur carte SIM (ap42, 19/12) : photo de 3 000 px (plus de 1 600), donc une copie.
+  assert.match(plage.legerUrl, /^https:\/\/firebasestorage\.googleapis\.com\//, 'copie légère dans Storage');
+  assert.match(plage.legerPath, new RegExp(`^families/${fid}/media/.+\\.jpg$`));
+  assert.notStrictEqual(plage.legerPath, plage.storagePath);
   assert.strictEqual(plage.authorName, 'Julie');
   assert.strictEqual(plage.seenAt, null);
 
@@ -70,7 +74,8 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   // Six photos choisies d'un coup : cinq au plus par envoi.
   await julie.page.click('.fab[data-add="photo"]');
   const six = [];
-  for (let i = 1; i <= 6; i++) six.push(await g.photo({ texte: `Photo ${i}`, nom: `p${i}.jpg`, largeur: 900, hauteur: 1200 }));
+  // La 3e est plus grande que l'écran de la tablette (copie légère), les autres non (pas de copie).
+  for (let i = 1; i <= 6; i++) six.push(await g.photo({ texte: `Photo ${i}`, nom: `p${i}.jpg`, largeur: i === 3 ? 2000 : 900, hauteur: i === 3 ? 1500 : 1200 }));
   await julie.page.setInputFiles('#in-photo-gallery', six);
   assert.match(await g.texteFenetre(julie), /5 photos au plus par envoi/);
   await g.repondre(julie, 'OK');
@@ -84,6 +89,8 @@ test('Photos : une photo avec légende, puis 6 choisies (5 gardées) en un envoi
   const multi = await g.attendreBase(async () => (await postsDe(fid, 'photo')).find((p) => p.photos), 'envoi de plusieurs photos');
   assert.strictEqual(multi.photos.length, 4);
   assert.ok(multi.photos.every((p) => /^https:\/\/firebasestorage/.test(p.imageUrl) && p.storagePath && p.thumb));
+  assert.strictEqual(multi.photos.filter((p) => p.legerUrl && p.legerPath).length, 1, 'une seule copie légère (la photo de 2 000 px)');
+  assert.ok(!multi.legerUrl, 'la 1re photo (900 px) n\'a pas de copie légère');
   await julie.page.locator('#photos .shot-count', { hasText: '1 / 4' }).waitFor();
 
   // La tablette affiche l'envoi et le marque vu : « Lu » chez Julie.

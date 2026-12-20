@@ -489,6 +489,15 @@ test('envois : un inconnu ne peut ni lire ni écrire ; légende limitée à 60 c
   await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/posts/p1`), envoi('julie', { text: 'Au parc' })));
 });
 
+test('photo : copie légère pour la tablette sur SIM (ap42) acceptée, seulement vers Storage', async () => {
+  await famille();
+  const leger = { legerUrl: 'https://firebasestorage.googleapis.com/v0/b/papote/o/b.jpg', legerPath: `families/${FID}/media/b.jpg` };
+  await assertSucceeds(setDoc(doc(proche('julie'), `families/${FID}/posts/l1`), envoi('julie', leger)));
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/posts/l2`), envoi('julie', { ...leger, legerUrl: 'javascript:alert(1)' })));
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/posts/l3`), envoi('julie', { ...leger, legerUrl: 'https://exemple.fr/b.jpg' })));
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/posts/l4`), envoi('julie', { ...leger, legerPath: 42 })));
+});
+
 test('appels : la tablette appelle quand l\'abonnement est actif, pas quand il est suspendu', async () => {
   await famille();
   const appel = {
