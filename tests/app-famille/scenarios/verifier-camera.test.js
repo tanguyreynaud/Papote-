@@ -61,7 +61,7 @@ test('« Vérifier la caméra » : on prévient, la tablette répond en direct, 
     const titre = liste.previousElementSibling;
     return { section: titre.textContent.trim(), premiere: liste.querySelector('button, .card') === b, avantNuit: b.nextElementSibling.id };
   });
-  assert.deepStrictEqual(place, { section: 'Écran', premiere: true, avantNuit: 'sleep-card' });
+  assert.deepStrictEqual(place, { section: 'Écran', premiere: true, avantNuit: 'qualite-visio-card' }); // lot 4 (19/12) : « Qualité des appels vidéo » juste dessous, puis Nuit
   await julie.page.evaluate(() => document.getElementById('btn-verif-camera').scrollIntoView({ block: 'center' }));
   await julie.page.waitForTimeout(300);
   await capture(julie, 'appli-1-reglages');

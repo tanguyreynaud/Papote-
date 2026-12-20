@@ -371,7 +371,7 @@ test('Chat d\'aide, clavier haut : le premier toucher sur « Envoyer » envoie, 
   await p.locator('.ps-panneau.ps-ouvert').waitFor();
   await p.waitForTimeout(500);
   const zone = '.ps-saisie textarea';
-  const envoyer = '.ps-saisie button';
+  const envoyer = '.ps-saisie button[type=submit]';
   // Qui a la main au moment où le toucher sur « Envoyer » est compté : ce doit être encore le champ (rien n'a bougé).
   await p.evaluate(([z, b]) => {
     window.__main = [];

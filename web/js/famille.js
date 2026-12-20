@@ -9286,7 +9286,7 @@ function renderOptions() {
   if (!$('opt-raccrocher').disabled) $('opt-raccrocher').checked = session.family?.sansRaccrocher !== true;
   // Dire chez qui (Tanguy, 14/12) : c'est le bouton de la tablette de Mamie, pas celui du téléphone du proche.
   // Textes courts, sur une ligne (Tanguy 19/12) : la page dit déjà « La tablette ».
-  $('verif-camera-sous').textContent = session.family?.nomAChoisir || !session.family?.name ? 'Pour bien cadrer votre proche' : `Pour bien cadrer ${session.family.name}`;
+  // « Pour bien cadrer <nom> » : le nom est un .grand-name (rempli avec le nom de la famille, vidé à la déconnexion).
 }
 
 const accueilChoisi = (o) => (o?.accueil === 'visages' ? 'visages' : 'heure');
