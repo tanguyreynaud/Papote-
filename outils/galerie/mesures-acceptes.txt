@@ -4,7 +4,7 @@
 
 vitrine | long | tel | div.hero-text > p.lead|Les photos des petits, les mots doux et | texte de présentation de la page d'accueil : 4 lignes sur téléphone, relu le 24/11
 vitrine | long | * | div.step > p|La tablette sonne, et l'appel démarre dè | texte de présentation de la page d'accueil : 4 lignes sur téléphone, relu le 24/11
-vitrine | long | tel | span > small|Environ N h d'appels vidéo en pleine qua | texte de présentation de la page d'accueil : 4 lignes sur téléphone, relu le 24/11
+vitrine | long | tel | span > small|N Go d'internet, partagé entre appels vi | texte du forfait sur la page d'accueil (remplace « Environ N h d'appels… ») : 4 lignes sur téléphone, texte validé par Tanguy le 21/12
 vitrine | gras | * | #verdict|Désolé, notre carte SIM ne capte pas ass | carte du verdict 4G : le fait en gras, son explication en dessous en écriture normale ; formulation prudente voulue (carte de l'ARCEP)
 vitrine | gras | * | #verdict|✓ D'après la carte de l'ARCEP, la NG est | carte du verdict 4G : le fait en gras, son explication en dessous en écriture normale ; formulation prudente voulue (carte de l'ARCEP)
 vitrine | long | tel | #maintenant|Vous recevez un e-mail de confirmation d | explication utile avant un geste qui engage (payer, résilier, se désinscrire) : 4 à 5 lignes sur téléphone, relue le 24/11
