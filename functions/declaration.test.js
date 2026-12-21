@@ -133,8 +133,9 @@ test('« À faire » : une ligne par déclaration pas encore traitée (Tanguy 27
 const { lireTemoignage, gerer } = require('./declaration')._test;
 
 test('témoignage : accord, prénom, texte et date obligatoires', () => {
-  const ok = { prenom: 'Claire', texte: 'Merci', recueilliLe: '2027-02-10', accord: true };
+  const ok = { prenom: 'Claire', texte: 'Merci', recueilliLe: '2027-02-10', accord: true, note: 5 };
   assert.ok(lireTemoignage(ok).t);
+  assert.match(lireTemoignage({ ...ok, note: null }).erreur, /note/);
   assert.match(lireTemoignage({ ...ok, accord: false }).erreur, /accord/);
   assert.match(lireTemoignage({ ...ok, accord: 'true' }).erreur, /accord/);
   assert.match(lireTemoignage({ ...ok, prenom: ' ' }).erreur, /prénom/);
@@ -163,7 +164,7 @@ test('témoignage publié puis retiré : avis visible avec accord, photo https, 
   const db = fausseBase();
   const s = fauxStockage();
   const id = 'a'.repeat(24);
-  const r = await gerer({ action: 'temoigner', id, prenom: 'Claire', relation: 'petite-fille de Jeanne', ville: 'Lamastre', texte: 'Merci', recueilliLe: '2027-02-10', accord: true, photo: jpeg() }, db, s.store);
+  const r = await gerer({ action: 'temoigner', id, prenom: 'Claire', relation: 'petite-fille de Jeanne', ville: 'Lamastre', texte: 'Merci', recueilliLe: '2027-02-10', accord: true, note: 5, photo: jpeg() }, db, s.store);
   const avis = db.docs.get(`avis/r-${id}`);
   assert.strictEqual(r.avisId, `r-${id}`);
   assert.strictEqual(avis.visible, true);
@@ -183,9 +184,9 @@ test('témoignage sans accord : rien n\'est écrit', async () => {
   assert.strictEqual(db.docs.size, 0);
 });
 
-test('témoignage : note gardée seulement de 1 à 5', () => {
+test('témoignage : note obligatoire, de 1 à 5', () => {
   const ok = { prenom: 'Claire', texte: 'Merci', recueilliLe: '2027-02-10', accord: true };
   assert.strictEqual(lireTemoignage({ ...ok, note: 5 }).t.note, 5);
-  assert.strictEqual(lireTemoignage({ ...ok, note: 9 }).t.note, null);
-  assert.strictEqual(lireTemoignage(ok).t.note, null);
+  assert.match(lireTemoignage({ ...ok, note: 9 }).erreur, /note/);
+  assert.match(lireTemoignage(ok).erreur, /note/);
 });

@@ -58,3 +58,11 @@ test('témoignages : étoiles seulement si la famille a donné une note', () => 
   assert.ok(!sectionTemoignages([t]).includes('★'));
   assert.ok(sectionTemoignages([{ ...t, note: 5 }]).includes('★★★★★'));
 });
+
+test('témoignages : moyenne « 4,7/5 » et nombre d\'avis en haut', () => {
+  const t = (note) => ({ prenom: 'A', texte: 'B', visible: true, accord: true, recueilliLe: '2027-02-10', note });
+  const html = sectionTemoignages([t(5), t(5), t(4)]);
+  assert.ok(html.includes('<b>4,7</b>/5'));
+  assert.ok(html.includes('3 avis de familles'));
+  assert.ok(html.indexOf('resume-avis') < html.indexOf('class="temoignages"'));
+});

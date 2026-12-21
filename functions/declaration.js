@@ -410,10 +410,11 @@ function lireTemoignage(data) {
     ville: texte(data.ville, 60),
     texte: texteLong(data.texte, 400),
     recueilliLe: String(data.recueilliLe || ''),
-    // Note sur 5 donnée par la famille elle-même, ou rien.
+    // Note sur 5 donnée par la famille elle-même : obligatoire (Tanguy, 21/12).
     note: [1, 2, 3, 4, 5].includes(Number(data.note)) ? Number(data.note) : null,
   };
   if (data.accord !== true) return { erreur: 'Cochez d\u2019abord l\u2019accord de la famille.' };
+  if (!t.note) return { erreur: 'Touchez la note donnée par la famille.' };
   if (!t.prenom) return { erreur: 'Le prénom manque.' };
   if (!t.texte) return { erreur: 'Le texte manque.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.recueilliLe) || Number.isNaN(Date.parse(t.recueilliLe))) return { erreur: 'La date manque.' };

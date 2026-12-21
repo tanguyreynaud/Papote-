@@ -87,7 +87,15 @@ function sectionTemoignages(liste) {
       + `<blockquote>« ${echapper(String(a.texte).trim())} »</blockquote>`
       + `<time datetime="${d.toISOString().slice(0, 10)}">Témoignage recueilli en ${MOIS[d.getUTCMonth()]} ${d.getUTCFullYear()}</time></figure>`;
   }).join('\n');
-  return `  <div class="temoignages">\n${cartes}\n  </div>`;
+  // « 4,7/5 · 14 avis » (Tanguy, 21/12) : moyenne des notes des témoignages publiés.
+  const notes = temoignages.map((a) => Number(a.note)).filter((n) => n >= 1 && n <= 5);
+  const moyenne = notes.length ? (Math.round((notes.reduce((x, y) => x + y, 0) / notes.length) * 10) / 10) : 0;
+  const resume = notes.length
+    ? `  <div class="resume-avis"><p class="resume-note"><b>${String(moyenne).replace('.', ',')}</b>/5</p>`
+      + `<div><p class="resume-etoiles" aria-hidden="true">${'★'.repeat(Math.round(moyenne))}${'☆'.repeat(5 - Math.round(moyenne))}</p>`
+      + `<p class="resume-nombre">${notes.length} avis de familles</p></div></div>\n`
+    : '';
+  return `${resume}  <div class="temoignages">\n${cartes}\n  </div>`;
 }
 
 // Le gabarit garde son bloc « Papote vient de démarrer » entre les deux marqueurs : remplacé dès qu'il y a un témoignage.
