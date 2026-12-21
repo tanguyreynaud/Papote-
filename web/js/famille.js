@@ -9277,6 +9277,9 @@ function renderOptions() {
   // Écran d'accueil de la tablette (14/12) : « Heure en grand » sans réglage, ou « Proches à appeler ».
   $('accueil-card').hidden = !admin;
   $('accueil-value').textContent = ACCUEILS.find(([id]) => id === accueilChoisi(o))[1];
+  // Vitesse des photos de la tablette (ap74) : réglée par un responsable, comme l'écran d'accueil.
+  $('diaporama-card').hidden = !admin;
+  $('diaporama-value').textContent = VITESSES_DIAPORAMA[vitesseDiaporama(o)];
   // Interrupteurs à effet immédiat : ils suivent la base, sauf pendant leur propre envoi.
   for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false],
     ['opt-jeux', JEUX.some(([j]) => o.jeux?.[j])]]) {
@@ -9290,6 +9293,33 @@ function renderOptions() {
 }
 
 const accueilChoisi = (o) => (o?.accueil === 'visages' ? 'visages' : 'heure');
+// Vitesse des photos sur la tablette (ap74, Tanguy 17/12) : options.diaporama = 'lent' | 'rapide' ; absent = normal (le
+// rythme de toujours). La tablette (Sync.java, tablette.js) en tire la photo de l'accueil et le diaporama. Pas de secondes à l'écran.
+const VITESSES_DIAPORAMA = { lent: 'Lent', normal: 'Normal', rapide: 'Rapide' };
+const vitesseDiaporama = (o) => (o?.diaporama === 'lent' || o?.diaporama === 'rapide' ? o.diaporama : 'normal');
+let diaporamaEnCours = false;
+SETTINGS['diaporama-card'] = {
+  fill() {
+    const v = vitesseDiaporama(optionsActuelles());
+    document.querySelectorAll('input[name="vitesse-diaporama"]').forEach((r) => { r.checked = r.value === v; });
+  },
+  async save() {
+    if (diaporamaEnCours) return false;
+    const choisi = document.querySelector('input[name="vitesse-diaporama"]:checked')?.value;
+    if (!VITESSES_DIAPORAMA[choisi]) return false;
+    const message = `Défilement des photos : ${VITESSES_DIAPORAMA[choisi].toLowerCase()}`;
+    if (choisi === vitesseDiaporama(optionsActuelles())) { toast(message); return true; }
+    const { diaporama, ...reste } = sansVocal(optionsActuelles());
+    diaporamaEnCours = true;
+    try {
+      // Normal = pas de champ : une famille qui n'a jamais touché au réglage et celle qui y revient sont pareilles.
+      await saveFamily({ options: choisi === 'normal' ? reste : { ...reste, diaporama: choisi } }, message);
+    } finally {
+      diaporamaEnCours = false;
+    }
+    return true;
+  },
+};
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.

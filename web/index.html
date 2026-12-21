@@ -770,6 +770,25 @@
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-accueil"/></svg></span><h2>Écran d'accueil</h2><button type="button" id="accueil-modify" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="accueil-value" class="setting-value"></p>
           </div>
+          <!-- Vitesse du diaporama (ap74, Tanguy 17/12) : 3 choix simples, pas de secondes ; vaut pour la photo de l'accueil
+               et pour le diaporama. families/{fid}.options.diaporama = 'lent' | 'rapide', absent = normal. -->
+          <div id="diaporama-card" class="card setting rg" hidden>
+            <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-photo"/></svg></span><h2>Défilement des photos</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+            <p id="diaporama-value" class="setting-value"></p>
+            <form id="form-diaporama" class="setting-edit" hidden>
+              <p class="choice-titre">Sur la tablette, les photos défilent :</p>
+              <div class="choice choice-ligne qualite-visio vitesse-diaporama" role="radiogroup" aria-label="Défilement des photos">
+                <label><input type="radio" name="vitesse-diaporama" value="lent"><span>Lent</span></label>
+                <label><input type="radio" name="vitesse-diaporama" value="normal"><span>Normal</span></label>
+                <label><input type="radio" name="vitesse-diaporama" value="rapide"><span>Rapide</span></label>
+              </div>
+              <p class="qualite-visio-aide">Sur l'accueil et dans le diaporama.</p>
+              <div class="setting-actions">
+                <button type="button" class="secondary setting-cancel">Annuler</button>
+                <button type="submit" class="primary">Enregistrer</button>
+              </div>
+            </form>
+          </div>
           <div id="meteo-card" class="card setting rg" hidden>
             <div class="setting-head"><span class="rg-ico" aria-hidden="true"><svg><use href="#i-meteo"/></svg></span><h2>Météo</h2><button type="button" class="link setting-modify"><span class="sr-only">Modifier</span><svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
             <p id="meteo-current" class="setting-value"></p>

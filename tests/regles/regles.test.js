@@ -932,6 +932,17 @@ test('écran d\'accueil de la tablette (options.accueil) : « heure » ou « vis
   for (const a of ['', 'autre', 1, true, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(a)));
 });
 
+test('vitesse des photos de la tablette (options.diaporama, ap74) : « lent » ou « rapide », par un responsable', async () => {
+  await deuxFamilles();
+  const options = (diaporama) => ({ options: { lecture: true, sos: true, diaporama }, rev: 2 });
+  for (const v of ['lent', 'rapide']) await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), options(v)));
+  // Normal = pas de champ.
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), { options: { lecture: true, sos: true }, rev: 2 }));
+  for (const v of ['normal', '', 'LENT', 2, true, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(v)));
+  // Léa (proche, pas responsable) : refusé.
+  await assertFails(updateDoc(doc(proche('lea'), `families/${FID}`), options('lent')));
+});
+
 test('durée d\'affichage sur la tablette (options.dureeAffichage) : 1 à 5 minutes entières, par un responsable', async () => {
   await deuxFamilles();
   const options = (duree) => ({ options: { lecture: true, sos: true, dureeAffichage: duree }, rev: 2 });
