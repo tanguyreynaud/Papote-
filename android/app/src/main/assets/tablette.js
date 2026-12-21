@@ -2362,8 +2362,8 @@
   // Le grand écran d'anniversaire de b (au matin, ou rouvert en touchant le bandeau de l'accueil).
   function montrerAnniversaire(b, rouvert) {
     {
-      // Son propre anniversaire (b.soi, Tanguy 21/12) : « Joyeux anniversaire ! », jamais « c'est l'anniversaire de Mamie Emma ».
-      $('bday-text').textContent = b.soi ? 'Joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
+      // Son propre anniversaire (b.soi, Tanguy 21/12) : « Toute la famille vous souhaite un joyeux anniversaire ! », jamais « c'est l'anniversaire de Mamie Emma ».
+      $('bday-text').textContent = b.soi ? 'Toute la famille vous souhaite un joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
       $('bday-text').className = 'ln-text ' + ($('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
       // Son anniversaire à elle : pas d'âge sur sa carte (Tanguy, 21/12 : « pas nécessaire »).
