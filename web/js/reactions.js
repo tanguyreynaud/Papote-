@@ -10,7 +10,7 @@
 // Chacun n'écrit que sa propre case (firestore.rules). La tablette ne lit pas ce champ.
 
 import { db, doc, updateDoc, serverTimestamp, deleteField } from './firebase.js';
-import { dialog, garderOuverte } from './ui.js';
+import { dialog, garderOuverte, fermerFenetre } from './ui.js';
 
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
 export const AUTRES = ['😍', '🥰', '😘', '🤗', '👏', '💪', '🎉', '🥳', '😊', '😁', '🤣', '😅',
@@ -71,13 +71,53 @@ export function ligneReactions(post, moi, surToucher) {
   return ligne;
 }
 
-/** Qui a mis quoi, dans une petite fenêtre. Rend 'retirer' si je retire la mienne. */
-export function fenetreQuiAReagi(post, moi) {
+/**
+ * Qui a mis quoi (Tanguy 21/12 : « la popup peut s'améliorer ») : une ligne par proche, sa photo (ou son initiale),
+ * son prénom, son emoji en grand à droite ; la mienne en premier, avec « Retirer » en petit dessous. Rend 'retirer'
+ * si je retire la mienne. visage(uid) : l'adresse de sa photo, ou rien.
+ */
+export function fenetreQuiAReagi(post, moi, visage = () => '') {
   const liste = listeReactions(post).sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : 0));
-  const texte = liste.map((x) => `${x.e}  ${x.uid === moi ? 'Vous' : x.nom || 'Un proche'}`).join('\n');
-  const boutons = [{ label: 'Fermer', value: false, cls: 'primary' }];
-  if (liste.some((x) => x.uid === moi)) boutons.unshift({ label: 'Retirer la mienne', value: 'retirer', cls: 'secondary' });
-  return dialog(texte, boutons, { title: 'Réactions', cls: 'dialog-reactions', croix: true });
+  let choix = false;
+  const corps = document.createElement('ul');
+  corps.className = 'reac-liste';
+  for (const x of liste) {
+    const li = document.createElement('li');
+    const rond = document.createElement('span');
+    rond.className = 'reac-rond';
+    const nom = x.uid === moi ? 'Vous' : x.nom || 'Un proche';
+    const src = visage(x.uid);
+    if (src) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.addEventListener('error', () => { img.remove(); rond.textContent = nom.charAt(0).toUpperCase(); }, { once: true });
+      rond.append(img);
+    } else rond.textContent = nom.charAt(0).toUpperCase();
+    const texte = document.createElement('span');
+    texte.className = 'reac-nom';
+    const fort = document.createElement('strong');
+    fort.textContent = nom;
+    texte.append(fort);
+    if (x.uid === moi) {
+      const retirer = document.createElement('button');
+      retirer.type = 'button';
+      retirer.className = 'reac-retirer';
+      retirer.textContent = 'Retirer';
+      retirer.setAttribute('aria-label', `Retirer ma réaction ${x.e}`);
+      retirer.addEventListener('click', () => { choix = 'retirer'; fermerFenetre(); });
+      texte.append(retirer);
+    }
+    const emoji = document.createElement('span');
+    emoji.className = 'reac-son-emoji';
+    emoji.textContent = x.e;
+    li.append(rond, texte, emoji);
+    corps.append(li);
+  }
+  const n = liste.length;
+  return dialog('', [{ label: 'Fermer', value: false, cls: 'secondary' }],
+    { title: n > 1 ? `${n} réactions` : '1 réaction', cls: 'dialog-reactions', croix: true, corps })
+    .then((v) => choix || v);
 }
 
 /**

@@ -186,9 +186,10 @@ test('Appui long : réactions sur une photo, menu d\'actions sur un message ; po
   assert.doesNotMatch(await ligne.innerText(), /❤️/, 'une seule réaction par proche');
   // Toucher la ligne : qui a mis quoi ; « Retirer la mienne » l'enlève.
   await ligne.click();
-  const qui = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Réactions' });
+  const qui = julie.page.locator('.dialog-back:not(.closing) .dialog-reactions');
   await qui.waitFor();
-  await qui.getByRole('button', { name: 'Retirer la mienne' }).click();
+  assert.match(await qui.innerText(), /1 réaction[\s\S]*Vous[\s\S]*🎉/);
+  await qui.getByRole('button', { name: 'Retirer ma réaction 🎉' }).click();
   await julie.page.locator('#photos li.shot .shot-reac').waitFor({ state: 'detached' });
   // Toucher l'image l'ouvre toujours en grand.
   await julie.page.locator('#photos li.shot .shot-frame').first().click();

@@ -1423,7 +1423,7 @@ function galleryItem(post, what, onOpen) {
   }
   // Réactions des proches (ap11) : « ❤️ 😂 Julie et Paul », en bas de la carte ; touchée, qui a mis quoi.
   const reac = ligneReactions(post, session.uid, async () => {
-    if (await fenetreQuiAReagi(post, session.uid) === 'retirer') poserReaction(post, null);
+    if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
   });
   if (reac) li.append(reac);
   return li;

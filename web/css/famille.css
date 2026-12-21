@@ -3571,5 +3571,17 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .notif.n-reaction .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 .notif.n-reaction .notif-icon:not(.avec-visage) { font-size: 22px; }
 
-/* Qui a mis quoi : une ligne par proche, l'emoji en grand. */
-.dialog-reactions .dialog-msg, .dialog-reactions p { white-space: pre-line; font-size: 18px; line-height: 1.9; }
+/* Qui a mis quoi : une ligne par proche (photo, prénom, emoji en grand à droite), la mienne en tête. */
+.dialog-reactions > p:empty { display: none; }
+.reac-liste { list-style: none; margin: 4px 0 14px; padding: 0; text-align: left; max-height: 50vh; overflow-y: auto; }
+.reac-liste li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 2px; }
+.reac-liste li + li { border-top: 1px solid var(--line); }
+.reac-rond {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+  font: 700 17px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.reac-rond img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.reac-nom { flex: 1 1 0; min-width: 0; display: grid; justify-items: start; }
+.reac-nom strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }
