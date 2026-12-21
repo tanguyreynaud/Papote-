@@ -415,7 +415,7 @@ function ouvrirAjout(quoi) {
   $('rem-avance').value = '15';
   $('rem-fin').value = '';
   $('rem-fin').min = todayKey();
-  // Un brouillon de l'autre sorte (anniversaire commencé, « Ajouter » touché sur Rappels) reste gardé pour sa page.
+  // Brouillon repris seulement dans sa sorte. Il n'y en a qu'un : écrire dans l'autre sorte le remplace (accepté).
   const brouillon = lireBrouillon();
   if (brouillon && (brouillon.seg === 'birthday' ? 'birthday' : 'reminder') === quoi) reprendreBrouillon();
   setSeg(quoi);
