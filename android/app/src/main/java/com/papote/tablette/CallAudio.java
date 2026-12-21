@@ -17,8 +17,9 @@ final class CallAudio {
     private final Context context;
     private MediaPlayer ringer;
     private PowerManager.WakeLock wakeLock;
-    private boolean inCall;
-    private boolean ringing;
+    // volatile : lus aussi par le fil de synchro (MainActivity.enAppel, une vidéo attend la fin de l'appel).
+    private volatile boolean inCall;
+    private volatile boolean ringing;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** Sonnerie ou appel en cours (fil principal). */

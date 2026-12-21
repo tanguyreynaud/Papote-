@@ -41,7 +41,7 @@ final class Reprise {
     /** Téléchargement arrêté exprès (un appel commence) : la partie reçue reste, pas un échec. */
     static final class Interrompu extends IOException {
         Interrompu() {
-            super("Arrêté pendant un appel");
+            super("Arrêté (appel, ou assez de temps pris à ce tour)");
         }
     }
 
@@ -87,6 +87,7 @@ final class Reprise {
             oublier(cible);
             info = null;
         }
+        if (arret != null && arret.getAsBoolean()) throw new Interrompu();
         HttpURLConnection c = ouvreur.ouvrir(new URL(url));
         if (deja > 0) {
             c.setRequestProperty("Range", "bytes=" + deja + "-");
@@ -94,6 +95,7 @@ final class Reprise {
         }
         try {
             int code = c.getResponseCode();
+            if (arret != null && arret.getAsBoolean()) throw new Interrompu();
             boolean ajout;
             long total;
             if (code == 206 && deja > 0) {

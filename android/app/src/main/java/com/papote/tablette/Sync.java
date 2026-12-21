@@ -1354,11 +1354,14 @@ final class Sync {
     private void downloadVideos(String fid) {
         if (!Forfait.videosRetenues(context)) { retenueAnnoncee = false; retenueADire = false; }
         // Jamais pendant un appel (Tanguy, 15/12) : la vidéo prendrait le peu de réseau de l'appel, surtout au ralenti.
-        // Le tour suivant (5 minutes au plus, mediaEnAttente) la reprend là où elle en était.
-        if (MainActivity.enAppel()) return;
+        // Le tour suivant (5 minutes au plus, mediaEnAttente) la reprend là où elle en était. Au ralenti, une vidéo peut
+        // prendre longtemps : 4 minutes au plus par tour (videoJusqua), pour que photos, messages et signal « en ligne »
+        // ne l'attendent pas ; la suite au tour suivant.
+        videoJusqua = android.os.SystemClock.elapsedRealtime() + VIDEO_TOUR_MS;
         for (Post p : posts.values()) {
             if (!"video".equals(p.type) || p.videoPath != null || abandonne(p)) continue;
             if (p.chunks <= 0 && p.videoUrl == null) continue;
+            if (videoArret()) return;
             // Forfait SIM presque épuisé (95 %) ou enveloppe des vidéos du mois atteinte : la vidéo (3 à 30 Mo) attend le
             // Wi-Fi ou la recharge ; l'envoi n'est pas montré tant qu'elle n'est pas là (tablette.js), rien n'est perdu.
             if (existing(p.id) == null && Forfait.videosRetenues(context)) {
@@ -1377,7 +1380,8 @@ final class Sync {
                 try {
                     file = downloadToFile(p.videoUrl, p.id, p.mime != null && p.mime.contains("webm") ? "webm" : "mp4");
                 } catch (Reprise.Interrompu e) {
-                    Journal.log(context, "Vidéo " + p.id + " : téléchargement mis en pause pendant l'appel, reprise après");
+                    Journal.log(context, "Vidéo " + p.id + " : téléchargement mis en pause"
+                            + (MainActivity.enAppel() ? " pendant l'appel" : " (connexion lente)") + ", la suite au tour suivant");
                     return;
                 } catch (Exception e) {
                     Log.w(TAG, "Vidéo " + p.id, e);
@@ -1392,6 +1396,7 @@ final class Sync {
                 try {
                     StringBuilder b64 = new StringBuilder();
                     for (int i = 0; i < p.chunks; i++) {
+                        if (MainActivity.enAppel()) return; // ancien format : on reprendra après l'appel
                         JSONObject part = firebase.get("families/" + fid + "/posts/" + p.id + "/media/video" + i);
                         if (part == null || part.optJSONObject("fields") == null) { b64 = null; break; }
                         b64.append(Firebase.str(part.getJSONObject("fields"), "data"));
@@ -1420,6 +1425,15 @@ final class Sync {
             essaisMedia.remove(p.id);
             p.videoPath = LocalContent.mediaUrl(file.getName());
         }
+    }
+
+    /** Temps donné aux vidéos à chaque tour de synchro (ap06, carte au ralenti). */
+    static final long VIDEO_TOUR_MS = 4 * 60_000L;
+    private volatile long videoJusqua = Long.MAX_VALUE;
+
+    /** La vidéo en cours s'arrête : un appel commence, ou le temps du tour est passé (la suite au tour suivant). */
+    private boolean videoArret() {
+        return MainActivity.enAppel() || android.os.SystemClock.elapsedRealtime() > videoJusqua;
     }
 
     /** Télécharge une adresse https dans photos/{id}.{ext}, sans tout garder en mémoire. */
@@ -1483,7 +1497,7 @@ final class Sync {
                 c.setReadTimeout(60_000);
                 AppCheck.addHeader(context, c, url);
                 return c;
-            }, video ? MainActivity::enAppel : null);
+            }, video ? this::videoArret : null);
         } catch (Reprise.Interrompu e) {
             // Pas un essai raté : l'essai du jour est rendu.
             SharedPreferences.Editor ed = prefs.edit();

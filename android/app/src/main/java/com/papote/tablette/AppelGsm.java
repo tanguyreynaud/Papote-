@@ -26,7 +26,7 @@ public class AppelGsm extends InCallService {
 
     interface Ecouteur { void onGsm(JSONObject etat); }
 
-    private static Call courant;
+    private static volatile Call courant; // lu aussi par le fil de synchro (MainActivity.enAppel)
     private static Ecouteur ecouteur;
     private static Object proprietaire;
     private static JSONObject dernierEtat;

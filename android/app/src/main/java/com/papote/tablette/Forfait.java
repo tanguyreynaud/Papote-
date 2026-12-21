@@ -221,11 +221,6 @@ final class Forfait {
                 enveloppeVideoAtteinte(plafond, videosSimOctets(c)), epuise(plafond, conso));
     }
 
-    /** Carte au ralenti (forfait épuisé, sur la SIM) : les vidéos arrivent, mais lentement. */
-    static boolean auRalenti(Context c) {
-        return surSim(c) && !bloque(c) && epuise(plafondMo(c), consoMo(c));
-    }
-
     /** État pour la page (pont simBudget) et la famille : {plafondMo, consoMo, niveau, sim, cycleDebut}. */
     static JSONObject etat(Context c) {
         JSONObject j = new JSONObject();
