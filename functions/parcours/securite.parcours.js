@@ -1,6 +1,12 @@
 // Accès aux fonctions de l'appli famille : seuls les responsables encore membres touchent à l'abonnement,
 // et les e-mails ou relevés qu'un compte peut déclencher sont plafonnés.
 
+// Ce fichier essaie le mode Brevo (plafond de 300 e-mails par jour, 100 gardés pour les urgents) : depuis le 21/12
+// (freins Brevo retirés), le plafond ne s'applique que si BREVO_PLAFOND_JOUR est posé. Chaque fichier de parcours
+// tourne dans son propre processus (node --test) : la valeur ne touche que ce fichier. Le mode sans plafond est
+// essayé dans quota-courriels.test.js.
+process.env.BREVO_PLAFOND_JOUR = process.env.BREVO_PLAFOND_JOUR || '300';
+
 const test = require('node:test');
 const assert = require('node:assert');
 const s = require('./simulation');
