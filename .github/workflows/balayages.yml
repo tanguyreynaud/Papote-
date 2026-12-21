@@ -15,6 +15,16 @@ on:
     branches: [claude/project-thread-dlattc, 'claude/lot-*']
     paths: ['web/**', '.github/workflows/balayages.yml']
   workflow_dispatch:
+    inputs:
+      taches:
+        # 21/12 (minutes GitHub, accord de Tanguy) : après un correctif sur un lot, ne relancer que les balayages rouges, puis
+        # une seule batterie complète à la fin. Une exécution partielle est titrée « [partiel] » : le bouton « Publier »
+        # (outils/publier/ci-verte.sh) ne la compte jamais comme une CI verte.
+        description: "Quoi lancer : « tout », ou des noms de tâches séparés par « ; » (ex. « --fluide famille ; natif.test.js »)"
+        type: string
+        default: tout
+
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.taches != '' && inputs.taches != 'tout' && format('[partiel] Balayages : {0}', inputs.taches) || 'Balayages app famille et admin' }}"
 
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
 # rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »
@@ -29,7 +39,118 @@ env:
   TZ: Europe/Paris
 
 jobs:
+  # Ce qui tourne (21/12, minutes GitHub) :
+  # - au push : tous les balayages, sauf si ce même commit les a déjà tous passés, en vert, avec le même outil (galerie de
+  #   main ou de la jumelle du lot, .github/ci/deja-verifie.sh) : un lot vérifié puis avancé tel quel sur l'admin ne les
+  #   rejoue pas (~3 300 min la semaine du 14/12). Le bouton « Publier » voit ce run vert, qui renvoie au run complet.
+  # - à la main : « tout » (par défaut), ou seulement les tâches demandées (titre « [partiel] »).
+  portee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      taches: ${{ steps.taches.outputs.liste }}
+      outil: ${{ steps.outil.outputs.sha }}
+      deja: ${{ steps.deja.outputs.deja }}
+    steps:
+      - uses: actions/checkout@v4
+      # L'outil vit sur main ; les écrans testés sont ceux de cette branche (web/ copié à côté de l'outil).
+      # Une branche de lot claude/X-admin prend l'outil de sa jumelle claude/X-main si elle existe (comme
+      # tests/app-famille/preparer.js) : la galerie du lot suit les écrans du lot (16/12, scènes retirées par le lot).
+      # Le commit exact de l'outil est gardé : toutes les tâches prennent le même, et l'empreinte dit lequel.
+      - id: outil
+        name: Outil (galerie) et empreinte
+        run: |
+          b="${GITHUB_REF_NAME%-admin}-main"
+          if [[ "$GITHUB_REF_NAME" == *-admin ]] && git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" "$b" >/dev/null; then ref="$b"; else ref=main; fi
+          git fetch -q --depth 1 origin "$ref"
+          echo "Outil : $ref $(git rev-parse --short FETCH_HEAD)"
+          echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          echo "galerie $(git rev-parse FETCH_HEAD:outils/galerie)" | tee "$RUNNER_TEMP/empreinte.txt"
+          echo "hash=$(sha256sum "$RUNNER_TEMP/empreinte.txt" | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - id: deja
+        name: Déjà vérifié en entier sur ce commit ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EMPREINTE: ${{ steps.outil.outputs.hash }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then d=$(.github/ci/deja-verifie.sh balayages.yml "$EMPREINTE"); else d=non; fi
+          echo "deja=$d" >> "$GITHUB_OUTPUT"
+      # Lue par .github/ci/deja-verifie.sh d'une prochaine exécution sur ce commit (le nom de l'étape porte l'empreinte).
+      - name: Empreinte ${{ steps.outil.outputs.hash }}
+        run: cat "$RUNNER_TEMP/empreinte.txt"
+      - id: taches
+        name: Tâches à lancer
+        env:
+          TACHES: ${{ github.event_name == 'workflow_dispatch' && inputs.taches || 'tout' }}
+        run: |
+          # Une ligne par tâche : mode de galerie.js | variantes de gestes | test node. Le nom de la tâche (ce qu'on
+          # demande pour la relancer seule) : le mode suivi des variantes, ou le test.
+          # Les tâches les plus longues d'abord : avec plus de 20 tâches à la fois (limite de GitHub), les dernières
+          # attendent une place ; ce sont alors les plus courtes (19/11 : les gestes, partis 10 min en retard, faisaient
+          # toute la durée de la CI).
+          liste=$(grep -v '^ *#' <<'LISTE' | grep -v '^ *$'
+            # Gestes : chaque variante (gestes.js, VARIANTES) tourne dans exactement une des 3 tâches (GESTES_VARIANTES),
+            # ~17 min chacune. Vérifié par l'étape « Chaque variante de gestes dans exactement une tâche ».
+            --gestes famille|normal,paysage|
+            --gestes famille|zoom 130 %,texte +30 %|
+            --gestes famille|mode sombre,noms très longs|
+            # Revue mesurée de l'admin (mesures.js, sur main) : hauteurs des boutons d'un groupe, blocs collés, pavés en
+            # gras, boutons sur deux lignes ou trop étroits, doublons, sur chaque écran en téléphone et en ordinateur.
+            # Écarts acceptés : mesures-acceptes.txt.
+            --mesures admin||
+            # Revue mesurée de l'app famille (30/11) : chaque écran en 390 px, puis les mesures de forme en 360 et 320 px.
+            # 25 écarts le 30/11 au matin, 0 à regarder depuis (6 corrigés ici, 9 fausses alertes réglées dans l'outil,
+            # 10 gardés exprès dans mesures-acceptes.txt, sur main). Sa propre tâche : ~7 min.
+            --mesures famille||
+            --accessibilite famille admin||
+            # Identifiants : l'admin et l'app famille dans deux tâches parallèles (~10 et ~14 min) au lieu d'une de 23 min
+            # (19/11) ; chacune passe une fois, comme avant (« --identifiants admin famille » = admin puis famille).
+            --identifiants famille||
+            --boutons famille admin||
+            --appui famille admin||
+            --double famille admin||
+            --identifiants admin||
+            # Jeton de l'app Android (?natif=) et notifications Android coupées (natif.test.js, sur main) sur l'app de cette
+            # branche : avant le 28/11 il ne tournait qu'à la main, contre le web/ de main (ancien, 4 échecs trompeurs).
+            ||natif.test.js
+            # App et admin dans WebKit (moteur de Safari) en iPhone SE et iPhone 15 : simulé, pas un vrai iPhone.
+            --iphone famille admin||
+            # Rien de brusque (fluide.js sur main, 03/12) : chaque bouton touché, animations permises, filmé 1,5 s : page
+            # jamais rechargée en entier, aucun gros bloc qui arrive d'un coup, aucun bouton pendant un chargement.
+            # Écarts gardés : fluide-acceptes.txt (sur main). Une tâche par partie (~15 min chacune).
+            --fluide famille||
+            --fluide admin||
+            # Taper dans une recherche qui filtre ne fait pas clignoter le tableau ; un filtre touché donne un fondu doux
+            # (admin-saisie.test.js, sur main, relecture du 03/12).
+            ||admin-saisie.test.js
+            famille admin||
+          LISTE
+          )
+          tout=$(jq -R -s -c 'split("\n") | map(select(length > 0) | sub("^ +"; "") | split("|")
+            | {mode: .[0], variantes: .[1], test: .[2]}
+            | .nom = (if .test != "" then .test elif .variantes != "" then "\(.mode) \(.variantes)" else .mode end))' <<<"$liste")
+          if [ -z "$TACHES" ] || [ "$TACHES" = tout ]; then
+            choix="$tout"
+          else
+            choix=$(jq -c --arg d "$TACHES" '($d | split(";") | map(gsub("^ +| +$"; "")) | map(select(length > 0))) as $noms
+              | map(select(.nom as $n | $noms | index($n)))' <<<"$tout")
+            inconnus=$(jq -r --arg d "$TACHES" --argjson t "$tout" '$d | split(";") | map(gsub("^ +| +$"; "")) | map(select(length > 0))
+              | map(select(. as $n | $t | map(.nom) | index($n) | not)) | .[]' <<<'null')
+            if [ -n "$inconnus" ]; then
+              echo "::error::Tâche(s) inconnue(s) : $inconnus. Noms possibles : $(jq -r 'map(.nom) | join(" ; ")' <<<"$tout")"
+              exit 1
+            fi
+          fi
+          echo "$(jq length <<<"$choix") tâche(s) sur $(jq length <<<"$tout") : $(jq -r 'map(.nom) | join(" ; ")' <<<"$choix")"
+          echo "liste=$choix" >> "$GITHUB_OUTPUT"
+
   balayage:
+    needs: portee
+    if: needs.portee.outputs.deja != 'oui'
+    name: balayage (${{ matrix.nom }})
     # Ubuntu 24.04 fixé : ubuntu-latest est passé en 26.04 le 06/11 et Playwright 1.56.1 (outils/galerie)
     # n'y installe pas Chromium (« Playwright does not support chromium on ubuntu26.04-x64 »).
     runs-on: ubuntu-24.04
@@ -44,66 +165,18 @@ jobs:
       options: --ipc=host
     strategy:
       fail-fast: false
-      # Les tâches les plus longues d'abord : avec plus de 20 tâches à la fois (limite de GitHub), les dernières
-      # attendent une place ; ce sont alors les plus courtes (19/11 : les gestes, partis 10 min en retard, faisaient
-      # toute la durée de la CI).
+      # Toutes les tâches, ou celles demandées : liste et explications dans la tâche « portee » ci-dessus.
       matrix:
-        include:
-          # Gestes : chaque variante (gestes.js, VARIANTES) tourne dans exactement une des 3 tâches (GESTES_VARIANTES),
-          # ~17 min chacune. Vérifié par l'étape « Chaque variante de gestes dans exactement une tâche ».
-          - mode: '--gestes famille'
-            variantes: 'normal,paysage'
-          - mode: '--gestes famille'
-            variantes: 'zoom 130 %,texte +30 %'
-          - mode: '--gestes famille'
-            variantes: 'mode sombre,noms très longs'
-          # Revue mesurée de l'admin (mesures.js, sur main) : hauteurs des boutons d'un groupe, blocs collés, pavés en
-          # gras, boutons sur deux lignes ou trop étroits, doublons, sur chaque écran en téléphone et en ordinateur.
-          # Écarts acceptés : mesures-acceptes.txt.
-          - mode: '--mesures admin'
-          # Revue mesurée de l'app famille (30/11) : chaque écran en 390 px, puis les mesures de forme en 360 et 320 px.
-          # 25 écarts le 30/11 au matin, 0 à regarder depuis (6 corrigés ici, 9 fausses alertes réglées dans l'outil,
-          # 10 gardés exprès dans mesures-acceptes.txt, sur main). Sa propre tâche : ~7 min.
-          - mode: '--mesures famille'
-          - mode: '--accessibilite famille admin'
-          # Identifiants : l'admin et l'app famille dans deux tâches parallèles (~10 et ~14 min) au lieu d'une de 23 min
-          # (19/11) ; chacune passe une fois, comme avant (« --identifiants admin famille » = admin puis famille).
-          - mode: '--identifiants famille'
-          - mode: '--boutons famille admin'
-          - mode: '--appui famille admin'
-          - mode: '--double famille admin'
-          - mode: '--identifiants admin'
-          # Jeton de l'app Android (?natif=) et notifications Android coupées (natif.test.js, sur main) sur l'app de cette
-          # branche : avant le 28/11 il ne tournait qu'à la main, contre le web/ de main (ancien, 4 échecs trompeurs).
-          - test: natif.test.js
-          # App et admin dans WebKit (moteur de Safari) en iPhone SE et iPhone 15 : simulé, pas un vrai iPhone.
-          - mode: '--iphone famille admin'
-          # Rien de brusque (fluide.js sur main, 03/12) : chaque bouton touché, animations permises, filmé 1,5 s : page
-          # jamais rechargée en entier, aucun gros bloc qui arrive d'un coup, aucun bouton pendant un chargement.
-          # Écarts gardés : fluide-acceptes.txt (sur main). Une tâche par partie (~15 min chacune).
-          - mode: '--fluide famille'
-          - mode: '--fluide admin'
-          # Taper dans une recherche qui filtre ne fait pas clignoter le tableau ; un filtre touché donne un fondu doux
-          # (admin-saisie.test.js, sur main, relecture du 03/12).
-          - test: admin-saisie.test.js
-          - mode: 'famille admin'
+        include: ${{ fromJSON(needs.portee.outputs.taches) }}
     defaults:
       run:
         working-directory: outil/outils/galerie
     steps:
       - uses: actions/checkout@v4
-      # L'outil vit sur main ; les écrans testés sont ceux de cette branche (web/ copié à côté de l'outil).
-      # Une branche de lot claude/X-admin prend l'outil de sa jumelle claude/X-main si elle existe (comme
-      # tests/app-famille/preparer.js) : la galerie du lot suit les écrans du lot (16/12, scènes retirées par le lot).
-      - id: outil
-        working-directory: .
-        shell: bash
-        run: |
-          b="${GITHUB_REF_NAME%-admin}-main"
-          if [[ "$GITHUB_REF_NAME" == *-admin ]] && git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" "$b" >/dev/null; then echo "ref=$b" >> "$GITHUB_OUTPUT"; else echo "ref=main" >> "$GITHUB_OUTPUT"; fi
+      # L'outil (galerie) de la tâche « portee » : main, ou la jumelle du lot, au commit exact.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.outil.outputs.ref }}
+          ref: ${{ needs.portee.outputs.outil }}
           path: outil
           sparse-checkout: outils/galerie
       - run: rm -rf outil/web && cp -r web outil/web

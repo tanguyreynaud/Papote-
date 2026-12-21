@@ -12,6 +12,16 @@ on:
     branches: [claude/project-thread-dlattc, 'claude/lot-*']
     paths: ['web/**', 'firebase.json', 'firestore.rules', 'storage-eu.rules', 'tests/app-famille/**', 'tests/*.test.js', 'tests/reseau.test.mjs', '.github/workflows/app-famille.yml']
   workflow_dispatch:
+    inputs:
+      taches:
+        # 21/12 (minutes GitHub, accord de Tanguy) : après un correctif sur un lot, ne relancer que les morceaux rouges, puis
+        # une seule batterie complète à la fin. Une exécution partielle est titrée « [partiel] » : le bouton « Publier »
+        # (outils/publier/ci-verte.sh) ne la compte jamais comme une CI verte.
+        description: "Quoi lancer : « tout », ou des appareils et des morceaux (ex. « chromium 3, iphonese 6 », « iphone15 », « 2 5 »)"
+        type: string
+        default: tout
+
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.taches != '' && inputs.taches != 'tout' && format('[partiel] App famille : {0}', inputs.taches) || 'App famille' }}"
 
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
 # rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »
@@ -26,20 +36,95 @@ env:
   TZ: Europe/Paris
 
 jobs:
+  # Ce qui tourne (21/12, minutes GitHub) :
+  # - au push : toute la batterie, sauf si ce même commit l'a déjà passée EN ENTIER, en vert, avec les mêmes fonctions
+  #   (.github/ci/deja-verifie.sh) : un lot vérifié puis avancé tel quel sur l'admin ne la rejoue pas (~5 700 min la
+  #   semaine du 14/12). Le bouton « Publier » voit alors ce run vert, qui renvoie à celui qui a tout vérifié.
+  # - à la main : « tout » (par défaut), ou seulement les appareils et morceaux demandés (titre « [partiel] »).
+  portee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      taches: ${{ steps.taches.outputs.liste }}
+      nombre: ${{ steps.taches.outputs.nombre }}
+      deja: ${{ steps.deja.outputs.deja }}
+    steps:
+      - uses: actions/checkout@v4
+      # Les fonctions testées avec (main, ou la jumelle d'un lot) : même choix que preparer.js, qui le calcule ici aussi.
+      - id: empreinte
+        name: Fonctions et site testés avec ce commit
+        run: |
+          # Illisible (réseau) : une empreinte unique, qui ne correspond à rien, et la batterie complète tourne.
+          node tests/app-famille/preparer.js --empreinte > "$RUNNER_TEMP/empreinte.txt" || echo "inconnue ${GITHUB_RUN_ID}" > "$RUNNER_TEMP/empreinte.txt"
+          cat "$RUNNER_TEMP/empreinte.txt"
+          echo "hash=$(sha256sum "$RUNNER_TEMP/empreinte.txt" | cut -c1-20)" >> "$GITHUB_OUTPUT"
+      - id: deja
+        name: Déjà vérifié en entier sur ce commit ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EMPREINTE: ${{ steps.empreinte.outputs.hash }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then d=$(.github/ci/deja-verifie.sh app-famille.yml "$EMPREINTE"); else d=non; fi
+          echo "deja=$d" >> "$GITHUB_OUTPUT"
+      # Lue par .github/ci/deja-verifie.sh d'une prochaine exécution sur ce commit (le nom de l'étape porte l'empreinte).
+      - name: Empreinte ${{ steps.empreinte.outputs.hash }}
+        run: cat "$RUNNER_TEMP/empreinte.txt"
+      - id: taches
+        name: Appareils et morceaux à lancer
+        working-directory: tests/app-famille
+        env:
+          TACHES: ${{ github.event_name == 'workflow_dispatch' && inputs.taches || 'tout' }}
+        run: |
+          node morceaux.js verifier
+          n=$(node morceaux.js nombre)
+          echo "nombre=$n" >> "$GITHUB_OUTPUT"
+          node -e '
+            const n = Number(process.argv[1]);
+            // Appareil vide = Chromium ; sinon WebKit avec cet iPhone.
+            const appareils = { chromium: "", iphone15: "iPhone 15", iphonese: "iPhone SE (3rd gen)" };
+            const tout = [];
+            for (const [cle, appareil] of Object.entries(appareils)) for (let m = 1; m <= n; m++) tout.push({ cle, appareil, morceau: m });
+            const demande = (process.env.TACHES || "tout").trim().toLowerCase();
+            let liste = tout;
+            if (demande !== "tout" && demande !== "") {
+              liste = [];
+              for (const morceauDemande of demande.split(",")) {
+                const mots = morceauDemande.replace(/iphone\s*15/g, "iphone15").replace(/iphone\s*se/g, "iphonese").split(/\s+/).filter(Boolean);
+                const cles = mots.filter((m) => m in appareils);
+                const nums = mots.filter((m) => /^\d+$/.test(m)).map(Number);
+                const inconnus = mots.filter((m) => !(m in appareils) && !/^\d+$/.test(m));
+                if (inconnus.length || nums.some((m) => m < 1 || m > n)) {
+                  console.error(`::error::« ${morceauDemande.trim()} » : appareils connus chromium, iphone15, iphonese ; morceaux de 1 à ${n}.`);
+                  process.exit(1);
+                }
+                for (const t of tout) {
+                  if ((cles.length === 0 || cles.includes(t.cle)) && (nums.length === 0 || nums.includes(t.morceau))
+                    && !liste.includes(t)) liste.push(t);
+                }
+              }
+            }
+            if (!liste.length) { console.error("::error::Rien à lancer."); process.exit(1); }
+            console.log(`${liste.length} tâche(s) sur ${tout.length} : ` + liste.map((t) => `${t.cle} ${t.morceau}`).join(", "));
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `liste=${JSON.stringify(liste)}\n`);
+          ' "$n"
+
   app-famille:
+    needs: portee
+    if: needs.portee.outputs.deja != 'oui'
     # Deux navigateurs : Chromium (Chrome d'Android) et WebKit (Safari d'iPhone, tailles iPhone 15 et iPhone SE). Ce qui ne peut pas
     # tourner sous WebKit est listé, avec sa raison, dans tests/app-famille/WEBKIT.md.
     # Chaque navigateur passe tous les scénarios, coupés en 4 morceaux parallèles (tests/app-famille/morceaux.js) : chaque
     # scénario tourne exactement une fois par navigateur, chaque morceau avec ses propres émulateurs. D'un bloc, la suite
     # prenait 26 à 30 min par navigateur (jusqu'à 50 en WebKit) ; en morceaux, ~10 min (Tanguy, 19/11 : CI sous 30 min).
-    name: app-famille (${{ matrix.appareil && format('webkit, {0}', matrix.appareil) || 'chromium' }}, morceau ${{ matrix.morceau }}/7)
+    name: app-famille (${{ matrix.appareil && format('webkit, {0}', matrix.appareil) || 'chromium' }}, morceau ${{ matrix.morceau }}/${{ needs.portee.outputs.nombre }})
     strategy:
       fail-fast: false
+      # Appareils × morceaux (de 1 au nombre de morceaux de morceaux.js), tous ou ceux demandés : tâche « portee ».
       matrix:
-        # Appareil vide = Chromium ; sinon WebKit avec cet iPhone.
-        appareil: ['', 'iPhone 15', 'iPhone SE (3rd gen)']
-        # Doit aller de 1 au nombre de morceaux de morceaux.js (vérifié ci-dessous, sinon la tâche est rouge).
-        morceau: [1, 2, 3, 4, 5, 6, 7]
+        include: ${{ fromJSON(needs.portee.outputs.taches) }}
     runs-on: ubuntu-latest
     # ~10 à 12 min attendues par morceau (installation comprise) : le double, pas plus. 03/12 : WebKit atteignait 23 à 25 min
     # sur 3 morceaux (essais réseau et boîte noire ajoutés), un 4e morceau les ramène sous la limite.
@@ -91,17 +176,8 @@ jobs:
       # WebView de la vraie tablette Android (banc.js) : les deux moteurs sont donc nécessaires.
       - run: npx playwright install ${{ env.PAPOTE_MOTEUR == 'webkit' && 'webkit chromium' || 'chromium' }}
       # Aucun scénario oublié ni lancé deux fois, et autant de tâches que de morceaux.
-      - name: Chaque scénario dans exactement un morceau
-        env:
-          MORCEAUX_CI: 7
-        run: |
-          node morceaux.js verifier
-          n=$(node morceaux.js nombre)
-          if [ "$n" != "$MORCEAUX_CI" ]; then
-            echo "::error::morceaux.js a $n morceaux, la matrice de app-famille.yml en lance $MORCEAUX_CI : les mettre d'accord."
-            exit 1
-          fi
-      - name: Scénarios du morceau ${{ matrix.morceau }}/7
+      # Chaque scénario dans exactement un morceau : vérifié par la tâche « portee », qui compte aussi les morceaux.
+      - name: Scénarios du morceau ${{ matrix.morceau }}/${{ needs.portee.outputs.nombre }}
         run: node morceaux.js lancer ${{ matrix.morceau }}
       - name: Captures en cas d'échec
         if: failure()

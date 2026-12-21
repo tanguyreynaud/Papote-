@@ -10,6 +10,8 @@ on:
     paths: ['web/**', 'firestore.rules', 'storage-eu.rules', 'tests/parcours-mamie/**', 'tests/app-famille/banc.js', 'tests/app-famille/gestes.js', '.github/workflows/parcours-mamie.yml']
   workflow_dispatch:
 
+run-name: "${{ github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-dlattc' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/claude/lot-') && format('[partiel] Parcours de Mamie : {0}', github.ref_name) || 'Parcours de Mamie' }}"
+
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
 # rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »
 # (outils/publier/ci-verte.sh) y exige une CI verte sur le commit publié, chaque commit y garde donc la sienne.
@@ -23,7 +25,40 @@ env:
   TZ: Europe/Paris
 
 jobs:
+  # 21/12 (minutes GitHub, accord de Tanguy : la batterie complète avant chaque publication, le reste selon ce qui a
+  # changé). Toujours sur l'admin, un lot claude/lot-* et à la main (Run workflow, ce que fait Gestion sur un lot avant
+  # de l'avancer). Au push d'une branche de travail (titre « [partiel] ») : pas quand elle ne touche que l'admin
+  # (le parcours ne l'ouvre jamais, il écrit dans la base comme elle) ou les scénarios de tests/app-famille.
+  portee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      lancer: ${{ steps.portee.outputs.lancer }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: portee
+        name: Ce qui a changé
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF_NAME" = claude/project-thread-dlattc ] || [ "$GITHUB_REF_NAME" = main ] || [[ "$GITHUB_REF_NAME" == claude/lot-* ]]; then
+            echo lancer=oui >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Changements de la branche depuis qu'elle a quitté l'admin (au moindre doute : le parcours tourne).
+          if base=$(git merge-base HEAD origin/claude/project-thread-dlattc 2>/dev/null) && changes=$(git diff --name-only "$base" HEAD) && [ -n "$changes" ]; then
+            echo "$changes" | sed 's/^/  /'
+            # Fichiers de l'admin seule (jamais chargés par l'app des proches ni par le parcours) et scénarios d'un autre banc.
+            autres=$(grep -vE '^web/(admin|gestion)\.html$|^web/js/(admin|gestion|statistiques|historique|impaye|declarations|validation|parcours|sim|reponse-tablette)\.js$|^tests/app-famille/scenarios/|\.md$' <<<"$changes" || true)
+            if [ -z "$autres" ]; then l=non; else l=oui; fi
+          else
+            l=oui
+          fi
+          echo "lancer=$l" >> "$GITHUB_OUTPUT"
+          echo "Branche de travail : parcours de Mamie $([ "$l" = oui ] && echo lancé || echo 'pas lancé (admin ou essais seuls), il tournera au lot')." | tee -a "$GITHUB_STEP_SUMMARY"
+
   parcours-mamie:
+    needs: portee
+    if: needs.portee.outputs.lancer == 'oui'
     runs-on: ubuntu-latest
     # ~25 min attendues depuis les scénarios de réseau des appels (reseaux-*.test.js, 03/12) : presque le double.
     timeout-minutes: 45
