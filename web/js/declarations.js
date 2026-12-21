@@ -134,31 +134,34 @@ function blocTemoignage(d) {
     const v = t || { prenom: a.prenom || '', relation: '', ville: '', texte: d.message || '', recueilliLe: jourIso(d.creeLe) };
     const msg = h('p', { class: 'f-msg small erreur', role: 'alert', hidden: true });
     const champ = (nom, libelle, attrs = {}) => h('label', {}, libelle, h(attrs.tag || 'input', { name: nom, value: attrs.tag ? null : (v[nom] || ''), ...attrs.a }, attrs.tag ? v[nom] || '' : null));
-    const accord = h('input', { type: 'checkbox', name: 'accord' });
+    // Note sur 5 obligatoire (Tanguy, 21/12) : 5 étoiles à toucher, celle donnée par la famille.
+    let note = Number(v.note) || 0;
+    const etoiles = [1, 2, 3, 4, 5].map((n) => h('button', { type: 'button', class: 'temoin-etoile', 'aria-label': `${n} sur 5` }, h('span', { 'aria-hidden': 'true' }, '★')));
+    const peindre = () => etoiles.forEach((e, i) => { e.classList.toggle('pleine', i < note); e.setAttribute('aria-pressed', String(i + 1 === note)); });
+    etoiles.forEach((e, i) => e.addEventListener('click', () => { note = i + 1; peindre(); }));
+    peindre();
     // Photo : bouton de l'admin (jamais le « Choisir un fichier » du navigateur), aperçu rond une fois choisie.
     const photo = h('input', { type: 'file', name: 'photo', accept: 'image/*', hidden: true });
     const apercu = h('span', { class: 'temoin-apercu' }, t && t.photo ? h('img', { src: t.photo, alt: '' }) : null);
-    const choisir = h('button', { type: 'button', class: 'secondary', onclick: () => photo.click() }, t && t.photo ? 'Changer la photo' : 'Choisir une photo');
+    const choisir = h('button', { type: 'button', class: 'secondary' }, t && t.photo ? 'Changer la photo' : 'Ajouter une photo');
+    choisir.addEventListener('click', () => photo.click());
     photo.addEventListener('change', () => {
       const f0 = photo.files[0];
       if (!f0) return;
       apercu.replaceChildren(h('img', { src: URL.createObjectURL(f0), alt: '' }));
       choisir.textContent = 'Changer la photo';
     });
+    const accord = h('input', { type: 'checkbox', name: 'accord' });
     const publier = h('button', { type: 'submit', class: 'primary' }, t ? 'Enregistrer' : 'Publier sur le site');
     const f = h('form', { class: 'campagne temoin-form' },
       h('h4', {}, 'Témoignage sur le site'),
-      champ('prenom', 'Prénom', { a: { maxlength: 40, required: true } }),
-      champ('relation', 'Lien avec le proche (ex. : petite-fille de Jeanne, 91 ans)', { a: { maxlength: 80 } }),
-      champ('ville', 'Ville', { a: { maxlength: 60 } }),
-      champ('texte', 'Texte de la famille, sans le réécrire', { tag: 'textarea', a: { rows: 4, maxlength: 400, required: true } }),
-      champ('recueilliLe', 'Date du témoignage', { a: { type: 'date', required: true } }),
-      // Note sur 5 : seulement celle que la famille a donnée elle-même (vide par défaut, jamais inventée).
-      h('label', {}, 'Note donnée par la famille (facultatif)', h('select', { name: 'note' },
-        h('option', { value: '' }, 'Pas de note'),
-        ...[5, 4, 3, 2, 1].map((n) => h('option', { value: String(n), selected: Number(v.note) === n }, `${'★'.repeat(n)}${'☆'.repeat(5 - n)} ${n} sur 5`)))),
-      h('div', { class: 'temoin-photo' }, h('span', { class: 'temoin-libelle' }, 'Photo (facultatif)'), h('div', { class: 'temoin-ligne' }, apercu, choisir), photo),
-      h('label', { class: 'case-hors-forfait' }, accord, 'La famille a donné son accord pour publier son prénom, sa photo et son texte'),
+      h('div', { class: 'temoin-deux' },
+        champ('prenom', 'Prénom', { a: { maxlength: 40, required: true } }),
+        champ('relation', 'Qui est-ce ?', { a: { maxlength: 80, placeholder: 'petite-fille de Jeanne, Lamastre' } })),
+      h('div', { class: 'temoin-note' }, h('span', { class: 'temoin-libelle' }, 'Note donnée par la famille'), h('div', {}, ...etoiles)),
+      champ('texte', 'Son texte, sans le réécrire', { tag: 'textarea', a: { rows: 3, maxlength: 400, required: true } }),
+      h('div', { class: 'temoin-ligne' }, apercu, choisir), photo,
+      h('label', { class: 'case-hors-forfait' }, accord, 'La famille est d\u2019accord pour être publiée'),
       msg,
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'secondary', onclick: () => dessiner() }, 'Annuler'), publier));
@@ -166,6 +169,7 @@ function blocTemoignage(d) {
       e.preventDefault();
       if (publier.getAttribute('aria-busy') != null) return;
       msg.hidden = true;
+      if (!note) { msg.textContent = 'Touchez la note donnée par la famille.'; msg.hidden = false; etoiles[0].focus(); return; }
       if (!accord.checked) { msg.textContent = 'Cochez d\u2019abord l\u2019accord de la famille.'; msg.hidden = false; accord.focus(); return; }
       boutonCharge(publier, true);
       try {
@@ -173,9 +177,9 @@ function blocTemoignage(d) {
         const image = photo.files[0] ? await photoReduite(photo.files[0]) : null;
         if (photo.files[0] && !image) throw new Error('Photo illisible : choisissez une autre image.');
         const r = await appeler('gestionDeclarations', { action: 'temoigner', id: d.id, prenom: fd.get('prenom'), relation: fd.get('relation'),
-          ville: fd.get('ville'), texte: fd.get('texte'), recueilliLe: fd.get('recueilliLe'), note: Number(fd.get('note')) || null, accord: true, ...(image ? { photo: image } : {}) });
-        d.temoignage = { avisId: r.avisId, prenom: fd.get('prenom'), relation: fd.get('relation'), ville: fd.get('ville'), texte: fd.get('texte'),
-          recueilliLe: fd.get('recueilliLe'), note: Number(fd.get('note')) || null, photo: r.photo || '', publieLe: Date.now() };
+          ville: '', texte: fd.get('texte'), recueilliLe: v.recueilliLe, note, accord: true, ...(image ? { photo: image } : {}) });
+        d.temoignage = { avisId: r.avisId, prenom: fd.get('prenom'), relation: fd.get('relation'), ville: '', texte: fd.get('texte'),
+          recueilliLe: v.recueilliLe, note, photo: r.photo || '', publieLe: Date.now() };
         annoncer('Publié sur le site (visible d\u2019ici 15 minutes)');
         dessiner();
       } catch (err) {
