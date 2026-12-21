@@ -53,7 +53,7 @@ test('Attestations : remises Stripe déduites de la ligne', () => {
 test('Attestations : le PDF est un vrai PDF, avec le numéro, le montant, le nom et l\'adresse', () => {
   const lignes = a.contenu({ numero: 'SAP123456789', annee: 2027, centimes: 35880, client: { nom: 'Jeanne Martin', adresse: ['3 rue des Lilas', '07160 Le Cheylard'] }, le: paris('2028-01-10T06:00:00+01:00') });
   const texte = lignes.map((l) => l.texte).join('\n');
-  for (const attendu of ['SAP123456789', '358,80 €', 'Jeanne Martin', '07160 Le Cheylard', 'Attestation fiscale 2027', '7DB', 'tablette est prêtée']) assert.ok(texte.includes(attendu), attendu);
+  for (const attendu of ['SAP123456789', '358,80 €', 'Jeanne Martin', '07160 Le Cheylard', 'Attestation fiscale 2027', '7DB', 'tablette est prêtée', 'SIREN 134 405 984']) assert.ok(texte.includes(attendu), attendu);
   const pdf = a.pdf(lignes);
   const brut = pdf.toString('latin1');
   assert.ok(brut.startsWith('%PDF-1.4'));

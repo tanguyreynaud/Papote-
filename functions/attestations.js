@@ -15,7 +15,7 @@ const ORGANISME = {
   nom: 'Papote Famille SAS',
   nomCommercial: 'Papote',
   adresse: ['111 avenue Thiers', '69006 Lyon'],
-  siren: '', // à remplir au Kbis (outils/siren/remplir-siren.js ne touche pas ce fichier)
+  siren: '134 405 984', // RCS Lyon, immatriculation du 21/12/2026
   dirigeant: 'Tanguy Reynaud, président',
   activite: 'Téléassistance et visio-assistance (article D.7231-1 du code du travail)',
 };
