@@ -739,6 +739,16 @@ export function choisirAccueil(actuel) {
   ], { title: 'Écran d\'accueil', cls: 'dialog-accueil', croix: true, corps }).then((ok) => (ok ? choix : null));
 }
 
+/**
+ * Une couche ouverte qui n'est pas une fenêtre (barre des réactions, reactions.js) : le Retour du téléphone la ferme
+ * comme une fenêtre. Rend la fonction à appeler quand elle se ferme d'elle-même.
+ */
+export function garderOuverte(fermer) {
+  const close = () => fermer();
+  ouvertes.push(close);
+  return () => { const i = ouvertes.indexOf(close); if (i >= 0) ouvertes.splice(i, 1); };
+}
+
 export function fermerFenetre() {
   const close = ouvertes[ouvertes.length - 1];
   if (!close) return false;

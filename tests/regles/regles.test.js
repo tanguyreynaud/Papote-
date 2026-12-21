@@ -1821,3 +1821,33 @@ test('rappels et anniversaires : l\'auteur ou un responsable les gère, pas les 
   await assertSucceeds(deleteDoc(doc(paul, `families/${FID}/reminders/r1`)));
   await assertSucceeds(deleteDoc(doc(julie, `families/${FID}/birthdays/b1`)));
 });
+
+// Réactions des proches sur une photo ou une vidéo (ap11, 21/12) : chacun sa case, rien d'autre ne change.
+test('réactions : chacun pose, change et retire la sienne, jamais celle d\'un autre', async () => {
+  await famille();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `families/${FID}/members/paul`), fiche('paul', { status: 'active' }));
+    await setDoc(doc(db, `families/${FID}/posts/p1`), { ...envoi('julie'), createdAt: Timestamp.now() });
+    await setDoc(doc(db, `families/${FID}/posts/m1`), { ...envoi('julie', { type: 'message', text: 'Coucou' }), createdAt: Timestamp.now() });
+  });
+  const paul = proche('paul');
+  const r = (e, extra = {}) => ({ e, nom: 'Paul', le: serverTimestamp(), ...extra });
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('❤️')));
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('😂')));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}/posts/p1`), 'reactions.julie', { e: '👍', nom: 'Julie', le: serverTimestamp() }));
+  // La case d'un autre, une heure choisie par le téléphone, un texte trop long, un autre champ en même temps : refusés.
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.julie', deleteField()));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('❤️', { le: Timestamp.now() })));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('x'.repeat(40))));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', r('❤️', { lien: 'x' })));
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/p1`), { 'reactions.paul': r('❤️'), text: 'Autre' }));
+  // Sur un message : pas de réaction (photos et vidéos seulement).
+  await assertFails(updateDoc(doc(paul, `families/${FID}/posts/m1`), 'reactions.paul', r('❤️')));
+  // Un inconnu à la famille : refusé.
+  await assertFails(updateDoc(doc(proche('eve'), `families/${FID}/posts/p1`), 'reactions.eve', { e: '❤️', nom: 'Eve', le: serverTimestamp() }));
+  // Retirer la sienne.
+  await assertSucceeds(updateDoc(doc(paul, `families/${FID}/posts/p1`), 'reactions.paul', deleteField()));
+  // Un envoi ne naît pas avec des réactions.
+  await assertFails(setDoc(doc(proche('julie'), `families/${FID}/posts/p2`), envoi('julie', { reactions: { julie: { e: '❤️', nom: 'Julie', le: serverTimestamp() } } })));
+});

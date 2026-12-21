@@ -3508,3 +3508,80 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .zip-barre i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease-out; }
 .zip-garder { margin: 12px 0 0; text-align: center; }
 #zip-tout { margin-top: 4px; }
+
+/* ---------- Réactions des proches sur les photos et les vidéos (ap11, 21/12) ---------- */
+/* La ligne en bas de la carte : les emojis en petites pastilles, puis les prénoms. */
+.shot > .shot-reac {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0;
+  padding: 8px 16px 10px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: none; color: var(--muted); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+.shot > .shot-reac:active { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.shot-reac-emojis { display: flex; flex: none; gap: 4px; }
+.shot-reac-pastille {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 999px;
+  font-size: 16px; line-height: 1; color: var(--text); font-weight: 700;
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
+}
+.shot-reac-pastille.mien { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.shot-reac-qui { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Appui long : la carte en avant (sa copie), sur un voile ; la pilule blanche flotte au-dessus. */
+.reac-voile {
+  position: fixed; inset: 0; z-index: 950; background: rgba(24, 20, 36, .38);
+  animation: reac-voile .16s ease-out both;
+  touch-action: none; overscroll-behavior: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+.reac-voile.ferme { animation: reac-voile-ferme .16s ease-in both; pointer-events: none; }
+.reac-copie {
+  position: fixed; margin: 0; pointer-events: auto; background: var(--surface);
+  box-shadow: 0 18px 48px rgba(20, 16, 30, .28) !important;
+  animation: reac-copie .2s ease-out both;
+}
+.reac-barre, .reac-grille {
+  position: fixed; display: flex; align-items: center; gap: 2px; padding: 6px;
+  border-radius: 999px; background: #fff; color: #24212f;
+  box-shadow: 0 10px 30px rgba(20, 16, 30, .25), 0 1px 3px rgba(20, 16, 30, .12);
+  animation: reac-barre .2s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+.reac-grille { display: grid; grid-template-columns: repeat(6, 48px); gap: 2px; padding: 10px; border-radius: 24px; }
+.reac-grille[hidden], .reac-barre[hidden] { display: none; }
+.reac-emoji, .reac-plus {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: none; font-size: 28px; line-height: 1; cursor: pointer; transition: transform .12s ease-out;
+}
+.reac-grille .reac-emoji { width: 48px; height: 48px; }
+.reac-emoji:active { transform: scale(1.25); }
+.reac-emoji.mien { background: color-mix(in srgb, var(--accent, #4f46e5) 16%, #fff); }
+.reac-plus { font-size: 26px; font-weight: 500; color: #6b6577; background: #f1eff4; margin-left: 2px; }
+@media (max-width: 380px) {
+  .reac-emoji, .reac-plus { width: 38px; height: 40px; font-size: 25px; }
+  .reac-grille { grid-template-columns: repeat(6, 44px); }
+  .reac-grille .reac-emoji { width: 44px; height: 44px; }
+}
+@keyframes reac-voile { from { opacity: 0; } }
+@keyframes reac-voile-ferme { to { opacity: 0; } }
+@keyframes reac-copie { from { transform: scale(.97); } }
+@keyframes reac-barre { from { opacity: 0; transform: translateY(8px) scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .reac-voile, .reac-copie, .reac-barre, .reac-grille { animation-duration: .01s; } }
+
+/* Cloche : « Julie a réagi ❤️ à votre photo », l'emoji dans la pastille. */
+.n-reaction { --c: var(--surface); }
+.notif.n-reaction .notif-pastille { font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.notif.n-reaction .notif-icon:not(.avec-visage) { font-size: 22px; }
+
+/* Qui a mis quoi : une ligne par proche (photo, prénom, emoji en grand à droite), la mienne en tête. */
+.dialog-reactions > p:empty { display: none; }
+.reac-liste { list-style: none; margin: 4px 0 14px; padding: 0; text-align: left; max-height: 50vh; overflow-y: auto; }
+.reac-liste li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 2px; }
+.reac-liste li + li { border-top: 1px solid var(--line); }
+.reac-rond {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+  font: 700 17px var(--display); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.reac-rond img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.reac-nom { flex: 1 1 0; min-width: 0; display: grid; justify-items: start; }
+.reac-nom strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.reac-retirer { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.reac-son-emoji { flex: none; font-size: 28px; line-height: 1; }

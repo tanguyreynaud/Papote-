@@ -40,6 +40,19 @@ service cloud.firestore {
     }
 
     // Connexion Google ou lien e-mail (pas un compte anonyme), adresse vérifiée.
+    // Réaction d'un proche (ap11) : seule sa case change ; ôtée, ou { e, nom, le } avec un emoji court, son prénom et
+    // l'heure du serveur. 60 réactions au plus par envoi.
+    function reactionPermise(avant, apres) {
+      let moi = request.auth.uid;
+      return apres is map && apres.size() <= 60
+        && apres.diff(avant).affectedKeys().hasOnly([moi])
+        && (!(moi in apres) || (apres[moi] is map
+          && apres[moi].keys().hasOnly(['e', 'nom', 'le']) && apres[moi].keys().hasAll(['e', 'nom', 'le'])
+          && apres[moi].e is string && apres[moi].e.size() > 0 && apres[moi].e.size() <= 16
+          && apres[moi].nom is string && apres[moi].nom.size() <= 80
+          && apres[moi].le == request.time));
+    }
+
     function isRealAccount() {
       return signedIn()
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
@@ -831,6 +844,12 @@ service cloud.firestore {
           && request.resource.data.hearts is int
           && request.resource.data.hearts >= resource.data.hearts
           && request.resource.data.hearts <= resource.data.hearts + 1;
+        // Réactions des proches sur une photo ou une vidéo (ap11, 21/12) : chacun ne pose, change ou retire que la
+        // sienne, reactions.<son uid> = { e: emoji, nom: prénom, le: heure du serveur } ; rien d'autre ne change.
+        allow update: if isMember(fid)
+          && resource.data.type in ['photo', 'video']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && reactionPermise(resource.data.get('reactions', {}), request.resource.data.get('reactions', {}));
         // Un responsable de la famille, ou l'auteur de l'envoi : personne d'autre (Tanguy 12/11, règles 2, R4).
         // Le nettoyage des plus anciennes photos et vidéos (quota gratuit) se fait depuis le téléphone d'un responsable.
         // L'auteur doit encore être membre : retiré de la famille, un proche n'efface plus ses anciens envois (il ne

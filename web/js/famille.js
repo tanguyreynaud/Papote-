@@ -24,6 +24,7 @@ import {
   MAX_VIDEO_CHUNKS, VIDEO_CHUNK,
   choisirBase, bucketUrl, auth, viderCacheLocal, suivreConnexion,
 } from './firebase.js';
+import { listeReactions, ligneReactions, fenetreQuiAReagi, barreReactions, reagir } from './reactions.js';
 import { choisirAccueil, ACCUEILS, fenetreEtapes, fenetreReessayer, fenetreAutoriser, askConfirm, notice, noticeAide, avantDePartir, chooseAction, choisirPhoto, fermerFenetre, toujoursEnAppel, demanderQuitter, demanderEnregistrer, fenetreSos, fenetreSosSuivie, lireEtatTablette, fenetreEtatTablette, fenetreCamera, fenetreEcranTablette, fenetreDepanner, direReponseTablette, queFaireTablette, etapesInstaller, fonduNouveaux, glisserDebut, partir, heureFr, deOuD, hauteurDouce, voileSortie, appuiLong, fenetreForfait, fenetreChamp, fenetreContinuerSans } from './ui.js';
 import { showGuideOnce, guideVu } from './guide.js';
 import { habillerLesListes, fermerListeOuverte } from './listes.js';
@@ -1400,13 +1401,12 @@ function galleryItem(post, what, onOpen) {
     del.addEventListener('click', () => confirmDelete(post, what, del.closest('li')));
     meta.append(del);
   }
-  // Appui long sur la carte : « Voir en grand » et, si on a le droit, « Supprimer » (Tanguy, 07/12).
+  // Appui long sur la carte : la barre des réactions (ap11, Tanguy 21/12). Elle remplace l'ancienne fenêtre « Voir en
+  // grand / Supprimer » : on touche l'image pour la voir en grand, la corbeille est sur la carte et dans la visionneuse.
   appuiLong(li, async () => {
-    const options = [{ label: post.type === 'video' ? 'Regarder la vidéo' : 'Voir en grand', value: 'voir', icone: post.type === 'video' ? 'play' : 'photo' }];
-    if (canDelete(post)) options.push({ label: 'Supprimer', value: 'supprimer', icone: 'trash', danger: true });
-    const choix = await chooseAction(post.type === 'video' ? 'Cette vidéo' : 'Cette photo', options);
-    if (choix === 'voir') onOpen();
-    else if (choix === 'supprimer') confirmDelete(post, what, li);
+    const actuel = listeReactions(post).find((x) => x.uid === session.uid)?.e || null;
+    const choix = await barreReactions(li, actuel);
+    if (choix !== undefined) poserReaction(post, choix);
   });
   // La carte : qui et quand en haut, l'image, puis la légende dessous s'il y en a une.
   li.prepend(meta);
@@ -1421,7 +1421,22 @@ function galleryItem(post, what, onOpen) {
     bonjour.textContent = 'Pas dans le diaporama';
     li.append(bonjour);
   }
+  // Réactions des proches (ap11) : « ❤️ 😂 Julie et Paul », en bas de la carte ; touchée, qui a mis quoi.
+  const reac = ligneReactions(post, session.uid, async () => {
+    if (await fenetreQuiAReagi(post, session.uid, (uid) => faces[uid] || '') === 'retirer') poserReaction(post, null);
+  });
+  if (reac) li.append(reac);
   return li;
+}
+
+// Ma réaction posée (ou retirée) : la ligne de la carte change tout de suite (la base répond d'abord sur ce téléphone).
+async function poserReaction(post, emoji) {
+  try {
+    await reagir(session.fid, post, session.uid, session.member?.name || '', emoji);
+  } catch (err) {
+    console.error(err);
+    notice(emoji ? "La réaction n'est pas partie. Vérifiez la connexion." : "La réaction n'a pas pu être retirée. Vérifiez la connexion.");
+  }
 }
 
 // Photo ou vidéo ouverte en grand, supprimée entre-temps par un autre proche (audit du 19/11) : la visionneuse se
