@@ -1388,8 +1388,8 @@ function galleryItem(post, what, onOpen) {
       ? `Vu par ${session.family.name} ${timeLabel(toDate(post.seenAt))}.`
       : attente
         ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
-        : post.type === 'video' && videosAuRalenti()
-          ? `${texteRalenti()} : la vidéo arrive plus lentement.`
+        : post.type === 'video' && videosAuRalenti() && Date.now() - creeLe < 24 * 3600e3
+          ? `${session.family.name} ne l'a pas encore vue. ${texteRalenti()} : elle arrive plus lentement.`
           : `${session.family.name} ne l'a pas encore vue.`);
   });
   meta.append(badge);
@@ -10372,9 +10372,11 @@ function texteAttenteVideo(f, quoi) {
 }
 // Carte au ralenti (ap06, Tanguy 15/12 et 17/12) : forfait épuisé, tablette sur la carte SIM, internet ralenti par
 // l'opérateur (pas coupé) : les vidéos ne sont plus retenues, elles arrivent plus lentement (Forfait.java).
+// Pas si la tablette retient encore les vidéos (pas encore à jour), ni une fois le forfait reparti (f.fin nul : la
+// tablette n'a pas encore renvoyé son nouveau compteur).
 function videosAuRalenti() {
   const f = forfaitTablette();
-  return !!(f && !f.coupe && f.conso >= f.plafond && !targetTablet()?.wifi?.ssid);
+  return !!(f && !f.coupe && f.fin && f.conso >= f.plafond && !targetTablet()?.wifi?.ssid && !videosEnAttenteWifi(Date.now()));
 }
 const texteRalenti = () => `Connexion réduite chez ${session?.family?.name || 'la tablette'} ce mois-ci`;
 function majAttenteWifi() {
