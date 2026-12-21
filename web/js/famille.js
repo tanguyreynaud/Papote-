@@ -1027,6 +1027,45 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
   });
 });
 
+// Barre du bas : un toucher qui glisse un peu compte quand même (Tanguy, 21/12 : « il faut que je clique 2 fois sur
+// Aide, Réglages ou Photos »). Un doigt qui bouge de plus de quelques pixels pendant le toucher (pouce pressé, téléphone
+// tenu d'une main) faisait défiler la page de dessous : le téléphone annulait le toucher, aucun clic, rien ne se passait.
+// La barre ne fait plus défiler la page (touch-action: none, famille.css), et le doigt levé sur le même bouton, à
+// moins de 40 px de là où il s'est posé, vaut un toucher : le clic est fait à la main s'il n'est pas venu tout seul.
+// Le vrai clic qui arriverait quand même ensuite n'agit pas une 2e fois.
+const NAV_GLISSE_PX = 40;
+let navDoigt = null; // { id, bouton, x, y }
+let navClicFait = null; // { bouton, t } : clic fait à la main, le vrai qui suivrait est ignoré
+$('nav').addEventListener('pointerdown', (e) => {
+  const bouton = e.target.closest('.nav-item');
+  navDoigt = bouton && e.isPrimary ? { id: e.pointerId, bouton, x: e.clientX, y: e.clientY } : null;
+});
+$('nav').addEventListener('pointerup', (e) => {
+  const d = navDoigt;
+  navDoigt = null;
+  if (!d || d.id !== e.pointerId || e.pointerType === 'mouse') return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > NAV_GLISSE_PX) return;
+  const sous = document.elementFromPoint(e.clientX, e.clientY)?.closest('.nav-item');
+  if (sous !== d.bouton) return;
+  let venu = false;
+  const noter = (c) => { if (d.bouton.contains(c.target)) venu = true; };
+  // Sur window : vu avant tout autre écouteur (« Enregistrer vos changements ? » arrête le clic sur document).
+  window.addEventListener('click', noter, { capture: true, once: true });
+  setTimeout(() => {
+    window.removeEventListener('click', noter, true);
+    if (venu || !d.bouton.isConnected || $('nav').hidden) return;
+    navClicFait = { bouton: d.bouton, t: performance.now() };
+    d.bouton.click();
+  }, 120);
+});
+$('nav').addEventListener('pointercancel', () => { navDoigt = null; });
+window.addEventListener('click', (e) => {
+  const f = navClicFait;
+  if (!f || !e.isTrusted || !f.bouton.contains(e.target)) return;
+  navClicFait = null;
+  if (performance.now() - f.t < 800) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+
 $('btn-invite').addEventListener('click', () => openPage('invite'));
 $('btn-invite-famille').addEventListener('click', () => openPage('invite'));
 

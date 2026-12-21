@@ -891,6 +891,8 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: var(--surface); /* plein, comme l'en-tête (Tanguy, 20/11) */
   border-top: 1px solid var(--line);
+  /* Un doigt qui glisse un peu sur la barre ne fait plus défiler la page : le toucher compte (famille.js, 21/12). */
+  touch-action: none;
 }
 /* Clavier ouvert (la page rétrécit, interactive-widget=resizes-content) : la barre du bas et « Installer l'app »
    remonteraient au-dessus du clavier et cacheraient le champ tapé. Ils reviennent quand le clavier se ferme.

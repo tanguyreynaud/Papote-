@@ -236,3 +236,58 @@ test('Appui long : réactions sur une photo, menu d\'actions sur un message ; po
   await menuMsg.getByRole('button', { name: 'Supprimer' }).tap();
   await julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'de la tablette' }).getByRole('button', { name: 'Supprimer' }).waitFor();
 });
+
+// Tanguy, 21/12 : « parfois il faut que je clique 2 fois sur Aide, Réglages ou Photos ». Un doigt qui glisse de
+// quelques pixels pendant le toucher faisait défiler la page de dessous : le téléphone annulait le toucher, rien ne se
+// passait. Le toucher qui glisse un peu compte maintenant, une seule fois ; un vrai glissement (plus de 40 px) non.
+test('Barre du bas : un toucher qui glisse un peu agit au premier coup, une seule fois', async () => {
+  const julie = await banc.telephone('Julie');
+  await g.familleInstallee(julie, { email: 'julie.glisse@exemple.fr', prenom: 'Julie' });
+  await julie.page.evaluate(() => { window.papoteChat = { ouvrir() {} }; });
+  // Le doigt posé au centre du bouton, qui glisse de « glisse » pixels (en 4 pas) puis se lève.
+  const toucherQuiGlisse = async (sel, glisse) => {
+    const b = await julie.page.locator(sel).boundingBox();
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    const pas = [1, 2, 3, 4].map((i) => ({ x: x + (glisse * i) / 4, y: y - (glisse * i) / 4 }));
+    if (!banc.WEBKIT) {
+      const cdp = await julie.context.newCDPSession(julie.page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (const p of pas) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] });
+        await julie.page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach().catch(() => {});
+      return;
+    }
+    // WebKit (pas de vrai doigt) : ce que Safari envoie quand le toucher a glissé, sans clic à la fin.
+    await julie.page.evaluate(({ x: px, y: py, fin }) => {
+      const cible = document.elementFromPoint(px, py);
+      const ev = (type, cx, cy) => new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, pointerId: 3, pointerType: 'touch', isPrimary: true });
+      cible.dispatchEvent(ev('pointerdown', px, py));
+      document.elementFromPoint(fin.x, fin.y).dispatchEvent(ev('pointerup', fin.x, fin.y));
+    }, { x, y, fin: pas[3] });
+  };
+  const etapes = [['.nav-item[data-page="photos"]', 'view-photos'], ['#nav-reglages', 'view-settings'], ['#nav-aide', 'view-support'],
+    ['.nav-item[data-page="photos"]', 'view-photos'], ['.nav-item[data-tab="home"]', 'view-home'], ['#nav-reglages', 'view-settings']];
+  for (const [sel, vueAttendue] of etapes) {
+    const niveauAvant = await julie.page.evaluate(() => history.state?.niveau || 0);
+    await toucherQuiGlisse(sel, 16);
+    await julie.page.waitForTimeout(600);
+    assert.strictEqual(await g.vue(julie), vueAttendue, `${sel} touché en glissant un peu : ouvert au premier toucher`);
+    // Une seule fois : un seul écran de plus dans l'historique (deux, et il faudrait deux « retour »).
+    const niveauApres = await julie.page.evaluate(() => history.state?.niveau || 0);
+    if (vueAttendue !== 'view-home') assert.strictEqual(niveauApres, niveauAvant + 1, `${sel} : un seul écran de plus`);
+  }
+  // Un toucher franc (sans glisser) agit une seule fois lui aussi.
+  const niveauAvant = await julie.page.evaluate(() => history.state?.niveau || 0);
+  await julie.page.tap('#nav-aide');
+  await julie.page.waitForTimeout(600);
+  assert.strictEqual(await g.vue(julie), 'view-support', 'toucher franc sur Aide');
+  assert.strictEqual(await julie.page.evaluate(() => history.state?.niveau || 0), niveauAvant + 1, 'toucher franc : un seul écran de plus');
+  // Un vrai glissement (le doigt part loin du bouton) n'ouvre rien.
+  await toucherQuiGlisse('.nav-item[data-page="photos"]', 60);
+  await julie.page.waitForTimeout(600);
+  assert.strictEqual(await g.vue(julie), 'view-support', 'un vrai glissement n\'ouvre rien');
+});
