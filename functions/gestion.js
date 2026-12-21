@@ -833,7 +833,7 @@ exports.gestionDonnees = onCall(async (request) => {
   const lectureStock = db().collection('stock').get();
   // Carte « État de Papote » de l'accueil (surveillance.js) : lue en même temps ; illisible = pas de carte.
   const lectureEtat = require('./surveillance').etatPourAdmin(db()).catch((e) => { logger.warn('État de Papote', e.message); return null; });
-  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire] = await Promise.all([
+  const [commandes, stock, depenses, familles, automatique, reglages, courrier, archives, sims, accessoires, aVendre, batteries, alertes, gardes, courrielsPerdus, sauvegarde, pannesSim, membres, declarationsAFaire, attestations] = await Promise.all([
     db().collection('commandes').get(),
     lectureStock,
     db().collection('depenses').get(),
@@ -862,6 +862,8 @@ exports.gestionDonnees = onCall(async (request) => {
     db().collectionGroup('members').select('name', 'role', 'telephone').get().catch((e) => { logger.warn('Numéros en double', e.message); return { docs: [] }; }),
     // Déclarations des familles pas encore traitées (declaration.js) : une requête, des lignes « À faire ».
     require('./declaration').lireAFaire(db()),
+    // Attestations fiscales NOVA (attestations.js) : envoyées ou en attente d'une adresse ; vide sans numéro NOVA.
+    db().collection('attestations').get().catch((e) => { logger.warn('Attestations', e.message); return { docs: [] }; }),
   ]);
   const parFid = new Map(familles.docs.map((f) => [f.id, f.data()]));
   // Compte de la tablette -> sa fiche de stock (T-…), pour compter les alertes sur la page de la tablette.
@@ -947,6 +949,7 @@ exports.gestionDonnees = onCall(async (request) => {
     reglages: lireReglages(reglages.data()),
     courrier: courrier.exists ? courrier.data() : null,
     archives: archives.exists ? archives.data() : null,
+    attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
     sims: sims.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     accessoires: accessoires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     statutsSim: STATUTS_SIM,
