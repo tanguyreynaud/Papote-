@@ -86,21 +86,21 @@ for (const nom of NAVIGATEURS) {
       assert.strictEqual(await p.locator('.ps-attente li').count(), 1, 'rien d\'inventé avant le serveur');
       assert.strictEqual((await p.evaluate(() => window.__envoyes[0])).etapes, true);
       const pousser = (o) => p.evaluate((x) => window.__pousser(x), o);
-      await pousser({ etape: 'recu' });
-      await bulleAttente.getByText('Message reçu').waitFor();
+      await pousser({ etape: 'recu' }); // pas affichée
       await pousser({ etape: 'tablette' });
-      await enCours.getByText('Papote demande des nouvelles à la tablette…').waitFor();
+      await enCours.getByText('Papote vérifie la tablette…').waitFor();
+      assert.strictEqual(await p.locator('.ps-attente li').count(), 1);
       await pousser({ etape: 'tablette-ok', repondu: true });
-      await bulleAttente.getByText('Nouvelles de la tablette reçues').waitFor();
+      await bulleAttente.getByText('Tablette vérifiée').waitFor();
       await enCours.getByText('Papote réfléchit…').waitFor();
       await pousser({ etape: 'ecrit' });
       await bulleAttente.getByText('Papote a réfléchi').waitFor();
       await enCours.getByText('Papote écrit…').waitFor();
       assert.deepStrictEqual(await p.locator('.ps-attente li').allTextContents(),
-        ['✓Message reçu', '✓Nouvelles de la tablette reçues', '✓Papote a réfléchi', 'Papote écrit…']);
+        ['✓Tablette vérifiée', '✓Papote a réfléchi', 'Papote écrit…']);
       assert.strictEqual(await bulleAttente.getAttribute('aria-label'), 'Papote écrit');
       await pousser({ etape: 'ecrit' }); // répétée : ignorée
-      assert.strictEqual(await p.locator('.ps-attente li').count(), 4);
+      assert.strictEqual(await p.locator('.ps-attente li').count(), 3);
       await pousser({ reponse: 'Votre tablette est branchée et en 4G.' });
       await p.evaluate(() => window.__finir());
       await p.getByText('Votre tablette est branchée et en 4G.').waitFor();

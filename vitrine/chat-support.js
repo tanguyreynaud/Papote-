@@ -509,10 +509,11 @@
       return attente;
     }
 
-    // Bulle d'attente en étapes (Tanguy, 21/12) : « Papote réfléchit… » d'abord, puis chaque étape annoncée par le
-    // serveur s'ajoute, cochée, au-dessus de l'étape en cours. Sans nouvelles du serveur (vieux navigateur, réponse
+    // Bulle d'attente en étapes (Tanguy, 21/12) : « Papote réfléchit… » puis « Papote écrit… » ; « Papote vérifie la
+    // tablette… » seulement quand le serveur l'interroge vraiment (question sur la tablette, dans l'appli). Chaque étape
+    // finie reste, cochée, au-dessus de l'étape en cours. Sans nouvelles du serveur (vieux navigateur, réponse
     // d'un bloc), elle reste « Papote réfléchit… » : rien n'est inventé.
-    function etapesDAttente(avecImage) {
+    function etapesDAttente() {
       var attente = ajouter('assistant', '', 'ps-attente ps-liste');
       attente.setAttribute('role', 'status');
       var liste = el('ul', 'ps-etapes');
@@ -541,10 +542,10 @@
       attente.etape = function (e) {
         if (!e || typeof e.etape !== 'string' || vues[e.etape]) return;
         vues[e.etape] = true;
-        if (e.etape === 'recu') faite(avecImage ? 'Message et image reçus' : 'Message reçu');
-        else if (e.etape === 'tablette') changer('Papote demande des nouvelles à la tablette…');
+        // « recu » n'est pas affiché (Tanguy, 21/12) : d'habitude, seulement « réfléchit » puis « écrit ».
+        if (e.etape === 'tablette') changer('Papote vérifie la tablette…');
         else if (e.etape === 'tablette-ok') {
-          faite(e.repondu ? 'Nouvelles de la tablette reçues' : 'Tablette interrogée');
+          faite('Tablette vérifiée');
           changer('Papote réfléchit…');
         } else if (e.etape === 'ecrit') {
           faite('Papote a réfléchi');
@@ -1200,7 +1201,7 @@
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
       var derniere = historique[historique.length - 1] || {};
       var avecImage = !!(imageEnRoute && derniere.role === 'user' && derniere.t === imageEnRoute.t);
-      var attente = etapesDAttente(avecImage);
+      var attente = etapesDAttente();
       var moi = enAttente = { attente: attente, controle: null };
       majSaisie();
       var corps = { messages: pourServeur(), page: PAGE, declaration: !!window.PapoteDeclaration, etapes: true };
