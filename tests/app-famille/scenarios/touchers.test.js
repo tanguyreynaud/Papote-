@@ -116,7 +116,7 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   await g.attendreVue(julie, 'view-home');
 
   // Agenda : la ligne d'un anniversaire ouvre sa modification ; double appui : une seule fenêtre, et le retour la ferme.
-  await g.ouvrirTuile(julie, 'agenda');
+  await g.ouvrirTuile(julie, 'anniversaires');
   await g.doubleAppui(julie, '#birthdays li.reminder .reminder-title');
   await p.locator('#sheet-reminder').waitFor();
   await p.waitForTimeout(700);
@@ -124,8 +124,8 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   assert.strictEqual(await p.locator('#reminder-title').innerText(), 'Modifier l\'anniversaire');
   await p.goBack();
   await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
-  await g.attendreVue(julie, 'view-agenda');
-  await p.click('#view-agenda .back');
+  await g.attendreVue(julie, 'view-anniversaires');
+  await p.click('#view-anniversaires .back');
   await g.attendreVue(julie, 'view-home');
 
   // Notifications : chacune ouvre ce dont elle parle, et le retour y ramène.

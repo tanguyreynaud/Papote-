@@ -3263,6 +3263,8 @@ body.abo-arrete #message-text { pointer-events: none; }
 :root[data-theme="dark"] { --c-invite: #fb923c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-invite: #fb923c; } }
 .t-invite { --c: var(--c-invite); }
+/* Anniversaires (21/12) : à la place de la tuile « Inviter », même couleur. */
+.t-anniv { --c: var(--c-invite); }
 
 /* Accueil, téléphone étroit (340 px de large au plus) : les cases prennent aussi la place qui reste (Tanguy, 09/12 :
    « pourquoi sur petit écran les tuiles sont si petites alors qu'elles ont de la place »). Jusqu'ici la colonne souple

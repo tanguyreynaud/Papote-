@@ -38,7 +38,7 @@ import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, ans
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
-import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
+import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
@@ -119,7 +119,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-anniversaires', 'view-settings', 'view-notifs', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -562,6 +562,7 @@ const PAGES = {
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
   messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, (r) => watchType(['message', 'reply'], 60, r)); },
   agenda: () => null,
+  anniversaires: () => null, // séparés des rappels le 21/12 (Tanguy) : même liste qu'avant, sa propre page
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
   invite: () => { renderSettings(); return null; },
@@ -7191,7 +7192,7 @@ function paused() {
 // Abonnement arrêté (Tanguy, 09/12) : tout ce qui part vers la tablette reste à sa place, grisé (même liste dans
 // famille.css), et le toucher dit pourquoi au lieu d'ouvrir un écran qui ne servirait à rien. Ce qui reste utile ne
 // change pas : regarder, télécharger, supprimer, son profil, l'abonnement, l'aide.
-const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
+const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
 const aboArrete = () => document.body.classList.contains('abo-arrete');
 document.addEventListener('click', (e) => {
   if (!aboArrete() || !e.target.closest?.(ARRETE_GRIS)) return;
@@ -7425,6 +7426,7 @@ const ECRANS_ALLER = {
   videos: ALLER_PAGE('videos'), // « Mamie a vu votre vidéo » (19/12)
   messages: ALLER_PAGE('messages'),
   agenda: ALLER_PAGE('agenda'),
+  anniversaires: ALLER_PAGE('anniversaires'), // notification de 9 h « C'est l'anniversaire de X » (21/12)
 };
 let allerEnAttente = null; // écran à empiler quand le retour à l'accueil sera fini
 
@@ -12570,7 +12572,7 @@ async function reprendreEcran(messageRecent) {
   if (!session || sansAbonnement() || !abonnementOk(session.family) || window.PapoteNatif) return;
   if (await rouvrirEnvoiCommence()) return;
   if (!libre()) return;
-  if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage('agenda'); rouvrirAgendaCommence(); return; }
+  if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage(pageAgendaCommence(session)); rouvrirAgendaCommence(); return; }
   if (messageRecent && $('message-text').value) openPage('messages');
 }
 

@@ -67,7 +67,8 @@ test('Code famille : demande en attente, acceptée par la responsable, l\'app s\
   await g.attendreVue(marc, 'view-home');
   await g.fermerAccueil(marc);
   assert.strictEqual(await marc.page.locator('#nav-reglages').isVisible(), true);
-  assert.strictEqual(await marc.page.locator('#tile-invite').isVisible(), true);
+  // « Inviter » : le bouton du haut de l'accueil (la tuile est devenue « Anniversaires », 21/12).
+  assert.strictEqual(await marc.page.locator('#btn-invite').isVisible(), true);
 });
 
 test('Code famille : demande refusée, le proche revient à l\'écran pour rejoindre', async () => {

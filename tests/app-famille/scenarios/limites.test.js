@@ -121,11 +121,18 @@ test('Rappels : 30 dans l\'agenda au plus (dit dès l\'ouverture), 10 ajoutés p
   assert.strictEqual(await note.isVisible(), true);
   assert.strictEqual(await julie.page.locator('#sheet-reminder').isVisible(), true);
   assert.strictEqual((await g.liste(`families/${fid}/reminders`)).length, 30);
-  // Un anniversaire reste possible : le mot s'en va sur l'onglet Anniversaire.
-  await julie.page.click('#agenda-seg .seg[data-seg="birthday"]');
+  // Un anniversaire reste possible : pas de mot dans « Nouvel anniversaire » (page Anniversaires, 21/12).
+  await julie.page.click('#reminder-close');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await g.retourAccueil(julie);
+  await g.ouvrirTuile(julie, 'anniversaires');
+  await julie.page.click('#add-birthday');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await note.isVisible(), false);
   await julie.page.click('#reminder-close');
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await g.retourAccueil(julie);
+  await g.ouvrirTuile(julie, 'agenda');
 
   // Un rappel supprimé : place libre. Le compteur du jour en est à 9 rappels ajoutés.
   const premier = julie.page.locator('#reminders li').first();

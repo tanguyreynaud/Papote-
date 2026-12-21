@@ -82,7 +82,13 @@ for (const tel of TELEPHONES) {
     await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
     defauts.push(...await clavierHaut(julie, 'Rappel', '#rem-title', '#sheet-reminder'));
     await ranger(julie);
-    await p.click('#agenda-seg .seg[data-seg="birthday"]');
+    // Anniversaires : leur page à part depuis le 21/12.
+    await p.click('#reminder-close');
+    await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+    await g.retourAccueil(julie);
+    await g.ouvrirTuile(julie, 'anniversaires');
+    await p.click('#add-birthday');
+    await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
     defauts.push(...await clavierHaut(julie, 'Anniversaire', '#bday-name', '#sheet-reminder'));
     await ranger(julie);
 
@@ -211,10 +217,9 @@ for (const tel of TELEPHONES) {
     const julie = await telephone('Julie', tel);
     const { fid } = await g.familleInstallee(julie, { email: `julie.oublies${tel.largeur}@exemple.fr`, prenom: 'Julie' });
     const p = julie.page;
-    await g.ouvrirTuile(julie, 'agenda');
-    await p.click('#add-reminder');
+    await g.ouvrirTuile(julie, 'anniversaires');
+    await p.click('#add-birthday');
     await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
-    await p.click('#agenda-seg .seg[data-seg="birthday"]');
     defauts.push(...await clavierHaut(julie, 'Anniversaire, année', '#bday-year', '#sheet-reminder'));
     await ranger(julie);
     await p.click('#reminder-close');
@@ -447,12 +452,10 @@ test('iPhone, clavier par-dessus la page : petit message, fenêtre, liste du jou
   const reste = (await p.evaluate(() => innerHeight)) - 300;
   const defauts = [];
 
-  await g.ouvrirTuile(julie, 'agenda');
-  await p.click('#add-reminder');
+  await g.ouvrirTuile(julie, 'anniversaires');
+  await p.click('#add-birthday');
   await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
-  await p.waitForTimeout(400); // la feuille a fini d'arriver
-  await p.click('#agenda-seg .seg[data-seg="birthday"]');
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(700); // la feuille a fini d'arriver
   await p.locator('#bday-name').tap();
   // Mouvements de la feuille pendant que le clavier s'ouvre (« Rien de brusque » : jamais un glissement d'un coup).
   await p.evaluate(() => { window.__glisse = 0; const b = document.querySelector('#sheet-reminder .sheet-body'); const natif = b.animate.bind(b); b.animate = (...a) => { window.__glisse++; return natif(...a); }; });

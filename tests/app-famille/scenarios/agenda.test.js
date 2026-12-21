@@ -24,12 +24,14 @@ async function ouvrirAjout(t) {
 test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablette, suppression', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await g.ouvrirTuile(julie, 'agenda');
-
-  // L'anniversaire donné à l'inscription est déjà là.
+  // L'anniversaire donné à l'inscription est déjà là, sur sa page à part (21/12).
+  await g.ouvrirTuile(julie, 'anniversaires');
   const anniv = julie.page.locator('#birthdays li', { hasText: 'Julie' });
   await anniv.waitFor();
   assert.match(await anniv.innerText(), /12 mai/);
+  await g.retourAccueil(julie);
+  await g.ouvrirTuile(julie, 'agenda');
+  assert.strictEqual(await julie.page.locator('#reminders-empty').isVisible(), true, 'Rappels : aucun rappel (l\'anniversaire est à part)');
 
   // Tous les jours à 9 h.
   await ouvrirAjout(julie);
@@ -144,10 +146,13 @@ test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablett
 test('Anniversaires : ajout, date impossible, modification ; rappel passé effacé tout seul', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  await g.ouvrirTuile(julie, 'agenda');
+  await g.ouvrirTuile(julie, 'anniversaires');
 
-  await ouvrirAjout(julie);
-  await julie.page.click('#agenda-seg .seg[data-seg="birthday"]');
+  // « Ajouter » de la page Anniversaires : la fenêtre d'un anniversaire, sans choix à faire (21/12).
+  await julie.page.click('#add-birthday');
+  await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  assert.strictEqual(await julie.page.locator('#reminder-title').innerText(), 'Nouvel anniversaire');
+  assert.strictEqual(await julie.page.locator('#rem-fields').isVisible(), false);
   assert.strictEqual(await julie.page.locator('#btn-reminder').innerText(), 'Ajouter l\'anniversaire');
   await julie.page.fill('#bday-name', 'Léa');
   await julie.page.selectOption('#bday-day', '31');

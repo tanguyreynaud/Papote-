@@ -341,10 +341,10 @@ function renderBirthdays() {
   syncEmpty();
 }
 
+// Rappels et anniversaires ont chacun leur page depuis le 21/12 (Tanguy) : chacune son « rien pour l'instant ».
 function syncEmpty() {
-  $('birthdays-title').hidden = !birthdays.length || !reminders.length;
-  $('reminders-title').hidden = !birthdays.length || !reminders.length;
-  $('reminders-empty').hidden = birthdays.length + reminders.length > 0;
+  $('reminders-empty').hidden = reminders.length > 0;
+  $('birthdays-empty').hidden = birthdays.length > 0;
 }
 
 // ---------- Formulaire : rappel ou anniversaire ----------
@@ -364,7 +364,6 @@ function setSeg(next) {
   const hauteur = bascule ? $('form-reminder').offsetHeight : 0;
   for (const s of ['reminder', 'birthday']) { champsDe(s).style.minHeight = ''; champsDe(s).classList.remove('entre'); }
   seg = next;
-  document.querySelectorAll('#agenda-seg .seg').forEach((b) => b.classList.toggle('active', b.dataset.seg === seg));
   $('rem-fields').hidden = seg !== 'reminder';
   $('bday-fields').hidden = seg !== 'birthday';
   if (bascule) {
@@ -383,7 +382,6 @@ function setSeg(next) {
   limite(seg === 'reminder' && !editing && rappelsEnCours() >= MAX_RAPPELS_EN_COURS ? TEXTE_RAPPELS_EN_COURS : '');
 }
 
-document.querySelectorAll('#agenda-seg .seg').forEach((b) => b.addEventListener('click', () => setSeg(b.dataset.seg)));
 
 for (let d = 1; d <= 31; d++) $('bday-day').add(new Option(String(d), String(d)));
 MOIS.forEach((m, i) => $('bday-month').add(new Option(m, String(i + 1))));
@@ -398,13 +396,15 @@ function openSheet() {
   if (!$('sheet-reminder').hidden) return;
   feuilleOuverteLe = Date.now();
   $('sheet-reminder').hidden = false;
-  history.pushState({ page: 'agenda', sheet: true, niveau: (history.state?.niveau || 0) + 1 }, '');
+  history.pushState({ page: pageDe(seg), sheet: true, niveau: (history.state?.niveau || 0) + 1 }, '');
 }
 
-$('add-reminder').addEventListener('click', () => {
+// La page d'où s'ouvre la fenêtre : « Rappels » (agenda) ou « Anniversaires ».
+const pageDe = (s) => (s === 'birthday' ? 'anniversaires' : 'agenda');
+// « Ajouter » de la page Rappels ou de la page Anniversaires : la fenêtre du bon type, sans choix à faire (21/12).
+function ouvrirAjout(quoi) {
   editing = null;
-  $('reminder-title').textContent = 'Ajouter aux rappels';
-  $('agenda-seg').hidden = false;
+  $('reminder-title').textContent = quoi === 'birthday' ? 'Nouvel anniversaire' : 'Nouveau rappel';
   $('rem-title').value = '';
   $('bday-name').value = '';
   $('bday-name-error').hidden = true;
@@ -415,10 +415,15 @@ $('add-reminder').addEventListener('click', () => {
   $('rem-avance').value = '15';
   $('rem-fin').value = '';
   $('rem-fin').min = todayKey();
-  setSeg(reprendreBrouillon() || 'reminder');
+  // Un brouillon de l'autre sorte (anniversaire commencé, « Ajouter » touché sur Rappels) reste gardé pour sa page.
+  const brouillon = lireBrouillon();
+  if (brouillon && (brouillon.seg === 'birthday' ? 'birthday' : 'reminder') === quoi) reprendreBrouillon();
+  setSeg(quoi);
   openSheet();
-  $('rem-title').focus();
-});
+  (quoi === 'birthday' ? $('bday-name') : $('rem-title')).focus();
+}
+$('add-reminder').addEventListener('click', () => ouvrirAjout('reminder'));
+$('add-birthday').addEventListener('click', () => ouvrirAjout('birthday'));
 
 // ---------- Rappel ou anniversaire commencé : gardé sur le téléphone ----------
 // Ce qui est tapé dans « Ajouter à l'agenda » est gardé à chaque changement, pour ce compte et cette famille, 24 h au
@@ -488,18 +493,18 @@ $('form-reminder').addEventListener('input', effacerErreur);
 $('form-reminder').addEventListener('change', effacerErreur);
 $('form-reminder').addEventListener('input', garderBrouillon);
 $('form-reminder').addEventListener('change', garderBrouillon);
-document.querySelectorAll('#agenda-seg .seg').forEach((b) => b.addEventListener('click', garderBrouillon));
 /** Un ajout à l'agenda commencé par ce compte dans cette famille depuis moins de « age » millisecondes ? */
 export function agendaCommence(current, age) { return !!lireBrouillon(current, age); }
-/** Rouvre « Ajouter à l'agenda », rempli comme il avait été laissé. */
-export function rouvrirAgendaCommence() { if ($('sheet-reminder').hidden) $('add-reminder').click(); }
+/** La page du brouillon en cours : « agenda » (un rappel) ou « anniversaires ». */
+export function pageAgendaCommence(current) { return pageDe(lireBrouillon(current)?.seg); }
+/** Rouvre « Nouveau rappel » ou « Nouvel anniversaire », rempli comme il avait été laissé. */
+export function rouvrirAgendaCommence() { if ($('sheet-reminder').hidden) ouvrirAjout(lireBrouillon()?.seg === 'birthday' ? 'birthday' : 'reminder'); }
 /** Fenêtre refermée, ajout enregistré ou déconnexion : plus rien à reprendre. */
 export function oublierAgendaCommence() { try { localStorage.removeItem(BROUILLON_CLE); } catch (e) { /* rien */ } }
 
 // Modifier un rappel ou un anniversaire : même fenêtre, remplie, sans changer de type.
 function openEdit(coll, data) {
   editing = { coll, id: data.id };
-  $('agenda-seg').hidden = true;
   if (coll === 'reminders') {
     $('reminder-title').textContent = 'Modifier le rappel';
     $('rem-title').value = data.title || '';
@@ -649,7 +654,7 @@ function prevenirDoublon(data) {
     const o = origine(b);
     return `${b.name}, le ${quand(b)}${o ? ` (${o})` : ''}`;
   });
-  $('bday-doublon').textContent = `Déjà dans les rappels : ${lignes.join(' ; ')}.`;
+  $('bday-doublon').textContent = `Déjà dans les anniversaires : ${lignes.join(' ; ')}.`;
   $('bday-doublon').hidden = false;
   $('btn-reminder').textContent = editing ? 'Enregistrer quand même' : 'Ajouter quand même';
   return true;

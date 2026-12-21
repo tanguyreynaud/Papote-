@@ -34,7 +34,7 @@ let dessinee = null; // la liste affichée, pour ne pas la redessiner à l'ident
 // soit ») : ouvrir Messages, Photos, Vidéos, Rappels ou Réglages (par la tuile, la barre ou une notification du
 // téléphone) vaut lecture de ce qui y mène. L'heure de chaque page est gardée sur ce téléphone, pour ce compte et cette
 // famille ; la cloche, elle, reste gardée sur la fiche (tous les téléphones).
-const PAGES_LUES = ['photos', 'videos', 'messages', 'agenda', 'settings'];
+const PAGES_LUES = ['photos', 'videos', 'messages', 'agenda', 'anniversaires', 'settings'];
 let vuPages = {};
 const clePages = () => `papote.notifsPages.${session.fid}.${session.uid}`;
 function lirePages() {
@@ -237,8 +237,8 @@ function events() {
   }
   for (const b of anniversaires) {
     if (String(b.id).startsWith('membre-')) continue; // l'anniversaire donné en arrivant : « X a rejoint » suffit
-    if (parUnAutre(b) && b.createdBy) addInfo(toDate(b.createdAt), 'agenda', `${b.createdBy} a ajouté l'anniversaire ${deOuD(b.name)}${b.name}`, PAGE.agenda, { anniv: b.id }, b.auteur);
-    if (b.modifiePar && b.modifiePar !== session.uid && b.modifieNom) addInfo(toDate(b.modifieLe), 'agenda', `${b.modifieNom} a modifié l'anniversaire ${deOuD(b.name)}${b.name}`, PAGE.agenda, { anniv: b.id }, b.modifiePar);
+    if (parUnAutre(b) && b.createdBy) addInfo(toDate(b.createdAt), 'agenda', `${b.createdBy} a ajouté l'anniversaire ${deOuD(b.name)}${b.name}`, 'anniversaires', { anniv: b.id }, b.auteur);
+    if (b.modifiePar && b.modifiePar !== session.uid && b.modifieNom) addInfo(toDate(b.modifieLe), 'agenda', `${b.modifieNom} a modifié l'anniversaire ${deOuD(b.name)}${b.name}`, 'anniversaires', { anniv: b.id }, b.modifiePar);
   }
   for (const r of reminders) {
     if (!r.lastAck) continue;

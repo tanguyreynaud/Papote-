@@ -194,10 +194,9 @@ test('Anniversaire : une année mal tapée est signalée sous Jour / Mois / Ann�
   const julie = await telephone('Julie (année)');
   const { fid } = await g.familleInstallee(julie, { email: 'julie.annee@exemple.fr', prenom: 'Julie' });
   const p = julie.page;
-  await g.ouvrirTuile(julie, 'agenda');
-  await p.click('#add-reminder');
+  await g.ouvrirTuile(julie, 'anniversaires');
+  await p.click('#add-birthday');
   await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
-  await p.click('#agenda-seg .seg[data-seg="birthday"]');
   await p.fill('#bday-name', 'Léa');
   await p.selectOption('#bday-day', '12');
   await p.selectOption('#bday-month', '3');
