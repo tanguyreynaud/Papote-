@@ -36,6 +36,12 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
 - Un rouge dû à GitHub ou à l'infrastructure se relance seul, nuit comprise ; un vrai rouge se corrige. Seul « Approve and
   deploy » de la publication revient à Tanguy (règle du 11/12).
 - Sauter un essai WebKit demande l'accord de Tanguy.
+- **Minutes GitHub (21/12)** : la batterie complète tourne sur les troncs, les lots `claude/lot-*` et à la main
+  (« Run workflow », choix « tout »), jamais deux fois sur le même commit (un lot vérifié en entier puis avancé tel quel
+  n'est pas rejoué). Après un correctif sur un lot : `outils/ci/relancer-rouges.sh <run rouge>` (sur main) ne relance que
+  les morceaux rouges, puis une seule batterie complète à la fin. Les runs titrés « [partiel] » ne comptent jamais pour
+  « Publier ». Branche de travail : tablette = scénarios et APK (parcours si le code change, balayages au lot) ;
+  Parcours de Mamie sauté si seule l'admin change.
 
 ## Publier
 

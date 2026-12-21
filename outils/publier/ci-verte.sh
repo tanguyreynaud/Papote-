@@ -8,6 +8,7 @@
 # (nouveau regard toutes les 60 s, 60 min au plus) au lieu de refuser (Tanguy, 18/11 : publier juste après une fusion).
 # Refus : une vérification rouge (tout de suite, sans attendre les autres), aucune vérification sur ce commit, ou
 # encore en cours au bout de 60 min. Le bouton « Publier » lui-même est ignoré.
+# Une exécution titrée « [partiel] » (morceaux relancés seuls, branche de travail allégée) est ignorée (21/12).
 # CI_VERTE_PAS / CI_VERTE_MAX (secondes) : pas et attente maximale (60 et 3600 par défaut), réglables pour les essais.
 set -euo pipefail
 sha="$1"; nom="$2"
@@ -27,8 +28,14 @@ while :; do
     echo "  GitHub ne répond pas, nouvel essai dans ${pas} s."
     sleep "$pas"; continue
   fi
-  lignes=$(jq -r '[.workflow_runs[] | select(.name != "Publier")]
-    | group_by(.name)
+  # Une exécution partielle (titre « [partiel] » : quelques morceaux relancés à la main, ou une branche de travail qui
+  # n'a lancé que ce qui la concerne, 21/12) ne compte jamais : seule une vérification complète rend un commit vert.
+  # Un push sur un tronc est toujours complet, même si le message du commit commence par « [partiel] ».
+  # Groupés par fichier de workflow, pas par nom : dans l'API, un titre de run (run-name) remplace le nom (21/12).
+  lignes=$(jq -r '[.workflow_runs[] | select(.path != ".github/workflows/publier.yml")
+      | select(((.display_title // "") | startswith("[partiel]") | not)
+               or (.event == "push" and (.head_branch == "main" or .head_branch == "claude/project-thread-dlattc" or .head_branch == "claude/project-thread-cmnwxy")))]
+    | group_by(.path)
     | map(([.[] | select(.status == "completed" and .conclusion != "cancelled")] | max_by([.created_at, .run_attempt]))
           // max_by([.created_at, .run_attempt])) | .[]
     | "\(.name)\t\(.status)\t\(.conclusion // "")"' <<<"$json")
