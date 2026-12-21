@@ -128,17 +128,14 @@
     // une réponse (et le bonjour du début) s'écrit mot après mot, chaque mot en fondu. Le texte entier est dans la page
     // dès le départ, à sa taille finale : rien ne saute, et un lecteur d'écran le lit d'une traite.
     '.ps-attente i{font-style:normal;font-size:.95rem;color:#6b6678;margin-left:.3rem}' +
-    // Étapes de l'attente (Tanguy, 21/12) : petite liste, étapes finies cochées en gris, étape en cours en gras avec
-    // les trois points. Chaque étape suit ce que le serveur fait vraiment (message reçu, tablette interrogée, réponse
-    // commencée) ; une nouvelle ligne arrive en fondu.
+    // Étapes de l'attente (Tanguy, 21/12) : une ligne en gras avec les trois points, qui dit ce que Papote fait ; elle
+    // suit ce que le serveur fait vraiment (tablette interrogée, réponse commencée).
     '.ps-attente.ps-liste{display:block;min-height:0;padding:.8rem 1rem}' +
     '.ps-etapes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.45rem}' +
     '.ps-etapes li{display:flex;align-items:center;gap:.55rem;font-size:.95rem;line-height:1.3;color:#8a8496}' +
-    '.ps-etapes li b{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.15rem;height:1.15rem;border-radius:50%;background:var(--ps-doux);color:var(--ps-indigo);font-size:.75rem}' +
     '.ps-etapes li.ps-encours{color:#2b2735}.ps-etapes strong{font-weight:600}' +
     '.ps-etapes em{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.2rem;width:1.15rem;font-style:normal}' +
     '.ps-attente .ps-etapes em span{width:.3rem;height:.3rem}' +
-    '@media (prefers-reduced-motion:no-preference){.ps-etapes li.ps-neuve{animation:ps-fondu .3s ease-out}}' +
     '@media (prefers-reduced-motion:no-preference){.ps-mot{opacity:0;animation:ps-fondu .3s ease-out forwards}.ps-suite{opacity:0;animation:ps-fondu .3s ease-out forwards}}' +
     '.ps-idees{display:flex;flex-wrap:wrap;gap:.4rem}' +
     '.ps-idees button{border:1px solid var(--ps-indigo);background:var(--ps-doux);color:var(--ps-indigo-fonce);border-radius:999px;padding:.45rem .8rem;font:inherit;font-size:.95rem;cursor:pointer}' +
@@ -167,9 +164,9 @@
     // Rien d'écrit : « Envoyer » est pâle ; il prend sa couleur dès la première lettre (07/12).
     '.ps-saisie:not(.ps-ecrit) button{opacity:.45}' +
     '.ps-saisie button:disabled{opacity:.5;cursor:default}' +
-    // Jamais de bouton pendant un chargement (Tanguy, 1/12) : « Envoyer » s'efface tant que Papote écrit, puis revient.
-    // Sauf si la personne écrit pendant l'attente (elle se corrige) : il revient, puisqu'il sert (04/12).
-    '.ps-saisie button{transition:opacity .2s ease-out}.ps-saisie.ps-attend:not(.ps-ecrit) button{opacity:0;pointer-events:none}' +
+    // Pendant l'attente, « Envoyer » reste à sa place, pâle comme quand rien n'est écrit (Tanguy, 21/12 : il ne
+    // disparaît plus, la ligne du bas ne bouge pas). Il reprend sa couleur dès que la personne écrit (elle se corrige).
+    '.ps-saisie button{transition:opacity .2s ease-out}.ps-saisie.ps-attend:not(.ps-ecrit) button:not(.ps-joindre){pointer-events:none}' +
     '.ps-rappel{align-self:stretch;display:flex;flex-direction:column;gap:.5rem;background:var(--ps-carte);border:1px solid var(--ps-indigo);border-radius:14px;padding:.8rem}' +
     '.ps-r-tete{display:flex;align-items:center;justify-content:space-between;gap:.5rem}.ps-r-tete strong{font:700 1.05rem/1.3 "Bricolage Grotesque","Segoe UI",system-ui,sans-serif}' +
     '.ps-rappel .ps-r-tete button{background:none;color:var(--ps-gris);font-size:1.5rem;line-height:1;min-width:44px;min-height:44px;margin:-.5rem -.5rem -.4rem 0;padding:0;font-weight:400}' +
@@ -510,9 +507,8 @@
     }
 
     // Bulle d'attente en étapes (Tanguy, 21/12) : « Papote réfléchit… » puis « Papote écrit… » ; « Papote vérifie la
-    // tablette… » seulement quand le serveur l'interroge vraiment (question sur la tablette, dans l'appli). Une seule
-    // ligne qui change ; seule « Tablette vérifiée » reste, cochée, au-dessus (Tanguy : une liste seulement quand il y a
-    // vraiment plusieurs étapes). Sans nouvelles du serveur (vieux navigateur, réponse
+    // tablette… » avant, seulement quand le serveur l'interroge vraiment (question sur la tablette, dans l'appli).
+    // Une seule ligne, qui dit ce que Papote fait en ce moment ; les étapes finies ne restent pas (Tanguy, 21/12). Sans nouvelles du serveur (vieux navigateur, réponse
     // d'un bloc), elle reste « Papote réfléchit… » : rien n'est inventé.
     function etapesDAttente() {
       var attente = ajouter('assistant', '', 'ps-attente ps-liste');
@@ -531,13 +527,6 @@
         texte.textContent = t;
         attente.setAttribute('aria-label', t.replace(/…$/, ''));
       };
-      var faite = function (t) {
-        var li = el('li', 'ps-neuve');
-        li.appendChild(el('b', '', '✓'));
-        li.appendChild(document.createTextNode(t));
-        liste.insertBefore(li, encours);
-        enBas();
-      };
       changer('Papote réfléchit…');
       enBas();
       attente.etape = function (e) {
@@ -545,10 +534,8 @@
         vues[e.etape] = true;
         // « recu » n'est pas affiché (Tanguy, 21/12) : d'habitude, seulement « réfléchit » puis « écrit ».
         if (e.etape === 'tablette') changer('Papote vérifie la tablette…');
-        else if (e.etape === 'tablette-ok') {
-          faite('Tablette vérifiée');
-          changer('Papote réfléchit…');
-        } else if (e.etape === 'ecrit') changer('Papote écrit…'); // même ligne : « réfléchit » devient « écrit »
+        else if (e.etape === 'tablette-ok') changer('Papote réfléchit…');
+        else if (e.etape === 'ecrit') changer('Papote écrit…'); // même ligne : « réfléchit » devient « écrit »
       };
       return attente;
     }
