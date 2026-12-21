@@ -280,7 +280,7 @@ body.verif-4g #verdict.oui:not([hidden]) ~ #continuer { display: inline-flex; }
   .barre-in > div { flex: 1 1 100%; }
   .barre-in .btn { flex: 1 1 auto; margin-left: 0; }
 }
-/* Téléphone (09/12, vu à 360 px) : la barre faisait 4 à 5 lignes (« 60 € / aujourd'hui / puis 25 € par mois /
+/* Téléphone (09/12, vu à 360 px) : la barre faisait 4 à 5 lignes (« 60 € / aujourd'hui / puis 29,90 € par mois /
    tout compris, sans / engagement »). Deux lignes : le prix du jour, puis le mois ; « sans engagement » reste dans
    le récapitulatif juste au-dessus. Le rappel « Il reste à… » passe sous la barre en plus petit. */
 .barre-in b { white-space: nowrap; }
@@ -414,7 +414,7 @@ body .ps-bouton { bottom: 6.5rem; }
 
   <section class="etape resume">
     <p><span>Mise en service</span><b>60 €</b></p>
-    <p><span>Puis chaque mois, tout compris, sans engagement</span><b id="mensuel">25 €</b></p>
+    <p><span>Puis chaque mois, tout compris, sans engagement</span><b id="mensuel">29,90 €</b></p>
     <p><span>Tablette, carte SIM 4G, livraison, appli famille</span><b>inclus</b></p>
     <p class="total"><span>À payer maintenant</span><b>60 €</b></p>
   </section>
@@ -432,7 +432,7 @@ body .ps-bouton { bottom: 6.5rem; }
 
 <div class="barre">
   <div class="barre-in">
-    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 25&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 25&nbsp;€ par mois</span></small></div>
+    <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 29,90&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 29,90&nbsp;€ par mois</span></small></div>
     <a class="btn" id="payer" href="#" aria-disabled="true">Payer 60 €</a>
   </div>
   <p class="manque" id="manque" hidden></p>
@@ -809,7 +809,7 @@ body .ps-bouton { bottom: 6.5rem; }
   var accord = document.getElementById('accord');
   var ok = [1, 2, 3].map(function (i) { return document.getElementById('ok' + i); });
 
-  // Prix : offre unique, 25 € par mois tout compris (carte SIM incluse) ; 60 € de mise en service à la commande.
+  // Prix : offre unique, 29,90 € par mois tout compris (carte SIM incluse) ; 60 € de mise en service à la commande.
 
   // Payer : point relais choisi ET prénom + nom de la personne qui retire le colis ET e-mail.
   // La barre reste visible : quand il manque quelque chose, elle le dit, et le bouton y mène.
