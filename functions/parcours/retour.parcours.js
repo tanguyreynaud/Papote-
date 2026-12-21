@@ -210,7 +210,7 @@ test('tablette rendue avant la date d\'arrêt (retour anticipé) : à l\'arrêt,
   await s.calme();
   let c = await commande(id);
   assert.strictEqual(c.restitution.statut, 'rendue', 'le retour n\'est pas recréé');
-  assert.strictEqual(c.dernierMois.montant, 2500);
+  assert.strictEqual(c.dernierMois.montant, 2990);
   assert.strictEqual((await famille(fid)).abonnement.statut, 'resilie');
   assert.ok(!s.boite.some((m) => m.a === paul.email && /rendre la tablette/i.test(m.sujet)), 'pas de mode d\'emploi du retour');
   s.avancer(40);

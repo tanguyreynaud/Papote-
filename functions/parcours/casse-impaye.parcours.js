@@ -204,9 +204,9 @@ test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel �
   assert.ok((await famille(fid)).abonnement.resiliationLe, 'arrêt prévu');
   const d = (await commande(id)).dette;
   assert.strictEqual(d.statut, 'due');
-  assert.strictEqual(d.montant, 2500);
+  assert.strictEqual(d.montant, 2990);
   const arret = mailsA(paul.email).find((m) => /Papote arrête votre abonnement/.test(m));
-  assert.match(arret, /Il reste 25 € à régler pour les mois passés : nous réessaierons le prélèvement dans 7 jours/);
+  assert.match(arret, /Il reste 29,90 € à régler pour les mois passés : nous réessaierons le prélèvement dans 7 jours/);
 
   // J+7 : nouvel essai refusé, un rappel ; la tâche qui repasse le même jour n'en refait pas.
   s.avancer(7);
@@ -215,7 +215,7 @@ test('impayé : après l\'arrêt, les mois dus sont réclamés (essai + rappel �
   await s.calme();
   await s.tache('restitutions');
   await s.calme();
-  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /Il reste 25 € à régler pour Papote/.test(m)).length, 1);
+  assert.deepStrictEqual(mailsA(paul.email).filter((m) => /Il reste 29,90 € à régler pour Papote/.test(m)).length, 1);
   assert.strictEqual((await commande(id)).dette.relances, 1);
 
   // J+21 : dernier rappel ; J+30 : Papote prévenu, ligne « à voir ».

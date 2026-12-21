@@ -2388,12 +2388,12 @@ function afficherRentabilite() {
   const payants = stripe.abonnements.filter((a) => ['active', 'past_due'].includes(a.statut));
   const somme = (liste) => liste.reduce((s, a) => s + (a.prixAchat || 0), 0);
   const charges = (montant) => Math.round(montant * tauxFrais);
-  // Offre unique depuis le 29/10/2026 (25 € tout compris, carte SIM fournie) : une seule ligne. L'ancienne formule
+  // Offre unique depuis le 29/10/2026 (29,90 € tout compris depuis le 21/12/2026, carte SIM fournie) : une seule ligne. L'ancienne formule
   // Wi-Fi ne revient que s'il lui reste un abonné payant.
   const lignes = Object.entries(FORMULES).filter(([cle]) => cle === 'sim' || payants.some((a) => a.formule === cle)).map(([cle, nomFormule]) => {
     const nom = cle === 'sim' ? 'Tout compris' : nomFormule;
     const abos = payants.filter((a) => a.formule === cle);
-    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 2500 : 2000);
+    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 2990 : 2000);
     const sim = cle === 'sim' ? forfait : 0;
     const parMois = prix - charges(prix) - sim;
     const colis = (donnees.accessoires || []).filter((a) => a.parEnvoi === 'tous' || a.parEnvoi === cle);

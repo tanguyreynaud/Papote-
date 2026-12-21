@@ -42,7 +42,7 @@ const VERITES = `- SOS famille (depuis le 27/11) : un appui, 5 secondes pour ann
 - Plusieurs photos d'un coup (jusqu'à 5) : sur la tablette, toucher n'importe où (hors boutons) passe à la suivante, elles défilent aussi toutes seules toutes les 10 secondes, en boucle ; quand tout est vu, il ne reste que « OK ».
 - Rappel pas vu : revient deux fois (15 puis 30 minutes après), puis s'arrête.
 - Plus aucune enceinte fournie. Ce qui n'est pas rendu est facturé : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €, 150 € au plus. Pas de caution prélevée d'avance.
-- 25 € par mois tout compris, sans engagement, 60 € de mise en service une fois, 30 jours pour changer d'avis (60 € remboursés).
+- 29,90 € par mois tout compris, sans engagement, 60 € de mise en service une fois, 30 jours pour changer d'avis (60 € remboursés).
 - Dans l'appli, « Besoin d'aide ? » (en haut de Réglages) ouvre la page Aide ; l'assistant répond si on lui pose la question.`;
 
 const Q = (theme, page, ...textes) => textes.map((texte) => ({ theme, page, texte }));
@@ -58,7 +58,7 @@ const QUESTIONS = [
   ...Q('Rappel pas vu', 'appli', "J'ai mis un rappel pour son médicament à 8h, si elle ne le voit pas il se passe quoi ?", "le rappel sonne combien de fois ?"),
   ...Q('Matériel rendu, frais', 'site', "Si on arrête, il faut rendre l'enceinte aussi ?", "Il y a quoi dans le colis ?", "Combien je paie si la tablette n'est jamais rendue ?", "Vous prenez une caution ?", "Si je ne suis pas satisfait je suis remboursé de quoi exactement ?"),
   ...Q('Besoin d aide', 'appli', "où je trouve l'aide dans l'appli ?", "J'ai un problème avec la tablette, je contacte qui ?"),
-  ...Q('Prix', 'site', "Ça coûte combien la première année au total ?", "c'est 25€ et c'est tout ?"),
+  ...Q('Prix', 'site', "Ça coûte combien la première année au total ?", "c'est 29,90 € et c'est tout ?"),
 ];
 
 const FILTRE = process.env.CHAT_THEMES ? new RegExp(process.env.CHAT_THEMES) : null;

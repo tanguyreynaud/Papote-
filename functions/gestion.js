@@ -2250,7 +2250,8 @@ async function dernierMoisPaye(commande, client) {
       && (f.billing_reason === 'subscription_cycle' || (f.metadata && f.metadata.dernierMois === '1')))
     .sort((x, y) => y.created - x.created)[0] || null;
 }
-const MOIS_CENTIMES = 2500;
+// Prix du mois (29,90 € depuis le 21/12/2026, Tanguy) : un ancien abonnement à 25 € est remboursé de ce qu'il a payé (min).
+const MOIS_CENTIMES = 2990;
 async function rembourserMois(snap, qui) {
   const commande = snap.id;
   if (snap.get('offerte')) throw new HttpsError('failed-precondition', 'Commande offerte : rien n\'a été payé.');
@@ -2331,7 +2332,7 @@ exports.gestionCommande = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('g
       return { ok: true, avant: nouvelle, jours: regles.PLUS_DE_TEMPS_JOURS };
     });
   }
-  // { action: 'rembourserMois' } : « Rembourser un mois » (Tanguy, 12/11, A9) : 25 € rendus sur le dernier mois payé
+  // { action: 'rembourserMois' } : « Rembourser un mois » (Tanguy, 12/11, A9) : 29,90 € rendus sur le dernier mois payé
   // de cette commande (remplacement trop long d'une tablette vraiment en panne, par exemple). Un seul remboursement par
   // facture : clé d'idempotence Stripe et note sur la commande, le double clic ne rembourse pas deux fois.
   if (request.data.action === 'rembourserMois') {

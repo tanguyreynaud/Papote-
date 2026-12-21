@@ -260,7 +260,7 @@ const VISITEURS = {
   nadia: { nom: 'Nadia, 45 ans', qui: "Méfiante avec les données : qui voit les photos de famille, est-ce revendu, est-ce qu'on va la démarcher. Sur téléphone. Ne commande que si elle est rassurée." },
 };
 const VISITES = {
-  comprendre: { depart: 'Page d’accueil', but: "Tu as deux minutes. Comprends ce que c'est, combien ça coûte en tout la première année, et ce que ta mère devra faire elle-même.", reussite: "Tu peux dire le prix (25 € par mois + 60 € une fois) et que la personne âgée n'a rien à faire." },
+  comprendre: { depart: 'Page d’accueil', but: "Tu as deux minutes. Comprends ce que c'est, combien ça coûte en tout la première année, et ce que ta mère devra faire elle-même.", reussite: "Tu peux dire le prix (29,90 € par mois + 60 € une fois) et que la personne âgée n'a rien à faire." },
   pieges: { depart: 'Page d’accueil', but: "Avant de commander, trouve s'il y a un engagement, une caution, des frais cachés, et comment on arrête si ça ne va pas.", reussite: "Tu as trouvé : sans engagement, 30 jours pour changer d'avis, pas de caution d'avance, comment résilier." },
   commander: { depart: 'Page d’accueil', but: "Tu es décidé. Commande Papote pour ta mère, Jeanne Martin, 12 rue des Lilas, 69001 Lyon (son portable : 06 12 34 56 78). Toi : ton prénom, ton e-mail, ton portable. Va jusqu'au paiement.", reussite: "« Payer » est touché (la page affiche « Un instant… »)." },
   couverture: { depart: 'Page d’accueil', but: "Ta mère habite à Sugères (63490), sans internet chez elle. Vérifie que la tablette marchera chez elle avant de commander.", reussite: "Tu as vu le résultat de la vérification de la 4G pour sa commune ou sa rue." },

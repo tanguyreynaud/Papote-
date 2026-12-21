@@ -129,7 +129,7 @@ const TARIF_MISE_EN_SERVICE = 'papote_mise_en_service';
 function formuleValide(formule, tablette) {
   return tablette === 'incluse' && Boolean(TARIFS[formule] && TARIFS[formule][tablette]);
 }
-// Offre unique depuis le 29/10/2026 (Tanguy) : 25 € par mois tout compris, carte SIM toujours fournie.
+// Offre unique depuis le 29/10/2026 (Tanguy), 29,90 € par mois tout compris depuis le 21/12/2026 (25 € avant), carte SIM toujours fournie.
 // Plus de formule Wi-Fi : un ancien lien (formule=wifi, ou sans formule) donne aussi l'offre unique.
 const FORMULE = 'sim';
 // → 'sim', ou null si la demande ne correspond à rien (tablette achetée, formule inconnue).

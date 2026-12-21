@@ -303,7 +303,7 @@ function tabletteRemise({ nom, code, preparee, lien }) {
 }
 
 // Offre unique depuis le 29/10/2026 (Tanguy) : un seul prix, carte SIM toujours fournie.
-const OFFRE = '25 € par mois, tout compris (carte SIM incluse)';
+const OFFRE = '29,90 € par mois, tout compris (carte SIM incluse)';
 const FICHE_OFFRE = [
   ['À la commande', '60 € de mise en service'],
   ['Ensuite', `${OFFRE}, sans engagement`],
@@ -319,7 +319,7 @@ const RIEN_A_INSTALLER = { petit: 'Votre proche n\'a rien à installer : la tabl
 
 const DELAI = 'Votre tablette est préparée à la main et part sous 3 à 5 jours ouvrés';
 // Le prix en une ligne, pour les e-mails qui n'ont pas besoin de la fiche complète (épuration, Tanguy 27/11).
-const RAPPEL_PRIX = 'Pour rappel : 60 € à la commande, puis 25 € par mois tout compris, sans engagement.';
+const RAPPEL_PRIX = 'Pour rappel : 60 € à la commande, puis 29,90 € par mois tout compris, sans engagement.';
 
 // reprise : abonnement repris après une résiliation, tablette restée chez le proche (C3) : pas de mise en service,
 // pas de délai pour changer d'avis.
@@ -343,7 +343,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
         ['Commande', code ? echapper(code) : null],
         ['Réglé', reprise ? 'rien aujourd\'hui' : '60 € de mise en service'],
-        ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
+        ['Ensuite', `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
         ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
@@ -361,7 +361,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', '60 € de mise en service'],
-      ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
+      ['Ensuite', `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.

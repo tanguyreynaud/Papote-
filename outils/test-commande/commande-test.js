@@ -11,7 +11,7 @@
 // sepa (IBAN de test), refus (carte 4000 0000 0000 0002 refusée), retour (lien retour de Stripe puis
 // bouton Retour du navigateur : la commande est gardée).
 // Chaque page Stripe, merci.html et les e-mails sont capturés et relus (rien de « gratuit » ni d'« essai »,
-// seulement 60 € puis 25 €, offre unique), puis montrés dans captures/<date>/rapport.html (--sans-rapport : pas ouvert).
+// seulement 60 € puis 29,90 €, offre unique), puis montrés dans captures/<date>/rapport.html (--sans-rapport : pas ouvert).
 // Vérifié pour chaque commande payée : merci.html et son code, commandes/{abonnement} dans Firestore (ce que
 // lit l'admin), abonnement Stripe en période d'essai, réservation de stock libérée, e-mail de confirmation parti.
 //
@@ -149,8 +149,8 @@ async function sansLink(page) {
 // ---------- Relecture de ce que voit le client ----------
 // Chaque page (Stripe, merci.html) et chaque e-mail est capturé dans captures/<date>/ et son texte relu :
 // rien de « gratuit » ni d'« essai » (la période sans prélèvement avant la réception est une astuce Stripe,
-// le client ne doit pas la voir), et pas d'autre montant que 60 € puis 25 € par mois (offre unique tout compris, 29/10/2026).
-// Offre unique : 25 € par mois tout compris.
+// le client ne doit pas la voir), et pas d'autre montant que 60 € puis 29,90 € par mois (offre unique tout compris, 29/10/2026).
+// Offre unique : 29,90 € par mois tout compris.
 const MENSUEL = 25;
 const RAPPORT = path.join(CAPTURES, new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'));
 const pages = [];
