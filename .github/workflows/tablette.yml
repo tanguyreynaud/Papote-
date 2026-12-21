@@ -11,7 +11,7 @@ on:
     paths: ['android/**', '.github/workflows/tablette.yml']
   workflow_dispatch:
 
-run-name: "${{ github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-cmnwxy' && !startsWith(github.ref, 'refs/heads/claude/lot-') && format('[partiel] {0}', github.event.head_commit.message) || (github.event_name == 'push' && github.event.head_commit.message || 'Tablette') }}"
+run-name: "${{ github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-cmnwxy' && !startsWith(github.ref, 'refs/heads/claude/lot-') && format('[partiel] Tablette : {0}', github.ref_name) || 'Tablette' }}"
 
 # 21/12 (minutes GitHub) : un nouveau push sur une branche de travail ou un lot annule l'exécution encore en cours du
 # commit précédent. Jamais sur la branche de la tablette (claude/project-thread-cmnwxy) : chaque commit y garde la sienne.
