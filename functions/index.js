@@ -2159,6 +2159,10 @@ async function paiementAPart(type, objet) {
     });
     await prevenirPapote(`Remplacement payant refusé par la banque : ${snap.get('nom') || snap.get('email') || snap.id}`, snap,
       ['Relancer le prélèvement depuis Stripe, ou voir avec le client.', `La banque a refusé ${mail.euros(r.montant || objet.amount || 0)} (${regles.RAISONS_REMPLACEMENT[r.raison] || 'remplacement'}) après le départ de la tablette de remplacement.`]);
+  } else if (type === 'payment_intent.payment_failed' && meta.casse) {
+    // Matériel rendu cassé prélevé en SEPA (casse.js) : refus de la banque quelques jours après. Avant le test du
+    // « non rendu » ci-dessous : la description de la casse le contient aussi (facture du matériel).
+    await gestion.casses.refusTardif(meta.commande, objet.id, erreurPaiement(objet.last_payment_error));
   } else if (type === 'payment_intent.payment_failed' && /non rendu/.test(objet.description || '')) {
     if (!snap.get('restitution')) return;
     await ref.update({
@@ -2718,6 +2722,8 @@ async function restitutions() {
   await premiersPrelevementsRepousses();
   await pausesHospitalisation();
   await remboursementsMaterielAFaire();
+  // Matériel rendu cassé, annoncé par e-mail avec photos il y a 14 jours et pas contesté : prélevé (casse.js).
+  await gestion.casses.preleverDues().catch((e) => logger.error('Casses à prélever : rien fait', e.message));
   const maintenant = Date.now();
   const attendues = await db.collection('commandes').where('restitution.statut', '==', 'attendue').get();
   for (const snap of attendues.docs) {
@@ -3589,6 +3595,8 @@ exports.gestionJumelage = gestion.gestionJumelage;
 exports.gestionCourrielTraite = gestion.gestionCourrielTraite;
 exports.gestionHistorique = gestion.gestionHistorique;
 exports.gestionMailErreurRegle = gestion.gestionMailErreurRegle;
+exports.gestionCasse = gestion.gestionCasse;
+exports.contesterCasse = gestion.contesterCasse;
 
 // Installation d'une nouvelle tablette depuis le téléphone du premier proche (installation.js).
 const installation = require('./installation').brancher({

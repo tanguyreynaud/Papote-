@@ -902,7 +902,11 @@ exports.gestionDonnees = onCall(async (request) => {
         prochainPrelevement: estCourante(famille, d.id) ? ms(famille.abonnement.finPeriode) || null : null,
         restitution: c.restitution ? { statut: c.restitution.statut || null, avant: c.restitution.avant || null, mainPropreLe: c.restitution.mainPropreLe || null, deuilAVoirLe: c.restitution.deuilAVoirLe || null,
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
-          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
+          rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null,
+          // Éléments notés manquants au retour (tabletteRendue) : « Facturer la casse » ne les propose pas.
+          manquants: c.restitution.manquants || [] } : null,
+        // Matériel rendu cassé (casse.js) : statut, cas, montant, dates, actions permises ; jamais le jeton du lien.
+        casse: require('./casse').resume(c.casse),
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
         remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null } : null,
         moisRembourses: c.moisRembourses || null,
@@ -978,6 +982,8 @@ exports.gestionDonnees = onCall(async (request) => {
     simAFaire: require('./sim-hors-service').lignesAFaire(pannesSim && pannesSim.exists ? pannesSim.data() : null),
     // Déclarations des familles pas encore traitées (declaration.js) : une ligne chacune, qui ouvre Clients > Déclarations.
     declarationsAFaire,
+    // Casse contestée, refusée par la banque ou e-mail pas confirmé (casse.js) : [{ texte, commande }].
+    casseAFaire: require('./casse').lignesAFaire(commandes.docs.map((d) => ({ id: d.id, ...d.data() }))),
     // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : [{ fid, numero (masqué), prenoms, texte }],
     // une ligne « À faire » chacun et un mot sur la page de la famille.
     telDoubles: (() => {
@@ -3147,6 +3153,52 @@ exports.gestionMailErreurRegle = onCall(avecHistorique('gestionMailErreurRegle',
   return { ok: true };
 }));
 
+// Matériel rendu cassé à la fin de l'abonnement (casse.js) : « Facturer la casse » de l'admin, puis la contestation du
+// client (lien de l'e-mail, page mapapote.fr/casse) et le prélèvement 14 jours après (restitutions, index.js).
+const envoyerMailCasse = (a, contenu) => mail.envoyer({
+  smtp: MAIL_SMTP.value(), expediteur: MAIL_EXPEDITEUR.value(), motDePasse: MAIL_MOT_DE_PASSE.value(), a, contenu,
+});
+const casses = require('./casse').brancher({
+  db, stripe, stockage, mail, logger, FieldValue, HttpsError,
+  envoyer: envoyerMailCasse,
+  prevenirPapote: (titre, commande, detail) => envoyerMailCasse(EMAIL_PAPOTE, mail.alerteAdmin({ titre, detail, commande }))
+    .catch((e) => logger.error(`Alerte non envoyée : ${titre}`, e.message)),
+  preleverMateriel: (...a) => preleverMateriel(...a),
+  paiementDejaPasse: (...a) => paiementDejaPasse(...a),
+  refusNet: (e) => refusNet(e),
+});
+exports.casses = casses;
+
+exports.gestionCasse = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE], memory: '512MiB' }, avecHistorique('gestionCasse', async (request) => {
+  verifierAdmin(request);
+  if (reveil(request)) return { ok: true };
+  return casses.gerer(request.data, request.auth.token.email || request.auth.uid);
+}));
+
+// Lien « Je ne suis pas d'accord » de l'e-mail (mapapote.fr/casse, firebase.vitrine.json) : un GET mène à la page
+// casse.html du site sans rien changer (les antivirus ouvrent les liens) ; le bouton de la page envoie un POST.
+const PAGE_CASSE = 'https://mapapote.fr/casse.html';
+exports.contesterCasse = onRequest({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, async (req, res) => {
+  const p = { ...(req.query || {}), ...(typeof req.body === 'object' && req.body ? req.body : {}) };
+  res.set('Cache-Control', 'no-store');
+  const c = typeof p.c === 'string' && /^[A-Za-z0-9_-]{3,100}$/.test(p.c) ? p.c : null;
+  const j = typeof p.j === 'string' && /^[0-9a-f]{32}$/.test(p.j) ? p.j : null;
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    res.redirect(303, `${PAGE_CASSE}${c && j ? `?c=${encodeURIComponent(c)}&j=${j}` : ''}`);
+    return;
+  }
+  if (req.method !== 'POST') { res.status(405).set('Allow', 'GET, POST').end(); return; }
+  if (!c || !j) { res.status(404).json({ ok: false, erreur: 'lien-inconnu' }); return; }
+  try {
+    const r = await casses.contester(c, { jeton: j, message: typeof p.message === 'string' ? p.message.trim().slice(0, 1000) : '' });
+    if (r.inconnu) { res.status(404).json({ ok: false, erreur: 'lien-inconnu' }); return; }
+    res.status(200).json({ ok: true, statut: r.statut || null });
+  } catch (e) {
+    logger.error(`Commande ${c} : contestation de la casse non notée`, e.message);
+    res.status(503).json({ ok: false, erreur: 'indisponible' });
+  }
+});
+
 exports.gestionRenvoyerCode = onCall({ secrets: [MAIL_MOT_DE_PASSE] }, avecHistorique('gestionRenvoyerCode', async (request) => {
   verifierAdmin(request);
   const d = request.data || {};
@@ -3654,6 +3706,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   }
   ajouter(actives.filter((c) => c.restitution && c.restitution.statut === 'echec').length, 'prélèvement(s) du matériel non rendu refusé(s), à relancer depuis Stripe');
   ajouter(commandes.filter((c) => (c.contestations || []).length).length, 'commande(s) avec un prélèvement contesté à la banque');
+  // Matériel rendu cassé : contesté, refusé par la banque, ou e-mail pas confirmé (casse.js).
+  for (const l of require('./casse').lignesAFaire(commandes, maintenant)) liste.push(l.texte);
   // Après un décès, rien n'est prélevé tout seul (Tanguy, 09/12) : une ligne par famille, à lui de l'appeler.
   for (const c of actives.filter((x) => x.restitution && x.restitution.statut === 'attendue' && x.restitution.deuilAVoirLe)) {
     // Montant du matériel prêté (Tanguy, 09/12 : la carte SIM compte, 10 €), pour l'appel ; jamais pour une offerte.
