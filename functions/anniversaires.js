@@ -3,7 +3,10 @@
 // la personne âgée (agenda) ; jusqu'ici, les téléphones des proches ne disaient rien.
 //
 // - Tous les anniversaires de l'agenda de la famille (families/{fid}/birthdays) : la personne âgée, un petit-enfant,
-//   un proche (« membre-<uid> », donné en arrivant dans « Vos informations »).
+//   un proche (« membre-<uid> », donné en arrivant dans « Vos informations »). Et celui de la personne elle-même
+//   (families/{fid}.naissance = { day, month, year? }, donné dans l'onglet Anniversaires, Tanguy 21/12), au nom de la
+//   tablette (« C'est l'anniversaire de Mamie Emma aujourd'hui ») : il n'est pas dans la liste, sinon la tablette lui
+//   dirait « c'est l'anniversaire de Mamie Emma ».
 // - Pas à la personne elle-même : un proche ne reçoit pas « C'est l'anniversaire de Paul » s'il est Paul.
 // - Un 29 février se fête le 28 février les années sans 29 (même règle que l'agenda et la tablette, 09/12).
 // - Rien pour une famille sans abonnement actif, en pause, en deuil ou dont la tablette est rendue (comme les
@@ -54,6 +57,11 @@ async function anniversaires({ db = base(), maintenant = Date.now(), pousser = e
     if (!estActif(famille.abonnement) || enPause.has(fam.id)) continue;
     try {
       const fetes = (await fam.ref.collection('birthdays').get()).docs.filter((d) => cEstAujourdhui(d.data(), auj));
+      const n = famille.naissance;
+      if (n && cEstAujourdhui(n, auj) && String(famille.name || '').trim()) {
+        const d = { name: famille.name, day: n.day, month: n.month, year: n.year };
+        fetes.push({ id: 'personne', data: () => d, get: (k) => d[k] });
+      }
       if (!fetes.length) continue;
       const membres = await fam.ref.collection('members').get();
       const proches = membres.docs.filter((m) => m.get('role') === 'famille' && m.get('status') !== 'pending').map((m) => m.id);

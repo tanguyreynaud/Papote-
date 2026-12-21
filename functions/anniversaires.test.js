@@ -49,3 +49,19 @@ test('à 9 h : les proches sont prévenus, pas la personne fêtée, pas un proch
   assert.strictEqual(envois[0].data.voir, 'anniversaires');
   assert.strictEqual(envois[0].data.groupe, 'anniversaire');
 });
+
+test('son anniversaire à elle (fiche de la famille, 21/12) : tous les proches, au nom de la tablette', async () => {
+  const db = base({
+    F1: {
+      fiche: { abonnement: { statut: 'actif' }, name: 'Mamie Emma', naissance: { day: 16, month: 12, year: 1941 } },
+      anniv: {},
+      membres: { julie: { role: 'famille' }, paul: { role: 'famille' }, tab: { role: 'tablette' } },
+    },
+    F2: { fiche: { abonnement: { statut: 'actif' }, name: 'Papi Jean', naissance: { day: 3, month: 1 } }, anniv: {}, membres: { eve: { role: 'famille' } } },
+  });
+  const envois = [];
+  await anniversaires({ db, maintenant: Date.parse('2026-12-16T08:00:00Z'), pousser: async (_db, fid, uids, data) => { envois.push({ fid, uids, data }); return uids.length; } });
+  assert.deepStrictEqual(envois.map((e) => [e.fid, e.uids]), [['F1', ['julie', 'paul']]]);
+  assert.strictEqual(envois[0].data.titre, 'C\'est l\'anniversaire de Mamie Emma aujourd\'hui');
+  assert.match(envois[0].data.texte, /^85 ans\./);
+});
