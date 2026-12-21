@@ -12,13 +12,24 @@ de `main`, de `claude/project-thread-dlattc` et de `claude/project-thread-cmnwxy
 | `claude/project-thread-dlattc` | appli web des proches et admin, règles de la base et du stockage, relais vidéo | `web/index.html` + `web/js/famille.js` (appli), `web/admin.html` + `web/js/admin.js`, `gestion.js` (admin), `web/sw.js` (hors ligne), `firestore.rules`, `storage-eu.rules`, `turn-worker/` (relais Cloudflare), `tests/` |
 | `claude/project-thread-cmnwxy` | tablette de Mamie (Android, mode kiosque) | `android/app/src/main/assets/` (`tablette.js`, `appels.js`, `jeux.js`, `bienvenue.js`), `android/app/src/main/java/` (`Sync.java`…), `installation/` (scripts PowerShell du PC, APK) |
 
-**Piège n° 1** : chaque branche garde de vieilles copies des dossiers des deux autres (`web/` et `android/` sur
-`main`, `functions/` et `vitrine/` sur cmnwxy…). Elles ne sont pas publiées. Toujours modifier une partie sur sa
-branche qui fait foi. Exception connue : `outils/galerie` et le banc de `main` lisent `web/` et `android/` depuis les
-autres branches, pas la copie locale.
+**Rangement du 21/12** : les vieilles copies des dossiers des autres branches sont retirées (`web/`, `android/`,
+`maj/` de main ; `android/`, `installation/`, `maj/` et les outils du PC de dlattc ; `functions/`, `vitrine/`,
+`web/`, `telephone/` de cmnwxy). Chaque partie n'existe plus que sur sa branche qui fait foi. Restent exprès :
+- sur `main`, `installation/canal-maj.ps1`, `verifier-canal-maj.ps1` et `installation/tests/` (vérification
+  quotidienne du canal de mise à jour : un horaire GitHub ne tourne que depuis main), et `firestore.indexes.json`
+  (lu par `functions/index-firestore.test.js` ; celui qui est publié est celui de dlattc) ;
+- sur cmnwxy, `outils/` (lancés depuis le PC de Tanguy : `annoncer-version.js`, `cle-tablette.js`,
+  `preparer-tablette.js`…). Les copies de `outils/admin`, `gestion`, `mail`, `stripe`, `support` y sont plus
+  anciennes que celles de main : la bonne version d'un outil du serveur est sur main.
+- `outils/galerie` et le banc de main lisent `web/` et `android/` depuis les autres branches (`git archive`),
+  jamais une copie locale.
 
-Le découpage des gros fichiers en chapitres (branche `claude/project-thread-r0v088`, 04-05/12) n'est **pas
-fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'un seul bloc.
+Les gros fichiers (`famille.js`, `gestion.js` de l'admin, `functions/index.js`, `functions/gestion.js`) sont encore
+d'un seul bloc. Outil de découpage rejouable : `outils/ranger/` sur `claude/project-thread-r0v088`. À faire dans un
+lot à lui seul, quand aucune branche en attente ne touche ces fichiers, en relançant l'outil sur la tête du jour
+(jamais fusionner un vieux découpage à la main). Les essais qui lisent le texte du serveur (`gardes-admin`,
+`historique-admin`, `liens-onglet`, `mail`, `transitions`, `demande-relance` sur main ; `reglages-admin`,
+`mauvais-jours` sur dlattc) devront alors lire les chapitres.
 
 ## Tester
 
@@ -56,14 +67,12 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
 
 ## Où on en est
 
-- **Lot z publié le 13/12** (dlattc 1b1608da, cmnwxy 34656890, tablette 2.99.137 / 244), puis **lot 14-12a** (14/12 :
-  arrivée par lien d'invitation, « Retourner » en petit rond, délais des e-mails automatiques) et **lot 14-12b**
-  (14/12 : image d'appel qui ne se fige plus, son de Mamie allégé sur la SIM, photo du proche à côté de son message,
-  menu « Actions » de l'admin rangé, corrections avant la vraie clé Stripe ; tablette 2.99.138 / 245).
-- Mamie a sa tablette depuis le 13/12 (T-003). Stripe encore en clé de test, commandes fermées.
-- Branches en attente du oui de Tanguy : fiche de passation du fil Gestion
-  (`/mnt/project-files/gestion-passation-14-12.md`) et mémoire `inventaire-branches-14-12`. **Ne pas fusionner**
-  `pqjedc` ni `v5qhi3` avant le Kbis (SIREN vide).
+- Lots publiés jusqu'au **lot Q du 21/12 au matin** (main 8f462e35, dlattc dc07d204) ; le lot suivant (`wbth9d-t`) est chez Gestion. Tablette **2.99.145 / 252** pour toutes
+  (cmnwxy 91c88961, 21/12). Mamie a sa tablette depuis le 13/12 (T-003).
+- Stripe encore en clé de test, commandes fermées. Offre décidée le 21/12 : un seul forfait à 29,90 €/mois (pas
+  encore partout dans le code ni les textes).
+- Ce qui attend : mémoire `publication-21-12` et fiche de passation du fil Gestion. **Ne pas fusionner** `pqjedc` ni
+  `v5qhi3` avant le Kbis (SIREN vide).
 - Avant chaque publication, Gestion vérifie que tout ce qui lui a été remis est bien dans les trois branches.
 
 ## Pièges connus
@@ -91,4 +100,4 @@ fusionné** : `famille.js`, `gestion.js` et `functions/index.js` sont encore d'u
   aucun élément standard du téléphone ; un lien ouvert pendant autre chose part dans un nouvel onglet.
 - Le comportement suit le vrai navigateur (Samsung Internet, Chrome, Safari, Firefox, Edge, vieux et récents).
 
-_Dernière mise à jour : 14/12/2026 (lots 14-12a et 14-12b)._
+_Dernière mise à jour : 21/12/2026 (lot Q, tablette 2.99.145, rangement des vieilles copies)._
