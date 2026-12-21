@@ -52,3 +52,9 @@ test('gabarit du site : le message d\'attente reste sans témoignage, disparaît
   const rempli = pageAvecTemoignages(gabarit, [{ prenom: 'Claire', texte: 'Merci', visible: true, accord: true, recueilliLe: '2027-02-10' }]);
   assert.ok(rempli.includes('Claire') && !rempli.includes('Papote vient de démarrer'));
 });
+
+test('témoignages : étoiles seulement si la famille a donné une note', () => {
+  const t = { prenom: 'Claire', texte: 'Merci', visible: true, accord: true, recueilliLe: '2027-02-10' };
+  assert.ok(!sectionTemoignages([t]).includes('★'));
+  assert.ok(sectionTemoignages([{ ...t, note: 5 }]).includes('★★★★★'));
+});

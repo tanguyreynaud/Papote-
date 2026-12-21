@@ -52,7 +52,7 @@ function pageAvecAvis(gabarit, liste) {
 // Mêmes documents avis/{id}, avec trois champs en plus : photo (adresse https d'une image, facultative),
 // recueilliLe (date du témoignage : Timestamp, Date ou « AAAA-MM-JJ ») et accord (true : la famille a dit oui
 // à la publication). Un témoignage sans accord === true ni date n'est jamais montré (Tanguy, 15/12 : vrais, datés,
-// avec accord). Le texte n'est jamais réécrit.
+// avec accord). Le texte n'est jamais réécrit. Note sur 5 (étoiles) seulement si la famille l'a donnée.
 const MAX_TEMOIGNAGES = 30;
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
@@ -83,6 +83,7 @@ function sectionTemoignages(liste) {
     const photo = photoSure(a.photo);
     return `    <figure class="temoignage"><div class="qui">${photo ? `<img src="${echapper(photo)}" alt="" width="58" height="58" loading="lazy">` : ''}`
       + `<div><b>${echapper(String(a.prenom).trim())}</b>${qui ? `<span>${qui}</span>` : ''}</div></div>`
+      + etoiles(a.note)
       + `<blockquote>« ${echapper(String(a.texte).trim())} »</blockquote>`
       + `<time datetime="${d.toISOString().slice(0, 10)}">Témoignage recueilli en ${MOIS[d.getUTCMonth()]} ${d.getUTCFullYear()}</time></figure>`;
   }).join('\n');

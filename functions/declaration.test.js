@@ -128,3 +128,64 @@ test('« À faire » : une ligne par déclaration pas encore traitée (Tanguy 27
   ]), ['Déclaration à traiter : écran fissuré ou cassé, par Julie (famille Mamie Jeanne)', 'Déclaration à traiter : tablette volée ou perdue, par un proche']);
   assert.deepStrictEqual(lignesAFaire(null), []);
 });
+
+// ---------- « Publier comme témoignage » (21/12) ----------
+const { lireTemoignage, gerer } = require('./declaration')._test;
+
+test('témoignage : accord, prénom, texte et date obligatoires', () => {
+  const ok = { prenom: 'Claire', texte: 'Merci', recueilliLe: '2027-02-10', accord: true };
+  assert.ok(lireTemoignage(ok).t);
+  assert.match(lireTemoignage({ ...ok, accord: false }).erreur, /accord/);
+  assert.match(lireTemoignage({ ...ok, accord: 'true' }).erreur, /accord/);
+  assert.match(lireTemoignage({ ...ok, prenom: ' ' }).erreur, /prénom/);
+  assert.match(lireTemoignage({ ...ok, texte: '' }).erreur, /texte/);
+  assert.match(lireTemoignage({ ...ok, recueilliLe: 'hier' }).erreur, /date/);
+});
+
+function fausseBase() {
+  const docs = new Map();
+  const ref = (chemin) => ({
+    get: async () => ({ exists: docs.has(chemin), get: (k) => (docs.get(chemin) || {})[k] }),
+    set: async (v, o) => { docs.set(chemin, o && o.merge ? { ...(docs.get(chemin) || {}), ...v } : v); },
+    update: async (v) => { docs.set(chemin, { ...(docs.get(chemin) || {}), ...v }); },
+    delete: async () => { docs.delete(chemin); },
+  });
+  return { docs, doc: ref };
+}
+function fauxStockage() {
+  const fichiers = new Map();
+  const store = () => ({ file: (nom) => ({ name: nom, bucket: { name: 'seau' },
+    save: async (o) => { fichiers.set(nom, o); }, delete: async () => { fichiers.delete(nom); } }) });
+  return { fichiers, store };
+}
+
+test('témoignage publié puis retiré : avis visible avec accord, photo https, puis tout effacé', async () => {
+  const db = fausseBase();
+  const s = fauxStockage();
+  const id = 'a'.repeat(24);
+  const r = await gerer({ action: 'temoigner', id, prenom: 'Claire', relation: 'petite-fille de Jeanne', ville: 'Lamastre', texte: 'Merci', recueilliLe: '2027-02-10', accord: true, photo: jpeg() }, db, s.store);
+  const avis = db.docs.get(`avis/r-${id}`);
+  assert.strictEqual(r.avisId, `r-${id}`);
+  assert.strictEqual(avis.visible, true);
+  assert.strictEqual(avis.accord, true);
+  assert.match(avis.photo, /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/seau\/o\/temoignages%2Fr-a+\.jpg\?alt=media&token=/);
+  assert.ok(s.fichiers.has(`temoignages/r-${id}.jpg`));
+  assert.strictEqual(db.docs.get(`declarations/${id}`).temoignage.avisId, `r-${id}`);
+  await gerer({ action: 'retirerTemoignage', id }, db, s.store);
+  assert.ok(!db.docs.has(`avis/r-${id}`));
+  assert.ok(!s.fichiers.has(`temoignages/r-${id}.jpg`));
+});
+
+test('témoignage sans accord : rien n\'est écrit', async () => {
+  const db = fausseBase();
+  const s = fauxStockage();
+  await assert.rejects(gerer({ action: 'temoigner', id: 'b'.repeat(24), prenom: 'A', texte: 'B', recueilliLe: '2027-01-01', accord: false }, db, s.store), /accord/);
+  assert.strictEqual(db.docs.size, 0);
+});
+
+test('témoignage : note gardée seulement de 1 à 5', () => {
+  const ok = { prenom: 'Claire', texte: 'Merci', recueilliLe: '2027-02-10', accord: true };
+  assert.strictEqual(lireTemoignage({ ...ok, note: 5 }).t.note, 5);
+  assert.strictEqual(lireTemoignage({ ...ok, note: 9 }).t.note, null);
+  assert.strictEqual(lireTemoignage(ok).t.note, null);
+});

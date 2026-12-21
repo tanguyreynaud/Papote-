@@ -6,7 +6,9 @@
 //   gestionDeclarations  appel depuis l'admin (badge admin) :
 //                    {action: 'lister'} → {declarations} (sans les photos) ;
 //                    {action: 'photo', chemin} → {contenu (base64), type} ;
-//                    {action: 'traiter', id, traitee} → {ok}
+//                    {action: 'traiter', id, traitee} → {ok} ;
+//                    {action: 'temoigner', id, prenom, relation, ville, texte, recueilliLe, accord, photo?} → {ok, avisId}
+//                    (remarque publiée sur la page Témoignages du site, 21/12) ; {action: 'retirerTemoignage', id} → {ok}
 //
 // Pour les cas où il faut un humain (chargeur, casse, écran fissuré, vol ou perte, colis abîmé, panne après les
 // essais, données personnelles) : la personne choisit le motif, répond à 2 ou 3 questions et ajoute 1 à 3 photos,
@@ -385,7 +387,65 @@ async function gerer(data, db, store) {
       : { statut: 'nouvelle', traiteeLe: admin.firestore.FieldValue.delete() });
     return { ok: true };
   }
+  if (action === 'temoigner') return temoigner(data, db, store);
+  if (action === 'retirerTemoignage') {
+    const id = String((data && data.id) || '');
+    if (!/^[a-f0-9]{24}$/.test(id)) throw new HttpsError('invalid-argument', 'Remarque inconnue.');
+    await db.doc(`avis/r-${id}`).delete();
+    await store().file(`temoignages/r-${id}.jpg`).delete().catch(() => null);
+    await db.doc(`declarations/${id}`).update({ temoignage: admin.firestore.FieldValue.delete() });
+    return { ok: true };
+  }
   throw new HttpsError('invalid-argument', 'Action inconnue.');
+}
+
+// « Publier comme témoignage » (Clients > Remarques, Tanguy 21/12) : la remarque devient un avis/{r-<id>} montré sur
+// la page Témoignages du site (functions/avis.js). Rien sans la case « accord reçu » cochée ni sans date. La photo
+// (facultative, JPEG réduit par l'admin) est rangée dans temoignages/ du bucket avec un jeton de lecture : son
+// adresse https va dans l'avis. « Retirer du site » efface l'avis et la photo.
+function lireTemoignage(data) {
+  const t = {
+    prenom: texte(data.prenom, 40),
+    relation: texte(data.relation, 80),
+    ville: texte(data.ville, 60),
+    texte: texteLong(data.texte, 400),
+    recueilliLe: String(data.recueilliLe || ''),
+    // Note sur 5 donnée par la famille elle-même, ou rien.
+    note: [1, 2, 3, 4, 5].includes(Number(data.note)) ? Number(data.note) : null,
+  };
+  if (data.accord !== true) return { erreur: 'Cochez d\u2019abord l\u2019accord de la famille.' };
+  if (!t.prenom) return { erreur: 'Le prénom manque.' };
+  if (!t.texte) return { erreur: 'Le texte manque.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.recueilliLe) || Number.isNaN(Date.parse(t.recueilliLe))) return { erreur: 'La date manque.' };
+  return { t };
+}
+
+async function temoigner(data, db, store) {
+  const id = String((data && data.id) || '');
+  if (!/^[a-f0-9]{24}$/.test(id)) throw new HttpsError('invalid-argument', 'Remarque inconnue.');
+  const { t, erreur } = lireTemoignage(data || {});
+  if (erreur) throw new HttpsError('invalid-argument', erreur);
+  const avisId = `r-${id}`;
+  const avant = await db.doc(`avis/${avisId}`).get();
+  let photo = avant.exists ? (avant.get('photo') || '') : '';
+  if (data.photo) {
+    const octets = photoValide(data.photo);
+    if (!octets) throw new HttpsError('invalid-argument', 'Photo illisible : choisissez une autre image.');
+    const jeton = crypto.randomUUID();
+    const fichier = store().file(`temoignages/${avisId}.jpg`);
+    await fichier.save(octets, { contentType: 'image/jpeg', metadata: { metadata: { firebaseStorageDownloadTokens: jeton }, cacheControl: 'public, max-age=604800' } });
+    photo = `https://firebasestorage.googleapis.com/v0/b/${fichier.bucket.name}/o/${encodeURIComponent(fichier.name)}?alt=media&token=${jeton}`;
+  } else if (data.sansPhoto === true) {
+    await store().file(`temoignages/${avisId}.jpg`).delete().catch(() => null);
+    photo = '';
+  }
+  const maintenant = admin.firestore.FieldValue.serverTimestamp();
+  await db.doc(`avis/${avisId}`).set({
+    ...t, photo, accord: true, visible: true, ordre: avant.exists ? (avant.get('ordre') || 0) : Date.now() / -1e3,
+    remarqueId: id, ...(avant.exists ? {} : { creeLe: maintenant }), modifieLe: maintenant,
+  }, { merge: true });
+  await db.doc(`declarations/${id}`).update({ temoignage: { avisId, ...t, photo, publieLe: Date.now() } });
+  return { ok: true, avisId, photo };
 }
 
 exports.gestionDeclarations = onCall({ maxInstances: 2 }, async (request) => {
@@ -435,4 +495,4 @@ async function lireAFaire(db) {
 module.exports.lignesAFaire = lignesAFaire;
 module.exports.lireAFaire = lireAFaire;
 module.exports.purgerDeclarations = purgerDeclarations;
-module.exports._test = { lireDemande, photoValide, conversationPropre, etatTablette, resumeTablette, idDeclaration, mailEquipe, mailAuteur, gerer, MOTIFS, ORIGINES_REMARQUE, MAX_PHOTOS, QUOTA_PERSONNE };
+module.exports._test = { lireTemoignage, lireDemande, photoValide, conversationPropre, etatTablette, resumeTablette, idDeclaration, mailEquipe, mailAuteur, gerer, MOTIFS, ORIGINES_REMARQUE, MAX_PHOTOS, QUOTA_PERSONNE };
