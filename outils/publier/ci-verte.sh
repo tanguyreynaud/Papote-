@@ -31,10 +31,11 @@ while :; do
   # Une exécution partielle (titre « [partiel] » : quelques morceaux relancés à la main, ou une branche de travail qui
   # n'a lancé que ce qui la concerne, 21/12) ne compte jamais : seule une vérification complète rend un commit vert.
   # Un push sur un tronc est toujours complet, même si le message du commit commence par « [partiel] ».
-  lignes=$(jq -r '[.workflow_runs[] | select(.name != "Publier")
+  # Groupés par fichier de workflow, pas par nom : dans l'API, un titre de run (run-name) remplace le nom (21/12).
+  lignes=$(jq -r '[.workflow_runs[] | select(.path != ".github/workflows/publier.yml")
       | select(((.display_title // "") | startswith("[partiel]") | not)
                or (.event == "push" and (.head_branch == "main" or .head_branch == "claude/project-thread-dlattc" or .head_branch == "claude/project-thread-cmnwxy")))]
-    | group_by(.name)
+    | group_by(.path)
     | map(([.[] | select(.status == "completed" and .conclusion != "cancelled")] | max_by([.created_at, .run_attempt]))
           // max_by([.created_at, .run_attempt])) | .[]
     | "\(.name)\t\(.status)\t\(.conclusion // "")"' <<<"$json")
