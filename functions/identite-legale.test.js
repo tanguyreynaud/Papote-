@@ -34,7 +34,8 @@ test('SIREN rempli (Kbis reçu) : sinon, ne pas publier le site', () => {
 });
 
 // Médiateur de la consommation (adhésion CM2C du 21/12/2026, valable jusqu'au 21/12/2029) : obligatoire sur le site,
-// dans les CGV et sur le bon de commande (art. L616-1 et R616-1 du Code de la consommation).
+// dans les CGV et « par tout autre moyen approprié » (art. L616-1 du Code de la consommation) : lien « Médiation » du pied de
+// page ; la commande renvoie aux CGV, acceptées sur la page de paiement.
 test('médiateur de la consommation : CM2C indiqué partout, plus de « en cours de désignation »', () => {
   for (const f of ['vitrine/cgv.html', 'vitrine/mentions.html']) {
     const t = lire(f);
@@ -42,7 +43,7 @@ test('médiateur de la consommation : CM2C indiqué partout, plus de « en cours
     assert.match(t, /49 rue de Ponthieu, 75008 Paris/, `${f} : l'adresse de CM2C manque`);
     assert.match(t, /cm2c\.net\/declarer-un-litige\.php/, `${f} : le lien de déclaration du litige manque`);
   }
-  assert.match(lire('vitrine/commande.html'), /cgv\.html#mediation/, 'commande.html : le lien vers le médiateur manque');
+  assert.match(lire('vitrine/accueil.html'), /href="mentions\.html#mediation"/, 'accueil.html : le lien « Médiation » du pied de page manque');
   assert.match(lire('vitrine/cgv.html'), /id="mediation"/, 'cgv.html : l\'ancre #mediation manque');
   for (const f of ['vitrine/cgv.html', 'vitrine/mentions.html', 'functions/support-connaissances.md']) {
     assert.doesNotMatch(lire(f), /en cours de désignation/, f);
