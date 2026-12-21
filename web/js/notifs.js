@@ -136,6 +136,17 @@ function events() {
         : `${deOuD(p.authorName)}${p.authorName}`;
       addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${quoi} ${of}`, PAGE[p.type], { post: p.id }, MAMIE);
     }
+    // Réactions des autres proches sur MES photos et vidéos (ap11, 21/12) : une simple nouvelle, hors du chiffre et
+    // sans notification du téléphone (« sans sonnerie ») ; la pastille montre l'emoji.
+    if (p.authorUid === session.uid && (p.type === 'photo' || p.type === 'video') && p.reactions && typeof p.reactions === 'object') {
+      const plusieurs = p.type === 'photo' && p.photos?.length > 1;
+      const quoi = plusieurs ? `vos ${p.photos.length} photos` : p.type === 'video' ? 'votre vidéo' : 'votre photo';
+      for (const [uid, r] of Object.entries(p.reactions)) {
+        if (uid === session.uid || !r || typeof r.e !== 'string' || !r.e) continue;
+        const date = toDate(r.le);
+        if (date) list.push({ date, icon: 'reaction', emoji: r.e, text: `${r.nom || 'Un proche'} a réagi ${r.e} à ${quoi}`, mine: false, missed: false, page: PAGE[p.type], info: true, cible: { post: p.id }, qui: uid });
+      }
+    }
   }
   // La tablette appelle un proche (calleeUid), ou toute la famille et le SOS (sans calleeUid, comme les appels
   // des proches vers la tablette : on les reconnaît à l'appelant).
@@ -308,13 +319,18 @@ function render() {
     if (e.cible?.sos) li.dataset.sos = String(e.cible.sos);
     if (e.cible?.rappel) li.dataset.rappel = e.cible.rappel;
     if (e.cible?.anniv) li.dataset.anniv = e.cible.anniv;
-    const symbole = `<svg><use href="#i-${{
+    const symbole = e.icon === 'reaction' ? '' : `<svg><use href="#i-${{
       photo: 'photo', video: 'video', message: 'message', seen: 'eye', call: 'call', phone: 'phone', sos: 'sos', member: 'user', agenda: 'agenda',
     }[e.icon]}"/></svg>`;
     const q = personne(e);
-    if (!q) li.innerHTML = `<span class="notif-icon">${symbole}</span>`;
+    if (!q) {
+      li.innerHTML = `<span class="notif-icon">${symbole}</span>`;
+      if (e.icon === 'reaction') li.querySelector('.notif-icon').textContent = e.emoji || '❤️';
+    }
     else {
       li.innerHTML = `<span class="notif-icon avec-visage"><span class="notif-rond"></span><span class="notif-pastille">${symbole}</span></span>`;
+      // Réaction : l'emoji lui-même dans la pastille (texte posé à part : il vient de la base).
+      if (e.icon === 'reaction') li.querySelector('.notif-pastille').textContent = e.emoji || '❤️';
       const rond = li.querySelector('.notif-rond');
       const initiale = () => { rond.textContent = (q.nom || '?').trim().charAt(0).toUpperCase(); };
       if (q.face) {

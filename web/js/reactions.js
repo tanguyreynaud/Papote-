@@ -1,0 +1,171 @@
+// Réactions entre proches sur les photos et les vidéos (liste à faire ap11, Tanguy 17-18/12 et 21/12) : comme dans les
+// grandes messageries, un appui long sur la carte la met en avant et fait flotter au-dessus une pilule blanche de
+// 7 emojis et un rond « + » (d'autres emojis). Un toucher pose la réaction ; toucher la sienne la retire ; une autre
+// la remplace (une réaction par proche et par envoi). Sous l'image, une ligne « ❤️ 😂 Julie et Paul » ; la toucher
+// montre qui a mis quoi. L'auteur le voit dans la cloche, sans notification ni sonnerie (notifs.js).
+// Remplace la fenêtre « Voir en grand / Supprimer » de l'appui long (Tanguy 21/12 : on touche l'image pour la voir en
+// grand, la corbeille est sur la carte et dans la visionneuse).
+//
+// Donnée : families/{fid}/posts/{pid}.reactions = { <uid>: { e: '❤️', nom: 'Julie', le: <heure du serveur> } }.
+// Chacun n'écrit que sa propre case (firestore.rules). La tablette ne lit pas ce champ.
+
+import { db, doc, updateDoc, serverTimestamp, deleteField } from './firebase.js';
+import { dialog, garderOuverte } from './ui.js';
+
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
+export const AUTRES = ['😍', '🥰', '😘', '🤗', '👏', '💪', '🎉', '🥳', '😊', '😁', '🤣', '😅',
+  '😉', '😎', '🤩', '😇', '🙌', '✨', '🌸', '☀️', '🎂', '🐶', '😱'];
+
+/** Les réactions d'un envoi, de la plus ancienne à la plus récente : [{ uid, e, nom, le }]. */
+export function listeReactions(post) {
+  const r = post && post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
+  const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : t instanceof Date ? t.getTime() : 0);
+  return Object.entries(r)
+    .filter(([, x]) => x && typeof x.e === 'string' && x.e)
+    .map(([uid, x]) => ({ uid, e: x.e, nom: typeof x.nom === 'string' ? x.nom : '', le: ms(x.le) }))
+    .sort((a, b) => a.le - b.le);
+}
+
+/** « Julie », « Vous et Julie », « Julie, Paul et 2 autres ». */
+export function nomsReactions(liste, moi) {
+  const noms = [...liste].sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : 0))
+    .map((x) => (x.uid === moi ? 'Vous' : x.nom || 'Un proche'));
+  if (noms.length <= 2) return noms.join(' et ');
+  const reste = noms.length - 2;
+  return `${noms[0]}, ${noms[1]} et ${reste} autre${reste > 1 ? 's' : ''}`;
+}
+
+/** Poser (emoji) ou retirer (null) ma réaction. */
+export function reagir(fid, post, uid, nom, emoji) {
+  const ref = doc(db, 'families', fid, 'posts', post.id);
+  return updateDoc(ref, `reactions.${uid}`, emoji ? { e: emoji, nom: (nom || '').slice(0, 80), le: serverTimestamp() } : deleteField());
+}
+
+/**
+ * La ligne sous l'image : les emojis (le nombre quand il y en a plusieurs du même), puis les prénoms. Vide (null)
+ * sans réaction. surToucher : la liste de qui a mis quoi.
+ */
+export function ligneReactions(post, moi, surToucher) {
+  const liste = listeReactions(post);
+  if (!liste.length) return null;
+  const ligne = document.createElement('button');
+  ligne.type = 'button';
+  ligne.className = 'shot-reac';
+  const compte = new Map();
+  for (const x of liste) compte.set(x.e, (compte.get(x.e) || 0) + 1);
+  const emojis = document.createElement('span');
+  emojis.className = 'shot-reac-emojis';
+  const mien = liste.find((x) => x.uid === moi)?.e;
+  for (const [e, n] of compte) {
+    const pastille = document.createElement('span');
+    pastille.className = `shot-reac-pastille${e === mien ? ' mien' : ''}`;
+    pastille.textContent = n > 1 ? `${e} ${n}` : e;
+    emojis.append(pastille);
+  }
+  const qui = document.createElement('span');
+  qui.className = 'shot-reac-qui';
+  qui.textContent = nomsReactions(liste, moi);
+  ligne.append(emojis, qui);
+  ligne.setAttribute('aria-label', `Réactions : ${liste.map((x) => `${x.uid === moi ? 'vous' : x.nom} ${x.e}`).join(', ')}. Voir le détail`);
+  ligne.addEventListener('click', surToucher);
+  return ligne;
+}
+
+/** Qui a mis quoi, dans une petite fenêtre. Rend 'retirer' si je retire la mienne. */
+export function fenetreQuiAReagi(post, moi) {
+  const liste = listeReactions(post).sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : 0));
+  const texte = liste.map((x) => `${x.e}  ${x.uid === moi ? 'Vous' : x.nom || 'Un proche'}`).join('\n');
+  const boutons = [{ label: 'Fermer', value: false, cls: 'primary' }];
+  if (liste.some((x) => x.uid === moi)) boutons.unshift({ label: 'Retirer la mienne', value: 'retirer', cls: 'secondary' });
+  return dialog(texte, boutons, { title: 'Réactions', cls: 'dialog-reactions', croix: true });
+}
+
+/**
+ * Appui long : la carte en avant (sa copie, au même endroit, au-dessus d'un voile), la pilule d'emojis au-dessus
+ * (ou dessous s'il n'y a pas la place), « + » ouvre les autres emojis. Rend l'emoji choisi, null pour retirer le mien,
+ * ou undefined si on ferme (toucher à côté, Retour du téléphone, Échap).
+ */
+export function barreReactions(carte, actuel) {
+  return new Promise((resolve) => {
+    const rect = carte.getBoundingClientRect();
+    const voile = document.createElement('div');
+    voile.className = 'reac-voile';
+    const copie = carte.cloneNode(true);
+    copie.classList.remove('appui');
+    copie.classList.add('reac-copie');
+    copie.removeAttribute('id');
+    copie.setAttribute('aria-hidden', 'true');
+    copie.inert = true;
+    Object.assign(copie.style, { top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    voile.append(copie);
+
+    const barre = document.createElement('div');
+    barre.className = 'reac-barre';
+    barre.setAttribute('role', 'dialog');
+    barre.setAttribute('aria-label', 'Réagir');
+    const bouton = (e) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `reac-emoji${e === actuel ? ' mien' : ''}`;
+      b.textContent = e;
+      b.setAttribute('aria-label', e === actuel ? `Retirer ${e}` : `Réagir ${e}`);
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); finir(e === actuel ? null : e); });
+      return b;
+    };
+    for (const e of REACTIONS) barre.append(bouton(e));
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.className = 'reac-plus';
+    plus.textContent = '+';
+    plus.setAttribute('aria-label', 'Autres emojis');
+    // Un emoji choisi par « + » hors des 7 : il remplace le dernier rond, pour qu'on voie le sien (comme les messageries).
+    if (actuel && !REACTIONS.includes(actuel)) barre.lastChild.replaceWith(bouton(actuel));
+    barre.append(plus);
+    voile.append(barre);
+
+    const grille = document.createElement('div');
+    grille.className = 'reac-grille';
+    grille.hidden = true;
+    for (const e of [...REACTIONS, ...AUTRES]) grille.append(bouton(e));
+    voile.append(grille);
+
+    // Au-dessus de la carte si la place y est, sinon dessous, toujours dans l'écran (carte plus haute que l'écran :
+    // en haut de l'écran, par-dessus la carte).
+    const placer = (el) => {
+      const h = el.offsetHeight;
+      const w = el.offsetWidth;
+      const haut = Math.max(12, (window.visualViewport?.offsetTop || 0) + 12);
+      const bas = (window.visualViewport?.height || innerHeight) - 12;
+      let top = rect.top - h - 10;
+      if (top < haut) top = rect.bottom + 10 + h <= bas ? rect.bottom + 10 : haut;
+      el.style.top = `${Math.round(Math.min(top, bas - h))}px`;
+      el.style.left = `${Math.round(Math.max(8, Math.min(rect.left + (rect.width - w) / 2, innerWidth - w - 8)))}px`;
+    };
+
+    let fini = false;
+    const fermer = () => finir(undefined);
+    function finir(v) {
+      if (fini) return;
+      fini = true;
+      relacher();
+      document.removeEventListener('keydown', echap, true);
+      voile.classList.add('ferme');
+      setTimeout(() => voile.remove(), 180);
+      resolve(v);
+    }
+    const echap = (e) => { if (e.key === 'Escape') { e.preventDefault(); fermer(); } };
+    plus.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      barre.hidden = true;
+      grille.hidden = false;
+      placer(grille);
+      grille.querySelector('.reac-emoji')?.focus({ preventScroll: true });
+    });
+    voile.addEventListener('click', (e) => { if (e.target === voile || e.target === copie || copie.contains(e.target)) fermer(); });
+    document.addEventListener('keydown', echap, true);
+    const relacher = garderOuverte(fermer);
+    document.body.append(voile);
+    placer(barre);
+    barre.querySelector(actuel ? '.reac-emoji.mien' : '.reac-emoji')?.focus({ preventScroll: true });
+  });
+}

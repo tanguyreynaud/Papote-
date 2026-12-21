@@ -4,7 +4,8 @@
 // - un réglage ouvert pendant qu'un autre l'était arrive par son TITRE en haut de l'écran (avant : le bas du réglage) ;
 //   le Retour du téléphone le referme (avant : retour à l'accueil) ; « Annuler » ramène là où l'on était ;
 // - aucun champ ne prend la main tout seul (le clavier ne s'ouvre que sous le doigt) ;
-// - appui long sur une photo ou un message : un menu d'actions ; la poubelle est rouge.
+// - appui long sur un message : un menu d'actions ; sur une photo : la barre des réactions (ap11, 21/12) ; la poubelle
+//   est rouge.
 const test = require('node:test');
 const assert = require('node:assert');
 const banc = require('../banc');
@@ -140,7 +141,7 @@ test('Clavier : « Ajouter un rappel » et une erreur de saisie n\'ouvrent rien 
   assert.strictEqual(await champActif(julie), '', 'l\'erreur ne rouvre pas le clavier');
 });
 
-test('Appui long sur une photo et sur un message : un menu d\'actions ; poubelle rouge', async () => {
+test('Appui long : réactions sur une photo, menu d\'actions sur un message ; poubelle rouge', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie.appui@exemple.fr', prenom: 'Julie' });
   await g.ouvrirTuile(julie, 'photos');
@@ -157,12 +158,40 @@ test('Appui long sur une photo et sur un message : un menu d\'actions ; poubelle
       || getComputedStyle(del).color.replace(/\s/g, '') === 'rgb(220,38,38)';
   });
   assert.ok(rouge, 'la poubelle est rouge');
+  // Appui long sur la photo : la barre des réactions (ap11, 21/12), plus l'ancienne fenêtre « Voir en grand / Supprimer ».
   await g.appuiLong(julie, '#photos li.shot .shot-frame', 800);
-  const menu = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Cette photo' });
-  await menu.waitFor();
-  assert.ok(await menu.getByRole('button', { name: 'Supprimer' }).isVisible(), '« Supprimer » proposé');
+  const barre = julie.page.locator('.reac-barre');
+  await barre.waitFor();
+  assert.strictEqual(await julie.page.locator('.dialog-back:not(.closing)').count(), 0, 'plus de fenêtre « Cette photo »');
   assert.strictEqual(await julie.page.locator('#viewer').isVisible(), false, 'la photo ne s\'ouvre pas en plus');
-  await menu.getByRole('button', { name: 'Voir en grand' }).click();
+  assert.strictEqual(await barre.locator('.reac-emoji').count(), 7, '7 emojis, puis « + »');
+  // Le Retour du téléphone la ferme, la page reste.
+  await julie.page.goBack();
+  await julie.page.locator('.reac-voile').waitFor({ state: 'detached' });
+  assert.ok(await julie.page.locator('#view-photos').isVisible(), 'Retour : la barre se ferme, Photos reste');
+  // ❤️ posé : « ❤️ Vous » en bas de la carte, tout de suite.
+  await g.appuiLong(julie, '#photos li.shot .shot-frame', 800);
+  await barre.waitFor();
+  await barre.getByRole('button', { name: 'Réagir ❤️' }).click();
+  const ligne = julie.page.locator('#photos li.shot .shot-reac').first();
+  await ligne.waitFor();
+  assert.match(await ligne.innerText(), /❤️[\s\S]*Vous/);
+  // « + » : d'autres emojis ; 🎉 remplace ❤️ (une réaction par proche).
+  await g.appuiLong(julie, '#photos li.shot .shot-frame', 800);
+  await barre.waitFor();
+  assert.ok(await barre.locator('.reac-emoji.mien').isVisible(), 'ma réaction est entourée dans la barre');
+  await julie.page.click('.reac-plus');
+  await julie.page.locator('.reac-grille').getByRole('button', { name: 'Réagir 🎉' }).click();
+  await julie.page.waitForFunction(() => /🎉/.test(document.querySelector('#photos li.shot .shot-reac')?.textContent || ''));
+  assert.doesNotMatch(await ligne.innerText(), /❤️/, 'une seule réaction par proche');
+  // Toucher la ligne : qui a mis quoi ; « Retirer la mienne » l'enlève.
+  await ligne.click();
+  const qui = julie.page.locator('.dialog-back:not(.closing) .dialog', { hasText: 'Réactions' });
+  await qui.waitFor();
+  await qui.getByRole('button', { name: 'Retirer la mienne' }).click();
+  await julie.page.locator('#photos li.shot .shot-reac').waitFor({ state: 'detached' });
+  // Toucher l'image l'ouvre toujours en grand.
+  await julie.page.locator('#photos li.shot .shot-frame').first().click();
   await julie.page.locator('#viewer').waitFor({ state: 'visible' });
   await julie.page.goBack();
   await julie.page.locator('#viewer').waitFor({ state: 'hidden' });
