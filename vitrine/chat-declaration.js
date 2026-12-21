@@ -307,6 +307,12 @@
       document.head.appendChild(s);
       styleMis = true;
     }
+    // Un autre sujet demandé tout droit (« Un gros problème ? » de la page Aide, 21/12) : la demande commencée sur un
+    // autre sujet laisse la place.
+    if (formulaire && !formulaire.fini && motif && formulaire.motif && formulaire.motif !== motif) {
+      if (formulaire.carte.parentNode) formulaire.carte.parentNode.removeChild(formulaire.carte);
+      formulaire = null;
+    }
     if (formulaire && !formulaire.fini) {
       outils.fil.appendChild(formulaire.carte);
       formulaire.outils = outils;
@@ -335,6 +341,8 @@
       if (e.target.closest && e.target.closest('button') && a && f.carte.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName)) setTimeout(function () { a.blur(); }, 0);
     });
     var d = brouillon();
+    // Sujet demandé tout droit (page Aide, 21/12) différent du brouillon gardé : le nouveau sujet l'emporte.
+    if (d && motif && d.motif && d.motif !== motif && MOTIFS.some(function (m) { return m.id === motif; })) d = null;
     if (d) {
       f.motif = d.motif; f.reponses = d.reponses || {}; f.texte = d.texte; f.message = d.message; f.photosPerdues = d.photos > 0;
       if (typeof d.cle === 'string') f.cle = d.cle;

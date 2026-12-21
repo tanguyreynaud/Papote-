@@ -1291,6 +1291,26 @@
       ouvrir(true);
       return ouvrirRemarque(texte, origine);
     },
+    // « Un gros problème avec la tablette ? » de la page Aide de l'appli (ap59, 21/12) : la demande à l'équipe s'ouvre
+    // tout droit sur ce sujet. Renvoie false si elle ne peut pas (appli pas à jour, pas connecté) : l'appli pose alors
+    // la question à l'assistant.
+    // Rangée dans la conversation comme une main passée par l'assistant : elle survit au bonjour, à la fermeture et au
+    // retour, comme une demande ouverte par « Contacter l'équipe ».
+    contacter: function (motif) {
+      if (!declarationPossible() || enAttente) return false;
+      var dernier = historique[historique.length - 1];
+      if (dernier && dernier.contact && dernier.contactOuvert && dernier.motif === motif) { ouvrir(true); return true; }
+      if (dernier && dernier.contact) dernier.contactOuvert = false;
+      historique.push({ role: 'assistant', content: 'Remplissez cette petite demande : l\u2019équipe Papote s\u2019en occupe et vous répond sous 48 h.', contact: true, contactOuvert: true, motif: motif, t: Date.now() });
+      sauver();
+      if (panneau.classList.contains('ps-ouvert')) contenu(false, true); else ouvrir(true);
+      // On lit la demande depuis son titre (pas depuis son bas, où le fil se pose d'habitude).
+      setTimeout(function () {
+        var c = fil.querySelector('.ps-decl');
+        if (c) fil.scrollTop += c.getBoundingClientRect().top - fil.getBoundingClientRect().top - 12;
+      }, 60);
+      return true;
+    },
     ouvrir: function (question) {
       ouvrir(true);
       if (typeof question !== 'string' || !question.trim()) return;
