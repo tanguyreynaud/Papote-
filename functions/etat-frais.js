@@ -49,7 +49,8 @@ function blocEtat(r) {
   }
   return '# Nouvelles de la tablette demandées à l’instant\n\nLa tablette n’a pas répondu en 10 secondes. Elle est peut-être '
     + 'éteinte, débranchée, sans connexion, ou en train de redémarrer. Dis-le calmement, sans inquiéter, et propose de '
-    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer).';
+    + 'vérifier sur place qu’elle est allumée et branchée (ou « Dépanner la tablette » pour réessayer). Si elle est branchée, demande '
+    + 'si quelqu’un est à côté d’elle, puis guide pas à pas vers un Wi-Fi de secours (Dépannage, « Tablette injoignable »).';
 }
 
 // Pose l'ordre et attend la réponse. deps : { db (Firestore), maintenant(), horodatage(), attenteMs }.
