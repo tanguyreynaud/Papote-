@@ -157,6 +157,23 @@ public class RepriseTest {
     }
 
     @Test
+    public void appelQuiCommenceArreteLaVideoPuisElleReprend() throws Exception {
+        // ap06 (21/12) : un appel commence pendant le téléchargement, on s'arrête, la partie reçue reste.
+        File cible = new File(dossier, "v.mp4");
+        java.util.concurrent.atomic.AtomicInteger morceaux = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            Reprise.telecharger(url(), cible, 30L << 20, OUVREUR, () -> morceaux.incrementAndGet() >= 3);
+            fail("l'appel doit arrêter le téléchargement");
+        } catch (Reprise.Interrompu attendu) { }
+        assertFalse(cible.exists());
+        long recu = Reprise.partie(cible).length();
+        assertTrue("une partie reçue, pas tout", recu > 0 && recu < contenu.length);
+        Reprise.Resultat r = Reprise.telecharger(url(), cible, 30L << 20, OUVREUR, () -> false);
+        assertTrue(r.repris);
+        assertArrayEquals(contenu, Files.readAllBytes(cible.toPath()));
+    }
+
+    @Test
     public void troisCoupuresDeSuiteLeFichierArriveQuandMeme() throws Exception {
         File cible = new File(dossier, "v.mp4");
         couperApres = 300_000;

@@ -1301,7 +1301,8 @@ final class Sync {
      * forfait presque épuisé, ou qui a eu ses 3 essais du jour, attend sans faire tourner la tablette plus souvent.
      */
     private boolean mediaEnAttente(boolean bientot) {
-        if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE)) return false;
+        // Carte au ralenti (ap06, 21/12) : les vidéos ne sont plus retenues, le tour de 5 minutes continue de les faire avancer.
+        if (bientot && Forfait.economie(context, Forfait.PALIER_SERRE) && Forfait.videosRetenues(context)) return false;
         // Vidéo retenue par le forfait (95 % ou enveloppe vidéo) : rien à faire avant le Wi-Fi ou le forfait suivant.
         boolean retenues = Forfait.videosRetenues(context);
         for (Post p : posts.values()) {
@@ -1352,6 +1353,9 @@ final class Sync {
     /** Vidéos : le base64 est découpé en posts/{id}/media/video0, video1… */
     private void downloadVideos(String fid) {
         if (!Forfait.videosRetenues(context)) { retenueAnnoncee = false; retenueADire = false; }
+        // Jamais pendant un appel (Tanguy, 15/12) : la vidéo prendrait le peu de réseau de l'appel, surtout au ralenti.
+        // Le tour suivant (5 minutes au plus, mediaEnAttente) la reprend là où elle en était.
+        if (MainActivity.enAppel()) return;
         for (Post p : posts.values()) {
             if (!"video".equals(p.type) || p.videoPath != null || abandonne(p)) continue;
             if (p.chunks <= 0 && p.videoUrl == null) continue;
@@ -1372,6 +1376,9 @@ final class Sync {
                 // Nouveau format : jusqu'à ~30 Mo, écrit directement dans un fichier.
                 try {
                     file = downloadToFile(p.videoUrl, p.id, p.mime != null && p.mime.contains("webm") ? "webm" : "mp4");
+                } catch (Reprise.Interrompu e) {
+                    Journal.log(context, "Vidéo " + p.id + " : téléchargement mis en pause pendant l'appel, reprise après");
+                    return;
                 } catch (Exception e) {
                     Log.w(TAG, "Vidéo " + p.id, e);
                     echecMedia(p);
@@ -1461,18 +1468,29 @@ final class Sync {
         // là où le précédent s'est arrêté (Reprise : Range, taille et empreinte vérifiées avant l'usage).
         boolean video = !"jpg".equals(ext) && !"mp3".equals(ext);
         String cle = "essaisJour:" + id;
+        String essaisAvant = prefs.getString(cle, null);
         if (video) {
             if (!videoPermise(id)) throw new IOException("3 essais aujourd'hui, nouvel essai demain");
-            prefs.edit().putString(cle, Reprise.noterEssai(prefs.getString(cle, null), aujourdhui())).apply();
+            prefs.edit().putString(cle, Reprise.noterEssai(essaisAvant, aujourdhui())).apply();
         }
         File cible = new File(imageDir, id + "." + ext);
-        Reprise.Resultat r = Reprise.telecharger(url, cible, max, (adresse) -> {
-            javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) adresse.openConnection();
-            c.setConnectTimeout(20_000);
-            c.setReadTimeout(60_000);
-            AppCheck.addHeader(context, c, url);
-            return c;
-        });
+        Reprise.Resultat r;
+        try {
+            // Une vidéo s'arrête si un appel commence (ap06) : la partie reçue reste, la suite après l'appel.
+            r = Reprise.telecharger(url, cible, max, (adresse) -> {
+                javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) adresse.openConnection();
+                c.setConnectTimeout(20_000);
+                c.setReadTimeout(60_000);
+                AppCheck.addHeader(context, c, url);
+                return c;
+            }, video ? MainActivity::enAppel : null);
+        } catch (Reprise.Interrompu e) {
+            // Pas un essai raté : l'essai du jour est rendu.
+            SharedPreferences.Editor ed = prefs.edit();
+            if (essaisAvant == null) ed.remove(cle); else ed.putString(cle, essaisAvant);
+            ed.apply();
+            throw e;
+        }
         if (video) prefs.edit().remove(cle).apply();
         if (r.repris) Journal.log(context, "Envoi " + id + " : téléchargement repris là où il s'était arrêté");
         return r.fichier;
@@ -1680,7 +1698,7 @@ final class Sync {
 
     private boolean pageMorteNotee;
 
-    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos (95 % ou enveloppe vidéo atteinte), ou null. */
+    /** Champ sim.videosRetenuesDepuis : début de la retenue des vidéos (Forfait.videosRetenues), ou null. */
     private JSONObject videosRetenuesDepuis() throws JSONException {
         if (!Forfait.videosRetenues(context)) {
             if (prefs.contains("videosRetenuesDepuis")) prefs.edit().remove("videosRetenuesDepuis").apply();
@@ -3254,7 +3272,9 @@ final class Sync {
                     debut = d.has("timestampValue") ? d.optString("timestampValue").substring(0, 10) : d.optString("stringValue", "");
                 }
             }
-            Forfait.regler(context, mo, jour, debut);
+            // finForfait : « bloque » (internet coupé au bout du forfait) ou « reduit » (au ralenti, défaut).
+            String fin = f != null && f.has("finForfait") ? f.getJSONObject("finForfait").optString("stringValue", "reduit") : "reduit";
+            Forfait.regler(context, mo, jour, debut, fin);
             Forfait.reglerVisio(context, reception, envoi);
         } catch (Exception e) {
             Log.w(TAG, "Forfait de la famille", e);

@@ -19,7 +19,7 @@ import java.util.TimeZone;
  *   niveau 1 (65 %, 60 % avant le 07/12) : la visio sur SIM passe en « Éco » (2,8 Mo la minute au lieu de 4,4, encore nette) ;
  *   niveau 2 (70 %) : visio réduite (≈ 1,6 Mo la minute) ;
  *   niveau 3 (80 %) : plus d'image dans les appels (le son seul) ;
- *   niveau 4 (95 %) : en plus, plus de vidéos reçues, de météo ni de mise à jour sur SIM (textes et photos passent).
+ *   niveau 4 (95 %) : en plus, ni météo ni mise à jour sur SIM ; les vidéos, voir videosRetenues (au ralenti : elles passent).
  * Décision de Tanguy du 04/12 : au-dessus de 80 % plus d'appel vidéo, les 20 % qui restent sont gardés pour
  * les fonctions de base (photos, messages, rappels, appels sans image). Avant : 70, 88 et 95 % (29/10).
  * Le palier est relu chaque minute pendant un appel (appels.js, suivreRegime) : il s'applique en cours d'appel.
@@ -31,6 +31,8 @@ import java.util.TimeZone;
  *   debut : date « aaaa-mm-jj » d'une recharge, pour les pass de 30 jours (Lyca) : cycles de 30 jours.
  *   visio : { reception, envoi } en kbit/s, réglage d'essai de la visio sur SIM (outils/admin/visio-sim.bat) ;
  *           absent = réglage de la page (appels.js : 500 reçus, 120 envoyés). Jamais appliqué sur le Wi-Fi.
+ *   finForfait : « reduit » (défaut : internet au ralenti une fois le forfait épuisé, sans coupure ni surcoût)
+ *           ou « bloque » (internet coupé jusqu'au forfait suivant). Écrit par l'admin (gestion.js).
  */
 final class Forfait {
     static final long DEFAUT_MO = 1000;
@@ -46,6 +48,16 @@ final class Forfait {
     }
 
     /** Réglage lu avec la fiche de la famille (mo ≤ 0 : pas de limite ; debut vide : jour du mois). */
+    static void regler(Context c, long mo, int jour, String debut, String fin) {
+        SharedPreferences pf = prefs(c);
+        boolean bloque = "bloque".equals(fin);
+        if (pf.getBoolean("forfaitBloque", false) != bloque) {
+            pf.edit().putBoolean("forfaitBloque", bloque).apply();
+            Journal.log(c, "Forfait SIM : " + (bloque ? "internet coupé" : "internet au ralenti") + " une fois le forfait épuisé");
+        }
+        regler(c, mo, jour, debut);
+    }
+
     static void regler(Context c, long mo, int jour, String debut) {
         SharedPreferences p = prefs(c);
         long moAvant = p.getLong("forfaitMo", DEFAUT_MO);
@@ -144,11 +156,17 @@ final class Forfait {
 
     /**
      * Enveloppe des vidéos reçues sur la SIM (Tanguy, 07/12 : « s'il envoie 200 vidéos il n'y a plus d'appel »).
-     * Le forfait est d'abord pour les appels : au-delà de 20 % du forfait en vidéos reçues sur la SIM dans le cycle
-     * (200 Mo pour 1 Go, ≈ 23 vidéos d'une minute, bien plus de vidéos courtes), les nouvelles vidéos attendent le
-     * forfait suivant ou le Wi-Fi, comme à 95 %. Les photos restent libres. Aucun compteur montré à la famille.
+     * Au-delà de 20 % du forfait en vidéos reçues sur la SIM dans le cycle (200 Mo pour 1 Go, ≈ 23 vidéos d'une
+     * minute), les nouvelles vidéos attendent, comme à 95 %. Les photos restent libres. Aucun compteur montré à la famille.
+     *
+     * Carte à débit réduit (Tanguy, 15/12 et 17/12, ap06) : une fois le forfait épuisé, l'opérateur ne coupe pas, il
+     * ralentit. Les vidéos ne sont donc plus reportées au mois suivant : elles continuent d'arriver, plus lentement,
+     * jamais pendant un appel (Sync.downloadVideos). RESERVE_APPELS dit si l'enveloppe et les 95 % les retiennent encore
+     * jusqu'à l'épuisement du forfait (réserve pour les appels) ou plus du tout. Carte « bloque » : rien ne change,
+     * elles attendent le forfait suivant ou le Wi-Fi.
      */
     static final int ENVELOPPE_VIDEO = 20; // pour cent du forfait
+    static final boolean RESERVE_APPELS = false; // choix de Tanguy (21/12)
 
     static long enveloppeVideoOctets(long plafondMo) {
         return plafondMo <= 0 ? Long.MAX_VALUE : plafondMo * 1_000_000L * ENVELOPPE_VIDEO / 100;
@@ -166,7 +184,8 @@ final class Forfait {
         long avant = videosSimOctets(c), apres = avant + octets, plafond = plafondMo(c);
         prefs(c).edit().putLong("videoSimCycle", debutCycleMs(c)).putLong("videoSimOctets", apres).apply();
         if (avant < enveloppeVideoOctets(plafond) && apres >= enveloppeVideoOctets(plafond)) {
-            Journal.log(c, "Forfait SIM : " + apres / 1_000_000 + " Mo de vidéos reçues sur la SIM ce mois-ci, les suivantes attendront le forfait suivant ou le Wi-Fi");
+            Journal.log(c, "Forfait SIM : " + apres / 1_000_000 + " Mo de vidéos reçues sur la SIM ce mois-ci"
+                    + (videosRetenues(c) ? ", les suivantes attendront" : ", les suivantes arrivent quand même"));
         }
     }
 
@@ -174,9 +193,37 @@ final class Forfait {
         return videosOctets >= enveloppeVideoOctets(plafondMo);
     }
 
-    /** Les nouvelles vidéos attendent : sur la SIM, et forfait à 95 % ou enveloppe des vidéos atteinte. */
+    /** Carte à internet coupé au bout du forfait (finForfait « bloque »), et non au ralenti. */
+    static boolean bloque(Context c) {
+        return prefs(c).getBoolean("forfaitBloque", false);
+    }
+
+    /** Forfait du cycle entièrement utilisé (carte à débit réduit : la SIM est au ralenti). */
+    static boolean epuise(long plafondMo, long consoMo) {
+        return plafondMo > 0 && consoMo >= plafondMo;
+    }
+
+    /**
+     * Les nouvelles vidéos attendent-elles ? Jamais sur le Wi-Fi. Carte coupée au bout du forfait : à 95 % ou enveloppe
+     * atteinte. Carte au ralenti : jamais (RESERVE_APPELS faux), ou seulement tant que le forfait n'est pas épuisé.
+     */
+    static boolean videosRetenues(boolean surSim, boolean bloque, boolean reserve, int niveau, boolean enveloppe, boolean epuise) {
+        if (!surSim) return false;
+        boolean seuil = niveau >= PALIER_SERRE || enveloppe;
+        if (bloque) return seuil;
+        return reserve && seuil && !epuise;
+    }
+
     static boolean videosRetenues(Context c) {
-        return surSim(c) && (niveau(c) >= PALIER_SERRE || enveloppeVideoAtteinte(plafondMo(c), videosSimOctets(c)));
+        if (!surSim(c)) return false;
+        long plafond = plafondMo(c), conso = consoMo(c);
+        return videosRetenues(true, bloque(c), RESERVE_APPELS, niveau(plafond, conso),
+                enveloppeVideoAtteinte(plafond, videosSimOctets(c)), epuise(plafond, conso));
+    }
+
+    /** Carte au ralenti (forfait épuisé, sur la SIM) : les vidéos arrivent, mais lentement. */
+    static boolean auRalenti(Context c) {
+        return surSim(c) && !bloque(c) && epuise(plafondMo(c), consoMo(c));
     }
 
     /** État pour la page (pont simBudget) et la famille : {plafondMo, consoMo, niveau, sim, cycleDebut}. */

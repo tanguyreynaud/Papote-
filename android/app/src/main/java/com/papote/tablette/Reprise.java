@@ -38,6 +38,13 @@ final class Reprise {
         HttpURLConnection ouvrir(URL url) throws IOException;
     }
 
+    /** Téléchargement arrêté exprès (un appel commence) : la partie reçue reste, pas un échec. */
+    static final class Interrompu extends IOException {
+        Interrompu() {
+            super("Arrêté pendant un appel");
+        }
+    }
+
     /** Fichier plus gros que permis : refusé pour de bon. */
     static final class TropGros extends IOException {
         TropGros(String message) { super(message); }
@@ -66,6 +73,12 @@ final class Reprise {
 
     /** Télécharge url dans cible, en reprenant la partie déjà reçue si c'est le même fichier. */
     static Resultat telecharger(String url, File cible, long max, Ouvreur ouvreur) throws IOException {
+        return telecharger(url, cible, max, ouvreur, null);
+    }
+
+    /** arret : relu à chaque morceau ; vrai = on s'arrête (Interrompu), la suite reprendra là où on en est. */
+    static Resultat telecharger(String url, File cible, long max, Ouvreur ouvreur,
+            java.util.function.BooleanSupplier arret) throws IOException {
         File partie = partie(cible);
         File infoF = info(cible);
         String[] info = lireInfo(infoF); // url, validateur, total, md5
@@ -128,6 +141,7 @@ final class Reprise {
                         throw new TropGros("Fichier trop gros (plus de " + max + " octets)");
                     }
                     out.write(buf, 0, n);
+                    if (arret != null && arret.getAsBoolean()) throw new Interrompu();
                 }
             } finally {
                 out.close();
