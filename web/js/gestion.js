@@ -8,6 +8,7 @@ import { silenceTolereMs } from './silence.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 import './declarations.js';
 import { reponseTablette } from './reponse-tablette.js';
+import { blocCasse, ouvrirCasseApres } from './casse.js';
 import { proposerAnnuler, retirerAnnuler, suivreAction, montrerListe, demanderApp, demander, choisirDansListe, saisir, prevenir, menuPoints, menusDansLaPage, annoncer, boutonCharge, patienter, ligneModifiable, faitEnGras, iconeCrayon } from './dialogue.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -1006,6 +1007,8 @@ function afficherAccueil() {
     // Déclarations des familles pas encore traitées (texte du serveur, declaration.js) : ouvre Clients > Déclarations.
     // « Remarque à lire… » (remarques et idées des familles, 16/12) : vers l'onglet Remarques.
     ...(donnees.declarationsAFaire || []).map((texte) => [1, texte, /^Remarque/.test(texte) ? '#clients/remarques' : '#clients/declarations', 'ko']),
+    // Casse contestée, refusée par la banque, ou e-mail pas confirmé (texte du serveur, functions/casse.js) : ouvre la commande.
+    ...(donnees.casseAFaire || []).map(({ texte, commande }) => [1, texte, versCommande({ id: commande }), 'ko']),
     // Même numéro de portable pour deux proches d'une famille (tel-unique.js) : plus dans « À faire » (Tanguy, 08/12 :
     // l'affaire de la famille, pas la sienne) ; le mot reste sur la page de la famille.
   ].filter(([n]) => n > 0);
@@ -1283,7 +1286,7 @@ async function remplirCommande(id) {
     return;
   }
   // Même commande déjà affichée : garder les factures déjà lues et ce qui est en cours de saisie.
-  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes]);
+  const cle = JSON.stringify([c.id, etatCommande(c), c.preparation, c.fid, c.tabletteRelieeLe || null, c.etiquettes, c.casse && [c.casse.statut, c.casse.actions]]);
   if (commandeAffichee === cle && $('dc-corps').children.length) return;
   commandeAffichee = cle;
   const t = donnees.stock.find((x) => x.commande === c.id);
@@ -1354,6 +1357,14 @@ async function remplirCommande(id) {
       })) : null,
     zoneRemplacement,
     zoneReception,
+    // Matériel rendu cassé (casse.js) : « Facturer la casse » une fois le retour enregistré, puis son suivi.
+    blocCasse(c, async (texte) => {
+      annonceCommande = texte;
+      commandeAffichee = null;
+      donnees = await lireDonnees(true);
+      afficherTout();
+      signalerChangement();
+    }),
     h('div', { class: 'deux-colonnes' },
       // À gauche ce qui avance (parcours, paiements) ; à droite ce qui ne bouge pas (client, livraison, matériel).
       h('div', {},
@@ -1850,12 +1861,14 @@ function zoneMaterielRecu(c, t) {
   const caseDe = (k) => cases.map((l) => l.querySelector('input')).find((i) => i.value === k);
   if (caseDe('sim')) caseDe('tablette').addEventListener('change', (e) => { caseDe('sim').checked = e.target.checked; });
   const msg = h('p', { class: 'small error', hidden: true });
+  // Revenu abîmé (casse.js, 21/12) : le retour s'enregistre d'abord, puis « Facturer la casse » s'ouvre sur la commande.
+  const abime = c.offerte ? null : h('label', { class: 'case case-abime' }, h('input', { type: 'checkbox', value: 'abime' }), ' Revenu abîmé : facturer la casse ensuite (photo demandée)');
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
   const zone = h('div', { class: 'zone-remplacement no-print', hidden: true },
     h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : 'Cochez ce qui manque, ce sera prélevé au client :'),
     c.restitution && c.restitution.statut === 'facturee' ? h('p', { class: 'small' }, 'Le matériel non rendu a déjà été prélevé : il sera remboursé au client en enregistrant le retour.') : null,
-    ...cases, msg);
+    ...cases, abime, msg);
   zone.ouvrir = (main) => {
     enMain = main;
     titre.textContent = main ? 'Tablette reçue en main propre. ' : 'Colis de retour reçu. ';
@@ -1864,7 +1877,8 @@ function zoneMaterielRecu(c, t) {
   };
   const valider = h('button', { type: 'button', class: 'primary small-btn' }, 'Enregistrer le retour');
   valider.addEventListener('click', async () => {
-    const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value);
+    const manquants = [...zone.querySelectorAll('input:checked')].map((i) => i.value).filter((v) => v !== 'abime');
+    const facturerCasse = !!(abime && abime.querySelector('input').checked);
     const total = c.offerte ? 0 : manquants.reduce((s, m) => s + PRIX_MATERIEL[m], 0);
     const noms = manquants.map((m) => ({ sim: 'carte SIM', chargeur: 'chargeur et câble' })[m] || m).join(', ');
     // Tablette cochée manquante : elle passe « Perdue » et sort de sa famille (plus de photos ni d'appels). La fenêtre
@@ -1896,6 +1910,7 @@ function zoneMaterielRecu(c, t) {
       annonceCommande = (r && r.erreur ? `Prélèvement non autorisé : ${r.erreur}. À relancer depuis Stripe.`
         : c.restitution && c.restitution.statut === 'facturee' ? 'Retour enregistré : le matériel prélevé est remboursé au client.'
         : `Retour enregistré.${t && !manquants.includes('tablette') && !r.ficheKo ? ' La tablette est à vérifier avant de repartir.' : ''}`) + suite;
+      if (facturerCasse && !(r && r.erreur)) ouvrirCasseApres(c.id);
       commandeAffichee = null;
       afficherTout();
       signalerChangement();
