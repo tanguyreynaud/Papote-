@@ -9,7 +9,9 @@
   var go = surCommande
     ? '<button type="button" class="btn btn-primary elig-go elig-fin">Continuer ma commande</button>'
     : '<a class="btn btn-primary elig-go" href="commande.html">Commander</a>';
-  var prix = '<p class="elig-prix"><b>14,95&nbsp;€</b> par mois au lieu de 29,90&nbsp;€<br><small>et 30&nbsp;€ au lieu de 60&nbsp;€ pour la mise en service</small></p>';
+  // Le résultat doit donner envie (Tanguy 21/12 : « une super nouvelle ») : les deux prix barrés, le nouveau en grand.
+  var prix = '<div class="elig-gain"><p><s>29,90&nbsp;€</s> <b>14,95&nbsp;€</b> par mois*</p>' +
+    '<p><s>60&nbsp;€</s> <b>30&nbsp;€</b> la mise en service*</p></div>';
   var css = [
     '.elig-fond { position: fixed; inset: 0; background: rgba(36, 33, 47, .45); display: flex; align-items: flex-end; justify-content: center; z-index: 60; }',
     '.elig-fond[hidden] { display: none; }',
@@ -23,7 +25,13 @@
     '.elig-choix { text-align: left; font: inherit; font-size: 1.05rem; font-weight: 700; padding: 1rem 1.1rem; border: 2px solid var(--line); border-radius: 14px; background: var(--surface, #fff); color: var(--text); cursor: pointer; }',
     '.elig-choix:first-of-type { border-color: var(--accent); }',
     '.elig-prix { margin: 0; font-size: 1.1rem; color: var(--muted); } .elig-prix b { font-family: var(--display); font-size: 2rem; color: var(--text); }',
-    '.elig-liste { margin: 0; padding-left: 1.1rem; display: grid; gap: .45rem; color: var(--muted); } .elig-liste b { color: var(--text); }',
+    '.elig-gain { background: var(--accent-soft); border-radius: 16px; padding: 1rem 1.1rem; display: grid; gap: .35rem; }',
+    '.elig-gain p { margin: 0; color: var(--text); font-size: 1.05rem; } .elig-gain s { color: var(--muted); }',
+    '.elig-gain p:first-child b { font-family: var(--display); font-size: 2.4rem; color: var(--accent-strong); }',
+    '.elig-gain p + p b { font-size: 1.2rem; color: var(--accent-strong); }',
+    '.elig-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; color: var(--text); }',
+    '.elig-liste li { position: relative; padding-left: 1.6rem; }',
+    '.elig-liste li::before { content: ""; position: absolute; left: .1rem; top: .3em; width: .9rem; height: .5rem; border-left: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); transform: rotate(-45deg); }',
     '.elig-go { margin-top: .3rem; width: 100%; }',
     '.elig-deux { display: grid; gap: .6rem; }',
     '.elig-option { border: 2px solid var(--line); border-radius: 14px; padding: .8rem 1rem; display: grid; gap: .2rem; }',
@@ -50,12 +58,12 @@
       '<p class="elig-aide">L\u2019allocation personnalisée d\u2019autonomie, versée par le département.</p>' +
       '<button type="button" class="elig-choix" data-va="ok-apa">Oui</button>' +
       '<button type="button" class="elig-choix" data-va="ok-nom">Non, ou je ne sais pas</button></div>' +
-    '<div class="elig-etape" data-e="ok-lui" hidden><p class="elig-bravo">Bonne nouvelle</p><h3>Elle a droit au crédit d\u2019impôt</h3>' + prix +
-      '<ul class="elig-liste"><li>La moitié lui est rendue par les impôts, <b>même si elle n\u2019est pas imposable</b>.</li>' +
-      '<li>Papote lui envoie l\u2019attestation chaque année, avant le 31&nbsp;mars. Rien à calculer.</li></ul>' + go + '</div>' +
-    '<div class="elig-etape" data-e="ok-apa" hidden><p class="elig-bravo">Bonne nouvelle</p><h3>Vous avez droit au crédit d\u2019impôt</h3>' + prix +
-      '<ul class="elig-liste"><li>La moitié vous est rendue par les impôts, <b>même si vous n\u2019êtes pas imposable</b>.</li>' +
-      '<li>Papote vous envoie l\u2019attestation chaque année, avant le 31&nbsp;mars.</li></ul>' + go + '</div>' +
+    '<div class="elig-etape" data-e="ok-lui" hidden><p class="elig-bravo">Bonne nouvelle</p><h3>Papote lui revient à moitié prix&nbsp;!</h3>' + prix +
+      '<ul class="elig-liste"><li>Même si elle ne paie pas d\u2019impôts&nbsp;: la moitié lui est versée.</li>' +
+      '<li>Papote lui envoie l\u2019attestation chaque année. Rien à calculer.</li></ul>' + go + '</div>' +
+    '<div class="elig-etape" data-e="ok-apa" hidden><p class="elig-bravo">Bonne nouvelle</p><h3>Papote vous revient à moitié prix&nbsp;!</h3>' + prix +
+      '<ul class="elig-liste"><li>Même si vous ne payez pas d\u2019impôts&nbsp;: la moitié vous est versée.</li>' +
+      '<li>Papote vous envoie l\u2019attestation chaque année. Rien à calculer.</li></ul>' + go + '</div>' +
     // Pas d'APA (Tanguy 21/12 : l'« astuce » laissait croire qu'on ne pouvait pas simplement payer le plein tarif) :
     // deux façons de payer, côte à côte, la moins chère en premier.
     '<div class="elig-etape" data-e="ok-nom" hidden><p class="elig-bravo">Bon à savoir</p><h3>Deux façons de payer, à vous de choisir</h3>' +
