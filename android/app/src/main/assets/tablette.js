@@ -2363,12 +2363,16 @@
   function montrerAnniversaire(b, rouvert) {
     {
       // Son propre anniversaire (b.soi, Tanguy 21/12) : « Toute la famille vous souhaite un joyeux anniversaire ! », jamais « c'est l'anniversaire de Mamie Emma ».
-      $('bday-text').textContent = b.soi ? 'Toute la famille vous souhaite un joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
+      if (b.soi) $('bday-alert').classList.add('soi'); else $('bday-alert').classList.remove('soi');
+      // Son anniversaire : « Toute la famille vous souhaite » en petit et en rose (au-dessus, tablette.css),
+      // « un joyeux anniversaire ! » en grand ; la voix dit la phrase entière.
+      var phrase = b.soi ? 'Toute la famille vous souhaite un joyeux anniversaire !' : null;
+      $('bday-text').textContent = b.soi ? 'un joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
-      $('bday-text').className = 'ln-text ' + ($('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
+      $('bday-text').className = 'ln-text ' + (!b.soi && $('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
       // Son anniversaire à elle : pas d'âge sur sa carte (Tanguy, 21/12 : « pas nécessaire »).
-      $('bday-age').textContent = b.soi ? '' : ageLabel(b);
-      show($('bday-age'), !b.soi && !!ageLabel(b));
+      $('bday-age').textContent = b.soi ? 'Toute la famille vous souhaite' : ageLabel(b);
+      show($('bday-age'), b.soi || !!ageLabel(b));
       $('bday-alert').setAttribute('data-id', b.id);
       var uid = b.soi ? null : proche(b);
       var bf = $('bday-face');
@@ -2385,7 +2389,7 @@
       apparu('bday');
       attendreFinAnniversaire();
       couvrirVideoDiaporama();
-      direAnniversaire(b, $('bday-text').textContent, rouvert);
+      direAnniversaire(b, phrase || $('bday-text').textContent, rouvert);
       // Prénom très long : le texte rapetisse pour que la carte ne passe pas sur les boutons.
       $('bday-text').style.fontSize = '';
       setTimeout(function () { ajusterTexte($('bday-text'), true); }, 0);

@@ -18,8 +18,9 @@ test('son anniversaire : « Joyeux anniversaire ! », sans âge, OK seul ; bande
     await b.android('onFamily', famille([SOI]));
     await b.avancer(40000);
     assert.ok(await b.visible('#bday-alert'), 'carte du matin');
-    assert.strictEqual(await b.texte('#bday-text'), 'Toute la famille vous souhaite un joyeux anniversaire !');
-    assert.ok(!(await b.visible('#bday-age')), 'pas d\'âge sur sa carte');
+    assert.strictEqual(await b.texte('#bday-age'), 'Toute la famille vous souhaite');
+    assert.strictEqual(await b.texte('#bday-text'), 'un joyeux anniversaire !');
+    assert.ok(!/ans/.test(await b.texte('#bday-alert')), 'pas d\'âge sur sa carte');
     assert.ok(!(await b.visible('#bday-call')), 'pas de « Appeler »');
     assert.ok(!(await b.visible('#bday-face')), 'pas de photo');
     await b.toucher('#bday-ok');
@@ -43,7 +44,7 @@ test('son anniversaire et celui de Léo le même jour : bandeau des deux, chaque
       await b.toucher('#bday-ok');
       await b.avancer(1500);
     }
-    assert.deepStrictEqual(textes.sort(), ['Aujourd\'hui, c\'est l\'anniversaire de Léo !', 'Toute la famille vous souhaite un joyeux anniversaire !']);
+    assert.deepStrictEqual(textes.sort(), ['Aujourd\'hui, c\'est l\'anniversaire de Léo !', 'un joyeux anniversaire !']);
     assert.match(await b.texte('#bday-banner-text'), /^Joyeux anniversaire ! Anniversaire de Léo$/);
   } finally { await b.fermer(); }
 });
