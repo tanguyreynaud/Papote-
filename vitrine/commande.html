@@ -28,6 +28,12 @@
   })();
 </script>
 <script>
+  // NOVA (Tanguy 21/12) : le même numéro que dans accueil.html, le même jour. Vide : rien sur le crédit d'impôt.
+  var NOVA = '';
+  if (NOVA) document.documentElement.classList.add('nova');
+</script>
+<style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }</style>
+<script>
   // Statistiques sans cookie ni donnée personnelle (functions/statistiques.js, page « Statistiques » de l'admin) :
   // chaque étape une seule fois par visite (sessionStorage « papote-compte-… », oublié à la fermeture de l'onglet ;
   // avant le 17/11 la clé « papote-paiement » servait aussi à l'heure du paiement : le clic Payer n'était jamais compté). La visite note
@@ -216,6 +222,7 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 .rassure li { position: relative; padding-left: 1.6rem; }
 .rassure li::before { content: ""; position: absolute; left: .1rem; top: .3em; width: .9rem; height: .5rem; border-left: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); transform: rotate(-45deg); }
 .rassure b { color: var(--text); }
+.elig-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent-strong); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .promo-info { margin: .6rem .3rem 0; color: var(--muted); font-size: .95rem; }
 .promo-info[hidden] { display: none; }
 #recherche[hidden] { display: none; }
@@ -416,11 +423,12 @@ body .ps-bouton { bottom: 6.5rem; }
   <!-- Récapitulatif retiré (Tanguy 21/12 : la barre du bas dit déjà « 60 € aujourd'hui, puis 29,90 € par mois »).
        À la place, trois lignes qui rassurent juste avant de payer (Tanguy 21/12). Rien sur le crédit d'impôt tant que
        Papote n'a pas son numéro de services à la personne. Codes promo : la case est sur la page de paiement Stripe ;
-       la phrase s'affiche quand CODES_PROMO passe à true. -->
+       la phrase s'affiche quand CODES_PROMO passe à true. La 4e ligne (crédit d'impôt) n'apparaît qu'avec NOVA. -->
   <ul class="rassure">
     <li><b>30&nbsp;jours pour changer d'avis.</b> La tablette revient, les 60&nbsp;€ vous sont remboursés.</li>
     <li><b>Rien d'autre à payer avant.</b> Le premier mois n'est prélevé qu'après ces 30&nbsp;jours.</li>
     <li><b>Tablette prêtée, sans engagement.</b> Vous arrêtez quand vous voulez, depuis l'appli.</li>
+    <li class="avec-nova" data-nosnippet><b>Crédit d'impôt de 50&nbsp;%.</b> Soit 14,95&nbsp;€ par mois au lieu de 29,90&nbsp;€, et 30&nbsp;€ remboursés sur les 60&nbsp;€ de mise en service. <button type="button" class="elig-btn">Suis-je éligible&nbsp;?</button></li>
   </ul>
   <p class="promo-info" id="promo-info" hidden>Un code promo&nbsp;? Vous le saisirez à l'étape suivante, sur la page de paiement.</p>
 </main>
@@ -1378,6 +1386,10 @@ body .ps-bouton { bottom: 6.5rem; }
   // Liste des villes au style Papote, comme dans l'appli (sans ce script, la liste standard du navigateur reste là).
   import { habillerLesListes } from './listes.js';
   habillerLesListes();
+</script>
+<script>
+  // NOVA : « Suis-je éligible ? » (eligible.js, partagé avec l'accueil ; ici sa fin ramène à la commande).
+  if (NOVA) { var elig = document.createElement('script'); elig.src = 'eligible.js'; document.body.appendChild(elig); }
 </script>
 </body>
 </html>
