@@ -281,11 +281,19 @@ function donnees(o = {}) {
       gestionReglages: { ok: true, masquees: [] },
       stockDisponible: { disponible: 2 },
       gestionStatistiques: o.vide ? STATISTIQUES_VIDES : STATISTIQUES,
+      adminPersonnes: { personnes: PERSONNES_ADMIN },
       ...(o.fonctions || {}),
     },
   };
 }
 
+// Personnes de l'admin (Réglages > Personnes, 21/12) : une personne connectée au stock, une pas encore connectée à la compta.
+const PERSONNES_ADMIN = [
+  { id: 'lea@exemple.fr', prenom: 'Léa', email: 'lea@exemple.fr', espaces: ['stock'], responsable: false, uid: 'u-lea' },
+  { id: 'marc@exemple.fr', prenom: 'Marc', email: 'marc@exemple.fr', espaces: ['compta'], responsable: false },
+];
+const LEA = { uid: 'u-lea', email: 'lea@exemple.fr', displayName: 'Léa Martin', claims: { admin: true, espaces: ['stock'], responsable: false } };
+const MARC = { uid: 'u-marc', email: 'marc@exemple.fr', displayName: 'Marc Petit', claims: { admin: true, espaces: ['compta'], responsable: false } };
 const pause = (p, ms = 700) => p.waitForTimeout(ms);
 // Statistiques du site (gestionStatistiques, functions/statistiques.js) : 30 jours réalistes, un tunnel qui perd
 // surtout au point relais, et la provenance.
@@ -593,6 +601,16 @@ const SCENES = [
     donnees: () => donnees({ fonctions: { iaAdmin: { erreur: 'internal', code: 'functions/internal' } } }), faire: demanderAide() },
 
   { groupe: 'Outils', titre: 'Outils : automatique', page: '#outils/automatique', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Outils', titre: 'Outils : personnes de l\u2019admin', page: '#outils/personnes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Outils', titre: 'Outils : ajouter une personne', page: '#outils/personnes', tailles: ['pc', 'tel'], donnees: () => donnees(), faire: toucher('#btn-ajouter-personne') },
+  { groupe: 'Outils', titre: 'Outils : modifier les accès d\u2019une personne', page: '#outils/personnes', tailles: ['pc'], donnees: () => donnees(), faire: async (p) => {
+    await p.locator('#personnes-liste li').nth(1).locator('.menu-points-bouton').click();
+    await p.locator('.menu-points-item:visible', { hasText: 'Modifier ses accès' }).first().click();
+    await pause(p);
+  } },
+  { groupe: 'Connexion', titre: 'Accès « Stock et envois » seulement', page: '#accueil', tailles: ['pc', 'tel'], donnees: () => ({ ...donnees(), user: LEA }) },
+  { groupe: 'Connexion', titre: 'Accès « Compta » seulement', page: '#accueil', tailles: ['pc'], donnees: () => ({ ...donnees(), user: MARC }) },
+  { groupe: 'Connexion', titre: 'Accès « Compta » : adresse de Réglages tapée', page: '#outils/automatique', tailles: ['pc'], donnees: () => ({ ...donnees(), user: MARC }) },
   { groupe: 'Outils', titre: 'Outils : expédition', page: '#outils/expedition', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Outils', titre: 'Outils : calculs', page: '#outils/calculs', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Outils', titre: 'Outils : maintenance', page: '#outils/maintenance', tailles: ['pc'], plein: true, donnees: () => donnees() },
