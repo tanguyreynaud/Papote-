@@ -5,6 +5,7 @@
 - Tablettes (hors tablettes d'essai) : chez le client : 5, en stock : 2, envoyée, pas encore dans sa famille : 2, à réparer : 1, revenue, à vérifier : 1
 - Tablettes chez un client qui ne répondent plus (plus de 100 min sans signe de vie) : T-006 (Papi Henri), T-007 (Mamie Odette)
 - Cartes SIM : active : 5, suspendue : 1, en stock, pas activée : 1, résiliée : 1
+- Coût mensuel des cartes SIM actives (total déjà calculé, ne pas le refaire) : 16,95 € pour 5 cartes (S1 2,99 €, S2 2,99 €, S3 4,99 €, S4 2,99 €, S7 2,99 €)
 - Renouvellements automatiques de forfait SIM dans les 7 prochains jours : S1 le ven. 25 déc., S3 le dim. 27 déc. ; aucune ligne à recharger à la main
 - Commandes : à préparer : 1, colis en route (tablette pas encore dans sa famille) : 2, tablettes à récupérer : 1
 

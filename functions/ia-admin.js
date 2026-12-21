@@ -300,6 +300,17 @@ function ligneSim(s, { tablettesParSim, familles }, maintenant, liens, alertesSi
   return `- ${morceaux.join(' · ')}`;
 }
 
+// Coût mensuel des cartes SIM actives, déjà additionné : l'IA se trompait dans l'addition (banc du 21/12).
+function coutSimsActives(listeSims) {
+  const actives = listeSims.filter((s) => s.statut === 'active');
+  const avecPrix = actives.filter((s) => Number.isFinite(Number(s.prix)) && s.prix != null);
+  const euros = (c) => `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`;
+  if (!actives.length) return 'Coût mensuel des cartes SIM actives : aucune carte active';
+  const total = avecPrix.reduce((t, s) => t + Number(s.prix), 0);
+  const sansPrix = actives.length - avecPrix.length;
+  return `Coût mensuel des cartes SIM actives (total déjà calculé, ne pas le refaire) : ${euros(total)} pour ${pluriel(avecPrix.length, 'carte', 'cartes')} (${avecPrix.map((s) => `${s.id} ${euros(Number(s.prix))}`).join(', ')})${sansPrix ? ` ; ${pluriel(sansPrix, 'carte active sans prix connu', 'cartes actives sans prix connu')}` : ''}`;
+}
+
 // La fiche « État de Papote » envoyée à l'IA. donnees : lu par lireEtat (ou fabriqué par les essais).
 // regles : { aFaire, alertesSim } de gestion.js (fournis par lireEtat ; absents dans certains essais).
 // Renvoie { texte, liens }.
@@ -339,6 +350,7 @@ function resumeEtat(d, maintenant) {
     `Tablettes (hors tablettes d'essai) : ${liste(parEtat, ETATS_TABLETTE)}`,
     `Tablettes chez un client qui ne répondent plus (plus de ${SILENCE_MIN} min sans signe de vie) : ${muettes.length ? muettes.map((t) => `${court(t.ref || t.id, 20)}${t.fid && familles.get(t.fid) ? ` (${court(familles.get(t.fid).nom)})` : ''}`).join(', ') : 'aucune'}`,
     `Cartes SIM : ${liste(parStatutSim, STATUTS_SIM)}`,
+    coutSimsActives(listeSims),
     `Renouvellements automatiques de forfait SIM dans les 7 prochains jours : ${renouv7.length ? renouv7.map(({ s, fin }) => `${s.id} le ${date(fin)}`).join(', ') : 'aucun'}${passARecharger ? ` ; ${pluriel(passARecharger, 'ancienne ligne « pass » à recharger à la main', 'anciennes lignes « pass » à recharger à la main')}` : ' ; aucune ligne à recharger à la main'}`,
     `Commandes : à préparer : ${aPreparer.length}, colis en route (tablette pas encore dans sa famille) : ${enRoute.length}, tablettes à récupérer : ${aRecuperer.length}`,
   ]]);

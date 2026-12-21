@@ -16,11 +16,11 @@ module.exports = function familles(maintenant) {
     ...o,
   });
   return {
-    enLigne: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 2 * MIN), battery: { level: 100, charging: true }, lastSeen: new Date(maintenant - 25 * MIN), lastActive: new Date(maintenant - 3 * H) })] }) },
+    enLigne: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 2 * MIN), battery: { level: 68, charging: true }, lastSeen: new Date(maintenant - 25 * MIN), lastActive: new Date(maintenant - 3 * H) })] }) },
     horsLigne: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 6 * H - 15 * MIN), sim: { reseau: 'Orange', signal: 1, dataCycleMo: 240 }, battery: { level: 0, charging: false, unpluggedAt: new Date(maintenant - 2 * J) } })] }) },
     batterieFaible: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - MIN), sim: { reseau: 'Orange', signal: 4, dataCycleMo: 300 }, battery: { level: 14, charging: false, unpluggedAt: new Date(maintenant - 5 * H) }, lastSeen: new Date(maintenant - 2 * H) })] }) },
-    forfaitMoitie: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 3 * MIN), sim: { reseau: 'Orange', signal: 3, dataCycleMo: 560 }, battery: { level: 96, charging: true } })] }) },
-    membre: { role: 'membre', d: base({ nom: 'Papi Louis', proches: 4, commande: { recuLe: new Date(maintenant - 70 * J), expedition: 'envoyee' }, tablettes: [tab({ lastOnline: new Date(maintenant - 4 * MIN), battery: { level: 88, charging: true } })] }) },
-    impaye: { role: 'proprietaire', d: base({ abonnement: { statut: 'impaye', graceJusqua: new Date(maintenant + 3 * J) }, commande: { recuLe: new Date(maintenant - 75 * J), expedition: 'envoyee' }, tablettes: [tab({ lastOnline: new Date(maintenant - 5 * MIN), sim: { reseau: 'Orange', signal: 3, dataCycleMo: 150 }, battery: { level: 100, charging: true } })] }) },
+    forfaitMoitie: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 3 * MIN), sim: { reseau: 'Orange', signal: 3, dataCycleMo: 560 }, battery: { level: 66, charging: true } })] }) },
+    membre: { role: 'membre', d: base({ nom: 'Papi Louis', proches: 4, commande: { recuLe: new Date(maintenant - 70 * J), expedition: 'envoyee' }, tablettes: [tab({ lastOnline: new Date(maintenant - 4 * MIN), battery: { level: 70, charging: true } })] }) },
+    impaye: { role: 'proprietaire', d: base({ abonnement: { statut: 'impaye', graceJusqua: new Date(maintenant + 3 * J) }, commande: { recuLe: new Date(maintenant - 75 * J), expedition: 'envoyee' }, tablettes: [tab({ lastOnline: new Date(maintenant - 5 * MIN), sim: { reseau: 'Orange', signal: 3, dataCycleMo: 150 }, battery: { level: 68, charging: true } })] }) },
   };
 };

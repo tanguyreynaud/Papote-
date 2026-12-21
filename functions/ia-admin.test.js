@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  creer, resumeParc, nettoyerQuestion, filtrerLiens, LIENS_FIXES, QUOTA_JOUR, MESSAGE_QUOTA, MESSAGE_PANNE, GUIDE,
+  creer, resumeParc, resumeEtat, nettoyerQuestion, filtrerLiens, LIENS_FIXES, QUOTA_JOUR, MESSAGE_QUOTA, MESSAGE_PANNE, GUIDE,
 } = require('./ia-admin')._test;
 
 const MAINTENANT = Date.UTC(2026, 9, 26, 9, 30);
@@ -327,4 +327,15 @@ test('nom du client : prénom et initiale seulement', () => {
   assert.strictEqual(clientCourt('Cher'), 'Cher');
   assert.strictEqual(clientCourt('julie@exemple.fr'), null);
   assert.strictEqual(clientCourt(null), null);
+});
+
+test('coût mensuel des SIM : total déjà additionné, cartes actives seulement', () => {
+  const { texte } = resumeEtat({
+    sims: new Map([
+      ['S1', { id: 'S1', statut: 'active', prix: 299 }],
+      ['S3', { id: 'S3', statut: 'active', prix: 499 }],
+      ['S5', { id: 'S5', statut: 'suspendue', prix: 299 }],
+    ]),
+  }, MAINTENANT);
+  assert.ok(texte.includes('7,98 € pour 2 cartes (S1 2,99 €, S3 4,99 €)'), texte);
 });
