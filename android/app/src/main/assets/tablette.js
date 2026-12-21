@@ -173,6 +173,7 @@
   function tick() {
     var now = new Date();
     suivreGuet();
+    suivreNonVues();
     if (carteSansReseau) majSansReseau();
     if (!heureSure()) {
       setText($('clock'), '');
@@ -893,6 +894,53 @@
       });
     } catch (e) { guet = null; }
   }
+  // ---------- Après un appel ou un envoi vu : les photos pas vues d'abord (ap08, Tanguy 17/12 et 21/12) ----------
+  // Mamie vient de parler à un proche ou de regarder un envoi : elle est devant la tablette. L'accueil montre d'abord
+  // les photos qu'elle n'a pas encore vues, la plus récente d'abord (au plus NON_VUES_MAX, une par envoi). Chacune reste
+  // jusqu'à ce que son visage soit vu (puis encore NON_VUES_APRES_VU, pour la regarder), NON_VUES_MS au plus sans visage ; la caméra
+  // ne regarde que pendant ces photos (guetterVu). Ensuite l'accueil reprend son défilement habituel (12 s).
+  var NON_VUES_MAX = 5;
+  var NON_VUES_MS = 20000;
+  var NON_VUES_APRES_VU = 5000;
+  var nonVues = null; // { file: [photos], debut, vueLe }
+  function nonVuesEnPremier() {
+    if (asleep || window.papotePaused) return;
+    var file = [], ids = {};
+    for (var i = 0; i < Math.min(photos.length, 20) && file.length < NON_VUES_MAX; i++) {
+      var p = photos[i];
+      if (p.seen || ids[p.id] || attendSonTour(p)) continue;
+      ids[p.id] = true;
+      file.push(p);
+    }
+    if (!file.length) return;
+    nonVues = { file: file, debut: 0 };
+    montrerNonVue();
+  }
+  function montrerNonVue() {
+    while (nonVues && nonVues.file.length) {
+      var voulu = nonVues.file[0], idx = -1;
+      for (var i = 0; i < Math.min(photos.length, 20) && idx < 0; i++) if (memePhoto(photos[i], voulu)) idx = i;
+      if (idx < 0 || photos[idx].seen) { nonVues.file.shift(); continue; } // effacée ou vue entre-temps
+      frameIndex = idx;
+      nonVues.debut = Date.now();
+      nonVues.vueLe = 0;
+      renderFrame();
+      return;
+    }
+    nonVues = null;
+  }
+  // Chaque seconde (tick). Tant que l'accueil est caché (rappel, envoi, diaporama…), le temps de la photo repart de zéro.
+  function suivreNonVues() {
+    if (!nonVues) return;
+    if (asleep || window.papotePaused) { nonVues = null; return; }
+    var now = Date.now();
+    if (!isShown('view-home') || overlayPost || envoiAttend()) { nonVues.debut = now; nonVues.vueLe = 0; return; }
+    var p = photos[frameIndex];
+    if (!p || !memePhoto(p, nonVues.file[0])) { montrerNonVue(); return; } // la liste a bougé : on la retrouve
+    if (p.seen && !nonVues.vueLe) nonVues.vueLe = now;
+    if (nonVues.vueLe ? now - nonVues.vueLe >= NON_VUES_APRES_VU : now - nonVues.debut >= NON_VUES_MS) { nonVues.file.shift(); montrerNonVue(); }
+  }
+
   // Chaque seconde (tick) : la photo est partie (suivante, Accueil, envoi, appel, nuit…) : la caméra s'éteint. Et une
   // photo jamais vue qui revient à l'écran sans changer (fin d'un rappel, d'un appel, de la nuit, retour à l'accueil) :
   // la caméra reprend pour elle.
@@ -1279,10 +1327,13 @@
     stopSpeaking();
     // La nuit, écran en veille : l'envoi attend le réveil ou un toucher (pas de caméra allumée
     // sous l'écran noir, ni de lecture à voix haute, ni de « vu » pour un envoi pas montré).
+    var precedent = overlayPost;
     if (asleep) { overlayPost = null; show($('overlay'), false); return; }
     overlayPost = overlayQueue.shift() || null;
     if (!overlayPost) {
       show($('overlay'), false);
+      // Le dernier envoi a été vu (visage, toucher, OK) : elle est là, les photos pas encore vues passent d'abord.
+      if (precedent && precedent.seen) nonVuesEnPremier();
       return;
     }
     var p = overlayPost;
@@ -4840,7 +4891,14 @@
   function suivreAppel() {
     trackCallSpans();
     if (inCall()) stopSlideVideo();
+    // Un appel où l'on s'est parlé (vidéo ou carte SIM) vient de finir : Mamie est devant la tablette, l'accueil
+    // montre d'abord les photos qu'elle n'a pas encore vues (Tanguy, 17/12 et 21/12).
+    var parle = isShown('call-view') || !!(gsm && gsm.enLigne) ||
+      (!!callScreen && !callScreen.hasAttribute('hidden') && /state-connected/.test(callScreen.className));
+    if (parle) appelParle = true;
+    else if (appelParle && !ecranAppelOuvert()) { appelParle = false; nonVuesEnPremier(); }
   }
+  var appelParle = false;
   setInterval(suivreAppel, 1000);
 
   // ---------- Présence : « vue aujourd'hui » ----------
@@ -5325,7 +5383,7 @@
       planifierCadre();
       // La nuit, sous l'écran noir, la photo de l'accueil ne change plus : chaque changement relançait
       // un fondu et un zoom de 12 s (FRAME_MS = 12 s, donc une animation sans fin) que personne ne voit.
-      if (!photos.length || !isShown('view-home') || asleep) return;
+      if (!photos.length || !isShown('view-home') || asleep || nonVues) return; // photos pas vues d'abord : leur propre rythme (ap08)
       frameIndex = (frameIndex + 1) % Math.min(photos.length, 20);
       renderFrame();
     }, cadreRythme);
