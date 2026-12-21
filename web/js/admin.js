@@ -23,6 +23,7 @@ import { refreshSim } from './sim.js';
 import { silenceTolereMs } from './silence.js';
 import { appeler, donnees, signalerChangement, afficherErreur, lienErreur, lienOnglet, messageErreur } from './gestion-api.js';
 import { ouvrirParcours } from './parcours.js';
+import { poserDroits, roleAffiche, appliquerDroits } from './droits.js';
 import { carteHistorique } from './historique.js';
 import { blocImpaye, estImpaye } from './impaye.js';
 
@@ -130,9 +131,19 @@ document.addEventListener('visibilitychange', () => {
 // Seul un compte avec le badge administrateur (claim admin, posé côté serveur) entre dans l'admin. Un autre compte
 // Google est déconnecté tout de suite et revient à l'écran de connexion avec une phrase claire (Tanguy, 20/11),
 // au lieu d'arriver sur un tableau de bord vide. Les fonctions du serveur refusent de toute façon ses demandes.
-const estAdmin = async (user) => !!user && (await user.getIdTokenResult().catch(() => null))?.claims?.admin === true;
+// Personne ajoutée dans Réglages > Personnes de l'admin (21/12) : à sa 1re connexion, son badge n'est pas encore posé ;
+// adminActiver le pose si son adresse (vérifiée par Google) est sur la liste, puis le jeton est relu.
+const badge = async (user, relire = false) => (await user.getIdTokenResult(relire).catch(() => null))?.claims || {};
+async function badgeAdmin(user) {
+  let claims = await badge(user);
+  if (claims.admin === true) return claims;
+  const r = await httpsCallable(functions, 'adminActiver')({}).catch(() => null);
+  if (r && r.data && r.data.ok) claims = await badge(user, true);
+  return claims;
+}
 onAuthStateChanged(auth, async (user) => {
-  if (user && !(await estAdmin(user))) {
+  const claims = user ? await badgeAdmin(user) : {};
+  if (user && claims.admin !== true) {
     $('dashboard').hidden = true;
     $('signin').hidden = false;
     faitEnGras($('signin-error'), `Le compte ${user.email || ''} n'a pas accès à l'administration. Connectez-vous avec le compte administrateur.`);
@@ -148,6 +159,12 @@ onAuthStateChanged(auth, async (user) => {
   const nom = user ? ((user.displayName || '').trim() || user.email.split('@')[0]) : '';
   if ($('who-nom')) $('who-nom').textContent = nom;
   if ($('who-initiale')) $('who-initiale').textContent = nom ? nom.charAt(0).toUpperCase() : '';
+  if (user) {
+    poserDroits(claims);
+    if ($('who-role')) $('who-role').textContent = roleAffiche();
+    appliquerDroits();
+    window.dispatchEvent(new Event('droits-admin'));
+  }
   if (user) load();
 });
 
