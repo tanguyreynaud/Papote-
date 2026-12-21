@@ -1,0 +1,9 @@
+chat : 193 éléments, 0 erreurs
+chat fini en 81 s ; coût cumulé 13.09 $
+admin : 40 questions
+admin fini en 79 s ; coût cumulé 13.56 $
+# Banc IA avant2
+
+Chat : {"n":226,"juste":201,"incomplete":12,"fausse":13,"graves":1,"tonARevoir":25}
+Admin : {"n":40,"juste":33,"incomplete":3,"fausse":4,"graves":1,"tonARevoir":4}
+juger fini en 192 s ; coût cumulé 22.79 $
