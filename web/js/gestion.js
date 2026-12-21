@@ -903,7 +903,9 @@ function afficherAccueil() {
   const jumelagesAVoir = donnees.stock.filter(alerteJumelage);
   // Même règle que aFaire (functions/gestion.js) : batterie usée, la tablette revenue ne repart pas.
   const usees = donnees.stock.filter((t) => t.etat === 'revenue' && t.usure);
-  const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && Date.now() - (d.date || 0) > 5 * 864e5);
+  const facturesAttendues = donnees.depenses.filter((d) => d.confirmation && !d.depuis && Date.now() - (d.date || 0) > 5 * 864e5);
+  // Dépense « chaque mois » sans sa facture 7 jours après sa date (Tanguy 21/12), même texte que le récap du serveur.
+  const facturesMensuelles = donnees.depenses.filter((d) => d.depuis && etatFactureMois(d) === 'manque');
   const aVerifierMail = donnees.depenses.filter((d) => d.aVerifier);
   // Même règle que sansFacture (functions/gestion.js).
   const sansFactureListe = donnees.stock.filter((t) => t.prixAchat == null && !t.acheteeLe && !t.depense
@@ -994,6 +996,7 @@ function afficherAccueil() {
     }),
     ...facturesAttendues.filter((d) => !achatsARelier.has(d.id)).map((d) => [1, `Facture ${d.fournisseur || 'du vendeur'} à télécharger : ${d.libelle || 'achat'}${d.numero ? `, commande ${d.numero}` : ''}. La télécharger chez le vendeur puis l'envoyer à factures@`,
       `#depense/${encodeURIComponent(d.id)}`, 'ko']),
+    ...facturesMensuelles.map((d) => [1, factureMensuelle(d), `#depense/${encodeURIComponent(d.id)}`, '']),
     // Chaque carte SIM et chaque accessoire doit avoir son achat (Tanguy, 2026-10-22).
     [simsSansAchat, `${simsSansAchat} carte${simsSansAchat > 1 ? 's' : ''} SIM sans achat lié : ouvrir la carte et choisir son achat`, '#stock/sim', ''],
     [accessoiresSansAchat, `${pluriel(accessoiresSansAchat, 'accessoire')} sans achat lié : ouvrir l'accessoire et ajouter son achat`, '#stock/accessoires', ''],
@@ -4455,6 +4458,8 @@ choixFichier.addEventListener('change', async () => {
 // Dépenses : filtre « Matériel » = les achats chez les vendeurs (ancien Stock > Achats). filtreDepenses : plus haut.
 const estAchat = (d) => ['tablettes', 'materiel'].includes(d.categorie) || (d.materiel || []).length > 0;
 const FILTRES_DEPENSES = {
+  // « Chaque mois » (Tanguy 21/12) : la dépense modèle de chaque abonnement ; la liste est faite à part (afficherMensuelles).
+  mois: (d) => d.recurrence === 'mensuelle',
   materiel: estAchat,
   verifier: (d) => d.aVerifier,
   'sans-piece': (d) => !(d.pieces || []).length && !d.justificatif,
@@ -4468,10 +4473,18 @@ function afficherCompta() {
   const nb = (k) => toutes.filter(FILTRES_DEPENSES[k]).length;
   filtresPastilles($('filtres-depenses'), [
     { valeur: '', libelle: 'Toutes', n: toutes.length },
+    // Les abonnements ne dépendent pas de la période choisie : un abonnement pris l'an dernier revient encore.
+    { valeur: 'mois', libelle: 'Chaque mois', n: donnees.depenses.filter(FILTRES_DEPENSES.mois).length },
     { valeur: 'materiel', libelle: 'Matériel', n: nb('materiel') },
     { valeur: 'verifier', libelle: 'À vérifier', n: nb('verifier') },
     { valeur: 'sans-piece', libelle: 'Sans justificatif', n: nb('sans-piece') },
   ], filtreDepenses, (v) => { filtreDepenses = v; afficherCompta(); });
+  const mensuel = filtreDepenses === 'mois';
+  $('carte-mensuelles').hidden = !mensuel;
+  $('carte-categories').hidden = mensuel;
+  if (mensuel) {
+    afficherMensuelles();
+  } else {
   // Mêmes tuiles que les recettes, sur toute la période (le filtre ne change que la liste) : total, le mois en cours
   // (ou le dernier mois d'une période passée), nombre de dépenses.
   const total = (l) => l.reduce((s, d) => s + (d.montant || 0), 0);
@@ -4484,7 +4497,7 @@ function afficherCompta() {
   );
   const etat = (d) => {
     if (d.aVerifier) return badge('à vérifier', 'ko');
-    if (estAchat(d) && d.confirmation) return badge('facture attendue', 'info');
+    if (d.confirmation) return badge('facture attendue', 'info');
     if (!(d.pieces || []).length && !d.justificatif) return badge('sans justificatif', 'warn');
     return null;
   };
@@ -4510,6 +4523,7 @@ function afficherCompta() {
     total: deps.length ? ['Total', '', '', '', euros(deps.reduce((s, d) => s + d.montant, 0)), ''] : null,
     vide: filtreDepenses ? 'Aucune dépense de ce genre sur cette période.' : 'Aucune dépense sur cette période.',
   });
+  }
 
   const parCat = {};
   for (const d of deps) parCat[d.categorie] = (parCat[d.categorie] || 0) + d.montant;
@@ -4520,7 +4534,7 @@ function afficherCompta() {
   } else {
     $('t-categories').replaceChildren();
   }
-  $('carte-categories').hidden = !cats.length;
+  $('carte-categories').hidden = !cats.length || mensuel;
 
   const lignes = recettes().sort((a, b) => a.le - b.le);
   const somme = (k) => lignes.reduce((s, m) => s + m[k], 0);
@@ -4536,6 +4550,71 @@ function afficherCompta() {
   remplirTable($('t-virements'), [{ titre: 'Date' }, { titre: 'Arrivée prévue' }, { titre: 'Montant', n: 1 }],
     virements.map((m) => [jour(m.le), jour(m.disponibleLe), euros(-m.montant)]),
     { vide: 'Aucun virement sur cette période.' });
+}
+
+// ---------- Dépenses « chaque mois » (Tanguy 21/12) ----------
+
+// Chaque abonnement = sa dépense modèle (recurrence « mensuelle ») et ses copies du mois (depuis = id du modèle), que le
+// serveur ajoute à leur date avec « facture attendue » (confirmation) jusqu'à ce que la facture arrive.
+const JOURS_FACTURE_MANQUANTE = 7; // même délai que functions/gestion.js
+const instancesMensuelle = (m) => donnees.depenses.filter((d) => d.id === m.id || d.depuis === m.id).sort((a, b) => (b.date || 0) - (a.date || 0));
+// Facture d'une dépense du mois : 'attendue' (pas encore là), 'manque' (7 jours après), 'recue', 'sans' (ni facture ni pièce).
+function etatFactureMois(d, maintenant = Date.now()) {
+  if (d.confirmation) return maintenant - (d.date || 0) > JOURS_FACTURE_MANQUANTE * 864e5 ? 'manque' : 'attendue';
+  return (d.pieces || []).length || d.justificatif ? 'recue' : 'sans';
+}
+// Même texte que factureMensuelleManquante (functions/gestion.js) : « Facture Postmark de décembre pas reçue (attendue le 08/12) ».
+function factureMensuelle(d) {
+  const quand = new Date(d.date || 0);
+  const mois = quand.toLocaleDateString('fr-FR', { month: 'long' });
+  const jj = quand.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+  return `Facture ${d.fournisseur || d.libelle} de ${mois} pas reçue (attendue le ${jj}) : la télécharger chez le vendeur puis l'envoyer à factures@`;
+}
+
+function afficherMensuelles() {
+  const maintenant = Date.now();
+  const cle = moisCle(maintenant);
+  const nomMois = new Date(maintenant).toLocaleDateString('fr-FR', { month: 'long' });
+  const modeles = donnees.depenses.filter(FILTRES_DEPENSES.mois);
+  const lignes = modeles.map((m) => {
+    const toutes = instancesMensuelle(m);
+    const derniere = toutes[0] || m;
+    const duMois = toutes.find((d) => d.date && moisCle(d.date) === cle);
+    return { m, derniere, duMois, etat: duMois ? etatFactureMois(duMois, maintenant) : 'avenir' };
+  }).sort((a, b) => (a.etat === 'manque' ? 0 : 1) - (b.etat === 'manque' ? 0 : 1) || (b.derniere.montant || 0) - (a.derniere.montant || 0));
+  const total = lignes.reduce((s, l) => s + (l.derniere.montant || 0), 0);
+  const recues = lignes.filter((l) => l.etat === 'recue').length;
+  const dues = lignes.filter((l) => l.etat !== 'avenir').length;
+  const manquent = lignes.filter((l) => l.etat === 'manque');
+  $('kpi-depenses').replaceChildren(
+    stat(euros(total), 'par mois', lignes.length ? pluriel(lignes.length, 'dépense') + ` qui revien${lignes.length > 1 ? 'nent' : 't'}` : null),
+    stat(dues ? `${recues} sur ${dues}` : '—', `factures de ${nomMois} reçues`),
+    stat(String(manquent.length), manquent.length > 1 ? 'factures qui manquent' : 'facture qui manque',
+      manquent.length ? manquent.map((l) => `${l.m.fournisseur || l.m.libelle}, attendue le ${new Date(l.duMois.date).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}`).join(' ; ') : null,
+      manquent.length ? 'neg' : null),
+  );
+  const etats = {
+    // La date attendue est dans la case du haut (« facture qui manque ») : la ligne reste courte au téléphone.
+    manque: () => badge('pas reçue', 'ko'),
+    attendue: () => badge('attendue', 'info'),
+    recue: () => badge('reçue', 'ok'),
+    sans: () => badge('sans justificatif', 'warn'),
+    avenir: () => h('span', { class: 'muted small' }, 'pas encore'),
+  };
+  remplirTable($('t-achats'), [
+    { titre: 'Ce qui revient chaque mois' }, { titre: `Facture de ${nomMois}` }, { titre: 'Revient', classe: 'pc' }, { titre: '', classe: 'pc' },
+    { titre: 'Par mois', n: 1 }, { titre: '', classe: 'pc' },
+  ], lignes.map(({ m, derniere, duMois, etat }) => {
+    const cible = duMois || derniere;
+    const c = nomEtDetail(m.libelle || m.fournisseur || 'Dépense', m.fournisseur, `le ${m.jourRecurrence || new Date(m.date).getDate()}`);
+    c.append(h('small', { class: 'categorie' }, [m.fournisseur, donnees.categories[m.categorie] || m.categorie].filter(Boolean).join(' · ')));
+    return { onclick: ouvrirDepense(cible), cellules: [
+      // « Ne plus l'ajouter chaque mois » : dans le ⋮ de la page de la dépense modèle.
+      c, etats[etat](cible), `le ${m.jourRecurrence || new Date(m.date).getDate()}`, '', euros(derniere.montant), ''] };
+  }), {
+    total: lignes.length ? ['Total', '', '', '', euros(total), ''] : null,
+    aucun: ['Aucune dépense chaque mois', 'Cochez « Chaque mois » en ajoutant une dépense (hébergement, e-mails, forfait…).'],
+  });
 }
 
 // Ligne de tableau → page de la dépense (sauf un clic sur un lien, un bouton ou le ⋮ de la ligne).
@@ -4925,12 +5004,23 @@ $('f-depense').addEventListener('submit', async (e) => {
   const tva = enCentimes(f.tva.value);
   if (!montant || Number.isNaN(tva)) return message(f, 'Montant illisible (ex. 12,00).');
   const fichiers = [...f.piece.files];
+  const date = dateSaisie(f.date.value);
+  // Déjà enregistrée ? (Tanguy 21/12) : même vendeur et même n°, ou même montant à 3 jours. On demande, rien n'est bloqué.
+  const deja = doublonDepense(donnees.depenses, { fournisseur: f.fournisseur.value.trim(), numero: f.numero.value, montant, date: date || Date.now() });
+  if (deja) {
+    const r = await questionDoublon(deja);
+    if (r === true) { location.hash = `#depense/${encodeURIComponent(deja.id)}`; return; }
+    if (r !== false) return;
+  }
   const ok = await enregistrer(f, async () => {
     const r = await appeler('gestionDepense', {
-      action: 'ajouter', date: dateSaisie(f.date.value), categorie: f.categorie.value,
+      action: 'ajouter', date, categorie: f.categorie.value,
       fournisseur: f.fournisseur.value, libelle: f.libelle.value, montant, tva,
       numero: f.numero.value, recurrente: f.recurrente.checked, materiel: materielLu.get(f) || null,
+      memeSiDoublon: !!deja,
     });
+    // Enregistrée entre-temps ailleurs (relevé des e-mails) : le serveur n'ajoute rien.
+    if (r && r.doublon) throw new Error('Cette facture vient d\'être enregistrée (relevé des e-mails) : elle est déjà dans la liste.');
     if (fichiers.length) await envoyerPieces('depenses', r.id, fichiers);
   });
   if (ok) {
@@ -4938,6 +5028,30 @@ $('f-depense').addEventListener('submit', async (e) => {
     signalerChangement();
   }
 });
+
+// Même règle que doublonDepense (functions/gestion.js) : même vendeur et même n°, ou même montant à 3 jours près.
+const nomVendeur = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function memeVendeur(a, b) {
+  const x = nomVendeur(a);
+  const y = nomVendeur(b);
+  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))));
+}
+function doublonDepense(depenses, d) {
+  if (!d || !d.fournisseur) return null;
+  const num = (x) => String(x || '').replace(/\s/g, '').toLowerCase();
+  const quand = (x) => Math.abs((x.date || 0) - (d.date || 0));
+  return depenses.filter((x) => memeVendeur(x.fournisseur, d.fournisseur) && (
+    (num(d.numero) && num(x.numero) === num(d.numero))
+    || (d.montant != null && x.montant === d.montant && quand(x) <= 3 * 864e5))).sort((a, b) => quand(a) - quand(b))[0] || null;
+}
+// « Voir l'autre » : true ; « Ajouter quand même » : false ; croix : null.
+function questionDoublon(x) {
+  const quoi = [x.fournisseur, x.numero ? `n° ${x.numero}` : null].filter(Boolean).join(' ');
+  const texte = x.confirmation && x.depuis
+    ? `Déjà enregistrée ?\n\nLa dépense **${quoi}** de ce mois (**${euros(x.montant)}**, le ${jour(x.date)}) attend déjà sa facture : joignez-la sur sa page.`
+    : `Déjà enregistrée ?\n\nUne dépense **${quoi}** de **${euros(x.montant)}** existe déjà, du ${jour(x.date)}.\n\nL'ajouter une deuxième fois compterait cette facture en double.`;
+  return demander(texte, { oui: 'Voir l\'autre', non: 'Ajouter quand même' });
+}
 
 // ---------- Lecture automatique des factures ----------
 
@@ -5462,24 +5576,38 @@ $('scan-fin').addEventListener('click', () => $('d-scan').close());
 // ---------- Franchise de TVA ----------
 
 // Chiffre d'affaires encaissé depuis le 1er janvier, projeté à fin décembre avec les abonnements en cours.
-function franchiseTva() {
+// Deux seuils (service-public.fr, vérifiés le 21/12/2026) : au-delà de seuilTva, TVA à partir du 1er janvier suivant ;
+// au-delà de seuilTvaMajore, TVA dès le jour du dépassement. L'année de création (debutActivite), le chiffre d'affaires
+// est ramené sur 12 mois pour savoir si la franchise continue l'année suivante.
+function franchiseTva(maintenant = Date.now()) {
   if (!donnees || !stripeAnnee) return null;
-  const seuil = donnees.reglages.seuilTva;
+  const { seuilTva: seuil, seuilTvaMajore: majore, debutActivite } = donnees.reglages;
   let ca = 0;
   for (const m of stripeAnnee.mouvements) {
     if (ENCAISSEMENTS.includes(m.nature) || m.nature === 'remboursement' || m.nature === 'litige') ca += m.montant;
   }
   const mensuelTotal = stripeAnnee.abonnements.filter((a) => ['active', 'trialing', 'past_due'].includes(a.statut))
     .reduce((s, a) => s + a.mensuel, 0);
-  const n = new Date();
+  const n = new Date(maintenant);
+  const finAnnee = new Date(n.getFullYear() + 1, 0, 1).getTime();
   const moisRestants = 11 - n.getMonth() + (1 - n.getDate() / new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate());
   const projection = Math.round(ca + mensuelTotal * moisRestants);
   const part = seuil ? ca / seuil : 0;
+  // Jour où le seuil serait passé à ce rythme (abonnements en cours), s'il tombe avant la fin de l'année.
+  const depassement = (s) => (s && ca < s && mensuelTotal > 0 ? maintenant + ((s - ca) / mensuelTotal) * 30.44 * 864e5 : null);
+  const prevu = depassement(seuil);
+  const datePrevue = prevu && prevu < finAnnee ? prevu : null;
+  // Première année : projection de fin d'année × 365 / jours d'activité.
+  const debut = debutActivite && new Date(debutActivite).getFullYear() === n.getFullYear() ? debutActivite : 0;
+  const jours = debut ? Math.max(1, Math.round((finAnnee - debut) / 864e5)) : 0;
+  const surDouzeMois = debut ? Math.round((projection * 365) / jours) : null;
   const alerte = !seuil ? null
-    : ca >= seuil ? 'Seuil de franchise de TVA dépassé : à facturer avec TVA, voir le comptable'
-      : projection >= seuil ? 'Le seuil de franchise de TVA sera dépassé avant la fin de l\'année à ce rythme'
-        : part >= 0.8 ? `${Math.round(part * 100)} % du seuil de franchise de TVA atteint` : null;
-  return { ca, seuil, part, projection, alerte };
+    : majore && ca > majore ? `Seuil majoré de TVA (${euros(majore)}) dépassé : TVA due depuis le jour du dépassement, voir le comptable`
+      : ca > seuil ? `Seuil de franchise de TVA (${euros(seuil)}) dépassé : TVA à partir du 1er janvier prochain, et dès le jour où ${euros(majore)} sont dépassés`
+        : datePrevue ? `Seuil de franchise de TVA dépassé vers le ${jour(datePrevue)} à ce rythme`
+          : surDouzeMois && surDouzeMois > seuil ? `Première année : ramené sur 12 mois, le chiffre d'affaires dépasse ${euros(seuil)} : TVA à partir du 1er janvier prochain`
+            : part >= 0.8 ? `${Math.round(part * 100)} % du seuil de franchise de TVA atteint` : null;
+  return { ca, seuil, majore, part, projection, datePrevue, surDouzeMois, annee: n.getFullYear(), alerte };
 }
 
 function afficherTva(t) {
@@ -5487,14 +5615,23 @@ function afficherTva(t) {
     $('tva').replaceChildren(h('p', { class: 'muted small' }, 'Lecture de Stripe…'));
     return;
   }
-  const pct = Math.min(100, Math.round(t.part * 100));
+  const max = Math.max(t.majore || 0, t.seuil || 0, t.ca) || 1;
+  const pos = (v) => `${Math.min(100, (v / max) * 100).toFixed(1)}%`;
+  const pct = Math.round(t.part * 100);
   $('tva').replaceChildren(
-    h('div', { class: `jauge${t.alerte ? ' ko' : ''}`, role: 'progressbar', 'aria-label': 'Part du seuil de TVA atteinte', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
-      h('span', { style: `width:${pct}%` })),
-    h('p', { class: 'small' }, `${euros(t.ca)} encaissés depuis le 1er janvier, soit ${pct} % du seuil de ${euros(t.seuil)}. `,
-      `À ce rythme : environ ${euros(t.projection)} fin décembre.`),
-    ...(t.alerte ? [h('p', { class: 'small error' }, t.alerte)] : []),
-    h('p', { class: 'small' }, 'Tant que vous restez sous le seuil, vos factures sont sans TVA (art. 293 B du CGI). Seuil réglable dans Réglages, Calculs.'),
+    h('p', { class: 'tva-chiffre' }, euros(t.ca).replace(/\u202f/g, '\u00a0')),
+    h('p', { class: 'small muted tva-sous' }, `encaissés depuis le 1er janvier ${t.annee}`),
+    h('div', { class: `jauge tva-jauge${t.alerte ? ' ko' : ''}`, role: 'progressbar', 'aria-label': 'Part du seuil de TVA atteinte', 'aria-valuenow': Math.min(100, pct), 'aria-valuemin': 0, 'aria-valuemax': 100 },
+      h('span', { style: `width:${pos(t.ca)}` }),
+      t.seuil ? h('i', { class: 'tva-repere', style: `left:${pos(t.seuil)}` }) : null,
+      t.majore ? h('i', { class: 'tva-repere majore', style: `left:${pos(t.majore)}` }) : null),
+    h('p', { class: 'small' }, h('strong', {}, `${pct} % du seuil.`), ` À ce rythme : environ ${euros(t.projection)} fin décembre.`),
+    ...(t.surDouzeMois ? [h('p', { class: 'small' }, `Première année : environ ${euros(t.surDouzeMois)} ramenés sur 12 mois.`)] : []),
+    ...(t.alerte ? [h('p', { class: 'small error' }, h('strong', {}, `${t.alerte}.`))] : []),
+    h('dl', { class: 'fiche kv small tva-seuils' },
+      h('dt', {}, `Au-delà de ${euros(t.seuil)}`), h('dd', {}, 'TVA à partir du 1er janvier suivant'),
+      ...(t.majore ? [h('dt', {}, `Au-delà de ${euros(t.majore)}`), h('dd', {}, 'TVA dès le jour du dépassement')] : [])),
+    h('p', { class: 'small muted' }, 'Sous les seuils, factures sans TVA (art. 293 B du CGI). Seuils 2026 et 2027 vérifiés sur service-public.fr, réglables dans Réglages, Calculs.'),
   );
 }
 
@@ -5593,6 +5730,12 @@ function afficherReglagesCalculs() {
   });
   zone.replaceChildren(
     ...reglage('Seuil de franchise de TVA', 'seuilTva', euros(r.seuilTva), enEuros(r.seuilTva), { suffixe: '€', nombre: { centimes: true } }),
+    ...reglage('Seuil majoré de TVA', 'seuilTvaMajore', euros(r.seuilTvaMajore), enEuros(r.seuilTvaMajore), { suffixe: '€', nombre: { centimes: true } }),
+    // Premier jour d'activité de la société (date du Kbis) : l'année de création, chiffre d'affaires ramené sur 12 mois.
+    ...ligneModifiable('Début d\'activité', r.debutActivite ? jour(r.debutActivite) : null, {
+      vide: 'pas encore', valeur: r.debutActivite ? dateChamp(r.debutActivite) : '', type: 'date',
+      convertir: (v) => (v ? dateSaisie(v) : 0), enregistrer: (v) => sauverReglages({ debutActivite: v }),
+    }),
     ...reglage('Impôt sur les sociétés', 'tauxIs', `${String(r.tauxIs).replace('.', ',')} %`, String(r.tauxIs).replace('.', ','), { suffixe: '%', nombre: { max: 100 } }),
     // Le prix réel vient de chaque carte SIM (« Prix par mois » de sa fiche) : celui-ci ne sert qu'aux cartes sans prix
     // noté (2e passe téléphone, 10/12 : « Forfait SIM par défaut 4,99 € » faisait croire à un vieux prix Lyca).
