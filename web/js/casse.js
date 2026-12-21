@@ -161,8 +161,11 @@ function etat(k) {
   switch (k.statut) {
     case 'envoi': return [h('p', {}, k.actions.includes('annuler')
       ? 'L\'e-mail au client n\'a pas été confirmé : rien ne sera prélevé. Annulez, puis recommencez.' : 'E-mail au client en cours d\'envoi…')];
-    case 'annoncee': return [h('p', {}, h('strong', {}, `Prélèvement le ${jourLong(k.prelevementLe)}`), `, sauf si le client conteste d'ici là. E-mail avec les photos envoyé le ${jour(k.annonceeLe)}.`)];
-    case 'contestee': return [h('p', {}, h('strong', {}, 'Contestée : rien ne sera prélevé tout seul.'), ` Le ${jour(k.contesteeLe)}${par ? `, ${par}` : ''}. Appelez le client avant de décider.`), msgClient];
+    case 'annoncee':
+      if (k.bloque === 'mail') return [h('p', {}, h('strong', {}, 'L\'e-mail avec les photos n\'est pas arrivé : rien ne sera prélevé tout seul.'), ' Joignez le client, puis « Annuler la casse » et recommencez avec la bonne adresse.')];
+      if (k.bloque === 'deuil') return [h('p', {}, h('strong', {}, 'Après un décès, rien n\'est prélevé tout seul.'), ` À vous de décider à partir du ${jourLong(k.prelevementLe)}.`)];
+      return [h('p', {}, h('strong', {}, `Prélèvement le ${jourLong(k.prelevementLe)}`), `, sauf si le client conteste d'ici là. E-mail avec les photos envoyé le ${jour(k.annonceeLe)}.`)];
+    case 'contestee': return [h('p', {}, h('strong', {}, 'Contestée : rien ne sera prélevé tout seul.'), ` Le ${jour(k.contesteeLe)}${par ? `, ${par}` : ''}. Appelez le client avant de décider${k.prelevementLe > Date.now() ? ` ; « Prélever quand même » possible à partir du ${jourLong(k.prelevementLe)}, la date promise dans l'e-mail` : ''}.`), msgClient];
     case 'prelevee': return [h('p', {}, h('strong', {}, `Prélevée le ${jour(k.preleveeLe)}`), k.enAttenteBanque ? ' (en attente de la banque).' : '.'),
       k.contesteeLe ? h('p', {}, `Contestée après le prélèvement, le ${jour(k.contesteeLe)}${par ? `, ${par}` : ''}.`) : null, k.contesteeLe ? msgClient : null];
     case 'echec': return [h('p', {}, h('strong', {}, 'Non prélevée.'), ` La banque n'a pas accepté (${k.erreur || 'refus'}). Voyez avec le client.`)];
