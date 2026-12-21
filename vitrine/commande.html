@@ -212,11 +212,12 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 /* La case en face de la PREMIÈRE ligne de sa phrase, à toutes les tailles de texte (Tanguy, 5/12 : elle tombait 3 px
    plus bas) : son milieu sur celui de la ligne (1lh = hauteur d'une ligne de l'étiquette). */
 .accord input { width: 1.5rem; height: 1.5rem; margin-top: .15rem; margin-top: calc((1lh - 1.5rem) / 2); flex: none; font: inherit; accent-color: var(--accent); }
-.resume { display: grid; gap: .45rem; }
-.resume p { display: flex; justify-content: space-between; gap: 1rem; }
-.resume p b { white-space: nowrap; }
-.resume .total { border-top: 2px solid var(--line); padding-top: .5rem; font-size: 1.15rem; }
-.resume .petit { display: block; }
+.rassure { list-style: none; margin: .4rem .3rem 0; padding: 0; display: grid; gap: .55rem; color: var(--muted); font-size: .95rem; line-height: 1.4; }
+.rassure li { position: relative; padding-left: 1.6rem; }
+.rassure li::before { content: ""; position: absolute; left: .1rem; top: .3em; width: .9rem; height: .5rem; border-left: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); transform: rotate(-45deg); }
+.rassure b { color: var(--text); }
+.promo-info { margin: .6rem .3rem 0; color: var(--muted); font-size: .95rem; }
+.promo-info[hidden] { display: none; }
 #recherche[hidden] { display: none; }
 /* Messages du site (Tanguy, 5/12) : UN seul style, le même sur chaque page. Encadré arrondi, première ligne en gras,
    puis le texte en noir (<small>). Erreur : rouge pâle, ligne rouge ; message rassurant (.calme, verdict .oui) : même
@@ -231,11 +232,11 @@ select.liste-native { position: absolute; width: 1px !important; min-width: 0 !i
 /* Arrivée par « Vérifiez la 4G avant de payer » (30/11) : les visiteurs croyaient s'être trompés de page (titre
    « Votre commande », « Payer 60 € » en bas). La page ne montre que la vérification ; « Commander la tablette »
    n'apparaît qu'après un oui et rouvre la commande entière, la ville gardée. */
-body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .resume, body.verif-4g .barre,
+body.verif-4g #etape-relais, body.verif-4g #etape-qui, body.verif-4g .promo-info, body.verif-4g .rassure, body.verif-4g .barre,
 body.verif-4g #reprise, body.verif-4g #paye, body.verif-4g #etape-proche h2, body.verif-4g #proche-nom-champ { display: none; }
 #continuer { display: none; margin-top: .9rem; }
 /* Toutes les tablettes sont parties (Tanguy, 10/12) : la page devient « Être prévenu », sans passer par l'accueil. */
-.stock-complet main > .etape, .stock-complet #reprise, .stock-complet #paye, .stock-complet #avis, .stock-complet .barre { display: none; }
+.stock-complet main > .etape, .stock-complet #reprise, .stock-complet #paye, .stock-complet #avis, .stock-complet .rassure, .stock-complet .barre { display: none; }
 .stock-complet main > #attente { display: grid; }
 #attente { display: none; }
 #attente .btn { margin-left: 0; justify-self: start; font-family: inherit; font-size: 1.05rem; font-weight: 700; }
@@ -412,12 +413,16 @@ body .ps-bouton { bottom: 6.5rem; }
     </label>
   </section>
 
-  <section class="etape resume">
-    <p><span>Mise en service</span><b>60 €</b></p>
-    <p><span>Puis chaque mois, tout compris, sans engagement</span><b id="mensuel">29,90 €</b></p>
-    <p><span>Tablette, carte SIM 4G, livraison, appli famille</span><b>inclus</b></p>
-    <p class="total"><span>À payer maintenant</span><b>60 €</b></p>
-  </section>
+  <!-- Récapitulatif retiré (Tanguy 21/12 : la barre du bas dit déjà « 60 € aujourd'hui, puis 29,90 € par mois »).
+       À la place, trois lignes qui rassurent juste avant de payer (Tanguy 21/12). Rien sur le crédit d'impôt tant que
+       Papote n'a pas son numéro de services à la personne. Codes promo : la case est sur la page de paiement Stripe ;
+       la phrase s'affiche quand CODES_PROMO passe à true. -->
+  <ul class="rassure">
+    <li><b>30&nbsp;jours pour changer d'avis.</b> La tablette revient, les 60&nbsp;€ vous sont remboursés.</li>
+    <li><b>Rien d'autre à payer avant.</b> Le premier mois n'est prélevé qu'après ces 30&nbsp;jours.</li>
+    <li><b>Tablette prêtée, sans engagement.</b> Vous arrêtez quand vous voulez, depuis l'appli.</li>
+  </ul>
+  <p class="promo-info" id="promo-info" hidden>Un code promo&nbsp;? Vous le saisirez à l'étape suivante, sur la page de paiement.</p>
 </main>
 
 <!-- « Payer » touché (01/12) : pendant les 2 à 4 secondes où la page de paiement se prépare, un écran calme le dit,
@@ -433,7 +438,7 @@ body .ps-bouton { bottom: 6.5rem; }
 <div class="barre">
   <div class="barre-in">
     <div><b>60 € aujourd'hui</b><small id="barre-mensuel"><span class="long">puis 29,90&nbsp;€ par mois tout compris, sans engagement</span><span class="court">puis 29,90&nbsp;€ par mois</span></small></div>
-    <a class="btn" id="payer" href="#" aria-disabled="true">Payer 60 €</a>
+    <a class="btn" id="payer" href="#" aria-disabled="true">Passer au paiement</a>
   </div>
   <p class="manque" id="manque" hidden></p>
 </div>
@@ -809,6 +814,10 @@ body .ps-bouton { bottom: 6.5rem; }
   var accord = document.getElementById('accord');
   var ok = [1, 2, 3].map(function (i) { return document.getElementById('ok' + i); });
 
+  // Codes promo (sur la mise en service, au passage au vrai Stripe) : true affiche « Un code promo ? » au-dessus de la barre.
+  var CODES_PROMO = false;
+  document.getElementById('promo-info').hidden = !CODES_PROMO;
+
   // Prix : offre unique, 29,90 € par mois tout compris (carte SIM incluse) ; 60 € de mise en service à la commande.
 
   // Payer : point relais choisi ET prénom + nom de la personne qui retire le colis ET e-mail.
@@ -867,7 +876,7 @@ body .ps-bouton { bottom: 6.5rem; }
     document.getElementById('vers-paiement').hidden = true;
     if (!payer.classList.contains('attend')) return;
     payer.classList.remove('attend');
-    payer.textContent = 'Payer 60 €';
+    payer.textContent = 'Passer au paiement';
   });
   window.addEventListener('online', lienPaiement);
   payer.addEventListener('click', function (e) {
@@ -1291,7 +1300,7 @@ body .ps-bouton { bottom: 6.5rem; }
   // et les autres refus ne disaient rien : la page revenait remplie, en boucle (audit du 11/11).
   var MOTIFS = {
     trop: ['Plusieurs paiements ont été ouverts sans aboutir depuis cette connexion.', 'Par sécurité, attendez une heure avant de réessayer. Une question ? Le chat, en bas de l\'écran, vous répond tout de suite.'],
-    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez « Payer » pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
+    erreur: ['Le paiement n\'a pas pu s\'ouvrir.', 'Votre commande est toujours remplie : touchez « Passer au paiement » pour réessayer. Si cela continue, posez votre question dans le chat, en bas de l\'écran.'],
     '4g': ['Nous n\'avons pas pu vérifier la 4G chez votre proche.', 'Indiquez à nouveau sa ville, à l\'étape 1. Le reste de votre commande est gardé.'],
     relais: ['Le point relais n\'a pas été retenu.', 'Choisissez-le à nouveau, à l\'étape 2. Le reste de votre commande est gardé.']
   };

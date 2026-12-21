@@ -344,7 +344,7 @@ async function verifierReprise(page, scenario, email) {
     actif: document.getElementById('payer').getAttribute('aria-disabled') === 'false',
   }));
   const ok = etat.email === email && etat.relais && etat.actif && /Payer/.test(etat.bouton);
-  noter(scenario, ok, ok ? 'commande gardée, bouton « Payer 60 € » prêt'
+  noter(scenario, ok, ok ? 'commande gardée, bouton « Passer au paiement » prêt'
     : `e-mail ${etat.email === email ? 'gardé' : 'perdu'}, relais ${etat.relais ? 'gardé' : 'perdu'}, bouton « ${etat.bouton} »`);
 }
 

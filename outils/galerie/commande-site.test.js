@@ -145,7 +145,7 @@ test('Retour arrière depuis la page de paiement : tout est encore rempli et « 
   await page.waitForURL(/checkout\.stripe\.test/);
   await page.goBack();
   await page.waitForFunction(() => document.getElementById('payer') && document.getElementById('payer').getAttribute('aria-disabled') === 'false');
-  assert.strictEqual(await page.locator('#payer').innerText(), 'Payer 60 €');
+  assert.strictEqual(await page.locator('#payer').innerText(), 'Passer au paiement');
   assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
   assert.strictEqual(await page.inputValue('#destinataire'), 'Marie Dupont');
   await ctx.close();
@@ -464,8 +464,8 @@ test('S5. Le paiement ne s\'ouvre pas (erreur du serveur) : le client revient su
   await page.locator('#avis').waitFor({ state: 'visible' });
   await capture(page, 'S5-erreur');
   assert.match(page.url(), /127\.0\.0\.1/);
-  assert.match(await page.locator('#avis').innerText(), /Le paiement n'a pas pu s'ouvrir[\s\S]*« Payer »/);
-  assert.strictEqual(await page.locator('#payer').innerText(), 'Payer 60 €');
+  assert.match(await page.locator('#avis').innerText(), /Le paiement n'a pas pu s'ouvrir[\s\S]*« Passer au paiement »/);
+  assert.strictEqual(await page.locator('#payer').innerText(), 'Passer au paiement');
   // Deuxième essai : le paiement s'ouvre.
   await page.locator('#payer').tap();
   await page.waitForURL(/checkout\.stripe\.test/);
@@ -807,8 +807,8 @@ test('Espaces insécables : pas de « ? », « : », « € » ou « jours » re
       .replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ' ');
     for (const bout of s.split(/<[^>]*>/)) {
       const m = bout.match(/[\w)…’'»] [?!:;»](?=\s|$|[.,])|« \w|\d [€%]|\d (?:jours?|mois)\b/);
-      // « Payer 60 € » : bouton sur une seule ligne (white-space: nowrap), et son texte est réécrit par la page.
-      if (m && bout.trim() !== 'Payer 60 €') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
+      // Bouton « Passer au paiement » (anciennement « Payer 60 € », texte réécrit par la page) : rien à couper.
+      if (m && bout.trim() !== 'Passer au paiement') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
     }
   }
   assert.deepStrictEqual(fautes, [], 'espace normale à remplacer par une insécable (\\u00a0)');

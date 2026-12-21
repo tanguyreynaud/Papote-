@@ -223,7 +223,7 @@ const SCENES = [
     await p.locator('#payer').click({ noWaitAfter: true }).catch(() => {});
     await pause(p, 300);
   } },
-  { groupe: 'Commande', titre: 'Commande : retour depuis Stripe avec le bouton Retour', fichier: 'commande.html', note: 'La page revient telle quelle : le bouton doit être redevenu « Payer 60 € », le relais et le nom gardés.', faire: async (p) => {
+  { groupe: 'Commande', titre: 'Commande : retour depuis Stripe avec le bouton Retour', fichier: 'commande.html', note: 'La page revient telle quelle : le bouton doit être redevenu « Passer au paiement », le relais et le nom gardés.', faire: async (p) => {
     await commandeRemplie(p);
     await p.locator('#payer').click({ noWaitAfter: true }).catch(() => {});
     await pause(p, 300);
