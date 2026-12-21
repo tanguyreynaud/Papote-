@@ -46,6 +46,6 @@ test('à 9 h : les proches sont prévenus, pas la personne fêtée, pas un proch
   assert.strictEqual(n, 1);
   assert.deepStrictEqual(envois.map((e) => [e.fid, e.uids]), [['F1', ['julie']]]);
   assert.strictEqual(envois[0].data.titre, 'C\'est l\'anniversaire de Paul aujourd\'hui');
-  assert.strictEqual(envois[0].data.voir, 'agenda');
+  assert.strictEqual(envois[0].data.voir, 'anniversaires');
   assert.strictEqual(envois[0].data.groupe, 'anniversaire');
 });

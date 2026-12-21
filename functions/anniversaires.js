@@ -9,7 +9,7 @@
 // - Rien pour une famille sans abonnement actif, en pause, en deuil ou dont la tablette est rendue (comme les
 //   « Une photo pour Mamie ? ») ; rien pour un proche en attente d'un responsable.
 // - Notification seulement, jamais d'e-mail : c'est une gentillesse, pas une alerte. Toucher la notification ouvre
-//   l'agenda de la famille (?voir=agenda), où l'anniversaire est en tête (« C'est aujourd'hui ! »).
+//   la page Anniversaires de l'appli (?voir=anniversaires, séparée des rappels le 21/12), où l'anniversaire est en tête (« C'est aujourd'hui ! »).
 // - Sa propre place sur le téléphone (groupe « anniversaire ») : elle ne remplace aucune alerte de la tablette.
 
 const { logger } = require('firebase-functions/v2');
@@ -63,7 +63,7 @@ async function anniversaires({ db = base(), maintenant = Date.now(), pousser = e
         const lui = b.id.startsWith('membre-') ? b.id.slice('membre-'.length) : null;
         const a = proches.filter((uid) => uid !== lui);
         if (!a.length) continue;
-        await pousser(db, fam.id, a, { type: 'alerte', groupe: 'anniversaire', voir: 'agenda', fid: fam.id, ...message(nom, b.data(), auj.annee) }, 12 * 3600);
+        await pousser(db, fam.id, a, { type: 'alerte', groupe: 'anniversaire', voir: 'anniversaires', fid: fam.id, ...message(nom, b.data(), auj.annee) }, 12 * 3600);
         envoyees += 1;
       }
     } catch (e) {
