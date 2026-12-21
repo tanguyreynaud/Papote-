@@ -201,3 +201,17 @@ test('l\'admin rougit quand Google n\'a jamais envoyé de relevé, ou plus depui
   assert.strictEqual(l.etat, 'panne');
   assert.match(l.texte, /Google n'a envoyé aucun relevé depuis 2 jours\. Le coupe-circuit ne surveille plus rien\./);
 });
+
+test('réglage Google jamais fait : le bilan de l\'heure l\'écrit à Tanguy une seule fois, puis plus rien une fois les relevés arrivés', async () => {
+  await s.tache('bilanSurveillance');
+  await s.tache('bilanSurveillance');
+  const recus = s.boite.filter((m) => m.a === PAPOTE);
+  assert.strictEqual(recus.length, 1, JSON.stringify(mailsA(PAPOTE)));
+  assert.match(recus[0].texte, /Le coupe-circuit des dépenses Google ne reçoit aucun relevé/);
+  assert.match(recus[0].texte, /docs\/surveillance\/COUPE-CIRCUIT\.md/);
+  s.boite.length = 0;
+  await avis(4);
+  await s.tache('bilanSurveillance');
+  assert.deepStrictEqual(mailsA(PAPOTE), []);
+  s.erreurs.length = 0;
+});
