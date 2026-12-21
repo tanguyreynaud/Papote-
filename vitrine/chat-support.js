@@ -510,8 +510,9 @@
     }
 
     // Bulle d'attente en étapes (Tanguy, 21/12) : « Papote réfléchit… » puis « Papote écrit… » ; « Papote vérifie la
-    // tablette… » seulement quand le serveur l'interroge vraiment (question sur la tablette, dans l'appli). Chaque étape
-    // finie reste, cochée, au-dessus de l'étape en cours. Sans nouvelles du serveur (vieux navigateur, réponse
+    // tablette… » seulement quand le serveur l'interroge vraiment (question sur la tablette, dans l'appli). Une seule
+    // ligne qui change ; seule « Tablette vérifiée » reste, cochée, au-dessus (Tanguy : une liste seulement quand il y a
+    // vraiment plusieurs étapes). Sans nouvelles du serveur (vieux navigateur, réponse
     // d'un bloc), elle reste « Papote réfléchit… » : rien n'est inventé.
     function etapesDAttente() {
       var attente = ajouter('assistant', '', 'ps-attente ps-liste');
@@ -547,10 +548,7 @@
         else if (e.etape === 'tablette-ok') {
           faite('Tablette vérifiée');
           changer('Papote réfléchit…');
-        } else if (e.etape === 'ecrit') {
-          faite('Papote a réfléchi');
-          changer('Papote écrit…');
-        }
+        } else if (e.etape === 'ecrit') changer('Papote écrit…'); // même ligne : « réfléchit » devient « écrit »
       };
       return attente;
     }

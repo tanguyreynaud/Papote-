@@ -94,13 +94,12 @@ for (const nom of NAVIGATEURS) {
       await bulleAttente.getByText('Tablette vérifiée').waitFor();
       await enCours.getByText('Papote réfléchit…').waitFor();
       await pousser({ etape: 'ecrit' });
-      await bulleAttente.getByText('Papote a réfléchi').waitFor();
       await enCours.getByText('Papote écrit…').waitFor();
       assert.deepStrictEqual(await p.locator('.ps-attente li').allTextContents(),
-        ['✓Tablette vérifiée', '✓Papote a réfléchi', 'Papote écrit…']);
+        ['✓Tablette vérifiée', 'Papote écrit…']);
       assert.strictEqual(await bulleAttente.getAttribute('aria-label'), 'Papote écrit');
       await pousser({ etape: 'ecrit' }); // répétée : ignorée
-      assert.strictEqual(await p.locator('.ps-attente li').count(), 3);
+      assert.strictEqual(await p.locator('.ps-attente li').count(), 2);
       await pousser({ reponse: 'Votre tablette est branchée et en 4G.' });
       await p.evaluate(() => window.__finir());
       await p.getByText('Votre tablette est branchée et en 4G.').waitFor();
