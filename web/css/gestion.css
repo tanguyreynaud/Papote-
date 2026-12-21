@@ -820,6 +820,16 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 .decl .tete h3 { margin: 0; overflow-wrap: anywhere; }
 .decl p { overflow-wrap: anywhere; }
 .decl-traitee { opacity: .8; }
+/* « Publier comme témoignage » (21/12) : sous les boutons de la remarque, séparé par un trait. */
+.temoin { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.temoin-form h4 { margin: 0 0 4px; }
+.temoin-form input:not([type=checkbox]):not([type=file]) { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+.temoin-form label.case-hors-forfait { display: flex; max-width: none; font-size: 14px; }
+.temoin-photo { margin: 8px 0; font-size: 14px; }
+.temoin-form select { display: block; margin-top: 4px; }
+.temoin-ligne { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.temoin-apercu:empty { display: none; }
+.temoin-apercu img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: block; }
 .decl-reponses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 8px 0; }
 .decl-reponses dt { font-weight: 700; }
 .decl-reponses dd { margin: 0 0 6px; }
