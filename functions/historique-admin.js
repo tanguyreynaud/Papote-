@@ -64,6 +64,7 @@ const CIBLES = {
     ...fiche('tablette', 'stock', lu && lu.simTablette),
   ],
   gestionAccessoire: (d, r) => fiche('accessoire', 'accessoires', d.id || (r && r.id)),
+  gestionService: (d, r) => fiche('service', 'services', d.id || (r && r.id)),
   gestionDepense: (d, r) => fiche('depense', 'depenses', d.id || (r && r.id)),
   gestionCommande: commandeEt,
   gestionAnnulerCommande: commandeEt,
@@ -193,7 +194,7 @@ async function noterGesteFamille(request) {
 }
 
 // Les 60 derniers changements d'une fiche, les plus récents d'abord (fiche de l'admin, « Historique des changements »).
-const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'reglages']);
+const TYPES = new Set(['sim', 'tablette', 'commande', 'famille', 'depense', 'accessoire', 'service', 'reglages']);
 async function lireHistorique(request) {
   const d = request.data || {};
   const id = idPropre(d.id);
