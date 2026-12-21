@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  creer, resumeParc, nettoyerQuestion, filtrerLiens, LIENS_FIXES, QUOTA_JOUR, MESSAGE_QUOTA, MESSAGE_PANNE, GUIDE,
+  creer, resumeParc, resumeEtat, nettoyerQuestion, filtrerLiens, LIENS_FIXES, QUOTA_JOUR, MESSAGE_QUOTA, MESSAGE_PANNE, GUIDE,
 } = require('./ia-admin')._test;
 
 const MAINTENANT = Date.UTC(2026, 9, 26, 9, 30);
@@ -114,7 +114,7 @@ test('répond avec le guide et l’état du parc, et n’écrit que le compteur 
   assert.strictEqual(corps.system[1].text, GUIDE);
   assert.deepStrictEqual(corps.system[1].cache_control, { type: 'ephemeral' });
   const etat = corps.system[2].text;
-  for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data utilisée 150 Mo sur 1000 Mo depuis le dernier renouvellement', 'forfait mensuel renouvelé tout seul le 13 novembre', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
+  for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data utilisée 150 Mo sur 1000 Mo depuis le dernier renouvellement', 'prochain renouvellement automatique du forfait le 13 novembre', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
     assert.ok(etat.includes(vu), `l'état du parc devrait dire « ${vu} »`);
   }
   // Le stock aussi est dans l'état (« combien de tablettes en stock ? »), après celles chez les clients.
@@ -327,4 +327,15 @@ test('nom du client : prénom et initiale seulement', () => {
   assert.strictEqual(clientCourt('Cher'), 'Cher');
   assert.strictEqual(clientCourt('julie@exemple.fr'), null);
   assert.strictEqual(clientCourt(null), null);
+});
+
+test('coût mensuel des SIM : total déjà additionné, cartes actives seulement', () => {
+  const { texte } = resumeEtat({
+    sims: new Map([
+      ['S1', { id: 'S1', statut: 'active', prix: 299 }],
+      ['S3', { id: 'S3', statut: 'active', prix: 499 }],
+      ['S5', { id: 'S5', statut: 'suspendue', prix: 299 }],
+    ]),
+  }, MAINTENANT);
+  assert.ok(texte.includes('7,98 € pour 2 cartes (S1 2,99 €, S3 4,99 €)'), texte);
 });

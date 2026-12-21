@@ -69,6 +69,12 @@ Règles :
 - Pas de titre, pas de gras, pas de tableau. Dates en jours et heures de Paris, sans l'année si c'est cette année.
 - Tu ne peux rien faire toi-même : ne dis jamais que tu as fait, vérifié ou envoyé quelque chose. Dis quel écran ouvrir et quel bouton toucher. N'invente aucun bouton, écran ni délai qui n'est pas dans le guide.
 - Pour ouvrir un écran, écris un lien au format [Libellé court](#ecran), seulement avec les adresses de la liste « Liens permis » ; aucun autre lien, aucune adresse web.
+- Réponds à la question posée, sans ajouter un autre sujet (une autre panne, une autre carte SIM) qu'on ne t'a pas demandé.
+- Pour un total (euros, Mo, nombre), additionne seulement les lignes concernées (un coût mensuel : seulement les cartes SIM actives), refais le calcul avant d'écrire, et donne un seul chiffre : ne te corrige jamais en cours de réponse.
+- Pour un comptage du stock ou du parc, ajoute en une courte phrase les cas voisins utiles qui sont dans l'état (à réparer, revenue à vérifier, envoyée mais pas encore dans sa famille).
+- Colis livré ou retiré mais tablette toujours pas entrée dans sa famille après plusieurs jours : dis-le clairement et propose d'appeler le client.
+- Ne dis jamais qu'une alerte n'est pas partie (ou ne partira pas) sans avoir regardé la liste des alertes de l'état.
+- Une date passée et une date à venir ne se confondent pas : compare chaque date à la date de lecture de l'état.
 - Si la question n'a rien à voir avec l'admin Papote, réponds en une phrase que tu n'aides que pour l'admin Papote et renvoie au guide [Que faire si…](#aide).`;
 
 // ---------- Règles, sans dépendance (ia-admin.test.js) ----------
@@ -192,7 +198,7 @@ function ligneTablette(t, { familles, membres, sims, commandes }, maintenant, li
     const mo = Number.isFinite(lu) && lu >= 0 ? Math.round(lu) : null;
     if (mo != null) sim.push(`data utilisée ${mo} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''} ${cycle ? 'depuis le dernier renouvellement' : 'ce mois-ci'}`);
     const fin = finForfait(s, maintenant);
-    if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `forfait mensuel renouvelé tout seul le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ')}`);
+    if (fin) sim.push(estPass(s) ? `pass rechargé à la main, fin ${dansJours(fin, maintenant)}` : `prochain renouvellement automatique du forfait le ${new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^| )1 /, '$11er ')}`);
     morceaux.push(sim.join(', '));
   }
   return `- ${morceaux.join(' · ')}`;
@@ -294,6 +300,17 @@ function ligneSim(s, { tablettesParSim, familles }, maintenant, liens, alertesSi
   return `- ${morceaux.join(' · ')}`;
 }
 
+// Coût mensuel des cartes SIM actives, déjà additionné : l'IA se trompait dans l'addition (banc du 21/12).
+function coutSimsActives(listeSims) {
+  const actives = listeSims.filter((s) => s.statut === 'active');
+  const avecPrix = actives.filter((s) => Number.isFinite(Number(s.prix)) && s.prix != null);
+  const euros = (c) => `${(c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`;
+  if (!actives.length) return 'Coût mensuel des cartes SIM actives : aucune carte active';
+  const total = avecPrix.reduce((t, s) => t + Number(s.prix), 0);
+  const sansPrix = actives.length - avecPrix.length;
+  return `Coût mensuel des cartes SIM actives (total déjà calculé, ne pas le refaire) : ${euros(total)} pour ${pluriel(avecPrix.length, 'carte', 'cartes')} (${avecPrix.map((s) => `${s.id} ${euros(Number(s.prix))}`).join(', ')})${sansPrix ? ` ; ${pluriel(sansPrix, 'carte active sans prix connu', 'cartes actives sans prix connu')}` : ''}`;
+}
+
 // La fiche « État de Papote » envoyée à l'IA. donnees : lu par lireEtat (ou fabriqué par les essais).
 // regles : { aFaire, alertesSim } de gestion.js (fournis par lireEtat ; absents dans certains essais).
 // Renvoie { texte, liens }.
@@ -333,6 +350,7 @@ function resumeEtat(d, maintenant) {
     `Tablettes (hors tablettes d'essai) : ${liste(parEtat, ETATS_TABLETTE)}`,
     `Tablettes chez un client qui ne répondent plus (plus de ${SILENCE_MIN} min sans signe de vie) : ${muettes.length ? muettes.map((t) => `${court(t.ref || t.id, 20)}${t.fid && familles.get(t.fid) ? ` (${court(familles.get(t.fid).nom)})` : ''}`).join(', ') : 'aucune'}`,
     `Cartes SIM : ${liste(parStatutSim, STATUTS_SIM)}`,
+    coutSimsActives(listeSims),
     `Renouvellements automatiques de forfait SIM dans les 7 prochains jours : ${renouv7.length ? renouv7.map(({ s, fin }) => `${s.id} le ${date(fin)}`).join(', ') : 'aucun'}${passARecharger ? ` ; ${pluriel(passARecharger, 'ancienne ligne « pass » à recharger à la main', 'anciennes lignes « pass » à recharger à la main')}` : ' ; aucune ligne à recharger à la main'}`,
     `Commandes : à préparer : ${aPreparer.length}, colis en route (tablette pas encore dans sa famille) : ${enRoute.length}, tablettes à récupérer : ${aRecuperer.length}`,
   ]]);
