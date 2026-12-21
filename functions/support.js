@@ -331,7 +331,7 @@ const ACTIONS = {
     photos: 'page Photos',
     messages: 'page Messages',
     agenda: 'page Rappels',
-    anniversaires: 'page Anniversaires',
+    anniversaires: 'onglet Anniversaires (page Rappels)',
     profil: 'Réglages, « Mon profil »',
   },
   site: {
@@ -481,7 +481,7 @@ const LIBELLES_ECRANS = [
   [/Dépanner la tablette|«\s*Dépanner\s*»/i, 'depanner'], [/Changer le Wi-?Fi|«\s*Wi-?Fi\s*»/i, 'wifi'], [/«\s*Volumes\s*»/i, 'volumes'],
   [/Écran éteint la nuit|«\s*Nuit\s*»/i, 'nuit'], [/Options de la tablette|Sur l[’']accueil de la tablette|«\s*Lecture à voix haute\s*»|«\s*Durée d[’']un envoi|«\s*Écran d[’']accueil\s*»|«\s*Vérifier la caméra\s*»|«\s*Défilement des photos\s*»/i, 'options'],
   [/Gérer le paiement et les factures|Factures et résiliation|Abonnement et paiement|Changer de moyen de paiement|Régler le paiement|Résilier l[’']abonnement|Je renvoie la tablette|Annuler ma commande|Garder mon abonnement/i, 'abonnement'],
-  [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'], [/tuile\s*«?\s*Anniversaires|page\s*«?\s*Anniversaires/i, 'anniversaires'],
+  [/«\s*Membres\s*»|Demandes pour rejoindre/i, 'membres'], [/Inviter par e-mail/i, 'inviter'], [/onglet\s*«?\s*Anniversaires/i, 'anniversaires'],
 ];
 function boutonsDeduits(reponse, page) {
   if (page !== 'appli') return [];

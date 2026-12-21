@@ -9,7 +9,7 @@
 // - Rien pour une famille sans abonnement actif, en pause, en deuil ou dont la tablette est rendue (comme les
 //   « Une photo pour Mamie ? ») ; rien pour un proche en attente d'un responsable.
 // - Notification seulement, jamais d'e-mail : c'est une gentillesse, pas une alerte. Toucher la notification ouvre
-//   la page Anniversaires de l'appli (?voir=anniversaires, séparée des rappels le 21/12), où l'anniversaire est en tête (« C'est aujourd'hui ! »).
+//   l'onglet Anniversaires de la page Rappels (?voir=anniversaires, séparé des rappels le 21/12), où l'anniversaire est en tête (« C'est aujourd'hui ! »).
 // - Sa propre place sur le téléphone (groupe « anniversaire ») : elle ne remplace aucune alerte de la tablette.
 
 const { logger } = require('firebase-functions/v2');

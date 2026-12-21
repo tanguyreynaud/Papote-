@@ -112,11 +112,11 @@ const toucher = (...sels) => async (p) => { for (const sel of sels) { await p.lo
 // Réglages n'a plus de tuile sur l'accueil (remplacée par « Inviter », Tanguy 09/12) : son bouton de la barre du bas ;
 // l'ancienne appli garde sa tuile, prise d'abord.
 const page = (nom) => (nom === 'settings' ? '.tile[data-page="settings"], #nav-reglages' : `.tile[data-page="${nom}"]`);
-// Anniversaires : leur page et leur tuile depuis le 21/12 ; l'appli d'avant les gardait dans « Rappels » (un choix
-// « Anniversaire » dans la fenêtre). La galerie sert aux deux tant que l'ancienne est en ligne.
+// Anniversaires : un onglet de la page Rappels depuis le 21/12 ; l'appli d'avant les gardait dans la même liste (un
+// choix « Anniversaire » dans la fenêtre). La galerie sert aux deux tant que l'ancienne est en ligne.
 async function ouvrirAnniversaires(p) {
-  if (await p.locator('.tile[data-page="anniversaires"]').count()) await toucher(page('anniversaires'))(p);
-  else await toucher(page('agenda'))(p);
+  await toucher(page('agenda'))(p);
+  if (await p.locator('#agenda-onglets [data-onglet="anniversaires"]').count()) await toucher('#agenda-onglets [data-onglet="anniversaires"]')(p);
 }
 async function ajoutAnniversaire(p) {
   await ouvrirAnniversaires(p);
