@@ -77,7 +77,7 @@
         <a href="#accueil" data-page="accueil">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
           Accueil<span class="pastille" id="n-accueil" hidden></span></a>
-        <div class="nav-groupe" role="group" aria-label="Exploitation">
+        <div class="nav-groupe" role="group" aria-label="Exploitation" data-espace="exploitation">
           <p class="nav-rubrique">Exploitation</p>
           <a href="#commandes" data-page="commandes">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 5.6V21"/></svg>
@@ -86,7 +86,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
             Site internet</a>
         </div>
-        <div class="nav-groupe" role="group" aria-label="Stock et envois">
+        <div class="nav-groupe" role="group" aria-label="Stock et envois" data-espace="stock">
           <p class="nav-rubrique">Stock et envois</p>
           <a href="#envois" data-page="envois">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg>
@@ -95,13 +95,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg>
             Matériel<span class="pastille" id="n-stock" hidden></span></a>
         </div>
-        <div class="nav-groupe" role="group" aria-label="Compta">
+        <div class="nav-groupe" role="group" aria-label="Compta" data-espace="compta">
           <p class="nav-rubrique">Compta</p>
           <a href="#compta" data-page="compta">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h3.5v-9H4zm6.25 0h3.5V5h-3.5zM16.5 20H20v-6h-3.5z"/></svg>
             Comptabilité</a>
         </div>
-        <a href="#outils" data-page="outils" class="nav-reglages">
+        <a href="#outils" data-page="outils" class="nav-reglages" data-responsable>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>
           Réglages</a>
         <a href="#aide" data-page="aide" class="nav-aide">
@@ -113,7 +113,7 @@
           <span class="nav-avatar" id="who-initiale" aria-hidden="true"></span>
           <div class="nav-moi-texte">
             <p class="nav-moi-nom" id="who-nom"></p>
-            <p class="nav-moi-role" id="who-role">Propriétaire</p>
+            <p class="nav-moi-role" id="who-role"></p>
             <p id="who" class="muted small"></p>
           </div>
         </div>
@@ -161,7 +161,7 @@
           <div>
             <!-- État de Papote (04/12, fil « Être prévenu si quelque chose casse ») : ce que le serveur surveille. -->
             <div class="card" id="etat-papote" hidden></div>
-            <div class="card">
+            <div class="card" data-espace="compta">
               <div class="carte-tete"><h2>Ce mois-ci</h2><a href="#compta/bilan">Bilan ›</a></div>
               <div class="tuiles" id="kpi-mois"></div>
             </div>
@@ -527,6 +527,7 @@
       <section data-panneau="outils" hidden>
         <div class="onglets no-print" role="tablist">
           <button type="button" data-onglet="automatique">Automatique</button>
+          <button type="button" data-onglet="personnes">Personnes</button>
           <button type="button" data-onglet="expedition">Expédition</button>
           <button type="button" data-onglet="calculs">Calculs</button>
           <button type="button" data-onglet="maintenance">Maintenance</button>
@@ -544,6 +545,18 @@
           </div>
           <p class="small">Chaque nuit : facture du matériel non rendu, avoirs des remboursements, dépenses mensuelles. Chaque lundi à 8 h : récap de la semaine.</p>
           <p id="automatique" class="small"></p>
+        </div>
+        <!-- Personnes de l'admin (21/12) : qui a accès, à quels espaces (web/js/personnes-admin.js). -->
+        <div class="card" data-onglet="personnes">
+          <div class="tete-fiche">
+            <h2>Personnes de l'admin</h2>
+            <div class="tete-actions no-print">
+              <button type="button" id="btn-ajouter-personne" class="primary small-btn">Ajouter une personne</button>
+            </div>
+          </div>
+          <ul class="personnes-admin" id="personnes-liste"></ul>
+          <p class="error small" id="personnes-erreur" hidden></p>
+          <p class="muted small">Chaque changement garde le nom de qui l'a fait, dans « Changements faits dans l'admin ».</p>
         </div>
         <div class="card" data-onglet="expedition">
           <h2>Étiquettes Sendcloud</h2>
@@ -892,6 +905,7 @@
   <script src="js/email-correcteur.js"></script>
   <script type="module" src="js/admin.js"></script>
   <script type="module" src="js/gestion.js"></script>
+  <script type="module" src="js/personnes-admin.js"></script>
   <script type="module" src="js/validation.js"></script>
   <script type="module" src="js/statistiques.js"></script>
 </body>
