@@ -620,6 +620,12 @@
       <ul id="reminders" class="list"></ul>
       <div id="reminders-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-agenda"/></svg></span><p class="vide-titre">Aucun rappel pour l'instant.</p><p>Touchez + pour en ajouter un.</p></div>
       <button type="button" class="fab fab-texte" id="add-reminder" aria-label="Ajouter un rappel"><svg><use href="#i-plus"/></svg><span>Ajouter</span></button>
+      <!-- Son anniversaire à elle (Tanguy, 21/12) : pas dans la liste (la tablette lui dirait « c'est l'anniversaire
+           de Mamie Emma »), gardé sur la fiche de la famille (naissance). Tant qu'il n'est pas donné : cette carte. -->
+      <div id="anniv-soi-vide" class="card anniv-soi-vide" hidden>
+        <div><p class="anniv-soi-titre">Anniversaire <span id="anniv-soi-de"></span></p><p class="muted small">La tablette le lui souhaitera, et la famille sera prévenue.</p></div>
+        <button type="button" class="link" id="anniv-soi-ajouter">Ajouter</button>
+      </div>
       <ul id="birthdays" class="list" hidden></ul>
       <div id="birthdays-empty" class="empty vide" hidden><span class="vide-icone" aria-hidden="true"><svg><use href="#i-gateau"/></svg></span><p class="vide-titre">Aucun anniversaire pour l'instant.</p><p>Touchez + pour en ajouter un.</p></div>
       <button type="button" class="fab fab-texte" id="add-birthday" hidden aria-label="Ajouter un anniversaire"><svg><use href="#i-plus"/></svg><span>Ajouter</span></button>
@@ -1313,7 +1319,7 @@
         <button type="button" class="icon-btn" id="reminder-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
       </div>
       <div id="bday-fields" hidden>
-        <label>Prénom
+        <label id="bday-name-ligne">Prénom
           <input id="bday-name" maxlength="40" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" placeholder="Ex. : Léa" aria-describedby="bday-name-error">
         </label>
         <p id="bday-name-error" class="error" hidden></p>
@@ -1336,7 +1342,8 @@
           </div>
           <input id="in-bday-photo" type="file" accept="image/*" hidden>
         </div>
-        <p class="small">La tablette le rappellera à <span class="grand-name"></span> le jour J, avec son âge.</p>
+        <p class="small" id="bday-aide">La tablette le rappellera à <span class="grand-name"></span> le jour J, avec son âge.</p>
+        <p class="small" id="bday-aide-soi" hidden>Le jour J, la tablette lui souhaitera un joyeux anniversaire, et chaque proche recevra une notification.</p>
         <p id="bday-doublon" class="card doublon" role="status" hidden></p>
       </div>
       <div id="rem-fields">

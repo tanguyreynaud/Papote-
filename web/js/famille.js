@@ -38,7 +38,7 @@ import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, ans
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
-import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
+import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
@@ -10090,6 +10090,7 @@ function watchFamily() {
     // nom de la famille préparée est donné ; gardé par une fusion, « Comment appelez-vous la personne ? » restait).
     session.family = snap.data();
     applyFamily();
+    majAnniversaireSoi(); // onglet Anniversaires : sa date, son nom, la carte pour les responsables
   }, (err) => {
     // Retiré de la famille : la lecture est refusée, l'écoute des membres s'occupe de la sortie.
     if (err?.code === 'permission-denied') console.warn('Famille illisible', err);

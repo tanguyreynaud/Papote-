@@ -74,6 +74,13 @@ service cloud.firestore {
     // (4 chiffres ou plus : Tanguy, 17/11 ; l'app refuse aussi plus de chiffres que de lettres) ; seulement des lettres
     // (accents compris), chiffres, espaces, apostrophes, traits d'union, points, virgules et parenthèses : ni balise
     // (< >) ni émoji (mal affichés sur la tablette et dans les SMS, V6 du 17/11).
+    // Date d'anniversaire de la personne de la tablette : jour, mois, année (de 1900 à 2100).
+    function naissanceOk(n) {
+      return n is map && n.keys().hasOnly(['day', 'month', 'year']) && n.keys().hasAll(['day', 'month', 'year'])
+        && n.day is int && n.day >= 1 && n.day <= 31
+        && n.month is int && n.month >= 1 && n.month <= 12
+        && n.year is int && n.year >= 1900 && n.year <= 2100;
+    }
     function nomTabletteOk(n) {
       return n is string && n.size() > 0 && n.size() <= 40
         && n.matches('(?s).*\\p{L}.*')
@@ -446,6 +453,11 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sansRaccrocher', 'rev'])
             && isFamilyAdmin(fid)
             && request.resource.data.sansRaccrocher is bool)
+          // Son anniversaire à elle (Tanguy, 21/12) : { day, month, year }, donné par un responsable dans l'onglet
+          // Anniversaires. La tablette lui souhaite « Joyeux anniversaire ! », le serveur prévient les proches à 9 h.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['naissance', 'rev'])
+            && isFamilyAdmin(fid)
+            && naissanceOk(request.resource.data.naissance))
           // Ville de la météo choisie par la famille (l'emporte sur celle de la tablette).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meteoVille', 'rev'])
             && isFamilyAdmin(fid)

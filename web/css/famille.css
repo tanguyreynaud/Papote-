@@ -3265,6 +3265,12 @@ body.abo-arrete #message-text { pointer-events: none; }
 .t-invite { --c: var(--c-invite); }
 /* Page Rappels : onglets Rappels / Anniversaires (Tanguy, 21/12), alignés sur les cartes de la liste. */
 #agenda-onglets { margin: 12px 16px 4px; }
+/* Carte « Anniversaire de Mamie Emma », tant que sa date n'est pas donnée (21/12). */
+.anniv-soi-vide { display: flex; align-items: center; gap: 14px; margin: 8px 16px 12px; padding: 16px 18px; }
+.anniv-soi-vide > div { flex: 1; min-width: 0; }
+.anniv-soi-vide p { margin: 0; }
+.anniv-soi-titre { font-weight: 700; font-size: 17px; margin-bottom: 4px !important; }
+.anniv-soi-vide .link { font-weight: 700; flex: none; }
 
 /* Accueil, téléphone étroit (340 px de large au plus) : les cases prennent aussi la place qui reste (Tanguy, 09/12 :
    « pourquoi sur petit écran les tuiles sont si petites alors qu'elles ont de la place »). Jusqu'ici la colonne souple

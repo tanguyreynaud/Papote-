@@ -281,3 +281,47 @@ test('Rappel : date choisie dans le calendrier Papote, heure dans les listes, jo
   await cal.getByRole('button', { name: 'Effacer' }).click();
   assert.strictEqual(await julie.page.inputValue('#rem-fin'), '');
 });
+
+test('Son anniversaire à elle (21/12) : la carte de l\'onglet, la date sur la fiche de la famille, puis sa ligne en tête', async () => {
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie.soi@exemple.fr', prenom: 'Julie' });
+  const nom = (await g.lire(`families/${fid}`)).name;
+  await g.ouvrirTuile(julie, 'anniversaires');
+  const p = julie.page;
+  await p.locator('#anniv-soi-vide').waitFor({ state: 'visible' });
+  assert.match(await p.locator('#anniv-soi-vide').innerText(), new RegExp(`Anniversaire (de |d')${nom}`));
+  await p.click('#anniv-soi-ajouter');
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#reminder-title').innerText(), `Anniversaire ${/^[aeiouyhàâäéèêëîïôöûüœ]/i.test(nom) ? 'd\'' : 'de '}${nom}`);
+  assert.strictEqual(await p.locator('#bday-name').isVisible(), false, 'pas de prénom à écrire');
+  assert.strictEqual(await p.locator('#bday-photo-choisir').isVisible(), false, 'pas de photo');
+  await p.selectOption('#bday-day', '3');
+  await p.selectOption('#bday-month', '5');
+  await p.fill('#bday-year', '1941');
+  await p.click('#btn-reminder');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await g.attendreBase(async () => JSON.stringify((await g.lire(`families/${fid}`)).naissance) === JSON.stringify({ day: 3, month: 5, year: 1941 }), 'date sur la fiche');
+  const ligne = p.locator('#birthdays li[data-anniv="personne"]');
+  await ligne.waitFor();
+  assert.match(await ligne.innerText(), /Son anniversaire/i);
+  assert.match(await ligne.innerText(), /3 mai/);
+  assert.strictEqual(await ligne.locator('button[aria-label^="Supprimer"]').count(), 0, 'pas de corbeille');
+  assert.strictEqual(await p.locator('#anniv-soi-vide').isVisible(), false);
+  assert.strictEqual(await p.locator('#birthdays li').first().getAttribute('data-anniv'), 'personne', 'en tête');
+  assert.strictEqual((await g.liste(`families/${fid}/birthdays`)).some((b) => b.name === nom), false, 'pas dans la liste des anniversaires');
+
+  // Modifier : la même fenêtre, remplie.
+  await ligne.locator('.agenda-edit').click();
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#bday-year').inputValue(), '1941');
+  await p.selectOption('#bday-day', '4');
+  await p.click('#btn-reminder');
+  await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
+  await g.attendreBase(async () => (await g.lire(`families/${fid}`)).naissance?.day === 4, 'date changée');
+
+  // Ensuite, « Ajouter » de l'onglet redonne la fenêtre d'un anniversaire ordinaire (prénom, photo).
+  await p.click('#add-birthday');
+  await p.locator('#sheet-reminder').waitFor({ state: 'visible' });
+  assert.strictEqual(await p.locator('#reminder-title').innerText(), 'Nouvel anniversaire');
+  assert.strictEqual(await p.locator('#bday-name').isVisible(), true);
+});

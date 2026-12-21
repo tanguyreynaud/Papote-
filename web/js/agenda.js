@@ -1,7 +1,7 @@
 // Agenda côté famille : rappels (créer, lister, supprimer, voir quand Mamie a confirmé)
 // et anniversaires de la famille, que la tablette rappelle le jour J.
 import {
-  db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField,
+  db, doc, getDoc, collection, onSnapshot, serverTimestamp, writeBatch, bumpRev, deleteField, updateDoc, increment,
 } from './firebase.js';
 import { askConfirm, notice, chooseAction, fonduNouveaux, glisserDebut, hauteurDouce, partir, heureFr, deOuD } from './ui.js';
 
@@ -309,15 +309,30 @@ function daysUntil(b) {
   return { days: Math.round((next - today) / 86_400_000), nextYear: next.getFullYear() };
 }
 
+// Son anniversaire à elle (Tanguy, 21/12) : families/{fid}.naissance = { day, month, year }, donné par un responsable
+// depuis l'onglet Anniversaires. Pas dans la liste des anniversaires : la tablette lui dirait « c'est l'anniversaire de
+// Mamie Emma » ; elle lui souhaite « Joyeux anniversaire ! » (Sync.java, id « personne »), et le serveur prévient les
+// proches à 9 h (functions/anniversaires.js).
+function naissanceSoi() {
+  const n = session?.family?.naissance;
+  return n && Number.isInteger(n.day) && Number.isInteger(n.month) ? n : null;
+}
+/** La fiche de la famille a changé (nom, date de son anniversaire, responsables) : l'onglet suit. */
+export function majAnniversaireSoi() { if (session) renderBirthdays(); }
+
 function renderBirthdays() {
   const ul = $('birthdays');
-  if (inchangee(ul, birthdays)) { syncEmpty(); return; }
+  const soi = naissanceSoi();
+  const lignes = soi ? [{ id: 'personne', soi: true, name: session.family.name || '', ...soi }, ...birthdays] : birthdays;
+  if (inchangee(ul, lignes)) { syncEmpty(); return; }
   const glisser = glisserDebut(ul);
   // La liste qui grandit ou rétrécit pousse la suite en glissant, au lieu de la faire sauter (03/12, fluide.js).
   const list = birthdays.map((b) => ({ ...b, ...daysUntil(b) })).sort((a, b) => a.days - b.days);
+  if (soi) list.unshift({ ...lignes[0], ...daysUntil(soi) }); // toujours en tête
   hauteurDouce(ul, () => {
   ul.replaceChildren();
   for (const b of list) {
+    if (b.soi) { ul.append(ligneSoi(b)); continue; }
     let when = `${b.day === 1 ? '1er' : b.day} ${MOIS[b.month - 1]}`;
     if (b.year) when += ` · ${b.days === 0 ? 'fête ses' : 'aura'} ${b.nextYear - b.year} ans`;
     const soon = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
@@ -341,6 +356,45 @@ function renderBirthdays() {
   syncEmpty();
 }
 
+// Sa ligne : « Son anniversaire », sans corbeille ; « Modifier » pour un responsable seulement.
+function ligneSoi(b) {
+  let when = `${b.day === 1 ? '1er' : b.day} ${MOIS[b.month - 1]}`;
+  if (b.year) when += ` · ${b.days === 0 ? 'fête ses' : 'aura'} ${b.nextYear - b.year} ans`;
+  const { li, body } = item('k-anniv', 'Son anniversaire', b.name, when, () => (responsable() ? ouvrirSoi() : nonAutorise({}, 'son anniversaire')));
+  li.dataset.anniv = 'personne';
+  const s = document.createElement('p');
+  s.className = b.days === 0 ? 'seen small' : 'muted small';
+  s.textContent = b.days === 0 ? "C'est aujourd'hui !" : b.days === 1 ? 'Demain' : `Dans ${b.days} jours`;
+  body.append(s);
+  if (responsable()) body.append(editButton(`Modifier l'anniversaire ${deOuD(b.name)}${b.name}`, ouvrirSoi));
+  return li;
+}
+
+// La fenêtre d'un anniversaire, pour le sien : la date seulement (pas de prénom ni de photo).
+function modeSoi(oui) {
+  $('bday-name-ligne').hidden = oui;
+  document.querySelector('#bday-fields .bday-photo').hidden = oui;
+  $('bday-aide').hidden = oui;
+  $('bday-aide-soi').hidden = !oui;
+}
+function ouvrirSoi() {
+  if (!responsable()) { nonAutorise({}, 'son anniversaire'); return; }
+  const nom = session.family.name || '';
+  const n = naissanceSoi();
+  editing = { coll: 'soi' };
+  modeSoi(true);
+  $('reminder-title').textContent = `Anniversaire ${deOuD(nom)}${nom}`;
+  $('bday-name').value = '';
+  $('bday-name-error').hidden = true;
+  $('bday-doublon').hidden = true;
+  $('bday-day').value = String(n?.day || 1);
+  $('bday-month').value = String(n?.month || 1);
+  $('bday-year').value = n?.year ? String(n.year) : '';
+  setSeg('birthday');
+  openSheet();
+}
+$('anniv-soi-ajouter').addEventListener('click', ouvrirSoi);
+
 // Rappels et anniversaires : deux onglets de la page Rappels depuis le 21/12 (Tanguy, variante C : « il s'agit d'un
 // rappel d'anniversaire »). Chaque onglet a sa liste, son « rien pour l'instant » et son « Ajouter ».
 let onglet = 'agenda'; // 'agenda' (Rappels) ou 'anniversaires'
@@ -351,7 +405,11 @@ function syncEmpty() {
   $('birthdays').hidden = !annivs;
   $('add-birthday').hidden = !annivs;
   $('reminders-empty').hidden = annivs || reminders.length > 0;
-  $('birthdays-empty').hidden = !annivs || birthdays.length > 0;
+  // Son anniversaire pas encore donné : la carte « Anniversaire de Mamie Emma » (responsables, qui peuvent l'ajouter).
+  const sansDate = !naissanceSoi() && responsable() && !!session?.family?.name;
+  $('anniv-soi-vide').hidden = !annivs || !sansDate;
+  if (sansDate) $('anniv-soi-de').textContent = `${deOuD(session.family.name)}${session.family.name}`;
+  $('birthdays-empty').hidden = !annivs || birthdays.length > 0 || !!naissanceSoi() || sansDate;
 }
 /** Montre l'onglet « agenda » (Rappels) ou « anniversaires » de la page Rappels. */
 export function ongletAgenda(nom) {
@@ -421,6 +479,7 @@ const pageDe = (s) => (s === 'birthday' ? 'anniversaires' : 'agenda');
 // « Ajouter » de l'onglet Rappels ou de l'onglet Anniversaires : la fenêtre du bon type, sans choix à faire (21/12).
 function ouvrirAjout(quoi) {
   editing = null;
+  modeSoi(false);
   $('reminder-title').textContent = quoi === 'birthday' ? 'Nouvel anniversaire' : 'Nouveau rappel';
   $('rem-title').value = '';
   $('bday-name').value = '';
@@ -519,9 +578,32 @@ export function rouvrirAgendaCommence() { if ($('sheet-reminder').hidden) ouvrir
 /** Fenêtre refermée, ajout enregistré ou déconnexion : plus rien à reprendre. */
 export function oublierAgendaCommence() { try { localStorage.removeItem(BROUILLON_CLE); } catch (e) { /* rien */ } }
 
+// Son anniversaire : sur la fiche de la famille, avec le marqueur que la tablette relit (rev), en une écriture.
+async function enregistrerSoi({ day, month, year }) {
+  $('btn-reminder').disabled = true;
+  const ouverture = feuilleOuverteLe;
+  try {
+    const ecriture = updateDoc(doc(db, 'families', session.fid), { naissance: { day, month, year }, rev: increment(1) });
+    const parti = await Promise.race([ecriture.then(() => true),
+      new Promise((r) => setTimeout(() => r(false), navigator.onLine ? 15_000 : 600))]);
+    if (!parti) {
+      ecriture.catch((err) => console.warn('Son anniversaire : écriture en attente refusée', err));
+      toastAgenda('Pas de réseau : enregistré dès son retour');
+    } else toastAgenda('Anniversaire enregistré');
+    editing = null;
+    if (!$('sheet-reminder').hidden && feuilleOuverteLe === ouverture) history.back();
+  } catch (error) {
+    console.error('Son anniversaire non enregistré', error);
+    fail("L'anniversaire n'a pas pu être enregistré. Vérifiez la connexion et réessayez.", $('btn-reminder'));
+  } finally {
+    $('btn-reminder').disabled = false;
+  }
+}
+
 // Modifier un rappel ou un anniversaire : même fenêtre, remplie, sans changer de type.
 function openEdit(coll, data) {
   editing = { coll, id: data.id };
+  modeSoi(false);
   if (coll === 'reminders') {
     $('reminder-title').textContent = 'Modifier le rappel';
     $('rem-title').value = data.title || '';
@@ -687,8 +769,8 @@ function birthdayData() {
   const yearBrut = $('bday-year').value.trim();
   const yearText = yearBrut.replace(/[\s.,]/g, '');
   const year = yearText ? (/^\d{4}$/.test(yearText) ? Number(yearText) : NaN) : null;
-  // Vide ou sans lettre : le mot sous le champ du prénom (18/11), rien n'est envoyé.
-  if (!/\p{L}/u.test(name)) {
+  // Vide ou sans lettre : le mot sous le champ du prénom (18/11), rien n'est envoyé. (Son anniversaire : pas de prénom.)
+  if (editing?.coll !== 'soi' && !/\p{L}/u.test(name)) {
     $('bday-name-error').textContent = 'Écrivez le prénom.';
     $('bday-name-error').hidden = false;
     $('bday-name').focus();
@@ -710,6 +792,7 @@ $('form-reminder').addEventListener('submit', async (e) => {
   limite('');
   const data = seg === 'reminder' ? reminderData() : birthdayData();
   if (!data) return;
+  if (editing?.coll === 'soi') { await enregistrerSoi(data); return; }
   if (seg === 'birthday' && prevenirDoublon(data)) return;
   const nouveauRappel = seg === 'reminder' && !editing;
   if (nouveauRappel && rappelsEnCours() >= MAX_RAPPELS_EN_COURS) { limite(TEXTE_RAPPELS_EN_COURS); return; }
