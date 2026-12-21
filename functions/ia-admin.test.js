@@ -114,7 +114,7 @@ test('répond avec le guide et l’état du parc, et n’écrit que le compteur 
   assert.strictEqual(corps.system[1].text, GUIDE);
   assert.deepStrictEqual(corps.system[1].cache_control, { type: 'ephemeral' });
   const etat = corps.system[2].text;
-  for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data utilisée 150 Mo sur 1000 Mo depuis le dernier renouvellement', 'forfait mensuel renouvelé tout seul le 13 novembre', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
+  for (const vu of ['T-001', 'Mamie Jeanne', 'abonnement actif', 'il y a 15 min', 'batterie 82 %', 'data utilisée 150 Mo sur 1000 Mo depuis le dernier renouvellement', 'prochain renouvellement automatique du forfait le 13 novembre', 'pause hospitalisation', '#sim/S1', '#commande/CMD-GH78']) {
     assert.ok(etat.includes(vu), `l'état du parc devrait dire « ${vu} »`);
   }
   // Le stock aussi est dans l'état (« combien de tablettes en stock ? »), après celles chez les clients.

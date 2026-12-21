@@ -45,7 +45,8 @@ function ilYA(ms, maintenant) {
   const min = Math.max(0, Math.round((maintenant - ms) / 60000));
   if (min < 2) return 'à l’instant';
   if (min < 60) return `il y a ${min} min`;
-  if (min < 48 * 60) return `il y a ${Math.round(min / 60)} h`;
+  // « 6 heures » et non « 6 h » : « hors ligne depuis 6 h » se lisait « depuis 6 h du matin » (banc IA, 21/12).
+  if (min < 48 * 60) { const h = Math.round(min / 60); return `il y a ${h} heure${h > 1 ? 's' : ''}`; }
   return `il y a ${Math.round(min / 1440)} jours`;
 }
 
@@ -175,7 +176,15 @@ function lignesCommande(c, maintenant) {
   if (c.expedition === 'annulee') l.push('Commande : annulée.');
   else if (c.expedition === 'paiement-en-attente') l.push('Commande : enregistrée, la banque n’a pas encore confirmé le premier prélèvement sur son compte bancaire (quelques jours) ; la tablette part ensuite.');
   else if (c.expedition === 'a-preparer') l.push('Commande : payée, tablette en préparation, pas encore envoyée.');
-  else if (recu) l.push(`Commande : tablette ${c.remise === 'main-propre' ? 'remise en main propre' : 'reçue (colis retiré)'} le ${date(recu)}.`);
+  else if (recu) {
+    // Banc IA (21/12) : le chat ne faisait pas le lien entre la date de réception et les 30 jours pour changer d'avis
+    // (« Résilier » au lieu de « Annuler ma commande », 60 € annoncés perdus).
+    const fin30 = recu + 30 * 864e5;
+    const delai = fin30 > maintenant && !c.restitution && !c.deces
+      ? ` Encore dans les 30 jours pour changer d’avis (jusqu’au ${date(fin30)}) : pour arrêter, c’est « Annuler ma commande » (même endroit que « Résilier l’abonnement ») ; une fois la tablette rendue, tout ce qui a été payé est remboursé, 60 € compris, et aucun mois d’abonnement n’est dû.`
+      : '';
+    l.push(`Commande : tablette ${c.remise === 'main-propre' ? 'remise en main propre' : 'reçue (colis retiré)'} le ${date(recu)}.${delai}`);
+  }
   else if (envoyee || c.expedition === 'envoyee') {
     const suivi = typeof c.suivi === 'string' && /^[A-Z0-9]{6,30}$/.test(c.suivi) ? c.suivi : null;
     l.push(`Commande : colis envoyé${envoyee ? ` le ${date(envoyee)}` : ''} en point relais Mondial Relay, pas encore noté comme retiré.${suivi ? ` Lien de suivi du colis : ${lienSuivi(suivi, typeof c.cp === 'string' ? c.cp.slice(0, 10) : '')}` : ''}`);
@@ -209,7 +218,7 @@ function ligneTablette(t, maintenant, veille) {
   const vu = enMillis(t.lastOnline);
   if (!vu) m.push('jamais connectée pour l’instant');
   else if (maintenant - vu <= require('./alertes').silenceTolere(veille, maintenant)) m.push(`en ligne (dernier signe de vie ${ilYA(vu, maintenant)})`);
-  else m.push(`hors ligne depuis ${ilYA(vu, maintenant).replace('il y a ', '')} (dernier signe de vie le ${date(vu)})`);
+  else m.push(`hors ligne depuis ${ilYA(vu, maintenant).replace('il y a ', '')} (dernier signe de vie le ${date(vu)} à ${new Date(vu).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ')})`);
   if (t.wifi && t.wifi.ssid) m.push('sur le Wi-Fi');
   else if (t.sim && t.sim.reseau) m.push(`sur la carte SIM (${court(t.sim.reseau, 8)}${Number.isFinite(t.sim.signal) && t.sim.signal >= 0 ? `, signal ${t.sim.signal} sur 4` : ''})`);
   const b = t.battery || {};
@@ -263,7 +272,16 @@ function resumeFamille(d, qui, maintenant) {
     const lu = (x) => (Number.isFinite(x.sim.dataCycleMo) && x.sim.dataCycleMo >= 0 ? x.sim.dataCycleMo : x.sim.dataMoisMo);
     const t = d.tablettes.find((x) => x.sim && Number.isFinite(lu(x)) && lu(x) >= 0);
     const forfaitMo = Number.isFinite(sim.go) ? Math.round(sim.go * 1000) : null;
-    if (t) s.push(`internet consommé depuis le début du forfait en cours : ${Math.round(lu(t))} Mo${forfaitMo ? ` sur ${forfaitMo} Mo` : ''}`);
+    if (t) {
+      // Ce que la tablette fait MAINTENANT pour les appels (appels.js : 65 %, 70 %, 80 %) : le chat annonçait une image
+      // réduite à 56 % (banc IA, 21/12).
+      const part = forfaitMo ? Math.round((100 * lu(t)) / forfaitMo) : null;
+      const appels = part == null ? '' : part >= 100 ? ', forfait épuisé'
+        : part >= 80 ? ', appels vidéo en son seul (sans image) jusqu’au renouvellement'
+          : part >= 65 ? ', image des appels vidéo réduite pour tenir jusqu’au renouvellement'
+            : ', rien de réduit pour l’instant (l’image des appels vidéo n’est réduite qu’à partir de 65 %)';
+      s.push(`internet consommé depuis le début du forfait en cours : ${Math.round(lu(t))} Mo${forfaitMo ? ` sur ${forfaitMo} Mo (${part} %)` : ''}${appels}`);
+    }
     // Forfait mensuel : il repart tout seul le même jour chaque mois, sans recharge (Tanguy, 08/12).
     const prochain = prochainRenouvellement({ ...sim, prochaineRecharge: enMillis(sim.prochaineRecharge), activation: enMillis(sim.activation), derniereRecharge: enMillis(sim.derniereRecharge) }, maintenant);
     if (prochain && prochain > maintenant) s.push(`forfait renouvelé tout seul le ${date(prochain)}`);

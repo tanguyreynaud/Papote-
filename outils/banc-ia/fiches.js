@@ -1,23 +1,26 @@
-// Fausses fiches du compte (même forme que functions/fiche-chat.js resumeFamille) jointes aux questions posées
-// « depuis l'appli ». Aucune vraie donnée.
+// Fausses familles pour les questions posées « depuis l'appli » : la fiche du compte est écrite par le VRAI code
+// (functions/fiche-chat.js resumeFamille + blocFiche), comme en production. Aucune vraie donnée.
+// maintenant : lundi 21 décembre 2026, 10 h 17 (Paris).
 'use strict';
-const base = [
-  'Personne qui écrit : responsable de la famille (a commandé et paie).',
-  'Nom donné à la tablette : « Mamie Jeanne ».',
-];
-const fin = [
-  'Commande : tablette reçue et installée le 2 décembre.',
-  'Famille : 6 proches dans l’appli.',
-  'Écran éteint la nuit : de 22 h à 7 h.',
-];
-const abo = 'Abonnement : actif, prochain prélèvement le 2 janvier.';
-const sim = (mo) => `Carte SIM de la tablette : active, internet consommé depuis le début du forfait en cours : ${mo} Mo sur 1000 Mo, forfait renouvelé tout seul le 2 janvier.`;
-const f = (...l) => l.join('\n');
-module.exports = {
-  enLigne: f(...base, 'Tablette : en ligne (dernier signe de vie il y a 2 min) ; sur la carte SIM (Orange, signal 3 sur 4) ; batterie 100 %, branchée ; quelqu’un vu devant l’écran il y a 25 min ; écran touché il y a 3 h ; version 2.99.145.', abo, sim(180), ...fin),
-  horsLigne: f(...base, 'Tablette : hors ligne depuis 6 h (dernier signe de vie le lundi 21 décembre à 4 h 02) ; sur la carte SIM (Orange, signal 1 sur 4) ; batterie 0 %, débranchée depuis 2 j ; version 2.99.145.', abo, sim(240), ...fin),
-  batterieFaible: f(...base, 'Tablette : en ligne (dernier signe de vie il y a 1 min) ; sur la carte SIM (Orange, signal 4 sur 4) ; batterie 14 %, débranchée depuis 5 h ; quelqu’un vu devant l’écran il y a 2 h ; version 2.99.145.', abo, sim(300), ...fin),
-  forfaitMoitie: f(...base, 'Tablette : en ligne (dernier signe de vie il y a 3 min) ; sur la carte SIM (Orange, signal 3 sur 4) ; batterie 96 %, branchée ; version 2.99.145.', abo, sim(560), ...fin),
-  membre: f('Personne qui écrit : proche (membre de la famille, pas responsable).', 'Nom donné à la tablette : « Papi Louis ».', 'Tablette : en ligne (dernier signe de vie il y a 4 min) ; sur la carte SIM (Orange, signal 3 sur 4) ; batterie 88 %, branchée ; version 2.99.145.', 'Abonnement : actif.', 'Famille : 4 proches dans l’appli.', 'Écran éteint la nuit : de 22 h à 7 h.'),
-  impaye: f(...base, 'Tablette : en ligne (dernier signe de vie il y a 5 min) ; sur la carte SIM (Orange, signal 3 sur 4) ; batterie 100 %, branchée ; version 2.99.145.', 'Abonnement : paiement en retard, la tablette se mettra en pause le jeudi 24 décembre si rien n’est réglé.', sim(150), ...fin),
+const MIN = 60e3;
+const H = 3600e3;
+const J = 864e5;
+
+module.exports = function familles(maintenant) {
+  const tab = (o) => ({ appVersion: '2.99.145', sim: { reseau: 'Orange', signal: 3, dataCycleMo: 180 }, ...o });
+  const base = (o = {}) => ({
+    nom: 'Mamie Jeanne', veille: { de: 22, a: 7 }, proches: 6, enAttente: 0,
+    abonnement: { statut: 'actif', finPeriode: new Date(maintenant + 12 * J) },
+    sim: { statut: 'active', go: 1, activation: new Date(Date.parse('2026-11-02T10:00:00Z')) },
+    commande: { recuLe: new Date(maintenant - 19 * J), expedition: 'envoyee' },
+    ...o,
+  });
+  return {
+    enLigne: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 2 * MIN), battery: { level: 100, charging: true }, lastSeen: new Date(maintenant - 25 * MIN), lastActive: new Date(maintenant - 3 * H) })] }) },
+    horsLigne: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 6 * H - 15 * MIN), sim: { reseau: 'Orange', signal: 1, dataCycleMo: 240 }, battery: { level: 0, charging: false, unpluggedAt: new Date(maintenant - 2 * J) } })] }) },
+    batterieFaible: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - MIN), sim: { reseau: 'Orange', signal: 4, dataCycleMo: 300 }, battery: { level: 14, charging: false, unpluggedAt: new Date(maintenant - 5 * H) }, lastSeen: new Date(maintenant - 2 * H) })] }) },
+    forfaitMoitie: { role: 'proprietaire', d: base({ tablettes: [tab({ lastOnline: new Date(maintenant - 3 * MIN), sim: { reseau: 'Orange', signal: 3, dataCycleMo: 560 }, battery: { level: 96, charging: true } })] }) },
+    membre: { role: 'membre', d: base({ nom: 'Papi Louis', proches: 4, commande: { recuLe: new Date(maintenant - 70 * J), expedition: 'envoyee' }, tablettes: [tab({ lastOnline: new Date(maintenant - 4 * MIN), battery: { level: 88, charging: true } })] }) },
+    impaye: { role: 'proprietaire', d: base({ abonnement: { statut: 'impaye', graceJusqua: new Date(maintenant + 3 * J) }, commande: { recuLe: new Date(maintenant - 75 * J), expedition: 'envoyee' }, tablettes: [tab({ lastOnline: new Date(maintenant - 5 * MIN), sim: { reseau: 'Orange', signal: 3, dataCycleMo: 150 }, battery: { level: 100, charging: true } })] }) },
+  };
 };

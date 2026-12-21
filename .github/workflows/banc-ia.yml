@@ -22,9 +22,16 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Code à essayer
+        # « code » dans lancer.json : les fonctions d'un autre commit (le point de départ, pour l'avant/après).
+        run: |
+          ref=$(node -p "require('./outils/banc-ia/lancer.json').code || ''")
+          if [ -n "$ref" ]; then git checkout "$ref" -- functions/ && echo "fonctions de $ref"; fi
       - name: Dépendances des fonctions
         run: cd functions && npm ci --no-audit --no-fund
       - name: Branche des résultats

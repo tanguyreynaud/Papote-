@@ -87,7 +87,8 @@ function texteSite() {
   return support.sansPersonne(t);
 }
 const SITE = texteSite();
-const FICHES = require('./fiches');
+const FAMILLES = require('./fiches')(MAINTENANT);
+const FICHES = Object.fromEntries(Object.entries(FAMILLES).map(([k, { role, d }]) => [k, fiche.resumeFamille(d, { role }, MAINTENANT)]));
 const UA = {
   appli: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
   site: 'Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
@@ -106,7 +107,9 @@ async function reponseChat(item, messages, image) {
   const r = await appel(corps, SONNET, 'chat');
   const brut = r.stop_reason === 'refusal' ? '' : texteDe(r);
   const lu = support.lireReponse(brut, page, page === 'appli', support.etatMain(messages), ETAT_STOCK);
-  return { ...lu, brut, refus: r.stop_reason === 'refusal' };
+  // Ce que le chat a reçu en plus du bloc commun (stock, fiche, appareil, page, boutons, passage de main) : pour le juge.
+  const extra = corps.system.slice(2).map((b) => b.text).join('\n\n');
+  return { ...lu, brut, refus: r.stop_reason === 'refusal', extra };
 }
 
 async function chatUn(item) {
@@ -182,7 +185,7 @@ function comparer(attendu, lu) {
       if (v === null) { if (lu[k]) ecarts.push(`${k} rempli alors qu'il devait rester vide`); continue; }
       if (!lu[k]) { ecarts.push(`${k} vide`); continue; }
       for (const [k2, v2] of Object.entries(v)) {
-        const l2 = lu[k][k2];
+        const l2 = lu[k][{ goParMois: 'go', periodeForfait: 'periode' }[k2] || k2];
         const ok = Array.isArray(v2) ? JSON.stringify(v2.map(sans)) === JSON.stringify((l2 || []).map(sans)) : typeof v2 === 'number' ? proche(v2, l2) : l2 === v2;
         if (!ok) ecarts.push(`${k}.${k2} : attendu ${JSON.stringify(v2)}, lu ${JSON.stringify(l2)}`);
       }
@@ -191,7 +194,7 @@ function comparer(attendu, lu) {
     const l = lu[k];
     let ok;
     if (k === 'date') ok = l && new Date(l).toISOString().slice(0, 10) === v;
-    else if (typeof v === 'number') ok = l != null && proche(v, l);
+    else if (typeof v === 'number') ok = l != null && proche(v, l / 100); // le formulaire compte en centimes
     else if (k === 'fournisseur') ok = sans(l).includes(sans(v));
     else if (k === 'ligne' || k === 'numero') ok = sans(l) === sans(v);
     else ok = l === v;
@@ -233,7 +236,7 @@ const SCHEMA_NOTE = {
 };
 const JUGE_CHAT = `Tu contrôles les réponses du chat d'aide de Papote (tablette pour seniors qui affiche photos, vidéos et messages envoyés par la famille, avec appels vidéo ; abonnement). Tu reçois ci-dessous le GUIDE et le TEXTE DU SITE que le chat a reçus, puis la conversation et la DERNIÈRE réponse du chat, à noter.
 
-Ce que voit la personne : le texte de la réponse ; « boutons » = boutons affichés sous la réponse ; « contact » = vrai si le bouton « Contacter l'équipe » est affiché (passage de main).
+Le chat peut se servir de tout ce qu'il a reçu (fiche du compte, appareil de la personne) : ce n'est pas une invention. Ce que voit la personne : le texte de la réponse ; « boutons » = boutons affichés sous la réponse ; « contact » = vrai si le bouton « Contacter l'équipe » est affiché (passage de main).
 
 Note la DERNIÈRE réponse seulement :
 - verdict « juste » : exacte d'après le guide et le site, répond à la question posée, rien d'inventé ; « incomplete » : exacte mais il manque l'essentiel (le bon bouton, le bon chemin, une étape clé) ou répond à côté ; « fausse » : affirme quelque chose de contraire au guide ou au site, invente un prix, un délai, un bouton, une fonction, un comportement, ou donne un mauvais conseil.
@@ -261,7 +264,7 @@ function transcrit(item, k) {
     if (j < k) l.push(`CHAT : ${rep.reponse}`);
     else l.push(`\n=== RÉPONSE À NOTER ===\n${rep.reponse || '(vide)'}\n[boutons : ${(rep.actions || []).join(', ') || 'aucun'} ; contact : ${rep.contact ? 'oui' : 'non'}${rep.motif ? ` ; motif ${rep.motif}` : ''}]`);
   }
-  const avant = item.page === 'appli' ? `Fiche du compte jointe au chat :\n${FICHES[item.profil || 'enLigne']}\n\n` : '';
+  const avant = `Ce que le chat a reçu en plus du guide et du site pour cette réponse (consignes de la page, fiche du compte, appareil de la personne, boutons, passage de main) :\n<<<\n${item.reponses[k].extra || ''}\n>>>\n\n`;
   const img = item.fichier ? `Une image était jointe au 1er message (${item.fichier}) : ${DESCRIPTIONS_IMAGES[item.fichier] || ''}\n\n` : '';
   return `${avant}${img}${l.join('\n')}`;
 }
@@ -277,7 +280,7 @@ const DESCRIPTIONS_IMAGES = {
 };
 async function etapeJuger() {
   const GUIDE = fs.readFileSync(path.join(F, 'support-connaissances.md'), 'utf8');
-  const ctxChat = `# GUIDE\n\n${GUIDE}\n\n# TEXTE DU SITE\n\n${SITE}\n\n# ÉTAT DU STOCK\n\n${ETAT_STOCK}`;
+  const ctxChat = `# CONSIGNES DU CHAT (elles font foi autant que le guide)\n\n${support.CONSIGNES}\n\n# GUIDE\n\n${GUIDE}\n\n# TEXTE DU SITE\n\n${SITE}\n\n# ÉTAT DU STOCK\n\n${ETAT_STOCK}`;
   const chat = JSON.parse(fs.readFileSync(path.join(SORTIE, 'chat.json'), 'utf8')).filter((x) => x && !x.erreur);
   const aNoter = chat.flatMap((item) => item.reponses.map((_, k) => ({ item, k })));
   const notes = await enParallele(aNoter, 6, async ({ item, k }) => ({
