@@ -210,6 +210,8 @@ async function attestationsDuJour({ db, stripe, bucket, envoyerMail, mail, numer
       const lien = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(chemin)}?alt=media&token=${jeton}`;
       await envoyerMail(c.email, mail.attestationFiscale({ nom: c.name, annee, montant: euros(m.centimes), pdf: fichier }));
       await ref.set({ ...base, statut: 'envoyee', chemin, lien, envoyeeLe: maintenant, majLe: maintenant }, { merge: true });
+      // L'appli montre la ligne « Attestation fiscale » seulement aux familles qui en ont une (pas d'appel inutile).
+      if (m.fid) await db.doc(`families/${m.fid}`).set({ attestationFiscale: annee }, { merge: true }).catch((e) => logger.error(`Famille ${m.fid} : attestation non notée`, e.message));
       bilan.envoyees++;
     } catch (e) {
       logger.error(`Attestation ${annee} du client ${client}`, e.message);
