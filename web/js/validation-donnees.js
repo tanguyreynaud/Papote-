@@ -95,7 +95,7 @@ export const FLUX = [
       { qui: 'mamie', titre: 'Appelle la famille', detail: 'Les téléphones des proches qui reçoivent les appels sonnent (« Mamie vous appelle »). Dès qu\'un proche décroche, les autres arrêtent de sonner ; sans réponse, « Appel manqué ».', cout: 'Push gratuit', test: ['auto', 'Galerie des appels et parcours serveur'] },
       { qui: 'papote', titre: 'Aucun téléphone ne sonne', detail: 'Si aucun proche ne peut recevoir l\'appel, tous les proches reçoivent un e-mail.', emails: ['appelSansTelephone'], cout: 'Gratuit', test: ['auto', 'Parcours « appel ou SOS qui ne fait sonner personne »'] },
       { qui: 'mamie', titre: 'Appelle par téléphone', detail: 'Avec la carte SIM, Mamie peut appeler le portable d\'un proche, et recevoir les appels des numéros de la famille.', cout: 'Dans le forfait de la ligne (appels illimités)', test: ['main', 'Chantier téléphone en cours ; à essayer sur T-003'] },
-      { qui: 'tablette', titre: 'Garde la visio dans le forfait', detail: 'Sur la carte SIM : 2 h de visio en pleine qualité, puis jusqu\'à 3 h en qualité réduite. Illimité en Wi-Fi.', cout: 'Dans le forfait de 1 Go', test: ['auto', 'Parcours forfaits SIM'] },
+      { qui: 'tablette', titre: 'Garde la visio dans le forfait', detail: 'Sur la carte SIM : environ 3 h de visio par mois (image Nette, 325 kbit/s), l\'image baisse à 65 et 70 %, son seul à 80 %. Illimité en Wi-Fi.', cout: 'Dans le forfait de 1 Go', test: ['auto', 'Parcours forfaits SIM'] },
       { qui: 'proche', titre: 'Reçoit l\'appel téléphone fermé', detail: 'Seulement avec l\'app Android. Chrome n\'est pas garanti ; impossible sur iPhone sans app native.', cout: 'Gratuit', test: ['main', 'Pixel 9a'] },
     ],
   },
