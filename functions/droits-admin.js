@@ -70,6 +70,7 @@ const FONCTIONS = {
   // Compta.
   gestionCloturer: [C],
   gestionCourrierMaintenant: [C],
+  gestionService: [C], // page Services (crédits, domaine, échéances), fil « alertes de stock et page Services »
   // Réglages de l'admin et personnes : responsables seulement.
   gestionAutomatiser: 'responsable',
   gestionReglages: 'responsable',
