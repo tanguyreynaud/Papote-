@@ -1264,3 +1264,18 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 /* Menu en 3 espaces (21/12) : un petit titre au-dessus de chaque groupe. */
 .admin-body .nav nav .nav-rubrique { margin: 16px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 @media (max-width: 860px) { .admin-body .nav.ouvert nav .nav-rubrique { margin-top: 12px; } }
+/* Menu de gauche (21/12, Tanguy : « pas assez mis en évidence chaque bloc ») : chaque espace dans son bloc teinté, son
+   titre en tête, les icônes revenues ; en bas, qui est connecté (initiale, prénom et nom, rôle, adresse). */
+.admin-body .nav nav a svg { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.admin-body .nav nav .nav-groupe { margin-top: 12px; padding: 4px 4px 4px; border-radius: 12px; background: #f6f5fb; border: 1px solid #ecebf3; }
+.admin-body .nav nav .nav-groupe .nav-rubrique { margin: 6px 8px 4px; }
+.admin-body .nav nav .nav-groupe a.actif { background: #fff; box-shadow: 0 1px 2px rgba(28, 27, 46, .08); }
+.admin-body .nav nav .nav-groupe a:hover { background: #fff; }
+.admin-body .nav-moi { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.admin-body .nav-avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--indigo-fond); color: var(--accent); font-weight: 700; font-size: 15px; }
+.admin-body .nav-avatar:empty { display: none; }
+.admin-body .nav-moi-texte { min-width: 0; }
+.admin-body .nav-moi-texte p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-body .nav-moi-nom { font-size: 14px; font-weight: 700; color: var(--text); }
+.admin-body .nav-moi-role { font-size: 12px; font-weight: 600; color: var(--accent); }
+.admin-body .nav-moi-nom:empty, .admin-body .nav-moi-nom:empty + .nav-moi-role { display: none; }

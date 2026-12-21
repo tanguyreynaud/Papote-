@@ -323,10 +323,10 @@ const TITRES = {
   clients: 'Clients',
   stock: 'Matériel',
   compta: 'Comptabilité',
-  statistiques: 'Site',
+  statistiques: 'Site internet',
   validation: 'Validation',
   outils: 'Réglages',
-  aide: 'Que faire si…', // guide des pépins courants (admin.html, section « aide »)
+  aide: 'Aide', // guide des pépins courants (admin.html, section « aide »)
   tablette: 'Tablette',
   commande: 'Commande',
   client: 'Client',
@@ -459,7 +459,7 @@ function afficherPage() {
     nav.hidden = nav.dataset.sous !== rubrique;
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('actif', a.dataset.page === page && (!a.dataset.versOnglet || a.dataset.versOnglet === ongletVu)));
   });
-  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site' : menu === 'envois' ? 'Envois' : TITRES[page];
+  const titre = page === 'clients' && onglet === 'familles' && fiche ? 'Famille' : menu === 'statistiques' ? 'Site internet' : menu === 'envois' ? 'Envois' : TITRES[page];
   const texteTitre = page === 'accueil' ? `Bonjour${prenomAdmin ? ` ${prenomAdmin}` : ''}` : titre;
   // Le grand titre arrive en fondu avec sa page, seulement quand il change vraiment (pas au premier affichage).
   if ($('titre-page').textContent !== texteTitre && pageVue && pageVue !== page) {

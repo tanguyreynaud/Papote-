@@ -144,6 +144,10 @@ onAuthStateChanged(auth, async (user) => {
   $('signin').hidden = !!user;
   $('dashboard').hidden = !user;
   $('who').textContent = user ? user.email : '';
+  // Bas du menu (21/12, Tanguy) : qui est connecté, en clair (prénom et nom, rôle), l'adresse en petit dessous.
+  const nom = user ? ((user.displayName || '').trim() || user.email.split('@')[0]) : '';
+  if ($('who-nom')) $('who-nom').textContent = nom;
+  if ($('who-initiale')) $('who-initiale').textContent = nom ? nom.charAt(0).toUpperCase() : '';
   if (user) load();
 });
 

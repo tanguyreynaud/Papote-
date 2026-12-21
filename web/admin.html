@@ -77,33 +77,46 @@
         <a href="#accueil" data-page="accueil">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
           Accueil<span class="pastille" id="n-accueil" hidden></span></a>
-        <p class="nav-rubrique">Exploitation</p>
-        <a href="#commandes" data-page="commandes">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 5.6V21"/></svg>
-          Clients<span class="pastille" id="n-commandes" hidden></span></a>
-        <a href="#statistiques" data-page="statistiques">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-          Site</a>
-        <p class="nav-rubrique">Stock et envois</p>
-        <a href="#envois" data-page="envois">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg>
-          Envois<span class="pastille" id="n-envois" hidden></span></a>
-        <a href="#stock" data-page="stock">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg>
-          Matériel<span class="pastille" id="n-stock" hidden></span></a>
-        <p class="nav-rubrique">Compta</p>
-        <a href="#compta" data-page="compta">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h3.5v-9H4zm6.25 0h3.5V5h-3.5zM16.5 20H20v-6h-3.5z"/></svg>
-          Comptabilité</a>
+        <div class="nav-groupe" role="group" aria-label="Exploitation">
+          <p class="nav-rubrique">Exploitation</p>
+          <a href="#commandes" data-page="commandes">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 5.6V21"/></svg>
+            Clients<span class="pastille" id="n-commandes" hidden></span></a>
+          <a href="#statistiques" data-page="statistiques">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+            Site internet</a>
+        </div>
+        <div class="nav-groupe" role="group" aria-label="Stock et envois">
+          <p class="nav-rubrique">Stock et envois</p>
+          <a href="#envois" data-page="envois">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg>
+            Envois<span class="pastille" id="n-envois" hidden></span></a>
+          <a href="#stock" data-page="stock">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2"/></svg>
+            Matériel<span class="pastille" id="n-stock" hidden></span></a>
+        </div>
+        <div class="nav-groupe" role="group" aria-label="Compta">
+          <p class="nav-rubrique">Compta</p>
+          <a href="#compta" data-page="compta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h3.5v-9H4zm6.25 0h3.5V5h-3.5zM16.5 20H20v-6h-3.5z"/></svg>
+            Comptabilité</a>
+        </div>
         <a href="#outils" data-page="outils" class="nav-reglages">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>
           Réglages</a>
         <a href="#aide" data-page="aide" class="nav-aide">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>
-          Que faire si…</a>
+          Aide</a>
       </nav>
       <div class="nav-pied">
-        <p id="who" class="muted small"></p>
+        <div class="nav-moi">
+          <span class="nav-avatar" id="who-initiale" aria-hidden="true"></span>
+          <div class="nav-moi-texte">
+            <p class="nav-moi-nom" id="who-nom"></p>
+            <p class="nav-moi-role" id="who-role">Propriétaire</p>
+            <p id="who" class="muted small"></p>
+          </div>
+        </div>
         <button type="button" id="btn-signout" class="link small">Se déconnecter</button>
         <!-- Version en ligne : web/version.json, écrit à chaque publication (outils/web/version.mjs). -->
         <p class="muted small version-admin" id="version-admin" hidden></p>
