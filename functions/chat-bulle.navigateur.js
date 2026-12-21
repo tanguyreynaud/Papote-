@@ -63,6 +63,66 @@ for (const nom of NAVIGATEURS) {
     test.before(async () => { navigateur = await moteur(nom).launch(); });
     test.after(async () => { await navigateur.close(); });
 
+    // Étapes de l'attente (Tanguy, 21/12) : chaque ligne envoyée par le serveur fait avancer la bulle, rien d'autre.
+    test('étapes de l\'attente : elles suivent les lignes du serveur, puis la réponse prend leur place', async () => {
+      // fetch remplacé dans la page pour envoyer la réponse morceau par morceau (une route Playwright répond d'un bloc).
+      const flux = `
+        window.__envoyes = [];
+        const vrai = window.fetch;
+        window.fetch = function (url, o) {
+          if (String(url).indexOf('supportChat') === -1) return vrai.apply(this, arguments);
+          window.__envoyes.push(JSON.parse(o.body));
+          const enc = new TextEncoder();
+          return Promise.resolve(new Response(new ReadableStream({ start(c) {
+            window.__pousser = (o2) => c.enqueue(enc.encode(JSON.stringify(o2) + '\\n'));
+            window.__finir = () => c.close();
+          } }), { headers: { 'content-type': 'application/x-ndjson' } }));
+        };`;
+      const { p, contexte } = await ouvrir(navigateur, nom, { crochets: APPLI + flux });
+      await envoyerQuestion(p, 'La tablette ne répond plus');
+      const bulleAttente = p.locator('.ps-attente');
+      const enCours = p.locator('.ps-attente .ps-encours');
+      await enCours.getByText('Papote réfléchit…').waitFor({ timeout: 2000 });
+      assert.strictEqual(await p.locator('.ps-attente li').count(), 1, 'rien d\'inventé avant le serveur');
+      assert.strictEqual((await p.evaluate(() => window.__envoyes[0])).etapes, true);
+      const pousser = (o) => p.evaluate((x) => window.__pousser(x), o);
+      await pousser({ etape: 'recu' });
+      await bulleAttente.getByText('Message reçu').waitFor();
+      await pousser({ etape: 'tablette' });
+      await enCours.getByText('Papote demande des nouvelles à la tablette…').waitFor();
+      await pousser({ etape: 'tablette-ok', repondu: true });
+      await bulleAttente.getByText('Nouvelles de la tablette reçues').waitFor();
+      await enCours.getByText('Papote réfléchit…').waitFor();
+      await pousser({ etape: 'ecrit' });
+      await bulleAttente.getByText('Papote a réfléchi').waitFor();
+      await enCours.getByText('Papote écrit…').waitFor();
+      assert.deepStrictEqual(await p.locator('.ps-attente li').allTextContents(),
+        ['✓Message reçu', '✓Nouvelles de la tablette reçues', '✓Papote a réfléchi', 'Papote écrit…']);
+      assert.strictEqual(await bulleAttente.getAttribute('aria-label'), 'Papote écrit');
+      await pousser({ etape: 'ecrit' }); // répétée : ignorée
+      assert.strictEqual(await p.locator('.ps-attente li').count(), 4);
+      await pousser({ reponse: 'Votre tablette est branchée et en 4G.' });
+      await p.evaluate(() => window.__finir());
+      await p.getByText('Votre tablette est branchée et en 4G.').waitFor();
+      assert.strictEqual(await bulleAttente.count(), 0, 'la réponse prend la place des étapes');
+      await contexte.close();
+    });
+
+    test('étapes de l\'attente : réponse en lignes arrivée d\'un bloc, et ancien serveur (JSON seul), toutes deux lues', async () => {
+      let n = 0;
+      const { p, contexte } = await ouvrir(navigateur, nom, {
+        repondre: (req, route) => (++n === 1
+          ? route.fulfill({ contentType: 'application/x-ndjson', headers: { 'access-control-allow-origin': '*' }, body: '{"etape":"recu"}\n{"etape":"ecrit"}\n{"reponse":"En lignes."}\n' })
+          : json(route, { reponse: 'D\'un bloc.' })),
+      });
+      await envoyerQuestion(p, 'Combien ça coûte ?');
+      await p.getByText('En lignes.').waitFor();
+      await envoyerQuestion(p, 'Et la box ?');
+      await p.getByText('D\'un bloc.').waitFor();
+      assert.strictEqual(await p.locator('.ps-attente').count(), 0);
+      await contexte.close();
+    });
+
     test('appli connectée : jeton et famille envoyés, double clic + Entrée = une seule question, « … » tout de suite', async () => {
       let lacher;
       const attente = new Promise((r) => { lacher = r; });

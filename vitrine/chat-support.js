@@ -24,9 +24,6 @@
     decl.defer = true;
     document.head.appendChild(decl);
   }
-  // Question sur la tablette, dans l'appli : le serveur lui demande de ses nouvelles (10 s au plus, Tanguy 20/12) ;
-  // pendant ce temps la bulle le dit. Même liste que functions/etat-frais.js (SUJET_TABLETTE).
-  var FRAIS = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
   // Image jointe (capture d'écran, photo) : réduite ici à 1 568 px de côté au plus, puis envoyée avec la question
   // seulement ; la conversation gardée n'en garde qu'une vignette. Le serveur lit la mention au début du message.
   var MENTION_IMAGE = '(image jointe)';
@@ -131,6 +128,17 @@
     // une réponse (et le bonjour du début) s'écrit mot après mot, chaque mot en fondu. Le texte entier est dans la page
     // dès le départ, à sa taille finale : rien ne saute, et un lecteur d'écran le lit d'une traite.
     '.ps-attente i{font-style:normal;font-size:.95rem;color:#6b6678;margin-left:.3rem}' +
+    // Étapes de l'attente (Tanguy, 21/12) : petite liste, étapes finies cochées en gris, étape en cours en gras avec
+    // les trois points. Chaque étape suit ce que le serveur fait vraiment (message reçu, tablette interrogée, réponse
+    // commencée) ; une nouvelle ligne arrive en fondu.
+    '.ps-attente.ps-liste{display:block;min-height:0;padding:.8rem 1rem}' +
+    '.ps-etapes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.45rem}' +
+    '.ps-etapes li{display:flex;align-items:center;gap:.55rem;font-size:.95rem;line-height:1.3;color:#8a8496}' +
+    '.ps-etapes li b{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.15rem;height:1.15rem;border-radius:50%;background:var(--ps-doux);color:var(--ps-indigo);font-size:.75rem}' +
+    '.ps-etapes li.ps-encours{color:#2b2735}.ps-etapes strong{font-weight:600}' +
+    '.ps-etapes em{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.2rem;width:1.15rem;font-style:normal}' +
+    '.ps-attente .ps-etapes em span{width:.3rem;height:.3rem}' +
+    '@media (prefers-reduced-motion:no-preference){.ps-etapes li.ps-neuve{animation:ps-fondu .3s ease-out}}' +
     '@media (prefers-reduced-motion:no-preference){.ps-mot{opacity:0;animation:ps-fondu .3s ease-out forwards}.ps-suite{opacity:0;animation:ps-fondu .3s ease-out forwards}}' +
     '.ps-idees{display:flex;flex-wrap:wrap;gap:.4rem}' +
     '.ps-idees button{border:1px solid var(--ps-indigo);background:var(--ps-doux);color:var(--ps-indigo-fonce);border-radius:999px;padding:.45rem .8rem;font:inherit;font-size:.95rem;cursor:pointer}' +
@@ -499,6 +507,81 @@
       attente.appendChild(el('i', '', texte));
       enBas();
       return attente;
+    }
+
+    // Bulle d'attente en étapes (Tanguy, 21/12) : « Papote réfléchit… » d'abord, puis chaque étape annoncée par le
+    // serveur s'ajoute, cochée, au-dessus de l'étape en cours. Sans nouvelles du serveur (vieux navigateur, réponse
+    // d'un bloc), elle reste « Papote réfléchit… » : rien n'est inventé.
+    function etapesDAttente(avecImage) {
+      var attente = ajouter('assistant', '', 'ps-attente ps-liste');
+      attente.setAttribute('role', 'status');
+      var liste = el('ul', 'ps-etapes');
+      var encours = el('li', 'ps-encours');
+      var points = el('em');
+      for (var i = 0; i < 3; i++) points.appendChild(el('span'));
+      var texte = el('strong');
+      encours.appendChild(points);
+      encours.appendChild(texte);
+      liste.appendChild(encours);
+      attente.appendChild(liste);
+      var vues = {};
+      var changer = function (t) {
+        texte.textContent = t;
+        attente.setAttribute('aria-label', t.replace(/…$/, ''));
+      };
+      var faite = function (t) {
+        var li = el('li', 'ps-neuve');
+        li.appendChild(el('b', '', '✓'));
+        li.appendChild(document.createTextNode(t));
+        liste.insertBefore(li, encours);
+        enBas();
+      };
+      changer('Papote réfléchit…');
+      enBas();
+      attente.etape = function (e) {
+        if (!e || typeof e.etape !== 'string' || vues[e.etape]) return;
+        vues[e.etape] = true;
+        if (e.etape === 'recu') faite(avecImage ? 'Message et image reçus' : 'Message reçu');
+        else if (e.etape === 'tablette') changer('Papote demande des nouvelles à la tablette…');
+        else if (e.etape === 'tablette-ok') {
+          faite(e.repondu ? 'Nouvelles de la tablette reçues' : 'Tablette interrogée');
+          changer('Papote réfléchit…');
+        } else if (e.etape === 'ecrit') {
+          faite('Papote a réfléchi');
+          changer('Papote écrit…');
+        }
+      };
+      return attente;
+    }
+
+    // Lit la réponse du serveur : des lignes d'étapes ({ etape }) puis la réponse elle-même (dernière ligne). Un
+    // serveur qui répond d'un bloc (une seule ligne JSON) est lu de la même façon.
+    function lireReponse(r, attente) {
+      var reste = '';
+      var derniere = null;
+      var ligne = function (l) {
+        if (!l.trim()) return;
+        var d;
+        try { d = JSON.parse(l); } catch (e) { return; }
+        if (d && typeof d.etape === 'string' && Object.keys(d).length <= 2) attente.etape(d);
+        else derniere = d;
+      };
+      var fin = function () { ligne(reste); return derniere || {}; };
+      if (!r.body || typeof r.body.getReader !== 'function' || typeof TextDecoder === 'undefined') {
+        return r.text().then(function (t) { t.split('\n').forEach(ligne); return derniere || {}; });
+      }
+      var lecteur = r.body.getReader();
+      var decodeur = new TextDecoder();
+      var lire = function () {
+        return lecteur.read().then(function (morceau) {
+          if (morceau.done) { reste += decodeur.decode(); return fin(); }
+          var lignes = (reste + decodeur.decode(morceau.value, { stream: true })).split('\n');
+          reste = lignes.pop();
+          lignes.forEach(ligne);
+          return lire();
+        });
+      };
+      return lire();
     }
 
     function champ(texte, type, auto, max, valeur) {
@@ -1117,11 +1200,10 @@
       // comme dans une messagerie ; sans texte, pour qu'on voie qu'il se passe quelque chose (Tanguy, 28/10).
       var derniere = historique[historique.length - 1] || {};
       var avecImage = !!(imageEnRoute && derniere.role === 'user' && derniere.t === imageEnRoute.t);
-      var tablette = PAGE === 'appli' && typeof window.papoteJeton === 'function' && FRAIS.test(derniere.content || '');
-      var attente = enTrainDEcrire(tablette ? 'Je demande des nouvelles à la tablette…' : avecImage ? 'Papote regarde votre image…' : '');
+      var attente = etapesDAttente(avecImage);
       var moi = enAttente = { attente: attente, controle: null };
       majSaisie();
-      var corps = { messages: pourServeur(), page: PAGE, declaration: !!window.PapoteDeclaration };
+      var corps = { messages: pourServeur(), page: PAGE, declaration: !!window.PapoteDeclaration, etapes: true };
       if (avecImage) corps.image = { type: imageEnRoute.type, data: imageEnRoute.data };
       // Appli ouverte depuis l'écran d'accueil : les étapes données par le chat (autorisations, installation) ne sont
       // pas les mêmes que dans le navigateur. Le navigateur lui-même est lu par le serveur dans la demande.
@@ -1162,7 +1244,7 @@
         })
         // Réponse illisible du serveur : « indisponible ». Pas de réponse du tout (connexion coupée ou qui ne répond
         // plus) : on dit que c'est la connexion (Tanguy, 04/12).
-        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (r) { return lireReponse(r, attente); })
         .catch(function () { return { coupure: true }; })
         .then(function (d) {
           // La page s'en va (rechargement, autre page, onglet fermé) : Safari coupe la demande AVANT de quitter la page,

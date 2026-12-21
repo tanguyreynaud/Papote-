@@ -61,6 +61,9 @@ async function demander(deps, fid, tablette) {
   if (deja && maintenant() - deja.lu < GARDE_MS) return deja.resultat;
   if (!tablette) return null;
   let ref;
+  // La bulle du chat affiche « Papote demande des nouvelles à la tablette… » seulement quand l'ordre part vraiment
+  // (pas pour une réponse gardée de moins de 2 min).
+  if (typeof deps.annoncer === 'function') deps.annoncer();
   try {
     ref = db.collection(`families/${fid}/commands`).doc();
     await ref.set({ type: 'status', target: tablette, createdBy: 'chat', createdAt: deps.horodatage(), state: 'pending' });
@@ -88,7 +91,7 @@ async function demander(deps, fid, tablette) {
   return resultat;
 }
 
-// Questions qui parlent de la tablette elle-même (même liste que la bulle, vitrine/chat-support.js FRAIS).
+// Questions qui parlent de la tablette elle-même.
 const SUJET_TABLETTE = /tablette|écran|ecran|batterie|charg|réseau|reseau|wi-?fi|internet|hors ligne|(ne |n’|n')?r[ée]pond (plus|pas)|marche (plus|pas)|fonctionne (plus|pas)|bloqu|éteint|eteint|allum|noir|\bappel|sonne|n’arrive|n'arrive/i;
 
 module.exports = { demander, blocEtat, lirePhrase, SUJET_TABLETTE, _vider: () => recents.clear(), ATTENTE_MS, GARDE_MS };

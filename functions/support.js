@@ -200,7 +200,7 @@ async function texteDuSite() {
 
 // Fiche du compte (appli : jeton de connexion + famille vérifiés) ou suivi de commande (code ET e-mail écrits dans
 // la conversation), en lecture seule ; '' sinon. Jamais d'exception : une lecture ratée laisse le chat répondre sans.
-async function texteDuCompte(req, messages, ip, page) {
+async function texteDuCompte(req, messages, ip, page, etape = () => {}) {
   const maintenant = Date.now();
   try {
     const qui = await fiche.quiEcrit(req, { db: base, verifier: (j) => admin.auth().verifyIdToken(j) });
@@ -209,7 +209,7 @@ async function texteDuCompte(req, messages, ip, page) {
       const bloc = fiche.blocFiche(fiche.resumeFamille(d, qui, maintenant), maintenant);
       // Question sur la tablette : on lui demande de ses nouvelles maintenant (10 s au plus), au lieu du dernier
       // état connu (Tanguy, 20/12). Même ordre que « Vérifier la tablette » (Dépanner) ; etat-frais.js.
-      const frais = await etatDeLaTablette(qui.fid, d, messages);
+      const frais = await etatDeLaTablette(qui.fid, d, messages, etape);
       return frais ? `${bloc}\n\n${frais}` : bloc;
     }
   } catch (e) {
@@ -228,14 +228,20 @@ async function texteDuCompte(req, messages, ip, page) {
 }
 
 // Nouvelles fraîches de la tablette quand la dernière question en parle ; '' sinon. Jamais d'exception.
-async function etatDeLaTablette(fid, d, messages) {
+async function etatDeLaTablette(fid, d, messages, etape = () => {}) {
   const derniere = messages[messages.length - 1].content;
   if (!etatFrais.SUJET_TABLETTE.test(derniere)) return '';
   const enMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
   const tablette = (d.tablettes || []).slice().sort((x, y) => enMs(y.lastOnline) - enMs(x.lastOnline))[0];
   if (!tablette) return '';
   try {
-    return etatFrais.blocEtat(await etatFrais.demander({ db: base(), horodatage: () => admin.firestore.FieldValue.serverTimestamp() }, fid, tablette.id));
+    let annonce = false;
+    const r = await etatFrais.demander({
+      db: base(), horodatage: () => admin.firestore.FieldValue.serverTimestamp(),
+      annoncer: () => { annonce = true; etape('tablette'); },
+    }, fid, tablette.id);
+    if (annonce) etape('tablette-ok', { repondu: !!(r && r.repondu) });
+    return etatFrais.blocEtat(r);
   } catch (e) {
     logger.warn('Nouvelles fraîches de la tablette pour le chat', e.message);
     return '';
@@ -634,8 +640,25 @@ exports.supportChat = onRequest(
       return res.status(status).json(corps);
     }
 
+    // Étapes pour la bulle (Tanguy, 21/12) : si la page les demande, la réponse arrive en lignes JSON, une par étape
+    // vraiment franchie ({ etape: 'recu' | 'tablette' | 'tablette-ok' | 'ecrit' }), puis la réponse en dernière ligne.
+    // Sans la demande (ancienne bulle), une seule réponse JSON comme avant.
+    const enEtapes = req.body.etapes === true;
+    const etape = (nom, plus) => {
+      if (!enEtapes || res.writableEnded) return;
+      if (!res.headersSent) {
+        res.status(200).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      }
+      res.write(`${JSON.stringify({ etape: nom, ...(plus || {}) })}\n`);
+    };
+    const envoyer = (corps) => {
+      if (res.writableEnded) return;
+      if (enEtapes && res.headersSent) res.end(`${JSON.stringify(corps)}\n`);
+      else res.json(corps);
+    };
+
     // Plus de questions possibles aujourd'hui, IA en panne ou refus : on propose d'être recontacté.
-    const passerLaMain = (reponse) => res.json({ reponse, contact: true });
+    const passerLaMain = (reponse) => envoyer({ reponse, contact: true });
     if (!(await quotaOk(ip))) {
       return passerLaMain('Je ne peux plus répondre aujourd’hui. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
     }
@@ -644,16 +667,26 @@ exports.supportChat = onRequest(
     // Anthropic aussi, au lieu de payer une réponse que personne ne lira.
     const abandon = new AbortController();
     res.on('close', () => { if (!res.writableFinished) abandon.abort(); });
+    etape('recu');
     try {
       if (!client) client = new (require('@anthropic-ai/sdk'))({ apiKey: ANTHROPIC_API_KEY.value() });
-      const [texte, etat, compte] = await Promise.all([texteDuSite(), texteDuStock(), texteDuCompte(req, messages, ip, page)]);
+      const [texte, etat, compte] = await Promise.all([texteDuSite(), texteDuStock(), texteDuCompte(req, messages, ip, page, etape)]);
       const appareil = require('./navigateur').texteAppareil(req.headers['user-agent'], req.body.installee === true);
       // Image jointe : comptée à part (10 par jour et par visiteur) ; au-delà, la question part sans elle et l'IA
       // le dit (« l'image n'est pas arrivée »).
       let image = imageValide(req.body.image, messages);
       if (image && !(await quotaOk(ip, 'images'))) image = null;
       const corps = requeteChat({ texte, etat, compte, appareil, page, declaration: req.body.declaration === true, messages, image });
-      const reponse = await client.messages.create(corps, { signal: abandon.signal });
+      // Avec les étapes : la réponse est suivie pendant qu'elle s'écrit, pour annoncer « Papote écrit… » au premier mot.
+      let reponse;
+      if (enEtapes && typeof client.messages.stream === 'function') {
+        const flux = client.messages.stream(corps, { signal: abandon.signal });
+        let ecrit = false;
+        flux.on('text', () => { if (!ecrit) { ecrit = true; etape('ecrit'); } });
+        reponse = await flux.finalMessage();
+      } else {
+        reponse = await client.messages.create(corps, { signal: abandon.signal });
+      }
       await noterUsage(reponse.usage);
       const brut = reponse.stop_reason === 'refusal' ? ''
         : reponse.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
@@ -666,7 +699,7 @@ exports.supportChat = onRequest(
         }).catch((e) => logger.warn('supportSansReponse', e));
       }
       if (!lu.reponse) return passerLaMain('Je ne sais pas répondre à cela. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
-      res.json(lu);
+      envoyer(lu);
     } catch (e) {
       // Demande abandonnée par la page (correction, page quittée) : personne n'attend plus de réponse.
       if (abandon.signal.aborted || res.writableEnded) return;
