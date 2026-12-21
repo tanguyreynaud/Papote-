@@ -48,7 +48,10 @@ Garde-fous de ces scripts (A37, audit du 11/11, RM7) :
    (`source: …`), dont se sert le retour en arrière. Si son envoi échoue, la publication continue (la branche
    protège déjà le commit) mais le script affiche en rouge la commande à relancer.
 5. **Vérification après publication** : les fichiers en ligne sont relus et doivent être ceux qui viennent d'être
-   écrits ; chaque APK annoncé est téléchargé et son empreinte vérifiée. Sinon : « ATTENTION … » en rouge.
+   écrits ; chaque APK annoncé est téléchargé et son empreinte vérifiée. Juste après la mise en ligne, le serveur
+   montre souvent l'ancienne version quelques minutes (cache) : le script relit toutes les 20 secondes, 10 minutes
+   au plus, avec un message calme. Seulement après : « ATTENTION … » en rouge. Un APK qui se télécharge mais n'a
+   pas la bonne empreinte arrête tout de suite (son adresse vise un commit, il n'y a pas de cache).
 
 ## Qui reçoit quoi : le canal de chaque tablette (08/12)
 

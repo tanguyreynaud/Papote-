@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'outils-essais.ps1')
 . (Join-Path $PSScriptRoot '..\maj-commun.ps1')
 $script:pauseLecture = 0
+$script:attenteVerification = 0
+$script:pauseVerification = 0
 
 # --- Faux site papote-maj, faux GitHub ---
 $script:site = @{}
@@ -155,6 +157,26 @@ try {
             $nouveaux = [pscustomobject]@{ stable = $script:feedsAvant.stable; test = (New-EntreeEssai 190 '2.99.90' ('3' * 40) ('e' * 64) 'Papote-test.apk') }
             Assert-Erreur { Publish-Feeds $nouveaux $script:feedsAvant } "version-test.json en ligne n'est pas celui qui vient d'être publié (version 189 au lieu de 190)"
         } finally { $script:deploiementFige = $false }
+    }
+    Test-Cas 'serveur en retard (ancien fichier servi 2 fois) : relu calmement puis publié sans ATTENTION' {
+        Set-SiteEssai
+        [System.IO.File]::WriteAllBytes((Join-Path $root 'installation/Papote-test.apk'), (New-Object byte[] (600KB)))
+        $sha = (Get-FileHash (Join-Path $root 'installation/Papote-test.apk') -Algorithm SHA256).Hash.ToLower()
+        $ancien = $script:site['version-test.json']
+        $compte = @{ n = 0 }
+        $public = Join-Path $root 'maj/public/version-test.json'
+        $script:deploiementFige = $true
+        $script:attenteVerification = 60
+        try {
+            $script:site['version-test.json'] = {
+                $compte.n++
+                if ($compte.n -le 2) { return $ancien }
+                return [System.IO.File]::ReadAllText($public)
+            }.GetNewClosure()
+            $nouveaux = [pscustomobject]@{ stable = $script:feedsAvant.stable; test = (New-EntreeEssai 190 '2.99.90' ('3' * 40) $sha 'Papote-test.apk') }
+            Publish-Feeds $nouveaux $script:feedsAvant
+            Assert-Vrai ($compte.n -ge 3) "relu jusqu'à la nouvelle version ($($compte.n) lectures)"
+        } finally { $script:deploiementFige = $false; $script:attenteVerification = 0 }
     }
 
     Write-Host 'Publication complète dans le faux dépôt'

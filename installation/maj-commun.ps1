@@ -66,6 +66,11 @@ function Save-ApkOnGitHub($fileName, $message, $etiquette, $source) {
     }
 }
 
+# Après la mise en ligne : temps total (secondes) pendant lequel la vérification relit ce qui est en ligne avant
+# de dire que ça ne va pas, et pause entre deux relectures. Les essais les mettent à 0.
+$script:attenteVerification = 600
+$script:pauseVerification = 20
+
 # Mise en ligne du dossier maj\public sur Firebase (site papote-maj). Séparé pour les essais.
 function Invoke-DeploiementFirebase {
     firebase deploy --only hosting --config "$root\maj\firebase.json" --project papote-famille
@@ -104,21 +109,54 @@ function Publish-Feeds($feeds, $avant) {
     Invoke-DeploiementFirebase
 
     # Vérification après publication : ce qui est en ligne est bien ce qui vient d'être écrit, et chaque APK
-    # annoncé se télécharge avec la bonne empreinte (comme le fera la tablette).
-    $pb = @()
-    try { $enLigne = Read-Feeds } catch { $pb += $_.Exception.Message; $enLigne = $null }
-    if ($enLigne) {
-        foreach ($c in @(@('version.json', $feeds.stable, $enLigne.stable), @('version-test.json', $feeds.test, $enLigne.test))) {
-            if ($c[2].versionCode -ne [int]$c[1].versionCode -or $c[2].url -ne $c[1].url -or $c[2].sha256 -ne $c[1].sha256) {
-                $pb += "$($c[0]) en ligne n'est pas celui qui vient d'être publié (version $($c[2].versionCode) au lieu de $($c[1].versionCode))"
+    # annoncé se télécharge avec la bonne empreinte (comme le fera la tablette). Juste après la mise en ligne,
+    # le serveur montre souvent encore l'ancienne version quelques minutes (cache) : on relit calmement
+    # pendant $script:attenteVerification secondes avant de dire que ça ne va pas (ap27, 21/12).
+    # Seul un APK bien téléchargé mais différent arrête tout de suite (l'adresse vise un commit, pas de cache).
+    $debut = Get-Date
+    $apkVerifies = @{}
+    $tour = 0
+    while ($true) {
+        $tour++
+        $attendre = @()
+        $grave = @()
+        try { $enLigne = Read-Feeds } catch { $attendre += $_.Exception.Message; $enLigne = $null }
+        if ($enLigne) {
+            foreach ($c in @(@('version.json', $feeds.stable, $enLigne.stable), @('version-test.json', $feeds.test, $enLigne.test))) {
+                if ($c[2].versionCode -ne [int]$c[1].versionCode -or $c[2].url -ne $c[1].url -or $c[2].sha256 -ne $c[1].sha256) {
+                    $attendre += "$($c[0]) en ligne n'est pas celui qui vient d'être publié (version $($c[2].versionCode) au lieu de $($c[1].versionCode))"
+                }
+            }
+            if (-not $attendre.Count) {
+                $aVerifier = @(, @($enLigne.stable, 'version.json'))
+                if ($enLigne.test.url -ne $enLigne.stable.url) { $aVerifier += , @($enLigne.test, 'version-test.json') }
+                foreach ($a in $aVerifier) {
+                    $cle = "$($a[0].url)|$($a[0].sha256)"
+                    if ($apkVerifies[$cle]) { continue }
+                    $pbApk = @(Test-ApkPublie $a[0] $a[1] | Where-Object { $_ })
+                    if (-not $pbApk.Count) { $apkVerifies[$cle] = $true }
+                    elseif (@($pbApk | Where-Object { $_ -like '*ne se télécharge pas*' }).Count) { $attendre += $pbApk }
+                    else { $grave += $pbApk }
+                }
             }
         }
-        $pb += @(Test-ApkPublie $enLigne.stable 'version.json')
-        if ($enLigne.test.url -ne $enLigne.stable.url) { $pb += @(Test-ApkPublie $enLigne.test 'version-test.json') }
-    }
-    $pb = @($pb | Where-Object { $_ })
-    if ($pb.Count) {
-        throw "ATTENTION : la publication est en ligne mais sa vérification a échoué : $($pb -join ' ; '). Les tablettes ne prendront pas cette version (empreinte ou adresse refusée). Relancez la vérification dans quelques minutes (installation\verifier-canal-maj.ps1) ; si elle reste rouge, republiez ou revenez en arrière (installation\LISEZMOI-MISES-A-JOUR.md)."
+        $attendre = @($attendre | Where-Object { $_ })
+        if ($grave.Count) {
+            throw "ATTENTION : la publication est en ligne mais sa vérification a échoué : $($grave -join ' ; '). Les tablettes ne prendront pas cette version (le fichier ne correspond pas). Republiez, ou revenez en arrière (installation\LISEZMOI-MISES-A-JOUR.md)."
+        }
+        if (-not $attendre.Count) { break }
+        $ecoule = [math]::Floor(((Get-Date) - $debut).TotalSeconds)
+        if ($ecoule -ge $script:attenteVerification) {
+            $minutes = [math]::Max(1, [math]::Round($script:attenteVerification / 60))
+            throw "ATTENTION : la publication est en ligne mais sa vérification a échoué : après $minutes minutes d'attente, le serveur ne montre toujours pas la nouvelle version ($($attendre -join ' ; ')). Les tablettes ne la prendront pas tant que ce n'est pas réglé. Relancez la vérification dans 15 minutes (installation\verifier-canal-maj.ps1) ; si elle reste rouge, republiez ou revenez en arrière (installation\LISEZMOI-MISES-A-JOUR.md)."
+        }
+        if ($tour -eq 1) {
+            Write-Host "Publication envoyée. Le serveur met souvent quelques minutes à montrer la nouvelle version, c'est normal." -ForegroundColor Cyan
+            Write-Host "Je revérifie toutes les $($script:pauseVerification) secondes, $([math]::Round($script:attenteVerification / 60)) minutes au plus. Laissez la fenêtre ouverte." -ForegroundColor Cyan
+        } else {
+            Write-Host "  Toujours en attente du serveur ($([math]::Floor($ecoule / 60)) min $($ecoule % 60) s)…"
+        }
+        if ($script:pauseVerification) { Start-Sleep -Seconds $script:pauseVerification }
     }
     Write-Host 'Vérification après publication : fichiers de version et APK corrects.' -ForegroundColor Green
 
