@@ -177,6 +177,15 @@ test('Appui long : réactions sur une photo, menu d\'actions sur un message ; po
   await ligne.waitFor();
   assert.match(await ligne.innerText(), /❤️[\s\S]*Vous/);
   // « + » : d'autres emojis ; 🎉 remplace ❤️ (une réaction par proche).
+  // La galerie est redessinée à chaque nouvelle de la base (écriture locale, puis confirmation du serveur) : comme
+  // un doigt qui attend que l'écran ne bouge plus, on attend 600 ms sans changement (vu sous WebKit le 21/12 : la carte
+  // remplacée pendant l'appui long).
+  await julie.page.evaluate(() => new Promise((ok) => {
+    let t;
+    const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { o.disconnect(); ok(); }, 600); });
+    o.observe(document.getElementById('photos'), { childList: true });
+    t = setTimeout(() => { o.disconnect(); ok(); }, 600);
+  }));
   await g.appuiLong(julie, '#photos li.shot .shot-frame', 800);
   await barre.waitFor();
   assert.ok(await barre.locator('.reac-emoji.mien').isVisible(), 'ma réaction est entourée dans la barre');
