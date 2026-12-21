@@ -10,13 +10,9 @@ const ici = __dirname;
 const racine = path.join(ici, '..', '..');
 const run = (cmd, cwd = racine) => execSync(cmd, { cwd, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
 
-function fonctions() {
-  if (process.env.PAPOTE_FONCTIONS) {
-    console.log(`Fonctions : ${process.env.PAPOTE_FONCTIONS}`);
-    return;
-  }
-  const dossier = path.join(ici, '.fonctions');
-  const marque = path.join(dossier, 'SHA');
+// Quelles fonctions serveur cette branche teste (branche et commit). Aussi lu par la CI (« --empreinte ») : la batterie
+// complète déjà verte sur ce commit avec ces mêmes fonctions n'est pas rejouée au push sur l'admin (21/12).
+function brancheFonctions() {
   // Un lot de l'admin (claude/lot-X-admin) se teste contre les fonctions de son lot jumeau (claude/lot-X-main) s'il
   // existe : les deux partent ensemble au même « Publier » (19/11 : écran admin testé contre des fonctions sans sa partie).
   let branche = 'main';
@@ -41,6 +37,17 @@ function fonctions() {
     console.warn(`Pas de réseau pour lire ${branche} : fonctions déjà préparées gardées.`);
   }
   const sha = run(branche === 'main' ? 'git rev-parse origin/main' : 'git rev-parse FETCH_HEAD');
+  return { branche, sha };
+}
+
+function fonctions() {
+  if (process.env.PAPOTE_FONCTIONS) {
+    console.log(`Fonctions : ${process.env.PAPOTE_FONCTIONS}`);
+    return;
+  }
+  const dossier = path.join(ici, '.fonctions');
+  const marque = path.join(dossier, 'SHA');
+  const { branche, sha } = brancheFonctions();
   const deja = fs.existsSync(marque) && fs.readFileSync(marque, 'utf8').trim() === sha
     && fs.existsSync(path.join(dossier, 'functions', 'node_modules'))
     && fs.existsSync(path.join(dossier, 'vitrine'));
@@ -75,6 +82,12 @@ function regles() {
   for (const f of ['firestore.rules', 'storage-eu.rules']) fs.copyFileSync(path.join(racine, f), path.join(dossier, f));
 }
 
-regles();
-fonctions();
-navigateur();
+if (process.argv.includes('--empreinte')) {
+  // Ce qui, hors de ce commit, change le résultat des scénarios : le code des fonctions et du site testés avec.
+  const { sha } = brancheFonctions();
+  console.log(`functions ${run(`git rev-parse ${sha}:functions`)}\nvitrine ${run(`git rev-parse ${sha}:vitrine`)}`);
+} else {
+  regles();
+  fonctions();
+  navigateur();
+}
