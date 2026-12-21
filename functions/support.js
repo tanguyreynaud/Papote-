@@ -68,6 +68,7 @@ const QUOTA_SUIVIS_JOUR = 400;
 const QUOTA_IMAGES = 10;
 const QUOTA_IMAGES_JOUR = 200;
 const MARQUE_CONTACT = '[CONTACT]';
+const nova = require('./nova');
 const CONNAISSANCES = fs.readFileSync(path.join(__dirname, 'support-connaissances.md'), 'utf8');
 const MAX_MESSAGES = 12;
 const MAX_CARACTERES = 1000;
@@ -131,7 +132,7 @@ N'écris jamais le mot ${MARQUE_CONTACT} ailleurs que seul sur la dernière lign
 `;
 
 let client;
-let site = { texte: '', lu: 0 };
+let site = { texte: '', lu: 0, nova: '' };
 
 // Adresse de secours si le domaine du site ne sert pas encore la vraie page (page d'attente de l'hébergeur).
 const SITE_SECOURS = 'https://mapapote.fr';
@@ -167,7 +168,10 @@ async function lirePage(adresse, page) {
 }
 
 async function lireSite(adresse) {
-  const html = await (await fetch(adresse + '/')).text();
+  const brut = await (await fetch(adresse + '/')).text();
+  // NOVA (nova.js) : le chat dit ce que montre la page, ni plus ni moins (le texte caché derrière NOVA est retiré).
+  const numero = nova.numeroDuSite(brut);
+  const html = nova.pageVisible(brut, numero);
   const principal = html.match(/<main[\s\S]*<\/main>/i);
   if (!principal || !/€/.test(principal[0])) throw new Error('Pas la page Papote : ' + adresse);
   let texte = sansBalises(principal[0]);
@@ -177,7 +181,7 @@ async function lireSite(adresse) {
     return '';
   })));
   PAGES_REFERENCE.forEach(([, titre], i) => { if (pages[i]) texte += '\n\n# ' + titre + '\n\n' + pages[i]; });
-  return sansPersonne(texte);
+  return { texte: sansPersonne(texte), nova: numero };
 }
 
 // Ligne « État du stock » du guide : la vérité du moment, comme le bouton du site (Commander / Être prévenu).
@@ -200,7 +204,7 @@ async function texteDuSite() {
   if (site.texte && Date.now() - site.lu < 3600e3) return site.texte;
   for (const adresse of [...new Set([SITE_VITRINE.value(), SITE_SECOURS])]) {
     try {
-      site = { texte: await lireSite(adresse), lu: Date.now() };
+      site = { ...(await lireSite(adresse)), lu: Date.now() };
       return site.texte;
     } catch (e) {
       logger.warn('Site vitrine illisible', adresse, e.message);
@@ -450,7 +454,7 @@ function consigneMain(page, declaration, etat) {
 // 2 + 3 pour la question suivante. Pas quand la fiche du compte est jointe : elle porte l'heure de lecture
 // (« lue à l'instant, 11:23 »), change à chaque question, et ce point ne serait jamais relu (écriture à 1,25× pour
 // rien). Le contenu envoyé est le même dans tous les cas : seul le cache change, pas les réponses.
-function requeteChat({ texte, etat, compte, appareil, page, declaration, messages, image }) {
+function requeteChat({ texte, etat, compte, appareil, page, declaration, messages, image, numeroNova = '' }) {
   // Image jointe à la dernière question (capture d'écran, photo de la tablette) : elle part avec cette question
   // seulement ; les suivantes gardent la mention « (image jointe) » et la réponse qui la décrivait.
   const avecImage = Boolean(image) || messages.some((m) => m.role === 'user' && m.content.startsWith(MENTION_IMAGE));
@@ -470,7 +474,7 @@ function requeteChat({ texte, etat, compte, appareil, page, declaration, message
     ...(ficheHoraire ? {} : { cache_control: { type: 'ephemeral' } }),
     system: [
       { type: 'text', text: CONSIGNES },
-      { type: 'text', text: `${CONNAISSANCES}\n\n# Contenu du site Papote\n\n${texte}`, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: `${nova.connaissances(CONNAISSANCES, numeroNova)}\n\n# Contenu du site Papote\n\n${texte}`, cache_control: { type: 'ephemeral' } },
       // Après le bloc mis en cache : l'état du stock change sans invalider le cache du guide et du site.
       ...(etat ? [{ type: 'text', text: etat }] : []),
       // Fiche du compte (appli, jeton vérifié) ou suivi de commande (code + e-mail) : lecture seule.
@@ -713,7 +717,7 @@ exports.supportChat = onRequest(
       // le dit (« l'image n'est pas arrivée »).
       let image = imageValide(req.body.image, messages);
       if (image && !(await quotaOk(ip, 'images'))) image = null;
-      const corps = requeteChat({ texte, etat, compte, appareil, page, declaration: req.body.declaration === true, messages, image });
+      const corps = requeteChat({ texte, etat, compte, appareil, page, declaration: req.body.declaration === true, messages, image, numeroNova: site.nova });
       // Avec les étapes : la réponse est suivie pendant qu'elle s'écrit, pour annoncer « Papote écrit… » au premier mot.
       let reponse;
       if (enEtapes && typeof client.messages.stream === 'function') {
