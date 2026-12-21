@@ -663,8 +663,8 @@ function relancePhoto({ prenom, nom, lien, titre, texte, reglage, nouvelle }) {
     ...(nouvelle ? [echapper(nouvelle)] : []),
     `<b>${echapper(texte || 'Envoyez-lui une photo de votre journée : elle s\'affiche tout de suite sur sa tablette.')}</b>`,
     { petit: reglage
-      ? `<a href="${echapper(reglage)}" style="color:${C.doux}">Ne plus recevoir ces rappels</a> : coupez « Petits rappels » dans « Mon profil ».`
-      : 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Petits rappels ».' },
+      ? `<a href="${echapper(reglage)}" style="color:${C.doux}">Ne plus recevoir ces rappels</a> : coupez « Me rappeler d’envoyer » dans « Mon profil ».`
+      : 'Pour ne plus recevoir ces rappels : dans l\'appli, Réglages, « Mon profil », coupez « Me rappeler d\'envoyer ».' },
   ], { texte: 'Envoyer une photo', lien: lien || APPLI });
 }
 
