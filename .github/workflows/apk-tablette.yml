@@ -91,9 +91,11 @@ jobs:
           outils=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           apk=android/app/build/outputs/apk/release/app-release.apk
           [ -s "$apk" ] || { echo "::error::APK introuvable après la compilation."; exit 1; }
-          certificat() { "$outils/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+          echo "Outils Android : $outils"
+          # Empreinte du certificat (publique) : première ligne « ... certificate SHA-256 digest: ... » d'apksigner.
+          certificat() { "$outils/apksigner" verify --print-certs "$1" 2>&1 | tee -a "$RUNNER_TEMP/apksigner.txt" | grep -i 'certificate SHA-256 digest' | head -1 | sed 's/.*: *//'; }
           neuf=$(certificat "$apk")
-          [ -n "$neuf" ] || { echo "::error::L'APK n'est pas signé."; exit 1; }
+          [ -n "$neuf" ] || { cat "$RUNNER_TEMP/apksigner.txt"; echo "::error::L'APK n'est pas signé."; exit 1; }
           if [ -s installation/Papote.apk ]; then
             ancien=$(certificat installation/Papote.apk)
             if [ "$neuf" != "$ancien" ]; then
