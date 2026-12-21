@@ -1279,3 +1279,9 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .nav-moi-nom { font-size: 14px; font-weight: 700; color: var(--text); }
 .admin-body .nav-moi-role { font-size: 12px; font-weight: 600; color: var(--accent); }
 .admin-body .nav-moi-nom:empty, .admin-body .nav-moi-nom:empty + .nav-moi-role { display: none; }
+
+/* Alerte de stock bas sous la liste des tablettes et des cartes SIM (21/12) : une ligne discrète, libellé puis valeur
+   à côté, modifiable au crayon comme les lignes des fiches. */
+.admin-body dl.fiche.kv.seuil-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 10px 0 0; font-size: 13px; }
+.admin-body dl.fiche.kv.seuil-stock dt, .admin-body dl.fiche.kv.seuil-stock dd { padding: 0; border: 0; text-align: left; }
+.admin-body dl.fiche.kv.seuil-stock dt::after { content: '\00a0:'; }
