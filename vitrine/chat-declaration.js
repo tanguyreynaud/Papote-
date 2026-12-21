@@ -300,7 +300,7 @@
 
   // outils : { fil, historique() , ajouter(role, texte), sauver(), fermer() } fournis par chat-support.js.
   // motif : sujet reconnu par l'assistant (« [MOTIF:chargeur] ») : la demande s'ouvre directement dessus, avec « Changer ».
-  function proposer(outils, motif) {
+  function proposer(outils, motif, force) {
     if (!styleMis) {
       var s = el('style');
       s.textContent = css;
@@ -309,7 +309,7 @@
     }
     // Un autre sujet demandé tout droit (« Un gros problème ? » de la page Aide, 21/12) : la demande commencée sur un
     // autre sujet laisse la place.
-    if (formulaire && !formulaire.fini && motif && formulaire.motif && formulaire.motif !== motif) {
+    if (force && formulaire && !formulaire.fini && !formulaire.envoi && motif && formulaire.motif !== motif) {
       if (formulaire.carte.parentNode) formulaire.carte.parentNode.removeChild(formulaire.carte);
       formulaire = null;
     }
@@ -319,14 +319,14 @@
       outils.fil.scrollTop = outils.fil.scrollHeight;
       return;
     }
-    formulaire = creer(outils, motif);
+    formulaire = creer(outils, motif, force);
     outils.fil.appendChild(formulaire.carte);
     outils.fil.scrollTop = outils.fil.scrollHeight;
     // Sujet déjà choisi : on lit la demande depuis son titre, avec « Changer » à côté.
     if (formulaire.motif) versHaut(formulaire);
   }
 
-  function creer(outils, motif) {
+  function creer(outils, motif, force) {
     var f = { outils: outils, carte: el('div', 'ps-decl'), cle: nouvelleCle(), motif: null, reponses: {}, photos: [], enPrepa: 0, envoi: false, fini: false };
     f.carte.setAttribute('role', 'group');
     f.carte.setAttribute('aria-label', 'Demande à l’équipe Papote');
@@ -342,7 +342,7 @@
     });
     var d = brouillon();
     // Sujet demandé tout droit (page Aide, 21/12) différent du brouillon gardé : le nouveau sujet l'emporte.
-    if (d && motif && d.motif && d.motif !== motif && MOTIFS.some(function (m) { return m.id === motif; })) d = null;
+    if (force && d && motif && d.motif !== motif && MOTIFS.some(function (m) { return m.id === motif; })) d = null;
     if (d) {
       f.motif = d.motif; f.reponses = d.reponses || {}; f.texte = d.texte; f.message = d.message; f.photosPerdues = d.photos > 0;
       if (typeof d.cle === 'string') f.cle = d.cle;
