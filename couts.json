@@ -1,6 +1,11 @@
 {
- "total": 0.000074,
+ "total": 9.948580000000003,
  "parEtape": {
-  "essai/essai": 0.000074
+  "essai/essai": 0.000074,
+  "avant/chat": 3.1255880000000005,
+  "avant/admin": 0.47891719999999993,
+  "avant/factures": 0.153352,
+  "avant/juge-chat": 5.5178039999999955,
+  "avant/juge-admin": 0.6728448
  }
 }

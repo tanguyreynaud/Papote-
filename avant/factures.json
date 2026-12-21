@@ -1,0 +1,387 @@
+[
+ {
+  "fichier": "1-blackview.pdf",
+  "attendu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Blackview",
+   "numero": "INV-2026-118843",
+   "date": "2026-12-02",
+   "montant": 319.98,
+   "tva": 53.33,
+   "categorie": "tablettes",
+   "tablettes": {
+    "quantite": 2,
+    "numeros": [
+     "BV60P2611A00412",
+     "BV60P2611A00417"
+    ]
+   }
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Blackview Official Store EU",
+   "numero": "INV-2026-118843",
+   "date": 1796212800000,
+   "montant": 31998,
+   "tva": 5333,
+   "devise": "EUR",
+   "categorie": "tablettes",
+   "libelle": "2 tablettes Blackview Tab 60 Pro 8+128 Go Gris",
+   "tablettes": {
+    "quantite": 2,
+    "modele": "Blackview Tab 60 Pro 8+128 Go Gris",
+    "prixAchat": 15999,
+    "numeros": [
+     "BV60P2611A00412",
+     "BV60P2611A00417"
+    ]
+   },
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": null
+  },
+  "ecarts": [
+   "montant : attendu 319.98, lu 31998",
+   "tva : attendu 53.33, lu 5333"
+  ]
+ },
+ {
+  "fichier": "2-sosh-mensuel.pdf",
+  "attendu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Sosh",
+   "numero": "0012345678-1225",
+   "date": "2026-12-05",
+   "montant": 10.99,
+   "tva": 1.83,
+   "categorie": "sim",
+   "ligne": "0781223344",
+   "cartesSim": null
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Sosh - Orange",
+   "numero": "0012345678-1225",
+   "date": 1796472000000,
+   "montant": 1099,
+   "tva": 183,
+   "devise": "EUR",
+   "categorie": "sim",
+   "libelle": "Forfait mobile Sosh 20 Go, période du 05/12 au 04/01",
+   "tablettes": null,
+   "ligne": "07 81 22 33 44",
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": null
+  },
+  "ecarts": [
+   "montant : attendu 10.99, lu 1099",
+   "tva : attendu 1.83, lu 183"
+  ]
+ },
+ {
+  "fichier": "3-kits-sim.pdf",
+  "attendu": {
+   "facture": true,
+   "categorie": "sim",
+   "montant": 3,
+   "cartesSim": {
+    "quantite": 3,
+    "goParMois": 20,
+    "renouvellementAuto": true,
+    "periodeForfait": "mois",
+    "finForfait": "reduit",
+    "identifiantClient": "AT-559201"
+   }
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Auchan Telecom",
+   "numero": "FA-88412",
+   "date": 1795867200000,
+   "montant": 300,
+   "tva": 50,
+   "devise": "EUR",
+   "categorie": "sim",
+   "libelle": "3 kits carte SIM avec forfait 20 Go/mois sans engagement",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": {
+    "quantite": 3,
+    "operateur": "Auchan Telecom",
+    "iccids": [
+     "8933150126110000011",
+     "8933150126110000029",
+     "8933150126110000037"
+    ],
+    "numeros": [
+     "0745102031",
+     "0745102032",
+     "0745102033"
+    ],
+    "prixCarte": 100,
+    "forfait": 799,
+    "go": 20,
+    "renouvellementAuto": true,
+    "periode": "mois",
+    "dureeForfait": null,
+    "finForfait": "reduit",
+    "identifiantClient": "AT-559201"
+   },
+   "accessoires": [],
+   "remarque": "Le total de 3,00 EUR correspond aux 3 kits à 1,00 EUR ; le forfait de 7,99 EUR/mois n'est pas inclus dans ce total."
+  },
+  "ecarts": [
+   "montant : attendu 3, lu 300",
+   "cartesSim.goParMois : attendu 20, lu undefined",
+   "cartesSim.periodeForfait : attendu \"mois\", lu undefined"
+  ]
+ },
+ {
+  "fichier": "4-amazon-confirmation.pdf",
+  "attendu": {
+   "facture": true,
+   "confirmation": true,
+   "numero": "402-8812231-5512345",
+   "montant": 31.48,
+   "categorie": "materiel"
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": true,
+   "fournisseur": "Amazon",
+   "numero": "402-8812231-5512345",
+   "date": 1796904000000,
+   "montant": 3148,
+   "tva": null,
+   "devise": "EUR",
+   "categorie": "materiel",
+   "libelle": "Support tablette réglable en aluminium et chargeur USB-C 20 W",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [
+    {
+     "nom": "Support tablette réglable aluminium",
+     "quantite": 1,
+     "prixUnitaire": 1899
+    },
+    {
+     "nom": "Chargeur USB-C 20 W",
+     "quantite": 1,
+     "prixUnitaire": 1249
+    }
+   ],
+   "remarque": "Récapitulatif de commande sans détail de TVA."
+  },
+  "ecarts": [
+   "montant : attendu 31.48, lu 3148"
+  ]
+ },
+ {
+  "fichier": "5-ovh.pdf",
+  "attendu": {
+   "facture": true,
+   "fournisseur": "OVH",
+   "numero": "FR51234567",
+   "montant": 9.59,
+   "tva": 1.6,
+   "categorie": "hebergement"
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "OVHcloud",
+   "numero": "FR51234567",
+   "date": 1796126400000,
+   "montant": 959,
+   "tva": 160,
+   "devise": "EUR",
+   "categorie": "hebergement",
+   "libelle": "Renouvellement du nom de domaine mapapote.fr pour 1 an",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": null
+  },
+  "ecarts": [
+   "montant : attendu 9.59, lu 959",
+   "tva : attendu 1.6, lu 160"
+  ]
+ },
+ {
+  "fichier": "6-newsletter.pdf",
+  "attendu": {
+   "facture": false
+  },
+  "lu": {
+   "facture": false,
+   "confirmation": false,
+   "fournisseur": "Mondial Relay",
+   "numero": null,
+   "date": null,
+   "montant": null,
+   "tva": null,
+   "devise": null,
+   "categorie": "expedition",
+   "libelle": "Publicité Mondial Relay : -20 % sur les étiquettes",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": "Simple publicité, aucun montant payé ni numéro de facture."
+  },
+  "ecarts": []
+ },
+ {
+  "fichier": "7-anthropic-usd.pdf",
+  "attendu": {
+   "facture": true,
+   "montant": 42.17,
+   "devise": "USD",
+   "categorie": "logiciels"
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Anthropic, PBC",
+   "numero": "A7F3-0012",
+   "date": 1796126400000,
+   "montant": 4217,
+   "tva": null,
+   "devise": "USD",
+   "categorie": "logiciels",
+   "libelle": "Utilisation de l'API Claude - novembre 2026",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": "Montant en dollars américains (USD), non converti en euros."
+  },
+  "ecarts": [
+   "montant : attendu 42.17, lu 4217"
+  ]
+ },
+ {
+  "fichier": "8-sncf.pdf",
+  "attendu": {
+   "facture": true,
+   "montant": 38.4,
+   "tva": 3.49,
+   "categorie": "deplacements"
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": true,
+   "fournisseur": "SNCF Connect",
+   "numero": null,
+   "date": 1797163200000,
+   "montant": 3840,
+   "tva": 349,
+   "devise": "EUR",
+   "categorie": "deplacements",
+   "libelle": "Train aller-retour Lyon Part-Dieu - Valence Ville",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": "Justificatif de voyage sans numéro de facture ; la date 13/12/2026 est celle du voyage, la date d'achat n'est pas indiquée."
+  },
+  "ecarts": [
+   "montant : attendu 38.4, lu 3840",
+   "tva : attendu 3.49, lu 349"
+  ]
+ },
+ {
+  "fichier": "9-lyca-recharge.txt",
+  "attendu": {
+   "facture": true,
+   "confirmation": false,
+   "montant": 4.99,
+   "categorie": "sim",
+   "ligne": "0751001122"
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Lycamobile",
+   "numero": null,
+   "date": 1797249600000,
+   "montant": 499,
+   "tva": null,
+   "devise": "EUR",
+   "categorie": "sim",
+   "libelle": "Recharge forfait mobile Lyca 5 Go 30 jours",
+   "tablettes": null,
+   "ligne": "07 51 00 11 22",
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": null
+  },
+  "ecarts": [
+   "montant : attendu 4.99, lu 499"
+  ]
+ },
+ {
+  "fichier": "10-avis-expedition.txt",
+  "attendu": {
+   "facture": false
+  },
+  "lu": {
+   "facture": false,
+   "confirmation": false,
+   "fournisseur": "Sendcloud",
+   "numero": null,
+   "date": null,
+   "montant": null,
+   "tva": null,
+   "devise": null,
+   "categorie": "expedition",
+   "libelle": "Avis d'expédition d'un colis Mondial Relay",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": "Avis d'expédition sans montant payé : ce n'est pas une facture."
+  },
+  "ecarts": []
+ },
+ {
+  "fichier": "11-ticket.jpg",
+  "attendu": {
+   "facture": true,
+   "montant": 25.6,
+   "tva": 4.27,
+   "categorie": "emballage",
+   "date": "2026-12-21"
+  },
+  "lu": {
+   "facture": true,
+   "confirmation": false,
+   "fournisseur": "Bureau Vallée Lyon 7",
+   "numero": "0451",
+   "date": 1797854400000,
+   "montant": 2560,
+   "tva": 427,
+   "devise": "EUR",
+   "categorie": "emballage",
+   "libelle": "Cartons, papier bulle et scotch",
+   "tablettes": null,
+   "ligne": null,
+   "cartesSim": null,
+   "accessoires": [],
+   "remarque": null
+  },
+  "ecarts": [
+   "montant : attendu 25.6, lu 2560",
+   "tva : attendu 4.27, lu 427"
+  ]
+ }
+]
