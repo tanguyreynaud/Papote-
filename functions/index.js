@@ -195,7 +195,8 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     // se tape en 20 secondes sur un téléphone, l'IBAN rarement sous la main). Pas de code promo.
     // Link (carte enregistrée chez Stripe, payée en un code) remis par Tanguy le 5/11 (décision du 13/10).
     payment_method_types: ['card', 'link', 'sepa_debit'],
-    billing_address_collection: 'auto',
+    // Avec NOVA, l'adresse postale complète du payeur est demandée : elle va sur son attestation fiscale (attestations.js).
+    billing_address_collection: require('./nova').NUMERO ? 'required' : 'auto',
     phone_number_collection: { enabled: true },
     metadata,
     subscription_data: subscriptionData,
@@ -991,6 +992,21 @@ exports.portailClient = onCall({ secrets: [STRIPE_SECRET] }, async (request) => 
     locale: 'fr',
   });
   return { url: session.url };
+});
+
+// Attestations fiscales de la famille (NOVA, attestations.js) : au payeur seulement, comme ses factures. [] tant que
+// Papote n'a pas de numéro ou qu'aucune attestation n'est partie.
+exports.mesAttestations = onCall({}, async (request) => {
+  const { uid, email } = compteVerifie(request);
+  const fid = (request.data || {}).fid;
+  const fam = await familleDuResponsable(fid, uid);
+  await verifierPayeur(fam, { uid, email });
+  const snap = await db.collection('attestations').where('fid', '==', fid).get();
+  return {
+    attestations: snap.docs.map((d) => d.data()).filter((a) => a.statut === 'envoyee' && a.lien)
+      .sort((a, b) => b.annee - a.annee)
+      .map((a) => ({ annee: a.annee, montant: require('./attestations').euros(a.centimes), lien: a.lien })),
+  };
 });
 
 // « Passer au prélèvement » (encart doré de l'accueil, Tanguy 10/11) : page Stripe du mandat SEPA, sans paiement.
@@ -3782,7 +3798,19 @@ exports.tachesHoraires = require('./taches').planifier({
   },
   gestionCourrier: gestion.gestionCourrier, gestionAutomatique: gestion.gestionAutomatique,
   gestionRecap: gestion.gestionRecap, gestionCloture: gestion.gestionCloture,
-  gestionCopieVentes: gestion.gestionCopieVentes,
+  // + les attestations fiscales annuelles (NOVA, attestations.js) : rien sans numéro, du 10 janvier au 31 mars sinon.
+  gestionCopieVentes: async () => {
+    const [copie, attestations] = await Promise.allSettled([gestion.gestionCopieVentes(), require('./attestations').attestationsDuJour({
+      db, stripe: stripe(), bucket: admin.storage().bucket(process.env.BUCKET_STORAGE || 'papote-famille-eu'), envoyerMail, mail,
+      numero: require('./nova').NUMERO, logger,
+    })]);
+    if (attestations.status === 'rejected') logger.error('Attestations fiscales en erreur', attestations.reason);
+    else if (attestations.value && (attestations.value.sansAdresse || []).length) {
+      await prevenirPapote(`Attestations ${attestations.value.annee} : ${attestations.value.sansAdresse.length} client(s) sans adresse postale`, null,
+        ['Complétez le nom et l\'adresse du client dans Stripe : l\'attestation part le lendemain matin.', attestations.value.sansAdresse.join(', ')]).catch(() => null);
+    }
+    if (copie.status === 'rejected') throw copie.reason;
+  },
   // « Pas vue depuis N jours » (5 par défaut), chaque matin à 10 h, et « 3 envois pas vus » chaque heure (alertes.js).
   alerteMatin: require('./alertes').alerteMatin,
   alerteNonVus: require('./alertes').alerteNonVus,

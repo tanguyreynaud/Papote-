@@ -694,6 +694,19 @@ function avisUnMois({ prenom, famille, lien }) {
   ], { texte: 'Donner mon avis', lien: lien || `${APPLI}/?avis=1` });
 }
 
+// Attestation fiscale annuelle (NOVA, attestations.js) : le PDF joint, le montant dans l'e-mail, comment déclarer.
+function attestationFiscale({ nom, annee, montant, pdf }) {
+  const m = message(`Votre attestation fiscale ${annee} Papote`, [
+    bonjour(nom),
+    `<b>Voici votre attestation fiscale ${annee} : ${echapper(montant)} payés pour Papote.</b>`,
+    'Au printemps, dans votre déclaration de revenus, reportez ce montant dans la rubrique « Emploi d\'un salarié à domicile / services à la personne » (case 7DB en général). Les impôts vous rendent la moitié, même si vous ne payez pas d\'impôts, selon votre situation.',
+    'L\'attestation est jointe à cet e-mail (PDF), à garder. Elle est aussi dans l\'appli, Réglages, « Mon profil », « Factures et résiliation ».',
+    'Merci de votre confiance,<br>Tanguy, de Papote',
+  ]);
+  m.attachments = [{ filename: `Attestation fiscale ${annee} Papote.pdf`, content: pdf, contentType: 'application/pdf' }];
+  return m;
+}
+
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
 // Objets courts (Tanguy 30/11) : un téléphone en montre environ 40 caractères, l'essentiel doit tenir au début.
 // L'heure du SOS et « 15 ou 112 » tout en haut (Tanguy 20/11). le : moment du SOS (ms) ; par défaut maintenant,
@@ -1545,7 +1558,7 @@ module.exports = {
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, avisUnMois, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
+  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };
