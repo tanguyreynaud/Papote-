@@ -188,6 +188,10 @@ final class Sync {
     private long lastReminders;
     private String lastRemindersJson;
     private long lastFamilyExtras;
+    // Anniversaire de la personne de la tablette (families/{fid}.naissance, donné dans l'appli, Tanguy 21/12) : null sans date.
+    private JSONObject naissancePersonne;
+    // Fiche de la famille pas encore lue depuis le démarrage : l'entrée « personne » déjà connue (cache) est gardée.
+    private boolean naissanceLue;
     private String lastFamilyJson;
     private long lastWeather;
     private String lastPostsJson;
@@ -403,6 +407,8 @@ final class Sync {
         prefs.edit().remove("sortieCumul").remove("sortieDernier").remove("sortieDoutes").remove("sortieDepuis").apply();
         lastRemindersJson = null;
         lastFamilyJson = null;
+        naissancePersonne = null; // celle de l'ancienne famille
+        naissanceLue = false;
     }
 
     private static JSONObject postToCache(Post p) throws JSONException {
@@ -765,13 +771,15 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher", "naissance");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                naissancePersonne = naissance(ff.optJSONObject("naissance"));
+                naissanceLue = true;
                 // Pour la réponse aux SMS d'un proche (SmsRecu), qui tourne sans Sync.
                 if (familyName != null && !familyName.equals(prefs.getString("nomFamille", null))) prefs.edit().putString("nomFamille", familyName).apply();
                 JSONObject vb = ff.optJSONObject("voixBonjour");
@@ -2501,6 +2509,25 @@ final class Sync {
                 Log.w(TAG, "Anniversaires", e);
                 birthdays = anniversairesConnus();
             }
+            // Son propre anniversaire : la page dit « Joyeux anniversaire ! » (soi), jamais « c'est l'anniversaire de Mamie ».
+            try {
+                JSONObject connue = null;
+                for (int i = birthdays.length() - 1; i >= 0; i--) {
+                    if ("personne".equals(birthdays.optJSONObject(i).optString("id"))) connue = (JSONObject) birthdays.remove(i);
+                }
+                if (!naissanceLue) {
+                    JSONArray avant = anniversairesConnus();
+                    for (int i = 0; connue == null && i < avant.length(); i++) {
+                        if ("personne".equals(avant.optJSONObject(i).optString("id"))) connue = avant.optJSONObject(i);
+                    }
+                    if (connue != null) birthdays.put(connue);
+                }
+                else if (naissancePersonne != null) birthdays.put(new JSONObject(naissancePersonne.toString())
+                        .put("id", "personne").put("name", nz(familyName)).put("soi", true)
+                        .put("photo", JSONObject.NULL).put("voix", JSONObject.NULL).put("voixTexte", ""));
+            } catch (JSONException e) {
+                Log.w(TAG, "Anniversaire de la personne", e);
+            }
             oublierPhotosDisparues(people, birthdays);
             people = trierProches(fid, people);
             JSONObject payload = new JSONObject().put("faces", faces).put("birthdays", birthdays).put("people", people)
@@ -2514,6 +2541,24 @@ final class Sync {
             saveCache();
         } catch (JSONException e) {
             Log.w(TAG, "Famille", e);
+        }
+    }
+
+    /**
+     * Date d'anniversaire de la personne (champ Firestore « naissance » = { day, month, year? }) : { day, month, year }
+     * si le jour et le mois sont plausibles, sinon null. year vaut 0 sans année.
+     */
+    static JSONObject naissance(JSONObject v) {
+        JSONObject f = v == null || v.optJSONObject("mapValue") == null ? null : v.optJSONObject("mapValue").optJSONObject("fields");
+        if (f == null) return null;
+        long jour = Firebase.integer(f, "day");
+        long mois = Firebase.integer(f, "month");
+        long annee = Firebase.integer(f, "year");
+        if (jour < 1 || jour > 31 || mois < 1 || mois > 12) return null;
+        try {
+            return new JSONObject().put("day", jour).put("month", mois).put("year", annee >= 1900 && annee <= 2100 ? annee : 0);
+        } catch (JSONException e) {
+            return null;
         }
     }
 
@@ -3354,6 +3399,7 @@ final class Sync {
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
      * raccrocher : false = plus de bouton « Raccrocher » sur la tablette (families/{fid}.sansRaccrocher, réglé dans l'admin, 13/12).
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
+     * diaporama : "lent" ou "rapide", vitesse des photos de l'accueil et du diaporama (absent : normal, 21/12).
      */
     private JSONObject options = new JSONObject();
 
@@ -3388,6 +3434,11 @@ final class Sync {
                 // autre chose : l'accueil habituel (l'heure en grand).
                 JSONObject acc = f.optJSONObject("accueil");
                 if (acc != null && "visages".equals(acc.optString("stringValue"))) out.put("accueil", "visages");
+                // Vitesse des photos (ap74, 21/12) : options.diaporama = "lent" ou "rapide", choisi par la famille. Absent ou
+                // autre chose : le rythme normal. La page en tire la photo de l'accueil et le diaporama.
+                JSONObject diapo = f.optJSONObject("diaporama");
+                String vitesse = vitesseDiaporama(diapo == null ? null : diapo.optString("stringValue", null));
+                if (vitesse != null) out.put("diaporama", vitesse);
             }
             // « Raccrocher » enlevé depuis l'admin (Tanguy, 13/12) : families/{fid}.sansRaccrocher = true, un champ à
             // part que seule l'admin écrit (la famille réécrit « options » en entier, il s'y perdrait). La page le
@@ -3400,6 +3451,11 @@ final class Sync {
         options = out;
         lastPostsJson = null;
         publishPosts();
+    }
+
+    /** options.diaporama : "lent" ou "rapide" gardés tels quels ; absent ou autre chose : null (rythme normal). */
+    static String vitesseDiaporama(String valeur) {
+        return "lent".equals(valeur) || "rapide".equals(valeur) ? valeur : null;
     }
 
     /** options.dureeAffichage (nombre Firestore, en minutes) ramené entre 1 et 5 ; absent ou illisible : 5. */

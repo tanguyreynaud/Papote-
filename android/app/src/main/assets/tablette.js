@@ -14,8 +14,14 @@
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   var IDLE_MS = 90000;   // retour à l'accueil après 1 min 30 sans toucher l'écran
-  var FRAME_MS = 12000;  // changement de photo sur l'accueil
-  var SLIDE_MS = 10000;  // défilement tout seul du diaporama
+  var FRAME_MS = 12000;  // changement de photo sur l'accueil (rythme « Normal »)
+  var SLIDE_MS = 10000;  // défilement tout seul du diaporama (rythme « Normal »)
+  // Vitesse des photos choisie par la famille (ap74, Tanguy 17/12) : options.diaporama = 'lent' | 'rapide' (Sync.java),
+  // absent = normal. Lent : deux fois plus long ; rapide : un peu plus de la moitié. Vaut pour l'accueil et le diaporama.
+  var RYTHMES_PHOTOS = { lent: 2, rapide: 0.6 };
+  function rythmePhotos() { return RYTHMES_PHOTOS[options && options.diaporama] || 1; }
+  function frameMs() { return Math.round(FRAME_MS * rythmePhotos()); }
+  function slideMs() { return Math.round(SLIDE_MS * rythmePhotos()); }
   var JEUX_MS = 5 * 60000; // retour à l'accueil après 5 min sans toucher l'écran dans un jeu (Tanguy, 09/12 : 10 min, trop long)
   var CALM_MS = 4000;    // les flèches et « Accueil » s'effacent après 4 s sans toucher l'écran
 
@@ -724,7 +730,7 @@
       if (slides[photoIndex] && !slides[photoIndex].image) return; // la vidéo passe au suivant à sa fin
       photoIndex = (photoIndex + 1) % slides.length;
       renderPhoto();
-    }, SLIDE_MS);
+    }, slideMs());
   }
 
   // ---------- Vidéos dans le diaporama ----------
@@ -767,7 +773,7 @@
       v.classList.toggle('paysage', !portrait);
     };
     setTimeout(reveal, 3000); // au pire, au bout de 3 s
-    v.onerror = function () { reveal(); clearTimeout(slideTimer); slideTimer = setTimeout(next, SLIDE_MS); }; // vidéo illisible : on passe
+    v.onerror = function () { reveal(); clearTimeout(slideTimer); slideTimer = setTimeout(next, slideMs()); }; // vidéo illisible : on passe
     v.onloadeddata = function () {
       if (bgDone || token !== fadeToken) return;
       bgDone = true;
@@ -2261,9 +2267,13 @@
   function todaysBirthdays() {
     var now = new Date();
     var out = [];
+    // Son anniversaire déjà ajouté dans la liste avant le 21/12 (même nom) : seulement « Joyeux anniversaire ! ».
+    var soi = '';
+    for (var j = 0; j < birthdays.length; j++) if (birthdays[j].soi) soi = String(birthdays[j].name || '').toLowerCase();
     for (var i = 0; i < birthdays.length; i++) {
       var b = birthdays[i];
-      if (b.name && estAnniv(b, now)) out.push(b);
+      if (!b.soi && soi && String(b.name || '').toLowerCase() === soi) continue;
+      if ((b.name || b.soi) && estAnniv(b, now)) out.push(b);
     }
     return out;
   }
@@ -2311,10 +2321,15 @@
     // Court (Tanguy, 26/10) : le grand écran l'a déjà annoncé le matin.
     // Chaque prénom reste d'un bloc : « Marie-Christine » ne se coupe jamais au tiret.
     var t = $('bday-banner-text');
-    t.textContent = 'Anniversaire ';
-    for (var i = 0; i < today.length; i++) {
+    // Son propre anniversaire (b.soi, 21/12) : « Joyeux anniversaire ! » en tête, les autres ensuite.
+    var autres = [];
+    var soi = false;
+    for (var j = 0; j < today.length; j++) { if (today[j].soi) soi = true; else autres.push(today[j]); }
+    t.textContent = soi ? 'Joyeux anniversaire !' + (autres.length ? ' ' : '') : '';
+    if (autres.length) t.appendChild(document.createTextNode('Anniversaire '));
+    for (var i = 0; i < autres.length; i++) {
       if (i) t.appendChild(document.createTextNode(' et '));
-      t.appendChild(el2('span', 'nom-entier', deName(today[i].name)));
+      t.appendChild(el2('span', 'nom-entier', deName(autres[i].name)));
     }
     show(el, true);
     // Deux prénoms longs le même jour (« d'Anne-Sophie-Charlotte ») sortaient du bandeau : le texte rapetisse
@@ -2347,18 +2362,24 @@
   // Le grand écran d'anniversaire de b (au matin, ou rouvert en touchant le bandeau de l'accueil).
   function montrerAnniversaire(b, rouvert) {
     {
-      $('bday-text').textContent = "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
+      // Son propre anniversaire (b.soi, Tanguy 21/12) : « Toute la famille vous souhaite un joyeux anniversaire ! », jamais « c'est l'anniversaire de Mamie Emma ».
+      if (b.soi) $('bday-alert').classList.add('soi'); else $('bday-alert').classList.remove('soi');
+      // Son anniversaire : « Toute la famille vous souhaite » en petit et en rose (au-dessus, tablette.css),
+      // « un joyeux anniversaire ! » en grand ; la voix dit la phrase entière.
+      var phrase = b.soi ? 'Toute la famille vous souhaite un joyeux anniversaire !' : null;
+      $('bday-text').textContent = b.soi ? 'un joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
-      $('bday-text').className = 'ln-text ' + ($('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
-      $('bday-age').textContent = ageLabel(b);
-      show($('bday-age'), !!ageLabel(b));
+      $('bday-text').className = 'ln-text ' + (!b.soi && $('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
+      // Son anniversaire à elle : pas d'âge sur sa carte (Tanguy, 21/12 : « pas nécessaire »).
+      $('bday-age').textContent = b.soi ? 'Toute la famille vous souhaite' : ageLabel(b);
+      show($('bday-age'), b.soi || !!ageLabel(b));
       $('bday-alert').setAttribute('data-id', b.id);
-      var uid = proche(b);
+      var uid = b.soi ? null : proche(b);
       var bf = $('bday-face');
       // Photo de l'anniversaire ajoutée dans l'app (data URL), sinon le visage du proche, sinon le gâteau seul.
       var mid = String(b.id || '').indexOf('membre-') === 0 ? String(b.id).slice(7) : null;
       var photo = typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 ? b.photo : (mid && faces[mid]) || null;
-      if (photo) { bf.setAttribute('src', photo); show(bf, true); } else show(bf, false);
+      if (photo && !b.soi) { bf.setAttribute('src', photo); show(bf, true); } else show(bf, false);
       // Prénom très long : « Appeler » seul (la carte dit déjà de qui c'est l'anniversaire), sinon le bouton sortait de l'écran.
       if (uid) $('bday-call').textContent = String(b.name || '').length > 16 ? 'Appeler' : 'Appeler ' + b.name;
       show($('bday-call'), !!uid);
@@ -2368,7 +2389,7 @@
       apparu('bday');
       attendreFinAnniversaire();
       couvrirVideoDiaporama();
-      direAnniversaire(b, $('bday-text').textContent, rouvert);
+      direAnniversaire(b, phrase || $('bday-text').textContent, rouvert);
       // Prénom très long : le texte rapetisse pour que la carte ne passe pas sur les boutons.
       $('bday-text').style.fontSize = '';
       setTimeout(function () { ajusterTexte($('bday-text'), true); }, 0);
@@ -4312,7 +4333,7 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
@@ -4331,6 +4352,12 @@
     if (weatherReady) show($('weather'), options.meteo !== false);
     checkReminders();
     majAccueil();
+    // Vitesse des photos changée par la famille : l'accueil et le diaporama prennent le nouveau rythme tout de suite.
+    // (onPosts redonne les options à chaque envoi : rien n'est relancé tant que la vitesse ne change pas.)
+    if (cadreTimer && cadreRythme !== frameMs()) {
+      planifierCadre();
+      if (isShown('view-photos')) restartSlides();
+    }
   }
 
   // « Écouter » : la tablette lit le message ou le rappel à voix haute.
@@ -5288,6 +5315,22 @@
 
   // ---------- Événements ----------
 
+  // Photo suivante sur l'accueil, au rythme choisi par la famille (frameMs) : relu à chaque photo, et repris tout de
+  // suite quand la famille change la vitesse (setOptions).
+  var cadreTimer = null, cadreRythme = 0;
+  function planifierCadre() {
+    clearTimeout(cadreTimer);
+    cadreRythme = frameMs();
+    cadreTimer = setTimeout(function () {
+      planifierCadre();
+      // La nuit, sous l'écran noir, la photo de l'accueil ne change plus : chaque changement relançait
+      // un fondu et un zoom de 12 s (FRAME_MS = 12 s, donc une animation sans fin) que personne ne voit.
+      if (!photos.length || !isShown('view-home') || asleep) return;
+      frameIndex = (frameIndex + 1) % Math.min(photos.length, 20);
+      renderFrame();
+    }, cadreRythme);
+  }
+
   function start() {
     fillIcons();
     setupSleep();
@@ -5296,13 +5339,7 @@
     tick();
     tick();
     setInterval(tick, 1000);
-    setInterval(function () {
-      // La nuit, sous l'écran noir, la photo de l'accueil ne change plus : chaque changement relançait
-      // un fondu et un zoom de 12 s (FRAME_MS = 12 s, donc une animation sans fin) que personne ne voit.
-      if (!photos.length || !isShown('view-home') || asleep) return;
-      frameIndex = (frameIndex + 1) % Math.min(photos.length, 20);
-      renderFrame();
-    }, FRAME_MS);
+    planifierCadre();
 
     on(document, 'touchstart', resetIdle);
     // Un toucher (OK, Écouter…) arrête aussi le carillon d'arrivée, pas seulement le visage vu.

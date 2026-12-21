@@ -2476,3 +2476,11 @@ html .net-banner .net-fleche { width: 4vmin; height: 4vmin; margin-left: 1.5vmin
   font-family: 'Atkinson Hyperlegible', sans-serif; font-size: 5vmin; font-weight: 700; text-align: center;
 }
 .micro-coupe[hidden] { display: none; }
+
+/* Son anniversaire à elle (Tanguy, 21/12) : la carte au milieu de l'écran, un grand gâteau, « Toute la famille vous
+   souhaite » en rose au-dessus (#bday-age), « un joyeux anniversaire ! » en grand. */
+html .overlay.bday.soi .ln-wood { -webkit-align-items: center; align-items: center; padding-top: 2vmin; padding-bottom: 18vmin; }
+html .overlay.bday.soi .ln-note { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; padding: 5vmin 8vmin 6vmin; }
+html .overlay.bday.soi .bday-gateau { -webkit-order: 1; order: 1; width: 20vmin; height: 20vmin; margin: 0 auto 3vmin; }
+html .overlay.bday.soi .ln-sign { -webkit-order: 2; order: 2; margin: 0 0 1vmin; font-size: calc(7vmin * var(--ts, 1)); color: #be185d; }
+html .overlay.bday.soi .ln-text { -webkit-order: 3; order: 3; font-size: calc(11vmin * var(--ts, 1)); }
