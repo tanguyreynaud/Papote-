@@ -136,7 +136,7 @@ test('limite : 3 par heure pour une adresse, puis de nouveau une heure plus tard
   }
 });
 
-test('limite : 10 par heure depuis une même adresse internet, 60 pour tout Papote', async () => {
+test('limite : 10 par heure depuis une même adresse internet, 300 pour tout Papote', async () => {
   const b = banc();
   for (let i = 0; i < LIMITES_CONNEXION.parIp; i++) await b.appeler({ email: `p${i}@exemple.fr`, retour: RETOUR });
   await assert.rejects(b.appeler({ email: 'autre@exemple.fr', retour: RETOUR }), (e) => e.code === 'resource-exhausted');
@@ -169,7 +169,7 @@ test('panne du lien ou de l\'e-mail : erreur claire, jamais de repli', async () 
   await assert.rejects(c({ data: { email: 'julie@exemple.fr', retour: RETOUR }, rawRequest: { headers: {} } }), (e) => e.code === 'unavailable');
 });
 
-test('plafond du jour : au-delà de 100 liens, rien ne part de Papote et l\'appli reçoit « repli » (Tanguy, 27/11)', async () => {
+test('plafond du jour : au-delà de 1 000 liens, rien ne part de Papote et l\'appli reçoit « repli » (Tanguy, 27/11)', async () => {
   const b = banc();
   const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   b.db.docs.set(`limites/connexion-jour-${jour}`, { n: LIMITES_CONNEXION.parJour - 1 });

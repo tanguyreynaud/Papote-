@@ -15,7 +15,7 @@
 // alors de laisser son téléphone et son e-mail. La demande est gardée dans supportDemandes/ et
 // envoyée par e-mail à l'adresse de support, avec la conversation.
 // Clé Anthropic dans Secret Manager (outils/support/installer-support.bat), jamais dans le dépôt.
-// Garde-fous : 300 questions (30 après la phase de test) et 3 demandes de rappel par jour et par visiteur, 2 000 questions par jour au total.
+// Garde-fous : 30 questions et 3 demandes de rappel par jour et par visiteur ; au total, 500 questions par jour plus 2 par tablette, 2 000 au plus (plafondQuestions).
 
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
@@ -43,7 +43,18 @@ const MODELE = 'claude-sonnet-5-5';
 const EMAIL_SUPPORT = 'contact@mapapote.fr';
 // 30 questions par appareil et par jour (remis à 30 par Tanguy le 2026-10-22, après la phase de test).
 const QUOTA_VISITEUR = 30;
-const QUOTA_TOTAL = 300; // tous visiteurs confondus : plafonne la facture Anthropic (non couverte par le coupe-circuit)
+// Questions par jour, tous visiteurs confondus : plafonne la facture Anthropic (non couverte par le coupe-circuit).
+// Suit le nombre de familles (Tanguy 21/12 : 300 fixes bloquaient le chat un jour d'affluence) : 500 de base (un jour
+// de lancement ou de publicité sans aucune famille), 2 de plus par tablette, jamais plus de 2 000 (≈ 4 centimes la
+// question : 80 $ au pire dans une journée, même sous une attaque). Le quota de chaque visiteur (30) ne change pas.
+const QUESTIONS_BASE = 500;
+const QUESTIONS_PAR_TABLETTE = 2;
+const QUESTIONS_MAX = 2000;
+const QUOTA_TOTAL = QUESTIONS_BASE; // valeur tant que le nombre de tablettes n'est pas lu
+function plafondQuestions(nbTablettes) {
+  const n = Math.max(0, Number(nbTablettes) || 0);
+  return Math.min(QUESTIONS_MAX, QUESTIONS_BASE + QUESTIONS_PAR_TABLETTE * n);
+}
 const QUOTA_RAPPELS = 3;
 const QUOTA_INSCRIPTIONS = 5;
 // Tous visiteurs confondus, par jour : une adresse changée à chaque essai ne doit pas pouvoir
@@ -267,7 +278,28 @@ function nettoyer(messages) {
 // Compte une question (n), une demande de rappel ou une inscription ; false si le quota du jour est dépassé.
 const QUOTAS = { n: QUOTA_VISITEUR, rappels: QUOTA_RAPPELS, inscriptions: QUOTA_INSCRIPTIONS, suivis: QUOTA_SUIVIS, images: QUOTA_IMAGES };
 const QUOTAS_JOUR = { n: QUOTA_TOTAL, rappels: QUOTA_RAPPELS_JOUR, inscriptions: QUOTA_INSCRIPTIONS_JOUR, suivis: QUOTA_SUIVIS_JOUR, images: QUOTA_IMAGES_JOUR };
+// Nombre de tablettes du parc (une agrégation, 1 lecture par 1 000), relu au plus une fois par heure et par instance.
+// Illisible : le dernier nombre lu, ou la base (500) : jamais de chat fermé pour un compteur en panne.
+let parc = { n: null, le: 0 };
+const PARC_DUREE = 60 * 60 * 1000;
+async function tablettesDuParc(db = base(), maintenant = Date.now()) {
+  if (parc.n != null && maintenant - parc.le < PARC_DUREE) return parc.n;
+  try {
+    const snap = await db.collectionGroup('members').where('role', '==', 'tablette').count().get();
+    parc = { n: snap.data().count, le: maintenant };
+  } catch (e) {
+    logger.warn('Nombre de tablettes illisible, plafond du chat inchangé', e.message);
+    parc = { n: parc.n, le: maintenant };
+  }
+  return parc.n || 0;
+}
+async function plafondDuJour(champ) {
+  if (champ !== 'n') return QUOTAS_JOUR[champ];
+  return plafondQuestions(await tablettesDuParc());
+}
+
 async function quotaOk(ip, champ = 'n') {
+  const plafondJour = await plafondDuJour(champ);
   const jour = new Date(Date.now()).toISOString().slice(0, 10);
   const visiteur = crypto.createHash('sha256').update(jour + ip).digest('hex').slice(0, 24);
   const db = base();
@@ -279,7 +311,12 @@ async function quotaOk(ip, champ = 'n') {
     const [v, j] = await Promise.all([t.get(refVisiteur), t.get(refJour)]);
     const nV = (v.get(champ) || 0) + 1;
     const nJ = (j.get(champ) || 0) + 1;
-    if (nV > QUOTAS[champ] || nJ > QUOTAS_JOUR[champ]) return false;
+    if (nV > QUOTAS[champ]) return false;
+    if (nJ > plafondJour) {
+      if (nJ === plafondJour + 1) logger.warn(`Chat : plafond du jour atteint (${plafondJour} ${champ === 'n' ? 'questions' : champ}), le chat est fermé jusqu'à minuit (UTC).`);
+      t.set(refJour, { [champ]: nJ }, { merge: true });
+      return false;
+    }
     t.set(refVisiteur, { [champ]: nV }, { merge: true });
     t.set(refJour, { [champ]: nJ, expire: new Date(Date.now() + 7 * 86400e3) }, { merge: true });
     return true;
@@ -694,4 +731,4 @@ exports.chiffresSemaine = async () => {
 };
 
 
-exports._test = { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };
+exports._test = { imageValide, MENTION_IMAGE, CONSIGNE_IMAGE, requeteChat, noterUsage, bilanIA, PRIX_IA, CONSIGNES, sansPersonne, sansBalises, QUOTAS, QUOTAS_JOUR, plafondQuestions, tablettesDuParc, QUESTIONS_BASE, QUESTIONS_MAX, nettoyer, coordonneesValides, lireReponse, ACTIONS, consigneActions, consigneMain, etatMain, PHRASE_RAPPEL, PHRASE_DECLARATION, MOTIFS_CHAT, devinerMotif, inscriptionValide, STOCK_DISPONIBLE, STOCK_EPUISE, actionsDuSite };

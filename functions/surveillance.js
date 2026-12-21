@@ -23,7 +23,7 @@
 //      - une tablette en ligne qui n'a pas pris la version publiée pour son canal en 6 heures, une version de test
 //        prise par aucune tablette, les fichiers de version illisibles (maj-tablettes.js, 08/12) ;
 //      - des e-mails importants qui ne partent plus (Brevo en panne : 3 ou plus en attente d'un nouvel essai), ou le
-//        quota du jour presque atteint (240 sur 300).
+//        quota du jour presque atteint (Brevo : 240 sur 300 ; Postmark : plus de 2 000 e-mails dans la journée).
 //
 // 3. La page santé (fonction « sante », lecture seule, sans aucune donnée de famille). Elle répond 200 « ok » quand
 //    tout tourne, 503 sinon (tâches arrêtées, e-mails qui ne partent plus). Une vérification Google Cloud (« uptime
@@ -50,9 +50,10 @@ const JOUR = 24 * HEURE;
 const RETARDS = { alertesTablettes: 20 * MINUTE, tachesHoraires: 2 * HEURE + 30 * MINUTE };
 const NOMS_TACHES = { alertesTablettes: 'la surveillance des tablettes (toutes les 5 min)', tachesHoraires: 'les tâches de chaque heure' };
 const COURRIELS_EN_PANNE = 3; // e-mails importants en attente d'un nouvel essai : Brevo ne répond sans doute plus
-// Plafond du jour de Brevo (quota-courriels.js, 300 par défaut) : alerte à 80 %, soit 240.
-const { PLAFOND_JOUR } = require('./quota-courriels');
-const QUOTA_ALERTE = Math.round(PLAFOND_JOUR * 0.8);
+// Plafond du jour de Brevo (quota-courriels.js, seulement avec BREVO_PLAFOND_JOUR) : alerte à 80 %. Sans plafond
+// (Postmark, 21/12) : alerte quand le nombre d'e-mails du jour est anormal (ALERTE_EMBALLEMENT, 2 000 : un bug qui boucle).
+const { PLAFOND_JOUR, ALERTE_EMBALLEMENT } = require('./quota-courriels');
+const QUOTA_ALERTE = PLAFOND_JOUR > 0 ? Math.round(PLAFOND_JOUR * 0.8) : ALERTE_EMBALLEMENT;
 const FENETRE_ALERTES = 26 * HEURE; // alertes relues à chaque bilan (un bilan sauté ne perd rien)
 // Sujet de chaque sorte de problème (début de sa clé) : quand ce sujet n'a pas pu être lu, ce qui était déjà signalé
 // est gardé (sinon une lecture ratée d'une heure faisait repartir tous les e-mails à l'heure suivante).
@@ -253,12 +254,17 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
     courrielsEnPanne = enEssai >= COURRIELS_EN_PANNE;
     if (courrielsEnPanne) problemes.push({ cle: `courriels:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: 'Les e-mails ne partent plus',
       detail: `${enEssai} e-mails importants attendent un nouvel essai : l'envoyeur d'e-mails (Postmark) les refuse ou ne répond plus. Regarder postmarkapp.com : bandeau du compte (approbation, offre) et onglet « Activity » du serveur, qui donne la raison de chaque refus. Ils repartiront seuls à l'heure suivante.` });
-    if (n != null && n >= QUOTA_ALERTE) problemes.push({ cle: `quota:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `Quota d'e-mails presque atteint : ${n} sur ${PLAFOND_JOUR} aujourd'hui`,
-      detail: `Au-delà de ${PLAFOND_JOUR}, Brevo refuse les e-mails du jour (offre gratuite). Les plus importants passent en premier ; passer à une offre payante si cela se répète.` });
+    if (n != null && n >= QUOTA_ALERTE) {
+      problemes.push(PLAFOND_JOUR > 0
+        ? { cle: `quota:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `Quota d'e-mails presque atteint : ${n} sur ${PLAFOND_JOUR} aujourd'hui`,
+          detail: `Au-delà de ${PLAFOND_JOUR}, Brevo refuse les e-mails du jour (offre gratuite). Les plus importants passent en premier ; passer à une offre payante si cela se répète.` }
+        : { cle: `quota:${new Date(maintenant).toISOString().slice(0, 10)}`, titre: `Beaucoup d'e-mails aujourd'hui : ${n}`,
+          detail: `Papote a envoyé ${n} e-mails aujourd'hui, bien plus que d'habitude. Si aucun envoi groupé n'est en cours, un envoi tourne peut-être en boucle : regarder l'onglet « Activity » de Postmark. Rien n'est retenu, chaque e-mail en plus est payé.` });
+    }
     const morceaux = [
       courrielsEnPanne ? `${enEssai} e-mails ne partent plus` : enEssai ? `${enEssai} en attente d'un nouvel essai` : null,
       aFaire ? `${aFaire} perdu${aFaire > 1 ? 's' : ''} (voir À faire)` : null,
-      n != null ? `${n} sur ${PLAFOND_JOUR} aujourd'hui` : null,
+      n != null ? (PLAFOND_JOUR > 0 ? `${n} sur ${PLAFOND_JOUR} aujourd'hui` : `${n} aujourd'hui`) : null,
     ].filter(Boolean);
     lignes.push({ sujet: 'courriels', titre: 'E-mails', etat: courrielsEnPanne || (n != null && n >= QUOTA_ALERTE) ? 'panne' : enEssai || aFaire ? 'attention' : 'ok',
       texte: `${morceaux.join(', ') || 'Tout part'}.` });

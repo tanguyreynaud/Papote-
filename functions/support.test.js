@@ -443,3 +443,32 @@ test('image : refusée si type, taille ou mention ne vont pas', () => {
   assert.strictEqual(imageValide({ type: 'image/jpeg', data: 'QUJD' }, [{ role: 'user', content: 'sans mention' }]), null);
   assert.strictEqual(imageValide(null, avec), null);
 });
+
+test('plafond du chat par jour : 500 de base, 2 de plus par tablette, 2 000 au plus (Tanguy 21/12)', () => {
+  const { plafondQuestions, QUESTIONS_BASE, QUESTIONS_MAX } = require('./support')._test;
+  assert.strictEqual(QUESTIONS_BASE, 500);
+  assert.strictEqual(QUESTIONS_MAX, 2000);
+  assert.strictEqual(plafondQuestions(0), 500);
+  assert.strictEqual(plafondQuestions(null), 500);
+  assert.strictEqual(plafondQuestions(100), 700);
+  assert.strictEqual(plafondQuestions(750), 2000);
+  assert.strictEqual(plafondQuestions(100000), 2000);
+});
+
+test('nombre de tablettes du chat : relu au plus une fois par heure, panne = dernier nombre connu', async () => {
+  const { tablettesDuParc } = require('./support')._test;
+  let lectures = 0;
+  let panne = false;
+  const db = { collectionGroup: () => ({ where: () => ({ count: () => ({ get: async () => {
+    lectures += 1;
+    if (panne) throw new Error('panne');
+    return { data: () => ({ count: 42 }) };
+  } }) }) }) };
+  const t0 = Date.parse('2027-01-10T10:00:00Z');
+  assert.strictEqual(await tablettesDuParc(db, t0), 42);
+  assert.strictEqual(await tablettesDuParc(db, t0 + 30 * 60e3), 42);
+  assert.strictEqual(lectures, 1);
+  panne = true;
+  assert.strictEqual(await tablettesDuParc(db, t0 + 61 * 60e3), 42);
+  assert.strictEqual(lectures, 2);
+});

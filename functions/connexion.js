@@ -8,12 +8,13 @@
 //                  ajoute « adresse= » : l'appli connecte sans redemander l'adresse (03/12)
 //
 // N'importe qui peut l'appeler, sans compte et pour n'importe quelle adresse : garde-fous contre les abus (vider le
-// quota Brevo, inonder une boîte de réception) :
+// quota d'e-mails, inonder une boîte de réception) :
 //   - 3 envois par heure pour une même adresse e-mail ;
 //   - 10 envois par heure depuis une même adresse internet ;
-//   - 60 envois par heure pour tout Papote (le quota Brevo, 300 par jour, sert aussi aux e-mails de commande et SOS).
-//   - 100 envois par jour (jour de Paris) pour tout Papote : sans ce plafond, quelqu'un qui tourne sous les limites
-//     par heure viderait les e-mails du jour, ceux des alertes et du SOS compris (audit du 26/11, Tanguy 27/11).
+//   - 300 envois par heure pour tout Papote (60 avant le 21/12, du temps du quota Brevo : bloquait les connexions
+//     un jour d'affluence vers quelques centaines de familles) ;
+//   - 1 000 envois par jour (jour de Paris) pour tout Papote (100 avant le 21/12) : quelqu'un qui tourne sous les
+//     limites par heure coûte au plus 1 000 e-mails par jour (≈ 1,80 $ chez Postmark) (audit du 26/11, Tanguy 27/11).
 //     Au-delà du plafond du jour, ou dès que la réserve des e-mails urgents est entamée (quota-courriels.js),
 //     rien ne part de Papote : la réponse porte « repli: true » et l'appli demande alors le lien à Firebase
 //     (e-mail de Google, en français, moins soigné mais qui ne coûte rien à notre quota). Personne n'est bloqué.
@@ -27,7 +28,7 @@ const crypto = require('node:crypto');
 const { HttpsError } = require('firebase-functions/v2/https');
 const { Timestamp } = require('firebase-admin/firestore');
 
-const LIMITES_CONNEXION = { parAdresse: 3, parIp: 10, total: 60, parJour: 100 };
+const LIMITES_CONNEXION = { parAdresse: 3, parIp: 10, total: 300, parJour: 1000 };
 const HEURE_MS = 60 * 60 * 1000;
 const DOMAINES = ['app.mapapote.fr', 'papote-famille.web.app'];
 

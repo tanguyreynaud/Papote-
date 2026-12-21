@@ -252,17 +252,17 @@ test('notifications : beaucoup d\'alertes sans téléphone dans plusieurs famill
   assert.deepStrictEqual(c.problemes, []);
 });
 
-test('e-mails : 3 en attente = Brevo en panne (rouge, page santé rouge) ; quota à 240 = e-mail', async () => {
+test('e-mails : 3 en attente = envoyeur en panne (rouge, page santé rouge) ; 2 000 dans la journée = e-mail d\'emballement', async () => {
   const db = fausseBase({ [s.DOCUMENT]: { battements: tout } });
   const courriels = [{ statut: 'a-reessayer' }, { statut: 'a-reessayer' }, { statut: 'reessai-en-cours' }, { statut: 'a-faire' }];
   const envoyes = [];
   await s.bilanSurveillance({ db, estActif, logger: { error() {}, warn() {} }, maintenant: T0, prevenir: async (t, d) => envoyes.push({ t, d }),
-    lectures: lectures(db, { courriels: async () => courriels, quota: async () => 251 }) });
+    lectures: lectures(db, { courriels: async () => courriels, quota: async () => 2051 }) });
   assert.strictEqual(envoyes[0].t, 'Papote : 2 choses à regarder');
-  assert.match(envoyes[0].d.join(' '), /Les e-mails ne partent plus.*Quota d'e-mails presque atteint : 251 sur 300/);
+  assert.match(envoyes[0].d.join(' '), /Les e-mails ne partent plus.*Beaucoup d'e-mails aujourd'hui : 2051/);
   assert.deepStrictEqual(s.sante(db.docs.get(s.DOCUMENT), T0 + MIN).raisons, ['courriels']);
   const c = await s.constat(db, { maintenant: T0, lectures: lectures(db, { courriels: async () => courriels.slice(3), quota: async () => 40 }), estActif });
-  assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'courriels'), { sujet: 'courriels', titre: 'E-mails', etat: 'attention', texte: '1 perdu (voir À faire), 40 sur 300 aujourd\'hui.' });
+  assert.deepStrictEqual(c.lignes.find((l) => l.sujet === 'courriels'), { sujet: 'courriels', titre: 'E-mails', etat: 'attention', texte: '1 perdu (voir À faire), 40 aujourd\'hui.' });
 });
 
 test('surveillance des tablettes arrêtée : e-mail ; tâches de chaque heure arrêtées : seulement la page santé', async () => {
