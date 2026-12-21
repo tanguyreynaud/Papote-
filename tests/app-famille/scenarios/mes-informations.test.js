@@ -276,7 +276,7 @@ test('Prénom vidé (V6) : refusé avec un mot ; prénom changé (V5) : l\'anniv
 
   // Photo et genre changés : la tablette est prévenue aussi.
   const rev2 = (await g.lire(`families/${fid}`)).rev || 0;
-  await julie.page.click('#view-anniversaires .back');
+  await julie.page.click('#view-agenda .back');
   await profil(julie);
   await modifier(julie, 'my-name-card');
   await julie.page.setInputFiles('#in-face-gallery', await g.photo({ largeur: 600, hauteur: 600, texte: 'Juju' }));

@@ -38,7 +38,7 @@ import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, ans
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
-import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
+import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
@@ -119,7 +119,7 @@ let stopMembers = null;
 let stopTabletBusy = null;
 let stopIncoming = null;
 
-const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-anniversaires', 'view-settings', 'view-notifs', 'view-support'];
+const VIEWS = ['view-moi', 'view-moi-tel', 'view-sans-abo', 'view-invite', 'view-abonnement', 'view-profile', 'loading', 'view-login', 'view-code', 'view-link-email', 'view-invited', 'view-pending', 'view-join', 'view-home', 'view-photos', 'view-videos', 'view-messages', 'view-agenda', 'view-settings', 'view-notifs', 'view-support'];
 
 // ---------- Invitations de l'accueil : une seule à la fois ----------
 // Tanguy (13/11) : les cartes « à faire » de l'accueil ne s'empilent plus. Chacune dit seulement si elle est due
@@ -562,7 +562,6 @@ const PAGES = {
   videos: () => pageQuiCharge('videos', 'Chargement des vidéos…', renderVideos, (r) => watchFeed('video', r)),
   messages: () => { verifierLimiteMessages(); return pageQuiCharge('messages', 'Chargement des messages…', renderMessages, (r) => watchType(['message', 'reply'], 60, r)); },
   agenda: () => null,
-  anniversaires: () => null, // séparés des rappels le 21/12 (Tanguy) : même liste qu'avant, sa propre page
   pair: () => { resetPairing(); return () => { stopPair?.(); stopPair = null; }; },
   settings: () => { renderSettings(); majReglagesChoix('view-settings'); return null; },
   invite: () => { renderSettings(); return null; },
@@ -570,23 +569,36 @@ const PAGES = {
 };
 
 // onglet : ouverte depuis la barre du bas (Photos, Messages) : la barre reste, sans flèche retour.
+// « anniversaires » (Tanguy, 21/12) : l'onglet Anniversaires de la page Rappels. L'historique garde l'onglet
+// (page « anniversaires ») : retour depuis « Nouvel anniversaire », liens et notifications y ramènent.
 function openPage(name, push = true, onglet = false) {
+  const etatPage = name;
+  if (name === 'agenda' || name === 'anniversaires') { ongletAgenda(name); name = 'agenda'; }
   // Réglages ouverts (tuile, barre du bas) : toujours sur le premier choix, quel que soit le dernier panneau regardé.
   // (Sauf un autre choix demandé : « La famille » touché depuis « Mon profil », ouvrirReglages.)
   if (name === 'settings' && push && $('view-settings').hidden) reglagesPanneau = panneauDemande || 'tablette';
   stopPage?.();
   stopPage = PAGES[name]();
   page = name;
-  pageVue(name); // ce qui y mène n'est plus compté sur la cloche
+  pageVue(etatPage); // ce qui y mène n'est plus compté sur la cloche
   // D'un onglet à l'autre, on remplace l'entrée d'historique : « retour » ramène à l'accueil.
   // Déjà sur cette page (double toucher sur une tuile ou sur « Inviter ») : une seule entrée, sinon le premier
   // « retour » ramenait sur la même page (balayage des retours, 27/11).
-  const dejaLa = history.state?.page === name && !history.state.sheet && !history.state.viewer && !$(`view-${name}`).hidden;
+  const dejaLa = history.state?.page === etatPage && !history.state.sheet && !history.state.viewer && !$(`view-${name}`).hidden;
   // Barre du bas (Tanguy, 16/12) : chaque onglet touché est un écran de plus, « retour » ramène à l'onglet d'avant.
-  if (push && dejaLa) remplacer({ page: name, onglet });
-  else if (push) empiler({ page: name, onglet });
+  if (push && dejaLa) remplacer({ page: etatPage, onglet });
+  else if (push) empiler({ page: etatPage, onglet });
   show(`view-${name}`, onglet);
 }
+
+// Onglets de la page Rappels : on change d'onglet sans empiler d'écran (« retour » ramène à l'accueil).
+document.querySelectorAll('#agenda-onglets .seg').forEach((b) => b.addEventListener('click', () => {
+  if (b.classList.contains('active')) return;
+  ongletAgenda(b.dataset.onglet);
+  pageVue(b.dataset.onglet);
+  if (history.state?.page === 'agenda' || history.state?.page === 'anniversaires') remplacer({ ...history.state, page: b.dataset.onglet });
+  window.scrollTo(0, 0);
+}));
 
 function goHome() {
   stopPage?.();

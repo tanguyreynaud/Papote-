@@ -341,10 +341,27 @@ function renderBirthdays() {
   syncEmpty();
 }
 
-// Rappels et anniversaires ont chacun leur page depuis le 21/12 (Tanguy) : chacune son « rien pour l'instant ».
+// Rappels et anniversaires : deux onglets de la page Rappels depuis le 21/12 (Tanguy, variante C : « il s'agit d'un
+// rappel d'anniversaire »). Chaque onglet a sa liste, son « rien pour l'instant » et son « Ajouter ».
+let onglet = 'agenda'; // 'agenda' (Rappels) ou 'anniversaires'
 function syncEmpty() {
-  $('reminders-empty').hidden = reminders.length > 0;
-  $('birthdays-empty').hidden = birthdays.length > 0;
+  const annivs = onglet === 'anniversaires';
+  $('reminders').hidden = annivs;
+  $('add-reminder').hidden = annivs;
+  $('birthdays').hidden = !annivs;
+  $('add-birthday').hidden = !annivs;
+  $('reminders-empty').hidden = annivs || reminders.length > 0;
+  $('birthdays-empty').hidden = !annivs || birthdays.length > 0;
+}
+/** Montre l'onglet « agenda » (Rappels) ou « anniversaires » de la page Rappels. */
+export function ongletAgenda(nom) {
+  onglet = nom === 'anniversaires' ? 'anniversaires' : 'agenda';
+  document.querySelectorAll('#agenda-onglets .seg').forEach((b) => {
+    const actif = b.dataset.onglet === onglet;
+    b.classList.toggle('active', actif);
+    b.setAttribute('aria-selected', String(actif));
+  });
+  syncEmpty();
 }
 
 // ---------- Formulaire : rappel ou anniversaire ----------
@@ -399,9 +416,9 @@ function openSheet() {
   history.pushState({ page: pageDe(seg), sheet: true, niveau: (history.state?.niveau || 0) + 1 }, '');
 }
 
-// La page d'où s'ouvre la fenêtre : « Rappels » (agenda) ou « Anniversaires ».
+// L'onglet d'où s'ouvre la fenêtre : « Rappels » (agenda) ou « Anniversaires » (pour l'historique).
 const pageDe = (s) => (s === 'birthday' ? 'anniversaires' : 'agenda');
-// « Ajouter » de la page Rappels ou de la page Anniversaires : la fenêtre du bon type, sans choix à faire (21/12).
+// « Ajouter » de l'onglet Rappels ou de l'onglet Anniversaires : la fenêtre du bon type, sans choix à faire (21/12).
 function ouvrirAjout(quoi) {
   editing = null;
   $('reminder-title').textContent = quoi === 'birthday' ? 'Nouvel anniversaire' : 'Nouveau rappel';
@@ -495,7 +512,7 @@ $('form-reminder').addEventListener('input', garderBrouillon);
 $('form-reminder').addEventListener('change', garderBrouillon);
 /** Un ajout à l'agenda commencé par ce compte dans cette famille depuis moins de « age » millisecondes ? */
 export function agendaCommence(current, age) { return !!lireBrouillon(current, age); }
-/** La page du brouillon en cours : « agenda » (un rappel) ou « anniversaires ». */
+/** L'onglet du brouillon en cours : « agenda » (un rappel) ou « anniversaires ». */
 export function pageAgendaCommence(current) { return pageDe(lireBrouillon(current)?.seg); }
 /** Rouvre « Nouveau rappel » ou « Nouvel anniversaire », rempli comme il avait été laissé. */
 export function rouvrirAgendaCommence() { if ($('sheet-reminder').hidden) ouvrirAjout(lireBrouillon()?.seg === 'birthday' ? 'birthday' : 'reminder'); }

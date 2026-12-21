@@ -124,8 +124,8 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   assert.strictEqual(await p.locator('#reminder-title').innerText(), 'Modifier l\'anniversaire');
   await p.goBack();
   await p.locator('#sheet-reminder').waitFor({ state: 'hidden' });
-  await g.attendreVue(julie, 'view-anniversaires');
-  await p.click('#view-anniversaires .back');
+  await g.attendreVue(julie, 'view-agenda');
+  await p.click('#view-agenda .back');
   await g.attendreVue(julie, 'view-home');
 
   // Notifications : chacune ouvre ce dont elle parle, et le retour y ramène.

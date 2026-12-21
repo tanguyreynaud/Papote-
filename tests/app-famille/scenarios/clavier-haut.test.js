@@ -227,7 +227,7 @@ for (const tel of TELEPHONES) {
 
     const tablette = (await g.liste(`families/${fid}/members`)).find((m) => m.role === 'tablette');
     await banc.s.db.doc(`families/${fid}/members/${tablette.id}`).update({ lastOnline: banc.s.Timestamp.now(), wifi: { ssid: 'Livebox-Emma' } });
-    await p.click('#view-anniversaires .back');
+    await p.click('#view-agenda .back');
     await g.attendreVue(julie, 'view-home');
     await g.ouvrirTuile(julie, 'settings');
     await p.locator('#wifi-current', { hasText: 'Livebox-Emma' }).waitFor();

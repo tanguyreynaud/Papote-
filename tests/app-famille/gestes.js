@@ -601,6 +601,13 @@ async function toast(t, motif) {
 // ---------- Accueil et pages ----------
 
 async function ouvrirTuile(t, pageNom) {
+  // Anniversaires : l'onglet de la page Rappels (Tanguy, 21/12).
+  if (pageNom === 'anniversaires') {
+    await ouvrirTuile(t, 'agenda');
+    await t.page.click('#agenda-onglets [data-onglet="anniversaires"]');
+    await t.page.locator('#add-birthday').waitFor({ state: 'visible' });
+    return;
+  }
   // Photos n'a plus de tuile quand la tablette a un numéro : la page est dans la barre du bas.
   const tuile = t.page.locator(`.tile[data-page="${pageNom}"]`);
   // Juste après un retour à l'accueil, WebKit lent peut ne pas avoir encore affiché les tuiles : on leur laisse 3 s

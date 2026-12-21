@@ -24,12 +24,20 @@ async function ouvrirAjout(t) {
 test('Rappels : ajout, erreurs, modification, pause, confirmation par la tablette, suppression', async () => {
   const julie = await banc.telephone('Julie');
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
-  // L'anniversaire donné à l'inscription est déjà là, sur sa page à part (21/12).
+  // L'anniversaire donné à l'inscription est déjà là, dans l'onglet Anniversaires (21/12).
   await g.ouvrirTuile(julie, 'anniversaires');
   const anniv = julie.page.locator('#birthdays li', { hasText: 'Julie' });
   await anniv.waitFor();
   assert.match(await anniv.innerText(), /12 mai/);
-  await g.retourAccueil(julie);
+  // Les deux onglets de la page Rappels (21/12) : chacun sa liste ; « retour » ramène à l'accueil, pas à l'autre onglet.
+  await julie.page.click('#agenda-onglets [data-onglet="agenda"]');
+  await julie.page.locator('#reminders-empty').waitFor({ state: 'visible' });
+  assert.strictEqual(await julie.page.locator('#birthdays').isVisible(), false, 'onglet Rappels : pas la liste des anniversaires');
+  assert.strictEqual(await julie.page.locator('#add-birthday').isVisible(), false);
+  await julie.page.click('#agenda-onglets [data-onglet="anniversaires"]');
+  await anniv.waitFor();
+  await julie.page.goBack();
+  await g.attendreVue(julie, 'view-home');
   await g.ouvrirTuile(julie, 'agenda');
   assert.strictEqual(await julie.page.locator('#reminders-empty').isVisible(), true, 'Rappels : aucun rappel (l\'anniversaire est à part)');
 
@@ -148,7 +156,7 @@ test('Anniversaires : ajout, date impossible, modification ; rappel passé effac
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await g.ouvrirTuile(julie, 'anniversaires');
 
-  // « Ajouter » de la page Anniversaires : la fenêtre d'un anniversaire, sans choix à faire (21/12).
+  // « Ajouter » de l'onglet Anniversaires : la fenêtre d'un anniversaire, sans choix à faire (21/12).
   await julie.page.click('#add-birthday');
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
   assert.strictEqual(await julie.page.locator('#reminder-title').innerText(), 'Nouvel anniversaire');

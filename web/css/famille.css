@@ -2439,9 +2439,7 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .fab.fab-texte { width: auto; height: 52px; padding: 0 20px 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
 .fab.fab-texte svg { width: 24px; height: 24px; }
 @media (max-height: 799px) {
-  /* Colonnes égales même si un mot est long (« Anniversaires » poussait sa colonne, 21/12) : il se coupe à son trait d'union discret. */
-  .tiles { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tile > span { min-width: 0; hyphens: manual; }
+  .tiles { gap: 8px; }
   .tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 18px; font-size: 17px; }
   .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; flex: none; }
   /* « Envoyer une photo » à la taille des cases, sans sa 2e ligne (Tanguy, 22/11 : trop gros à côté du reste). */
@@ -3265,8 +3263,8 @@ body.abo-arrete #message-text { pointer-events: none; }
 :root[data-theme="dark"] { --c-invite: #fb923c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-invite: #fb923c; } }
 .t-invite { --c: var(--c-invite); }
-/* Anniversaires (21/12) : à la place de la tuile « Inviter », même couleur. */
-.t-anniv { --c: var(--c-invite); }
+/* Page Rappels : onglets Rappels / Anniversaires (Tanguy, 21/12), alignés sur les cartes de la liste. */
+#agenda-onglets { margin: 12px 16px 4px; }
 
 /* Accueil, téléphone étroit (340 px de large au plus) : les cases prennent aussi la place qui reste (Tanguy, 09/12 :
    « pourquoi sur petit écran les tuiles sont si petites alors qu'elles ont de la place »). Jusqu'ici la colonne souple

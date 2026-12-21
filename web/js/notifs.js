@@ -263,7 +263,10 @@ function render() {
   const list = events();
   const read = lastRead();
   // Arrivé pendant qu'on regarde la page où il s'affiche (réponse de Mamie, Messages ouvert) : vu aussi.
-  const ouverte = PAGES_LUES.find((p) => document.getElementById(`view-${p}`)?.hidden === false);
+  // Rappels et Anniversaires : deux onglets de la même page (21/12), c'est la liste montrée qui compte.
+  const montree = (id) => document.getElementById(id)?.hidden === false;
+  const ouverte = PAGES_LUES.find((p) => (p === 'agenda' || p === 'anniversaires'
+    ? montree('view-agenda') && montree(p === 'agenda' ? 'reminders' : 'birthdays') : montree(`view-${p}`)));
   if (ouverte && document.visibilityState === 'visible') {
     vuPages[ouverte] = Date.now();
     try { localStorage.setItem(clePages(), JSON.stringify(vuPages)); } catch (e) { /* rien */ }
