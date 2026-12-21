@@ -121,6 +121,9 @@ function formulaire(c, fini, fermer) {
     boutonCharge(ajouter, false);
     dessinerPhotos();
   });
+  // Précision libre (où, quelle taille, autre dégât vu) : écrite telle quelle dans l'e-mail, sous « Ce que nous avons
+  // constaté ». Un dégât hors des cas des conditions de vente peut y être signalé, mais n'est jamais facturé (Tanguy 21/12).
+  const precision = h('textarea', { rows: 2, maxlength: 300, id: 'casse-precision', placeholder: 'Ex. : fissure de 5 cm en bas à droite de l\'écran' });
   const envoyer = h('button', { type: 'button', class: 'primary small-btn' }, 'Envoyer l\'e-mail au client');
   envoyer.addEventListener('click', async () => {
     const cas = [...choisis];
@@ -135,7 +138,7 @@ function formulaire(c, fini, fermer) {
     envoyer.disabled = true;
     msg.hidden = true;
     try {
-      const r = await patienter('Envoi de l\'e-mail au client…', () => appeler('gestionCasse', { action: 'annoncer', commande: c.id, cas, photos: photos.map((p) => p.base64) }));
+      const r = await patienter('Envoi de l\'e-mail au client…', () => appeler('gestionCasse', { action: 'annoncer', commande: c.id, cas, photos: photos.map((p) => p.base64), note: precision.value.trim() }));
       await fini(`E-mail envoyé à ${c.email}. ${euros(r.montant)} seront prélevés le ${jourLong(r.prelevementLe)}, sauf s'il conteste.`);
     } catch (e) {
       envoyer.disabled = false;
@@ -148,6 +151,9 @@ function formulaire(c, fini, fermer) {
   return h('div', { class: 'casse-form' },
     h('p', { class: 'small' }, `Seulement dans les cas des conditions de vente. Le client reçoit d'abord un e-mail avec les photos ; rien n'est prélevé avant ${DELAI_JOURS} jours, ni s'il conteste.`),
     ...groupes,
+    h('div', { class: 'casse-groupe' }, h('label', { class: 'casse-titre', for: 'casse-precision' }, 'Précision pour le client (facultatif)'),
+      h('p', { class: 'small muted' }, 'Écrite telle quelle dans l\'e-mail. Un autre dégât peut y être signalé, mais seuls les cas cochés sont facturés.'),
+      precision),
     h('div', { class: 'casse-groupe' }, h('p', { class: 'casse-titre' }, 'Photos des dégâts'), apercus, ajouter, choixPhoto),
     total, msg,
     h('div', { class: 'boutons' }, envoyer, h('button', { type: 'button', class: 'secondary small-btn', onclick: fermer }, 'Annuler')));
