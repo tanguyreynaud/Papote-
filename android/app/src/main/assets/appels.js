@@ -577,75 +577,6 @@ async function joinFamily() {
   return target;
 }
 
-// ---------- Renfort de la voix du proche ----------
-// Tanguy, 20/12 : Mamie entendait mal sa fille, même au volume des appels réglé par la famille. En appel, le
-// maximum d'Android sur le haut-parleur reste plus faible qu'en vidéo. La voix du proche passe donc par un petit
-// circuit : graves coupés sous 120 Hz (souffle, ronflement), aigus de la parole relevés (+6 dB vers 3 kHz : les
-// consonnes, celles qu'une oreille âgée perd en premier), deux fois plus fort, et un limiteur pour ne jamais
-// grésiller. Pas de nouveau réglage : la barre « Appels » de l'appli garde la main sur le volume.
-// L'élément <video>/<audio> garde la voie (Chrome ne fait rien entendre d'une voie distante sans lui), muet ;
-// si le circuit ne démarre pas, l'élément reste audible comme avant.
-const RENFORT_GAIN = 2;
-const RENFORT_AIGUS_DB = 6;
-let renfort = null;
-
-function renforcerVoix(el, stream) {
-  arreterRenfort();
-  const pistes = stream ? stream.getAudioTracks() : [];
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!el || !pistes.length || !AC) return;
-  let ctx = null;
-  try {
-    ctx = new AC();
-    const source = ctx.createMediaStreamSource(new MediaStream(pistes));
-    const graves = ctx.createBiquadFilter();
-    graves.type = 'highpass';
-    graves.frequency.value = 120;
-    const aigus = ctx.createBiquadFilter();
-    aigus.type = 'peaking';
-    aigus.frequency.value = 3000;
-    aigus.Q.value = 0.8;
-    aigus.gain.value = RENFORT_AIGUS_DB;
-    const gain = ctx.createGain();
-    gain.gain.value = RENFORT_GAIN;
-    const limiteur = ctx.createDynamicsCompressor();
-    limiteur.threshold.value = -6;
-    limiteur.knee.value = 3;
-    limiteur.ratio.value = 20;
-    limiteur.attack.value = 0.002;
-    limiteur.release.value = 0.2;
-    source.connect(graves);
-    graves.connect(aigus);
-    aigus.connect(gain);
-    gain.connect(limiteur);
-    limiteur.connect(ctx.destination);
-  } catch (e) {
-    if (ctx) ctx.close().catch(() => {});
-    reportCallIncident('renfort-voix', `${e && e.name}: ${e && e.message}`);
-    return;
-  }
-  const r = { ctx, el };
-  renfort = r;
-  // Muet seulement une fois le circuit en marche : jamais de voix perdue entre les deux.
-  const enMarche = () => { if (renfort === r && ctx.state === 'running') el.muted = true; };
-  ctx.onstatechange = () => {
-    if (renfort !== r) return;
-    if (ctx.state === 'running') el.muted = true;
-    else el.muted = false; // circuit coupé (son du système repris) : la voix normale revient
-  };
-  (ctx.resume ? ctx.resume() : Promise.resolve()).then(enMarche, () => {});
-  enMarche();
-}
-
-function arreterRenfort() {
-  const r = renfort;
-  renfort = null;
-  if (!r) return;
-  r.el.muted = false;
-  r.ctx.onstatechange = null;
-  r.ctx.close().catch(() => {});
-}
-
 // ---------- Sonnerie ----------
 
 const CAMERA = {
@@ -1667,7 +1598,6 @@ async function connectAnswer(id, data, callRef, stream) {
   pc.ontrack = (e) => {
     $('call-remote').srcObject = e.streams[0];
     $('call-remote').play().catch(() => {});
-    if (e.track.kind === 'audio') renforcerVoix($('call-remote'), e.streams[0]);
   };
   pc.onicecandidate = (e) => {
     if (e.candidate) addDoc(collection(callRef, 'calleeCandidates'), e.candidate.toJSON()).catch(() => {});
@@ -1814,7 +1744,6 @@ function hangup(message, remoteEnded) {
 }
 
 function closeView() {
-  arreterRenfort();
   setTimeout(startPresence, 500);
   $('call-view').hidden = true;
   $('call-wait').hidden = false;
@@ -1859,7 +1788,6 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       call.stops.forEach((stop) => stop());
       if (call.pc) call.pc.close();
       if (call.stream) call.stream.getTracks().forEach((t) => t.stop());
-      arreterRenfort();
       if (call.audio) call.audio.srcObject = null;
       if (call.cam) call.cam.getTracks().forEach((t) => t.stop());
       if (call.cam || !$('call-out-hangup').hidden) {
@@ -1941,7 +1869,6 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
       if (e.track.kind === 'audio') {
         call.audio.srcObject = e.streams[0] || new MediaStream([e.track]);
         call.audio.play().catch(() => {});
-        renforcerVoix(call.audio, call.audio.srcObject);
         return;
       }
       // Voie vidéo du proche, gardée de côté. La caméra de Mamie ne s'allume JAMAIS d'elle-même :
