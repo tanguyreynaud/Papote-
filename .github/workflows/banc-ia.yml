@@ -1,0 +1,53 @@
+# Banc IA (21/12) : pose au vrai modèle les questions de outils/banc-ia (chat d'aide, assistant de l'admin, lecture
+# des factures) et range les réponses sur la branche claude/project-thread-dricmg-resultats.
+# Se lance quand outils/banc-ia/lancer.json change sur la branche du fil. Clé : secret BANC_ANTHROPIC (crédit API de
+# Tanguy), jamais affichée. À effacer quand le banc est fini.
+name: Banc IA
+on:
+  push:
+    branches: [claude/project-thread-dricmg]
+    paths: ['outils/banc-ia/lancer.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: banc-ia
+  cancel-in-progress: false
+
+jobs:
+  banc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dépendances des fonctions
+        run: cd functions && npm ci --no-audit --no-fund
+      - name: Branche des résultats
+        run: |
+          git config user.name "banc-ia"
+          git config user.email "banc-ia@users.noreply.github.com"
+          if git fetch --depth 1 origin claude/project-thread-dricmg-resultats; then
+            git worktree add res FETCH_HEAD
+            cd res && git checkout -B claude/project-thread-dricmg-resultats
+          else
+            git worktree add --detach res && cd res && git checkout --orphan claude/project-thread-dricmg-resultats && git rm -rfq . && echo "# Résultats du banc IA" > README.md
+          fi
+      - name: Banc
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.BANC_ANTHROPIC }}
+          BANC_RESULTATS: ${{ github.workspace }}/res
+        run: |
+          tag=$(node -p "require('./outils/banc-ia/lancer.json').tag")
+          mkdir -p "res/$tag"
+          node outils/banc-ia/banc.js 2>&1 | tee "res/$tag/journal.txt"
+          exit ${PIPESTATUS[0]}
+      - name: Ranger les résultats
+        if: always()
+        run: |
+          cd res && git add -A && git commit -qm "Banc IA : $(node -p "require('../outils/banc-ia/lancer.json').tag") ($GITHUB_SHA)" || exit 0
+          for i in 1 2 3; do git push origin HEAD:claude/project-thread-dricmg-resultats && break; sleep 5; done
