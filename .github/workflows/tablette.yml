@@ -11,8 +11,52 @@ on:
     paths: ['android/**', '.github/workflows/tablette.yml']
   workflow_dispatch:
 
+run-name: "${{ github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-cmnwxy' && !startsWith(github.ref, 'refs/heads/claude/lot-') && format('[partiel] Tablette : {0}', github.ref_name) || 'Tablette' }}"
+
+# 21/12 (minutes GitHub) : un nouveau push sur une branche de travail ou un lot annule l'exécution encore en cours du
+# commit précédent. Jamais sur la branche de la tablette (claude/project-thread-cmnwxy) : chaque commit y garde la sienne.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/claude/project-thread-cmnwxy' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/claude/project-thread-cmnwxy' }}
+
 jobs:
+  # Ce qui tourne (21/12, minutes GitHub, accord de Tanguy : la batterie complète avant chaque publication, le reste
+  # selon ce qui a changé) :
+  # - sur la branche de la tablette, une branche claude/lot-*, ou à la main (Run workflow, ce que fait Gestion sur un lot
+  #   avant de l'avancer) : TOUT (scénarios, APK, parcours de Mamie, balayages) ;
+  # - au push d'une branche de travail (titre « [partiel] ») : scénarios de l'écran et APK toujours ; le parcours de Mamie
+  #   seulement si le code de la tablette change (android/app/src/main, qu'il fait tourner en entier : Sync.java et les
+  #   écrans), pas pour un essai seul ; les balayages de la galerie attendent le lot.
+  portee:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      complet: ${{ steps.portee.outputs.complet }}
+      parcours: ${{ steps.portee.outputs.parcours }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: portee
+        name: Ce qui a changé
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF_NAME" = claude/project-thread-cmnwxy ] || [[ "$GITHUB_REF_NAME" == claude/lot-* ]]; then
+            echo "Batterie complète ($GITHUB_EVENT_NAME sur $GITHUB_REF_NAME)." | tee -a "$GITHUB_STEP_SUMMARY"
+            { echo complet=oui; echo parcours=oui; } >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo complet=non >> "$GITHUB_OUTPUT"
+          # Changements de la branche depuis qu'elle a quitté la tablette (au moindre doute : le parcours tourne).
+          if base=$(git merge-base HEAD origin/claude/project-thread-cmnwxy 2>/dev/null) && changes=$(git diff --name-only "$base" HEAD); then
+            echo "$changes" | sed 's/^/  /'
+            if grep -qE '^android/app/src/main/|^android/app/build\.gradle|^android/tests/banc\.js$|^\.github/workflows/tablette\.yml$' <<<"$changes"; then p=oui; else p=non; fi
+          else
+            p=oui
+          fi
+          echo "parcours=$p" >> "$GITHUB_OUTPUT"
+          echo "Branche de travail : scénarios et APK ; parcours de Mamie : $p ; balayages : au lot." | tee -a "$GITHUB_STEP_SUMMARY"
+
   scenarios:
+    needs: portee
     runs-on: ubuntu-24.04
     # 176 scénarios ≈ 27 à 31 min sur le runner (19/11) : 30 min coupait la fin de la suite (annulée, pas rouge).
     # 19/11 au soir : ~200 scénarios (durée d'affichage, SOS et appel entrant) ≈ 38 min, plus jusqu'à 7 min pour
@@ -35,6 +79,7 @@ jobs:
   # reste construite sur le PC. Pas encore bloquant : à rendre bloquant (retirer continue-on-error) dès qu'il
   # est vert une première fois.
   apk-debogage:
+    needs: portee
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -57,6 +102,8 @@ jobs:
   # parcours ne se voyait qu'au lot suivant (Tanguy, 28/11 : « Oui, 1 à 4 »). App famille : le lot jumeau
   # claude/lot-X-admin pour une branche claude/lot-X-tablette s'il existe, l'admin (claude/project-thread-dlattc) sinon.
   parcours-mamie:
+    needs: portee
+    if: needs.portee.outputs.parcours == 'oui'
     runs-on: ubuntu-latest
     # ~25 min attendues depuis les scénarios de réseau des appels (03/12), comme sur la branche de l'app.
     timeout-minutes: 45
@@ -134,6 +181,8 @@ jobs:
           if-no-files-found: ignore
 
   balayage:
+    needs: portee
+    if: needs.portee.outputs.complet == 'oui'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
