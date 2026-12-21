@@ -2237,6 +2237,9 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .picker { min-height: 96px; gap: 10px; border: 1px solid var(--line); }
 .picker svg { box-sizing: border-box; width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 #video-hint { margin: 10px 0 0; }
+/* Carte au ralenti (ap06) : une ligne en gras, puis le texte, en noir ; calme, pas d'alerte. */
+.video-lent { margin: 12px 0 0; color: var(--text); line-height: 1.4; }
+.video-lent strong { display: block; font-weight: 700; }
 .send-btn { min-height: 50px; }
 /* Rappel : l'heure et « Prévenir avant » côte à côte, tout tient sans défiler. */
 #rem-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; }
@@ -3075,10 +3078,10 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 @media (prefers-reduced-motion: reduce) { .video-prep, .prep-cadre img { animation: none; } }
 /* Entre le choix de la vidéo et sa première image (moins d'une seconde) : les deux choix s'effacent sans que la
    feuille change de taille, puis l'image vient à leur place. Aucun bouton visible pendant un chargement. */
-.video-attend .pickers, .video-attend #video-hint { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
+.video-attend .pickers, .video-attend #video-hint, .video-attend #video-lent { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
 /* L'aperçu prêt prend la place de l'image en fondu : l'anneau devient le bouton de lecture, rien ne bouge. */
 .video-review { animation: fade-in .3s ease-out; }
-@media (prefers-reduced-motion: reduce) { .video-review { animation: none; } .video-attend .pickers, .video-attend #video-hint { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .video-review { animation: none; } .video-attend .pickers, .video-attend #video-hint, .video-attend #video-lent { transition: none; } }
 /* Les champs « fichier » invisibles de la feuille d'envoi restent en haut de la feuille : posés à la fin, ils
    dépassaient de quelques pixels et faisaient apparaître la barre de défilement pour rien. */
 #form-post { position: relative; }

@@ -1388,7 +1388,9 @@ function galleryItem(post, what, onOpen) {
       ? `Vu par ${session.family.name} ${timeLabel(toDate(post.seenAt))}.`
       : attente
         ? texteAttenteVideo(attente, 'envoi').replace(/^Vidéo envoyée\. /, '')
-        : `${session.family.name} ne l'a pas encore vue.`);
+        : post.type === 'video' && videosAuRalenti()
+          ? `${texteRalenti()} : la vidéo arrive plus lentement.`
+          : `${session.family.name} ne l'a pas encore vue.`);
   });
   meta.append(badge);
   if (canDelete(post)) {
@@ -3053,6 +3055,10 @@ function syncAddSheet() {
   $('video-hint').hidden = addMode !== 'video' || chosen;
   // « Filmer » ouvre l'appareil photo du téléphone, qui ne s'arrête pas seul à 1 minute : on le dit avant (Tanguy, 07/12).
   $('video-hint').textContent = '1 minute au maximum, le reste est coupé.';
+  // Forfait de la tablette épuisé, carte au ralenti (ap06, oui de Tanguy 17/12) : dit avant l'envoi, sans alarme.
+  const lent = addMode === 'video' && !chosen && videosAuRalenti();
+  $('video-lent').hidden = !lent;
+  if (lent) $('video-lent-titre').textContent = texteRalenti();
   $('post-extra').hidden = !chosen;
   $('previews').hidden = addMode !== 'photo';
   $('video-review').hidden = addMode !== 'video' || !chosen;
@@ -3467,6 +3473,7 @@ async function addVideoFile(file) {
     feuille.classList.remove('video-attend');
     $('pickers').hidden = true;
     $('video-hint').hidden = true;
+    $('video-lent').hidden = true;
     preparationVideo(0, image);
   };
   try {
@@ -3587,6 +3594,7 @@ $('form-post').addEventListener('submit', async (e) => {
     // qu'au retour du Wi-Fi ou du forfait (Forfait.java). Le dire tout de suite (Tanguy, 07/12 : sinon « pas vu » sans raison).
     const attente = kind === 'video' ? videosEnAttenteWifi(Date.now()) : null;
     if (attente) toast(texteAttenteVideo(attente, 'envoi'), 7000);
+    else if (kind === 'video' && videosAuRalenti()) toast(`Vidéo envoyée à ${qui}. Elle arrivera un peu plus lentement.`, 6000);
     else toast(kind === 'video' ? `Vidéo envoyée à ${qui}` : (items[0]?.photos?.length || 0) > 1 ? `Photos envoyées à ${qui}` : `Photo envoyée à ${qui}`, 4000);
     pruneOld(kind);
   } catch (err) {
@@ -10362,6 +10370,13 @@ function texteAttenteVideo(f, quoi) {
     accueil: `Les vidéos attendront ${quand}. Photos et messages passent toujours.`,
   }[quoi];
 }
+// Carte au ralenti (ap06, Tanguy 15/12 et 17/12) : forfait épuisé, tablette sur la carte SIM, internet ralenti par
+// l'opérateur (pas coupé) : les vidéos ne sont plus retenues, elles arrivent plus lentement (Forfait.java).
+function videosAuRalenti() {
+  const f = forfaitTablette();
+  return !!(f && !f.coupe && f.conso >= f.plafond && !targetTablet()?.wifi?.ssid);
+}
+const texteRalenti = () => `Connexion réduite chez ${session?.family?.name || 'la tablette'} ce mois-ci`;
 function majAttenteWifi() {
   document.querySelectorAll('.read-badge[data-attente-wifi]').forEach((b) => {
     const f = videosEnAttenteWifi(Number(b.dataset.attenteWifi) || 0);
@@ -10390,7 +10405,9 @@ function etatForfait(f) {
   const lignes = [
     { icone: 'video', nom: 'Appels vidéo', valeur: f.niveau >= 3 ? 'Sans image' : f.niveau >= 2 ? 'Image très réduite' : 'Image réduite' },
   ];
-  if (f.niveau >= 4) lignes.push({ icone: 'play', nom: 'Vidéos', valeur: f.fin ? `Vues le ${f.fin}` : 'Vues plus tard' });
+  // Vidéos : retenues (carte coupée au bout du forfait), plus lentes (carte au ralenti, ap06), sinon rien à dire.
+  if (videosAuRalenti()) lignes.push({ icone: 'play', nom: 'Vidéos', valeur: 'Plus lentes' });
+  else if (videosEnAttenteWifi(Date.now())) lignes.push({ icone: 'play', nom: 'Vidéos', valeur: f.fin ? `Vues le ${f.fin}` : 'Vues plus tard' });
   lignes.push({ icone: 'photo', nom: 'Photos et messages', valeur: 'Normal' });
   lignes.push({ icone: 'forfait', nom: 'Forfait internet', valeur: `${enGoOuMo(f.conso)} sur ${enGoOuMo(f.plafond)}` });
   if (f.fin) lignes.push({ icone: 'agenda', nom: 'Il repart', valeur: `le ${f.fin}` });

@@ -187,3 +187,35 @@ test('Forfait à 95 % sur la carte SIM : la vidéo envoyée est annoncée avec l
   await ref.update({ wifi: { ssid: 'Box de Mamie' }, lastOnline: s.Timestamp.now() });
   await julie.page.locator('#videos li.shot .read-badge', { hasText: 'Envoyé, pas vu' }).first().waitFor();
 });
+
+test('Forfait épuisé sur une carte au ralenti : la vidéo part quand même, « Connexion réduite » dit avant l\'envoi, « plus lentement » après', { skip: banc.nonCouvert('webkit', 'MediaRecorder absent du WebKit de Playwright (Linux), alors que Safari d\'iPhone l\'a depuis iOS 14.3 : la vidéo préparée dans le téléphone et « Filmer dans Papote » ne peuvent pas y tourner comme sur un iPhone') }, async () => {
+  // ap06 (Tanguy 15/12 et 17/12) : carte à débit réduit (finForfait « reduit », le défaut), forfait épuisé, tablette sur la SIM.
+  const julie = await banc.telephone('Julie');
+  const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
+  const tab = await ficheTablette(fid);
+  const ref = s.db.doc(`families/${fid}/members/${tab.id}`);
+  const debut = aujourdhui();
+  await ref.update({
+    lastOnline: s.Timestamp.now(), lastActive: s.Timestamp.now(),
+    sim: { operateur: 'Sosh', dataMoisMo: 1004, dataCycleMo: 1004, plafondMo: 1000, niveau: 4, cycleDebut: debut, vuLe: s.Timestamp.now(), videosRetenuesDepuis: null },
+  });
+  await julie.page.locator('#activity.calme', { hasText: 'utilisé à 100 %' }).waitFor();
+  await julie.page.click('#activity');
+  await g.texteFenetre(julie);
+  const lignes = await julie.page.locator('.dialog-etat li').evaluateAll((l) => l.map((li) => `${li.querySelector('.etat-nom').textContent} : ${li.querySelector('.etat-valeur').textContent}`));
+  assert.ok(lignes.includes('Vidéos : Plus lentes') && !lignes.some((l) => /Vues le/.test(l)), lignes.join(' | '));
+  await g.repondre(julie, 'OK');
+  await julie.page.locator('.dialog-back').waitFor({ state: 'detached' });
+  await g.ouvrirTuile(julie, 'videos');
+  await julie.page.click('.fab[data-add="video"]');
+  await julie.page.locator('#video-lent').waitFor({ state: 'visible' });
+  assert.strictEqual((await julie.page.locator('#video-lent').innerText()).replace(/\s+/g, ' ').trim(), 'Connexion réduite chez Mamie Emma ce mois-ci La vidéo arrivera plus lentement.');
+  await julie.page.setInputFiles('#in-video-gallery', await g.video({ secondes: 2 }));
+  await g.visible(julie, '#btn-send').waitFor({ timeout: 30_000 });
+  assert.ok(await julie.page.locator('#video-lent').isHidden(), 'la ligne s\'efface une fois la vidéo choisie');
+  await julie.page.click('#btn-send');
+  await g.toast(julie, 'Vidéo envoyée à Mamie Emma. Elle arrivera un peu plus lentement.');
+  const badge = julie.page.locator('#videos li.shot .read-badge').first();
+  await badge.waitFor();
+  assert.strictEqual((await badge.textContent()).trim(), 'Envoyé, pas vu');
+});

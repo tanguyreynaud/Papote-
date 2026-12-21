@@ -553,9 +553,15 @@ test('Visite : la remise du 12/12 (tablette emballée, carte SIM, appel du frèr
   };
   const badgeVideo = async (t) => (await t.page.locator('#view-videos .read-badge').first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
 
-  await etape('Lot q : l\'enveloppe des vidéos du mois est atteinte (carte SIM) : la vidéo de Hugo attend ; la tablette le dit tout de suite à la famille ; ce que Hugo lit', async () => {
+  await etape('Lot q : l\'enveloppe des vidéos du mois est atteinte (carte SIM coupée au bout du forfait) : la vidéo de Hugo attend ; la tablette le dit tout de suite à la famille ; ce que Hugo lit', async () => {
     notes.videoRetenue = { surSim: await mamie.pont('sim', true) };
     await mamie.pont('videosSim', 200_000_000);
+    // Carte au ralenti au bout du forfait (défaut, ap06 du 21/12) : plus rien n'est retenu, les vidéos arrivent quand même.
+    notes.videoRetenue.retenuesAuRalenti = await mamie.pont('videosRetenues');
+    assert.strictEqual(notes.videoRetenue.retenuesAuRalenti, false, 'carte au ralenti : les vidéos ne sont plus retenues');
+    // Carte coupée au bout du forfait (« bloque ») : la retenue d'avant reste.
+    await s.db.doc(`families/${fid}`).update({ 'forfaitSim.finForfait': 'bloque' });
+    await mamie.pont('regler', 'forfaitBloque', true);
     notes.videoRetenue.retenues = await mamie.pont('videosRetenues');
     assert.ok(notes.videoRetenue.retenues, 'la tablette retient les nouvelles vidéos');
     const signalAvant = (await fiche()).lastOnline.toMillis();
