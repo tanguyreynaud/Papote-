@@ -135,7 +135,7 @@ function notificationFamille({ nom, type, fin }) {
     titre: `Tablette ${mail.deOuD(qui)}${qui} : forfait internet presque épuisé`,
     texte: type === 'bloque'
       ? `Jusqu'au ${date}, internet sera coupé sur la tablette, sauf en Wi-Fi. Rien n'est cassé : le forfait repart tout seul.`
-      : `Jusqu'au ${date}, appels sans image et vidéos en attente du Wi-Fi. Photos et messages continuent d'arriver. Rien n'est cassé.`,
+      : `Jusqu'au ${date}, appels sans image. Photos, vidéos et messages continuent d'arriver. Rien n'est cassé.`,
   };
 }
 

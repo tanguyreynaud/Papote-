@@ -736,7 +736,7 @@ function forfaitPresqueEpuise({ nom, type, fin, lien }) {
     'Bonjour,',
     type === 'bloque'
       ? `<b>Jusqu'au ${date}, internet sera coupé sur la tablette</b>, sauf si elle est branchée au Wi-Fi.`
-      : `<b>Jusqu'au ${date}, les appels se feront sans image et les vidéos attendront le Wi-Fi.</b> Photos et messages continuent d'arriver.`,
+      : `<b>Jusqu'au ${date}, les appels se feront sans image.</b> Photos, vidéos et messages continuent d'arriver, plus lentement une fois le forfait épuisé.`,
     `Rien n'est cassé : le forfait repart tout seul le ${date}. Si vous pouvez, branchez la tablette au Wi-Fi.`,
   ], { texte: 'Ouvrir l\'appli Papote', lien: lien || APPLI }, { alerte: true });
 }
