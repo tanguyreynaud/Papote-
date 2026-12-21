@@ -6037,7 +6037,9 @@ async function envoyerLancement(test) {
   try {
     const r = await appeler('lancementListeAttente', test ? { test: true } : {});
     msg.textContent = test ? 'Essai envoyé à votre adresse.'
-      : `${pluriel(r.envoyes || 0, 'e-mail')} envoyé${r.envoyes > 1 ? 's' : ''}${r.erreurs ? `, ${pluriel(r.erreurs, 'échec')} (voir les journaux)` : ''}.`;
+      : `${pluriel(r.envoyes || 0, 'e-mail')} envoyé${r.envoyes > 1 ? 's' : ''}${r.erreurs ? `, ${pluriel(r.erreurs, 'échec')} (voir les journaux)` : ''}.`
+        // Liste longue : le serveur s'arrête avant la fin de son temps (functions/index.js, lancementListeAttente).
+        + (r.restants > 0 ? ` Il en reste ${r.restants} : touchez «\u00a0Envoyer à la liste d'attente\u00a0» à nouveau.` : '');
     if (!test && r.erreurs) msg.className = 'small error';
   } catch (e) {
     msg.className = 'small error';
