@@ -14,7 +14,21 @@ const sdk = require.resolve('@anthropic-ai/sdk', { paths: [path.join(__dirname, 
 require.cache[sdk] = {
   id: sdk, filename: sdk, loaded: true,
   exports: class FausseIA {
-    constructor() { this.messages = { create: async (corps) => { requetesIA.push(corps); return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Réponse simulée.' }] }; } }; }
+    constructor() {
+      const finale = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Réponse simulée.' }] };
+      this.messages = {
+        create: async (corps) => { requetesIA.push(corps); return finale; },
+        // Réponse suivie pendant qu'elle s'écrit (bulle en étapes) : deux morceaux de texte, puis la réponse entière.
+        stream: (corps) => {
+          requetesIA.push(corps);
+          const ecoutes = [];
+          return {
+            on(type, f) { if (type === 'text') ecoutes.push(f); return this; },
+            async finalMessage() { ecoutes.forEach((f) => { f('Réponse '); f('simulée.'); }); return finale; },
+          };
+        },
+      };
+    }
   },
 };
 
@@ -119,6 +133,44 @@ test('appli : le responsable demande, le chat voit SA tablette, son abonnement e
   await s.db.doc(`families/${fid}`).update({ 'abonnement.statut': 'impaye', 'abonnement.graceJusqua': s.Timestamp.fromMillis(Date.now() + 9 * s.JOUR) });
   const impaye = await demander('Pourquoi Papote dit que le paiement a échoué ?', { idToken: await jeton(paul.uid), famille: fid });
   assert.match(impaye.fiche, /Abonnement : paiement en retard, la tablette se mettra en pause le \p{L}+ \d+ \p{L}+ si rien n’est réglé/u);
+});
+
+// Bulle en étapes (Tanguy, 21/12) : la réponse arrive en lignes, une par étape vraiment franchie, dans l'ordre :
+// message reçu, ordre « status » posé à la tablette, réponse de la tablette, premier mot de l'IA, puis la réponse.
+test('appli : étapes de la bulle, dans l\'ordre et seulement quand elles ont lieu', async () => {
+  const { paul, t, fid } = await familleInstallee();
+  await nouvellesDeLaTablette(t);
+  // La tablette répond à l'ordre « status » comme Sync.java.
+  const arret = s.db.collection(`families/${fid}/commands`).onSnapshot((q) => q.docChanges().forEach((c) => {
+    const d = c.doc.data();
+    if (c.type === 'added' && d.type === 'status' && d.state === 'pending') c.doc.ref.update({ state: 'done', result: 'Batterie 80 %, branchée, 4G' }).catch(() => {});
+  }));
+  try {
+    const r = await s.requete('supportChat', {
+      depuis: `198.18.1.${ipSuivante++ % 250 + 1}`,
+      entetes: { authorization: `Bearer ${await jeton(paul.uid)}` },
+      corps: { messages: [{ role: 'user', content: 'La tablette ne répond plus' }], page: 'appli', famille: fid, etapes: true },
+    });
+    assert.strictEqual(r.statut, 200, r.texte);
+    assert.match(r.entetes['content-type'], /ndjson/);
+    const lignes = r.texte.trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepStrictEqual(lignes.slice(0, -1), [{ etape: 'recu' }, { etape: 'tablette' }, { etape: 'tablette-ok', repondu: true }, { etape: 'ecrit' }]);
+    assert.strictEqual(lignes[lignes.length - 1].reponse, 'Réponse simulée.');
+  } finally { arret(); }
+
+  // Juste après : nouvelles gardées 2 min, la tablette n'est pas réinterrogée, l'étape n'est pas annoncée.
+  const r2 = await s.requete('supportChat', {
+    depuis: `198.18.1.${ipSuivante++ % 250 + 1}`,
+    entetes: { authorization: `Bearer ${await jeton(paul.uid)}` },
+    corps: { messages: [{ role: 'user', content: 'La tablette est éteinte ?' }], page: 'appli', famille: fid, etapes: true },
+  });
+  const etapes2 = r2.texte.trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.etape).map((l) => l.etape);
+  assert.deepStrictEqual(etapes2, ['recu', 'ecrit']);
+
+  // Sans « etapes » (ancienne bulle) : une seule réponse JSON, comme avant.
+  const r3 = await s.requete('supportChat', { depuis: `198.18.1.${ipSuivante++ % 250 + 1}`, corps: { messages: [{ role: 'user', content: 'Combien ça coûte ?' }], page: 'site' } });
+  assert.strictEqual(r3.json.reponse, 'Réponse simulée.');
+  assert.match(r3.entetes['content-type'], /json/);
 });
 
 test('appli : un proche non responsable voit l\'état de la tablette, sans les détails du paiement', async () => {
