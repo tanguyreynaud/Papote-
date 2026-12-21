@@ -75,6 +75,7 @@ const { responsablesActifs } = require('./responsables');
 // Bucket Europe après la migration (BUCKET_STORAGE dans .env), sinon celui du projet.
 admin.initializeApp(base.BUCKET_STORAGE ? { storageBucket: base.BUCKET_STORAGE } : undefined);
 const db = base.db();
+const droitsAdmin = require('./droits-admin'); // personnes de l'admin et leurs espaces (21/12)
 const { FieldValue, FieldPath, Timestamp } = admin.firestore;
 
 setGlobalOptions({ region: 'europe-west1', maxInstances: 5 });
@@ -564,6 +565,7 @@ exports.supprimerMonCompte = onCall({ maxInstances: 2 }, async (request) => {
 async function familleGeree(fid, request) {
   const { uid } = compteVerifie(request);
   if (request.auth.token.admin === true) {
+    droitsAdmin.exigerDroit(request, 'familleAdmin', HttpsError);
     if (typeof fid !== 'string' || !fid) throw new HttpsError('invalid-argument', 'Famille manquante.');
     const snap = await db.doc(`families/${fid}`).get();
     if (!snap.exists) throw new HttpsError('not-found', 'Famille introuvable.');
@@ -1318,7 +1320,7 @@ exports.annulerResiliation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE
 // ajusterPauseStripe le recalcule à chaque changement et chaque matin (restitutions).
 const PAUSE_MAX_JOURS = 186;
 exports.pauseHospitalisation = onCall({ secrets: [STRIPE_SECRET, MAIL_MOT_DE_PASSE] }, avecHistorique('pauseHospitalisation', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'pauseHospitalisation');
   const { commande, jusqua } = request.data || {};
   if (typeof commande !== 'string' || !/^[A-Za-z0-9_]{5,80}$/.test(commande)) throw new HttpsError('invalid-argument', 'Commande manquante.');
   const ref = db.doc(`commandes/${commande}`);
@@ -1477,9 +1479,7 @@ async function commandeDeLaFamille(fid, request) {
 async function commandeCiblee(request) {
   const { fid, commande } = request.data || {};
   if (commande == null || commande === '') return commandeDeLaFamille(fid, request);
-  if (!(request.auth && request.auth.token && request.auth.token.admin === true)) {
-    throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
-  }
+  droitsAdmin.exigerDroit(request, 'familleAdmin', HttpsError);
   if (typeof commande !== 'string' || !/^[A-Za-z0-9_-]{5,100}$/.test(commande)) throw new HttpsError('invalid-argument', 'Commande invalide.');
   const ref = db.doc(`commandes/${commande}`);
   const snap = await ref.get();
@@ -2416,7 +2416,7 @@ async function relancesPaniers() {
 // qui appelle. Sinon, une fois par contact (lancementEnvoyeLe), sans désinscription : c'est le service demandé
 // (« Me prévenir »), il ne dépend pas de l'accord pour les nouvelles (30/11).
 exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds: 540 }, async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'lancementListeAttente');
   if (request.data && request.data.test === true) {
     const email = request.auth.token.email;
     if (!email) throw new HttpsError('failed-precondition', 'Compte sans e-mail.');
@@ -2588,7 +2588,7 @@ exports.compter = onRequest({ cors: true, maxInstances: 2 }, async (req, res) =>
 
 // Page « Statistiques » de l'admin : les N derniers jours (7 à 365), avec le tunnel et la provenance.
 exports.gestionStatistiques = onCall({ maxInstances: 2 }, async (request) => {
-  if (!request.auth || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+  droitsAdmin.exigerDroit(request, 'gestionStatistiques', HttpsError);
   const jours = Math.min(365, Math.max(1, Math.round(Number((request.data || {}).jours) || 30)));
   const debut = statistiques.jourDeParis(Date.now() - (jours - 1) * 86400000);
   const snap = await db.collection('statistiques').where(FieldPath.documentId(), '>=', debut).get();
@@ -2845,16 +2845,15 @@ const preleverMateriel = (...args) => gestion.preleverMateriel(...args);
 
 // Le tableau de bord admin marque la tablette incluse comme revenue.
 // Même règle que isAdmin() des règles Firestore et que gestion.js : le badge admin seulement.
-function verifierAdmin(request) {
-  const token = request.auth && request.auth.token;
-  const estAdmin = token && token.admin === true;
-  if (!estAdmin) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+// fonction : son nom dans droits-admin.js (une personne ajoutée n'entre que dans ses espaces, 21/12).
+function verifierAdmin(request, fonction) {
+  droitsAdmin.exigerDroit(request, fonction, HttpsError);
 }
 
 // manquants (facultatif) : éléments absents du colis retour, parmi 'tablette', 'chargeur', 'sim'.
 // Chacun est prélevé à son prix (tablette 130 €, chargeur et câble 10 €, carte SIM 10 €).
 exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('tabletteRendue', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'tabletteRendue');
   const { commande, manquants } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   if (manquants != null && (!Array.isArray(manquants) || manquants.some((m) => !regles.PRIX_MATERIEL[m]))) {
@@ -2927,7 +2926,7 @@ exports.tabletteRendue = onCall({ secrets: [STRIPE_SECRET] }, avecHistorique('ta
 
 // Lien de l'étiquette de retour prépayée (Mondial Relay, Sendcloud...) : envoyé au client par commandeModifiee.
 exports.etiquetteRetour = onCall(async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'etiquetteRetour');
   const { commande, lien } = request.data || {};
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
   if (typeof lien !== 'string' || !/^https:\/\/\S{4,500}$/.test(lien.trim())) {
@@ -3135,7 +3134,7 @@ exports.procheRetire = onDocumentDeletedWithAuthContext(
 // { commande, mainPropre: true } : tablette remise en main propre par Tanguy (A1, 2026-10-27) : pas de colis,
 // reçue le jour même, les 30 jours pour changer d'avis et le premier prélèvement partent d'aujourd'hui.
 exports.tabletteEnvoyee = onCall(avecHistorique('tabletteEnvoyee', async (request) => {
-  verifierAdmin(request);
+  verifierAdmin(request, 'tabletteEnvoyee');
   const { commande, mainPropre } = request.data || {};
   const suivi = livraison.normaliserSuivi((request.data || {}).suivi);
   if (typeof commande !== 'string' || !commande) throw new HttpsError('invalid-argument', 'Commande manquante.');
@@ -3505,7 +3504,7 @@ exports.gestionDeclarations = declaration.gestionDeclarations;
 // clé App Check, fiche stock « perdue »). Admin seulement. Détail et ordre des étapes : tablette-volee.js.
 const tabletteVolee = require('./tablette-volee');
 exports.tabletteVolee = onCall({ maxInstances: 1 }, async (request) => {
-  if (!request.auth || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Réservé à l\'administrateur.');
+  droitsAdmin.exigerDroit(request, 'tabletteVolee', HttpsError);
   const r = await tabletteVolee.revoquer({
     db, auth: admin.auth(), qui: request.auth.uid, maintenant: () => Date.now(),
     supprimerChamp: () => FieldValue.delete(), ajouterHistorique: (x) => FieldValue.arrayUnion(x),
@@ -3549,6 +3548,9 @@ exports.tabletteVoleeSuite = onDocumentUpdated(
   });
 
 // Stock de tablettes, commandes, factures et comptabilité (page web/gestion.html, admin).
+// Personnes de l'admin et leurs droits (21/12) : la liste, l'ajout, le retrait ; badges posés à la 1re connexion.
+exports.adminPersonnes = onCall(droitsAdmin.brancherPersonnes({ db: () => db, auth: () => admin.auth(), HttpsError }));
+exports.adminActiver = onCall({ maxInstances: 2 }, droitsAdmin.brancherActiver({ db: () => db, auth: () => admin.auth(), HttpsError }));
 const gestion = require('./gestion');
 // Le jumelage d'une tablette du stock relie sa commande à la famille (gestion.gestionJumelage).
 gestion.brancher({ appliquer });
@@ -3609,7 +3611,7 @@ exports.reserverTablette = onCall({ maxInstances: 2 }, installation.reserverTabl
 exports.nommerFamille = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, installation.nommerFamille);
 exports.finirInstallation = onCall({ secrets: [MAIL_MOT_DE_PASSE], maxInstances: 2 }, installation.finirInstallation);
 // Installation d'une tablette par QR code (provisionnement Android), sans PC (installation-qr.js).
-const installationQr = require('./installation-qr').brancher({ db: base.db, logger, verifierAdmin: gestion.verifierAdmin });
+const installationQr = require('./installation-qr').brancher({ db: base.db, logger, verifierAdmin: (request) => gestion.verifierAdmin(request, 'installationQr') });
 exports.jetonInstallation = onCall({ maxInstances: 2 }, installationQr.jetonInstallation);
 // Sans compte ni App Check : la tablette vient d'être remise à zéro ; le jeton (32 caractères, 24 h) est la preuve.
 exports.inscrireTablette = onCall({ maxInstances: 2 }, installationQr.inscrireTablette);
