@@ -1,0 +1,34 @@
+// La société qui vend et édite Papote (Papote Famille, SAS) est la même partout : mentions légales, politique de
+// confidentialité, CGV, e-mails formels (mail.js). Plus aucune trace de l'ancienne entreprise individuelle.
+// Le numéro SIREN n'existe qu'au Kbis : d'ici là, un blanc « [SIREN à compléter] » ; le DERNIER test reste rouge tant
+// qu'il en traîne un, pour que le site ne soit jamais publié avec. Le remplir : node outils/siren/remplir-siren.js <SIREN>.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const racine = path.join(__dirname, '..');
+const FICHIERS = ['vitrine/mentions.html', 'vitrine/confidentialite.html', 'vitrine/cgv.html', 'functions/mail.js'];
+const lire = (f) => fs.readFileSync(path.join(racine, f), 'utf8').replace(/&nbsp;| | /g, ' ');
+
+test('identité légale : Papote Famille, SAS au capital de 1 000 €, 111 avenue Thiers, partout', () => {
+  for (const f of FICHIERS) {
+    const t = lire(f);
+    assert.match(t, /Papote Famille/, `${f} : « Papote Famille » manque`);
+    assert.match(t, /1 000 €/, `${f} : le capital (1 000 €) manque`);
+    assert.match(t, /111 avenue Thiers, 69006 Lyon/, `${f} : l'adresse du siège manque`);
+    assert.match(t, /RCS (de )?Lyon|registre du commerce et des sociétés de Lyon/, `${f} : l'immatriculation au RCS de Lyon manque`);
+  }
+});
+
+test("plus aucune trace de l'ancienne entreprise individuelle", () => {
+  for (const f of [...FICHIERS, 'functions/support-connaissances.md', 'vitrine/accueil.html']) {
+    const t = lire(f);
+    assert.doesNotMatch(t, /entrepreneur individuel|882 ?988 ?942|nom commercial de Tanguy Reynaud/, f);
+  }
+});
+
+test('SIREN rempli (Kbis reçu) : sinon, ne pas publier le site', () => {
+  const restes = FICHIERS.filter((f) => lire(f).includes('[SIREN à compléter]'));
+  assert.deepStrictEqual(restes, [], 'Blanc « [SIREN à compléter] » encore présent. Le jour du Kbis : node outils/siren/remplir-siren.js <SIREN>');
+});
