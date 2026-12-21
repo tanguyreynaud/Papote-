@@ -1,1 +1,1 @@
-{ "tag": "avant2", "code": "4d3bd81", "etapes": ["chat", "admin", "juger"], "plafond": 60 }
+{ "tag": "apres1", "etapes": ["chat", "admin", "factures", "juger"], "plafond": 60 }
