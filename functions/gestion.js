@@ -4280,7 +4280,10 @@ exports.gestionCourrierMaintenant = onCall(OPTIONS_COURRIER, async (request) => 
 // champ marketing, ou accord noté par l'admin) et pas désinscrites. Chaque e-mail porte un lien de désinscription.
 // contacts/{cle} : { email, consentement, source, desinscritLe, jeton } ; campagnes/{id} : historique des envois.
 
-const ENVOIS_MAX = 300; // limite quotidienne de Brevo en offre gratuite
+// Destinataires au plus par envoi d'une campagne : l'envoi se fait en une fois dans la fonction (9 min au plus,
+// environ 1 s par e-mail) et n'est pas repris s'il est coupé. Plus de plafond par jour depuis Postmark (21/12).
+const CAMPAGNE_MAX = 400;
+const ENVOIS_MAX = CAMPAGNE_MAX;
 const STATUTS_ACTIFS = ['actif', 'offert', 'impaye', 'suspendu'];
 
 const emailPropre = (e) => (typeof e === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim()) ? e.trim().toLowerCase() : null);
@@ -4400,12 +4403,15 @@ exports.gestionCampagne = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSeconds:
   if (!destinataires.length) throw new HttpsError('failed-precondition', "Personne dans cette liste n'a accepté les e-mails d'information.");
   // Quota partagé avec tous les autres e-mails (quota-courriels.js) : par jour (100 gardés pour les urgents) et, avec
   // un envoyeur plafonné par mois (MAIL_PLAFOND_MOIS), par mois aussi (les 30 derniers pour cent gardés) : relecture du 08/12.
+  if (destinataires.length > CAMPAGNE_MAX) {
+    throw new HttpsError('failed-precondition', `${destinataires.length} destinataires : ${CAMPAGNE_MAX} au plus par envoi. Envoyez la liste en plusieurs fois.`);
+  }
   const quota = require('./quota-courriels');
   const { permis, parMois } = await quota.permisEnNombreMaintenant(db(), destinataires.length);
   if (destinataires.length > permis) {
     throw new HttpsError('failed-precondition', parMois
       ? `${destinataires.length} destinataires : ${permis} au plus ce mois-ci (${quota.PLAFOND_MOIS} e-mails par mois avec l'offre actuelle du service d'envoi, dont ${quota.RESERVE_MOIS} gardés pour les e-mails urgents). Réduisez la liste, ou passez à l'offre supérieure du service d'envoi.`
-      : `${destinataires.length} destinataires : ${permis} au plus aujourd'hui (${ENVOIS_MAX} par jour pour tous les e-mails, dont ${quota.RESERVE_URGENTS} gardés pour les e-mails urgents). Réduisez la liste ou envoyez demain.`);
+      : `${destinataires.length} destinataires : ${permis} au plus aujourd'hui (${quota.PLAFOND_JOUR} par jour pour tous les e-mails, dont ${quota.RESERVE_URGENTS} gardés pour les e-mails urgents). Réduisez la liste ou envoyez demain.`);
   }
   const ref = db().collection('campagnes').doc();
   await ref.set({ objet, message, le: Date.now(), par: request.auth.token.email || request.auth.uid, prevus: destinataires.length, envoyes: 0, ignores: voulus.size - destinataires.length });

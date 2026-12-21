@@ -1,14 +1,18 @@
-// Quota d'e-mails (Brevo, offre gratuite : 300 e-mails par jour, pour TOUS les envois : clients, proches, admin ;
-// Postmark depuis le 07/12 : plafond par MOIS, voir plus bas).
-// Chaque e-mail parti est compté dans interne/courriels-AAAA-MM-JJ (jour de Paris). Les envois en nombre
-// (campagne d'information, ouverture de la liste d'attente) ne prennent jamais les 100 derniers : il en reste
-// toujours pour les e-mails qui ne peuvent pas attendre (« aucun téléphone n'a sonné », invitations, colis parti,
-// paiement échoué). Au-delà de 300, Brevo refuse et l'e-mail est perdu (rien ne le renvoie) : on prévient avant.
+// Quota d'e-mails. Compte chaque e-mail parti dans interne/courriels-AAAA-MM-JJ (jour de Paris).
+// Plafond par JOUR : seulement pour Brevo (offre gratuite : 300 par jour, au-delà l'e-mail est refusé et perdu).
+// Postmark (depuis le 07/12, offre payante depuis le 08/12) n'a aucune limite par jour : depuis le 21/12 il n'y a donc
+// plus de plafond par jour par défaut (Tanguy : « il faut retirer », les 300 bloquaient vers 300 à 500 familles).
+// Revenir à Brevo : BREVO_PLAFOND_JOUR=300 dans functions/.env ; les envois en nombre (campagne d'information,
+// ouverture de la liste d'attente) ne prennent alors jamais les 100 derniers du jour, gardés aux e-mails urgents.
+// Sans plafond, le compte du jour sert seulement à l'alerte « emballement » de la surveillance (ALERTE_EMBALLEMENT).
 const { FieldValue } = require('firebase-admin/firestore');
 
-const PLAFOND_JOUR = Number(process.env.BREVO_PLAFOND_JOUR || 300);
-const RESERVE_URGENTS = 100;
+const PLAFOND_JOUR = Math.max(0, Number(process.env.BREVO_PLAFOND_JOUR || 0));
+const RESERVE_BREVO = 100;
+const RESERVE_URGENTS = PLAFOND_JOUR > 0 ? RESERVE_BREVO : 0;
 const ALERTE_A = Math.round(PLAFOND_JOUR * 0.8);
+// Sans plafond : un nombre d'e-mails anormal dans la journée (un bug qui boucle) prévient Papote, sans rien retenir.
+const ALERTE_EMBALLEMENT = Math.max(1, Number(process.env.MAIL_ALERTE_JOUR || 2000));
 
 // Plafond par MOIS (Postmark, 07/12) : l'offre gratuite de Postmark donne 100 e-mails par mois, sans dépassement
 // possible ; au-delà, tout est refusé (invitations, liens de connexion, « aucun téléphone n'a sonné ») jusqu'au mois
@@ -56,8 +60,10 @@ function jourParis(ms = Date.now()) {
 const ref = (db, ms) => db.doc(`interne/courriels-${jourParis(ms)}`);
 
 // Nombre d'envois en nombre encore permis aujourd'hui, sur `voulus`.
-function permisEnNombre(dejaPartis, voulus) {
-  return Math.max(0, Math.min(voulus, PLAFOND_JOUR - RESERVE_URGENTS - dejaPartis));
+// Sans plafond par jour (Postmark) : tout est permis.
+function permisEnNombre(dejaPartis, voulus, plafond = PLAFOND_JOUR) {
+  if (plafond <= 0) return Math.max(0, voulus);
+  return Math.max(0, Math.min(voulus, plafond - RESERVE_BREVO - dejaPartis));
 }
 
 // Envois en nombre et plafond du MOIS (relecture du 08/12) : avec 100 e-mails par mois (Postmark gratuit), le seul
@@ -88,8 +94,8 @@ async function reserveEntamee(db) {
 
 // E-mails de confort (mail.js, CONFORT : « C'est noté », bienvenue, demande pour rejoindre, rappel confirmé, relances
 // de panier) : comme les envois en nombre, jamais dans les 100 derniers du jour (audit sécurité 11/11, L1 et L8).
-function confortPermis(dejaPartis) {
-  return permisEnNombre(dejaPartis, 1) === 1;
+function confortPermis(dejaPartis, plafond = PLAFOND_JOUR) {
+  return permisEnNombre(dejaPartis, 1, plafond) === 1;
 }
 
 // Branché sur mail.surEnvoiDeConfort (index.js) : false retient l'e-mail, avec une ligne dans le journal (pas d'erreur).
@@ -122,12 +128,12 @@ async function partisAujourdhui(db) {
 }
 
 // Compte n e-mails partis (best effort : un compteur en panne n'empêche jamais un envoi). Un seul document par
-// jour, écrit au plus 300 fois : loin de la limite d'une écriture par seconde et par document.
+// jour, écrit quelques centaines de fois : loin de la limite d'une écriture par seconde et par document.
 async function compter(db, n = 1, logger = console) {
   try {
     await ref(db).set({ n: FieldValue.increment(n), majLe: FieldValue.serverTimestamp() }, { merge: true });
     const total = await partisAujourdhui(db);
-    if (total >= ALERTE_A && total - n < ALERTE_A) {
+    if (PLAFOND_JOUR > 0 && total >= ALERTE_A && total - n < ALERTE_A) {
       logger.warn(`E-mails : ${total} partis aujourd'hui sur ${PLAFOND_JOUR}. Au-delà, les e-mails sont refusés et perdus.`);
     }
     if (PLAFOND_MOIS > 0) await compterMois(db, n, logger);
@@ -162,6 +168,6 @@ async function compterMois(db, n, logger = console) {
 }
 
 module.exports = {
-  PLAFOND_JOUR, RESERVE_URGENTS, jourParis, permisEnNombre, confortPermis, confortAutorise, partisAujourdhui, compter,
+  PLAFOND_JOUR, RESERVE_URGENTS, ALERTE_EMBALLEMENT, jourParis, permisEnNombre, confortPermis, confortAutorise, partisAujourdhui, compter,
   PLAFOND_MOIS, RESERVE_MOIS, permisEnNombreCeMois, permisEnNombreMaintenant, reserveEntamee, cycleParis, confortPermisMois, seuilFranchi, partisCeMois, compterMois, surSeuilDuMois,
 };

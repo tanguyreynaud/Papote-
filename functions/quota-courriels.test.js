@@ -2,13 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { permisEnNombre, jourParis, PLAFOND_JOUR, RESERVE_URGENTS } = require('./quota-courriels');
 
-test('envois en nombre : jamais les 100 derniers e-mails du jour', () => {
-  assert.strictEqual(PLAFOND_JOUR, 300);
-  assert.strictEqual(permisEnNombre(0, 500), PLAFOND_JOUR - RESERVE_URGENTS);
-  assert.strictEqual(permisEnNombre(150, 500), 50);
-  assert.strictEqual(permisEnNombre(150, 20), 20);
-  assert.strictEqual(permisEnNombre(250, 20), 0);
-  assert.strictEqual(permisEnNombre(400, 20), 0);
+test('sans plafond par jour (Postmark, 21/12) : tout part, rien n\'est retenu', { skip: Boolean(process.env.BREVO_PLAFOND_JOUR) }, () => {
+  const { confortPermis } = require('./quota-courriels');
+  assert.strictEqual(PLAFOND_JOUR, 0);
+  assert.strictEqual(RESERVE_URGENTS, 0);
+  assert.strictEqual(permisEnNombre(0, 5000), 5000);
+  assert.strictEqual(permisEnNombre(4000, 20), 20);
+  assert.strictEqual(confortPermis(0), true);
+  assert.strictEqual(confortPermis(10000), true);
+});
+
+test('avec Brevo (BREVO_PLAFOND_JOUR=300) : jamais les 100 derniers e-mails du jour', () => {
+  assert.strictEqual(permisEnNombre(0, 500, 300), 200);
+  assert.strictEqual(permisEnNombre(150, 500, 300), 50);
+  assert.strictEqual(permisEnNombre(150, 20, 300), 20);
+  assert.strictEqual(permisEnNombre(250, 20, 300), 0);
+  assert.strictEqual(permisEnNombre(400, 20, 300), 0);
 });
 
 test('compteur du jour à l\'heure de Paris (Brevo remet à zéro chaque jour)', () => {
@@ -16,12 +25,12 @@ test('compteur du jour à l\'heure de Paris (Brevo remet à zéro chaque jour)',
   assert.strictEqual(jourParis(Date.parse('2027-07-31T21:59:00Z')), '2027-07-31');
 });
 
-test('e-mails de confort : jamais dans les 100 derniers envois du jour', () => {
+test('e-mails de confort avec Brevo : jamais dans les 100 derniers envois du jour', () => {
   const { confortPermis } = require('./quota-courriels');
-  assert.strictEqual(confortPermis(0), true);
-  assert.strictEqual(confortPermis(199), true);
-  assert.strictEqual(confortPermis(200), false);
-  assert.strictEqual(confortPermis(450), false);
+  assert.strictEqual(confortPermis(0, 300), true);
+  assert.strictEqual(confortPermis(199, 300), true);
+  assert.strictEqual(confortPermis(200, 300), false);
+  assert.strictEqual(confortPermis(450, 300), false);
 });
 
 test('confortAutorise : retenu avec une ligne de journal, compteur illisible = envoyé', async () => {
@@ -30,8 +39,10 @@ test('confortAutorise : retenu avec une ligne de journal, compteur illisible = e
   const logger = { warn: (...x) => lignes.push(x.join(' ')) };
   const db = (n, panne = false) => ({ doc: () => ({ get: async () => { if (panne) throw new Error('panne'); return { exists: true, get: () => n }; } }) });
   assert.strictEqual(await confortAutorise(db(10), { a: 'x@exemple.fr', sujet: 'Bienvenue' }, logger), true);
-  assert.strictEqual(await confortAutorise(db(200), { a: 'x@exemple.fr', sujet: 'Bienvenue' }, logger), false);
-  assert.match(lignes[0], /non envoyé à x@exemple\.fr/);
+  // Le plafond du jour vient de functions/.env (BREVO_PLAFOND_JOUR, Brevo seulement) : sans lui, rien n'est retenu.
+  const { PLAFOND_JOUR } = require('./quota-courriels');
+  assert.strictEqual(await confortAutorise(db(200), { a: 'x@exemple.fr', sujet: 'Bienvenue' }, logger), !(PLAFOND_JOUR > 0));
+  if (PLAFOND_JOUR > 0) assert.match(lignes[0], /non envoyé à x@exemple\.fr/);
   assert.strictEqual(await confortAutorise(db(0, true), {}, logger), true);
 });
 
@@ -111,7 +122,8 @@ test('réserve entamée : par le jour, ou par le mois quand l\'envoyeur est plaf
   const q = require('./quota-courriels');
   const base = (jour, mois) => ({ doc: (chemin) => ({ get: async () => ({ exists: true, get: () => (/courriels-mois-/.test(chemin) ? mois : jour) }) }) });
   assert.strictEqual(await q.reserveEntamee(base(10, 10)), false);
-  assert.strictEqual(await q.reserveEntamee(base(200, 10)), true, 'les 100 derniers du jour');
+  // Le plafond du jour vient de functions/.env (BREVO_PLAFOND_JOUR) : sans lui (Postmark), le jour ne compte pas.
+  assert.strictEqual(await q.reserveEntamee(base(200, 10)), q.PLAFOND_JOUR > 0, 'les 100 derniers du jour');
   // Le plafond du mois vient de functions/.env (MAIL_PLAFOND_MOIS) : sans lui, seul le jour compte.
   assert.strictEqual(await q.reserveEntamee(base(10, 5000)), q.PLAFOND_MOIS > 0);
 });

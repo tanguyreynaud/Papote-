@@ -79,7 +79,7 @@ const { FieldValue, FieldPath, Timestamp } = admin.firestore;
 
 setGlobalOptions({ region: 'europe-west1', maxInstances: 5 });
 
-// Chaque e-mail parti est compté pour le quota Brevo (300 par jour en offre gratuite) : quota-courriels.js.
+// Chaque e-mail parti est compté (quota-courriels.js : plafond par jour seulement avec Brevo, alerte d'emballement sinon).
 const quotaCourriels = require('./quota-courriels');
 mail.surChaqueEnvoi((n) => quotaCourriels.compter(db, n, logger));
 // Plafond par mois de l'envoyeur (Postmark gratuit : 100, MAIL_PLAFOND_MOIS) : Papote est prévenu à 70 % puis 90 %.
@@ -2432,13 +2432,17 @@ exports.lancementListeAttente = onCall({ secrets: [MAIL_MOT_DE_PASSE], timeoutSe
     const d = c.data();
     return d.email && !d.desinscritLe && !d.lancementEnvoyeLe;
   });
-  // Quota Brevo : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
+  // Quota du jour (Brevo seulement, BREVO_PLAFOND_JOUR) : au plus ce qui reste aujourd'hui pour les envois en nombre (100 e-mails gardés pour les urgents) ;
   // les autres partent quand on relance le lendemain (lancementEnvoyeLe évite les doublons).
   // Avec un envoyeur plafonné par mois (MAIL_PLAFOND_MOIS) : jamais non plus les 30 derniers pour cent du mois (08/12).
   const { permis } = await quotaCourriels.permisEnNombreMaintenant(db, aPrevenir.length);
   let envoyes = 0;
   let erreurs = 0;
+  // Sans plafond par jour, la liste peut dépasser ce que la fonction envoie en 9 min : on s'arrête à 7 min 30, les
+  // autres partent quand on relance (« restants », lancementEnvoyeLe évite les doublons).
+  const finAvant = Date.now() + 450 * 1000;
   for (const c of aPrevenir.slice(0, permis)) {
+    if (Date.now() > finAvant) break;
     const d = c.data();
     try {
       const desinscription = d.jeton ? mail.lienDesinscription(c.id, d.jeton) : null;
