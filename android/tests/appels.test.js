@@ -995,3 +995,26 @@ test('« Raccrocher » enlevé depuis l\'admin : appel vidéo sans bouton rouge,
     assert.ok(!(await b.visible('#call-view')), 'le proche raccroche : retour à l\'accueil');
   } finally { await b.fermer(); }
 });
+
+// Bouton « Couper le micro » de l'appli du proche (19/12) : une ligne en haut de l'écran de Mamie, qui s'en va
+// quand le micro revient, et avec la fin de l'appel.
+test('le proche coupe son micro : « Julie a coupé son micro » en haut, effacé quand il le remet puis à la fin', async () => {
+  const b = await tablette();
+  try {
+    await enAppel(b, 'c1');
+    assert.ok(!(await b.visible('#micro-coupe')), 'rien au début');
+    const c = 'families/F1/calls/c1';
+    await b.ecrire(c, { ...(await b.lire(c)), microCoupe: true });
+    await b.patienter(300);
+    assert.ok(await b.visible('#micro-coupe'));
+    assert.strictEqual(await b.texte('#micro-coupe'), 'Julie a coupé son micro');
+    await b.ecrire(c, { ...(await b.lire(c)), microCoupe: false });
+    await b.patienter(300);
+    assert.ok(!(await b.visible('#micro-coupe')), 'micro remis : la ligne s\'en va');
+    await b.ecrire(c, { ...(await b.lire(c)), microCoupe: true });
+    await b.patienter(300);
+    await b.ecrire(c, { ...(await b.lire(c)), state: 'ended' });
+    await b.patienter(500);
+    assert.ok(!(await b.visible('#micro-coupe')), 'fin de l\'appel : plus de ligne');
+  } finally { await b.fermer(); }
+});

@@ -166,6 +166,7 @@
 
   function tick() {
     var now = new Date();
+    suivreGuet();
     if (carteSansReseau) majSansReseau();
     if (!heureSure()) {
       setText($('clock'), '');
@@ -485,20 +486,25 @@
     var rdv = upcomingRdv();
     showRdv(rdv);
     // Rendez-vous en grand : pas de « Julie, aujourd'hui » de la photo en dessous (T17).
-    if (rdv) { show($('frame-caption'), false); bootPret('photo'); return; }
+    if (rdv) { cadreAffiche = null; show($('frame-caption'), false); bootPret('photo'); return; }
     var has = photos.length > 0;
     // Au démarrage, avant que la tablette ait relu ses envois : rien (pas le QR « Envoyez une photo »
     // une seconde, juste avant que la photo arrive).
-    if (!hasData) { show($('frame-img'), false); show($('frame-caption'), false); show($('frame-empty'), false); return; }
+    if (!hasData) { cadreAffiche = null; show($('frame-img'), false); show($('frame-caption'), false); show($('frame-empty'), false); return; }
     show($('frame-img'), has);
     if (frameBack) show(frameBack, has);
     show($('frame-caption'), has);
     show($('frame-empty'), !has);
-    if (!has) { renderInvite(); bootPret('photo'); return; }
+    if (!has) { cadreAffiche = null; renderInvite(); bootPret('photo'); return; }
     frameIndex = frameIndex % Math.min(photos.length, 20);
     var p = photos[frameIndex];
-    crossfadeFrame(p, function () { setCaption(p); });
+    crossfadeFrame(p, function () {
+      setCaption(p);
+      cadreAffiche = p;
+      guetterVu(p, 'accueil');
+    });
   }
+  var cadreAffiche = null; // la photo du cadre de l'accueil, une fois apparue
 
   // Changement de photo de l'accueil en fondu enchaîné : la nouvelle photo est chargée à part,
   // puis apparaît doucement par-dessus l'ancienne, la légende en fondu. Plus de zoom lent (Tanguy, 17/11) :
@@ -628,6 +634,7 @@
   function openPhotos(index) {
     if (!slides.length) return;
     photoIndex = Math.max(0, slides.indexOf(photos[index]));
+    diapoTouchee = true;
     renderPhoto();
     showView('view-photos');
     wakeArrows();
@@ -691,7 +698,10 @@
     // En boucle : les flèches marchent toujours (sauf s'il n'y a qu'une photo).
     if (slides.length < 2) { $('photo-prev').setAttribute('disabled', ''); $('photo-next').setAttribute('disabled', ''); }
     else { $('photo-prev').removeAttribute('disabled'); $('photo-next').removeAttribute('disabled'); }
-    markSeen(p);
+    // Elle a touché (la photo de l'accueil, une flèche) : elle est là, « vu ». Défilement tout seul : elle est peut-être
+    // partie, la caméra regarde pendant cette photo (Tanguy, 20/12).
+    if (diapoTouchee) markSeen(p); else guetterVu(p, 'diaporama');
+    diapoTouchee = false;
     restartSlides();
     // Arrivée à l'avant-dernière photo chargée : on en demande 5 de plus.
     if (photoIndex >= slides.length - 2 && android() && android().morePhotos && askedMoreAt !== slides.length) {
@@ -700,6 +710,7 @@
     }
   }
   var askedMoreAt = -1;
+  var diapoTouchee = false; // le prochain renderPhoto vient d'un toucher de Mamie
 
   // Comme un cadre photo : sans toucher l'écran, on passe à la suivante toutes les 10 s,
   // et après la plus ancienne on revient à la plus récente.
@@ -821,15 +832,69 @@
 
   // La plus récente est à l'index 0 : la flèche de droite (« suivante ») va vers les plus anciennes, comme le défilement seul.
   // Diaporama en boucle : après la plus ancienne, on revient à la plus récente, et inversement.
-  function olderPhoto() { if (slides.length > 1) { photoIndex = (photoIndex + 1) % slides.length; renderPhoto(); } }
-  function newerPhoto() { if (slides.length > 1) { photoIndex = (photoIndex - 1 + slides.length) % slides.length; renderPhoto(); } }
+  function olderPhoto() { if (slides.length > 1) { photoIndex = (photoIndex + 1) % slides.length; diapoTouchee = true; renderPhoto(); } }
+  function newerPhoto() { if (slides.length > 1) { photoIndex = (photoIndex - 1 + slides.length) % slides.length; diapoTouchee = true; renderPhoto(); } }
 
   // ---------- Vu ----------
 
   function markSeen(p) {
     if (p.seen) return;
     p.seen = true;
+    // Envoi de plusieurs photos : chaque photo est une copie dans le diaporama, toutes passent « vues » ensemble
+    // (sinon la caméra guetterait encore les autres photos d'un envoi déjà vu).
+    var listes = [posts, photos, slides];
+    for (var l = 0; l < listes.length; l++) for (var i = 0; i < listes[l].length; i++) if (listes[l][i].id === p.id) listes[l][i].seen = true;
     if (android()) android().markSeen(p.id);
+  }
+
+  // ---------- « Vu » pendant le diaporama (Tanguy, 16/12 et 19/12) ----------
+  // Une photo (ou une vidéo) jamais vue qui passe sur l'accueil (le cadre photo, les deux accueils) ou dans le diaporama qui défile
+  // tout seul : la caméra regarde pendant qu'elle est à l'écran, et seulement pour elle. Visage vu (même règle que
+  // pour un envoi en grand : bien en face 1,2 s) = l'envoi est « vu », et son auteur reçoit « Mamie a vu… ».
+  // Jamais la nuit, ni sous un envoi, un rappel, un appel ou une fenêtre ; jamais une photo qui attend encore son tour
+  // en grand (elle sera montrée en grand d'abord). Une photo déjà vue n'allume jamais la caméra.
+  var guet = null; // { p, ou: 'accueil' | 'diaporama', stop }
+  function attendSonTour(p) {
+    if (overlayPost && overlayPost.id === p.id) return true;
+    for (var i = 0; i < overlayQueue.length; i++) if (overlayQueue[i].id === p.id) return true;
+    return false;
+  }
+  function memePhoto(a, b) { return !!a && !!b && a.id === b.id && (a.image || null) === (b.image || null); }
+  // La photo guettée est-elle encore à l'écran, sans rien par-dessus ?
+  function photoALEcran(g) {
+    if (!g || g.p.seen || asleep || overlayPost || envoiAttend() || window.papotePaused) return false;
+    if (g.ou === 'accueil') return isShown('view-home') && memePhoto(cadreAffiche, g.p);
+    return isShown('view-photos') && memePhoto(slides[photoIndex], g.p);
+  }
+  function arreterGuet() {
+    var g = guet;
+    guet = null;
+    if (g && typeof g.stop === 'function') { try { g.stop(); } catch (e) { } }
+  }
+  function guetterVu(p, ou) {
+    if (guet && memePhoto(guet.p, p) && guet.ou === ou) return; // déjà guettée
+    arreterGuet();
+    if (!p || p.seen || !(p.image || p.video) || attendSonTour(p) || typeof window.papoteWatchPresence !== 'function') return;
+    var g = { p: p, ou: ou, stop: null };
+    if (!photoALEcran(g)) return;
+    guet = g;
+    try {
+      g.stop = window.papoteWatchPresence(function () {
+        if (guet !== g) return;
+        var encore = photoALEcran(g);
+        arreterGuet();
+        if (encore) markSeen(g.p);
+      });
+    } catch (e) { guet = null; }
+  }
+  // Chaque seconde (tick) : la photo est partie (suivante, Accueil, envoi, appel, nuit…) : la caméra s'éteint. Et une
+  // photo jamais vue qui revient à l'écran sans changer (fin d'un rappel, d'un appel, de la nuit, retour à l'accueil) :
+  // la caméra reprend pour elle.
+  function suivreGuet() {
+    if (guet && !photoALEcran(guet)) arreterGuet();
+    if (guet) return;
+    if (isShown('view-home') && cadreAffiche && !cadreAffiche.seen) guetterVu(cadreAffiche, 'accueil');
+    else if (isShown('view-photos') && slides[photoIndex] && !slides[photoIndex].seen) guetterVu(slides[photoIndex], 'diaporama');
   }
 
 
@@ -1803,7 +1868,7 @@
       noteVoix(overlayText(posts[j]), posts[j].voice, posts[j].announce);
       // « Afficher dans son diaporama : Non » (Tanguy, 17/12) : montré en grand par la file des envois. Raté en grand
       // (fermé sans être vu, ou sauté, file trop longue) : il attend dans le diaporama seulement (pas sur l'accueil, ni
-      // dans les jeux) jusqu'à être vu (affiché en plein écran : renderPhoto), puis il n'est plus nulle part. Avant d'être
+      // dans les jeux) jusqu'à être vu (touché dans le diaporama, ou visage vu pendant qu'il y passe : guetterVu), puis il n'est plus nulle part. Avant d'être
       // raté, il n'y entre pas : sinon le diaporama le compterait « vu » avant son affichage en grand. La diapo à l'écran
       // reste jusqu'à la suivante (rien ne saute sous ses yeux). Même choix que la relecture Fable du 17/12.
       var bonjour = posts[j].garder === false;

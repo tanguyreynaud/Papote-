@@ -1781,14 +1781,24 @@ async function connectAnswer(id, data, callRef, stream) {
   }, () => {}));
   active.stops.push(onSnapshot(callRef, (snap) => {
     const state = snap.data() && snap.data().state;
-    if (active && active.id === id && (state === 'ended' || state === 'missed')) hangup('Appel terminé', true);
+    if (active && active.id === id && (state === 'ended' || state === 'missed')) { hangup('Appel terminé', true); return; }
+    if (active && active.id === id) montrerMicroCoupe(data.callerName || '', !!(snap.data() && snap.data().microCoupe));
   }, () => {}));
+}
+
+// Le proche a coupé son micro (bouton de son appli, 19/12) : une ligne en haut de l'écran d'appel.
+function montrerMicroCoupe(nom, coupe) {
+  const el = $('micro-coupe');
+  if (!el) return;
+  if (coupe) el.textContent = (nom ? nom : 'Votre proche') + ' a coupé son micro';
+  el.hidden = !coupe;
 }
 
 function hangup(message, remoteEnded) {
   if (!active) return;
   const { id, pc, stream, stops, liaison, conso } = active;
   active = null;
+  montrerMicroCoupe('', false);
   bilanReprise(liaison, remoteEnded ? 'famille' : 'tablette', id);
   bilanConso(conso, regime());
   if (liaison) liaison.arreter();
@@ -1840,6 +1850,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
   const finish = (state, notify, info) => {
     if (done) return;
     done = true;
+    montrerMicroCoupe('', false);
     if (call) {
       clearTimeout(call.timer);
       bilanReprise(call.liaison, state, call.ref ? call.ref.id : null);
@@ -2018,6 +2029,7 @@ window.papoteCallFamily = ({ to = null, toName = null, sos = 0, onState = () => 
     call.stops.push(onSnapshot(ref, async (snap) => {
       const data = snap.data();
       if (!data || done) return;
+      if (data.answer) montrerMicroCoupe(data.answer.name || '', !!data.microCoupe);
       if (data.answer && !answered) {
         answered = true;
         call.answered = true;
