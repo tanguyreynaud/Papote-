@@ -2317,10 +2317,15 @@
     // Court (Tanguy, 26/10) : le grand écran l'a déjà annoncé le matin.
     // Chaque prénom reste d'un bloc : « Marie-Christine » ne se coupe jamais au tiret.
     var t = $('bday-banner-text');
-    t.textContent = 'Anniversaire ';
-    for (var i = 0; i < today.length; i++) {
+    // Son propre anniversaire (b.soi, 21/12) : « Joyeux anniversaire ! » en tête, les autres ensuite.
+    var autres = [];
+    var soi = false;
+    for (var j = 0; j < today.length; j++) { if (today[j].soi) soi = true; else autres.push(today[j]); }
+    t.textContent = soi ? 'Joyeux anniversaire !' + (autres.length ? ' ' : '') : '';
+    if (autres.length) t.appendChild(document.createTextNode('Anniversaire '));
+    for (var i = 0; i < autres.length; i++) {
       if (i) t.appendChild(document.createTextNode(' et '));
-      t.appendChild(el2('span', 'nom-entier', deName(today[i].name)));
+      t.appendChild(el2('span', 'nom-entier', deName(autres[i].name)));
     }
     show(el, true);
     // Deux prénoms longs le même jour (« d'Anne-Sophie-Charlotte ») sortaient du bandeau : le texte rapetisse
@@ -2353,18 +2358,19 @@
   // Le grand écran d'anniversaire de b (au matin, ou rouvert en touchant le bandeau de l'accueil).
   function montrerAnniversaire(b, rouvert) {
     {
-      $('bday-text').textContent = "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
+      // Son propre anniversaire (b.soi, Tanguy 21/12) : « Joyeux anniversaire ! », jamais « c'est l'anniversaire de Mamie Emma ».
+      $('bday-text').textContent = b.soi ? 'Joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
       $('bday-text').className = 'ln-text ' + ($('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
       $('bday-age').textContent = ageLabel(b);
       show($('bday-age'), !!ageLabel(b));
       $('bday-alert').setAttribute('data-id', b.id);
-      var uid = proche(b);
+      var uid = b.soi ? null : proche(b);
       var bf = $('bday-face');
       // Photo de l'anniversaire ajoutée dans l'app (data URL), sinon le visage du proche, sinon le gâteau seul.
       var mid = String(b.id || '').indexOf('membre-') === 0 ? String(b.id).slice(7) : null;
       var photo = typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 ? b.photo : (mid && faces[mid]) || null;
-      if (photo) { bf.setAttribute('src', photo); show(bf, true); } else show(bf, false);
+      if (photo && !b.soi) { bf.setAttribute('src', photo); show(bf, true); } else show(bf, false);
       // Prénom très long : « Appeler » seul (la carte dit déjà de qui c'est l'anniversaire), sinon le bouton sortait de l'écran.
       if (uid) $('bday-call').textContent = String(b.name || '').length > 16 ? 'Appeler' : 'Appeler ' + b.name;
       show($('bday-call'), !!uid);

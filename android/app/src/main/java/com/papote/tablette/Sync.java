@@ -188,6 +188,8 @@ final class Sync {
     private long lastReminders;
     private String lastRemindersJson;
     private long lastFamilyExtras;
+    // Anniversaire de la personne de la tablette (families/{fid}.naissance, donné dans l'appli, Tanguy 21/12) : null sans date.
+    private JSONObject naissancePersonne;
     private String lastFamilyJson;
     private long lastWeather;
     private String lastPostsJson;
@@ -765,13 +767,14 @@ final class Sync {
         try {
             // Une seule lecture : le marqueur « rev » ne bouge que si la famille a envoyé ou supprimé
             // quelque chose (ou modifié les rappels). Sinon, rien d'autre à lire.
-            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher");
+            JSONObject family = firebase.get("families/" + fid, "name", "rev", "code", "textSize", "abonnement", "veille", "luminosite", "volume", "volumeSonnerie", "volumeAppel", "sonAppel", "sonArrivee", "meteoVille", "options", "installation", "createdBy", "admins", "forfaitSim", "sosOrdre", "sosPris", "reglagesAppel", "alerteNonVus", "voixBonjour", "voixEssai", "sansRaccrocher", "naissance");
             long rev = 0;
             JSONObject ff = family == null ? null : family.optJSONObject("fields");
             if (ff != null) {
                 oublierDoutes(); // la famille se lit : aucun doute sur la fiche de la tablette
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
+                naissancePersonne = naissance(ff.optJSONObject("naissance"));
                 // Pour la réponse aux SMS d'un proche (SmsRecu), qui tourne sans Sync.
                 if (familyName != null && !familyName.equals(prefs.getString("nomFamille", null))) prefs.edit().putString("nomFamille", familyName).apply();
                 JSONObject vb = ff.optJSONObject("voixBonjour");
@@ -2501,6 +2504,17 @@ final class Sync {
                 Log.w(TAG, "Anniversaires", e);
                 birthdays = anniversairesConnus();
             }
+            // Son propre anniversaire : la page dit « Joyeux anniversaire ! » (soi), jamais « c'est l'anniversaire de Mamie ».
+            try {
+                for (int i = birthdays.length() - 1; i >= 0; i--) {
+                    if ("personne".equals(birthdays.optJSONObject(i).optString("id"))) birthdays.remove(i);
+                }
+                if (naissancePersonne != null) birthdays.put(new JSONObject(naissancePersonne.toString())
+                        .put("id", "personne").put("name", nz(familyName)).put("soi", true)
+                        .put("photo", JSONObject.NULL).put("voix", JSONObject.NULL).put("voixTexte", ""));
+            } catch (JSONException e) {
+                Log.w(TAG, "Anniversaire de la personne", e);
+            }
             oublierPhotosDisparues(people, birthdays);
             people = trierProches(fid, people);
             JSONObject payload = new JSONObject().put("faces", faces).put("birthdays", birthdays).put("people", people)
@@ -2514,6 +2528,24 @@ final class Sync {
             saveCache();
         } catch (JSONException e) {
             Log.w(TAG, "Famille", e);
+        }
+    }
+
+    /**
+     * Date d'anniversaire de la personne (champ Firestore « naissance » = { day, month, year? }) : { day, month, year }
+     * si le jour et le mois sont plausibles, sinon null. year vaut 0 sans année.
+     */
+    static JSONObject naissance(JSONObject v) {
+        JSONObject f = v == null || v.optJSONObject("mapValue") == null ? null : v.optJSONObject("mapValue").optJSONObject("fields");
+        if (f == null) return null;
+        long jour = Firebase.integer(f, "day");
+        long mois = Firebase.integer(f, "month");
+        long annee = Firebase.integer(f, "year");
+        if (jour < 1 || jour > 31 || mois < 1 || mois > 12) return null;
+        try {
+            return new JSONObject().put("day", jour).put("month", mois).put("year", annee >= 1900 && annee <= 2100 ? annee : 0);
+        } catch (JSONException e) {
+            return null;
         }
     }
 
