@@ -242,6 +242,22 @@ function retourAnticipe() {
     ? { ...c, abonnement: 'actif', resiliationLe: il(-20), restitution: { statut: 'attendue', avant: il(-50), mainPropreLe: null, anticipe: true } } : c)) };
 }
 
+// Matériel rendu cassé (functions/casse.js, 21/12) : la commande CMD-RB10 (retour enregistré) dans chaque état de sa casse.
+const PHOTO_CASSE = require('fs').readFileSync(require('path').join(__dirname, 'photos', 'tablette-fissuree.jpg'));
+const CHEMIN_CASSE = 'gestion/casses/CMD-RB10/photo-1-1766300000000.jpg';
+function avecCasse(casse) {
+  const g = gestionDonnees({});
+  const base = { statut: 'annoncee', cas: ['ecran'], elements: ['tablette'], montant: 13000, photos: [CHEMIN_CASSE], annonceeLe: il(3), prelevementLe: il(-11),
+    contesteeLe: null, contestation: null, contesteePar: null, preleveeLe: null, annuleeLe: null, rembourseeLe: null, erreur: null, enAttenteBanque: false, note: null };
+  const k = casse ? { ...base, ...casse } : null;
+  return {
+    ...g,
+    commandes: g.commandes.map((c) => (c.id === 'CMD-RB10' ? { ...c, remboursement: null, restitution: { statut: 'rendue', manquants: [] }, casse: k } : c)),
+    casseAFaire: k && k.statut === 'contestee' ? [{ texte: 'Casse contestée par Chantal Blanc : l\'appeler, puis « Prélever quand même » ou « Annuler » sur sa commande (rien n\'est prélevé d\'ici là)', commande: 'CMD-RB10' }] : [],
+  };
+}
+const fonctionsCasse = { gestionCasse: { contenu: PHOTO_CASSE.toString('base64'), type: 'image/jpeg' } };
+
 function donnees(o = {}) {
   const docs = famillePleine({ sim: true });
   docs['families/f-henri'] = { name: 'Papi Henri', createdBy: 'u-nicolas', abonnement: { statut: 'impaye', formule: 'sim', graceJusqua: { __ms: il(-6) } } };
@@ -461,6 +477,29 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commande : retour en main propre, menu ⋮ (Retour par Mondial Relay)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees({ donnees: retourEnMain() }), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
   { groupe: 'Commandes', titre: 'Commande : retour demandé avant l’arrêt, menu ⋮ (Reprendre l’abonnement)', page: '#commande/CMD-RS45', tailles: ['pc'], donnees: () => donnees({ donnees: retourAnticipe() }), faire: toucher('#dc-corps .menu-points > button, #dc-corps [aria-haspopup]') },
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
+  // Casse au retour (functions/casse.js, 21/12) : la case de « Matériel reçu », « Facturer la casse », puis chaque état.
+  { groupe: 'Casse au retour', titre: 'Matériel reçu : case « Revenu abîmé »', page: '#commande/CMD-RS45', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#dc-corps .tete-actions button.small-btn') },
+  { groupe: 'Casse au retour', titre: 'Commande rendue : « Facturer la casse »', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Facturer la casse : cas et photo', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
+    faire: async (p) => {
+      await toucher('.bloc-casse .casse-tete button')(p);
+      await p.locator('.bloc-casse input[value="ecran"]').check();
+      await p.locator('.bloc-casse input[type="file"]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: PHOTO_CASSE });
+      await pause(p, 1200);
+      await p.locator('.bloc-casse').scrollIntoViewIfNeeded();
+    } },
+  { groupe: 'Casse au retour', titre: 'Facturer la casse : fenêtre avant l\'e-mail', page: '#commande/CMD-RB10', tailles: ['pc'], donnees: () => donnees({ donnees: avecCasse(null), fonctions: fonctionsCasse }),
+    faire: async (p) => {
+      await toucher('.bloc-casse .casse-tete button')(p);
+      await p.locator('.bloc-casse input[value="ecran"]').check();
+      await p.locator('.bloc-casse input[type="file"]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: PHOTO_CASSE });
+      await pause(p, 1200);
+      await toucher('.bloc-casse .casse-form .boutons button.primary')(p);
+    } },
+  { groupe: 'Casse au retour', titre: 'Casse annoncée : prélèvement dans 14 jours', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ actions: ['contestee', 'annuler'] }), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Casse contestée par le client', page: '#commande/CMD-RB10', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ donnees: avecCasse({ statut: 'contestee', contesteeLe: il(1), contesteePar: 'client', contestation: 'Elle était en bon état quand nous l\'avons mise dans le carton.', actions: ['prelever', 'annuler'] }), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Casse prélevée', page: '#commande/CMD-RB10', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: avecCasse({ statut: 'prelevee', annonceeLe: il(16), prelevementLe: il(2), preleveeLe: il(2), actions: ['rembourser'] }), fonctions: fonctionsCasse }) },
+  { groupe: 'Casse au retour', titre: 'Accueil : casse contestée à voir', page: '#accueil', tailles: ['pc'], donnees: () => donnees({ donnees: avecCasse({ statut: 'contestee', contesteeLe: il(1), contesteePar: 'client', actions: ['prelever', 'annuler'] }), fonctions: fonctionsCasse }) },
   { groupe: 'Commandes', titre: 'Nouvelle commande offerte', page: '#commandes', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('#b-offerte') },
 
   { groupe: 'Clients', titre: 'Clients : liste', page: '#clients/liste', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
