@@ -4545,7 +4545,11 @@ async function renderPhoneCard() {
   }
   else if (pushRefused()) {
     // Non autorisées : la ligne reste touchable, elle ouvre la marche à suivre pour ce téléphone et ce navigateur.
-    $('phone-push-text').textContent = 'Non autorisées sur ce téléphone. Touchez ici pour voir comment les autoriser.';
+    // Une ligne courte et un « Comment faire ? » qui se voit touchable (Tanguy, 21/12 : « limite un truc cliquable »).
+    const lien = document.createElement('span');
+    lien.className = 'rg-lien';
+    lien.textContent = 'Comment faire ?';
+    $('phone-push-text').replaceChildren('Non autorisées. ', lien);
   } else if (!await pushSupported()) {
     $('phone-push-text').textContent = iphoneSansNotifs()
       ? `Votre iPhone est trop ancien pour sonner quand ${nom} appelle. Mettez-le à jour si c'est possible (Réglages, Général, Mise à jour logicielle).`
@@ -4684,7 +4688,7 @@ async function renderRappelsPhotos() {
   if (session !== ouverte || !session) return; // déconnecté pendant la lecture (sans réseau, elle traîne)
   $('rappels-photos').checked = actif;
   $('rappels-photos-text').textContent = actif
-    ? `Après 7 jours sans envoi à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}, ou 14 jours sans envoi de votre part`
+    ? `Pour penser à envoyer à ${session.family.nomAChoisir ? 'votre proche' : session.family.name}`
     : 'Coupés';
 }
 // Couper demande d'abord une confirmation, rallumer non (Tanguy, 14/12, comme la lecture à voix haute) : « Annuler »

@@ -3510,3 +3510,4 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .zip-barre i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease-out; }
 .zip-garder { margin: 12px 0 0; text-align: center; }
 #zip-tout { margin-top: 4px; }
+.rg-liste .toggle-text .rg-lien { color: var(--accent); font-weight: 700; white-space: nowrap; }
