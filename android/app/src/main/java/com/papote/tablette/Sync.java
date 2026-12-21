@@ -190,6 +190,8 @@ final class Sync {
     private long lastFamilyExtras;
     // Anniversaire de la personne de la tablette (families/{fid}.naissance, donné dans l'appli, Tanguy 21/12) : null sans date.
     private JSONObject naissancePersonne;
+    // Fiche de la famille pas encore lue depuis le démarrage : l'entrée « personne » déjà connue (cache) est gardée.
+    private boolean naissanceLue;
     private String lastFamilyJson;
     private long lastWeather;
     private String lastPostsJson;
@@ -405,6 +407,8 @@ final class Sync {
         prefs.edit().remove("sortieCumul").remove("sortieDernier").remove("sortieDoutes").remove("sortieDepuis").apply();
         lastRemindersJson = null;
         lastFamilyJson = null;
+        naissancePersonne = null; // celle de l'ancienne famille
+        naissanceLue = false;
     }
 
     private static JSONObject postToCache(Post p) throws JSONException {
@@ -775,6 +779,7 @@ final class Sync {
                 refusNote = false;
                 familyName = Firebase.str(ff, "name");
                 naissancePersonne = naissance(ff.optJSONObject("naissance"));
+                naissanceLue = true;
                 // Pour la réponse aux SMS d'un proche (SmsRecu), qui tourne sans Sync.
                 if (familyName != null && !familyName.equals(prefs.getString("nomFamille", null))) prefs.edit().putString("nomFamille", familyName).apply();
                 JSONObject vb = ff.optJSONObject("voixBonjour");
@@ -2506,10 +2511,18 @@ final class Sync {
             }
             // Son propre anniversaire : la page dit « Joyeux anniversaire ! » (soi), jamais « c'est l'anniversaire de Mamie ».
             try {
+                JSONObject connue = null;
                 for (int i = birthdays.length() - 1; i >= 0; i--) {
-                    if ("personne".equals(birthdays.optJSONObject(i).optString("id"))) birthdays.remove(i);
+                    if ("personne".equals(birthdays.optJSONObject(i).optString("id"))) connue = (JSONObject) birthdays.remove(i);
                 }
-                if (naissancePersonne != null) birthdays.put(new JSONObject(naissancePersonne.toString())
+                if (!naissanceLue) {
+                    JSONArray avant = anniversairesConnus();
+                    for (int i = 0; connue == null && i < avant.length(); i++) {
+                        if ("personne".equals(avant.optJSONObject(i).optString("id"))) connue = avant.optJSONObject(i);
+                    }
+                    if (connue != null) birthdays.put(connue);
+                }
+                else if (naissancePersonne != null) birthdays.put(new JSONObject(naissancePersonne.toString())
                         .put("id", "personne").put("name", nz(familyName)).put("soi", true)
                         .put("photo", JSONObject.NULL).put("voix", JSONObject.NULL).put("voixTexte", ""));
             } catch (JSONException e) {

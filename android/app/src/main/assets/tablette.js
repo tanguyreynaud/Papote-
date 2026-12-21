@@ -2267,9 +2267,13 @@
   function todaysBirthdays() {
     var now = new Date();
     var out = [];
+    // Son anniversaire déjà ajouté dans la liste avant le 21/12 (même nom) : seulement « Joyeux anniversaire ! ».
+    var soi = '';
+    for (var j = 0; j < birthdays.length; j++) if (birthdays[j].soi) soi = String(birthdays[j].name || '').toLowerCase();
     for (var i = 0; i < birthdays.length; i++) {
       var b = birthdays[i];
-      if (b.name && estAnniv(b, now)) out.push(b);
+      if (!b.soi && soi && String(b.name || '').toLowerCase() === soi) continue;
+      if ((b.name || b.soi) && estAnniv(b, now)) out.push(b);
     }
     return out;
   }
