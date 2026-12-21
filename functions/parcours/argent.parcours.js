@@ -176,7 +176,7 @@ test('colis revenu, annulé par Tanguy après un mois prélevé : tout rembours�
 
   const r = await stripeRepondToutDeSuite(() => s.appeler('gestionAnnulerCommande', { commande: id, colisRevenu: true }, a.TANGUY));
   await s.calme();
-  assert.strictEqual(r.rembourse, 8500, '60 € de mise en service + le mois prélevé');
+  assert.strictEqual(r.rembourse, 8990, '60 € de mise en service + le mois prélevé (29,90 €)');
   const c = await commande(id);
   assert.strictEqual(c.expedition, 'annulee');
   assert.strictEqual(c.dernierMois, undefined, 'aucun dernier mois prélevé à un client dont le colis est revenu');
