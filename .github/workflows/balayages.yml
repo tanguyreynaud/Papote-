@@ -24,7 +24,7 @@ on:
         type: string
         default: tout
 
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.taches != '' && inputs.taches != 'tout' && format('[partiel] Balayages : {0}', inputs.taches) || (github.event_name == 'push' && github.event.head_commit.message || 'Balayages app famille et admin') }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.taches != '' && inputs.taches != 'tout' && format('[partiel] Balayages : {0}', inputs.taches) || 'Balayages app famille et admin' }}"
 
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
 # rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »

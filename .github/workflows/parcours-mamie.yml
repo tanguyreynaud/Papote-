@@ -10,7 +10,7 @@ on:
     paths: ['web/**', 'firestore.rules', 'storage-eu.rules', 'tests/parcours-mamie/**', 'tests/app-famille/banc.js', 'tests/app-famille/gestes.js', '.github/workflows/parcours-mamie.yml']
   workflow_dispatch:
 
-run-name: "${{ github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-dlattc' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/claude/lot-') && format('[partiel] {0}', github.event.head_commit.message) || (github.event_name == 'push' && github.event.head_commit.message || 'Parcours de Mamie') }}"
+run-name: "${{ github.event_name == 'push' && github.ref != 'refs/heads/claude/project-thread-dlattc' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/claude/lot-') && format('[partiel] Parcours de Mamie : {0}', github.ref_name) || 'Parcours de Mamie' }}"
 
 # Un nouveau push sur la même branche de travail annule l'exécution encore en cours du commit précédent (CI plus
 # rapide, moins d'attente). Jamais sur main ni sur l'admin (claude/project-thread-dlattc) : le bouton « Publier »
