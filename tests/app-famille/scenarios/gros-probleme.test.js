@@ -86,3 +86,25 @@ test('Aide, « Elle ne s\'allume plus » puis « Fermer » : rien d\'autre ne s\
   assert.strictEqual(await g.fenetresOuvertes(julie), 0);
   assert.ok(!(await julie.page.locator('.ps-panneau.ps-ouvert').count()), 'pas de chat ouvert');
 });
+
+// Relecture (21/12) : le sujet choisi tout droit ne joue qu'une fois. Passé à un autre sujet par « Changer », la
+// demande est retrouvée telle quelle à la réouverture de la bulle.
+test('Aide : « Écran cassé », puis « Changer » pour « Tablette abîmée » ; bulle fermée et rouverte : la demande reste sur « Tablette abîmée »', { skip: SANS }, async () => {
+  const julie = await banc.telephone('Julie');
+  await bulle(julie);
+  await g.familleInstallee(julie, { email: 'julie3@exemple.fr', prenom: 'Julie' });
+  await pageAide(julie);
+  await julie.page.click('[data-gros-pb="ecran"]');
+  const carte = julie.page.locator('.ps-decl');
+  await carte.waitFor({ state: 'visible' });
+  await carte.getByRole('button', { name: 'Changer' }).click();
+  await carte.getByRole('button', { name: /Tablette abîmée/ }).click();
+  await julie.page.waitForFunction(() => /Tablette abîmée/.test(document.querySelector('.ps-decl')?.innerText || ''));
+  await julie.page.evaluate(() => window.papoteChat.fermer());
+  await julie.page.waitForTimeout(800);
+  await julie.page.click('#support-assistant');
+  await carte.waitFor({ state: 'visible' });
+  const texte = await carte.innerText();
+  assert.match(texte, /Tablette abîmée/);
+  assert.doesNotMatch(texte, /Écran fissuré ou cassé/);
+});
