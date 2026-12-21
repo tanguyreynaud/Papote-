@@ -2,7 +2,7 @@
 # tablette (version.json et version-test.json sur papote-maj.web.app, puis l'APK annoncé sur GitHub) et
 # vérifie que tout répond, que les empreintes sont les bonnes, que chaque APK annoncé porte une étiquette
 # tablette-* et qu'aucune version annoncée n'est plus ancienne que la dernière étiquetée.
-# Échec = exécution rouge = e-mail « Run failed » de GitHub. Que faire : installation/LISEZMOI-MISES-A-JOUR.md.
+# Échec = exécution rouge = e-mail « Run failed » de GitHub. Que faire : installation/LISEZMOI-MISES-A-JOUR.md (sur la branche de la tablette, claude/project-thread-cmnwxy).
 # Les horaires (schedule) ne tournent que depuis la branche par défaut (main) : ce fichier doit être sur main.
 name: Canal de mise à jour
 
