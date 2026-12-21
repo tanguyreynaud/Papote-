@@ -591,6 +591,10 @@ async function enregistrerSoi({ day, month, year }) {
       toastAgenda('Pas de réseau : enregistré dès son retour');
     } else toastAgenda('Anniversaire enregistré');
     editing = null;
+    // Déjà ajoutée dans la liste comme un proche (avant le 21/12) : le dire, pour qu'elle n'y soit pas deux fois.
+    const nom = String(session.family.name || '').trim().toLowerCase();
+    const double = birthdays.find((b) => String(b.name || '').trim().toLowerCase() === nom);
+    if (double) setTimeout(() => notice(`${double.name} est aussi dans la liste des anniversaires. Supprimez cette ligne : son anniversaire est maintenant en tête.`), 400);
     if (!$('sheet-reminder').hidden && feuilleOuverteLe === ouverture) history.back();
   } catch (error) {
     console.error('Son anniversaire non enregistré', error);
