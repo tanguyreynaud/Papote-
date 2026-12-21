@@ -2439,7 +2439,9 @@ details.card.rg > p:last-child { margin-bottom: 16px; }
 .fab.fab-texte { width: auto; height: 52px; padding: 0 20px 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
 .fab.fab-texte svg { width: 24px; height: 24px; }
 @media (max-height: 799px) {
-  .tiles { gap: 8px; }
+  /* Colonnes égales même si un mot est long (« Anniversaires » poussait sa colonne, 21/12) : il se coupe à son trait d'union discret. */
+  .tiles { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile > span { min-width: 0; hyphens: manual; }
   .tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 18px; font-size: 17px; }
   .tile-icon { width: 40px; height: 40px; padding: 9px; border-radius: 13px; flex: none; }
   /* « Envoyer une photo » à la taille des cases, sans sa 2e ligne (Tanguy, 22/11 : trop gros à côté du reste). */
