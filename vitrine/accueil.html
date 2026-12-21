@@ -45,7 +45,7 @@
 <!-- Référencement (21/12) : le titre et la description reprennent les mots que tapent les familles
      (« tablette senior », « personne âgée », « simple », « 4G »), sans changer ce que la page promet. -->
 <title>Tablette senior simple, 4G comprise · Papote</title>
-<meta name="description" content="Une tablette senior simple pour les personnes âgées : photos, messages et appels vidéo de la famille arrivent tout seuls. 4G comprise, 29,90 € par mois, sans engagement.">
+<meta name="description" content="Une tablette senior simple pour les personnes âgées : photos, messages et appels vidéo de la famille arrivent tout seuls. 4G comprise, 29,90 € par mois, sans engagement.">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":"Organization","@id":"https://mapapote.fr/#papote","name":"Papote","url":"https://mapapote.fr/","areaServed":"FR","description":"Tablette simple pour personnes âgées, reliée à toute la famille : photos, messages et appels vidéo, connexion 4G comprise."},
@@ -60,7 +60,7 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:url" content="https://mapapote.fr/">
 <meta property="og:title" content="Papote · Toute la famille près de Mamie, sans qu'elle touche à rien">
-<meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, connexion 4G comprise. 29,90 € par mois tout compris, sans engagement.">
+<meta property="og:description" content="Photos, vidéos, messages et appels vidéo arrivent tout seuls sur une tablette simple, prêtée et prête à l'emploi, connexion 4G comprise. 29,90 € par mois tout compris, sans engagement.">
 <meta property="og:image" content="https://mapapote.fr/mamie.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg?v=271e067f" type="image/svg+xml">
@@ -207,6 +207,13 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .moment .combien { font: 800 2.2rem/1 var(--display); font-variant-numeric: tabular-nums; }
 .moment .combien small { font: 400 1rem/1.2 var(--body); color: var(--muted); }
 .moment p { color: var(--muted); font-size: 1rem; }
+.bonheur-titre { font: 800 1.35rem/1.2 var(--display); color: var(--text); }
+.bonheurs .moment p { font-size: 1.05rem; }
+.par-jour { margin: .1rem 0 .5rem; color: var(--accent-strong); font-size: 1.1rem; }
+.fin-cta .wrap { text-align: center; }
+.fin-cta h2 { margin-bottom: .6rem; }
+.fin-cta .lead { max-width: 34rem; margin: 0 auto 1.4rem; }
+.fin-cta .rassure { margin-top: .9rem; color: var(--muted); font-size: 1rem; }
 .payer-note { margin-top: 1.25rem; color: var(--muted); font-size: 1rem; }
 /* Comment ça marche : trois étapes, chacune avec son écran dessiné. */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; counter-reset: step; }
@@ -423,36 +430,33 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         </div>
       </div>
       <div class="hero-suite">
-        <p class="verif-4g js-verif-4g"><a href="commande.html?verifier=4g">La 4G passe-t-elle chez votre proche ? Vérifiez avant de payer →</a></p>
+        <p class="verif-4g js-verif-4g"><a href="commande.html?verifier=4g">La 4G est vérifiée à l'adresse de votre proche, avant tout paiement →</a></p>
       </div>
     </div>
 
   </section>
 
-  <section class="band" id="payer">
+  <!-- Ce que ça change (Tanguy 21/12 : « tout le site doit donner envie ») : le bonheur d'abord, le prix ensuite. -->
+  <section class="band" id="change">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">Ce que vous payez</p>
-        <h2>Trois moments, rien de caché.</h2>
+        <p class="eyebrow">Ce que ça change</p>
+        <h2>Des petits bonheurs, tous les jours.</h2>
       </div>
-      <div class="payer">
+      <div class="payer bonheurs">
         <div class="moment">
-          <span class="quand">À la commande</span>
-          <span class="combien">60 € <small>une seule fois</small></span>
-          <p>La mise en service : la tablette arrive prête, reliée à votre famille, avec la livraison offerte.</p>
+          <span class="bonheur-titre">Elle voit grandir les petits</span>
+          <p>Les photos et les vidéos de toute la famille arrivent chez elle, en grand.</p>
         </div>
         <div class="moment">
-          <span class="quand">À la réception</span>
-          <span class="combien">0 €</span>
-          <p>Vous avez 30 jours pour changer d'avis : vous renvoyez la tablette avec le retour offert et les 60 € vous sont remboursés.</p>
+          <span class="bonheur-titre">Vous la voyez sourire</span>
+          <p>Un appel vidéo quand vous voulez. Elle n'a rien à toucher.</p>
         </div>
         <div class="moment">
-          <span class="quand">Chaque mois, une fois écoulé</span>
-          <span class="combien">29,90 € <small>tout compris</small></span>
-          <p>Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
+          <span class="bonheur-titre">Vous savez qu'elle a vu</span>
+          <p>L'appli vous dit quand elle a regardé votre photo.</p>
         </div>
       </div>
-      <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
     </div>
   </section>
 
@@ -466,7 +470,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <div class="step">
           <h3>Vous envoyez une photo</h3>
           <p>Depuis l'appli Papote sur votre téléphone, Android ou iPhone, sans rien installer depuis un magasin d'applis.</p>
-          <figure class="visuel"><div class="tel"><picture><source type="image/webp" srcset="ecran-envoi-340.webp?v=6a16a854 340w, ecran-envoi-450.webp?v=02eaf3b9 450w, ecran-envoi.webp?v=63dcfbb4 600w" sizes="168px"><img src="ecran-envoi.jpg?v=4aa40bec" alt="L'appli famille : deux photos choisies, une légende, le bouton Envoyer" width="600" height="1298" loading="lazy"></picture></div></figure>
+          <figure class="visuel"><div class="tel"><picture><source type="image/webp" srcset="ecran-envoi-340.webp?v=6a16a854 340w, ecran-envoi-450.webp?v=02eaf3b9 450w, ecran-envoi.webp?v=63dcfbb4 600w" sizes="168px"><img src="ecran-envoi.jpg?v=4aa40bec" alt="L'appli famille : deux photos choisies, une légende, le bouton Envoyer" width="600" height="1298" loading="lazy"></picture></div></figure>
         </div>
         <div class="step">
           <h3>Elle apparaît en grand sur la tablette</h3>
@@ -481,6 +485,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
     </div>
   </section>
+
 
   <section class="band">
     <div class="wrap split">
@@ -519,6 +524,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <blockquote>« Ma grand-mère a 93 ans et n'a jamais touché un ordinateur. Je voulais qu'elle voie les photos de la famille et nos visages, sans rien avoir à apprendre. Papote, c'est la tablette que j'ai faite pour elle. Aujourd'hui, je la propose à d'autres familles. »</blockquote>
           <p><b>Tanguy Reynaud</b>, fondateur de Papote, à Lyon</p>
           <ul class="faits">
+            <li class="coche">La première Papote est chez elle depuis décembre 2026.</li>
             <li class="coche">Chaque tablette est préparée et vérifiée à la main, une par une.</li>
             <li class="coche">Une question&nbsp;? <button type="button" class="ps-lien" data-ouvrir-chat>Le chat répond tout de suite</button>, et notre équipe prend le relais si besoin.</li>
             <li class="coche">Une entreprise française, à Lyon. Sans caution ni engagement.</li>
@@ -528,7 +534,34 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     </div>
   </section>
 
-  <section id="tarifs" class="band">
+  <section class="band" id="payer">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Ce que vous payez</p>
+        <h2>Trois moments, rien de caché.</h2>
+      </div>
+      <div class="payer">
+        <div class="moment">
+          <span class="quand">À la commande</span>
+          <span class="combien">60 € <small>une seule fois</small></span>
+          <p>La mise en service : la tablette arrive prête, reliée à votre famille, avec la livraison offerte.</p>
+        </div>
+        <div class="moment">
+          <span class="quand">À la réception</span>
+          <span class="combien">0 €</span>
+          <p>Vous avez 30 jours pour changer d'avis : vous renvoyez la tablette avec le retour offert et les 60 € vous sont remboursés.</p>
+        </div>
+        <div class="moment">
+          <span class="quand">Chaque mois, une fois écoulé</span>
+          <span class="combien">29,90 € <small>tout compris</small></span>
+          <p>Sans engagement : vous arrêtez quand vous voulez depuis l'appli.</p>
+        </div>
+      </div>
+      <p class="payer-note">La tablette est prêtée pendant tout l'abonnement et nous revient à la fin. Pas de caution.</p>
+    </div>
+  </section>
+
+  <section id="tarifs">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">Tarifs</p>
@@ -537,6 +570,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <form class="offre" id="offre" action="commande.html">
         <div class="offre-base">
           <div class="price"><strong id="offre-prix">29,90 €</strong><span>par mois tout compris, sans engagement</span></div>
+          <p class="par-jour">Soit <b>moins d'1 € par jour</b>.</p>
           <p class="mes"><b>+ 60 €</b> une seule fois à la commande, pour la mise en service.</p>
           <ul class="included">
             <li class="coche">Tablette prêtée avec sa carte SIM 4G, livrée prête à l'emploi, livraison offerte</li>
@@ -596,45 +630,45 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <div class="faq" id="faq">
         <details>
           <summary>Mon proche n'a jamais utilisé de tablette. Est-ce un problème&nbsp;?</summary>
-          <p>Non, c'est pour ça que Papote existe. La tablette n'a qu'un écran d'accueil : l'heure, la date, la météo et vos photos. Les envois s'affichent seuls, et un appel vidéo démarre dès qu'elle regarde l'écran. Pour voir les anciennes photos, il suffit de toucher l'écran.</p>
+          <p>Non, c'est justement pour lui. La tablette n'a qu'un écran&nbsp;: l'heure, la météo et vos photos. Vos envois s'affichent seuls, et l'appel vidéo démarre dès qu'il regarde l'écran.</p>
         </details>
         <details>
           <summary>Comment se passe l'installation&nbsp;?</summary>
-          <p>Votre espace famille est créé dès la commande : dans l'appli, vous choisissez le nom affiché, vous envoyez les premières photos et vous invitez vos proches, avant même l'arrivée de la tablette. Elle arrive prête et déjà reliée à votre famille : vous la branchez, elle se connecte toute seule grâce à sa carte SIM et retrouve votre famille, sans code à scanner. C'est fait en une minute.</p>
+          <p>En une minute. La tablette arrive prête et déjà reliée à votre famille&nbsp;: vous la branchez, c'est tout. Et dès la commande, vous pouvez inviter vos proches et envoyer les premières photos&nbsp;: elles l'attendront.</p>
         </details>
         <details>
           <summary>Faut-il une box internet chez mon proche&nbsp;?</summary>
-          <p>Non. La tablette a sa propre carte SIM 4G, comprise dans le prix : elle se connecte toute seule. Chaque mois, la carte a 1 Go d'internet, partagé entre appels vidéo, photos et vidéos : s'il ne sert qu'aux appels vidéo, environ 3 h par mois. Près de la limite, l'image des appels baisse, puis seul le son reste ; une vidéo en trop n'est pas perdue, elle s'affiche le mois suivant ou dès qu'un Wi-Fi est là. Une fois le volume épuisé, internet continue au ralenti jusqu'au mois suivant (messages et photos passent encore, plus lentement), sans rien à payer, et le bouton SOS prévient toujours la famille par SMS et appel. Si votre proche a une box, ajoutez son <span class="insecable">Wi-Fi</span> depuis l'appli : tout devient illimité, au même prix. À la commande, nous vérifions que la 4G passe bien chez votre proche ; si la tablette capte mal dans la maison, vous avez 30 jours pour la renvoyer.</p>
+          <p>Non, bonne nouvelle&nbsp;: la 4G est comprise. La tablette a sa propre carte SIM avec 1&nbsp;Go par mois, soit environ 3&nbsp;h d'appels vidéo s'il ne sert qu'à ça. Une fois épuisé, internet continue au ralenti, sans rien à payer. Votre proche a une box&nbsp;? Ajoutez son <span class="insecable">Wi-Fi</span> depuis l'appli et tout devient illimité. La 4G est vérifiée à son adresse avant la commande.</p>
         </details>
         <details>
           <summary>Je veux l'offrir, comment faire&nbsp;?</summary>
-          <p>Commandez à votre nom et choisissez un point relais près de chez votre proche, ou près de chez vous si vous la lui apportez. La tablette arrive prête et déjà reliée à votre famille : on la branche, c'est tout. Votre proche n'a rien à régler ni à apprendre, et c'est vous qui gérez l'abonnement.</p>
+          <p>Rien de plus simple. Commandez à votre nom et choisissez un point relais près de chez vous ou de chez votre proche. La tablette arrive prête&nbsp;: on la branche, c'est tout. C'est vous qui gérez l'abonnement.</p>
         </details>
         <details>
           <summary>Et si ça ne lui plaît pas&nbsp;?</summary>
-          <p>Vous avez 30 jours après la réception de la tablette pour changer d'avis : le bouton « Annuler ma commande » de l'appli suffit. Vous nous renvoyez la tablette avec le retour offert, vous ne payez rien pour l'abonnement et les 60 € de mise en service vous sont remboursés.</p>
+          <p>Vous avez 30 jours pour changer d'avis, en un bouton dans l'appli. Vous renvoyez la tablette, le retour est offert, et les 60&nbsp;€ vous sont remboursés. Vous ne payez rien d'autre.</p>
         </details>
         <details>
           <summary>Suis-je engagé&nbsp;? Comment résilier&nbsp;?</summary>
-          <p>Non, Papote est sans engagement. Un responsable de la famille résilie en ligne, à tout moment, depuis l'appli (Réglages, « Mon profil », « Factures et résiliation », puis « Résilier l'abonnement »), ou sans l'appli sur la page <a href="resilier.html">Résilier mon abonnement</a> : l'abonnement s'arrête à la fin du mois en cours, qui est le dernier prélevé, sans calcul au prorata. Pas de lettre recommandée : quelques clics suffisent. En cas d'hospitalisation de votre proche, chaque mois passé plus de 2 semaines à l'hôpital n'est pas prélevé, sur justificatif.</p>
+          <p>Non, jamais. Vous résiliez en quelques clics depuis l'appli, ou sur la page <a href="resilier.html">Résilier mon abonnement</a>. Pas de lettre recommandée. L'abonnement s'arrête à la fin du mois en cours. Et si votre proche est hospitalisé plus de 2 semaines, le mois n'est pas prélevé, sur justificatif.</p>
         </details>
         <details>
           <summary>Comment se passe le paiement&nbsp;?</summary>
-          <p>Par carte bancaire (Apple Pay et Google Pay compris) ou par prélèvement sur votre compte bancaire, sur une page de paiement sécurisée (Stripe). L'abonnement est prélevé chaque mois sur le même moyen de paiement. La tablette part dès que le premier paiement est confirmé : tout de suite par carte, quelques jours par prélèvement. Depuis l'appli famille, Réglages, « Mon profil », « Factures et résiliation », vous retrouvez vos factures et changez de moyen de paiement.</p>
+          <p>Par carte bancaire (Apple Pay et Google Pay compris) ou par prélèvement, sur une page sécurisée (Stripe). Vos factures sont dans l'appli, et vous changez de moyen de paiement quand vous voulez.</p>
         </details>
         <details>
           <summary>Que deviennent nos photos et nos données&nbsp;?</summary>
-          <p>Elles servent uniquement à les afficher sur la tablette de votre famille. Elles ne sont ni revendues ni utilisées pour de la publicité. Votre e-mail et votre téléphone servent seulement à votre commande et à vous aider : jamais vendus, et nos nouvelles seulement si vous avez coché la case. La page « Vos données » de l'appli montre ce qui est conservé, et chacun peut supprimer ses envois à tout moment. Pour effacer toute la famille, il suffit de nous écrire. Et chacun peut supprimer son propre compte dans l'appli (Réglages, « Mon profil », « Supprimer mon compte »).</p>
+          <p>Elles servent seulement à les afficher sur la tablette de votre famille. Jamais revendues, jamais de publicité. Chacun peut supprimer ses envois, ou son compte, à tout moment depuis l'appli.</p>
         </details>
         <button class="faq-plus" type="button" id="faq-plus">Voir toutes les questions →</button>
         <div class="suite">
           <details>
             <summary>Mon proche peut-il appeler la famille&nbsp;?</summary>
-            <p>Oui. Sur l'accueil, le bouton « Appeler » montre les photos de la famille : elle touche celle du proche voulu et son portable sonne (appel audio, pour les proches qui ont donné leur numéro dans l'appli). En option, le bouton « SOS famille » envoie un SMS à toute la famille, puis la tablette appelle un par un les 5 premiers proches de l'ordre choisi jusqu'à ce que l'un d'eux réponde, avec 5 secondes pour annuler en cas d'appui par erreur. Ce n'est pas un service d'urgence : pour une urgence, c'est le 15 ou le 112. Et quand c'est la famille qui appelle en vidéo, l'appel démarre dès qu'elle regarde l'écran (ou d'un toucher sur « Décrocher »).</p>
+            <p>Oui. Il touche la photo d'un proche et son portable sonne. En option, le bouton «&nbsp;SOS famille&nbsp;» prévient toute la famille par SMS, puis appelle les proches un par un jusqu'à ce que l'un d'eux réponde. Ce n'est pas un service d'urgence&nbsp;: pour une urgence, c'est le 15 ou le 112.</p>
           </details>
           <details>
             <summary>Comment la tablette est-elle livrée&nbsp;?</summary>
-            <p>Gratuitement, en point relais Mondial Relay, en France métropolitaine : vous choisissez le point qui vous arrange au moment de commander, près de chez vous ou de chez votre proche. Nous préparons et vérifions chaque tablette à la main, avec sa carte SIM : elle est expédiée sous 3 à 5 jours ouvrés. Dès que la tablette part, vous recevez un e-mail avec le lien de suivi, puis un message de Mondial Relay quand elle vous attend.</p>
+            <p>Gratuitement, en point relais Mondial Relay, en France métropolitaine. Chaque tablette est préparée à la main et part sous 3 à 5 jours ouvrés. Vous recevez le lien de suivi par e-mail.</p>
           </details>
           <details>
             <summary>Qui peut envoyer des photos&nbsp;?</summary>
@@ -642,23 +676,23 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           </details>
           <details>
             <summary>Faut-il installer une application sur mon téléphone&nbsp;?</summary>
-            <p>Il suffit d'ouvrir le lien Papote dans le navigateur, sur Android comme sur iPhone. Vous pouvez ensuite l'ajouter à l'écran d'accueil comme une appli, sans passer par un magasin d'applications.</p>
+            <p>Non&nbsp;: un lien suffit, sur Android comme sur iPhone. Vous pouvez ensuite l'ajouter à l'écran d'accueil comme une appli.</p>
           </details>
           <details>
             <summary>La tablette reste-t-elle allumée tout le temps&nbsp;?</summary>
-            <p>Elle reste branchée et affiche vos photos toute la journée. La nuit, aux heures choisies par la famille dans l'appli, l'écran se met en veille, et il s'assombrit en soirée pour ne pas éblouir. Un toucher le rallume, un appel le réveille.</p>
+            <p>Elle reste branchée et affiche vos photos toute la journée. Le soir, l'écran s'assombrit, puis se met en veille la nuit. Un toucher ou un appel le rallume.</p>
           </details>
           <details>
             <summary>Que se passe-t-il à la fin de l'abonnement&nbsp;?</summary>
-            <p>La tablette est prêtée : vous nous la renvoyez dans les 30 jours qui suivent la fin de l'abonnement, avec sa carte SIM, son support, son chargeur et son câble. Tout élément non rendu est facturé : tablette 130 €, chargeur et câble 10 €, carte SIM 10 €, soit 150 € si rien ne revient. Le support n'est jamais facturé et le retour est offert.</p>
+            <p>Vous nous renvoyez la tablette dans les 30 jours, le retour est offert. Seul un élément non rendu est facturé (tablette 130&nbsp;€, chargeur et câble 10&nbsp;€, carte SIM 10&nbsp;€).</p>
           </details>
           <details>
             <summary>Quelles garanties sur la tablette&nbsp;?</summary>
-            <p>Vous disposez de 30 jours après la réception pour changer d'avis : vous nous renvoyez la tablette et tout ce que vous avez payé vous est remboursé. La tablette reste la nôtre : si elle tombe en panne, nous la remplaçons, et elle nous est rendue en fin d'abonnement. L'usure normale n'est jamais facturée. La casse (écran brisé, liquide renversé) n'est pas couverte : l'élément cassé est alors facturé à son prix (tablette 130 €), sans caution demandée d'avance. Une perte ou un vol est facturé 140 €.</p>
+            <p>Si la tablette tombe en panne, elle est remplacée, sans frais. L'usure normale n'est jamais facturée. Seule la casse (écran brisé, liquide renversé) est facturée à son prix (tablette 130&nbsp;€), et une perte ou un vol 140&nbsp;€. Pas de caution d'avance.</p>
           </details>
           <details>
             <summary>Et si un paiement échoue&nbsp;?</summary>
-            <p>Vous êtes prévenu par e-mail et tout continue de fonctionner pendant 7 jours. Sans règlement, la tablette se met en pause. Elle repart toute seule dès que le paiement passe. Si rien n'est réglé 30 jours après la pause, l'abonnement s'arrête et nous vous demandons de renvoyer la tablette, le retour est offert.</p>
+            <p>Pas de panique&nbsp;: vous êtes prévenu par e-mail et tout continue de marcher pendant 7 jours. Sans règlement, la tablette se met en pause, puis repart toute seule dès que le paiement passe.</p>
           </details>
           <details>
             <summary>Qui contacter en cas de souci&nbsp;?</summary>
@@ -666,6 +700,16 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           </details>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- Dernier coup de pouce (Tanguy 21/12) : ceux qui lisent les questions hésitent, on lève le risque. -->
+  <section class="band fin-cta" id="essayer">
+    <div class="wrap">
+      <h2>Faites-lui la surprise.</h2>
+      <p class="lead">Essayez 30 jours. Si ça ne lui plaît pas, vous renvoyez la tablette et les 60 € vous sont remboursés.</p>
+      <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
+      <p class="rassure">Livraison offerte · Sans engagement · Sans&nbsp;caution</p>
     </div>
   </section>
 </main>
