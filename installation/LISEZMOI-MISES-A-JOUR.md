@@ -30,6 +30,7 @@ la protection Blackview, redescend à 60 %. Elle est installée **uniquement par
 | `publier-mise-a-jour.ps1 -Test` | compile le code enregistré et le publie pour les tablettes de test |
 | `promouvoir-mise-a-jour.ps1` | passe la version de test à toutes les tablettes, sans recompiler |
 | `publier-mise-a-jour.ps1` | compile et publie pour toutes les tablettes |
+| `publier-mise-a-jour.ps1 -Test -GitHub` (ou sans `-Test`) | même chose, mais avec l'APK compilé et signé par GitHub (Actions > « APK tablette ») au lieu de compiler sur ce PC : télécharger d'abord son .zip (« Artifacts ») dans Téléchargements, ou donner `-Fichier <chemin>`. Refusé si l'APK ne vient pas du commit de ce PC, n'a pas le même numéro ou une autre empreinte |
 | `revenir-en-arriere.ps1` | republie une ancienne version (voir plus bas) |
 | `verifier-canal-maj.ps1` | vérifie ce qui est en ligne (le même contrôle que GitHub fait chaque jour) |
 

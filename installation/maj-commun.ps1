@@ -226,6 +226,48 @@ function Build-Apk($work) {
     return "$work\android\app\build\outputs\apk\release\app-release.apk"
 }
 
+# APK compilé et signé par GitHub (Actions > « APK tablette », Tanguy 21/12) au lieu de le compiler sur ce PC.
+# $chemin : le .zip téléchargé depuis « Artifacts » (ou son dossier décompressé) ; vide = dans Téléchargements,
+# papote-tablette-<version>-<numéro>.zip, le nom que lui donne GitHub. Son info.json doit dire qu'il a été compilé
+# depuis le commit $source (celui de ce PC) avec ce numéro de version, et l'empreinte de l'APK doit correspondre.
+# La clé de signature a déjà été comparée par GitHub à celle des tablettes. Renvoie le chemin de l'APK.
+function Get-ApkGitHub($chemin, $source, [int]$code, $name, $work) {
+    $nom = "papote-tablette-$name-$code"
+    if (-not $chemin) {
+        $dl = Join-Path $env:USERPROFILE 'Downloads'
+        $chemin = @((Join-Path $dl "$nom.zip"), (Join-Path $dl $nom)) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $chemin) {
+            throw "Publication arrêtée, rien n'a été changé : $nom.zip est introuvable dans Téléchargements. Sur GitHub : Actions > « APK tablette » > le dernier lancement vert > « Artifacts » > $nom, puis relancez."
+        }
+    }
+    if (-not (Test-Path $chemin)) { throw "Publication arrêtée, rien n'a été changé : $chemin est introuvable." }
+    $dossier = $chemin
+    if ((Get-Item $chemin) -isnot [System.IO.DirectoryInfo]) {
+        $dossier = Join-Path $work 'apk-github'
+        if (Test-Path $dossier) { Remove-Item -Recurse -Force $dossier }
+        New-Item -ItemType Directory -Force $work | Out-Null
+        # Expand-Archive refuse une autre extension que .zip (PowerShell 5) : copie sous un nom en .zip.
+        $zip = Join-Path $work 'apk-github.zip'
+        Copy-Item $chemin $zip -Force
+        Expand-Archive $zip -DestinationPath $dossier
+    }
+    $infoChemin = Join-Path $dossier 'info.json'
+    if (-not (Test-Path $infoChemin)) { throw "Publication arrêtée, rien n'a été changé : info.json manque dans $chemin (ce n'est pas un APK de « APK tablette »)." }
+    $info = [System.IO.File]::ReadAllText($infoChemin) | ConvertFrom-Json
+    $apks = @(Get-ChildItem $dossier -Filter *.apk)
+    if ($apks.Count -ne 1) { throw "Publication arrêtée, rien n'a été changé : $chemin doit contenir un seul APK ($($apks.Count) trouvé(s))." }
+    if ("$($info.commit)" -ne $source) {
+        $court = "$($info.commit)"; if ($court.Length -gt 8) { $court = $court.Substring(0, 8) }
+        throw "Publication arrêtée, rien n'a été changé : cet APK a été compilé depuis le commit $court, pas depuis celui de ce PC ($($source.Substring(0, 8))). Faites « git pull » (ou relancez « APK tablette » sur la bonne branche), puis relancez."
+    }
+    if ([int]$info.versionCode -ne $code -or "$($info.versionName)" -ne $name) {
+        throw "Publication arrêtée, rien n'a été changé : cet APK porte la version $($info.versionName) ($($info.versionCode)), pas $name ($code)."
+    }
+    $sha = (Get-FileHash $apks[0].FullName -Algorithm SHA256).Hash.ToLower()
+    if ($sha -ne "$($info.sha256)".ToLower()) { throw "Publication arrêtée, rien n'a été changé : l'empreinte de l'APK ne correspond pas à info.json (fichier abîmé au téléchargement ?)." }
+    return $apks[0].FullName
+}
+
 # Garde-fou « Urgence ? » (Tanguy, 05/11) : pas deux versions pour toutes les tablettes en moins de 30 jours,
 # sauf urgence. La date est celle du dernier envoi de installation/Papote.apk (une publication stable = un commit).
 function Confirm-StableCadence {
