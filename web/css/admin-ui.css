@@ -1235,3 +1235,32 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body .dialog-liste .incident-texte { font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
 .admin-body .dialog-liste .incident-pied { font-size: 13px; margin-top: 4px; }
 .admin-body .etat-voir { display: block; margin-top: 6px; padding: 0; text-align: left; color: var(--accent, #3b5bdb); font-weight: 600; }
+
+/* Admin plus claire (21/12, Tanguy : « crayons sur chaque ligne ») : plus de crayon affiché en permanence. La ligne
+   s'éclaire au survol avec son crayon (souris) ; au doigt, toucher la ligne ouvre la modification (déjà le cas). Le
+   bouton reste là pour le clavier (visible quand il a le focus) et garde sa place, les valeurs ne bougent pas. */
+.admin-body dl.fiche dd.modifiable:not(.en-saisie) > button.crayon { opacity: 0; transition: opacity .12s; }
+.admin-body dl.fiche dd.modifiable:not(.en-saisie) > button.crayon:focus-visible { opacity: 1; }
+@media (hover: hover) {
+  .admin-body dl.fiche.kv dd.modifiable:not(.en-saisie) { cursor: pointer; transition: background-color .12s; }
+  .admin-body dl.fiche.kv dd.modifiable:not(.en-saisie):hover,
+  .admin-body dl.fiche.kv dt.modifiable:has(+ dd.modifiable:not(.en-saisie):hover) { background: #f4f3ff; }
+  .admin-body dl.fiche.kv dd.modifiable:not(.en-saisie):hover > button.crayon { opacity: 1; color: var(--accent); }
+}
+/* Boutons au pied d'une carte (« Tout est juste », « Ajouter un document » / « Ce n'est pas la facture ») : une seule
+   petite taille, côte à côte et de même largeur, l'un sous l'autre au téléphone. */
+.admin-body .pied-carte { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.admin-body .pied-carte.egaux > button { flex: 1 1 0; }
+.admin-body .pied-carte > button { min-height: 36px; padding: 7px 14px; font-size: 14px; }
+@media (max-width: 600px) { .admin-body .pied-carte.egaux { flex-direction: column; } }
+/* Dépense lue dans un e-mail : ce qu'il faut vérifier, en tête de la carte (plus de bandeau). */
+.admin-body .a-verifier-tete { margin: 0 0 10px; }
+.admin-body .a-verifier-tete strong { display: block; font-size: 15px; }
+.admin-body .a-verifier-tete span { display: block; color: var(--muted); font-size: 14px; }
+/* « Quand le Go est épuisé » : petit choix à deux cases au lieu de deux gros boutons. */
+.admin-body .fins-forfait { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); max-width: none; }
+.admin-body button.choix-fin-forfait { min-height: 32px; padding: 4px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; }
+.admin-body button.choix-fin-forfait[aria-pressed="true"] { background: #4f46e5; color: #fff; }
+/* Menu en 3 espaces (21/12) : un petit titre au-dessus de chaque groupe. */
+.admin-body .nav nav .nav-rubrique { margin: 16px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 860px) { .admin-body .nav.ouvert nav .nav-rubrique { margin-top: 12px; } }
