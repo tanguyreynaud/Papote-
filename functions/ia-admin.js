@@ -52,7 +52,7 @@ const MESSAGE_PANNE = 'L’aide ne répond pas pour le moment. Les 6 cas du guid
 const MESSAGE_VIDE = 'Je n’ai pas de réponse sûre. Regardez les 6 cas du guide, juste en dessous.';
 
 // Écrans de l'admin que la réponse peut ouvrir (ceux du guide), et les deux sites extérieurs du guide.
-const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#clients/liste', '#clients/familles', '#stock/tablettes', '#stock/sim',
+const LIENS_FIXES = ['#aide', '#accueil', '#commandes', '#envois', '#clients/liste', '#clients/familles', '#stock/tablettes', '#stock/sim',
   '#compta/factures', 'https://dashboard.stripe.com', 'https://status.firebase.google.com'];
 
 const CONSIGNES = `Tu es l'assistant de l'espace admin de Papote (tablettes pour seniors prêtées aux familles, avec abonnement et carte SIM). L'administrateur te pose ses questions, souvent depuis son téléphone : réponds court et juste.
