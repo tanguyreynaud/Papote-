@@ -48,4 +48,52 @@ function pageAvecAvis(gabarit, liste) {
   return gabarit.replace('<!-- AVIS -->', sectionAvis(liste));
 }
 
-module.exports = { sectionAvis, pageAvecAvis, MAX_AVIS };
+// ---------- Page « Témoignages » (vitrine/temoignages.html, 21/12) ----------
+// Mêmes documents avis/{id}, avec trois champs en plus : photo (adresse https d'une image, facultative),
+// recueilliLe (date du témoignage : Timestamp, Date ou « AAAA-MM-JJ ») et accord (true : la famille a dit oui
+// à la publication). Un témoignage sans accord === true ni date n'est jamais montré (Tanguy, 15/12 : vrais, datés,
+// avec accord). Le texte n'est jamais réécrit.
+const MAX_TEMOIGNAGES = 30;
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+function dateTemoignage(v) {
+  if (v == null || v === '') return null;
+  let d = null;
+  if (v instanceof Date) d = v;
+  else if (typeof v.toDate === 'function') d = v.toDate();
+  else if (typeof v === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(v)) d = new Date(`${v.length === 7 ? `${v}-01` : v}T12:00:00Z`);
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+function photoSure(v) {
+  const t = String(v || '').trim();
+  return /^https:\/\/[^\s"'<>]+$/.test(t) ? t : '';
+}
+
+function sectionTemoignages(liste) {
+  const temoignages = (liste || [])
+    .filter((a) => a && a.visible === true && a.accord === true && dateTemoignage(a.recueilliLe)
+      && String(a.texte || '').trim() && String(a.prenom || '').trim())
+    .sort((a, b) => (Number(a.ordre) || 0) - (Number(b.ordre) || 0))
+    .slice(0, MAX_TEMOIGNAGES);
+  if (!temoignages.length) return '';
+  const cartes = temoignages.map((a) => {
+    const d = dateTemoignage(a.recueilliLe);
+    const qui = [a.relation, a.ville].map((x) => String(x || '').trim()).filter(Boolean).map(echapper).join(' · ');
+    const photo = photoSure(a.photo);
+    return `    <figure class="temoignage"><div class="qui">${photo ? `<img src="${echapper(photo)}" alt="" width="58" height="58" loading="lazy">` : ''}`
+      + `<div><b>${echapper(String(a.prenom).trim())}</b>${qui ? `<span>${qui}</span>` : ''}</div></div>`
+      + `<blockquote>« ${echapper(String(a.texte).trim())} »</blockquote>`
+      + `<time datetime="${d.toISOString().slice(0, 10)}">Témoignage recueilli en ${MOIS[d.getUTCMonth()]} ${d.getUTCFullYear()}</time></figure>`;
+  }).join('\n');
+  return `  <div class="temoignages">\n${cartes}\n  </div>`;
+}
+
+// Le gabarit garde son bloc « Papote vient de démarrer » entre les deux marqueurs : remplacé dès qu'il y a un témoignage.
+function pageAvecTemoignages(gabarit, liste) {
+  const section = sectionTemoignages(liste);
+  if (!section) return gabarit;
+  return gabarit.replace(/<!-- TEMOIGNAGES[\s\S]*?<!-- \/TEMOIGNAGES -->/, section);
+}
+
+module.exports = { sectionAvis, pageAvecAvis, MAX_AVIS, sectionTemoignages, pageAvecTemoignages, dateTemoignage };
