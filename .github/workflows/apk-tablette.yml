@@ -18,6 +18,11 @@ on:
         description: Branche de la tablette à compiler
         default: claude/project-thread-cmnwxy
         required: true
+  # ESSAI SEULEMENT (21/12) : lancement à l'envoi de la branche de ce fil, avant que le fichier soit sur main.
+  # À RETIRER avant la fusion dans main.
+  push:
+    branches: [claude/project-thread-5qjrps]
+    paths: ['.github/workflows/apk-tablette.yml']
 
 concurrency:
   group: apk-tablette
