@@ -14,8 +14,14 @@
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   var IDLE_MS = 90000;   // retour à l'accueil après 1 min 30 sans toucher l'écran
-  var FRAME_MS = 12000;  // changement de photo sur l'accueil
-  var SLIDE_MS = 10000;  // défilement tout seul du diaporama
+  var FRAME_MS = 12000;  // changement de photo sur l'accueil (rythme « Normal »)
+  var SLIDE_MS = 10000;  // défilement tout seul du diaporama (rythme « Normal »)
+  // Vitesse des photos choisie par la famille (ap74, Tanguy 17/12) : options.diaporama = 'lent' | 'rapide' (Sync.java),
+  // absent = normal. Lent : deux fois plus long ; rapide : un peu plus de la moitié. Vaut pour l'accueil et le diaporama.
+  var RYTHMES_PHOTOS = { lent: 2, rapide: 0.6 };
+  function rythmePhotos() { return RYTHMES_PHOTOS[options && options.diaporama] || 1; }
+  function frameMs() { return Math.round(FRAME_MS * rythmePhotos()); }
+  function slideMs() { return Math.round(SLIDE_MS * rythmePhotos()); }
   var JEUX_MS = 5 * 60000; // retour à l'accueil après 5 min sans toucher l'écran dans un jeu (Tanguy, 09/12 : 10 min, trop long)
   var CALM_MS = 4000;    // les flèches et « Accueil » s'effacent après 4 s sans toucher l'écran
 
@@ -724,7 +730,7 @@
       if (slides[photoIndex] && !slides[photoIndex].image) return; // la vidéo passe au suivant à sa fin
       photoIndex = (photoIndex + 1) % slides.length;
       renderPhoto();
-    }, SLIDE_MS);
+    }, slideMs());
   }
 
   // ---------- Vidéos dans le diaporama ----------
@@ -767,7 +773,7 @@
       v.classList.toggle('paysage', !portrait);
     };
     setTimeout(reveal, 3000); // au pire, au bout de 3 s
-    v.onerror = function () { reveal(); clearTimeout(slideTimer); slideTimer = setTimeout(next, SLIDE_MS); }; // vidéo illisible : on passe
+    v.onerror = function () { reveal(); clearTimeout(slideTimer); slideTimer = setTimeout(next, slideMs()); }; // vidéo illisible : on passe
     v.onloadeddata = function () {
       if (bgDone || token !== fadeToken) return;
       bgDone = true;
@@ -4312,7 +4318,7 @@
   }
 
   // ---------- Options réglées par la famille : Écouter, Jeux ----------
-  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil } ; la radio a été retirée le 07/12 (lu par Sync.java).
+  // families/{fid}.options = { lecture, sos, meteo, rappelsAccueil, dureeAffichage, jeux, raccrocher, accueil, diaporama } ; la radio a été retirée le 07/12 (lu par Sync.java).
 
   var options = {};
 
@@ -4331,6 +4337,12 @@
     if (weatherReady) show($('weather'), options.meteo !== false);
     checkReminders();
     majAccueil();
+    // Vitesse des photos changée par la famille : l'accueil et le diaporama prennent le nouveau rythme tout de suite.
+    // (onPosts redonne les options à chaque envoi : rien n'est relancé tant que la vitesse ne change pas.)
+    if (cadreTimer && cadreRythme !== frameMs()) {
+      planifierCadre();
+      if (isShown('view-photos')) restartSlides();
+    }
   }
 
   // « Écouter » : la tablette lit le message ou le rappel à voix haute.
@@ -5288,6 +5300,22 @@
 
   // ---------- Événements ----------
 
+  // Photo suivante sur l'accueil, au rythme choisi par la famille (frameMs) : relu à chaque photo, et repris tout de
+  // suite quand la famille change la vitesse (setOptions).
+  var cadreTimer = null, cadreRythme = 0;
+  function planifierCadre() {
+    clearTimeout(cadreTimer);
+    cadreRythme = frameMs();
+    cadreTimer = setTimeout(function () {
+      planifierCadre();
+      // La nuit, sous l'écran noir, la photo de l'accueil ne change plus : chaque changement relançait
+      // un fondu et un zoom de 12 s (FRAME_MS = 12 s, donc une animation sans fin) que personne ne voit.
+      if (!photos.length || !isShown('view-home') || asleep) return;
+      frameIndex = (frameIndex + 1) % Math.min(photos.length, 20);
+      renderFrame();
+    }, cadreRythme);
+  }
+
   function start() {
     fillIcons();
     setupSleep();
@@ -5296,13 +5324,7 @@
     tick();
     tick();
     setInterval(tick, 1000);
-    setInterval(function () {
-      // La nuit, sous l'écran noir, la photo de l'accueil ne change plus : chaque changement relançait
-      // un fondu et un zoom de 12 s (FRAME_MS = 12 s, donc une animation sans fin) que personne ne voit.
-      if (!photos.length || !isShown('view-home') || asleep) return;
-      frameIndex = (frameIndex + 1) % Math.min(photos.length, 20);
-      renderFrame();
-    }, FRAME_MS);
+    planifierCadre();
 
     on(document, 'touchstart', resetIdle);
     // Un toucher (OK, Écouter…) arrête aussi le carillon d'arrivée, pas seulement le visage vu.

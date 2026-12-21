@@ -3354,6 +3354,7 @@ final class Sync {
      * Sauf lecture, meteo et rappelsAccueil (voix haute, météo et prochain rappel de l'accueil) : actifs sauf si false.
      * raccrocher : false = plus de bouton « Raccrocher » sur la tablette (families/{fid}.sansRaccrocher, réglé dans l'admin, 13/12).
      * dureeAffichage : minutes d'affichage d'un envoi ou d'un rappel pas vu (1 à 5, 5 sans réglage : Tanguy, 27/11).
+     * diaporama : "lent" ou "rapide", vitesse des photos de l'accueil et du diaporama (absent : normal, 21/12).
      */
     private JSONObject options = new JSONObject();
 
@@ -3388,6 +3389,11 @@ final class Sync {
                 // autre chose : l'accueil habituel (l'heure en grand).
                 JSONObject acc = f.optJSONObject("accueil");
                 if (acc != null && "visages".equals(acc.optString("stringValue"))) out.put("accueil", "visages");
+                // Vitesse des photos (ap74, 21/12) : options.diaporama = "lent" ou "rapide", choisi par la famille. Absent ou
+                // autre chose : le rythme normal. La page en tire la photo de l'accueil et le diaporama.
+                JSONObject diapo = f.optJSONObject("diaporama");
+                String vitesse = vitesseDiaporama(diapo == null ? null : diapo.optString("stringValue", null));
+                if (vitesse != null) out.put("diaporama", vitesse);
             }
             // « Raccrocher » enlevé depuis l'admin (Tanguy, 13/12) : families/{fid}.sansRaccrocher = true, un champ à
             // part que seule l'admin écrit (la famille réécrit « options » en entier, il s'y perdrait). La page le
@@ -3400,6 +3406,11 @@ final class Sync {
         options = out;
         lastPostsJson = null;
         publishPosts();
+    }
+
+    /** options.diaporama : "lent" ou "rapide" gardés tels quels ; absent ou autre chose : null (rythme normal). */
+    static String vitesseDiaporama(String valeur) {
+        return "lent".equals(valeur) || "rapide".equals(valeur) ? valeur : null;
     }
 
     /** options.dureeAffichage (nombre Firestore, en minutes) ramené entre 1 et 5 ; absent ou illisible : 5. */
