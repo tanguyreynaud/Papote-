@@ -1,1 +1,1 @@
-{ "tag": "essai", "etapes": ["essai"], "plafond": 60 }
+{ "tag": "avant", "etapes": ["chat", "admin", "factures", "juger"], "plafond": 60 }
