@@ -10,7 +10,7 @@ const OPTIONS = { options: { lecture: true, sos: true, meteo: true, rappelsAccue
 const SOI = { id: 'personne', name: 'Mamie Emma', day: 14, month: 12, year: 1941, soi: true, photo: null, voix: null, voixTexte: '' };
 const famille = (birthdays) => ({ faces: {}, birthdays, people: [{ uid: 'julie', name: 'Julie', tel: '0612345678', responsable: true }] });
 
-test('son anniversaire : « Joyeux anniversaire ! », son âge, OK seul ; bandeau « Joyeux anniversaire ! »', async () => {
+test('son anniversaire : « Joyeux anniversaire ! », sans âge, OK seul ; bandeau « Joyeux anniversaire ! »', async () => {
   const b = await ouvrir('2026-12-14T09:01:00', { telephone: true, push: true });
   try {
     await b.android('onStatus', { state: 'ok' });
@@ -19,7 +19,7 @@ test('son anniversaire : « Joyeux anniversaire ! », son âge, OK seul ; bandea
     await b.avancer(40000);
     assert.ok(await b.visible('#bday-alert'), 'carte du matin');
     assert.strictEqual(await b.texte('#bday-text'), 'Joyeux anniversaire !');
-    assert.match(await b.texte('#bday-age'), /85 ans/);
+    assert.ok(!(await b.visible('#bday-age')), 'pas d\'âge sur sa carte');
     assert.ok(!(await b.visible('#bday-call')), 'pas de « Appeler »');
     assert.ok(!(await b.visible('#bday-face')), 'pas de photo');
     await b.toucher('#bday-ok');

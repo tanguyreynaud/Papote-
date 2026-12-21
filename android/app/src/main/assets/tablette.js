@@ -2366,8 +2366,9 @@
       $('bday-text').textContent = b.soi ? 'Joyeux anniversaire !' : "Aujourd'hui, c'est l'anniversaire " + deName(b.name) + ' !';
       // Prénom long (« Marie-Françoise ») : le texte passait sur 3 lignes et la carte recouvrait « OK » (revue mesurée, 24/11).
       $('bday-text').className = 'ln-text ' + ($('bday-text').textContent.length > 48 ? 'size-m' : 'size-l');
-      $('bday-age').textContent = ageLabel(b);
-      show($('bday-age'), !!ageLabel(b));
+      // Son anniversaire à elle : pas d'âge sur sa carte (Tanguy, 21/12 : « pas nécessaire »).
+      $('bday-age').textContent = b.soi ? '' : ageLabel(b);
+      show($('bday-age'), !b.soi && !!ageLabel(b));
       $('bday-alert').setAttribute('data-id', b.id);
       var uid = b.soi ? null : proche(b);
       var bf = $('bday-face');
