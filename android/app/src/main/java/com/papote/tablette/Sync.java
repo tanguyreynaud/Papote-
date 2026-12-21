@@ -1885,7 +1885,9 @@ final class Sync {
             return new JSONObject().put("mapValue", new JSONObject().put("fields", new JSONObject()
                     .put("libreMo", new JSONObject().put("integerValue", String.valueOf(libre)))
                     .put("totalMo", new JSONObject().put("integerValue", String.valueOf(total)))));
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // Throwable et pas Exception : une mémoire illisible (UnsatisfiedLinkError sur le banc d'essai) ne doit
+            // jamais faire échouer l'envoi de la fiche ; on n'envoie simplement pas l'espace libre.
             return null;
         }
     }
