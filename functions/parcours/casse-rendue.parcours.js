@@ -41,6 +41,12 @@ async function finDeContratRendue(paul, manquants = []) {
   return { id, fid, t };
 }
 
+// Le jeton du lien n'existe que dans l'e-mail (la base n'en garde que l'empreinte).
+const jetonDuMail = (email) => {
+  const liens = mailsA(email).map((x) => /\/casse\?c=[^\s&]+&j=([0-9a-f]{32})/.exec(x.texte || '')).filter(Boolean);
+  return liens.at(-1)[1];
+};
+
 const annoncer = (id, extra = {}) => s.appeler('gestionCasse', { action: 'annoncer', commande: id, cas: ['ecran'], photos: [PHOTO], ...extra }, a.TANGUY);
 
 test('casse : e-mail avec photo d\'abord, rien avant 14 jours, puis un seul prélèvement de 130 €', async () => {
@@ -58,6 +64,7 @@ test('casse : e-mail avec photo d\'abord, rien avant 14 jours, puis un seul pré
   const mails = mailsA(paul.email);
   assert.strictEqual(mails.length, 1);
   assert.match(mails[0].sujet, /tablette Papote nous est revenue abîmée/);
+  const jeton = jetonDuMail(paul.email);
   assert.match(mails[0].texte, /130 € seront prélevés le/);
   assert.match(mails[0].texte, /écran fissuré/i);
   assert.match(mails[0].texte, /https:\/\/mapapote\.fr\/casse\?c=/);
@@ -91,7 +98,6 @@ test('casse : e-mail avec photo d\'abord, rien avant 14 jours, puis un seul pré
   assert.strictEqual(mailsA(paul.email).filter((m) => /prélèvement de 130 €/.test(m.sujet)).length, 1);
 
   // Le client conteste après coup : Tanguy rembourse, le client est prévenu.
-  const jeton = (await commande(id)).casse.jeton;
   const p = await s.requete('contesterCasse', { corps: { c: id, j: jeton, message: 'Elle était déjà comme ça' } });
   assert.strictEqual(p.statut, 200);
   assert.strictEqual(p.json.statut, 'prelevee');
@@ -107,7 +113,7 @@ test('casse contestée par le lien : jamais prélevée toute seule ; « Annuler 
   const { id } = await finDeContratRendue(paul);
   await annoncer(id, { cas: ['chargeur'] });
   assert.strictEqual((await commande(id)).casse.montant, 1000);
-  const jeton = (await commande(id)).casse.jeton;
+  const jeton = jetonDuMail(paul.email);
 
   // Ouvrir le lien (antivirus) ne conteste pas : il mène à la page.
   const g = await s.requete('contesterCasse', { query: { c: id, j: jeton } });
@@ -142,10 +148,13 @@ test('casse contestée par e-mail puis « Prélever quand même » ; carte refus
   const { id } = await finDeContratRendue(paul);
   await annoncer(id);
   // Avant les 14 jours, « Prélever » n'est pas permis.
-  await assert.rejects(s.appeler('gestionCasse', { action: 'prelever', commande: id }, a.TANGUY), /ne peut pas être prélevée/);
+  await assert.rejects(s.appeler('gestionCasse', { action: 'prelever', commande: id }, a.TANGUY), /Pas avant le/);
   await s.appeler('gestionCasse', { action: 'contestee', commande: id, message: 'Réponse par e-mail' }, a.TANGUY);
   assert.strictEqual((await commande(id)).casse.statut, 'contestee');
 
+  // Contestée : toujours pas avant la date promise dans l'e-mail.
+  await assert.rejects(s.appeler('gestionCasse', { action: 'prelever', commande: id }, a.TANGUY), /Pas avant le/);
+  s.avancer(14.1);
   s.stripe.carteExpiree(id);
   s.boite.length = 0;
   await assert.rejects(s.appeler('gestionCasse', { action: 'prelever', commande: id }, a.TANGUY), /non autorisé par la banque/);
@@ -166,6 +175,14 @@ test('casse refusée : élément manquant, commande offerte, e-mail non parti', 
   assert.strictEqual((await commande(id)).casse, undefined);
   await annoncer(id);
   assert.strictEqual((await commande(id)).casse.statut, 'annoncee');
+
+  // L'e-mail est accepté puis rejeté par la boîte du client : rien n'est prélevé tout seul, ligne « À faire ».
+  await s.db.doc(`commandes/${id}`).update({ mailErreur: 'Adresse inconnue', mailErreurLe: s.Timestamp.fromMillis(Date.now()) });
+  s.avancer(15);
+  await s.tache('restitutions');
+  await s.calme();
+  assert.strictEqual(casses().length, 0, 'e-mail non remis : rien de prélevé');
+  assert.match((await s.appeler('gestionDonnees', {}, a.TANGUY)).casseAFaire.map((l) => l.texte).join(' '), /pas arrivé/);
 
   await s.db.doc(`commandes/${id}`).update({ offerte: true, casse: s.FieldValue.delete() });
   await assert.rejects(annoncer(id), /offerte/);

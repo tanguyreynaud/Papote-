@@ -68,20 +68,36 @@ function refusAnnonce(commande, cas, maintenant = Date.now()) {
   return '';
 }
 
-// Prélèvement automatique dû (tâche du matin) : annoncée, e-mail parti, 14 jours passés, pas contestée, pas déjà en cours.
-function aPrelever(c, maintenant = Date.now()) {
+const empreinte = (jeton) => crypto.createHash('sha256').update(String(jeton)).digest('hex');
+const delaiPasse = (c, maintenant) => (ms(c.prelevementLe) || Infinity) <= maintenant;
+
+// Ce qui empêche le prélèvement AUTOMATIQUE (cmd = la commande entière) : e-mail de casse rejeté par la boîte du client
+// (courriels-perdus.js note mailErreurLe), ou décès (rien n'est prélevé tout seul, Tanguy 09/12). L'admin décide.
+function bloqueAuto(c, cmd) {
+  if (!c || !cmd) return '';
+  const erreurLe = ms(cmd.mailErreurLe);
+  if (erreurLe && erreurLe >= (ms(c.mailLe) || Infinity)) return 'mail';
+  if (cmd.restitution && cmd.restitution.deuilAVoirLe) return 'deuil';
+  return '';
+}
+
+// Prélèvement automatique dû (tâche du matin) : annoncée, e-mail parti et pas rejeté, 14 jours passés, pas contestée,
+// pas déjà en cours.
+function aPrelever(c, maintenant = Date.now(), cmd = null) {
   if (!c || c.statut !== 'annoncee' || c.contesteeLe || !ms(c.mailLe)) return false;
-  if ((ms(c.prelevementLe) || Infinity) > maintenant) return false;
+  if (!delaiPasse(c, maintenant) || bloqueAuto(c, cmd)) return false;
   return !c.tenteLe || maintenant - ms(c.tenteLe) >= REPRISE_MS;
 }
 
 // Ce que l'admin peut faire selon le statut (le serveur revérifie chaque action).
-function actionsPermises(c, maintenant = Date.now()) {
+// « Prélever » jamais avant la date écrite dans l'e-mail : le client a jusque-là pour contester.
+function actionsPermises(c, maintenant = Date.now(), cmd = null) {
   if (!c) return [];
   const enCours = c.tenteLe && maintenant - ms(c.tenteLe) < REPRISE_MS;
+  const date = delaiPasse(c, maintenant);
   switch (c.statut) {
-    case 'annoncee': return enCours ? [] : ['contestee', 'annuler'];
-    case 'contestee': return enCours ? [] : ['prelever', 'annuler'];
+    case 'annoncee': return enCours ? [] : ['contestee', ...(date && bloqueAuto(c, cmd) ? ['prelever'] : []), 'annuler'];
+    case 'contestee': return enCours ? [] : [...(date ? ['prelever'] : []), 'annuler'];
     case 'echec': return enCours ? [] : ['prelever', 'annuler'];
     case 'prelevee': return c.contesteeLe && !c.contestationVueLe ? ['rembourser', 'garder'] : ['rembourser'];
     case 'envoi': return maintenant - (ms(c.le) || 0) >= ENVOI_BLOQUE_MS ? ['annuler'] : [];
@@ -97,7 +113,10 @@ function lignesAFaire(commandes, maintenant = Date.now()) {
     const c = cmd.casse;
     if (!c) continue;
     const qui = cmd.nom || cmd.email || 'le client';
-    if (c.statut === 'contestee') lignes.push({ texte: `Casse contestée par ${qui} : l'appeler, puis « Prélever quand même » ou « Annuler » sur sa commande (rien n'est prélevé d'ici là)`, commande: cmd.id });
+    const bloque = c.statut === 'annoncee' ? bloqueAuto(c, cmd) : '';
+    if (bloque === 'mail') lignes.push({ texte: `Casse de ${qui} : l'e-mail avec les photos n'est pas arrivé, rien ne sera prélevé tout seul ; le joindre, puis « Annuler » et recommencer avec la bonne adresse`, commande: cmd.id });
+    else if (bloque === 'deuil') lignes.push({ texte: `Casse de ${qui} après un décès : rien ne sera prélevé tout seul ; « Prélever » (après la date) ou « Annuler » sur sa commande`, commande: cmd.id });
+    else if (c.statut === 'contestee') lignes.push({ texte: `Casse contestée par ${qui} : l'appeler, puis « Prélever quand même » (pas avant la date de l'e-mail) ou « Annuler » sur sa commande (rien n'est prélevé d'ici là)`, commande: cmd.id });
     else if (c.statut === 'echec') lignes.push({ texte: `Casse non prélevée pour ${qui} (${c.erreur || 'banque'}) : voir avec le client, puis « Prélever » ou « Annuler » sur sa commande`, commande: cmd.id });
     else if (c.statut === 'prelevee' && c.contesteeLe && !c.contestationVueLe) lignes.push({ texte: `Casse contestée par ${qui} après le prélèvement : l'appeler, puis « Rembourser » ou « Garder » sur sa commande`, commande: cmd.id });
     else if (c.statut === 'envoi' && maintenant - (ms(c.le) || 0) >= ENVOI_BLOQUE_MS) lignes.push({ texte: `Casse de ${qui} : e-mail au client pas confirmé, rien ne sera prélevé ; « Annuler » sur sa commande puis recommencer`, commande: cmd.id });
@@ -106,7 +125,7 @@ function lignesAFaire(commandes, maintenant = Date.now()) {
 }
 
 // Résumé pour l'admin (gestionDonnees) : jamais le jeton du lien de contestation.
-function resume(c, maintenant = Date.now()) {
+function resume(c, maintenant = Date.now(), cmd = null) {
   if (!c) return null;
   return {
     statut: c.statut || null, cas: casValides(c.cas), elements: c.elements || elementsDe(c.cas), montant: c.montant || 0,
@@ -114,7 +133,8 @@ function resume(c, maintenant = Date.now()) {
     annonceeLe: ms(c.mailLe) || null, prelevementLe: ms(c.prelevementLe) || null, contesteeLe: ms(c.contesteeLe) || null,
     contestation: c.contestation || null, contesteePar: c.contesteePar || null, preleveeLe: ms(c.preleveeLe) || null,
     annuleeLe: ms(c.annuleeLe) || null, rembourseeLe: ms(c.rembourseeLe) || null, erreur: c.erreur || null,
-    enAttenteBanque: c.enAttenteBanque === true, note: c.note || null, actions: actionsPermises(c, maintenant),
+    enAttenteBanque: c.enAttenteBanque === true, note: c.note || null,
+    bloque: bloqueAuto(c, cmd) || null, actions: actionsPermises(c, maintenant, cmd),
   };
 }
 
@@ -141,6 +161,8 @@ function brancher(dep) {
   const { db, mail, logger, FieldValue, HttpsError } = dep;
   const ref = (id) => db().doc(`commandes/${id}`);
   const erreur = (code, texte) => new HttpsError(code, texte);
+  // Une marque par annonce (une casse annulée puis refaite n'est jamais confondue avec la précédente).
+  const marqueDe = (commande, c) => `casse-${commande}-${ms(c.mailLe) || 0}`;
 
   async function annoncer({ commande, cas, photos, note }, qui) {
     const lues = lirePhotos(photos);
@@ -185,7 +207,7 @@ function brancher(dep) {
     }
     await ref(commande).update({ casse: {
       statut: 'annoncee', cas: choisis, elements, montant, photos: chemins.map((chemin) => ({ chemin })),
-      mailLe: maintenant, prelevementLe, jeton, par: qui, le: maintenant, ...(note ? { note: String(note).slice(0, 500) } : {}),
+      mailLe: maintenant, prelevementLe, jetonEmpreinte: empreinte(jeton), par: qui, le: maintenant, ...(note ? { note: String(note).slice(0, 500) } : {}),
     } });
     logger.info(`Commande ${commande} : casse annoncée (${montant / 100} €), prélèvement le ${new Date(prelevementLe).toISOString().slice(0, 10)} sauf contestation.`);
     return { ok: true, montant, prelevementLe };
@@ -197,15 +219,23 @@ function brancher(dep) {
     const r = await db().runTransaction(async (tx) => {
       const s = await tx.get(ref(commande));
       const c = s.exists ? s.get('casse') : null;
-      if (!c || (jeton !== null && c.jeton !== jeton)) return { inconnu: true };
+      if (!c || (jeton !== null && (!c.jetonEmpreinte || c.jetonEmpreinte !== empreinte(jeton)))) return { inconnu: true };
       if (['annulee', 'remboursee'].includes(c.statut)) return { statut: c.statut };
       if (c.statut === 'envoi') return { inconnu: true };
-      if (c.contesteeLe) return { statut: c.statut, deja: true };
+      // Prélèvement en train de partir : la contestation est notée, la page dit « déjà prélevé » (remboursé si erreur).
+      const enCours = c.tenteLe && maintenant - ms(c.tenteLe) < REPRISE_MS;
+      if (c.contesteeLe) {
+        // Un nouveau message du client est gardé (et Tanguy prévenu), jamais perdu.
+        if (!message || String(message).slice(0, 1000) === c.contestation) return { statut: c.statut, deja: true };
+        tx.update(s.ref, { 'casse.contestation': String(message).slice(0, 1000), 'casse.contestationVueLe': FieldValue.delete() });
+        return { statut: enCours ? 'prelevee' : c.statut, nom: s.get('nom') || s.get('email') || commande, montant: c.montant, encore: true };
+      }
       tx.update(s.ref, {
         'casse.contesteeLe': maintenant, 'casse.contesteePar': par,
         ...(message ? { 'casse.contestation': String(message).slice(0, 1000) } : {}),
-        ...(c.statut === 'annoncee' ? { 'casse.statut': 'contestee' } : {}),
+        ...(c.statut === 'annoncee' && !enCours ? { 'casse.statut': 'contestee' } : {}),
       });
+      if (enCours) return { statut: 'prelevee', nom: s.get('nom') || s.get('email') || commande, montant: c.montant };
       return { statut: c.statut === 'annoncee' ? 'contestee' : c.statut, nom: s.get('nom') || s.get('email') || commande, montant: c.montant };
     });
     if (r.inconnu || r.deja || !r.nom) return r;
@@ -225,9 +255,14 @@ function brancher(dep) {
     const essai = await db().runTransaction(async (tx) => {
       const s = await tx.get(ref(commande));
       const c = s.exists ? s.get('casse') : null;
-      const permis = manuel ? c && ['contestee', 'echec'].includes(c.statut) && actionsPermises(c, maintenant).includes('prelever') : aPrelever(c, maintenant);
+      const cmd = s.exists ? s.data() : null;
+      const permis = manuel ? c && actionsPermises(c, maintenant, cmd).includes('prelever') : aPrelever(c, maintenant, cmd);
       if (!permis) {
-        if (manuel) throw erreur('failed-precondition', c && c.tenteLe ? 'Un prélèvement est déjà en cours : rechargez la page dans une heure.' : 'Cette casse ne peut pas être prélevée maintenant : rechargez la page.');
+        if (manuel && c && c.tenteLe && maintenant - ms(c.tenteLe) < REPRISE_MS) throw erreur('failed-precondition', 'Un prélèvement est déjà en cours : rechargez la page dans une heure.');
+        if (manuel && c && ['annoncee', 'contestee'].includes(c.statut) && !delaiPasse(c, maintenant)) {
+          throw erreur('failed-precondition', `Pas avant le ${new Date(ms(c.prelevementLe)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })} : l'e-mail promet au client qu'il a jusque-là pour répondre.`);
+        }
+        if (manuel) throw erreur('failed-precondition', 'Cette casse ne peut pas être prélevée maintenant : rechargez la page.');
         return null;
       }
       const n = (c.essai || 0) + 1;
@@ -236,8 +271,16 @@ function brancher(dep) {
     });
     if (!essai) return null;
     const { c } = essai;
-    const marque = `casse-${commande}`;
-    let paiement = essai.n > 1 ? await dep.paiementDejaPasse(commande, marque, 'casse').catch(() => null) : null;
+    const marque = marqueDe(commande, c);
+    // Toujours regarder chez Stripe d'abord ; si Stripe ne répond pas, on ne prélève pas (jamais deux fois).
+    let paiement;
+    try {
+      paiement = await dep.paiementDejaPasse(commande, marque, 'casse');
+    } catch (e) {
+      logger.warn(`Commande ${commande} : Stripe illisible avant la casse (${e.message}), nouvel essai dans une heure au plus tôt.`);
+      if (manuel) throw erreur('unavailable', `Stripe ne répond pas (${e.message}) : rien n'est prélevé. Réessayez dans une heure.`);
+      return { incertain: true };
+    }
     if (!paiement) {
       try {
         // Clé propre à chaque essai : après un vrai refus, Stripe doit retenter.
@@ -278,7 +321,7 @@ function brancher(dep) {
     const snap = await db().collection('commandes').where('casse.statut', '==', 'annoncee').get();
     const bilan = { preleves: 0, echecs: 0 };
     for (const d of snap.docs) {
-      if (!aPrelever(d.get('casse'), maintenant)) continue;
+      if (!aPrelever(d.get('casse'), maintenant, d.data())) continue;
       try {
         const r = await prelever(d.id);
         if (r && r.ok) bilan.preleves += 1;
@@ -292,12 +335,29 @@ function brancher(dep) {
 
   async function annuler(commande, qui) {
     const maintenant = Date.now();
+    // Un essai de prélèvement a eu lieu sans réponse claire : regarder chez Stripe avant de dire au client « rien ».
+    const avant = (await ref(commande).get()).get('casse');
+    if (avant && (avant.essai > 0 || avant.tenteLe) && ['annoncee', 'contestee', 'echec'].includes(avant.statut)) {
+      let passe;
+      try {
+        passe = await dep.paiementDejaPasse(commande, marqueDe(commande, avant), 'casse');
+      } catch (e) {
+        throw erreur('unavailable', `Stripe ne répond pas (${e.message}) : rien n'est annulé. Réessayez dans un instant.`);
+      }
+      if (passe) {
+        await ref(commande).update({
+          'casse.statut': 'prelevee', 'casse.paiement': passe.id, 'casse.preleveeLe': maintenant, 'casse.tenteLe': FieldValue.delete(),
+          'casse.erreur': FieldValue.delete(), ...(passe.status === 'processing' ? { 'casse.enAttenteBanque': true } : {}),
+        });
+        throw erreur('failed-precondition', 'Le prélèvement était en fait passé chez Stripe : rechargez la page, puis « Rembourser » si besoin.');
+      }
+    }
     const r = await db().runTransaction(async (tx) => {
       const s = await tx.get(ref(commande));
       const c = s.exists ? s.get('casse') : null;
       if (!c) throw erreur('not-found', 'Aucune casse sur cette commande.');
       if (c.statut === 'annulee') return { deja: true };
-      if (!actionsPermises(c, maintenant).includes('annuler')) {
+      if (!actionsPermises(c, maintenant, s.data()).includes('annuler')) {
         throw erreur('failed-precondition', c.statut === 'prelevee' ? 'Déjà prélevée : utilisez « Rembourser ».' : 'Un prélèvement est en cours : rechargez la page dans une heure.');
       }
       tx.update(s.ref, { 'casse.statut': 'annulee', 'casse.annuleeLe': maintenant, 'casse.annuleePar': qui });
@@ -318,7 +378,11 @@ function brancher(dep) {
       await dep.stripe().refunds.create({ payment_intent: c.paiement, reason: 'requested_by_customer', metadata: { commande, casse: `casse-${commande}` } },
         { idempotencyKey: `casse-rembourse-${commande}-${c.paiement}` });
     } catch (e) {
-      throw erreur('unavailable', `Remboursement non fait par Stripe (${e.message}) : réessayez, ou remboursez depuis Stripe.`);
+      // Déjà remboursé (depuis Stripe, ou écriture perdue après un remboursement réussi) : c'est fait, on le note.
+      if (!(e && (e.code === 'charge_already_refunded' || /already.*refunded|déjà remboursé/i.test(e.message || '')))) {
+        throw erreur('unavailable', c.enAttenteBanque ? 'La banque n\'a pas encore confirmé le prélèvement : remboursement possible dans quelques jours.'
+          : `Remboursement non fait par Stripe (${e.message}) : réessayez, ou remboursez depuis Stripe.`);
+      }
     }
     await ref(commande).update({ 'casse.statut': 'remboursee', 'casse.rembourseeLe': Date.now(), 'casse.remboursePar': qui });
     if (s.get('email')) {
@@ -355,6 +419,8 @@ function brancher(dep) {
       case 'annuler': return annuler(commande, qui);
       case 'rembourser': return rembourser(commande, qui);
       case 'garder': {
+        const c = (await ref(commande).get()).get('casse');
+        if (!c || c.statut !== 'prelevee' || !c.contesteeLe) throw erreur('failed-precondition', 'Rien à garder sur cette commande : rechargez la page.');
         await ref(commande).update({ 'casse.contestationVueLe': Date.now(), 'casse.contestationVuePar': qui });
         return { ok: true };
       }
