@@ -145,7 +145,7 @@ test('Retour arrière depuis la page de paiement : tout est encore rempli et « 
   await page.waitForURL(/checkout\.stripe\.test/);
   await page.goBack();
   await page.waitForFunction(() => document.getElementById('payer') && document.getElementById('payer').getAttribute('aria-disabled') === 'false');
-  assert.strictEqual(await page.locator('#payer').innerText(), 'Payer 60 €');
+  assert.strictEqual(await page.locator('#payer').innerText(), 'Passer au paiement');
   assert.strictEqual(await page.inputValue('#email'), 'marie@exemple.fr');
   assert.strictEqual(await page.inputValue('#destinataire'), 'Marie Dupont');
   await ctx.close();
@@ -464,8 +464,8 @@ test('S5. Le paiement ne s\'ouvre pas (erreur du serveur) : le client revient su
   await page.locator('#avis').waitFor({ state: 'visible' });
   await capture(page, 'S5-erreur');
   assert.match(page.url(), /127\.0\.0\.1/);
-  assert.match(await page.locator('#avis').innerText(), /Le paiement n'a pas pu s'ouvrir[\s\S]*« Payer »/);
-  assert.strictEqual(await page.locator('#payer').innerText(), 'Payer 60 €');
+  assert.match(await page.locator('#avis').innerText(), /Le paiement n'a pas pu s'ouvrir[\s\S]*« Passer au paiement »/);
+  assert.strictEqual(await page.locator('#payer').innerText(), 'Passer au paiement');
   // Deuxième essai : le paiement s'ouvre.
   await page.locator('#payer').tap();
   await page.waitForURL(/checkout\.stripe\.test/);
@@ -676,8 +676,12 @@ test('Menu ☰ : un toucher ailleurs sur la page le ferme', async () => {
   // page, 30/11, tombait sous l'ancien point fixe 180, 700 et ouvrait la commande).
   const point = await page.evaluate(() => {
     for (let y = 800; y > 300; y -= 20) for (const x of [180, 20, 370]) {
+      // Et rien de touchable à 30 px autour : le téléphone « aimante » un toucher vers le lien le plus proche (21/12 :
+      // l'accroche raccourcie a remonté « La 4G passe-t-elle… » juste sous le point choisi).
       const e = document.elementFromPoint(x, y);
-      if (e && !e.closest('a, button, input, label, summary, select, textarea, .top')) return { x, y };
+      const proche = [...document.querySelectorAll('a, button')].some((l) => [...l.getClientRects()].some((r) =>
+        x > r.left - 30 && x < r.right + 30 && y > r.top - 30 && y < r.bottom + 30));
+      if (e && !e.closest('a, button, input, label, summary, select, textarea, .top') && !proche) return { x, y };
     }
     return null;
   });
@@ -807,8 +811,8 @@ test('Espaces insécables : pas de « ? », « : », « € » ou « jours » re
       .replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ' ');
     for (const bout of s.split(/<[^>]*>/)) {
       const m = bout.match(/[\w)…’'»] [?!:;»](?=\s|$|[.,])|« \w|\d [€%]|\d (?:jours?|mois)\b/);
-      // « Payer 60 € » : bouton sur une seule ligne (white-space: nowrap), et son texte est réécrit par la page.
-      if (m && bout.trim() !== 'Payer 60 €') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
+      // Bouton « Passer au paiement » (anciennement « Payer 60 € », texte réécrit par la page) : rien à couper.
+      if (m && bout.trim() !== 'Passer au paiement') fautes.push(`${f} : « ${bout.trim().slice(0, 60)} »`);
     }
   }
   assert.deepStrictEqual(fautes, [], 'espace normale à remplacer par une insécable (\\u00a0)');

@@ -4,7 +4,7 @@
 //   A6 : QR code de retour encore possible après les 150 € ; tablette reçue : remboursés.
 //   A7 : « Laisser plus de temps » : le prélèvement des 150 € recule de 15 jours.
 //   A8 : mois avec plus de 2 semaines de pause hospitalisation : pas prélevé, le dernier mois à l'arrêt compris.
-//   A9 : tablette en panne remplacée seulement une fois l'ancienne reçue ; « Rembourser un mois » (25 €).
+//   A9 : tablette en panne remplacée seulement une fois l'ancienne reçue ; « Rembourser un mois » (29,90 €).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -381,7 +381,7 @@ test('A9 : tablette en panne jamais renvoyée, puis arrêt : 150 € à J+30 com
   assert.strictEqual((await s.db.collection('stock').where('commande', '==', id).get()).size, 1, 'seule l\'ancienne tablette');
 });
 
-test('A9 : « Rembourser un mois » : 25 € sur le dernier mois payé, une seule fois (double appui), puis sur le mois d\'après', async () => {
+test('A9 : « Rembourser un mois » : 29,90 € sur le dernier mois payé, une seule fois (double appui), puis sur le mois d\'après', async () => {
   const paul = await s.compte('Paul', 'paul@exemple.fr');
   const { id } = await familleAbonnee(paul);
   s.avancer(30);
@@ -394,20 +394,20 @@ test('A9 : « Rembourser un mois » : 25 € sur le dernier mois payé, une seul
   ]);
   assert.strictEqual(r1.facture, dernier.id);
   assert.strictEqual(r2.facture, dernier.id);
-  assert.deepStrictEqual(remboursements(), [2500], 'un seul remboursement de 25 €');
+  assert.deepStrictEqual(remboursements(), [2990], 'un seul remboursement de 29,90 €');
   const r3 = await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
   assert.strictEqual(r3.deja, true);
-  assert.deepStrictEqual(remboursements(), [2500]);
+  assert.deepStrictEqual(remboursements(), [2990]);
   const c = await commande(id);
   assert.strictEqual(c.moisRembourses.length, 1);
-  assert.strictEqual(c.moisRembourses[0].montant, 2500);
+  assert.strictEqual(c.moisRembourses[0].montant, 2990);
   // Le mois suivant est payé : un nouveau « Rembourser un mois » vise cette nouvelle facture.
   s.avancer(30);
   s.stripe.prelevementMensuel(id);
   await s.calme();
   const r4 = await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
   assert.strictEqual(r4.facture, facturesMois(id).at(-1).id);
-  assert.deepStrictEqual(remboursements(), [2500, 2500]);
+  assert.deepStrictEqual(remboursements(), [2990, 2990]);
   // Réservé à l'admin.
   await assert.rejects(s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, paul), /administrateur/i);
 });
@@ -419,8 +419,8 @@ test('A9 : « Rembourser un mois » après l\'arrêt : le dernier mois prélevé
   assert.strictEqual(c0.dernierMois.statut, 'fait');
   const r = await s.appeler('gestionCommande', { commande: id, action: 'rembourserMois' }, a.TANGUY);
   assert.strictEqual(r.facture, c0.dernierMois.facture);
-  assert.strictEqual(r.montant, 2500);
-  assert.deepStrictEqual(remboursements(), [2500]);
+  assert.strictEqual(r.montant, 2990);
+  assert.deepStrictEqual(remboursements(), [2990]);
 });
 
 // ---------- Étiquette d'envoi de la tablette de remplacement (12/11) ----------

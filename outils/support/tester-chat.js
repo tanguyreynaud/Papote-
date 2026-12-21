@@ -8,10 +8,10 @@ const CAS = [
   // [question ou conversation, page, attendu]  (réponses validées par Tanguy le 3/11/2026)
   // Offre et prix
   ['Combien de visio sur la carte SIM ?', 'site', 'environ 2 h en pleine qualité puis 1 h 30 environ en qualité réduite par mois, illimité en Wi-Fi'],
-  ['Combien ça coûte ?', 'site', '60 € à la commande puis 25 €/mois tout compris, carte SIM incluse'],
+  ['Combien ça coûte ?', 'site', '60 € à la commande puis 29,90 €/mois tout compris, carte SIM incluse'],
   ['C\'est quoi les 60 € ?', 'site', 'mise en service, remboursés si on annule la commande (30 jours après réception)'],
   ['Je peux acheter la tablette ?', 'site', 'non, elle est prêtée'],
-  ['Ma mère n\'a pas internet, ça marche quand même ?', 'site', 'oui, carte SIM 4G comprise dans les 25 €/mois, rien à régler'],
+  ['Ma mère n\'a pas internet, ça marche quand même ?', 'site', 'oui, carte SIM 4G comprise dans les 29,90 €/mois, rien à régler'],
   ['Il y a un essai gratuit ?', 'site', 'non, mais 30 jours après réception pour changer d\'avis, rien à payer, 60 € remboursés'],
   ['Je suis engagé combien de temps ?', 'site', 'sans engagement, arrêt à la fin du mois en cours, dernier mois prélevé, rien au prorata'],
   ['Comment je résilie ?', 'appli', 'Profil, « Résilier l\'abonnement » (pas Réglages), ou e-mail ; pas de recommandé'],

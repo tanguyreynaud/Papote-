@@ -33,7 +33,7 @@ if (!CLE) {
 
   // Tarifs de Papote (outils/stripe/installer-stripe.js), créés dans le bac à sable s'ils manquent.
   const TARIFS = [
-    { cle: 'papote_sim_incluse', montant: 2500, recurrent: true, produit: 'Abonnement Papote tout compris (essais)' },
+    { cle: 'papote_sim_incluse', montant: 2990, recurrent: true, produit: 'Abonnement Papote tout compris (essais)' },
     { cle: 'papote_mise_en_service', montant: 6000, recurrent: false, produit: 'Mise en service Papote (essais)' },
   ];
   // Un tarif copié du compte réel avec un autre montant est remplacé (sa « lookup key » passe au nouveau), et le dit.

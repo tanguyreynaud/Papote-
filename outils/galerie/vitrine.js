@@ -223,7 +223,7 @@ const SCENES = [
     await p.locator('#payer').click({ noWaitAfter: true }).catch(() => {});
     await pause(p, 300);
   } },
-  { groupe: 'Commande', titre: 'Commande : retour depuis Stripe avec le bouton Retour', fichier: 'commande.html', note: 'La page revient telle quelle : le bouton doit être redevenu « Payer 60 € », le relais et le nom gardés.', faire: async (p) => {
+  { groupe: 'Commande', titre: 'Commande : retour depuis Stripe avec le bouton Retour', fichier: 'commande.html', note: 'La page revient telle quelle : le bouton doit être redevenu « Passer au paiement », le relais et le nom gardés.', faire: async (p) => {
     await commandeRemplie(p);
     await p.locator('#payer').click({ noWaitAfter: true }).catch(() => {});
     await pause(p, 300);
@@ -299,7 +299,7 @@ async function ouvrir(browser, base, scene, taille) {
   await page.route('**/supportChat', (r) => {
     const corps = JSON.parse(r.request().postData() || '{}');
     r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(corps.messages || corps.inscription
-      ? { ok: true, reponse: 'Papote coûte 25 € par mois, tout compris : la tablette prêtée, la carte SIM 4G et l’appli pour toute la famille. Il y a 60 € de mise en service à la commande, et c’est sans engagement.' }
+      ? { ok: true, reponse: 'Papote coûte 29,90 € par mois, tout compris : la tablette prêtée, la carte SIM 4G et l’appli pour toute la famille. Il y a 60 € de mise en service à la commande, et c’est sans engagement.' }
       : { ok: true }) });
   });
   // Routes propres à la scène (pannes, attentes) : posées en dernier, elles passent avant les autres.

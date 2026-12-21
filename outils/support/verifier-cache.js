@@ -21,7 +21,7 @@ const base = { texte, etat: '', compte: '', appareil: '', page: 'site', declarat
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY manquante');
   const client = new Anthropic();
   const q1 = [{ role: 'user', content: 'Combien coûte Papote ?' }];
-  const q2 = [...q1, { role: 'assistant', content: 'Papote coûte 25 € par mois, avec 60 € de mise en service.' }, { role: 'user', content: 'Et pour résilier ?' }];
+  const q2 = [...q1, { role: 'assistant', content: 'Papote coûte 29,90 € par mois, avec 60 € de mise en service.' }, { role: 'user', content: 'Et pour résilier ?' }];
   const tours = [];
   for (const messages of [q1, q2]) {
     const r = await client.messages.create({ ...requeteChat({ ...base, messages }), max_tokens: 300 });

@@ -122,8 +122,8 @@ test('cinq mois d\'une famille, jour par jour : prélèvements, refus puis retar
   const total = paiements.reduce((t2, p) => t2 + p.amount, 0);
   JOURNAL.push(`total prélevé ${total / 100} € en ${paiements.length} paiements ; e-mails à Paul : ${s.boite.filter((m) => m.a === paul.email).map((m) => m.sujet).join(' / ')}`);
   console.log(JOURNAL.join('\n'));
-  assert.strictEqual(paiements.filter((p) => p.amount === 2500).length, prelevements + 1, 'chaque mois prélevé une fois, plus le dernier mois à l\'arrêt');
-  assert.strictEqual(total, 6000 + 2500 * (prelevements + 1), '60 € de mise en service + les mois, rien d\'autre');
+  assert.strictEqual(paiements.filter((p) => p.amount === 2990).length, prelevements + 1, 'chaque mois prélevé une fois, plus le dernier mois à l\'arrêt');
+  assert.strictEqual(total, 6000 + 2990 * (prelevements + 1), '60 € de mise en service + les mois, rien d\'autre');
   assert.strictEqual(c.dernierMois.statut, 'fait');
   assert.strictEqual(c.restitution.statut, 'rendue');
   const fiche = (await s.db.collection('tablettes').where('commande', '==', id).get()).docs.map((d) => d.data())[0]
@@ -184,7 +184,7 @@ test('la famille qui ne paie plus jamais : pause, Tanguy arrête après 30 jours
   journal.push(`e-mails à Papote : ${s.boite.filter((m) => m.a !== paul.email).map((m) => m.sujet).join(' / ')}`);
   console.log(journal.join('\n'));
   const paiements = [...s.stripe.etat.paiements.values()].filter((p) => p.customer === s.stripe.etat.abonnements.get(id).customer);
-  assert.strictEqual(paiements.reduce((t2, p) => t2 + p.amount, 0), 6000 + 2500 * prelevements, 'rien prélevé de plus que les mois payés');
+  assert.strictEqual(paiements.reduce((t2, p) => t2 + p.amount, 0), 6000 + 2990 * prelevements, 'rien prélevé de plus que les mois payés');
   assert.ok(s.boite.some((m) => m.a !== paul.email && /prélèvement refusé/i.test(m.sujet)), 'Tanguy prévenu une fois du prélèvement refusé');
   assert.strictEqual(s.boite.filter((m) => m.a !== paul.email && /prélèvement refusé/i.test(m.sujet)).length, 1, 'une seule fois');
 });

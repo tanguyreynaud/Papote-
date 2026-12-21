@@ -172,7 +172,7 @@ test('passage de main : la phrase est posée par le serveur, une seule fois', ()
   // Appli avec la demande guidée : l'autre phrase, même si l'IA a recopié l'ancienne.
   assert.strictEqual(lireReponse('Écran fissuré. ' + PHRASE_RAPPEL + '\n[CONTACT]', 'appli', true).reponse, 'Écran fissuré.\n\n' + PHRASE_DECLARATION);
   assert.strictEqual(lireReponse('Écran fissuré.\n[CONTACT]', 'site', true).reponse, 'Écran fissuré.\n\n' + PHRASE_RAPPEL);
-  assert.strictEqual(lireReponse('25 € par mois.', 'site').reponse, '25 € par mois.');
+  assert.strictEqual(lireReponse('29,90 € par mois.', 'site').reponse, '29,90 € par mois.');
   assert.match(consigneMain('site', false), /Ne l'écris donc jamais toi-même/);
 });
 
@@ -292,7 +292,7 @@ function simulateurCache() {
 }
 
 const { requeteChat, bilanIA } = require('./support')._test;
-const SITE = 'Papote, la tablette pour Mamie. 25 € par mois. '.repeat(200);
+const SITE = 'Papote, la tablette pour Mamie. 29,90 € par mois. '.repeat(200);
 const conv = (n) => {
   const m = [];
   for (let i = 0; i < n; i++) m.push({ role: 'user', content: `Question ${i}` }, { role: 'assistant', content: `Réponse ${i}` });

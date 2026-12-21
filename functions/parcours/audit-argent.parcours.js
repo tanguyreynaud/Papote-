@@ -211,7 +211,7 @@ test('B3-B4. contrôle de nuit : tout est d\'accord → rien ; un abonnement arr
   // Message Stripe perdu : l'abonnement est arrêté chez Stripe, la famille est toujours « active ».
   abo(id).status = 'canceled';
   // Serveur arrêté en plein prélèvement du dernier mois, il y a deux jours.
-  await s.db.doc(`commandes/${id}`).update({ dernierMois: { statut: 'en-cours', montant: 2500, le: s.Timestamp.fromMillis(Date.now() - 2 * s.JOUR) } });
+  await s.db.doc(`commandes/${id}`).update({ dernierMois: { statut: 'en-cours', montant: 2990, le: s.Timestamp.fromMillis(Date.now() - 2 * s.JOUR) } });
   await s.tache('gestionAutomatique');
   const liste = await aFaire();
   assert.ok(liste.some((l) => /Famille Mamie Emma notée « active », mais son abonnement Stripe est arrêté/.test(l)), JSON.stringify(liste));

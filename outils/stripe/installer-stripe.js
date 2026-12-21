@@ -1,6 +1,6 @@
 // Prépare le compte Stripe de Papote et range les clés dans Firebase (Secret Manager).
 //
-//  1. Tarifs : 25 € par mois tout compris (carte SIM incluse), tablette prêtée avec 60 € de mise en service,
+//  1. Tarifs : 29,90 € par mois tout compris (carte SIM incluse), tablette prêtée avec 60 € de mise en service,
 //     retrouvés par les fonctions grâce à leur « lookup key » (functions/abonnement.js). Rien d'autre n'est créé.
 //  2. Portail client : carte bancaire et factures (la résiliation passe par l'appli famille).
 //  3. Webhook vers la fonction stripeWebhook (recréé à chaque lancement pour obtenir son secret).
@@ -45,7 +45,7 @@ const PRODUITS = [
   {
     nom: 'Abonnement Papote tout compris',
     description: 'Tablette Papote prêtée avec sa carte SIM 4G, appli famille illimitée.',
-    tarifs: [{ cle: 'papote_sim_incluse', montant: 2500, nom: 'Tablette incluse' }],
+    tarifs: [{ cle: 'papote_sim_incluse', montant: 2990, nom: 'Tablette incluse' }],
   },
   {
     nom: 'Mise en service Papote',

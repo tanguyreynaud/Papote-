@@ -303,7 +303,7 @@ function tabletteRemise({ nom, code, preparee, lien }) {
 }
 
 // Offre unique depuis le 29/10/2026 (Tanguy) : un seul prix, carte SIM toujours fournie.
-const OFFRE = '25 € par mois, tout compris (carte SIM incluse)';
+const OFFRE = '29,90 € par mois, tout compris (carte SIM incluse)';
 const FICHE_OFFRE = [
   ['À la commande', '60 € de mise en service'],
   ['Ensuite', `${OFFRE}, sans engagement`],
@@ -319,7 +319,7 @@ const RIEN_A_INSTALLER = { petit: 'Votre proche n\'a rien à installer : la tabl
 
 const DELAI = 'Votre tablette est préparée à la main et part sous 3 à 5 jours ouvrés';
 // Le prix en une ligne, pour les e-mails qui n'ont pas besoin de la fiche complète (épuration, Tanguy 27/11).
-const RAPPEL_PRIX = 'Pour rappel : 60 € à la commande, puis 25 € par mois tout compris, sans engagement.';
+const RAPPEL_PRIX = 'Pour rappel : 60 € à la commande, puis 29,90 € par mois tout compris, sans engagement.';
 
 // reprise : abonnement repris après une résiliation, tablette restée chez le proche (C3) : pas de mise en service,
 // pas de délai pour changer d'avis.
@@ -343,7 +343,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         // Mêmes mots que la commande (relecture du 30/11) : « Commande », « Réglé », « Ensuite ».
         ['Commande', code ? echapper(code) : null],
         ['Réglé', reprise ? 'rien aujourd\'hui' : '60 € de mise en service'],
-        ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
+        ['Ensuite', `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé.`],
         ['Premier mois', 'prélevé dans 30 jours'],
       ] },
       CGV_JOINTES,
@@ -361,7 +361,7 @@ function commandeConfirmeeTexte({ nom, code, relais, formule, dejaInstallee, rep
         ? `offerte, au point relais ${relaisEnTexte(relais)}${relais.destinataire ? ` (retrait par ${echapper(relais.destinataire)})` : ''}`
         : 'offerte, à l\'adresse indiquée'],
       ['Réglé', '60 € de mise en service'],
-      ['Ensuite', `25 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
+      ['Ensuite', `29,90 € par mois, tout compris, sans engagement. Chaque mois est payé une fois écoulé, à partir de la réception.`],
     ] },
     // Plus de ligne « Changer d'avis » après la vente (Tanguy 27/11) : elle rassure avant l'achat (relances de panier,
     // site) ; ensuite, les CGV jointes (article sur la rétractation, avec le formulaire) suffisent.
@@ -692,6 +692,19 @@ function avisUnMois({ prenom, famille, lien }) {
     'Touchez « Donner mon avis » : l\'appli Papote s\'ouvre, il n\'y a plus qu\'à écrire. Ou répondez simplement à cet e-mail.',
     'Merci,<br>Tanguy, de Papote',
   ], { texte: 'Donner mon avis', lien: lien || `${APPLI}/?avis=1` });
+}
+
+// Attestation fiscale annuelle (NOVA, attestations.js) : le PDF joint, le montant dans l'e-mail, comment déclarer.
+function attestationFiscale({ nom, annee, montant, pdf }) {
+  const m = message(`Votre attestation fiscale ${annee} Papote`, [
+    bonjour(nom),
+    `<b>Voici votre attestation fiscale ${annee} : ${echapper(montant)} payés pour Papote.</b>`,
+    'Au printemps, dans votre déclaration de revenus, reportez ce montant dans la rubrique « Emploi d\'un salarié à domicile / services à la personne » (case 7DB en général). Les impôts vous rendent la moitié, même si vous ne payez pas d\'impôts, selon votre situation.',
+    'L\'attestation est jointe à cet e-mail (PDF), à garder. Elle est aussi dans l\'appli, Réglages, « Mon profil », « Factures et résiliation ».',
+    'Merci de votre confiance,<br>Tanguy, de Papote',
+  ]);
+  m.attachments = [{ filename: `Attestation fiscale ${annee} Papote.pdf`, content: pdf, contentType: 'application/pdf' }];
+  return m;
 }
 
 // SOS alors que personne n'est encore entré dans l'appli (M6, Tanguy 12/11) : à celui qui a payé.
@@ -1545,7 +1558,7 @@ module.exports = {
   // fin de contrat
   retourTablette, etiquetteRetour, resiliationEnregistree, avantEffacement, resiliationAnnulee, payeurRemplace, payeurConfirme, rappelRestitution, tabletteRecue, detteRappel, materielNonRendu, miseEnDemeure, remplacementPreleve, commandeAnnulee, colisRevenu, colisPerdu, annulationAvantEnvoi, resiliation, alerteAdmin, alerteForfait, alerteSimHorsService, alerteSimBloquee,
   // support et admin
-  rappelConfirme, declarationRecue, avisUnMois, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
+  rappelConfirme, declarationRecue, avisUnMois, attestationFiscale, demandeRappel, bilanSupport, information, recapSemaine, livresComptables, budget,
   // outils
   message, envoyer, expedier, surChaqueEnvoi, surEnvoiDeConfort, surEchec, surReussite, estConfort, CONFORT, MARKETING, DESINSCRIPTION, lienDesinscription, echapper, euros, dateEnClair, sansBalises,
 };

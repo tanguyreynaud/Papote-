@@ -284,7 +284,7 @@ for (const nom of NAVIGATEURS) {
         repondre: async (req, route) => {
           const n = recues.length;
           if (n <= 2) await new Promise((r) => { lachers.push(r); });
-          return json(route, { reponse: n === 1 ? 'Réponse à la question non corrigée.' : n === 2 ? 'L’abonnement est à 25 € par mois.' : 'Réponse suivante.' });
+          return json(route, { reponse: n === 1 ? 'Réponse à la question non corrigée.' : n === 2 ? 'L’abonnement est à 29,90 € par mois.' : 'Réponse suivante.' });
         },
       });
       await envoyerQuestion(p, 'Combien coûte la tablette ?');
@@ -304,7 +304,7 @@ for (const nom of NAVIGATEURS) {
       assert.deepStrictEqual(recues[1].corps.messages, [{ role: 'user', content: 'Combien coûte la tablette ?\npardon, je voulais dire l’abonnement' }]);
       // La première réponse arrive quand même, en retard : elle n'est jamais affichée.
       lachers.forEach((l) => l());
-      await p.getByText('L’abonnement est à 25 € par mois.').waitFor();
+      await p.getByText('L’abonnement est à 29,90 € par mois.').waitFor();
       await p.waitForTimeout(400);
       assert.strictEqual(await p.getByText('Réponse à la question non corrigée.').count(), 0, 'pas de réponse à l\'ancienne question');
       assert.strictEqual(await p.locator('.ps-ia').count(), 2, 'le bonjour et une seule réponse');
