@@ -1418,6 +1418,8 @@ body:not(.on-support) .ps-bouton, body:not(.on-support):not(.chat-libre) .ps-pan
 /* Place sous le dernier élément pour la barre du bas et le bouton du chat. */
 .support-pad { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 .support-ou { margin: 22px 0 16px; font-size: 16px; }
+.support-pad .gros-pb-titre { margin: 26px 4px 10px; }
+.support-pad .gros-pb { margin-bottom: 0; }
 
 .remote-panel { position: relative; margin-top: 12px; padding: 12px 14px; padding-right: 44px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .remote-panel .remote-result { margin: 0; padding: 0; background: none; }
