@@ -8,7 +8,7 @@
 // remarque ou une idée ? » du chat d'aide, bouton proposé par l'assistant, e-mail « un mois après »). Même liste
 // lue une fois, rangée en deux onglets ; « Marquer lue » à la place de « Marquer traitée ».
 // « Publier comme témoignage » (Tanguy, 21/12) : la remarque part sur la page Témoignages du site
-// (mapapote.fr/temoignages, functions/avis.js), seulement avec la case « accord reçu » cochée. Prénom, lien, ville,
+// (mapapote.fr/temoignages, functions/avis.js), texte affiché seulement avec la case « accord reçu » cochée, sinon note seule (comptée dans la moyenne). Prénom, lien, ville,
 // texte et date sont repris de la remarque et modifiables ; photo facultative, réduite ici en JPEG 400 px.
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
@@ -151,8 +151,13 @@ function blocTemoignage(d) {
       apercu.replaceChildren(h('img', { src: URL.createObjectURL(f0), alt: '' }));
       choisir.textContent = 'Changer la photo';
     });
-    const accord = h('input', { type: 'checkbox', name: 'accord' });
-    const publier = h('button', { type: 'submit', class: 'primary' }, t ? 'Enregistrer' : 'Publier sur le site');
+    // Sans l'accord de la famille, la note est quand même gardée : elle compte dans la moyenne du site (toutes les
+    // notes reçues, publiées ou non : Tanguy 21/12), seul le texte n'est pas affiché.
+    const accord = h('input', { type: 'checkbox', name: 'accord', checked: !!t && t.accord !== false });
+    const publier = h('button', { type: 'submit', class: 'primary' });
+    const libelle = () => { publier.textContent = accord.checked ? (t && t.accord !== false ? 'Enregistrer' : 'Publier sur le site') : 'Garder la note seulement'; };
+    accord.addEventListener('change', libelle);
+    libelle();
     const f = h('form', { class: 'campagne temoin-form' },
       h('h4', {}, 'Témoignage sur le site'),
       h('div', { class: 'temoin-deux' },
@@ -170,17 +175,16 @@ function blocTemoignage(d) {
       if (publier.getAttribute('aria-busy') != null) return;
       msg.hidden = true;
       if (!note) { msg.textContent = 'Touchez la note donnée par la famille.'; msg.hidden = false; etoiles[0].focus(); return; }
-      if (!accord.checked) { msg.textContent = 'Cochez d\u2019abord l\u2019accord de la famille.'; msg.hidden = false; accord.focus(); return; }
       boutonCharge(publier, true);
       try {
         const fd = new FormData(f);
         const image = photo.files[0] ? await photoReduite(photo.files[0]) : null;
         if (photo.files[0] && !image) throw new Error('Photo illisible : choisissez une autre image.');
         const r = await appeler('gestionDeclarations', { action: 'temoigner', id: d.id, prenom: fd.get('prenom'), relation: fd.get('relation'),
-          ville: '', texte: fd.get('texte'), recueilliLe: v.recueilliLe, note, accord: true, ...(image ? { photo: image } : {}) });
+          ville: '', texte: fd.get('texte'), recueilliLe: v.recueilliLe, note, accord: accord.checked, ...(image ? { photo: image } : {}) });
         d.temoignage = { avisId: r.avisId, prenom: fd.get('prenom'), relation: fd.get('relation'), ville: '', texte: fd.get('texte'),
-          recueilliLe: v.recueilliLe, note, photo: r.photo || '', publieLe: Date.now() };
-        annoncer('Publié sur le site (visible d\u2019ici 15 minutes)');
+          recueilliLe: v.recueilliLe, note, accord: accord.checked, photo: r.photo || '', publieLe: Date.now() };
+        annoncer(accord.checked ? 'Publié sur le site (visible d\u2019ici 15 minutes)' : 'Note gardée : elle compte dans la moyenne du site');
         dessiner();
       } catch (err) {
         boutonCharge(publier, false);
@@ -209,10 +213,12 @@ function blocTemoignage(d) {
       annoncer(messageErreur(err));
     }
   });
+  const publie = t.accord !== false;
   zoneT.append(
-    h('p', { class: 'small' }, h('span', { class: 'badge ok' }, 'Publié sur le site'), ` ${quand(t.publieLe)} · `,
+    h('p', { class: 'small' }, h('span', { class: 'badge ok' }, publie ? 'Publié sur le site' : `Note gardée (${t.note}/5), non publiée`), ` ${quand(t.publieLe)} · `,
       h('a', { href: 'https://mapapote.fr/temoignages', target: '_blank', rel: 'noopener' }, 'Voir la page')),
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', onclick: formulaire }, 'Modifier'), retirer));
+  if (!publie) retirer.textContent = 'Effacer la note';
   return zoneT;
 }
 
