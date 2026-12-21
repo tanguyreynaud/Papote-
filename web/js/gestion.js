@@ -1522,7 +1522,7 @@ function menuCommande(c, zoneRemplacement, etiquette) {
       ? { libelle: 'Laisser plus de temps (15 jours)', faire: () => lancer(() => plusDeTemps(c)) } : null,
     // A9 (Tanguy, 12/11) : un mois rendu au client (remplacement trop long d'une tablette vraiment en panne…).
     !c.offerte && String(c.id).startsWith('sub_') && c.expedition === 'envoyee'
-      ? { libelle: 'Rembourser un mois (25 €)', faire: () => lancer(() => rembourserMois(c)) } : null,
+      ? { libelle: 'Rembourser un mois (29,90 €)', faire: () => lancer(() => rembourserMois(c)) } : null,
     zoneRemplacement ? { libelle: 'Remplacer un élément du kit (cassé ou perdu)…', faire: () => {
       zoneRemplacement.hidden = false;
       zoneRemplacement.querySelector('select').focus();
@@ -1791,9 +1791,9 @@ async function plusDeTemps(c) {
   return `Nouvelle date limite du retour : ${jour(r.avant)}.`;
 }
 
-// A9 : 25 € remboursés sur le dernier mois payé (une seule fois par mois payé, même en double appui).
+// A9 : 29,90 € remboursés sur le dernier mois payé (une seule fois par mois payé, même en double appui).
 async function rembourserMois(c) {
-  if (!await demander(`Rembourser 25 € à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé, sur le même moyen de paiement.`, { oui: 'Rembourser 25 €' })) throw 'non';
+  if (!await demander(`Rembourser 29,90 € à ${c.nom || c.email || 'ce client'} ?\n\nSon dernier mois payé est remboursé, sur le même moyen de paiement.`, { oui: 'Rembourser 29,90 €' })) throw 'non';
   const r = await patienter('Remboursement en cours…', () => appeler('gestionCommande', { commande: c.id, action: 'rembourserMois' }));
   return r.deja ? `Ce mois était déjà remboursé (${euros(r.montant)}) : rien de plus.` : `${euros(r.montant)} remboursés sur le dernier mois payé.`;
 }
@@ -5483,7 +5483,7 @@ function afficherTva(t) {
 function afficherRentabilite() {
   const r = donnees.reglages;
   // Frais Stripe réels de la période (part du montant encaissé), sinon ~3 % : carte, le cas le moins favorable
-  // (1,5 % + 0,25 € et 0,7 % d'abonnement Stripe sur 25 €, Tanguy 2026-10-30).
+  // (1,5 % + 0,25 € et 0,7 % d'abonnement Stripe sur 29,90 €, Tanguy 2026-10-30).
   const paiements = stripe.mouvements.filter((m) => ENCAISSEMENTS.includes(m.nature));
   const encaisse = paiements.reduce((s, m) => s + m.montant, 0);
   const tauxFrais = encaisse ? paiements.reduce((s, m) => s + m.frais, 0) / encaisse : 0.03;
@@ -5497,7 +5497,7 @@ function afficherRentabilite() {
   // Offre unique : l'ancienne formule Wi-Fi n'apparaît que s'il reste un abonné.
   const lignes = Object.entries(FORMULES).filter(([cle]) => cle === 'sim' || payants.some((a) => a.formule === cle)).map(([cle, nom]) => {
     const abos = payants.filter((a) => a.formule === cle);
-    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 2500 : 2000);
+    const prix = abos.length ? Math.round(abos.reduce((s, a) => s + a.mensuel, 0) / abos.length) : (cle === 'sim' ? 2990 : 2000);
     const sim = cle === 'sim' ? forfait : 0;
     const parMois = prix - charges(prix) - sim;
     const colis = (donnees.accessoires || []).filter((a) => a.parEnvoi === 'tous' || a.parEnvoi === cle);

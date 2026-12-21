@@ -407,7 +407,7 @@ let familles = 10;
 let dureeMois = 24;
 let avecTva = false;
 
-// Au-delà du seuil de franchise (37 500 € par an, environ 120 familles), 20 % de TVA sont dus sur les 25 € ;
+// Au-delà du seuil de franchise (37 500 € par an, environ 105 familles), 20 % de TVA sont dus sur les 29,90 € ;
 // en échange, la TVA payée sur ces postes est récupérée. Stripe (frais financiers), ton temps, Firebase et
 // l'IA (facturés hors taxe depuis l'étranger) ne changent pas. Gardé ici et non dans DEPENSES : y ajouter
 // un champ changerait l'empreinte des dépenses déjà validées.
@@ -426,7 +426,7 @@ function vueDepenses(boite) {
     remplacer(resultat,
       h('div', { class: 'stat' }, h('span', {}, euros(parFamille)), h('p', {}, `coûte une famille par mois${avecTva ? ' (hors TVA)' : ''}`), h('small', {}, `dont ${euros(unique / dureeMois)} d'arrivée et ${euros(fixe / Math.max(familles, 1))} de frais fixes`)),
       h('div', { class: 'stat' }, h('span', { class: prix - parFamille > 0 ? '' : 'neg' }, euros(prix - parFamille)),
-        h('p', {}, avecTva ? `reste sur ${euros(prix)} hors TVA (${PRIX_MOIS} € payés)` : `reste sur ${PRIX_MOIS} € par famille et par mois`), h('small', {}, 'avant impôts, casse et impayés')),
+        h('p', {}, avecTva ? `reste sur ${euros(prix)} hors TVA (${euros(PRIX_MOIS)} payés)` : `reste sur ${euros(PRIX_MOIS)} par famille et par mois`), h('small', {}, 'avant impôts, casse et impayés')),
       h('div', { class: 'stat' }, h('span', {}, euros(parMois * familles + fixe)), h('p', {}, `de dépenses par mois à ${familles} familles`), h('small', {}, `plus ${euros(unique)} à chaque nouveau client`)));
   };
   const champ = (libelle, valeur, min, max, changer) => {
@@ -442,8 +442,8 @@ function vueDepenses(boite) {
   const majTva = () => {
     texteTva.textContent = avecTva ? 'Avec TVA (au-delà du seuil)' : 'Sans TVA (franchise)';
     noteTva.textContent = avecTva
-      ? 'Calcul hors TVA : 20 % reversés sur les 25 € (4,17 €), TVA récupérée sur la carte SIM, l\'envoi, l\'emballage, la tablette, le domaine et les frais de la société. Taux à confirmer avec le comptable.'
-      : 'Montants TTC, ce que tu paies vraiment. Pas de TVA sur les 25 € tant que Papote reste sous le seuil de franchise (37 500 € par an, environ 120 familles ; suivi dans Compta, URSSAF et TVA).';
+      ? 'Calcul hors TVA : 20 % reversés sur les 29,90 € (4,98 €), TVA récupérée sur la carte SIM, l\'envoi, l\'emballage, la tablette, le domaine et les frais de la société. Taux à confirmer avec le comptable.'
+      : 'Montants TTC, ce que tu paies vraiment. Pas de TVA sur les 29,90 € tant que Papote reste sous le seuil de franchise (37 500 € par an, environ 105 familles ; suivi dans Compta, URSSAF et TVA).';
   };
   majTva();
   calculer();

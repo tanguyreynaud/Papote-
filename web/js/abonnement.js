@@ -19,7 +19,7 @@ export function abonnementOk(family) {
 // La tablette est toujours prêtée : 60 € de mise en service à la commande, puis l'abonnement.
 export const FORMULES = [
   // Offre unique depuis le 29/10/2026 (Tanguy) : tout compris, carte SIM incluse.
-  { formule: 'sim', tablette: 'incluse', titre: 'Papote tout compris', prix: '25 € par mois, carte SIM 4G incluse' },
+  { formule: 'sim', tablette: 'incluse', titre: 'Papote tout compris', prix: '29,90 € par mois, carte SIM 4G incluse' },
 ];
 
 export const LIBELLES = {

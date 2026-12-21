@@ -31,7 +31,7 @@ test('Dans les 30 jours : seule « Annuler ma commande » est proposée ; annula
   const { fid } = await g.familleInstallee(julie, { email: 'julie@exemple.fr', prenom: 'Julie' });
   await profil(julie);
   await julie.page.locator('#abo-status', { hasText: 'Actif' }).waitFor();
-  assert.match(await julie.page.locator('#abo-details').innerText(), /Tout compris, 25 € par mois, tablette prêtée · Prochain prélèvement le/);
+  assert.match(await julie.page.locator('#abo-details').innerText(), /Tout compris, 29,90 € par mois, tablette prêtée · Prochain prélèvement le/);
   assert.strictEqual(await julie.page.locator('#btn-portail').isVisible(), false, 'rien à régler');
   await pageAbonnement(julie);
   // La mise en service payée à la commande : une facture, à télécharger.

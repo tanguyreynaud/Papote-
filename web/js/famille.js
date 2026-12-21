@@ -7911,7 +7911,7 @@ $('btn-reprendre').addEventListener('click', async () => {
   const formule = 'sim'; // offre unique (29/10/2026)
   const rembourse = finInfo?.restitution?.statut === 'facturee' && finInfo.restitution.preleve
     ? `\nLes ${euros(finInfo.restitution.preleve)} prélevés vous sont remboursés.` : '';
-  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend à 25 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`, 'Reprendre')) return;
+  if (!await askConfirm(`Garder la tablette ? L'abonnement reprend à 29,90 € par mois.\nRien d'autre à payer, rien à renvoyer.${rembourse}`, 'Reprendre')) return;
   await withAboError(() => payer(session.fid, formule, abo.tablette || 'incluse'));
 });
 
@@ -7962,10 +7962,10 @@ function renderAbonnement() {
     $('abo-status').textContent = arretPrevu ? `Arrêt prévu le ${dateLongue(abo.resiliationLe)}` : (annulee ? 'Commande annulée' : (LIBELLES[statut] || statut));
     $('abo-status').className = `abo-status s-${arretPrevu ? 'arret' : statut}`;
     const details = [];
-    // Famille offerte (celle de Mamie, 6e passe du 10/12) : la commande garde sa formule, mais « 25 € par mois » sous
+    // Famille offerte (celle de Mamie, 6e passe du 10/12) : la commande garde sa formule, mais « 29,90 € par mois » sous
     // « Offert » faisait croire à un prélèvement.
     if (statut === 'offert') details.push('Tout compris, carte SIM incluse : rien à régler');
-    else if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 25 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
+    else if (abo.formule) details.push(`${abo.formule === 'wifi' ? 'Avec le Wi-Fi de la maison, 20 € par mois' : 'Tout compris, 29,90 € par mois'}, ${abo.tablette === 'achetee' ? 'tablette achetée' : 'tablette prêtée'}`);
     const futur = (t) => t && toDate(t) > new Date();
     // Une seule phrase par date (sans engagement : plus de date d'engagement).
     if (abo.resiliationLe && abo.arretPar === 'papote') details.push('Arrêté par Papote');

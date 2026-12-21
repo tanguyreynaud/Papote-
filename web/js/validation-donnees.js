@@ -27,7 +27,7 @@ export const FLUX = [
       { qui: 'client', titre: 'Vérifie la 4G chez son proche', detail: 'Il tape l\'adresse du proche. Si la carte SIM capte mal à cet endroit, le paiement ne s\'ouvre pas et il peut laisser son contact. L\'adresse est notée sur la commande.', cout: 'Gratuit (données publiques de l\'Arcep)', test: ['auto', 'Parcours serveur « couverture 4G vérifiée par Papote »'] },
       { qui: 'client', titre: 'Choisit un point relais et donne ses coordonnées', detail: 'Code postal ou « Autour de moi », puis nom, e-mail et téléphone (le téléphone sert à Mondial Relay). Tout est gardé une heure s\'il revient en arrière depuis Stripe.', cout: 'Gratuit (sélecteur Sendcloud)', test: ['auto', 'Galerie du site (clavier ouvert, largeur) et double clic sur « Payer »'] },
       { qui: 'papote', titre: 'Met une tablette de côté et ouvre le paiement', detail: 'Une tablette en stock est réservée pendant que la page Stripe est ouverte. Sans stock, le site affiche « Être prévenu » à la place de « Commander » : on ne vend que le stock réel.', cout: 'Rien tant que rien n\'est payé', test: ['auto', 'Parcours « stock épuisé » et « page de paiement abandonnée »'] },
-      { qui: 'client', titre: 'Paie 60 € par carte ou par prélèvement SEPA', detail: 'Page Stripe : la mise en service de 60 € tout de suite, puis 25 € par mois une fois chaque mois écoulé. Aucun prélèvement mensuel avant la réception.', cout: 'Carte : environ 1,15 € + 0,42 € (Stripe Billing 0,7 %). SEPA : 0,35 € + 0,42 €', test: ['main', 'Vrai Stripe : outils/test-commande sur ton PC (cartes de test). Faux Stripe dans les parcours serveur'] },
+      { qui: 'client', titre: 'Paie 60 € par carte ou par prélèvement SEPA', detail: 'Page Stripe : la mise en service de 60 € tout de suite, puis 29,90 € par mois une fois chaque mois écoulé. Aucun prélèvement mensuel avant la réception.', cout: 'Carte : environ 1,15 € + 0,42 € (Stripe Billing 0,7 %). SEPA : 0,35 € + 0,42 €', test: ['main', 'Vrai Stripe : outils/test-commande sur ton PC (cartes de test). Faux Stripe dans les parcours serveur'] },
       { qui: 'papote', titre: 'Enregistre la commande et prévient tout le monde', detail: 'Stripe prévient le serveur : la commande est créée avec son code XXXX-XXXX, le client reçoit sa confirmation, toi l\'e-mail « Nouvelle commande ». Un message Stripe reçu deux fois ne crée rien en double.', emails: ['commandeConfirmee', 'nouvelleCommande'], cout: 'Gratuit (e-mails Brevo, 300 par jour)', test: ['auto', 'Parcours « commande, envoi, installation… » et « messages Stripe en double puis dans le désordre »'] },
       { qui: 'client', titre: 'Note son code de commande', detail: 'La page « Merci » affiche le code XXXX-XXXX : il sert à relier la commande si la tablette ne la reconnaît pas toute seule.', cout: 'Gratuit', test: ['auto', 'Galerie du site'] },
       { qui: 'papote', titre: 'SEPA : attend la banque', detail: 'Un prélèvement SEPA met quelques jours. Accepté : la commande passe « à préparer » et la confirmation part. Non autorisé : commande annulée, tablette de nouveau libre, le client et toi êtes prévenus.', emails: ['sepaRefuse'], cout: 'Un prélèvement SEPA non autorisé peut coûter des frais Stripe (à vérifier sur ton tableau Stripe)', test: ['auto', 'Parcours « SEPA accepté quelques jours après » et « SEPA non autorisé »'] },
@@ -60,7 +60,7 @@ export const FLUX = [
       { qui: 'proche', titre: 'Donne un nom : « Mamie Jeanne »', detail: 'La famille est créée et l\'installation est validée dès ce moment : les invitations en attente partent. Reprise par un autre proche si rien ne bouge pendant 30 minutes ; « Annuler l\'installation » efface tout.', emails: ['invitation'], cout: 'Gratuit', test: ['auto', 'Parcours « installation abandonnée en route » et « Annuler l\'installation »'] },
       { qui: 'proche', titre: 'Photo, essai du son, options', detail: 'Au moins une photo, le son réglé depuis le téléphone, le SOS et les options choisis. À la fin, l\'e-mail « la tablette est prête » avec le mode d\'emploi en quatre lignes.', emails: ['installationFinie'], cout: 'Gratuit', test: ['auto', 'Tests de l\'app famille et galerie'] },
       { qui: 'papote', titre: 'Relie la commande', detail: 'Par l\'e-mail du compte, ou par le code XXXX-XXXX. Le payeur qui rejoint devient responsable aussi, le propriétaire ne change pas. Sans commande reliée : 48 h où tout marche, un e-mail pour toi, puis la famille passe « sans abonnement ».', emails: ['alerteAdmin'], cout: 'Gratuit', test: ['auto', 'Parcours « commande reliée à la main », « celui qui a payé rejoint », « deux commandes au même e-mail »'] },
-      { qui: 'papote', titre: 'Compte la réception', detail: 'Suivi « livré » ou tablette reliée : les 30 jours pour changer d\'avis partent de là, puis le premier prélèvement de 25 €.', cout: 'Gratuit', test: ['auto', 'Parcours serveur'] },
+      { qui: 'papote', titre: 'Compte la réception', detail: 'Suivi « livré » ou tablette reliée : les 30 jours pour changer d\'avis partent de là, puis le premier prélèvement de 29,90 €.', cout: 'Gratuit', test: ['auto', 'Parcours serveur'] },
     ],
   },
   {
@@ -123,9 +123,9 @@ export const FLUX = [
   {
     id: 'paiements',
     titre: 'Prélèvements mensuels et impayés',
-    resume: '25 € chaque mois une fois le mois écoulé, et ce qui se passe quand un prélèvement échoue.',
+    resume: '29,90 € chaque mois une fois le mois écoulé, et ce qui se passe quand un prélèvement échoue.',
     etapes: [
-      { qui: 'papote', titre: 'Prélève 25 € par mois', detail: 'À terme échu : le mois écoulé. Le premier prélèvement arrive à la fin des 30 jours pour changer d\'avis. Facture Stripe à chaque fois, visible dans l\'app.', cout: 'SEPA 0,35 € ou carte environ 0,63 €, plus 0,18 € de Stripe Billing', test: ['auto', 'Faux Stripe dans les parcours ; vrai Stripe seulement en mode test'] },
+      { qui: 'papote', titre: 'Prélève 29,90 € par mois', detail: 'À terme échu : le mois écoulé. Le premier prélèvement arrive à la fin des 30 jours pour changer d\'avis. Facture Stripe à chaque fois, visible dans l\'app.', cout: 'SEPA 0,35 € ou carte environ 0,63 €, plus 0,18 € de Stripe Billing', test: ['auto', 'Faux Stripe dans les parcours ; vrai Stripe seulement en mode test'] },
       { qui: 'papote', titre: 'Prélèvement non autorisé', detail: 'Les responsables sont prévenus. Tout marche encore 7 jours, puis Papote se met en pause (tablette en pause, envois bloqués). Dès que c\'est payé, tout repart tout seul, sans 2e abonnement.', emails: ['paiementEchoue', 'papoteEnPause'], cout: 'Un échec SEPA peut avoir des frais Stripe (à vérifier)', test: ['auto', 'Parcours « prélèvement non autorisé : responsables prévenus, pause 7 jours plus tard »'] },
       { qui: 'tanguy', titre: 'En pause depuis 30 jours', detail: 'Une ligne À faire : tu arrêtes l\'abonnement et demandes le retour de la tablette (écrit dans les CGV).', cout: 'Risque : tablette pas rendue (140 € prélevés)', test: ['auto', 'Parcours « suspendue depuis 30 jours »'] },
       { qui: 'papote', titre: 'Prélèvement contesté', detail: 'Tu reçois une alerte : Stripe demande une réponse sous 7 jours (facture et e-mails à fournir).', emails: ['alerteAdmin'], cout: 'Frais de litige Stripe (à vérifier, souvent 15 à 20 €)', test: ['non', 'Pas d\'essai avec un vrai litige'] },
@@ -193,7 +193,7 @@ export const FLUX = [
 
 // Dépenses par famille, en euros. parMois = coût mensuel moyen par famille ; unique = une fois par client.
 // fixe = par mois quel que soit le nombre de familles. sur = chiffre vérifié (code, facture, tarif public) ou estimé.
-export const PRIX_MOIS = 25;
+export const PRIX_MOIS = 29.9;
 export const MISE_EN_SERVICE = 60;
 
 export const DEPENSES = [
@@ -205,9 +205,9 @@ export const DEPENSES = [
   },
   {
     id: 'stripe-mois', poste: 'Stripe : prélèvement mensuel', quand: 'Chaque mois',
-    parMois: 0.53, sur: 'Tarif public Stripe France : SEPA 0,35 €, carte européenne 1,5 % + 0,25 €, Stripe Billing 0,7 %',
-    detail: 'SEPA : 0,35 € + 0,18 € (Billing) = 0,53 €. Carte : 0,63 € + 0,18 € = 0,81 €.',
-    optimisation: ['Proposer le SEPA en premier pour l\'abonnement (0,28 € de moins par mois que la carte). Ton choix du 26/10 : carte en premier, à rediscuter.', 'Stripe Billing (0,7 %) est le prix des abonnements automatiques : rien à gagner sans tout refaire.'],
+    parMois: 0.56, sur: 'Tarif public Stripe France : SEPA 0,35 €, carte européenne 1,5 % + 0,25 €, Stripe Billing 0,7 %',
+    detail: 'SEPA : 0,35 € + 0,21 € (Billing) = 0,56 €. Carte : 0,70 € + 0,21 € = 0,91 € (sur 29,90 €).',
+    optimisation: ['Proposer le SEPA en premier pour l\'abonnement (0,35 € de moins par mois que la carte). Ton choix du 26/10 : carte en premier, à rediscuter.', 'Stripe Billing (0,7 %) est le prix des abonnements automatiques : rien à gagner sans tout refaire.'],
   },
   {
     id: 'stripe-ms', poste: 'Stripe : mise en service de 60 €', quand: 'Une fois par client',

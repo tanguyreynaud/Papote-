@@ -4,7 +4,7 @@
 //  - Paul paie l'abonnement (payeurUid, écrit par le serveur) : Julie, l'autre responsable, n'a plus de « ⋮ » pour lui
 //    retirer son rôle ou le retirer de la famille tant que l'abonnement court (firestore.rules) ; avant, il payait sans
 //    plus pouvoir ni régler ni résilier depuis l'appli.
-//  - Famille offerte (celle de Mamie) : la page Abonnement disait « Offert » puis « Tout compris, 25 € par mois ».
+//  - Famille offerte (celle de Mamie) : la page Abonnement disait « Offert » puis « Tout compris, 29,90 € par mois ».
 // Captures dans captures/roles-etats/ (CAPTURES=<dossier> pour les ranger ailleurs).
 
 const test = require('node:test');
@@ -56,7 +56,7 @@ test('Un état, plusieurs rôles : panne vue par un simple proche, celui qui pai
   await famille.update({ 'abonnement.statut': 'resilie' });
   await ligne.locator('.member-more').waitFor();
 
-  // Famille offerte : rien à régler, plus de « 25 € par mois ».
+  // Famille offerte : rien à régler, plus de « 29,90 € par mois ».
   await famille.update({ abonnement: { statut: 'offert', formule: 'sim', tablette: 'incluse' }, payeurUid: s.FieldValue.delete() });
   await g.retourAccueil(julie);
   await g.ouvrirProfil(julie);
