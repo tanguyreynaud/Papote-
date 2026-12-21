@@ -1164,7 +1164,7 @@ function remplacementPreleve({ nom, montant, raison }) {
 const lienContesterCasse = (c, j) => `${SITE}/casse?c=${encodeURIComponent(c)}&j=${encodeURIComponent(j)}`;
 const quoiCasse = (elements) => (elements.length > 1 ? 'la tablette, le chargeur et le câble' : elements[0] === 'chargeur' ? 'le chargeur et le câble' : 'la tablette');
 const revenuCasse = (elements) => (elements.length > 1 || elements[0] === 'chargeur' ? 'nous sont revenus abîmés' : 'nous est revenue abîmée');
-function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1 }) {
+function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, lien, photos = 1, precision = '' }) {
   const quoi = quoiCasse(elements);
   const images = Array.from({ length: photos }, (_, i) => `<img src="cid:casse-${i + 1}@papote" alt="Photo ${i + 1} des dégâts" width="520" style="display:block;width:100%;max-width:520px;height:auto;margin:0 0 12px;border-radius:12px;border:1px solid ${C.ligne}">`).join('\n');
   const titre = elements.includes('tablette') ? 'Votre tablette Papote nous est revenue abîmée' : 'Le chargeur Papote nous est revenu abîmé';
@@ -1172,6 +1172,8 @@ function casseAnnoncee({ nom, montant, elements = ['tablette'], cas = [], date, 
     bonjour(nom),
     `Merci d'avoir renvoyé le matériel Papote. En le vérifiant, nous avons vu que <b>${quoi} ${revenuCasse(elements)}</b> :`,
     { section: { titre: 'Ce que nous avons constaté', items: cas.map((t) => echapper(t.charAt(0).toUpperCase() + t.slice(1))) } },
+    // Précision écrite par Papote (où, quelle taille…), échappée : jamais de HTML venu de l'admin.
+    precision ? `<i>${echapper(String(precision).slice(0, 300))}</i>` : null,
     { html: `<p style="margin:0 0 10px">${photos > 1 ? 'Les photos prises à l\'arrivée du colis' : 'La photo prise à l\'arrivée du colis'} :</p>\n${images}`,
       texte: photos > 1 ? 'Les photos prises à l\'arrivée du colis sont jointes à cet e-mail.' : 'La photo prise à l\'arrivée du colis est jointe à cet e-mail.' },
     { encadre: `Comme le prévoient nos conditions de vente, <b>${euros(montant)} seront prélevés le ${dateEnClair(date)}</b> sur le moyen de paiement de votre abonnement. Rien n'est prélevé avant cette date.` },

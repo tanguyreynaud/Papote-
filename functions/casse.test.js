@@ -71,6 +71,12 @@ test('actions de l\'admin et lignes « À faire »', () => {
   assert.ok(!JSON.stringify(k.resume({ statut: 'annoncee', jeton: 'secret123', cas: ['ecran'] })).includes('secret123'));
 });
 
+test('précision de l\'admin dans l\'e-mail : échappée, jamais de HTML', () => {
+  const m = mail.casseAnnoncee({ nom: 'Paul', montant: 13000, cas: ['écran fissuré'], date: Date.now(), lien: 'https://x', precision: 'Fissure <b>5 cm</b>' });
+  assert.match(m.html, /Fissure &lt;b&gt;5 cm/);
+  assert.ok(!/<b>5 cm/.test(m.html));
+});
+
 test('photos : 1 à 3 JPEG, 4 Mo au plus', () => {
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200)]).toString('base64');
   assert.ok(k.lirePhotos([jpeg]).octets);

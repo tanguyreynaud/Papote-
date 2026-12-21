@@ -197,7 +197,7 @@ function brancher(dep) {
       await dep.envoyer(cmd.email, {
         ...mail.casseAnnoncee({
           nom: cmd.nom, montant, elements, cas: casEnTexte(choisis), date: prelevementLe,
-          lien: mail.lienContesterCasse(commande, jeton), photos: lues.octets.length,
+          lien: mail.lienContesterCasse(commande, jeton), photos: lues.octets.length, precision: note ? String(note).slice(0, 300) : '',
         }),
         attachments: lues.octets.map((o, i) => ({ filename: `photo-${i + 1}.jpg`, content: o, contentType: 'image/jpeg', cid: `casse-${i + 1}@papote` })),
       });

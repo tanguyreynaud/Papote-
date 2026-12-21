@@ -484,6 +484,7 @@ const SCENES = [
     faire: async (p) => {
       await toucher('.bloc-casse .casse-tete button')(p);
       await p.locator('.bloc-casse input[value="ecran"]').check();
+      await p.locator('#casse-precision').fill('Fissure de 5 cm en bas à droite de l\'écran');
       await p.locator('.bloc-casse input[type="file"]').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: PHOTO_CASSE });
       await pause(p, 1200);
       await p.locator('.bloc-casse').scrollIntoViewIfNeeded();
