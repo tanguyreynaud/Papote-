@@ -78,7 +78,7 @@ test('e-mails internes : lien vers la commande dans l\'admin, pied admin, budget
   assert.match(n.text, /Ouvrir la commande : https:\/\/app\.mapapote\.fr\/admin\.html#commande\/sub_1/);
   assert.match(n.html, /pour Tanguy/);
   assert.doesNotMatch(n.html, /Une question/);
-  const b = mail.budget({ palier: 'coupure', montant: '152,00 €', paliers: { alerte: 30, avertissement: 100, coupure: 150 }, coupee: false });
+  const b = mail.budget({ quoi: 'coupure-ratee', montant: '310,00 €', plafond: '150 €', familles: 12, economie: '150 €', urgence: '300 €', mode: 'sans-reponse' });
   assert.match(b.subject, /n'a pas pu couper/);
   const r = mail.recapSemaine({ aFaire: 2, lignes: [['À faire', ['a', 'b']]] });
   assert.match(r.subject, /2 choses à faire/);
