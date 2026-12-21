@@ -4,6 +4,7 @@ import {
   db, auth, doc, getDoc, collection, setDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, jetonsRest, adresseRest,
 } from './firebase.js';
 import { query, where, getDocs, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { renforcerVoix } from './renfort-voix.js';
 
 // ---------- « J'ai raccroché », même quand la page se ferme ----------
 // Onglet fermé ou rechargé en plein appel : l'écriture ordinaire (updateDoc) n'a pas le temps de partir, la tablette
@@ -867,6 +868,7 @@ export async function startCall(fid, caller, ui) {
   if (cancelled()) { sent.stop(); throw abortError(); }
   const pc = new RTCPeerConnection(ice);
   stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  renforcerEnvoi(pc);
   vp8EnPremier(pc);
   pc.ontrack = (e) => {
     ui.remote.srcObject = e.streams[0];
@@ -900,7 +902,7 @@ export async function startCall(fid, caller, ui) {
         const micro = neuve.getAudioTracks()[0];
         const envoiSon = pc.getSenders().find((x) => x.kind === 'audio' || (x.track && x.track.kind === 'audio'));
         if (micro) micro.enabled = !microsCoupes.has(pc);
-        if (micro && envoiSon) await envoiSon.replaceTrack(micro);
+        if (micro && envoiSon) await remettreMicro(pc, envoiSon, micro);
       } catch (e) { reportCallIncident('retour-camera', `${e && e.name}`, callRef.id); }
     },
   });
@@ -1054,6 +1056,25 @@ export async function startCall(fid, caller, ui) {
 }
 
 
+// Voix du proche renforcée avant de partir vers la tablette (renfort-voix.js, Tanguy 21/12). Arrêtée avec la liaison :
+// pc.close() l'arrête aussi, quel que soit le chemin qui raccroche.
+const renforts = new WeakMap();
+function renforcerEnvoi(pc) {
+  const envoi = pc.getSenders().find((x) => x.track && x.track.kind === 'audio');
+  if (!envoi) return;
+  const r = renforcerVoix(envoi, envoi.track);
+  if (!r) return;
+  renforts.set(pc, r);
+  const fermer = pc.close.bind(pc);
+  pc.close = () => { r.arreter(); fermer(); };
+}
+// Nouveau micro (retour d'arrière-plan) : par le renfort s'il y en a un, sinon tel quel comme avant.
+async function remettreMicro(pc, envoi, micro) {
+  const r = renforts.get(pc);
+  if (r) { r.remplacer(micro); return; }
+  await envoi.replaceTrack(micro);
+}
+
 // « Couper le micro » (ap12, Tanguy 19/12) : le son du proche ne part plus (piste coupée, la liaison reste), et
 // l'appel le note (calls/{cid}.microCoupe) pour que la tablette affiche « Julie a coupé son micro ».
 const microsCoupes = new WeakSet(); // pc dont le proche a coupé le micro : une piste remise (retour d'arrière-plan) reste coupée
@@ -1155,6 +1176,7 @@ export async function answerIncoming(fid, callId, me, ui) {
   limiterALaConnexion(pc);
   stream.getTracks().forEach((t) => pc.addTrack(t, stream));
   const envoiSon = pc.getSenders().find((x) => x.track && x.track.kind === 'audio') || null;
+  renforcerEnvoi(pc);
   pc.ontrack = (e) => {
     if (e.track.kind === 'audio') {
       ui.audio.srcObject = e.streams[0] || new MediaStream([e.track]);
@@ -1257,7 +1279,7 @@ export async function answerIncoming(fid, callId, me, ui) {
           const neuf = await navigator.mediaDevices.getUserMedia(MEDIA_MICRO);
           if (finished) { arreter(neuf); return; }
           if (neuf.getAudioTracks()[0]) neuf.getAudioTracks()[0].enabled = !microsCoupes.has(pc);
-          if (envoiSon) await envoiSon.replaceTrack(neuf.getAudioTracks()[0]);
+          if (envoiSon && neuf.getAudioTracks()[0]) await remettreMicro(pc, envoiSon, neuf.getAudioTracks()[0]);
           arreter(stream);
           stream = neuf;
         }
