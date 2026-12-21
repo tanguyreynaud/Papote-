@@ -82,11 +82,15 @@ for (const nom of NAVIGATEURS) {
       await envoyerQuestion(p, 'La tablette ne répond plus');
       const bulleAttente = p.locator('.ps-attente');
       const enCours = p.locator('.ps-attente .ps-encours');
-      await enCours.getByText('Papote réfléchit…').waitFor({ timeout: 2000 });
+      // Première question de la visite : le serveur se réveille, la ligne fait patienter, puis une petite phrase à 4 s.
+      await enCours.getByText('Papote ouvre votre dossier…').waitFor({ timeout: 2000 });
       assert.strictEqual(await p.locator('.ps-attente li').count(), 1, 'rien d\'inventé avant le serveur');
+      await p.locator('.ps-patience').waitFor({ timeout: 6000 });
+      assert.match(await p.locator('.ps-patience').textContent(), /Les suivantes sont plus rapides/);
       assert.strictEqual((await p.evaluate(() => window.__envoyes[0])).etapes, true);
       const pousser = (o) => p.evaluate((x) => window.__pousser(x), o);
-      await pousser({ etape: 'recu' }); // pas affichée
+      await pousser({ etape: 'recu' }); // serveur réveillé
+      await enCours.getByText('Papote réfléchit…').waitFor();
       await pousser({ etape: 'tablette' });
       await enCours.getByText('Papote vérifie la tablette…').waitFor();
       assert.strictEqual(await p.locator('.ps-attente li').count(), 1);
@@ -102,6 +106,13 @@ for (const nom of NAVIGATEURS) {
       await p.evaluate(() => window.__finir());
       await p.getByText('Votre tablette est branchée et en 4G.').waitFor();
       assert.strictEqual(await bulleAttente.count(), 0, 'la réponse prend la place des étapes');
+      // Question suivante : directement « Papote réfléchit… », sans la phrase de patience.
+      await envoyerQuestion(p, 'Et le volume ?');
+      await enCours.getByText('Papote réfléchit…').waitFor({ timeout: 2000 });
+      await p.waitForTimeout(4500);
+      assert.strictEqual(await p.locator('.ps-patience').count(), 0);
+      await pousser({ etape: 'recu' });
+      assert.strictEqual(await enCours.textContent(), 'Papote réfléchit…');
       await contexte.close();
     });
 

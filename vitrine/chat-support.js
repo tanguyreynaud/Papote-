@@ -134,6 +134,8 @@
     '.ps-etapes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.45rem}' +
     '.ps-etapes li{display:flex;align-items:center;gap:.55rem;font-size:.95rem;line-height:1.3;color:#8a8496}' +
     '.ps-etapes li.ps-encours{color:#2b2735}.ps-etapes strong{font-weight:600}' +
+    '.ps-patience{display:block;margin-top:.4rem;font-size:.9rem;line-height:1.35;color:#6b6678;white-space:normal}' +
+    '@media (prefers-reduced-motion:no-preference){.ps-patience{animation:ps-fondu .4s ease-out}}' +
     '.ps-etapes em{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.2rem;width:1.15rem;font-style:normal}' +
     '.ps-attente .ps-etapes em span{width:.3rem;height:.3rem}' +
     '@media (prefers-reduced-motion:no-preference){.ps-mot{opacity:0;animation:ps-fondu .3s ease-out forwards}.ps-suite{opacity:0;animation:ps-fondu .3s ease-out forwards}}' +
@@ -510,7 +512,14 @@
     // tablette… » avant, seulement quand le serveur l'interroge vraiment (question sur la tablette, dans l'appli).
     // Une seule ligne, qui dit ce que Papote fait en ce moment ; les étapes finies ne restent pas (Tanguy, 21/12). Sans nouvelles du serveur (vieux navigateur, réponse
     // d'un bloc), elle reste « Papote réfléchit… » : rien n'est inventé.
+    // Première question de la visite (Tanguy, 21/12) : le serveur se réveille souvent (8-10 s). Une ligne qui fait
+    // patienter tant qu'il n'a pas reçu la question (« recu »), et, au bout de 4 s, une petite phrase qui dit que les
+    // réponses suivantes seront plus rapides.
+    var PREMIERE = PAGE === 'appli' ? 'Papote ouvre votre dossier…' : 'Papote lit votre question…';
+    var PATIENCE = 'La première réponse prend quelques secondes. Les suivantes sont plus rapides.';
+    var dejaRepondu = false;
     function etapesDAttente() {
+      var premiere = !dejaRepondu;
       var attente = ajouter('assistant', '', 'ps-attente ps-liste');
       attente.setAttribute('role', 'status');
       var liste = el('ul', 'ps-etapes');
@@ -527,13 +536,22 @@
         texte.textContent = t;
         attente.setAttribute('aria-label', t.replace(/…$/, ''));
       };
-      changer('Papote réfléchit…');
+      changer(premiere ? PREMIERE : 'Papote réfléchit…');
       enBas();
+      if (premiere) {
+        setTimeout(function () {
+          if (!attente.isConnected || vues.ecrit) return;
+          attente.appendChild(el('small', 'ps-patience', PATIENCE));
+          enBas();
+        }, 4000);
+      }
       attente.etape = function (e) {
         if (!e || typeof e.etape !== 'string' || vues[e.etape]) return;
         vues[e.etape] = true;
-        // « recu » n'est pas affiché (Tanguy, 21/12) : d'habitude, seulement « réfléchit » puis « écrit ».
-        if (e.etape === 'tablette') changer('Papote vérifie la tablette…');
+        // « recu » ne change la ligne qu'à la première question (le serveur est réveillé) ; sinon, d'habitude, seulement
+        // « réfléchit » puis « écrit » (Tanguy, 21/12).
+        if (e.etape === 'recu' && premiere) changer('Papote réfléchit…');
+        else if (e.etape === 'tablette') changer('Papote vérifie la tablette…');
         else if (e.etape === 'tablette-ok') changer('Papote réfléchit…');
         else if (e.etape === 'ecrit') changer('Papote écrit…'); // même ligne : « réfléchit » devient « écrit »
       };
@@ -1246,6 +1264,7 @@
           attente.remove();
           var entree;
           if (d.reponse) {
+            dejaRepondu = true;
             if (avecImage) imageEnRoute = null; // l'image a été lue : elle ne repart plus
             entree = { role: 'assistant', content: String(d.reponse), t: Date.now() };
             if (d.contact) entree.contact = true;
