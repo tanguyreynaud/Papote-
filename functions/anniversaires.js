@@ -59,6 +59,9 @@ async function anniversaires({ db = base(), maintenant = Date.now(), pousser = e
       const fetes = (await fam.ref.collection('birthdays').get()).docs.filter((d) => cEstAujourdhui(d.data(), auj));
       const n = famille.naissance;
       if (n && cEstAujourdhui(n, auj) && String(famille.name || '').trim()) {
+        // Ajoutée aussi dans la liste avant le 21/12 (même nom, même jour) : une seule notification.
+        const meme = (d) => String(d.get('name') || '').trim().toLowerCase() === String(famille.name).trim().toLowerCase();
+        for (let i = fetes.length - 1; i >= 0; i--) if (meme(fetes[i])) fetes.splice(i, 1);
         const d = { name: famille.name, day: n.day, month: n.month, year: n.year };
         fetes.push({ id: 'personne', data: () => d, get: (k) => d[k] });
       }

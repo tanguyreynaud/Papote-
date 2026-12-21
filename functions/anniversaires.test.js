@@ -54,7 +54,7 @@ test('son anniversaire à elle (fiche de la famille, 21/12) : tous les proches, 
   const db = base({
     F1: {
       fiche: { abonnement: { statut: 'actif' }, name: 'Mamie Emma', naissance: { day: 16, month: 12, year: 1941 } },
-      anniv: {},
+      anniv: { vieux: { name: 'mamie emma', day: 16, month: 12 } }, // ajoutée dans la liste avant le 21/12 : pas deux fois
       membres: { julie: { role: 'famille' }, paul: { role: 'famille' }, tab: { role: 'tablette' } },
     },
     F2: { fiche: { abonnement: { statut: 'actif' }, name: 'Papi Jean', naissance: { day: 3, month: 1 } }, anniv: {}, membres: { eve: { role: 'famille' } } },
