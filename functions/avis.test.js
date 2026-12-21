@@ -66,3 +66,14 @@ test('témoignages : moyenne « 4,7/5 » et nombre d\'avis en haut', () => {
   assert.ok(html.includes('3 avis de familles'));
   assert.ok(html.indexOf('resume-avis') < html.indexOf('class="temoignages"'));
 });
+
+test('témoignages : la moyenne compte aussi les notes non publiées', () => {
+  const t = (note, o = {}) => ({ prenom: 'A', texte: 'B', visible: true, accord: true, recueilliLe: '2027-02-10', note, ...o });
+  const html = sectionTemoignages([t(5), t(5), t(2, { visible: false, accord: false })]);
+  assert.ok(html.includes('<b>4</b>/5'), html);
+  assert.ok(html.includes('3 avis de familles'));
+  assert.ok(html.includes('publiées ou non'));
+  assert.strictEqual((html.match(/class="temoignage"/g) || []).length, 2);
+  const seules = sectionTemoignages([t(3, { visible: false, accord: false })]);
+  assert.ok(seules.includes('<b>3</b>/5') && !seules.includes('class="temoignages"'));
+});

@@ -2545,7 +2545,8 @@ exports.temoignages = onRequest({ maxInstances: 3, memory: '256MiB' }, async (re
     }
     let liste = [];
     try {
-      const snap = await db.collection('avis').where('visible', '==', true).limit(100).get();
+      // Tous les avis (pas seulement les visibles) : la moyenne compte aussi les notes non publiées.
+      const snap = await db.collection('avis').limit(1000).get();
       liste = snap.docs.map((d) => d.data());
     } catch (e) {
       logger.warn('Témoignages illisibles', e.message);

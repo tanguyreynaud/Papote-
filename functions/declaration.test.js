@@ -132,12 +132,12 @@ test('« À faire » : une ligne par déclaration pas encore traitée (Tanguy 27
 // ---------- « Publier comme témoignage » (21/12) ----------
 const { lireTemoignage, gerer } = require('./declaration')._test;
 
-test('témoignage : accord, prénom, texte et date obligatoires', () => {
+test('témoignage : prénom, texte, date et note obligatoires ; accord facultatif (note seule)', () => {
   const ok = { prenom: 'Claire', texte: 'Merci', recueilliLe: '2027-02-10', accord: true, note: 5 };
   assert.ok(lireTemoignage(ok).t);
   assert.match(lireTemoignage({ ...ok, note: null }).erreur, /note/);
-  assert.match(lireTemoignage({ ...ok, accord: false }).erreur, /accord/);
-  assert.match(lireTemoignage({ ...ok, accord: 'true' }).erreur, /accord/);
+  assert.strictEqual(lireTemoignage({ ...ok, accord: false }).accord, false);
+  assert.strictEqual(lireTemoignage({ ...ok, accord: 'true' }).accord, false);
   assert.match(lireTemoignage({ ...ok, prenom: ' ' }).erreur, /prénom/);
   assert.match(lireTemoignage({ ...ok, texte: '' }).erreur, /texte/);
   assert.match(lireTemoignage({ ...ok, recueilliLe: 'hier' }).erreur, /date/);
@@ -177,11 +177,15 @@ test('témoignage publié puis retiré : avis visible avec accord, photo https, 
   assert.ok(!s.fichiers.has(`temoignages/r-${id}.jpg`));
 });
 
-test('témoignage sans accord : rien n\'est écrit', async () => {
+test('témoignage sans accord : la note est gardée, rien n\'est affiché', async () => {
   const db = fausseBase();
   const s = fauxStockage();
-  await assert.rejects(gerer({ action: 'temoigner', id: 'b'.repeat(24), prenom: 'A', texte: 'B', recueilliLe: '2027-01-01', accord: false }, db, s.store), /accord/);
-  assert.strictEqual(db.docs.size, 0);
+  const id = 'b'.repeat(24);
+  await gerer({ action: 'temoigner', id, prenom: 'A', texte: 'B', recueilliLe: '2027-01-01', note: 4, accord: false }, db, s.store);
+  const avis = db.docs.get(`avis/r-${id}`);
+  assert.strictEqual(avis.visible, false);
+  assert.strictEqual(avis.accord, false);
+  assert.strictEqual(avis.note, 4);
 });
 
 test('témoignage : note obligatoire, de 1 à 5', () => {

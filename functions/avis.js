@@ -71,12 +71,16 @@ function photoSure(v) {
 }
 
 function sectionTemoignages(liste) {
-  const temoignages = (liste || [])
-    .filter((a) => a && a.visible === true && a.accord === true && dateTemoignage(a.recueilliLe)
+  const tous = (liste || []).filter((a) => a && a.retire !== true);
+  const temoignages = tous
+    .filter((a) => a.visible === true && a.accord === true && dateTemoignage(a.recueilliLe)
       && String(a.texte || '').trim() && String(a.prenom || '').trim())
     .sort((a, b) => (Number(a.ordre) || 0) - (Number(b.ordre) || 0))
     .slice(0, MAX_TEMOIGNAGES);
-  if (!temoignages.length) return '';
+  // « 4,7/5 · 14 avis » (Tanguy, 21/12, « hyper important ») : moyenne de TOUTES les notes reçues, publiées ou non
+  // (une famille qui note sans vouloir être publiée compte quand même), jamais une moyenne des seuls avis choisis.
+  const notes = tous.map((a) => Number(a.note)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+  if (!temoignages.length && !notes.length) return '';
   const cartes = temoignages.map((a) => {
     const d = dateTemoignage(a.recueilliLe);
     const qui = [a.relation, a.ville].map((x) => String(x || '').trim()).filter(Boolean).map(echapper).join(' · ');
@@ -87,15 +91,14 @@ function sectionTemoignages(liste) {
       + `<blockquote>« ${echapper(String(a.texte).trim())} »</blockquote>`
       + `<time datetime="${d.toISOString().slice(0, 10)}">Témoignage recueilli en ${MOIS[d.getUTCMonth()]} ${d.getUTCFullYear()}</time></figure>`;
   }).join('\n');
-  // « 4,7/5 · 14 avis » (Tanguy, 21/12) : moyenne des notes des témoignages publiés.
-  const notes = temoignages.map((a) => Number(a.note)).filter((n) => n >= 1 && n <= 5);
   const moyenne = notes.length ? (Math.round((notes.reduce((x, y) => x + y, 0) / notes.length) * 10) / 10) : 0;
   const resume = notes.length
     ? `  <div class="resume-avis"><p class="resume-note"><b>${String(moyenne).replace('.', ',')}</b>/5</p>`
       + `<div><p class="resume-etoiles" aria-hidden="true">${'★'.repeat(Math.round(moyenne))}${'☆'.repeat(5 - Math.round(moyenne))}</p>`
       + `<p class="resume-nombre">${notes.length} avis de familles</p></div></div>\n`
+      + `  <p class="resume-detail">Moyenne de toutes les notes données par les familles, publiées ou non.</p>\n`
     : '';
-  return `${resume}  <div class="temoignages">\n${cartes}\n  </div>`;
+  return `${resume}${cartes ? `  <div class="temoignages">\n${cartes}\n  </div>` : ''}`;
 }
 
 // Le gabarit garde son bloc « Papote vient de démarrer » entre les deux marqueurs : remplacé dès qu'il y a un témoignage.

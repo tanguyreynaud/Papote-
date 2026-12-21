@@ -400,7 +400,9 @@ async function gerer(data, db, store) {
 }
 
 // « Publier comme témoignage » (Clients > Remarques, Tanguy 21/12) : la remarque devient un avis/{r-<id>} montré sur
-// la page Témoignages du site (functions/avis.js). Rien sans la case « accord reçu » cochée ni sans date. La photo
+// la page Témoignages du site (functions/avis.js). Sans la case « accord reçu », seule la note est gardée : elle compte
+// dans la moyenne de la page (toutes les notes reçues, publiées ou non : Tanguy 21/12, pas de moyenne triée), rien
+// n'est affiché. La photo
 // (facultative, JPEG réduit par l'admin) est rangée dans temoignages/ du bucket avec un jeton de lecture : son
 // adresse https va dans l'avis. « Retirer du site » efface l'avis et la photo.
 function lireTemoignage(data) {
@@ -413,18 +415,17 @@ function lireTemoignage(data) {
     // Note sur 5 donnée par la famille elle-même : obligatoire (Tanguy, 21/12).
     note: [1, 2, 3, 4, 5].includes(Number(data.note)) ? Number(data.note) : null,
   };
-  if (data.accord !== true) return { erreur: 'Cochez d\u2019abord l\u2019accord de la famille.' };
   if (!t.note) return { erreur: 'Touchez la note donnée par la famille.' };
   if (!t.prenom) return { erreur: 'Le prénom manque.' };
   if (!t.texte) return { erreur: 'Le texte manque.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.recueilliLe) || Number.isNaN(Date.parse(t.recueilliLe))) return { erreur: 'La date manque.' };
-  return { t };
+  return { t, accord: data.accord === true };
 }
 
 async function temoigner(data, db, store) {
   const id = String((data && data.id) || '');
   if (!/^[a-f0-9]{24}$/.test(id)) throw new HttpsError('invalid-argument', 'Remarque inconnue.');
-  const { t, erreur } = lireTemoignage(data || {});
+  const { t, accord, erreur } = lireTemoignage(data || {});
   if (erreur) throw new HttpsError('invalid-argument', erreur);
   const avisId = `r-${id}`;
   const avant = await db.doc(`avis/${avisId}`).get();
@@ -442,11 +443,11 @@ async function temoigner(data, db, store) {
   }
   const maintenant = admin.firestore.FieldValue.serverTimestamp();
   await db.doc(`avis/${avisId}`).set({
-    ...t, photo, accord: true, visible: true, ordre: avant.exists ? (avant.get('ordre') || 0) : Date.now() / -1e3,
+    ...t, photo, accord, visible: accord, ordre: avant.exists ? (avant.get('ordre') || 0) : Date.now() / -1e3,
     remarqueId: id, ...(avant.exists ? {} : { creeLe: maintenant }), modifieLe: maintenant,
   }, { merge: true });
-  await db.doc(`declarations/${id}`).update({ temoignage: { avisId, ...t, photo, publieLe: Date.now() } });
-  return { ok: true, avisId, photo };
+  await db.doc(`declarations/${id}`).update({ temoignage: { avisId, ...t, photo, accord, publieLe: Date.now() } });
+  return { ok: true, avisId, photo, accord };
 }
 
 exports.gestionDeclarations = onCall({ maxInstances: 2 }, async (request) => {
