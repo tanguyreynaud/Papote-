@@ -25,6 +25,14 @@
   })();
 </script>
 <script>
+  // NOVA (Tanguy 21/12) : crédit d'impôt de 50 % des services à la personne. Tout ce qui en parle est déjà dans la page
+  // (.avec-nova), caché tant que NOVA est vide : rien n'est promis avant le numéro. Le jour où il arrive, l'écrire ici
+  // ('SAP123456789') ET dans commande.html ; la page affiche alors les prix après crédit d'impôt et « Suis-je éligible ? ».
+  var NOVA = '';
+  if (NOVA) document.documentElement.classList.add('nova');
+</script>
+<style>html:not(.nova) .avec-nova, html.nova .sans-nova { display: none !important; }</style>
+<script>
   // Statistiques sans cookie ni donnée personnelle (functions/statistiques.js, page « Statistiques » de l'admin) :
   // chaque étape une seule fois par visite (sessionStorage « papote-compte-… », oublié à la fermeture de l'onglet ;
   // avant le 17/11 la clé « papote-paiement » servait aussi à l'heure du paiement : le clic Payer n'était jamais compté). La visite note
@@ -130,7 +138,8 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .btn-ghost { background: transparent; color: var(--text); border-color: var(--line); }
 .btn-ghost:hover { border-color: var(--accent); }
 /* Barre du haut : le nom reste lisible sur téléphone, un seul bouton. */
-.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; background: rgba(253, 250, 245, .94); background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+/* Barre pleine (Tanguy 21/12 : la photo qui se devinait dessous, en flou, gênait). */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; }
 .brand { display: flex; align-items: center; gap: .55rem; font: 800 1.4rem/1 var(--display); color: var(--text); }
 .brand img { width: 1.9rem; height: 1.9rem; }
@@ -257,6 +266,12 @@ section { padding-block: clamp(3rem, 7vw, 5rem); }
 .price span { font-family: var(--body); color: var(--muted); font-size: 1.05rem; }
 .mes { color: var(--muted); font-size: 1rem; }
 .mes b { color: var(--text); }
+/* NOVA (caché tant que NOVA est vide, voir la tête de la page) : prix après crédit d'impôt, « Suis-je éligible ? ». */
+.apd { flex-basis: 100%; font-family: var(--body); font-weight: 700; color: var(--text) !important; font-size: 1.1rem !important; }
+.impot { display: grid; gap: .35rem; background: var(--accent-soft); border-radius: 14px; padding: .8rem 1rem; }
+.impot p { margin: 0; font-size: .95rem; color: var(--text); }
+.elig-btn { justify-self: start; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--accent-strong); font-size: 1rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.elig-hero { font-size: inherit; display: inline; }
 .included { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
 .included li { font-size: 1.02rem; }
 .offre-options { display: grid; gap: .75rem; align-content: start; }
@@ -397,7 +412,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
     <symbol id="i-raccrocher" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.5 0-6.6 1-9 2.8-.6.5-.8 1.3-.4 2l1.2 2c.4.6 1.1.8 1.8.5l2.6-1.2c.5-.2.8-.8.8-1.3v-1.6c1-.3 2-.5 3-.5s2 .2 3 .5v1.6c0 .5.3 1.1.8 1.3l2.6 1.2c.7.3 1.4.1 1.8-.5l1.2-2c.4-.7.2-1.5-.4-2C18.6 10 15.5 9 12 9z"/></symbol>
   </defs>
 </svg>
-<p class="bandeau"><span class="coche">Livraison offerte</span><span class="coche">Sans engagement</span><span class="coche bandeau-large">30 jours pour changer d'avis</span></p>
+<p class="bandeau"><span class="coche">30&nbsp;jours d'essai</span><span class="coche">Sans engagement</span><span class="coche bandeau-large">Livraison offerte</span></p>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#"><img src="icon.svg?v=271e067f" alt="">Papote</a>
@@ -421,9 +436,11 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <div class="hero-text">
         <p class="eyebrow">Zéro clic pour Mamie</p>
         <h1>Toute la famille près de Mamie. <span>Sans qu'elle touche à rien.</span></h1>
-        <p class="lead">Les photos des petits, les mots doux et les appels vidéo arrivent tout seuls sur sa tablette. Elle regarde, elle sourit, elle vous voit.</p>
-        <p class="prix-ligne"><b>29,90 €</b> par mois, tout compris</p>
-        <p class="prix-detail">+ 60 € une seule fois à la mise en service</p>
+        <p class="lead">Photos, mots doux et appels vidéo arrivent tout seuls sur sa tablette.</p>
+        <p class="prix-ligne sans-nova"><b>29,90&nbsp;€</b> par mois, tout compris</p>
+        <p class="prix-detail sans-nova">+ 60&nbsp;€ une seule fois à la mise en service</p>
+        <p class="prix-ligne avec-nova" data-nosnippet>À partir de <b>14,95&nbsp;€</b> par mois*, tout compris</p>
+        <p class="prix-detail avec-nova" data-nosnippet>+ 60&nbsp;€ de mise en service, dont&nbsp;30&nbsp;€&nbsp;remboursés*<br>* Après crédit d'impôt de 50&nbsp;%. <button type="button" class="elig-btn elig-hero">Suis-je éligible&nbsp;?</button></p>
         <p class="hero-complet" id="hero-complet" hidden><b>Toutes les tablettes sont parties pour l'instant.</b> Laissez votre e-mail, nous vous prévenons.</p>
         <div class="hero-actions">
           <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
@@ -473,7 +490,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
           <figure class="visuel"><div class="tel"><picture><source type="image/webp" srcset="ecran-envoi-340.webp?v=6a16a854 340w, ecran-envoi-450.webp?v=02eaf3b9 450w, ecran-envoi.webp?v=63dcfbb4 600w" sizes="168px"><img src="ecran-envoi.jpg?v=4aa40bec" alt="L'appli famille : deux photos choisies, une légende, le bouton Envoyer" width="600" height="1298" loading="lazy"></picture></div></figure>
         </div>
         <div class="step">
-          <h3>Elle apparaît en grand sur la tablette</h3>
+          <h3>Elle apparaît en grand sur sa tablette</h3>
           <p>Avec votre prénom et votre mot. Le reste du temps, la tablette fait défiler les photos de la famille comme un cadre.</p>
           <figure class="visuel"><div class="tab"><picture><source type="image/webp" srcset="ecran-reception-500.webp?v=ffb97e24 500w, ecran-reception-720.webp?v=20d478ab 720w, ecran-reception-900.webp?v=04269f4f 900w, ecran-reception.webp?v=62f3d486 1000w" sizes="(max-width: 420px) calc(100vw - 4.5rem), 22rem"><img src="ecran-reception.jpg?v=799a54fd" alt="La tablette affiche la photo et le mot reçus, avec un bouton OK" width="1000" height="625" loading="lazy"></picture></div></figure>
         </div>
@@ -544,7 +561,8 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
         <div class="moment">
           <span class="quand">À la commande</span>
           <span class="combien">60 € <small>une seule fois</small></span>
-          <p>La mise en service : la tablette arrive prête, reliée à votre famille, avec la livraison offerte.</p>
+          <p class="sans-nova">La mise en service&nbsp;: la tablette arrive prête, reliée à votre famille, avec la livraison offerte.</p>
+          <p class="avec-nova" data-nosnippet>La mise en service&nbsp;: on ouvre votre service, on crée la famille et on règle la tablette pour elle. Livraison offerte. Dont 30&nbsp;€ remboursés après crédit d'impôt*.</p>
         </div>
         <div class="moment">
           <span class="quand">À la réception</span>
@@ -569,9 +587,13 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       </div>
       <form class="offre" id="offre" action="commande.html">
         <div class="offre-base">
-          <div class="price"><strong id="offre-prix">29,90 €</strong><span>par mois tout compris, sans engagement</span></div>
-          <p class="par-jour">Soit <b>moins d'1 € par jour</b>.</p>
-          <p class="mes"><b>+ 60 €</b> une seule fois à la commande, pour la mise en service.</p>
+          <div class="price sans-nova"><strong id="offre-prix">29,90&nbsp;€</strong><span>par mois tout compris, sans engagement</span></div>
+          <p class="par-jour sans-nova">Soit <b>moins d'1&nbsp;€ par jour</b>.</p>
+          <p class="mes sans-nova"><b>+ 60&nbsp;€</b> une seule fois à la commande, pour la mise en service.</p>
+          <div class="price avec-nova" data-nosnippet><span class="apd">À partir de</span><strong>14,95&nbsp;€</strong><span>par mois*, tout compris, sans engagement</span></div>
+          <p class="par-jour avec-nova" data-nosnippet>Soit <b>moins de 50&nbsp;centimes par jour</b>*.</p>
+          <p class="mes avec-nova" data-nosnippet><b>+ 60&nbsp;€</b> de mise en service, une seule fois, <b>dont 30&nbsp;€ remboursés</b> après crédit d'impôt*.</p>
+          <div class="impot avec-nova" data-nosnippet><p>* Après crédit d'impôt de 50&nbsp;%. Sans crédit d'impôt&nbsp;: <b>29,90&nbsp;€ par mois</b> et 60&nbsp;€ de mise en service.</p><button type="button" class="elig-btn">Suis-je éligible&nbsp;? <span aria-hidden="true">→</span></button></div>
           <ul class="included">
             <li class="coche">Tablette prêtée avec sa carte SIM 4G, livrée prête à l'emploi, livraison offerte</li>
             <li class="coche">Appli famille pour tous vos proches, sans supplément</li>
@@ -709,7 +731,7 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       <h2>Faites-lui la surprise.</h2>
       <p class="lead">Essayez 30 jours. Si ça ne lui plaît pas, vous renvoyez la tablette et les 60 € vous sont remboursés.</p>
       <a class="btn btn-primary js-commander" href="commande.html">Commander</a>
-      <p class="rassure">Livraison offerte · Sans engagement · Sans&nbsp;caution</p>
+      <p class="rassure">30&nbsp;jours d'essai · Sans engagement · Sans&nbsp;caution</p>
     </div>
   </section>
 </main>
@@ -936,6 +958,12 @@ body:not(.a-defile) .ps-bouton { opacity: 0; visibility: hidden; pointer-events:
       img.addEventListener('error', montrer, { once: true });
     });
   })();
+</script>
+<script>
+  // NOVA : le numéro dans la page, « Suis-je éligible ? » dans eligible.js (partagé avec commande.html).
+  if (NOVA) {
+    var elig = document.createElement('script'); elig.src = 'eligible.js'; document.body.appendChild(elig);
+  }
 </script>
 <script>compter('accueil');</script>
 <script src="email-correcteur.js" defer></script>

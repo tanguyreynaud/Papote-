@@ -676,8 +676,12 @@ test('Menu ☰ : un toucher ailleurs sur la page le ferme', async () => {
   // page, 30/11, tombait sous l'ancien point fixe 180, 700 et ouvrait la commande).
   const point = await page.evaluate(() => {
     for (let y = 800; y > 300; y -= 20) for (const x of [180, 20, 370]) {
+      // Et rien de touchable à 30 px autour : le téléphone « aimante » un toucher vers le lien le plus proche (21/12 :
+      // l'accroche raccourcie a remonté « La 4G passe-t-elle… » juste sous le point choisi).
       const e = document.elementFromPoint(x, y);
-      if (e && !e.closest('a, button, input, label, summary, select, textarea, .top')) return { x, y };
+      const proche = [...document.querySelectorAll('a, button')].some((l) => [...l.getClientRects()].some((r) =>
+        x > r.left - 30 && x < r.right + 30 && y > r.top - 30 && y < r.bottom + 30));
+      if (e && !e.closest('a, button, input, label, summary, select, textarea, .top') && !proche) return { x, y };
     }
     return null;
   });
