@@ -82,6 +82,11 @@ export async function facturesFamille(fid) {
   return (await call('facturesFamille', { fid }))?.factures || [];
 }
 
+/** Attestations fiscales du payeur (NOVA) : [] tant que Papote n'a pas de numéro (functions/attestations.js). */
+export async function attestationsFamille(fid) {
+  return (await call('mesAttestations', { fid }))?.attestations || [];
+}
+
 /** Fin de contrat : délai de rétractation, tablette à rendre, remboursement (voir functions/). */
 export function finDeContrat(fid) {
   return call('finDeContrat', { fid });

@@ -33,7 +33,7 @@ habillerLesListes();
 import { silenceTolereMs } from './silence.js';
 import {
   abonnementOk, FORMULES, LIBELLES, ouvrirPortail, payer, payerALaPlace, inciterSepa, passerAuSepa, rattacherCommande, resilier, annulerResiliation,
-  finDeContrat, facturesFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
+  finDeContrat, facturesFamille, attestationsFamille, renvoyerTablette, retracter, inviterParEmail, nommerFamillePreparee,
 } from './abonnement.js';
 import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, answerIncoming, annoncerReponse, marquerPriseIci, warmUpCalls, heureServeur, declineIncoming, reportCallIncident, MEDIA_APPEL, MEDIA_MICRO, MEDIA_CAMERA } from './appel.js';
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
@@ -7411,6 +7411,27 @@ async function renderFactures() {
     liste.append(li);
   }
   });
+  renderAttestations(liste);
+}
+// Attestations fiscales (NOVA, functions/attestations.js) : en tête des factures, au payeur seulement. Rien tant que
+// Papote n'a pas de numéro : la liste du serveur est vide. Une erreur ne cache pas les factures.
+async function renderAttestations(liste) {
+  // La famille porte attestationFiscale (année de la dernière) dès qu'une est partie : sinon, aucun appel au serveur.
+  if (!jePaie() || !session?.family?.attestationFiscale) return;
+  let attestations = [];
+  try { attestations = await attestationsFamille(session.fid); } catch (err) { console.warn('Attestations illisibles', err); return; }
+  for (const a of [...attestations].reverse()) {
+    const li = document.createElement('li');
+    const quand = Object.assign(document.createElement('span'), { className: 'facture-quand', textContent: `Attestation fiscale ${a.annee}` });
+    quand.append(Object.assign(document.createElement('small'), { textContent: 'Pour votre déclaration de revenus' }));
+    li.append(quand, Object.assign(document.createElement('span'), { className: 'facture-montant', textContent: a.montant }));
+    const lien = a.lien; // PDF dans Storage : un autre site, il s'ouvre dehors
+    li.append(Object.assign(document.createElement('a'), { className: 'facture-lien', href: lien, target: '_blank', rel: 'noopener', textContent: 'Télécharger' }));
+    li.classList.add('ligne-touchable', 'arrive');
+    li.addEventListener('click', (e) => { if (!e.target.closest('a')) li.querySelector('.facture-lien').click(); });
+    liste.prepend(li);
+  }
+  if (attestations.length) $('factures-vide').hidden = true;
 }
 // Commande payée sur le site : un responsable la relie avec son code, ou avec l'e-mail du compte.
 document.querySelectorAll('[data-order-form]').forEach((form) => form.addEventListener('submit', async (e) => {

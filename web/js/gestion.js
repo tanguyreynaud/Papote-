@@ -5690,7 +5690,20 @@ function controleCellule(f) {
   return h('span', { title: f.controle.join('\n') }, badge(`${f.controle.length} à vérifier`, 'ko'));
 }
 
+// Attestations fiscales NOVA (functions/attestations.js) : la carte n'apparaît qu'avec la première.
+function afficherAttestations() {
+  const liste = ((donnees && donnees.attestations) || []).slice().sort((x, y) => (y.annee - x.annee) || String(x.nom || '').localeCompare(String(y.nom || '')));
+  $('attestations-carte').hidden = !liste.length;
+  if (!liste.length) return;
+  remplirTable($('t-attestations'), [
+    { titre: 'Année' }, { titre: 'Client' }, { titre: 'Montant', n: 1 }, { titre: 'État' }, { titre: '' },
+  ], liste.map((a) => [String(a.annee), a.nom || a.email || a.client, euros(a.centimes || 0),
+    a.statut === 'envoyee' ? badge(`Envoyée le ${jour(a.envoyeeLe)}`, 'ok') : badge('Adresse à compléter', 'ko'),
+    a.lien ? h('a', { href: a.lien, target: '_blank', rel: 'noopener' }, 'PDF') : '']));
+}
+
 function afficherArchives() {
+  afficherAttestations();
   const a = (donnees && donnees.archives) || {};
   const mois = Object.entries(a.mois || {}).sort(([x], [y]) => y.localeCompare(x));
   // Libellés courts ; le fichier garde son nom complet (livre-des-recettes-2026-10.csv…).
