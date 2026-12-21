@@ -5048,8 +5048,8 @@ function doublonDepense(depenses, d) {
 function questionDoublon(x) {
   const quoi = [x.fournisseur, x.numero ? `n° ${x.numero}` : null].filter(Boolean).join(' ');
   const texte = x.confirmation && x.depuis
-    ? `Déjà enregistrée ?\n\nLa dépense **${quoi}** de ce mois (**${euros(x.montant)}**, le ${jour(x.date)}) attend déjà sa facture : joignez-la sur sa page.`
-    : `Déjà enregistrée ?\n\nUne dépense **${quoi}** de **${euros(x.montant)}** existe déjà, du ${jour(x.date)}.\n\nL'ajouter une deuxième fois compterait cette facture en double.`;
+    ? `Déjà enregistrée ?\n\n**${quoi}** de ce mois attend sa facture : joignez-la sur sa page.`
+    : `Déjà enregistrée ?\n\n**${quoi}**, **${euros(x.montant)}**, du ${jour(x.date)}.`;
   return demander(texte, { oui: 'Voir l\'autre', non: 'Ajouter quand même' });
 }
 
