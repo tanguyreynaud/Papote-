@@ -932,6 +932,32 @@ test('écran d\'accueil de la tablette (options.accueil) : « heure » ou « vis
   for (const a of ['', 'autre', 1, true, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(a)));
 });
 
+test('vitesse des photos de la tablette (options.diaporama, ap74) : « lent » ou « rapide », par un responsable', async () => {
+  await deuxFamilles();
+  const options = (diaporama) => ({ options: { lecture: true, sos: true, diaporama }, rev: 2 });
+  for (const v of ['lent', 'rapide']) await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), options(v)));
+  // Normal = pas de champ.
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), { options: { lecture: true, sos: true }, rev: 2 }));
+  for (const v of ['normal', '', 'LENT', 2, true, null]) await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), options(v)));
+  // Léa (proche, pas responsable) : refusé.
+  await assertFails(updateDoc(doc(proche('lea'), `families/${FID}`), options('lent')));
+});
+
+test('son anniversaire à elle (naissance, 21/12) : jour, mois, année, par un responsable seulement', async () => {
+  await deuxFamilles();
+  const fiche = (naissance) => ({ naissance, rev: 2 });
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), fiche({ day: 3, month: 5, year: 1941 })));
+  await assertSucceeds(updateDoc(doc(proche('julie'), `families/${FID}`), fiche({ day: 29, month: 2, year: 1940 })));
+  for (const n of [{ day: 3, month: 5 }, { day: 0, month: 5, year: 1941 }, { day: 3, month: 13, year: 1941 }, { day: 3, month: 5, year: 1850 },
+    { day: '3', month: 5, year: 1941 }, { day: 3, month: 5, year: 1941, name: 'x' }, null, 'mai']) {
+    await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), fiche(n)));
+  }
+  // Avec un autre champ de la fiche : refusé.
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { naissance: { day: 3, month: 5, year: 1941 }, name: 'Emma', rev: 2 }));
+  // Léa (proche, pas responsable) : refusé.
+  await assertFails(updateDoc(doc(proche('lea'), `families/${FID}`), fiche({ day: 3, month: 5, year: 1941 })));
+});
+
 test('durée d\'affichage sur la tablette (options.dureeAffichage) : 1 à 5 minutes entières, par un responsable', async () => {
   await deuxFamilles();
   const options = (duree) => ({ options: { lecture: true, sos: true, dureeAffichage: duree }, rev: 2 });

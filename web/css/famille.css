@@ -3117,7 +3117,7 @@ body:has(#call:not([hidden])) #hors-ligne-bandeau { display: none; }
 
 /* Abonnement arrêté : ce qui part vers la tablette reste à sa place, grisé ; le toucher dit pourquoi (ARRETE_GRIS dans
    famille.js, Tanguy, 09/12). */
-body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder,
+body.abo-arrete :is([data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday,
   .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn) {
   opacity: .5; filter: grayscale(1); box-shadow: none;
 }
@@ -3265,6 +3265,14 @@ body.abo-arrete #message-text { pointer-events: none; }
 :root[data-theme="dark"] { --c-invite: #fb923c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-invite: #fb923c; } }
 .t-invite { --c: var(--c-invite); }
+/* Page Rappels : onglets Rappels / Anniversaires (Tanguy, 21/12), alignés sur les cartes de la liste. */
+#agenda-onglets { margin: 12px 16px 4px; }
+/* Carte « Anniversaire de Mamie Emma », tant que sa date n'est pas donnée (21/12). */
+.anniv-soi-vide { display: flex; align-items: center; gap: 14px; margin: 8px 16px 12px; padding: 16px 18px; }
+.anniv-soi-vide > div { flex: 1; min-width: 0; }
+.anniv-soi-vide p { margin: 0; }
+.anniv-soi-titre { font-weight: 700; font-size: 17px; margin-bottom: 4px !important; }
+.anniv-soi-vide .link { font-weight: 700; flex: none; }
 
 /* Accueil, téléphone étroit (340 px de large au plus) : les cases prennent aussi la place qui reste (Tanguy, 09/12 :
    « pourquoi sur petit écran les tuiles sont si petites alors qu'elles ont de la place »). Jusqu'ici la colonne souple

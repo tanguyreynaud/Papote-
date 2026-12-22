@@ -19,6 +19,7 @@ const ORIGINES = {
   photos: async (t) => { await t.page.click('#tile-photo'); await g.attendreVue(t, 'view-photos'); },
   videos: async (t) => { await t.page.click('.tile.t-video'); await g.attendreVue(t, 'view-videos'); },
   agenda: async (t) => { await t.page.click('.tile.t-agenda'); await g.attendreVue(t, 'view-agenda'); },
+  anniversaires: async (t) => { await g.ouvrirTuile(t, 'anniversaires'); },
   messages: async (t) => { await t.page.click('.tile.t-message'); await g.attendreVue(t, 'view-messages'); },
   support: async (t) => { await g.ouvrirProfil(t); await t.page.click('#view-profile .aide-pastille'); await g.attendreVue(t, 'view-support'); },
 };
@@ -28,7 +29,7 @@ const CAS = [
   ['settings', '#view-settings .aide-pastille'], ['settings', '#view-settings [data-reglages-choix="profil"]'], ['settings', '.nav-item[data-page="photos"]'],
   ['famille', '#btn-invite-famille'],
   ['profile', '#view-profile .aide-pastille'], ['profile', '#btn-abo-page'], ['profile', '#view-profile [data-reglages-choix="tablette"]'],
-  ['photos', '#view-photos [data-add="photo"]'], ['videos', '#view-videos [data-add="video"]'], ['agenda', '#add-reminder'],
+  ['photos', '#view-photos [data-add="photo"]'], ['videos', '#view-videos [data-add="video"]'], ['agenda', '#add-reminder'], ['anniversaires', '#add-birthday'], ['agenda', '#agenda-onglets [data-onglet="anniversaires"]'],
   // L'Aide dans la barre du bas (Tanguy, 07/12) : un onglet comme Photos et Réglages.
   ['home', '#nav-aide'], ['settings', '#nav-aide'], ['photos', '#nav-aide'],
 
@@ -52,9 +53,9 @@ test('Retour, balayage : chaque page ou feuille ouverte (même en double toucher
       const ouvert = await etat(julie);
       await julie.page.goBack(); await julie.page.waitForTimeout(900);
       const apres = await etat(julie);
-      // Un onglet (Réglages, Photos, Profil) remplace l'onglet d'avant : retour = accueil. Sauf les trois choix de
+      // Un onglet (Réglages, Photos, Profil, Rappels / Anniversaires) remplace l'onglet d'avant : retour = accueil. Sauf les trois choix de
       // Réglages (La tablette, La famille, Mon profil) : retour = le choix d'avant (16/12), donc apres === avant.
-      const ok = apres === avant || (apres === e0 && /view-(settings|photos|profile|support) n1/.test(ouvert) && /n1$/.test(avant));
+      const ok = apres === avant || (apres === e0 && /view-(settings|photos|profile|support|agenda) n1/.test(ouvert) && /n1$/.test(avant));
       if (!ok) ecarts.push(`x${fois} ${origine} ${sel} : ${avant} -> ${ouvert} -> ${apres}`);
     } catch (e) { ecarts.push(`x${fois} ${origine} ${sel} : ${e.message.split('\n')[0]}`); }
   }

@@ -39,7 +39,7 @@ import { reglerReceptionSim, startCall, watchTabletBusy, watchIncomingCalls, ans
 import { demanderMedia, autorisationManquante, bloqueParLeTelephone, messageMedia, messageNotifications, appareil, appareilPhotoNoirPossible, etatCamera } from './autorisations.js';
 import { pushSupported, pushAllowed, pushRefused, enablePush, closeCallNotification, rememberNativeToken, inNativeApp, launchFromAndroidApp, inIosApp, appliIosPrete, nativeNotificationsOff, forgetThisPhone, sonnerieAVerifier, noterSonnerieVerifiee, jetonCeTelephone, raisonEchecPush } from './push.js';
 import { prepareVideo, unlockVideo } from './video.js';
-import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
+import { startAgenda, stopAgenda, limiteDuJour, agendaCommence, pageAgendaCommence, ongletAgenda, majAnniversaireSoi, rouvrirAgendaCommence, oublierAgendaCommence } from './agenda.js';
 import {
   isRealAccount, myEmail, signInGoogle, finishRedirect, sendEmailLink, isEmailLink, completeEmailLink, completeBillet, prouverBoite, pendingEmail, adresseDuLien, lienPourAppli, codePossible, codeAttendu, completeCode, oublierCode, logOut,
   myMemberships, familyName, tagLegacyMember, myInvitations, acceptInvitation,
@@ -570,23 +570,36 @@ const PAGES = {
 };
 
 // onglet : ouverte depuis la barre du bas (Photos, Messages) : la barre reste, sans flèche retour.
+// « anniversaires » (Tanguy, 21/12) : l'onglet Anniversaires de la page Rappels. L'historique garde l'onglet
+// (page « anniversaires ») : retour depuis « Nouvel anniversaire », liens et notifications y ramènent.
 function openPage(name, push = true, onglet = false) {
+  const etatPage = name;
+  if (name === 'agenda' || name === 'anniversaires') { ongletAgenda(name); name = 'agenda'; }
   // Réglages ouverts (tuile, barre du bas) : toujours sur le premier choix, quel que soit le dernier panneau regardé.
   // (Sauf un autre choix demandé : « La famille » touché depuis « Mon profil », ouvrirReglages.)
   if (name === 'settings' && push && $('view-settings').hidden) reglagesPanneau = panneauDemande || 'tablette';
   stopPage?.();
   stopPage = PAGES[name]();
   page = name;
-  pageVue(name); // ce qui y mène n'est plus compté sur la cloche
+  pageVue(etatPage); // ce qui y mène n'est plus compté sur la cloche
   // D'un onglet à l'autre, on remplace l'entrée d'historique : « retour » ramène à l'accueil.
   // Déjà sur cette page (double toucher sur une tuile ou sur « Inviter ») : une seule entrée, sinon le premier
   // « retour » ramenait sur la même page (balayage des retours, 27/11).
-  const dejaLa = history.state?.page === name && !history.state.sheet && !history.state.viewer && !$(`view-${name}`).hidden;
+  const dejaLa = history.state?.page === etatPage && !history.state.sheet && !history.state.viewer && !$(`view-${name}`).hidden;
   // Barre du bas (Tanguy, 16/12) : chaque onglet touché est un écran de plus, « retour » ramène à l'onglet d'avant.
-  if (push && dejaLa) remplacer({ page: name, onglet });
-  else if (push) empiler({ page: name, onglet });
+  if (push && dejaLa) remplacer({ page: etatPage, onglet });
+  else if (push) empiler({ page: etatPage, onglet });
   show(`view-${name}`, onglet);
 }
+
+// Onglets de la page Rappels : on change d'onglet sans empiler d'écran (« retour » ramène à l'accueil).
+document.querySelectorAll('#agenda-onglets .seg').forEach((b) => b.addEventListener('click', () => {
+  if (b.classList.contains('active')) return;
+  ongletAgenda(b.dataset.onglet);
+  pageVue(b.dataset.onglet);
+  if (history.state?.page === 'agenda' || history.state?.page === 'anniversaires') remplacer({ ...history.state, page: b.dataset.onglet });
+  window.scrollTo(0, 0);
+}));
 
 function goHome() {
   stopPage?.();
@@ -7245,7 +7258,7 @@ function paused() {
 // Abonnement arrêté (Tanguy, 09/12) : tout ce qui part vers la tablette reste à sa place, grisé (même liste dans
 // famille.css), et le toucher dit pourquoi au lieu d'ouvrir un écran qui ne servirait à rien. Ce qui reste utile ne
 // change pas : regarder, télécharger, supprimer, son profil, l'abonnement, l'aide.
-const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
+const ARRETE_GRIS = '[data-page="invite"], #btn-invite-famille, #photo-nudge, #tile-phone, #tile-call, .fab[data-add], #add-reminder, #add-birthday, .agenda-edit, #form-message .quick-msg, #form-message .chat-field, #btn-message, #group-tablet .rg, #group-tablet label.rg-ligne, .ordre-appel-btn';
 const aboArrete = () => document.body.classList.contains('abo-arrete');
 document.addEventListener('click', (e) => {
   if (!aboArrete() || !e.target.closest?.(ARRETE_GRIS)) return;
@@ -7500,6 +7513,7 @@ const ECRANS_ALLER = {
   videos: ALLER_PAGE('videos'), // « Mamie a vu votre vidéo » (19/12)
   messages: ALLER_PAGE('messages'),
   agenda: ALLER_PAGE('agenda'),
+  anniversaires: ALLER_PAGE('anniversaires'), // notification de 9 h « C'est l'anniversaire de X » (21/12)
 };
 let allerEnAttente = null; // écran à empiler quand le retour à l'accueil sera fini
 
@@ -9352,6 +9366,9 @@ function renderOptions() {
   // Écran d'accueil de la tablette (14/12) : « Heure en grand » sans réglage, ou « Proches à appeler ».
   $('accueil-card').hidden = !admin;
   $('accueil-value').textContent = ACCUEILS.find(([id]) => id === accueilChoisi(o))[1];
+  // Vitesse des photos de la tablette (ap74) : réglée par un responsable, comme l'écran d'accueil.
+  $('diaporama-card').hidden = !admin;
+  $('diaporama-value').textContent = VITESSES_DIAPORAMA[vitesseDiaporama(o)];
   // Interrupteurs à effet immédiat : ils suivent la base, sauf pendant leur propre envoi.
   for (const [id, on] of [['opt-lecture', o.lecture !== false], ['opt-rappels-accueil', o.rappelsAccueil !== false],
     ['opt-jeux', JEUX.some(([j]) => o.jeux?.[j])]]) {
@@ -9365,6 +9382,33 @@ function renderOptions() {
 }
 
 const accueilChoisi = (o) => (o?.accueil === 'visages' ? 'visages' : 'heure');
+// Vitesse des photos sur la tablette (ap74, Tanguy 17/12) : options.diaporama = 'lent' | 'rapide' ; absent = normal (le
+// rythme de toujours). La tablette (Sync.java, tablette.js) en tire la photo de l'accueil et le diaporama. Pas de secondes à l'écran.
+const VITESSES_DIAPORAMA = { lent: 'Lent', normal: 'Normal', rapide: 'Rapide' };
+const vitesseDiaporama = (o) => (o?.diaporama === 'lent' || o?.diaporama === 'rapide' ? o.diaporama : 'normal');
+let diaporamaEnCours = false;
+SETTINGS['diaporama-card'] = {
+  fill() {
+    const v = vitesseDiaporama(optionsActuelles());
+    document.querySelectorAll('input[name="vitesse-diaporama"]').forEach((r) => { r.checked = r.value === v; });
+  },
+  async save() {
+    if (diaporamaEnCours) return false;
+    const choisi = document.querySelector('input[name="vitesse-diaporama"]:checked')?.value;
+    if (!VITESSES_DIAPORAMA[choisi]) return false;
+    const message = `Défilement des photos : ${VITESSES_DIAPORAMA[choisi].toLowerCase()}`;
+    if (choisi === vitesseDiaporama(optionsActuelles())) { toast(message); return true; }
+    const { diaporama, ...reste } = sansVocal(optionsActuelles());
+    diaporamaEnCours = true;
+    try {
+      // Normal = pas de champ : une famille qui n'a jamais touché au réglage et celle qui y revient sont pareilles.
+      await saveFamily({ options: choisi === 'normal' ? reste : { ...reste, diaporama: choisi } }, message);
+    } finally {
+      diaporamaEnCours = false;
+    }
+    return true;
+  },
+};
 const saveOptions = (patch, message) => saveFamily({ options: { ...sansVocal(optionsActuelles()), ...patch } }, message);
 // Lecture à voix haute, prochain rappel : un toucher, c'est envoyé (comme « Notifications » dans Mon profil).
 // Pendant l'envoi l'interrupteur ne répond plus (double appui) ; en cas d'échec il revient à sa place.
@@ -10121,6 +10165,7 @@ function watchFamily() {
     // nom de la famille préparée est donné ; gardé par une fusion, « Comment appelez-vous la personne ? » restait).
     session.family = snap.data();
     applyFamily();
+    majAnniversaireSoi(); // onglet Anniversaires : sa date, son nom, la carte pour les responsables
   }, (err) => {
     // Retiré de la famille : la lecture est refusée, l'écoute des membres s'occupe de la sortie.
     if (err?.code === 'permission-denied') console.warn('Famille illisible', err);
@@ -12615,7 +12660,7 @@ async function reprendreEcran(messageRecent) {
   if (!session || sansAbonnement() || !abonnementOk(session.family) || window.PapoteNatif) return;
   if (await rouvrirEnvoiCommence()) return;
   if (!libre()) return;
-  if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage('agenda'); rouvrirAgendaCommence(); return; }
+  if (agendaCommence(session, REPRISE_ECRAN_MS)) { openPage(pageAgendaCommence(session)); rouvrirAgendaCommence(); return; }
   if (messageRecent && $('message-text').value) openPage('messages');
 }
 

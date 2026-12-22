@@ -601,6 +601,13 @@ async function toast(t, motif) {
 // ---------- Accueil et pages ----------
 
 async function ouvrirTuile(t, pageNom) {
+  // Anniversaires : l'onglet de la page Rappels (Tanguy, 21/12).
+  if (pageNom === 'anniversaires') {
+    await ouvrirTuile(t, 'agenda');
+    await t.page.click('#agenda-onglets [data-onglet="anniversaires"]');
+    await t.page.locator('#add-birthday').waitFor({ state: 'visible' });
+    return;
+  }
   // Photos n'a plus de tuile quand la tablette a un numéro : la page est dans la barre du bas.
   const tuile = t.page.locator(`.tile[data-page="${pageNom}"]`);
   // Juste après un retour à l'accueil, WebKit lent peut ne pas avoir encore affiché les tuiles : on leur laisse 3 s
@@ -635,6 +642,8 @@ async function ouvrirProfil(t) {
 async function retourAccueil(t) {
   // Notifications : page à part, sans barre du bas, avec sa flèche retour (Tanguy, 23/11).
   if (await t.page.locator('#view-notifs').isVisible()) await t.page.click('#view-notifs .back');
+  // Page ouverte par une tuile (Rappels, Anniversaires…) : pas de barre du bas, sa flèche retour.
+  else if (!(await t.page.locator('.nav-item[data-tab="home"]').isVisible())) await t.page.locator('.page:not([hidden]) .page-head .back').first().click();
   else await t.page.click('.nav-item[data-tab="home"]');
   await attendreVue(t, 'view-home');
 }

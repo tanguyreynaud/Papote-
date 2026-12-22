@@ -116,7 +116,7 @@ test('Touchers sans effet trouvés par l\'audit : membres, « Non lu », photos 
   await g.attendreVue(julie, 'view-home');
 
   // Agenda : la ligne d'un anniversaire ouvre sa modification ; double appui : une seule fenêtre, et le retour la ferme.
-  await g.ouvrirTuile(julie, 'agenda');
+  await g.ouvrirTuile(julie, 'anniversaires');
   await g.doubleAppui(julie, '#birthdays li.reminder .reminder-title');
   await p.locator('#sheet-reminder').waitFor();
   await p.waitForTimeout(700);

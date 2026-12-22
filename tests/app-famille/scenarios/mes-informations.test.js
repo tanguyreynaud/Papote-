@@ -270,7 +270,7 @@ test('Prénom vidé (V6) : refusé avec un mot ; prénom changé (V5) : l\'anniv
   await g.attendreBase(async () => (await g.lire(`families/${fid}/birthdays/membre-${uid}`)).name === 'Juju', 'anniversaire renommé');
   await g.attendreBase(async () => ((await g.lire(`families/${fid}`)).rev || 0) > rev, 'la tablette est prévenue (rev)');
   await g.retourAccueil(julie);
-  await g.ouvrirTuile(julie, 'agenda');
+  await g.ouvrirTuile(julie, 'anniversaires');
   await julie.page.locator('#birthdays li', { hasText: 'Juju' }).waitFor();
   assert.ok(!/Julie/.test(await julie.page.locator('#birthdays').innerText()), 'plus l\'ancien prénom dans l\'agenda');
 
@@ -374,11 +374,10 @@ test('Prénom vide ou sans lettre : un mot sous le champ partout où l\'on tape 
   await julie.page.click('.nav-item[data-tab="home"]');
   await g.repondre(julie, 'Ne pas enregistrer');
   await g.attendreVue(julie, 'view-home');
-  await g.ouvrirTuile(julie, 'agenda');
+  await g.ouvrirTuile(julie, 'anniversaires');
   const avant = (await g.liste(`families/${fid}/birthdays`)).length;
-  await julie.page.click('#add-reminder');
+  await julie.page.click('#add-birthday');
   await julie.page.locator('#sheet-reminder').waitFor({ state: 'visible' });
-  await julie.page.click('#agenda-seg .seg[data-seg="birthday"]');
   for (const vide of ['', '  ', '-']) {
     await julie.page.fill('#bday-name', vide);
     await julie.page.click('#btn-reminder');
