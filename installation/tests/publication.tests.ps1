@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'outils-essais.ps1')
 . (Join-Path $PSScriptRoot '..\maj-commun.ps1')
 $script:pauseLecture = 0
+$script:attenteVerification = 0
+$script:pauseVerification = 0
 
 # --- Faux site papote-maj, faux GitHub ---
 $script:site = @{}
@@ -156,6 +158,26 @@ try {
             Assert-Erreur { Publish-Feeds $nouveaux $script:feedsAvant } "version-test.json en ligne n'est pas celui qui vient d'être publié (version 189 au lieu de 190)"
         } finally { $script:deploiementFige = $false }
     }
+    Test-Cas 'serveur en retard (ancien fichier servi 2 fois) : relu calmement puis publié sans ATTENTION' {
+        Set-SiteEssai
+        [System.IO.File]::WriteAllBytes((Join-Path $root 'installation/Papote-test.apk'), (New-Object byte[] (600KB)))
+        $sha = (Get-FileHash (Join-Path $root 'installation/Papote-test.apk') -Algorithm SHA256).Hash.ToLower()
+        $ancien = $script:site['version-test.json']
+        $compte = @{ n = 0 }
+        $public = Join-Path $root 'maj/public/version-test.json'
+        $script:deploiementFige = $true
+        $script:attenteVerification = 60
+        try {
+            $script:site['version-test.json'] = {
+                $compte.n++
+                if ($compte.n -le 2) { return $ancien }
+                return [System.IO.File]::ReadAllText($public)
+            }.GetNewClosure()
+            $nouveaux = [pscustomobject]@{ stable = $script:feedsAvant.stable; test = (New-EntreeEssai 190 '2.99.90' ('3' * 40) $sha 'Papote-test.apk') }
+            Publish-Feeds $nouveaux $script:feedsAvant
+            Assert-Vrai ($compte.n -ge 3) "relu jusqu'à la nouvelle version ($($compte.n) lectures)"
+        } finally { $script:deploiementFige = $false; $script:attenteVerification = 0 }
+    }
 
     Write-Host 'Publication complète dans le faux dépôt'
     Test-Cas 'APK enregistré, étiqueté (avec sa source), envoyé, annoncé et vérifié' {
@@ -184,6 +206,56 @@ try {
             $nouveaux = [pscustomobject]@{ stable = $script:feedsAvant.stable; test = (New-EntreeEssai 190 '2.99.90' ('3' * 40) $sha 'Papote-test.apk') }
             Assert-Erreur { Publish-Feeds $nouveaux $script:feedsAvant } "ATTENTION : la publication est en ligne mais sa vérification a échoué"
         } finally { $script:apkFaux = $null }
+    }
+
+    Write-Host 'APK compilé par GitHub (-GitHub)'
+    # Faux artifact de « APK tablette » : APK + info.json, en dossier ou en .zip.
+    function New-ArtifactEssai($dossier, $commit, [int]$code = 190, $name = '2.99.90', $shaForce) {
+        New-Item -ItemType Directory -Force $dossier | Out-Null
+        $apk = Join-Path $dossier "Papote-$name-$code.apk"
+        [System.IO.File]::WriteAllBytes($apk, [byte[]](1..250))
+        $sha = if ($shaForce) { $shaForce } else { (Get-FileHash $apk -Algorithm SHA256).Hash.ToLower() }
+        $json = [ordered]@{ branche = 'claude/project-thread-cmnwxy'; commit = $commit; versionCode = $code; versionName = $name; sha256 = $sha; certificat = 'aa' } | ConvertTo-Json
+        [System.IO.File]::WriteAllText((Join-Path $dossier 'info.json'), $json)
+    }
+    $travail = Join-Path $script:base 'travail-github'
+    Test-Cas 'artifact .zip du bon commit et du bon numéro : APK pris tel quel' {
+        $d = Join-Path $script:base 'art-ok'
+        New-ArtifactEssai $d $script:source189
+        $zip = Join-Path $script:base 'papote-tablette-2.99.90-190.zip'
+        Compress-Archive -Path (Join-Path $d '*') -DestinationPath $zip -Force
+        $apk = Get-ApkGitHub $zip $script:source189 190 '2.99.90' $travail
+        Assert-Vrai ((Split-Path $apk -Leaf) -eq 'Papote-2.99.90-190.apk' -and (Test-Path $apk)) "APK décompressé ($apk)"
+        Assert-Vrai ((Get-ApkGitHub $d $script:source189 190 '2.99.90' $travail) -like '*Papote-2.99.90-190.apk') 'dossier déjà décompressé accepté'
+    }
+    Test-Cas 'trouvé tout seul dans Téléchargements' {
+        $avant = $env:USERPROFILE
+        $env:USERPROFILE = Join-Path $script:base 'profil'
+        try {
+            New-ArtifactEssai (Join-Path $env:USERPROFILE 'Downloads/papote-tablette-2.99.90-190') $script:source189
+            Assert-Vrai ((Get-ApkGitHub '' $script:source189 190 '2.99.90' $travail) -like '*Papote-2.99.90-190.apk') 'APK trouvé dans Téléchargements'
+            Assert-Erreur { Get-ApkGitHub '' $script:source189 191 '2.99.91' $travail } 'papote-tablette-2.99.91-191.zip est introuvable dans Téléchargements'
+        } finally { $env:USERPROFILE = $avant }
+    }
+    Test-Cas 'compilé depuis un autre commit : refusé (git pull)' {
+        $d = Join-Path $script:base 'art-commit'
+        New-ArtifactEssai $d $script:source171
+        Assert-Erreur { Get-ApkGitHub $d $script:source189 190 '2.99.90' $travail } 'pas depuis celui de ce PC'
+    }
+    Test-Cas 'autre numéro de version : refusé' {
+        $d = Join-Path $script:base 'art-code'
+        New-ArtifactEssai $d $script:source189 191 '2.99.91'
+        Assert-Erreur { Get-ApkGitHub $d $script:source189 190 '2.99.90' $travail } 'porte la version 2.99.91 (191), pas 2.99.90 (190)'
+    }
+    Test-Cas 'empreinte qui ne correspond pas : refusé' {
+        $d = Join-Path $script:base 'art-sha'
+        New-ArtifactEssai $d $script:source189 190 '2.99.90' ('c' * 64)
+        Assert-Erreur { Get-ApkGitHub $d $script:source189 190 '2.99.90' $travail } "l'empreinte de l'APK ne correspond pas"
+    }
+    Test-Cas 'dossier sans info.json : refusé' {
+        $d = Join-Path $script:base 'art-vide'
+        New-Item -ItemType Directory -Force $d | Out-Null
+        Assert-Erreur { Get-ApkGitHub $d $script:source189 190 '2.99.90' $travail } 'info.json manque'
     }
 
     Write-Host 'Retour en arrière'

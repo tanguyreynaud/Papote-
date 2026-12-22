@@ -7,12 +7,14 @@
 # Mises à jour par étapes :
 #   -Test       : seulement les tablettes de test (installées avec -Canal test)
 #   (sans -Test) : toutes les tablettes
+#   -GitHub     : publie l'APK compilé et signé par GitHub (Actions > « APK tablette ») au lieu de compiler ici.
+#                 Télécharger d'abord son .zip (« Artifacts ») dans Téléchargements, ou donner -Fichier <chemin>.
 #   promouvoir-mise-a-jour.ps1 : passe la version de test à toutes les tablettes, sans recompiler.
 #   revenir-en-arriere.ps1     : republie une ancienne version (voir LISEZMOI-MISES-A-JOUR.md).
 #
 # Les tablettes (en mode kiosque) vérifient toutes les 6 heures et s'installent la mise à jour
 # toutes seules, sans rien demander.
-param([switch]$Test)
+param([switch]$Test, [switch]$GitHub, [string]$Fichier)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -44,8 +46,14 @@ if (git -C $root status --porcelain -- android) {
 # Compilation à partir du code enregistré seulement
 $source = (git -C $root rev-parse HEAD).Trim()
 $work = Join-Path ([System.IO.Path]::GetTempPath()) 'papote-publication'
-New-SourceAndroid $source $work | Out-Null
-$apk = Build-Apk $work
+if ($GitHub -or $Fichier) {
+    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    $apk = Get-ApkGitHub $Fichier $source $code $name $work
+    Write-Host "APK compilé par GitHub : $name ($code), commit $($source.Substring(0, 8))." -ForegroundColor Cyan
+} else {
+    New-SourceAndroid $source $work | Out-Null
+    $apk = Build-Apk $work
+}
 
 # L'APK est rangé dans le dépôt GitHub (le Firebase gratuit refuse les APK), adressé par son commit, qui porte
 # une étiquette (tablette-v<version>-<numéro>) : installation/Papote.apk pour tout le monde,

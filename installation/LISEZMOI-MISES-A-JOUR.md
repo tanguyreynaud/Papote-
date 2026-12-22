@@ -30,6 +30,7 @@ la protection Blackview, redescend à 60 %. Elle est installée **uniquement par
 | `publier-mise-a-jour.ps1 -Test` | compile le code enregistré et le publie pour les tablettes de test |
 | `promouvoir-mise-a-jour.ps1` | passe la version de test à toutes les tablettes, sans recompiler |
 | `publier-mise-a-jour.ps1` | compile et publie pour toutes les tablettes |
+| `publier-mise-a-jour.ps1 -Test -GitHub` (ou sans `-Test`) | même chose, mais avec l'APK compilé et signé par GitHub (Actions > « APK tablette ») au lieu de compiler sur ce PC : télécharger d'abord son .zip (« Artifacts ») dans Téléchargements, ou donner `-Fichier <chemin>`. Refusé si l'APK ne vient pas du commit de ce PC, n'a pas le même numéro ou une autre empreinte |
 | `revenir-en-arriere.ps1` | republie une ancienne version (voir plus bas) |
 | `verifier-canal-maj.ps1` | vérifie ce qui est en ligne (le même contrôle que GitHub fait chaque jour) |
 
@@ -48,7 +49,10 @@ Garde-fous de ces scripts (A37, audit du 11/11, RM7) :
    (`source: …`), dont se sert le retour en arrière. Si son envoi échoue, la publication continue (la branche
    protège déjà le commit) mais le script affiche en rouge la commande à relancer.
 5. **Vérification après publication** : les fichiers en ligne sont relus et doivent être ceux qui viennent d'être
-   écrits ; chaque APK annoncé est téléchargé et son empreinte vérifiée. Sinon : « ATTENTION … » en rouge.
+   écrits ; chaque APK annoncé est téléchargé et son empreinte vérifiée. Juste après la mise en ligne, le serveur
+   montre souvent l'ancienne version quelques minutes (cache) : le script relit toutes les 20 secondes, 10 minutes
+   au plus, avec un message calme. Seulement après : « ATTENTION … » en rouge. Un APK qui se télécharge mais n'a
+   pas la bonne empreinte arrête tout de suite (son adresse vise un commit, il n'y a pas de cache).
 
 ## Qui reçoit quoi : le canal de chaque tablette (08/12)
 

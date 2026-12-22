@@ -66,6 +66,11 @@ function Save-ApkOnGitHub($fileName, $message, $etiquette, $source) {
     }
 }
 
+# Après la mise en ligne : temps total (secondes) pendant lequel la vérification relit ce qui est en ligne avant
+# de dire que ça ne va pas, et pause entre deux relectures. Les essais les mettent à 0.
+$script:attenteVerification = 600
+$script:pauseVerification = 20
+
 # Mise en ligne du dossier maj\public sur Firebase (site papote-maj). Séparé pour les essais.
 function Invoke-DeploiementFirebase {
     firebase deploy --only hosting --config "$root\maj\firebase.json" --project papote-famille
@@ -104,21 +109,54 @@ function Publish-Feeds($feeds, $avant) {
     Invoke-DeploiementFirebase
 
     # Vérification après publication : ce qui est en ligne est bien ce qui vient d'être écrit, et chaque APK
-    # annoncé se télécharge avec la bonne empreinte (comme le fera la tablette).
-    $pb = @()
-    try { $enLigne = Read-Feeds } catch { $pb += $_.Exception.Message; $enLigne = $null }
-    if ($enLigne) {
-        foreach ($c in @(@('version.json', $feeds.stable, $enLigne.stable), @('version-test.json', $feeds.test, $enLigne.test))) {
-            if ($c[2].versionCode -ne [int]$c[1].versionCode -or $c[2].url -ne $c[1].url -or $c[2].sha256 -ne $c[1].sha256) {
-                $pb += "$($c[0]) en ligne n'est pas celui qui vient d'être publié (version $($c[2].versionCode) au lieu de $($c[1].versionCode))"
+    # annoncé se télécharge avec la bonne empreinte (comme le fera la tablette). Juste après la mise en ligne,
+    # le serveur montre souvent encore l'ancienne version quelques minutes (cache) : on relit calmement
+    # pendant $script:attenteVerification secondes avant de dire que ça ne va pas (ap27, 21/12).
+    # Seul un APK bien téléchargé mais différent arrête tout de suite (l'adresse vise un commit, pas de cache).
+    $debut = Get-Date
+    $apkVerifies = @{}
+    $tour = 0
+    while ($true) {
+        $tour++
+        $attendre = @()
+        $grave = @()
+        try { $enLigne = Read-Feeds } catch { $attendre += $_.Exception.Message; $enLigne = $null }
+        if ($enLigne) {
+            foreach ($c in @(@('version.json', $feeds.stable, $enLigne.stable), @('version-test.json', $feeds.test, $enLigne.test))) {
+                if ($c[2].versionCode -ne [int]$c[1].versionCode -or $c[2].url -ne $c[1].url -or $c[2].sha256 -ne $c[1].sha256) {
+                    $attendre += "$($c[0]) en ligne n'est pas celui qui vient d'être publié (version $($c[2].versionCode) au lieu de $($c[1].versionCode))"
+                }
+            }
+            if (-not $attendre.Count) {
+                $aVerifier = @(, @($enLigne.stable, 'version.json'))
+                if ($enLigne.test.url -ne $enLigne.stable.url) { $aVerifier += , @($enLigne.test, 'version-test.json') }
+                foreach ($a in $aVerifier) {
+                    $cle = "$($a[0].url)|$($a[0].sha256)"
+                    if ($apkVerifies[$cle]) { continue }
+                    $pbApk = @(Test-ApkPublie $a[0] $a[1] | Where-Object { $_ })
+                    if (-not $pbApk.Count) { $apkVerifies[$cle] = $true }
+                    elseif (@($pbApk | Where-Object { $_ -like '*ne se télécharge pas*' }).Count) { $attendre += $pbApk }
+                    else { $grave += $pbApk }
+                }
             }
         }
-        $pb += @(Test-ApkPublie $enLigne.stable 'version.json')
-        if ($enLigne.test.url -ne $enLigne.stable.url) { $pb += @(Test-ApkPublie $enLigne.test 'version-test.json') }
-    }
-    $pb = @($pb | Where-Object { $_ })
-    if ($pb.Count) {
-        throw "ATTENTION : la publication est en ligne mais sa vérification a échoué : $($pb -join ' ; '). Les tablettes ne prendront pas cette version (empreinte ou adresse refusée). Relancez la vérification dans quelques minutes (installation\verifier-canal-maj.ps1) ; si elle reste rouge, republiez ou revenez en arrière (installation\LISEZMOI-MISES-A-JOUR.md)."
+        $attendre = @($attendre | Where-Object { $_ })
+        if ($grave.Count) {
+            throw "ATTENTION : la publication est en ligne mais sa vérification a échoué : $($grave -join ' ; '). Les tablettes ne prendront pas cette version (le fichier ne correspond pas). Republiez, ou revenez en arrière (installation\LISEZMOI-MISES-A-JOUR.md)."
+        }
+        if (-not $attendre.Count) { break }
+        $ecoule = [math]::Floor(((Get-Date) - $debut).TotalSeconds)
+        if ($ecoule -ge $script:attenteVerification) {
+            $minutes = [math]::Max(1, [math]::Round($script:attenteVerification / 60))
+            throw "ATTENTION : la publication est en ligne mais sa vérification a échoué : après $minutes minutes d'attente, le serveur ne montre toujours pas la nouvelle version ($($attendre -join ' ; ')). Les tablettes ne la prendront pas tant que ce n'est pas réglé. Relancez la vérification dans 15 minutes (installation\verifier-canal-maj.ps1) ; si elle reste rouge, republiez ou revenez en arrière (installation\LISEZMOI-MISES-A-JOUR.md)."
+        }
+        if ($tour -eq 1) {
+            Write-Host "Publication envoyée. Le serveur met souvent quelques minutes à montrer la nouvelle version, c'est normal." -ForegroundColor Cyan
+            Write-Host "Je revérifie toutes les $($script:pauseVerification) secondes, $([math]::Round($script:attenteVerification / 60)) minutes au plus. Laissez la fenêtre ouverte." -ForegroundColor Cyan
+        } else {
+            Write-Host "  Toujours en attente du serveur ($([math]::Floor($ecoule / 60)) min $($ecoule % 60) s)…"
+        }
+        if ($script:pauseVerification) { Start-Sleep -Seconds $script:pauseVerification }
     }
     Write-Host 'Vérification après publication : fichiers de version et APK corrects.' -ForegroundColor Green
 
@@ -186,6 +224,48 @@ function Build-Apk($work) {
     Push-Location "$work\android"
     try { & .\gradlew.bat assembleRelease -q; if ($LASTEXITCODE) { throw "Échec de la compilation" } } finally { Pop-Location }
     return "$work\android\app\build\outputs\apk\release\app-release.apk"
+}
+
+# APK compilé et signé par GitHub (Actions > « APK tablette », Tanguy 21/12) au lieu de le compiler sur ce PC.
+# $chemin : le .zip téléchargé depuis « Artifacts » (ou son dossier décompressé) ; vide = dans Téléchargements,
+# papote-tablette-<version>-<numéro>.zip, le nom que lui donne GitHub. Son info.json doit dire qu'il a été compilé
+# depuis le commit $source (celui de ce PC) avec ce numéro de version, et l'empreinte de l'APK doit correspondre.
+# La clé de signature a déjà été comparée par GitHub à celle des tablettes. Renvoie le chemin de l'APK.
+function Get-ApkGitHub($chemin, $source, [int]$code, $name, $work) {
+    $nom = "papote-tablette-$name-$code"
+    if (-not $chemin) {
+        $dl = Join-Path $env:USERPROFILE 'Downloads'
+        $chemin = @((Join-Path $dl "$nom.zip"), (Join-Path $dl $nom)) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $chemin) {
+            throw "Publication arrêtée, rien n'a été changé : $nom.zip est introuvable dans Téléchargements. Sur GitHub : Actions > « APK tablette » > le dernier lancement vert > « Artifacts » > $nom, puis relancez."
+        }
+    }
+    if (-not (Test-Path $chemin)) { throw "Publication arrêtée, rien n'a été changé : $chemin est introuvable." }
+    $dossier = $chemin
+    if ((Get-Item $chemin) -isnot [System.IO.DirectoryInfo]) {
+        $dossier = Join-Path $work 'apk-github'
+        if (Test-Path $dossier) { Remove-Item -Recurse -Force $dossier }
+        New-Item -ItemType Directory -Force $work | Out-Null
+        # Expand-Archive refuse une autre extension que .zip (PowerShell 5) : copie sous un nom en .zip.
+        $zip = Join-Path $work 'apk-github.zip'
+        Copy-Item $chemin $zip -Force
+        Expand-Archive $zip -DestinationPath $dossier
+    }
+    $infoChemin = Join-Path $dossier 'info.json'
+    if (-not (Test-Path $infoChemin)) { throw "Publication arrêtée, rien n'a été changé : info.json manque dans $chemin (ce n'est pas un APK de « APK tablette »)." }
+    $info = [System.IO.File]::ReadAllText($infoChemin) | ConvertFrom-Json
+    $apks = @(Get-ChildItem $dossier -Filter *.apk)
+    if ($apks.Count -ne 1) { throw "Publication arrêtée, rien n'a été changé : $chemin doit contenir un seul APK ($($apks.Count) trouvé(s))." }
+    if ("$($info.commit)" -ne $source) {
+        $court = "$($info.commit)"; if ($court.Length -gt 8) { $court = $court.Substring(0, 8) }
+        throw "Publication arrêtée, rien n'a été changé : cet APK a été compilé depuis le commit $court, pas depuis celui de ce PC ($($source.Substring(0, 8))). Faites « git pull » (ou relancez « APK tablette » sur la bonne branche), puis relancez."
+    }
+    if ([int]$info.versionCode -ne $code -or "$($info.versionName)" -ne $name) {
+        throw "Publication arrêtée, rien n'a été changé : cet APK porte la version $($info.versionName) ($($info.versionCode)), pas $name ($code)."
+    }
+    $sha = (Get-FileHash $apks[0].FullName -Algorithm SHA256).Hash.ToLower()
+    if ($sha -ne "$($info.sha256)".ToLower()) { throw "Publication arrêtée, rien n'a été changé : l'empreinte de l'APK ne correspond pas à info.json (fichier abîmé au téléchargement ?)." }
+    return $apks[0].FullName
 }
 
 # Garde-fou « Urgence ? » (Tanguy, 05/11) : pas deux versions pour toutes les tablettes en moins de 30 jours,
