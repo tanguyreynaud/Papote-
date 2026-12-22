@@ -157,7 +157,16 @@ if (!CLE) {
     // Noté sans arrêter le scénario : la suite (les mois) se vérifie quand même.
     if (Math.abs(jours - 33) >= 1.5) {
       accrocs.push(`premier prélèvement à ${jours.toFixed(1)} j au lieu de 33 (réception estimée + 30 j)`);
-      noter(`${nom} : journal des fonctions ${JSON.stringify(s.journal.filter((l) => /trial|prélèvement|recal|Abonnement|Commande sub_/i.test(l)).slice(-12))}`);
+      // Diagnostic : ce que Stripe a reçu (mises à jour de trial_end) et ce que les fonctions ont noté.
+      const maj = [];
+      for await (const ev of api.events.list({ type: 'customer.subscription.updated', created: { gte: horloge.created - 60 }, limit: 100 })) {
+        if (ev.data.object.id !== id) continue;
+        const avant = (ev.data.previous_attributes || {}).trial_end;
+        maj.push(`${ev.id.slice(-6)} créé ${jour(ev.created * 1000)} trial_end ${avant ? jour(avant * 1000) : '='} → ${ev.data.object.trial_end ? jour(ev.data.object.trial_end * 1000) : '-'} (${Object.keys(ev.data.previous_attributes || {}).join(',')})`);
+      }
+      noter(`${nom} : mises à jour de l'abonnement chez Stripe ${JSON.stringify(maj)}`);
+      noter(`${nom} : metadata.premier ${abo.metadata.premier ? jour(abo.metadata.premier * 1000) : '-'}, trial_end ${jour(abo.trial_end * 1000)}, envoyeeLe ${jour(((await commande(id)).envoyeeLe || { toMillis: () => 0 }).toMillis())}, client ${(await commande(id)).stripeCustomerId}`);
+      noter(`${nom} : journal ${JSON.stringify(s.journal.slice(-25).map((l) => l.replace(/\b(sk|pk|rk|whsec)_\w+/g, '[masqué]').slice(0, 200)))}`);
       noter(`${nom} : erreurs ${JSON.stringify(s.erreurs)}`);
     }
     assert.strictEqual((await famille(c.fid)).statut, 'actif');
@@ -215,7 +224,7 @@ if (!CLE) {
     const paye = (await factures(cmd.client)).reduce((t, f) => t + f.amount_paid, 0);
     assert.strictEqual(paye, 6000 + 2 * 2990, '60 € + 2 × 29,90 € en tout');
     assert.ok(!mailsA(cmd.email).some((m) => /n'a pas abouti|en pause/i.test(m)), 'aucun e-mail d\'impayé');
-    assert.deepStrictEqual(erreursFonctions(), [], 'erreurs des fonctions');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 
   test('2. carte refusée : famille prévenue, pause après 7 jours, tout revient après paiement', async () => {
@@ -261,7 +270,7 @@ if (!CLE) {
     noter(`refus : mois suivant ${resume(f2)}`);
     assert.deepStrictEqual([f2.status, f2.amount_paid], ['paid', 2990]);
     assert.strictEqual((await famille(cmd.fid)).statut, 'actif');
-    assert.deepStrictEqual(erreursFonctions(), [], 'erreurs des fonctions');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 
   test('3. carte refusée, jamais réglée : relances de Stripe, pause, arrêt par Papote après 30 jours de pause', async () => {
@@ -289,7 +298,7 @@ if (!CLE) {
     noter(`jamais : à la fin Stripe ${abo.status}${abo.cancel_at ? `, arrêt prévu ${jour(abo.cancel_at * 1000)} par ${abo.metadata.arretPar}` : ''}, famille ${(await famille(cmd.fid)).statut}, dette ${JSON.stringify(c.dette || null)}`);
     assert.ok(abo.status === 'canceled' || abo.cancel_at, 'abonnement arrêté (par Stripe ou par Papote après 30 jours de pause)');
     noter(`jamais : e-mails ${JSON.stringify(mailsA(cmd.email))}`);
-    assert.deepStrictEqual(erreursFonctions(), [], 'erreurs des fonctions');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 
   test('4. résiliation : arrêt à la fin du mois payé, puis dernier mois 29,90 € prélevé', async () => {
@@ -317,7 +326,7 @@ if (!CLE) {
     assert.ok(dernier, 'facture du dernier mois');
     assert.deepStrictEqual([dernier.status, dernier.amount_paid], ['paid', 2990], 'dernier mois 29,90 € payés');
     assert.strictEqual(liste.reduce((t, x) => t + x.amount_paid, 0), 6000 + 2 * 2990, '60 € + 29,90 € + dernier mois 29,90 €');
-    assert.deepStrictEqual(erreursFonctions(), [], 'erreurs des fonctions');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 
   test('5. prélèvement SEPA : accepté le 1er mois, refusé par la banque le 2e', async () => {
@@ -335,9 +344,10 @@ if (!CLE) {
     f2 = await attendreSepa(f2, cmd.client);
     const fam = await famille(cmd.fid);
     noter(`sepa : 2e prélèvement ${resume(f2)}, PI ${(f2.payment_intent || {}).status}, Stripe ${(await abonnement(cmd.id)).status}, famille ${fam.statut}`);
+    noter(`sepa : e-mails ${JSON.stringify(mailsA(cmd.email))}, pause prévue ${fam.graceJusqua ? jour(fam.graceJusqua.toMillis()) : '-'}`);
     assert.strictEqual(f2.status, 'open', 'prélèvement refusé : facture ouverte');
     assert.strictEqual(fam.statut, 'impaye', 'famille « impayé » après le refus de la banque');
     assert.ok(mailsA(cmd.email).some((m) => /n'a pas abouti/i.test(m)), `e-mail « paiement pas abouti » : ${JSON.stringify(mailsA(cmd.email))}`);
-    assert.deepStrictEqual(erreursFonctions(), [], 'erreurs des fonctions');
+    assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 }
