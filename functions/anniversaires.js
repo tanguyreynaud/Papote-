@@ -3,13 +3,16 @@
 // la personne âgée (agenda) ; jusqu'ici, les téléphones des proches ne disaient rien.
 //
 // - Tous les anniversaires de l'agenda de la famille (families/{fid}/birthdays) : la personne âgée, un petit-enfant,
-//   un proche (« membre-<uid> », donné en arrivant dans « Vos informations »).
+//   un proche (« membre-<uid> », donné en arrivant dans « Vos informations »). Et celui de la personne elle-même
+//   (families/{fid}.naissance = { day, month, year? }, donné dans l'onglet Anniversaires, Tanguy 21/12), au nom de la
+//   tablette (« C'est l'anniversaire de Mamie Emma aujourd'hui ») : il n'est pas dans la liste, sinon la tablette lui
+//   dirait « c'est l'anniversaire de Mamie Emma ».
 // - Pas à la personne elle-même : un proche ne reçoit pas « C'est l'anniversaire de Paul » s'il est Paul.
 // - Un 29 février se fête le 28 février les années sans 29 (même règle que l'agenda et la tablette, 09/12).
 // - Rien pour une famille sans abonnement actif, en pause, en deuil ou dont la tablette est rendue (comme les
 //   « Une photo pour Mamie ? ») ; rien pour un proche en attente d'un responsable.
 // - Notification seulement, jamais d'e-mail : c'est une gentillesse, pas une alerte. Toucher la notification ouvre
-//   l'agenda de la famille (?voir=agenda), où l'anniversaire est en tête (« C'est aujourd'hui ! »).
+//   l'onglet Anniversaires de la page Rappels (?voir=anniversaires, séparé des rappels le 21/12), où l'anniversaire est en tête (« C'est aujourd'hui ! »).
 // - Sa propre place sur le téléphone (groupe « anniversaire ») : elle ne remplace aucune alerte de la tablette.
 
 const { logger } = require('firebase-functions/v2');
@@ -54,6 +57,14 @@ async function anniversaires({ db = base(), maintenant = Date.now(), pousser = e
     if (!estActif(famille.abonnement) || enPause.has(fam.id)) continue;
     try {
       const fetes = (await fam.ref.collection('birthdays').get()).docs.filter((d) => cEstAujourdhui(d.data(), auj));
+      const n = famille.naissance;
+      if (n && cEstAujourdhui(n, auj) && String(famille.name || '').trim()) {
+        // Ajoutée aussi dans la liste avant le 21/12 (même nom, même jour) : une seule notification.
+        const meme = (d) => String(d.get('name') || '').trim().toLowerCase() === String(famille.name).trim().toLowerCase();
+        for (let i = fetes.length - 1; i >= 0; i--) if (meme(fetes[i])) fetes.splice(i, 1);
+        const d = { name: famille.name, day: n.day, month: n.month, year: n.year };
+        fetes.push({ id: 'personne', data: () => d, get: (k) => d[k] });
+      }
       if (!fetes.length) continue;
       const membres = await fam.ref.collection('members').get();
       const proches = membres.docs.filter((m) => m.get('role') === 'famille' && m.get('status') !== 'pending').map((m) => m.id);
@@ -63,7 +74,7 @@ async function anniversaires({ db = base(), maintenant = Date.now(), pousser = e
         const lui = b.id.startsWith('membre-') ? b.id.slice('membre-'.length) : null;
         const a = proches.filter((uid) => uid !== lui);
         if (!a.length) continue;
-        await pousser(db, fam.id, a, { type: 'alerte', groupe: 'anniversaire', voir: 'agenda', fid: fam.id, ...message(nom, b.data(), auj.annee) }, 12 * 3600);
+        await pousser(db, fam.id, a, { type: 'alerte', groupe: 'anniversaire', voir: 'anniversaires', fid: fam.id, ...message(nom, b.data(), auj.annee) }, 12 * 3600);
         envoyees += 1;
       }
     } catch (e) {

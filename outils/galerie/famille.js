@@ -112,6 +112,17 @@ const toucher = (...sels) => async (p) => { for (const sel of sels) { await p.lo
 // Réglages n'a plus de tuile sur l'accueil (remplacée par « Inviter », Tanguy 09/12) : son bouton de la barre du bas ;
 // l'ancienne appli garde sa tuile, prise d'abord.
 const page = (nom) => (nom === 'settings' ? '.tile[data-page="settings"], #nav-reglages' : `.tile[data-page="${nom}"]`);
+// Anniversaires : un onglet de la page Rappels depuis le 21/12 ; l'appli d'avant les gardait dans la même liste (un
+// choix « Anniversaire » dans la fenêtre). La galerie sert aux deux tant que l'ancienne est en ligne.
+async function ouvrirAnniversaires(p) {
+  await toucher(page('agenda'))(p);
+  if (await p.locator('#agenda-onglets [data-onglet="anniversaires"]').count()) await toucher('#agenda-onglets [data-onglet="anniversaires"]')(p);
+}
+async function ajoutAnniversaire(p) {
+  await ouvrirAnniversaires(p);
+  if (await p.locator('#add-birthday').count()) await toucher('#add-birthday')(p);
+  else await toucher('#add-reminder', '#agenda-seg [data-seg="birthday"]')(p);
+}
 const onglet = (nom) => `.nav-item[data-tab="${nom}"]`;
 // Mon profil : Réglages dans la barre du bas, puis « Mon profil » (barre Accueil, Photos, Réglages, Tanguy 20/11) ;
 // ancienne app : l'onglet Profil (touché deux fois, sans effet de plus).
@@ -397,9 +408,10 @@ const SCENES = [
     await toucher(page('agenda'), '#add-reminder', '#btn-reminder')(p);
   } },
   { groupe: 'Messages et agenda', titre: 'Modifier un rappel', donnees: () => connecte(), faire: toucher(page('agenda'), '#reminders .agenda-edit') },
-  { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire', donnees: () => connecte(), faire: toucher(page('agenda'), '#add-reminder', '#agenda-seg [data-seg="birthday"]') },
+  { groupe: 'Messages et agenda', titre: 'Anniversaires', plein: true, donnees: () => connecte(), faire: async (p) => { await ouvrirAnniversaires(p); } },
+  { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire', donnees: () => connecte(), faire: ajoutAnniversaire },
   { groupe: 'Messages et agenda', titre: 'Nouvel anniversaire : déjà dans l’agenda', plein: true, donnees: () => connecte(), faire: async (p) => {
-    await toucher(page('agenda'), '#add-reminder', '#agenda-seg [data-seg="birthday"]')(p);
+    await ajoutAnniversaire(p);
     await p.fill('#bday-name', 'Léo'); await p.dispatchEvent('#bday-name', 'input'); await p.selectOption('#bday-day', '2').catch(() => {}); await p.selectOption('#bday-month', '11').catch(() => {});
     await toucher('#btn-reminder')(p);
   } },
