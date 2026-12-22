@@ -348,7 +348,13 @@ if (!CLE) {
     const abo = await abonnement(cmd.id);
     let f2 = await moisSuivant(cmd, finPeriode(abo), '2e prélèvement SEPA, refusé');
     f2 = await attendreSepa(f2, cmd.client);
-    const fam = await famille(cmd.fid);
+    // Le refus de la banque arrive à part, un peu après : ses événements sont attendus 2 minutes au plus.
+    let fam = await famille(cmd.fid);
+    for (let i = 0; i < 12 && fam.statut === 'actif'; i += 1) {
+      await new Promise((ok) => setTimeout(ok, 5000));
+      await s.calme();
+      fam = await famille(cmd.fid);
+    }
     noter(`sepa : 2e prélèvement ${resume(f2)}, PI ${(f2.payment_intent || {}).status}, Stripe ${(await abonnement(cmd.id)).status}, famille ${fam.statut}`);
     noter(`sepa : e-mails ${JSON.stringify(mailsA(cmd.email))}, pause prévue ${fam.graceJusqua ? jour(fam.graceJusqua.toMillis()) : '-'}`);
     assert.strictEqual(f2.status, 'open', 'prélèvement refusé : facture ouverte');
