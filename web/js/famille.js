@@ -11388,7 +11388,7 @@ function oublierCompte() {
   viderEcransFamille();
   // Textes écrits pour ce compte (prénom, adresse, famille) et photos : réécrits à l'arrivée du compte suivant.
   for (const id of ['tablet-owner-text', 'my-name-value', 'my-tel-value', 'my-genre-value', 'account-email', 'phone-push-text', 'phone-pause-text',
-    'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text']) if ($(id)) $(id).textContent = '';
+    'family-title', 'family-switch', 'contact-titre', 'family-name-value', 'rappels-photos-text', 'anniv-soi-de']) if ($(id)) $(id).textContent = '';
   document.querySelectorAll('.grand-name, .grand-name-maj').forEach((e) => { e.textContent = ''; });
   document.querySelectorAll('main img[src^="data:"], main img[src^="blob:"]').forEach((img) => img.removeAttribute('src'));
   for (const id of ['moi-prenom', 'moi-tel', 'my-name', 'my-tel', 'family-name']) if ($(id)) $(id).value = '';
