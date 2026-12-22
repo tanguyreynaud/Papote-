@@ -160,13 +160,18 @@ function statutDepuisStripe(statutStripe, actuel, maintenant) {
     case 'active':
     case 'trialing':
       return { statut: 'actif', graceJusqua: null };
-    case 'past_due': {
+    // « unpaid » (Stripe a fini ses relances) suit la même règle des 7 jours : vu le 22/12 avec le vrai Stripe de test
+    // (prelevements-mensuels.reel.js), un prélèvement SEPA refusé passe « unpaid » tout de suite, sans relance ; la
+    // famille était mise en pause le jour même, sans l'e-mail « le paiement n'a pas abouti » ni la date de la pause.
+    case 'past_due':
+    case 'unpaid': {
       const dejaEnRetard = actuel && ['impaye', 'suspendu'].includes(actuel.statut);
       const graceActuelle = dejaEnRetard ? enMillis(actuel.graceJusqua) : null;
+      // Déjà en pause sans date de grace notée (mise en pause avant le 22/12) : elle y reste.
+      if (graceActuelle == null && actuel && actuel.statut === 'suspendu') return { statut: 'suspendu', graceJusqua: null };
       const grace = graceActuelle != null ? graceActuelle : maintenant + DELAI_GRACE_JOURS * JOUR;
       return { statut: grace <= maintenant ? 'suspendu' : 'impaye', graceJusqua: grace };
     }
-    case 'unpaid':
     case 'paused':
       return { statut: 'suspendu', graceJusqua: null };
     case 'canceled':

@@ -142,6 +142,10 @@ if (!CLE) {
     assert.ok(trouvee, 'commande créée par le webhook');
     const id = trouvee.id;
     await a.preparerEtEnvoyer(id, t);
+    const payeLe = maintenant();
+    // Le colis arrive 2 jours plus tard : la tablette allumée chez le proche donne la vraie date de réception, et le
+    // premier prélèvement est recalé 30 jours après elle (debutApresReception).
+    await avancerA(payeLe + 2 * s.JOUR, 'colis reçu, tablette allumée chez le proche');
     await a.afficherCode(t);
     await a.entrerDansLaFamille(t);
     const c = await commande(id);
@@ -152,11 +156,12 @@ if (!CLE) {
     assert.strictEqual((await api.customers.retrieve(client)).test_clock, horloge.id, 'client rattaché à l\'horloge');
     const premier = require('../abonnement').premierPrelevementDe(abo, maintenant());
     assert.ok(premier, `abonnement sans date de premier prélèvement (${abo.status})`);
-    const jours = (premier - maintenant()) / s.JOUR;
-    noter(`${nom} : commande payée 60 €, abonnement ${abo.status}, premier prélèvement prévu dans ${jours.toFixed(1)} jours (horloge)`);
+    const recuLe = ((await commande(id)).preparation || {}).recuLe;
+    const jours = (premier - payeLe) / s.JOUR;
+    noter(`${nom} : commande payée 60 €, tablette reçue ${recuLe ? `${((recuLe.toMillis() - payeLe) / s.JOUR).toFixed(1)} j après` : '(réception non notée)'}, abonnement ${abo.status}, premier prélèvement ${jours.toFixed(1)} jours après le paiement`);
     // Noté sans arrêter le scénario : la suite (les mois) se vérifie quand même.
-    if (Math.abs(jours - 33) >= 1.5) {
-      accrocs.push(`premier prélèvement à ${jours.toFixed(1)} j au lieu de 33 (réception estimée + 30 j)`);
+    if (!recuLe || Math.abs(premier - (recuLe.toMillis() + 30 * s.JOUR)) > 2 * HEURE) {
+      accrocs.push(`premier prélèvement à ${jours.toFixed(1)} j du paiement, pas 30 jours après la réception`);
       // Diagnostic : ce que Stripe a reçu (mises à jour de trial_end) et ce que les fonctions ont noté.
       const maj = [];
       for await (const ev of api.events.list({ type: 'customer.subscription.updated', created: { gte: horloge.created - 60 }, limit: 100 })) {
@@ -346,8 +351,15 @@ if (!CLE) {
     noter(`sepa : 2e prélèvement ${resume(f2)}, PI ${(f2.payment_intent || {}).status}, Stripe ${(await abonnement(cmd.id)).status}, famille ${fam.statut}`);
     noter(`sepa : e-mails ${JSON.stringify(mailsA(cmd.email))}, pause prévue ${fam.graceJusqua ? jour(fam.graceJusqua.toMillis()) : '-'}`);
     assert.strictEqual(f2.status, 'open', 'prélèvement refusé : facture ouverte');
-    assert.strictEqual(fam.statut, 'impaye', 'famille « impayé » après le refus de la banque');
+    assert.strictEqual(fam.statut, 'impaye', 'famille « impayé » après le refus de la banque (pas en pause tout de suite)');
+    assert.ok(Math.abs(fam.graceJusqua.toMillis() - (maintenant() + 7 * s.JOUR)) < 4 * s.JOUR, 'pause prévue 7 jours après le refus');
     assert.ok(mailsA(cmd.email).some((m) => /n'a pas abouti/i.test(m)), `e-mail « paiement pas abouti » : ${JSON.stringify(mailsA(cmd.email))}`);
+    // 7 jours après le refus : Papote en pause.
+    await avancerA(fam.graceJusqua.toMillis() + HEURE, 'fin des 7 jours de grâce');
+    await s.tache('finDeGrace');
+    await s.calme();
+    noter(`sepa : à la fin de la grâce, Stripe ${(await abonnement(cmd.id)).status}, famille ${(await famille(cmd.fid)).statut}`);
+    assert.strictEqual((await famille(cmd.fid)).statut, 'suspendu', 'en pause après les 7 jours');
     assert.deepStrictEqual(erreursFonctions(), [], 'écarts et erreurs des fonctions');
   });
 }
