@@ -114,6 +114,7 @@ if (!CLE) {
   // ---------- Commande complète, comme vrai-stripe.reel.js : site, vraie page, webhook, envoi, tablette reliée ----------
   async function commandeEnService(nom) {
     await s.remettreAZero();
+    accrocs.length = 0;
     await nouvelleHorloge(nom);
     const email = `horloge.${nom}.${Date.now()}@exemple.fr`;
     const payeur = await s.compte('Tanguy', email);
@@ -152,8 +153,13 @@ if (!CLE) {
     const premier = require('../abonnement').premierPrelevementDe(abo, maintenant());
     assert.ok(premier, `abonnement sans date de premier prélèvement (${abo.status})`);
     const jours = (premier - maintenant()) / s.JOUR;
-    noter(`${nom} : commande payée 60 €, abonnement ${abo.status}, premier prélèvement prévu dans ${jours.toFixed(1)} jours`);
-    assert.ok(Math.abs(jours - 33) < 1.5, `premier prélèvement 30 jours après la réception estimée (envoi + 3 j) : ${jours.toFixed(1)} j`);
+    noter(`${nom} : commande payée 60 €, abonnement ${abo.status}, premier prélèvement prévu dans ${jours.toFixed(1)} jours (horloge)`);
+    // Noté sans arrêter le scénario : la suite (les mois) se vérifie quand même.
+    if (Math.abs(jours - 33) >= 1.5) {
+      accrocs.push(`premier prélèvement à ${jours.toFixed(1)} j au lieu de 33 (réception estimée + 30 j)`);
+      noter(`${nom} : journal des fonctions ${JSON.stringify(s.journal.filter((l) => /trial|prélèvement|recal|Abonnement|Commande sub_/i.test(l)).slice(-12))}`);
+      noter(`${nom} : erreurs ${JSON.stringify(s.erreurs)}`);
+    }
     assert.strictEqual((await famille(c.fid)).statut, 'actif');
     return { id, fid: c.fid, client, email, payeur, premier };
   }
@@ -171,9 +177,12 @@ if (!CLE) {
     }
     return f;
   }
+  // Écarts notés pendant un scénario sans l'arrêter, vérifiés à sa fin (avec les erreurs des fonctions).
+  const accrocs = [];
   const erreursFonctions = () => {
-    const e = [...s.erreurs];
+    const e = [...accrocs, ...s.erreurs];
     s.erreurs.length = 0;
+    accrocs.length = 0;
     return e;
   };
 
