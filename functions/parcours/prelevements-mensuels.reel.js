@@ -156,11 +156,12 @@ if (!CLE) {
     assert.strictEqual((await api.customers.retrieve(client)).test_clock, horloge.id, 'client rattaché à l\'horloge');
     const premier = require('../abonnement').premierPrelevementDe(abo, maintenant());
     assert.ok(premier, `abonnement sans date de premier prélèvement (${abo.status})`);
-    const recuLe = ((await commande(id)).preparation || {}).recuLe;
+    const recu = ((await commande(id)).preparation || {}).recuLe;
+    const recuLe = recu == null ? null : (typeof recu === 'number' ? recu : recu.toMillis());
     const jours = (premier - payeLe) / s.JOUR;
-    noter(`${nom} : commande payée 60 €, tablette reçue ${recuLe ? `${((recuLe.toMillis() - payeLe) / s.JOUR).toFixed(1)} j après` : '(réception non notée)'}, abonnement ${abo.status}, premier prélèvement ${jours.toFixed(1)} jours après le paiement`);
+    noter(`${nom} : commande payée 60 €, tablette reçue ${recuLe ? `${((recuLe - payeLe) / s.JOUR).toFixed(1)} j après` : '(réception non notée)'}, abonnement ${abo.status}, premier prélèvement ${jours.toFixed(1)} jours après le paiement`);
     // Noté sans arrêter le scénario : la suite (les mois) se vérifie quand même.
-    if (!recuLe || Math.abs(premier - (recuLe.toMillis() + 30 * s.JOUR)) > 2 * HEURE) {
+    if (!recuLe || Math.abs(premier - (recuLe + 30 * s.JOUR)) > 2 * HEURE) {
       accrocs.push(`premier prélèvement à ${jours.toFixed(1)} j du paiement, pas 30 jours après la réception`);
       // Diagnostic : ce que Stripe a reçu (mises à jour de trial_end) et ce que les fonctions ont noté.
       const maj = [];
