@@ -2077,6 +2077,29 @@ function carteMessage(post, grand) {
   return li;
 }
 
+// Mes propres messages (balayage fluide du lot X, 23/12 : les cartes prennent toute la largeur, elles apparaissaient
+// d'un coup) : la carte « Envoi… » arrive en fondu, puis la vraie carte qui la remplace, UNE fois. Pas le fondu
+// « arrive » des messages des autres (fonduNouveaux) : la liste est redessinée en entier à chaque nouveauté, seul un
+// message vu pour la première fois s'anime ; un fondu en cours reprend où il en était (jamais de clignotement).
+const FONDU_MOI_MS = 180;
+const mesMessagesVus = new Map(); // id du message → début de son fondu (performance.now()), -Infinity : sans fondu
+let mesMessagesFamille = null;
+function fonduDepuis(el, debut) {
+  const age = performance.now() - debut;
+  if (!(age < FONDU_MOI_MS) || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FONDU_MOI_MS, delay: -age, easing: 'ease-out', fill: 'backwards' });
+}
+function fonduMesMessages(list, mesCartes) {
+  // Autre famille, ou liste pas encore dessinée ni à l'écran : ce qui est là n'arrive pas, c'est la page qui s'ouvre.
+  const premiere = mesMessagesFamille !== session.fid || list.offsetParent === null;
+  mesMessagesFamille = session.fid;
+  const maintenant = performance.now();
+  for (const [li, id] of mesCartes) {
+    if (!mesMessagesVus.has(id)) mesMessagesVus.set(id, premiere ? -Infinity : maintenant);
+    fonduDepuis(li, mesMessagesVus.get(id));
+  }
+}
+
 function renderMessages(posts) {
   const list = $('messages');
   const grand = session.family.name;
@@ -2084,6 +2107,7 @@ function renderMessages(posts) {
   const shown = posts.filter((p) => p.type !== 'voice');
   const items = [];
   const cles = [];
+  const mesCartes = [];
   let jour = null;
   for (const post of shown.slice().reverse()) {
     const j = jourDe(post.createdAt ? toDate(post.createdAt) : new Date());
@@ -2095,8 +2119,11 @@ function renderMessages(posts) {
       items.push(sep);
       cles.push(null);
     }
-    items.push(carteMessage(post, grand));
-    cles.push(post.authorUid === session.uid && post.type !== 'reply' ? null : post.id);
+    const carte = carteMessage(post, grand);
+    items.push(carte);
+    const moi = post.authorUid === session.uid && post.type !== 'reply';
+    cles.push(moi ? null : post.id);
+    if (moi) mesCartes.push([carte, post.id]);
   }
   // Un message en route que la base renvoie (le mien, même texte) : sa bulle grise s'efface.
   for (const b of bullesEnRoute.slice()) {
@@ -2107,6 +2134,7 @@ function renderMessages(posts) {
   list.replaceChildren(...items);
   // Mon propre message était déjà là en gris (« en route ») : seuls ceux des autres arrivent en fondu.
   fonduNouveaux(list, cles);
+  fonduMesMessages(list, mesCartes);
   $('messages-empty').hidden = shown.length > 0;
   montrerBullesEnRoute();
   requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
@@ -2209,6 +2237,7 @@ function bulleEnRoute(text, etat) {
   // Même carte que les messages partis (écran refait le 23/12), en pointillés, avec « Envoi… » à la place de « Vu ».
   const li = document.createElement('li');
   li.className = 'msg mine en-route';
+  li.__fondu = performance.now(); // arrive en fondu (montrerBullesEnRoute), une fois
   const t = document.createElement('p');
   t.className = 'msg-texte';
   t.textContent = text;
@@ -2256,6 +2285,7 @@ function montrerBullesEnRoute() {
   list.querySelectorAll('.en-route').forEach((e) => e.remove());
   if (!bullesEnRoute.length) return;
   list.append(...bullesEnRoute.map((b) => b.li));
+  for (const b of bullesEnRoute) if (b.li.__fondu != null) fonduDepuis(b.li, b.li.__fondu);
   $('messages-empty').hidden = true;
   requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
@@ -6787,20 +6817,26 @@ function renderTelephonesAppels(members) {
   if (n && amFamilyAdmin()) {
     // Une ligne calme comme celles de « La tablette » (icône, titre, chevron), pas un bouton (Tanguy, 23/12 : il
     // ressemblait trop à « Voir les 30 membres » et « Gérer » stressait).
-    const lien = document.createElement('button');
-    lien.type = 'button'; lien.className = 'ordre-appel-btn';
-    lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>'
-      + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Pour les appels et le SOS</span></span>'
-      + '<svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
-    // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
-    lien.addEventListener('click', () => {
-      carteReglages('sos-ordre-card')();
-      const carte = $('sos-ordre-card');
-      if (!carte.hidden && !carte.classList.contains('editing')) carte.querySelector('.setting-modify').click();
-    });
-    el.append(lien);
+    // Le même bouton d'un dessin à l'autre (balayage fluide du lot X, 23/12) : refait à chaque changement de la
+    // famille (un proche retiré), il réapparaissait d'un coup.
+    if (!lienOrdreAppel) {
+      const lien = document.createElement('button');
+      lien.type = 'button'; lien.className = 'ordre-appel-btn';
+      lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>'
+        + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Pour les appels et le SOS</span></span>'
+        + '<svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
+      // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
+      lien.addEventListener('click', () => {
+        carteReglages('sos-ordre-card')();
+        const carte = $('sos-ordre-card');
+        if (!carte.hidden && !carte.classList.contains('editing')) carte.querySelector('.setting-modify').click();
+      });
+      lienOrdreAppel = lien;
+    }
+    el.append(lienOrdreAppel);
   }
 }
+let lienOrdreAppel = null;
 
 function renderMembers(all) {
   allMembers = all;
@@ -6957,6 +6993,10 @@ function membresRepli() {
   b.addEventListener('click', () => {
     membresOuverts = replie;
     membresRepli();
+    // Les membres dévoilés arrivent en fondu, pas d'un coup (balayage fluide du lot X, 23/12).
+    if (replie && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const l of lignes.slice(MEMBRES_REPLI)) l.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    }
     if (replie) lignes[MEMBRES_REPLI]?.querySelector('button')?.focus({ preventScroll: true });
     else list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
