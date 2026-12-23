@@ -340,7 +340,8 @@ if (!CLE) {
       const session = await api.checkout.sessions.retrieve(sessionId);
       assert.strictEqual(session.status, 'complete');
       assert.strictEqual(session.amount_total, 0, '0 € aujourd\'hui avec le code');
-      assert.strictEqual(session.payment_status, 'no_payment_required');
+      // Stripe écrit « paid » pour un abonnement à 0 € (« no_payment_required » ailleurs) : jamais « unpaid ».
+      assert.ok(['paid', 'no_payment_required'].includes(session.payment_status), `paiement : ${session.payment_status}`);
 
       // Le webhook crée la commande « à préparer », comme une commande payée, avec le code noté.
       let trouvee = null;
