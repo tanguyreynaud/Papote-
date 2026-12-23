@@ -8,8 +8,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 
+import androidx.annotation.OptIn;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.util.UnstableApi;
 import androidx.media3.effect.Presentation;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
@@ -35,6 +37,7 @@ import java.util.List;
  * La page demande par nom et taille du fichier choisi (PapoteAndroid.preparerVideo), suit l'évènement
  * 'papote-video' {id, part} puis {id, fini} ou {id, erreur}, et lit le résultat à /__natif/video/<id>.
  */
+@OptIn(markerClass = UnstableApi.class) // Transformer, Presentation : API de Media3 encore marquées « instables »
 final class VideoPrete {
     static final int MAX_COTE = 960;
     static final int DEBIT_VIDEO = 1_100_000;
