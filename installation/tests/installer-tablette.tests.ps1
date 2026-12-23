@@ -12,69 +12,8 @@ $dossier = Join-Path ([IO.Path]::GetTempPath()) "papote-installation-$PID"
 New-Item -ItemType Directory -Force -Path $dossier | Out-Null
 
 # Faux adb : son état (appli installée, kiosque, réglages) est gardé dans FAKE_DIR/s, chaque appel noté dans FAKE_DIR/journal.
-$fauxAdb = @'
-#!/bin/bash
-D=${FAKE_DIR:?}
-mkdir -p $D/s
-echo "$*" >> $D/journal
-get(){ cat "$D/s/$1" 2>/dev/null || echo "$2"; }
-set_(){ echo "$2" > "$D/s/$1"; }
-case "$1" in
-  start-server) exit 0;;
-  devices) echo "List of devices attached"; [ -f $D/debranche ] || echo -e "SER123\tdevice"; exit 0;;
-  wait-for-device) rm -f $D/debranche; exit 0;;
-  # Redémarrage : FAKE_PERD = un réglage qu'Android oublierait au redémarrage (fichier d'état effacé).
-  reboot) set_ booted 0; [ -n "$FAKE_PERD" ] && rm -f "$D/s/$FAKE_PERD"; exit 0;;
-esac
-# Câble débranché juste avant la commande qui contient FAKE_DEBRANCHE (une seule fois) : rebranché par wait-for-device.
-if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/deja ]; then touch $D/deja $D/debranche; fi
-if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
-# Moteur des pages copié depuis la tablette d'atelier (maj-moteur-pages.ps1) : la version installée devient celle de la copie.
-if [[ "$1" == install* ]] && [[ "$*" == *moteur-pages* ]]; then set_ webview "${FAKE_WEBVIEW_COPIE:-151.0.1}"; echo Success; exit 0; fi
-if [ "$1" = install ]; then
-  [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-242}
-  echo Success; exit 0
-fi
-shift
-case "$*" in
-  "getprop ro.product.model") echo "Tab 60 Pro";;
-  "getprop ro.build.version.release") echo 15;;
-  "getprop ro.build.version.sdk") echo ${FAKE_SDK:-35};;
-  "getprop ro.board.platform") echo ums9230;;
-  "getprop ro.product.brand"|"getprop ro.product.manufacturer") echo Blackview;;
-  "getprop ro.serialno") echo SER123;;
-  "getprop gsm.sim.state") echo "${FAKE_SIM:-ABSENT},ABSENT";;
-  "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
-  "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
-  "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
-  "dumpsys package com.google.android.webview") echo "versionName=$(get webview ${FAKE_WEBVIEW:-151.0.1})";;
-  "getprop ro.product.cpu.abi") echo arm64-v8a;;
-  "dumpsys package com.google.android.gms"|"dumpsys package com.google.android.gsf") echo "userId=10050";;
-  "dpm list-owners") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "User 0: admin=com.papote.tablette/.AdminReceiver,DeviceOwner" || echo "no owners";;
-  dpm\ set-device-owner*) set_ owner 1; echo "Success: Device owner set";;
-  "settings get global auto_time") get auto_time 0;;
-  "settings put global auto_time 1") set_ auto_time 1;;
-  "settings get global stay_on_while_plugged_in") get stayon 0;;
-  "settings put global stay_on_while_plugged_in 7") set_ stayon 7;;
-  "settings get system bv_custom_charging_max") get bvmax null;;
-  "settings get system bv_charging_protection_mode") get bvmode null;;
-  "settings put system bv_custom_charging_max 70") set_ bvmax 70;;
-  "settings put system bv_charging_protection_mode 2") set_ bvmode 2;;
-  "settings get system bv_task_clean_auto") get bvclean 1;;
-  "settings put system bv_task_clean_auto 0") set_ bvclean 0;;
-  "cmd role get-role-holders android.app.role.DIALER") get dialer com.android.dialer;;
-  "cmd role add-role-holder android.app.role.DIALER com.papote.tablette") set_ dialer com.papote.tablette;;
-  "dumpsys activity activities") echo "topResumedActivity=ActivityRecord{1 u0 com.papote.tablette/.MainActivity t5}"; echo "mLockTaskModeState=LOCKED";;
-  "dumpsys window") if [ "$(get dlg 1)" = 1 ]; then set_ dlg 0; echo "mCurrentFocus=Window{1 u0 DeprecatedTargetSdkVersionDialog}"; else echo "mCurrentFocus=Window{1 u0 com.papote.tablette/.MainActivity}"; fi;;
-  "cmd netpolicy get restrict-background") get restr "Restrict background status: disabled";;
-  "cmd netpolicy set restrict-background true") set_ restr "Restrict background status: enabled";;
-  "cmd netpolicy list restrict-background-whitelist") echo "Restrict background whitelisted UIDs: 10123";;
-  "pm list packages") echo "package:com.android.vending";;
-  pm\ disable-user*) echo "new state: disabled-user";;
-  content\ query*) echo "Row: 0 icc_id=8933010000000000001";;
-esac
-exit 0
-'@
+# Faux adb partagé avec installer-fenetre.tests.ps1 (faux-adb.sh, 23/12).
+$fauxAdb = Get-Content -Raw (Join-Path $PSScriptRoot 'faux-adb.sh')
 $bin = Join-Path $dossier 'bin'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 [IO.File]::WriteAllText((Join-Path $bin 'adb'), $fauxAdb.Replace("`r`n", "`n"))
@@ -102,7 +41,9 @@ function Installer([hashtable]$faux = @{}, [string[]]$options = @('-Oui', '-Sans
     $env:USERPROFILE = $dossier
     $env:TEMP = $dossier
     $pwsh = (Get-Process -Id $PID).Path
-    $sortie = ($entree | & $pwsh -NoProfile -File $lanceur $installeur @options 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    # « <EOF> » : entrée standard fermée sans rien (la fenêtre qui se ferme en pleine question).
+    $donnees = if ($entree -eq '<EOF>') { @() } else { $entree }
+    $sortie = ($donnees | & $pwsh -NoProfile -File $lanceur $installeur @options 2>&1 | ForEach-Object { "$_" }) -join "`n"
     $code = $LASTEXITCODE
     $s = @{}
     foreach ($f in Get-ChildItem (Join-Path $etat 's') -File -ErrorAction SilentlyContinue) { $s[$f.Name] = (Get-Content $f.FullName -Raw).Trim() }
@@ -235,6 +176,62 @@ Test-Cas 'réponse illisible de la tablette : message clair et code 1, pas une f
     Assert-Vrai ($r.Sortie -match 'erreur imprévue') "message (sortie : $($r.Sortie))"
     Assert-Vrai ($r.Sortie -match 'relancez installer-tablette.bat') 'dit de relancer'
     Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+# Fenêtre « Installer une tablette » (23/12) : PAPOTE_FENETRE=1, tout passe en lignes « @@PAPOTE {json} », les
+# réponses arrivent par l'entrée standard. Rien d'autre ne doit s'afficher, et aucune attente « Entrée pour fermer ».
+function Messages-Fenetre($r) {
+    return @($r.Sortie -split "`n" | Where-Object { $_ -like '@@PAPOTE *' } | ForEach-Object { $_.Substring(9) | ConvertFrom-Json })
+}
+function Installer-Fenetre([hashtable]$faux = @{}, [string]$entree = "O") {
+    $env:PAPOTE_FENETRE = '1'
+    try { return Installer $faux @('-SansControle') $entree } finally { Remove-Item env:PAPOTE_FENETRE -ErrorAction SilentlyContinue }
+}
+
+Test-Cas 'fenêtre : installation normale → étapes 2 à 5, question « Installer ? », fin réussie, rien en texte brut' {
+    $r = Installer-Fenetre
+    $m = Messages-Fenetre $r
+    Assert-Complete $r
+    $etapes = @($m | Where-Object { $_.t -eq 'etape' } | ForEach-Object { [int]$_.n })
+    Assert-Vrai (($etapes -join ',') -eq '2,3,4,5') "étapes 2,3,4,5 (reçu $($etapes -join ','))"
+    $q = @($m | Where-Object { $_.t -eq 'question' })
+    Assert-Vrai ($q.Count -eq 1 -and $q[0].id -eq 'confirmer' -and $q[0].x -match 'Tab 60 Pro') "une seule question, avec le modèle (reçu $($q | ConvertTo-Json -Compress -Depth 4))"
+    Assert-Vrai (@($q[0].choix).Count -eq 2) 'deux boutons'
+    $fin = @($m | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $true) "une fin réussie (sortie : $($r.Sortie))"
+    Assert-Vrai ($r.Code -eq 0) "code 0 (reçu $($r.Code))"
+    $brut = @($r.Sortie -split "`n" | Where-Object { $_.Trim() -and $_ -notlike '@@PAPOTE *' })
+    Assert-Vrai ($brut.Count -eq 0) "aucune ligne hors protocole (reçu : $($brut -join ' | '))"
+    Assert-Vrai (@($m | Where-Object { $_.t -eq 'ligne' -and $_.x -match 'Terminé !' }).Count -eq 1) 'le « Terminé ! » passe aussi en ligne'
+}
+
+Test-Cas 'fenêtre : « Non, annuler » → fin non réussie « Installation annulée », rien installé' {
+    $r = Installer-Fenetre @{} 'N'
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $false -and ($fin[0].raisons -join ' ') -match 'annulée') "fin annulée (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match '^install')) 'rien installé'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+}
+
+Test-Cas 'fenêtre : carte SIM à code PIN → fin non réussie avec la raison' {
+    $r = Installer-Fenetre @{ FAKE_SIM = 'PIN_REQUIRED' }
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and $fin[0].ok -eq $false -and ($fin[0].raisons -join ' ') -match 'code PIN') "raison code PIN (sortie : $($r.Sortie))"
+}
+
+Test-Cas 'fenêtre : pas de Wi-Fi → question « wifi », « C''est fait » attend le Wi-Fi, « Continuer sans Wi-Fi » passe' {
+    $r = Installer-Fenetre @{ FAKE_WIFI = '0' } "passer`nO"
+    $q = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'question' })
+    Assert-Vrai ($q[0].id -eq 'wifi' -and @($q[0].choix | Where-Object { $_.v -eq 'passer' }).Count -eq 1) "question wifi (reçu $($q | ConvertTo-Json -Compress -Depth 4))"
+    Assert-Vrai ($q[1].id -eq 'confirmer') 'puis la confirmation'
+}
+
+Test-Cas 'fenêtre fermée en pleine question (entrée standard coupée) → arrêt propre, code 1' {
+    $r = Installer-Fenetre @{} '<EOF>'
+    Assert-Vrai ($r.Code -eq 1) "code 1 (reçu $($r.Code))"
+    $fin = @(Messages-Fenetre $r | Where-Object { $_.t -eq 'fin' })
+    Assert-Vrai ($fin.Count -eq 1 -and ($fin[0].raisons -join ' ') -match 'fenêtre a été fermée') "fin qui le dit (sortie : $($r.Sortie))"
+    Assert-Vrai (-not ($r.Journal -match 'set-device-owner')) 'kiosque jamais posé'
 }
 
 Remove-Item -Recurse -Force $dossier -ErrorAction SilentlyContinue
