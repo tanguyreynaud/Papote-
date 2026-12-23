@@ -870,3 +870,11 @@ button.choix-fin-forfait.charge::after { border-color: rgba(255, 255, 255, .45);
 /* Fenêtre avec titre (suivi d'un ordre, question à la tablette) : une idée par ligne (ad03, 19/12). */
 .dialog-admin > p:not(.dialog-msg) { white-space: pre-line; }
 .admin-body .ligne-version.warn { color: #b91c1c; font-weight: 600; }
+
+/* Franchise de TVA (21/12) : le chiffre en grand, puis la jauge avec ses deux seuils. */
+.tva-chiffre { font-size: 26px; font-weight: 700; margin: 0; }
+.tva-sous { margin: 2px 0 10px; }
+.tva-jauge { position: relative; }
+.tva-repere { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--texte, #1f2937); }
+.tva-repere.majore { background: var(--danger); }
+.tva-seuils { margin-top: 10px; }
