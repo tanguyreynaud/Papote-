@@ -192,10 +192,12 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     mode: 'subscription',
     line_items: await tarifs(formule, tablette, { reprise }),
     locale: 'fr',
-    // Carte (avec Apple Pay et Google Pay) en premier, prélèvement SEPA ensuite (Tanguy, 2026-10-26 : la carte
-    // se tape en 20 secondes sur un téléphone, l'IBAN rarement sous la main).
-    // Link (carte enregistrée chez Stripe, payée en un code) remis par Tanguy le 5/11 (décision du 13/10).
-    payment_method_types: ['card', 'link', 'sepa_debit'],
+    // Carte en premier, prélèvement SEPA ensuite (Tanguy, 2026-10-26 : la carte se tape en 20 secondes sur un
+    // téléphone, l'IBAN rarement sous la main). Rien d'autre (Tanguy, 23/12/2026) : ni Link, ni Apple Pay ou Google
+    // Pay, coupés dans le compte Stripe. Le bouton du téléphone de l'enfant prélèverait l'enfant, alors que le crédit
+    // d'impôt demande en général que le proche paie lui-même. Link est coupé là-bas : le remettre ici seul ferait
+    // refuser la page de paiement par Stripe.
+    payment_method_types: ['card', 'sepa_debit'],
     // Case « Ajouter un code promotionnel » de la page Stripe (Tanguy, 23/12/2026, avant : pas de code promo depuis le
     // 26/10) : codes créés par Tanguy dans Stripe (amis, collabs, mamies de la famille). La carte reste demandée même
     // à 0 € (payment_method_collection ci-dessous) ; le dernier mois à l'arrêt tient compte du code (prelevementDernierMois).
