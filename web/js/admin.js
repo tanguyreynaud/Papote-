@@ -610,28 +610,33 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       },
     },
     {
-      // « Liée à la bonne famille ? » (Tanguy, 07/12 : « vérifier qu'elle est liée avant la mise en colis, pour être
-      // trql ») : le serveur rejoue ce qu'il fera à l'allumage chez le client, comme si le colis était parti, avec
-      // le code que la tablette allumée affiche (gestionStock avantColis, famille-preparee.js verdictAvantColis).
-      // Rien n'est écrit : elle n'entre dans la famille qu'après « Colis déposé ». Prouve aussi que la tablette
-      // allumée devant soi est bien celle choisie. Revérifié au clic sur « C'est fait ».
+      // « Relier à la famille » (Tanguy, 23/12, remplace « Liée à la bonne famille ? ») : la tablette allumée devant soi
+      // entre vraiment dans la famille de cette commande, et y reste muette tant qu'elle est chez Papote (serveur,
+      // gestionStock « relier », chez-papote.js). Après le test de la carte SIM : il passe par le code de la tablette,
+      // fermé une fois dans la famille. Retoucher le bouton ne fait rien de plus.
       cle: 'famille',
-      titre: 'Liée à la bonne famille ?',
+      titre: 'Relier à la famille',
       // Seulement pour une famille préparée à la commande (relecture Fable 07/12) : une commande offerte ou prise dans
       // l'appli n'en a pas, sa tablette se relie par le code de la famille ; l'étape la bloquerait pour toujours.
       saute: () => !c.famillePreparee,
-      texte: (e) => `Laissez la tablette ${nom(e) || ''} allumée, puis touchez « Vérifier » : Papote contrôle qu'elle est bien liée à la famille de cette commande.`.replace('  ', ' '),
+      texte: 'Laissez la tablette allumée et connectée à internet.',
       contenu(zone, e, maj) {
-        const bouton = creer('button', { type: 'button', className: 'primary' }, 'Vérifier');
+        const bouton = creer('button', { type: 'button', className: 'primary' }, 'Relier à la famille');
         const message = creer('p', { className: 'pc-sim-message', role: 'status', hidden: true });
+        const carte = creer('div', { className: 'pc-reliee', role: 'status', hidden: true });
         const afficher = (r) => {
-          e.familleOk = !!(r && r.ok);
-          message.hidden = !r;
-          message.className = `pc-sim-message${e.familleOk ? ' ok' : ''}`;
-          if (r) {
-            message.textContent = r.ok
-              ? `✓ La tablette ${nom(e)} est liée à la famille ${r.famille ? `« ${r.famille} »` : `de ${r.client || 'cette commande'}`}. Elle l'ouvrira toute seule dès son allumage chez le client.`
-              : r.message;
+          e.familleOk = !!(r && r.ok && r.prete);
+          bouton.hidden = e.familleOk;
+          carte.hidden = !e.familleOk;
+          message.hidden = !r || e.familleOk;
+          message.className = 'pc-sim-message';
+          if (e.familleOk) {
+            const lignes = creer('div');
+            lignes.append(creer('strong', {}, `Reliée à ${r.famille || `la famille de ${r.client || 'ce client'}`}`),
+              creer('span', {}, `${r.famille ? '' : 'Le prénom du proche n\'est pas encore choisi. '}Vous pouvez éteindre la tablette.`));
+            carte.replaceChildren(creer('span', { className: 'pc-reliee-coche', ariaHidden: 'true' }, '✓'), lignes);
+          } else if (r) {
+            message.textContent = r.ok ? 'La tablette n\'a pas encore répondu. Laissez-la allumée, puis touchez encore « Relier à la famille ».' : r.message;
           }
           maj();
         };
@@ -640,24 +645,20 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
           boutonCharge(bouton, true);
           message.hidden = false;
           message.className = 'pc-sim-message attente';
-          message.textContent = 'Vérification…';
+          message.textContent = 'La tablette rejoint la famille…';
           try {
-            afficher(await appeler('gestionStock', { action: 'avantColis', stock: e.tablette, commande: c.id }));
+            afficher(await appeler('gestionStock', { action: 'relier', stock: e.tablette, commande: c.id }));
           } catch (err) {
-            afficher({ ok: false, message: `La vérification n'a pas pu se faire. ${messageErreur(err)}` });
+            afficher({ ok: false, message: `La tablette n'a pas pu être reliée. ${messageErreur(err)}` });
           }
           bouton.disabled = false;
           boutonCharge(bouton, false);
         });
-        zone.append(bouton, message);
+        zone.append(bouton, message, carte);
         afficher(null);
       },
       pret: (e) => !!e.familleOk,
-      pourquoi: () => 'Possible quand la vérification est réussie.',
-      async valider(e) {
-        const r = await appeler('gestionStock', { action: 'avantColis', stock: e.tablette, commande: c.id });
-        if (!r.ok) { e.familleOk = false; throw new Error(r.message); }
-      },
+      pourquoi: () => 'Possible quand la tablette est reliée.',
     },
     {
       // Avant le carton (3e passe, 10/12) : la tablette s'éteint débranchée, posée devant soi, puis va dans sa boîte
@@ -670,7 +671,7 @@ function etapesEnvoi(c, { stock = [], sims = [], accessoires = [] }) {
       cle: 'eteindre',
       saute: enMain,
       titre: 'Éteindre la tablette',
-      texte: 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez « Éteindre pour le colis » et suivez ce qu\'elle dit. Sous 50 % de batterie, elle demande d\'être branchée d\'abord. Pas de bouton « Éteindre pour le colis » ? La tablette n\'a pas encore la version qui l\'apporte : rebranchez-la au PC et relancez installer-tablette.bat : il dit quoi faire si la version publiée est trop ancienne.',
+      texte: () => `${c.famillePreparee ? 'Sur la tablette, touchez' : 'Sur la tablette, appuyez 5 secondes sur le logo Papote, en haut à gauche, puis touchez'} « Éteindre pour le colis » et suivez ce qu'elle dit. Pas de bouton ? Rebranchez-la au PC et relancez son installation.`,
       cases: ['La tablette est éteinte : un appui court sur son bouton ne rallume plus l\'écran'],
     },
     {

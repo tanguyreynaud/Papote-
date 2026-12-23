@@ -250,11 +250,13 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
     await p.waitForFunction(() => /La carte marche/.test(document.querySelector('.pc-sim-message')?.textContent || ''), null, { timeout: 15_000 })
       .catch(async () => { throw new Error(`« Installer la carte SIM » : ${await p.locator('.pc-corps').innerText()}\nsimEtat ${JSON.stringify(await s.appeler('gestionStock', { action: 'simEtat', stock: tablette.fiche }, a.TANGUY).catch((e) => e.message))}\nfiche ${JSON.stringify(await s.lire(`stock/${tablette.fiche}`))}\npairing ${JSON.stringify(await s.lire(`pairings/${tablette.code}`))}`); });
   }
-  if (/Liée à la bonne famille/.test(titre)) {
+  if (/Relier à la famille/.test(titre)) {
     if (!tablette.code) await a.afficherCode(tablette);
-    await p.getByRole('button', { name: 'Vérifier' }).click();
-    await p.waitForFunction(() => /est liée à la famille/.test(document.querySelector('.pc-sim-message')?.textContent || ''), null, { timeout: 15_000 })
-      .catch(async () => { throw new Error(`« Liée à la bonne famille ? » : ${await p.locator('.pc-corps').innerText()}`); });
+    const entree = a.entrerChezPapote(tablette);
+    await p.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' }).click();
+    await entree;
+    await p.locator('.pc-reliee:not([hidden])', { hasText: 'Reliée à ' }).waitFor({ timeout: 15_000 })
+      .catch(async () => { throw new Error(`« Relier à la famille » : ${await p.locator('.pc-corps').innerText()}`); });
   }
   if (/Fermer le colis/.test(titre)) await p.locator('.pc-contenu input').fill(lue);
   if (/étiquette/i.test(titre) && await p.getByRole('button', { name: 'Créer l\'étiquette' }).isVisible()) {
@@ -382,14 +384,12 @@ test('chaîne normale : site au téléphone → paiement → Merci → appli →
   const accueilEnRoute = await p.locator('#view-home').innerText();
   assert.notStrictEqual(accueilEnRoute, accueilAvant, 'l\'accueil de l\'appli change quand le colis part');
 
-  // Réception : la tablette est branchée chez Mamie ; elle redémarre (nouveau code) et entre seule dans sa famille.
+  // Réception : la tablette est branchée chez Mamie ; son premier allumage la dit arrivée (23/12).
   s.avancer(3);
-  await a.afficherCode(tablette);
-  const pairing = await s.lire(`pairings/${tablette.code}`);
-  assert.strictEqual(pairing.status, 'confirmed', 'la tablette est reconnue à son arrivée, sans rien scanner');
-  assert.strictEqual(pairing.fid, c.fid, 'dans la famille de la commande');
-  assert.strictEqual(pairing.familyName, 'Mamie Emma');
-  await a.entrerDansLaFamille(tablette);
+  assert.strictEqual(tablette.fid, c.fid, 'dans la famille de la commande depuis la préparation du colis');
+  assert.ok(!c.tabletteRelieeLe, 'pas encore arrivée');
+  assert.ok(await p.locator('#tablette-en-route').isVisible(), 'l\'appli ne la montre pas arrivée');
+  await a.allumer(tablette);
   c = await s.lire(`commandes/${id}`);
   assert.ok(c.tabletteRelieeLe, 'commande : tablette reliée notée');
   assert.strictEqual((await s.lire(`stock/${tablette.fiche}`)).etat, 'chez-client', 'stock : chez le client');
@@ -583,7 +583,8 @@ test('colis revenu au dépôt (jamais retiré) : commande annulée et remboursé
   assert.ok(s.stripe.etat.remboursements.length >= 1, 'les 60 € remboursés');
   const sujets = s.boite.filter((m) => m.a === 'marie@exemple.fr').map((m) => m.sujet);
   assert.ok(sujets.length >= 3, `le client est prévenu de l'annulation : ${sujets}`);
-  // Rallumée chez Tanguy : elle n'entre pas dans la famille.
+  // Rallumée chez Tanguy : elle est sortie de la famille, et n'y rentre pas.
+  assert.ok(!(await s.lire(`families/${tablette.fid}/members/${tablette.tabletUid}`)));
   await a.afficherCode(tablette);
   assert.notStrictEqual((await s.lire(`pairings/${tablette.code}`)).status, 'confirmed');
 });
@@ -632,8 +633,9 @@ test('colis perdu par Mondial Relay : « Colis perdu » dans le ⋮, une autre t
   assert.strictEqual(s.stripe.etat.remboursements.length, 0);
   // L'autre arrive et entre ; la perdue, si on la retrouve et la branche, jamais.
   s.avancer(3);
-  await a.afficherCode(autre);
-  assert.strictEqual((await s.lire(`pairings/${autre.code}`)).status, 'confirmed');
+  await a.allumer(autre);
+  assert.ok((await s.lire(`commandes/${id}`)).tabletteRelieeLe, 'l\'autre est arrivée');
+  assert.ok(!(await s.lire(`families/${c.fid}/members/${perdue.tabletUid}`)), 'la perdue est sortie de la famille');
   await a.afficherCode(perdue);
   assert.notStrictEqual((await s.lire(`pairings/${perdue.code}`)).status, 'confirmed');
 });

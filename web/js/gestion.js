@@ -1530,7 +1530,8 @@ async function remplirCommande(id) {
             ? (c.motif === 'deces' || (c.restitution && c.restitution.statut && c.restitution.statut !== 'annulee')
               // Arrêt demandé depuis la panne (4e passe, 10/12) : aucune nouvelle tablette ne part (refusé par le serveur).
               ? `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : abonnement arrêté, pas de nouvelle tablette ; à sa réception, « Matériel reçu »`
-              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, « Remplacer » → la tablette → Panne → « Ancienne reçue : envoyer la nouvelle » ; si elle remarche, ⋮ « La tablette remarche »`)
+              : `tablette en panne attendue en retour (depuis le ${jour(c.remplacement.le)}) : à sa réception, deux choix en haut de la page ; si elle remarche, ⋮ « La tablette remarche »`)
+            : c.remplacement && c.remplacement.statut === 'reparation' ? `tablette en réparation chez Papote (reçue le ${jour(c.remplacement.recueLe)})`
             : c.remplacement && c.remplacement.annulePar === 'la tablette remarche' ? `panne annulée le ${jour(c.remplacement.annuleLe)} : la tablette remarchait` : null)),
         blocFiche('Retour et remboursements',
           ligne('Retour', c.restitution ? `${RETOURS[c.restitution.statut] || c.restitution.statut}${c.restitution.avant && c.restitution.statut === 'attendue' ? ` avant le ${jour(c.restitution.avant)}${c.restitution.prolongations ? ' (délai prolongé)' : ''}` : ''}` : null),
@@ -1838,7 +1839,7 @@ async function annulerCommande(c) {
 // dans « À préparer » ; la tablette peut être rallumée sans entrer dans la famille (gestionReprendreColis).
 async function reprendreColis(c) {
   const enMain = c.remise === 'main-propre';
-  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande revient dans « À préparer ». Vous pouvez rallumer la tablette : elle n'entrera pas dans la famille.`,
+  if (!await demander(`${enMain ? 'La tablette' : 'Le colis'} de ${c.nom || c.email || 'ce client'} est encore chez vous ?\n\nLa commande revient dans « À préparer ». Vous pouvez rallumer la tablette : elle ne sonnera pas, et rien ne change pour la famille.`,
     { oui: 'Reprendre le colis', non: 'Ne rien changer' })) throw 'non';
   const r = await patienter('Reprise du colis…', () => appeler('gestionReprendreColis', { commande: c.id }));
   return ['Colis repris : la commande est de nouveau dans « À préparer ».',
@@ -1968,7 +1969,7 @@ function suiviRetourDe(c) {
 // Étiquettes Sendcloud de la commande, en liens PDF.
 function etiquettesDe(c) {
   const e = c.etiquettes || {};
-  const liens = [['aller', 'Envoi'], ['retour', 'Retour']].filter(([k]) => e[k] && e[k].url)
+  const liens = [['aller', 'Envoi'], ['remplacement', 'Renvoi'], ['retour', 'Retour']].filter(([k]) => e[k] && e[k].url)
     .map(([k, nom]) => h('a', { href: e[k].url, target: '_blank', rel: 'noopener' }, `${nom} du ${jour(e[k].le)}`));
   return liens.length ? liens.flatMap((a, i) => (i ? [' · ', a] : [a])) : null;
 }
@@ -2168,8 +2169,8 @@ function formulaireRemplacement(c, t) {
     msg.textContent = k ? AIDE[k] : '';
   });
   // Panne (Tanguy, 12/11, A9) : 1er temps « Demander le retour » (pas de nouvelle tablette à choisir), puis, l'ancienne
-  // reçue, « Ancienne reçue : envoyer la nouvelle ».
-  const attenteRetour = !!(c.remplacement && c.remplacement.statut === 'attente-retour');
+  // reçue, « Ancienne reçue : envoyer la nouvelle ». Réparation ratée (23/12) : une autre tablette part, même 2e temps.
+  const attenteRetour = !!(c.remplacement && ['attente-retour', 'reparation'].includes(c.remplacement.statut));
   const panneSansNouvelle = () => choix.value === 'tablette' && raison.value === 'panne' && !attenteRetour;
   const majPanne = () => {
     avec.hidden = choix.value !== 'tablette' || !raison.value || panneSansNouvelle() || !donnees.accessoires.length;
@@ -2254,6 +2255,37 @@ function formulaireRemplacement(c, t) {
 const DETTES = { due: 'à régler (essai et rappel à 7 et 21 jours)', 'a-voir': 'pas réglés après 30 jours : appeler la famille', reglee: 'réglés' };
 const DERNIER_MOIS = { 'en-cours': 'en cours de prélèvement', 'en-attente': 'prélevé, en attente de la banque', fait: 'prélevé', echec: 'non autorisé par la banque' };
 
+// Tablette en panne reçue (Tanguy, 23/12 : « il faut pouvoir faire les deux ») : la même repart réparée, ou une autre.
+const boutonAction = (texte, faire, classe = 'secondary') => h('button', { type: 'button', class: `${classe} small-btn`, onclick: () => lancerActionCommande(faire) }, texte);
+const boutonAutreTablette = () => h('button', { type: 'button', class: 'secondary small-btn', onclick: () => {
+  const zone = document.querySelector('#dc-corps .zone-remplacement');
+  zone.hidden = false;
+  zone.scrollIntoView({ block: 'center' });
+  zone.querySelector('select').focus();
+} }, 'J\'envoie une autre tablette');
+function choixPanne(c) {
+  return h('span', { class: 'choix-panne' }, boutonAction('Réparée, je renvoie la même', async () => {
+    if (!await demander(`Renvoyer la même tablette à ${c.famille || c.nom || 'ce client'} ?\n\nElle reste dans la famille, avec sa carte SIM. Rien ne sonne tant qu'elle est chez vous.`,
+      { oui: 'Renvoyer la même', non: 'Ne rien changer' })) throw 'non';
+    await patienter('Enregistrement…', () => appeler('gestionStock', { action: 'reparee', commande: c.id }));
+    return 'Tablette en réparation chez vous. L\'appli de la famille le dit.';
+  }, 'primary'), boutonAutreTablette());
+}
+function boutonsRenvoi(c, reparee) {
+  return h('span', { class: 'choix-panne' },
+    boutonAction('Colis déposé', async () => {
+      if (!await demander(`Le colis de ${c.nom || c.famille || 'ce client'} est déposé au relais ?\n\nAu prochain allumage, la tablette dira « Bonjour » et reprendra sa place dans la famille.`,
+        { oui: 'Colis déposé', non: 'Pas encore' })) throw 'non';
+      await patienter('Enregistrement…', () => appeler('gestionStock', { action: 'renvoyee', commande: c.id }));
+      return 'Colis déposé : la tablette est en route.';
+    }, 'primary'),
+    boutonAction('Créer l\'étiquette d\'envoi', async () => {
+      const r = await patienter('Création de l\'étiquette…', () => appeler('gestionEtiquette', { commande: c.id, sens: 'aller' }));
+      return r.url ? 'Étiquette prête : ouvrez-la dans « Étiquettes », plus bas.' : 'Étiquette prête.';
+    }),
+    reparee ? boutonAutreTablette() : null);
+}
+
 // Ce qu'il reste à faire sur la commande, d'après son état : [texte, bouton éventuel], ou null si rien.
 function prochaineEtape(c, t) {
   const nom = t ? [t.ref, t.modele || t.numero].filter(Boolean).join(' ') : '';
@@ -2279,8 +2311,13 @@ function prochaineEtape(c, t) {
       if (estImpaye(c.abonnement)) return ['faire régler le client : voir « Impayé » en haut de la page.'];
       // Panne déclarée (5e passe « états de transition », 10/12) : avant, « rien à faire » pendant qu'on attend la tablette.
       if (c.remplacement && c.remplacement.statut === 'attente-retour') {
-        return [r && r.colis ? 'attendre la tablette en panne (étiquette de retour envoyée au client), puis « Remplacer » → Panne → « Ancienne reçue : envoyer la nouvelle ». Si elle remarche : ⋮ « La tablette remarche ».'
-          : 'envoyer au client l\'étiquette de retour de la tablette en panne (⋮ « Créer l\'étiquette de retour »), ou, si elle remarche, ⋮ « La tablette remarche ».'];
+        return [r && r.colis ? 'attendre la tablette en panne (étiquette de retour envoyée au client). Vous l\'avez reçue ?'
+          : 'envoyer au client l\'étiquette de retour de la tablette en panne (⋮ « Créer l\'étiquette de retour »), ou, si elle remarche, ⋮ « La tablette remarche ». Vous avez déjà la tablette ?', choixPanne(c)];
+      }
+      // Réparée ou remplacée (23/12) : elle est « chez Papote » jusqu'à son premier allumage après « Colis déposé ».
+      if (c.remplacement && c.remplacement.nouvelle && !c.remplacement.renvoyeeLe && ['reparation', 'fait'].includes(c.remplacement.statut)) {
+        const reparee = c.remplacement.statut === 'reparation';
+        return [`${reparee ? 'réparer la tablette' : `envoyer la tablette ${nom}`}, l'éteindre avec « Éteindre pour le colis », puis la déposer au relais.`, boutonsRenvoi(c, reparee)];
       }
       if (t && !t.jumeleeLe && c.envoyeeLe) return ['attendre que la tablette soit reliée à la famille.', c.code ? boutonRenvoyerCode(c) : null];
       return ['rien à faire, la tablette est chez le client.'];

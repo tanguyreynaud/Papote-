@@ -271,6 +271,21 @@ test('espace libre : la tablette remonte deux nombres en Mo, avec la batterie ; 
   await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { stockage: { libreMo: 1, totalMo: 2 } }));
 });
 
+test('chez Papote (23/12) : la tablette dit ses démarrages (colis) ; personne d\'autre, et aucun client n\'écrit le statut de la famille', async () => {
+  await famille();
+  const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);
+  const le = Timestamp.fromMillis(Date.now() - 60_000);
+  await assertSucceeds(updateDoc(fiche, { colis: { demarreLe: le } }));
+  await assertSucceeds(updateDoc(fiche, { colis: { demarreLe: serverTimestamp(), eteinteLe: le }, lastOnline: serverTimestamp() }));
+  await assertFails(updateDoc(fiche, { colis: { demarreLe: 'hier' } }));
+  await assertFails(updateDoc(fiche, { colis: { demarreLe: le, autre: 1 } }));
+  await assertFails(updateDoc(fiche, { colis: 'oui' }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/tab`), { colis: { demarreLe: le } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}/members/julie`), { colis: { demarreLe: le } }));
+  await assertFails(updateDoc(doc(proche('julie'), `families/${FID}`), { chezPapote: {} }));
+  await assertFails(updateDoc(doc(tablette('tab'), `families/${FID}`), { chezPapote: {} }));
+});
+
 test('« la tablette a pris le réglage » : la tablette l\'écrit sur sa fiche à l\'heure du serveur ; personne d\'autre', async () => {
   await famille();
   const fiche = doc(tablette('tab'), `families/${FID}/members/tab`);

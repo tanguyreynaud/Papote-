@@ -750,7 +750,14 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['canCall'])
               || resource.data.get('role', '') == 'tablette'
               || request.resource.data.canCall == false)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'telephoneAVerifier', 'notifsVues', 'maj', 'reglagesVus', 'stockage'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'canCall', 'lastActive', 'lastOnline', 'callable', 'face', 'appVersion', 'uid', 'email', 'battery', 'sim', 'fuseau', 'meteoVille', 'wifi', 'lastSeen', 'genre', 'telephone', 'telephoneAVerifier', 'notifsVues', 'maj', 'reglagesVus', 'stockage', 'colis'])
+          // Chez Papote (23/12) : dernier démarrage et dernier « Éteindre pour le colis », écrits par la tablette seule ; le
+          // serveur y voit son premier allumage chez le client (functions/chez-papote.js).
+          && (!touche('colis') || (resource.data.get('role', '') == 'tablette'
+              && request.resource.data.colis is map
+              && request.resource.data.colis.keys().hasOnly(['demarreLe', 'eteinteLe'])
+              && request.resource.data.colis.get('demarreLe', request.time) is timestamp
+              && request.resource.data.colis.get('eteinteLe', request.time) is timestamp))
           // « La tablette a pris le réglage » (09/12) : écrit par la tablette seule, à l'heure du serveur ; l'appli des
           // proches l'attend pour dire « C'est fait » après un réglage.
           && (!touche('reglagesVus') || (resource.data.get('role', '') == 'tablette' && request.resource.data.reglagesVus == request.time))

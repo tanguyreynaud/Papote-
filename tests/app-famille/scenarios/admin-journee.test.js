@@ -137,12 +137,15 @@ async function remplirEtape(t, { tablette, lue = tablette.ref }) {
     await g.repondreSim(tablette);
     await p.waitForFunction(() => /La carte marche/.test(document.querySelector('.pc-sim-message')?.textContent || ''), null, { timeout: 15_000 });
   }
-  // « Liée à la bonne famille ? » (07/12) : le serveur rejoue l'entrée dans la famille avec le code affiché.
-  if (/Liée à la bonne famille/.test(titre)) {
+  // « Relier à la famille » (07/12) : le serveur rejoue l'entrée dans la famille avec le code affiché.
+  if (/Relier à la famille/.test(titre)) {
     if (!tablette.code) await a.afficherCode(tablette);
-    await p.getByRole('button', { name: 'Vérifier' }).click();
-    await p.waitForFunction(() => /est liée à la famille/.test(document.querySelector('.pc-sim-message')?.textContent || ''), null, { timeout: 15_000 });
+    const entree = a.entrerChezPapote(tablette);
+    await p.locator('.pc-contenu').getByRole('button', { name: 'Relier à la famille' }).click();
+    await entree;
+    await p.locator('.pc-reliee:not([hidden])', { hasText: 'Reliée à ' }).waitFor({ timeout: 15_000 }).catch(async () => { throw new Error(`« Relier à la famille » : ${await p.locator('.pc-corps').innerText()}`); });
   }
+  if (process.env.PAPOTE_CAPTURE && /Relier à la famille/.test(titre)) await p.screenshot({ path: `${process.env.PAPOTE_CAPTURE}/relier.png` });
   if (/Fermer le colis/.test(titre)) await p.locator('.pc-contenu input').fill(lue);
   if (/étiquette/i.test(titre) && await p.getByRole('button', { name: 'Créer l\'étiquette' }).isVisible()) {
     // Double appui : une seule étiquette payée.
@@ -185,7 +188,7 @@ test('admin, le matin : « À faire » ouvre la commande, « Préparer l\'envoi 
     assert.ok(await p.locator('.pc-suivant').isEnabled(), `étape « ${titre} » : bouton allumé après les gestes`);
     assert.strictEqual(await suivant(t), '', `étape « ${titre} »`);
   }
-  assert.deepStrictEqual(vues, ['Envoi ou main propre ?', 'Choisir la tablette', 'Activer la carte SIM', 'Installer la carte SIM', 'Hors-forfait bloqué ?', 'Blocages chez l\'opérateur', 'Liée à la bonne famille ?', 'Éteindre la tablette',
+  assert.deepStrictEqual(vues, ['Envoi ou main propre ?', 'Choisir la tablette', 'Activer la carte SIM', 'Installer la carte SIM', 'Hors-forfait bloqué ?', 'Blocages chez l\'opérateur', 'Relier à la famille', 'Éteindre la tablette',
     'La tablette dans le carton', 'Fermer le colis', 'Le numéro au feutre', 'L\'étiquette']);
   assert.strictEqual(envois.length, 1, 'double appui sur « Créer l\'étiquette » : une seule étiquette payée');
   assert.strictEqual(nbAppels('gestionEtiquette'), 1);
@@ -442,10 +445,10 @@ test('admin sur téléphone (412 px), clavier haut ouvert : accueil et commande,
   assert.deepStrictEqual(defauts, [], defauts.join('\n'));
 });
 
-// Relecture Fable 07/12 : la vérification « Liée à la bonne famille ? » ne vaut que pour une famille préparée à la
+// Relecture Fable 07/12 : la vérification « Relier à la famille » ne vaut que pour une famille préparée à la
 // commande. Une commande offerte n'en a pas (sa tablette se relie par le code de la famille) : l'étape n'apparaît pas,
 // sinon le colis ne pourrait jamais partir.
-test('admin : commande offerte (pas de famille préparée), « Préparer l\'envoi » sans l\'étape « Liée à la bonne famille ? »', async () => {
+test('admin : commande offerte (pas de famille préparée), « Préparer l\'envoi » sans l\'étape « Relier à la famille »', async () => {
   const { id } = await s.appeler('gestionCommandeOfferte', { nom: 'Mamie Offerte' }, a.TANGUY);
   const t = await ouvrirAdmin('ordinateur', { hash: `#commande/${id}` });
   const p = t.page;
@@ -453,7 +456,7 @@ test('admin : commande offerte (pas de famille préparée), « Préparer l\'envo
   await parcours(t).waitFor();
   const liste = await p.locator('dialog.parcours .pc-etapes').innerText();
   assert.match(liste, /Choisir la tablette/);
-  assert.doesNotMatch(liste, /Liée à la bonne famille/);
+  assert.doesNotMatch(liste, /Relier à la famille/);
 });
 
 // ---------- Compta : relevé de factures@ et liste des dépenses (Tanguy, 19/11) ----------
