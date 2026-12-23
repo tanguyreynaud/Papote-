@@ -28,7 +28,9 @@ export function commandesAttendues({ stock, depenses }) {
   return [...groupes.values()].sort((a, b) => (a.le || 0) - (b.le || 0));
 }
 
-const simple = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// Lettres et chiffres qui se confondent sur une étiquette (O et 0, G et 6…) comptent pour les mêmes.
+const JUMEAUX = { O: '0', Q: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' };
+const simple = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[OQILZSGB]/g, (c) => JUMEAUX[c]);
 // Papier du colis lu en photo : les commandes dont le n° y figure ; sinon celle du vendeur lu, s'il n'en a qu'une.
 export function commandesDuPapier(groupes, { numeros = [], expediteur = null } = {}) {
   const lus = numeros.map(simple).filter((x) => x.length >= 4);
