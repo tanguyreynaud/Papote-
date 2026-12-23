@@ -150,10 +150,11 @@ function gestionDonnees(o = {}) {
   const d = {
     aVendre: 2, commandes, stock, depenses, familles, sims, alertes,
     accessoires: [
-      { id: 'X1', nom: 'Chargeur + câble USB-C', quantite: 6, envoi: 'tous', depenses: ['D-M1'] },
+      { id: 'X1', nom: 'Chargeur + câble USB-C', quantite: 6, parEnvoi: 'tous', retour: true, depenses: ['D-M1'], mouvements: [{ le: il(9), n: 10, motif: 'Colis reçu' }, { le: il(4), n: -1, motif: 'Envoi', commande: 'CMD-EF56' }, { le: il(2), n: -1, motif: 'Casse', note: 'Câble abîmé' }] },
       { id: 'X2', nom: 'Support de tablette', quantite: 1, envoi: 'tous', depenses: [] },
-      { id: 'X3', nom: 'Notice imprimée', quantite: 0, envoi: 'tous', depenses: [] },
-      { id: 'X4', nom: 'Feuillet Bienvenue', quantite: 20, parEnvoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
+      { id: 'X3', nom: 'Feuillet « Bienvenue »', quantite: 40, envoi: 'tous', prixAchat: 60, gratuit: true, depenses: [] },
+      { id: 'X4', nom: 'Carton blanc 313 × 217', quantite: 18, parEnvoi: 'tous', depenses: [] },
+      { id: 'X5', nom: 'Pochette à bulles', quantite: 60, parEnvoi: 'tous', depenses: [] },
     ],
     etats: { commandee: 'Commandée, pas encore reçue', 'en-stock': 'En stock', preparee: 'Préparée', envoyee: 'Envoyée', 'chez-client': 'Chez le client', 'en-retour': 'En retour', revenue: 'Revenue, à vérifier', 'a-reparer': 'À réparer', perdue: 'Perdue', 'hors-service': 'Hors service' },
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
@@ -490,9 +491,10 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Commandes : à envoyer', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : les étapes', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi') },
   { groupe: 'Commandes', titre: 'Préparer l’envoi : étape 2, choisir la tablette', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('text=Préparer l\'envoi', 'text=C\'est fait') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : une étape qu’on peut remettre à plus tard', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(7, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : après « Plus tard », l’étape suivante', page: '#envois', tailles: ['pc'], plein: true, donnees: () => avecPreparation(7, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre']), faire: toucher('text=Reprendre la préparation', 'text=Plus tard') },
-  { groupe: 'Commandes', titre: 'Préparer l’envoi : étape remise, redemandée avant le dépôt', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(11, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'fermer', 'etiquette']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : ce qui part avec la tablette', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(7, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : une étape qu’on peut remettre à plus tard', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : après « Plus tard », l’étape suivante', page: '#envois', tailles: ['pc'], plein: true, donnees: () => avecPreparation(8, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles']), faire: toucher('text=Reprendre la préparation', 'text=Plus tard') },
+  { groupe: 'Commandes', titre: 'Préparer l’envoi : étape remise, redemandée avant le dépôt', page: '#envois', tailles: ['pc', 'tel'], plein: true, donnees: () => avecPreparation(12, ['mode', 'tablette', 'sim', 'sim-installer', 'hors-forfait', 'blocages', 'eteindre', 'articles', 'fermer', 'etiquette']), faire: toucher('text=Reprendre la préparation') },
   { groupe: 'Clients', titre: 'Un client avec beaucoup de paiements', page: '#client/claire%40exemple.fr', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees({ fonctions: { gestionCommande: { ...COMMANDE, paiements: Array.from({ length: 9 }, (_, n) => ({ id: `ch_${n}`, le: il(1 + 30 * n), montant: n === 8 ? 6000 : 1490, rembourse: 0, statut: 'succeeded', description: n === 8 ? 'Mise en service' : 'Abonnement', recu: 'https://exemple.invalid/r' })) } } }) },
   { groupe: 'Commandes', titre: 'Commandes : en route', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('en route') },
   { groupe: 'Commandes', titre: 'Commandes : à récupérer', page: '#envois', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: onglet('à récupérer') },
@@ -573,6 +575,8 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Carte SIM en stock, à activer', page: '#sim/S6', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Carte SIM active reliée à aucune tablette, sans achat', page: '#sim/S8', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Nouvelle carte SIM', page: '#sim/nouvelle', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Article : entrées et sorties', page: '#accessoire/X1', tailles: ['pc', 'tel'], donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Stock : emballage', page: '#stock/emballage', tailles: ['pc', 'tel'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
   // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
@@ -721,6 +725,7 @@ const SCENES = [
     await p.locator('.colis-lecture').waitFor();
     await pause(p);
   } },
+  { groupe: 'Colis', titre: 'Colis reçu : commande à joindre', page: '#colis/commande', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis reçu : numéros à écrire', page: '#colis/boites/T-020,T-021,T-022,T-023,T-024', tailles: ['tel'], donnees: () => colisDuJour(true) },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle famille', page: '#colis/envoi', tailles: ['tel'], donnees: () => colisDuJour() },
   { groupe: 'Colis', titre: 'Colis envoyé : quelle tablette', page: '#colis/envoi/CMD-CD34', tailles: ['tel'], donnees: () => colisDuJour() },

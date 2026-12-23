@@ -67,9 +67,9 @@ const FONCTIONS = {
   gestionDepense: [S, C],
   gestionPiece: [S, C],
   gestionLireFacture: [S, C],
+  gestionCourrierMaintenant: [S, C], // aussi depuis « J'ai reçu un colis », commande transférée à l'instant
   // Compta.
   gestionCloturer: [C],
-  gestionCourrierMaintenant: [C],
   gestionService: [C], // page Services (crédits, domaine, échéances), fil « alertes de stock et page Services »
   // Réglages de l'admin et personnes : responsables seulement.
   gestionAutomatiser: 'responsable',

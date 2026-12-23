@@ -9,7 +9,7 @@ const TANGUY = { uid: 'tanguy-admin', email: 'tanguy@mapapote.fr', prenom: 'Tang
 const colis = (d) => s.appeler('gestionParcours', { type: 'colis', ...d }, TANGUY);
 const stock = async () => (await s.db.collection('stock').get()).docs;
 
-test('Colis : deux commandes dans un carton, rejeu sans doublon, boîtes sans facture', async () => {
+test('Colis : deux commandes dans un carton, rejeu sans doublon, jamais sans commande', async () => {
   await assert.rejects(s.appeler('gestionParcours', { type: 'colis', ids: ['x'] }, null), /administrateur/);
   const achat = { action: 'ajouter', prixAchat: 12000, modele: 'Blackview Tab 60 Pro', fournisseur: 'Cdiscount', aRecevoir: true };
   await s.appeler('gestionStock', { ...achat, quantite: 1, numeroFacture: 'A1' }, TANGUY);
@@ -24,24 +24,14 @@ test('Colis : deux commandes dans un carton, rejeu sans doublon, boîtes sans fa
   // Réponse perdue, on retouche le bouton : mêmes numéros.
   assert.deepStrictEqual((await colis({ ids })).boites, r.boites);
 
-  const sans = { ids: [], sansFacture: 2, cle: 'abcd-1234-essai' };
-  assert.deepStrictEqual((await colis(sans)).boites.map((b) => b.ref), ['T-004', 'T-005']);
-  assert.deepStrictEqual((await colis(sans)).boites.map((b) => b.ref), ['T-004', 'T-005']);
-  assert.strictEqual((await stock()).length, 5);
-  // La facture arrive : elle complète les deux boîtes, sans en créer.
-  const f = await s.appeler('gestionStock', { ...achat, quantite: 2, numeroFacture: 'C3' }, TANGUY);
-  assert.strictEqual(f.completees, 2);
-  assert.strictEqual((await stock()).length, 5);
-
-  await assert.rejects(colis({ ids: [], sansFacture: 0 }), /boîtes/);
-  await assert.rejects(colis({ ids: [], sansFacture: 1 }), /recommencez/);
+  await assert.rejects(colis({ ids: [] }), /tablettes par colis/);
   // Tout ou rien : une fiche disparue, aucun numéro consommé.
   const seule = await s.db.collection('stock').add({ etat: 'commandee', ref: null, commande: null });
   await assert.rejects(colis({ ids: [seule.id, 'disparue'] }), /plus dans le stock/);
   assert.strictEqual((await seule.get()).get('etat'), 'commandee');
   await seule.update({ commande: 'CMD-1' });
   await assert.rejects(colis({ ids: [seule.id] }), /plus à recevoir/);
-  assert.strictEqual((await s.lire('gestion/compteurs')).tablettes, 5);
+  assert.strictEqual((await s.lire('gestion/compteurs')).tablettes, 3);
 });
 
 test('Colis : câbles et cartes SIM « commandés » avec la facture, en stock seulement à la réception', async () => {
@@ -78,4 +68,55 @@ test('Colis : câbles et cartes SIM « commandés » avec la facture, en stock s
   await s.appeler('gestionAccessoire', { action: 'oublier', id: cable.id, cle: cable.get('attendus')[0].cle }, TANGUY);
   cable = await accessoire('Câble USB-C');
   assert.deepStrictEqual([cable.get('quantite'), cable.get('attendus')], [12, []]);
+});
+
+test('Colis : commande absente de la liste, son mail joint sur place, puis reçue ; joint deux fois, une seule commande', async () => {
+  const g = require('../gestion').regles;
+  const lu = { facture: true, confirmation: true, fournisseur: 'Temu', numero: 'PO-1', montant: 24000, tva: null, date: Date.now(), categorie: 'tablettes', libelle: 'Tablettes', ligne: null,
+    tablettes: { quantite: 2, modele: 'Blackview Tab 60 Pro', prixAchat: 12000, numeros: [] }, cartesSim: null, accessoires: [] };
+  const mail = { contenu: Buffer.from('%PDF-1.4').toString('base64'), type: 'application/pdf', nom: 'mail.pdf' };
+  await assert.rejects(g.rangerCommande({ ...lu, facture: false }, mail), /ne ressemble pas/);
+  assert.deepStrictEqual(await g.rangerCommande(lu, mail), { ok: true, fait: null });
+  assert.match((await g.rangerCommande(lu, mail)).fait, /déjà enregistrée/);
+  const fiches = (await stock()).filter((x) => x.get('fournisseur') === 'Temu');
+  assert.strictEqual(fiches.length, 2);
+  assert.ok(fiches.every((x) => !x.get('ref') && x.get('depense')));
+  // Une seule boîte arrivée : l'autre reste attendue.
+  await colis({ ids: [fiches[0].id] });
+  assert.strictEqual((await stock()).filter((x) => x.get('fournisseur') === 'Temu' && !x.get('ref')).length, 1);
+});
+
+test('Articles : combien partent, reviennent, cassent ; chaque mouvement est noté', async () => {
+  const a = require('./acteurs');
+  const article = async (champs) => (await s.appeler('gestionAccessoire', { action: 'ajouter', champs }, TANGUY)).id;
+  const support = await article({ nom: 'Support pliable', quantite: 10, parEnvoi: 'tous', retour: true });
+  const pastille = await article({ nom: 'Pastille gel', quantite: 20, parEnvoi: 'tous', parColis: 2 });
+  const lire = async (id) => { const x = await s.lire(`accessoires/${id}`); return [x.quantite, (x.mouvements || []).map((m) => [m.n, m.motif])]; };
+  await s.appeler('gestionAccessoire', { action: 'mouvement', id: support, n: -1, motif: 'casse' }, TANGUY);
+  await assert.rejects(s.appeler('gestionAccessoire', { action: 'mouvement', id: support, n: -50, motif: 'perte' }, TANGUY), /que 9 en stock/);
+  await assert.rejects(s.appeler('gestionAccessoire', { action: 'mouvement', id: support, n: -1, motif: 'x' }, TANGUY), /raison/);
+  await s.appeler('gestionAccessoire', { action: 'modifier', id: pastille, champs: { quantite: 21 } }, TANGUY);
+  assert.deepStrictEqual(await lire(pastille), [21, [[1, 'Recompté']]]);
+
+  const t = await a.tablettePreparee();
+  await s.db.doc('commandes/CMD-ART').set({ nom: 'Julie', formule: 'wifi', expedition: 'a-preparer' });
+  const modifier = (champs) => s.appeler('gestionStock', { action: 'modifier', id: t.fiche, champs }, TANGUY);
+  await s.db.doc(`stock/${t.fiche}`).update({ commande: 'CMD-ART', etat: 'preparee' });
+  // Sans choix : ce que prévoient les fiches ; ici on en choisit 1 et 3.
+  await assert.rejects(modifier({ etat: 'envoyee', commande: 'CMD-ART', articles: { [support]: -1 } }), /Quantité invalide/);
+  await modifier({ etat: 'envoyee', commande: 'CMD-ART', articles: { [support]: 1, [pastille]: 3 } });
+  assert.deepStrictEqual((await lire(support))[0], 8);
+  assert.deepStrictEqual((await lire(pastille))[0], 18);
+  assert.deepStrictEqual((await s.lire(`stock/${t.fiche}`)).accessoires.sort(), ['3 × Pastille gel', 'Support pliable']);
+  // Panne : la nouvelle tablette part avec 1 pastille ; ce que le client garde la suit.
+  const neuve = (await s.db.collection('stock').add({ ref: 'T-777', etat: 'preparee', simId: (await s.lire(`stock/${t.fiche}`)).simId || null, simTest: (await s.lire(`stock/${t.fiche}`)).simTest || null })).id;
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-ART', element: 'tablette', raison: 'panne' }, TANGUY);
+  await s.appeler('gestionStock', { action: 'remplacer', commande: 'CMD-ART', element: 'tablette', raison: 'panne', ancienneRecue: true, nouveau: neuve, articles: { [pastille]: 1 } }, TANGUY);
+  assert.strictEqual((await lire(pastille))[0], 17);
+  assert.deepStrictEqual((await s.lire(`stock/${neuve}`)).articlesPartis.map((x) => [x.nom, x.n]).sort(), [['Pastille gel', 4], ['Support pliable', 1]]);
+  assert.deepStrictEqual((await s.lire(`stock/${t.fiche}`)).articlesPartis, []);
+  // Retour : le support rentre, pas les pastilles.
+  await s.appeler('gestionStock', { action: 'modifier', id: neuve, champs: { etat: 'revenue', articlesRevenus: { [support]: 1, [pastille]: 0 } } }, TANGUY);
+  assert.deepStrictEqual(await lire(support), [9, [[-1, 'Casse'], [-1, 'Envoi'], [1, 'Retour d\'un client']]]);
+  assert.strictEqual((await lire(pastille))[0], 17);
 });
