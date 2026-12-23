@@ -731,6 +731,20 @@ function ouvrirAssistant(demande) {
 async function noticeAvecAide(message) {
   if (await noticeAide(message) === 'aide') ouvrirAssistant(`J'ai ce message : « ${message} » Que faire ?`);
 }
+// Un réglage pas enregistré (23/12, Tanguy : « Réessayer » partout où quelque chose ne répond pas) : « Fermer » ou
+// « Réessayer », qui refait la même écriture. true si elle a fini par passer, false si la personne a fermé.
+const TEXTE_REGLAGE_RATE = 'Le réglage n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».';
+async function enregistrerOuReessayer(ecrire, texte = TEXTE_REGLAGE_RATE) {
+  for (;;) {
+    try {
+      await ecrire();
+      return true;
+    } catch (err) {
+      console.error(err);
+      if (!await askConfirm(texte, 'Réessayer', 'Fermer')) return false;
+    }
+  }
+}
 // « Besoin d'aide ? » de Réglages et de Mon profil ouvre la page Aide, sans lancer l'assistant (Tanguy, 27/11) : on y
 // lit d'abord les réponses toutes prêtes ; « Poser une question à l'assistant » est là si elles ne suffisent pas.
 document.querySelectorAll('[data-aide]').forEach((b) => b.addEventListener('click', () => {
@@ -4743,13 +4757,9 @@ $('rappels-photos').addEventListener('change', async () => {
     el.disabled = false;
     if (!ok) { el.checked = true; return; }
   }
-  try {
-    await setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true });
+  if (await enregistrerOuReessayer(() => setDoc(prefsPush(), { rappelsPhotos: actif, majLe: serverTimestamp() }, { merge: true }))) {
     toast(actif ? 'Petits rappels activés' : 'Petits rappels coupés');
-  } catch (e) {
-    $('rappels-photos').checked = !actif;
-    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion et réessayez.");
-  }
+  } else $('rappels-photos').checked = !actif;
   renderRappelsPhotos();
 });
 
@@ -4969,6 +4979,15 @@ async function tabletteInjoignable() {
   const reessayer = await askConfirm(`La tablette ${deOuD(nom)}${nom} ne répond pas. Elle n'a peut-être plus de réseau.`, 'Réessayer', 'Fermer');
   if (!reessayer || !session || currentCall || callStarting) return;
   appelConfirme = true; // « Réessayer » vaut confirmation : pas de 2e question « Appeler … en vidéo ? »
+  $('tile-call').click();
+}
+
+// Appel qui n'a pas pu démarrer (23/12) : « Fermer » ou « Réessayer », qui relance l'appel sans redemander
+// « Appeler … en vidéo ? ». Pas attendue par l'appel raté : la fenêtre s'ouvre quand il a fini de se ranger.
+async function relancerAppel() {
+  const reessayer = await askConfirm('L\'appel n\'a pas pu démarrer. Vérifiez la connexion internet de ce téléphone, puis touchez « Réessayer ».', 'Réessayer', 'Fermer');
+  if (!reessayer || !session || currentCall || callStarting) return;
+  appelConfirme = true;
   $('tile-call').click();
 }
 
@@ -6110,7 +6129,10 @@ $('tile-call').addEventListener('click', async () => {
       setTimeout(() => { if (!currentCall) leaveCallScreen(); }, 4000);
     } else {
       leaveCallScreen();
-      noticeAvecAide(callErrorMessage(err));
+      // Rien de précis (connexion, serveur, tablette muette au départ) : « Réessayer » relance l'appel (Tanguy 23/12).
+      // Caméra prise, introuvable ou non autorisée : « Réessayer » n'y changerait rien, l'aide reste.
+      if (err && ['NotAllowedError', 'NotReadableError', 'AbortError', 'NotFoundError'].includes(err.name)) noticeAvecAide(callErrorMessage(err));
+      else relancerAppel();
     }
   } finally {
     callStarting = false;
@@ -6759,12 +6781,8 @@ $('members').addEventListener('click', (e) => {
 async function setFamilyAdmin(uid, on) {
   // arrayUnion / arrayRemove, pas la liste entière : deux responsables qui en nomment chacun un au même instant
   // gardent les deux (audit du 19/11 : la liste écrite par l'un effaçait le choix de l'autre).
-  try {
-    await updateDoc(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) });
-  } catch (err) {
-    console.error(err);
-    notice("Le changement n'a pas pu être enregistré.");
-  }
+  await enregistrerOuReessayer(() => updateDoc(doc(db, 'families', session.fid), { admins: on ? arrayUnion(uid) : arrayRemove(uid) }),
+    'Le changement n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».');
 }
 
 async function removeMember(m) {
@@ -8763,10 +8781,12 @@ async function enregistrerReglage(card) {
   const btn = card.querySelector('.setting-edit button[type=submit]');
   if (btn) btn.disabled = true;
   try {
-    return await SETTINGS[card.id].save() !== false;
+    let rendu = true;
+    // Erreur sous un champ : save() rend false, rien à réessayer. Pas de connexion : « Réessayer » (23/12).
+    const ok = await enregistrerOuReessayer(async () => { rendu = await SETTINGS[card.id].save(); });
+    return ok && rendu !== false;
   } catch (err) {
     console.error(err);
-    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
     return false;
   } finally {
     if (btn) btn.disabled = false;
@@ -9429,15 +9449,8 @@ for (const [id, champ, oui, non, question] of [
       el.disabled = false;
       return;
     }
-    try {
-      await saveOptions({ [champ]: on }, on ? oui : non);
-    } catch (err) {
-      console.error(err);
-      el.checked = !on;
-      notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
-    } finally {
-      el.disabled = false;
-    }
+    if (!await enregistrerOuReessayer(() => saveOptions({ [champ]: on }, on ? oui : non))) el.checked = !on;
+    el.disabled = false;
   });
 }
 
@@ -9455,15 +9468,8 @@ $('opt-raccrocher').addEventListener('change', async () => {
     el.disabled = false;
     return;
   }
-  try {
-    await saveFamily({ sansRaccrocher: !on }, on ? 'Bouton « Raccrocher » remis sur la tablette' : 'Bouton « Raccrocher » enlevé de la tablette');
-  } catch (err) {
-    console.error(err);
-    el.checked = !on;
-    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
-  } finally {
-    el.disabled = false;
-  }
+  if (!await enregistrerOuReessayer(() => saveFamily({ sansRaccrocher: !on }, on ? 'Bouton « Raccrocher » remis sur la tablette' : 'Bouton « Raccrocher » enlevé de la tablette'))) el.checked = !on;
+  el.disabled = false;
 });
 
 // Écran d'accueil de la tablette (14/12, Tanguy) : une ligne toute simple ouvre une fenêtre avec les deux accueils
@@ -9477,10 +9483,10 @@ async function ouvrirAccueil() {
     const avant = accueilChoisi(optionsActuelles());
     const choix = await choisirAccueil(avant);
     if (!choix || choix === avant) return;
-    await saveOptions({ accueil: choix }, 'Écran d\'accueil envoyé à la tablette');
+    await enregistrerOuReessayer(() => saveOptions({ accueil: choix }, 'Écran d\'accueil envoyé à la tablette'),
+      'L\'écran d\'accueil n\'a pas pu être enregistré. Vérifiez la connexion de ce téléphone, puis touchez « Réessayer ».');
   } catch (err) {
     console.error(err);
-    notice("L'écran d'accueil n'a pas pu être enregistré. Vérifiez la connexion.");
   } finally {
     accueilOuvert = false;
   }
@@ -9500,15 +9506,8 @@ $('opt-jeux').addEventListener('change', async () => {
     el.disabled = false;
     return;
   }
-  try {
-    await saveOptions({ jeux: Object.fromEntries(JEUX.map(([id]) => [id, on])) }, on ? 'Jeux ajoutés sur la tablette' : 'Jeux enlevés de la tablette');
-  } catch (err) {
-    console.error(err);
-    el.checked = !on;
-    notice("Le réglage n'a pas pu être enregistré. Vérifiez la connexion.");
-  } finally {
-    el.disabled = false;
-  }
+  if (!await enregistrerOuReessayer(() => saveOptions({ jeux: Object.fromEntries(JEUX.map(([id]) => [id, on])) }, on ? 'Jeux ajoutés sur la tablette' : 'Jeux enlevés de la tablette'))) el.checked = !on;
+  el.disabled = false;
 });
 // Durée d'un envoi à l'écran et luminosité du jour : plus réglables (Tanguy, 14/12). La tablette garde 5 minutes
 // (options.dureeAffichage absent, une ancienne valeur est effacée au prochain enregistrement des options) et les 70 %
@@ -10720,6 +10719,8 @@ function texteErreurCodeTel(err) {
   const code = String(err?.code || '').replace('functions/', '');
   if (code === 'already-exists') return telDouble(err.message || 'quelqu\'un d\'autre');
   if (code === 'resource-exhausted') return 'Trop de codes demandés aujourd\'hui. Réessayez demain.';
+  // Numéro qu'OVH ne sait pas joindre (23/12) : ce n'est pas qu'il est incomplet.
+  if (code === 'invalid-argument' && err.message === 'numero-refuse') return 'Ce numéro ne reçoit pas de SMS. Vérifiez qu\'il s\'agit bien de votre portable.';
   if (code === 'invalid-argument') return TEL_INVALIDE;
   if (code === 'failed-precondition') return 'L\'abonnement Papote est arrêté.';
   if (code === 'unavailable' && err.details?.secondes) return `Un code vient de partir. Attendez ${err.details.secondes} s avant d'en demander un autre.`;
@@ -10747,9 +10748,16 @@ async function demanderCodeTel(tel, { entree = false } = {}) {
     return '';
   } catch (err) {
     console.warn('Code du numéro', err);
+    // OVH refuse l'envoi (23/12) : c'est Papote qui est en panne, pas le proche. Une fenêtre le dit, avec « Réessayer »
+    // (le serveur a déjà prévenu Papote et n'a rien compté). Pas à l'entrée dans la famille (demande faite en silence).
+    if (String(err?.code || '').endsWith('internal') && err.details?.raison === 'ovh' && !entree) {
+      if (await askConfirm(TEXTE_SMS_PANNE, 'Réessayer', 'Fermer')) return demanderCodeTel(tel);
+      return 'Le SMS n\'est pas parti. Réessayez dans un moment.';
+    }
     return texteErreurCodeTel(err);
   }
 }
+const TEXTE_SMS_PANNE = 'Le SMS n\'est pas parti.\nCe n\'est pas votre faute : l\'envoi des SMS de Papote a un souci, nous sommes prévenus.\nRéessayez dans un moment, ou plus tard dans Réglages.';
 // « Renvoyer un code » grisé avec les secondes qui restent, pendant la minute qui suit un envoi.
 function attenteRenvoi(bouton) {
   if (bouton.dataset.attente) return;
