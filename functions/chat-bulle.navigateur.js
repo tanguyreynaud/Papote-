@@ -452,6 +452,32 @@ for (const nom of NAVIGATEURS) {
       await contexte.close();
     });
 
+    // Tanguy 23/12 : chat en panne (réponse illisible du serveur), pas la connexion : « Réessayer » ET « Nous écrire »,
+    // qui ouvre un e-mail avec la question déjà écrite. Une simple coupure n'a que « Réessayer ».
+    test('chat en panne : « Réessayer » et « Nous écrire » (e-mail avec la question) ; coupure : « Réessayer » seul', async () => {
+      let panne = true;
+      const { p, contexte } = await ouvrir(navigateur, nom, {
+        hote: 'mapapote.fr',
+        repondre: (req, route) => (panne ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, body: 'erreur' }) : route.abort('internetdisconnected')),
+      });
+      await envoyerQuestion(p, 'Faut-il une box internet ?');
+      await p.getByText(/indisponible pour le moment/).waitFor();
+      await p.locator('.ps-reessayer').waitFor();
+      const href = await p.locator('.ps-ecrire').getAttribute('href');
+      assert.match(href, /^mailto:contact@mapapote\.fr\?subject=/);
+      assert.ok(href.includes(encodeURIComponent('Faut-il une box internet ?')), 'la question est déjà écrite');
+      // Rechargée : les deux boutons reviennent.
+      await p.reload();
+      await bulle(p);
+      await p.locator('.ps-ecrire').waitFor();
+      panne = false;
+      await p.locator('.ps-reessayer').click();
+      await p.getByText(/la connexion semble coupée/).waitFor();
+      await p.locator('.ps-reessayer').waitFor();
+      assert.strictEqual(await p.locator('.ps-ecrire').count(), 0, 'coupure de connexion : pas de « Nous écrire »');
+      await contexte.close();
+    });
+
     test('deux onglets du site : la conversation est la même dans les deux', async () => {
       const { p, contexte, recues } = await ouvrir(navigateur, nom, { hote: 'mapapote.fr' });
       const p2 = await contexte.newPage();
