@@ -174,7 +174,7 @@ if ($refus.Count) {
 }
 # Garde-fou : ne jamais installer le mode kiosque sur un téléphone branché par erreur.
 if (-not $Oui) {
-    $answer = Demander 'confirmer' "Installer Papote sur cet appareil : $model (Android $android) ?" @(
+    $answer = Demander 'confirmer' "Installer Papote sur $model (Android $android) ?" @(
         @{ v = 'O'; x = 'Oui, installer' }, @{ v = 'N'; x = 'Non, annuler' }
     ) "Installer Papote sur cet appareil ? (O/N)"
     if ($answer -notmatch '^[oOyY]') { Fail 'Installation annulée.' }
@@ -474,6 +474,11 @@ if ($refus.Count) {
                 if ($ligne -match '>>>') { Write-Host " $ligne " -ForegroundColor Black -BackgroundColor Yellow } else { Say $ligne 'Green' }
             }
             # Le T-… est aussi gardé par la tablette : appui de 5 s sur l'heure pour le revoir (autocollant arraché).
+            # La fenêtre dit à quel achat la tablette est reliée, en une ligne (« Tablette T-004 : Tab 60 Pro · Cdiscount · … »).
+            $ligneAchat = @($sortie -split "`n" | Where-Object { $_ -match '^Tablette T-\d+ (: |ajoutée|réinstallée)|^Tablette déjà notée' }) | Select-Object -First 1
+            if ($ligneAchat -match '^Tablette T-\d+ : (.+?)\.?$') { $script:AchatCarton = $Matches[1] }
+            elseif ($ligneAchat -match 'ajoutée au stock') { $script:AchatCarton = 'aucun achat rattaché : ajoutez sa facture dans l''admin' }
+            elseif ($ligneAchat) { $script:AchatCarton = 'déjà notée dans le stock' }
             if ($sortie -match '>>> .*?(T-\d{1,5})') {
                 $script:RefCarton = $Matches[1]
                 Adb shell am start -n "$Package/.MainActivity" --es ref $Matches[1] | Out-Null
@@ -579,5 +584,5 @@ Say 'Pour l''éteindre et la ranger : appuyez 5 secondes sur le logo Papote (en 
 $avertissements = @()
 if ($canalChoisi -eq 'test') { $avertissements += 'Tablette sur le canal TEST : ne pas l''envoyer à un client ainsi.' }
 if ($refus.Count) { $avertissements += 'Tablette d''essai hors critères : ne pas l''envoyer à un client.' }
-if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton } else { Signaler-Fin $true @() $script:RefCarton }
+if ($avertissements.Count) { Signaler-Fin $false $avertissements $script:RefCarton $script:AchatCarton } else { Signaler-Fin $true @() $script:RefCarton $script:AchatCarton }
 Attendre-Fermeture

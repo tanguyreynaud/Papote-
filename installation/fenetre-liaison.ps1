@@ -7,7 +7,7 @@
 #   {"t":"ligne","x":"texte","c":"Green"}            message (couleur d'origine : Green, Yellow, Red, Cyan, Gray…)
 #   {"t":"etape","n":3}                              étape de la colonne de gauche (2 brancher … 5 redémarrage)
 #   {"t":"question","id":"…","x":"…","choix":[{"v":"O","x":"Oui"},…]}   réponse attendue : la valeur v choisie
-#   {"t":"fin","ok":true,"ref":"T-004"}  ou  {"t":"fin","ok":false,"raisons":["…"]}
+#   {"t":"fin","ok":true,"ref":"T-004","achat":"Tab 60 Pro · Cdiscount · …"}  ou  {"t":"fin","ok":false,"raisons":["…"]}
 # Aucune clé ni aucun secret ne passe par ces lignes (la clé App Check va directement à la tablette par adb).
 # Plus tard, pour des lots de 20-30 tablettes, le PC pourra toucher l'écran à la place de la personne : il suffira de
 # répondre aux mêmes questions (même protocole) sans rien changer aux scripts.
@@ -32,10 +32,11 @@ if ($script:Fenetre) {
 
 function Signaler-Etape([int]$n) { if ($script:Fenetre) { Envoyer-Fenetre @{ t = 'etape'; n = $n } } }
 
-function Signaler-Fin([bool]$ok, [string[]]$raisons = @(), [string]$ref = '') {
+function Signaler-Fin([bool]$ok, [string[]]$raisons = @(), [string]$ref = '', [string]$achat = '') {
     if (-not $script:Fenetre) { return }
     $m = @{ t = 'fin'; ok = $ok }
     if ($ref) { $m.ref = $ref }
+    if ($achat) { $m.achat = $achat }
     if ($raisons.Count) { $m.raisons = @($raisons) }
     Envoyer-Fenetre $m
 }

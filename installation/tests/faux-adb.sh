@@ -1,0 +1,61 @@
+#!/bin/bash
+D=${FAKE_DIR:?}
+mkdir -p $D/s
+echo "$*" >> $D/journal
+get(){ cat "$D/s/$1" 2>/dev/null || echo "$2"; }
+set_(){ echo "$2" > "$D/s/$1"; }
+case "$1" in
+  start-server) exit 0;;
+  devices) echo "List of devices attached"; [ -f $D/debranche ] || echo -e "SER123\tdevice"; exit 0;;
+  wait-for-device) rm -f $D/debranche; exit 0;;
+  # Redémarrage : FAKE_PERD = un réglage qu'Android oublierait au redémarrage (fichier d'état effacé).
+  reboot) set_ booted 0; [ -n "$FAKE_PERD" ] && rm -f "$D/s/$FAKE_PERD"; exit 0;;
+esac
+# Câble débranché juste avant la commande qui contient FAKE_DEBRANCHE (une seule fois) : rebranché par wait-for-device.
+if [ -n "$FAKE_DEBRANCHE" ] && [[ "$*" == *"$FAKE_DEBRANCHE"* ]] && [ ! -f $D/deja ]; then touch $D/deja $D/debranche; fi
+if [ -f $D/debranche ]; then echo "error: device 'SER123' not found" >&2; exit 1; fi
+# Moteur des pages copié depuis la tablette d'atelier (maj-moteur-pages.ps1) : la version installée devient celle de la copie.
+if [[ "$1" == install* ]] && [[ "$*" == *moteur-pages* ]]; then set_ webview "${FAKE_WEBVIEW_COPIE:-151.0.1}"; echo Success; exit 0; fi
+if [ "$1" = install ]; then
+  [[ "$*" == *charge* ]] || set_ vc ${FAKE_INSTALL_VC:-242}
+  echo Success; exit 0
+fi
+shift
+case "$*" in
+  "getprop ro.product.model") echo "Tab 60 Pro";;
+  "getprop ro.build.version.release") echo 15;;
+  "getprop ro.build.version.sdk") echo ${FAKE_SDK:-35};;
+  "getprop ro.board.platform") echo ums9230;;
+  "getprop ro.product.brand"|"getprop ro.product.manufacturer") echo Blackview;;
+  "getprop ro.serialno") echo SER123;;
+  "getprop gsm.sim.state") echo "${FAKE_SIM:-ABSENT},ABSENT";;
+  "getprop sys.boot_completed") if [ "$(get booted 1)" = 0 ]; then set_ booted 1; echo 0; else echo 1; fi;;
+  "cmd wifi status") if [ "${FAKE_WIFI:-1}" = 1 ]; then echo 'Wifi is connected to "Maison"'; else echo "Wifi is disconnected"; fi;;
+  "dumpsys package com.papote.tablette") vc=$(get vc ${FAKE_VC:-0}); [ "$vc" != 0 ] && echo "userId=10123 versionCode=$vc";;
+  "dumpsys package com.google.android.webview") echo "versionName=$(get webview ${FAKE_WEBVIEW:-151.0.1})";;
+  "getprop ro.product.cpu.abi") echo arm64-v8a;;
+  "dumpsys package com.google.android.gms"|"dumpsys package com.google.android.gsf") echo "userId=10050";;
+  "dpm list-owners") [ "$(get owner ${FAKE_KIOSQUE:-0})" = 1 ] && echo "User 0: admin=com.papote.tablette/.AdminReceiver,DeviceOwner" || echo "no owners";;
+  dpm\ set-device-owner*) set_ owner 1; echo "Success: Device owner set";;
+  "settings get global auto_time") get auto_time 0;;
+  "settings put global auto_time 1") set_ auto_time 1;;
+  "settings get global stay_on_while_plugged_in") get stayon 0;;
+  "settings put global stay_on_while_plugged_in 7") set_ stayon 7;;
+  "settings get system bv_custom_charging_max") get bvmax null;;
+  "settings get system bv_charging_protection_mode") get bvmode null;;
+  "settings put system bv_custom_charging_max 70") set_ bvmax 70;;
+  "settings put system bv_charging_protection_mode 2") set_ bvmode 2;;
+  "settings get system bv_task_clean_auto") get bvclean 1;;
+  "settings put system bv_task_clean_auto 0") set_ bvclean 0;;
+  "cmd role get-role-holders android.app.role.DIALER") get dialer com.android.dialer;;
+  "cmd role add-role-holder android.app.role.DIALER com.papote.tablette") set_ dialer com.papote.tablette;;
+  "dumpsys activity activities") echo "topResumedActivity=ActivityRecord{1 u0 com.papote.tablette/.MainActivity t5}"; echo "mLockTaskModeState=LOCKED";;
+  "dumpsys window") if [ "$(get dlg 1)" = 1 ]; then set_ dlg 0; echo "mCurrentFocus=Window{1 u0 DeprecatedTargetSdkVersionDialog}"; else echo "mCurrentFocus=Window{1 u0 com.papote.tablette/.MainActivity}"; fi;;
+  "cmd netpolicy get restrict-background") get restr "Restrict background status: disabled";;
+  "cmd netpolicy set restrict-background true") set_ restr "Restrict background status: enabled";;
+  "cmd netpolicy list restrict-background-whitelist") echo "Restrict background whitelisted UIDs: 10123";;
+  "pm list packages") echo "package:com.android.vending";;
+  pm\ disable-user*) echo "new state: disabled-user";;
+  content\ query*) echo "Row: 0 icc_id=8933010000000000001";;
+esac
+exit 0

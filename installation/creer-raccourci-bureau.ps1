@@ -1,0 +1,16 @@
+﻿# Crée une fois pour toutes l'icône « Installer une tablette » sur le bureau (23/12).
+# Double-cliquer sur creer-raccourci-bureau.bat. Relancer ne fait que la remettre à jour.
+$ErrorActionPreference = 'Stop'
+$bureau = [Environment]::GetFolderPath('Desktop')
+$lien = Join-Path $bureau 'Installer une tablette.lnk'
+$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lien)
+$s.TargetPath = $ps
+$s.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'installer-fenetre.ps1')`""
+$s.WorkingDirectory = $PSScriptRoot
+$s.IconLocation = (Join-Path $PSScriptRoot 'fenetre\papote-installer.ico')
+$s.Description = 'Installer une tablette Papote'
+$s.WindowStyle = 7
+$s.Save()
+Write-Host "Icône posée sur le bureau : « Installer une tablette »." -ForegroundColor Green
+Read-Host "`nAppuyez sur Entrée pour fermer" | Out-Null
