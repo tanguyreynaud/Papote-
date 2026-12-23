@@ -678,7 +678,10 @@ button.incomplet.primary { background: var(--surface); color: var(--accent); box
   left: 50%;
   bottom: calc(104px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  z-index: 18;
+  /* Toujours devant : fenêtres (40), feuilles du bas (15), photo en grand (25), écran d'appel (36), voile de l'appui
+     long (950). À 18, « Nouveau code envoyé par SMS. » passait derrière la fenêtre du code, sous son voile (Tanguy,
+     22/12). Seuls l'écran « Pas de connexion » (1000) et les listes déroulantes (2000) restent au-dessus. */
+  z-index: 960;
   margin: 0;
   padding: 12px 22px;
   border-radius: 999px;
@@ -3544,6 +3547,8 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .shot-reac-qui { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Appui long : la carte en avant (sa copie), sur un voile ; la pilule blanche flotte au-dessus. */
+/* Doigt encore posé après l'appui long : la page ne défile plus sous le voile (ui.js, figerPage). */
+html.page-figee, html.page-figee body { overflow: hidden; overscroll-behavior: none; }
 .reac-voile {
   position: fixed; inset: 0; z-index: 950; background: rgba(24, 20, 36, .38);
   animation: reac-voile .16s ease-out both;

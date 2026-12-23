@@ -77,6 +77,7 @@ const MORCEAUX = [
     // 13/12 (lot z)
     'feuilles-glisser.test.js', 'notifications-reponse.test.js',
     'telecharger-mois.test.js', // 20/12 (ap41, Tout télécharger mois par mois)
+    'petits-defauts-photos.test.js', // 23/12 (photo en grand, appui long, toast, barre du bas ; ~2 min)
   ],
   // 7e morceau (18/12) : l'étape « Confirmez votre numéro » (code SMS) rallonge chaque inscription ; morceaux 4 et 6
   // coupés à 25 min tout verts (run 50303148089), le 1 à 24 min. Les derniers de ces trois morceaux passent ici.

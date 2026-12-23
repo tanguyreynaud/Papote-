@@ -1058,8 +1058,8 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
 // Aide, Réglages ou Photos »). Un doigt qui bouge de plus de quelques pixels pendant le toucher (pouce pressé, téléphone
 // tenu d'une main) faisait défiler la page de dessous : le téléphone annulait le toucher, aucun clic, rien ne se passait.
 // La barre ne fait plus défiler la page (touch-action: none, famille.css), et le doigt levé sur le même bouton, à
-// moins de 40 px de là où il s'est posé, vaut un toucher : le clic est fait à la main s'il n'est pas venu tout seul.
-// Le vrai clic qui arriverait quand même ensuite n'agit pas une 2e fois.
+// moins de 40 px de là où il s'est posé, vaut un toucher : le clic est fait à la main dès le doigt levé.
+// Le vrai clic qui arrive ensuite n'agit pas une 2e fois.
 const NAV_GLISSE_PX = 40;
 let navDoigt = null; // { id, bouton, x, y }
 let navClicFait = null; // { bouton, t } : clic fait à la main, le vrai qui suivrait est ignoré
@@ -1073,17 +1073,13 @@ $('nav').addEventListener('pointerup', (e) => {
   if (!d || d.id !== e.pointerId || e.pointerType === 'mouse') return;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > NAV_GLISSE_PX) return;
   const sous = document.elementFromPoint(e.clientX, e.clientY)?.closest('.nav-item');
-  if (sous !== d.bouton) return;
-  let venu = false;
-  const noter = (c) => { if (d.bouton.contains(c.target)) venu = true; };
-  // Sur window : vu avant tout autre écouteur (« Enregistrer vos changements ? » arrête le clic sur document).
-  window.addEventListener('click', noter, { capture: true, once: true });
-  setTimeout(() => {
-    window.removeEventListener('click', noter, true);
-    if (venu || !d.bouton.isConnected || $('nav').hidden) return;
-    navClicFait = { bouton: d.bouton, t: performance.now() };
-    d.bouton.click();
-  }, 120);
+  if (sous !== d.bouton || !d.bouton.isConnected || $('nav').hidden) return;
+  // Le clic est fait tout de suite, au doigt levé (Tanguy, 22/12 : « quand je suis en train de scroll dans image et que
+  // je clique sur Réglages, il y a une micro latence »). Un toucher qui arrête une liste encore lancée ne donne jamais de
+  // vrai clic (le téléphone le prend pour « arrêter le défilement ») : on attendait 120 ms ce clic avant de le faire à
+  // la main. Le vrai clic, s'il vient quand même, est ignoré (navClicFait, ci-dessous).
+  navClicFait = { bouton: d.bouton, t: performance.now() };
+  d.bouton.click();
 });
 $('nav').addEventListener('pointercancel', () => { navDoigt = null; });
 window.addEventListener('click', (e) => {
@@ -1378,6 +1374,8 @@ function galleryItem(post, what, onOpen) {
     }
   }
   frame.addEventListener('click', onOpen);
+  // Le doigt posé : la grande photo commence à venir, avant même le toucher fini (visionneuse, preparerGrande).
+  if (post.type !== 'video') frame.addEventListener('pointerdown', () => preparerGrande(post.imageUrl), { passive: true });
   li.append(frame);
   // Plusieurs photos dans un envoi : on les fait défiler du doigt, avec « 2 / 5 ».
   if (post.photos?.length > 1) {
@@ -1395,6 +1393,7 @@ function galleryItem(post, what, onOpen) {
       imageDouce(im, `${post.id}/${i}`);
       b.append(im);
       b.addEventListener('click', () => openPhoto({ ...post, thumb: p.thumb, imageUrl: p.imageUrl }));
+      b.addEventListener('pointerdown', () => preparerGrande(p.imageUrl), { passive: true });
       strip.append(b);
     });
     const count = document.createElement('span');
@@ -1648,6 +1647,41 @@ function openViewer(post) {
   empiler({ page, viewer: true });
 }
 
+// Grandes photos déjà téléchargées ET décodées (Tanguy, 22/12 : « des fois il y a un petit chargement quand la photo
+// s'affiche en grand »). Avant, la visionneuse posait la vignette puis, aussitôt, l'adresse de la grande : le
+// téléphone abandonnait la vignette et la page restait vide le temps de télécharger 2 048 px. Maintenant la vignette
+// reste à l'écran, la grande se prépare à part et la remplace d'un coup une fois prête. La grande est demandée dès que
+// le doigt se pose sur la photo, et la voisine de chaque côté se prépare pendant qu'on regarde (sauf « Économiseur de
+// données »). Les 5 dernières sont gardées.
+const grandesPhotos = new Map(); // adresse -> { im, pret, promesse }
+function preparerGrande(url) {
+  if (!url) return Promise.resolve(null);
+  let g = grandesPhotos.get(url);
+  if (g) {
+    grandesPhotos.delete(url);
+    grandesPhotos.set(url, g);
+    return g.promesse;
+  }
+  const im = new Image();
+  im.decoding = 'async';
+  im.src = url;
+  const charge = im.decode ? im.decode() : new Promise((ok, ko) => { im.onload = ok; im.onerror = ko; });
+  g = { im, pret: false, promesse: null };
+  g.promesse = charge.then(() => { g.pret = true; return url; }, () => { grandesPhotos.delete(url); return null; });
+  grandesPhotos.set(url, g);
+  while (grandesPhotos.size > 5) grandesPhotos.delete(grandesPhotos.keys().next().value);
+  return g.promesse;
+}
+const grandePrete = (url) => !!url && !!grandesPhotos.get(url)?.pret;
+function preparerVoisines(post) {
+  if (navigator.connection?.saveData) return;
+  const rang = viewerListe.findIndex((e) => viewerMeme(e, post));
+  if (rang < 0) return;
+  for (const voisine of [viewerListe[rang + 1], viewerListe[rang - 1]]) {
+    if (voisine && voisine.type !== 'video' && voisine.imageUrl) preparerGrande(voisine.imageUrl);
+  }
+}
+
 // Pose une photo ou une vidéo dans la visionneuse déjà ouverte (à l'ouverture, puis à chaque glissement).
 async function viewerMontrer(post) {
   viewerPost = post;
@@ -1657,8 +1691,9 @@ async function viewerMontrer(post) {
   v.hidden = true;
   $('viewer-play').hidden = true;
   // Plus de fond flou derrière la photo (Tanguy, 08/12 : « c'est moche ») : le fond du thème (famille.css).
-  const vignette = post.thumb || post.image || '';
-  // La vignette tout de suite (déjà sur le téléphone) : jamais d'écran vide, pour une vidéo non plus.
+  // La grande déjà prête (voisine préparée, photo revue) : posée tout de suite. Sinon la vignette (déjà sur le
+  // téléphone) : jamais d'écran vide, pour une vidéo non plus.
+  const vignette = (post.type !== 'video' && grandePrete(post.imageUrl) ? post.imageUrl : '') || post.thumb || post.image || '';
   $('viewer-img').hidden = !vignette;
   if (vignette) $('viewer-img').src = vignette; else $('viewer-img').removeAttribute('src');
   $('viewer').classList.toggle('est-video', post.type === 'video');
@@ -1686,7 +1721,11 @@ async function viewerMontrer(post) {
   }
   try {
     const src = post.imageUrl || await loadMedia(session.fid, post, 'image');
-    if (src && !$('viewer').hidden && viewerPost === post) $('viewer-img').src = src;
+    if (!src || $('viewer').hidden || viewerPost !== post) return;
+    // La vignette reste tant que la grande n'est pas prête : elle la remplace d'un coup, sans trou.
+    if (src !== vignette && (await preparerGrande(src)) === null) console.warn('Grande photo pas préparée : posée directement');
+    if (!$('viewer').hidden && viewerPost === post) $('viewer-img').src = src;
+    if (viewerPost === post) preparerVoisines(post);
   } catch (err) {
     console.error(err);
   }
@@ -1747,7 +1786,7 @@ function openVideo(post) { openViewer(post); }
     fantome.querySelector('#viewer-play').hidden = true;
     fantome.querySelector('.viewer-boite').classList.toggle('sans-video', cible.type !== 'video');
     const img = fantome.querySelector('#viewer-img');
-    const vignette = cible.thumb || cible.image || '';
+    const vignette = (cible.type !== 'video' && grandePrete(cible.imageUrl) ? cible.imageUrl : '') || cible.thumb || cible.image || '';
     img.hidden = !vignette;
     if (vignette) img.src = vignette; else img.removeAttribute('src');
     viewerHabiller(cible, fantome);
