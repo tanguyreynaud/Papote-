@@ -942,6 +942,8 @@ exports.gestionDonnees = onCall(async (request) => {
         // L'admin lit « installée » avec la même règle que le serveur (famille-preparee.js, tabletteDansLaFamille).
         famillePreparee: c.famillePreparee === true,
         tabletteRelieeLe: c.tabletteRelieeLe || null,
+        // Chez Papote (23/12) : entrée dans sa famille pendant la préparation du colis.
+        tabletteEntreeLe: c.tabletteEntreeLe || null,
         famille: famille ? famille.name || null : null,
         // Commande dont l'abonnement est celui de la famille : l'état de la famille ; une autre (2e commande pour la
         // même famille) : son propre état chez Stripe et son propre arrêt prévu.
@@ -955,7 +957,8 @@ exports.gestionDonnees = onCall(async (request) => {
           anticipe: c.restitution.anticipe === true, prolongations: (c.restitution.prolongations || []).length,
           rembourse: c.restitution.rembourse ? { statut: c.restitution.rembourse.statut || null, montant: c.restitution.rembourse.montant || null } : null } : null,
         // Tablette en panne en attente de retour (A9), mois remboursés (A9), hospitalisations passées (A8).
-        remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null } : null,
+        remplacement: c.remplacement ? { statut: c.remplacement.statut || null, raison: c.remplacement.raison || null, le: c.remplacement.le || null, kit: c.remplacement.kit || null, annuleLe: c.remplacement.annuleLe || null, annulePar: c.remplacement.annulePar || null,
+          nouvelle: c.remplacement.nouvelle || null, recueLe: c.remplacement.recueLe || null, renvoyeeLe: c.remplacement.renvoyeeLe || null } : null,
         moisRembourses: c.moisRembourses || null,
         hospitalisations: c.hospitalisations || null,
         remboursement: c.remboursement || null,

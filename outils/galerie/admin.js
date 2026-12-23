@@ -254,7 +254,7 @@ const COMMANDE = {
 };
 
 // Commande à envoyer dont la préparation est déjà entamée (étape où reprendre, étapes faites).
-// etape : rang parmi les étapes affichées (« Liée à la bonne famille ? » sautée ici, pas de famille préparée) ;
+// etape : rang parmi les étapes affichées (« Relier à la famille » sautée ici, pas de famille préparée) ;
 // « Éteindre la tablette » (10/12) avant « La tablette dans le carton ».
 function avecPreparation(etape, faites) {
   const g = gestionDonnees({});

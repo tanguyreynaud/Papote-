@@ -180,6 +180,25 @@ async function entrerDansLaFamille(t) {
   return p.fid;
 }
 
+// « Relier à la famille » (admin, 23/12) : la tablette, allumée chez Papote, entre dès que le serveur la confirme.
+async function entrerChezPapote(t) {
+  for (let i = 0; i < 100; i += 1) {
+    if (((await s.lire(`pairings/${t.code}`)) || {}).status === 'confirmed') return entrerDansLaFamille(t);
+    await new Promise((r) => { setTimeout(r, 100); });
+  }
+  throw new Error('la tablette n\'a pas été confirmée');
+}
+
+// Tablette déjà dans sa famille, rallumée (chez le client, après « Éteindre pour le colis ») : Sync.java, colisValue.
+async function allumer(t) {
+  await s.db.doc(`families/${t.fid}/members/${t.tabletUid}`).update({
+    colis: { demarreLe: s.Timestamp.fromMillis(Date.now()) }, lastOnline: s.Timestamp.fromMillis(Date.now()),
+  });
+  // reveil.js (reveilMembres) n'est pas joué par la simulation : la même suite que lui.
+  await require('../gestion').suivreChezPapote(t.fid);
+  await s.calme();
+}
+
 // La tablette appelle (bouton d'un proche, ou SOS : toute la famille). Renvoie l'id de l'appel.
 async function appelerDepuisLaTablette(t, { vers = null, sos = 0 } = {}) {
   const ref = s.db.collection(`families/${t.fid}/calls`).doc();
@@ -274,5 +293,5 @@ async function rejoindre(proche, fid, { attente = false } = {}) {
 
 module.exports = {
   RELAIS, TANGUY, commeAdmin, tablettePreparee, simSurTablette, simTestee, repondreOrdreSim, preparerEtEnvoyer, commanderSurLeSite, commanderEtPayer, commandeDAvant, entrerParInvitation,
-  afficherCode, entrerDansLaFamille, entrerDansFamillePreparee, appelerDepuisLaTablette, installer, envoyer, rejoindre,
+  afficherCode, entrerDansLaFamille, entrerChezPapote, allumer, entrerDansFamillePreparee, appelerDepuisLaTablette, installer, envoyer, rejoindre,
 };
