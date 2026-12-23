@@ -6610,7 +6610,7 @@ function renderTelephonesAppels(members) {
     const lien = document.createElement('button');
     lien.type = 'button'; lien.className = 'ordre-appel-btn';
     lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>'
-      + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Qui la tablette appelle en premier</span></span>'
+      + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Pour les appels et le SOS</span></span>'
       + '<svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
     // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
     lien.addEventListener('click', () => {
