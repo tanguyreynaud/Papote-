@@ -187,7 +187,7 @@ function question() {
   }
   if (q.id === 'numero') {
     const b = q.choix.map((c) => `<button class="${c.v === 'inconnu' ? 'sais-pas' : ''}" data-v="${esc(c.v)}">${esc(String(c.x).replace(/^T-/, 'T\u2011'))}</button>`).join('');
-    return `<h1>Quel numéro est écrit sur la boîte ?</h1><div class="ctx">Écrit au feutre à la réception du colis.</div><div class="numeros">${b}</div>`;
+    return `<h1>Quel numéro est écrit sur la boîte ?</h1><div class="ctx">Il est sur l'étiquette collée à la réception du colis.</div><div class="numeros">${b}</div>`;
   }
   const deux = q.choix.length === 2 && q.choix[0].v === 'O' && q.choix[1].v === 'N';
   const b = q.choix.map((c, i) => `<button class="${deux ? (i ? 'non' : 'oui') : i ? '' : 'p'}" data-v="${esc(c.v)}">${esc(c.x)}</button>`).join('');
@@ -219,7 +219,7 @@ function fin() {
   }
   if (f.ok) {
     return `<div class="centre"><div class="rond v">✓</div><h1>Prête !</h1>
-      ${f.ref ? `<div class="ctx">Écris sur le carton :</div><div class="tag">${esc(f.ref)}</div>` : '<div class="ctx">Pas de numéro : le stock n\'est pas relié à ce PC.</div>'}
+      ${f.ref ? `<div class="ctx">Numéro à avoir sur la boîte :</div><div class="tag">${esc(f.ref)}</div>` : '<div class="ctx">Pas de numéro : le stock n\'est pas relié à ce PC.</div>'}
       ${f.achat ? `<div class="achat">Achat : ${esc(f.achat.split(' · ').length > 2 ? f.achat.split(' · ').slice(1).join(' · ') : f.achat)}</div>` : ''}
       <div class="btns"><button class="p" data-a="installer">Une autre tablette</button><button data-a="fermer">Fermer</button></div>
       <div class="petit">Pour la ranger : 5 s sur le logo Papote, puis «&nbsp;Éteindre pour le colis&nbsp;».</div></div>`;
