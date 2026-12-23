@@ -152,7 +152,9 @@ export function pendingEmail() {
 
 /** Appli de l'écran d'accueil d'un iPhone : la connexion passe par un code à taper (pas pour un ancien profil sans
  *  compte, qui garde le lien pour conserver son profil). */
-export const codePossible = () => appliIphone() && !(auth.currentUser && auth.currentUser.isAnonymous);
+// Appli Android Papote (23/12) : un lien de l'e-mail s'ouvrirait dans Chrome, pas dans l'appli → le code aussi.
+const appliAndroid = () => /PapoteAndroid\//.test(navigator.userAgent);
+export const codePossible = () => (appliIphone() || appliAndroid()) && !(auth.currentUser && auth.currentUser.isAnonymous);
 /** Un code à 6 chiffres a été envoyé à pendingEmail() et pas encore utilisé. */
 export function codeAttendu() {
   try { return localStorage.getItem(`${EMAIL_KEY}.code`) === '1' && !!localStorage.getItem(EMAIL_KEY); } catch (e) { return false; }

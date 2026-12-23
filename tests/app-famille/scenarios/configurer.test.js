@@ -117,3 +117,37 @@ test('Navigateur : pas de page « Configurer votre téléphone »', async () => 
   await leo.page.waitForTimeout(2_000);
   assert.strictEqual(await leo.page.locator('#configurer').count(), 0);
 });
+
+// Pixel de Tanguy (23/12) : la WebView de l'appli (« ; wv) ») était prise pour Messenger : carte « Pour rester
+// connecté », lien par e-mail qui s'ouvrait dans Chrome. Dans l'appli : pas de carte, pas de Google, un code à 6 chiffres.
+test('Appli Android, connexion : ni carte « autre appli » ni Google, un code à 6 chiffres ; Messenger : la carte, puis « ou »', async () => {
+  const ua = 'Mozilla/5.0 (Linux; Android 16; Pixel 9a; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36';
+  const avecUa = (t, u) => t.context.addInitScript((u) => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u, configurable: true });
+  }, u);
+
+  const paul = await banc.telephone('Paul');
+  await avecUa(paul, `${ua} PapoteAndroid/1.2`);
+  await g.ouvrir(paul);
+  await g.attendreVue(paul, 'view-login');
+  assert.ok(await paul.page.locator('#login-autre-appli').isHidden(), 'pas de carte « Pour rester connecté »');
+  assert.ok(await paul.page.locator('#login-autre-appli-ou').isHidden());
+  assert.ok(await paul.page.locator('#btn-google').isHidden(), 'Google refuse les WebView');
+  assert.ok(await paul.page.locator('#login-install').isHidden(), 'déjà dans l\'appli : rien à installer');
+  await paul.page.waitForTimeout(600); // fondu d'arrivée fini, pour la capture
+  if (process.env.CAPTURES) await paul.page.screenshot({ path: `${process.env.CAPTURES}/appli-connexion.png` });
+  await paul.page.fill('#login-email', 'paul.appli@exemple.fr');
+  await paul.page.click('#btn-email');
+  await g.attendreVue(paul, 'view-code');
+  await paul.page.waitForTimeout(600);
+  if (process.env.CAPTURES) await paul.page.screenshot({ path: `${process.env.CAPTURES}/appli-code.png` });
+
+  const zoe = await banc.telephone('Zoé');
+  await avecUa(zoe, `${ua} [FB_IAB/Orca-Android;FBAV/450.0]`);
+  await g.ouvrir(zoe);
+  await g.attendreVue(zoe, 'view-login');
+  assert.match(await zoe.page.locator('#login-autre-appli').innerText(), /Pour rester connecté/);
+  assert.ok(await zoe.page.locator('#login-autre-appli-ou').isVisible(), '« ou » entre la carte et le lien par e-mail');
+  await zoe.page.waitForTimeout(600);
+  if (process.env.CAPTURES) await zoe.page.screenshot({ path: `${process.env.CAPTURES}/messenger-connexion.png` });
+});

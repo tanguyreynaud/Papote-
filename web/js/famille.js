@@ -1,7 +1,7 @@
 // App famille : envoyer photos, vidéos et messages vers la tablette.
 import './retour.js';
 import './vieux-navigateur.js';
-import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative } from './appli-android.js';
+import { limiterGalerie, envoiCommence, envoiAvance, envoiFini, reglagesPuis, preparerVideoNative, dansAppliAndroid } from './appli-android.js';
 import { configurerAFaire, ouvrirConfigurer } from './configurer.js';
 import { suivreSelecteur, libererCameras } from './boite-noire.js';
 import './clavier.js';
@@ -10265,7 +10265,8 @@ window.addEventListener('appinstalled', rememberInstalled);
 // Ouverte dans l'app Android, ou installée et lancée de son icône : rien à proposer. Avant, inNativeApp() suffisait à
 // tout cacher, mais son jeton est gardé par Chrome (même stockage que l'app) : une fois l'app Android ouverte, Papote
 // dans Chrome ne proposait plus jamais l'installation, même après avoir désinstallé l'app (Tanguy, 05/12).
-const appliInstalleeOuverte = () => launchedFromHomeScreen() || dansAppAndroid() || !!window.PapoteNatif;
+// Appli Papote Android (WebView, 23/12) et iPhone : déjà l'appli, rien à installer.
+const appliInstalleeOuverte = () => launchedFromHomeScreen() || dansAppAndroid() || !!window.PapoteNatif || dansAppliAndroid() || inIosApp() || /PapoteAndroid\//.test(navigator.userAgent);
 async function renderInstallCard() {
   if (appliInstalleeOuverte()) { badgeDu('btn-install', false); $('login-install').hidden = true; $('phone-install').hidden = true; return; }
   // L'ancien souvenir « déjà installée » cachait le bouton même après une désinstallation.
@@ -10296,7 +10297,9 @@ const navigateurAndroid = (ua = navigator.userAgent) => (/SamsungBrowser/.test(u
 // Page ouverte à l'intérieur d'une autre appli (lien d'invitation touché dans Messenger, Facebook, Instagram…) : ce
 // n'est pas un vrai navigateur. Google refuse d'y connecter un compte (sa page d'erreur est en anglais), on ne peut
 // pas y installer Papote, et rien n'y est gardé d'une fois sur l'autre.
-const dansUneAutreAppli = (ua = navigator.userAgent) => /FBAN|FBAV|FB_IAB|Instagram|; wv\)|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|MicroMessenger/.test(ua);
+// « ; wv) » = une WebView Android : aussi celle de l'appli Papote, qui n'est pas « une autre appli » (Tanguy 23/12, Pixel).
+const dansUneAutreAppli = (ua = navigator.userAgent) => !/PapoteAndroid\//.test(ua)
+  && /FBAN|FBAV|FB_IAB|Instagram|; wv\)|Line\/|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|MicroMessenger/.test(ua);
 
 async function installerApp() {
   if (PLAY_STORE_URL && isAndroid() && !inNativeApp()) {
@@ -11891,7 +11894,8 @@ function showLoginError(message) {
 
 // Appli iPhone : Google refuse de connecter un compte dans une appli, et Apple exigerait alors « Se connecter avec
 // Apple » (règle 4.8). La connexion y passe par l'e-mail et le code à 6 chiffres, comme l'appli de l'écran d'accueil.
-if (inIosApp()) {
+// Appli Android Papote (23/12) : Google refuse aussi de se connecter dans une WebView (« disallowed_useragent »).
+if (inIosApp() || dansAppliAndroid() || /PapoteAndroid\//.test(navigator.userAgent)) {
   $('btn-google').hidden = true;
   const ou = $('btn-google').nextElementSibling;
   if (ou && ou.classList.contains('or')) ou.hidden = true;
@@ -11911,6 +11915,8 @@ if (dansUneAutreAppli() && !inNativeApp()) {
   titre.textContent = 'Pour rester connecté';
   $('login-autre-appli').replaceChildren(titre, document.createElement('br'), 'Touchez ••• en haut à droite, puis « Ouvrir dans le navigateur ».');
   $('login-autre-appli').hidden = false;
+  // Deux chemins : le navigateur, OU le lien par e-mail juste en dessous (Tanguy 23/12 : « un ou entre les deux »).
+  $('login-autre-appli-ou').hidden = false;
 }
 // L'appli iPhone redonne son état au démarrage, puis à chaque changement (jeton, notifications autorisées dans les
 // Réglages) : la carte « Ce téléphone » suit, et le nouveau jeton est rangé.
