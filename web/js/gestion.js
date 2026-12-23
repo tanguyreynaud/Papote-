@@ -14,7 +14,6 @@ import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/
 import {
   appeler, donnees as lireDonnees, signalerChangement, messageErreur, reveiller, afficherErreur, lienErreur, lienOnglet,
 } from './gestion-api.js';
-import { ouvrirParcours } from './parcours.js';
 import { carteHistorique } from './historique.js';
 import { pagePermise, tachePermise, mesDroits } from './droits.js';
 import {
@@ -22,6 +21,7 @@ import {
   query, orderBy, limit, where, collectionGroup,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { creerPageColis } from './colis.js';
+import { listeQuantites } from './quantites.js';
 import { simVue, texteBloquee, reseauMobile, reseauAVoir, reseauVuDe, noterReseauVu, modePush, go as enGo, consoForfait, moOuGo, BLOCAGES_SIM, blocagesFaits, CASE_HORS_FORFAIT, horsForfaitBloque } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
@@ -335,7 +335,7 @@ const TITRES = {
   client: 'Client',
   depense: 'Dépense',
   sim: 'Carte SIM',
-  accessoire: 'Accessoire',
+  accessoire: 'Article',
   services: 'Services',
   service: 'Service',
   nouveau: 'Ajouter',
@@ -995,7 +995,7 @@ function afficherAccueil() {
     // Réseau mobile faible chez un client et notifications d'une tablette en secours : plus de ligne (Tanguy, 08/12) ;
     // la page de la tablette les montre toujours, et la tablette continue de marcher (secours toutes les 5 min).
     [simsARegarder, `${simsARegarder} carte${simsARegarder > 1 ? 's' : ''} SIM à regarder (promo, activation, carte bancaire)`, '#stock/sim', 'ko'],
-    ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, '#stock/accessoires', a.manque ? 'ko' : '']),
+    ...accessoires.map((a) => [1, a.manque ? `${a.nom} : il en manque ${a.manque} pour les envois` : `${a.nom} : stock bas (${a.quantite || 0})`, `#stock/${ONGLET_RAYON[rayonDe(a)]}`, a.manque ? 'ko' : '']),
     // Stock bas sous le seuil réglé sur la page Matériel (Tanguy, 21/12).
     [bas.tablette ? 1 : 0, bas.tablette, '#stock', ''],
     [bas.sim ? 1 : 0, bas.sim, '#stock/sim', ''],
@@ -1218,6 +1218,13 @@ const dessinerColis = creerPageColis($('page-colis'), { h, etatCommande: (c) => 
     if (!/^image\/(png|jpeg|webp)$/.test(fichier.type)) throw new Error('Photo JPEG ou PNG seulement.');
     if (fichier.size > MAX_PIECE) throw new Error('Photo trop lourde (6 Mo au plus).');
     return appeler('gestionLireFacture', { usage: 'colis', type: fichier.type, contenu: await lireFichier(fichier) });
+  },
+  releverMails: () => appeler('gestionCourrierMaintenant'),
+  async joindreCommande(brut) {
+    const fichier = await alleger(brut);
+    if (!TYPES_LECTURE.test(fichier.type)) throw new Error('PDF, JPEG ou PNG seulement.');
+    if (fichier.size > MAX_PIECE) throw new Error('Document trop lourd (6 Mo au plus).');
+    return appeler('gestionLireFacture', { usage: 'commande', nom: fichier.name, type: fichier.type, contenu: await lireFichier(fichier) });
   } });
 
 let vueCommandes = null; // liste affichée dans Commandes (a-envoyer, en-route, retour, toutes)
@@ -1921,13 +1928,17 @@ function zoneMaterielRecu(c, t) {
   // Tablette manquante : sa carte SIM est dedans, cochée avec elle (décochable si la carte est revenue seule).
   const caseDe = (k) => cases.map((l) => l.querySelector('input')).find((i) => i.value === k);
   if (caseDe('sim')) caseDe('tablette').addEventListener('change', (e) => { caseDe('sim').checked = e.target.checked; });
+  // Articles partis avec la tablette : ceux qui se réutilisent sont comptés revenus, à corriger ici.
+  const partis = ((t && t.articlesPartis) || []).map((a) => ({ ...a, fiche: donnees.accessoires.find((x) => x.id === a.id) })).filter((a) => a.fiche);
+  const revenus = Object.fromEntries(partis.map((a) => [a.id, a.fiche.retour ? a.n : 0]));
   const msg = h('p', { class: 'small error', hidden: true });
   const titre = h('strong', {}, 'Colis de retour reçu. ');
   let enMain = false;
   const zone = h('div', { class: 'zone-remplacement no-print', hidden: true },
     h('p', {}, titre, c.offerte ? 'Cochez ce qui manque (commande offerte : rien n\'est prélevé).' : 'Cochez ce qui manque, ce sera prélevé au client :'),
     c.restitution && c.restitution.statut === 'facturee' ? h('p', { class: 'small' }, 'Le matériel non rendu a déjà été prélevé : il sera remboursé au client en enregistrant le retour.') : null,
-    ...cases, msg);
+    ...cases, partis.length ? h('p', {}, h('strong', {}, 'Ce qui revient en bon état'), ' rentre en stock :') : null,
+    partis.length ? listeQuantites(partis.map((a) => ({ id: a.id, nom: a.nom, sansStock: true })), revenus) : null, msg);
   zone.ouvrir = (main) => {
     enMain = main;
     titre.textContent = main ? 'Tablette reçue en main propre. ' : 'Colis de retour reçu. ';
@@ -1956,7 +1967,7 @@ function zoneMaterielRecu(c, t) {
         // Avant, un échec ici était avalé : la page disait « Retour enregistré » et la fiche restait « Chez le client ».
         let ficheKo = null;
         if (t) {
-          await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: manquants.includes('tablette') ? 'perdue' : 'revenue' } })
+          await appeler('gestionStock', { action: 'modifier', id: t.id, champs: { etat: manquants.includes('tablette') ? 'perdue' : 'revenue', ...(partis.length ? { articlesRevenus: revenus } : {}) } })
             .catch((err) => { ficheKo = err; });
         }
         donnees = await lireDonnees(true);
@@ -2061,6 +2072,10 @@ function formulaireRemplacement(c, t) {
     h('option', { value: 'casse' }, c.offerte ? 'Casse (offerte : gratuit)' : 'Casse (130 €)'),
     h('option', { value: 'perte' }, c.offerte ? 'Perte ou vol (offerte : gratuit)' : `Perte ou vol (${prixPerte} €)`));
   const motif = h('input', { placeholder: 'Motif (Ex. : écran cassé)', hidden: true });
+  const combien = h('input', { type: 'number', min: '1', max: '100', value: '1', inputmode: 'numeric', 'aria-label': 'Combien', hidden: true });
+  // Tablette : ce qui part avec la nouvelle (rien par défaut, le client garde son chargeur et son support).
+  const articles = {};
+  const avec = h('div', { class: 'remplacement-articles', hidden: true }, h('strong', {}, 'Dans le colis, en plus de la tablette'), listeQuantites(donnees.accessoires, articles));
   const bouton = h('button', { type: 'submit', class: 'secondary small-btn', hidden: true }, 'Remplacer');
   const msg = h('p', { class: 'small muted', hidden: true });
   const libres = {
@@ -2082,6 +2097,7 @@ function formulaireRemplacement(c, t) {
       : [h('option', { value: '' }, 'Rien de disponible en stock')]));
     for (const el of [nouveau, motif, bouton, msg]) el.hidden = !k;
     raison.hidden = k !== 'tablette';
+    combien.hidden = k !== 'accessoire';
     msg.className = 'small muted';
     msg.textContent = k ? AIDE[k] : '';
   });
@@ -2090,13 +2106,14 @@ function formulaireRemplacement(c, t) {
   const attenteRetour = !!(c.remplacement && c.remplacement.statut === 'attente-retour');
   const panneSansNouvelle = () => choix.value === 'tablette' && raison.value === 'panne' && !attenteRetour;
   const majPanne = () => {
+    avec.hidden = choix.value !== 'tablette' || !raison.value || panneSansNouvelle() || !donnees.accessoires.length;
     if (choix.value !== 'tablette') { bouton.textContent = 'Remplacer'; return; }
     nouveau.hidden = panneSansNouvelle();
     bouton.textContent = raison.value !== 'panne' ? 'Remplacer' : attenteRetour ? 'Ancienne reçue : envoyer la nouvelle' : 'Demander le retour (panne)';
   };
   raison.addEventListener('change', majPanne);
   choix.addEventListener('change', majPanne);
-  const form = h('form', { class: 'remplacement no-print' }, choix, raison, nouveau, motif, bouton, msg);
+  const form = h('form', { class: 'remplacement no-print' }, choix, raison, nouveau, combien, motif, avec, bouton, msg);
   // Tablette en panne déjà attendue : le formulaire s'ouvre sur le 2e temps.
   if (attenteRetour) {
     choix.value = 'tablette';
@@ -2129,7 +2146,8 @@ function formulaireRemplacement(c, t) {
     msg.textContent = panne && !attenteRetour ? 'Retour de la tablette en panne demandé…' : 'Remplacement en cours…';
     try {
       await patienter(tablette && !gratuit(raison.value) ? 'Prélèvement puis remplacement…' : panne && !attenteRetour ? 'Retour de la tablette en panne…' : 'Remplacement en cours…', () => appeler('gestionStock', {
-        action: 'remplacer', commande: c.id, element: choix.value, nouveau: nouveau.value || null, motif: motif.value, ...(tablette ? { raison: raison.value } : {}),
+        action: 'remplacer', commande: c.id, element: choix.value, nouveau: nouveau.value || null, motif: motif.value, ...(tablette ? { raison: raison.value, articles } : {}),
+        ...(choix.value === 'accessoire' ? { quantite: Number(combien.value) || 1 } : {}),
         ...(panne && attenteRetour ? { ancienneRecue: true } : {}),
       }));
       // Étiquettes faites tout de suite : l'aller pour le colis de remplacement, le retour (envoyé au client par
@@ -2956,7 +2974,7 @@ $('f-sim').addEventListener('submit', async (e) => {
 function accessoiresAPrevoir() {
   const aEnvoyer = donnees.commandes.filter((c) => etatCommande(c) === 'a-envoyer');
   return donnees.accessoires.map((a) => {
-    const besoin = a.parEnvoi ? aEnvoyer.filter((c) => a.parEnvoi === 'tous' || a.parEnvoi === c.formule).length : 0;
+    const besoin = a.parEnvoi ? aEnvoyer.filter((c) => a.parEnvoi === 'tous' || a.parEnvoi === c.formule).length * (a.parColis || 1) : 0;
     const manque = Math.max(0, besoin - (a.quantite || 0));
     const bas = !manque && a.seuil != null && (a.quantite || 0) - besoin <= a.seuil;
     const commandes = (a.attendus || []).reduce((n, x) => n + x.quantite, 0); // commandés, pas encore reçus
@@ -2964,10 +2982,20 @@ function accessoiresAPrevoir() {
   });
 }
 
+// Deux rayons (Tanguy, 23/12) : ce qui reste chez la personne (chargeur, notice, pâte à fixe) et ce qui emballe le colis.
+// Pas encore choisi sur la fiche : deviné d'après le nom.
+const RAYONS = { tablette: 'Accessoires', emballage: 'Emballage' };
+const ONGLET_RAYON = { tablette: 'accessoires', emballage: 'emballage' };
+const rayonDe = (a) => (RAYONS[a.rayon] ? a.rayon
+  : /carton|pochette|enveloppe|scotch|ruban|adh[ée]sif|bulle|[ée]tiquette|kraft|emballage|sachet|feutre/i.test(a.nom || '') ? 'emballage' : 'tablette');
+
 function afficherAccessoires() {
-  remplirTable($('t-accessoires'), [
-    { titre: 'Accessoire' }, { titre: 'En stock', n: 1 }, { titre: 'Part avec', classe: 'pc' }, { titre: 'À savoir', classe: 'pc' },
-  ], accessoiresAPrevoir().sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((a) => {
+  for (const rayon of Object.keys(RAYONS)) afficherRayon(rayon);
+}
+function afficherRayon(rayon) {
+  remplirTable($(rayon === 'emballage' ? 't-emballage' : 't-accessoires'), [
+    { titre: 'Article' }, { titre: 'En stock', n: 1 }, { titre: 'Part avec', classe: 'pc' }, { titre: 'À savoir', classe: 'pc' },
+  ], accessoiresAPrevoir().filter((a) => rayonDe(a) === rayon).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map((a) => {
     const alerte = a.manque ? `il en manque ${a.manque} pour les envois` : a.bas ? 'stock bas' : null;
     const enRoute = a.commandes ? h('span', { class: 'muted' }, `${a.commandes} commandé${a.commandes > 1 ? 's' : ''}`) : null;
     return {
@@ -2976,7 +3004,7 @@ function afficherAccessoires() {
         h('strong', {}, String(a.quantite || 0)), donnees.envoisAccessoire[a.parEnvoi || ''] || '',
         alerte ? h('span', { class: 'texte-ko' }, alerte) : h('span', { class: 'muted' }, a.retour ? 'revient avec la tablette' : 'consommé')],
     };
-  }), { aucun: ['Aucun accessoire pour l\'instant.', 'Touchez « + Ajouter » pour noter le premier.'] });
+  }), { aucun: ['Rien ici pour l\'instant.', 'Une commande reçue l\'ajoute toute seule. Sinon : « + Ajouter ».'] });
 }
 
 // Page d'un accessoire : chaque information se modifie avec son crayon ; la livraison reçue et la suppression
@@ -2985,20 +3013,21 @@ function ouvrirAccessoire(id) {
   location.hash = `#accessoire/${encodeURIComponent(id || 'nouveau')}`;
 }
 $('btn-accessoire').addEventListener('click', () => ouvrirAccessoire(null));
+$('btn-emballage').addEventListener('click', () => ouvrirAccessoire(null));
 
 const entier = (v) => (String(v).trim() === '' ? null : /^-?\d+$/.test(String(v).trim()) ? Number(v) : NaN);
 
 function remplirPageAccessoire(id) {
   const zone = $('dx-corps');
   if (id === 'nouveau') {
-    $('titre-page').textContent = 'Nouvel accessoire';
+    $('titre-page').textContent = 'Nouvel article';
     const f = $('f-accessoire');
     if (zone.contains(f)) return;
     f.reset();
     f.parEnvoi.replaceChildren(...Object.entries(donnees.envoisAccessoire).map(([k, v]) => h('option', { value: k }, v)));
     f.quantite.value = 0;
     f.querySelector('.f-msg').hidden = true;
-    zone.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Nouvel accessoire'), f));
+    zone.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Nouvel article'), f));
     f.nom.focus();
     return;
   }
@@ -3018,29 +3047,32 @@ function remplirPageAccessoire(id) {
     if (Number.isNaN(n) || (n == null && !vide) || n < 0) throw new Error('Un nombre entier, s\'il vous plaît.');
     return n;
   };
-  // Livraison reçue : seulement la quantité. La facture arrive par factures@ (ou « Déposer une facture ») et
-  // fait la dépense ; le prix unitaire se corrige avec son crayon.
-  const livraison = h('form', { class: 'zone-remplacement no-print', hidden: true },
-    h('p', {}, h('strong', {}, 'Livraison reçue. '), 'Combien en avez-vous reçu ? La quantité s\'ajoute au stock.'),
+  // Casse, perte… : combien, pourquoi.
+  const mouvement = h('form', { class: 'zone-remplacement no-print', hidden: true },
     h('div', { class: 'grille' },
-      h('label', {}, 'Quantité reçue ', h('input', { name: 'quantite', inputmode: 'numeric', required: true }))),
-    h('div', { class: 'boutons' }, h('button', { type: 'submit', class: 'primary small-btn' }, 'Ajouter au stock'),
-      h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { livraison.hidden = true; } }, 'Annuler')),
+      h('label', {}, 'Raison ', h('select', { name: 'motif' }, h('option', { value: 'casse' }, 'Casse'), h('option', { value: 'perte' }, 'Perte'),
+        h('option', { value: 'utilise' }, 'Utilisé hors envoi'), h('option', { value: 'compte' }, 'Retrouvé (rentre en stock)'))),
+      h('label', {}, 'Combien ', h('input', { name: 'n', inputmode: 'numeric', value: '1', required: true })),
+      h('label', {}, 'Note (facultatif) ', h('input', { name: 'note', maxlength: '200' }))),
+    h('div', { class: 'boutons' }, h('button', { type: 'submit', class: 'primary small-btn' }, 'Enregistrer'),
+      h('button', { type: 'button', class: 'secondary small-btn', onclick: () => { mouvement.hidden = true; } }, 'Annuler')),
     h('p', { class: 'f-msg small', hidden: true }));
-  livraison.addEventListener('submit', async (e) => {
+  mouvement.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const quantite = entier(livraison.quantite.value);
-    if (!quantite || quantite < 1 || Number.isNaN(quantite)) return message(livraison, 'Quantité illisible : un nombre entier.');
-    await enregistrer(livraison, () => appeler('gestionAccessoire', { action: 'entree', id: a.id, quantite }), `+${quantite} au stock`);
+    const n = entier(mouvement.n.value);
+    if (!n || n < 1 || Number.isNaN(n)) return message(mouvement, 'Quantité illisible : un nombre entier.');
+    const motif = mouvement.motif.value;
+    await enregistrer(mouvement, () => appeler('gestionAccessoire', { action: 'mouvement', id: a.id, n: motif === 'compte' ? n : -n, motif, note: mouvement.note.value }), 'Stock mis à jour');
   });
   const menu = menuPoints([
     ...(a.attendus || []).map((x) => ({ libelle: `Commande de ${x.quantite} annulée`, faire: async () => {
       if (await demander(`Les ${x.quantite} « ${a.nom} » commandés n'arriveront pas ?\n\nIls ne sont plus attendus. Le stock ne change pas.`, { oui: 'Ne plus attendre' })) await sauverAccessoire({ action: 'oublier', id: a.id, cle: x.cle }, 'Plus attendu', 'Enregistrement…');
     } })),
-    a.commandes ? { libelle: 'J\'ai reçu le colis…', faire: () => { location.hash = '#colis/recu'; } } : { libelle: 'Livraison reçue…', faire: () => { livraison.hidden = false; livraison.quantite.focus(); } },
-    { libelle: 'Supprimer l\'accessoire', danger: true, faire: async () => {
-      if (!await demander(`Supprimer « ${a.nom} » de la liste des accessoires ?`, { oui: 'Supprimer', danger: true })) return;
-      if (await sauverAccessoire({ action: 'supprimer', id: a.id }, 'Accessoire supprimé', 'Suppression de l\'accessoire…')) location.hash = '#stock/accessoires';
+    { libelle: 'Casse, perte, autre…', faire: () => { mouvement.hidden = false; mouvement.n.focus(); } },
+    { libelle: 'J\'ai reçu un colis…', faire: () => { location.hash = '#colis/recu'; } },
+    { libelle: 'Supprimer l\'article', danger: true, faire: async () => {
+      if (!await demander(`Supprimer « ${a.nom} » du stock ?`, { oui: 'Supprimer', danger: true })) return;
+      if (await sauverAccessoire({ action: 'supprimer', id: a.id }, 'Article supprimé', 'Suppression…')) location.hash = `#stock/${ONGLET_RAYON[rayonDe(a)]}`;
     } },
   ], `Actions pour ${a.nom}`);
   zone.replaceChildren(
@@ -3052,7 +3084,7 @@ function remplirPageAccessoire(id) {
       stat(String(a.quantite || 0), 'en stock', a.seuil != null ? `alerte sous ${a.seuil}` : 'pas d\'alerte réglée', a.manque || a.bas ? 'neg' : null),
       stat(String(a.besoin || 0), 'à prévoir pour les envois', a.manque ? `il en manque ${a.manque}` : null, a.manque ? 'neg' : null),
       stat(a.prixAchat != null ? euros(a.prixAchat) : 'pas noté', 'prix unitaire', a.prixAchat != null && a.quantite ? `valeur du stock : ${euros(a.prixAchat * a.quantite)}` : null))),
-    livraison,
+    mouvement,
     h('div', { class: 'deux-colonnes egales' },
       h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Le stock'),
         h('dl', { class: 'fiche kv' },
@@ -3064,14 +3096,26 @@ function remplirPageAccessoire(id) {
       ...modif('Achats', (a.depenses || []).length ? h('span', {}, ...a.depenses.flatMap((x, i) => [i ? ', ' : null, lienAchat(x)])) : badge('aucun achat lié', 'neutre'),
         'depenses', { valeur: '', liste: listeAchats(false), titreListe: 'Choisir l\'achat à ajouter', convertir: (v) => (v ? [...(a.depenses || []), v] : (a.depenses || [])) }),
         ))),
-      h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'L\'accessoire'),
+      h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'L\'article'),
         h('dl', { class: 'fiche kv' },
       ...modif('Nom', a.nom, 'nom', { valeur: a.nom }),
+      ...modif('Rayon', RAYONS[rayonDe(a)], 'rayon', { valeur: rayonDe(a), options: Object.entries(RAYONS) }),
       ...modif('Part avec', donnees.envoisAccessoire[a.parEnvoi || ''], 'parEnvoi', { valeur: a.parEnvoi || '', options: Object.entries(donnees.envoisAccessoire) }),
+      ...modif('Par colis', String(a.parColis || 1), 'parColis', { valeur: a.parColis || 1, mode: 'numeric', convertir: (v) => { const n = nombre(v); if (!n) throw new Error('Au moins 1.'); return n; } }),
       ...modif('Au retour', a.retour ? 'Revient et repart chez le client suivant' : 'Consommé à chaque envoi', 'retour', {
         valeur: a.retour ? 'oui' : '', options: [['oui', 'Revient et repart chez le client suivant'], ['', 'Consommé à chaque envoi']], convertir: (v) => v === 'oui' }),
       ...modif('Note', a.note || null, 'note', { valeur: a.note || '', long: true, vide: 'aucune' }),
         )))));
+  // Entrées et sorties, les plus récentes d'abord.
+  const parCommande = new Map(donnees.commandes.map((c) => [c.id, c]));
+  const lignes = [...(a.mouvements || [])].reverse();
+  zone.append(h('div', { class: 'card' }, h('h2', {}, 'Entrées et sorties'), lignes.length
+    ? h('ul', { class: 'mouvements' }, ...lignes.slice(0, 30).map((m) => {
+      const c = m.commande && parCommande.get(m.commande);
+      return h('li', {}, h('strong', { class: m.n < 0 ? 'sorti' : 'entre' }, `${m.n > 0 ? '+' : '−'}${Math.abs(m.n)}`),
+        h('span', {}, c ? h('a', { href: `#commande/${encodeURIComponent(c.id)}` }, `${m.motif} · ${c.nom || c.email || 'client'}`) : m.motif, m.note ? h('small', { class: 'muted' }, m.note) : null),
+        h('span', { class: 'muted' }, jour(m.le)));
+    })) : h('p', { class: 'muted small' }, 'Rien pour l\'instant : chaque envoi, colis reçu, casse ou retour s\'écrira ici.')));
   zone.append(carteHistorique('accessoire', a.id, { traduire: traduireHistorique }));
 }
 
@@ -3242,11 +3286,11 @@ $('f-accessoire').addEventListener('submit', async (e) => {
   const prixAchat = enCentimes(f.prixAchat.value);
   if (quantite == null || Number.isNaN(quantite) || Number.isNaN(seuil)) return message(f, 'Quantité illisible : un nombre entier.');
   if (Number.isNaN(prixAchat)) return message(f, 'Prix illisible (ex. 9,90).');
-  const champs = { nom: f.nom.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat, retour: f.retour.checked, note: f.note.value };
+  const champs = { nom: f.nom.value, rayon: f.rayon.value, parEnvoi: f.parEnvoi.value, quantite, seuil, prixAchat, retour: f.retour.checked, note: f.note.value };
   let nouveau = null;
   const ok = await enregistrer(f, async () => {
     nouveau = await appeler('gestionAccessoire', { action: 'ajouter', champs });
-  }, 'Accessoire ajouté');
+  }, 'Article ajouté');
   if (ok) {
     $('d-accessoire').append(f);
     location.hash = nouveau && nouveau.id ? `#accessoire/${encodeURIComponent(nouveau.id)}` : '#stock/accessoires';
@@ -6582,87 +6626,6 @@ $('f-installer').addEventListener('submit', async (e) => {
     bouton.disabled = false;
     boutonCharge(bouton, false);
   }
-});
-
-// ---------- Réception d'accessoires (routeurs 4G…), pas à pas ----------
-
-const estRouteur = (a) => /routeur|4g|modem|cl[ée]/i.test((a && a.nom) || '');
-
-function etapesReceptionAccessoire() {
-  const acc = (e) => donnees.accessoires.find((a) => a.id === e.id);
-  return [
-    {
-      cle: 'choix',
-      titre: 'Ce qui est arrivé',
-      contenu(zone, e, maj) {
-        const liste = donnees.accessoires.slice().sort((a, b) => estRouteur(b) - estRouteur(a) || a.nom.localeCompare(b.nom, 'fr'));
-        if (!liste.length) {
-          zone.append(h('p', { class: 'error small' }, 'Aucun accessoire : créez-le d\'abord (Ajouter un accessoire).'));
-          return;
-        }
-        e.id = e.id || liste[0].id;
-        const form = h('form', { class: 'grille', onsubmit: (ev) => ev.preventDefault() },
-          h('label', {}, 'Accessoire ', h('select', { name: 'acc' }, ...liste.map((a) => h('option', { value: a.id, selected: a.id === e.id }, a.nom)))),
-          h('label', {}, 'Quantité reçue ', h('input', { name: 'quantite', inputmode: 'numeric', value: e.quantite || '' })),
-          h('label', {}, 'Montant payé (€) (facultatif) ', h('input', { name: 'montant', inputmode: 'decimal', value: e.montant || '' })),
-          h('label', {}, 'Vendeur (facultatif) ', h('input', { name: 'fournisseur', value: e.fournisseur || '' })));
-        const lire = () => {
-          e.id = form.acc.value;
-          e.quantite = form.quantite.value.trim();
-          e.montant = form.montant.value.trim();
-          e.fournisseur = form.fournisseur.value.trim();
-          maj();
-        };
-        form.addEventListener('input', lire);
-        form.addEventListener('change', lire);
-        zone.append(form);
-      },
-      pret: (e) => !!acc(e) && /^\d+$/.test(e.quantite || '') && Number(e.quantite) > 0,
-      valider(e) { e.bons = String(e.quantite); },
-    },
-    {
-      cle: 'test',
-      titre: 'Tester',
-      texte: (e) => (estRouteur(acc(e)) ? 'Testez chaque routeur, un par un :' : 'Vérifiez chaque article :'),
-      cases: (e) => (estRouteur(acc(e)) ? [
-        'Carte SIM de test glissée dans le routeur',
-        'Routeur branché sur une prise USB : le voyant s\'allume',
-        'Après une minute, son Wi-Fi apparaît sur le téléphone (nom et mot de passe sous le capot)',
-        'Téléphone connecté à ce Wi-Fi : une page internet s\'ouvre',
-        'Carte SIM de test retirée',
-      ] : ['Complet et en bon état']),
-      apres: true,
-      contenu(zone, e, maj) {
-        const bons = h('input', { inputmode: 'numeric', value: e.bons || e.quantite, 'aria-label': 'Combien fonctionnent' });
-        bons.addEventListener('input', () => { e.bons = bons.value.trim(); maj(); });
-        zone.append(h('label', { class: 'pc-champ' }, `Combien fonctionnent, sur ${e.quantite} ?`, bons));
-      },
-      pret: (e) => /^\d+$/.test(e.bons || '') && Number(e.bons) <= Number(e.quantite),
-    },
-    {
-      cle: 'stock',
-      titre: 'Ranger',
-      texte: (e) => {
-        const ko = Number(e.quantite) - Number(e.bons);
-        return `${e.bons} ${acc(e) ? acc(e).nom : ''} ajouté${Number(e.bons) > 1 ? 's' : ''} au stock.${ko ? ` Mettez de côté ${ko === 1 ? 'celui qui ne marche pas' : `les ${ko} qui ne marchent pas`} : à renvoyer au vendeur.` : ''}`;
-      },
-      cases: ['Rangés avec le stock'],
-      bouton: 'Ajouter au stock',
-      async valider(e) {
-        if (Number(e.bons) > 0) {
-          await appeler('gestionAccessoire', {
-            action: 'entree', id: e.id, quantite: Number(e.bons), montant: enCentimes(e.montant) || null, fournisseur: e.fournisseur || null,
-          });
-        }
-      },
-    },
-  ];
-}
-
-$('btn-recevoir-accessoire').addEventListener('click', async () => {
-  if (!donnees) return;
-  await ouvrirParcours({ titre: 'Recevoir une livraison', etapes: etapesReceptionAccessoire(), etat: { etape: 0, faits: {} } });
-  signalerChangement();
 });
 
 // « ← Retour » : revient à la page d'avant, comme le bouton retour du téléphone. Sans page d'avant

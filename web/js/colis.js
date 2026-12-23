@@ -2,6 +2,7 @@
 // colis » et « J'envoie un colis », faits pour le téléphone, une question par écran.
 //   #colis                 les deux boutons
 //   #colis/recu            tablettes, cartes SIM, câbles… quelle(s) commande(s) dans ce carton ? Photo du papier du colis, ou à la main, ou « Je ne sais pas »
+//   #colis/commande        commande absente de la liste : sa facture ou son mail, obligatoire
 //   #colis/boites/T-005,…  les numéros à écrire sur les étiquettes à coller (gardés dans l'adresse : page rechargée, rien de perdu)
 //   #colis/envoi[/id]      quelle famille ? puis quelle tablette ? puis les étapes de « Préparer l'envoi »
 // Recevoir une boîte et l'installer sont deux choses séparées : seul le numéro écrit sur la boîte fait le lien, avec
@@ -67,7 +68,11 @@ export function commandesDuPapier(groupes, { numeros = [], expediteur = null } =
   return memes.length === 1 ? memes : [];
 }
 
+const FACTURES = 'factures@mapapote.fr';
+
 const DESSINS = {
+  mail: '<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>',
+  papier: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6"/>',
   photo: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.500" r="3.500"/>',
   recu: '<path d="M3 9h18M5 4h14l2 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9zM12 12v5M9.500 14.500 12 17l2.500-2.500"/>',
   envoi: '<path d="M3 9h18M5 4h14l2 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9zM12 17v-5M9.500 14.500 12 12l2.500 2.500"/>',
@@ -77,10 +82,11 @@ const dateCourte = (ms) => new Date(ms).toLocaleDateString('fr-FR', { day: '2-di
 // Trait d'union insécable : « T-005 » ne se coupe jamais.
 const numeroAffiche = (ref) => String(ref).replace(/-/g, '\u2011');
 
-// outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), annoncer }.
-export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
+// outils : { h (élément HTML), etatCommande, lirePhoto (fichier → { numeros, expediteur }), joindreCommande (fichier → { fait }), releverMails, annoncer }.
+export function creerPageColis(zone, { h, etatCommande, lirePhoto, joindreCommande, releverMails, annoncer }) {
   let choix = new Map(); // commande cochée → { produit → nombre dans ce carton }
-  let sansFacture = 0; // boîtes « Pas dans la liste »
+  let connues = null; // commandes d'avant celle qu'on vient de joindre : la nouvelle est cochée d'office
+  let manque = null; // reçu moins que commandé : ce qui reste attendu, rappelé après « Recevoir »
   let inconnues = 0; // boîtes « Je ne sais pas » : les commandes les plus anciennes
   let lecture = null; // ce que la photo du papier a donné
   let cle = null; // ce colis-ci : un nouvel essai après une coupure ne crée pas les boîtes deux fois
@@ -94,12 +100,15 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
   const retour = (href, texte) => h('p', { class: 'colis-retour' }, h('a', { href }, `‹ ${texte}`));
   const titre = (texte, detail) => [h('h2', { class: 'colis-titre' }, texte), detail ? h('p', { class: 'colis-detail' }, detail) : null];
 
+  const resteAttendu = () => (manque ? h('p', { class: 'colis-lecture', role: 'status' }, h('strong', {}, 'Pas arrivé : '), `${manque}. Papote l'attend toujours : ça reste dans la liste pour le prochain colis.`) : null);
+
   function accueil(d) {
     const attendues = commandesAttendues(d).length;
     const familles = d.commandes.filter((c) => etatCommande(c) === 'a-envoyer').length;
     const bouton = (href, nom, texte, detail) => h('a', { href, class: 'colis-bouton' }, dessin(nom),
       h('span', {}, h('strong', {}, texte), h('small', {}, detail)));
     return [
+      resteAttendu(),
       bouton('#colis/recu', 'recu', 'J\'ai reçu un colis', attendues ? `${pluriel(attendues, 'commande')} attendue${attendues > 1 ? 's' : ''}` : 'Aucune commande attendue'),
       h('p', { class: 'colis-ou' }, 'ou'),
       bouton('#colis/envoi', 'envoi', 'J\'envoie un colis', familles ? `${pluriel(familles, 'famille')} attend${familles > 1 ? 'ent leur' : ' sa'} tablette` : 'Aucune famille n\'attend'),
@@ -117,6 +126,13 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
   function reception(d) {
     const groupes = commandesAttendues(d);
     const connus = new Set(groupes.map((g) => g.cle));
+    const nouvelles = connues ? groupes.filter((g) => !connues.has(g.cle)) : [];
+    if (nouvelles.length) {
+      for (const g of nouvelles) choix.set(g.cle, Object.fromEntries(g.produits.map((p) => [p.cle, p.max])));
+      lecture = 'Commande ajoutée et cochée. Vérifie les quantités.';
+      connues = null;
+    }
+    manque = null;
     choix = new Map([...choix].filter(([k]) => connus.has(k)));
     const redessiner = () => dessiner(d);
     const tout = (g) => Object.fromEntries(g.produits.map((p) => [p.cle, p.max]));
@@ -143,7 +159,7 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
       h('label', {}, h('input', { type: 'checkbox', checked: coche, onchange: basculer }), h('span', {}, h('strong', {}, texte), h('small', {}, detail))), suite);
     const coches = groupes.filter((g) => choix.has(g.cle)).flatMap((g) => g.produits.map((p) => ({ p, n: pris(g, p) }))).filter((x) => x.n);
     const nombre = (genre) => coches.filter((x) => x.p.genre === genre).reduce((a, x) => a + x.n, 0);
-    const nBoites = nombre('tablette') + sansFacture + inconnues;
+    const nBoites = nombre('tablette') + inconnues;
     const nAutres = nombre('sim') + nombre('accessoire');
     const total = nBoites + nAutres;
     const recevoir = h('button', { type: 'button', class: 'primary colis-valider', disabled: !total, onclick: async () => {
@@ -154,8 +170,10 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
       const ids = arrives('tablette').flatMap(({ p, n }) => p.ids.slice(0, n)).concat(libres.slice(0, inconnues).map((t) => t.id));
       cle = cle || crypto.randomUUID();
       try {
-        const r = await patienter('Entrée en stock…', () => appeler('gestionParcours', { type: 'colis', ids, sims, accessoires, sansFacture, cle }));
-        choix = new Map(); sansFacture = 0; inconnues = 0; lecture = null; cle = null;
+        const r = await patienter('Entrée en stock…', () => appeler('gestionParcours', { type: 'colis', ids, sims, accessoires, cle }));
+        const restes = groupes.filter((g) => choix.has(g.cle)).flatMap((g) => g.produits.filter((p) => p.max > pris(g, p)).map((p) => `${p.max - pris(g, p)} × ${p.nom} (${g.vendeur})`));
+        manque = restes.join(', ') || null;
+        choix = new Map(); inconnues = 0; lecture = null; cle = null;
         // Des tablettes : leurs numéros à coller. Sinon rien d'autre à faire.
         location.hash = r.boites.length ? `#colis/boites/${r.boites.map((b) => b.ref).join(',')}` : '#colis';
         if (nAutres) annoncer(`${pluriel(nAutres, 'produit')} en stock`);
@@ -167,7 +185,7 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
     } }, !total ? 'Recevoir' : nAutres ? `Recevoir ${pluriel(total, 'produit')}` : `Recevoir ${pluriel(total, 'tablette')}`);
     return [
       retour('#colis', 'Stocks et envois'),
-      ...titre('Qu\'y a-t-il dans le carton ?', 'Coche tout ce que tu as reçu.'),
+      ...titre('Qu\'y a-t-il dans le carton ?', groupes.length ? 'Coche tout ce que tu as reçu. Il en manque ? Baisse le nombre avec −.' : 'Aucune commande attendue pour l\'instant.'),
       ...(groupes.length ? [bouton, photo, lecture ? h('p', { class: 'colis-lecture', role: 'status' }, lecture) : null, h('p', { class: 'colis-ou' }, 'ou coche la commande')] : []),
       ...groupes.map((g) => ligne(choix.has(g.cle), [g.vendeur, g.numero ? `n° ${g.numero}` : null].filter(Boolean).join(' · '),
         [g.produits.map((p) => `${p.max} × ${p.nom}`).join(', '), g.le ? `commandée le ${dateCourte(g.le)}` : null].filter(Boolean).join(' · '),
@@ -177,9 +195,52 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
           : g.produits[0].max > 1 ? compteur(pris(g, g.produits[0]), g.produits[0].max, (n) => { choix.get(g.cle)[g.produits[0].cle] = n; redessiner(); }, 'Dans ce carton') : null)),
       libres.length ? ligne(inconnues > 0, 'Je ne sais pas', 'Tablettes : la commande la plus ancienne', () => { inconnues = inconnues ? 0 : 1; redessiner(); },
         inconnues && libres.length > 1 ? compteur(inconnues, libres.length, (n) => { inconnues = n; redessiner(); }) : null) : null,
-      ligne(sansFacture > 0, 'Pas dans la liste', 'Tablettes sans facture pour l\'instant', () => { sansFacture = sansFacture ? 0 : 1; redessiner(); },
-        sansFacture ? compteur(sansFacture, 50, (n) => { sansFacture = n; redessiner(); }) : null),
+      h('a', { class: 'colis-ligne lien', href: '#colis/commande' }, h('span', {}, h('strong', {}, 'Ma commande n\'est pas là'), h('small', {}, 'Joindre sa facture ou son mail')),
+        h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›')),
       h('div', { class: 'colis-pied' }, recevoir),
+    ];
+  }
+
+  // Rien n'entre en stock sans achat (Tanguy, 23/12) : la facture ou le mail d'abord, puis la commande est dans la liste.
+  function commande(d) {
+    const fichier = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: async () => {
+      const f = fichier.files[0];
+      fichier.value = '';
+      if (!f) return;
+      const avant = new Set(commandesAttendues(d).map((g) => g.cle));
+      try {
+        const r = await patienter('Lecture de la commande…', () => joindreCommande(f));
+        connues = avant;
+        lecture = r.fait ? `Rien d'ajouté : ${r.fait}.` : 'Achat enregistré. S\'il n\'est pas dans la liste, il n\'y avait rien à mettre en stock.';
+        location.hash = '#colis/recu';
+        signalerChangement();
+      } catch (e) {
+        prevenir(`Ce n'est pas enregistré.\n\n${messageErreur(e)}`);
+      }
+    } });
+    return [
+      retour('#colis/recu', 'Le carton'),
+      ...titre('Joins la commande', 'Il faut sa facture ou le mail de confirmation du vendeur : Papote y lit les produits et le prix.'),
+      h('button', { type: 'button', class: 'colis-bouton', onclick: () => fichier.click() }, dessin('papier'),
+        h('span', {}, h('strong', {}, 'Choisir le document'), h('small', {}, 'PDF, photo ou capture d\'écran du mail'))), fichier,
+      h('p', { class: 'colis-ou' }, 'ou'),
+      h('a', { class: 'colis-bouton', href: 'https://mail.google.com/mail/', target: '_blank', rel: 'noopener' }, dessin('mail'),
+        h('span', {}, h('strong', {}, 'Ouvrir Gmail'), h('small', {}, 'Transfère le mail de la commande à :'))),
+      h('p', { class: 'colis-adresse' }, h('strong', {}, FACTURES), h('button', { type: 'button', class: 'secondary small-btn', onclick: async () => {
+        try { await navigator.clipboard.writeText(FACTURES); annoncer('Adresse copiée'); } catch { prevenir(`L'adresse est : ${FACTURES}`); }
+      } }, 'Copier')),
+      h('div', { class: 'colis-pied' }, h('button', { type: 'button', class: 'primary', onclick: async () => {
+        const avant = new Set(commandesAttendues(d).map((g) => g.cle));
+        try {
+          await patienter('Papote cherche ton mail…', releverMails);
+          connues = avant;
+          lecture = 'Pas de nouvelle commande trouvée. Le mail met parfois une minute à arriver : réessaie dans « Ma commande n\'est pas là ».';
+          location.hash = '#colis/recu';
+          signalerChangement();
+        } catch (e) {
+          prevenir(`Les mails n'ont pas pu être lus.\n\n${messageErreur(e)}`);
+        }
+      } }, 'C\'est transféré')),
     ];
   }
 
@@ -209,6 +270,7 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
     const abimee = h('button', { type: 'button', class: 'secondary', onclick: abimer }, 'Une boîte abîmée');
     return [
       h('p', { class: 'colis-ok', role: 'status' }, h('span', { 'aria-hidden': 'true' }, '✓'), `Colis reçu : ${pluriel(refs.length, 'boîte')}`),
+      resteAttendu(),
       h('h2', { class: 'colis-titre' }, refs.length > 1 ? 'Colle les étiquettes' : 'Colle l\'étiquette'), consigne, grille,
       h('div', { class: 'colis-pied deux' }, abimee, h('a', { href: '#colis', class: 'bouton primary' }, 'C\'est collé')),
     ];
@@ -244,7 +306,7 @@ export function creerPageColis(zone, { h, etatCommande, lirePhoto, annoncer }) {
   function dessiner(d) {
     const [, vue, reste] = location.hash.slice(1).split('/');
     const refs = decodeURIComponent(reste || '').split(',').filter((r) => /^T-\d{1,5}$/.test(r));
-    const contenu = vue === 'recu' ? reception(d) : vue === 'boites' && refs.length ? boites(d, refs)
+    const contenu = vue === 'recu' ? reception(d) : vue === 'commande' ? commande(d) : vue === 'boites' && refs.length ? boites(d, refs)
       : vue === 'envoi' ? envoi(d, reste ? decodeURIComponent(reste) : null) : accueil(d);
     zone.classList.toggle('accueil', !vue);
     zone.replaceChildren(...contenu.filter(Boolean));

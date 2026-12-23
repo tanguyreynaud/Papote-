@@ -1339,6 +1339,7 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body #page-colis .colis-bouton small { font-weight: 400; color: var(--muted); }
 .admin-body #page-colis .colis-ou { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 16px; font-weight: 600; }
 .admin-body #page-colis .colis-ou::before, .admin-body #page-colis .colis-ou::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.admin-body #page-colis .colis-adresse { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--indigo-fond); font-size: 17px; }
 .admin-body #page-colis .colis-lecture { padding: 12px 16px; border-radius: 14px; background: var(--indigo-fond); font-size: 16px; }
 /* « À faire » de chaque espace : au téléphone seulement, l'ordinateur garde sa liste sur l'accueil. */
 .admin-body .contenu .taches-espace { display: none; }
@@ -1382,3 +1383,23 @@ body:has([data-panneau].attend:not([hidden])) #periode { visibility: hidden; }
 .admin-body #page-colis .colis-numeros button.abimee { border-color: var(--danger); color: var(--danger); }
 .admin-body #page-colis .colis-numeros.a-choisir button:not(:disabled) { border-style: solid; border-color: var(--accent); color: var(--accent); }
 .admin-body #page-colis .colis-numeros.choix button { border: 0; background: var(--accent); color: #fff; }
+
+/* Combien de chaque article (quantites.js) et entrées et sorties d'un article (23/12). */
+.admin-body .quantites { display: grid; gap: 8px; margin: 8px 0; }
+.admin-body .quantite-ligne { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.admin-body .quantite-ligne > span { flex: 1; min-width: 0; font-weight: 600; }
+.admin-body .quantite-ligne small { display: block; font-weight: 400; font-size: 13px; }
+.admin-body .quantite-ligne strong { min-width: 26px; text-align: center; font-size: 18px; }
+.admin-body .quantite-ligne button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--accent); font-size: 22px; font-weight: 700; }
+.admin-body .quantite-ligne button:disabled { color: #b9b2c3; }
+.admin-body .quantites > .link { justify-self: start; min-height: 44px; }
+.admin-body .mouvements { list-style: none; margin: 0; padding: 0; }
+.admin-body .mouvements li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.admin-body .mouvements li:first-child { border-top: 0; }
+.admin-body .mouvements li > span:nth-child(2) { flex: 1; min-width: 0; }
+.admin-body .mouvements small { display: block; }
+.admin-body .mouvements strong { min-width: 34px; }
+.admin-body .mouvements .entre { color: #047857; }
+.admin-body .mouvements .sorti { color: var(--danger); }
+.admin-body .remplacement-articles { flex-basis: 100%; }
+.admin-body .remplacement-articles[hidden] { display: none; }

@@ -23,7 +23,7 @@ const CHAMPS = {
   name: 'Nom', proche: 'Proche', admins: 'Responsables', createdBy: 'Propriétaire',
   // Achat, accessoire, réglages
   date: 'Date', montant: 'Montant', tva: 'dont TVA', categorie: 'Catégorie', verifiee: 'Vérifiée', quantite: 'En stock', seuil: 'Alerte sous',
-  parEnvoi: 'Part avec', retour: 'Au retour', masquees: 'Alertes masquées',
+  parEnvoi: 'Part avec', parColis: 'Par colis', rayon: 'Rayon', attendus: 'Commandés', retour: 'Au retour', masquees: 'Alertes masquées',
 };
 
 // Le geste : « fonction/action » (ou « fonction ») → phrase.
@@ -42,6 +42,7 @@ const GESTES = {
   tabletteEnvoyee: 'Colis déposé ou tablette remise', tabletteRendue: 'Matériel reçu', resilierAbonnement: 'Abonnement arrêté', annulerResiliation: 'Abonnement repris',
   pauseHospitalisation: 'Pause hospitalisation', retracter: 'Commande annulée (rétractation)',
   'gestionAccessoire/ajouter': 'Accessoire ajouté', 'gestionAccessoire/modifier': 'Accessoire modifié', 'gestionAccessoire/entree': 'Livraison ajoutée au stock',
+  'gestionAccessoire/mouvement': 'Entrée ou sortie notée', 'gestionAccessoire/oublier': 'Commande plus attendue', 'gestionParcours/colis': 'Colis reçu',
   'gestionAccessoire/supprimer': 'Accessoire supprimé',
   'gestionDepense/ajouter': 'Achat ajouté', 'gestionDepense/modifier': 'Achat modifié', 'gestionDepense/verifier': 'Achat vérifié',
   'gestionDepense/attendreFacture': 'Facture attendue', 'gestionDepense/arreter': 'Dépense arrêtée', 'gestionDepense/supprimer': 'Achat supprimé',
