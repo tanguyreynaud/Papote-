@@ -2262,7 +2262,7 @@ async function envoyerMessage(text) {
       return;
     }
     console.warn('Message mis en attente', err);
-    bulle.li.querySelector('.bubble-foot').textContent = 'En attente de réseau';
+    bulle.li.querySelector('.msg-etat').textContent = 'En attente de réseau';
     const id = await queue(item);
     if (id != null) poubelleEnAttente(bulle, id);
   } finally {

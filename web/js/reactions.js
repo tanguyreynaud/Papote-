@@ -1,4 +1,5 @@
-// Réactions entre proches sur les photos et les vidéos (liste à faire ap11, Tanguy 17-18/12 et 21/12) : comme dans les
+// Réactions entre proches sur les photos, les vidéos et les messages écrits (liste à faire ap11, Tanguy 17-18/12 et
+// 21/12 ; messages le 23/12) : comme dans les
 // grandes messageries, un appui long sur la carte la met en avant et fait flotter au-dessus une pilule blanche de
 // 7 emojis et un rond « + » (d'autres emojis). Un toucher pose la réaction ; toucher la sienne la retire ; une autre
 // la remplace (une réaction par proche et par envoi). Sous l'image, une ligne « ❤️ 😂 Julie et Paul » ; la toucher

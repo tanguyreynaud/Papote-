@@ -136,11 +136,11 @@ function events() {
         : `${deOuD(p.authorName)}${p.authorName}`;
       addInfo(toDate(p.seenAt), 'seen', `${grand} a vu ${quoi} ${of}`, PAGE[p.type], { post: p.id }, MAMIE);
     }
-    // Réactions des autres proches sur MES photos et vidéos (ap11, 21/12) : une simple nouvelle, hors du chiffre et
-    // sans notification du téléphone (« sans sonnerie ») ; la pastille montre l'emoji.
-    if (p.authorUid === session.uid && (p.type === 'photo' || p.type === 'video') && p.reactions && typeof p.reactions === 'object') {
+    // Réactions des autres proches sur MES photos, vidéos (ap11, 21/12) et messages (23/12) : une simple nouvelle, hors
+    // du chiffre et sans notification du téléphone (« sans sonnerie ») ; la pastille montre l'emoji.
+    if (p.authorUid === session.uid && ['photo', 'video', 'message'].includes(p.type) && p.reactions && typeof p.reactions === 'object') {
       const plusieurs = p.type === 'photo' && p.photos?.length > 1;
-      const quoi = plusieurs ? `vos ${p.photos.length} photos` : p.type === 'video' ? 'votre vidéo' : 'votre photo';
+      const quoi = plusieurs ? `vos ${p.photos.length} photos` : p.type === 'video' ? 'votre vidéo' : p.type === 'message' ? 'votre message' : 'votre photo';
       for (const [uid, r] of Object.entries(p.reactions)) {
         if (uid === session.uid || !r || typeof r.e !== 'string' || !r.e) continue;
         const date = toDate(r.le);

@@ -3649,12 +3649,3 @@ video::-internal-media-controls-overlay-cast-button { display: none; }
 .reac-action svg { width: 20px; height: 20px; flex: none; }
 .reac-action.danger { color: #c62828; }
 .reac-action:active { background: #f4f1f7; }
-
-/* Variante B (maquette) : bulles allégées, les miennes à droite. */
-#view-messages.var-b .msg { max-width: 84%; padding: 10px 14px 10px; }
-#view-messages.var-b .msg.theirs { align-self: flex-start; border-bottom-left-radius: 6px; }
-#view-messages.var-b .msg.mine { align-self: flex-end; border-bottom-right-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: transparent; }
-#view-messages.var-b .msg.mine .msg-rond, #view-messages.var-b .msg.mine .msg-qui strong { display: none; }
-#view-messages.var-b .msg-texte { margin-left: 0; }
-#view-messages.var-b .msg-rond { width: 24px; height: 24px; font-size: 12px; }
-#view-messages.var-b .msg > .shot-reac { margin-left: 0; }
