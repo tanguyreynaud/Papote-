@@ -495,7 +495,7 @@
     f.bas.appendChild(f.erreur);
     f.boutonEnvoyer = bouton('ps-d-envoyer', 'Envoyer la demande', function () { envoyer(f); });
     f.bas.appendChild(f.boutonEnvoyer);
-    f.attente = f.bas.appendChild(el('p', 'ps-d-petit ps-d-fin', 'Nous vous répondons sous 48 h, par e-mail.'));
+    f.attente = f.bas.appendChild(el('p', 'ps-d-petit ps-d-fin', 'Nous vous répondons sous 48 h, par téléphone ou par e-mail.'));
     f.attente.setAttribute('aria-live', 'polite');
     carte.appendChild(f.bas);
     fondu(f);
@@ -631,7 +631,7 @@
     var patience = setTimeout(function () {
       if (f.envoi && f.attente) f.attente.textContent = corps.photos.length ? 'L’envoi des photos peut prendre une minute si la connexion est faible. Gardez cette page ouverte.' : 'La connexion est lente, l’envoi continue. Gardez cette page ouverte.';
     }, 8000);
-    var finAttente = function () { clearTimeout(patience); if (f.attente) f.attente.textContent = 'Nous vous répondons sous 48 h, par e-mail.'; };
+    var finAttente = function () { clearTimeout(patience); if (f.attente) f.attente.textContent = 'Nous vous répondons sous 48 h, par téléphone ou par e-mail.'; };
     var controle = window.AbortController ? new AbortController() : null;
     Promise.resolve(window.papoteJeton ? window.papoteJeton() : null)
       .then(function (jeton) {
@@ -673,7 +673,7 @@
     var o = f.outils;
     var merci = 'C’est envoyé ! Votre demande « ' + m.libelle + ' » est bien arrivée' +
       (f.photos.length ? (f.photos.length > 1 ? ', avec vos ' + f.photos.length + ' photos' : ', avec votre photo') : '') +
-      '. Nous vous répondons sous 48 h, par e-mail.';
+      '. Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
     var h = o.historique();
     // Repère lu par le serveur (support.js, etatMain) : « (Déclaration … envoyée) », sans parenthèse à l'intérieur.
     h.push({ role: 'user', content: '(Déclaration « ' + m.libelle.replace(/\s*\([^)]*\)/g, '') + ' » envoyée)' });

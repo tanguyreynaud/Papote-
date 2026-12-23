@@ -691,7 +691,7 @@
           })
           .then(function () {
             form.remove();
-            var merci = 'Merci ! Votre demande est bien arrivée, nous vous recontactons très vite.';
+            var merci = 'Merci ! Votre demande est bien arrivée. Nous vous répondons sous 48 h, par téléphone ou par e-mail.';
             historique.push({ role: 'user', content: '(Demande de rappel envoyée)' });
             historique.push({ role: 'assistant', content: merci });
             sauver();

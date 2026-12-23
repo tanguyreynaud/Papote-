@@ -56,7 +56,7 @@ test('nouveaux e-mails : liste d\'attente, pause, matériel non rendu, demande a
   assert.match(mail.demandeAcceptee({ prenom: 'Anne', famille: 'Mamie Jeanne' }).subject, /Bienvenue dans la famille de Mamie Jeanne/);
   const i = mail.installationFinie({ prenom: 'Julie', famille: 'Mamie Jeanne' });
   assert.match(i.text, /1\. Envoyer une photo/);
-  assert.match(mail.rappelConfirme({ nom: 'Julie', telephone: '06 12 34 56 78' }).text, /rappelons au 06 12 34 56 78/);
+  assert.match(mail.rappelConfirme({ nom: 'Julie', telephone: '06 12 34 56 78' }).text, /avec votre numéro 06 12 34 56 78.[\s\S]*Nous vous répondons sous 48 h, par téléphone ou par e-mail./);
 });
 
 test('tablette reçue : éléments manquants prélevés, ou prélèvement refusé', () => {
