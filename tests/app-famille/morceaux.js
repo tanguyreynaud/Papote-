@@ -38,6 +38,7 @@ const MORCEAUX = [
     'appels-sim-cloche.test.js', // 18/12 (appels SIM dans la cloche)
     'visionneuse-total.test.js', // 18/12 (vrai total de la visionneuse)
     'mise-a-jour.test.js', // 19/12 (mise à jour toute seule au retour à l'écran, ~30 s)
+    'fenetre-numero.test.js', // 23/12 (fenêtre « Confirmez votre numéro » à l'ouverture)
     'bucket-oublie.test.js', // 19/12 (réglage gardé sans bucket : relu)
     'badge-stockage.test.js', // 19/12 (règles Storage : badge du compte, ménage serveur)
     'reactions.test.js', // 21/12 (réactions entre proches, ap11)
@@ -78,6 +79,7 @@ const MORCEAUX = [
     'feuilles-glisser.test.js', 'notifications-reponse.test.js',
     'telecharger-mois.test.js', // 20/12 (ap41, Tout télécharger mois par mois)
     'petits-defauts-photos.test.js', // 23/12 (photo en grand, appui long, toast, barre du bas ; ~2 min)
+    'ne-repond-pas.test.js', // 23/12 (« Réessayer » quand quelque chose ne répond pas)
   ],
   // 7e morceau (18/12) : l'étape « Confirmez votre numéro » (code SMS) rallonge chaque inscription ; morceaux 4 et 6
   // coupés à 25 min tout verts (run 50303148089), le 1 à 24 min. Les derniers de ces trois morceaux passent ici.
