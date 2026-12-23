@@ -1039,3 +1039,28 @@ test('ligne « vue » de l\'accueil : ne revient pas au bout de 7 jours, seuleme
   liste = g.suivreMasquees(liste, { absentes: [vue.cle] }, T + J + 60_000);
   assert.deepStrictEqual(liste, [ancienne]);
 });
+
+test('facture rangée par n° de commande avant le montant (5 commandes Cdiscount identiques, 23/12)', () => {
+  const jour = 864e5;
+  const le = Date.UTC(2026, 10, 19);
+  const cmd = (id, numero) => ({ id, confirmation: true, fournisseur: 'Cdiscount (Blackview Official Store)', categorie: 'tablettes', montant: 11759, date: le, numero });
+  const toutes = [cmd('a', '1010684644 - 2611191208PQH9G'), cmd('b', '1010679766 - 2611191137PQDHY'), cmd('c', '1010682710 - 2611191155PQFRQ')];
+  const facture = { facture: true, confirmation: false, fournisseur: 'Cdiscount', categorie: 'tablettes', numero: 'FAC-889', date: le + 3 * jour };
+  // N° de commande entier, ou une seule de ses deux parties : la bonne commande, même payée 7,59 € avec un bon.
+  assert.deepStrictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759, numeroCommande: '2611191155PQFRQ' }), { depense: toutes[2], montantDifferent: true });
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numeroCommande: '1010679766' }).depense.id, 'b');
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759, numero: '1010684644 - 2611191208PQH9G', numeroCommande: '' }).depense.id, 'a');
+  // Sans numéro : même montant pour plusieurs commandes → on ne devine pas ; montant payé plus bas → pas de 6e tablette.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 11759 }).ambigu.length, 3);
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, montant: 759 }).ambigu.length, 3);
+  // Une seule commande au même montant : rangée comme avant.
+  assert.strictEqual(g.confirmationARattacher([toutes[0]], { ...facture, montant: 11759 }).depense.id, 'a');
+  // Autre vendeur : rien.
+  assert.strictEqual(g.confirmationARattacher(toutes, { ...facture, fournisseur: 'Amazon', montant: 759 }), null);
+  assert.ok(g.memeNumero('1010684644 - 2611191208PQH9G', '2611191208pqh9g'));
+  assert.ok(!g.memeNumero('1010684644 - 2611191208PQH9G', '1010684645'));
+  assert.ok(!g.memeNumero('A - 12', 'A'));
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: null }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 759, tablettes: { prixAchat: 11759 } }, 1), 759);
+  assert.strictEqual(g.prixParTablette({ montant: 1518, tablettes: { prixAchat: 759 } }, 2), 759);
+});
