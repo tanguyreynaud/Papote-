@@ -202,5 +202,11 @@ public class SosTest {
         assertEquals("https://app.mapapote.fr/?famille=f1&voir=agenda", Appels.urlAlerte("f1", null, null, "agenda"));
         assertEquals("alerte-forfait", Appels.tagAlerte("alerte-forfait", null));
         assertEquals("alerte", Appels.tagAlerte("autre", null));
+        // 23/12 : « Mamie a vu » et les réactions, une place par envoi ; l'envoi à faire briller dans l'adresse.
+        assertEquals("vu-p1", Appels.tagAlerte("vu", null, "p1"));
+        assertEquals("reaction-p1", Appels.tagAlerte("reaction", null, "p1"));
+        assertEquals("place mal formée ignorée", "vu", Appels.tagAlerte("vu", null, "a/b"));
+        assertEquals("https://app.mapapote.fr/?famille=f1&voir=photos&post=p1", Appels.urlAlerte("f1", null, null, "photos", "p1"));
+        assertEquals("https://app.mapapote.fr/?famille=f1&voir=photos", Appels.urlAlerte("f1", null, null, "photos", "<x>"));
     }
 }
