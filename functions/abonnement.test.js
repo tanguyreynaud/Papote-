@@ -37,8 +37,17 @@ test('retard après la fin du délai : suspendu', () => {
   assert.strictEqual(a.statutDepuisStripe('past_due', actuel, T0).statut, 'suspendu');
 });
 
-test('impayé définitif, résiliation, premier paiement en attente', () => {
-  assert.strictEqual(a.statutDepuisStripe('unpaid', null, T0).statut, 'suspendu');
+test('relances de Stripe finies (unpaid) : les 7 jours de grâce comptent quand même', () => {
+  // SEPA refusé : « unpaid » tout de suite chez Stripe (vrai Stripe de test, 22/12).
+  assert.deepStrictEqual(a.statutDepuisStripe('unpaid', { statut: 'actif' }, T0), { statut: 'impaye', graceJusqua: T0 + 7 * JOUR });
+  assert.deepStrictEqual(a.statutDepuisStripe('unpaid', { statut: 'impaye', graceJusqua: T0 + JOUR }, T0), { statut: 'impaye', graceJusqua: T0 + JOUR });
+  assert.strictEqual(a.statutDepuisStripe('unpaid', { statut: 'impaye', graceJusqua: T0 - JOUR }, T0).statut, 'suspendu');
+  assert.strictEqual(a.statutDepuisStripe('unpaid', { statut: 'suspendu', graceJusqua: T0 - JOUR }, T0).statut, 'suspendu');
+  assert.strictEqual(a.statutDepuisStripe('unpaid', { statut: 'suspendu' }, T0).statut, 'suspendu');
+  assert.strictEqual(a.statutDepuisStripe('past_due', { statut: 'suspendu' }, T0).statut, 'suspendu');
+});
+
+test('résiliation, premier paiement en attente', () => {
   assert.strictEqual(a.statutDepuisStripe('canceled', null, T0).statut, 'resilie');
   assert.strictEqual(a.statutDepuisStripe('incomplete', null, T0).statut, 'aucun');
 });

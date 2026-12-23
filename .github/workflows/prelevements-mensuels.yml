@@ -1,0 +1,81 @@
+# Prélèvements mensuels avec le VRAI Stripe de test et ses horloges de test (functions/parcours/prelevements-mensuels.reel.js) :
+# 1er et 2e mois à 29,90 €, carte refusée puis réglée, jamais réglée, résiliation et dernier mois, SEPA accepté puis
+# refusé. Plusieurs mois défilent en quelques minutes chez Stripe ; ses vrais événements vont au webhook des vraies
+# fonctions (émulateurs Firebase). Rien ne part en ligne chez Papote : seul le bac à sable Stripe sans webhook est touché.
+#
+# Secret GitHub STRIPE_BAC_A_SABLE : le même que « Vraie commande » (clé sk_test_ d'un bac à sable SANS webhook).
+name: Prélèvements mensuels
+
+on:
+  push:
+    paths: ['functions/parcours/prelevements-mensuels.reel.js', 'functions/parcours/page-stripe.js', 'functions/parcours/simulation.js', '.github/workflows/prelevements-mensuels.yml']
+  workflow_dispatch:
+
+# Un seul essai à la fois (chaque essai ne relaie que les événements de ses propres clients).
+concurrency:
+  group: prelevements-mensuels-stripe
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TZ: Europe/Paris
+
+jobs:
+  prelevements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      # Sans le secret, rien à essayer : on le dit et on s'arrête là (pas d'installation pour rien).
+      - name: Secret du bac à sable Stripe
+        id: cle
+        working-directory: .
+        env:
+          STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
+        run: |
+          if [ -n "$STRIPE_REEL" ]; then echo "present=oui" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Secret STRIPE_BAC_A_SABLE absent : essai des prélèvements sauté."; fi
+      - uses: actions/checkout@v4
+        if: steps.cle.outputs.present == 'oui'
+      - uses: actions/setup-node@v4
+        if: steps.cle.outputs.present == 'oui'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - uses: actions/setup-java@v4
+        if: steps.cle.outputs.present == 'oui'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        if: steps.cle.outputs.present == 'oui'
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emulateurs-firebase-14
+      - if: steps.cle.outputs.present == 'oui'
+        run: npm ci
+      - name: Chromium (Playwright, hors du dépôt)
+        if: steps.cle.outputs.present == 'oui'
+        working-directory: /tmp
+        run: mkdir -p pw && cd pw && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Plusieurs mois de prélèvements, vrai Stripe de test (horloges)
+        if: steps.cle.outputs.present == 'oui'
+        env:
+          STRIPE_REEL: ${{ secrets.STRIPE_BAC_A_SABLE }}
+          NODE_PATH: /tmp/pw/node_modules
+          TRACES_VRAI_STRIPE: ${{ runner.temp }}/vrai-stripe
+        run: |
+          npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-papote --config parcours/firebase.json \
+            "node --test --test-concurrency=1 --test-timeout=1800000 --test-reporter=spec parcours/prelevements-mensuels.reel.js"
+      # Captures et texte de la vraie page de paiement (jamais la clé), pour voir ce que le client a vu.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prelevements-pages-de-paiement
+          path: ${{ runner.temp }}/vrai-stripe
+          if-no-files-found: ignore
