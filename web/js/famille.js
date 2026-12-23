@@ -6605,8 +6605,13 @@ function renderTelephonesAppels(members) {
   // ce lien y mène depuis la liste de la famille (6 proches sur 9 le cherchaient ici, banc du 30/11).
   // Un vrai petit bouton, pour les responsables seulement (la carte leur est réservée).
   if (n && amFamilyAdmin()) {
+    // Une ligne calme comme celles de « La tablette » (icône, titre, chevron), pas un bouton (Tanguy, 23/12 : il
+    // ressemblait trop à « Voir les 30 membres » et « Gérer » stressait).
     const lien = document.createElement('button');
-    lien.type = 'button'; lien.className = 'secondary small-btn ordre-appel-btn'; lien.textContent = 'Gérer l\'ordre d\'appel';
+    lien.type = 'button'; lien.className = 'ordre-appel-btn';
+    lien.innerHTML = '<span class="rg-ico" aria-hidden="true"><svg><use href="#i-phone"/></svg></span>'
+      + '<span class="ordre-appel-texte"><span class="rg-titre">Ordre d\'appel</span><span>Qui la tablette appelle en premier</span></span>'
+      + '<svg class="rg-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
     // Un seul toucher : la carte s'ouvre directement sur la liste à ranger (pas seulement la ligne à retoucher).
     lien.addEventListener('click', () => {
       carteReglages('sos-ordre-card')();
@@ -6746,55 +6751,43 @@ function renderMembers(all) {
   glisser();
 }
 
-// Liste des membres repliée (Tanguy, 22/12 : 30 proches = une liste sans fin) : jusqu'à MEMBRES_ENTIERE membres, tout
-// est montré ; au-delà, les MEMBRES_REPLI premiers, puis un bouton au milieu de la liste. membresOuverts survit aux
-// nouvelles fiches (un proche qui arrive ne referme pas la liste qu'on lit).
+// Liste des membres repliée (Tanguy, 22/12 : 30 proches = une liste sans fin ; version choisie le 23/12) : jusqu'à
+// MEMBRES_ENTIERE membres, tout est montré ; au-delà, les MEMBRES_REPLI premiers, puis un seul bouton centré
+// « Voir les N membres » qui ouvre tout, et « Voir moins » en bas pour refermer. membresOuverts survit aux nouvelles
+// fiches (un proche qui arrive ne referme pas la liste qu'on lit).
 const MEMBRES_REPLI = 5;
 const MEMBRES_ENTIERE = 7;
-const MEMBRES_PAS = Infinity; // nombre de membres de plus à chaque toucher (Infinity : tous d'un coup)
-let membresOuverts = MEMBRES_REPLI;
+let membresOuverts = false;
 function membresRepli() {
   const list = $('members');
+  list.querySelector('li.members-plus')?.remove();
   const lignes = [...list.querySelectorAll('li.member-row')];
   const n = lignes.length;
-  const montres = n <= MEMBRES_ENTIERE ? n : Math.min(n, membresOuverts);
-  lignes.forEach((li, i) => { li.hidden = i >= montres; });
-  list.classList.toggle('members-coupee', montres < n);
+  const replie = n > MEMBRES_ENTIERE && !membresOuverts;
+  lignes.forEach((li, i) => { li.hidden = replie && i >= MEMBRES_REPLI; });
+  list.classList.toggle('members-coupee', replie);
   if (n <= MEMBRES_ENTIERE) return;
   const li = document.createElement('li');
   li.className = 'members-plus';
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'secondary members-plus-btn';
-  const reste = n - montres;
-  if (reste > 0) {
-    const pas = Math.min(reste, MEMBRES_PAS);
-    b.textContent = pas >= reste && montres === MEMBRES_REPLI ? `Voir les ${n} membres` : pas >= reste ? `Voir les ${reste} autres` : `Voir ${pas} de plus`;
-    b.setAttribute('aria-expanded', 'false');
-    b.addEventListener('click', () => {
-      membresOuverts = montres + pas;
-      membresRepli();
-      // Le doigt reste sur la première ligne apparue (lecteur d'écran compris) : on lit la suite sans chercher.
-      lignes[montres]?.querySelector('button, .member-name')?.focus?.({ preventScroll: true });
-    });
-  } else {
-    b.textContent = 'Voir moins';
-    b.setAttribute('aria-expanded', 'true');
-    b.addEventListener('click', () => {
-      membresOuverts = MEMBRES_REPLI;
-      membresRepli();
-      list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    });
-  }
+  b.textContent = replie ? `Voir les ${n} membres` : 'Voir moins';
+  b.setAttribute('aria-expanded', String(!replie));
+  b.addEventListener('click', () => {
+    membresOuverts = replie;
+    membresRepli();
+    if (replie) lignes[MEMBRES_REPLI]?.querySelector('button')?.focus({ preventScroll: true });
+    else list.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
   li.append(b);
-  list.querySelector('li.members-plus')?.remove();
   list.append(li);
 }
 
 // Un lien vers un membre (notification « X a rejoint la famille ») : sa ligne est peut-être repliée.
 function membreVisible(uid) {
   const li = $('members').querySelector(`li[data-uid="${CSS.escape(uid)}"]`);
-  if (li?.hidden) { membresOuverts = Infinity; membresRepli(); }
+  if (li?.hidden) { membresOuverts = true; membresRepli(); }
   return li;
 }
 

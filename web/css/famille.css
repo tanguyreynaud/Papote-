@@ -2937,7 +2937,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .sans-abo-choix .secondary.wide, #sans-abo-aide.secondary { background: var(--surface); min-height: 54px; font-size: 16px; font-weight: 700; }
 
 /* « Gérer l'ordre d'appel » sous la liste de la famille (30/11) : petit bouton, une touche de bleu. */
-.ordre-appel-btn { display: flex; margin-top: 12px; min-height: 44px; color: var(--accent); font-weight: 700; }
+/* « Ordre d'appel » : une ligne de réglage (23/12), séparée de la liste par un trait, pas un bouton encadré. */
+.ordre-appel-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; text-align: left; font-weight: 400; color: var(--text); cursor: pointer; }
+.ordre-appel-btn:active { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ordre-appel-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ordre-appel-texte > span:last-child { font-size: 16px; color: var(--muted); }
 .appels-ligne { display: block; }
 .appels-ligne + .appels-ligne { margin-top: 2px; }
 .appels-ligne strong { font-weight: 800; color: var(--text); }
