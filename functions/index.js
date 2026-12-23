@@ -3588,6 +3588,7 @@ exports.gestionCourrierMaintenant = gestion.gestionCourrierMaintenant;
 exports.gestionCloturer = gestion.gestionCloturer;
 exports.gestionSim = gestion.gestionSim;
 exports.gestionAccessoire = gestion.gestionAccessoire;
+exports.gestionService = gestion.gestionService;
 exports.gestionEtiquette = gestion.gestionEtiquette;
 exports.gestionAnnulerEtiquette = gestion.gestionAnnulerEtiquette;
 exports.gestionClients = gestion.gestionClients;

@@ -152,10 +152,16 @@ function gestionDonnees(o = {}) {
     categories: { tablettes: 'Achat de tablettes', sim: 'Cartes SIM et forfaits', accessoires: 'Accessoires', envoi: 'Envois et retours', logiciel: 'Logiciels et services', autre: 'Autre' },
     statutsSim: { stock: 'En stock, pas activée', active: 'Active', suspendue: 'Suspendue', resiliee: 'Résiliée' },
     envoisAccessoire: { wifi: 'Wi-Fi', sim: 'Carte SIM', tous: 'Tous les envois' },
+    // Page « Services » (functions/services.js) : la liste de départ, le domaine à renouveler dans 12 jours.
+    services: require('../../functions/services').fusionner([
+      { id: 'ovh-domaine', echeance: il(-12) },
+      { id: 'postmark', echeance: il(-20) },
+      { id: 'canva', nom: 'Logiciel de dessin', fournisseur: 'Canva', prix: '12 € par mois', echeance: il(-80), auto: true },
+    ]),
     genresAlerte: { debranchee: 'Tablette débranchée', neRepondPlus: 'Tablette qui ne répond plus', pasVue: 'Photo pas vue depuis 48 h', sos: 'SOS famille', forfait: 'Forfait internet presque épuisé' },
     alertesJours: 90,
     genresGardeFou: { ecran: 'écran bloqué', page: 'page rechargée', appli: 'appli relancée', redemarrage: 'tablette redémarrée', autre: 'autre' },
-    reglages: { seuilTva: 3750000, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
+    reglages: { seuilTva: 3750000, tauxIs: 15, forfaitSim: 499, vieTablette: 24, poidsColis: 1500, miseEnService: 6000, fraisEnvoi: 799, fraisRetour: 800, seuilTablettes: 2, seuilSim: 2, masquees: [], expediteur: { nom: 'Papote', adresse: '1 rue de la Paix', cp: '69001', ville: 'Lyon', telephone: '06 00 00 00 00', email: 'contact@mapapote.fr' } },
     automatique: { le: il(0.2), factures: ['PAP-0004'], avoirs: [], depenses: 1, stock: ['T-001 chez le client'], etiquettes: [], livres: ['Sophie Bernard'],
       erreurs: ['Relance du colis CMD-RT22 : Sendcloud n’a pas répondu'] },
     courrier: { le: il(0.1), boite: 'factures@mapapote.fr', recus: 5, pourFactures: 2, rangees: ['Lyca, recharge 4,99 €'], ignorees: ['Publicité Cdiscount'], erreurs: [], precedent: null },
@@ -471,6 +477,7 @@ const SCENES = [
   { groupe: 'Commandes', titre: 'Accueil : à faire, tablette à récupérer en main propre', page: '#accueil', tailles: ['pc'], plein: true, donnees: () => donnees({ donnees: retourEnMain() }) },
   { groupe: 'Commandes', titre: 'Nouvelle commande offerte', page: '#commandes', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('#b-offerte') },
 
+  { groupe: 'Clients', titre: 'Clients : les impayés, pauses comprises', page: '#commandes', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees(), faire: toucher('#kpi-commandes button:has-text("Impayés")') },
   { groupe: 'Clients', titre: 'Clients : liste', page: '#clients/liste', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
   { groupe: 'Clients', titre: 'Clients : familles et tablettes', page: '#clients/familles', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Clients', titre: 'Clients : toutes les familles', page: '#clients/familles', tailles: ['pc'], plein: true, donnees: () => donnees(), faire: toucher('[data-panneau="clients"] :text("toutes les familles")') },
@@ -519,6 +526,10 @@ const SCENES = [
   { groupe: 'Stock', titre: 'Nouvelle carte SIM', page: '#sim/nouvelle', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : accessoires', page: '#stock/accessoires', tailles: ['pc'], plein: true, donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Un accessoire', page: '#accessoire/X2', tailles: ['pc'], plein: true, donnees: () => donnees() },
+  // Page « Services » (Tanguy, 21/12) : prix, limite, échéance ; un service à renouveler à la main dans 12 jours.
+  { groupe: 'Stock', titre: 'Services : la liste', page: '#services', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Un service à renouveler dans 12 jours', page: '#service/ovh-domaine', tailles: ['pc', 'tel'], plein: true, donnees: () => donnees() },
+  { groupe: 'Stock', titre: 'Nouveau service', page: '#service/nouveau', tailles: ['pc'], donnees: () => donnees() },
   { groupe: 'Stock', titre: 'Stock : achats', page: '#stock/achats', tailles: ['pc'], plein: true, donnees: () => donnees() },
 
   // Statistiques du site (Tanguy, 17/11) : visiteurs vs commandes, où ils s'arrêtent, d'où ils viennent.

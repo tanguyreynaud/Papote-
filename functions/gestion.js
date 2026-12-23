@@ -219,6 +219,10 @@ const REGLAGES = {
   miseEnService: 6000, // payée une fois par chaque nouveau client
   fraisEnvoi: 799, // colis aller (Mondial Relay)
   fraisRetour: 800, // colis retour en fin d'abonnement
+  // Alertes de stock (Tanguy, 21/12) : « À faire » quand il ne reste que ce nombre (ou moins) de tablettes libres ou
+  // de cartes SIM en stock, commandes à envoyer déduites. 0 = pas d'alerte.
+  seuilTablettes: 2,
+  seuilSim: 2,
 };
 // Adresse de Papote pour les étiquettes : départ des colis et arrivée des retours.
 const CHAMPS_EXPEDITEUR = ['nom', 'adresse', 'cp', 'ville', 'telephone', 'email'];
@@ -866,6 +870,8 @@ exports.gestionDonnees = onCall(async (request) => {
     // Attestations fiscales NOVA (attestations.js) : envoyées ou en attente d'une adresse ; vide sans numéro NOVA.
     db().collection('attestations').get().catch((e) => { logger.warn('Attestations', e.message); return { docs: [] }; }),
   ]);
+  // Page « Services » (services.js) : départ + fiches modifiées ; illisible = liste de départ.
+  const services = await require('./services').lire(db()).catch((e) => { logger.warn('Services', e.message); return require('./services').fusionner([]); });
   const parFid = new Map(familles.docs.map((f) => [f.id, f.data()]));
   // Compte de la tablette -> sa fiche de stock (T-…), pour compter les alertes sur la page de la tablette.
   const ficheParCompte = new Map(stock.docs.filter((d) => d.get('tabletUid')).map((d) => [d.get('tabletUid'), d.id]));
@@ -953,6 +959,7 @@ exports.gestionDonnees = onCall(async (request) => {
     attestations: attestations.docs.map((d) => { const a = d.data(); return aplatir({ id: d.id, annee: a.annee, client: a.client, fid: a.fid || null, nom: a.nom || null, email: a.email || null, centimes: a.centimes || 0, statut: a.statut || null, envoyeeLe: a.envoyeeLe || null, lien: a.lien || null }); }),
     sims: sims.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
     accessoires: accessoires.docs.map((d) => aplatir({ id: d.id, ...d.data() })),
+    services: services.map(aplatir),
     statutsSim: STATUTS_SIM,
     envoisAccessoire: ENVOIS_ACCESSOIRE,
     alertes: alertes.docs.map((d) => {
@@ -2889,6 +2896,41 @@ exports.gestionAutomatiser = onCall({ secrets: [STRIPE_SECRET, SENDCLOUD_API, MA
   return automatiser(request.auth.token.email || request.auth.uid);
 });
 
+// ---------- Services (services.js) ----------
+
+// { action: 'modifier', id, champs } : fiche écrite sous son id (départ compris) ; { action: 'ajouter', champs } ;
+// { action: 'retirer', id } : la fiche ne se montre plus (un service de départ ne revient pas).
+exports.gestionService = onCall(avecHistorique('gestionService', async (request) => {
+  verifierAdmin(request);
+  if (reveil(request)) return { ok: true };
+  const d = request.data || {};
+  const services = require('./services');
+  const qui = request.auth.token.email || request.auth.uid;
+  if (d.action === 'ajouter') {
+    const champs = services.champsService({ auto: false, ...(d.champs || {}) });
+    if (!champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
+    const ref = await db().collection('services').add({ ...champs, creeLe: FieldValue.serverTimestamp(), par: qui });
+    return { ok: true, id: ref.id };
+  }
+  const id = typeof d.id === 'string' && /^[\w-]{1,60}$/.test(d.id) ? d.id : null;
+  if (!id) throw new HttpsError('invalid-argument', 'Service inconnu.');
+  const ref = db().doc(`services/${id}`);
+  const depart = services.DEPART.find((s) => s.id === id);
+  if (!depart && !(await ref.get()).exists) throw new HttpsError('not-found', 'Service introuvable.');
+  if (d.action === 'modifier') {
+    const champs = services.champsService(d.champs || {});
+    if ('nom' in champs && !champs.nom) throw new HttpsError('invalid-argument', 'Nom manquant.');
+    // Un service de départ est écrit en entier la première fois : la fiche ne dépend plus de la liste du code.
+    await ref.set({ ...(depart || {}), ...champs, majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
+    return { ok: true };
+  }
+  if (d.action === 'retirer') {
+    await ref.set({ retire: true, majLe: FieldValue.serverTimestamp(), par: qui }, { merge: true });
+    return { ok: true };
+  }
+  throw new HttpsError('invalid-argument', 'Action inconnue.');
+}));
+
 // ---------- Réglages ----------
 
 exports.gestionReglages = onCall(avecHistorique('gestionReglages', async (request) => {
@@ -3636,7 +3678,13 @@ const sansFacture = (t, maintenant) => t.prixAchat == null && !t.acheteeLe && !t
 // courriels : e-mails perdus (courriels-perdus.js, enAttente) ; seuls ceux « a-faire » font une ligne.
 // sauvegarde : le relevé interne/sauvegarde (sauvegarde-alerte.js) ; plus de 8 jours sans sauvegarde réussie = une ligne.
 // pannesSim : interne/simHorsService (sim-hors-service.js) ; une ligne par carte SIM sans réseau depuis plus de 2 h.
-function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [] }) {
+// Texte de l'alerte de stock bas, le même dans l'admin (gestion.js de l'appli) et le récap.
+function stockBasTexte(quoi, n) {
+  if (quoi === 'tablette') return n ? `Stock bas : il reste ${n} tablette${n > 1 ? 's' : ''} libre${n > 1 ? 's' : ''}, à commander` : 'Stock bas : plus aucune tablette libre, à commander';
+  return n ? `Stock bas : il reste ${n} carte${n > 1 ? 's' : ''} SIM en stock, à commander` : 'Stock bas : plus aucune carte SIM en stock, à commander';
+}
+
+function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = [], accessoires = [], familles = [], courriels = [], sauvegarde = null, pannesSim = null, declarations = [], reglages = null, services = [] }) {
   const liste = [];
   // texte : « tablette(s) reçue(s) » → singulier ou pluriel selon n.
   const ajouter = (n, texte) => { if (n > 0) liste.push(`${n} ${texte.replace(/\(s\)/g, n > 1 ? 's' : '')}`); };
@@ -3677,6 +3725,14 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   const dispo = stock.filter((t) => ['en-stock', 'preparee'].includes(t.etat) && (t.commande ? idsAEnvoyer.has(t.commande) : !t.fid)).length;
   ajouter(aEnvoyer, 'tablette(s) à envoyer');
   ajouter(Math.max(0, aEnvoyer - dispo), 'tablette(s) manquante(s) en stock pour les envoyer');
+  // Stock bas (Tanguy, 21/12) : tablettes libres une fois les commandes à envoyer servies, sous le seuil réglé.
+  // Sans réglages donnés (anciens appels, essais), pas de seuil : pas de ligne.
+  if (reglages) {
+    const libres = dispo - aEnvoyer;
+    if (reglages.seuilTablettes > 0 && libres >= 0 && libres <= reglages.seuilTablettes) liste.push(stockBasTexte('tablette', libres));
+    const simsLibres = sims.filter((l) => l.statut === 'stock' && !l.tablette).length;
+    if (reglages.seuilSim > 0 && simsLibres <= reglages.seuilSim) liste.push(stockBasTexte('sim', simsLibres));
+  }
   ajouter(actives.filter((c) => horsFamille(c) && ms(c.envoyeeLe)
     && maintenant - ms(c.envoyeeLe) > JOURS(20)).length, 'tablette(s) reçue(s) mais pas jumelée(s) après 20 jours');
   // « Branchée depuis 5 jours, personne dans l'appli » : plus dans « À faire » (Tanguy, 08/12 : « s'ils ont un souci ils
@@ -3729,6 +3785,8 @@ function aFaire({ commandes, stock, depenses, automatique, maintenant, sims = []
   liste.push(...require('./sim-hors-service').lignesAFaire(pannesSim));
   // Déclarations des familles pas encore traitées (textes de declaration.js, lignesAFaire).
   liste.push(...declarations);
+  // Services à renouveler à la main dans les 30 jours (services.js).
+  liste.push(...require('./services').lignesAFaire(services, maintenant));
   return liste;
 }
 
@@ -3738,7 +3796,7 @@ async function recapitulatif() {
   const maintenant = Date.now();
   const debutAnnee = new Date(new Date(maintenant).getFullYear(), 0, 1).getTime();
   const [commandesSnap, stockSnap, depensesSnap, familles, automatique, reglagesSnap, semaine, annee, abonnes, simsSnap,
-    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations] = await Promise.all([
+    accessoiresSnap, courriels, sauvegarde, pannesSim, declarations, services] = await Promise.all([
     db().collection('commandes').get(),
     db().collection('stock').get(),
     db().collection('depenses').get(),
@@ -3754,6 +3812,7 @@ async function recapitulatif() {
     db().doc(require('./sauvegarde-alerte').DOCUMENT).get(),
     db().doc(require('./sim-hors-service').DOCUMENT).get(),
     require('./declaration').lireAFaire(db()),
+    require('./services').lire(db()).catch(() => []),
   ]);
   // Bilan du chat d'aide : une rubrique du récap (avant le 09/12, un 2e e-mail le lundi à 9 h). Illisible : le récap part sans.
   const chat = await require('./support').chiffresSemaine().catch((e) => { logger.warn('Bilan du chat illisible', e.message); return null; });
@@ -3775,6 +3834,8 @@ async function recapitulatif() {
     sauvegarde: sauvegarde.exists ? sauvegarde.data() : null,
     pannesSim: pannesSim.exists ? pannesSim.data() : null,
     declarations,
+    reglages: lireReglages(reglagesSnap.data()),
+    services,
     maintenant,
   });
   const nouvelles = commandes.filter((c) => ms(c.creeLe) > maintenant - JOURS(7)).length;
@@ -4804,7 +4865,7 @@ exports.gestionParcours = onCall(avecHistorique('gestionParcours', async (reques
 
 exports.regles = { masqueesActives, suivreMasquees,
   ETATS, CATEGORIES, sansEssaisEffaces, natureMouvement, mensuel, centimes, lien, nomFichier, moisSuivant, lectureVersFormulaire, SCHEMA_FACTURE, champsDeuxTypes, MAX_CHAMPS_DEUX_TYPES,
-  lireReglages, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
+  lireReglages, stockBasTexte, transitionPermise, refusMiseEnVente, SUITES, simAResilier, fichesARattacher, sansFacture, stockAJour, releveBatterie, usureBatterie, incoherences, materielLu, memeAccessoire, coutLigne, alertesSim, finApresRecharge, simDeFacture, forfaitFamille, estPass, jourDuForfait, prochainRenouvellement, accessoiresAPrevoir, champsSim, aFaire, piecesFacture, debutMoisParis, moisPrecedent, csvTexte, livreDesRecettes,
   registreDesAchats, corpsDuMail, pagesPdf, reparerAccents, confirmationSelonTitre, confirmationARattacher, rangerFacture, memeFournisseur, destinataireDuMail, memeAchat, suiteJumelage, descriptionNonRendu, refusSuppression, fusionnerContacts, emailInformation, cleContact,
   avancementPropre, gardeFous, lireDocument, aReessayer,
 };
