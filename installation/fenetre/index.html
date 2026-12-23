@@ -29,6 +29,9 @@ button.non{background:#dc2626;border-color:#dc2626;color:#fff}
 button:hover{filter:brightness(.96)}
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.5;cursor:default}
+.numeros{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px;max-height:calc(100vh - 260px);overflow:auto}
+.numeros button{width:100%;height:72px;padding:0;font-size:24px;font-weight:700}
+.numeros .sais-pas{grid-column:1/-1;height:56px;font-size:17px;font-weight:600}
 .choix{display:flex;flex-direction:column;gap:12px;margin-top:26px}
 .choix button{width:100%;height:auto;min-height:64px;text-align:left;padding:12px 20px;font-size:17px;line-height:1.35}
 .choix button small{display:block;font-weight:400;color:#6b6555;font-size:15px}
@@ -181,6 +184,10 @@ function question() {
       return `<button data-v="${esc(c.v)}">${esc(p.slice(0, 2).join(' · '))}<small>${esc(p.slice(2).join(' · '))}</small></button>`;
     }).join('');
     return `<h1>Quelle commande ?</h1><div class="ctx">Celle de la boîte que tu as en main.</div><div class="choix">${b}</div>`;
+  }
+  if (q.id === 'numero') {
+    const b = q.choix.map((c) => `<button class="${c.v === 'inconnu' ? 'sais-pas' : ''}" data-v="${esc(c.v)}">${esc(String(c.x).replace(/^T-/, 'T\u2011'))}</button>`).join('');
+    return `<h1>Quel numéro est écrit sur la boîte ?</h1><div class="ctx">Écrit au feutre à la réception du colis.</div><div class="numeros">${b}</div>`;
   }
   const deux = q.choix.length === 2 && q.choix[0].v === 'O' && q.choix[1].v === 'N';
   const b = q.choix.map((c, i) => `<button class="${deux ? (i ? 'non' : 'oui') : i ? '' : 'p'}" data-v="${esc(c.v)}">${esc(c.x)}</button>`).join('');

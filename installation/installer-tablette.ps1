@@ -449,6 +449,25 @@ if ($refus.Count) {
     $outil = Join-Path $PSScriptRoot '..\outils\gestion\preparer-tablette.js'
     try {
         $sortie = (& node $outil --serie $serie --modele $modele 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        if ($LASTEXITCODE -eq 4) {
+            # Boîtes déjà numérotées à la réception du colis (Papote Admin) : le numéro écrit au feutre fait le lien.
+            $boites = @($sortie -split "`n" | Where-Object { $_ -match "^NUMERO`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Numero = $p[1]; Libelle = $p[2] } })
+            if ($Oui) {
+                Say "`nStock : quel numéro est écrit sur la boîte ? Tablette non notée (relancez sans -Oui pour répondre)." 'Yellow'
+            } else {
+                Say "`nBoîtes reçues qui attendent leur installation :" 'Cyan'
+                foreach ($b in $boites) { Say "  $($b.Numero)  $($b.Libelle)" }
+                $boutons = @($boites | ForEach-Object { @{ v = $_.Numero; x = $_.Numero } }) + @(@{ v = 'inconnu'; x = 'Je ne sais pas' })
+                $numero = $null
+                while (-not $numero) {
+                    $n = "$(Demander 'numero' 'Quel numéro est écrit sur la boîte ?' $boutons 'Quel numéro est écrit sur la boîte ? (T-005, ou Entrée si vous ne savez pas)')".Trim().ToUpper()
+                    if (-not $n -or $n -eq 'INCONNU') { $numero = 'inconnu' }
+                    elseif ($n -match '^T?-?0*(\d{1,5})$') { $lu = [int]$Matches[1]; $numero = @($boites | Where-Object { [int]($_.Numero -replace '\D') -eq $lu })[0].Numero }
+                    if (-not $numero) { Say '  Ce numéro n''attend pas d''installation : regardez la boîte.' 'Yellow' }
+                }
+                $sortie = (& node $outil --serie $serie --modele $modele --numero $numero 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            }
+        }
         if ($LASTEXITCODE -eq 3) {
             # Plusieurs achats possibles : laquelle est la boîte en main (pour savoir quoi renvoyer en cas de souci).
             $choix = @($sortie -split "`n" | Where-Object { $_ -match "^CHOIX`t" } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Id = $p[1]; Libelle = $p[2] } })
@@ -466,7 +485,7 @@ if ($refus.Count) {
                 $sortie = (& node $outil --serie $serie --modele $modele --achat $achat 2>&1 | ForEach-Object { "$_" }) -join "`n"
             }
         }
-        if ($LASTEXITCODE -eq 3) { }  # pas de choix fait : déjà signalé
+        if ($LASTEXITCODE -in 3, 4) { }  # pas de choix fait : déjà signalé
         elseif ($LASTEXITCODE) { Say "`nStock : la tablette n'a pas pu être notée ($sortie)" 'Yellow' }
         else {
             Say ''

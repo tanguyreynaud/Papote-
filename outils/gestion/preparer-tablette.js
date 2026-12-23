@@ -1,9 +1,12 @@
 // Note une tablette préparée dans le stock de l'espace admin, d'après son n° de série Android.
-//   node preparer-tablette.js --serie <ro.serialno> [--modele "M107"] [--achat <id de la fiche choisie>]
+//   node preparer-tablette.js --serie <ro.serialno> [--modele "M107"] [--numero T-005 | --numero inconnu] [--achat <id de la fiche choisie>]
+// Code de sortie 4 : des boîtes reçues ont déjà leur numéro (« J'ai reçu un colis » dans Papote Admin), une ligne
+// « NUMERO<tab>T-005<tab>libellé » par boîte ; l'installation demande lequel est écrit sur la boîte, puis relance avec
+// --numero T-005 (ou « inconnu » : la plus ancienne commande).
 // Code de sortie 3 : plusieurs achats possibles, une ligne « CHOIX<tab>id<tab>libellé » par achat ; l'installation
 // demande lequel (la boîte qu'on a en main) puis relance avec --achat <id>.
-// Appelé par installation\installer-tablette.ps1 à la fin de l'installation. Prend la tablette dont la réception
-// est ouverte dans l'admin (« Recevoir une tablette »), sinon celle du même n° de série, sinon la plus ancienne
+// Appelé par installation\installer-tablette.ps1 à la fin de l'installation. Prend la tablette dont le numéro
+// est écrit sur la boîte, sinon celle du même n° de série, sinon la plus ancienne
 // tablette « en stock » pas encore préparée, puis une « commandée » (notée reçue au passage), ou en crée une, puis affiche
 // son petit numéro (T-012) à écrire sur le carton. Au jumelage chez le client, la tablette est reconnue
 // par ce n° de série et sa commande est reliée à la famille (functions/gestion.js, gestionJumelage).
@@ -74,14 +77,29 @@ const memeModele = (a, b) => {
   return !n(a) || !n(b) || n(a).includes(n(b)) || n(b).includes(n(a));
 };
 
-// Quelle fiche d'achat est cette tablette ? Celle ouverte dans « Recevoir une tablette », sinon celle dont le n° de
+// Quelle fiche d'achat est cette tablette ? Celle du numéro écrit sur la boîte, sinon celle dont le n° de
 // série a été tapé, sinon (même modèle) : un seul achat possible → sa plus ancienne fiche ; plusieurs achats →
 // --achat <id> s'il est donné, sinon la liste « CHOIX » est affichée et rien n'est noté (renvoie undefined) :
 // on ne devine jamais, pour savoir quelle tablette renvoyer à quel vendeur.
 // Renvoie la fiche, null s'il n'y a aucun achat libre, undefined si la question est posée.
-async function choisir(libres, serieTapee, enReception) {
-  const sure = libres.find(enReception) || libres.find(serieTapee);
+async function choisir(libres, serieTapee) {
+  const numero = argument('numero').toUpperCase();
+  const numerotees = libres.filter((d) => /^T-\d+$/.test(d.get('ref') || ''));
+  if (numero && numero !== 'INCONNU') {
+    const d = numerotees.find((x) => x.get('ref') === numero);
+    if (!d) throw new Error(`${numero} n'attend pas d'installation : vérifiez le numéro écrit sur la boîte.`);
+    return d;
+  }
+  const sure = libres.find(serieTapee);
   if (sure) return sure;
+  // libres est déjà trié : reçues d'abord, puis de la plus ancienne commande à la plus récente.
+  if (numero) return numerotees[0] || libres[0] || null;
+  if (numerotees.length && !argument('achat')) {
+    const parNumero = numerotees.slice().sort((a, b) => Number(a.get('ref').slice(2)) - Number(b.get('ref').slice(2)));
+    for (const d of parNumero) console.log(`NUMERO\t${d.get('ref')}\t${await libelleAchat(d)}`);
+    process.exitCode = 4;
+    return undefined;
+  }
   if (argument('achat')) {
     const d = libres.find((x) => x.id === argument('achat'));
     if (!d) throw new Error('cet achat n\'est plus libre, relancez l\'installation.');
@@ -119,17 +137,17 @@ async function choisir(libres, serieTapee, enReception) {
     return;
   }
   const serieTapee = (d) => String(d.get('numero') || '').replace(/\s/g, '').toUpperCase() === serie.replace(/\s/g, '').toUpperCase();
-  const enReception = (d) => !!d.get('reception') && !d.get('reception.fini');
   // Une tablette achetée mais pas encore notée « reçue » (« Commandée ») compte aussi : l'installer prouve
   // qu'elle est arrivée. Celles déjà « En stock » passent d'abord.
   const commandee = (d) => d.get('etat') === 'commandee';
   const acheteeLe = (d) => d.get('acheteeLe')?.toMillis?.() || 0;
   const libres = (await db.collection('stock').where('etat', 'in', ['en-stock', 'commandee']).get()).docs
-    .filter((d) => !d.get('serieAndroid') && !d.get('commande'))
+    .filter((d) => !d.get('serieAndroid') && !d.get('commande') && d.get('essai') !== true)
     .sort((a, b) => commandee(a) - commandee(b) || acheteeLe(a) - acheteeLe(b));
-  const choisie = await choisir(libres, serieTapee, enReception);
-  if (choisie === undefined) return; // Plusieurs achats possibles : la liste est affichée, l'installation demande lequel.
-  const ref = await prochaineRef();
+  const choisie = await choisir(libres, serieTapee);
+  if (choisie === undefined) return; // Une liste est affichée, l'installation pose la question.
+  // Boîte numérotée à la réception du colis : elle garde son numéro.
+  const ref = (choisie && choisie.get('ref')) || await prochaineRef();
   const maintenant = Date.now();
   const historique = FieldValue.arrayUnion({ le: maintenant, etat: 'preparee', par: 'installation' });
   if (choisie) {

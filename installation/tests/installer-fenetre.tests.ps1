@@ -16,6 +16,17 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 $fauxNode = @'
 #!/bin/bash
 if [[ "$*" == *preparer-tablette* ]]; then
+  # Boîtes numérotées à la réception du colis (Papote Admin).
+  if [ -n "$FAKE_NUMEROS" ]; then
+    if [[ "$*" != *--numero* ]]; then
+      printf 'NUMERO\tT-005\tTab 60 Pro · Cdiscount · commande n° 4471\nNUMERO\tT-006\tTab 60 Pro · Amazon · commande n° 902-118\n'
+      exit 4
+    fi
+    [[ "$*" == *"--numero T-006"* ]] && v="T-006 : Tab 60 Pro · Amazon · commande n° 902-118" || v="T-005 : Tab 60 Pro · Cdiscount · commande n° 4471"
+    echo "Tablette $v."
+    echo ">>> Écrivez ${v%% *} sur le carton."
+    exit 0
+  fi
   if [[ "$*" != *--achat* ]] && [ -n "$FAKE_CHOIX" ]; then
     printf 'CHOIX\ta1\tTab 60 Pro · Cdiscount · commande n° 4471 · achetée le 18/12/2026 · 168,00 € (3 pas encore installées)\n'
     printf 'CHOIX\ta2\tTab 60 Pro · Amazon · commande n° 902-118 · achetée le 20/12/2026 · 172,90 € (2 pas encore installées)\n'
@@ -48,14 +59,14 @@ function Demarrer([hashtable]$faux = @{}) {
     $etat = Join-Path $dossier ("t" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $etat | Out-Null
     $env:FAKE_DIR = $etat
-    foreach ($k in 'FAKE_CHOIX', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_CHOIX', 'FAKE_NUMEROS', 'FAKE_DEBRANCHE', 'FAKE_SIM', 'FAKE_WEBVIEW', 'FAKE_WIFI', 'FAKE_KIOSQUE', 'FAKE_VC', 'FAKE_SDK', 'FAKE_INSTALL_VC', 'FAKE_PERD') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $faux.Keys) { Set-Item "env:$k" $faux[$k] }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$pathOrigine"
     $env:USERPROFILE = $dossier
     $env:TEMP = $dossier
     # Stock relié seulement quand l'essai le demande (FAKE_CHOIX ou FAKE_STOCK) : jamais de vraie clé ici.
     $cle = Join-Path (Join-Path $dossier '.papote') 'cle-admin-firebase.json'
-    if ($faux.ContainsKey('FAKE_CHOIX') -or $faux.ContainsKey('FAKE_STOCK')) { New-Item -ItemType Directory -Force (Split-Path $cle) | Out-Null; '{}' | Set-Content $cle }
+    if ($faux.ContainsKey('FAKE_CHOIX') -or $faux.ContainsKey('FAKE_NUMEROS') -or $faux.ContainsKey('FAKE_STOCK')) { New-Item -ItemType Directory -Force (Split-Path $cle) | Out-Null; '{}' | Set-Content $cle }
     else { Remove-Item $cle -ErrorAction SilentlyContinue }
     $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $port = $l.LocalEndpoint.Port; $l.Stop()
     $p = Start-Process $pwsh -ArgumentList @('-NoProfile', '-File', $serveur, '-Port', $port, '-SansNavigateur', '-SansMaj',
@@ -171,6 +182,22 @@ Test-Cas 'plusieurs achats possibles : question « commande » avec un bouton pa
         Assert-Vrai ($f.ok -and $f.ref -eq 'T-004') "T-004 ($($f | ConvertTo-Json -Compress))"
         Assert-Vrai ($f.achat -match 'Amazon · commande n° 902-118') "achat choisi dit à la fin ($($f.achat))"
     } finally { Fermer $s }
+}
+
+Test-Cas 'boîtes numérotées à la réception : « Quel numéro est écrit sur la boîte ? », le numéro choisi, ou « Je ne sais pas »' {
+    foreach ($cas in @(@('T-006', 'T-006', 'Amazon'), @('inconnu', 'T-005', 'Cdiscount'))) {
+        $s = Demarrer @{ FAKE_NUMEROS = '1' }
+        try {
+            Action $s 'installer' | Out-Null
+            $null = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'confirmer' }
+            Action $s 'repondre' 'O' | Out-Null
+            $q = Attendre $s { $_.t -eq 'question' -and $_.id -eq 'numero' }
+            Assert-Vrai ((@($q.choix).v -join ',') -eq 'T-005,T-006,inconnu') "un bouton par boîte ($($q | ConvertTo-Json -Compress -Depth 4))"
+            Action $s 'repondre' $cas[0] | Out-Null
+            $f = Attendre $s { $_.t -eq 'fin' }
+            Assert-Vrai ($f.ok -and $f.ref -eq $cas[1] -and $f.achat -match $cas[2]) "$($cas[1]) ($($f | ConvertTo-Json -Compress))"
+        } finally { Fermer $s }
+    }
 }
 
 $env:PATH = $pathOrigine
