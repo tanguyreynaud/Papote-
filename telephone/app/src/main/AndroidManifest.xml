@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Envoi de photos ou de vidéo qui continue appli quittée (EnvoiService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:allowBackup="false"
@@ -29,48 +31,15 @@
         android:supportsRtl="false"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
 
-        <meta-data
-            android:name="asset_statements"
-            android:resource="@string/asset_statements" />
-
-        <!-- Ouvre l'app famille (app.mapapote.fr) dans Chrome, plein écran -->
+        <!-- L'app famille (app.mapapote.fr) dans la fenêtre de l'appli (WebView), plus dans Chrome (Tanguy, 23/12) -->
         <activity
             android:name=".Ouverture"
             android:exported="true"
-            android:theme="@style/Papote.Ouverture"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Papote.Fenetre"
             android:label="@string/app_name">
-            <meta-data
-                android:name="android.support.customtabs.trusted.DEFAULT_URL"
-                android:value="@string/url_app" />
-            <meta-data
-                android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
-                android:resource="@color/creme" />
-            <!-- Barre des boutons Android (retour, accueil) : gris léger, un peu plus foncé que le
-                 crème, avec des boutons gris foncé (Chrome les choisit d'après la couleur). -->
-            <meta-data
-                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
-                android:resource="@color/barre_boutons" />
-            <meta-data
-                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK"
-                android:resource="@color/barre_boutons_sombre" />
-            <meta-data
-                android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE"
-                android:resource="@drawable/logo_demarrage" />
-            <meta-data
-                android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR"
-                android:resource="@color/creme" />
-            <meta-data
-                android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION"
-                android:value="300" />
-            <meta-data
-                android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY"
-                android:value="fr.mapapote.famille.fichiers" />
-            <!-- « Partager » d'Android (WhatsApp, Messenger, Galerie, Appareil photo…) → Papote : Chrome
-                 envoie les photos ou la vidéo au partage de l'app famille (web/sw.js, /partage), qui
-                 ouvre « Envoyer à la tablette » avec elles. -->
-            <meta-data
-                android:name="android.support.customtabs.trusted.METADATA_SHARE_TARGET"
-                android:resource="@string/partage_cible" />
             <!-- Raccourci « Mamie » en tête du menu « Partager » (Raccourci.java) -->
             <meta-data
                 android:name="android.app.shortcuts"
@@ -192,6 +161,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone|camera" />
 
+        <!-- Envoi de photos ou de vidéo en cours : l'appli reste en vie, avancée dans le volet -->
+        <service
+            android:name=".EnvoiService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Bouton « Refuser » de la notification -->
         <receiver
             android:name=".Refus"
@@ -205,7 +180,7 @@
             </intent-filter>
         </service>
 
-        <!-- Écran de démarrage de Chrome (exigé par la bibliothèque TWA) -->
+        <!-- Photo prise ou vidéo filmée avec l'appareil photo du téléphone (Ouverture) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="fr.mapapote.famille.fichiers"

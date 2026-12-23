@@ -3,11 +3,6 @@
     <string name="app_name">Papote</string>
     <string name="contact_impossible">Ajoutez ce numéro dans vos contacts : %1$s</string>
     <string name="url_app">https://app.mapapote.fr/</string>
-    <!-- Lien de confiance avec app.mapapote.fr (le site publie /.well-known/assetlinks.json) :
-         sans lui, Chrome afficherait une barre d'adresse en haut de l'app. -->
-    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://app.mapapote.fr\"}}]</string>
-    <!-- Même cible que le share_target de web/manifest.webmanifest -->
-    <string name="partage_cible" translatable="false">{\"action\": \"https://app.mapapote.fr/partage\", \"method\": \"POST\", \"enctype\": \"multipart/form-data\", \"params\": {\"title\": \"title\", \"text\": \"text\", \"files\": [{\"name\": \"media\", \"accept\": [\"image/*\", \"video/*\"]}]}}</string>
     <string name="partage_titre">Envoyer sur la tablette</string>
     <string name="raccourci_defaut">La tablette</string>
     <string name="raccourci_long">Envoyer à %1$s</string>
@@ -26,8 +21,9 @@
     <string name="appel_video">Appel Papote</string>
     <string name="appel_manque">Appel manqué de %1$s</string>
     <string name="appel_manque_texte">Touchez pour rappeler</string>
-    <string name="notifs_titre">Pour que votre téléphone sonne</string>
-    <string name="notifs_pourquoi">Quand la tablette vous appelle, Papote fait sonner votre téléphone comme un vrai appel. Pour cela, Android va vous demander d\'autoriser les notifications de Papote : touchez « Autoriser ».</string>
+    <string name="notifs_titre">Être prévenu</string>
+    <string name="notifs_pourquoi">Papote vous prévient quand vos photos ont été vues, et si la tablette a un souci.</string>
+    <string name="notifs_android">Le téléphone va vous demander d\'autoriser les notifications : touchez « Autoriser ».</string>
     <string name="notifs_continuer">Continuer</string>
     <string name="pause_titre">Ne manquez aucun appel</string>
     <string name="pause_pourquoi">Si vous n\'ouvrez pas Papote pendant quelques mois, Android peut le mettre en pause, et votre téléphone ne sonnerait plus. Ça se règle une fois pour toutes :</string>
@@ -51,4 +47,6 @@
     <string name="raccrocher">Raccrocher</string>
     <string name="appel_audio_en_cours">Appel en cours</string>
     <string name="appel_video_en_cours">Appel vidéo en cours</string>
+    <string name="canal_envois">Envois en cours</string>
+    <string name="canal_envois_texte">Avancée des photos et vidéos envoyées à la tablette</string>
 </resources>

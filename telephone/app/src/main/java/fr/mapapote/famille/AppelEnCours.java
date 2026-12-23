@@ -209,7 +209,7 @@ public class AppelEnCours extends Activity {
         }
         // Écouteurs ou casque Bluetooth branchés : sans BLUETOOTH_CONNECT (Android 12+), le son de
         // l'appel reste dans le téléphone. Demandé seulement à ce moment-là, jamais sans écouteurs.
-        if (bluetoothAManquer(demande)) manque.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (bluetoothAManquer(this, demande)) manque.add(Manifest.permission.BLUETOOTH_CONNECT);
         if (manque.isEmpty()) {
             demande.grant(demande.getResources());
             return;
@@ -220,12 +220,12 @@ public class AppelEnCours extends Activity {
     }
 
     /** La page veut le micro, des écouteurs Bluetooth sont là, et l'autorisation manque encore. */
-    private boolean bluetoothAManquer(PermissionRequest demande) {
+    static boolean bluetoothAManquer(Context ctx, PermissionRequest demande) {
         if (Build.VERSION.SDK_INT < 31) return false;
-        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) return false;
+        if (ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) return false;
         boolean micro = false;
         for (String res : demande.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) micro = true;
-        return micro && ecouteursBluetooth(this);
+        return micro && ecouteursBluetooth(ctx);
     }
 
     /** Une sortie son Bluetooth est connectée (lisible sans autorisation). */

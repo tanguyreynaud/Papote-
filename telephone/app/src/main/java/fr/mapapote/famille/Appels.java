@@ -386,7 +386,7 @@ final class Appels {
         return i;
     }
 
-    /** Ouvre l'app famille à cette adresse (Chrome plein écran, voir {@link Ouverture}). */
+    /** Ouvre l'app famille à cette adresse (fenêtre Papote, voir {@link Ouverture}). */
     static Intent ouvrirApp(Context ctx, String url) {
         return new Intent(Intent.ACTION_VIEW, Uri.parse(url), ctx, Ouverture.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

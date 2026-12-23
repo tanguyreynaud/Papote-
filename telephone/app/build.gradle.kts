@@ -93,8 +93,6 @@ gradle.taskGraph.whenReady {
 }
 
 dependencies {
-    // Ouvre app.mapapote.fr dans Chrome, plein écran (Trusted Web Activity)
-    implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.5.0")
     // Reçoit « Mamie vous appelle » même téléphone en veille
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     implementation("androidx.core:core:1.13.1")

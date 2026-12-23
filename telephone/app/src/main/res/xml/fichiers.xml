@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <files-path name="twa_splash" path="twa_splash/" />
+    <!-- Photo prise ou vidéo filmée avec l'appareil photo du téléphone (Ouverture, « Prendre une photo », « Filmer ») -->
+    <cache-path name="prises" path="prises/" />
 </paths>
