@@ -464,7 +464,7 @@ async function revenirSurAppli(t) {
 /** Ferme le réglage pas à pas (« Plus tard ») et le petit guide (« Passer ») s'ils s'affichent. */
 async function fermerAccueil(t) {
   await t.page.waitForTimeout(300);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     const fenetre = t.page.locator('.dialog-back:not(.closing) .dialog');
     if (await fenetre.count()) throw new Error(`[${t.nom}] fenêtre inattendue sur l'accueil : « ${await fenetre.first().innerText()} »`);
     if (await t.page.locator('.intro-back').count()) { await t.page.click('.intro-back .intro-prev'); continue; }

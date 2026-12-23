@@ -32,7 +32,7 @@ async function dansLAppliAndroid(t, { notifications = 'a-demander', camera = 'bl
   }, { notifications, camera });
 }
 
-test('Appli Android : la page s\'ouvre une fois, « Autoriser » passe au vert, refus pour de bon = réglages, « Plus tard » revient le lendemain, 3 fois au plus', async () => {
+test('Appli Android : une étape par écran, « Autoriser » coche et passe à la suivante, refus pour de bon = réglages, « Plus tard » revient le lendemain, 3 fois au plus', async () => {
   const julie = await banc.telephone('Julie');
   await g.familleInstallee(julie, { email: 'julie.config@exemple.fr', prenom: 'Julie' });
 
@@ -41,30 +41,36 @@ test('Appli Android : la page s\'ouvre une fois, « Autoriser » passe au vert, 
   await g.attendreVue(julie, 'view-home', 30_000);
   const page = julie.page.locator('#configurer');
   await page.waitFor({ timeout: 15_000 });
-  // Numéro déjà vérifié (familleInstallee) : pas de ligne pour lui.
-  assert.strictEqual(await page.locator('[data-ligne="tel"]').count(), 0, 'numéro déjà confirmé : pas de ligne');
-  assert.strictEqual(await page.locator('[data-ligne="notifs"]').count(), 1);
-  assert.strictEqual(await page.locator('[data-ligne="camera"]').count(), 1);
+  // Numéro déjà vérifié (familleInstallee) : pas d'étape pour lui. Une étape par écran, la première = notifications.
+  assert.strictEqual(await page.getAttribute('data-etape'), 'notifs');
+  const etapes = await page.locator('.configurer-points i').count();
+  assert.ok(etapes >= 2 && etapes <= 3, `notifications, caméra (et contact) : ${etapes}`);
 
-  // Notifications : la question du téléphone tout de suite, puis la ligne en vert, sans son bouton.
-  await page.locator('[data-ligne="notifs"] button').click();
-  await page.locator('[data-ligne="notifs"].ok').waitFor({ timeout: 5_000 });
+  // Notifications : la question du téléphone tout de suite, la coche verte, puis l'étape suivante toute seule.
+  await page.locator('.configurer-action').click();
+  await page.locator('.configurer-rond.ok').waitFor({ timeout: 5_000 });
+  await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape === 'camera', null, { timeout: 5_000 });
   assert.deepStrictEqual(await julie.page.evaluate(() => window.__appli.demandes), ['notifications']);
-  assert.strictEqual(await page.locator('[data-ligne="notifs"] button').count(), 0);
+  assert.strictEqual(await page.locator('.configurer-points i.fait').count(), 1);
 
   // Caméra refusée pour de bon : pas de question du téléphone (il ne la pose plus), la fenêtre des réglages.
-  await page.locator('[data-ligne="camera"] button').click();
+  await page.locator('.configurer-action').click();
   const fenetre = julie.page.locator('.dialog-back:not(.closing) .dialog');
   await fenetre.waitFor({ timeout: 5_000 });
   assert.match(await fenetre.innerText(), /Ouvrir les réglages de Papote/);
   await g.repondre(julie, 'Annuler');
   assert.ok(!(await julie.page.evaluate(() => window.__appli.demandes)).includes('camera'));
+  assert.strictEqual(await page.getAttribute('data-etape'), 'camera', 'refusée : on reste sur l\'étape');
 
-  // Autorisée dans les réglages, retour dans Papote : la ligne passe au vert toute seule.
+  // Autorisée dans les réglages, retour dans Papote : coche verte et étape suivante, toutes seules.
   await julie.page.evaluate(() => { window.__appli.etats.camera = 'autorise'; });
-  await page.locator('[data-ligne="camera"].ok').waitFor({ timeout: 5_000 });
-
-  await page.locator('.configurer-continuer, .configurer-tard').first().click();
+  await julie.page.waitForFunction(() => document.querySelector('#configurer')?.dataset.etape !== 'camera', null, { timeout: 6_000 });
+  if (await page.getAttribute('data-etape') === 'fin') {
+    assert.match(await page.locator('h1').innerText(), /Tout est prêt/);
+    await page.locator('.configurer-action').click();
+  } else {
+    await page.locator('.configurer-tard').click();
+  }
   await page.waitFor({ state: 'detached', timeout: 5_000 });
 
   // Pas deux fois le même jour.
@@ -83,7 +89,11 @@ test('Appli Android : la page s\'ouvre une fois, « Autoriser » passe au vert, 
     await vieillir();
     await julie.page.reload();
     await page.waitFor({ timeout: 30_000 });
-    await page.locator('.configurer-tard').click();
+    // « Plus tard » passe d'étape en étape, la dernière ferme la page.
+    for (let i = 0; i < 4 && await page.count(); i++) {
+      await page.locator('.configurer-tard').click();
+      await julie.page.waitForTimeout(500);
+    }
     await page.waitFor({ state: 'detached', timeout: 5_000 });
   }
   await vieillir();

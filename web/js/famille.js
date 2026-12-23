@@ -11039,6 +11039,7 @@ function configurationTelephone() {
   return {
     uid: session?.uid,
     nom: nomDuProche() || session?.family?.name || '',
+    photo: () => photoTablette(),
     monNumero: () => telPropre(session?.member?.telephone),
     ajouterNumero: () => (telAVerifier() ? fenetreCodeTel() : fenetreMonNumero()),
     contactAFaire: () => {

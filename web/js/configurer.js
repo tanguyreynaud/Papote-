@@ -1,9 +1,9 @@
-// « Configurer votre téléphone » (Tanguy, 23/12) : dans les applis Papote (Android, iPhone) seulement, une fois par
-// téléphone, juste après la connexion, avant l'accueil. Une ligne par chose qui reste à faire, rien d'autre :
+// « Configurer votre téléphone » (Tanguy, 23/12) : dans les applis Papote (Android, iPhone) seulement, juste après
+// la connexion, avant l'accueil. Une étape par chose qui reste à faire, rien d'autre :
 //   Notifications · Appareil photo et micro · Votre numéro (code par SMS) · Le numéro du proche dans les contacts.
-// Déjà fait avant : pas de ligne ; tout déjà fait : pas de page. Fait ici : la ligne passe au vert et reste.
+// Déjà fait avant : pas d'étape ; tout déjà fait : pas de page.
 // « Autoriser » pose directement la question du téléphone ; s'il ne la pose plus (refusée deux fois), la fenêtre
-// « Ouvrir les réglages de Papote ». Rien n'est obligatoire : « Plus tard » laisse entrer.
+// « Ouvrir les réglages de Papote ». Rien n'est obligatoire : « Plus tard » passe à l'étape suivante.
 //
 // L'appli parle par window.PapoteAndroid (Ouverture.java) ou window.PapoteiOS + messageHandlers (ios/, Pont.swift).
 
@@ -65,10 +65,14 @@ export function configurerAFaire(d) {
 
 /**
  * Ouvre la page. d = {
- *   uid, nom (prénom du proche de la tablette), monNumero() (numéro vérifié ou ''), ajouterNumero() (fenêtre du
- *   numéro puis du code, promesse), contactAFaire(), telTablette() ('06 12 34 56 78'), noterContact(),
- *   notifsAutorisees() (range le jeton de ce téléphone : il sonnera), toast(texte)
+ *   uid, nom (prénom du proche de la tablette), photo() (sa photo ou null), monNumero() (numéro vérifié ou ''),
+ *   ajouterNumero() (fenêtre du numéro puis du code, promesse), contactAFaire(), telTablette() ('06 12 34 56 78'),
+ *   noterContact(), notifsAutorisees() (range le jeton de ce téléphone : il sonnera)
  * }. Rend une promesse tenue quand la page se ferme.
+ *
+ * Version A (Tanguy 23/12) : une étape par écran, tout centré, une seule action et une raison qui parle du proche.
+ * Étape faite : le rond passe au vert avec une coche, puis l'étape suivante glisse à sa place. « Plus tard » passe à
+ * la suivante. Tout fait : « Tout est prêt ! ».
  */
 export function ouvrirConfigurer(d) {
   const lignes = aFaire(d);
@@ -76,54 +80,111 @@ export function ouvrirConfigurer(d) {
   const etat = Object.fromEntries(lignes.map((k) => [k, 'a']));
   const nom = d.nom || 'votre proche';
   const DEF = {
-    notifs: { icone: 'i-bell', titre: 'Notifications', texte: 'Pour savoir quand vos photos sont vues.', bouton: 'Autoriser' },
-    camera: { icone: 'i-camera', titre: 'Appareil photo et micro', texte: 'Photos, vidéos et appels.', bouton: 'Autoriser' },
-    tel: { icone: 'i-phone', titre: 'Votre numéro', texte: `Pour que ${nom} puisse vous appeler.`, bouton: 'Ajouter' },
-    contact: { icone: 'i-user-plus', titre: `Le numéro de ${nom}`, texte: 'Pour reconnaître ses appels.', bouton: 'Enregistrer' },
+    notifs: { icone: 'i-bell', titre: `Sachez quand ${nom} voit vos photos`,
+      texte: 'Papote vous prévient dès qu\'elles sont vues.',
+      bouton: 'Autoriser les notifications' },
+    camera: { icone: 'i-camera', titre: `Que ${nom} vous voie et vous entende`,
+      texte: 'Pour les appels vidéo, et pour envoyer photos et vidéos.', bouton: 'Autoriser la caméra et le micro' },
+    tel: { icone: 'i-phone', titre: `Que ${nom} puisse vous appeler`,
+      texte: 'Sa tablette appellera ce numéro. Un code par SMS le confirme.', bouton: 'Ajouter mon numéro' },
+    contact: { icone: 'i-user-plus', titre: 'Reconnaître ses appels',
+      texte: `Le nom de ${nom} s'affichera quand sa tablette vous appelle.`, bouton: 'Enregistrer son numéro' },
   };
-  const NOMBRES = ['', 'Un réglage', 'Deux réglages', 'Trois réglages', 'Quatre réglages'];
+  const bouger = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const page = document.createElement('section');
   page.id = 'configurer';
   page.setAttribute('role', 'dialog');
   page.setAttribute('aria-modal', 'true');
   page.setAttribute('aria-labelledby', 'configurer-titre');
-  page.innerHTML = `<h1 id="configurer-titre">Configurer votre téléphone</h1>
-    <p class="configurer-intro">${NOMBRES[lignes.length]} pour que Papote marche bien.</p>
-    <div class="configurer-lignes"></div>
-    <div class="configurer-bas"><button type="button" class="primary configurer-continuer"></button>
-    <button type="button" class="link configurer-tard">Plus tard</button></div>`;
-  const zone = page.querySelector('.configurer-lignes');
-  const continuer = page.querySelector('.configurer-continuer');
-  const tard = page.querySelector('.configurer-tard');
+  page.innerHTML = `<div class="configurer-haut"><div class="configurer-points" aria-hidden="true">${lignes.map(() => '<i></i>').join('')}</div>
+    <p class="configurer-etape" aria-live="polite"></p></div>
+    <div class="configurer-centre">
+      <div class="configurer-scene">
+        <div class="configurer-hero"><span class="configurer-rond"></span><span class="configurer-proche" aria-hidden="true"></span></div>
+        <h1 id="configurer-titre" tabindex="-1"></h1>
+        <p class="configurer-texte"></p>
+      </div>
+      <button type="button" class="primary configurer-action"></button>
+      <button type="button" class="link configurer-tard">Plus tard</button>
+    </div>`;
+  const $ = (sel) => page.querySelector(sel);
+  const scene = $('.configurer-scene');
+  const rond = $('.configurer-rond');
+  const action = $('.configurer-action');
+  const tard = $('.configurer-tard');
+  const points = [...page.querySelectorAll('.configurer-points i')];
 
-  const occupes = new Set();
-  function dessiner() {
-    zone.replaceChildren(...lignes.map((k) => {
-      const v = DEF[k];
-      const fait = etat[k] === 'ok';
-      const el = document.createElement('div');
-      el.className = `configurer-ligne${fait ? ' ok' : ''}`;
-      el.dataset.ligne = k;
-      el.innerHTML = `<span class="configurer-icone">${icone(fait ? 'i-check' : v.icone)}</span>
-        <div class="configurer-mots"><strong></strong>${fait ? '' : '<p></p>'}</div>`;
-      el.querySelector('strong').textContent = v.titre;
-      if (!fait) {
-        el.querySelector('p').textContent = v.texte;
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'primary configurer-bouton';
-        b.textContent = v.bouton;
-        b.disabled = occupes.has(k);
-        b.addEventListener('click', () => agir(k));
-        el.append(b);
-      }
-      return el;
-    }));
-    const tout = lignes.every((k) => etat[k] === 'ok');
-    continuer.textContent = tout ? 'C\'est prêt, continuer' : 'Continuer';
-    continuer.classList.toggle('incomplet', !tout);
-    tard.hidden = tout;
+  // Le proche, en petit sur le rond : sa photo, sinon son initiale.
+  const proche = $('.configurer-proche');
+  const photo = d.photo?.();
+  if (photo) {
+    const img = document.createElement('img');
+    img.src = photo;
+    img.alt = '';
+    img.addEventListener('error', () => { img.remove(); proche.textContent = initiale(); });
+    proche.append(img);
+  } else proche.textContent = initiale();
+  function initiale() { return (nom.replace(/^(mamie|mamy|papi|papy|grand-m[eè]re|grand-p[eè]re)\s+/i, '')[0] || '♥').toUpperCase(); }
+
+  let ici = 0; // l'étape à l'écran ; lignes.length = « Tout est prêt ! »
+  let occupe = false;
+  let enRelais = false;
+
+  function peindre() {
+    const fin = ici >= lignes.length;
+    page.dataset.etape = fin ? 'fin' : lignes[ici];
+    points.forEach((p, i) => { p.className = etat[lignes[i]] === 'ok' ? 'fait' : i === ici ? 'ici' : ''; });
+    $('.configurer-etape').textContent = fin ? 'C\'est prêt' : lignes.length > 1 ? `Étape ${ici + 1} sur ${lignes.length}` : '';
+    rond.classList.toggle('ok', fin);
+    rond.innerHTML = icone(fin ? 'i-check' : DEF[lignes[ici]].icone);
+    $('h1').textContent = fin ? 'Tout est prêt !' : DEF[lignes[ici]].titre;
+    $('.configurer-texte').textContent = fin ? `${nom} peut vous appeler, et vous ne raterez rien.` : DEF[lignes[ici]].texte;
+    action.textContent = fin ? 'Aller à l\'accueil' : DEF[lignes[ici]].bouton;
+    action.classList.toggle('attente', occupe);
+    // Caché sans bouger le reste : la place reste prise, rien ne saute.
+    tard.style.visibility = fin ? 'hidden' : '';
+    tard.tabIndex = fin ? -1 : 0;
+  }
+
+  // L'étape suivante encore à faire (après celle-ci), sinon la fin si tout est fait, sinon fermer.
+  function prochaine() {
+    for (let i = ici + 1; i < lignes.length; i++) if (etat[lignes[i]] !== 'ok') return i;
+    return lignes.every((k) => etat[k] === 'ok') ? lignes.length : -1;
+  }
+
+  // Passer à l'étape i : l'écran actuel s'efface vers la gauche, le suivant arrive de la droite (comme les onglets).
+  async function aller(i) {
+    if (i < 0) { fermer(); return; }
+    if (bouger) {
+      await Promise.all([scene, action].map((el) => el.animate(
+        [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-24px)' }],
+        { duration: 140, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {})));
+    }
+    ici = i;
+    peindre();
+    if (bouger) {
+      [scene, action].forEach((el) => {
+        el.getAnimations().forEach((a) => a.cancel());
+        el.animate([{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      });
+    }
+    $('h1').focus({ preventScroll: true });
+  }
+
+  // Étape faite : coche verte sur le rond, un temps pour la voir, puis la suivante.
+  async function reussie() {
+    if (enRelais) return;
+    enRelais = true;
+    action.classList.add('attente');
+    rond.classList.add('ok');
+    rond.innerHTML = icone('i-check');
+    points[ici].className = 'fait';
+    if (bouger) rond.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+    await new Promise((r) => setTimeout(r, bouger ? 650 : 300));
+    enRelais = false;
+    await aller(prochaine());
   }
 
   // Relit ce que le téléphone et la fiche disent maintenant (retour des réglages, code SMS validé…).
@@ -137,9 +198,11 @@ export function ouvrirConfigurer(d) {
       if (fait) {
         etat[k] = 'ok';
         if (k === 'notifs') d.notifsAutorisees?.();
+        const i = lignes.indexOf(k);
+        if (i !== ici && points[i]) points[i].className = 'fait';
       }
     }
-    dessiner();
+    if (ici < lignes.length && etat[lignes[ici]] === 'ok' && !occupe) reussie();
   }
 
   // La question du téléphone, et sa réponse. Android : évènement 'papote-autorisation' ; iPhone : 'papote-ios'.
@@ -176,9 +239,9 @@ export function ouvrirConfigurer(d) {
   }
 
   async function agir(k) {
-    if (occupes.has(k)) return;
-    occupes.add(k);
-    dessiner();
+    if (occupe || enRelais) return;
+    occupe = true;
+    action.classList.add('attente');
     try {
       if (k === 'notifs' || k === 'camera') {
         const quoi = k === 'notifs' ? 'notifications' : 'camera';
@@ -190,7 +253,8 @@ export function ouvrirConfigurer(d) {
         await enregistrerContact();
       }
     } finally {
-      occupes.delete(k);
+      occupe = false;
+      if (!enRelais) action.classList.remove('attente');
       relire();
     }
   }
@@ -223,20 +287,24 @@ export function ouvrirConfigurer(d) {
   const retour = () => { if (document.visibilityState === 'visible') relire(); };
   const minuterie = setInterval(relire, 1500);
   document.addEventListener('visibilitychange', retour);
-  dessiner();
+  peindre();
   document.body.append(page);
-  page.querySelector('h1').focus?.();
+  $('h1').focus({ preventScroll: true });
 
-  return new Promise((fini) => {
-    const fermer = () => {
-      noterVu(d.uid);
-      clearInterval(minuterie);
-      document.removeEventListener('visibilitychange', retour);
-      page.classList.add('configurer-sort');
-      setTimeout(() => page.remove(), 220);
-      fini();
-    };
-    continuer.addEventListener('click', fermer);
-    tard.addEventListener('click', fermer);
-  });
+  let fini;
+  const promesse = new Promise((r) => { fini = r; });
+  let ferme = false;
+  function fermer() {
+    if (ferme) return;
+    ferme = true;
+    noterVu(d.uid);
+    clearInterval(minuterie);
+    document.removeEventListener('visibilitychange', retour);
+    page.classList.add('configurer-sort');
+    setTimeout(() => page.remove(), 220);
+    fini();
+  }
+  action.addEventListener('click', () => { if (ici >= lignes.length) fermer(); else agir(lignes[ici]); });
+  tard.addEventListener('click', () => { if (!enRelais && !occupe) aller(prochaine()); });
+  return promesse;
 }
