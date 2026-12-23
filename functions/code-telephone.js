@@ -45,7 +45,8 @@ function envoyeurOvh(cles, fetchFn = fetch, heure = () => Math.round(Date.now() 
     });
     if (!r.ok) throw new Error(`OVH SMS ${r.status}`);
     const rep = await r.json().catch(() => ({}));
-    if (rep.invalidReceivers && rep.invalidReceivers.length) throw new Error('OVH SMS numéro refusé');
+    // Numéro qu'OVH ne sait pas joindre (pas un portable, faute de frappe) : le souci du proche, pas une panne.
+    if (rep.invalidReceivers && rep.invalidReceivers.length) throw Object.assign(new Error('OVH SMS numéro refusé'), { numeroRefuse: true });
     return { credits: rep.totalCreditsRemoved };
   };
 }
@@ -199,12 +200,55 @@ async function demander({ db, uid, email, fid, codeFamille, tel, envoyerSms, ale
   try {
     const parti = await envoyerSms(t, texteSms(code, nomFamille));
     if (parti && parti.credits > 1) await prevenir('Codes SMS : un SMS coûte plus d\'un crédit', `Un SMS de code a pris ${parti.credits} crédits OVH au lieu de 1.`);
+    await db.doc(DOCUMENT_PANNE).set({ dernierSuccesLe: Timestamp.fromMillis(maintenant) }, { merge: true }).catch(() => {});
   } catch (e) {
-    // SMS pas parti : la minute d'attente est rendue, le proche peut réessayer tout de suite.
-    await refCode.update({ envoyeLe: FieldValue.delete() }).catch(() => {});
-    throw new HttpsError('internal', 'sms', { cause: String(e && e.message || e) });
+    // SMS pas parti (Tanguy 23/12) : il ne compte pas. La minute d'attente, le code du jour, le compteur du numéro et
+    // celui de tout Papote sont rendus ; le code tiré est rendu inutilisable (personne ne l'a reçu).
+    await Promise.all([
+      refCode.update({ envoyeLe: FieldValue.delete(), empreinte: FieldValue.delete(), essais: ESSAIS, n: FieldValue.increment(-1) }),
+      refNumero.update({ n: FieldValue.increment(-1) }),
+      refTotal.update({ n: FieldValue.increment(-1) }),
+    ].map((p) => p.catch(() => {})));
+    if (e && e.numeroRefuse) throw new HttpsError('invalid-argument', 'numero-refuse');
+    // OVH refuse ou ne répond pas : c'est Papote qui est en panne, Tanguy est prévenu (au plus une fois par 24 h).
+    await noterPanneSms(db, { cause: causeSms(e), maintenant, prevenir });
+    throw new HttpsError('internal', 'sms', { raison: 'ovh' });
   }
   return r;
+}
+
+// ---------- Panne des SMS (Tanguy 23/12, fil « Prévenir quand Papote ne répond pas ») ----------
+// Le 22/12, les clés OVH étaient mal enregistrées depuis 3 jours et aucun code ne partait : personne ne le savait.
+// Maintenant, dès le premier refus d'OVH, UN e-mail à Papote, puis plus rien pendant 24 h. Document interne/smsOvh
+// { dernierEchecLe, dernierSuccesLe, cause, alerteLe } : lu aussi par « État de Papote » (surveillance.js).
+const DOCUMENT_PANNE = 'interne/smsOvh';
+const DELAI_ALERTE = 24 * 3600 * 1000;
+// Cause courte, sans rien des clés : « OVH SMS 403 », ou les clés illisibles (secret OVH_SMS mal formé), ou OVH muet.
+function causeSms(e) {
+  const m = String((e && e.message) || '');
+  if (/^OVH SMS \d{3}$/.test(m)) return `OVH a répondu ${m.slice(8)}`;
+  if (e instanceof SyntaxError) return 'les clés OVH_SMS sont illisibles (JSON mal formé)';
+  return 'OVH ne répond pas';
+}
+async function noterPanneSms(db, { cause, maintenant = Date.now(), prevenir }) {
+  try {
+    const ref = db.doc(DOCUMENT_PANNE);
+    const r = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const avant = snap.exists ? snap.get('alerteLe') : null;
+      const echec = { dernierEchecLe: Timestamp.fromMillis(maintenant), cause };
+      if (avant && maintenant - avant.toMillis() < DELAI_ALERTE) { tx.set(ref, echec, { merge: true }); return null; }
+      tx.set(ref, { ...echec, alerteLe: Timestamp.fromMillis(maintenant) }, { merge: true });
+      return { avant };
+    });
+    if (!r) return 'deja';
+    await prevenir('Codes SMS : OVH refuse l\'envoi',
+      `Les codes de confirmation du numéro ne partent plus (${cause}). Vérifier le crédit SMS et les clés dans l'espace OVH, et le secret OVH_SMS. `
+      + 'Les proches voient « Ce n\'est pas votre faute » avec « Réessayer », et ce SMS raté ne leur est pas compté.');
+    return 'alerte';
+  } catch (e) {
+    return null;
+  }
 }
 
 async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
@@ -246,4 +290,5 @@ async function verifier({ db, uid, fid, code, maintenant = Date.now() }) {
 // « il ne faut pas qu'il perde le numéro ») ; l'appli leur montre « Confirmez votre numéro » jusqu'au code, sans
 // date limite (famille.js, telEnGrace). Rien à faire côté serveur.
 
-module.exports = { demander, verifier, envoyeurOvh, texteSms, SMS_PAR_NUMERO_JOUR, SMS_PAR_JOUR_MIN, plafondDuJour, seuilAlerte, lienFamille, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };
+module.exports = {
+  DOCUMENT_PANNE, noterPanneSms, causeSms, demander, verifier, envoyeurOvh, texteSms, SMS_PAR_NUMERO_JOUR, SMS_PAR_JOUR_MIN, plafondDuJour, seuilAlerte, lienFamille, ATTENTE_MS, empreinte, espace, VALIDITE_MS, ESSAIS, CODES_PAR_JOUR };

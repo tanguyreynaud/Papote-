@@ -135,8 +135,15 @@ function lecturesPar(db) {
     },
     quota: async () => require('./quota-courriels').partisAujourdhui(db),
     cleIa: async () => {
-      const [cle, credit] = await db.getAll(db.doc(require('./cle-ia').DOCUMENT), db.doc(require('./cle-ia').DOCUMENT_CREDIT));
-      return { cle: cle.exists ? ms(cle.get('dernierRefusLe')) : null, credit: credit.exists ? ms(credit.get('dernierRefusLe')) : null };
+      const ia = require('./cle-ia');
+      const [cle, credit, panne] = await db.getAll(db.doc(ia.DOCUMENT), db.doc(ia.DOCUMENT_CREDIT), db.doc(ia.DOCUMENT_PANNE));
+      return { cle: cle.exists ? ms(cle.get('dernierRefusLe')) : null, credit: credit.exists ? ms(credit.get('dernierRefusLe')) : null,
+        echecs: panne.exists && Array.isArray(panne.get('echecs')) ? panne.get('echecs') : [] };
+    },
+    // Codes SMS (code-telephone.js, interne/smsOvh) : dernier refus d'OVH et dernier SMS parti.
+    smsOvh: async () => {
+      const s = await db.doc(require('./code-telephone').DOCUMENT_PANNE).get();
+      return s.exists ? { echec: ms(s.get('dernierEchecLe')), succes: ms(s.get('dernierSuccesLe')), cause: s.get('cause') || null } : {};
     },
     sauvegarde: async () => { const s = await db.doc(require('./sauvegarde-alerte').DOCUMENT).get(); return s.exists ? s.data() : null; },
     // Relevé des mises à jour des tablettes (maj-tablettes.js, refait chaque heure juste avant le bilan).
@@ -157,12 +164,13 @@ async function lire(f, ...a) {
 //   courrielsEnPanne, battements }.
 async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db), estActif = require('./abonnement').estActif } = {}) {
   const depuisAlertes = maintenant - FENETRE_ALERTES;
-  const [surv, enAlerte, impayes, alertes, courriels, quota, cleIa, sauvegarde, incidents, maj, parc] = await Promise.all([
+  const [surv, enAlerte, impayes, alertes, courriels, quota, cleIa, sauvegarde, incidents, maj, parc, smsOvh] = await Promise.all([
     lire(lectures.surveillance), lire(lectures.tablettesEnAlerte), lire(lectures.impayes), lire(lectures.alertes, depuisAlertes),
     lire(lectures.courriels), lire(lectures.quota), lire(lectures.cleIa), lire(lectures.sauvegarde), lire(lectures.incidents, maintenant - JOUR),
     // Lecture absente (essais qui ne donnent que les leurs) : la ligne n'est pas ajoutée.
     lectures.majTablettes ? lire(lectures.majTablettes) : null,
     lire(lectures.tablettesTotal || (async () => null)),
+    lectures.smsOvh ? lire(lectures.smsOvh) : null,
   ]);
   // Parc inconnu (lecture ratée) : seuls les minimums jouent.
   const nbTablettes = parc.ok && Number.isFinite(parc.v) ? parc.v : 0;
@@ -287,8 +295,24 @@ async function constat(db, { maintenant = Date.now(), lectures = lecturesPar(db)
   else {
     const cle = cleIa.v.cle && maintenant - cleIa.v.cle < JOUR;
     const credit = cleIa.v.credit && maintenant - cleIa.v.credit < JOUR;
-    lignes.push({ sujet: 'ia', titre: 'Chat et IA', etat: cle || credit ? 'panne' : 'ok',
-      texte: credit ? 'Crédit Anthropic épuisé : le chat répond « indisponible ».' : cle ? 'Clé Anthropic refusée : le chat répond « indisponible ».' : 'Rien à signaler.' });
+    // Panne d'Anthropic (23/12) : 3 échecs ou plus dans la dernière heure (l'e-mail part au 3e, cle-ia.js).
+    const echecs = (cleIa.v.echecs || []).filter((t) => maintenant - t < require('./cle-ia').PANNE_FENETRE).length;
+    const panneIa = echecs >= require('./cle-ia').PANNE_SEUIL;
+    lignes.push({ sujet: 'ia', titre: 'Chat et IA', etat: cle || credit || panneIa ? 'panne' : 'ok',
+      texte: credit ? 'Crédit Anthropic épuisé : le chat répond « indisponible ».' : cle ? 'Clé Anthropic refusée : le chat répond « indisponible ».'
+        : panneIa ? `Anthropic ne répond pas (${echecs} échecs dans l'heure) : le chat répond « indisponible ».` : 'Rien à signaler.' });
+  }
+
+  // 6 bis. Codes SMS (23/12) : OVH a refusé le dernier envoi, et aucun SMS n'est parti depuis (e-mail déjà parti,
+  // code-telephone.js). Rouge 24 h au plus : sans nouvelle demande de code, on ne sait plus.
+  if (smsOvh) {
+    if (!smsOvh.ok) illisible('sms', 'Codes SMS');
+    else {
+      const { echec, succes, cause } = smsOvh.v;
+      const enPanne = !!echec && maintenant - echec < JOUR && (!succes || succes < echec);
+      lignes.push({ sujet: 'sms', titre: 'Codes SMS', etat: enPanne ? 'panne' : 'ok',
+        texte: enPanne ? `OVH refuse l'envoi${cause ? ` (${cause})` : ''} : les codes de confirmation du numéro ne partent plus.` : 'Rien à signaler.' });
+    }
   }
 
   // 7. Erreurs de l'appli des proches (boîte noire) : à regarder, jamais un e-mail (trop bavard).

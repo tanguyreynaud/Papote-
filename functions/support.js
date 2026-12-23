@@ -748,6 +748,8 @@ exports.supportChat = onRequest(
       logger.error('supportChat', e);
       // Clé refusée (401/403) : alerte à Papote, au plus une fois par 24 h (cle-ia.js). Ne lève jamais d'erreur.
       await require('./cle-ia').signalerCleIA(e, { source: 'le chat du site', db: base });
+      // Panne d'Anthropic (surcharge, 5xx, délai) : Papote prévenu à 3 échecs dans l'heure, au plus 1 e-mail par 24 h.
+      await require('./cle-ia').signalerPanneIA(e, { source: 'le chat d\'aide', db: base });
       passerLaMain('Je suis indisponible pour le moment. Touchez « Contacter l’équipe » juste en dessous : nous vous recontacterons.');
     }
   });

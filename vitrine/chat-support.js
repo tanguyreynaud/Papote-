@@ -197,7 +197,9 @@
     // Ligne de date (07/12) : quand on retrouve une conversation d'un autre jour, on voit de quand elle date.
     '.ps-jour{align-self:center;font-size:.8rem;color:var(--ps-gris);padding:.2rem 0}' +
     '.ps-aller{align-self:flex-start;display:inline-block;border:0;background:var(--ps-indigo);color:#fff;border-radius:999px;padding:.6rem 1rem;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.ps-aller.ps-ecrire{background:#fff;color:var(--ps-indigo);box-shadow:inset 0 0 0 2px var(--ps-indigo)}' +
     '.ps-aller:hover{background:var(--ps-indigo-fonce)}' +
+    '.ps-aller.ps-ecrire:hover{background:#eef0ff}' +
     '.ps-panneau a.ps-aller:focus-visible{outline:3px solid #4338ca;outline-offset:2px}' +
     // Lien « Écrivez-nous dans le chat » : comme les autres liens du site, en gras et en couleur, sans soulignement (Tanguy, 22/10).
     '.ps-lien{border:0;background:none;padding:0;margin:0;font:inherit;font-weight:700;color:#3730a3;text-decoration:none;cursor:pointer}' +
@@ -796,7 +798,7 @@
     // ou « Réessayer » si la réponse n'est pas arrivée. Pareil à l'arrivée de la réponse et quand on retrouve la
     // conversation plus tard : rien de ce qui était proposé ne manque au retour.
     function suites(m) {
-      if (m.erreur) { boutonReessayer(); return; }
+      if (m.erreur) { boutonReessayer(); if (m.indispo) boutonEcrire(); return; }
       boutonsAller(m.actions);
       if (m.contact) {
         // Tanguy, 17/12 : c'est à la personne de choisir de nous contacter. Un bouton, et la demande (ou « Être
@@ -833,6 +835,20 @@
         contenu(false);
       };
       fil.appendChild(b);
+      enBas();
+    }
+
+    // Chat en panne (23/12) : « Nous écrire » ouvre un e-mail à l'équipe avec la dernière question déjà écrite, dans
+    // la messagerie du téléphone (le chat ne se ferme pas). Seul cas où le chat renvoie vers l'e-mail (règle du 19/11).
+    function boutonEcrire() {
+      var question = '';
+      for (var i = historique.length - 1; i >= 0; i--) { if (historique[i].role === 'user') { question = String(historique[i].content || ''); break; } }
+      var a = el('a', 'ps-aller ps-ecrire', 'Nous écrire');
+      a.href = 'mailto:' + EMAIL + '?subject=' + encodeURIComponent('Question sur Papote')
+        + (question ? '&body=' + encodeURIComponent(question.replace(/^\(image jointe\)\s*/, '').slice(0, 1500)) : '');
+      a.target = '_blank';
+      a.rel = 'noopener';
+      fil.appendChild(a);
       enBas();
     }
 
@@ -1272,8 +1288,10 @@
             if (Array.isArray(d.actions) && d.actions.length) entree.actions = d.actions.slice(0, 2);
           } else {
             // Ce message vient de la bulle, pas de l'assistant : il n'est pas renvoyé au serveur (erreur).
+            // Papote lui-même en panne (pas la connexion) : « Réessayer » et « Nous écrire » (Tanguy 23/12).
             entree = { role: 'assistant', erreur: true, t: Date.now(), content: d.coupure ? 'Je n\'arrive pas à vous répondre, la connexion semble coupée. Réessayez dans un instant.'
-              : 'Je suis indisponible pour le moment. Écrivez-nous à ' + EMAIL + '.' };
+              : 'Je suis indisponible pour le moment. Réessayez dans quelques minutes, ou écrivez-nous : nous répondons vite.' };
+            if (!d.coupure) entree.indispo = true;
           }
           historique.push(entree);
           var bulle = ajouter('assistant', entree.content, 'ps-sur-place', true);
