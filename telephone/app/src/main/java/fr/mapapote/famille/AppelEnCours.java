@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -205,6 +207,9 @@ public class AppelEnCours extends Activity {
                     : PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) ? Manifest.permission.CAMERA : null;
             if (perm != null && checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) manque.add(perm);
         }
+        // Écouteurs ou casque Bluetooth branchés : sans BLUETOOTH_CONNECT (Android 12+), le son de
+        // l'appel reste dans le téléphone. Demandé seulement à ce moment-là, jamais sans écouteurs.
+        if (bluetoothAManquer(demande)) manque.add(Manifest.permission.BLUETOOTH_CONNECT);
         if (manque.isEmpty()) {
             demande.grant(demande.getResources());
             return;
@@ -212,6 +217,29 @@ public class AppelEnCours extends Activity {
         if (enAttente != null) enAttente.deny();
         enAttente = demande;
         requestPermissions(manque.toArray(new String[0]), DEMANDE_MICRO);
+    }
+
+    /** La page veut le micro, des écouteurs Bluetooth sont là, et l'autorisation manque encore. */
+    private boolean bluetoothAManquer(PermissionRequest demande) {
+        if (Build.VERSION.SDK_INT < 31) return false;
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) return false;
+        boolean micro = false;
+        for (String res : demande.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) micro = true;
+        return micro && ecouteursBluetooth(this);
+    }
+
+    /** Une sortie son Bluetooth est connectée (lisible sans autorisation). */
+    static boolean ecouteursBluetooth(Context ctx) {
+        AudioManager audio = ctx.getSystemService(AudioManager.class);
+        if (audio == null) return false;
+        for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                    || (Build.VERSION.SDK_INT >= 31 && (t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

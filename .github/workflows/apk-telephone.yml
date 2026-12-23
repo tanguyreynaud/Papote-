@@ -1,0 +1,111 @@
+# APK de l'appli Android des proches (telephone/) compilé et signé par GitHub (Tanguy, 23/12) : à installer à la
+# main sur un téléphone, sans Play Store. Lancé à chaque changement de telephone/ sur les branches du fil
+# « Essayer l'appli Android sur téléphone », ou à la main : Actions > « APK téléphone » > Run workflow.
+# Résultat : l'APK signé dans « Artifacts » en bas de la page du lancement, avec info.json (commit, version,
+# empreinte SHA-256 du fichier et du certificat, à mettre dans web/.well-known/assetlinks.json).
+#
+# Clé de signature : secret TELEPHONE_SIGNATURE (zip en base64 : cle.jks, signing.properties, google-services.json),
+# préparé sur le PC par outils/telephone/preparer-cle-github.ps1. Jamais dans le dépôt (public) ni dans le journal :
+# les fichiers ne vivent que dans le dossier temporaire du runner, effacé à la fin.
+name: APK téléphone
+
+on:
+  push:
+    branches: ['claude/project-thread-khgyne', 'claude/project-thread-khgyne-*']
+    paths: ['telephone/**', '.github/workflows/apk-telephone.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: apk-telephone-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Clé de signature (secret)
+        id: cle
+        env:
+          SIGNATURE: ${{ secrets.TELEPHONE_SIGNATURE }}
+        run: |
+          if [ -z "$SIGNATURE" ]; then
+            echo "::warning::Le secret TELEPHONE_SIGNATURE n'est pas encore posé (outils/telephone/preparer-cle-github.ps1 sur le PC) : pas d'APK cette fois."
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          dossier="$RUNNER_TEMP/signature"
+          rm -rf "$dossier" && mkdir -p "$dossier" && chmod 700 "$dossier"
+          printf '%s' "$SIGNATURE" | base64 -d > "$dossier/signature.zip"
+          unzip -q "$dossier/signature.zip" -d "$dossier" && rm "$dossier/signature.zip"
+          for f in cle.jks signing.properties google-services.json; do
+            [ -s "$dossier/$f" ] || { echo "::error::Le secret TELEPHONE_SIGNATURE ne contient pas $f : le refaire avec preparer-cle-github.ps1."; exit 1; }
+          done
+          grep -q '"fr\.mapapote\.famille"' "$dossier/google-services.json" \
+            || { echo "::error::google-services.json ne contient pas l'application fr.mapapote.famille."; exit 1; }
+          sed -i 's#^[[:space:]]*storeFile[[:space:]]*[=:].*#storeFile='"$dossier"'/cle.jks#' "$dossier/signing.properties"
+          cp "$dossier/signing.properties" telephone/signing.properties
+          cp "$dossier/google-services.json" telephone/app/google-services.json
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+
+      - name: Compilation (version signée)
+        if: steps.cle.outputs.ok == '1'
+        working-directory: telephone
+        run: |
+          chmod +x gradlew
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          # Numéro de version qui monte à chaque essai : Android installe la nouvelle par-dessus l'ancienne.
+          ./gradlew --no-daemon -q assembleRelease -PversionCode=$((100 + ${{ github.run_number }}))
+
+      - name: Signature et empreintes
+        if: steps.cle.outputs.ok == '1'
+        id: apk
+        run: |
+          outils=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=telephone/app/build/outputs/apk/release/app-release.apk
+          [ -s "$apk" ] || { echo "::error::APK introuvable après la compilation."; exit 1; }
+          certificat=$("$outils/apksigner" verify --print-certs "$apk" 2>&1 | grep -i 'certificate SHA-256 digest' | head -1 | sed 's/.*: *//')
+          [ -n "$certificat" ] || { echo "::error::L'APK n'est pas signé."; exit 1; }
+          # Forme de assetlinks.json : AA:BB:…
+          deuxpoints=$(echo "$certificat" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          badging=$("$outils/aapt2" dump badging "$apk" | head -1)
+          code=$(echo "$badging" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          nom=$(echo "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          mkdir -p sortie
+          cp "$apk" "sortie/Papote-telephone-$nom-$code.apk"
+          printf '{\n  "commit": "%s",\n  "versionCode": %s,\n  "versionName": "%s",\n  "sha256": "%s",\n  "certificat": "%s"\n}\n' \
+            "$(git rev-parse HEAD)" "$code" "$nom" "$sha" "$deuxpoints" > sortie/info.json
+          echo "nom=papote-telephone-$nom-$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Appli Android des proches $nom ($code)"
+            echo
+            echo "- Commit \`$(git rev-parse --short HEAD)\`"
+            echo "- Empreinte du fichier : \`$sha\`"
+            echo "- Certificat (pour assetlinks.json) : \`$deuxpoints\`"
+            echo
+            echo "Le fichier est dans « Artifacts » en bas de cette page."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.cle.outputs.ok == '1'
+        with:
+          name: ${{ steps.apk.outputs.nom }}
+          path: sortie/
+          retention-days: 30
+
+      - name: Effacer la clé du runner
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signature" telephone/signing.properties telephone/app/google-services.json

@@ -45,8 +45,9 @@ android {
         applicationId = "fr.mapapote.famille"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        // -PversionCode=… : numéro donné par le workflow « APK téléphone » (monte à chaque essai installé à la main).
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 2
+        versionName = "1.2"
         firebaseValues.forEach { (k, v) -> resValue("string", k, v) }
     }
 
