@@ -1,7 +1,7 @@
 /*
  * Jeux de la tablette (07/12) : Rami contre l'ordinateur (23/12), Les paires, Mots mêlés (Solitaire retiré le 09/12).
  * Allumés par la famille (families/{fid}.options.jeux = { paires, mots }, un seul interrupteur dans l'appli), éteints
- * sans réglage. Le rami et la belote suivent le même interrupteur ; leurs règles sont dans rami.js et belote.js.
+ * sans réglage. Rami, belote et rami à jetons suivent le même interrupteur ; leurs règles : rami.js, belote.js, jetons.js.
  * Tout se passe dans la page, sans internet : rien n'est téléchargé (forfait SIM), les paires reprennent les
  * photos déjà enregistrées dans la tablette.
  * Règles de Tanguy : ni chrono, ni score, jamais « perdu » ; un toucher a toujours un effet visible ; « Accueil »
@@ -23,6 +23,7 @@
   var JEUX = [
     { id: 'rami', nom: 'Rami', mot: 'Contre l’ordinateur' },
     { id: 'belote', nom: 'Belote', mot: 'Avec l’ordinateur' },
+    { id: 'jetons', nom: 'Rami à jetons', mot: 'Contre l’ordinateur' },
     { id: 'paires', nom: 'Les paires', mot: 'Avec les photos de la famille' },
     { id: 'mots', nom: 'Mots mêlés', mot: 'Des mots à retrouver' }
   ];
@@ -68,6 +69,10 @@
         var r = parties.rami;
         out.parties.rami = { s: r.s, commence: r.commence, fini: r.fini };
       }
+      if (parties.jetons) {
+        var jt = parties.jetons;
+        out.parties.jetons = { s: jt.s, commence: jt.commence, fini: jt.fini };
+      }
       if (parties.belote) {
         var bl = parties.belote;
         out.parties.belote = { s: bl.s, commence: bl.commence, fini: bl.fini };
@@ -89,6 +94,10 @@
       var r = g.parties.rami;
       if (r && r.s && r.s.mains && window.PapoteRami) {
         parties.rami = { s: r.s, sel: [], commence: !!r.commence, fini: !!r.fini, timer: null };
+      }
+      var jt = g.parties.jetons;
+      if (jt && jt.s && jt.s.mains && window.PapoteJetons) {
+        parties.jetons = { s: jt.s, sel: [], commence: !!jt.commence, fini: !!jt.fini, timer: null };
       }
       var bl = g.parties.belote;
       if (bl && bl.s && bl.s.mains && window.PapoteBelote) {
@@ -193,7 +202,7 @@
     titreEl.textContent = 'Jeux';
     aide('Choisissez un jeu');
     boutonsDuBas(null);
-    var rang = el('div', 'jx-tuiles' + (liste.length > 3 ? ' quatre' : ''));
+    var rang = el('div', 'jx-tuiles' + (liste.length > 4 ? ' six' : liste.length > 3 ? ' quatre' : ''));
     var photos = hote.photos ? hote.photos() : [];
     for (var i = 0; i < liste.length; i++) {
       (function (j) {
@@ -221,6 +230,9 @@
     }
     if (id === 'belote') {
       return '<span class="jx-mini-rami">' + Rami.carteHtml({ v: 11, c: 'C' }) + Rami.carteHtml({ v: 9, c: 'C' }) + Rami.carteHtml({ v: 1, c: 'C' }) + '</span>';
+    }
+    if (id === 'jetons') {
+      return '<span class="jx-mini-jetons">' + Jetons.jetonHtml({ v: 7, c: 'B' }) + Jetons.jetonHtml({ v: 7, c: 'R' }) + Jetons.jetonHtml({ v: 7, c: 'V' }) + '</span>';
     }
     if (id === 'mots') {
       var l = 'SOLEILAMOURTJARDINEPCHATO', h = '<span class="jx-mini-grille">';
@@ -721,6 +733,7 @@
       var R = window.PapoteRami;
       if (cartes.length < 3) return null;
       if (R.combinaison(cartes).ok) return [cartes];
+      if (cartes.length > 14) return null; // au-delà, trop long à chercher sur la tablette
       // Essais de toutes les façons de faire un premier groupe contenant la première carte (14 cartes au plus).
       var premiere = cartes[0], reste = cartes.slice(1), n = reste.length;
       for (var masque = 0; masque < (1 << n); masque++) {
@@ -907,7 +920,198 @@
     }
   };
 
-  var MOTEURS = { rami: Rami, belote: Belote, paires: Paires, mots: Mots };
+  // ---------- Rami à jetons contre l'ordinateur (23/12, version simple) ----------
+  // Règles dans jetons.js (PapoteJetons). Mamie choisit ses jetons (ils montent) puis « Poser » ; un jeton choisi puis
+  // une combinaison de la table : il s'y ajoute. « Piocher » quand elle n'a rien posé, « J'ai fini » sinon.
+  // On ne défait pas la table (choix de Tanguy, 23/12).
+
+  var COULEURS_JETON = { B: 'bleu', R: 'rouge', V: 'vert', N: 'noir' };
+
+  var Jetons = {
+    jetonHtml: function (j, cls) {
+      if (j.c === 'J') return '<span class="jx-j joker' + (cls ? ' ' + cls : '') + '"><b>★</b></span>';
+      return '<span class="jx-j ' + j.c + (cls ? ' ' + cls : '') + '"><b>' + j.v + '</b></span>';
+    },
+    aide: function () {
+      var p = parties.jetons;
+      if (!p) return '';
+      var s = p.s;
+      if (s.bloquee && s.gagnant === 0) return 'Plus de pioche : vous gagnez !';
+      if (s.bloquee && s.gagnant === 1) return 'Plus de pioche : l’ordinateur gagne';
+      if (s.gagnant === 0) return 'Bravo, vous avez fini !';
+      if (s.gagnant === 1) return 'L’ordinateur a fini cette partie';
+      if (s.tour === 1) return 'L’ordinateur joue…';
+      var n = p.sel.length;
+      if (!n) return s.posesDuTour ? 'Posez encore, ou « J’ai fini »' : 'Choisissez des jetons, ou piochez';
+      if (n === 1) return s.aPose[0] && s.table.length ? 'Touchez une combinaison de la table' : 'Il faut au moins 3 jetons pour poser';
+      if (n === 2) return 'Il faut au moins 3 jetons pour poser';
+      return 'Touchez « Poser »';
+    },
+    perime: function () { return false; },
+    creer: function () { return { s: window.PapoteJetons.nouvellePartie(), sel: [], commence: false, fini: false, timer: null }; },
+    dessiner: function (p) {
+      var s = p.s;
+      var zone = el('div', 'jx-rami-jeu jx-jetons');
+      var haut = el('div', 'jx-rami-haut');
+      var gauche = el('div', 'jx-gauche');
+      var nb = s.mains[1].length;
+      gauche.appendChild(el('p', 'jx-ordi-nb', '<span class="jx-j dos"></span><span>L’ordinateur<br>' + nb + (nb > 1 ? ' jetons' : ' jeton') + '</span>'));
+      gauche.appendChild(el('p', 'jx-pioche-nb', 'Pioche : ' + s.pioche.length + (s.pioche.length > 1 ? ' jetons' : ' jeton')));
+      haut.appendChild(gauche);
+      var table = el('div', 'jx-zone jx-table');
+      table.appendChild(el('p', 'jx-lab', 'Sur la table'));
+      var combis = el('div', 'jx-combis');
+      if (!s.table.length) combis.appendChild(el('p', 'jx-table-vide', 'Rien pour l’instant. Pour poser la première fois, il faut ' + window.PapoteJetons.PREMIERE_POSE + ' points.'));
+      for (var n = 0; n < s.table.length; n++) {
+        (function (n) {
+          var t = s.table[n], b = el('button', 'jx-combi' + (t.joueur === 1 ? ' ordi' : ''));
+          b.setAttribute('data-combi', String(n));
+          var h = '';
+          for (var k = 0; k < t.jetons.length; k++) h += Jetons.jetonHtml(t.jetons[k], 'p');
+          b.innerHTML = h;
+          on(b, 'click', function () { Jetons.completer(p, n); });
+          combis.appendChild(b);
+        })(n);
+      }
+      table.appendChild(combis);
+      haut.appendChild(table);
+      zone.appendChild(haut);
+      var main = el('div', 'jx-main');
+      var tri = window.PapoteJetons.trierMain(s.mains[0]);
+      // Les jetons se serrent juste ce qu'il faut pour tenir sur la largeur.
+      var pas = tri.length > 1 ? Math.min(11, (150 - 10) / (tri.length - 1)) : 0;
+      for (var j = 0; j < tri.length; j++) {
+        (function (t, j) {
+          var b = el('button', 'jx-carte-main' + (p.sel.indexOf(t.id) >= 0 ? ' choisie' : '') + (p.nouveau === t.id ? ' nouvelle' : ''), Jetons.jetonHtml(t));
+          b.setAttribute('data-jeton', String(t.id));
+          if (j) b.style.marginLeft = (pas - 10) + 'vmin';
+          on(b, 'click', function () { Jetons.choisir(p, t.id, b); });
+          main.appendChild(b);
+        })(tri[j], j);
+      }
+      zone.appendChild(main);
+      corps.appendChild(zone);
+      p.mainEl = main;
+      var crans = ['serre', 'tres-serre'];
+      for (var c = 0; c < crans.length && table.scrollHeight > table.clientHeight + 2; c++) table.className = 'jx-zone jx-table ' + crans[c];
+      if (table.scrollHeight > table.clientHeight + 2) table.className += ' defile';
+      Jetons.boutons(p);
+      if (s.tour === 1 && s.gagnant < 0 && !p.timer) Jetons.tourOrdi(p);
+    },
+    redessiner: function (p) {
+      if (ecran !== 'jetons' || parties.jetons !== p) { garder(); return; }
+      corps.innerHTML = '';
+      Jetons.dessiner(p);
+      aide(Jetons.aide());
+      marquerFin(p);
+      garder();
+    },
+    boutons: function (p) {
+      var s = p.s, n = p.sel.length, aMoi = s.tour === 0 && s.gagnant < 0;
+      var poser = bas.querySelector('.jx-poser'), fin = bas.querySelector('.jx-finir'), aideMoi = bas.querySelector('.jx-aide-moi');
+      if (!poser) {
+        bas.appendChild(el('span', 'jx-espace'));
+        aideMoi = bouton('Aide-moi', 'jx-aide-moi', function () { Jetons.aideMoi(parties.jetons); });
+        poser = bouton('Poser', 'jx-poser plein', function () { Jetons.poser(parties.jetons); });
+        fin = bouton('Piocher', 'jx-finir plein', function () { Jetons.finir(parties.jetons); });
+        bas.appendChild(aideMoi); bas.appendChild(poser); bas.appendChild(fin);
+      }
+      // Un seul bouton bleu à la fois : « Poser » quand 3 jetons sont levés, sinon « Piocher » / « J'ai fini ».
+      if (aMoi && n >= 3) poser.removeAttribute('hidden'); else poser.setAttribute('hidden', '');
+      if (aMoi && n < 3) fin.removeAttribute('hidden'); else fin.setAttribute('hidden', '');
+      fin.innerHTML = s.posesDuTour ? 'J’ai fini' : 'Piocher';
+      fin.classList.remove('jx-conseil');
+      if (aMoi) aideMoi.removeAttribute('hidden'); else aideMoi.setAttribute('hidden', '');
+    },
+    erreur: function (p, raison) { aide(raison, true); if (p.mainEl) signe(p.mainEl, 'jx-non'); },
+    choisir: function (p, id, b) {
+      var s = p.s;
+      if (s.gagnant >= 0 || s.tour !== 0) { signe(b); return; }
+      var i = p.sel.indexOf(id);
+      if (i >= 0) p.sel.splice(i, 1); else p.sel.push(id);
+      b.className = 'jx-carte-main' + (i >= 0 ? '' : ' choisie') + (p.nouveau === id ? ' nouvelle' : '');
+      Jetons.boutons(p);
+      aide(Jetons.aide());
+      garder();
+    },
+    poser: function (p) {
+      var s = p.s, jetons = s.mains[0].filter(function (j) { return p.sel.indexOf(j.id) >= 0; });
+      var groupes = Jetons.decouper(jetons);
+      if (!groupes) { Jetons.erreur(p, window.PapoteJetons.combinaison(jetons).raison || 'Ces jetons ne vont pas ensemble'); return; }
+      var r = window.PapoteJetons.poser(s, 0, groupes.map(function (g) { return g.map(function (j) { return j.id; }); }));
+      if (!r.ok) { Jetons.erreur(p, r.raison); return; }
+      p.sel = []; p.commence = true;
+      if (s.gagnant === 0) p.fini = true;
+      Jetons.redessiner(p);
+    },
+    completer: function (p, n) {
+      var s = p.s;
+      if (s.gagnant >= 0 || s.tour !== 0) { signe(corps.querySelector('[data-combi="' + n + '"]')); return; }
+      if (p.sel.length !== 1) { Jetons.erreur(p, 'Choisissez un seul jeton'); return; }
+      var r = window.PapoteJetons.completer(s, 0, p.sel[0], n);
+      if (!r.ok) { Jetons.erreur(p, r.raison); return; }
+      p.sel = []; p.commence = true;
+      if (s.gagnant === 0) p.fini = true;
+      Jetons.redessiner(p);
+    },
+    finir: function (p) {
+      var r = window.PapoteJetons.finirTour(p.s, 0);
+      if (!r.ok) { Jetons.erreur(p, r.raison); return; }
+      p.sel = []; p.commence = true;
+      p.nouveau = r.pioche ? r.pioche.id : null;
+      if (p.s.gagnant >= 0) p.fini = true;
+      Jetons.redessiner(p);
+      if (p.s.gagnant < 0) Jetons.tourOrdi(p);
+    },
+    tourOrdi: function (p) {
+      clearTimeout(p.timer);
+      p.timer = setTimeout(function () {
+        p.timer = null;
+        var coups = window.PapoteJetons.ordiJoue(p.s, null, 'facile');
+        if (p.s.gagnant >= 0) p.fini = true;
+        garder();
+        if (ecran !== 'jetons' || parties.jetons !== p) return;
+        Jetons.redessiner(p);
+        if (!p.fini) aide(coups.some(function (c) { return c.coup !== 'piocher'; }) ? 'L’ordinateur a posé des jetons' : 'L’ordinateur a pioché', true);
+      }, ATTENTE_ORDI);
+    },
+    aideMoi: function (p) {
+      var c = window.PapoteJetons.conseil(p.s, 0);
+      if (!c) return;
+      if (c.quoi === 'piocher') {
+        var f = bas.querySelector('.jx-finir');
+        if (f) { f.classList.add('jx-conseil'); signe(f); }
+        aide(p.s.posesDuTour ? 'Plus rien à poser : « J’ai fini »' : 'Rien à poser : piochez', true);
+        return;
+      }
+      p.sel = c.quoi === 'poser' ? c.ids.slice() : [c.id];
+      Jetons.redessiner(p);
+      if (c.quoi === 'poser') aide('Ces jetons se posent : touchez « Poser »', true);
+      else {
+        var e = corps.querySelector('[data-combi="' + c.combinaison + '"]');
+        if (e) { e.classList.add('jx-conseil'); signe(e); }
+        aide('Il va sur la table : touchez l’entourée', true);
+      }
+    },
+    decouper: function (jetons) {
+      var J = window.PapoteJetons;
+      if (jetons.length < 3) return null;
+      if (J.combinaison(jetons).ok) return [jetons];
+      if (jetons.length > 14) return null; // au-delà, trop long à chercher sur la tablette
+      var premier = jetons[0], reste = jetons.slice(1), n = reste.length;
+      for (var m = 0; m < (1 << n); m++) {
+        var g = [premier], autres = [];
+        for (var k = 0; k < n; k++) ((m >> k) & 1 ? g : autres).push(reste[k]);
+        if (g.length < 3 || (autres.length && autres.length < 3)) continue;
+        if (!J.combinaison(g).ok) continue;
+        var suite = Jetons.decouper(autres);
+        if (suite) return [g].concat(suite);
+      }
+      return null;
+    }
+  };
+
+  var MOTEURS = { rami: Rami, belote: Belote, jetons: Jetons, paires: Paires, mots: Mots };
 
   // ---------- Ce que tablette.js appelle ----------
 
@@ -917,6 +1121,7 @@
     // Le rami suit l'interrupteur « Jeux » de l'appli (qui allume les paires et les mots ensemble).
     if (o && (o.paires || o.mots) && window.PapoteRami) permis.rami = true;
     if (o && (o.paires || o.mots) && window.PapoteBelote) permis.belote = true;
+    if (o && (o.paires || o.mots) && window.PapoteJetons) permis.jetons = true;
   }
 
   window.PapoteJeux = {

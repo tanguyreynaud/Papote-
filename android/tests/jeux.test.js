@@ -53,14 +53,14 @@ test('jeux allumés : « Loisirs » à côté d\'« Appeler », qui reste ; le r
     await b.toucher('.jeux-btn');
     await b.avancer(400);
     assert.ok(await b.visible('#view-jeux'), 'écran des jeux');
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'paires', 'mots'], 'quatre jeux au choix, les cartes en premier');
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'paires', 'mots'], 'cinq jeux au choix, les cartes en premier');
     await b.toucher('.jx-bas .jx-btn'); // Accueil
     assert.ok(await b.visible('#view-home'), 'retour à l\'accueil');
     // Vieux réglage (Mots mêlés seuls et un « solitaire » resté en base) : le rami vient avec, le solitaire ne revient pas.
     await b.android('onPosts', avecJeux(vues(8), { mots: true, solitaire: true }));
     await b.toucher('.jeux-btn');
     await b.avancer(400);
-    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'mots']);
+    assert.deepStrictEqual(await b.page.evaluate(() => [...document.querySelectorAll('.jx-tuile')].map((t) => t.getAttribute('data-jeu'))), ['rami', 'belote', 'jetons', 'mots']);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
@@ -332,7 +332,9 @@ test('Rami : « Aide-moi » montre un coup sans le jouer, et l\'ordinateur joue 
       const s = g.parties.rami.s;
       // Trois rois et une suite de trèfle (67 points) : de quoi poser la première fois.
       const prepa = [[13, 'P'], [13, 'C'], [13, 'K'], [8, 'T'], [9, 'T'], [10, 'T'], [11, 'T']].map(([v, c], i) => ({ id: 900 + i, v, c }));
-      s.mains[0] = prepa.concat(s.mains[0].slice(7));
+      // Le reste de la main est fixé aussi (cartes qui ne vont avec rien) : le conseil ne dépend pas de la donne.
+      const seules = [[2, 'P'], [6, 'P'], [5, 'C'], [9, 'C'], [7, 'K'], [4, 'T']].map(([v, c], i) => ({ id: 950 + i, v, c }));
+      s.mains[0] = prepa.concat(seules);
       localStorage.setItem('papote.jeux', JSON.stringify(g));
     });
     await b.page.reload();
@@ -359,6 +361,89 @@ test('Rami : « Aide-moi » montre un coup sans le jouer, et l\'ordinateur joue 
     assert.ok(!(await b.visible('.jx-aide-moi')));
     await b.avancer(1500);
     assert.ok(await b.visible('.jx-aide-moi'));
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+// ---------- Rami à jetons contre l'ordinateur (23/12, version simple) ----------
+const mainJetons = (b) => b.page.evaluate(() => [...document.querySelectorAll('.jx-main .jx-carte-main')].map((e) => e.getAttribute('data-jeton')));
+const etatJetons = (b) => b.page.evaluate(() => JSON.parse(localStorage.getItem('papote.jeux')).parties.jetons.s);
+async function preparerJetons(b, prepa) {
+  await demarrer(b, vues(8));
+  await b.toucher('.jeux-btn');
+  await b.toucher('[data-jeu=jetons]');
+  await b.avancer(400);
+  await b.page.evaluate((prepa) => {
+    const g = JSON.parse(localStorage.getItem('papote.jeux'));
+    const s = g.parties.jetons.s;
+    // Le reste de la main ne va avec rien : le conseil ne dépend pas de la donne.
+    const seuls = [[5, 'B'], [9, 'B'], [8, 'R'], [12, 'R'], [13, 'V'], [7, 'V'], [1, 'N'], [4, 'N']];
+    s.mains[0] = prepa.concat(seuls).slice(0, 14).map(([v, c], i) => ({ id: 900 + i, v, c }));
+    localStorage.setItem('papote.jeux', JSON.stringify(g));
+  }, prepa);
+  await b.page.reload();
+  await demarrer(b, vues(8));
+  await b.avancer(6000);
+  await b.toucher('.jeux-btn');
+  await b.avancer(400);
+}
+
+test('Rami à jetons : moins de 30 points refusé sans rien perdre ; « Aide-moi » lève les jetons, Mamie pose, « J\'ai fini », l\'ordinateur joue ; partie gardée', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    // Trois 2 (6 points) et trois 11 (33 points).
+    await preparerJetons(b, [[2, 'B'], [2, 'R'], [2, 'V'], [11, 'B'], [11, 'R'], [11, 'N']]);
+    assert.strictEqual((await etat(b)).ecran, 'jetons', 'la partie en cours se rouvre');
+    assert.strictEqual(await b.texte('.jx-finir'), 'Piocher');
+    assert.ok(!(await b.visible('.jx-poser')), '« Poser » attend 3 jetons');
+    for (const id of ['900', '901', '902']) await b.toucher(`[data-jeton="${id}"]`);
+    assert.ok(await b.visible('.jx-poser'));
+    assert.ok(!(await b.visible('.jx-finir')), 'un seul bouton bleu à la fois');
+    await b.toucher('.jx-poser');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Il faut 30 points (vous en avez 6)');
+    assert.strictEqual((await mainJetons(b)).length, 14, 'aucun jeton perdu');
+    for (const id of ['900', '901', '902']) await b.toucher(`[data-jeton="${id}"]`);
+    await b.toucher('.jx-aide-moi');
+    assert.strictEqual(await b.texte('.jx-aide'), 'Ces jetons se posent : touchez « Poser »');
+    const levees = await b.page.evaluate(() => [...document.querySelectorAll('.jx-carte-main.choisie')].map((e) => +e.getAttribute('data-jeton')));
+    assert.ok([903, 904, 905].every((id) => levees.includes(id)), 'les trois 11 sont levés');
+    assert.strictEqual((await etatJetons(b)).table.length, 0, 'rien n\'est posé à sa place');
+    await b.toucher('.jx-poser');
+    assert.ok((await etatJetons(b)).table.length >= 1, 'Mamie pose elle-même');
+    assert.strictEqual(await b.texte('.jx-finir'), 'J’ai fini', 'après avoir posé, on finit son tour sans piocher');
+    const avant = (await mainJetons(b)).length;
+    await b.toucher('.jx-finir');
+    assert.strictEqual((await mainJetons(b)).length, avant, 'pas de jeton pioché');
+    assert.strictEqual(await b.texte('.jx-aide'), 'L’ordinateur joue…');
+    assert.ok(!(await b.visible('.jx-aide-moi')), 'pas d\'« Aide-moi » pendant le tour de l\'ordinateur');
+    await b.avancer(1600);
+    assert.ok(await b.visible('.jx-aide-moi'));
+    assert.match(await b.texte('.jx-aide'), /^L’ordinateur a (pioché|posé des jetons)$/);
+    assert.strictEqual((await etatJetons(b)).tour, 0);
+    assert.deepStrictEqual(await erreurs(b), []);
+  } finally { await b.fermer(); }
+});
+
+test('Rami à jetons : une partie entière en suivant « Aide-moi », jusqu\'à « Autre partie », sans erreur', async () => {
+  const b = await ouvrir('2026-10-26T10:00:00', { telephone: true });
+  try {
+    await demarrer(b, vues(8));
+    await b.toucher('.jeux-btn');
+    await b.toucher('[data-jeu=jetons]');
+    await b.avancer(400);
+    let fini = false;
+    for (let i = 0; i < 500 && !fini; i++) {
+      if (await b.visible('.jx-autre')) { fini = true; break; }
+      if (!(await b.visible('.jx-aide-moi'))) { await b.avancer(1600); continue; }
+      await b.toucher('.jx-aide-moi');
+      const t = await b.texte('.jx-aide');
+      if (/Poser/.test(t)) await b.toucher('.jx-poser');
+      else if (/entourée/.test(t)) await b.toucher('.jx-combi.jx-conseil');
+      else await b.toucher('.jx-finir');
+      assert.ok((await b.texte('.jx-aide')).length <= 36, 'consigne d\'une ligne');
+    }
+    assert.ok(fini, 'la partie va jusqu\'au bout');
+    assert.match(await b.texte('.jx-aide'), /Bravo|gagne|fini/);
     assert.deepStrictEqual(await erreurs(b), []);
   } finally { await b.fermer(); }
 });
