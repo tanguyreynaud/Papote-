@@ -1072,7 +1072,8 @@ function afficherAccueil() {
   taches = taches.filter((t) => tachePermise(t[2], t[5], t[1]));
   // Une seule liste courte : l'urgent d'abord, le reste à un toucher (pastilles « Tout », « Clients », « Matériel »…).
   // Chaque ligne : un titre court, le détail en dessous, un point rouge si c'est urgent, sa rubrique à droite.
-  const groupe = (lien) => (/^#(commande|client)/.test(lien) ? 'Clients'
+  // Un envoi va dans « Envois » (espace Stock et envois, 23/12), comme dans le menu.
+  const groupe = (lien, tache) => (tache && tache[5] === 'envoi' ? 'Envois' : /^#(commande|client)/.test(lien) ? 'Clients'
     : /^#(tablette|stock|sim)/.test(lien) ? 'Matériel' : /^#(depense|compta|service)/.test(lien) ? 'Comptabilité' : 'Fonctionnement');
   // « Urgent » = ce qui presse (point rouge) et ce qui part aujourd'hui (les envois, point bleu), envois en tête.
   const envois = taches.filter((t) => t[5] === 'envoi');
@@ -1081,7 +1082,7 @@ function afficherAccueil() {
   // en haut, « Urgent 14 » juste dessous). Une ligne « 5 commandes à envoyer » compte pour 5.
   const nEnvois = envois.length ? aEnvoyer : 0;
   const nUrgent = nEnvois + urgentes.length - envois.length;
-  const parGroupe = (g) => taches.filter((t) => groupe(t[2]) === g);
+  const parGroupe = (g) => taches.filter((t) => groupe(t[2], t) === g);
   // Liste déjà courte (8 lignes au plus) : tout est montré, pas besoin de trier.
   const COURT = 8;
   if (filtreTaches === null || (filtreTaches !== 'tout' && filtreTaches !== 'urgent' && !parGroupe(filtreTaches).length)) filtreTaches = urgentes.length && taches.length > COURT ? 'urgent' : 'tout';
@@ -1091,7 +1092,7 @@ function afficherAccueil() {
   filtresPastilles($('filtres-taches'), [
     { valeur: 'tout', libelle: 'Tout', n: taches.length },
     { valeur: 'urgent', libelle: 'Urgent', n: nUrgent },
-    ...['Clients', 'Matériel', 'Comptabilité', 'Fonctionnement'].map((g) => ({ valeur: g, libelle: g, n: parGroupe(g).length })),
+    ...['Clients', 'Envois', 'Matériel', 'Comptabilité', 'Fonctionnement'].map((g) => ({ valeur: g, libelle: g, n: parGroupe(g).length })),
   ], filtreTaches, (v) => { filtreTaches = v; tachesToutes = false; afficherAccueil(); });
   const ligneTache = (tache) => {
     const [, texte, lien, classe] = tache;
@@ -1101,8 +1102,8 @@ function afficherAccueil() {
       h('span', { class: 'pastille-tache', 'aria-hidden': 'true' }),
       h('span', { class: 'tache' }, h('span', { class: 'tache-titre' }, titre.charAt(0).toUpperCase() + titre.slice(1)),
         detail ? h('span', { class: 'tache-detail' }, detail.charAt(0).toUpperCase() + detail.slice(1)) : null),
-      h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien))),
-    menuPoints([tache[4], mesDroits().responsable ? { libelle: 'Vu, ne plus afficher', court: 'Vu', discret: true, faire: () => masquer(cleTache(tache), 7) } : null].filter(Boolean), 'Actions pour cette ligne'),
+      h('span', { class: 'badge rubrique', 'aria-hidden': 'true' }, groupe(lien, tache))),
+    menuPoints([tache[4], mesDroits().responsable ? { libelle: 'Masquer pendant 7 jours', court: 'Masquer', discret: true, faire: () => masquer(cleTache(tache), 7) } : null].filter(Boolean), 'Actions pour cette ligne'),
     h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›'));
   };
   const vues = tachesToutes ? montrees : montrees.slice(0, COURT);

@@ -300,9 +300,10 @@ function montrerPanneau(liste, cle) {
 export function menuPoints(actions, titre = 'Plus d\'actions', options = {}) {
   const boite = document.createElement('div');
   boite.className = 'menu-points';
-  // Une seule action : pas de menu à ouvrir, l'action est écrite en clair (Tanguy 27/11).
+  // Une seule action : pas de menu à ouvrir, l'action est écrite en clair (Tanguy 27/11). Sauf options.menu : le ⋮
+  // d'une fiche, en haut à droite, reste un ⋮ (fiche famille, 23/12).
   const seules = actions.filter((a) => a && !a.section);
-  if (seules.length === 1 && !options.texte) {
+  if (seules.length === 1 && !options.texte && !options.menu) {
     const a = seules[0];
     const direct = document.createElement('button');
     direct.type = 'button';

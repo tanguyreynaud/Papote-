@@ -582,6 +582,14 @@ service cloud.firestore {
         && (!('volumeSonnerie' in request.resource.data) || (request.resource.data.volumeSonnerie is int && request.resource.data.volumeSonnerie >= 10 && request.resource.data.volumeSonnerie <= 100))
         && (!('volumeAppel' in request.resource.data) || (request.resource.data.volumeAppel is int && request.resource.data.volumeAppel >= 10 && request.resource.data.volumeAppel <= 100));
 
+      // L'administrateur change la luminosité de jour à la demande d'une famille (vue fragile, plein soleil, 23/12),
+      // dans les mêmes bornes que la famille : un entier de 40 à 100 %, avec le compteur qui prévient la tablette.
+      allow update: if adminEspace('exploitation')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['luminosite', 'rev'])
+        && request.resource.data.luminosite is int
+        && request.resource.data.luminosite >= 40
+        && request.resource.data.luminosite <= 100;
+
       // L'administrateur enlève ou remet le bouton « Raccrocher » de la tablette depuis sa fiche (13/12), comme un
       // responsable de la famille depuis ses Réglages.
       allow update: if adminEspaces('exploitation', 'stock')

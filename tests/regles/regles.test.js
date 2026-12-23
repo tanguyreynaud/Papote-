@@ -689,6 +689,19 @@ test('personnes de l\'admin : chacune écrit dans son espace seulement ; le badg
   }
 });
 
+test('luminosité de jour changée depuis l\'admin (23/12) : exploitation ou badge d\'origine, 40 à 100, rien d\'autre', async () => {
+  await famille();
+  const lea = personneAdmin('lea', ['stock']);
+  const marc = personneAdmin('marc', ['compta']);
+  const anna = personneAdmin('anna', ['exploitation']);
+  await assertSucceeds(updateDoc(doc(admin(), `families/${FID}`), { luminosite: 100, rev: increment(1) }));
+  await assertSucceeds(updateDoc(doc(anna, `families/${FID}`), { luminosite: 40, rev: increment(1) }));
+  await assertFails(updateDoc(doc(lea, `families/${FID}`), { luminosite: 80, rev: increment(1) }));
+  await assertFails(updateDoc(doc(marc, `families/${FID}`), { luminosite: 80, rev: increment(1) }));
+  for (const v of [39, 101, 70.5, '70', null]) await assertFails(updateDoc(doc(admin(), `families/${FID}`), { luminosite: v, rev: increment(1) }));
+  await assertFails(updateDoc(doc(admin(), `families/${FID}`), { luminosite: 70, abonnement: { statut: 'offert' } }));
+});
+
 test('erreurs signalées par les applis : l\'admin les lit une par une ; ni un proche ni la tablette, et personne n\'écrit', async () => {
   await famille();
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'incidentsAppels/i1'), { uid: 'julie', cote: 'famille', raison: 'erreur-appli', detail: 'stockage : x', le: Timestamp.now() }));
