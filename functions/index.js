@@ -192,9 +192,13 @@ async function sessionPaiement({ formule, tablette, fid, email, client, relais, 
     line_items: await tarifs(formule, tablette, { reprise }),
     locale: 'fr',
     // Carte (avec Apple Pay et Google Pay) en premier, prélèvement SEPA ensuite (Tanguy, 2026-10-26 : la carte
-    // se tape en 20 secondes sur un téléphone, l'IBAN rarement sous la main). Pas de code promo.
+    // se tape en 20 secondes sur un téléphone, l'IBAN rarement sous la main).
     // Link (carte enregistrée chez Stripe, payée en un code) remis par Tanguy le 5/11 (décision du 13/10).
     payment_method_types: ['card', 'link', 'sepa_debit'],
+    // Case « Ajouter un code promotionnel » de la page Stripe (Tanguy, 23/12/2026, avant : pas de code promo depuis le
+    // 26/10) : codes créés par Tanguy dans Stripe (amis, collabs, mamies de la famille). La carte reste demandée même
+    // à 0 € (payment_method_collection ci-dessous) ; le dernier mois à l'arrêt tient compte du code (prelevementDernierMois).
+    allow_promotion_codes: true,
     // Avec NOVA, l'adresse postale complète du payeur est demandée : elle va sur son attestation fiscale (attestations.js).
     billing_address_collection: require('./nova').NUMERO ? 'required' : 'auto',
     phone_number_collection: { enabled: true },
@@ -1895,6 +1899,8 @@ async function paiementTermine(session) {
       // Reprise d'un abonnement résilié (C3) : pas de mise en service, pas de délai pour changer d'avis.
       ...(meta.reprise === '1' ? { reprise: true } : {}),
       delai: meta.delai || null,
+      // Réglé sur la page de paiement (centimes) : 6000 d'habitude, moins avec un code promo, 0 pour une reprise.
+      payeAujourdhui: typeof session.amount_total === 'number' ? session.amount_total : null,
       stripeCustomerId: session.customer,
       // Payée avec la clé réelle de Stripe (pas une commande d'essai) : les outils qui vident la base refusent de
       // tourner dès qu'une telle commande existe (outils/admin/commandes-reelles.js, audit du 12/11 N4).
@@ -1903,6 +1909,9 @@ async function paiementTermine(session) {
       creeLe: FieldValue.serverTimestamp(),
     }, { merge: true });
   }
+  // Code promo tapé sur la page Stripe : noté pour l'admin et les e-mails (rien de bloquant s'il est illisible).
+  const promo = await codePromoDe(session).catch((e) => { logger.warn(`Commande ${ref.id} : code promo illisible`, e.message); return null; });
+  if (promo) await ref.update({ codePromo: promo });
   // La commande « à préparer » compte désormais à la place de la réservation.
   await stock.liberer(db, meta.reservation);
   // Case « nouvelles de Papote par e-mail » cochée sur commande.html, lue par l'onglet Clients.
@@ -1935,6 +1944,41 @@ async function paiementTermine(session) {
   }
   if (fid && meta.dejaInstallee === '1') await relierTabletteInstallee(fid, session.subscription, { reprise: meta.reprise === '1' });
   await confirmerCommande(ref, email, code);
+}
+
+// Code promo d'une page de paiement : la remise de la session (ancienne forme : coupon et promotion_code en
+// identifiants, nouvelle : discount.source…). → { code, pourcent, montant, duree, mois, remise } ou null.
+async function codePromoDe(session) {
+  const remise = (session.total_details && session.total_details.amount_discount) || 0;
+  const d = (session.discounts || [])[0];
+  if (!d && !remise) return null;
+  let promo = d && d.promotion_code;
+  let coupon = d && (d.coupon || (d.source && d.source.coupon));
+  if (!d) {
+    const plein = await stripe().checkout.sessions.retrieve(session.id, { expand: ['discounts'] });
+    const x = (plein.discounts || [])[0] || {};
+    promo = x.promotion_code;
+    coupon = x.coupon || (x.source && x.source.coupon);
+  }
+  if (typeof promo === 'string') promo = await stripe().promotionCodes.retrieve(promo);
+  if (!coupon && promo) coupon = promo.coupon || (promo.promotion && promo.promotion.coupon);
+  if (typeof coupon === 'string') coupon = await stripe().coupons.retrieve(coupon);
+  const resume = regles.codePromoResume(promo, coupon);
+  return resume ? { ...resume, remise } : null;
+}
+
+// Remises en cours d'un abonnement (codes promo), coupon lu. Aucune sur le message et pas de code noté sur la
+// commande (`avecCode`) : rien n'est demandé à Stripe.
+async function remisesDe(abo, avecCode = false) {
+  if (!avecCode && !((abo.discounts && abo.discounts.length) || abo.discount)) return [];
+  const plein = await stripe().subscriptions.retrieve(abo.id, { expand: ['discounts'] });
+  const remises = (plein.discounts || []).filter((x) => x && typeof x === 'object');
+  if (!remises.length && plein.discount) remises.push(plein.discount);
+  for (const r of remises) {
+    if (r.source && typeof r.source.coupon === 'string') r.source.coupon = await stripe().coupons.retrieve(r.source.coupon);
+    if (typeof r.coupon === 'string') r.coupon = await stripe().coupons.retrieve(r.coupon);
+  }
+  return remises;
 }
 
 // Badge « Couverture à vérifier » de l'admin (Tanguy, 12/11, resserré le 09/12) : commande sans la rue, ou aucun
@@ -2234,7 +2278,8 @@ async function confirmerCommande(ref, email, code) {
   if (!premier) return;
   await compterEtape('paye').catch((e) => logger.warn('Statistiques', e.message));
   const infos = { nom: premier.nom, code, relais: premier.livraison, proche: premier.proche || null, formule: premier.formule, delai: premier.delai,
-    dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true };
+    dejaInstallee: !!(premier.preparation && premier.preparation.recuPar === 'déjà installée'), reprise: premier.reprise === true,
+    codePromo: premier.codePromo || null, payeAujourdhui: premier.payeAujourdhui };
   // Famille préparée : le lien de l'e-mail ouvre l'appli avec le code famille (l'invitation à son e-mail suffit d'habitude).
   const lien = await lienDirectPayeur(premier);
   if (lien) infos.famille = lien;
@@ -2499,13 +2544,17 @@ async function prelevementDernierMois(abo) {
   if (abo.metadata && abo.metadata.annulation) return;
   const item = ((abo.items && abo.items.data) || []).find((i) => i.price && i.price.recurring);
   if (!item || !item.price.unit_amount) return;
-  const montant = item.price.unit_amount * (item.quantity || 1);
+  // Code promo de la commande (Tanguy, 23/12/2026) : Stripe ne l'applique pas à cette facture faite à part, il est
+  // déduit ici. 100 % pour toujours : rien à prélever. Illisible : erreur, Stripe renvoie le message plus tard.
+  const finMs = (abo.ended_at || abo.canceled_at || Math.floor(Date.now() / 1000)) * 1000;
+  const plein = item.price.unit_amount * (item.quantity || 1);
   const ref = db.doc(`commandes/${abo.id}`);
   // Famille suspendue pour impayé dont Tanguy arrête l'abonnement (C2) : pas de dernier mois en plus de la dette.
   const commandeDoc = await ref.get();
   // Plus de commande (effacée par une remise à zéro, ou abonnement sans commande) : rien à prélever, et surtout ne pas
   // la recréer pour y noter le dernier mois.
   if (!commandeDoc.exists) return;
+  const montant = regles.apresRemises(plein, await remisesDe(abo, Boolean(commandeDoc.get('codePromo'))), finMs);
   const famille = commandeDoc.exists && commandeDoc.get('fid') ? await db.doc(`families/${commandeDoc.get('fid')}`).get() : null;
   if (famille && famille.exists && famille.get('abonnement.statut') === 'suspendu') {
     logger.info(`Commande ${abo.id} : famille suspendue, pas de dernier mois.`);
@@ -2517,9 +2566,12 @@ async function prelevementDernierMois(abo) {
     const c = snap.data();
     if (c.dernierMois || c.retractation || c.offerte || ['a-preparer', 'paiement-en-attente', 'annulee'].includes(c.expedition)) return false;
     // Hospitalisation de plus de 2 semaines pendant ce dernier mois (Tanguy, 12/11, A8) : il n'est pas prélevé.
-    const fin = (abo.ended_at || abo.canceled_at || Math.floor(Date.now() / 1000)) * 1000;
-    if (regles.moisOffertHospitalisation(c, fin)) {
+    if (regles.moisOffertHospitalisation(c, finMs)) {
       tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'hospitalisation de plus de 2 semaines dans le mois', le: FieldValue.serverTimestamp() } }, { merge: true });
+      return false;
+    }
+    if (montant === 0) {
+      tx.set(ref, { dernierMois: { statut: 'aucun', montant: 0, motif: 'code promo', le: FieldValue.serverTimestamp() } }, { merge: true });
       return false;
     }
     tx.set(ref, { dernierMois: { statut: 'en-cours', montant, le: FieldValue.serverTimestamp() } }, { merge: true });
@@ -2532,7 +2584,7 @@ async function prelevementDernierMois(abo) {
       && (typeof abo.default_payment_method === 'string' ? abo.default_payment_method : abo.default_payment_method.id);
     await stripe().invoiceItems.create({
       customer: client, amount: montant, currency: item.price.currency,
-      description: 'Dernier mois d\'abonnement Papote (mois écoulé)', metadata: { commande: abo.id },
+      description: `Dernier mois d'abonnement Papote (mois écoulé${montant < plein ? ', code promo déduit' : ''})`, metadata: { commande: abo.id },
     }, { idempotencyKey: `dernier-mois-ligne-${abo.id}` });
     const facture = await stripe().invoices.create({
       customer: client, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include',

@@ -531,6 +531,39 @@ function finDemandee(c) {
   return !!retour && retour !== 'annulee';
 }
 
+// Codes promo de la page de paiement (Tanguy, 23/12/2026 : un code créé dans Stripe, par exemple à 100 % pour
+// toujours et utilisable une seule fois, pour une mamie de la famille ou un ami). Stripe applique la remise à la
+// mise en service et à chaque mois de l'abonnement ; ce qui est facturé à part par Papote (dernier mois à l'arrêt)
+// passe par ici. `remises` : remises Stripe (« discount ») avec leur coupon lu, ancienne forme (discount.coupon)
+// ou nouvelle (discount.source.coupon). Une remise finie avant `finMs` ne compte plus. → centimes, jamais négatif.
+function apresRemises(montant, remises, finMs = Date.now()) {
+  let reste = montant;
+  for (const r of remises || []) {
+    const coupon = r && (r.coupon || (r.source && r.source.coupon));
+    // coupon.valid passe à false dès que le code est épuisé (une seule utilisation) : la remise déjà donnée, elle, dure.
+    if (!coupon || typeof coupon !== 'object') continue;
+    if (r.end && r.end * 1000 < finMs) continue;
+    if (coupon.percent_off) reste -= Math.round((reste * coupon.percent_off) / 100);
+    else if (coupon.amount_off) reste -= coupon.amount_off;
+  }
+  return Math.max(0, reste);
+}
+
+// Code promo d'une commande, gardé sur commandes/{id}.codePromo (admin, e-mails) : { code, pourcent, montant, duree, mois }.
+function codePromoResume(promo, coupon) {
+  if (!coupon) return null;
+  return {
+    code: (promo && promo.code) || null,
+    pourcent: coupon.percent_off || null,
+    montant: coupon.amount_off || null,
+    duree: coupon.duration || null, // once, repeating, forever
+    mois: coupon.duration_in_months || null,
+  };
+}
+
+// Code promo qui rend l'abonnement gratuit pour toujours (100 %, « forever »).
+const abonnementOffertParCode = (p) => Boolean(p && p.pourcent === 100 && p.duree === 'forever');
+
 module.exports = {
   prelevementsEnPause,
   sepaAttendPause,
@@ -607,4 +640,7 @@ module.exports = {
   nouveauCode,
   normaliserCode,
   afficherCode,
+  apresRemises,
+  codePromoResume,
+  abonnementOffertParCode,
 };

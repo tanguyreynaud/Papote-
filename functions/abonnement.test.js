@@ -499,3 +499,18 @@ test('SEPA : « Plus jamais de souci de carte » attend 7 jours après la fin d\
   assert.strictEqual(a.sepaAttendPause({}, T0), false, 'jamais de pause');
   assert.strictEqual(a.sepaAttendPause(null, T0), false);
 });
+
+test('code promo : remise déduite du dernier mois, 100 % pour toujours = rien, remise finie = plein tarif', () => {
+  const cent = { coupon: { percent_off: 100, duration: 'forever', valid: false } };
+  assert.strictEqual(a.apresRemises(2990, [cent], T0), 0, 'code épuisé (valid false) : la remise donnée dure');
+  assert.strictEqual(a.apresRemises(2990, [{ source: { coupon: { percent_off: 50 } } }], T0), 1495, 'nouvelle forme (source.coupon)');
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { amount_off: 1000 } }], T0), 1990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { amount_off: 5000 } }], T0), 0, 'jamais négatif');
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: { percent_off: 100 }, end: T0 / 1000 - 10 }], T0), 2990, 'remise finie avant l\'arrêt');
+  assert.strictEqual(a.apresRemises(2990, [], T0), 2990);
+  assert.strictEqual(a.apresRemises(2990, [{ coupon: 'co_123' }], T0), 2990, 'coupon non lu : plein tarif');
+  const r = a.codePromoResume({ code: 'MAMIE2' }, { percent_off: 100, duration: 'forever' });
+  assert.deepStrictEqual(r, { code: 'MAMIE2', pourcent: 100, montant: null, duree: 'forever', mois: null });
+  assert.strictEqual(a.abonnementOffertParCode(r), true);
+  assert.strictEqual(a.abonnementOffertParCode({ ...r, duree: 'repeating', mois: 3 }), false);
+});
