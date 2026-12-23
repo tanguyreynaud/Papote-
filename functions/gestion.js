@@ -1871,6 +1871,20 @@ async function completerNumeroTablette(fid, uid) {
 }
 exports.completerNumeroTablette = completerNumeroTablette;
 
+// Tablette qui vient d'écrire sa fiche dans sa famille (nouveauMembre) : son numéro y est recopié tout de suite.
+// Le jumelage (appliquerJumelage) l'écrit aussi, mais la tablette n'écrit sa fiche qu'APRÈS avoir vu le jumelage
+// confirmé : la recopie du jumelage tombait sur une fiche absente, et le numéro n'arrivait qu'à la tâche du matin.
+// Le jour de l'installation, le responsable n'avait ni « Appeler » ni « Enregistrez son numéro » (passe du 23/12).
+// Rien n'est écrit sans numéro trouvé (fiche « appels-… », tablette pas encore notée dans le stock).
+async function numeroALArrivee(fid, uid) {
+  const fiches = await db().collection('stock').where('tabletUid', '==', uid).limit(1).get();
+  if (fiches.empty) return null;
+  const numero = await numeroDeLaTablette(fiches.docs[0].data());
+  if (numero) await numeroSurLaFamille({ fid, tabletUid: uid }, numero);
+  return numero;
+}
+exports.numeroALArrivee = numeroALArrivee;
+
 let simBranche = null;
 const simTablette = () => (simBranche = simBranche || simInstallation.brancher({ db, logger }));
 exports.simTablette = simTablette;

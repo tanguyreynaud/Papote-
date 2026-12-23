@@ -2990,6 +2990,11 @@ exports.nouveauMembre = onDocumentCreated(
     // Tablette entrée juste après que la famille a reçu son nom : sa fiche le prend aussi.
     if (membre.role === 'tablette') {
       await famillePreparee.nomDeLaTablette(fid, uid);
+      // Son numéro (carte SIM) tout de suite, pas le lendemain matin : voir gestion.js, numeroALArrivee.
+      if (!membre.telephone) {
+        await require('./gestion').numeroALArrivee(fid, uid)
+          .catch((e) => logger.warn(`Famille ${fid}, tablette ${uid} : numéro non recopié à l'arrivée`, e.message));
+      }
       return;
     }
     if (membre.status === 'pending') {
